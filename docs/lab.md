@@ -41,4 +41,5 @@ action list.
 Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Actions mirror the
 editor: open/demo/new/save, step/select, add a surface, set corners, apply a look, set a parameter,
 store or GO a cue, identify, overlay or show a pattern, open/close outputs, go live/leave, undo,
-redo, wait and choose a camera. Run the client with `--help` for its commands.
+redo, wait, choose a camera and start or stop a recording (`{"do":"recording","on":true}`; the
+state's `recording` block says how it stands and how the last one ended). Run the client with `--help` for its commands.

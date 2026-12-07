@@ -40,6 +40,10 @@ pub struct Settings {
     pub osc_feedback: String,
     /// How newer releases are treated, and the one lumap knows about.
     pub update: crate::update::flow::UpdateSettings,
+    /// Record every show through the camera: from going live until the show ends.
+    pub record_shows: bool,
+    /// Folder for recordings; empty means `recordings` beside the show.
+    pub record_folder: String,
 }
 
 impl Default for Settings {
@@ -58,6 +62,8 @@ impl Default for Settings {
             midi_port: String::new(),
             osc_feedback: String::new(),
             update: crate::update::flow::UpdateSettings::default(),
+            record_shows: false,
+            record_folder: String::new(),
         }
     }
 }

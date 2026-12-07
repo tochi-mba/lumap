@@ -8,6 +8,18 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Record the show through the camera.** *Record the show* on the Show step, `R`, the phone
+  remote's button and OSC (`/record/start`, `/record/stop`, `/record/toggle`, `/record/active`
+  with feedback) film the wall through the show's camera into `recordings` beside the show:
+  H.264 at 30 pictures a second, no sound. *Record every show* starts with going live and ends
+  with the show, and adds a line to the check before going live. The recorder shares the
+  camera's one picture with scans and camera content, writes on a thread of its own so a busy
+  computer costs film and never the show, runs on after the stop for as long as the camera
+  lags, follows a camera that drops out and comes back, stops itself before a disk is full
+  and goes on once in the Videos folder when its own folder fails. The file plays however the
+  recording ends (crash, power cut, forced quit), and the next recording finishes such
+  leftovers. In show mode `R` stops only when pressed twice. The lab has
+  `{"do":"recording","on":true}` and a `recording` block in its state.
 - **The scan stage.** The scan sheet is rebuilt to show what lumap learns as it learns it. The
   camera's live picture carries the projector's own pixel grid, draped over the real wall and
   doubling with every stripe pair read; beside it the wall develops like a photograph from the

@@ -182,3 +182,39 @@ fn feedback_and_remote() {
     assert_eq!(e.poll_remote(2.0), 1);
     assert_eq!(e.cues.current, Some(0));
 }
+
+#[test]
+fn controllers_start_and_stop_the_recording_like_a_transport() {
+    use crate::editor::record::Ask;
+    let mut e = editor();
+    let ask = |e: &mut Editor, a: &str, v: ParamValue| {
+        e.record_ask = None;
+        (e.handle_control(&patch(a, v), 0.0), e.record_ask)
+    };
+    let (yes, no) = (ParamValue::Bool(true), ParamValue::Number(0.0));
+    assert_eq!(
+        ask(&mut e, "/record/start", yes.clone()),
+        (true, Some(Ask::Start))
+    );
+    assert_eq!(
+        ask(&mut e, "/record/stop", ParamValue::Number(1.0)),
+        (true, Some(Ask::Stop))
+    );
+    assert_eq!(
+        ask(&mut e, "/record/toggle", yes.clone()),
+        (true, Some(Ask::Toggle))
+    );
+    // A button sends 1 when pressed and 0 when let go: the letting go asks for nothing.
+    for address in ["/record/start", "/record/stop", "/record/toggle"] {
+        assert_eq!(ask(&mut e, address, no.clone()), (true, None));
+    }
+    // A switch says which it wants.
+    assert_eq!(ask(&mut e, "/record/active", yes), (true, Some(Ask::Start)));
+    assert_eq!(
+        ask(&mut e, "/record/active", no.clone()),
+        (true, Some(Ask::Stop))
+    );
+    assert_eq!(ask(&mut e, "/record/nonsense", no), (false, None));
+    // Not the show's: nothing to save, nothing to undo.
+    assert!(!e.dirty && !e.history.can_undo());
+}

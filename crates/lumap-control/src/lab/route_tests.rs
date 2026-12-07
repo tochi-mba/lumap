@@ -320,6 +320,7 @@ fn the_wire_format_of_every_action() {
         {"do": "redo"},
         {"do": "wait", "ms": 250},
         {"do": "camera", "device": "Integrated Webcam"},
+        {"do": "recording", "on": true},
     ]);
     let pattern = |pattern| Action::ShowPattern {
         projector: "left".into(),
@@ -397,6 +398,7 @@ fn the_wire_format_of_every_action() {
         Action::Camera {
             device: "Integrated Webcam".into(),
         },
+        Action::Recording { on: true },
     ];
     let actions: Vec<Action> = serde_json::from_value(wire.clone()).unwrap();
     assert_eq!(actions, expected);

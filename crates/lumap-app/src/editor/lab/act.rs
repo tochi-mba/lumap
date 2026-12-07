@@ -199,6 +199,10 @@ fn apply(
             e.edit(move |p| p.camera.device = d);
             app.camera.refresh();
         }
+        Action::Recording { on } => {
+            use crate::editor::record::Ask;
+            e.record_ask = Some(if *on { Ask::Start } else { Ask::Stop });
+        }
     }
     ctx.request_repaint();
     Ok(None)

@@ -242,6 +242,14 @@ pub struct PanelState {
     pub zone_drag: Option<egui::Pos2>,
     /// What the scan sheet keeps from frame to frame.
     pub scan_ui: scan::ScanUi,
+    /// The recorder, as the panels show it.
+    pub record: crate::editor::record::View,
+    /// "Record every show" was just switched on or off.
+    pub record_every: Option<bool>,
+    /// Recordings folder field.
+    pub record_folder: String,
+    /// A new recordings folder to remember and use.
+    pub record_folder_set: Option<String>,
 }
 
 impl Default for PanelState {
@@ -288,6 +296,10 @@ impl Default for PanelState {
             camera_meters: false,
             zone_drag: None,
             scan_ui: scan::ScanUi::default(),
+            record: crate::editor::record::View::default(),
+            record_every: None,
+            record_folder: String::new(),
+            record_folder_set: None,
         }
     }
 }
@@ -554,6 +566,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+Z / Ctrl+Y", "Undo / redo"),
             ("Ctrl+N / Ctrl+O / Ctrl+S", "New / open / save"),
             ("B", "Blackout"),
+            ("R", "Record the show (twice to stop when live)"),
             ("?", "This list"),
         ],
     ),
@@ -615,7 +628,12 @@ pub fn drop_overlay(ctx: &egui::Context) {
     );
 }
 
-pub fn show_mode_screen(ui: &mut egui::Ui, editor: &Editor, fps: f32) {
+pub fn show_mode_screen(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    fps: f32,
+    record: &crate::editor::record::View,
+) {
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(crate::theme::INK))
         .show(ui, |ui| {
@@ -655,6 +673,14 @@ pub fn show_mode_screen(ui: &mut egui::Ui, editor: &Editor, fps: f32) {
                 );
                 if editor.project.blackout {
                     crate::theme::pill(ui, "BLACKOUT", true);
+                }
+                if let Some(pill) = record.pill() {
+                    crate::theme::pill(ui, &pill, true);
+                    ui.label(
+                        RichText::new("Recording · press R twice to stop")
+                            .small()
+                            .color(crate::theme::MUTED),
+                    );
                 }
                 ui.add_space(8.0);
                 ui.label(

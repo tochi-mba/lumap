@@ -29,6 +29,9 @@ pub struct RemoteState {
     pub cues: Vec<RemoteCue>,
     /// Index of the current cue.
     pub current: Option<usize>,
+    /// The show is being recorded through the camera.
+    #[serde(default)]
+    pub recording: bool,
 }
 
 /// A cue as the page sees it.

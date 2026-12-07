@@ -46,6 +46,14 @@ pub struct LiveState {
     awake: Option<Awake>,
     /// Holding them was tried for the windows now open, and this system has no way to.
     cannot_hold: bool,
+    /// The show was live last frame: "record every show" starts and stops on the change.
+    pub was_live: bool,
+    /// When the recording key was last pressed in show mode (it stops on the second press).
+    pub record_armed: Option<Instant>,
+    /// Since when closing lumap has waited for a recording's file.
+    pub closing: Option<Instant>,
+    /// How far behind the wall the camera's picture ran in the last scan.
+    pub camera_lag: Option<Duration>,
 }
 
 impl LumapApp {
@@ -221,6 +229,7 @@ impl LumapApp {
             return;
         }
         self.live.settled = true;
+        self.live.camera_lag = session.lag().or(self.live.camera_lag);
         let kind = session.kind;
         self.live.outcome = Some(match session.phase().clone() {
             Phase::Done => {
@@ -347,6 +356,7 @@ impl LumapApp {
         } else {
             None
         };
+        self.tick_record(now);
         self.camera.tick();
     }
 

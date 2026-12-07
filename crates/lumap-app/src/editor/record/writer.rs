@@ -1,0 +1,486 @@
+//! The thread that writes a recording.
+//!
+//! It runs on its own clock and never on the app's: a slot of the film is due every thirtieth
+//! of a second, and each slot gets the camera's newest picture, repeated when the camera had
+//! nothing new. Nothing is queued, so memory stays flat however slow the encoder is, and
+//! nothing the app does per frame touches the encoder's pipe, so a slow disk cannot hold up a
+//! show. What falling behind costs is counted and said afterwards, not hidden.
+//!
+//! [`Writer::step`] does one round of that and says how long to sleep, with the time passed
+//! in: the tests drive it with a clock of their own, and the thread is a loop around it.
+
+use super::files::{self, Plan, FLOOR, LOW};
+use lumap_sources::live_input::camera::CameraStream;
+use lumap_sources::record::{fit, plain, Encoders, Killer, Sink, FPS};
+use lumap_sources::Frame;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant, SystemTime};
+
+/// How often a recording that waits for its camera looks for a picture.
+const LOOK: Duration = Duration::from_millis(20);
+/// Slots written in one round when behind: repeats of one picture, which cost an encoder
+/// little, so a short stall is made up within a second.
+const BURST: u64 = 4;
+/// Further behind than this (two seconds), the slots are given up, not made up: an encoder
+/// that cannot keep pace would only fall further back, and the film would end up showing a
+/// time long past.
+const BEHIND: u64 = FPS as u64 * 2;
+/// How long an encoder is given to finish its file.
+const FINISH: Duration = Duration::from_secs(10);
+/// The free disk space is read once in this many slots (two seconds).
+const SPACE_EVERY: u64 = FPS as u64 * 2;
+
+pub(super) fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Minutes and seconds, for a message: `0:07`, `12:30`, `1:02:03`.
+pub fn clock(seconds: f64) -> String {
+    let s = seconds.max(0.0).round() as u64;
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s % 3600 / 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+/// How a recording ended.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Outcome {
+    /// The finished files, in order: one, or two when the recording had to move to another
+    /// folder. Empty when nothing was recorded.
+    pub files: Vec<PathBuf>,
+    /// How much film there is, in seconds.
+    pub seconds: f64,
+    /// How much is missing because the computer could not keep up, in seconds.
+    pub missing: f64,
+    /// For how much of it the camera sent no picture of the room, in seconds.
+    pub no_picture: f64,
+    /// Why it ended, when it was not asked to.
+    pub problem: Option<String>,
+    /// What else happened on the way.
+    pub notes: Vec<String>,
+}
+
+impl Outcome {
+    /// One line for the status bar and the log.
+    pub fn summary(&self) -> String {
+        let Some(last) = self.files.last() else {
+            return match &self.problem {
+                Some(why) => format!("Could not record: {why}."),
+                None => "Nothing was recorded: the camera sent no picture.".into(),
+            };
+        };
+        let name = last.file_name().map_or_else(
+            || last.display().to_string(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let mut line = format!("Recorded {} to {name}", clock(self.seconds));
+        if self.files.len() > 1 {
+            line.push_str(&format!(" and {} more file(s)", self.files.len() - 1));
+        }
+        line.push('.');
+        if let Some(why) = &self.problem {
+            line.push_str(&format!(" It stopped early: {why}."));
+        }
+        if self.no_picture >= 1.0 {
+            line.push_str(&format!(
+                " The camera sent no picture for {} of it.",
+                clock(self.no_picture)
+            ));
+        }
+        if self.missing >= 1.0 {
+            line.push_str(&format!(
+                " {} is missing: the computer was too busy to keep up.",
+                clock(self.missing)
+            ));
+        }
+        for note in &self.notes {
+            line.push(' ');
+            line.push_str(note);
+        }
+        line
+    }
+}
+
+/// What the writer says of itself while it runs.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Report {
+    /// The file being written, once there is one.
+    pub file: Option<PathBuf>,
+    /// Slots written so far.
+    pub frames: u64,
+    /// Free bytes on the recording's disk, when that is getting low.
+    pub low_space: Option<u64>,
+    /// How it ended, once it has.
+    pub outcome: Option<Outcome>,
+}
+
+/// What the app and the writer share.
+#[derive(Default)]
+pub(super) struct Shared {
+    /// The camera's stream, handed over by the app every frame: a camera that was opened
+    /// afresh is a new stream.
+    pub stream: Mutex<Option<Arc<dyn CameraStream>>>,
+    /// When to stop, once the recording was asked to: the camera's lag after the asking.
+    pub stop_at: Mutex<Option<Instant>>,
+    /// What the writer says of itself.
+    pub report: Mutex<Report>,
+    /// Ends the encoder when the writer is stuck in it.
+    pub killer: Mutex<Option<Killer>>,
+}
+
+/// One file being written.
+struct Roll {
+    sink: Box<dyn Sink>,
+    part: PathBuf,
+    done: PathBuf,
+    size: (u32, u32),
+    /// When its first slot was due.
+    t0: Instant,
+    /// Slots gone by: written or given up.
+    slots: u64,
+    /// The picture the next slot gets.
+    held: Arc<Frame>,
+    /// The stream and the frame count `held` came from.
+    seen: (usize, u64),
+    /// `held` is not a picture of the room, or there is no stream.
+    dark: bool,
+    /// The slot at which the free disk space was last read.
+    space_at: u64,
+}
+
+/// Writes one recording: waits for the camera's first picture, then fills the film's slots
+/// until told to stop.
+pub(super) struct Writer {
+    encoders: Arc<dyn Encoders>,
+    plan: Plan,
+    shared: Arc<Shared>,
+    roll: Option<Roll>,
+    /// The next folder of the plan to try.
+    folder: usize,
+    /// The recording has already moved on to another folder once.
+    moved: bool,
+    files: Vec<PathBuf>,
+    frames: u64,
+    skipped: u64,
+    dark: u64,
+    notes: Vec<String>,
+    over: bool,
+}
+
+impl Writer {
+    pub fn new(encoders: Arc<dyn Encoders>, plan: Plan, shared: Arc<Shared>) -> Self {
+        Self {
+            encoders,
+            plan,
+            shared,
+            roll: None,
+            folder: 0,
+            moved: false,
+            files: Vec::new(),
+            frames: 0,
+            skipped: 0,
+            dark: 0,
+            notes: Vec::new(),
+            over: false,
+        }
+    }
+
+    /// One round at `now`. Returns how long to wait before the next, or `None` once the
+    /// recording is over (its outcome is then in the shared report).
+    pub fn step(&mut self, now: Instant) -> Option<Duration> {
+        if self.over {
+            return None;
+        }
+        let stopping = lock(&self.shared.stop_at).is_some_and(|at| now >= at);
+        let stream = lock(&self.shared.stream)
+            .clone()
+            .filter(|s| s.error().is_none());
+        if self.roll.is_none() {
+            if stopping {
+                return self.end(None);
+            }
+            // The film starts with the first picture of the room: a phone that is still
+            // connecting, or locked, sends a sign on black, and that is not the show.
+            let first = stream
+                .as_ref()
+                .and_then(|s| s.latest())
+                .filter(|f| !lumap_vision::feed::is_dead(f.width, f.height, &f.rgba));
+            let Some(first) = first else {
+                return Some(LOOK);
+            };
+            match self.open(&first, now) {
+                Ok(roll) => self.roll = Some(roll),
+                Err(why) => return self.end(Some(why)),
+            }
+        }
+        self.look(stream.as_ref());
+        if let Err(why) = self.fill(now) {
+            return self.broke(why, now, stopping);
+        }
+        if stopping {
+            self.close();
+            return self.end(None);
+        }
+        if let Some(why) = self.space_left() {
+            return self.broke(why, now, false);
+        }
+        self.publish();
+        let roll = self.roll.as_ref()?;
+        let next = roll.t0 + slot_time(roll.slots);
+        Some(next.saturating_duration_since(now))
+    }
+
+    /// Takes the camera's newest picture, when there is a new one.
+    fn look(&mut self, stream: Option<&Arc<dyn CameraStream>>) {
+        let Some(roll) = &mut self.roll else {
+            return;
+        };
+        let Some(stream) = stream else {
+            // The camera is down: the last picture is held, and the time is counted.
+            roll.dark = true;
+            return;
+        };
+        let seen = (
+            Arc::as_ptr(stream).cast::<()>() as usize,
+            stream.frames_seen(),
+        );
+        if seen == roll.seen {
+            return;
+        }
+        roll.seen = seen;
+        if let Some(frame) = stream.latest() {
+            roll.dark = lumap_vision::feed::is_dead(frame.width, frame.height, &frame.rgba);
+            roll.held = fitted(frame, roll.size);
+        }
+    }
+
+    /// Writes the slots that are due at `now`.
+    fn fill(&mut self, now: Instant) -> Result<(), String> {
+        let Some(roll) = &mut self.roll else {
+            return Ok(());
+        };
+        let elapsed = now.saturating_duration_since(roll.t0).as_micros();
+        let due_by_now = u64::try_from(elapsed * u128::from(FPS) / 1_000_000).unwrap_or(u64::MAX);
+        let mut due = (due_by_now + 1).saturating_sub(roll.slots);
+        if due > BEHIND {
+            // Too far behind to make up: the film skips to now.
+            let given_up = due - 1;
+            roll.slots += given_up;
+            self.skipped += given_up;
+            due = 1;
+        }
+        for _ in 0..due.min(BURST) {
+            roll.sink.write(&roll.held)?;
+            roll.slots += 1;
+            self.frames += 1;
+            self.dark += u64::from(roll.dark);
+        }
+        Ok(())
+    }
+
+    /// Reads the free disk space every two seconds of film. Returns why the recording has to
+    /// stop, when the disk is all but full.
+    fn space_left(&mut self) -> Option<String> {
+        let roll = self.roll.as_mut()?;
+        if roll.slots < roll.space_at + SPACE_EVERY {
+            return None;
+        }
+        roll.space_at = roll.slots;
+        let free = (self.plan.space)(roll.part.parent()?)?;
+        lock(&self.shared.report).low_space = (free < LOW).then_some(free);
+        (free < FLOOR).then(|| "the disk is almost full".to_string())
+    }
+
+    /// Starts a file for a recording whose first picture is `first`, in the first folder of
+    /// the plan that takes one.
+    fn open(&mut self, first: &Arc<Frame>, now: Instant) -> Result<Roll, String> {
+        let size = fit((first.width, first.height));
+        let name = files::clean_name(&self.plan.show);
+        let mut why = String::from("there is no folder to record into");
+        while let Some(dir) = self.plan.folders.get(self.folder).cloned() {
+            self.folder += 1;
+            match self.open_in(&dir, &name, size) {
+                Ok((sink, part, done)) => {
+                    log::info!("recording to {}", part.display());
+                    *lock(&self.shared.killer) = Some(sink.killer());
+                    lock(&self.shared.report).file = Some(done.clone());
+                    return Ok(Roll {
+                        sink,
+                        part,
+                        done,
+                        size,
+                        t0: now,
+                        slots: 0,
+                        held: fitted(Arc::clone(first), size),
+                        seen: (0, 0),
+                        dark: false,
+                        space_at: 0,
+                    });
+                }
+                Err(e) => {
+                    log::warn!("cannot record into {}: {e}", dir.display());
+                    why = format!("{e} ({})", dir.display());
+                }
+            }
+        }
+        Err(why)
+    }
+
+    /// Starts a file in `dir`: room on its disk, interrupted recordings finished, the next
+    /// take claimed, the encoder running.
+    fn open_in(
+        &self,
+        dir: &Path,
+        name: &str,
+        size: (u32, u32),
+    ) -> Result<(Box<dyn Sink>, PathBuf, PathBuf), String> {
+        if (self.plan.space)(dir).is_some_and(|free| free < FLOOR) {
+            return Err("the disk is almost full".into());
+        }
+        files::leftovers(&*self.encoders, dir, SystemTime::now());
+        let (part, done) = files::claim(dir, name).map_err(|e| plain(&e.to_string()))?;
+        match self.encoders.start(size, &self.plan.show, &part) {
+            Ok(sink) => Ok((sink, part, done)),
+            Err(e) => {
+                let _ = std::fs::remove_file(&part);
+                Err(e)
+            }
+        }
+    }
+
+    /// Finishes the file being written and keeps what there is of it.
+    fn close(&mut self) {
+        let Some(roll) = self.roll.take() else {
+            return;
+        };
+        *lock(&self.shared.killer) = None;
+        if let Err(why) = roll.sink.finish(FINISH) {
+            log::warn!("the encoder of {}: {why}", roll.part.display());
+        }
+        self.files
+            .extend(files::finish(&*self.encoders, &roll.part, &roll.done));
+    }
+
+    /// The file being written cannot go on (`why`): what there is of it is kept, and the
+    /// recording goes on once in the next folder of the plan, when there is one and nobody
+    /// asked it to stop.
+    fn broke(&mut self, why: String, now: Instant, stopping: bool) -> Option<Duration> {
+        let held = self.roll.as_ref().map(|r| Arc::clone(&r.held));
+        self.close();
+        let (Some(held), false, false) = (held, stopping, self.moved) else {
+            return self.end(Some(why));
+        };
+        self.moved = true;
+        match self.open(&held, now) {
+            Ok(roll) => {
+                let dir = roll
+                    .part
+                    .parent()
+                    .map(Path::to_path_buf)
+                    .unwrap_or_default();
+                self.notes
+                    .push(format!("It went on in {} because {why}.", dir.display()));
+                self.roll = Some(roll);
+                self.publish();
+                Some(Duration::ZERO)
+            }
+            Err(_) => self.end(Some(why)),
+        }
+    }
+
+    fn publish(&self) {
+        lock(&self.shared.report).frames = self.frames;
+    }
+
+    /// The recording is over: says how it went.
+    fn end(&mut self, problem: Option<String>) -> Option<Duration> {
+        self.over = true;
+        let per = f64::from(FPS);
+        let outcome = Outcome {
+            files: std::mem::take(&mut self.files),
+            seconds: self.frames as f64 / per,
+            missing: self.skipped as f64 / per,
+            no_picture: self.dark as f64 / per,
+            problem,
+            notes: std::mem::take(&mut self.notes),
+        };
+        log::info!("{}", outcome.summary());
+        let mut report = lock(&self.shared.report);
+        report.frames = self.frames;
+        report.outcome = Some(outcome);
+        None
+    }
+}
+
+/// When slot `n` of a file is due, counted from its first.
+fn slot_time(n: u64) -> Duration {
+    Duration::from_micros(n.saturating_mul(1_000_000) / u64::from(FPS))
+}
+
+/// `frame` at the recording's size: itself when it has that size, cut by the odd row or
+/// column an even size leaves over, and otherwise scaled to fit with black around it (a camera
+/// that came back at another size, or another camera).
+pub(super) fn fitted(frame: Arc<Frame>, size: (u32, u32)) -> Arc<Frame> {
+    let (w, h) = size;
+    if (frame.width, frame.height) == size {
+        return frame;
+    }
+    let mut out = Frame::solid(w, h, [0, 0, 0, 255]);
+    let row = |y: u32, width: u32| (y * width * 4) as usize;
+    if frame.width >= w && frame.height >= h && frame.width - w <= 1 && frame.height - h <= 1 {
+        for y in 0..h {
+            let (from, to) = (row(y, frame.width), row(y, w));
+            let len = (w * 4) as usize;
+            out.rgba[to..to + len].copy_from_slice(&frame.rgba[from..from + len]);
+        }
+        return Arc::new(out);
+    }
+    let (fw, fh) = (
+        u64::from(frame.width.max(1)),
+        u64::from(frame.height.max(1)),
+    );
+    let (sw, sh) = if fw * u64::from(h) >= fh * u64::from(w) {
+        (
+            w,
+            u32::try_from(fh * u64::from(w) / fw)
+                .unwrap_or(h)
+                .clamp(1, h),
+        )
+    } else {
+        (
+            u32::try_from(fw * u64::from(h) / fh)
+                .unwrap_or(w)
+                .clamp(1, w),
+            h,
+        )
+    };
+    let Some(source) = image::RgbaImage::from_raw(frame.width, frame.height, frame.rgba.clone())
+    else {
+        return Arc::new(out);
+    };
+    let scaled = image::imageops::resize(&source, sw, sh, image::imageops::FilterType::Triangle);
+    let (ox, oy) = ((w - sw) / 2, (h - sh) / 2);
+    let len = (sw * 4) as usize;
+    for y in 0..sh {
+        let from = row(y, sw);
+        let to = row(oy + y, w) + (ox * 4) as usize;
+        out.rgba[to..to + len].copy_from_slice(&scaled.as_raw()[from..from + len]);
+    }
+    Arc::new(out)
+}
+
+/// Runs a writer on a thread of its own until its recording is over.
+pub(super) fn spawn(mut writer: Writer) -> std::io::Result<std::thread::JoinHandle<()>> {
+    std::thread::Builder::new()
+        .name("lumap-record".into())
+        .spawn(move || {
+            while let Some(wait) = writer.step(Instant::now()) {
+                if !wait.is_zero() {
+                    std::thread::sleep(wait.min(LOOK));
+                }
+            }
+        })
+}

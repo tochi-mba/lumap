@@ -20,6 +20,7 @@ struct Shortcuts {
     go: bool,
     delete: bool,
     blackout: bool,
+    record: bool,
     identify: bool,
     grid: bool,
     snap: bool,
@@ -78,7 +79,7 @@ impl LumapApp {
         if typing {
             return;
         }
-        // Show mode answers only GO, blackout, help and Escape Escape: everything else could
+        // Show mode answers only GO, blackout, record, help and Escape Escape: everything else could
         // change, close or label what the audience is looking at.
         if k.go {
             let clock = self.editor.sources.time();
@@ -87,6 +88,9 @@ impl LumapApp {
         if k.blackout {
             let clock = self.editor.sources.time();
             self.editor.toggle_blackout(clock);
+        }
+        if k.record {
+            self.record_key(now);
         }
         if k.help {
             self.panels.help = !self.panels.help;
@@ -176,6 +180,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool) -> Shortcuts {
         delete: i.consume_key(Modifiers::NONE, Key::Delete)
             || i.consume_key(Modifiers::NONE, Key::Backspace),
         blackout: i.consume_key(Modifiers::NONE, Key::B),
+        record: i.consume_key(Modifiers::NONE, Key::R),
         identify: i.consume_key(Modifiers::NONE, Key::I),
         grid: i.consume_key(Modifiers::NONE, Key::G),
         snap: i.consume_key(Modifiers::NONE, Key::S),

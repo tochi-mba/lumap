@@ -27,6 +27,7 @@ impl Editor {
             }
             ["cue", id, "go"] => self.cue_go_id(id, now),
             ["paint", id, "clear"] => super::super::room::clear_paint(id),
+            ["record", verb] => self.record_control(verb, &patch.value),
             _ => match self.project.apply_patch(patch) {
                 Ok(()) => {
                     self.dirty = true;
@@ -45,6 +46,26 @@ impl Editor {
             self.last_patch = Some(format!("{} = {:?}", patch.address, patch.value));
         }
         ok
+    }
+
+    /// `/record/start`, `/record/stop`, `/record/toggle`, and `/record/active` with a value. A
+    /// button that sends 1 when pressed and 0 when let go would start and at once stop a
+    /// recording, so the three commands ignore a zero.
+    fn record_control(&mut self, verb: &str, value: &ParamValue) -> bool {
+        use super::super::record::Ask;
+        let on = value.as_bool().unwrap_or(true);
+        let ask = match verb {
+            "active" => Some(if on { Ask::Start } else { Ask::Stop }),
+            "start" if on => Some(Ask::Start),
+            "stop" if on => Some(Ask::Stop),
+            "toggle" if on => Some(Ask::Toggle),
+            "start" | "stop" | "toggle" => None,
+            _ => return false,
+        };
+        if ask.is_some() {
+            self.record_ask = ask;
+        }
+        true
     }
 
     /// Takes over the running controllers and session preferences of the editor this one
@@ -327,6 +348,7 @@ impl Editor {
                     })
                     .collect(),
                 current: self.cues.current,
+                recording: self.recording,
             });
         }
         n

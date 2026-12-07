@@ -27,6 +27,7 @@
 <h1>lumap <small id="status">connecting…</small></h1>
 <section>
   <button id="blackout" class="blackout">Blackout</button>
+  <button id="record">Record the show</button>
   <div class="row"><label>Master</label><input type="range" id="master" min="0" max="1" step="0.01"></div>
 </section>
 <section><h2>Cues</h2><div id="cues"></div><button class="go" id="go">GO</button></section>
@@ -60,6 +61,9 @@ function render() {
   const bo = document.getElementById('blackout');
   bo.classList.toggle('on', !!p['/show/blackout']);
   bo.textContent = p['/show/blackout'] ? 'BLACKOUT (tap to clear)' : 'Blackout';
+  const rec = document.getElementById('record');
+  rec.classList.toggle('on', !!state.recording);
+  rec.textContent = state.recording ? 'REC (tap to stop)' : 'Record the show';
   if (dragging !== '/show/master') document.getElementById('master').value = p['/show/master'] ?? 1;
   const outputs = document.getElementById('outputs'), surfaces = document.getElementById('surfaces');
   for (const [address, value] of Object.entries(p)) {
@@ -79,13 +83,16 @@ function render() {
 async function poll() {
   try {
     const r = await fetch('/api/state'); const s = await r.json();
-    state.params = s.params; state.cues = s.cues; state.current = s.current;
+    state.params = s.params; state.cues = s.cues; state.current = s.current; state.recording = !!s.recording;
     document.getElementById('status').textContent = s.name || 'connected';
     render();
   } catch (e) { document.getElementById('status').textContent = 'offline'; }
   setTimeout(poll, 500);
 }
 document.getElementById('blackout').onclick = () => setParam('/show/blackout', !state.params['/show/blackout']);
+document.getElementById('record').onclick = () => {
+  if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording);
+};
 document.getElementById('master').addEventListener('input', e => { dragging = '/show/master'; setParam('/show/master', parseFloat(e.target.value)); });
 document.getElementById('master').addEventListener('change', () => { dragging = null; });
 document.getElementById('go').onclick = () => post('/api/cue/go', {});

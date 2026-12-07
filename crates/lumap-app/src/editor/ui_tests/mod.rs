@@ -82,6 +82,11 @@ fn app(editor: Editor) -> LumapApp {
     app.editor.cameras = std::sync::Arc::clone(&cameras);
     // The cameras are listed on a thread of their own: have the list in before the first frame.
     app.camera = super::camera::fakes::listed(super::camera::CameraHub::new(cameras));
+    // Fake encoders and a folder under the tests' own, so no test can write video anywhere.
+    app.record = super::record::Recorder::new(std::sync::Arc::new(
+        lumap_sources::record::FakeEncoders::default(),
+    ));
+    app.settings.record_folder = config_dir().join("recordings").display().to_string();
     app
 }
 
@@ -783,6 +788,7 @@ mod control_tests;
 mod golive_tests;
 mod looks_tests;
 mod map_tests;
+mod record_tests;
 mod show_tests;
 mod update_tests;
 

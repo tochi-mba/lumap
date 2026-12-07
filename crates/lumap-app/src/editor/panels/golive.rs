@@ -21,6 +21,7 @@ pub fn sheet(
     }
     let mut checks = editor.preflight(monitors, state.ffmpeg_ok);
     checks.extend(editor.preflight_camera(drift));
+    checks.extend(Editor::preflight_recording(&state.record));
     let ready = checks.iter().all(|c| c.ok);
     let mut fix = None;
     let mut go = false;

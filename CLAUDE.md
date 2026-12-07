@@ -20,7 +20,9 @@ guide is `docs/manual.md`.
 - `crates/lumap-sources/`: RGBA frames, test patterns, calibration overlays (`overlay.rs`),
   images, video via an `ffmpeg` subprocess (`video.rs`), image sequences and GIFs, generators,
   the frame clock, the Spout receiver (`spout.rs`, native on Windows behind the `spout`
-  feature, stub elsewhere), and `SourceSet` (every source of a project, polled per frame).
+  feature, stub elsewhere), `SourceSet` (every source of a project, polled per frame), and
+  `record/` (the video writer: an ffmpeg child fed raw frames, the encoder choice, the
+  fragmented file that plays however it ends, `FakeEncoders` for tests).
 - `crates/lumap-render/`: `scene` (project output → draw list, overlays appended as a
   full-frame draw), `software` (f64 reference rasteriser, the oracle), `gpu` (wgpu two-pass
   renderer, same maths), `compare` (diff metrics). WGSL shaders in `src/shaders/`. Golden
@@ -35,6 +37,12 @@ guide is `docs/manual.md`.
   `control.rs` cue panel and controller section, `dialogs.rs`), `canvas.rs`, `stage.rs`,
   `handles.rs`, `outputs.rs` (output windows), `thumbs.rs`, `ui_tests/` (egui_kittest drives
   the real UI).
+- `crates/lumap-app/src/editor/record/`: recording the show through the camera. `mod.rs`
+  (`Recorder`: off, waiting, recording, finishing), `writer.rs` (the paced thread: 30 slots a
+  second on its own clock, never a backlog), `files.rs` (folders, names, takes, leftovers, free
+  space), `app.rs` (who may start and stop it, the close hold). A transport command like
+  `/cue/go` (`/record/*`), not a project parameter. It takes the hub's one camera stream and
+  never opens a second.
 - `site/`: the GitHub Pages site (static, no build step; REX ink/signal style shared with the
   other REX products). `scripts/check_site.py` is its gate, tested by `tests/site/`; the page
   script `site/app.js` is tested with `node --test`. `cargo xtask site` runs all three.
