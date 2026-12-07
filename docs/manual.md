@@ -214,6 +214,9 @@ of each projector the camera saw, offers *Use measured blends* and *See them in 
 allows for what it does differently. Its picture arrives late, and over Wi-Fi not equally late
 each time: the scan measures the delay, waits for each pattern to arrive before photographing
 it, and waits longer when the delay is uneven. The scan sheet says when the camera runs behind.
+A phone also keeps adjusting its exposure for a few seconds after the white pattern, which is
+not taken for black arriving: black is photographed once the projector's light has gone out,
+or after ten seconds without seeing it.
 A stripe photo taken before a late frame arrived shows up as a pair with no contrast, and that
 pair is photographed again. While the phone connects it sends a loading screen, and a paused
 screen when its camera stops or the link drops: the scan waits for the room to come back (half
