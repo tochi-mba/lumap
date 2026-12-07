@@ -153,13 +153,42 @@ impl Line {
 /// counted only where the gradient points along `n`. `None` when no edge is strong enough or the
 /// strongest sits at the end of the range (the real edge is further away).
 pub(crate) fn edge_offset(prep: &Prepared, p: Vec2, n: Vec2, range: f64) -> Option<f64> {
-    let steps = ((range / STEP).round() as usize).clamp(1, 16);
+    edge_offset_step(prep, p, n, range.min(8.0), Step::Either)
+}
+
+/// Which way the brightness steps across an edge, going along the direction searched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Step {
+    /// Any edge.
+    #[default]
+    Either,
+    /// From bright to dark: leaving a lit object for the dark behind it.
+    Darker,
+    /// From dark to bright.
+    Brighter,
+}
+
+/// [`edge_offset`] for edges whose brightness steps the way `step` says along `n`, searched
+/// up to 12 px either way.
+pub(crate) fn edge_offset_step(
+    prep: &Prepared,
+    p: Vec2,
+    n: Vec2,
+    range: f64,
+    step: Step,
+) -> Option<f64> {
+    let steps = ((range / STEP).round() as usize).clamp(1, 24);
     let count = 2 * steps + 1;
-    let mut vals = [0.0f64; 33];
+    let mut vals = [0.0f64; 49];
     for (k, v) in vals.iter_mut().enumerate().take(count) {
         let o = (k as f64 - steps as f64) * STEP;
         let (gx, gy) = prep.gradient_at(p + n * o);
-        let along = (gx * n.x + gy * n.y).abs();
+        let rise = gx * n.x + gy * n.y;
+        let along = match step {
+            Step::Either => rise.abs(),
+            Step::Darker => (-rise).max(0.0),
+            Step::Brighter => rise.max(0.0),
+        };
         let full = gx.hypot(gy);
         *v = if full > 0.0 && along >= ALIGN * full {
             along

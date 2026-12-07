@@ -97,6 +97,15 @@ fn apply(
             let id = crate::editor::wall::add_straight_screen(e, projector, *clear)?;
             return Ok(Some(json!({ "surface": id })));
         }
+        Action::OutlineSurface {
+            projector,
+            points,
+            name,
+        } => {
+            let name = name.as_deref().unwrap_or("outline");
+            let id = crate::editor::wall::add_outline_surface(e, projector, name, points)?;
+            return Ok(Some(json!({ "surface": id })));
+        }
         Action::SetCorners { surface, corners } => {
             let q = Quad {
                 corners: corners.map(|[x, y]| Vec2::new(x, y)),

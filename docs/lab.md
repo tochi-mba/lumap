@@ -26,7 +26,10 @@ action list.
 
 - `GET /lab/ping` reports whether the server and editor are responsive.
 - `GET /lab/state` returns the editor, show, outputs, selections, readiness, scan and frame-rate
-  state. While a scan runs, `scan_story` says how it is going: what it is doing with the pattern
+  state. A projector's `scan` is `{"loading": true}` while the scan its show names is being
+  read and `{"error": "..."}` when it could not be. `{"do": "outline_surface", "projector":
+  "wall", "points": [[x, y], ...]}` adds a surface for an outline of any shape (normalised
+  output coordinates): a quad over its bounding box that shows only inside the outline. While a scan runs, `scan_story` says how it is going: what it is doing with the pattern
   that is up (`stage`), how exactly pixels are placed so far (`precision`, in projector pixels
   across and down), and how clearly each stripe pair read (`pairs`). `POST /lab/act` runs one or
   more editor actions.
@@ -35,7 +38,9 @@ action list.
   returns a settled per-pixel median. A camera that had to be started for the photo is waited
   for (up to 15 s): the settle time counts from its first picture of the room, and a camera
   that sends only black or a sign (a phone's loading spinner) is answered with 503 and why,
-  never with a black photo. `POST /lab/record` accepts `{"seconds": 5}`.
+  never with a black photo. A photo also leaves out frames that are a sign and frames taken
+  while the camera's exposure is still moving (it waits up to 3 s for two frames in a row that
+  agree), so one photo can be trusted without retaking it. `POST /lab/record` accepts `{"seconds": 5}`.
 - `GET /lab/projector/<id>.png` and `GET /lab/ui.png` capture the exact output and editor.
   `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects a click, key, typing,
   drag or scroll event.

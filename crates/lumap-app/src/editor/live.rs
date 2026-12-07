@@ -100,7 +100,7 @@ impl LumapApp {
     /// too while the cameras are still being listed and the show has not chosen one.
     pub(crate) fn camera_device(&mut self) -> Option<String> {
         let chosen = self.editor.project.camera.device.clone();
-        self.camera.resolve(&chosen)
+        self.camera.resolve_kept(&chosen)
     }
 
     /// What to say when [`LumapApp::camera_device`] has no camera: that there is none, or that

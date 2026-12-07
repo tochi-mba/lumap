@@ -60,6 +60,14 @@ pub fn state(app: &mut LumapApp) -> Value {
                     "taken": s.stats.taken,
                 })
             });
+            // A scan the show names and does not have says why, where it used to read as none.
+            let scan = scan.or_else(|| {
+                if e.scans.loading(&o.id) {
+                    Some(json!({ "loading": true }))
+                } else {
+                    e.scans.error(&o.id).map(|why| json!({ "error": why }))
+                }
+            });
             json!({
                 "id": o.id,
                 "size": [o.width, o.height],

@@ -8,6 +8,13 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Outlines of any shape.** `lumap_vision::outline` moves a rough outline onto an object's
+  real edge and can be told which way the brightness steps there (a white bowl's edge goes
+  from bright to dark leaving it; the cloth beside it does not), and measures a projected
+  outline against the edge it was meant for all the way round, with the nudge that puts it
+  right. The lab's `outline_surface` action adds a surface for an outline in one step: a
+  quad over its bounding box with the outline as its window.
+
 - **A Claude skill that makes shows.** `.claude/skills/lumap-show/` teaches Claude Code to make a
   show on the real rig through `lumap --lab`: check the camera, scan, fit surfaces to the real
   edges of objects (flat faces and round ones such as a bowl), prove the fit with projected
@@ -178,6 +185,21 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   and says when the show is back. The lab's state has the same figures as `pace`.
 
 ### Fixed
+
+- The thin bright line along the top of a projection is gone. A projector window is made
+  without a frame and goes fullscreen a moment later; the windowing library gave the
+  frameless window a drop shadow and moved its picture down one pixel to make room, so the
+  top row of the projector showed the desktop and the bottom row of the show was lost. The
+  window is now told again that it has no frame once it is fullscreen.
+- Opening a show that names no camera keeps the camera in use. It used to fall to the first
+  camera in the list (on a laptop the one in its lid), so a show opened through the lab was
+  watched by the wrong camera without a word.
+- A scan that a show names and that cannot be read says so: a warning in the log, and
+  `{"error": ...}` (or `{"loading": true}`) for that projector in the lab's state, where it
+  used to read as no scan at all.
+- A lab photo leaves out frames that are a sign and frames taken while the camera's exposure
+  is still moving; on the rig two photos in twenty-four were a spinner or half-way through an
+  exposure change even after eight seconds of settling.
 
 - lumap comes back when the graphics card stops answering. A driver can take its device away
   from a running program (a hung driver, a display that reconnects); the next picture then

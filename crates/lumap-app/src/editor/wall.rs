@@ -257,7 +257,9 @@ pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, size: (
             };
             editor.add_surface_shaped(output, &name, WarpKind::Quad(q), Vec::new());
         }
-        _ => add_bounded(editor, output, &name, &pts, true),
+        _ => {
+            let _ = add_bounded(editor, output, &name, &pts, true);
+        }
     }
 }
 
@@ -303,7 +305,7 @@ fn add_all_as_one(editor: &mut Editor, output: &str, suggestions: &[Suggestion],
         .flat_map(|s| &s.points)
         .map(|p| Vec2::new(p.x / size.0, p.y / size.1))
         .collect();
-    add_bounded(editor, output, "scanned-wall", &points, false);
+    let _ = add_bounded(editor, output, "scanned-wall", &points, false);
 }
 
 /// Adds a surface for a picked outline (a quad when it has four clear corners).
@@ -318,16 +320,22 @@ pub fn add_outline(editor: &mut Editor, output: &str, o: &Outline, size: (f64, f
         }
         None => {
             let pts: Vec<Vec2> = o.points.iter().map(n).collect();
-            add_bounded(editor, output, "object", &pts, true);
+            let _ = add_bounded(editor, output, "object", &pts, true);
         }
     }
 }
 
 /// A surface covering the outline's bounding box, with a window cut-out of the outline (in the
 /// surface's own 0..1 space, which over an axis-aligned box is the box-relative position).
-fn add_bounded(editor: &mut Editor, output: &str, name: &str, pts: &[Vec2], mask: bool) {
+fn add_bounded(
+    editor: &mut Editor,
+    output: &str,
+    name: &str,
+    pts: &[Vec2],
+    mask: bool,
+) -> Option<String> {
     if pts.len() < 3 {
-        return;
+        return None;
     }
     let (mut lo, mut hi) = (pts[0], pts[0]);
     for p in pts {
@@ -347,7 +355,38 @@ fn add_bounded(editor: &mut Editor, output: &str, name: &str, pts: &[Vec2], mask
     } else {
         Vec::new()
     };
-    editor.add_surface_shaped(output, name, WarpKind::Quad(quad), masks);
+    Some(editor.add_surface_shaped(output, name, WarpKind::Quad(quad), masks))
+}
+
+/// Adds a surface for an outline of any shape, given in the output's 0..1 space: a surface
+/// over its bounding box that shows only inside the outline. One undo step. Returns its id.
+pub fn add_outline_surface(
+    editor: &mut Editor,
+    output: &str,
+    name: &str,
+    points: &[[f64; 2]],
+) -> Result<String, String> {
+    if editor.project.output(output).is_none() {
+        return Err(format!("No projector {output}."));
+    }
+    if points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("An outline's corners are numbers from 0 to 1.".into());
+    }
+    let pts: Vec<Vec2> = points.iter().map(|[x, y]| Vec2::new(*x, *y)).collect();
+    let (lo, hi) = pts.iter().fold(
+        (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN)),
+        |(lo, hi), p| {
+            (
+                Vec2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Vec2::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        },
+    );
+    if pts.len() < 3 || hi.x - lo.x < 1e-4 || hi.y - lo.y < 1e-4 {
+        return Err("An outline needs three corners at least, and some area.".into());
+    }
+    add_bounded(editor, output, name, &pts, true)
+        .ok_or_else(|| "An outline needs three corners at least.".into())
 }
 
 /// Cuts an outline out of a surface (a hole where the object is).
@@ -455,6 +494,47 @@ pub(crate) mod tests {
             &lumap_vision::Rgba::from_gray(&grey),
             &lumap_vision::graycode::ScanStats::default(),
         )
+    }
+
+    #[test]
+    fn an_outline_becomes_a_surface_over_its_box_that_shows_only_inside_it() {
+        let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+        let output = editor.project.outputs[0].id.clone();
+        let before = editor.project.surfaces.len();
+        let tri = [[0.2, 0.2], [0.6, 0.3], [0.4, 0.7]];
+        let id = add_outline_surface(&mut editor, &output, "bowl", &tri).unwrap();
+        assert!(id.starts_with("bowl"), "{id}");
+        let surface = editor.project.surface(&id).unwrap();
+        let WarpKind::Quad(q) = &surface.warp else {
+            panic!("an outline's surface is a quad over its box");
+        };
+        assert_eq!(q.corners[0], Vec2::new(0.2, 0.2));
+        assert_eq!(q.corners[2], Vec2::new(0.6, 0.7));
+        // The outline in the box's own space, as a window.
+        assert_eq!(surface.masks.len(), 1);
+        assert!(!surface.masks[0].subtract);
+        let m = &surface.masks[0].points;
+        assert!(
+            (m[1].x - 1.0).abs() < 1e-9 && (m[1].y - 0.2).abs() < 1e-9,
+            "{m:?}"
+        );
+        assert!(
+            (m[2].x - 0.5).abs() < 1e-9 && (m[2].y - 1.0).abs() < 1e-9,
+            "{m:?}"
+        );
+        // One undo step, and the bad ones say why.
+        editor.undo();
+        assert_eq!(editor.project.surfaces.len(), before);
+        for (points, why) in [
+            (&[[0.1, 0.1], [0.5, 0.5]][..], "three corners"),
+            (&[[0.1, 0.1], [0.5, 0.1], [0.9, 0.1]][..], "some area"),
+            (&[[0.1, f64::NAN], [0.5, 0.1], [0.9, 0.5]][..], "numbers"),
+        ] {
+            let said = add_outline_surface(&mut editor, &output, "x", points).unwrap_err();
+            assert!(said.contains(why), "{said}");
+        }
+        let said = add_outline_surface(&mut editor, "nowhere", "x", &tri).unwrap_err();
+        assert!(said.contains("No projector"), "{said}");
     }
 
     #[test]

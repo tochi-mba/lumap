@@ -298,6 +298,10 @@ fn the_wire_format_of_every_action() {
         {"do": "add_surface", "projector": "left"},
         {"do": "straight_screen", "projector": "left"},
         {"do": "straight_screen", "projector": "left", "clear": true},
+        {"do": "outline_surface", "projector": "left",
+         "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
+        {"do": "outline_surface", "projector": "left", "name": "bowl",
+         "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
         {"do": "set_corners", "surface": "wall",
          "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]},
         {"do": "apply_look", "look": "Aurora"},
@@ -356,6 +360,16 @@ fn the_wire_format_of_every_action() {
         Action::StraightScreen {
             projector: "left".into(),
             clear: true,
+        },
+        Action::OutlineSurface {
+            projector: "left".into(),
+            points: vec![[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]],
+            name: None,
+        },
+        Action::OutlineSurface {
+            projector: "left".into(),
+            points: vec![[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]],
+            name: Some("bowl".into()),
         },
         Action::SetCorners {
             surface: "wall".into(),

@@ -33,6 +33,10 @@ enum Wait {
         settle: Duration,
         /// Set while a camera that had no picture of the room is waited for: until when.
         warming: Option<Instant>,
+        /// The brightness of the frame before, to tell when the exposure stands still.
+        level: Option<f64>,
+        /// Until when the photo waits for a steady picture, once frames come.
+        unsteady: Option<Instant>,
     },
     Shot {
         pending: Pending,
@@ -158,6 +162,8 @@ impl LabRuntime {
                     seen,
                     settle,
                     warming: warm::cold(picture.as_deref()).then(|| now + warm::LONGEST),
+                    level: None,
+                    unsteady: None,
                 });
             }
             LabRequest::CameraInfo => pending.reply(Reply::Json(images::camera_info(app))),
@@ -338,6 +344,8 @@ impl LabRuntime {
                 mut seen,
                 settle,
                 mut warming,
+                mut level,
+                mut unsteady,
             } => {
                 let Some(device) = app.camera_device() else {
                     pending.reply(Reply::Error(409, app.no_camera()));
@@ -354,6 +362,8 @@ impl LabRuntime {
                             seen,
                             settle,
                             warming,
+                            level,
+                            unsteady,
                         });
                     }
                     let why = app.camera.problem(&device).unwrap_or_default();
@@ -372,6 +382,8 @@ impl LabRuntime {
                                 seen,
                                 settle,
                                 warming,
+                                level,
+                                unsteady,
                             });
                         }
                         warm::Warm::GaveUp => {
@@ -389,7 +401,19 @@ impl LabRuntime {
                 if now >= until && stream.frames_seen() > seen {
                     seen = stream.frames_seen();
                     if let Some(f) = stream.latest() {
-                        got.push(f);
+                        // Signs and frames taken while the exposure moves stay out of it.
+                        let patient = now < *unsteady.get_or_insert(now + warm::UNSTEADY);
+                        match warm::take(&f, level, patient) {
+                            warm::Take::Keep => {
+                                level = Some(warm::level(&f));
+                                got.push(f);
+                            }
+                            warm::Take::Skip => level = Some(warm::level(&f)),
+                            warm::Take::NoPicture => {
+                                pending.reply(Reply::Error(503, warm::NO_PICTURE.into()));
+                                return None;
+                            }
+                        }
                     }
                 }
                 if got.len() < need {
@@ -401,6 +425,8 @@ impl LabRuntime {
                         seen,
                         settle,
                         warming,
+                        level,
+                        unsteady,
                     });
                 }
                 let reply = super::camera::median(&got).map_or_else(

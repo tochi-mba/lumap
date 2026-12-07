@@ -98,6 +98,19 @@ pub struct WindowSpec {
 
 /// Decides the window for an output: placed outputs open borderless at full size on their
 /// monitor; unplaced ones open as a small decorated preview the user can drag to a projector.
+/// True on the frames a projector window that has gone fullscreen is told again that it has no
+/// frame. A window made without one gets a drop shadow from the windowing library, which
+/// makes room for it by moving the picture down one pixel: on a projector that is the top row
+/// of the desktop showing as a thin bright line over the show, and the bottom row lost.
+/// Saying "no frame" once the window is fullscreen takes the shadow, and the pixel, back. It
+/// is said for a few frames because fullscreen takes a moment to arrive.
+pub fn fills_the_display(fullscreen: bool, this_frame: bool, frames_since: u32) -> bool {
+    fullscreen && !this_frame && (1..=FILL_FRAMES).contains(&frames_since)
+}
+
+/// How many frames after going fullscreen a window is told it has no frame.
+pub const FILL_FRAMES: u32 = 10;
+
 pub fn window_spec(output: &lumap_core::project::Output, monitors: &[MonitorInfo]) -> WindowSpec {
     if let Some(m) = output
         .placement
@@ -164,6 +177,8 @@ pub struct OutputUiState {
     pub frames: u32,
     /// Fullscreen has been asked for.
     pub fullscreen: bool,
+    /// The frame it was asked for on.
+    pub fullscreen_at: u32,
 }
 
 impl Default for OutputUiState {
@@ -176,6 +191,7 @@ impl Default for OutputUiState {
             reveal: None,
             frames: 0,
             fullscreen: false,
+            fullscreen_at: 0,
         }
     }
 }
@@ -311,14 +327,16 @@ pub fn show_output_windows(
         }
         // Fullscreen comes after the window has drawn a few frames: asked for while the window
         // is created, DirectX 12 refuses the swapchain and the app stops.
-        let go_fullscreen = {
+        let (go_fullscreen, fill) = {
             let state = ui_state.entry(id.clone()).or_default();
             state.frames = state.frames.saturating_add(1);
             let due = spec.fullscreen && !state.fullscreen && state.frames > 2;
             if due {
                 state.fullscreen = true;
+                state.fullscreen_at = state.frames;
             }
-            due
+            let after = state.frames.saturating_sub(state.fullscreen_at);
+            (due, fills_the_display(state.fullscreen, due, after))
         };
         // While a scan runs, its projector shows the pattern and every other one stays black.
         let scan = editor
@@ -431,6 +449,9 @@ pub fn show_output_windows(
         if go_fullscreen {
             ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Fullscreen(true));
         }
+        if fill {
+            ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Decorations(false));
+        }
         if let Some(r) = outer {
             editor
                 .window_positions
@@ -460,6 +481,21 @@ mod tests {
             overlay: None,
             scan: None,
         }
+    }
+
+    #[test]
+    fn a_fullscreen_window_is_told_it_has_no_frame_for_a_few_frames_after() {
+        assert!(!fills_the_display(false, false, 5), "not fullscreen");
+        assert!(
+            !fills_the_display(true, true, 0),
+            "the frame it is asked for"
+        );
+        assert!(fills_the_display(true, false, 1));
+        assert!(fills_the_display(true, false, FILL_FRAMES));
+        assert!(
+            !fills_the_display(true, false, FILL_FRAMES + 1),
+            "then left alone"
+        );
     }
 
     #[test]

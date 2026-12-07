@@ -188,6 +188,18 @@ pub enum Action {
         #[serde(default)]
         clear: bool,
     },
+    /// Add a surface for an outline of any shape: a surface over its bounding box, showing
+    /// only inside the outline.
+    OutlineSurface {
+        /// Projector id.
+        projector: String,
+        /// The outline's corners in order, in normalised output coordinates (0..1, origin
+        /// top-left); three at least.
+        points: Vec<[f64; 2]>,
+        /// What to call the surface (`outline` when `None`).
+        #[serde(default)]
+        name: Option<String>,
+    },
     /// Move a surface's corner pins.
     SetCorners {
         /// Surface id.

@@ -318,7 +318,10 @@ impl ScanStore {
                     id,
                     match result {
                         Ok(d) => Slot::Ready(Arc::new(d)),
-                        Err(e) => Slot::Failed(e),
+                        Err(e) => {
+                            log::warn!("the scan in {} did not load: {e}", path.display());
+                            Slot::Failed(e)
+                        }
                     },
                 );
             }
