@@ -1,0 +1,580 @@
+//! The recorder against a camera whose picture the test sets and encoders that note every
+//! frame: the writer with a clock of the test's own, the recorder with its real thread.
+
+#![allow(clippy::unwrap_used)]
+
+use super::files::{Plan, Space, FLOOR, LOW};
+use super::writer::{fitted, lock, Shared, Writer};
+use super::*;
+use lumap_sources::live_input::camera::{CameraBackend, CameraInfo, CaptureSettings, FakeCamera};
+use lumap_sources::record::FakeEncoders;
+use lumap_sources::Frame;
+use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
+const W: u32 = 64;
+const H: u32 = 36;
+const ROOMY: u64 = 100 * 1024 * 1024 * 1024;
+
+/// A lit room, `v` bright.
+fn room(v: u8) -> Frame {
+    Frame::solid(W, H, [v, v, v, 255])
+}
+
+/// What a phone sends while it is locked or connecting: a small drawing on black.
+fn sign() -> Frame {
+    Frame::from_fn(W, H, |x, y| {
+        if (28..36).contains(&x) && (16..20).contains(&y) {
+            [255; 4]
+        } else {
+            [0, 0, 0, 255]
+        }
+    })
+}
+
+/// A camera whose picture the test sets.
+struct Cam {
+    shown: Arc<Mutex<Frame>>,
+    cameras: FakeCamera,
+    stream: Arc<dyn CameraStream>,
+}
+
+impl Cam {
+    /// Running cameras are shared by name across the whole process: each test names its own.
+    fn new(name: &str) -> Self {
+        let shown = Arc::new(Mutex::new(Frame::solid(W, H, [0, 0, 0, 255])));
+        let source = Arc::clone(&shown);
+        let cameras = FakeCamera::stepped(
+            vec![CameraInfo::new(name, name)],
+            Arc::new(move |_| source.lock().unwrap().clone()),
+        );
+        let stream = cameras.open(name, &CaptureSettings::default()).unwrap();
+        Self {
+            shown,
+            cameras,
+            stream,
+        }
+    }
+
+    /// The camera's next picture.
+    fn show(&self, picture: Frame) {
+        *self.shown.lock().unwrap() = picture;
+        self.cameras.advance();
+    }
+}
+
+/// A plan that records into `folders`, on a disk with `free` bytes left.
+fn plan(folders: &[&Path], free: &Arc<AtomicU64>) -> Plan {
+    let free = Arc::clone(free);
+    let space: Space = Arc::new(move |_| Some(free.load(Ordering::Acquire)));
+    Plan {
+        show: "Dream".into(),
+        folders: folders.iter().map(|f| f.to_path_buf()).collect(),
+        space,
+    }
+}
+
+/// A writer with a clock of the test's own.
+struct Rig {
+    fake: FakeEncoders,
+    shared: Arc<Shared>,
+    writer: Writer,
+    t0: Instant,
+    /// The time of the last round, in milliseconds.
+    now: u64,
+    free: Arc<AtomicU64>,
+}
+
+impl Rig {
+    fn new(folders: &[&Path]) -> Self {
+        let fake = FakeEncoders::default();
+        let shared = Arc::new(Shared::default());
+        let free = Arc::new(AtomicU64::new(ROOMY));
+        let writer = Writer::new(
+            Arc::new(fake.clone()),
+            plan(folders, &free),
+            Arc::clone(&shared),
+        );
+        Self {
+            fake,
+            shared,
+            writer,
+            t0: Instant::now(),
+            now: 0,
+            free,
+        }
+    }
+
+    fn at(&self, ms: u64) -> Instant {
+        self.t0 + Duration::from_millis(ms)
+    }
+
+    /// The camera's stream as the app hands it over.
+    fn feed(&self, stream: Option<&Arc<dyn CameraStream>>) {
+        *lock(&self.shared.stream) = stream.cloned();
+    }
+
+    /// Rounds at `ms` until the writer has nothing more to do at that time. False once the
+    /// recording is over.
+    fn run(&mut self, ms: u64) -> bool {
+        self.now = ms;
+        loop {
+            match self.writer.step(self.at(ms)) {
+                None => return false,
+                Some(wait) if !wait.is_zero() => return true,
+                Some(_) => {}
+            }
+        }
+    }
+
+    /// A round every fiftieth of a second from the last one to `ms`, the way the thread runs
+    /// when nothing holds it up. False once the recording is over.
+    fn walk(&mut self, ms: u64) -> bool {
+        while self.now < ms {
+            if !self.run((self.now + 20).min(ms)) {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn stop_at(&self, ms: u64) {
+        *lock(&self.shared.stop_at) = Some(self.at(ms));
+    }
+
+    fn outcome(&self) -> Outcome {
+        lock(&self.shared.report).outcome.clone().unwrap()
+    }
+}
+
+#[test]
+fn the_film_starts_with_the_first_picture_of_the_room_and_runs_at_thirty_a_second() {
+    let dir = tempfile::tempdir().unwrap();
+    let cam = Cam::new("camera for the first picture (record test)");
+    let mut rig = Rig::new(&[dir.path()]);
+    // No camera yet, then a phone that is still connecting: nothing is written, no file made.
+    assert!(rig.run(0));
+    rig.feed(Some(&cam.stream));
+    cam.show(sign());
+    assert!(rig.run(500));
+    cam.show(Frame::solid(W, H, [0, 0, 0, 255]));
+    assert!(rig.run(900));
+    assert!(rig.fake.starts().is_empty() && lock(&rig.shared.report).file.is_none());
+    // The room: the film starts here, with this picture.
+    cam.show(room(90));
+    assert!(rig.run(1000));
+    assert_eq!(rig.fake.frames(), 1);
+    let part = dir.path().join("Dream - take 01.recording.mp4");
+    assert_eq!(rig.fake.starts(), vec![part.clone()]);
+    assert_eq!(
+        lock(&rig.shared.report).file,
+        Some(dir.path().join("Dream - take 01.mp4"))
+    );
+    // A slot every thirtieth of a second, whatever the camera's own pace: its newest picture,
+    // repeated while it has nothing new.
+    assert!(rig.run(1033));
+    assert_eq!(rig.fake.frames(), 1);
+    assert!(rig.run(1034));
+    assert_eq!(rig.fake.frames(), 2);
+    assert!(rig.run(2000));
+    assert_eq!(rig.fake.frames(), 31);
+    cam.show(room(200));
+    assert!(rig.walk(11_000));
+    let written = rig.fake.written();
+    assert_eq!(written.len(), 301);
+    assert_eq!((written[30].first[0], written[31].first[0]), (90, 200));
+    assert!(written.iter().all(|f| f.size == (W, H) && f.out == part));
+    assert_eq!(lock(&rig.shared.report).frames, 301);
+}
+
+#[test]
+fn a_camera_that_drops_out_is_held_and_counted_and_the_one_that_comes_back_is_followed() {
+    let dir = tempfile::tempdir().unwrap();
+    let cam = Cam::new("camera that drops out (record test)");
+    let mut rig = Rig::new(&[dir.path()]);
+    rig.feed(Some(&cam.stream));
+    cam.show(room(90));
+    assert!(rig.run(0));
+    assert!(rig.run(1000));
+    // The camera is down for two seconds: the film runs on with the last picture.
+    rig.feed(None);
+    assert!(rig.run(3000));
+    assert_eq!(rig.fake.frames(), 91);
+    assert_eq!(rig.fake.written()[90].first[0], 90);
+    // It comes back as a new stream, smaller: its picture is fitted into the film's size.
+    let back = Cam::new("camera that came back (record test)");
+    *back.shown.lock().unwrap() = Frame::solid(32, 18, [200, 200, 200, 255]);
+    back.cameras.advance();
+    rig.feed(Some(&back.stream));
+    assert!(rig.run(4000));
+    let last = rig.fake.written().pop().unwrap();
+    assert_eq!((last.size, last.centre[0]), ((W, H), 200));
+    // A phone that locks sends its sign: that is what the film shows, and it is counted too.
+    back.show(sign());
+    assert!(rig.run(5000));
+    let last = rig.fake.written().pop().unwrap();
+    assert_eq!((last.first[0], last.centre[0]), (0, 255));
+    // A stream that has ended is no camera either.
+    back.show(room(120));
+    assert!(rig.run(5500));
+    back.cameras.fail("unplugged");
+    assert!(rig.run(6500));
+    rig.stop_at(6500);
+    assert!(!rig.run(6500));
+    let outcome = rig.outcome();
+    assert_eq!(outcome.files, vec![dir.path().join("Dream - take 01.mp4")]);
+    // Two seconds down, one of the sign, one ended: four of six and a half.
+    assert!((outcome.seconds - 6.5).abs() < 0.1, "{outcome:?}");
+    assert!((outcome.no_picture - 4.0).abs() < 0.2, "{outcome:?}");
+    assert!(outcome.summary().contains("no picture for 0:04"));
+}
+
+#[test]
+fn falling_behind_costs_slots_that_are_counted_and_never_a_backlog() {
+    let dir = tempfile::tempdir().unwrap();
+    let cam = Cam::new("camera for a slow encoder (record test)");
+    let mut rig = Rig::new(&[dir.path()]);
+    rig.feed(Some(&cam.stream));
+    cam.show(room(90));
+    assert!(rig.run(0));
+    // A short stall (half a second) is made up with repeats, a few a round.
+    assert!(rig.writer.step(rig.at(500)).is_some_and(|w| w.is_zero()));
+    assert_eq!(rig.fake.frames(), 5);
+    assert!(rig.run(500));
+    assert_eq!(rig.fake.frames(), 16);
+    // Five seconds stuck in the encoder: the film skips to now instead of running behind.
+    cam.show(room(200));
+    assert!(rig.run(5500));
+    assert_eq!(rig.fake.frames(), 17);
+    assert_eq!(rig.fake.written().pop().unwrap().first[0], 200);
+    assert!(rig.run(6500));
+    assert_eq!(rig.fake.frames(), 47);
+    rig.stop_at(6500);
+    assert!(!rig.run(6500));
+    let outcome = rig.outcome();
+    assert!((outcome.missing - 149.0 / 30.0).abs() < 0.01, "{outcome:?}");
+    assert!((outcome.seconds - 47.0 / 30.0).abs() < 0.01);
+    assert!(outcome.summary().contains("0:05 is missing"));
+}
+
+#[test]
+fn a_disk_that_fills_moves_the_recording_on_once_and_then_ends_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (first, second) = (dir.path().join("show"), dir.path().join("videos"));
+    let cam = Cam::new("camera for a full disk (record test)");
+    let mut rig = Rig::new(&[&first, &second]);
+    rig.fake.doom(1, 10);
+    rig.feed(Some(&cam.stream));
+    cam.show(room(90));
+    assert!(rig.run(0));
+    // The tenth of a second it fails in, the film goes on in the next folder.
+    assert!(rig.run(1000));
+    let starts = rig.fake.starts();
+    assert_eq!(starts.len(), 2);
+    assert!(starts[0].starts_with(&first) && starts[1].starts_with(&second));
+    assert!(first.join("Dream - take 01.mp4").is_file());
+    assert_eq!(
+        lock(&rig.shared.report).file,
+        Some(second.join("Dream - take 01.mp4"))
+    );
+    assert!(rig.run(2000));
+    // It fails there too: that is the end, with both files kept and the reason said.
+    rig.fake.doom(1, 0);
+    let more = Cam::new("camera for a full disk, later (record test)");
+    more.show(room(90));
+    let mut again = Rig::new(&[&first, &second]);
+    again.fake.doom(2, 5);
+    again.feed(Some(&more.stream));
+    assert!(again.run(0));
+    // It starts afresh in the second folder, and fails there five pictures later.
+    assert!(again.run(1000));
+    assert!(!again.run(2000));
+    let outcome = again.outcome();
+    assert_eq!(outcome.problem.as_deref(), Some("the disk is full"));
+    assert_eq!(outcome.files.len(), 2);
+    assert!(outcome.files.iter().all(|f| f.is_file()));
+    assert!(outcome.notes[0].contains("videos") && outcome.notes[0].contains("disk is full"));
+    let summary = outcome.summary();
+    assert!(summary.contains("and 1 more file") && summary.contains("stopped early"));
+    // The first recording was only asked to stop: no problem, one note about the move.
+    rig.stop_at(2000);
+    assert!(!rig.run(2000));
+    let outcome = rig.outcome();
+    assert_eq!((outcome.problem, outcome.files.len()), (None, 2));
+    assert_eq!(outcome.notes.len(), 1);
+}
+
+#[test]
+fn a_disk_that_is_almost_full_is_never_filled() {
+    let dir = tempfile::tempdir().unwrap();
+    let cam = Cam::new("camera for a nearly full disk (record test)");
+    // No room to begin with: no file is made, and that is why.
+    let mut none = Rig::new(&[dir.path()]);
+    none.free.store(FLOOR - 1, Ordering::Release);
+    none.feed(Some(&cam.stream));
+    cam.show(room(90));
+    assert!(!none.run(0));
+    let outcome = none.outcome();
+    assert!(outcome.files.is_empty());
+    assert!(outcome
+        .problem
+        .as_deref()
+        .is_some_and(|why| why.contains("almost full")));
+    assert!(outcome.summary().starts_with("Could not record"));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    // Room at first. As it runs out the recorder says so, then stops with the file whole.
+    let mut rig = Rig::new(&[dir.path()]);
+    rig.feed(Some(&cam.stream));
+    assert!(rig.run(0));
+    assert!(rig.run(2500));
+    assert_eq!(lock(&rig.shared.report).low_space, None);
+    rig.free.store(LOW - 1, Ordering::Release);
+    assert!(rig.run(5000));
+    assert_eq!(lock(&rig.shared.report).low_space, Some(LOW - 1));
+    rig.free.store(FLOOR - 1, Ordering::Release);
+    assert!(!rig.run(8000));
+    let outcome = rig.outcome();
+    assert_eq!(outcome.problem.as_deref(), Some("the disk is almost full"));
+    assert_eq!(outcome.files, vec![dir.path().join("Dream - take 01.mp4")]);
+    assert!(outcome.files[0].is_file());
+    assert_eq!(rig.fake.finished(), 1);
+}
+
+#[test]
+fn stopping_finishes_the_file_and_stopping_before_any_picture_leaves_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let cam = Cam::new("camera for a stop (record test)");
+    let mut rig = Rig::new(&[dir.path()]);
+    rig.feed(Some(&cam.stream));
+    cam.show(room(90));
+    assert!(rig.run(0));
+    // Asked to stop two and a half seconds from now: it films until then.
+    rig.stop_at(3500);
+    assert!(rig.walk(3400));
+    assert!(!rig.run(3500));
+    assert!(rig.writer.step(rig.at(9000)).is_none());
+    let outcome = rig.outcome();
+    let done = dir.path().join("Dream - take 01.mp4");
+    assert_eq!(
+        (outcome.files.clone(), outcome.problem.clone()),
+        (vec![done.clone()], None)
+    );
+    assert!((outcome.seconds - 3.5).abs() < 0.1);
+    assert!(done.is_file() && !dir.path().join("Dream - take 01.recording.mp4").exists());
+    assert_eq!((rig.fake.finished(), rig.fake.kills()), (1, 0));
+    assert_eq!(outcome.summary(), "Recorded 0:04 to Dream - take 01.mp4.");
+    // A phone that never showed the room: nothing recorded, and it says so.
+    let locked = Cam::new("camera that stays locked (record test)");
+    let mut rig = Rig::new(&[dir.path()]);
+    rig.feed(Some(&locked.stream));
+    locked.show(sign());
+    assert!(rig.run(0));
+    assert!(rig.run(20_000));
+    rig.stop_at(20_000);
+    assert!(!rig.run(20_000));
+    let outcome = rig.outcome();
+    assert!(outcome.files.is_empty() && outcome.problem.is_none());
+    assert_eq!(
+        outcome.summary(),
+        "Nothing was recorded: the camera sent no picture."
+    );
+    assert_eq!(rig.fake.starts().len(), 0);
+}
+
+#[test]
+fn nowhere_to_record_and_nothing_to_record_with_are_said() {
+    let dir = tempfile::tempdir().unwrap();
+    let cam = Cam::new("camera with nowhere to record (record test)");
+    cam.show(room(90));
+    let mut rig = Rig::new(&[]);
+    rig.feed(Some(&cam.stream));
+    assert!(!rig.run(0));
+    assert!(rig
+        .outcome()
+        .problem
+        .is_some_and(|why| why.contains("no folder")));
+    // A folder that cannot be made, then encoders that cannot start: the last reason is
+    // given, and no empty file is left behind.
+    std::fs::write(dir.path().join("a file"), b"x").unwrap();
+    let (blocked, good) = (
+        dir.path().join("a file").join("in"),
+        dir.path().join("good"),
+    );
+    let mut rig = Rig::new(&[&blocked, &good]);
+    rig.fake.refuse(1);
+    rig.feed(Some(&cam.stream));
+    assert!(!rig.run(0));
+    let why = rig.outcome().problem.unwrap();
+    assert!(
+        why.contains("cannot write video") && why.contains("good"),
+        "{why}"
+    );
+    assert_eq!(std::fs::read_dir(&good).unwrap().count(), 0);
+}
+
+#[test]
+fn pictures_of_another_size_are_fitted_into_the_film() {
+    // The same size is the same picture, not a copy.
+    let same = Arc::new(room(7));
+    assert!(Arc::ptr_eq(&fitted(Arc::clone(&same), (W, H)), &same));
+    // An odd size loses its last row and column.
+    let odd = Arc::new(Frame::from_fn(5, 3, |x, y| [x as u8, y as u8, 9, 255]));
+    let cut = fitted(odd, (4, 2));
+    assert_eq!((cut.width, cut.height), (4, 2));
+    assert_eq!(
+        (cut.pixel(3, 1), cut.pixel(0, 0)),
+        ([3, 1, 9, 255], [0, 0, 9, 255])
+    );
+    // A wide picture keeps its shape, with black above and below.
+    let wide = Arc::new(Frame::solid(8, 2, [200, 200, 200, 255]));
+    let barred = fitted(wide, (4, 4));
+    assert_eq!(barred.pixel(1, 0), [0, 0, 0, 255]);
+    assert_eq!(barred.pixel(1, 1), [200, 200, 200, 255]);
+    assert_eq!(barred.pixel(1, 3), [0, 0, 0, 255]);
+    // A tall one gets its black at the sides.
+    let tall = Arc::new(Frame::solid(2, 8, [100, 100, 100, 255]));
+    let barred = fitted(tall, (8, 8));
+    assert_eq!(barred.pixel(0, 4), [0, 0, 0, 255]);
+    assert_eq!(barred.pixel(4, 4), [100, 100, 100, 255]);
+    assert!(barred.is_consistent());
+}
+
+#[test]
+fn times_and_endings_read_plainly() {
+    assert_eq!(clock(0.0), "0:00");
+    assert_eq!(clock(7.4), "0:07");
+    assert_eq!(clock(750.0), "12:30");
+    assert_eq!(clock(3723.0), "1:02:03");
+    assert_eq!(tail(None), TAIL);
+    assert_eq!(
+        tail(Some(Duration::from_millis(566))),
+        Duration::from_millis(1566)
+    );
+    assert_eq!(tail(Some(Duration::from_secs(24))), LONGEST_TAIL);
+    let view = |phase, seconds| View {
+        phase,
+        seconds,
+        ..View::default()
+    };
+    assert_eq!(view(Phase::Off, 0.0).pill(), None);
+    assert!(!view(Phase::Off, 0.0).active());
+    assert_eq!(
+        view(Phase::Waiting, 0.0).pill().as_deref(),
+        Some("REC waiting for the camera")
+    );
+    assert_eq!(
+        view(Phase::Recording, 83.0).pill().as_deref(),
+        Some("REC 1:23")
+    );
+    assert_eq!(
+        view(Phase::Finishing, 83.0).pill().as_deref(),
+        Some("REC finishing")
+    );
+    let failed = Outcome {
+        problem: Some("the disk is almost full".into()),
+        ..Outcome::default()
+    };
+    assert_eq!(
+        failed.summary(),
+        "Could not record: the disk is almost full."
+    );
+}
+
+/// Waits for something another thread brings about, for up to ten seconds.
+fn eventually(mut what: impl FnMut() -> bool) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if what() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    false
+}
+
+#[test]
+fn a_recording_runs_on_a_thread_of_its_own_until_it_is_told_to_stop() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeEncoders::default();
+    let free = Arc::new(AtomicU64::new(ROOMY));
+    let cam = Cam::new("camera for the recorder (record test)");
+    let mut rec = Recorder::new(Arc::new(fake.clone()));
+    assert_eq!(
+        (rec.phase(), rec.active(), rec.by()),
+        (Phase::Off, false, None)
+    );
+    assert!(!rec.stop(Duration::ZERO, Instant::now()));
+    assert!(rec.start(plan(&[dir.path()], &free), By::Show));
+    // One recording at a time.
+    assert!(!rec.start(plan(&[dir.path()], &free), By::Hand));
+    assert_eq!((rec.phase(), rec.by()), (Phase::Waiting, Some(By::Show)));
+    assert!(rec.wants_camera() && rec.poll(Instant::now()).is_none());
+    // The camera's first picture starts the film.
+    rec.feed(Some(Arc::clone(&cam.stream)));
+    cam.show(room(90));
+    assert!(eventually(
+        || rec.phase() == Phase::Recording && fake.frames() >= 3
+    ));
+    let view = rec.view();
+    assert_eq!(view.file, Some(dir.path().join("Dream - take 01.mp4")));
+    assert!(view.seconds > 0.0 && view.pill().is_some_and(|p| p.starts_with("REC 0:0")));
+    // Told to stop a moment from now: it finishes the file by itself.
+    assert!(rec.stop(Duration::from_millis(40), Instant::now()));
+    assert_eq!(rec.phase(), Phase::Finishing);
+    let mut outcome = None;
+    assert!(eventually(|| {
+        outcome = rec.poll(Instant::now());
+        outcome.is_some()
+    }));
+    let outcome = outcome.unwrap();
+    assert_eq!(outcome.files, vec![dir.path().join("Dream - take 01.mp4")]);
+    assert!(outcome.problem.is_none() && outcome.files[0].is_file());
+    assert_eq!((rec.phase(), rec.last()), (Phase::Off, Some(&outcome)));
+    assert_eq!(rec.view().last, Some(outcome));
+    // The next recording is the next take.
+    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    rec.feed(Some(Arc::clone(&cam.stream)));
+    assert!(eventually(
+        || rec.view().file == Some(dir.path().join("Dream - take 02.mp4"))
+    ));
+    drop(rec);
+    assert!(eventually(|| dir
+        .path()
+        .join("Dream - take 02.mp4")
+        .is_file()));
+}
+
+#[test]
+fn a_recording_stuck_in_its_encoder_is_ended_by_force_and_keeps_its_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeEncoders::default();
+    let free = Arc::new(AtomicU64::new(ROOMY));
+    let cam = Cam::new("camera for a stuck recording (record test)");
+    let mut rec = Recorder::new(Arc::new(fake.clone()));
+    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    rec.feed(Some(Arc::clone(&cam.stream)));
+    cam.show(room(90));
+    assert!(eventually(|| fake.frames() >= 2));
+    // The disk stops answering: the writer is stuck in a write and cannot hear the stop.
+    fake.stall(true);
+    std::thread::sleep(Duration::from_millis(150));
+    let now = Instant::now();
+    assert!(rec.stop(Duration::ZERO, now));
+    assert!(rec.poll(now + HANG - Duration::from_secs(1)).is_none());
+    assert_eq!(fake.kills(), 0);
+    // Fifteen seconds on, its encoder is ended, which frees it.
+    assert!(rec.poll(now + HANG).is_none() || fake.kills() == 1);
+    let mut outcome = None;
+    assert!(eventually(|| {
+        outcome = rec.poll(now + HANG);
+        outcome.is_some()
+    }));
+    let outcome = outcome.unwrap();
+    assert_eq!(fake.kills(), 1);
+    assert_eq!(outcome.files, vec![dir.path().join("Dream - take 01.mp4")]);
+    assert!(outcome
+        .problem
+        .as_deref()
+        .is_some_and(|why| why.contains("stopped answering")));
+}

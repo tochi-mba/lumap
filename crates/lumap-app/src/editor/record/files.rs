@@ -1,0 +1,343 @@
+//! Where recordings go and what they are called.
+//!
+//! A recording is named after its show and numbered: `<show> - take 03.mp4`, in a `recordings`
+//! folder beside the show. While it is written it ends in `.recording.mp4`; that file plays
+//! however the recording ended, and is turned into the plain `.mp4` when it ends well, or the
+//! next time a recording starts in the same folder.
+
+use lumap_sources::record::{Encoders, PART_SUFFIX};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
+
+/// Reads the free bytes on the disk that holds a folder, when the system tells.
+pub type Space = Arc<dyn Fn(&Path) -> Option<u64> + Send + Sync>;
+
+/// Under this much free disk no recording starts and a running one stops: the show's own
+/// autosave, the logs and the system need what is left.
+pub const FLOOR: u64 = 500 * 1024 * 1024;
+/// Under this much the recorder says the disk is filling up.
+pub const LOW: u64 = 2 * 1024 * 1024 * 1024;
+/// A part file untouched for this long belongs to no running recording.
+const LEFTOVER_AGE: Duration = Duration::from_secs(60);
+/// The longest show name a file name carries.
+const NAME_CHARS: usize = 60;
+
+/// What a recording needs to know about where it goes.
+#[derive(Clone)]
+pub struct Plan {
+    /// The show's name: the file is named after it.
+    pub show: String,
+    /// Folders to record into: the first that can be written to is used.
+    pub folders: Vec<PathBuf>,
+    /// Reads the free disk space.
+    pub space: Space,
+}
+
+/// The real disk: the free space of the nearest folder that exists.
+pub fn disk() -> Space {
+    Arc::new(|dir: &Path| {
+        dir.ancestors()
+            .find(|d| d.is_dir())
+            .and_then(|d| fs4::available_space(d).ok())
+    })
+}
+
+/// The folders a recording may go to, best first: the one the user chose, `recordings` beside
+/// the show, then lumap's folder among the user's videos.
+pub fn folders(chosen: &str, show: Option<&Path>, videos: Option<PathBuf>) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = Vec::new();
+    let mut add = |dir: PathBuf| {
+        if !out.contains(&dir) {
+            out.push(dir);
+        }
+    };
+    if !chosen.trim().is_empty() {
+        add(PathBuf::from(chosen.trim()));
+    }
+    if let Some(dir) = show.and_then(Path::parent) {
+        add(dir.join("recordings"));
+    }
+    if let Some(videos) = videos {
+        add(videos.join("lumap"));
+    }
+    out
+}
+
+/// A show's name as a file name every system takes: nothing Windows refuses, no longer than
+/// [`NAME_CHARS`], never empty and never one of the names Windows keeps for devices.
+pub fn clean_name(show: &str) -> String {
+    let cleaned: String = show
+        .chars()
+        .map(|c| {
+            if c.is_control() || "<>:\"/\\|?*".contains(c) {
+                ' '
+            } else {
+                c
+            }
+        })
+        .collect();
+    let words: Vec<&str> = cleaned.split_whitespace().collect();
+    let joined: String = words.join(" ").chars().take(NAME_CHARS).collect();
+    let name = joined.trim_matches([' ', '.']).to_string();
+    if name.is_empty() {
+        return "show".into();
+    }
+    let upper = name.to_uppercase();
+    let device = ["CON", "PRN", "AUX", "NUL"].contains(&upper.as_str())
+        || (upper.len() == 4
+            && (upper.starts_with("COM") || upper.starts_with("LPT"))
+            && upper.ends_with(|c: char| c.is_ascii_digit()));
+    if device {
+        format!("{name} show")
+    } else {
+        name
+    }
+}
+
+/// The take number in a file called `<name> - take NN...`, whatever its case and ending.
+fn take_of(file: &str, name: &str) -> Option<u32> {
+    let prefix = format!("{} - take ", name.to_lowercase());
+    let rest = file.to_lowercase();
+    let digits: String = rest
+        .strip_prefix(&prefix)?
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+/// Makes `dir` and claims the next take in it for the show called `name`: returns the part
+/// file (made, empty, so no other lumap takes the same number) and the finished file's path.
+pub fn claim(dir: &Path, name: &str) -> std::io::Result<(PathBuf, PathBuf)> {
+    std::fs::create_dir_all(dir)?;
+    let last = std::fs::read_dir(dir)?
+        .flatten()
+        .filter_map(|e| take_of(&e.file_name().to_string_lossy(), name))
+        .max()
+        .unwrap_or(0);
+    let mut why = std::io::Error::other("no take number is free");
+    for take in last + 1..last + 1000 {
+        let stem = format!("{name} - take {take:02}");
+        let done = dir.join(format!("{stem}.mp4"));
+        if done.exists() {
+            continue;
+        }
+        let part = dir.join(format!("{stem}{PART_SUFFIX}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&part)
+        {
+            Ok(_) => return Ok((part, done)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => why = e,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(why)
+}
+
+/// Turns the part file of a recording that has ended into its finished file and returns it. A
+/// part file that cannot be tidied is kept under the finished name (it still plays), or where
+/// it is when even that fails. An empty one is removed: nothing was recorded.
+pub fn finish(encoders: &dyn Encoders, part: &Path, done: &Path) -> Option<PathBuf> {
+    if std::fs::metadata(part).map_or(0, |m| m.len()) == 0 {
+        let _ = std::fs::remove_file(part);
+        return None;
+    }
+    match encoders.tidy(part, done) {
+        Ok(()) => {
+            let _ = std::fs::remove_file(part);
+            Some(done.to_path_buf())
+        }
+        Err(why) => {
+            log::warn!("{} is kept as it was written: {why}", part.display());
+            Some(match std::fs::rename(part, done) {
+                Ok(()) => done.to_path_buf(),
+                Err(_) => part.to_path_buf(),
+            })
+        }
+    }
+}
+
+/// Finishes the part files that recordings left in `dir` when lumap or the computer stopped
+/// under them. A part file touched in the last minute may be another lumap's recording and is
+/// left alone, as is one that cannot be read. Returns how many were finished.
+pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> usize {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
+    let mut finished = 0;
+    for entry in entries.flatten() {
+        let part = entry.path();
+        let file = entry.file_name().to_string_lossy().into_owned();
+        let Some(stem) = file.strip_suffix(PART_SUFFIX) else {
+            continue;
+        };
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        let age = meta
+            .modified()
+            .ok()
+            .and_then(|at| now.duration_since(at).ok());
+        if age.is_none_or(|age| age < LEFTOVER_AGE) {
+            continue;
+        }
+        if meta.len() == 0 {
+            let _ = std::fs::remove_file(&part);
+            continue;
+        }
+        let Some(done) = [format!("{stem}.mp4"), format!("{stem} (recovered).mp4")]
+            .into_iter()
+            .map(|name| dir.join(name))
+            .find(|done| !done.exists())
+        else {
+            continue;
+        };
+        if encoders.tidy(&part, &done).is_ok() {
+            log::info!("finished an interrupted recording: {}", done.display());
+            let _ = std::fs::remove_file(&part);
+            finished += 1;
+        }
+    }
+    finished
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_sources::record::FakeEncoders;
+
+    #[test]
+    fn recordings_go_to_the_chosen_folder_then_beside_the_show_then_to_the_videos() {
+        let show = Path::new("shows/dream.lumap.toml");
+        let videos = Some(PathBuf::from("Videos"));
+        assert_eq!(
+            folders("  D:/takes ", Some(show), videos.clone()),
+            vec![
+                PathBuf::from("D:/takes"),
+                PathBuf::from("shows/recordings"),
+                PathBuf::from("Videos/lumap")
+            ]
+        );
+        // A show that was never saved has no folder of its own.
+        assert_eq!(
+            folders("", None, videos),
+            vec![PathBuf::from("Videos/lumap")]
+        );
+        // The same folder twice is one folder.
+        assert_eq!(
+            folders("shows/recordings", Some(show), None),
+            vec![PathBuf::from("shows/recordings")]
+        );
+        assert!(folders("", None, None).is_empty());
+    }
+
+    #[test]
+    fn a_show_name_becomes_a_file_name_every_system_takes() {
+        assert_eq!(clean_name("Dream"), "Dream");
+        assert_eq!(clean_name("  a/b\\c: d?  "), "a b c d");
+        assert_eq!(clean_name("what <is> \"this\"|*"), "what is this");
+        assert_eq!(clean_name("tabs\tand\nlines"), "tabs and lines");
+        assert_eq!(clean_name("ends with dots..."), "ends with dots");
+        assert_eq!(clean_name(""), "show");
+        assert_eq!(clean_name(" ./\\. "), "show");
+        assert_eq!(clean_name("nul"), "nul show");
+        assert_eq!(clean_name("COM3"), "COM3 show");
+        assert_eq!(clean_name("Common"), "Common");
+        // Letters of any script stay; a long name is cut, not refused.
+        assert_eq!(clean_name("Rêve d'été 夢"), "Rêve d'été 夢");
+        let long = "x".repeat(200);
+        assert_eq!(clean_name(&long).chars().count(), NAME_CHARS);
+    }
+
+    #[test]
+    fn each_recording_claims_the_next_take() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("not yet").join("recordings");
+        let (part, done) = claim(&folder, "Dream").unwrap();
+        assert!(part.ends_with("Dream - take 01.recording.mp4") && part.is_file());
+        assert!(done.ends_with("Dream - take 01.mp4") && !done.exists());
+        // The claimed number is taken, whether its file is still a part file or finished.
+        let (second, _) = claim(&folder, "Dream").unwrap();
+        assert!(second.ends_with("Dream - take 02.recording.mp4"));
+        std::fs::write(folder.join("dream - TAKE 07.mp4"), b"x").unwrap();
+        std::fs::write(folder.join("Dream - take 03 (recovered).mp4"), b"x").unwrap();
+        std::fs::write(folder.join("Other - take 40.mp4"), b"x").unwrap();
+        std::fs::write(folder.join("Dream - notes.txt"), b"x").unwrap();
+        let (next, done) = claim(&folder, "Dream").unwrap();
+        assert!(next.ends_with("Dream - take 08.recording.mp4"));
+        assert!(done.ends_with("Dream - take 08.mp4"));
+        // Another show counts its own takes.
+        assert!(claim(&folder, "Other")
+            .unwrap()
+            .0
+            .ends_with("Other - take 41.recording.mp4"));
+        // A folder that cannot be made is an error, not a panic.
+        std::fs::write(dir.path().join("a file"), b"x").unwrap();
+        assert!(claim(&dir.path().join("a file").join("recordings"), "Dream").is_err());
+    }
+
+    #[test]
+    fn a_finished_recording_is_tidied_and_one_that_cannot_be_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = FakeEncoders::default();
+        let (part, done) = claim(dir.path(), "Dream").unwrap();
+        // Nothing recorded: no file at all.
+        assert_eq!(finish(&fake, &part, &done), None);
+        assert!(!part.exists() && !done.exists());
+        // Tidied: the plain file stays, the part file goes.
+        std::fs::write(&part, b"video").unwrap();
+        assert_eq!(finish(&fake, &part, &done), Some(done.clone()));
+        assert!(!part.exists() && std::fs::read(&done).unwrap() == b"video");
+        // Cannot be tidied: the part file is kept under the finished name.
+        fake.tidy_fails(true);
+        let (part, done) = claim(dir.path(), "Dream").unwrap();
+        std::fs::write(&part, b"fragments").unwrap();
+        assert_eq!(finish(&fake, &part, &done), Some(done.clone()));
+        assert!(!part.exists() && std::fs::read(&done).unwrap() == b"fragments");
+    }
+
+    #[test]
+    fn interrupted_recordings_are_finished_the_next_time() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = FakeEncoders::default();
+        let part = |name: &str| dir.path().join(format!("{name}{PART_SUFFIX}"));
+        std::fs::write(part("Dream - take 01"), b"one").unwrap();
+        std::fs::write(part("Dream - take 02"), b"two").unwrap();
+        std::fs::write(dir.path().join("Dream - take 02.mp4"), b"already").unwrap();
+        std::fs::write(part("Dream - take 03"), b"").unwrap();
+        std::fs::write(dir.path().join("notes.txt"), b"x").unwrap();
+        // Just written: they may be another lumap's, recording now.
+        assert_eq!(leftovers(&fake, dir.path(), SystemTime::now()), 0);
+        assert!(part("Dream - take 01").exists());
+        // Two minutes on, they are nobody's.
+        let later = SystemTime::now() + Duration::from_secs(120);
+        assert_eq!(leftovers(&fake, dir.path(), later), 2);
+        let read = |name: &str| std::fs::read(dir.path().join(name)).unwrap();
+        assert_eq!(read("Dream - take 01.mp4"), b"one");
+        assert_eq!(read("Dream - take 02.mp4"), b"already");
+        assert_eq!(read("Dream - take 02 (recovered).mp4"), b"two");
+        for n in 1..=3 {
+            assert!(!part(&format!("Dream - take 0{n}")).exists());
+        }
+        // One that cannot be read is left where it is.
+        std::fs::write(part("Dream - take 04"), b"broken").unwrap();
+        fake.tidy_fails(true);
+        assert_eq!(leftovers(&fake, dir.path(), later), 0);
+        assert!(part("Dream - take 04").exists());
+        assert_eq!(leftovers(&fake, &dir.path().join("nowhere"), later), 0);
+    }
+
+    #[test]
+    fn the_free_space_of_a_folder_not_made_yet_is_its_disk_s() {
+        let dir = tempfile::tempdir().unwrap();
+        let space = disk();
+        let here = space(dir.path()).unwrap();
+        assert!(here > 0);
+        let there = space(&dir.path().join("not").join("made").join("yet")).unwrap();
+        assert!(there > 0);
+    }
+}

@@ -1,7 +1,7 @@
 //! One camera kept running without ever holding up whoever wants it.
 //!
-//! Opening a camera takes most of a second even to fail, and up to ten when a phone has locked
-//! itself, so no attempt is made on the thread that asks. Whoever wants the camera calls
+//! Opening a camera takes most of a second even to fail, and up to thirty when a phone is slow
+//! to answer, so no attempt is made on the thread that asks. Whoever wants the camera calls
 //! [`Reopener::poll`] on every frame it is wanted: the call starts an attempt on a thread of its
 //! own, or takes the answer of the one under way, and returns at once either way. A camera that
 //! will not open, or that stops, is tried again a little less often each time, and its stream

@@ -1,0 +1,109 @@
+//! The Show step's recording card: start and stop the film of the show, "record every show",
+//! and how the last recording went.
+
+use super::super::super::record::{Ask, Phase, View};
+use super::super::super::Editor;
+use super::super::PanelState;
+use eframe::egui::{self, RichText};
+
+/// Free disk space for a person: `1.4 GB`, `350 MB`.
+pub fn megabytes(bytes: u64) -> String {
+    let mb = bytes as f64 / (1024.0 * 1024.0);
+    if mb >= 1024.0 {
+        format!("{:.1} GB", mb / 1024.0)
+    } else {
+        format!("{mb:.0} MB")
+    }
+}
+
+/// What the card says under its button while nothing is recording and nothing has been.
+const WHAT: &str = "Films the wall through the camera into a video file beside the show. \
+                    No sound.";
+
+/// The card, in the Show step's left panel.
+pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
+    crate::theme::section_header(ui, "Recording");
+    let view: View = state.record.clone();
+    let view = &view;
+    ui.horizontal_wrapped(|ui| {
+        match view.phase {
+            Phase::Off => {
+                let button = ui
+                    .add_enabled(view.blocked.is_none(), egui::Button::new("Record the show"))
+                    .on_hover_text("Films the wall through the camera (R)");
+                if button.clicked() {
+                    editor.record_ask = Some(Ask::Start);
+                }
+            }
+            Phase::Waiting | Phase::Recording => {
+                if crate::theme::danger_button(ui, "Stop recording")
+                    .on_hover_text("Finishes the video file (R)")
+                    .clicked()
+                {
+                    editor.record_ask = Some(Ask::Stop);
+                }
+            }
+            Phase::Finishing => {
+                ui.add_enabled(false, egui::Button::new("Finishing the recording"));
+            }
+        }
+        if let Some(pill) = view.pill() {
+            crate::theme::pill(ui, &pill, true);
+        }
+    });
+    if let Some(free) = view.low_space {
+        ui.colored_label(
+            crate::theme::LIVE,
+            format!(
+                "The disk is filling up: {} left. The recording stops before it is full.",
+                megabytes(free)
+            ),
+        );
+    }
+    let mut every = view.every_show;
+    if ui
+        .checkbox(&mut every, "Record every show")
+        .on_hover_text("Starts when the show goes live and stops when it ends")
+        .changed()
+    {
+        state.record_every = Some(every);
+    }
+    if view.active() {
+        if let Some(name) = view.file.as_ref().and_then(|f| f.file_name()) {
+            ui.label(RichText::new(name.to_string_lossy()).weak().small());
+        }
+        return;
+    }
+    if let Some(why) = view.blocked {
+        ui.label(RichText::new(why.text()).weak().small());
+    }
+    let Some(last) = &view.last else {
+        ui.label(RichText::new(WHAT).weak().small());
+        return;
+    };
+    ui.label(RichText::new(last.summary()).weak().small());
+    if let Some(folder) = last.files.last().and_then(|f| f.parent()) {
+        let folder = folder.display().to_string();
+        ui.horizontal(|ui| {
+            if ui
+                .small_button("Copy recordings folder")
+                .on_hover_text(&folder)
+                .clicked()
+            {
+                ui.ctx().copy_text(folder.clone());
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::megabytes;
+
+    #[test]
+    fn disk_space_reads_in_megabytes_then_gigabytes() {
+        assert_eq!(megabytes(350 * 1024 * 1024), "350 MB");
+        assert_eq!(megabytes(1024 * 1024 * 1024 * 3 / 2), "1.5 GB");
+        assert_eq!(megabytes(0), "0 MB");
+    }
+}

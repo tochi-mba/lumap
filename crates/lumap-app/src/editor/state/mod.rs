@@ -217,6 +217,10 @@ pub struct Editor {
     pub last_midi: Option<MidiEvent>,
     /// OSC feedback destination.
     pub feedback: Option<OscFeedback>,
+    /// A controller, a key or a button asked to start or stop the recording; the app takes it.
+    pub record_ask: Option<crate::editor::record::Ask>,
+    /// A recording is under way (the app says so each frame), for the phone remote.
+    pub recording: bool,
     /// Phone remote server.
     pub remote: Option<RemoteServer>,
     /// Projector scans, loaded in the background.
@@ -324,6 +328,8 @@ impl Editor {
             midi_learn: None,
             last_midi: None,
             feedback: None,
+            record_ask: None,
+            recording: false,
             remote: None,
             scans: super::scan::ScanStore::default(),
             scan_pattern: None,

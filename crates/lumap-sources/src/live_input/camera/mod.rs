@@ -79,6 +79,9 @@ pub trait CameraStream: Send + Sync {
     fn name(&self) -> &str;
     /// Why the camera stopped, once it has (unplugged, taken by another app, ffmpeg ended).
     fn error(&self) -> Option<String>;
+    /// Ends the capture for everyone sharing it and records `why`. The next [`shared`] call
+    /// then starts the camera afresh, which is what brings back a phone whose camera paused.
+    fn stop(&self, why: &str);
 }
 
 /// A way of reaching cameras: the real one ([`FfmpegCamera`]) or a stand-in ([`FakeCamera`]).
@@ -164,7 +167,7 @@ fn registry() -> &'static Registry {
 /// device string, so callers should pass the camera's name as the list gives it.
 ///
 /// Starting a camera can take seconds, and callers of the same camera wait for each other so
-/// that it starts once. Callers of different cameras do not: a phone that takes ten seconds
+/// that it starts once. Callers of different cameras do not: a phone that takes half a minute
 /// to refuse holds up nothing but itself.
 pub fn shared(
     backend: &dyn CameraBackend,

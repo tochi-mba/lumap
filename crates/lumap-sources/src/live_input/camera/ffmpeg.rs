@@ -14,13 +14,19 @@ use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Stdio};
-use std::sync::mpsc::channel;
+use std::sync::mpsc::{channel, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-/// How long a camera may take to print its stream before it counts as not starting.
-const START_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a camera may take to print its stream before it counts as not starting. A phone
+/// streamed to a computer busy with other work has taken well over ten seconds, and giving up
+/// at ten only made it start from nothing again. Cameras are opened off the drawing thread, so
+/// the wait holds up nothing else, and one that refuses outright says so at once.
+const START_TIMEOUT: Duration = Duration::from_secs(30);
+/// What a camera that printed nothing in that time is said to have done.
+const SILENT: &str = "it did not answer in 30 seconds. If it is a phone, check it is unlocked \
+                      and still linked to this computer";
 /// Lines of ffmpeg's stderr kept for error messages.
 const LOG_LINES: usize = 12;
 /// DirectShow's real-time buffer: room for a few raw 720p frames without letting a stalled
@@ -278,6 +284,11 @@ impl CameraBackend for FfmpegCamera {
             match FfmpegStream::start(&tools, api, &camera, attempt, fps_mode) {
                 Ok(stream) => return Ok(Arc::new(stream)),
                 Err(why) => {
+                    if why == SILENT {
+                        // Another size would only make a slow camera start from nothing again.
+                        reason = why;
+                        break;
+                    }
                     if fps_mode && why.contains("fps_mode") {
                         fps_mode = false;
                     } else {
@@ -296,7 +307,7 @@ pub(super) struct FfmpegStream {
     name: String,
     size: (u32, u32),
     slot: Arc<Slot>,
-    child: Child,
+    child: Mutex<Child>,
 }
 
 impl FfmpegStream {
@@ -350,7 +361,9 @@ impl FfmpegStream {
                 .ok()
         });
         let stdout = child.stdout.take();
-        match (size_rx.recv_timeout(START_TIMEOUT), stdout) {
+        let answer = size_rx.recv_timeout(START_TIMEOUT);
+        let silent = matches!(answer, Err(RecvTimeoutError::Timeout));
+        match (answer, stdout) {
             (Ok(size), Some(stdout)) => {
                 let slot = Arc::new(Slot::default());
                 let reader_slot = Arc::clone(&slot);
@@ -361,7 +374,7 @@ impl FfmpegStream {
                     name: camera.name.clone(),
                     size,
                     slot,
-                    child,
+                    child: Mutex::new(child),
                 })
             }
             _ => {
@@ -370,7 +383,11 @@ impl FfmpegStream {
                 if let Some(drain) = drain {
                     let _ = drain.join();
                 }
-                Err(last_words(&log))
+                Err(if silent {
+                    SILENT.to_string()
+                } else {
+                    last_words(&log)
+                })
             }
         }
     }
@@ -424,11 +441,24 @@ impl CameraStream for FfmpegStream {
     fn error(&self) -> Option<String> {
         self.slot.error()
     }
+    fn stop(&self, why: &str) {
+        // The reason first: the reader records its own when ffmpeg's output ends.
+        self.slot.fail(why.to_string());
+        self.end();
+    }
+}
+
+impl FfmpegStream {
+    /// Ends ffmpeg and waits for it, so the camera is free for whoever opens it next.
+    fn end(&self) {
+        let mut child = lock(&self.child);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 impl Drop for FfmpegStream {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.end();
     }
 }

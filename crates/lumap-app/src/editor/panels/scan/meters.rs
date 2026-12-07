@@ -403,6 +403,14 @@ fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
                 .into(),
         );
     }
+    if session.light_overdue(std::time::Instant::now()) {
+        return Some(
+            "The wall is lit, and the camera has not shown it yet. A phone streamed to a busy \
+             computer can run many seconds behind, so lumap waits for it: up to 30 s. If it is \
+             a phone, check its camera is still open."
+                .into(),
+        );
+    }
     Some(if session.framing().is_some() {
         "Keep the camera still and stay out of the light.".into()
     } else if progress.frame == 0 {

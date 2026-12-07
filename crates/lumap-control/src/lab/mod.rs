@@ -266,6 +266,11 @@ pub enum Action {
         /// Device name, as `GET /lab/camera.json` lists them.
         device: String,
     },
+    /// Start or stop recording the show through the camera.
+    Recording {
+        /// True starts, false stops.
+        on: bool,
+    },
 }
 
 /// A test pattern for [`Action::ShowPattern`], named by `kind`: `{"kind": "checker", "size": 64}`.

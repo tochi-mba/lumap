@@ -182,6 +182,9 @@ fn top_controls(
             state.golive = true;
         }
         param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
+        if let Some(pill) = state.record.pill() {
+            crate::theme::pill(ui, &pill, true);
+        }
         let blackout = editor.project.blackout;
         if ui
             .add(

@@ -17,6 +17,7 @@ mod lab;
 mod live;
 mod outputs;
 mod panels;
+mod record;
 mod room;
 mod scan;
 mod shortcuts;
@@ -223,6 +224,8 @@ pub struct LumapApp {
     lab_port: Option<u16>,
     /// Camera state between frames.
     live: live::LiveState,
+    /// Films the show through the camera.
+    record: record::Recorder,
     /// Last user-visible and operational state written to the run journal.
     journal: journal::Journal,
 }
@@ -277,6 +280,7 @@ impl LumapApp {
             lab: None,
             lab_port: launch.lab,
             live: live::LiveState::default(),
+            record: record::Recorder::platform(),
             journal: journal::Journal::default(),
         }
         .on_first_open_step()
@@ -307,11 +311,9 @@ impl LumapApp {
     /// One step of the updater: never during a show or on a projector. Saves the settings
     /// when it changed them, and closes the app once an installer has been handed over.
     fn update_tick(&mut self, now: Instant) {
-        let moment = self.updater.moment(
-            self.editor.show_mode,
-            !self.editor.open_outputs.is_empty(),
-            now,
-        );
+        let moment = self
+            .updater
+            .moment(self.on_air(), !self.editor.open_outputs.is_empty(), now);
         let before = self.settings.update.clone();
         if let Some(message) =
             self.updater
@@ -330,11 +332,9 @@ impl LumapApp {
 
     /// The update banner for this frame.
     fn update_banner(&self, now: Instant) -> crate::update::flow::Banner {
-        let moment = self.updater.moment(
-            self.editor.show_mode,
-            !self.editor.open_outputs.is_empty(),
-            now,
-        );
+        let moment = self
+            .updater
+            .moment(self.on_air(), !self.editor.open_outputs.is_empty(), now);
         crate::update::Updater::banner(&self.settings.update, moment, crate::update::now_unix())
     }
 
@@ -435,6 +435,7 @@ impl LumapApp {
                 }
             }
             Pending::New => {
+                self.record_ends_with_its_show();
                 let cameras = self.editor.cameras.clone();
                 let fresh = Editor::with_cameras(Project::default(), None, cameras);
                 let mut old = std::mem::replace(&mut self.editor, fresh);
@@ -444,6 +445,7 @@ impl LumapApp {
             }
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
+                    self.record_ends_with_its_show();
                     e.adopt_services(&mut self.editor);
                     if let Some(auto) = crate::autosave::recoverable(&path) {
                         e.recovery = Some(auto);
@@ -596,7 +598,7 @@ impl LumapApp {
     fn home_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant) {
         let mut actions = panels::Actions::default();
         let check = self.updater.check_ui(self.updater.moment(
-            self.editor.show_mode,
+            self.on_air(),
             !self.editor.open_outputs.is_empty(),
             now,
         ));
@@ -636,7 +638,7 @@ impl LumapApp {
         );
         let banner = self.update_banner(now);
         let check = self.updater.check_ui(self.updater.moment(
-            self.editor.show_mode,
+            self.on_air(),
             !self.editor.open_outputs.is_empty(),
             now,
         ));
@@ -741,6 +743,7 @@ impl LumapApp {
         self.keep_awake();
         self.journal_changes();
         self.editor.maybe_autosave(now);
+        self.hold_close_for_recording(&ctx, now);
         self.handle_close_request(&ctx);
         self.handle_dropped_files(&ctx);
         self.handle_shortcuts(&ctx);
@@ -752,7 +755,7 @@ impl LumapApp {
 
         if self.editor.show_mode {
             let fps = self.fps();
-            panels::show_mode_screen(ui, &self.editor, fps);
+            panels::show_mode_screen(ui, &self.editor, fps, &self.panels.record);
             // A system close request needs its confirmation even during show mode.
             if self.editor.pending.is_some() {
                 let mut actions = panels::Actions::default();
@@ -789,6 +792,7 @@ impl LumapApp {
             || self.editor.identify_until.is_some()
             || self.scan.is_some()
             || self.vision.is_some()
+            || self.record.active()
         {
             ctx.request_repaint_after(Duration::from_millis(16));
         }

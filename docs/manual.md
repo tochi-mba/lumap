@@ -120,6 +120,7 @@ arguments means `true`.
 /output/<id>/blend/<left|right|top|bottom>/width 0..0.5    /output/<id>/blend/gamma
 /source/<id>/play bool        /source/<id>/loop bool    /source/<id>/speed    /source/<id>/restart
 /cue/go                       /cue/<id>/go              /cue/stop
+/record/start                 /record/stop              /record/toggle    /record/active bool
 ```
 
 **OSC feedback**: type `host:port` into *Feedback host:port* on the OSC card and *Apply*.
@@ -140,7 +141,7 @@ value, so a TouchOSC or Lemur layout follows the app.
 
 *Start remote* on the Phone remote card in step 4, Show (or `lumap show … --remote-port 8080`)
 serves a page on
-the LAN; scan the QR code with a phone. The page has blackout, master, output levels,
+the LAN; scan the QR code with a phone. The page has blackout, a record button, master, output levels,
 surface opacities and the cue list with GO. It is plain HTML and JavaScript, no app, no
 internet. The JSON API behind it: `GET /api/state`, `POST /api/param {address, value}`,
 `POST /api/cue/go {id?}`. POSTs must be sent as `Content-Type: application/json`, and ones
@@ -156,7 +157,7 @@ as *Place on free displays* or *Store the first cue*; *Go live anyway* is always
 goes live without the check, and `lumap show project.lumap.toml` starts in it. Editing is locked,
 every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are
 hidden, autosave pauses, the editor window shows status only. In show mode the keyboard
-answers only `Space` (GO), `B` (blackout), `?` and Escape: Delete, `I`, Ctrl+Z and the editing
+answers only `Space` (GO), `B` (blackout), `R` (record), `?` and Escape: Delete, `I`, Ctrl+Z and the editing
 keys do nothing. Escape twice leaves; `F10` does not.
 
 While a projector window is open, in show mode or not, lumap holds the computer's displays on:
@@ -220,7 +221,9 @@ Keep the camera still and stay out of the light. Lights on or off, lumap measure
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`) and the
 projector remembers its folder (`scan = "…"` in the project file).
 *Check alignment* runs a two-second check per projector. A scan started before the camera is
-ready waits for it, twenty seconds at most, and says why if the camera never starts.
+ready waits for it and says why if the camera never starts: twenty seconds for a camera that
+has said why it will not open, 45 for one that is still starting (a phone on a busy computer
+can take half a minute).
 
 **Watching a scan.** The scan sheet shows what lumap learns as it learns it, in two pictures.
 *On the wall* is the camera's live picture with the projector's own pixel grid drawn over the
@@ -269,13 +272,34 @@ The scan watches the projector's light in the camera's picture, pixel by pixel, 
 each pattern once it sees the camera show it, however late that is. Only stripes finer than the
 camera can resolve are timed instead, by the delay it has measured. The scan sheet says when
 the camera runs behind; a scan through a slow phone takes longer, not worse.
+A hot phone on a computer that is busy with other work can run twenty seconds behind and more.
+So the scan starts each projector black, then white, and takes its white photo only once the
+camera shows the light coming on (it waits up to 30 s, and the scan sheet says it is waiting).
+A camera that froze through that black never sees the white arrive: the scan then holds black
+until the camera shows the light go out, and starts again from there, so only a camera that
+shows neither is told it cannot see the projector.
+Black is then given twice the delay white needed, and never less than ten seconds. A scan
+through a camera that far behind is as true as any other, but each of its 46 patterns waits out
+the delay: allow ten minutes and more, or close what keeps the computer busy and let the phone
+cool down.
 A phone also keeps adjusting its exposure for a few seconds after the white pattern, which is
-not taken for black arriving: black is photographed once the projector's light has gone out,
-or after ten seconds without seeing it.
+not taken for black arriving: black is photographed once the projector's light has gone out.
 A stripe photo taken before a late frame arrived shows up as a pair with no contrast, and that
-pair is photographed again. While the phone connects it sends a loading screen, and a paused
-screen when its camera stops or the link drops: the scan waits for the room to come back (half
-a minute at most) and carries on by itself. Keep the phone unlocked with its camera open.
+pair is photographed again. When the phone's camera stops or the link drops it sends a paused
+screen: the scan waits for the room to come back (half a minute at most) and carries on by
+itself. A phone that has locked itself sends a padlock instead of the room, and a scan started
+then waits the same way before it lights anything: unlock the phone and the scan begins. Keep
+the phone unlocked with its camera open, and set its screen to stay on for as long as you scan
+or run a show with its picture: most phones lock themselves after a minute or two.
+A phone whose camera has stopped (too hot, taken by another app, put away) goes on sending
+something that is not the room: plain black, or a crossed-out phone on black, for as long as
+lumap keeps the stream open. Outside a scan lumap notices after eight seconds of that, says so
+on the camera card, and opens the camera afresh, which often brings the room back by itself.
+A sign (a spinner, a padlock, a crossed-out phone) is left up for half a minute first: a
+spinner means the phone is still connecting, and opening it afresh would only make it start
+again. If the room does not come back, the phone needs you: unlock it, let it cool, open its
+camera again. lumap goes on trying after 16, 32 and then every 60 seconds, and the card says
+the camera is sending no picture until one arrives.
 If the phone locks or drops off the network outside a scan, the camera card says why it will not
 start and lumap keeps trying in the background, every few seconds, without slowing the editor
 or the projectors: unlock it and the picture is back within about eight seconds.
@@ -323,6 +347,44 @@ watched all the time, in show mode too.
 projector is still where it was scanned; *Re-align* moves every surface of a bumped projector to
 follow it; if the camera itself moved, *Scan again*.
 
+### Record the show
+
+*Record the show* on the Show step (or `R`, `/record/start`, the phone remote's button) films
+the wall through the show's camera into a video file: H.264, 30 pictures a second, the camera's
+own size up to 1920x1080, **no sound**. *Record every show*, there and in Settings, starts a
+recording when the show goes live and ends it when the show does; the check before going live
+then holds the camera open and says whether it is ready. While it records, a **REC** pill with
+the running time is in the top bar and on the show-mode screen.
+
+- **Where the files go.** `recordings` beside the show file, named `<show> - take 01.mp4`,
+  `take 02` and so on. A show that is not saved yet records to `lumap` in your Videos folder.
+  *Recordings folder* in Settings chooses another place for every show.
+- **The camera is the one the show uses.** Scans, camera content and the recording share one
+  picture; a recording never opens the camera a second time. The film starts with the first
+  picture of the room: while a phone is still connecting the pill says *waiting for the camera*.
+  If the camera drops out or a phone locks itself, the film runs on with the last picture (or
+  the phone's own sign) until the camera is back, and the result says for how long there was no
+  picture.
+- **A camera that runs behind.** What a phone shows is what the wall showed a moment ago, so
+  after you stop, the recording goes on for the lag the last scan measured and a second more
+  (two and a half seconds when it was never measured, ten at most). The end of the show is in
+  the film.
+- **It cannot hurt the show.** The film is written by a thread of its own. When the computer is
+  too busy to keep up, pictures are left out of the film and the result says how much is
+  missing; the show is not slowed.
+- **Disks.** A recording does not start with less than 500 MB free, warns under 2 GB and stops
+  itself before the disk is full. If its folder stops taking the file (disk full, drive pulled,
+  a 4 GB limit), it goes on once in your Videos folder and says where.
+- **Whatever happens, the file plays.** While it records the file is `... .recording.mp4`, and
+  it plays as it is after a crash, a power cut or a forced quit, up to its last two seconds.
+  The next recording in that folder finishes such leftovers into ordinary `.mp4` files.
+  Closing lumap while it records waits for the file, for up to fifteen seconds.
+- A recording started by hand runs until you stop it, also after the show ends. Opening or
+  starting another show ends it. Updates never install while one is being written.
+- It needs ffmpeg (the Windows installer brings it; see *Where ffmpeg comes from*). lumap uses
+  the first H.264 encoder that ffmpeg has and that works on this computer, and MPEG-4 when
+  there is none.
+
 ## 9. The lab
 
 `lumap --lab` (port 7414, or `--lab-port`) serves a local automation API for driving lumap from
@@ -345,6 +407,7 @@ needs the token in `%LOCALAPPDATA%\lumap\lab\session.json`. See [lab.md](lab.md)
 | `T` | Stage view |
 | `[` / `]` | Blend gamma of the shown output |
 | `B` | Blackout |
+| `R` | Record the show through the camera; in show mode, twice within two seconds to stop |
 | `Space` | GO |
 | `F10`, Escape Escape | Go live without the check; leave show mode |
 | `?` | This list, in the app |

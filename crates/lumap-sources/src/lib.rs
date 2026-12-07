@@ -12,6 +12,7 @@ pub mod generator;
 pub mod live_input;
 pub mod overlay;
 pub mod pattern;
+pub mod record;
 pub mod sequence;
 #[cfg(feature = "spout")]
 pub mod spout;

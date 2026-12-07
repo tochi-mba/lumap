@@ -2,7 +2,7 @@
 
 What lumap does on each platform, generated from `docs/platforms.json` by `cargo xtask platforms`; CI fails when this file is stale. A *supported* cell names the test or file that proves it; *planned* is on the way; *n/a* does not apply there.
 
-Totals: windows: 28 supported, macos: 23 supported, linux: 22 supported.
+Totals: windows: 29 supported, macos: 24 supported, linux: 23 supported.
 
 | Capability | Windows | macOS | Linux | Proof |
 |---|---|---|---|---|
@@ -21,6 +21,7 @@ Totals: windows: 28 supported, macos: 23 supported, linux: 22 supported.
 | Structured-light room scan and measured projector overlap | supported | supported | supported | `crates/lumap-app/src/editor/scan` |
 | Wall photo, automatic surfaces and object picker | supported | supported | supported | `crates/lumap-vision/src/find` |
 | Camera drift check and one-click projector re-alignment | supported | supported | supported | `the_camera_line_appears_with_a_scan_and_follows_the_drift_check` |
+| Recording the show through the camera (ffmpeg, no sound) | supported | supported | supported | `the_show_step_records_through_the_camera_and_says_how_it_went` |
 | OSC control and feedback | supported | supported | supported | `osc_patches_apply_live` |
 | MIDI learn and control | supported | supported | supported | `control_section_learns_midi_and_runs_feedback_and_remote` |
 | Phone remote over HTTP with a QR code | supported | supported | supported | `control_section_learns_midi_and_runs_feedback_and_remote` |

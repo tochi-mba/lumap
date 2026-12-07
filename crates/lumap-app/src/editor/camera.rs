@@ -7,12 +7,18 @@
 //! it during the current frame.
 //!
 //! Nothing here ever holds up a frame. Opening a camera takes most of a second even to fail,
-//! and up to ten when a phone has locked itself, so every attempt runs on a thread of its own:
-//! `ensure` answers at once with what it has, and the stream is there a few frames later. A
+//! and up to thirty when a phone is slow to answer, so every attempt runs on a thread of its
+//! own: `ensure` answers at once with what it has, and the stream is there a few frames later. A
 //! camera that will not open, or that stops, is tried again a little less often each time, and
 //! the picture comes back by itself when the camera does (camera content keeps its cameras the
 //! same way, with the same [`Reopener`]). Listing the cameras runs a program too, so
 //! [`CameraHub::devices`] answers with the list it has while a thread fetches the new one.
+//!
+//! A camera can also go on running with nothing behind it: a phone streamed as a webcam whose
+//! camera stopped (locked, too hot, taken by another app) sends plain black, or a sign on
+//! black, for as long as the stream stays open, and often the room again as soon as it is
+//! opened afresh. So a stream that has sent nothing else for a while is stopped and started
+//! again, and until a picture comes the camera counts as failed, with the reason.
 
 use lumap_sources::live_input::camera::{
     self, CameraBackend, CameraInfo, CameraStream, Reopener, LOOK,
@@ -22,17 +28,30 @@ use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+mod dark;
+use dark::{Dark, WENT_DARK};
+
 /// A camera something asked for.
 struct Wanted {
     /// Asked for since the last tick.
     used: bool,
     /// The camera, opened and tried again off this thread.
     camera: Reopener,
+    /// Whether its stream shows anything.
+    dark: Dark,
 }
 
 impl Wanted {
+    /// Why the camera gives no picture: it would not open, it stopped, or it was opened afresh
+    /// for sending no picture and none has come since.
+    fn problem(&self) -> Option<String> {
+        self.camera.problem().or_else(|| {
+            (self.camera.stream().is_some() && self.dark.waiting()).then(|| WENT_DARK.to_string())
+        })
+    }
+
     fn status(&self) -> CameraStatus {
-        match (self.camera.problem(), self.camera.stream()) {
+        match (self.problem(), self.camera.stream()) {
             (Some(why), _) => CameraStatus::Failed(why),
             (None, Some(s)) => CameraStatus::On {
                 name: self.camera.device().to_string(),
@@ -171,13 +190,38 @@ impl CameraHub {
                 self.wanted.push(Wanted {
                     used: true,
                     camera: Reopener::new(device, now),
+                    dark: Dark::default(),
                 });
                 self.wanted.len() - 1
             });
         let wanted = &mut self.wanted[at];
         wanted.used = true;
+        match wanted.camera.stream().filter(|s| s.error().is_none()) {
+            Some(stream) => {
+                if wanted.dark.gone(&**stream, now) {
+                    log::warn!("{device} has sent no picture for a while: starting it again");
+                    stream.stop(WENT_DARK);
+                }
+            }
+            // A stream that is not there is not watched; one that opens is, from its start.
+            None => wanted.dark.forget(),
+        }
         wanted.camera.poll(&self.backend, now);
         wanted.camera.stream().cloned()
+    }
+
+    /// [`CameraHub::ensure`] for a scan, which turns its projector black on purpose: in a dark
+    /// room the camera then shows plain black for as long as it runs behind, and starting it
+    /// again would end the scan. A camera that really stopped is the scan's to notice.
+    pub fn ensure_through_black(
+        &mut self,
+        device: &str,
+        now: Instant,
+    ) -> Option<Arc<dyn CameraStream>> {
+        if let Some(wanted) = self.wanted.iter_mut().find(|w| w.camera.device() == device) {
+            wanted.dark = Dark::default();
+        }
+        self.ensure(device, now)
     }
 
     /// The newest picture of `device`, opening it if needed.
@@ -199,7 +243,7 @@ impl CameraHub {
         self.wanted
             .iter()
             .find(|w| w.camera.device() == device)
-            .and_then(|w| w.camera.problem())
+            .and_then(Wanted::problem)
     }
 
     /// How soon to ask again when nothing else would draw a frame: shortly while a camera is

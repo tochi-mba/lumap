@@ -159,6 +159,46 @@ pub(super) fn darkened(white: &[u8], now: &[u8]) -> Option<bool> {
     Some(lit < DEEP || lit < DARKENED * rest)
 }
 
+/// How much more the part of the picture that changed most must have changed than the middle
+/// of it, as a logarithm of the brightness ratio (about a tenth brighter or dimmer), for the
+/// projector's light to have come on or gone out.
+const LIT: f64 = 0.1;
+/// The whole picture changing by this much (doubling or halving) is the projector's light too:
+/// a projection that fills the camera's view leaves no rest to compare with.
+const LIT_ALL: f64 = 0.69;
+
+/// Did the projector's light come on (`Some(true)`) or go out (`Some(false)`) between two
+/// thumbnails? Light coming on brightens a part of the picture far more than the rest changes;
+/// exposure settling moves everything alike. Compares the twentieth of the picture that
+/// brightened most and the twentieth that dimmed most with how the middle of it changed.
+/// `None` when neither stands out: nothing happened, or nothing this camera can tell apart.
+pub(super) fn lit(before: &[u8], now: &[u8]) -> Option<bool> {
+    if before.len() != now.len() || before.len() < 4 * WATCH_MIN {
+        return None;
+    }
+    let mut change: Vec<f64> = softened(before)
+        .iter()
+        .zip(softened(now))
+        .map(|(b, n)| ((f64::from(n) + 8.0) / (f64::from(*b) + 8.0)).ln())
+        .collect();
+    change.sort_by(f64::total_cmp);
+    let part = (change.len() / 20).max(1);
+    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
+    let middle = change[change.len() / 2];
+    if middle.abs() >= LIT_ALL {
+        return Some(middle > 0.0);
+    }
+    let rose = mean(&change[change.len() - part..]) - middle;
+    let fell = middle - mean(&change[..part]);
+    if rose >= LIT && rose >= 2.0 * fell {
+        Some(true)
+    } else if fell >= LIT && fell >= 2.0 * rose {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 fn picked(v: &[u8], watch: Option<&Watch>) -> Vec<u8> {
     watch.map_or_else(|| v.to_vec(), |w| w.pick(v))
 }
@@ -542,6 +582,37 @@ mod tests {
         let grey = Gray::from_fn(160, 90, |x, _| if x < 80 { 10 } else { 200 });
         let t = thumbnail_of(&grey);
         assert_eq!((t.len(), t[0], t[79]), (3600, 10, 200));
+    }
+
+    #[test]
+    fn light_coming_on_is_told_from_light_going_out() {
+        // A wall the projector lights over a third of the picture, and the room around it.
+        let room = |wall: u8, rest: u8| -> Vec<u8> {
+            let (w, h) = (THUMB.0 as usize, THUMB.1 as usize);
+            (0..w * h)
+                .map(|i| {
+                    if i % w >= w / 2 && i / w >= h / 3 {
+                        wall
+                    } else {
+                        rest
+                    }
+                })
+                .collect()
+        };
+        // A dark room.
+        assert_eq!(lit(&room(6, 5), &room(220, 9)), Some(true));
+        assert_eq!(lit(&room(220, 9), &room(6, 5)), Some(false));
+        // Daylight and a weak projector: the wall gains two fifths while the phone, seeing
+        // more light, dims the rest a little.
+        assert_eq!(lit(&room(80, 150), &room(112, 146)), Some(true));
+        assert_eq!(lit(&room(112, 146), &room(80, 150)), Some(false));
+        // A projection that fills the camera's view.
+        assert_eq!(lit(&[20; 3600], &[200; 3600]), Some(true));
+        assert_eq!(lit(&[200; 3600], &[20; 3600]), Some(false));
+        // The same picture, or one the phone only exposed differently: neither.
+        assert_eq!(lit(&room(80, 150), &room(80, 150)), None);
+        assert_eq!(lit(&room(80, 150), &room(92, 172)), None);
+        assert_eq!(lit(&room(80, 150), &[0; 10]), None);
     }
 
     #[test]

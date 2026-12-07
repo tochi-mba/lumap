@@ -172,7 +172,7 @@ fn preview(
         still_trying(ui, hub, device);
         return;
     };
-    if stream.error().is_some() {
+    if hub.problem(device).is_some() {
         ui.label(RichText::new("The camera stopped.").color(crate::theme::LIVE));
         still_trying(ui, hub, device);
     }

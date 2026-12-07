@@ -33,6 +33,7 @@ pub fn cue_list(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, 
             });
             go_button(ui, editor, now);
             store_row(ui, editor, state);
+            super::record::card(ui, editor, state);
             crate::theme::section_header(ui, "Running order");
             let cues = editor.project.cues.clone();
             if cues.is_empty() {

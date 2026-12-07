@@ -209,6 +209,32 @@ impl Editor {
         })
     }
 
+    /// The recording's line of the check, when every show is recorded: whether the camera is
+    /// ready to film it. The sheet keeps the camera on while it is up, so a phone that needs
+    /// half a minute to answer has had it by the time the show starts.
+    pub fn preflight_recording(view: &crate::editor::record::View) -> Option<Check> {
+        use crate::editor::record::Blocked;
+        if !view.every_show {
+            return None;
+        }
+        Some(match view.blocked {
+            Some(Blocked::NoFfmpeg) => Check::fix(
+                "The show will not be recorded: lumap cannot find ffmpeg",
+                Fix::Settings,
+            ),
+            Some(Blocked::NoCamera) => {
+                Check::fix("The show will not be recorded: no camera", Fix::Setup)
+            }
+            _ if view.active() => Check::ok("Recording through the camera already"),
+            None if view.camera_ready => Check::ok("The camera is ready to record the show"),
+            _ => Check {
+                ok: false,
+                text: "Waiting for the camera: the recording starts with its first picture".into(),
+                fix: None,
+            },
+        })
+    }
+
     /// Displays a projector could go on: connected, not the first one (the editor's), and not
     /// already holding a projector.
     pub fn free_displays<'m>(&self, monitors: &'m [MonitorInfo]) -> Vec<&'m MonitorInfo> {

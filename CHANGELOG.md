@@ -8,6 +8,18 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Record the show through the camera.** *Record the show* on the Show step, `R`, the phone
+  remote's button and OSC (`/record/start`, `/record/stop`, `/record/toggle`, `/record/active`
+  with feedback) film the wall through the show's camera into `recordings` beside the show:
+  H.264 at 30 pictures a second, no sound. *Record every show* starts with going live and ends
+  with the show, and adds a line to the check before going live. The recorder shares the
+  camera's one picture with scans and camera content, writes on a thread of its own so a busy
+  computer costs film and never the show, runs on after the stop for as long as the camera
+  lags, follows a camera that drops out and comes back, stops itself before a disk is full
+  and goes on once in the Videos folder when its own folder fails. The file plays however the
+  recording ends (crash, power cut, forced quit), and the next recording finishes such
+  leftovers. In show mode `R` stops only when pressed twice. The lab has
+  `{"do":"recording","on":true}` and a `recording` block in its state.
 - **The scan stage.** The scan sheet is rebuilt to show what lumap learns as it learns it. The
   camera's live picture carries the projector's own pixel grid, draped over the real wall and
   doubling with every stripe pair read; beside it the wall develops like a photograph from the
@@ -63,9 +75,52 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   not start and that lumap keeps trying, and the picture comes back by itself when the camera
   does. A camera that stops while in use keeps its last picture and is started again the same
   way, and what tracks people with it carries on with the new stream.
-- **Scans wait out a phone's loading and paused screens.** A blank picture no longer fails the
-  scan with "could not prove the light reaches the camera": the scan waits for the room to come
-  back and carries on, and says what to do if it never does.
+- **A camera twenty seconds behind still scans.** A hot phone streamed to a computer busy with
+  other work was measured 16 to 24 seconds behind on the test rig. The scan photographed white
+  after three seconds and gave black ten, so both photos showed whatever was on the wall before,
+  and three tries later it failed with "could not prove that wall's light reaches the camera".
+  Each projector now starts black, and its white photo is taken only once the camera shows
+  light coming on (up to 30 s). The black waits for a phone's loading screen to become the
+  room first, and a camera that froze through it and so never shows white arriving gets black
+  again, held until it shows the light go out. Black then gets twice the delay white needed,
+  and a stripe pattern that is sure to show gets two and a half times it. The scan sheet says when it is
+  waiting for the camera to show the wall lit. Such a scan takes minutes, not seconds, and
+  comes out as true as any other. A camera that never shows the light is told apart from one
+  that sends a blank picture, and the message says which.
+- **A phone that sends no picture is opened afresh, and lumap says so.** A phone streamed as a
+  webcam whose camera stopped (too hot, taken by another app) went on sending plain black for
+  as long as lumap kept the stream open, six minutes on the test rig, though opening it again
+  showed the room at once; another time it sent its crossed-out phone sign, and the camera
+  card showed that with a pill saying "on". Eight seconds of black, or of a small drawing on
+  black, now ends the stream, and lumap opens it again by itself: after 8, 16, 32 and then
+  every 60 seconds. A sign is left up for at least 30: a spinner is a phone still connecting,
+  which took far longer than eight seconds on a busy computer, and opening the stream afresh
+  made it start again. Until a picture arrives the card says the camera is sending no picture
+  and what to check on the phone. A dark room is not taken for this (a sensor's picture is
+  never that black), and a scan, which turns its projector black on purpose, keeps its stream.
+  Camera content in a show carries on with the new stream when its camera is started again;
+  it used to keep the last picture of the old one until the show was reloaded.
+- **A phone that is slow to start is given the time.** On a computer busy with other work the
+  phone took more than ten seconds to start, which was all a camera got: lumap stopped it and
+  started it again from nothing, and a scan gave up after twenty seconds with "the camera is
+  taking too long to start", twice in a row on the test rig. A camera now has thirty seconds
+  to answer (one that refuses outright still says so at once, and opening holds up nothing
+  else), one that stays silent is not tried again at other sizes, and a scan waits 45 seconds
+  for a camera that is still starting.
+- **A locked phone no longer costs a scan ninety seconds.** A phone that has locked itself
+  sends a padlock on black in place of the room, and a spinner while it connects. The scan
+  took the padlock for a room too dark to tell, lit the wall, waited thirty seconds for white,
+  thirty more for black, and only then said the picture was blank: 92 seconds on the test rig.
+  No room looks like a drawing on exact black, so the scan now knows a sign when it sees one
+  before a projector's first pattern: it lights nothing, the sheet says to unlock the phone,
+  and the scan carries on by itself the moment the room is back. A sign that stays half a
+  minute stops the scan with what to do. Plain black can also be a camera in a dark room, so
+  for that the wall is still lit and white waited for; but a picture still black through and
+  through after thirty seconds of white has no camera behind it, and the scan says so then
+  instead of lighting the wall a second time.
+- **Scans wait out a phone's paused screen.** A picture that goes blank during the stripes no
+  longer fails the scan with "could not prove the light reaches the camera": the scan waits
+  for the room to come back and carries on, and says what to do if it never does.
 - **Scan numbers in the log.** Each projector's scan logs how long it took, the camera's delay,
   and how many patterns were photographed on the clock, never held still or were re-shot.
 

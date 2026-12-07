@@ -67,6 +67,32 @@ pub fn settings_window(
                 }
             });
 
+            crate::theme::section_header(ui, "Recording");
+            let mut every = state.record.every_show;
+            if ui
+                .checkbox(&mut every, "Record every show through the camera")
+                .on_hover_text("Starts when the show goes live and stops when it ends")
+                .changed()
+            {
+                state.record_every = Some(every);
+            }
+            ui.horizontal(|ui| {
+                let label = ui.label("Recordings folder");
+                let r = ui
+                    .text_edit_singleline(&mut state.record_folder)
+                    .labelled_by(label.id);
+                if r.lost_focus() {
+                    state.record_folder_set = Some(state.record_folder.trim().to_string());
+                }
+            });
+            ui.label(
+                RichText::new(
+                    "Empty: a recordings folder beside the show. Video only, no sound.",
+                )
+                .weak()
+                .small(),
+            );
+
             crate::theme::section_header(ui, "Keeping lumap current");
             ui.horizontal(|ui| {
                 ui.strong(format!("lumap {}", env!("CARGO_PKG_VERSION")));

@@ -120,6 +120,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         "content": content,
         "cues": cues,
         "camera": camera_info(app),
+        "recording": app.record_state(),
         "scan": app.scan.as_ref().map(|s| format!("{:?}", s.progress())),
         "scan_story": app.scan.as_ref().map(scan_story),
         "fps": app.fps(),
