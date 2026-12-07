@@ -331,7 +331,19 @@ impl LabRuntime {
                     return None;
                 };
                 let Some(stream) = app.camera.ensure(&device, now) else {
-                    pending.reply(Reply::Error(503, "The camera is not available.".into()));
+                    // The camera opens on a thread of its own: its stream is a few frames away.
+                    if app.camera.starting(&device) {
+                        return Some(Wait::Camera {
+                            pending,
+                            until,
+                            need,
+                            got,
+                            seen,
+                        });
+                    }
+                    let why = app.camera.problem(&device).unwrap_or_default();
+                    let why = format!("The camera is not available. {why}");
+                    pending.reply(Reply::Error(503, why.trim_end().into()));
                     return None;
                 };
                 if now >= until && stream.frames_seen() > seen {

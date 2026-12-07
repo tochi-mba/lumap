@@ -234,7 +234,7 @@ pub struct PanelState {
     pub camera_frame: Option<std::sync::Arc<lumap_sources::Frame>>,
     /// The camera's latest live report (zones, gestures), for meters.
     pub seen: Option<crate::editor::vision::Seen>,
-    /// Zones are on screen with meters, so the camera should watch them.
+    /// A zone's meter was on screen this frame, so the camera should watch the zones.
     pub camera_meters: bool,
     /// Where a zone being drawn on the camera picture started.
     pub zone_drag: Option<egui::Pos2>,

@@ -73,6 +73,9 @@ pub fn card(
             CameraStatus::On { .. } => {
                 crate::theme::pill(ui, "on", false);
             }
+            CameraStatus::Starting => {
+                crate::theme::pill(ui, "starting", false);
+            }
             CameraStatus::Failed(e) => {
                 crate::theme::pill(ui, "problem", true).on_hover_text(e);
             }
@@ -122,8 +125,8 @@ pub fn card(
 
 /// Under a camera that is not running: why, and that it comes back without being asked. The
 /// hub only tries again when a frame asks it to, so this keeps frames coming.
-fn still_trying(ui: &mut egui::Ui, hub: &CameraHub) {
-    if let CameraStatus::Failed(why) = hub.status() {
+fn still_trying(ui: &mut egui::Ui, hub: &CameraHub, device: &str) {
+    if let Some(why) = hub.problem(device) {
         ui.label(RichText::new(why).weak().small());
     }
     ui.label(
@@ -145,13 +148,18 @@ fn preview(
 ) {
     let now = Instant::now();
     let Some(stream) = hub.ensure(device, now) else {
+        // The camera opens on a thread of its own: the picture is a few frames away.
+        if hub.starting(device) {
+            ui.label(RichText::new("Starting the camera…").weak());
+            return;
+        }
         ui.label(RichText::new("The camera did not start.").color(crate::theme::LIVE));
-        still_trying(ui, hub);
+        still_trying(ui, hub, device);
         return;
     };
-    if matches!(hub.status(), CameraStatus::Failed(_)) {
+    if hub.problem(device).is_some() {
         ui.label(RichText::new("The camera stopped.").color(crate::theme::LIVE));
-        still_trying(ui, hub);
+        still_trying(ui, hub, device);
     }
     let t = ui.input(|i| i.time);
     let stale = state
@@ -538,6 +546,15 @@ fn done(
 /// coping with the room's light, measured from the white and black photos.
 fn scan_hint(session: &ScanSession, progress: &Progress) -> String {
     use lumap_vision::framing::Light;
+    if session.camera_starting() {
+        return match session.camera_problem() {
+            Some(why) => format!(
+                "The camera has not started ({why}). lumap keeps trying for a few seconds: if \
+                 it is a phone, unlock it and open its camera."
+            ),
+            None => "Starting the camera. The scan begins as soon as its picture arrives.".into(),
+        };
+    }
     if session.camera_blank() {
         return "The camera is sending a blank picture. A phone shows a loading or paused screen \
                 while it connects: unlock it and keep its camera open. The scan carries on by \
@@ -547,7 +564,7 @@ fn scan_hint(session: &ScanSession, progress: &Progress) -> String {
     let Some(framing) = session.framing() else {
         return if session.light_overdue(std::time::Instant::now()) {
             "The wall is lit, and the camera has not shown it yet. A phone streamed to a busy \
-             computer can run many seconds behind, so lumap waits for it: up to 45 s. If it is \
+             computer can run many seconds behind, so lumap waits for it: up to 30 s. If it is \
              a phone, check its camera is still open."
                 .into()
         } else if progress.frame == 0 {

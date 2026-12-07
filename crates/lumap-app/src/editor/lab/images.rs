@@ -135,6 +135,7 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
         .collect();
     let status = match app.camera.status() {
         super::super::camera::CameraStatus::Off => json!({ "state": "off" }),
+        super::super::camera::CameraStatus::Starting => json!({ "state": "starting" }),
         super::super::camera::CameraStatus::On { name, size } => {
             json!({ "state": "on", "name": name, "size": [size.0, size.1] })
         }

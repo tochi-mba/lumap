@@ -141,7 +141,10 @@ impl Slot {
     }
 }
 
-type Registry = Mutex<HashMap<String, Weak<dyn CameraStream>>>;
+/// One camera's running stream. Its lock is held while the camera is being opened, so a camera
+/// is never opened twice at once.
+type Running = Arc<Mutex<Option<Weak<dyn CameraStream>>>>;
+type Registry = Mutex<HashMap<String, Running>>;
 
 fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
@@ -154,6 +157,10 @@ fn registry() -> &'static Registry {
 /// this call starts the camera. A stream that has stopped with an error is replaced by a fresh
 /// one. An empty `device` means the first camera `backend` lists. Streams are keyed by the
 /// device string, so callers should pass the camera's name as the list gives it.
+///
+/// Starting a camera can take seconds, and callers of the same camera wait for each other so
+/// that it starts once. Callers of different cameras do not: a phone that takes half a minute
+/// to refuse holds up nothing but itself.
 pub fn shared(
     backend: &dyn CameraBackend,
     device: &str,
@@ -170,27 +177,57 @@ pub fn shared(
     } else {
         device
     };
-    let mut streams = lock(registry());
-    let live = streams
-        .get(device)
+    let running = {
+        let mut cameras = lock(registry());
+        // Forget every camera nothing has open and nothing is opening. A camera being opened
+        // is held by its opener, so the lock taken here is never one somebody waits behind.
+        cameras.retain(|_, running| {
+            Arc::strong_count(running) > 1
+                || lock(running).as_ref().is_some_and(|s| s.strong_count() > 0)
+        });
+        Arc::clone(cameras.entry(device.to_string()).or_default())
+    };
+    let mut stream = lock(&running);
+    let live = stream
+        .as_ref()
         .and_then(Weak::upgrade)
         .filter(|s| s.error().is_none());
-    if let Some(stream) = live {
-        return Ok(stream);
+    if let Some(live) = live {
+        return Ok(live);
     }
-    let stream = backend.open(device, settings)?;
-    streams.retain(|_, s| s.strong_count() > 0);
-    streams.insert(device.to_string(), Arc::downgrade(&stream));
-    Ok(stream)
+    let opened = backend.open(device, settings)?;
+    *stream = Some(Arc::downgrade(&opened));
+    Ok(opened)
+}
+
+/// The stream now running for `device`, if something has it open. Never starts a camera, and
+/// never waits for one that is being started.
+fn running(device: &str) -> Option<Arc<dyn CameraStream>> {
+    let camera = lock(registry()).get(device).map(Arc::clone)?;
+    let stream = camera.try_lock().ok()?;
+    stream
+        .as_ref()
+        .and_then(Weak::upgrade)
+        .filter(|s| s.error().is_none())
 }
 
 /// A camera as a content source: always its newest frame, shared rather than copied.
 struct CameraSource {
+    /// The name its stream is shared under.
+    device: String,
     stream: Arc<dyn CameraStream>,
 }
 
 impl FrameSource for CameraSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+        // A camera that stopped keeps its last picture. Once something starts it again (the
+        // editor does, for a phone that dropped out or sent no picture) the content carries
+        // on with the new stream.
+        if self.stream.error().is_some() {
+            if let Some(next) = running(&self.device) {
+                self.stream = next;
+            }
+        }
         self.stream.latest()
     }
     fn is_live(&self) -> bool {
@@ -213,7 +250,15 @@ pub fn open_source_with(
     device: &str,
 ) -> Result<Box<dyn FrameSource>, SourceError> {
     match shared(backend, device, &CaptureSettings::default()) {
-        Ok(stream) => Ok(Box::new(CameraSource { stream })),
+        Ok(stream) => {
+            // An unnamed camera is shared under the name of the first one listed.
+            let device = if device.is_empty() {
+                stream.name().to_string()
+            } else {
+                device.to_string()
+            };
+            Ok(Box::new(CameraSource { device, stream }))
+        }
         Err(SourceError::Unavailable(_, what)) => {
             Err(SourceError::Unavailable(id.to_string(), what))
         }

@@ -6,9 +6,12 @@
 
 use super::sync::{difference, reshaped, FIRST_WAIT, THUMB};
 use super::*;
+use crate::editor::camera::fakes::{eventually, Slow};
 use crate::editor::camera::CameraHub;
 use lumap_core::project::{Output, Project};
-use lumap_sources::live_input::camera::{CameraInfo, FakeCamera, FrameFn};
+use lumap_sources::live_input::camera::{
+    CameraBackend, CameraInfo, CaptureSettings, FakeCamera, FrameFn,
+};
 use lumap_vision::studio::{self, CameraModel, Room};
 use std::sync::Mutex;
 
@@ -403,6 +406,9 @@ fn scan_through(
     let mut editor = editor_with("p");
     let dir = tempfile::tempdir().unwrap();
     let start = Instant::now();
+    // The camera opens on a thread of its own. Have it running before the clock starts, so
+    // every run photographs the same frames.
+    assert!(eventually(|| hub.ensure(name, start).is_some()));
     let mut session = ScanSession::start(
         Kind::Full,
         &editor,
@@ -526,6 +532,201 @@ fn a_scan_through_a_camera_that_freezes_and_runs_seconds_behind_reads_every_stri
         "error {error:.2} px over {read:.2} of the picture; {:?}",
         session.tally
     );
+}
+
+#[test]
+fn a_scan_waits_for_its_camera_to_start() {
+    let name = "phone that takes its time (scan test)";
+    let still: FrameFn = Arc::new(|_| Frame::solid(CW, CH, [40, 40, 40, 255]));
+    let (slow, open, mut hub) = Slow::hub(FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        still,
+    ));
+    let mut editor = editor_with("p");
+    let dir = tempfile::tempdir().unwrap();
+    let t0 = Instant::now();
+    let root = dir.path().to_path_buf();
+    let mut s = ScanSession::start(Kind::Full, &editor, &["p".into()], name, root, t0);
+    // The frame that starts the scan has no stream yet: the camera is opening on a thread of
+    // its own. The scan waits for it; it used to stop here with "not available".
+    s.tick(&mut editor, &mut hub, t0);
+    assert_eq!(s.phase(), &Phase::Showing);
+    assert!(s.camera_starting());
+    assert!(s.camera_problem().is_none());
+    assert!(
+        editor.scan_pattern.is_none(),
+        "nothing is shown to no camera"
+    );
+    assert!(eventually(|| slow.entered() == 1));
+    // Sixteen seconds on it is still opening, and the scan still waits.
+    let late = t0 + Duration::from_secs(16);
+    s.tick(&mut editor, &mut hub, late);
+    assert!(s.camera_starting());
+    // It opens. The scan goes on, and gives the camera its full time to send a first picture:
+    // the sixteen seconds it took to start are not held against it.
+    open.send(()).unwrap();
+    assert!(eventually(|| {
+        s.tick(&mut editor, &mut hub, late);
+        !s.camera_starting()
+    }));
+    assert_eq!(s.phase(), &Phase::Showing);
+    s.tick(
+        &mut editor,
+        &mut hub,
+        late + STALL - Duration::from_millis(1),
+    );
+    assert_eq!(s.phase(), &Phase::Showing);
+    // A camera that then sends nothing is still found out.
+    s.tick(&mut editor, &mut hub, late + STALL + Duration::from_secs(1));
+    assert!(matches!(s.phase(), Phase::Failed(why) if why.contains("stopped sending")));
+}
+
+#[test]
+fn a_scan_whose_camera_never_starts_stops_and_says_why() {
+    let dir = tempfile::tempdir().unwrap();
+    let scan = |camera: &str, at: Instant| {
+        let editor = editor_with("p");
+        let root = dir.path().to_path_buf();
+        let s = ScanSession::start(Kind::Full, &editor, &["p".into()], camera, root, at);
+        (editor, s)
+    };
+    let t0 = Instant::now();
+    let almost = t0 + CAMERA_START - Duration::from_millis(1);
+
+    // A camera that will not open: a phone that locked itself. The hub says why within a few
+    // frames and keeps trying; the scan waits, with the reason on its sheet.
+    let locked = "phone that is locked (scan test)";
+    let other = FakeCamera::solid("another camera (scan test)", CW, CH, [0, 0, 0, 255]);
+    let mut hub = CameraHub::new(Arc::new(other));
+    let (mut editor, mut s) = scan(locked, t0);
+    assert!(eventually(|| {
+        s.tick(&mut editor, &mut hub, t0);
+        s.camera_problem().is_some()
+    }));
+    assert!(s.camera_starting());
+    s.tick(&mut editor, &mut hub, almost);
+    assert_eq!(s.phase(), &Phase::Showing, "still inside the wait");
+    // It never does: the scan stops, says what the camera said, and what to check.
+    s.tick(&mut editor, &mut hub, t0 + CAMERA_START);
+    let Phase::Failed(why) = s.phase().clone() else {
+        panic!("the scan went on without a camera: {:?}", s.phase());
+    };
+    assert!(why.starts_with("The camera did not start ("), "{why}");
+    assert!(why.contains("unlocked"), "{why}");
+    assert!(!s.camera_starting());
+    assert!(s.finished());
+
+    // A camera that never answers at all: no reason to give, the same advice.
+    let silent = "phone that never answers (scan test)";
+    let (_slow, open, mut hub) = Slow::hub(FakeCamera::solid(silent, CW, CH, [0, 0, 0, 255]));
+    let (mut editor, mut s) = scan(silent, t0);
+    s.tick(&mut editor, &mut hub, t0);
+    s.tick(&mut editor, &mut hub, almost);
+    assert!(s.camera_starting());
+    assert!(s.camera_problem().is_none());
+    // It has not failed, so it may yet start: a phone on a busy computer is given longer.
+    s.tick(&mut editor, &mut hub, t0 + CAMERA_START);
+    s.tick(
+        &mut editor,
+        &mut hub,
+        t0 + CAMERA_SLOW - Duration::from_millis(1),
+    );
+    assert!(s.camera_starting());
+    s.tick(&mut editor, &mut hub, t0 + CAMERA_SLOW);
+    assert!(
+        matches!(s.phase(), Phase::Failed(why) if why.contains("too long to start")),
+        "{:?}",
+        s.phase()
+    );
+    drop(open);
+}
+
+#[test]
+fn the_black_before_white_stays_until_white_can_be_seen_arriving() {
+    let name = "camera for the black before white (scan test)";
+    let shown = Arc::new(Mutex::new(frame(0)));
+    let source = Arc::clone(&shown);
+    let cameras = FakeCamera::stepped(
+        vec![CameraInfo::new(name, name)],
+        Arc::new(move |_| (**source.lock().unwrap()).clone()),
+    );
+    let stream = cameras.open(name, &CaptureSettings::default()).unwrap();
+    let show = |f: Arc<Frame>| {
+        *shown.lock().unwrap() = f;
+        cameras.advance();
+    };
+    // A wall the projector lights over the left third of the picture, in a lit room.
+    let wall = |v: u8| {
+        Arc::new(Frame::from_fn(CW, CH, |x, _| {
+            let l = if x < CW / 3 { v } else { 60 };
+            [l, l, l, 255]
+        }))
+    };
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let mut editor = editor_with("p");
+    let mut lead = |s: &mut ScanSession, ms: u64| {
+        s.leading(&mut editor, stream.as_ref(), "p", (PW, PH), at(ms))
+    };
+
+    // Black goes up at once, before the camera has sent anything, and stays while a phone
+    // sends its loading screen: that turning into the room is not light coming on.
+    let mut s = session(t0);
+    assert!(lead(&mut s, 0));
+    assert!(lead(&mut s, 100));
+    s.live_since = Some(at(200));
+    show(frame(0));
+    assert!(lead(&mut s, 5_000));
+    // The room appears. Black stays a little longer, so white goes up over a real picture.
+    show(wall(220));
+    assert!(lead(&mut s, 5_100));
+    assert!(lead(&mut s, 6_499));
+    assert!(!lead(&mut s, 6_500));
+    assert_eq!(s.phase(), &Phase::Showing);
+
+    // A room too dark to show anything is not taken for a loading screen for ever.
+    let mut s = session(t0);
+    s.live_since = Some(t0);
+    show(frame(0));
+    assert!(lead(&mut s, 0));
+    assert!(lead(&mut s, 11_000));
+    assert!(lead(&mut s, 12_000));
+    assert!(!lead(&mut s, 12_600));
+
+    // A camera that shows the light going out has black in its picture: no need to wait.
+    let mut s = session(t0);
+    s.live_since = Some(t0);
+    show(wall(220));
+    assert!(lead(&mut s, 0));
+    assert!(lead(&mut s, 100));
+    show(wall(10));
+    assert!(!lead(&mut s, 200));
+
+    // After a white the camera never showed, black is held until it does show that...
+    let mut s = session(t0);
+    (s.live_since, s.lead_sure) = (Some(t0), true);
+    show(wall(220));
+    assert!(lead(&mut s, 0));
+    assert!(lead(&mut s, 100));
+    assert!(lead(&mut s, 20_000));
+    show(wall(10));
+    assert!(!lead(&mut s, 20_100));
+    assert!(s.problems().is_empty());
+    // ...and a camera that shows neither sees nothing of this projector.
+    let mut s = session(t0);
+    (s.live_since, s.lead_sure) = (Some(t0), true);
+    show(wall(220));
+    assert!(lead(&mut s, 0));
+    let almost = u64::try_from(WHITE_WAIT.as_millis()).unwrap() - 1;
+    assert!(lead(&mut s, almost));
+    assert!(s.problems().is_empty());
+    assert!(lead(&mut s, almost + 1));
+    assert!(
+        s.problems()[0].contains("go on and off"),
+        "{:?}",
+        s.problems()
+    );
+    assert_eq!(s.phase(), &Phase::Decoding);
 }
 
 #[test]

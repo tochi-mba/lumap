@@ -206,7 +206,10 @@ possible. `lumap validate` reports every broken reference or degenerate warp.
 A webcam that sees the whole wall lets lumap scan the room, find surfaces and react to people.
 A laptop's own camera sitting on the projector works; a USB webcam on a tripod sees more of the
 room's shape. On Windows, allow desktop apps to use the camera (Settings ▸ Privacy ▸ Camera).
-The camera only runs while something uses it, and pictures never leave the computer.
+The camera only runs while something uses it: its picture where you can see it, a scan, room
+content, or a zone or gesture that drives something. It starts in the background, so a phone
+that takes seconds to answer does not hold up the editor or the projectors; until its picture
+arrives the place for it says *Starting the camera*. Pictures never leave the computer.
 
 **Scan the room** (step 1, Setup ▸ Camera). Pick the camera, *Look through it* to aim it so
 every projector's picture is inside the frame, then *Scan the room*. Each projector in turn
@@ -215,7 +218,10 @@ Keep the camera still and stay out of the light. Lights on or off, lumap measure
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`) and the
 projector remembers its folder (`scan = "…"` in the project file). The scan sheet shows how much
 of each projector the camera saw, offers *Use measured blends* and *See them in Map*.
-*Check alignment* runs a two-second check per projector.
+*Check alignment* runs a two-second check per projector. A scan started before the camera is
+ready waits for it and says why if the camera never starts: twenty seconds for a camera that
+has said why it will not open, 45 for one that is still starting (a phone on a busy computer
+can take half a minute).
 
 **A phone as the camera.** A phone streamed as a webcam (over USB or Wi-Fi) works, and lumap
 allows for what it does differently. Its picture arrives late, and over Wi-Fi not equally late
@@ -226,8 +232,11 @@ camera can resolve are timed instead, by the delay it has measured. The scan she
 the camera runs behind; a scan through a slow phone takes longer, not worse.
 A hot phone on a computer that is busy with other work can run twenty seconds behind and more.
 So the scan starts each projector black, then white, and takes its white photo only once the
-camera shows the light coming on (it waits up to 45 s, and the scan sheet says it is waiting);
-black is then given twice the delay white needed, and never less than ten seconds. A scan
+camera shows the light coming on (it waits up to 30 s, and the scan sheet says it is waiting).
+A camera that froze through that black never sees the white arrive: the scan then holds black
+until the camera shows the light go out, and starts again from there, so only a camera that
+shows neither is told it cannot see the projector.
+Black is then given twice the delay white needed, and never less than ten seconds. A scan
 through a camera that far behind is as true as any other, but each of its 46 patterns waits out
 the delay: allow ten minutes and more, or close what keeps the computer busy and let the phone
 cool down.
@@ -272,7 +281,9 @@ width and fade; *Clear the paint* (or `/paint/<id>/clear`).
 its meter shows motion or presence. Type an address in the MIDI card's *Learn address* (for
 example `/cue/go`), press *Learn as button* (or fader, or switch) and move in the zone or make a
 gesture (pinch, open hand, fist, swipe left or right, thumbs up, point). Forget a mapping from
-the list.
+the list. The card's picture and meters run the camera only while they are in view: scrolled
+away, or on another step, they cost nothing. A zone or gesture that is mapped to something is
+watched all the time, in show mode too.
 
 **Before going live** the check adds a camera line: *Check with the camera* tests that each
 projector is still where it was scanned; *Re-align* moves every surface of a bumped projector to
