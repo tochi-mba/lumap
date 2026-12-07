@@ -241,6 +241,25 @@ impl LumapApp {
         });
     }
 
+    /// The camera features' part of a frame: the lab, scans, the vision worker, live room
+    /// content, and the camera picture panels asked for.
+    pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
+        self.tick_lab(ctx, now);
+        self.tick_scan(now);
+        self.tick_vision(now);
+        let shared = self.vision.as_ref().map(vision::Vision::shared);
+        self.room.sync(&mut self.editor, shared.as_ref());
+        self.panels.seen = self.vision.as_ref().map(vision::Vision::seen);
+        // A picture nothing shows any more is let go with its camera.
+        self.panels.camera_frame = if std::mem::take(&mut self.panels.want_camera) {
+            self.camera_device()
+                .and_then(|d| self.camera.latest(&d, now))
+        } else {
+            None
+        };
+        self.camera.tick();
+    }
+
     /// Runs the vision worker while something wants it and feeds its reports to Camera learn,
     /// gestures, paint clearing and the hand cursor.
     pub(crate) fn tick_vision(&mut self, now: Instant) {
@@ -264,11 +283,12 @@ impl LumapApp {
             .any(|m| matches!(m.key, CamKey::Gesture { .. }));
         let learning = self.editor.cam_learn.is_some();
         let hands = hand_paint || gesture_mapped || self.canvas.hands_map || learning;
+        // Zones are watched while they drive something, or while their meters are on screen.
+        let meters = std::mem::take(&mut self.panels.camera_meters);
         let wanted = spot
             || hands
             || shadows
-            || (!zones.is_empty()
-                && (!setup.map.mappings.is_empty() || learning || self.panels.camera_meters));
+            || (!zones.is_empty() && (!setup.map.mappings.is_empty() || learning || meters));
         if !wanted || self.editor.scan_pattern.is_some() {
             self.vision = None;
             self.editor.hand_cursor.clear();

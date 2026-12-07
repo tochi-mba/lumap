@@ -53,6 +53,10 @@ const BLIND_WAIT: Duration = Duration::from_secs(10);
 /// it is photographed unseen. A phone's stream on a busy computer freezes for seconds at a
 /// time; a photo taken while it is frozen shows the pattern before.
 const PATIENCE: Duration = Duration::from_secs(20);
+/// How long a scan waits for its camera to start. A camera opens on a thread of its own, takes
+/// up to ten seconds over it, and one that will not open is tried again after 2, 4 and 8
+/// seconds: long enough to unlock a phone, short enough to say so while someone is still there.
+const CAMERA_START: Duration = Duration::from_secs(20);
 /// Stripes a drift check uses per axis.
 const DRIFT_BITS: u32 = 4;
 /// A camera that moved more than this (see `realign::camera_moved`) needs a new scan.
@@ -170,6 +174,10 @@ pub struct ScanSession {
     visibility_retries: u8,
     /// When the camera was first seen sending pictures in this scan.
     live_since: Option<Instant>,
+    /// Since when the scan has waited for its camera to start.
+    camera_wait: Option<Instant>,
+    /// Why it has not started, when the camera said why.
+    camera_problem: Option<String>,
     /// The camera's photos of the projector white and black.
     white_gray: Option<Gray>,
     black_gray: Option<Gray>,
@@ -258,6 +266,8 @@ impl ScanSession {
             still: 0,
             visibility_retries: 0,
             live_since: None,
+            camera_wait: None,
+            camera_problem: None,
             white_gray: None,
             black_gray: None,
             framing: None,
@@ -370,6 +380,16 @@ impl ScanSession {
         self.blank_since.is_some() && self.phase == Phase::Showing
     }
 
+    /// True while the scan waits for its camera to start.
+    pub fn camera_starting(&self) -> bool {
+        self.camera_wait.is_some() && self.phase == Phase::Showing
+    }
+
+    /// Why the camera has not started, while the scan waits for it and the camera said why.
+    pub fn camera_problem(&self) -> Option<&str> {
+        self.camera_problem.as_deref()
+    }
+
     /// Stops it, putting the projectors back the way they were.
     pub fn cancel(&mut self, editor: &mut Editor) {
         if !self.finished() {
@@ -414,9 +434,10 @@ impl ScanSession {
             return;
         }
         let Some(stream) = hub.ensure(&self.camera, now) else {
-            self.fail(editor, "The camera is not available.");
+            self.await_camera(editor, hub, now);
             return;
         };
+        (self.camera_wait, self.camera_problem) = (None, None);
         if let Some(e) = stream.error() {
             self.fail(editor, &format!("The camera stopped: {e}"));
             return;

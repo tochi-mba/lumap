@@ -206,7 +206,10 @@ possible. `lumap validate` reports every broken reference or degenerate warp.
 A webcam that sees the whole wall lets lumap scan the room, find surfaces and react to people.
 A laptop's own camera sitting on the projector works; a USB webcam on a tripod sees more of the
 room's shape. On Windows, allow desktop apps to use the camera (Settings ▸ Privacy ▸ Camera).
-The camera only runs while something uses it, and pictures never leave the computer.
+The camera only runs while something uses it: its picture where you can see it, a scan, room
+content, or a zone or gesture that drives something. It starts in the background, so a phone
+that takes seconds to answer does not hold up the editor or the projectors; until its picture
+arrives the place for it says *Starting the camera*. Pictures never leave the computer.
 
 **Scan the room** (step 1, Setup ▸ Camera). Pick the camera, *Look through it* to aim it so
 every projector's picture is inside the frame, then *Scan the room*. Each projector in turn
@@ -215,7 +218,8 @@ Keep the camera still and stay out of the light. Lights on or off, lumap measure
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`) and the
 projector remembers its folder (`scan = "…"` in the project file). The scan sheet shows how much
 of each projector the camera saw, offers *Use measured blends* and *See them in Map*.
-*Check alignment* runs a two-second check per projector.
+*Check alignment* runs a two-second check per projector. A scan started before the camera is
+ready waits for it, twenty seconds at most, and says why if the camera never starts.
 
 **A phone as the camera.** A phone streamed as a webcam (over USB or Wi-Fi) works, and lumap
 allows for what it does differently. Its picture arrives late, and over Wi-Fi not equally late
@@ -259,7 +263,9 @@ width and fade; *Clear the paint* (or `/paint/<id>/clear`).
 its meter shows motion or presence. Type an address in the MIDI card's *Learn address* (for
 example `/cue/go`), press *Learn as button* (or fader, or switch) and move in the zone or make a
 gesture (pinch, open hand, fist, swipe left or right, thumbs up, point). Forget a mapping from
-the list.
+the list. The card's picture and meters run the camera only while they are in view: scrolled
+away, or on another step, they cost nothing. A zone or gesture that is mapped to something is
+watched all the time, in show mode too.
 
 **Before going live** the check adds a camera line: *Check with the camera* tests that each
 projector is still where it was scanned; *Re-align* moves every surface of a bumped projector to

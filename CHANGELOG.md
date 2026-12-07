@@ -41,8 +41,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **A camera that drops out no longer drags the editor down.** With the show's camera locked,
   unplugged or off the network, every frame tried to open it again and each try held the whole
   app for most of a second: the editor, and the projectors it draws, ran at about one frame a
-  second. The first attempt is still made at once; after it lumap tries on a thread of its own,
-  after 2, 4 and then every 8 seconds, so nothing stalls. The preview says why the camera did
+  second. Every attempt now runs on a thread of its own, the first at once and the next after
+  2, 4 and then every 8 seconds, so nothing stalls. The preview says why the camera did
   not start and that lumap keeps trying, and the picture comes back by itself when the camera
   does. A camera that stops while in use keeps its last picture and is started again the same
   way, and what tracks people with it carries on with the new stream.
@@ -54,6 +54,24 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- **Opening a camera never freezes the editor.** The first attempt to open a camera ran where
+  the editor and every projector window are drawn: most of a second to fail, up to ten for a
+  phone that does not answer, with nothing moving meanwhile. Every attempt now runs on a thread
+  of its own. The Setup preview and the drawing webcam say *Starting the camera* until the
+  picture arrives, and the lab's camera photo waits for it. A scan started before its camera is
+  ready waits too, twenty seconds at most (long enough to unlock a phone), with the reason on
+  the scan sheet, and says why if the camera never starts; it used to stop on its first frame
+  with "not available".
+- **The Show step leaves the camera off until something on screen needs it.** The Camera card
+  asked for the camera for as long as the Show step was open, scrolled out of view or not, on
+  shows with no zones and nothing mapped to the camera: the phone streamed with its light on
+  for nothing, and took frames the show needs on a busy laptop. The picture now asks only while
+  it is in view. Zones are watched while their meters are in view or something is mapped to
+  them; once the card had been opened with a zone, they used to keep the camera on for the rest
+  of the session, on every step.
+- **Two cameras run side by side.** A show that draws with a desk webcam while another camera
+  watches the wall had the two push each other out, each opened again every frame. Each camera
+  now keeps its own stream, and one that is slow to open no longer holds up the other.
 - **Moving pictures beside the projection cannot hold a scan up.** Once the projection is found,
   only the part of the picture the projector lights is watched for stripes arriving and holding
   still, so a television or someone walking past elsewhere in the camera's view no longer keeps
