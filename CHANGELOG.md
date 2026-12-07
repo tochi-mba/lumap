@@ -51,6 +51,13 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   bright object neither clips nor sends the phone's exposure wandering), outline snapping for
   any shape, a curved camera-to-projector map, a point-by-point wall check for curved edges, a
   finder for light that escapes past an object, and a whole surface written from an outline.
+  Then with a film that tells a story over thirteen surfaces of a room: it adds drawing every
+  surface flat as its own picture, squared to the object from its own edges' vanishing points
+  so words and horizons sit level and circles look round from the seats, one picture across
+  neighbouring surfaces, a layer in the audience's view for things that cross the room,
+  characters drawn from shapes, and a score synthesised to the film's own clock. The wall
+  check now measures how far the camera has drifted since the scan and straightens a side
+  that landed slanted, and the close-up scan keeps what a bright object can still read.
 - **The show maker.** *Make the show* on Show builds a whole show from what is mapped: a stack
   of looks on every surface, effects that follow the real room on a scanned projector, and a cue
   list that runs itself from GO and ends in the dark. With music it is a choreography: lumap

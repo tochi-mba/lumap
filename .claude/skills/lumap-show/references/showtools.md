@@ -27,8 +27,16 @@ python -c "import re,pathlib,sys; md=pathlib.Path('.claude/skills/lumap-show/ref
 | `fit_poly_map(pairs)` | Camera to projector as two quadratics, for a small curved object where no single plane fits. Feed it pairs read on the object only (from `ScanMap.readings` or a local scan). |
 | `to_norm(pts)`, `toml_points(name, pts)` | Projector px to the show file's 0..1 numbers, and TOML for them. |
 | `outline_surface(id, source, proj_poly)` | A complete `[[surfaces]]` table for an object of any shape: its bounding box as the warp and its outline as a window mask. |
+| `camera_shift(scan_at, now_at, sides)` | How far the camera has moved since the scan `(dx, dy, sides used)`: the same object edges snapped in the scan's `camera.png` and in a photo taken now. Add it to every scan-time camera coordinate before measuring in a new photo. |
+| `side_samples(lit_at, base_at, a, b, centre)`, `end_offsets(samples)` | Where a projected line landed along one edge, sample by sample, and that as the offsets at the side's two ends `(ka, kb)`: a line that landed slanted is straightened, not only moved. `None` when fewer than 5 samples saw the line. |
+| `adjusted_line(a, b, centre, k)` | The camera line through `a`, `b` with its ends moved in by `k = (ka, kb)`: what the wall check measured, taken out before the line is carried to projector px. |
+| `curve_samples(lit_at, base_at, cam_pts)`, `smooth_ring(vals)` | `curve_offsets` on photos already loaded, and its readings with gaps filled and a running median, so one bad reading cannot kink an outline. |
+| `line_through(a, b)`, `vanish(lines)`, `angle_off(v, line)`, `towards(v, q)` | Lines as `(point, direction)`; the vanishing point of a family of parallel edges in the projector's picture; how far an edge is from that family, in degrees. |
+| `rectified(poly, vh, vv)`, `cam_aspect(quad, H)`, `tex_face(quad, outline, aspect, inset)`, `in_tex(face, p)` | A true rectangle on the object's own plane round a projector polygon; its width over height as the camera sees it; the drawing surface `filmtools.py` takes; a projector point in that surface's texture px. See `filmtools.md`. |
 
-Tested on synthetic shapes (straight edges within 0.5 px, ellipses within 0.1 px after two
+The wall-check helpers after `outline_surface` and the squared textures were proved on the rig
+(33 sides to within 0.5 camera px after two rounds; a film's `faces.json` rebuilt from them
+bit for bit). The rest is tested on synthetic shapes (straight edges within 0.5 px, ellipses within 0.1 px after two
 rounds, outline offsets within 0.15 px, a free-form silhouette snapped to a median 0.15 px, a
 curved outline 4 px off nudged to 0.4 px in one round, a curved map with 6 % wild readings fitted
 within 0.3 px), on a real 1280x720 scan of the rig, and `outline_surface` output through `lumap
@@ -606,4 +614,206 @@ def outline_surface(sid, source, proj_poly, output="wall", size=(1920, 1080), z=
             f"[surfaces.warp]\nkind = \"quad\"\n" + toml_points("surfaces.warp.corners", quad)
             + f"\n[[surfaces.masks]]\nfeather = {feather}\nsubtract = false\n"
             + toml_points("surfaces.masks.points", uv))
+
+
+# ---------- the wall check, second version: the camera may have moved, lines may be slanted ----------
+def camera_shift(scan_at, now_at, sides, reach=5.0):
+    """How far the camera has moved since the scan, in camera px (dx, dy, sides used): the same
+    object edges snapped in the scan's camera.png and in a photo taken now, medians of the moves
+    of the near-vertical and near-horizontal ones. sides: [(a, b), ...] snapped edges in the
+    scan's camera px. A phone on a stand drifts a pixel or two in an hour; without this every
+    left side reads "2 px in" and every right side "2 px out"."""
+    xs, ys = [], []
+    for a, b in sides:
+        r0, r1 = snap_side(scan_at, a, b, reach=3.0), snap_side(now_at, a, b, reach=reach)
+        if r0 is None or r1 is None:
+            continue
+        (x0, y0), (dx, dy) = r0[0]; (x1, y1), _ = r1[0]
+        nx, ny = dy, -dx
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        move = ((mx - x0) * nx + (my - y0) * ny) - ((mx - x1) * nx + (my - y1) * ny)
+        if abs(nx) > 0.9:
+            xs.append(move * nx)
+        elif abs(ny) > 0.9:
+            ys.append(move * ny)
+    return median(xs), median(ys), len(xs) + len(ys)
+
+
+def side_samples(lit_at, base_at, a, b, centre, reach=4.0, n=16, min_step=15):
+    """Where a projected line landed along one object edge a->b (camera px): [(t, offset)] with t
+    0..1 along the side and offset in camera px, + = outside the face (away from `centre`).
+    lit_at / base_at: gray() of the photo with the outline up and of the plain grey one."""
+    L = math.dist(a, b); dx, dy = (b[0] - a[0]) / L, (b[1] - a[1]) / L; nx, ny = dy, -dx
+    mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+    if (mx - centre[0]) * nx + (my - centre[1]) * ny < 0:
+        nx, ny = -nx, -ny
+    out = []
+    for k in range(n):
+        t = 0.08 + 0.84 * k / (n - 1)
+        px, py = a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t
+        prof = [(s / 4, lit_at(px + nx * s / 4, py + ny * s / 4) - base_at(px + nx * s / 4, py + ny * s / 4))
+                for s in range(-int(reach * 4), int(reach * 4) + 1)]
+        top = max(v for _, v in prof)
+        if top < min_step:
+            continue
+        k0 = max(range(len(prof)), key=lambda j: prof[j][1]); lo = hi = k0
+        while lo > 0 and prof[lo - 1][1] > top / 2:
+            lo -= 1
+        while hi < len(prof) - 1 and prof[hi + 1][1] > top / 2:
+            hi += 1
+        if lo == 0 or hi == len(prof) - 1:
+            continue                                   # the line runs off the window: not a reading
+        w = sum(prof[j][1] for j in range(lo, hi + 1))
+        out.append((t, sum(prof[j][0] * prof[j][1] for j in range(lo, hi + 1)) / w))
+    return out
+
+
+def end_offsets(samples, flat=0.4):
+    """A side's samples as the offsets at its two ends (ka, kb), so a line that landed slanted is
+    straightened and not only moved: medians of the two halves carried out to the ends. None when
+    fewer than 5 samples saw the line; (k, k) when the halves agree within `flat`."""
+    if len(samples) < 5:
+        return None
+    lo = [o for t, o in samples if t < 0.5]; hi = [o for t, o in samples if t >= 0.5]
+    if len(lo) < 3 or len(hi) < 3:
+        k = median([o for _, o in samples]); return (k, k)
+    ka, kb = median(lo), median(hi)
+    ta = sum(t for t, _ in samples if t < 0.5) / len(lo); tb = sum(t for t, _ in samples if t >= 0.5) / len(hi)
+    if abs(ka - kb) < flat:
+        k = median([o for _, o in samples]); return (k, k)
+    slope = (kb - ka) / (tb - ta)
+    return (ka - slope * ta, kb + slope * (1 - tb))
+
+
+def curve_samples(lit_at, base_at, cam_pts, reach=4.0, min_step=12):
+    """curve_offsets on photos already loaded with gray(): per outline point, where the projected
+    line landed along the outward normal (camera px, + = outside), None where it was not seen."""
+    res = []
+    for (x, y), (nx, ny) in zip(cam_pts, outward_normals(cam_pts)):
+        prof = [(s / 4, lit_at(x + nx * s / 4, y + ny * s / 4) - base_at(x + nx * s / 4, y + ny * s / 4))
+                for s in range(-int(reach * 4), int(reach * 4) + 1)]
+        top = max(v for _, v in prof)
+        if top < min_step:
+            res.append(None); continue
+        k = max(range(len(prof)), key=lambda j: prof[j][1]); lo = hi = k
+        while lo > 0 and prof[lo - 1][1] > top / 2:
+            lo -= 1
+        while hi < len(prof) - 1 and prof[hi + 1][1] > top / 2:
+            hi += 1
+        if lo == 0 or hi == len(prof) - 1:
+            res.append(None); continue
+        w = sum(prof[j][1] for j in range(lo, hi + 1))
+        res.append(sum(prof[j][0] * prof[j][1] for j in range(lo, hi + 1)) / w)
+    return res
+
+
+def smooth_ring(vals, span=2):
+    """Offsets round a closed outline with gaps filled from neighbours and a running median, so
+    one bad reading cannot kink the outline."""
+    n = len(vals)
+    full = [v if v is not None else median([vals[(i + d) % n] for d in range(-4, 5) if vals[(i + d) % n] is not None] or [0.0])
+            for i, v in enumerate(vals)]
+    return [median([full[(i + d) % n] for d in range(-span, span + 1)]) for i in range(n)]
+
+
+def adjusted_line(a, b, centre, k):
+    """The camera line through a and b with its ends moved towards `centre` by k = (ka, kb) (or
+    one number for both): what the wall check measured, taken back out before the line is carried
+    to projector px."""
+    ka, kb = k if isinstance(k, (list, tuple)) else (k, k)
+    L = math.dist(a, b); dx, dy = (b[0] - a[0]) / L, (b[1] - a[1]) / L; nx, ny = dy, -dx
+    if ((a[0] + b[0]) / 2 - centre[0]) * nx + ((a[1] + b[1]) / 2 - centre[1]) * ny < 0:
+        nx, ny = -nx, -ny                                # outward
+    A = (a[0] - nx * ka, a[1] - ny * ka); B = (b[0] - nx * kb, b[1] - ny * kb)
+    L = math.dist(A, B)
+    return (A, ((B[0] - A[0]) / L, (B[1] - A[1]) / L))
+
+
+# ---------- squared textures: a drawing surface that is a true rectangle on the object ----------
+def _nrm(p):
+    return ((p[0] - 960.0) / 1000.0, (p[1] - 540.0) / 1000.0)      # conditioning only; any frame size
+
+
+def line_through(a, b):
+    """(point, unit direction) through two points: the form every line here takes."""
+    L = math.dist(a, b)
+    return (a, ((b[0] - a[0]) / L, (b[1] - a[1]) / L))
+
+
+def vanish(lines):
+    """Where parallel edges of the room meet in the projector's picture: the point nearest to
+    all the lines, homogeneous (it may be at infinity). lines: [(line, weight)] in projector px;
+    weight by the edge's length. Use only real object edges on one plane (or one direction)."""
+    m = [[0.0] * 3 for _ in range(3)]
+    for ((p, d), w) in lines:
+        px, py = _nrm(p); l = (d[1], -d[0], -(d[1] * px - d[0] * py))
+        for i in range(3):
+            for j in range(3):
+                m[i][j] += w * l[i] * l[j]
+    v = [1.0, 1.0, 1.0]
+    for _ in range(40):                                  # inverse iteration: the smallest eigenvector
+        v = solve([[m[i][j] + (1e-12 if i == j else 0.0) for j in range(3)] for i in range(3)], v)
+        L = math.sqrt(sum(c * c for c in v)); v = [c / L for c in v]
+    return v
+
+
+def towards(v, q):
+    """The line through q (projector px) that runs to the vanishing point v."""
+    qx, qy = _nrm(q); dx, dy = v[0] - qx * v[2], v[1] - qy * v[2]; L = math.hypot(dx, dy)
+    return (q, (dx / L, dy / L))
+
+
+def angle_off(v, line):
+    """Degrees between a line and the direction to v at the line's point: how well an edge
+    agrees with a vanishing point (under about 0.5 is an edge of that family)."""
+    (p, d) = line; t = towards(v, p)[1]
+    return math.degrees(math.asin(min(1.0, abs(d[0] * t[1] - d[1] * t[0]))))
+
+
+def _bounds(v, poly, c):
+    ref = towards(v, c)[1]; out = []
+    for q in poly:
+        (_, d) = towards(v, q)
+        if d[0] * ref[0] + d[1] * ref[1] < 0:
+            d = (-d[0], -d[1])
+        out.append((dist_to_line((q, d), c), (q, d)))
+    out.sort(key=lambda e: e[0])
+    return out[0][1], out[-1][1]
+
+
+def rectified(poly, vh, vv):
+    """The smallest quad containing a projector polygon with two sides running to the horizontal
+    vanishing point vh and two to the vertical one vv: a rectangle on the object's own plane.
+    Returns TL, TR, BR, BL."""
+    c = (sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly))
+    h1, h2 = _bounds(vh, poly, c); v1, v2 = _bounds(vv, poly, c)
+    cv, ch = towards(vv, c), towards(vh, c)
+    if intersect(h1, cv)[1] > intersect(h2, cv)[1]:
+        h1, h2 = h2, h1                                   # h1 is the top
+    if intersect(v1, ch)[0] > intersect(v2, ch)[0]:
+        v1, v2 = v2, v1                                   # v1 is the left
+    return [intersect(h1, v1), intersect(h1, v2), intersect(h2, v2), intersect(h2, v1)]
+
+
+def cam_aspect(quad, h):
+    """Width over height of a projector quad as the camera sees it (h: camera -> projector).
+    A texture with this aspect shows a drawn circle as a circle from the camera's seat."""
+    hi = inv3(h); c = [apply_h(hi, *p) for p in quad]
+    return (math.dist(c[0], c[1]) + math.dist(c[3], c[2])) / (math.dist(c[0], c[3]) + math.dist(c[1], c[2]))
+
+
+def tex_face(quad, outline, aspect, inset=0.0):
+    """One drawing surface for filmtools: a texture of the given aspect with at least one
+    texture px per projector px, its homography onto `quad`, and the lit shape (`outline`,
+    projector px) kept `inset` px inside."""
+    pw = (math.dist(quad[0], quad[1]) + math.dist(quad[3], quad[2])) / 2
+    ph = (math.dist(quad[0], quad[3]) + math.dist(quad[1], quad[2])) / 2
+    th = max(ph, pw / aspect); tw = max(8, round(th * aspect)); th = max(8, round(th))
+    h = fit_h(list(zip([(0, 0), (tw, 0), (tw, th), (0, th)], quad)))
+    return {"H": h, "size": [tw, th], "outline": [list(p) for p in outline], "inset": inset}
+
+
+def in_tex(face, p):
+    """A projector point (a handle, a switch, a panel corner) in a face's texture px."""
+    return list(apply_h(inv3(face["H"]), *p))
 ```

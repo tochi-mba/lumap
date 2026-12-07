@@ -15,9 +15,10 @@ not be mixed up:
 
 The file format is in `references/project-format.md`. The tested Python helpers are in
 `references/showtools.md` (scan map, edge and outline snapping, homographies, curved maps,
-ellipses, outline checks for straight and curved edges, surface TOML) and
-`references/localscan.md` (a close-up stripe scan of one object when the room scan is thin on
-it). Read the reference for a step before doing it. Python here has Pillow but no numpy; ffmpeg
+ellipses, outline checks for straight and curved edges, camera drift, squared textures,
+surface TOML), `references/localscan.md` (a close-up scan of one object, or a table of them,
+when the room scan is thin there) and `references/filmtools.md` (a film drawn surface by
+surface: characters, scenery, a story, with a score made to the same clock). Read the reference for a step before doing it. Python here has Pillow but no numpy; ffmpeg
 is on the path.
 
 ## 0. Brief
@@ -147,7 +148,9 @@ close-up scan, not a guess.
 Project the outlines (3 to 4 px bright lines on dim grey) with `show_pattern`, photograph them and
 plain grey, and measure each side against the object's edge in camera pixels. Nudge and repeat, up
 to three rounds, until every side is within about 2 camera pixels. Recipe in
-`references/fitting.md` ("Closed-loop check"). Stay on the Show step (4) while a PNG pattern is
+`references/fitting.md` ("Closed-loop check"). Measure how far the camera has moved since the
+scan first (`camera_shift`): a phone drifts a pixel or two in an hour, and that reads as every
+left side in and every right side out. Outlines that share an edge go in separate pictures. Stay on the Show step (4) while a PNG pattern is
 up: on the Setup step it has crashed the GPU device on the user's Intel laptop. Clear the pattern
 with `{"kind":"clear"}` when done.
 
@@ -169,7 +172,11 @@ Two ways, and the brief decides:
   minutes without any). `clear_show` takes it out again; making it again replaces it and leaves
   your own surfaces, content and cues alone.
 - **A designed piece**: follow `references/content.md`: a film drawn in projector space with the
-  fitted shapes, timed to the beats, black wherever nothing should be lit.
+  fitted shapes, timed to the beats, black wherever nothing should be lit. For a story, a
+  character or scenery, `references/filmtools.md`: every surface drawn flat as its own picture,
+  squared to the object, with the room's real details in the picture (a handle, a switch, a
+  panel). Before rendering, put three or four frames on the wall with `show_pattern` and
+  photograph them: pale objects need a third of the light dark ones do.
 
 The two mix: a film on some surfaces, the show maker's looks on others.
 
@@ -215,6 +222,18 @@ their lengths. Give the first cue a lead of about 3 s (snap, everything dark, `f
 3`), so the film's restart in the next cue fires after the audio has started. For a film timed to
 the music, bake the cut points into the film and use a few cues (ready, roll, dark) rather than
 many.
+
+When the film and the score were made to one clock (`references/filmtools.md`), the lead would
+put the picture 3 s behind the sound. There, make `roll` the first cue (fade 0, play, restart,
+`follow_seconds` = the film's length plus a second) with the film source `paused = true` in the
+file, and `dark` the second. On the rig that ran 106 s at 56 to 60 fps with the film never
+behind and the music playing from GO; how closely picture and sound start together was not
+measured, so listen to the recording's first bar before trusting a tight hit.
+
+A run with stills: one script that sends `go`, then at each chosen film time takes a photo
+(`snap ... --settle-ms 1500 --frames 1`, started 1.6 s early) and logs `run`, `fps` and
+`content[].behind` from the state. Thirteen stills fitted in 106 s. Build a contact sheet of
+their crops and read that, not thirteen files.
 
 ## 10. Show it
 

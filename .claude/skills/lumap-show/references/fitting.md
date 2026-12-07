@@ -219,8 +219,51 @@ surface or nothing comes back: take the midpoint and judge from a 5x crop by eye
 the lit and grey photos have the same mean brightness give or take a few levels; a spinner or a
 person in one of them makes nonsense offsets.
 
-This also cancels any camera movement since the scan, because it measures the light where it
-lands now.
+### The camera moves, and what else the rig taught the check
+
+The check measures the light where it lands now, but it measures it against edges you typed in
+the scan's camera pixels, and a phone on a stand does not stay put. An hour after a scan it
+had drifted (+1.7, +0.9) camera px. The signature: every left side reads about 2 px in, every
+right side 2 px out, tops and bottoms the same way by less. Nudging by that makes every
+surface wrong by 5 projector px in the same direction. So, every round:
+
+```python
+scan_at, now_at = gray(scan + '/camera.png'), gray('photos/loop/grey1.png')
+dx, dy, n = camera_shift(scan_at, now_at, [(a, b) for a, b in snapped_sides])   # 26 edges on the rig
+moved = lambda p: (p[0] + dx, p[1] + dy)
+lit_at = gray('photos/loop/lit1.png')
+for name, (a, b, centre) in sides.items():
+    k = end_offsets(side_samples(lit_at, now_at, moved(a), moved(b), moved(centre)))
+    # None: the line was not seen. (ka, kb): camera px, + = outside, at the side's two ends
+```
+
+Then rebuild each side with `adjusted_line(a, b, centre, k)` (scan camera px), carry it to
+projector px through the face's homography, and intersect neighbours for the corners. Keep the
+accumulated `k` per side in a file (`adj.json`) so a later refit uses it. More that held:
+
+- **Measure the two halves of a side.** A line can land right at one end and 2 px off at the
+  other (a corner carried through the wrong plane). `end_offsets` gives both ends; moving the
+  whole side by its median leaves it slanted for ever.
+- **Outlines that share an edge go in separate pictures.** Two neighbours' lines on one edge
+  merge into one fat line and both read wrong. Split the outlines into two or three sets in
+  which no two touch, one photo each, with one grey photo before and one after.
+- **Take the grey photo with the outline photos**, seconds apart, and check their means agree.
+  The grey photo is also where `camera_shift` and any re-snapping of pale objects happen.
+- **A white object over-exposes** (255 under grey 40): the line's reading on it did not move
+  when the line did. Don't nudge from it. Trust the snapped outline and the map, and judge by
+  eye on a difference picture: `(lit - grey) x 5`, cropped and enlarged, the outline drawn on.
+  Dropping the field to grey 15 for those objects helps the camera, not the method.
+- **A surface the projector grazes cannot be placed.** Along a wardrobe's top, 20 projector
+  rows landed in 6 camera px, and the outline's line fell on the wall behind. No fit finds that
+  edge; keep 20 px dark on both sides of it and design nothing that needs it.
+- **A face that runs out of the projector's picture** ends at the frame, not at its own edge.
+  That side snaps beautifully (it is a hard light edge) and means nothing: clamp it to the
+  frame (2 px inside), and never use it for a vanishing point.
+- **The floor is about half a camera px**, 1.5 projector px. Sides at depth edges repeat only
+  to about 1.5 camera px. After two rounds on the rig: 26 of 33 sides within 0.5 camera px,
+  the door's free edges within 1.4; a third round moved nothing.
+- Readings from 11 of 126 outline points are not a measurement. Require a third of a curved
+  outline's points, or 5 samples on a side, before nudging.
 
 A new scan with a moved camera invalidates every camera coordinate you typed, but not results in
 projector px. Carry rough camera lines across with an affine fitted to six or so points you can

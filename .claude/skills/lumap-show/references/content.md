@@ -36,6 +36,12 @@ Generators are drawn at 256x256, so they are soft: fine for fills and glows, not
 
 ## A designed piece: one film in projector space
 
+Two ways to draw it. Lines, fills, sweeps and light that travels between objects: draw
+straight in projector pixels, as below. Pictures on the objects (a character, a window, a
+word, a landscape, a story): give every surface its own squared texture and warp them into
+the frame with `references/filmtools.md`; anything drawn straight in projector pixels leans
+with the object it lands on. Both end as the same film on the same full-frame surface.
+
 For anything with a design (a sequence, timing, crisp edges, light travelling between objects),
 render **one film** the size of the projector and draw directly in projector pixels, using the
 polygons and ellipses you fitted (`references/fitting.md`). Put it on one full-frame surface
