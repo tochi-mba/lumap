@@ -32,6 +32,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   up to seven behind, every stripe the camera resolves is now seen arriving and the map is as
   true as through a steady camera. Stripes that differ by more than white and black did mean
   those two photos were taken late: they are taken again instead of spoiling the whole scan.
+- **A camera that drops out no longer drags the editor down.** With the show's camera locked,
+  unplugged or off the network, every frame tried to open it again and each try held the whole
+  app for most of a second: the editor, and the projectors it draws, ran at about one frame a
+  second. The first attempt is still made at once; after it lumap tries on a thread of its own,
+  after 2, 4 and then every 8 seconds, so nothing stalls. The preview says why the camera did
+  not start and that lumap keeps trying, and the picture comes back by itself when the camera
+  does. A camera that stops while in use keeps its last picture and is started again the same
+  way, and what tracks people with it carries on with the new stream.
 - **Scans wait out a phone's loading and paused screens.** A blank picture no longer fails the
   scan with "could not prove the light reaches the camera": the scan waits for the room to come
   back and carries on, and says what to do if it never does.

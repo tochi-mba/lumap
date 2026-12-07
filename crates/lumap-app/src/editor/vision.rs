@@ -87,6 +87,7 @@ pub struct Vision {
     shared: Arc<Shared>,
     thread: Option<std::thread::JoinHandle<()>>,
     camera: String,
+    stream: Arc<dyn CameraStream>,
 }
 
 impl Vision {
@@ -98,15 +99,23 @@ impl Vision {
     ) -> Self {
         let shared = Arc::new(Shared::default());
         let worker = Arc::clone(&shared);
+        let watched = Arc::clone(&stream);
         let thread = std::thread::Builder::new()
             .name("lumap-vision".into())
-            .spawn(move || run(&worker, &stream, models))
+            .spawn(move || run(&worker, &watched, models))
             .ok();
         Self {
             shared,
             thread,
             camera: camera.to_string(),
+            stream,
         }
+    }
+
+    /// True while `stream` is the one it watches. A camera that stopped and started again is
+    /// a new stream, and the old one will never send another picture.
+    pub fn watches(&self, stream: &Arc<dyn CameraStream>) -> bool {
+        std::ptr::addr_eq(Arc::as_ptr(&self.stream), Arc::as_ptr(stream))
     }
 
     /// The camera it watches.
