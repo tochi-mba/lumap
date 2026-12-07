@@ -115,7 +115,7 @@ impl AudioOut for Ffplay {
     }
 
     fn available(&self) -> bool {
-        crate::live_input::background(&super::ffplay(&Tools::from_env()))
+        crate::live_input::background(super::ffplay(&Tools::from_env()))
             .arg("-version")
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -288,7 +288,8 @@ impl AudioOut for FakeOut {
 impl Voice for FakeVoice {
     fn position(&self) -> Option<f64> {
         let now = self.out.state().now;
-        (!self.out.mute && now >= self.heard_from).then(|| self.play.from + (now - self.heard_from))
+        (!self.out.mute && now >= self.heard_from)
+            .then_some(self.play.from + (now - self.heard_from))
     }
 
     fn finished(&mut self) -> bool {

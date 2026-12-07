@@ -302,9 +302,7 @@ fn an_evenly_loud_song_is_all_middle_and_islands_are_smoothed() {
     let mut wavering = flat.clone();
     wavering.energy = (0..32)
         .map(|i| match i / 4 {
-            0 | 1 => 0.2,
-            2 => 1.0,
-            3 | 4 => 0.2,
+            0 | 1 | 3 | 4 => 0.2,
             _ => 1.0,
         })
         .collect();

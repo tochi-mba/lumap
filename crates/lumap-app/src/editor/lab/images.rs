@@ -92,7 +92,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         .project
         .sources
         .iter()
-        .map(|s| json!({ "id": s.id, "kind": s.kind.label(), "live": e.sources.frame(&s.id).is_some() }))
+        .map(|s| json!({ "id": s.id, "kind": s.kind.label(), "live": e.sources.frame(&s.id).is_some(), "behind": e.sources.behind(&s.id) }))
         .collect();
     let cues: Vec<Value> = e
         .project
@@ -142,6 +142,23 @@ pub fn state(app: &mut LumapApp) -> Value {
         "scan": app.scan.as_ref().map(|s| format!("{:?}", s.progress())),
         "scan_story": app.scan.as_ref().map(scan_story),
         "fps": app.fps(),
+        "pace": app.pace.costs().map(pace_story),
+    })
+}
+
+/// Where the frames of the last two seconds went, in milliseconds a frame.
+fn pace_story(costs: crate::editor::pace::Costs) -> Value {
+    use crate::editor::pace::Part;
+    json!({
+        "fps": costs.fps,
+        "frame_ms": costs.frame_ms,
+        "show_ms": costs.part_ms(Part::Show),
+        "camera_ms": costs.part_ms(Part::Camera),
+        "upkeep_ms": costs.part_ms(Part::Upkeep),
+        "panels_ms": costs.part_ms(Part::Panels),
+        "windows_ms": costs.part_ms(Part::Windows),
+        "waiting_ms": costs.waiting_ms(),
+        "worst_ms": costs.worst_ms,
     })
 }
 

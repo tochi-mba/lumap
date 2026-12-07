@@ -8,20 +8,78 @@ use crate::Frame;
 use lumap_core::project::GeneratorKind;
 use std::f64::consts::{PI, TAU};
 
+/// The square of a star's radius, in the picture's own unit (its side is 1).
+const STAR_REACH: f64 = 0.0002;
+
+/// The stars of the night sky: where each is (`0..1` across and down), how fast it twinkles
+/// and where in its twinkle it starts.
+fn stars() -> [(f64, f64, f64, f64); 120] {
+    std::array::from_fn(|i| {
+        let k = i as i64;
+        (
+            hash(k, 21, 1),
+            hash(k, 23, 2),
+            0.5 + hash(k, 29, 3) * 3.0,
+            hash(k, 31, 4) * TAU,
+        )
+    })
+}
+
+/// How bright the star at `(sx, sy)` makes the point `(u, v)` of a sky that has drifted
+/// sideways by `drift`: `0` outside its disc, `1` in its middle. The sky wraps around
+/// sideways.
+fn starlight(u: f64, v: f64, sx: f64, sy: f64, drift: f64) -> f64 {
+    let dx = ((u - sx - drift).rem_euclid(1.0) + 0.5).rem_euclid(1.0) - 0.5;
+    let dy = v - sy;
+    let d2 = dx * dx + dy * dy;
+    if d2 < STAR_REACH {
+        1.0 - d2 / STAR_REACH
+    } else {
+        0.0
+    }
+}
+
+/// The brightness of every pixel of the night sky at time `t`, row by row. Each star is drawn
+/// into the pixels around it. Asking every pixel about every star gives the same picture a
+/// hundred times slower, and a look is drawn again on every frame of a show.
+fn night_sky(t: f64, n: u32) -> Vec<f64> {
+    let s = f64::from(n);
+    let (side, last) = (n as usize, i64::from(n) - 1);
+    let drift = t * 0.004;
+    // How many pixels a star's disc reaches from the pixel its middle is in, and two to spare.
+    let reach = (STAR_REACH.sqrt() * s).ceil() as i64 + 2;
+    let mut sky = vec![0.0_f64; side * side];
+    for (sx, sy, rate, phase) in stars() {
+        let twinkle = (t * rate + phase).sin().mul_add(0.4, 0.6);
+        let (cx, cy) = (((sx + drift).rem_euclid(1.0) * s) as i64, (sy * s) as i64);
+        for y in (cy - reach).max(0)..=(cy + reach).min(last) {
+            let v = (y as f64 + 0.5) / s;
+            for across in -reach..=reach {
+                let x = (cx + across).rem_euclid(i64::from(n));
+                let u = (x as f64 + 0.5) / s;
+                let slot = &mut sky[y as usize * side + x as usize];
+                *slot = slot.max(starlight(u, v, sx, sy, drift) * twinkle);
+            }
+        }
+    }
+    sky
+}
+
 /// Renders one of the look generators, or `None` for a kind this module does not draw.
-/// `tint` maps a brightness in `0..=1` to the tinted pixel.
+/// `tint` maps a brightness in `0..=1` to the tinted pixel. The pixels are worked out on a few
+/// threads at once, so `tint` has to be safe to share between them.
 // One short, self-contained arm per generator; splitting them up would only scatter them.
 #[allow(clippy::too_many_lines)]
 pub(super) fn render(
     kind: GeneratorKind,
     t: f64,
     n: u32,
-    tint: &dyn Fn(f64) -> [u8; 4],
+    tint: &(dyn Fn(f64) -> [u8; 4] + Sync),
 ) -> Option<Frame> {
     let s = f64::from(n);
     let uv = |x: u32, y: u32| ((f64::from(x) + 0.5) / s, (f64::from(y) + 0.5) / s);
     let frame = match kind {
-        GeneratorKind::EdgeChase => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::EdgeChase => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = uv(x, y);
             let edge = u.min(v).min(1.0 - u).min(1.0 - v);
             if edge > 0.06 {
@@ -42,14 +100,14 @@ pub(super) fn render(
             let glow = (1.0 - behind / 1.2).clamp(0.0, 1.0).powi(2);
             tint(0.08 + 0.92 * glow)
         }),
-        GeneratorKind::Outline => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Outline => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = uv(x, y);
             let edge = u.min(v).min(1.0 - u).min(1.0 - v);
             let width = 0.03 + 0.07 * (t * 1.5).sin().mul_add(0.5, 0.5);
             let band = ((width - edge) / 0.015).clamp(0.0, 1.0);
             tint(0.04 + 0.96 * band)
         }),
-        GeneratorKind::Scan => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Scan => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = uv(x, y);
             let phase = (t * 0.5).rem_euclid(2.0);
             let (pos, coord) = if phase < 1.0 {
@@ -66,7 +124,7 @@ pub(super) fn render(
             };
             tint(0.03 + bar + trail)
         }),
-        GeneratorKind::Bricks => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Bricks => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = uv(x, y);
             let rows = 8.0;
             let row = (v * rows).floor();
@@ -77,7 +135,7 @@ pub(super) fn render(
             let breathe = (t * 1.3 - (col + row * 0.5) * 0.6).sin().mul_add(0.35, 0.6);
             tint(if mortar { 0.03 } else { breathe })
         }),
-        GeneratorKind::Windows => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Windows => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = uv(x, y);
             let (cols, rows) = (6.0, 5.0);
             let (col, row) = ((u * cols).floor(), (v * rows).floor());
@@ -108,7 +166,7 @@ pub(super) fn render(
             let falling_col = (hash(i64::from(landed), 1, 3) * f64::from(cols)) as u32;
             let land_row = height_of(falling_col);
             let fall_y = (f64::from(cols) - 1.0 - f64::from(land_row)) * fall;
-            Frame::from_fn(n, n, |x, y| {
+            Frame::from_fn_shared(n, n, |x, y| {
                 let c = (f64::from(x) / cell) as u32;
                 let r_from_bottom = ((s - f64::from(y) - 0.5) / cell) as u32;
                 let fy = f64::from(y) / cell;
@@ -167,7 +225,7 @@ pub(super) fn render(
                 (2, 6),
                 (3, 7),
             ];
-            Frame::from_fn(n, n, |x, y| {
+            Frame::from_fn_shared(n, n, |x, y| {
                 let (u, v) = uv(x, y);
                 let mut best = f64::MAX;
                 for (i, j) in edges {
@@ -196,7 +254,7 @@ pub(super) fn render(
                     hash(k, 17, 3) * 5.0,
                 )
             });
-            Frame::from_fn(n, n, |x, y| {
+            Frame::from_fn_shared(n, n, |x, y| {
                 let (u, v) = uv(x, y);
                 let mut h = 0.0;
                 for (cx, cy, phase) in drops {
@@ -207,7 +265,7 @@ pub(super) fn render(
                 tint((h * 0.35 + 0.5).clamp(0.0, 1.0) * 0.9 + 0.05)
             })
         }
-        GeneratorKind::Fire => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Fire => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = uv(x, y);
             // Noise stretched upwards and scrolled up, so it reads as tongues of flame, hottest
             // at the bottom and burning out towards the top.
@@ -216,7 +274,7 @@ pub(super) fn render(
             let heat = (flame - (1.0 - v) * 1.2 + 0.45).clamp(0.0, 1.0);
             tint(heat.powf(1.5))
         }),
-        GeneratorKind::Aurora => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Aurora => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = uv(x, y);
             let curtain = value_noise(u * 3.0 + t * 0.15, v * 1.5, t * 0.1);
             let bands = (u * 20.0 + curtain * 8.0 + t * 0.4).sin().mul_add(0.5, 0.5);
@@ -224,32 +282,13 @@ pub(super) fn render(
             tint((0.02 + 1.8 * curtain * bands * fade).min(1.0))
         }),
         GeneratorKind::Stars => {
-            let stars: [(f64, f64, f64, f64); 120] = std::array::from_fn(|i| {
-                let k = i as i64;
-                (
-                    hash(k, 21, 1),
-                    hash(k, 23, 2),
-                    0.5 + hash(k, 29, 3) * 3.0,
-                    hash(k, 31, 4) * TAU,
-                )
-            });
-            let drift = t * 0.004;
+            let sky = night_sky(t, n);
+            let side = n as usize;
             Frame::from_fn(n, n, |x, y| {
-                let (u, v) = uv(x, y);
-                let mut best: f64 = 0.0;
-                for (sx, sy, rate, phase) in stars {
-                    let dx = ((u - sx - drift).rem_euclid(1.0) + 0.5).rem_euclid(1.0) - 0.5;
-                    let dy = v - sy;
-                    let d2 = dx * dx + dy * dy;
-                    if d2 < 0.0002 {
-                        let twinkle = (t * rate + phase).sin().mul_add(0.4, 0.6);
-                        best = best.max((1.0 - d2 / 0.0002) * twinkle);
-                    }
-                }
-                tint(0.01 + 0.99 * best)
+                tint(0.01 + 0.99 * sky[y as usize * side + x as usize])
             })
         }
-        GeneratorKind::Disco => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Disco => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = uv(x, y);
             let (col, row) = ((u * 8.0).floor() as i64, (v * 8.0).floor() as i64);
             let beat = (t * 2.0).floor() as i64;
@@ -264,7 +303,7 @@ pub(super) fn render(
                 0.08
             })
         }),
-        GeneratorKind::Kaleidoscope => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Kaleidoscope => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = uv(x, y);
             let (dx, dy) = (u - 0.5, v - 0.5);
             let r = (dx * dx + dy * dy).sqrt();
@@ -291,7 +330,7 @@ pub(super) fn render(
                 let x = 0.08 + 0.84 * hash(k, 53, 4) + 0.04 * (t * 0.7 + phase * TAU).sin();
                 (x, y, size * (1.0 + beat))
             });
-            Frame::from_fn(n, n, |x, y| {
+            Frame::from_fn_shared(n, n, |x, y| {
                 let (u, v) = uv(x, y);
                 let mut best: f64 = 0.0;
                 for (cx, cy, size) in hearts {
@@ -345,6 +384,48 @@ mod tests {
         let f = render(GeneratorKind::EdgeChase, 0.3, 64, &tint).unwrap();
         assert!(f.pixel(32, 32)[0] < 10);
         assert!((0..64).any(|x| f.pixel(x, 1)[0] > 200));
+    }
+
+    /// The night sky the slow way: every pixel asks every star. On a real show this took a
+    /// tenth of a second a frame and the whole show stuttered while the stars were out.
+    fn every_pixel_asks_every_star(t: f64, n: u32) -> Vec<f64> {
+        let s = f64::from(n);
+        let drift = t * 0.004;
+        let mut sky = Vec::new();
+        for y in 0..n {
+            for x in 0..n {
+                let (u, v) = ((f64::from(x) + 0.5) / s, (f64::from(y) + 0.5) / s);
+                let mut best: f64 = 0.0;
+                for (sx, sy, rate, phase) in stars() {
+                    let twinkle = (t * rate + phase).sin().mul_add(0.4, 0.6);
+                    best = best.max(starlight(u, v, sx, sy, drift) * twinkle);
+                }
+                sky.push(best);
+            }
+        }
+        sky
+    }
+
+    #[test]
+    #[allow(clippy::float_cmp)]
+    fn the_night_sky_drawn_star_by_star_is_the_same_picture() {
+        // Small pictures, where a star's reach wraps right round; the size the show uses; and
+        // times that drift the sky across the seam, backwards too.
+        for n in [2, 3, 24, 64, 256] {
+            for t in [0.0, 1.0, 37.5, 249.9, 612.3, -80.0, 12_345.6] {
+                assert_eq!(
+                    night_sky(t, n),
+                    every_pixel_asks_every_star(t, n),
+                    "size {n} at {t} s"
+                );
+            }
+        }
+        let sky = night_sky(1.0, 256);
+        assert!(sky.iter().any(|v| *v > 0.5), "there are stars");
+        assert!(
+            sky.iter().filter(|v| **v == 0.0).count() > sky.len() / 2,
+            "and most of the sky is dark"
+        );
     }
 }
 

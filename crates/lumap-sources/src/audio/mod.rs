@@ -342,7 +342,8 @@ mod tests {
     }
 
     /// Listens to a real song and prints what it hears: `LUMAP_LISTEN_SONG=<file> cargo test
-    /// -p lumap-sources -- --ignored listen_to_a_song --nocapture`.
+    /// -p lumap-sources -- --ignored listen_to_a_song --nocapture`. With `LUMAP_LISTEN_DUMP`
+    /// naming a file, every beat, bar and bar's loudness is written there too.
     #[test]
     #[ignore = "needs LUMAP_LISTEN_SONG to name an audio file"]
     #[allow(clippy::print_stderr)]
@@ -375,6 +376,22 @@ mod tests {
                 level,
                 "#".repeat((level * 40.0) as usize)
             );
+        }
+        // For content made to the song outside lumap: every beat, bar and bar's loudness.
+        if let Some(dump) = std::env::var_os("LUMAP_LISTEN_DUMP") {
+            let list = |v: &[f64]| {
+                let all: Vec<String> = v.iter().map(|x| format!("{x:.4}")).collect();
+                all.join(" ")
+            };
+            let text = format!(
+                "seconds {:.4}\nbpm {:.4}\nbeats {}\nbars {}\nenergy {}\n",
+                info.seconds,
+                heard.bpm,
+                list(&heard.beats),
+                list(&heard.bars),
+                list(&heard.energy)
+            );
+            std::fs::write(dump, text).unwrap();
         }
         assert!(heard.bpm > 0.0);
     }

@@ -10,6 +10,7 @@
 pub mod audio;
 pub mod clock;
 pub mod generator;
+pub mod instep;
 pub mod live_input;
 pub mod overlay;
 pub mod pattern;
@@ -36,6 +37,36 @@ pub struct Frame {
     pub rgba: Vec<u8>,
 }
 
+/// The fewest pixels worth sharing out between threads: under this, starting the threads costs
+/// more than they save.
+const SHARE_FROM_PIXELS: u32 = 128 * 128;
+
+/// The most threads one picture is shared between.
+const MOST_WORKERS: usize = 4;
+
+/// How many threads draw a picture of this size: one for a small picture or a computer with
+/// one processor, else as many as it has, up to [`MOST_WORKERS`].
+fn workers_for(width: u32, height: u32) -> usize {
+    static PROCESSORS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    if width.saturating_mul(height) < SHARE_FROM_PIXELS {
+        return 1;
+    }
+    let processors = *PROCESSORS.get_or_init(|| {
+        std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
+    });
+    processors.min(MOST_WORKERS).min(height as usize)
+}
+
+/// Fills whole rows of RGBA pixels, `width` wide, the first of them row `first` of the picture.
+fn fill_rows(rows: &mut [u8], width: u32, first: u32, f: &impl Fn(u32, u32) -> [u8; 4]) {
+    let row = width as usize * 4;
+    for (y, line) in (first..).zip(rows.chunks_exact_mut(row)) {
+        for (x, pixel) in (0..width).zip(line.chunks_exact_mut(4)) {
+            pixel.copy_from_slice(&f(x, y));
+        }
+    }
+}
+
 impl Frame {
     /// Creates a frame filled with one colour.
     pub fn solid(width: u32, height: u32, rgba: [u8; 4]) -> Self {
@@ -50,12 +81,39 @@ impl Frame {
     /// Builds a frame from a per-pixel function.
     pub fn from_fn(width: u32, height: u32, f: impl Fn(u32, u32) -> [u8; 4]) -> Self {
         let (w, h) = (width.max(1), height.max(1));
-        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-        for y in 0..h {
-            for x in 0..w {
-                rgba.extend_from_slice(&f(x, y));
-            }
+        let mut rgba = vec![0; (w * h * 4) as usize];
+        fill_rows(&mut rgba, w, 0, &f);
+        Self {
+            width: w,
+            height: h,
+            rgba,
         }
+    }
+
+    /// Builds a frame from a per-pixel function with its rows shared out between a few
+    /// threads: the same picture as [`Frame::from_fn`], sooner. For pictures drawn again every
+    /// frame of a show, where the time they take is time the show does not have.
+    pub fn from_fn_shared(width: u32, height: u32, f: impl Fn(u32, u32) -> [u8; 4] + Sync) -> Self {
+        let (w, h) = (width.max(1), height.max(1));
+        let workers = workers_for(w, h);
+        if workers < 2 {
+            return Self::from_fn(w, h, f);
+        }
+        let mut rgba = vec![0; (w * h * 4) as usize];
+        let rows = (h as usize).div_ceil(workers);
+        let band = rows * w as usize * 4;
+        std::thread::scope(|scope| {
+            let mut bands = rgba.chunks_mut(band).enumerate();
+            // The first band is drawn here, so a frame costs one thread fewer.
+            let first = bands.next();
+            for (i, part) in bands {
+                let f = &f;
+                scope.spawn(move || fill_rows(part, w, (i * rows) as u32, f));
+            }
+            if let Some((_, part)) = first {
+                fill_rows(part, w, 0, &f);
+            }
+        });
         Self {
             width: w,
             height: h,
@@ -158,6 +216,11 @@ pub trait FrameSource: Send {
     /// no.
     fn rests(&self) -> bool {
         false
+    }
+    /// How late its picture is, in seconds: how far what it shows is behind where it should
+    /// be by its own clock. Only a source that plays a file ever falls behind.
+    fn behind(&self) -> f64 {
+        0.0
     }
 }
 
@@ -363,6 +426,12 @@ impl SourceSet {
         self.sources.get(id).and_then(|s| s.standby())
     }
 
+    /// How late a source's picture is, in seconds (see [`FrameSource::behind`]); zero for
+    /// unknown ids.
+    pub fn behind(&self, id: &str) -> f64 {
+        self.sources.get(id).map_or(0.0, |s| s.behind())
+    }
+
     /// Sets the frame-clock time (seconds) that the next poll renders at.
     pub fn set_time(&mut self, t: f64) {
         self.time = t;
@@ -379,8 +448,8 @@ impl SourceSet {
     }
 
     /// Polls the sources `shown` says are on show, and every source that has to be kept going
-    /// whether it is seen or not, or has no picture yet. A source that [rests]
-    /// (`FrameSource::rests`) while nothing shows it keeps its last picture: a show with
+    /// whether it is seen or not, or has no picture yet. A source that
+    /// [rests](FrameSource::rests) while nothing shows it keeps its last picture: a show with
     /// dozens of looks stacked dark on a surface only pays for the ones that are lit.
     pub fn poll_shown(&mut self, shown: impl Fn(&str) -> bool) {
         for (id, src) in &mut self.sources {
@@ -483,6 +552,24 @@ mod tests {
         let mut bad = Frame::solid(2, 2, [0; 4]);
         bad.rgba.pop();
         assert!(!bad.is_consistent());
+    }
+
+    #[test]
+    fn rows_shared_between_threads_make_the_same_picture() {
+        let pixel = |x: u32, y: u32| [x as u8, y as u8, (x ^ y) as u8, 255];
+        // Too small to share, a size the looks use, and rows that do not divide evenly.
+        for (w, h) in [(0, 0), (3, 1), (5, 7), (256, 256), (300, 131), (128, 129)] {
+            let shared = Frame::from_fn_shared(w, h, pixel);
+            assert_eq!(shared, Frame::from_fn(w, h, pixel), "{w}x{h}");
+            assert!(shared.is_consistent());
+        }
+        assert_eq!(
+            workers_for(64, 64),
+            1,
+            "a small picture is not worth the threads"
+        );
+        assert!((1..=MOST_WORKERS).contains(&workers_for(256, 256)));
+        assert_eq!(workers_for(40_000, 1), 1, "never more threads than rows");
     }
 
     #[test]

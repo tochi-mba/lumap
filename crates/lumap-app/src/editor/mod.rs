@@ -17,6 +17,7 @@ mod jukebox;
 mod lab;
 mod live;
 mod outputs;
+mod pace;
 mod panels;
 mod record;
 mod room;
@@ -194,7 +195,7 @@ pub struct LumapApp {
     _watchdog: Option<Watchdog>,
     canvas: canvas::CanvasState,
     panels: panels::PanelState,
-    frame_times: std::collections::VecDeque<Instant>,
+    pace: pace::Pace,
     last_title: String,
     /// Per-output-window interaction state.
     wall: HashMap<String, outputs::OutputUiState>,
@@ -265,7 +266,7 @@ impl LumapApp {
             _watchdog: watchdog,
             canvas: canvas::CanvasState::default(),
             panels: panels::PanelState::default(),
-            frame_times: std::collections::VecDeque::new(),
+            pace: pace::Pace::default(),
             last_title: String::new(),
             wall: HashMap::new(),
             settings: Settings::default(),
@@ -500,18 +501,7 @@ impl LumapApp {
     }
 
     fn fps(&self) -> f32 {
-        let n = self.frame_times.len();
-        if n < 2 {
-            return 0.0;
-        }
-        let span = self.frame_times[n - 1]
-            .duration_since(self.frame_times[0])
-            .as_secs_f32();
-        if span <= 0.0 {
-            0.0
-        } else {
-            (n - 1) as f32 / span
-        }
+        self.pace.fps()
     }
 
     /// Save, or Save As when the project has no file yet.
@@ -556,10 +546,6 @@ impl LumapApp {
 impl LumapApp {
     /// Advances the clock, the sources and every controller. Returns the show clock.
     fn tick(&mut self, ctx: &egui::Context, now: Instant) -> f64 {
-        self.frame_times.push_back(now);
-        while self.frame_times.len() > 60 {
-            self.frame_times.pop_front();
-        }
         self.editor
             .sources
             .set_time(now.duration_since(self.started).as_secs_f64());
@@ -740,9 +726,14 @@ impl LumapApp {
         self.ensure_themed(&ctx);
         self.heartbeat.beat();
         let now = Instant::now();
+        if let Some((level, line)) = self.pace.begin(now, self.editor.show_mode) {
+            log::log!(level, "{line}");
+        }
         let clock = self.tick(&ctx, now);
+        self.pace.done(pace::Part::Show, Instant::now());
         self.update_tick(now);
         self.tick_camera(&ctx, now);
+        self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();
         self.journal_changes();
         self.editor.maybe_autosave(now);
@@ -755,6 +746,7 @@ impl LumapApp {
             ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
             self.last_title = title;
         }
+        self.pace.done(pace::Part::Upkeep, Instant::now());
 
         if self.editor.show_mode {
             let fps = self.fps();
@@ -770,6 +762,7 @@ impl LumapApp {
         } else {
             self.editor_frame(ui, &ctx, now, clock);
         }
+        self.pace.done(pace::Part::Panels, Instant::now());
         outputs::show_output_windows(
             &ctx,
             &mut self.editor,
@@ -783,6 +776,7 @@ impl LumapApp {
                 0
             },
         );
+        self.pace.done(pace::Part::Windows, Instant::now());
         self.persist_settings();
         if self.close_confirmed {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

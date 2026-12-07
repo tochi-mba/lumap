@@ -6,6 +6,7 @@
 //! the one the installer ships next to the executable, or the one on the PATH, in that order.
 
 use crate::clock::Transport;
+use crate::instep::InStep;
 use crate::{Frame, FrameSource, SourceError};
 use lumap_core::project::Playback;
 use std::ffi::OsString;
@@ -239,13 +240,35 @@ struct Decoder {
     child: Child,
     frames: Receiver<Frame>,
     ended: bool,
+    /// The film's frame the last delivered picture is; one before `first` until one arrives.
     index: i64,
+    /// The film's frame it starts at.
+    first: i64,
+}
+
+/// Where ffmpeg is asked to seek so that the first picture it delivers is frame `first` of a
+/// film at `fps`: half a frame before it, since it starts at the first frame at or after the
+/// time it is given.
+fn seek_seconds(first: i64, fps: f64) -> Option<f64> {
+    (first > 0 && fps > 0.0).then(|| (first as f64 - 0.5) / fps)
 }
 
 impl Decoder {
-    fn spawn(tools: &Tools, path: &Path, size: (u32, u32)) -> Result<Self, SourceError> {
-        let mut child = crate::live_input::background(&tools.ffmpeg)
-            .args(["-v", "error", "-nostdin", "-i"])
+    /// Starts decoding at the film's frame `first`.
+    fn spawn(
+        tools: &Tools,
+        path: &Path,
+        size: (u32, u32),
+        first: i64,
+        fps: f64,
+    ) -> Result<Self, SourceError> {
+        let mut command = crate::live_input::background(&tools.ffmpeg);
+        command.args(["-v", "error", "-nostdin"]);
+        if let Some(at) = seek_seconds(first, fps) {
+            command.args(["-ss", &format!("{at:.6}")]);
+        }
+        let mut child = command
+            .arg("-i")
             .arg(path)
             .args([
                 "-an",
@@ -300,8 +323,14 @@ impl Decoder {
             child,
             frames: rx,
             ended: false,
-            index: -1,
+            index: first - 1,
+            first,
         })
+    }
+
+    /// True once it has delivered a picture.
+    fn delivering(&self) -> bool {
+        self.index >= self.first
     }
 
     /// Next decoded frame without blocking; `None` at end of stream or when none is ready.
@@ -336,6 +365,12 @@ pub struct VideoSource {
     transport: Transport,
     decoder: Option<Decoder>,
     current: Option<Arc<Frame>>,
+    /// Keeps the picture in step with the playhead when the decoder falls behind.
+    instep: InStep,
+    /// Frame-clock time of the last call, and of the decoder's start while its first picture
+    /// is awaited.
+    now: f64,
+    started: Option<f64>,
     /// Set when the decoder could not be (re)started; shown to the user.
     pub error: Option<String>,
 }
@@ -353,6 +388,9 @@ impl VideoSource {
             transport: Transport::new(playback),
             decoder: None,
             current: None,
+            instep: InStep::default(),
+            now: 0.0,
+            started: None,
             error: None,
         };
         v.restart();
@@ -369,9 +407,22 @@ impl VideoSource {
         self.transport.position
     }
 
+    /// How many times the film has jumped ahead to get back in step with its clock.
+    pub fn jumps(&self) -> u32 {
+        self.instep.jumps()
+    }
+
     fn restart(&mut self) {
         self.transport.rewind();
-        match Decoder::spawn(&self.tools, &self.path, self.size) {
+        self.start_at(0);
+    }
+
+    /// Starts a decoder at the film's frame `first`, in place of the one running.
+    fn start_at(&mut self, first: i64) {
+        // The old one goes first: two decoders at once is what a slow computer least needs.
+        self.decoder = None;
+        self.started = Some(self.now);
+        match Decoder::spawn(&self.tools, &self.path, self.size, first, self.info.fps) {
             Ok(d) => {
                 self.decoder = Some(d);
                 self.error = None;
@@ -384,16 +435,45 @@ impl VideoSource {
     }
 }
 
+impl VideoSource {
+    /// Restarts the decoder where the playhead will be in `lead` seconds: the picture holds
+    /// for about that long and is then in step again. Too near the end, it plays on as it is.
+    fn jump(&mut self, lead: f64, behind: f64) {
+        let speed = self.transport.playback.speed.max(0.0);
+        let at = self.transport.position + lead * speed;
+        if self.info.duration.is_some_and(|d| at > d - 1.0) {
+            return;
+        }
+        let first = (at * self.info.fps).ceil() as i64;
+        log::warn!(
+            "{}: the picture was {behind:.1} s behind and not catching up; jumping to {at:.1} s",
+            self.path.display()
+        );
+        self.start_at(first);
+    }
+}
+
 impl FrameSource for VideoSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         self.transport.advance(t);
+        self.now = t;
         let target = (self.transport.position * self.info.fps).floor() as i64;
         let mut needs_restart = false;
+        let mut jump = None;
         if let Some(d) = &mut self.decoder {
             while d.index < target {
                 match d.next() {
                     Some(f) => self.current = Some(Arc::new(f)),
                     None => break,
+                }
+            }
+            if d.delivering() {
+                if let Some(from) = self.started.take() {
+                    self.instep.started_in(t - from);
+                }
+                if !d.ended {
+                    let behind = (target - d.index).max(0) as f64 / self.info.fps;
+                    jump = self.instep.judge(t, behind).map(|lead| (lead, behind));
                 }
             }
             if d.ended && d.index <= target {
@@ -407,11 +487,22 @@ impl FrameSource for VideoSource {
         }
         if needs_restart {
             self.restart();
+        } else if let Some((lead, behind)) = jump {
+            self.jump(lead, behind);
         }
         self.current.clone()
     }
     fn is_live(&self) -> bool {
         true
+    }
+    /// A frame or two is the ordinary state of things; more means the decoder is not keeping
+    /// up with the clock.
+    fn behind(&self) -> f64 {
+        let Some(d) = &self.decoder else {
+            return 0.0;
+        };
+        let target = (self.transport.position * self.info.fps).floor() as i64;
+        (target - d.index.max(0)).max(0) as f64 / self.info.fps
     }
     fn set_playback(&mut self, playback: &Playback) {
         if self.transport.set_playback(*playback) {
@@ -675,5 +766,168 @@ mod tests {
         assert_eq!((f.width, f.height), (64, 36));
         assert!(f.is_consistent());
         assert!(probe(&v.tools, &dir.path().join("missing.mp4")).is_err());
+    }
+
+    /// A decoder started part-way delivers exactly the frame it was asked for first: a film
+    /// that jumps to catch up lands where its clock is, not near it.
+    #[test]
+    fn a_decoder_started_part_way_begins_at_the_very_frame() {
+        let tools = Tools::from_env();
+        if !tools.available() {
+            assert!(
+                std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
+                "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
+            );
+            eprintln!("skipping: ffmpeg not available");
+            return;
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let clip = dir.path().join("count.mp4");
+        // Every frame a flat grey that says which frame it is.
+        let status = Command::new(&tools.ffmpeg)
+            .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+            .arg("color=black:size=64x36:rate=10:duration=3,geq=lum='16+N*7':cb=128:cr=128")
+            .args(["-pix_fmt", "yuv420p", "-g", "12"])
+            .arg(&clip)
+            .status()
+            .unwrap();
+        assert!(status.success());
+        let first_of = |first: i64| {
+            let mut d = Decoder::spawn(&tools, &clip, (64, 36), first, 10.0).unwrap();
+            assert!(!d.delivering());
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            loop {
+                if let Some(f) = d.next() {
+                    assert!(d.delivering());
+                    assert_eq!(d.index, first);
+                    return f.pixel(32, 18)[0];
+                }
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "no frame from {first}"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        };
+        let mut d = Decoder::spawn(&tools, &clip, (64, 36), 0, 10.0).unwrap();
+        let mut all = Vec::new();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while all.len() < 30 && std::time::Instant::now() < deadline {
+            match d.next() {
+                Some(f) => all.push(f.pixel(32, 18)[0]),
+                None => std::thread::sleep(std::time::Duration::from_millis(5)),
+            }
+        }
+        assert_eq!(all.len(), 30);
+        assert!(all.windows(2).all(|w| w[1] > w[0] + 3), "{all:?}");
+        // On a keyframe, just after one, and well between two.
+        for first in [1, 12, 13, 22, 29] {
+            assert_eq!(first_of(first), all[first as usize], "from frame {first}");
+        }
+        assert_eq!(seek_seconds(0, 10.0), None);
+        assert_eq!(seek_seconds(5, 10.0), Some(0.45));
+    }
+
+    /// A decoder that makes four pictures a second for a film of ten: left alone the film
+    /// would run at less than half speed. It jumps instead, and is in step after each jump.
+    #[cfg(unix)]
+    #[test]
+    fn a_film_whose_decoder_is_slow_jumps_to_stay_in_step() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let probe = dir.path().join("ffprobe");
+        std::fs::write(
+            &probe,
+            "#!/bin/sh
+echo '4,2,10/1'
+echo '60.0'
+",
+        )
+        .unwrap();
+        let decode = dir.path().join("ffmpeg");
+        // Like the fake above, but it starts where `-ss` says and takes its time.
+        let script = r#"#!/bin/sh
+if [ "$1" = "-version" ]; then echo fake; exit 0; fi
+i=0
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-ss" ]; then i=$(awk "BEGIN{printf \"%d\", $2*10+0.6}"); fi
+  shift
+done
+while [ $i -lt 250 ]; do
+  printf "\$(printf '%03o' $i)\000\000\377" > /tmp/px.$$
+  for p in 1 2 3 4 5 6 7 8; do cat /tmp/px.$$; done
+  i=$((i+1))
+  sleep 0.25
+done
+rm -f /tmp/px.$$
+"#;
+        std::fs::write(&decode, script).unwrap();
+        for p in [&probe, &decode] {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let tools = Tools {
+            ffmpeg: decode,
+            ffprobe: probe,
+        };
+        let mut pb = Playback::default();
+        pb.looping = false;
+        let mut v = VideoSource::open(tools, Path::new("clip.mp4"), pb).unwrap();
+        let start = std::time::Instant::now();
+        let mut in_step_after_a_jump = false;
+        let mut worst = 0.0f64;
+        while start.elapsed().as_secs_f64() < 12.0 {
+            let shown = v.frame(start.elapsed().as_secs_f64());
+            worst = worst.max(v.behind());
+            if let Some(f) = shown {
+                let target = (v.position() * 10.0).floor() as i64;
+                let late = target - i64::from(f.pixel(0, 0)[0]);
+                in_step_after_a_jump |= v.jumps() > 0 && (-1..=2).contains(&late);
+            }
+            if v.jumps() >= 2 && in_step_after_a_jump {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(v.jumps() >= 2, "{} jumps", v.jumps());
+        assert!(in_step_after_a_jump);
+        // Never the seconds it would have fallen behind by playing every picture.
+        assert!(worst < 3.0, "{worst} s behind at worst");
+        assert!(v.error.is_none());
+    }
+
+    /// Plays a real film against the real clock and says each second how far its picture is
+    /// behind: `LUMAP_FILM=film.mp4 cargo test -p lumap-sources time_a_real_film -- --ignored
+    /// --nocapture` (`LUMAP_FILM_SECONDS` for how long; 20 otherwise).
+    #[test]
+    #[ignore = "needs a film named by LUMAP_FILM"]
+    fn time_a_real_film() {
+        let Some(film) = std::env::var_os("LUMAP_FILM") else {
+            return;
+        };
+        let seconds = std::env::var("LUMAP_FILM_SECONDS")
+            .ok()
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(20.0);
+        let mut pb = Playback::default();
+        pb.looping = false;
+        let mut v = VideoSource::open(Tools::from_env(), Path::new(&film), pb).unwrap();
+        let start = std::time::Instant::now();
+        let mut next = 1.0;
+        loop {
+            let t = start.elapsed().as_secs_f64();
+            v.frame(t);
+            if t >= next {
+                eprintln!(
+                    "{t:6.1} s: playhead {:7.2} s, picture {:.2} s behind",
+                    v.position(),
+                    v.behind()
+                );
+                next += 1.0;
+            }
+            if t > seconds {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(16));
+        }
     }
 }

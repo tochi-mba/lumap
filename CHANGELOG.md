@@ -148,8 +148,27 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Looks nobody is looking at rest. A generator or room effect on a surface that is hidden or
   fully transparent is no longer drawn every frame (the Content step still draws them all for
   its thumbnails), so a show with dozens of looks stacked on a surface costs what is lit.
+- Looks draw faster. A generator's rows are shared between up to four threads, and the stars
+  look, which took a tenth of a second a frame and a whole show down to six frames a second
+  whenever it was lit, now draws the same picture star by star in two milliseconds. A test
+  holds every look to within ten times what the others cost.
+- A show that runs slow says why. Under 24 frames a second in show mode the log says how long
+  a frame takes, how much of it lumap worked and on what (the show, the camera, upkeep, the
+  panels, the projector windows) and how much it waited for the graphics card or a display,
+  and says when the show is back. The lab's state has the same figures as `pace`.
 
 ### Fixed
+
+- A film stays in step with the show. A video only ever played its next picture, so on a
+  busy computer, where the decoder could not keep up, it ran slow for the rest of the show
+  while the music went on: seen on a real rig as a film at half speed that never reached its
+  ending. A film that is more than half a second behind and not catching up now jumps to
+  where its clock is: the picture holds for a moment and is in step again. The log says when,
+  and `behind` for each entry of `content` in `/lab/state` says how late a picture is.
+- The scan's live picture draws its grid through the cells a stripe's edge runs through. Such
+  a cell could not say which side of the edge it was on and stopped reading, which left gaps
+  in the lines and hatching along every stripe. It now takes the side it leans to and reads
+  on: with a Gray code both sides agree on every finer stripe.
 
 - **Opening a camera never freezes the editor.** The first attempt to open a camera ran where
   the editor and every projector window are drawn: most of a second to fail, up to ten for a

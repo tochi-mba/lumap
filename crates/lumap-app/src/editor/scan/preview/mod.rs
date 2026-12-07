@@ -25,6 +25,8 @@ use lumap_vision::{Gray, Rgba};
 const BOUNCE: u32 = 50;
 /// The camera's picture is about this many cells across.
 const ACROSS: u32 = 320;
+/// How many cells away a stripe's edge may be for an unsure cell to count as lying on it.
+const EDGE: i64 = 2;
 
 /// What one cell has read along one axis of the projector.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -172,17 +174,22 @@ impl Preview {
     }
 
     /// Reads one stripe from photos of a pattern and its inverse (camera resolution).
+    ///
+    /// A cell the stripe's edge runs through is lit about as much by the pattern as by its
+    /// inverse and cannot say which side it is on. Either answer is right: the code is a Gray
+    /// code, so the two sides differ in this stripe alone and every finer stripe reads the
+    /// same on both. Such a cell takes the side it leans to and reads on; only a cell with no
+    /// edge beside it (something in the way, too little light) stops.
     pub fn add(&mut self, axis: Axis, pattern: &Gray, inverse: &Gray, white: &Gray, black: &Gray) {
         let step = (white.width / self.width.max(1)).max(1);
+        // What each cell still reading saw: the side it leans to, and whether that is clear.
+        let mut seen: Vec<Option<(bool, bool)>> = vec![None; self.cells.len()];
         for y in 0..self.height {
             for x in 0..self.width {
                 let (px, py) = (x * step + step / 2, y * step + step / 2);
-                let cell = &mut self.cells[(y * self.width + x) as usize];
-                let reading = match axis {
-                    Axis::X => &mut cell.x,
-                    Axis::Y => &mut cell.y,
-                };
-                if !cell.lit || reading.done {
+                let i = (y * self.width + x) as usize;
+                let cell = &self.cells[i];
+                if !cell.lit || cell.reading(axis).done {
                     continue;
                 }
                 let (a, b) = (
@@ -193,11 +200,43 @@ impl Preview {
                     .at(px.into(), py.into())
                     .saturating_sub(black.at(px.into(), py.into()));
                 let need = (f64::from(contrast) * 0.3).max(6.0);
-                if f64::from(a.abs_diff(b)) < need {
-                    reading.done = true;
-                    continue;
-                }
-                reading.read(a > b);
+                seen[i] = Some((a > b, f64::from(a.abs_diff(b)) >= need));
+            }
+        }
+        // An unsure cell lies on the stripe's edge when cells clearly on either side are near.
+        let on_edge = |x: u32, y: u32| {
+            let near = |lit: bool| {
+                (-EDGE..=EDGE)
+                    .flat_map(|dy| (-EDGE..=EDGE).map(move |dx| (dx, dy)))
+                    .any(|(dx, dy)| {
+                        let (nx, ny) = (i64::from(x) + dx, i64::from(y) + dy);
+                        nx >= 0
+                            && ny >= 0
+                            && nx < i64::from(self.width)
+                            && ny < i64::from(self.height)
+                            && seen[(ny * i64::from(self.width) + nx) as usize] == Some((lit, true))
+                    })
+            };
+            near(true) && near(false)
+        };
+        let read: Vec<Option<bool>> = (0..self.height)
+            .flat_map(|y| (0..self.width).map(move |x| (x, y)))
+            .map(|(x, y)| match seen[(y * self.width + x) as usize] {
+                Some((bit, clear)) => (clear || on_edge(x, y)).then_some(bit),
+                None => None,
+            })
+            .collect();
+        for ((cell, seen), read) in self.cells.iter_mut().zip(&seen).zip(read) {
+            if seen.is_none() {
+                continue;
+            }
+            let reading = match axis {
+                Axis::X => &mut cell.x,
+                Axis::Y => &mut cell.y,
+            };
+            match read {
+                Some(bit) => reading.read(bit),
+                None => reading.done = true,
             }
         }
         match axis {

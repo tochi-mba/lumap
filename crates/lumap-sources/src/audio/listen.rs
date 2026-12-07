@@ -173,9 +173,10 @@ fn track(onsets: &[f64], period: f64) -> Vec<usize> {
     for t in 0..n {
         let mut link: Option<(f64, usize)> = None;
         if t >= near {
-            for prev in t.saturating_sub(far)..=t - near {
+            let from = t.saturating_sub(far);
+            for (prev, &before) in best.iter().enumerate().take(t - near + 1).skip(from) {
                 let gap = ((t - prev) as f64 / period).ln();
-                let s = best[prev] - TIGHTNESS * gap * gap;
+                let s = before - TIGHTNESS * gap * gap;
                 if link.is_none_or(|(top, _)| s > top) {
                     link = Some((s, prev));
                 }

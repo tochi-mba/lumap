@@ -52,3 +52,12 @@ length; as long as the music otherwise). Both do their slow part in the backgrou
 doing and is `null` when it is done. `{"do": "go"}` starts a made show and its music, `run` in
 `/lab/state` says where it is (`elapsed`, `total`, `song`, `next_in`), `{"do": "stop_show"}` stops
 it, and `{"do": "clear_show"}` takes a made show out again.
+
+`pace` in `/lab/state` says where the frames of the last two seconds went, in milliseconds a
+frame: `frame_ms` from one frame to the next, lumap's own work by part (`show_ms`, `camera_ms`,
+`upkeep_ms`, `panels_ms`, `windows_ms`), `waiting_ms` for the rest (the graphics card showing
+the frame, a display's refresh) and `worst_ms`, the longest frame. A show that runs slow with
+little work and much waiting is not short of processor.
+
+Each entry of `content` says how late its picture is (`behind`, in seconds): a film whose decoder
+does not keep up with the show's clock falls behind, and anything over a frame or two is seen.

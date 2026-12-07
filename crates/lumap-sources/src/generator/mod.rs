@@ -28,7 +28,7 @@ pub fn render(kind: GeneratorKind, t: f64, color: [f32; 4], size: u32) -> Frame 
         return frame;
     }
     match kind {
-        GeneratorKind::Plasma => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Plasma => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = (f64::from(x) / fsize, f64::from(y) / fsize);
             let s = (u * 8.0 + t).sin()
                 + (v * 6.0 - t * 1.3).sin()
@@ -36,11 +36,11 @@ pub fn render(kind: GeneratorKind, t: f64, color: [f32; 4], size: u32) -> Frame 
                 + ((u * u + v * v).sqrt() * 9.0 - t * 2.0).sin();
             tint(s.mul_add(0.125, 0.5), x, y)
         }),
-        GeneratorKind::Noise => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Noise => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = (f64::from(x) / fsize * 6.0, f64::from(y) / fsize * 6.0);
             tint(value_noise(u, v, t * 0.8), x, y)
         }),
-        GeneratorKind::ColorCycle => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::ColorCycle => Frame::from_fn_shared(n, n, |x, y| {
             let hue = (f64::from(x) / fsize + t * 0.1).rem_euclid(1.0);
             let [r, g, b] = hsv_to_rgb(hue, 1.0, 1.0);
             let a = (f64::from(color[3].clamp(0.0, 1.0)) * 255.0).round() as u8;
@@ -57,7 +57,7 @@ pub fn render(kind: GeneratorKind, t: f64, color: [f32; 4], size: u32) -> Frame 
             let px = tint(if on { 1.0 } else { 0.0 }, 0, 0);
             Frame::solid(2, 2, px)
         }
-        GeneratorKind::Radar => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::Radar => Frame::from_fn_shared(n, n, |x, y| {
             let (dx, dy) = (f64::from(x) / fsize - 0.5, f64::from(y) / fsize - 0.5);
             let angle = dy.atan2(dx).rem_euclid(std::f64::consts::TAU);
             let sweep = (t * 1.5).rem_euclid(std::f64::consts::TAU);
@@ -71,7 +71,7 @@ pub fn render(kind: GeneratorKind, t: f64, color: [f32; 4], size: u32) -> Frame 
             };
             tint(v, x, y)
         }),
-        GeneratorKind::GridPulse => Frame::from_fn(n, n, |x, y| {
+        GeneratorKind::GridPulse => Frame::from_fn_shared(n, n, |x, y| {
             let cell = n / 8;
             let (cx, cy) = (x % cell.max(1), y % cell.max(1));
             let line = cx < 2 || cy < 2;
@@ -233,6 +233,56 @@ mod tests {
             render(GeneratorKind::Plasma, 0.0, [1.0; 4], 1).width,
             2,
             "size is clamped to 2"
+        );
+    }
+
+    /// How long each generator takes to draw one frame at the size the show uses: the best of
+    /// a few tries, so a busy computer does not blur it.
+    fn costs() -> Vec<(GeneratorKind, std::time::Duration)> {
+        GeneratorKind::ALL
+            .into_iter()
+            .map(|kind| {
+                let best = (0..5)
+                    .map(|i| {
+                        let start = std::time::Instant::now();
+                        let frame =
+                            render(kind, 1.0 + f64::from(i) * 0.37, [1.0; 4], GENERATOR_SIZE);
+                        std::hint::black_box(frame);
+                        start.elapsed()
+                    })
+                    .min()
+                    .unwrap();
+                (kind, best)
+            })
+            .collect()
+    }
+
+    /// Prints what every generator costs: `cargo test -p lumap-sources -- --ignored
+    /// --nocapture generator_costs`.
+    #[test]
+    #[ignore = "prints timings; run on purpose"]
+    #[allow(clippy::print_stderr)]
+    fn generator_costs() {
+        let mut all = costs();
+        all.sort_by_key(|(_, t)| std::cmp::Reverse(*t));
+        for (kind, t) in all {
+            eprintln!("{:>8.2} ms  {kind:?}", t.as_secs_f64() * 1000.0);
+        }
+    }
+
+    /// Every lit generator is drawn again on every frame of a show, so one that costs far more
+    /// than the rest makes the whole show stutter while it is up. The night sky did: a tenth of
+    /// a second a frame, thirty times the others. Compared with the others rather than with a
+    /// clock, so a slow computer and an unoptimised build pass alike.
+    #[test]
+    fn no_generator_costs_many_times_what_the_others_do() {
+        let mut all = costs();
+        all.sort_by_key(|(_, t)| *t);
+        let middle = all[all.len() / 2].1;
+        let (slowest, cost) = all[all.len() - 1];
+        assert!(
+            cost <= middle * 10,
+            "{slowest:?} takes {cost:?} a frame; a generator in the middle takes {middle:?}"
         );
     }
 

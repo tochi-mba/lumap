@@ -248,9 +248,8 @@ fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
                 bpm,
             };
             match tier {
-                Tier::Calm if in_section % 2 == 0 => out.push(scene),
+                Tier::Calm | Tier::Mid if in_section % 2 == 0 => out.push(scene),
                 Tier::Calm => {}
-                Tier::Mid if in_section % 2 == 0 => out.push(scene),
                 Tier::Mid => out.push(hit(start)),
                 Tier::High => {
                     out.push(scene);
@@ -542,11 +541,35 @@ pub fn build(project: &mut Project, seconds: f64, score: Option<&Score>) -> Resu
         layers: Vec::new(),
         z,
     };
-    let (mut calm, mut mid, mut high) = (0, 0, 0);
-    let mut last = "";
     // First what every cue lights, which also makes the layers; then the cues, once every
     // layer is known, so each scene can turn the others off.
-    let mut lit: Vec<(String, BTreeMap<String, f64>)> = Vec::new();
+    let lit = lighting(&mut stage, &moments);
+    let layers = stage.layers.clone();
+    let own: Vec<String> = stage
+        .canvases
+        .iter()
+        .map(|c| c.surface.id.clone())
+        .collect();
+    let (cues, scenes) = cue_list(&moments, &lit, &own, &layers);
+    let made = Made {
+        cues: cues.len(),
+        scenes,
+        layers: layers.len(),
+        seconds,
+    };
+    draft.cues.splice(0..0, cues);
+    *project = draft;
+    Ok(made)
+}
+
+/// What a cue lights: its name and the level of every layer it turns on.
+type Lit = (String, BTreeMap<String, f64>);
+
+/// What each moment lights, in order. Lighting a scene makes the layers it needs.
+fn lighting(stage: &mut Stage<'_>, moments: &[Moment]) -> Vec<Lit> {
+    let (mut calm, mut mid, mut high) = (0, 0, 0);
+    let mut last = "";
+    let mut lit: Vec<Lit> = Vec::new();
     for (i, m) in moments.iter().enumerate() {
         match m.what {
             What::Scene(tier) => {
@@ -574,12 +597,17 @@ pub fn build(project: &mut Project, seconds: f64, score: Option<&Score>) -> Resu
             What::Dark => lit.push(("Dark".to_string(), BTreeMap::new())),
         }
     }
-    let layers = stage.layers.clone();
-    let own: Vec<String> = stage
-        .canvases
-        .iter()
-        .map(|c| c.surface.id.clone())
-        .collect();
+    lit
+}
+
+/// The cues for the moments and what each lights, and how many of them are scenes. A scene
+/// sets every surface of the show (`own`) and every layer, so it turns the others off.
+fn cue_list(
+    moments: &[Moment],
+    lit: &[Lit],
+    own: &[String],
+    layers: &[String],
+) -> (Vec<Cue>, usize) {
     let flashes: Vec<String> = layers
         .iter()
         .filter(|id| id.ends_with("-flash"))
@@ -589,7 +617,7 @@ pub fn build(project: &mut Project, seconds: f64, score: Option<&Score>) -> Resu
     let mut scenes = 0;
     let number =
         |cues: &Vec<Cue>, name: &str| format!("{PREFIX}{:03}-{}", cues.len() + 1, slug(name));
-    for (i, (m, (name, lit))) in moments.iter().zip(&lit).enumerate() {
+    for (i, (m, (name, lit))) in moments.iter().zip(lit).enumerate() {
         let until_next = moments.get(i + 1).map(|next| next.at - m.at);
         let mut values = BTreeMap::new();
         if m.what == What::Hit {
@@ -619,7 +647,7 @@ pub fn build(project: &mut Project, seconds: f64, score: Option<&Score>) -> Resu
         scenes += 1;
         values.insert("/show/blackout".to_string(), ParamValue::Bool(false));
         values.insert("/show/master".to_string(), ParamValue::Number(1.0));
-        for id in own.iter().chain(&layers) {
+        for id in own.iter().chain(layers) {
             let level = lit.get(id).copied().unwrap_or(0.0);
             values.insert(opacity(id), ParamValue::Number(level));
         }
@@ -631,15 +659,7 @@ pub fn build(project: &mut Project, seconds: f64, score: Option<&Score>) -> Resu
             values,
         });
     }
-    let made = Made {
-        cues: cues.len(),
-        scenes,
-        layers: layers.len(),
-        seconds,
-    };
-    draft.cues.splice(0..0, cues);
-    *project = draft;
-    Ok(made)
+    (cues, scenes)
 }
 
 #[cfg(test)]

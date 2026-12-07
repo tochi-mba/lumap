@@ -496,3 +496,82 @@ fn make_a_real_show() {
     );
     assert!(e.has_made_show());
 }
+
+/// Runs a saved show from GO to its end without a window and prints what every part of a
+/// frame costs, and the frames that cost most:
+/// `LUMAP_SHOW_FILE=show.lumap.toml cargo test -p lumap-app -- --ignored time_a_real_show
+/// --nocapture`.
+#[test]
+#[ignore = "needs LUMAP_SHOW_FILE to name a show with cues that run themselves"]
+#[allow(clippy::print_stderr)]
+fn time_a_real_show() {
+    let path = PathBuf::from(std::env::var("LUMAP_SHOW_FILE").unwrap());
+    let project = lumap_core::project::Project::load(&path).unwrap();
+    let output = project.outputs[0].id.clone();
+    let end = lumap_core::cues::run_seconds(&project.cues).unwrap_or(60.0);
+    let out = FakeOut::mute();
+    let mut e = Editor::new(project, Some(path));
+    e.jukebox = Jukebox::new(Arc::new(out.clone()));
+    e.show_mode = true;
+    let parts = ["sync", "poll", "cues", "scene", "transport"];
+    let mut total = [Duration::ZERO; 5];
+    let mut worst: Vec<(Duration, f64, [Duration; 5], Vec<String>)> = Vec::new();
+    let (mut frames, step) = (0_u32, 1.0 / 30.0);
+    let mut t = 0.0;
+    e.cue_go(0, 0.0);
+    while t < end + 2.0 {
+        out.set_now(t);
+        let mut took = [Duration::ZERO; 5];
+        let mut lap = Instant::now();
+        let mut mark = |i: usize| {
+            took[i] = lap.elapsed();
+            lap = Instant::now();
+        };
+        e.sources.set_time(t);
+        e.sources.sync(&e.project);
+        mark(0);
+        e.poll_sources(false);
+        mark(1);
+        e.tick_cues(t);
+        mark(2);
+        let scene = super::super::helpers::scene_for(&mut e, &output);
+        mark(3);
+        std::hint::black_box((scene, e.transport(t)));
+        mark(4);
+        for (sum, one) in total.iter_mut().zip(took) {
+            *sum += one;
+        }
+        let all: Duration = took.iter().sum();
+        if worst.len() < 12 || all > worst[worst.len() - 1].0 {
+            let mut lit: Vec<String> = e
+                .project
+                .surfaces
+                .iter()
+                .filter(|s| s.visible && s.opacity > 0.0)
+                .map(|s| s.source.clone())
+                .collect();
+            lit.sort();
+            lit.dedup();
+            worst.push((all, t, took, lit));
+            worst.sort_by_key(|w| std::cmp::Reverse(w.0));
+            worst.truncate(12);
+        }
+        frames += 1;
+        t += step;
+    }
+    let ms = |d: Duration| d.as_secs_f64() * 1000.0;
+    eprintln!("{frames} frames of a {end:.0} s show; a frame costs on average:");
+    for (name, sum) in parts.iter().zip(total) {
+        eprintln!("  {name:<10} {:>7.3} ms", ms(sum) / f64::from(frames));
+    }
+    eprintln!("the frames that cost most:");
+    for (all, at, took, lit) in worst {
+        let each: Vec<String> = took.iter().map(|d| format!("{:.1}", ms(*d))).collect();
+        eprintln!(
+            "  {:>6.1} ms at {at:>6.1} s  [{}]  {}",
+            ms(all),
+            each.join(" "),
+            lit.join(" ")
+        );
+    }
+}

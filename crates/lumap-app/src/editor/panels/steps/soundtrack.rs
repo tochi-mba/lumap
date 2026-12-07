@@ -155,7 +155,7 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     card(
         ui,
         "Show maker",
-        if made { "Made" } else { "Not yet" },
+        if made { "Made" } else { "Not made yet" },
         made,
         |ui| {
             ui.label(

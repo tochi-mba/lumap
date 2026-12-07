@@ -119,7 +119,7 @@ fn songs_are_added_listed_reordered_and_removed_on_show() {
 fn the_show_maker_makes_a_show_that_runs_from_go() {
     let (mut h, out) = on_show();
     assert!(h.query_by_label("Show maker").is_some());
-    assert!(h.query_by_label("Not yet").is_some());
+    assert!(h.query_by_label("Not made yet").is_some());
     assert!(
         h.query_by_label("Show length").is_some(),
         "no music: a length in minutes"
@@ -184,7 +184,7 @@ fn the_show_maker_makes_a_show_that_runs_from_go() {
     click(&mut h, "Remove made show");
     assert!(!h.state().editor.has_made_show());
     assert_eq!(labels(&h), vec!["sunrise"]);
-    assert!(h.query_by_label("Not yet").is_some());
+    assert!(h.query_by_label("Not made yet").is_some());
 }
 
 #[test]
