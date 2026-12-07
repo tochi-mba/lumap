@@ -633,7 +633,10 @@ impl ScanSession {
                     let framing = lumap_vision::framing::check(w, b);
                     self.watch = Watch::from_footprint(&framing.footprint);
                     self.detail = Detail::new(w, b, &framing.footprint);
-                    self.preview = Some(super::preview::Preview::new(&framing.footprint, w, b));
+                    self.preview = self.code.as_ref().map(|code| {
+                        let colour = self.white_color.as_ref();
+                        super::preview::Preview::new(code, &framing.footprint, w, b, colour)
+                    });
                     let advice: Vec<String> = framing.problems.iter().map(|p| p.advice()).collect();
                     let blind = framing.problems.iter().any(|p| p.is_blocking());
                     self.framing = Some(framing);
