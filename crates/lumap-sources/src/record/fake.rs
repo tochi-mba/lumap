@@ -1,0 +1,186 @@
+//! Stand-in encoders, for testing a recorder without ffmpeg.
+
+use super::{lock, plain, Encoders, Killer, Sink};
+use crate::Frame;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+/// One frame a [`FakeEncoders`] recording was given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Written {
+    /// The part file it went to.
+    pub out: PathBuf,
+    /// Its size.
+    pub size: (u32, u32),
+    /// Its top-left pixel.
+    pub first: [u8; 4],
+    /// The pixel at its centre.
+    pub centre: [u8; 4],
+}
+
+#[derive(Default)]
+struct FakeState {
+    written: Mutex<Vec<Written>>,
+    starts: Mutex<Vec<PathBuf>>,
+    refuse: AtomicUsize,
+    doomed: AtomicUsize,
+    doomed_after: AtomicUsize,
+    stalled: AtomicBool,
+    kills: AtomicUsize,
+    finished: AtomicUsize,
+    tidy_fails: AtomicBool,
+}
+
+/// Stand-in encoders for tests: every frame is noted instead of encoded, the part file gets a
+/// byte per frame, and a test can make recordings fail the ways real ones do.
+#[derive(Clone, Default)]
+pub struct FakeEncoders {
+    state: Arc<FakeState>,
+}
+
+impl FakeEncoders {
+    /// Every frame written so far, in order, across all recordings.
+    #[must_use]
+    pub fn written(&self) -> Vec<Written> {
+        lock(&self.state.written).clone()
+    }
+
+    /// How many frames have been written so far.
+    #[must_use]
+    pub fn frames(&self) -> usize {
+        lock(&self.state.written).len()
+    }
+
+    /// The part file of every recording that was started, in order.
+    #[must_use]
+    pub fn starts(&self) -> Vec<PathBuf> {
+        lock(&self.state.starts).clone()
+    }
+
+    /// The next `starts` recordings cannot start at all (no usable encoder).
+    pub fn refuse(&self, starts: usize) {
+        self.state.refuse.store(starts, Ordering::Release);
+    }
+
+    /// The next `recordings` to start fail after `frames` frames, as if their disk were full.
+    pub fn doom(&self, recordings: usize, frames: usize) {
+        self.state.doomed_after.store(frames, Ordering::Release);
+        self.state.doomed.store(recordings, Ordering::Release);
+    }
+
+    /// While set, writes block, as a pipe does when the encoder or its disk has stopped.
+    pub fn stall(&self, on: bool) {
+        self.state.stalled.store(on, Ordering::Release);
+    }
+
+    /// How many recordings were ended by force.
+    #[must_use]
+    pub fn kills(&self) -> usize {
+        self.state.kills.load(Ordering::Acquire)
+    }
+
+    /// How many recordings were finished properly.
+    #[must_use]
+    pub fn finished(&self) -> usize {
+        self.state.finished.load(Ordering::Acquire)
+    }
+
+    /// Whether [`Encoders::tidy`] fails from now on.
+    pub fn tidy_fails(&self, on: bool) {
+        self.state.tidy_fails.store(on, Ordering::Release);
+    }
+}
+
+struct FakeSink {
+    state: Arc<FakeState>,
+    out: PathBuf,
+    file: std::fs::File,
+    size: (u32, u32),
+    frames: usize,
+    /// Fails once it has this many frames.
+    breaks_at: Option<usize>,
+    killed: Arc<AtomicBool>,
+}
+
+impl Sink for FakeSink {
+    fn write(&mut self, frame: &Frame) -> Result<(), String> {
+        while self.state.stalled.load(Ordering::Acquire) && !self.killed.load(Ordering::Acquire) {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        if self.killed.load(Ordering::Acquire) {
+            return Err("ffmpeg stopped taking pictures".into());
+        }
+        if self.breaks_at.is_some_and(|n| self.frames >= n) {
+            return Err(plain(
+                "av_interleaved_write_frame(): No space left on device",
+            ));
+        }
+        if (frame.width, frame.height) != self.size {
+            return Err(format!(
+                "a {}x{} picture in a {}x{} recording",
+                frame.width, frame.height, self.size.0, self.size.1
+            ));
+        }
+        self.file.write_all(&[1]).map_err(|e| e.to_string())?;
+        self.frames += 1;
+        let centre = frame.pixel(i64::from(frame.width / 2), i64::from(frame.height / 2));
+        lock(&self.state.written).push(Written {
+            out: self.out.clone(),
+            size: self.size,
+            first: frame.pixel(0, 0),
+            centre,
+        });
+        Ok(())
+    }
+
+    fn finish(self: Box<Self>, _patience: Duration) -> Result<(), String> {
+        self.state.finished.fetch_add(1, Ordering::AcqRel);
+        Ok(())
+    }
+
+    fn killer(&self) -> Killer {
+        let (state, killed) = (Arc::clone(&self.state), Arc::clone(&self.killed));
+        Killer(Arc::new(move || {
+            if !killed.swap(true, Ordering::AcqRel) {
+                state.kills.fetch_add(1, Ordering::AcqRel);
+            }
+        }))
+    }
+}
+
+impl Encoders for FakeEncoders {
+    fn start(&self, size: (u32, u32), _title: &str, out: &Path) -> Result<Box<dyn Sink>, String> {
+        let take = |n: &AtomicUsize| {
+            n.fetch_update(Ordering::AcqRel, Ordering::Acquire, |v| v.checked_sub(1))
+                .is_ok()
+        };
+        if take(&self.state.refuse) {
+            return Err("this ffmpeg cannot write video: it has no H.264 or MPEG-4 encoder".into());
+        }
+        let file = std::fs::File::create(out).map_err(|e| plain(&e.to_string()))?;
+        lock(&self.state.starts).push(out.to_path_buf());
+        let breaks_at =
+            take(&self.state.doomed).then(|| self.state.doomed_after.load(Ordering::Acquire));
+        Ok(Box::new(FakeSink {
+            state: Arc::clone(&self.state),
+            out: out.to_path_buf(),
+            file,
+            size,
+            frames: 0,
+            breaks_at,
+            killed: Arc::default(),
+        }))
+    }
+
+    fn tidy(&self, part: &Path, done: &Path) -> Result<(), String> {
+        if self.state.tidy_fails.load(Ordering::Acquire) {
+            return Err("moov atom not found".into());
+        }
+        std::fs::copy(part, done)
+            .map(|_| ())
+            .map_err(|e| plain(&e.to_string()))
+    }
+}
