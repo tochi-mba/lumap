@@ -434,6 +434,11 @@ fn waiting_for_the_app() {
 fn timeouts_and_statuses() {
     let config = Config::DEFAULT;
     assert_eq!(config.timeout(&LabRequest::State), Duration::from_secs(30));
+    let photo = LabRequest::Camera {
+        settle_ms: 0,
+        frames: 1,
+    };
+    assert_eq!(config.timeout(&photo), Duration::from_secs(60));
     for long in [
         LabRequest::Scan { projector: None },
         LabRequest::Record { seconds: 5.0 },

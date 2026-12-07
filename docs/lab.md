@@ -32,7 +32,10 @@ action list.
   more editor actions.
 - `GET /lab/camera.json` returns camera details (`looking` is true while the cameras are still
   being listed, when an empty `devices` means "not known yet"). `GET /lab/camera.png?settle_ms=300&frames=3`
-  returns a settled per-pixel median. `POST /lab/record` accepts `{"seconds": 5}`.
+  returns a settled per-pixel median. A camera that had to be started for the photo is waited
+  for (up to 15 s): the settle time counts from its first picture of the room, and a camera
+  that sends only black or a sign (a phone's loading spinner) is answered with 503 and why,
+  never with a black photo. `POST /lab/record` accepts `{"seconds": 5}`.
 - `GET /lab/projector/<id>.png` and `GET /lab/ui.png` capture the exact output and editor.
   `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects a click, key, typing,
   drag or scroll event.

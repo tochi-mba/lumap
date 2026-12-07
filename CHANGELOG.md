@@ -175,6 +175,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- A lab photo waits for a camera it had to start. Outside a scan nothing holds the camera
+  open, so `GET /lab/camera.png` often opened it and photographed the black and the loading
+  spinner a phone sends while it connects: a working camera looked asleep, and an hour of rig
+  time went on waking a phone that was awake. The settle time now counts from the camera's
+  first picture of the room, and a camera that never sends one is answered with 503 and why.
+
 - A film stays in step with the show. A video only ever played its next picture, so on a
   busy computer, where the decoder could not keep up, it ran slow for the rest of the show
   while the music went on: seen on a real rig as a film at half speed that never reached its

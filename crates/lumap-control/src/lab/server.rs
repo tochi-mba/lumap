@@ -58,6 +58,8 @@ impl Config {
             LabRequest::Scan { .. } | LabRequest::Record { .. } | LabRequest::Realign => {
                 self.long_reply
             }
+            // A photo may first wait for a camera it had to start.
+            LabRequest::Camera { .. } => self.reply * 2,
             _ => self.reply,
         }
     }

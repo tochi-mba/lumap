@@ -6,6 +6,7 @@
 mod act;
 mod images;
 pub mod plugin;
+mod warm;
 
 use super::LumapApp;
 use eframe::egui;
@@ -27,6 +28,11 @@ enum Wait {
         need: usize,
         got: Vec<Arc<Frame>>,
         seen: u64,
+        /// How long the photo settles for, counted from the camera's first picture of the
+        /// room when the camera had to be started for it.
+        settle: Duration,
+        /// Set while a camera that had no picture of the room is waited for: until when.
+        warming: Option<Instant>,
     },
     Shot {
         pending: Pending,
@@ -140,16 +146,18 @@ impl LabRuntime {
                     pending.reply(Reply::Error(409, app.no_camera()));
                     return;
                 };
-                let seen = app
-                    .camera
-                    .ensure(&device, now)
-                    .map_or(0, |s| s.frames_seen());
+                let stream = app.camera.ensure(&device, now);
+                let seen = stream.as_ref().map_or(0, |s| s.frames_seen());
+                let picture = stream.as_ref().and_then(|s| s.latest());
+                let settle = Duration::from_millis(settle_ms);
                 self.waits.push(Wait::Camera {
                     pending,
-                    until: now + Duration::from_millis(settle_ms),
+                    until: now + settle,
                     need: frames.max(1) as usize,
                     got: Vec::new(),
                     seen,
+                    settle,
+                    warming: warm::cold(picture.as_deref()).then(|| now + warm::LONGEST),
                 });
             }
             LabRequest::CameraInfo => pending.reply(Reply::Json(images::camera_info(app))),
@@ -324,10 +332,12 @@ impl LabRuntime {
             }
             Wait::Camera {
                 pending,
-                until,
+                mut until,
                 need,
                 mut got,
                 mut seen,
+                settle,
+                mut warming,
             } => {
                 let Some(device) = app.camera_device() else {
                     pending.reply(Reply::Error(409, app.no_camera()));
@@ -342,6 +352,8 @@ impl LabRuntime {
                             need,
                             got,
                             seen,
+                            settle,
+                            warming,
                         });
                     }
                     let why = app.camera.problem(&device).unwrap_or_default();
@@ -349,6 +361,31 @@ impl LabRuntime {
                     pending.reply(Reply::Error(503, why.trim_end().into()));
                     return None;
                 };
+                if let Some(deadline) = warming {
+                    match warm::judge(stream.latest().as_deref(), now, deadline) {
+                        warm::Warm::Wait => {
+                            return Some(Wait::Camera {
+                                pending,
+                                until,
+                                need,
+                                got,
+                                seen,
+                                settle,
+                                warming,
+                            });
+                        }
+                        warm::Warm::GaveUp => {
+                            pending.reply(Reply::Error(503, warm::NO_PICTURE.into()));
+                            return None;
+                        }
+                        // The room is there: the photo settles from now.
+                        warm::Warm::Ready => {
+                            warming = None;
+                            until = now + settle;
+                            seen = stream.frames_seen();
+                        }
+                    }
+                }
                 if now >= until && stream.frames_seen() > seen {
                     seen = stream.frames_seen();
                     if let Some(f) = stream.latest() {
@@ -362,6 +399,8 @@ impl LabRuntime {
                         need,
                         got,
                         seen,
+                        settle,
+                        warming,
                     });
                 }
                 let reply = super::camera::median(&got).map_or_else(
