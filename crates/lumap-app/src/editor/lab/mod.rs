@@ -4,7 +4,10 @@
 //! happen: a settled camera photo, a screenshot, a fresh widget tree, input to finish, a scan.
 
 mod act;
+mod check;
+mod closeup;
 mod images;
+mod photo;
 pub mod plugin;
 mod warm;
 
@@ -37,6 +40,14 @@ enum Wait {
         level: Option<f64>,
         /// Until when the photo waits for a steady picture, once frames come.
         unsteady: Option<Instant>,
+    },
+    Closeup {
+        pending: Pending,
+        run: Box<closeup::Run>,
+    },
+    Check {
+        pending: Pending,
+        run: Box<check::Run>,
     },
     Shot {
         pending: Pending,
@@ -234,10 +245,37 @@ impl LabRuntime {
             LabRequest::Scan { projector } => {
                 let kind = super::scan::Kind::Full;
                 match app.start_scan(kind, projector.as_deref(), now) {
-                    Ok(()) => self.waits.push(Wait::Scan { pending }),
+                    Ok(()) => {
+                        app.live.lab_scan = true;
+                        self.waits.push(Wait::Scan { pending });
+                    }
                     Err(e) => pending.reply(Reply::Error(409, e)),
                 }
             }
+            LabRequest::Closeup {
+                projector,
+                area,
+                levels,
+                finest,
+            } => match closeup::Run::start(app, &projector, area, levels, finest) {
+                Ok(run) => self.waits.push(Wait::Closeup {
+                    pending,
+                    run: Box::new(run),
+                }),
+                Err(e) => pending.reply(Reply::Error(409, e)),
+            },
+            LabRequest::OutlineCheck {
+                projector,
+                points,
+                step,
+                reach,
+            } => match check::Run::start(app, &projector, &points, &step, reach) {
+                Ok(run) => self.waits.push(Wait::Check {
+                    pending,
+                    run: Box::new(run),
+                }),
+                Err(e) => pending.reply(Reply::Error(409, e)),
+            },
             LabRequest::Realign => match app.start_scan(super::scan::Kind::Realign, None, now) {
                 Ok(()) => self.waits.push(Wait::Scan { pending }),
                 Err(e) => pending.reply(Reply::Error(409, e)),
@@ -473,6 +511,34 @@ impl LabRuntime {
                     Some(Wait::Input { pending })
                 }
             }
+            Wait::Closeup { pending, mut run } => match run.tick(app, now) {
+                None => {
+                    ctx.request_repaint();
+                    Some(Wait::Closeup { pending, run })
+                }
+                Some(Ok(json)) => {
+                    pending.reply(Reply::Json(json));
+                    None
+                }
+                Some(Err(e)) => {
+                    pending.reply(Reply::Error(500, e));
+                    None
+                }
+            },
+            Wait::Check { pending, mut run } => match run.tick(app, now) {
+                None => {
+                    ctx.request_repaint();
+                    Some(Wait::Check { pending, run })
+                }
+                Some(Ok(json)) => {
+                    pending.reply(Reply::Json(json));
+                    None
+                }
+                Some(Err(e)) => {
+                    pending.reply(Reply::Error(500, e));
+                    None
+                }
+            },
             Wait::Scan { pending } => match app.scan_outcome() {
                 None => Some(Wait::Scan { pending }),
                 Some(Ok(json)) => {

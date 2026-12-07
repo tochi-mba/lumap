@@ -83,6 +83,30 @@ pub enum LabRequest {
         /// Projector id, or `None` for all of them.
         projector: Option<String>,
     },
+    /// `POST /lab/closeup`: a close-up scan of one box of a projector's picture, read into
+    /// its room scan.
+    Closeup {
+        /// Projector id.
+        projector: String,
+        /// The box in projector pixels: left, top, width, height.
+        area: [u32; 4],
+        /// Bright and dark stripe levels; measured from a grey photo when `None`.
+        levels: Option<(u8, u8)>,
+        /// The finest stripe pair shown, as a bit (2 = 4 px stripes); the default when `None`.
+        finest: Option<u32>,
+    },
+    /// `POST /lab/outline_check`: draws an outline on the wall as a thin line, photographs it
+    /// and measures it against the object's edge, all the way round.
+    OutlineCheck {
+        /// Projector id.
+        projector: String,
+        /// The outline in projector pixels, three points at least.
+        points: Vec<[f64; 2]>,
+        /// The way brightness steps leaving the object: `either`, `darker` or `brighter`.
+        step: String,
+        /// How far the edge is looked for round the outline, in camera pixels.
+        reach: Option<f64>,
+    },
     /// `GET /lab/scan/<id>/<which>.png`: an image from a projector's last scan.
     ScanImage {
         /// Projector id.
@@ -391,18 +415,22 @@ pub enum ScanImage {
     Map,
     /// Where the projector's light lands in the camera's view.
     Footprint,
+    /// Where the room steps back, in the camera's view: white along the edges of things that
+    /// stand in front of what is behind them.
+    Steps,
 }
 
 impl ScanImage {
     /// Every scan image, in the order the docs list them.
-    pub const ALL: [Self; 3] = [Self::Photo, Self::Map, Self::Footprint];
+    pub const ALL: [Self; 4] = [Self::Photo, Self::Map, Self::Footprint, Self::Steps];
 
-    /// The name in URLs: `photo`, `map` or `footprint`.
+    /// The name in URLs: `photo`, `map`, `footprint` or `steps`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Photo => "photo",
             Self::Map => "map",
             Self::Footprint => "footprint",
+            Self::Steps => "steps",
         }
     }
 }

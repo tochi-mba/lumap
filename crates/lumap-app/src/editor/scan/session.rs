@@ -872,7 +872,8 @@ impl ScanSession {
                              {id} shines, and check the camera is in focus."
                         ))
                     } else {
-                        let data = ScanData::build(
+                        let troubles = lumap_vision::trouble::troubles(&scan.white, &scan.unread);
+                        let mut data = ScanData::build(
                             &id,
                             folder,
                             &camera,
@@ -882,6 +883,10 @@ impl ScanSession {
                             &color,
                             &scan.stats,
                         );
+                        data.stats.troubles = troubles.iter().map(Into::into).collect();
+                        for t in &data.stats.troubles {
+                            log::warn!("{id}'s scan: {}", t.text);
+                        }
                         data.save(&color).map(|()| Finished::Scan(Box::new(data)))
                     }
                 }

@@ -5,7 +5,9 @@
 #![forbid(unsafe_code)]
 #![allow(missing_docs, dead_code, unused_imports, clippy::pedantic)]
 
+pub mod closeup;
 pub mod correspondence;
+pub mod depth;
 pub mod facets;
 pub mod features;
 pub mod feed;
@@ -31,6 +33,7 @@ pub mod snap;
 pub mod spots;
 pub mod studio;
 pub mod trace;
+pub mod trouble;
 pub mod wand;
 
 pub use image::{Gray, Rgba};

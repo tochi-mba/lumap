@@ -70,8 +70,9 @@ impl Problem {
                           turn the projector's brightness up."
                 .into(),
             Self::Blocked(area) => format!(
-                "Something is blocking the {area} of the projection. Move it, or step out of \
-                 the light."
+                "The {area} of the projection sends no light back to the camera. If something \
+                 is in the way, move it or step out of the light. If something dark stands \
+                 there (black furniture, an open doorway), carry on: the scan reads round it."
             ),
         }
     }

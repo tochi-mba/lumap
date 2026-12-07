@@ -13,6 +13,7 @@
 //! alone, and where it sits along each normal says how far the projection is from the edge
 //! it was meant for, all the way round.
 
+use crate::correspondence::Correspondence;
 use crate::features::prepared::{sample, Prepared};
 use crate::features::shapes::edge_offset_step;
 use crate::image::{Gray, Rgba};
@@ -249,6 +250,157 @@ pub fn nudged(measured: &Offsets) -> Vec<Vec2> {
         .collect()
 }
 
+/// A projector picture of `size` with the closed `outline` (projector pixels) drawn `width`
+/// pixels wide at `line` on a `ground` of plain grey: what the closed loop shows the wall.
+/// The grey keeps a phone's exposure where it is when the line goes away.
+pub fn draw_line(size: (u32, u32), outline: &[Vec2], width: f64, ground: u8, line: u8) -> Gray {
+    let mut out = Gray::from_fn(size.0, size.1, |_, _| ground);
+    let half = width.max(1.0) / 2.0;
+    let n = outline.len();
+    for i in 0..n {
+        let (a, b) = (outline[i], outline[(i + 1) % n]);
+        if !a.is_finite() || !b.is_finite() {
+            continue;
+        }
+        let clamp = |v: f64, most: u32| v.clamp(0.0, f64::from(most)) as u32;
+        let (x0, x1) = (
+            clamp(a.x.min(b.x) - half - 1.0, size.0),
+            clamp(a.x.max(b.x) + half + 2.0, size.0),
+        );
+        let (y0, y1) = (
+            clamp(a.y.min(b.y) - half - 1.0, size.1),
+            clamp(a.y.max(b.y) + half + 2.0, size.1),
+        );
+        let ab = b - a;
+        let len2 = ab.x * ab.x + ab.y * ab.y;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let p = Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5);
+                let t = if len2 > 0.0 {
+                    (((p - a).x * ab.x + (p - a).y * ab.y) / len2).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                if p.distance(a + ab * t) <= half {
+                    out.set(x, y, line);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// What the room scan says near camera position `at`: the projector position seen there, and
+/// how it changes for a camera pixel across and down (a plane fitted to the readings within
+/// `radius` camera pixels). The readings are band centres a few pixels coarse; the fit over a
+/// neighbourhood is far finer than any one of them. `None` with too few readings.
+pub fn local_map(corr: &Correspondence, at: Vec2, radius: f64) -> Option<(Vec2, [[f64; 2]; 2])> {
+    let r = radius.max(2.0);
+    let (x0, y0) = (
+        (at.x - r).floor().max(0.0) as u32,
+        (at.y - r).floor().max(0.0) as u32,
+    );
+    let (x1, y1) = (
+        ((at.x + r).ceil() as u32).min(corr.cam_w),
+        ((at.y + r).ceil() as u32).min(corr.cam_h),
+    );
+    // Normal equations of u = a + b dx + c dy (and the same for v).
+    let mut m = [[0.0f64; 3]; 3];
+    let mut rhs = [[0.0f64; 3]; 2];
+    let mut count = 0;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let Some(p) = corr.get(x, y) else { continue };
+            let (dx, dy) = (f64::from(x) + 0.5 - at.x, f64::from(y) + 0.5 - at.y);
+            if dx.hypot(dy) > r {
+                continue;
+            }
+            let row = [1.0, dx, dy];
+            for i in 0..3 {
+                for j in 0..3 {
+                    m[i][j] += row[i] * row[j];
+                }
+                rhs[0][i] += row[i] * p.x;
+                rhs[1][i] += row[i] * p.y;
+            }
+            count += 1;
+        }
+    }
+    if count < 12 {
+        return None;
+    }
+    let det3 = |m: &[[f64; 3]; 3]| {
+        m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+            - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+            + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+    };
+    let det = det3(&m);
+    if det.abs() < 1e-6 {
+        return None;
+    }
+    let solve = |b: &[f64; 3]| {
+        let mut out = [0.0; 3];
+        for (k, o) in out.iter_mut().enumerate() {
+            let mut mk = m;
+            for (i, row) in mk.iter_mut().enumerate() {
+                row[k] = b[i];
+            }
+            *o = det3(&mk) / det;
+        }
+        out
+    };
+    let (u, v) = (solve(&rhs[0]), solve(&rhs[1]));
+    Some((Vec2::new(u[0], v[0]), [[u[1], u[2]], [v[1], v[2]]]))
+}
+
+/// The nearest point of a closed outline to `p`.
+fn nearest_on(outline: &[Vec2], p: Vec2) -> Vec2 {
+    let n = outline.len();
+    let mut best = (f64::INFINITY, p);
+    for i in 0..n {
+        let (a, b) = (outline[i], outline[(i + 1) % n]);
+        let ab = b - a;
+        let len2 = ab.x * ab.x + ab.y * ab.y;
+        let t = if len2 > 0.0 {
+            (((p - a).x * ab.x + (p - a).y * ab.y) / len2).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        let q = a + ab * t;
+        let d = q.distance(p);
+        if d < best.0 {
+            best = (d, q);
+        }
+    }
+    best.1
+}
+
+/// The projector outline put right. `drawn` (projector pixels) was projected as a line, and
+/// `measured` says where the line landed against the object's edge in the camera's picture.
+/// Each measured point moves the outline by its miss, carried into projector pixels by the
+/// room scan's local slope: the scan is used only for a difference over a few pixels, so
+/// what it has wrong about where the object is does not come into it. Points the scan cannot
+/// carry are left out; empty when it can carry none.
+pub fn corrected(drawn: &[Vec2], measured: &Offsets, corr: &Correspondence) -> Vec<Vec2> {
+    let normals = outward_normals(&measured.points);
+    let ring = fill_ring(&measured.offsets);
+    measured
+        .points
+        .iter()
+        .zip(&normals)
+        .zip(&ring)
+        .filter_map(|((edge, n), miss)| {
+            let (at, slope) = local_map(corr, *edge, 14.0)?;
+            let d = *n * *miss;
+            let carried = Vec2::new(
+                slope[0][0] * d.x + slope[0][1] * d.y,
+                slope[1][0] * d.x + slope[1][1] * d.y,
+            );
+            Some(nearest_on(drawn, at + carried) - carried)
+        })
+        .collect()
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -332,6 +484,93 @@ mod tests {
             worst_radius_error(&either.points, c, 46.0) < 0.8,
             "the stronger edge"
         );
+    }
+
+    #[test]
+    fn a_missed_curve_is_put_right_in_projector_pixels_through_the_scans_slope() {
+        // The camera sees projector pixel (100 + 3x, 50 + 3y) at (x, y), as far as the scan
+        // can tell, in bands 8 pixels wide.
+        let (cw, ch) = (200u32, 160u32);
+        let band = |v: f64| ((v / 8.0).floor() * 8.0 + 4.0) as f32;
+        let corr = Correspondence {
+            cam_w: cw,
+            cam_h: ch,
+            proj_w: 800,
+            proj_h: 600,
+            proj: (0..ch)
+                .flat_map(|y| (0..cw).map(move |x| (x, y)))
+                .map(|(x, y)| {
+                    [
+                        band(100.0 + 3.0 * (f64::from(x) + 0.5)),
+                        band(50.0 + 3.0 * (f64::from(y) + 0.5)),
+                    ]
+                })
+                .collect(),
+            confidence: vec![200; (cw * ch) as usize],
+        };
+        let to_projector = |c: Vec2| Vec2::new(100.0 + 3.0 * c.x, 50.0 + 3.0 * c.y);
+        let (at, slope) = local_map(&corr, Vec2::new(90.3, 70.7), 14.0).unwrap();
+        assert!(
+            at.distance(to_projector(Vec2::new(90.3, 70.7))) < 1.0,
+            "{at:?}"
+        );
+        assert!(
+            (slope[0][0] - 3.0).abs() < 0.2 && slope[0][1].abs() < 0.2,
+            "{slope:?}"
+        );
+        assert!(
+            (slope[1][1] - 3.0).abs() < 0.2 && slope[1][0].abs() < 0.2,
+            "{slope:?}"
+        );
+        assert_eq!(local_map(&corr, Vec2::new(900.0, 900.0), 14.0), None);
+
+        // The object's edge is a circle of r 40 in the camera. The outline was drawn where
+        // the scan thought the object was: 9 projector px right and 6 down of where it is.
+        let c = Vec2::new(100.0, 80.0);
+        let edge = ring(c, 40.0, 64);
+        let wrong = Vec2::new(9.0, 6.0);
+        let drawn: Vec<Vec2> = edge.iter().map(|e| to_projector(*e) + wrong).collect();
+        // So the line lands 3 camera px right and 2 down of the edge.
+        let landed = c + Vec2::new(3.0, 2.0);
+        let plain = photo(cw, ch, |_, _| 40.0);
+        let lit = photo(cw, ch, |x, y| {
+            let d = (Vec2::new(x, y).distance(landed) - 40.0).abs();
+            40.0 + 150.0 * (1.5 - d).clamp(0.0, 1.0)
+        });
+        let measured = line_offsets(&line_alone(&lit, &plain), &edge, 10.0, 40.0);
+        assert!(measured.worst > 3.0, "{}", measured.worst);
+        let right = corrected(&drawn, &measured, &corr);
+        assert!(right.len() > 50);
+        let centre = to_projector(c);
+        let worst = right
+            .iter()
+            .map(|p| (p.distance(centre) - 120.0).abs())
+            .fold(0.0, f64::max);
+        assert!(worst < 2.0, "{worst} projector px off the true edge");
+    }
+
+    #[test]
+    fn the_line_is_drawn_on_grey_as_wide_as_asked() {
+        let square = [
+            Vec2::new(20.0, 20.0),
+            Vec2::new(60.0, 20.0),
+            Vec2::new(60.0, 50.0),
+            Vec2::new(20.0, 50.0),
+        ];
+        let g = draw_line((80, 64), &square, 3.0, 40, 255);
+        assert_eq!(g.get(40, 19), 255);
+        assert_eq!(g.get(40, 20), 255);
+        assert_eq!(g.get(40, 22), 40, "three pixels wide, no more");
+        assert_eq!(g.get(40, 35), 40, "the inside stays grey");
+        assert_eq!(g.get(59, 35), 255);
+        assert_eq!(g.get(2, 2), 40);
+        // An outline that runs off the picture is drawn as far as the picture goes.
+        let off = [
+            Vec2::new(-30.0, 10.0),
+            Vec2::new(200.0, 10.0),
+            Vec2::new(40.0, 400.0),
+        ];
+        assert_eq!(draw_line((80, 64), &off, 3.0, 40, 255).get(0, 10), 255);
     }
 
     #[test]

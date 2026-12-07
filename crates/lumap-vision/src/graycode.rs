@@ -157,6 +157,9 @@ pub struct Scan {
     pub white: Gray,
     pub black: Gray,
     pub stats: ScanStats,
+    /// For every camera pixel, how many of its finest stripe pairs went unread on the worse
+    /// axis; [`crate::trouble::UNLIT`] where the projector does not light it.
+    pub unread: Vec<u8>,
 }
 /// Collects camera photographs.
 pub struct Decoder {
@@ -245,6 +248,7 @@ impl Decoder {
         };
         let mut proj = vec![[f32::NAN; 2]; self.cw as usize * self.ch as usize];
         let mut confidence = vec![0; proj.len()];
+        let mut unread = vec![crate::trouble::UNLIT; proj.len()];
         let (mut valid, mut sum) = (0usize, 0.0);
         for i in 0..proj.len() {
             let contrast = white.data[i].saturating_sub(black.data[i]);
@@ -257,6 +261,7 @@ impl Decoder {
                 .max(f64::from(s.min_bit_contrast))
                 .round() as u8;
             let mut readable = true;
+            let mut missed = 0u32;
             for (axis, n, start) in [
                 (Axis::X, self.code.bx, self.code.sx),
                 (Axis::Y, self.code.by, self.code.sy),
@@ -295,6 +300,7 @@ impl Decoder {
                 if unknown - start + s.min_bits.min(n) > n {
                     readable = false;
                 }
+                missed = missed.max(unknown - start);
                 if unknown > 0 {
                     let low = (1u32 << unknown) - 1;
                     bin &= !low;
@@ -305,6 +311,7 @@ impl Decoder {
                     Axis::Y => gy = bin,
                 }
             }
+            unread[i] = missed.min(254) as u8;
             if readable && gx < self.code.w && gy < self.code.h {
                 proj[i] = [gx as f32 + 0.5, gy as f32 + 0.5];
                 confidence[i] = contrast;
@@ -330,6 +337,7 @@ impl Decoder {
                 bits_x: self.code.bx,
                 bits_y: self.code.by,
             },
+            unread,
         }
     }
 }

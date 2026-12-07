@@ -118,6 +118,59 @@ fn every_post_route() {
         }
     );
     assert_eq!(ok("POST", "/lab/realign", ""), LabRequest::Realign);
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/closeup",
+            r#"{"projector":"wall","box":[480,840,256,256]}"#
+        ),
+        LabRequest::Closeup {
+            projector: "wall".into(),
+            area: [480, 840, 256, 256],
+            levels: None,
+            finest: None,
+        }
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/closeup",
+            r#"{"projector":"wall","box":[0,0,64,64],"level":50,"low":12,"finest":3}"#
+        ),
+        LabRequest::Closeup {
+            projector: "wall".into(),
+            area: [0, 0, 64, 64],
+            levels: Some((50, 12)),
+            finest: Some(3),
+        }
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/outline_check",
+            r#"{"projector":"wall","points":[[10,10],[90,12],[50,80]],"step":"darker"}"#
+        ),
+        LabRequest::OutlineCheck {
+            projector: "wall".into(),
+            points: vec![[10.0, 10.0], [90.0, 12.0], [50.0, 80.0]],
+            step: "darker".into(),
+            reach: None,
+        }
+    );
+    for bad in [
+        r#"{"projector":"wall","points":[[1,1],[2,2]]}"#,
+        r#"{"projector":"wall","points":[[1,1],[2,2],[3,9]],"step":"sideways"}"#,
+        r#"{"projector":"wall","points":[[1,1],[2,2],[3,9]],"reach":40}"#,
+    ] {
+        assert_eq!(refused("POST", "/lab/outline_check", bad).0, 400, "{bad}");
+    }
+    for bad in [
+        r#"{"projector":"wall","box":[0,0,64,64],"level":50}"#,
+        r#"{"projector":"wall","box":[0,0,64,64],"level":10,"low":12}"#,
+        r#"{"projector":"wall","box":[0,0,64,64],"finest":9}"#,
+    ] {
+        assert_eq!(refused("POST", "/lab/closeup", bad).0, 400, "{bad}");
+    }
 }
 
 #[test]

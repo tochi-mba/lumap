@@ -82,6 +82,8 @@ enum Endpoint {
     UiInput,
     Record,
     Scan,
+    Closeup,
+    OutlineCheck,
     ScanImage(String, ScanImage),
     Found(String),
     Realign,
@@ -103,6 +105,8 @@ impl Endpoint {
             ["", "lab", "ui"] => Self::UiInput,
             ["", "lab", "record"] => Self::Record,
             ["", "lab", "scan"] => Self::Scan,
+            ["", "lab", "closeup"] => Self::Closeup,
+            ["", "lab", "outline_check"] => Self::OutlineCheck,
             ["", "lab", "scan", projector, file] => {
                 let name = png(file, path)?;
                 let which = ScanImage::ALL
@@ -121,7 +125,13 @@ impl Endpoint {
 
     fn method(&self) -> &'static str {
         match self {
-            Self::Act | Self::UiInput | Self::Record | Self::Scan | Self::Realign => "POST",
+            Self::Act
+            | Self::UiInput
+            | Self::Record
+            | Self::Scan
+            | Self::Closeup
+            | Self::OutlineCheck
+            | Self::Realign => "POST",
             _ => "GET",
         }
     }
@@ -140,6 +150,8 @@ impl Endpoint {
             ),
             Self::Record => record(body)?,
             Self::Scan => scan(body)?,
+            Self::Closeup => closeup(body)?,
+            Self::OutlineCheck => outline_check(body)?,
             Self::ScanImage(projector, which) => LabRequest::ScanImage { projector, which },
             Self::Found(projector) => LabRequest::Found { projector },
             Self::Realign => LabRequest::Realign,
@@ -365,6 +377,78 @@ fn record(body: &[u8]) -> Result<LabRequest, Refusal> {
         ));
     }
     Ok(LabRequest::Record { seconds })
+}
+
+/// `{"projector": "<id>", "box": [x, y, w, h]}`, with `"level"` and `"low"` (both or neither)
+/// and `"finest"` when the caller knows better than the grey photo.
+fn closeup(body: &[u8]) -> Result<LabRequest, Refusal> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        projector: String,
+        #[serde(rename = "box")]
+        area: [u32; 4],
+        #[serde(default)]
+        level: Option<u8>,
+        #[serde(default)]
+        low: Option<u8>,
+        #[serde(default)]
+        finest: Option<u32>,
+    }
+
+    let b: Body = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
+    let levels = match (b.level, b.low) {
+        (Some(level), Some(low)) if low < level => Some((level, low)),
+        (None, None) => None,
+        _ => {
+            return Err((
+                400,
+                "give both \"level\" and \"low\" (low under level), or neither".into(),
+            ))
+        }
+    };
+    if b.finest.is_some_and(|f| f > 6) {
+        return Err((400, "\"finest\" is a bit from 0 to 6".into()));
+    }
+    Ok(LabRequest::Closeup {
+        projector: id(&b.projector, "projector")?,
+        area: b.area,
+        levels,
+        finest: b.finest,
+    })
+}
+
+/// `{"projector": "<id>", "points": [[x, y], ...]}` in projector pixels, with `"step"`
+/// (`either`, `darker`, `brighter`) and `"reach"` (camera pixels) when wanted.
+fn outline_check(body: &[u8]) -> Result<LabRequest, Refusal> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        projector: String,
+        points: Vec<[f64; 2]>,
+        #[serde(default)]
+        step: Option<String>,
+        #[serde(default)]
+        reach: Option<f64>,
+    }
+
+    let b: Body = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
+    let step = b.step.unwrap_or_else(|| "either".into());
+    if !["either", "darker", "brighter"].contains(&step.as_str()) {
+        return Err((400, "\"step\" is either, darker or brighter".into()));
+    }
+    if b.points.len() < 3 || b.points.len() > 4000 {
+        return Err((400, "\"points\" is 3 to 4000 [x, y] pairs".into()));
+    }
+    if b.reach.is_some_and(|r| !(1.0..=12.0).contains(&r)) {
+        return Err((400, "\"reach\" is 1 to 12 camera pixels".into()));
+    }
+    Ok(LabRequest::OutlineCheck {
+        projector: id(&b.projector, "projector")?,
+        points: b.points,
+        step,
+        reach: b.reach,
+    })
 }
 
 /// An empty body scans every projector; `{"projector": "<id>"}` scans one.

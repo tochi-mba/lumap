@@ -40,6 +40,8 @@ pub struct ScanData {
     pub snap: snap::SnapIndex,
     /// The main flat wall, and how far everything else stands off it.
     pub wall: Option<screen::Wall>,
+    /// Where the room steps back, in the camera's picture.
+    pub steps: lumap_vision::depth::Steps,
     /// How good the scan is.
     pub stats: ScanInfo,
 }
@@ -65,6 +67,40 @@ pub struct ScanInfo {
     pub mean_contrast: f64,
     /// When, in seconds since 1970.
     pub taken: u64,
+    /// Areas of the camera's picture the scan could not read well, biggest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub troubles: Vec<Trouble>,
+}
+
+/// An area the scan could not read well (see `lumap_vision::trouble`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Trouble {
+    /// `clipped` (the camera's picture is white there) or `blurred` (fine stripes unread).
+    pub kind: String,
+    /// The area in camera pixels: left, top, width, height.
+    pub area: [u32; 4],
+    /// The share of it that is clipped, 0 to 1.
+    pub clipped: f64,
+    /// Finest stripe pairs unread there.
+    pub unread: u32,
+    /// What that means and what to do, in a sentence or two.
+    pub text: String,
+}
+
+impl From<&lumap_vision::trouble::Trouble> for Trouble {
+    fn from(t: &lumap_vision::trouble::Trouble) -> Self {
+        Self {
+            kind: match t.kind {
+                lumap_vision::trouble::Kind::Clipped => "clipped",
+                lumap_vision::trouble::Kind::Blurred => "blurred",
+            }
+            .into(),
+            area: t.area,
+            clipped: t.clipped,
+            unread: t.unread,
+            text: t.say(),
+        }
+    }
 }
 
 impl ScanData {
@@ -92,6 +128,7 @@ impl ScanData {
             taken: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
+            troubles: Vec::new(),
         };
         Self::derive(projector, folder, corr, map, white, black, color, info)
     }
@@ -113,6 +150,7 @@ impl ScanData {
         let found = find::find_surfaces(&photo, Some(&map.cam), &find::FindSettings::default());
         let snap = snap::SnapIndex::build(&photo);
         let wall = screen::wall(&corr);
+        let steps = lumap_vision::depth::steps(&corr);
         Self {
             projector: projector.to_string(),
             folder,
@@ -125,6 +163,7 @@ impl ScanData {
             found,
             snap,
             wall,
+            steps,
             stats,
         }
     }
@@ -213,6 +252,33 @@ impl ScanData {
             &color,
             stats,
         ))
+    }
+
+    /// This scan with a close-up scan's readings put into its map, everything derived from the
+    /// map made again, and its files saved. Returns it with how many readings went in. Heavy
+    /// (seconds at 1080p).
+    pub fn with_readings(
+        &self,
+        readings: &[lumap_vision::closeup::Reading],
+    ) -> Result<(Self, usize), String> {
+        let mut corr = self.corr.clone();
+        let put = lumap_vision::closeup::merge(&mut corr, readings);
+        let map = corr.invert();
+        let color = load_rgba(&self.folder.join("camera.png"))?;
+        let mut stats = self.stats.clone();
+        stats.coverage = map.coverage();
+        let data = Self::derive(
+            &self.projector,
+            self.folder.clone(),
+            corr,
+            map,
+            self.white.clone(),
+            self.black.clone(),
+            &color,
+            stats,
+        );
+        data.save(&color)?;
+        Ok((data, put))
     }
 
     /// The projector's-eye photo as a frame for textures.

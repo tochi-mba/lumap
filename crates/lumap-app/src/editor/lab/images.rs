@@ -58,6 +58,10 @@ pub fn state(app: &mut LumapApp) -> Value {
                     "valid_fraction": s.stats.valid_fraction,
                     "found": s.found.len(),
                     "taken": s.stats.taken,
+                    "troubles": s.stats.troubles.iter().map(|t| json!({
+                        "kind": t.kind, "area": t.area, "clipped": t.clipped,
+                        "unread": t.unread, "text": t.text,
+                    })).collect::<Vec<_>>(),
                 })
             });
             // A scan the show names and does not have says why, where it used to read as none.
@@ -252,6 +256,7 @@ pub fn scan_image(app: &LumapApp, projector: &str, which: ScanImage) -> Reply {
             polyline(&mut img, &hull, true, [215, 255, 63, 255]);
             png_reply(img.width, img.height, img.data)
         }
+        ScanImage::Steps => gray_png(&scan.steps.picture(scan.corr.cam_w, scan.corr.cam_h)),
     }
 }
 
@@ -265,10 +270,18 @@ pub fn found(app: &LumapApp, projector: &str) -> Reply {
         .found
         .iter()
         .map(|s| {
+            // How much of its outline runs along a step back in the room: high for a thing
+            // that stands in front of what is behind it, whose shape should stop there.
+            let seen: Vec<_> = s
+                .points
+                .iter()
+                .filter_map(|p| scan.map.sample(*p))
+                .collect();
             json!({
                 "kind": format!("{:?}", s.kind),
                 "label": s.label,
                 "score": s.score,
+                "depth_step": scan.steps.along(&seen),
                 "points_px": s.points.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
                 "points": s.points.iter().map(|p| [p.x / w, p.y / h]).collect::<Vec<_>>(),
             })

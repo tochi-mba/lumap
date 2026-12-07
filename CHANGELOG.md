@@ -8,6 +8,23 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **A close-up scan of one object.** `POST /lab/closeup` scans a box of the projector's
+  picture again and reads it into the room scan. The rest of the picture is held at a steady
+  grey so a phone's exposure does not hunt, the stripes are lit for what the object reads
+  under that grey (a white bowl that clipped at stripe level 150 read cleanly at 50), and a
+  pixel keeps the finest stripes it could read where light blurs the rest. On the rig the
+  room scan gave a small white bowl about 30 readings; a close-up gave it hundreds.
+- **A scan says where it could not read, and why.** Areas of the camera's picture that were
+  clipped to white, or whose fine stripes blurred (a hollow, a gloss), are named on the scan's
+  result, in `scan.toml`, in the log and in the lab's state, each with what to do about it.
+- **Where the room steps back.** A scan now marks the edges of things that stand in front of
+  what is behind them (`/lab/scan/<id>/steps.png`), and each found surface says how much of
+  its outline runs along such a step. Light meant for an object that falls past its front
+  edge lands somewhere else in the room; a shape should stop there.
+- **The closed loop for curves.** `POST /lab/outline_check` draws an outline on the wall as a
+  thin line on grey, photographs it with and without, finds the object's real edge and
+  measures the line against it all the way round, then answers with the outline put right.
+
 - **Outlines of any shape.** `lumap_vision::outline` moves a rough outline onto an object's
   real edge and can be told which way the brightness steps there (a white bowl's edge goes
   from bright to dark leaving it; the cloth beside it does not), and measures a projected
@@ -185,6 +202,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   and says when the show is back. The lab's state has the same figures as `pace`.
 
 ### Fixed
+
+- The aim check no longer says something is blocking the projection when a black wardrobe
+  or an open doorway is simply sending no light back; it says what it sees and that the
+  scan reads round dark things. A scan the lab starts does not stop for such advice (nobody
+  is at the screen to answer it) and reports it as `warnings` when it is done, where it used
+  to answer `ok: false` for a scan that went on to be stored.
 
 - The thin bright line along the top of a projection is gone. A projector window is made
   without a frame and goes fullscreen a moment later; the windowing library gave the

@@ -284,6 +284,20 @@ fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option
                 .small(),
         );
     }
+    for trouble in &scan.stats.troubles {
+        let what = if trouble.kind == "clipped" {
+            "Too bright to read"
+        } else {
+            "Blurred"
+        };
+        let [x, y, w, h] = trouble.area;
+        ui.label(
+            RichText::new(format!("{what} near ({}, {})", x + w / 2, y + h / 2))
+                .color(LIVE)
+                .small(),
+        )
+        .on_hover_text(&trouble.text);
+    }
     ui.add_space(4.0);
     let (cw, ch) = scan.stats.camera_size;
     let (pw, ph) = scan.stats.projector_size;

@@ -33,6 +33,10 @@ pub struct LiveState {
     grab: Option<(String, usize)>,
     /// The outcome of the last scan, for the lab.
     pub outcome: Option<Result<serde_json::Value, String>>,
+    /// The lab started the scan that is running: nobody is at the screen to answer it.
+    pub lab_scan: bool,
+    /// Advice the running scan was given about the camera's aim and went on in spite of.
+    pub warnings: Vec<String>,
     /// The last scan was adopted (or reported).
     pub settled: bool,
     /// Drift reports from the last drift check, for the go-live check.
@@ -191,6 +195,8 @@ impl LumapApp {
         ));
         self.live.outcome = None;
         self.live.settled = false;
+        self.live.lab_scan = false;
+        self.live.warnings.clear();
         self.panels.scan_sheet = true;
         Ok(())
     }
@@ -215,6 +221,18 @@ impl LumapApp {
         };
         session.tick(&mut self.editor, &mut self.camera, now);
         if let Phase::Adjust(advice) = session.phase() {
+            let blind = session.framing().is_some_and(|f| {
+                f.problems
+                    .iter()
+                    .any(lumap_vision::framing::Problem::is_blocking)
+            });
+            if self.live.lab_scan && !blind {
+                // Nobody is at the screen to press "scan anyway": a scan the lab started goes
+                // on, and says what it was advised when it is done.
+                self.live.warnings.clone_from(advice);
+                session.accept();
+                return;
+            }
             if self.live.outcome.is_none() {
                 self.live.outcome = Some(Ok(serde_json::json!({
                     "ok": false,
@@ -265,6 +283,7 @@ impl LumapApp {
                     "problems": session.problems(),
                     "skipped": self.live.skipped,
                     "lag_ms": session.lag().map(|l| l.as_millis()),
+                    "warnings": self.live.warnings,
                 }))
             }
             Phase::Failed(e) => {

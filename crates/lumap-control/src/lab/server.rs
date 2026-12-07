@@ -55,9 +55,11 @@ impl Config {
     /// How long a client waits for the app's answer to `request`.
     pub(crate) fn timeout(&self, request: &LabRequest) -> Duration {
         match request {
-            LabRequest::Scan { .. } | LabRequest::Record { .. } | LabRequest::Realign => {
-                self.long_reply
-            }
+            LabRequest::Scan { .. }
+            | LabRequest::Closeup { .. }
+            | LabRequest::OutlineCheck { .. }
+            | LabRequest::Record { .. }
+            | LabRequest::Realign => self.long_reply,
             // A photo may first wait for a camera it had to start.
             LabRequest::Camera { .. } => self.reply * 2,
             _ => self.reply,

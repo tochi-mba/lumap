@@ -45,7 +45,24 @@ action list.
   `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects a click, key, typing,
   drag or scroll event.
 - `POST /lab/scan` scans every output; `{"projector":"left"}` scans one. Read results from
-  `/lab/scan/<id>/photo.png`, `map.png`, `footprint.png`, and `/lab/found/<id>`.
+  `/lab/scan/<id>/photo.png`, `map.png`, `footprint.png`, `steps.png` (white where the room
+  steps back, in the camera's view: the edges of things that stand in front of what is behind
+  them) and `/lab/found/<id>` (each surface's `depth_step` is the share of its outline that
+  runs along such a step). A projector's `scan` in the state lists `troubles`: areas of the
+  camera's picture that were clipped white or whose fine stripes blurred, with what to do.
+  A scan the lab starts does not stop for advice about the camera's aim unless the camera
+  sees nothing; the advice comes back as `warnings`.
+- `POST /lab/closeup` with `{"projector": "wall", "box": [x, y, w, h]}` (projector
+  pixels) scans that box again close-up and reads it into the room scan: grey everywhere
+  else so a phone's exposure holds still, stripes lit for what the object reads under that
+  grey (or `"level"` and `"low"`), 4 pixel stripes at the finest (`"finest": 2`). The
+  answer says how many camera pixels read and to what band width. About a minute.
+- `POST /lab/outline_check` with `{"projector": "wall", "points": [[x, y], ...]}`
+  (projector pixels) draws the outline on the wall as a thin line on grey, photographs it
+  with and without, finds the object's real edge in the photo (`"step"`: `darker` when the
+  object is brighter than what is behind it, `brighter`, or `either`) and measures the line
+  against it all the way round. The answer has `median` and `worst` in camera pixels, how
+  much of the line was `seen`, and `corrected`: the outline put right, in projector pixels.
 - `POST /lab/realign` performs the drift check and re-alignment.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
