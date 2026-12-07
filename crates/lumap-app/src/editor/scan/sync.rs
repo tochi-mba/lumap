@@ -247,11 +247,16 @@ pub(super) fn jitter(lags: &[Duration]) -> Duration {
 /// The longest to wait for a pattern to show before photographing it anyway (stripes finer
 /// than the camera can see change nothing). A steady camera waits its lag and a margin; a
 /// jittery one waits out its slow frames too, or a late frame would be photographed as the
-/// pattern after it.
+/// pattern after it. Until enough lags are measured to tell the two apart, the camera gets
+/// its lag twice over and never less than the first wait: a phone two seconds behind is
+/// rarely two seconds behind twice running.
 pub(super) fn limit(lag: Option<Duration>, lags: &[Duration]) -> Duration {
     let Some(lag) = lag else {
         return FIRST_WAIT;
     };
+    if lags.len() < JITTER_SAMPLES {
+        return (lag * 2).max(FIRST_WAIT);
+    }
     let spread = (jitter(lags) * 3 / 2 + Duration::from_millis(100)).min(JITTER_CAP);
     lag + spread.max(LAG_MARGIN)
 }
@@ -423,8 +428,13 @@ mod tests {
     fn the_wait_stretches_for_a_jittery_camera_only() {
         let ms = Duration::from_millis;
         assert_eq!(limit(None, &[]), FIRST_WAIT);
-        // Too few lags to know the spread: the lag and the plain margin.
-        assert_eq!(limit(Some(ms(400)), &[ms(400), ms(300), ms(2500)]), ms(650));
+        // Too few lags to know the spread: nothing tighter than the first wait, and twice
+        // the lag for a camera that runs far behind.
+        assert_eq!(
+            limit(Some(ms(400)), &[ms(400), ms(300), ms(2500)]),
+            FIRST_WAIT
+        );
+        assert_eq!(limit(Some(ms(1900)), &[ms(1900)]), ms(3800));
         // A steady webcam: every lag alike.
         let steady = vec![ms(120); 10];
         assert_eq!(jitter(&steady), Duration::ZERO);
