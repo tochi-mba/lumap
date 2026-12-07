@@ -155,6 +155,8 @@ pub struct Actions {
     pub measured_blends: bool,
     /// Go to Map with the wall photo and the found surfaces showing.
     pub review_found: bool,
+    /// Play what the scan found on the real wall.
+    pub scan_reveal: bool,
 }
 
 /// Transient UI state for the panels.
@@ -238,8 +240,8 @@ pub struct PanelState {
     pub camera_meters: bool,
     /// Where a zone being drawn on the camera picture started.
     pub zone_drag: Option<egui::Pos2>,
-    /// The scan preview's texture, keyed by how far the scan has got.
-    pub scan_tex: Option<(u64, egui::TextureHandle)>,
+    /// What the scan sheet keeps from frame to frame.
+    pub scan_ui: scan::ScanUi,
 }
 
 impl Default for PanelState {
@@ -285,7 +287,7 @@ impl Default for PanelState {
             seen: None,
             camera_meters: false,
             zone_drag: None,
-            scan_tex: None,
+            scan_ui: scan::ScanUi::default(),
         }
     }
 }
@@ -670,6 +672,7 @@ mod dialogs;
 pub mod golive;
 mod inspectors;
 pub mod looks;
+pub mod scan;
 mod settings;
 pub mod shell;
 mod start;

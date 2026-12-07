@@ -224,6 +224,8 @@ pub struct Editor {
     /// While a scan runs: the projector showing a pattern, and the pattern. Every other open
     /// projector shows black.
     pub scan_pattern: Option<(String, std::sync::Arc<lumap_sources::Frame>)>,
+    /// After a scan lands: the reveal playing on the scanned projectors.
+    pub reveal: Option<super::scan::reveal::Reveal>,
     /// Counts the patterns a scan has put up, so a projector window can say which one it drew.
     pub scan_generation: u64,
     /// What the scanned projector's window has drawn on its display: the pattern's generation
@@ -325,6 +327,7 @@ impl Editor {
             remote: None,
             scans: super::scan::ScanStore::default(),
             scan_pattern: None,
+            reveal: None,
             scan_generation: 0,
             scan_shown: None,
             hand_cursor: std::collections::HashMap::new(),

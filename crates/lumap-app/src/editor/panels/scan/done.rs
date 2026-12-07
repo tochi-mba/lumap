@@ -1,0 +1,335 @@
+//! What a finished scan found. The wall as the projector sees it, with the room's edges
+//! glowing on it, everything that stands off the wall shaded by how far it stands off, and the
+//! surfaces lumap found drawing themselves in, best first. While the reveal plays on the real
+//! wall the same moments play here over the photo.
+
+use super::super::super::scan::{reveal, Kind, ScanData, ScanSession, CAMERA_MOVED};
+use super::super::super::Editor;
+use super::super::{Actions, PanelState};
+use super::{caption, fit, inked, pane, spoken, texture, uv, ScanUi};
+use crate::theme::{LIVE, SIGNAL};
+use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
+use std::sync::Arc;
+use std::time::Instant;
+
+/// The found surfaces start drawing in this long after the results show, one this long after
+/// the other, each taking this long (seconds).
+const FIRST: f32 = 0.35;
+const APART: f32 = 0.3;
+const DRAWING: f32 = 0.7;
+/// The most found surfaces drawn and listed.
+const MOST: usize = 12;
+
+/// The pictures of one projector's results, as textures.
+pub(super) struct Results {
+    /// The scan they show, by where it is kept.
+    key: usize,
+    photo: egui::TextureHandle,
+    edges: egui::TextureHandle,
+    relief: Option<egui::TextureHandle>,
+    /// When they were first shown (egui time): the found surfaces draw in from then.
+    shown: f64,
+}
+
+/// What a finished scan found.
+pub(super) fn show(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    session: &ScanSession,
+    skipped: &[String],
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    if session.kind == Kind::Drift {
+        drift(ui, session, actions);
+        return;
+    }
+    let scanned: Vec<String> = session
+        .projectors()
+        .filter(|id| editor.scans.get(id).is_some())
+        .map(str::to_string)
+        .collect();
+    let ui_state = &mut state.scan_ui;
+    let chosen = ui_state
+        .chosen
+        .clone()
+        .filter(|c| scanned.contains(c))
+        .or_else(|| scanned.first().cloned());
+    if scanned.len() > 1 {
+        ui.horizontal_wrapped(|ui| {
+            for id in &scanned {
+                if ui
+                    .selectable_label(chosen.as_ref() == Some(id), id)
+                    .clicked()
+                {
+                    ui_state.chosen = Some(id.clone());
+                }
+            }
+        });
+        ui.add_space(4.0);
+    }
+    if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
+        result(ui, editor, session, &scan, ui_state);
+    }
+    for problem in session.problems() {
+        ui.label(RichText::new(problem).color(LIVE));
+    }
+    if !skipped.is_empty() {
+        ui.label(
+            RichText::new(format!(
+                "Left out, because they are not on a display: {}.",
+                skipped.join(", ")
+            ))
+            .weak()
+            .small(),
+        );
+    }
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        if crate::theme::primary_button(ui, "See them in Map").clicked() {
+            actions.review_found = true;
+        }
+        if !scanned.is_empty()
+            && ui
+                .button("Show it on the wall")
+                .on_hover_text(
+                    "Draws the room's edges and the found surfaces on the real wall for a few \
+                     seconds. If they sit beside the real edges, something moved: scan again.",
+                )
+                .clicked()
+        {
+            actions.scan_reveal = true;
+        }
+        if editor.scans.ready().len() > 1 && ui.button("Use measured blends").clicked() {
+            actions.measured_blends = true;
+        }
+        if ui.button("Close").clicked() {
+            actions.scan_close = true;
+        }
+    });
+}
+
+/// One projector's results: the picture, and beside it the facts.
+fn result(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    session: &ScanSession,
+    scan: &Arc<ScanData>,
+    ui_state: &mut ScanUi,
+) {
+    let t = ui.input(|i| i.time);
+    let key = Arc::as_ptr(scan) as usize;
+    if ui_state.results.as_ref().is_none_or(|r| r.key != key) {
+        let ctx = ui.ctx();
+        let soft = egui::TextureOptions::LINEAR;
+        ui_state.results = Some(Results {
+            key,
+            photo: texture(ctx, "scan-photo", &scan.photo, soft),
+            edges: texture(ctx, "scan-edges", &reveal::glow(&scan.edges, 960), soft),
+            relief: scan
+                .relief(480)
+                .map(|relief| texture(ctx, "scan-relief", &relief, soft)),
+            shown: t,
+        });
+    }
+    let took = ui_state
+        .began
+        .zip(ui_state.ended)
+        .map(|(began, ended)| ended - began);
+    let mut flat = ui_state.flat;
+    let Some(results) = &ui_state.results else {
+        return;
+    };
+    let width = (ui.available_width() * 0.62).floor();
+    let size = egui::vec2(width, (width * 9.0 / 16.0).round());
+    ui.horizontal_top(|ui| {
+        let (rect, response) = pane(ui, size, "What the projector sees");
+        let (pw, ph) = (scan.photo.width.max(1), scan.photo.height.max(1));
+        let picture = fit(rect, pw as f32 / ph as f32);
+        let painter = ui.painter_at(rect);
+        painter.image(results.photo.id(), picture, uv(), Color32::WHITE);
+        if let (false, Some(relief)) = (flat, &results.relief) {
+            painter.image(relief.id(), picture, uv(), SIGNAL.gamma_multiply(0.4));
+        }
+        let playing = editor
+            .reveal
+            .as_ref()
+            .filter(|r| r.covers(&scan.projector))
+            .and_then(|r| r.at(Instant::now()));
+        if let Some(moment) = playing {
+            // The reveal on the wall, as it is right now.
+            let edges = results.edges.id();
+            reveal::paint(&painter, picture, moment, edges, &scan.found, (pw, ph), 0.75);
+            ui.ctx().request_repaint();
+        } else {
+            let edges = SIGNAL.gamma_multiply(0.3);
+            painter.image(results.edges.id(), picture, uv(), edges);
+            let age = (t - results.shown) as f32;
+            if found(&painter, picture, scan, age) {
+                ui.ctx().request_repaint();
+            }
+        }
+        caption(&painter, rect, "THROUGH THE PROJECTOR");
+        if let Some(at) = response.hover_pos().filter(|p| picture.contains(*p)) {
+            let px = ((at.x - picture.min.x) / picture.width() * pw as f32) as u32;
+            let py = ((at.y - picture.min.y) / picture.height() * ph as f32) as u32;
+            response.on_hover_text_at_pointer(standing(scan, px.min(pw - 1), py.min(ph - 1)));
+        }
+        ui.add_space(8.0);
+        ui.vertical(|ui| {
+            facts(ui, session, scan, took);
+            if results.relief.is_some() {
+                let mut shade = !flat;
+                ui.add_space(4.0);
+                if ui
+                    .checkbox(&mut shade, "Shade what stands off the wall")
+                    .on_hover_text(
+                        "Everything the scan found in front of the wall, or on another wall: \
+                         the stronger the shade, the further off it stands.",
+                    )
+                    .changed()
+                {
+                    flat = !shade;
+                }
+            }
+        });
+    });
+    ui_state.flat = flat;
+}
+
+/// What stands at a projector pixel: the wall, something off it, or nothing the camera saw.
+fn standing(scan: &ScanData, x: u32, y: u32) -> String {
+    match scan.off_wall(x, y) {
+        Some((off, true)) => format!("{off:.0} px off the wall"),
+        Some((_, false)) => "On the wall".into(),
+        None if scan.map.get(x, y).is_none() => "Not seen by the camera".into(),
+        None => format!("Projector pixel {x}, {y}"),
+    }
+}
+
+/// Draws the found surfaces as far as they have drawn in `age` seconds after the results
+/// showed: each outline runs round its surface, then its name appears. True while any is
+/// still drawing.
+fn found(painter: &egui::Painter, picture: Rect, scan: &ScanData, age: f32) -> bool {
+    let (w, h) = (
+        scan.photo.width.max(1) as f32,
+        scan.photo.height.max(1) as f32,
+    );
+    let mut drawing = false;
+    for (i, surface) in scan.found.iter().take(MOST).enumerate() {
+        let share = ((age - FIRST - APART * i as f32) / DRAWING).clamp(0.0, 1.0);
+        drawing |= share < 1.0;
+        if share <= 0.0 {
+            continue;
+        }
+        let points: Vec<Pos2> = surface
+            .points
+            .iter()
+            .map(|p| {
+                egui::pos2(
+                    picture.min.x + p.x as f32 / w * picture.width(),
+                    picture.min.y + p.y as f32 / h * picture.height(),
+                )
+            })
+            .collect();
+        // Slow, fast, slow.
+        let eased = share * share * (3.0 - 2.0 * share);
+        let line = reveal::drawn(&points, eased);
+        if line.len() > 1 {
+            painter.add(egui::Shape::line(line, Stroke::new(2.0, SIGNAL)));
+        }
+        if let (true, Some(first)) = (share >= 1.0, points.first()) {
+            inked(
+                painter,
+                *first + egui::vec2(5.0, 4.0),
+                egui::Align2::LEFT_TOP,
+                &surface.label,
+                11.0,
+                SIGNAL,
+            );
+        }
+    }
+    drawing
+}
+
+/// The facts of one projector's scan.
+fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option<f64>) {
+    ui.label(
+        RichText::new(&scan.projector)
+            .family(crate::theme::strong_family())
+            .size(17.0),
+    );
+    ui.label(format!("{:.0}% seen", scan.stats.coverage * 100.0))
+        .on_hover_text("The share of this projector's pixels the camera saw.");
+    let cut = scan.map.cut_off_edges(scan.corr.cam_w, scan.corr.cam_h);
+    if let Some(edge) = cut.first() {
+        ui.label(
+            RichText::new(format!("cut off at the {edge:?}: aim the camera wider").to_lowercase())
+                .color(LIVE),
+        );
+    }
+    ui.label(format!("{} surface(s) found", scan.found.len()));
+    for (i, surface) in scan.found.iter().take(MOST).enumerate() {
+        ui.label(
+            RichText::new(format!("{}. {}", i + 1, surface.label))
+                .weak()
+                .small(),
+        );
+    }
+    ui.add_space(4.0);
+    let (cw, ch) = scan.stats.camera_size;
+    let (pw, ph) = scan.stats.projector_size;
+    ui.label(
+        RichText::new(format!("{pw} x {ph} projector, {cw} x {ch} camera"))
+            .weak()
+            .small(),
+    );
+    if let Some(took) = took {
+        ui.label(
+            RichText::new(format!("Scanned in {}", spoken(took)))
+                .weak()
+                .small(),
+        );
+    }
+    if let Some(lag) = session.lag().filter(|l| l.as_millis() >= 250) {
+        ui.label(
+            RichText::new(format!(
+                "The camera ran {:.1} s behind; lumap waited for it.",
+                lag.as_secs_f64()
+            ))
+            .weak()
+            .small(),
+        );
+    }
+}
+
+/// What a drift check found.
+fn drift(ui: &mut egui::Ui, session: &ScanSession, actions: &mut Actions) {
+    let reports = session.drifts();
+    for d in reports {
+        let text = if d.camera_moved > CAMERA_MOVED {
+            format!(
+                "{}: the camera moved since the scan. Scan again.",
+                d.projector
+            )
+        } else if d.mean < 2.0 {
+            format!("{}: where it was scanned.", d.projector)
+        } else {
+            format!("{}: moved {:.0} px since its scan.", d.projector, d.mean)
+        };
+        ui.label(text);
+    }
+    for problem in session.problems() {
+        ui.label(RichText::new(problem).color(LIVE));
+    }
+    ui.horizontal(|ui| {
+        if reports.iter().any(|d| d.mean >= 2.0)
+            && crate::theme::primary_button(ui, "Re-align").clicked()
+        {
+            actions.scan = Some((Kind::Realign, None));
+        }
+        if ui.button("Close").clicked() {
+            actions.scan_close = true;
+        }
+    });
+}

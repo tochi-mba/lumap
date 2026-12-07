@@ -10,10 +10,12 @@
 mod data;
 mod detail;
 pub mod preview;
+pub mod reveal;
 mod session;
 mod sync;
 
 pub use data::{ScanData, ScanStore};
+pub use session::story::{Pair, Stage, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, ScanSession, CAMERA_MOVED};
 
 /// Where a show's scans live: `<show>.scan/` beside the project file, or a temporary folder for

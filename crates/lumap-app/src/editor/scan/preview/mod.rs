@@ -14,7 +14,7 @@ mod develop;
 mod drape;
 mod probe;
 
-pub use drape::{Drape, Label};
+pub use drape::{aim_layers, Drape, Label};
 pub use probe::{Run, Spot};
 
 use lumap_vision::graycode::{Axis, GrayCode};

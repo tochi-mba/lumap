@@ -6,7 +6,7 @@
 
 use super::{Cell, Preview};
 use lumap_vision::graycode::Axis;
-use lumap_vision::Rgba;
+use lumap_vision::{Gray, Rgba};
 use std::collections::BTreeMap;
 
 /// Lines are drawn down to this many halvings: 32 bands an axis. Finer ones would touch.
@@ -265,6 +265,41 @@ impl Preview {
             })
             .collect()
     }
+}
+
+/// The outline of a projection and the room around it, from where the projector's light lands
+/// (`footprint`, any size): two layers like a [`Drape`]'s, about as many cells across, for a
+/// camera that is being aimed. The outline first.
+pub fn aim_layers(footprint: &Gray) -> (Rgba, Rgba) {
+    let step = footprint.width.div_ceil(super::ACROSS).max(1);
+    let (w, h) = (
+        (footprint.width / step).max(1),
+        (footprint.height / step).max(1),
+    );
+    let lit = |x: i64, y: i64| {
+        let (px, py) = (x * i64::from(step), y * i64::from(step));
+        x >= 0 && y >= 0 && x < i64::from(w) && y < i64::from(h) && footprint.at(px, py) > 0
+    };
+    let mut outline = Rgba::new(w, h);
+    let mut room = Rgba::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let (cx, cy) = (i64::from(x), i64::from(y));
+            if !lit(cx, cy) {
+                room.set(x, y, MASK);
+                continue;
+            }
+            // On the outline when the room, not the picture's edge, is beside it.
+            let edge = [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().any(|(dx, dy)| {
+                let (nx, ny) = (cx + dx, cy + dy);
+                nx >= 0 && ny >= 0 && nx < i64::from(w) && ny < i64::from(h) && !lit(nx, ny)
+            });
+            if edge {
+                outline.set(x, y, MASK);
+            }
+        }
+    }
+    (outline, room)
 }
 
 /// The soft fill of a cell placed more finely than the lines show.

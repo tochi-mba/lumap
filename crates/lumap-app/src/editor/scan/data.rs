@@ -8,7 +8,7 @@
 
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
-use lumap_vision::{features, find, photo, snap, Gray, Rgba};
+use lumap_vision::{features, find, photo, screen, snap, Gray, Rgba};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -38,9 +38,15 @@ pub struct ScanData {
     pub found: Vec<find::Suggestion>,
     /// Real corners and edges to snap to.
     pub snap: snap::SnapIndex,
+    /// The main flat wall, and how far everything else stands off it.
+    pub wall: Option<screen::Wall>,
     /// How good the scan is.
     pub stats: ScanInfo,
 }
+
+/// How far off the wall, as a share of the projector's longer side, [`ScanData::relief`] shades
+/// fully.
+const RELIEF_FAR: f32 = 0.05;
 
 /// The facts `scan.toml` keeps.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -106,6 +112,7 @@ impl ScanData {
         let edges = features::canny(&features::blur(&grey, 1.2), 25.0, 70.0);
         let found = find::find_surfaces(&photo, Some(&map.cam), &find::FindSettings::default());
         let snap = snap::SnapIndex::build(&photo);
+        let wall = screen::wall(&corr);
         Self {
             projector: projector.to_string(),
             folder,
@@ -117,8 +124,52 @@ impl ScanData {
             edges,
             found,
             snap,
+            wall,
             stats,
         }
+    }
+
+    /// How far what projector pixel `(x, y)` lands on stands off the wall's plane, in projector
+    /// pixels, and whether that counts as off the wall. `None` where the camera did not see
+    /// the pixel, or when the scan found no wall.
+    pub fn off_wall(&self, x: u32, y: u32) -> Option<(f32, bool)> {
+        let wall = self.wall.as_ref()?;
+        let cam = self.map.get(x, y)?;
+        let step = f64::from(wall.step.max(1));
+        let (cx, cy) = ((cam.x / step) as usize, (cam.y / step) as usize);
+        if cx >= wall.size.0 || cy >= wall.size.1 {
+            return None;
+        }
+        let i = cy * wall.size.0 + cx;
+        Some((wall.off[i]?, wall.cells[i] == screen::Cell::Off))
+    }
+
+    /// What stands off the wall, as a white picture `across` pixels wide in the projector's
+    /// shape: the further off, the more opaque. `None` when everything is on the wall, or the
+    /// scan found none.
+    pub fn relief(&self, across: u32) -> Option<Rgba> {
+        self.wall.as_ref()?;
+        let (pw, ph) = (self.map.proj_w.max(1), self.map.proj_h.max(1));
+        let width = across.clamp(1, pw);
+        let height = (u64::from(width) * u64::from(ph) / u64::from(pw)).max(1) as u32;
+        // Something a twentieth of the projector's longer side off the wall is fully shaded.
+        let far = pw.max(ph) as f32 * RELIEF_FAR;
+        let mut any = false;
+        let mut out = Rgba::new(width, height);
+        for y in 0..height {
+            for x in 0..width {
+                let (px, py) = (
+                    (u64::from(x) * u64::from(pw) / u64::from(width)) as u32,
+                    (u64::from(y) * u64::from(ph) / u64::from(height)) as u32,
+                );
+                if let Some((off, true)) = self.off_wall(px, py) {
+                    let alpha = ((off / far).clamp(0.0, 1.0) * 200.0) as u8 + 55;
+                    out.set(x, y, [255, 255, 255, alpha]);
+                    any = true;
+                }
+            }
+        }
+        any.then_some(out)
     }
 
     /// Writes the scan's files into its folder.
