@@ -77,3 +77,35 @@ fn a_lone_misread_is_dropped() {
     let e = error_at(&map, 70, 3).expect("filled");
     assert!(e < 2.0, "misread pulled (70, 3) off by {e}");
 }
+
+#[test]
+fn the_edge_missing_the_most_is_named_first_and_a_stray_corner_is_not_cut_off() {
+    // Every projector pixel lands inside a 100x60 camera picture, one camera pixel each.
+    let (w, h) = (100u32, 60u32);
+    let mut map = ProjectorMap {
+        proj_w: w,
+        proj_h: h,
+        cam: (0..h)
+            .flat_map(|y| (0..w).map(move |x| [x as f32, y as f32]))
+            .collect(),
+    };
+    assert!(map.cut_off_edges(w, h).is_empty());
+    // One unread pixel in the bottom-left corner cuts nothing off.
+    map.cam[((h - 1) * w) as usize] = [f32::NAN, f32::NAN];
+    assert!(map.cut_off_edges(w, h).is_empty());
+    // The camera misses the bottom rows, and with them the foot of both side edges: the
+    // bottom is the edge to fix, and it comes first.
+    for y in h - 6..h {
+        for x in 0..w {
+            map.cam[(y * w + x) as usize] = [f32::NAN, f32::NAN];
+        }
+    }
+    let cut = map.cut_off_edges(w, h);
+    assert_eq!(cut.first(), Some(&Edge::Bottom), "{cut:?}");
+    assert!(!cut.contains(&Edge::Top));
+    // Landing outside the camera's picture counts as missed too.
+    for y in 0..h {
+        map.cam[(y * w + w - 1) as usize] = [w as f32 + 4.0, y as f32];
+    }
+    assert!(map.cut_off_edges(w, h).contains(&Edge::Right));
+}

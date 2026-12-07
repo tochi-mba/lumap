@@ -179,6 +179,15 @@ pub enum Action {
         /// Projector id.
         projector: String,
     },
+    /// Add the biggest straight screen a projector's scan allows: a surface that looks upright
+    /// and rectangular from where the camera stood.
+    StraightScreen {
+        /// Projector id.
+        projector: String,
+        /// Keep to wall with nothing standing in front of it (default: the whole picture).
+        #[serde(default)]
+        clear: bool,
+    },
     /// Move a surface's corner pins.
     SetCorners {
         /// Surface id.

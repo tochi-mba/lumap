@@ -98,6 +98,27 @@ pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState,
                 format!("Find surfaces ({})", scan.found.len()),
             )
             .on_hover_text("Surfaces the scan found; click one to use it");
+            ui.menu_button("Straight screen", |ui| {
+                ui.label(
+                    RichText::new("Upright and rectangular from where the camera stood")
+                        .small()
+                        .weak(),
+                );
+                for (label, clear) in [("Whole picture", false), ("Clear wall only", true)] {
+                    if ui.button(label).clicked() {
+                        if let Some(o) = current.as_deref() {
+                            let add = super::super::super::wall::add_straight_screen;
+                            editor.status = match add(editor, o, clear) {
+                                Ok(_) => {
+                                    "Added a straight screen. Drag its corners to fine-tune.".into()
+                                }
+                                Err(e) => e,
+                            };
+                        }
+                        ui.close();
+                    }
+                }
+            });
             let picking = canvas.tool == super::super::super::canvas::Tool::Pick;
             if ui
                 .selectable_label(picking, "Pick an object")

@@ -9,12 +9,11 @@
 //! on the projector from where the old scan saw it to where the new one does).
 
 use super::data::ScanData;
+use super::sync::{self, thumbnail, Watch};
 use crate::editor::camera::{self, CameraHub};
 use crate::editor::Editor;
-use lumap_core::geom::Vec2;
-use lumap_core::warp::WarpKind;
 use lumap_sources::Frame;
-use lumap_vision::graycode::{DecodeSettings, Decoder, GrayCode, PatternFrame};
+use lumap_vision::graycode::{Axis, DecodeSettings, Decoder, GrayCode, PatternFrame};
 use lumap_vision::{realign, Gray, Rgba};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
@@ -23,12 +22,6 @@ use std::time::{Duration, Instant};
 
 /// The least time a pattern stays up before frames count.
 const SETTLE: Duration = Duration::from_millis(150);
-/// The longest wait for the camera to show a new pattern before the lag is known. Phone cameras
-/// streamed as webcams can lag by most of a second.
-const FIRST_WAIT: Duration = Duration::from_millis(2500);
-/// Once the lag is known, a pattern the camera shows no change for (stripes finer than the
-/// camera can see) is photographed after this much more than the lag.
-const LAG_MARGIN: Duration = Duration::from_millis(250);
 /// The longest wait for the picture to hold still after it changed (auto-exposure settling: a
 /// phone's camera takes a couple of seconds after a big change in light).
 const STEADY_WAIT: Duration = Duration::from_millis(3000);
@@ -41,21 +34,16 @@ const STEADY_FRAMES: u32 = 2;
 /// How long the camera must have been sending pictures before the first pattern: a phone used
 /// as a webcam shows a loading spinner, then black, while its stream starts.
 const WARM_UP: Duration = Duration::from_millis(2500);
-/// How different in shape (1 - correlation) the camera's picture must become to count as the
-/// new pattern arriving. Auto-exposure makes the whole picture brighter or darker, which keeps
-/// the correlation near 1; a new stripe pattern moves where the light is.
-const CHANGED: f64 = 0.15;
-/// Change in shape (1 - correlation) between frames below which the picture is holding still.
-const STEADY_SHAPE: f64 = 0.02;
-/// Maximum change in edge energy between consecutive photos. Phone autofocus changes edge
-/// energy sharply even when neither the phone nor the projected pattern moved.
-const STEADY_FOCUS: f64 = 0.12;
-/// Mean brightness change between frames below which the picture is holding still.
-const STEADY: f64 = 2.5;
 /// Fresh frames whose median makes one photo.
 const FRAMES_PER_PATTERN: usize = 3;
 /// No new camera frame for this long ends the scan.
 const STALL: Duration = Duration::from_secs(4);
+/// How long the first pattern waits for a blank picture (a phone's loading screen) to become
+/// the room before going on regardless: the white and black photos then decide what it sees.
+const BLANK_START: Duration = Duration::from_secs(12);
+/// How long a scan waits for a picture that went blank part-way (a phone that paused or lost
+/// its connection) to come back.
+const BLANK_DROP: Duration = Duration::from_secs(30);
 /// Stripes a drift check uses per axis.
 const DRIFT_BITS: u32 = 4;
 /// A camera that moved more than this (see `realign::camera_moved`) needs a new scan.
@@ -180,6 +168,20 @@ pub struct ScanSession {
     framing: Option<lumap_vision::framing::Framing>,
     /// Scan even though the framing check found problems.
     accept_framing: bool,
+    /// Where the projector's light lands in the camera's picture: all that is watched for
+    /// stripes arriving and holding still.
+    watch: Option<Watch>,
+    /// Since when the camera has sent a blank picture instead of the room.
+    blank_since: Option<Instant>,
+    /// The white photo showed enough of the room for a blank picture to mean a lost camera.
+    white_lively: bool,
+    /// The contrast of the last stripe pair photographed on each axis (X, Y).
+    pair_contrast: [Option<f64>; 2],
+    /// The pair being photographed is a second attempt.
+    reshot: bool,
+    /// When this projector's first pattern went up, and what happened along the way.
+    began: Instant,
+    tally: sync::Tally,
     /// The photo of the last stripe pattern, waiting for its inverse.
     last_pattern: Option<Gray>,
     /// The picture the scan sheet fills in.
@@ -246,6 +248,13 @@ impl ScanSession {
             black_gray: None,
             framing: None,
             accept_framing: false,
+            watch: None,
+            blank_since: None,
+            white_lively: false,
+            pair_contrast: [None; 2],
+            reshot: false,
+            began: now,
+            tally: sync::Tally::default(),
             last_pattern: None,
             preview: None,
             workers: Vec::new(),
@@ -335,6 +344,16 @@ impl ScanSession {
         self.lag
     }
 
+    /// How unevenly the camera lags (see `sync::jitter`).
+    pub fn jitter(&self) -> Duration {
+        sync::jitter(&self.lags)
+    }
+
+    /// True while the camera sends a blank picture instead of the room and the scan waits.
+    pub fn camera_blank(&self) -> bool {
+        self.blank_since.is_some() && self.phase == Phase::Showing
+    }
+
     /// Stops it, putting the projectors back the way they were.
     pub fn cancel(&mut self, editor: &mut Editor) {
         if !self.finished() {
@@ -402,6 +421,11 @@ impl ScanSession {
             self.frame = 0;
             self.shown = false;
             self.white_color = None;
+            self.watch = None;
+            self.pair_contrast = [None; 2];
+            self.reshot = false;
+            self.began = now;
+            self.tally = sync::Tally::default();
         }
         let seen = stream.frames_seen();
         if seen == self.last_seen {
@@ -443,6 +467,9 @@ impl ScanSession {
         }
         self.collected_seen = seen;
         let Some(fresh) = stream.latest() else { return };
+        if self.waiting_out_blank(editor, &fresh, frames[self.frame], now) {
+            return;
+        }
         match self.ready(&fresh, frames[self.frame], now) {
             Ready::Wait => return,
             Ready::Collect => {}
@@ -454,12 +481,24 @@ impl ScanSession {
                     self.visibility_retries += 1;
                     self.retry_visibility(editor);
                 } else {
-                    self.problems.push(format!(
-                        "Could not prove that {id}'s light reaches the selected camera after 3 \
-                         fresh white/black checks. The previous calibration is unchanged. Check \
-                         that {id}'s output window is open, the camera still shows its wall, and \
-                         no camera app has switched devices."
-                    ));
+                    let blank =
+                        lumap_vision::feed::is_blank(fresh.width, fresh.height, &fresh.rgba);
+                    log::warn!(target: "lumap::scan", "{id}: no change from white to black (camera picture blank: {blank})");
+                    self.problems.push(if blank {
+                        format!(
+                            "The camera is sending a blank picture, so lumap could not see \
+                             {id}'s light. If it is a phone, unlock it and keep its camera open \
+                             on screen; otherwise check that nothing covers the lens. The \
+                             previous calibration is unchanged."
+                        )
+                    } else {
+                        format!(
+                            "Could not prove that {id}'s light reaches the selected camera \
+                             after 3 fresh white/black checks. The previous calibration is \
+                             unchanged. Check that {id}'s output window is open, the camera \
+                             still shows its wall, and no camera app has switched devices."
+                        )
+                    });
                     self.next_projector(editor);
                 }
                 return;
@@ -473,6 +512,8 @@ impl ScanSession {
             return;
         };
         if frames[self.frame] == PatternFrame::White {
+            let lively = lumap_vision::feed::liveliness(photo.width, photo.height, &photo.data);
+            self.white_lively = lively >= 2.0 * lumap_vision::feed::BLANK;
             self.white_color = Some(photo.clone());
         }
         if std::env::var_os("LUMAP_SCAN_DEBUG").is_some() {
@@ -488,16 +529,34 @@ impl ScanSession {
             });
         }
         let gray = Gray::from_rgba(&photo);
+        let pattern = frames[self.frame];
+        log::debug!(
+            target: "lumap::scan",
+            "{id}: {} of {} {pattern:?} photographed {} ms after it went up",
+            self.frame + 1,
+            frames.len(),
+            now.duration_since(self.shown_at).as_millis()
+        );
+        if self.late_pair(&id, pattern, &gray) {
+            // Back to this pair's pattern: both photos again, with a longer wait.
+            self.frame -= 1;
+            self.shown = false;
+            return;
+        }
         if let Some(d) = &mut self.decoder {
             d.add(self.frame, &gray);
         }
-        let pattern = frames[self.frame];
         self.frame += 1;
         self.shown = false;
         if self.read(editor, &id, pattern, gray) {
             return;
         }
         if self.frame >= frames.len() {
+            log::info!(
+                target: "lumap::scan",
+                "{id}: {}",
+                self.tally.summary(frames.len(), now.duration_since(self.began), &self.lags)
+            );
             self.dispatch(editor, &id);
             self.current += 1;
             self.code = None;
@@ -519,6 +578,7 @@ impl ScanSession {
                 self.black_gray = Some(gray);
                 if let (Some(w), Some(b)) = (&self.white_gray, &self.black_gray) {
                     let framing = lumap_vision::framing::check(w, b);
+                    self.watch = Watch::from_footprint(&framing.footprint);
                     self.preview = Some(super::preview::Preview::new(&framing.footprint, w, b));
                     let advice: Vec<String> = framing.problems.iter().map(|p| p.advice()).collect();
                     let blind = framing.problems.iter().any(|p| p.is_blocking());
@@ -567,6 +627,14 @@ impl ScanSession {
     fn ready(&mut self, fresh: &Arc<Frame>, pattern: PatternFrame, now: Instant) -> Ready {
         let small = thumbnail(fresh);
         let waited = now.duration_since(self.shown_at);
+        // Stripes are judged only where the projector's light lands, so nothing else in the
+        // camera's view (a television, a window, a person) can pass for a pattern or keep the
+        // picture from holding still. White and black are what find that place, and inside it
+        // they differ in brightness alone, so they are judged over the whole picture.
+        let watch = match pattern {
+            PatternFrame::Bit { .. } => self.watch.as_ref(),
+            PatternFrame::White | PatternFrame::Black => None,
+        };
         if self.changed_at.is_none() {
             // No picture yet when the pattern went up: the first one is what to compare with.
             let Some(reference) = &self.reference else {
@@ -576,19 +644,15 @@ impl ScanSession {
             // Before half the known lag has passed, a change is the camera adjusting, not the
             // pattern arriving.
             let too_soon = self.lag.is_some_and(|lag| waited < lag / 2);
-            // Judge arrival at a deliberately defocused scale. A phone hunting focus can make
-            // every edge change without the projected pattern having reached the camera yet.
-            let moved = !too_soon && broadly_reshaped(reference, &small) > CHANGED;
-            let limit = self.lag.map_or(FIRST_WAIT, |lag| lag + LAG_MARGIN);
+            let moved = !too_soon && sync::arrived(reference, &small, watch);
+            // A pair photographed a second time gets twice the patience.
+            let limit = sync::limit(self.lag, &self.lags) * if self.reshot { 2 } else { 1 };
             self.previous = Some(small);
             if moved {
                 self.changed_at = Some(now);
-                // The lag is the median of the clear changes so far: one slow frame from a
-                // phone streamed over Wi-Fi must not stretch every later wait.
+                self.tally.seen += 1;
                 self.lags.push(waited);
-                let mut sorted = self.lags.clone();
-                sorted.sort_unstable();
-                self.lag = Some(sorted[sorted.len() / 2]);
+                self.lag = sync::typical(&self.lags);
                 return Ready::Wait;
             }
             if waited < limit {
@@ -597,17 +661,16 @@ impl ScanSession {
             if pattern == PatternFrame::Black {
                 return Ready::Blind;
             }
+            self.tally.unseen += 1;
             self.changed_at = Some(now);
             return Ready::Collect;
         }
-        // Still: low-frequency structure and brightness hold, and autofocus has stopped
-        // changing edge energy. Keep applying this while gathering the median's three frames;
-        // otherwise a focus pulse immediately after frame one contaminates frames two/three.
-        let steady_now = self.previous.as_ref().is_some_and(|p| {
-            broadly_reshaped(p, &small) < STEADY_SHAPE
-                && difference(p, &small) < STEADY * 3.0
-                && focus_change(p, &small) < STEADY_FOCUS
-        });
+        // Keep testing for stillness while gathering the median's three frames; otherwise a
+        // focus pulse immediately after frame one contaminates frames two and three.
+        let steady_now = self
+            .previous
+            .as_ref()
+            .is_some_and(|p| sync::still(p, &small, watch));
         self.still = if steady_now { self.still + 1 } else { 0 };
         let faded_in = self
             .changed_at
@@ -617,11 +680,104 @@ impl ScanSession {
         let settled = self
             .changed_at
             .is_some_and(|t| now.duration_since(t) >= STEADY_WAIT);
-        if steady || settled {
+        if steady {
+            Ready::Collect
+        } else if settled {
+            if self.collected.is_empty() {
+                self.tally.unsteady += 1;
+            }
             Ready::Collect
         } else {
             Ready::Wait
         }
+    }
+
+    /// A phone streamed as a webcam sends a loading screen instead of the room while it
+    /// connects, and a paused screen whenever its camera stops or the link drops. True while
+    /// the scan should wait for the room: the pattern stays up and its wait starts again, so
+    /// the first real picture is the one later frames are compared with.
+    fn waiting_out_blank(
+        &mut self,
+        editor: &mut Editor,
+        fresh: &Frame,
+        pattern: PatternFrame,
+        now: Instant,
+    ) -> bool {
+        let judged = match pattern {
+            // With the projector black, a dark room looks no different from a placeholder.
+            PatternFrame::Black => false,
+            PatternFrame::White => true,
+            PatternFrame::Bit { .. } => self.white_lively,
+        };
+        if !judged || !lumap_vision::feed::is_blank(fresh.width, fresh.height, &fresh.rgba) {
+            self.blank_since = None;
+            return false;
+        }
+        if self.blank_since.is_none() {
+            self.tally.blanks += 1;
+        }
+        let waited = now.duration_since(*self.blank_since.get_or_insert(now));
+        if pattern == PatternFrame::White {
+            if waited >= BLANK_START {
+                // Go on: white then black will show whether the camera sees anything.
+                return false;
+            }
+        } else if waited >= BLANK_DROP {
+            self.fail(
+                editor,
+                "The camera's picture went blank during the scan and did not come back. If it \
+                 is a phone, unlock it and keep its camera open on screen, then scan again.",
+            );
+            return true;
+        }
+        self.shown_at = now;
+        self.reference = None;
+        self.previous = None;
+        self.changed_at = None;
+        self.still = 0;
+        self.collected.clear();
+        true
+    }
+
+    /// True when this inverse and its pattern show the same picture although the camera saw
+    /// the coarser stripes before them clearly: one photo was taken before a late frame
+    /// arrived, so the pair is photographed again (once).
+    fn late_pair(&mut self, id: &str, pattern: PatternFrame, inverse: &Gray) -> bool {
+        let PatternFrame::Bit {
+            axis,
+            bit,
+            inverted: true,
+        } = pattern
+        else {
+            return false;
+        };
+        let (Some(p), Some(w), Some(b), Some(f)) = (
+            &self.last_pattern,
+            &self.white_gray,
+            &self.black_gray,
+            &self.framing,
+        ) else {
+            return false;
+        };
+        let Some(contrast) = sync::pair_contrast(p, inverse, w, b, &f.footprint) else {
+            return false;
+        };
+        let coarser = &mut self.pair_contrast[usize::from(axis == Axis::Y)];
+        log::debug!(target: "lumap::scan", "{id}: {axis:?} bit {bit} contrast {contrast:.2}");
+        if !self.reshot && sync::collapsed(contrast, *coarser) {
+            log::info!(
+                target: "lumap::scan",
+                "{id}: {axis:?} bit {bit} lost its contrast ({contrast:.2} after {:.2}): a late \
+                 camera frame; photographing the pair again",
+                coarser.unwrap_or(0.0)
+            );
+            self.reshot = true;
+            self.tally.reshoots += 1;
+            return true;
+        }
+        self.reshot = false;
+        *coarser = Some(contrast);
+        false
     }
 
     /// Gives up on the projector being photographed and moves to the next one.
@@ -651,6 +807,7 @@ impl ScanSession {
         self.white_color = None;
         self.white_gray = None;
         self.black_gray = None;
+        self.watch = None;
         editor.scan_pattern = None;
     }
 
@@ -733,207 +890,6 @@ impl ScanSession {
             }
         }
     }
-
-    /// Adopts finished scans into the show: re-aligns surfaces when asked, points each
-    /// projector at its scan folder (one undo step) and hands the scans to the store.
-    pub fn adopt(&mut self, editor: &mut Editor) -> usize {
-        if self.phase != Phase::Done {
-            return 0;
-        }
-        let scans = std::mem::take(&mut self.scans);
-        if scans.is_empty() {
-            return 0;
-        }
-        let base = editor.base_dir();
-        let kind = self.kind;
-        let moves: Vec<(String, Vec<Moved>)> = if kind == Kind::Realign {
-            scans
-                .iter()
-                .filter_map(|new| {
-                    let old = editor.scans.get(&new.projector)?;
-                    Some((new.projector.clone(), realigned(editor, &old, new)))
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let folders: Vec<(String, String)> = scans
-            .iter()
-            .map(|d| {
-                let rel = d
-                    .folder
-                    .strip_prefix(&base)
-                    .map_or_else(|_| d.folder.clone(), std::path::Path::to_path_buf);
-                (
-                    d.projector.clone(),
-                    rel.to_string_lossy().replace('\\', "/"),
-                )
-            })
-            .collect();
-        editor.edit(move |p| {
-            for (id, folder) in &folders {
-                if let Some(o) = p.output_mut(id) {
-                    o.scan = Some(folder.clone());
-                }
-            }
-            for (_, surfaces) in &moves {
-                for (sid, warp, masks) in surfaces {
-                    if let Some(s) = p.surface_mut(sid) {
-                        s.warp = warp.clone();
-                        for (m, pts) in s.masks.iter_mut().zip(masks) {
-                            m.points.clone_from(pts);
-                        }
-                    }
-                }
-            }
-        });
-        let n = scans.len();
-        for d in scans {
-            editor.scans.put(d);
-        }
-        n
-    }
-}
-
-/// A surface's id, its moved warp and its moved cut-out points.
-type Moved = (String, WarpKind, Vec<Vec<Vec2>>);
-
-/// Every surface on the new scan's projector, with warp and cut-out points moved from where the
-/// old scan saw them to where the new one does (normalised projector coordinates).
-fn realigned(editor: &Editor, old: &ScanData, new: &ScanData) -> Vec<Moved> {
-    let (w, h) = (f64::from(new.corr.proj_w), f64::from(new.corr.proj_h));
-    let follow = |p: Vec2| {
-        realign::realign_point(&old.map, &new.corr, Vec2::new(p.x * w, p.y * h))
-            .map_or(p, |q| Vec2::new(q.x / w, q.y / h))
-    };
-    editor
-        .project
-        .surfaces_for_output(&new.projector)
-        .iter()
-        .map(|s| {
-            let warp = s.warp.map_points(follow);
-            let masks = s
-                .masks
-                .iter()
-                .map(|m| m.points.iter().copied().map(follow).collect())
-                .collect();
-            (s.id.clone(), warp, masks)
-        })
-        .collect()
-}
-
-/// Thumbnail width and height: enough to see a pattern change, cheap to compare every frame.
-const THUMB: (u32, u32) = (80, 45);
-
-/// A small grey version of a camera frame.
-fn thumbnail(f: &Frame) -> Vec<u8> {
-    let (tw, th) = THUMB;
-    let mut out = Vec::with_capacity((tw * th) as usize);
-    for ty in 0..th {
-        for tx in 0..tw {
-            let x = (u64::from(tx) * u64::from(f.width) / u64::from(tw)) as usize;
-            let y = (u64::from(ty) * u64::from(f.height) / u64::from(th)) as usize;
-            let i = (y * f.width as usize + x) * 4;
-            let p = f.rgba.get(i..i + 3).unwrap_or(&[0, 0, 0]);
-            let l = (u32::from(p[0]) * 54 + u32::from(p[1]) * 183 + u32::from(p[2]) * 19) >> 8;
-            out.push(l as u8);
-        }
-    }
-    out
-}
-
-/// How differently two thumbnails are lit, ignoring overall brightness: 1 minus their
-/// correlation (0 = the same picture, however bright; 1 = unrelated; up to 2 = inverted). Two
-/// flat pictures have no shape to compare, so their mean brightness difference decides.
-fn reshaped(a: &[u8], b: &[u8]) -> f64 {
-    if a.len() != b.len() || a.is_empty() {
-        return 1.0;
-    }
-    let n = a.len() as f64;
-    let mean = |v: &[u8]| v.iter().map(|&x| f64::from(x)).sum::<f64>() / n;
-    let (ma, mb) = (mean(a), mean(b));
-    let (mut ab, mut aa, mut bb) = (0.0, 0.0, 0.0);
-    for (&x, &y) in a.iter().zip(b) {
-        let (dx, dy) = (f64::from(x) - ma, f64::from(y) - mb);
-        ab += dx * dy;
-        aa += dx * dx;
-        bb += dy * dy;
-    }
-    // Below about two brightness levels of spread, a picture is flat (a black frame).
-    let flat = 4.0 * n;
-    if aa < flat || bb < flat {
-        return ((ma - mb).abs() / 32.0).min(1.0);
-    }
-    1.0 - ab / (aa * bb).sqrt()
-}
-
-/// Shape difference after a 5x5 box blur. Projected stripes survive at this scale; autofocus
-/// breathing and fine room texture do not, so they cannot masquerade as a newly-arrived pattern.
-fn broadly_reshaped(a: &[u8], b: &[u8]) -> f64 {
-    reshaped(&softened(a), &softened(b))
-}
-
-fn softened(src: &[u8]) -> Vec<u8> {
-    let (w, h) = (THUMB.0 as usize, THUMB.1 as usize);
-    if src.len() != w * h {
-        return src.to_vec();
-    }
-    let mut out = vec![0; src.len()];
-    for y in 0..h {
-        for x in 0..w {
-            let mut sum = 0_u32;
-            let mut n = 0_u32;
-            for yy in y.saturating_sub(2)..=(y + 2).min(h - 1) {
-                for xx in x.saturating_sub(2)..=(x + 2).min(w - 1) {
-                    sum += u32::from(src[yy * w + xx]);
-                    n += 1;
-                }
-            }
-            out[y * w + x] = (sum / n) as u8;
-        }
-    }
-    out
-}
-
-/// Relative change in mean neighbour contrast (edge energy), 0 when focus is unchanged.
-fn focus_change(a: &[u8], b: &[u8]) -> f64 {
-    fn energy(src: &[u8]) -> f64 {
-        let (w, h) = (THUMB.0 as usize, THUMB.1 as usize);
-        if src.len() != w * h {
-            return 0.0;
-        }
-        let mut total = 0_u64;
-        let mut n = 0_u64;
-        for y in 0..h {
-            for x in 0..w {
-                let here = i32::from(src[y * w + x]);
-                if x + 1 < w {
-                    total += u64::from((here - i32::from(src[y * w + x + 1])).unsigned_abs());
-                    n += 1;
-                }
-                if y + 1 < h {
-                    total += u64::from((here - i32::from(src[(y + 1) * w + x])).unsigned_abs());
-                    n += 1;
-                }
-            }
-        }
-        total as f64 / n.max(1) as f64
-    }
-    let (ea, eb) = (energy(a), energy(b));
-    (ea - eb).abs() / ea.max(eb).max(1.0)
-}
-
-/// Mean absolute difference of two thumbnails, in brightness levels.
-fn difference(a: &[u8], b: &[u8]) -> f64 {
-    if a.len() != b.len() || a.is_empty() {
-        return f64::MAX;
-    }
-    let sum: u64 = a
-        .iter()
-        .zip(b)
-        .map(|(x, y)| u64::from(x.abs_diff(*y)))
-        .sum();
-    sum as f64 / a.len() as f64
 }
 
 /// A grey pattern as an opaque frame for a projector window.
@@ -944,6 +900,9 @@ fn gray_frame(g: &Gray) -> Frame {
         rgba: g.data.iter().flat_map(|&v| [v, v, v, 255]).collect(),
     }
 }
+
+#[path = "adopt.rs"]
+mod adopt;
 
 #[cfg(test)]
 #[path = "session_tests.rs"]
