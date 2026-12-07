@@ -85,8 +85,14 @@ impl ScanSession {
             self.tally.reshoots += 1;
             return true;
         }
-        self.reshot = false;
         *coarser = Some(contrast);
+        let reshot = std::mem::take(&mut self.reshot);
+        self.story.pair(super::story::Pair {
+            axis,
+            bit,
+            contrast,
+            reshot,
+        });
         false
     }
     /// True when the camera is sure to show this pattern arrive, so the scan waits to see it

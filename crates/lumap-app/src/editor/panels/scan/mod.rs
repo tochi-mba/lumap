@@ -1,0 +1,283 @@
+//! The scan sheet: a stage for watching lumap learn the room. While a scan runs it shows the
+//! camera's picture with the projector's pixel grid draped over the real wall, the wall
+//! developing like a photograph from the projector's point of view, and how the camera is
+//! keeping up (`stage`, `meters`). When the camera's view needs fixing it becomes an aiming
+//! aid that follows the camera live (`adjust`); when the scan lands it shows what was found,
+//! and can play that back on the wall itself (`done`).
+
+mod adjust;
+mod done;
+mod meters;
+mod stage;
+
+use super::super::scan::{Kind, Phase, Progress, ScanSession};
+use super::super::Editor;
+use super::{Actions, PanelState};
+use eframe::egui::{self, RichText, Stroke};
+use std::time::Instant;
+
+/// How often the camera's picture is made into a texture, in seconds.
+const CAMERA_EVERY: f64 = 0.08;
+
+/// What the sheet keeps from frame to frame.
+#[derive(Default)]
+pub struct ScanUi {
+    /// The layers of the two pictures while a scan runs.
+    layers: Option<stage::Layers>,
+    /// The projection's outline while the camera is being aimed.
+    aim: Option<adjust::Aim>,
+    /// The pictures of what a scan found.
+    results: Option<done::Results>,
+    /// The projector whose results show.
+    chosen: Option<String>,
+    /// Leave what stands off the wall unshaded.
+    flat: bool,
+    /// When the scan was first seen running, and finished (egui time).
+    began: Option<f64>,
+    ended: Option<f64>,
+}
+
+/// The scan sheet: the stage while a scan runs, then what it found.
+pub fn sheet(
+    ctx: &egui::Context,
+    editor: &Editor,
+    session: Option<&ScanSession>,
+    skipped: &[String],
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    let Some(session) = session else { return };
+    let progress = session.progress();
+    if matches!(progress.phase, Phase::Showing | Phase::Adjust(_)) {
+        state.want_camera = true;
+    }
+    if !matches!(progress.phase, Phase::Adjust(_)) {
+        state.scan_ui.aim = None;
+    }
+    let width = (ctx.content_rect().width() - 64.0).clamp(620.0, 1180.0);
+    let modal = egui::Modal::new(egui::Id::unique("lumap-scan"))
+        .frame(
+            egui::Frame::new()
+                .fill(crate::theme::PANEL)
+                .stroke(Stroke::new(1.0, crate::theme::LINE))
+                .corner_radius(egui::CornerRadius::same(12))
+                .inner_margin(egui::Margin::same(18)),
+        )
+        .show(ctx, |ui| {
+            ui.set_width(width);
+            let t = ui.input(|i| i.time);
+            if session.finished() {
+                state.scan_ui.ended.get_or_insert(t);
+            } else {
+                state.scan_ui.began.get_or_insert(t);
+            }
+            header(ui, session, &progress);
+            ui.add_space(8.0);
+            match &progress.phase {
+                Phase::Showing | Phase::Decoding => {
+                    stage::show(ui, session, &progress, state);
+                    meters::show(ui, session, &progress);
+                    if progress.phase == Phase::Showing {
+                        ui.add_space(6.0);
+                        if ui.button("Stop scanning").clicked() {
+                            actions.scan_cancel = true;
+                        }
+                    }
+                }
+                Phase::Adjust(advice) => adjust::show(ui, session, advice, state, actions),
+                Phase::Done => done::show(ui, editor, session, skipped, state, actions),
+                Phase::Failed(why) => {
+                    ui.label(RichText::new(why).color(crate::theme::LIVE));
+                    ui.horizontal(|ui| {
+                        if ui.button("Try again").clicked() {
+                            actions.scan = Some((session.kind, None));
+                        }
+                        if ui.button("Close").clicked() {
+                            actions.scan_close = true;
+                        }
+                    });
+                }
+                Phase::Cancelled => {
+                    ui.label("Stopped.");
+                    if ui.button("Close").clicked() {
+                        actions.scan_close = true;
+                    }
+                }
+            }
+        });
+    if modal.should_close() && session.finished() {
+        actions.scan_close = true;
+    }
+}
+
+/// The title, which projector is up (and how the others stand), and the time left.
+fn header(ui: &mut egui::Ui, session: &ScanSession, progress: &Progress) {
+    let title = match session.kind {
+        Kind::Full => "Scanning the room",
+        Kind::Drift => "Checking alignment",
+        Kind::Realign => "Re-aligning",
+    };
+    ui.horizontal(|ui| {
+        ui.heading(title);
+        if session.finished() {
+            return;
+        }
+        ui.add_space(8.0);
+        if progress.of > 1 {
+            // Every projector of the scan, and how it stands.
+            for (i, id) in session.projectors().enumerate() {
+                let state = match i.cmp(&progress.index) {
+                    std::cmp::Ordering::Less => "done",
+                    std::cmp::Ordering::Equal if progress.phase == Phase::Decoding => "done",
+                    std::cmp::Ordering::Equal => "scanning",
+                    std::cmp::Ordering::Greater => "waiting",
+                };
+                crate::theme::pill(ui, &format!("{id}: {state}"), false);
+            }
+        } else {
+            ui.label(RichText::new(&progress.projector).weak());
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if let Some(left) = session.time_left(Instant::now()) {
+                ui.label(RichText::new(meters::to_go(left)).weak());
+            }
+        });
+    });
+}
+
+/// The whole of a texture.
+fn uv() -> egui::Rect {
+    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0))
+}
+
+/// The largest rectangle of `aspect` (width over height) that fits in `rect`, centred.
+fn fit(rect: egui::Rect, aspect: f32) -> egui::Rect {
+    let aspect = if aspect.is_finite() && aspect > 0.0 {
+        aspect
+    } else {
+        16.0 / 9.0
+    };
+    let size = if rect.width() > rect.height() * aspect {
+        egui::vec2(rect.height() * aspect, rect.height())
+    } else {
+        egui::vec2(rect.width(), rect.width() / aspect)
+    };
+    egui::Rect::from_center_size(rect.center(), size)
+}
+
+/// A picture as a texture. A picture with no pixels becomes one clear pixel.
+fn texture(
+    ctx: &egui::Context,
+    name: &str,
+    picture: &lumap_vision::Rgba,
+    options: egui::TextureOptions,
+) -> egui::TextureHandle {
+    let image = if picture.width == 0 || picture.height == 0 {
+        egui::ColorImage::from_rgba_unmultiplied([1, 1], &[0; 4])
+    } else {
+        egui::ColorImage::from_rgba_unmultiplied(
+            [picture.width as usize, picture.height as usize],
+            &picture.data,
+        )
+    };
+    ctx.load_texture(name, image, options)
+}
+
+/// Keeps the camera's newest picture as a texture, and says its shape (width over height).
+fn camera_texture(ui: &egui::Ui, state: &mut PanelState) -> f32 {
+    let t = ui.input(|i| i.time);
+    if let Some(frame) = state.camera_frame.clone() {
+        let stale = state
+            .camera_tex
+            .as_ref()
+            .is_none_or(|(at, _)| t - *at >= CAMERA_EVERY);
+        if stale && frame.width > 0 && frame.height > 0 {
+            let image = egui::ColorImage::from_rgba_unmultiplied(
+                [frame.width as usize, frame.height as usize],
+                &frame.rgba,
+            );
+            let tex = ui
+                .ctx()
+                .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
+            state.camera_tex = Some((t, tex));
+        }
+    }
+    state.camera_tex.as_ref().map_or(16.0 / 9.0, |(_, tex)| {
+        let size = tex.size_vec2();
+        size.x / size.y.max(1.0)
+    })
+}
+
+/// A dark pane of the stage, named for screen readers and tests.
+fn pane(ui: &mut egui::Ui, size: egui::Vec2, name: &str) -> (egui::Rect, egui::Response) {
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
+    ui.painter().rect_filled(rect, 8.0, crate::theme::INK);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, name));
+    (rect, response)
+}
+
+/// A small caption in a pane's corner, on a dark backing so it reads over any picture.
+fn caption(painter: &egui::Painter, pane: egui::Rect, text: &str) {
+    let font = egui::FontId::new(10.0, crate::theme::strong_family());
+    let galley = painter.layout_no_wrap(text.to_string(), font, crate::theme::MUTED);
+    let at = pane.min + egui::vec2(10.0, 9.0);
+    let back = egui::Rect::from_min_size(at, galley.size()).expand2(egui::vec2(5.0, 3.0));
+    painter.rect_filled(back, 4.0, crate::theme::INK.gamma_multiply(0.82));
+    painter.galley(at, galley, crate::theme::MUTED);
+}
+
+/// Text with a dark edge, to read over a picture.
+fn inked(
+    painter: &egui::Painter,
+    at: egui::Pos2,
+    anchor: egui::Align2,
+    text: &str,
+    size: f32,
+    colour: egui::Color32,
+) {
+    let font = egui::FontId::proportional(size);
+    let shadow = egui::Color32::from_black_alpha(210);
+    painter.text(at + egui::vec2(1.0, 1.0), anchor, text, font.clone(), shadow);
+    painter.text(at, anchor, text, font, colour);
+}
+
+/// A length of time the way the sheet says it: "48 s", "1 min 20 s".
+fn spoken(seconds: f64) -> String {
+    let secs = seconds.max(0.0).round() as u64;
+    if secs >= 60 {
+        format!("{} min {} s", secs / 60, secs % 60)
+    } else {
+        format!("{secs} s")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_fits_its_pane_whatever_its_shape() {
+        let pane = egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(320.0, 180.0));
+        // The pane's own shape fills it.
+        assert_eq!(fit(pane, 16.0 / 9.0), pane);
+        // A squarer picture stands in the middle, full height.
+        let square = fit(pane, 1.0);
+        assert_eq!(square.size(), egui::vec2(180.0, 180.0));
+        assert_eq!(square.center(), pane.center());
+        // A wider one lies across it, full width.
+        let wide = fit(pane, 4.0);
+        assert_eq!(wide.size(), egui::vec2(320.0, 80.0));
+        assert_eq!(wide.center(), pane.center());
+        // A shape that is no shape is taken for the pane's.
+        assert_eq!(fit(pane, f32::NAN), pane);
+        assert_eq!(fit(pane, 0.0), pane);
+    }
+
+    #[test]
+    fn times_are_said_in_seconds_then_minutes() {
+        assert_eq!(spoken(0.2), "0 s");
+        assert_eq!(spoken(47.6), "48 s");
+        assert_eq!(spoken(80.0), "1 min 20 s");
+        assert_eq!(spoken(-3.0), "0 s");
+    }
+}

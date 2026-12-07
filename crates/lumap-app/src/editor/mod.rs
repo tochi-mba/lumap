@@ -718,16 +718,7 @@ impl LumapApp {
             self.live.drift.as_deref(),
             &mut actions,
         );
-        if self.panels.scan_sheet {
-            panels::steps::camera::sheet(
-                ctx,
-                &self.editor,
-                self.scan.as_ref(),
-                &self.live.skipped,
-                &mut self.panels,
-                &mut actions,
-            );
-        }
+        self.scan_sheet(ctx, &mut actions);
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
@@ -837,7 +828,7 @@ impl LumapApp {
     /// The camera actions the panels asked for.
     fn run_camera_actions(&mut self, actions: &panels::Actions) {
         let now = Instant::now();
-        self.run_scan_action(actions.scan.clone(), now);
+        self.run_scan_action(actions, now);
         if actions.scan_cancel {
             self.cancel_scan();
         }

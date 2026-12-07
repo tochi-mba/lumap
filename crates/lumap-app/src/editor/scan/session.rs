@@ -208,6 +208,8 @@ pub struct ScanSession {
     last_pattern: Option<Gray>,
     /// The picture the scan sheet fills in.
     preview: Option<super::preview::Preview>,
+    /// What the sheet tells of this projector's scan.
+    story: story::Story,
     workers: Vec<Receiver<WorkerResult>>,
     scans: Vec<ScanData>,
     drifts: Vec<DriftReport>,
@@ -283,6 +285,7 @@ impl ScanSession {
             tally: sync::Tally::default(),
             last_pattern: None,
             preview: None,
+            story: story::Story::default(),
             workers: Vec::new(),
             scans: Vec::new(),
             drifts: Vec::new(),
@@ -420,10 +423,8 @@ impl ScanSession {
         match self.phase {
             Phase::Showing => self.show(editor, hub, now),
             Phase::Decoding => self.collect_workers(editor),
-            Phase::Adjust(_) => {
-                // Keep the camera running so the sheet can show what it sees while aiming.
-                let _ = hub.ensure(&self.camera, now);
-            }
+            // Keep the camera running so the sheet can show what it sees while aiming.
+            Phase::Adjust(_) => self.aim(hub, now),
             Phase::Done | Phase::Failed(_) | Phase::Cancelled => {}
         }
     }
@@ -464,6 +465,8 @@ impl ScanSession {
             self.reshot = false;
             self.began = now;
             self.tally = sync::Tally::default();
+            self.story.reset();
+            self.preview = None;
         }
         let seen = stream.frames_seen();
         if seen == self.last_seen {
@@ -947,6 +950,8 @@ fn gray_frame(g: &Gray) -> Frame {
 mod adopt;
 #[path = "checks.rs"]
 mod checks;
+#[path = "story.rs"]
+pub mod story;
 
 #[cfg(test)]
 #[path = "session_tests.rs"]
