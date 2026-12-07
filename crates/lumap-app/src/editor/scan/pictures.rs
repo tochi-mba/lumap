@@ -200,11 +200,23 @@ mod tests {
         assert_eq!(over.len(), 2);
         assert_eq!(over[0].since, t0 + Duration::from_millis(33) * 2);
         assert_eq!(over[0].frames.len(), KEPT);
-        assert!(d.differs(&over[0].sample, &d.sample(&stripes(16, 0.0, 1.0, 9)).unwrap()) < 0.03);
-        assert!(d.differs(&over[1].sample, &d.sample(&stripes(8, 0.0, 1.0, 9)).unwrap()) < 0.03);
+        assert!(
+            d.differs(
+                &over[0].sample,
+                &d.sample(&stripes(16, 0.0, 1.0, 9)).unwrap()
+            ) < 0.03
+        );
+        assert!(
+            d.differs(
+                &over[1].sample,
+                &d.sample(&stripes(8, 0.0, 1.0, 9)).unwrap()
+            ) < 0.03
+        );
         // A frame of another size (the camera restarted) is ignored.
         let odd = Arc::new(Frame::solid(64, 36, [255; 4]));
-        assert!(p.see(&d, &odd, t0 + Duration::from_millis(33) * n).is_none());
+        assert!(p
+            .see(&d, &odd, t0 + Duration::from_millis(33) * n)
+            .is_none());
     }
 
     #[test]

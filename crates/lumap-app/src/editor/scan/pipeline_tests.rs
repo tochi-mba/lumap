@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::super::tests::{scan_timed, STEADY_ERROR};
+use super::super::tests::{scan_timed, scan_watched, STEADY_ERROR};
 use super::*;
 
 /// What a stream does when it comes back from a freeze.
@@ -68,6 +68,7 @@ fn a_camera_twenty_seconds_behind_is_scanned_in_under_two_minutes() {
         (Duration::from_secs(19)..Duration::from_secs(27)).contains(&lag),
         "measured lag {lag:?}"
     );
+    println!("took {took:?} at {lag:?} behind: {:?}", session.tally);
     assert!(took < Duration::from_secs(120), "took {took:?}");
     assert_eq!(session.tally.missed, 0, "{:?}", session.tally);
     assert_eq!(session.tally.reshoots, 0, "{:?}", session.tally);
@@ -87,6 +88,7 @@ fn a_stream_that_skips_what_it_missed_has_those_patterns_shown_again() {
         scan_timed("phone that skips (scan test)", 255, move |n| {
             feed[n.min(feed.len() - 1)]
         });
+    println!("took {took:?}: {:?}", session.tally);
     assert!(session.tally.reshoots >= 1, "{:?}", session.tally);
     assert!(took < Duration::from_secs(120), "took {took:?}");
     assert_eq!(session.tally.missed, 0, "{:?}", session.tally);
@@ -95,6 +97,59 @@ fn a_stream_that_skips_what_it_missed_has_those_patterns_shown_again() {
         "error {error:.2} px over {read:.2} of the picture; {:?}",
         session.tally
     );
+}
+
+#[test]
+fn what_the_steady_scan_cannot_read_is_photographed_pattern_by_pattern() {
+    // Two seconds behind, and every time the second block is shown one of its pictures goes
+    // missing (taken out by hand here: three freezes on cue are more than a feed can promise).
+    let mut spoiled = Vec::new();
+    let mut handed_over = None;
+    let (session, _editor, error, read, took) = scan_watched(
+        "phone that keeps losing a picture (scan test)",
+        255,
+        |n| n.checked_sub(60).unwrap_or(usize::MAX),
+        |session| {
+            let frame = session.frame;
+            if session.steady.plain && handed_over.is_none() {
+                // What the steady scan read is not photographed again.
+                handed_over = Some((frame, session.steady.have.clone()));
+            }
+            let Some(pipe) = session.steady.pipe.as_deref_mut() else {
+                return;
+            };
+            let second = pipe.blocks.get(2).map(|b| b.stripes.clone());
+            let now = pipe.blocks.get(pipe.next).map(|b| b.stripes.clone());
+            if now == second && pipe.pending.len() == 3 && !spoiled.contains(&pipe.next) {
+                spoiled.push(pipe.next);
+                pipe.pending.pop();
+            }
+        },
+    );
+    println!("took {took:?}: {:?}", session.tally);
+    assert_eq!(spoiled.len(), 3, "three showings: {spoiled:?}");
+    assert_eq!(session.tally.reshoots, 2, "{:?}", session.tally);
+    // The other two blocks were read at a steady pace; the second went pattern by pattern,
+    // from its coarsest stripe on.
+    let (frame, have) = handed_over.unwrap();
+    assert_eq!(have.iter().filter(|h| **h).count(), 16);
+    assert_eq!(
+        have.iter().position(|h| !*h),
+        Some(0),
+        "white and black apart"
+    );
+    assert_eq!(Some(frame), (2..have.len()).find(|&at| !have[at]));
+    assert!(!session.steady());
+    assert_eq!(session.tally.missed, 0, "{:?}", session.tally);
+    assert!(
+        error < STEADY_ERROR && read > 0.5,
+        "error {error:.2} px over {read:.2} of the picture; {:?}",
+        session.tally
+    );
+    // And the picture on the scan sheet got every pair of both axes, each in its turn.
+    let frames = GrayCode::new(PW, PH).frames().len();
+    assert_eq!(session.steady.cursor, [2 + (frames - 2) / 2, frames]);
+    assert!(session.steady.waiting.iter().all(Option::is_none));
 }
 
 /// A projector small enough to run through quickly, and the camera watching it.
@@ -106,7 +161,11 @@ const CH: u32 = 72;
 /// What a camera at twice the projector's size sees of a pattern.
 fn view(pattern: &Gray) -> Arc<Frame> {
     Arc::new(Frame::from_fn(CW, CH, |x, y| {
-        let l = if pattern.get(x / 2, y / 2) > 0 { 220 } else { 20 };
+        let l = if pattern.get(x / 2, y / 2) > 0 {
+            220
+        } else {
+            20
+        };
         [l, l, l, 255]
     }))
 }
@@ -302,7 +361,7 @@ fn a_block_with_a_picture_missing_is_shown_again_for_longer() {
     assert!(!photos(&found).contains(&lost));
     assert_eq!(count(&found, |f| matches!(f, Found::Again)), 1);
     assert!(!rig.pipe.done());
-    // Its eight go up again, two seconds each, and are read.
+    // Its eight go up again, a second and a half each, and are read.
     let found = rig.run(18, |_, _| false);
     assert_eq!(photos(&found), order(&rig.frames)[1]);
     assert!(rig.pipe.done());
@@ -336,7 +395,7 @@ fn what_three_showings_cannot_read_is_left_for_the_pattern_by_pattern_scan() {
     let mut rig = Rig::new();
     let blocks = order(&rig.frames);
     let never = blocks[0][2];
-    // 38 s for the first showing, then 17 s for each of the two after it.
+    // 38 s for the first showing, then 13 s and 17 s for the two after it.
     let found = rig.run(75, |up, _| up == Shown::Stripe(never));
     assert_eq!(count(&found, |f| matches!(f, Found::Again)), 2);
     assert_eq!(photos(&found).len(), 16);
@@ -349,13 +408,21 @@ fn a_black_photo_that_is_not_black_is_found_out_by_the_opening_markers() {
     // The stream skipped over black: the "black" photo shows the first marker.
     let mut rig = Rig::new();
     let first = marker(&rig.code, &rig.frames, 0).unwrap();
-    rig.black = Gray::from_fn(CW, CH, |x, y| if first.get(x / 2, y / 2) > 0 { 220 } else { 20 });
+    rig.black = Gray::from_fn(
+        CW,
+        CH,
+        |x, y| if first.get(x / 2, y / 2) > 0 { 220 } else { 20 },
+    );
     let found = rig.run(11, |_, _| false);
     assert_eq!(count(&found, |f| matches!(f, Found::Baseline)), 1);
     assert!(rig.pipe.markers.is_none());
     // Once photographing them again has been tried twice, the scan goes on regardless.
     let mut rig = Rig::new();
-    rig.black = Gray::from_fn(CW, CH, |x, y| if first.get(x / 2, y / 2) > 0 { 220 } else { 20 });
+    rig.black = Gray::from_fn(
+        CW,
+        CH,
+        |x, y| if first.get(x / 2, y / 2) > 0 { 220 } else { 20 },
+    );
     rig.strict = false;
     let found = rig.run(11, |_, _| false);
     assert_eq!(count(&found, |f| matches!(f, Found::Baseline)), 0);
@@ -366,8 +433,9 @@ fn a_black_photo_that_is_not_black_is_found_out_by_the_opening_markers() {
 fn a_camera_that_never_shows_the_markers_is_given_up_on() {
     let mut rig = Rig::new();
     let limit = Duration::from_secs(20);
-    // Frozen on black: the opening run ends nine and a half seconds in.
-    let found = rig.run(29, |up, _| up != Shown::Black);
+    // Frozen on black: the marker that ends the opening run goes up eight and a half seconds
+    // in, and the camera has twenty seconds from then to show it.
+    let found = rig.run(28, |up, _| up != Shown::Black);
     assert!(found.is_empty());
     assert!(!rig.pipe.lost(rig.now, limit));
     rig.run(1, |up, _| up != Shown::Black);
@@ -376,7 +444,13 @@ fn a_camera_that_never_shows_the_markers_is_given_up_on() {
     // A camera that shows everything but the marker that stays up at the end.
     let mut rig = Rig::new();
     let found = rig.run(60, |up, _| {
-        matches!(up, Shown::Marker { closes: Some(3), .. })
+        matches!(
+            up,
+            Shown::Marker {
+                closes: Some(3),
+                ..
+            }
+        )
     });
     assert_eq!(photos(&found).len(), 16);
     assert!(!rig.pipe.done());

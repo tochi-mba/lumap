@@ -727,7 +727,13 @@ mod tests {
         let dimmed = Gray::from_fn(CW, CH, |x, y| stripes(true).get(x, y) / 2 + 20);
         assert!(opposition(&stripes(false), &stripes(true), &fp).unwrap() < -0.95);
         assert!(opposition(&stripes(false), &dimmed, &fp).unwrap() < -0.95);
-        let other = Gray::from_fn(CW, CH, |x, y| if x >= CW / 2 && (y / 8) % 2 == 0 { 200 } else { 10 });
+        let other = Gray::from_fn(CW, CH, |x, y| {
+            if x >= CW / 2 && (y / 8) % 2 == 0 {
+                200
+            } else {
+                10
+            }
+        });
         assert!(opposition(&stripes(false), &other, &fp).unwrap().abs() < 0.1);
         assert!(opposition(&stripes(false), &black, &fp).is_none());
         assert!(opposition(&stripes(false), &stripes(true), &Gray::new(2, 2)).is_none());

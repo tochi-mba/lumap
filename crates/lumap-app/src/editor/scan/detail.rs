@@ -12,7 +12,7 @@ use lumap_vision::Gray;
 /// How far the watched pixels must have moved, on average and as a share of the swing between
 /// white and black, for the camera to be showing a different pattern. Stripes the camera
 /// resolves at all move them several times this; its noise and a breath of focus do not.
-const FLIPPED: f64 = 0.08;
+pub(super) const FLIPPED: f64 = 0.08;
 /// The newest frame may differ from the one before it by at most this share of the change
 /// since the pattern went up. A pattern still fading in (a phone smooths its video over a few
 /// frames) is not here yet, and noise alone changes as much from frame to frame as it does

@@ -496,7 +496,8 @@ impl ScanSession {
                 editor.scan_pattern =
                     Some((id.clone(), Arc::new(Frame::solid(w, h, [0, 0, 0, 255]))));
             }
-            if self.led.is_some_and(|t| now.duration_since(t) < LEAD_IN) || self.steady.flushing(now)
+            if self.led.is_some_and(|t| now.duration_since(t) < LEAD_IN)
+                || self.steady.flushing(now)
             {
                 return;
             }
@@ -611,12 +612,13 @@ impl ScanSession {
             self.shown = false;
             return;
         }
+        let at = self.frame;
         if let Some(d) = &mut self.decoder {
-            d.add(self.frame, &gray);
+            d.add(at, &gray);
         }
-        self.frame = self.steady.after(self.frame);
+        self.frame = self.steady.after(at);
         self.shown = false;
-        if self.read(editor, &id, pattern, gray) {
+        if self.read(editor, &id, (at, pattern), gray) {
             return;
         }
         if self.frame >= frames.len() {
@@ -640,8 +642,16 @@ impl ScanSession {
 
     /// Uses each photo beyond the decoder: white and black give the framing check (and may
     /// pause the scan for the camera to be fixed); each stripe and its inverse sharpen the
-    /// preview. Returns true when the scan paused.
-    fn read(&mut self, editor: &mut Editor, id: &str, pattern: PatternFrame, gray: Gray) -> bool {
+    /// preview. `of` is the pattern and its place in the code's frames. Returns true when the
+    /// scan paused.
+    fn read(
+        &mut self,
+        editor: &mut Editor,
+        id: &str,
+        of: (usize, PatternFrame),
+        gray: Gray,
+    ) -> bool {
+        let (at, pattern) = of;
         match pattern {
             PatternFrame::White => self.white_gray = Some(gray),
             PatternFrame::Black => {
@@ -670,22 +680,11 @@ impl ScanSession {
                     }
                 }
             }
-            PatternFrame::Bit {
-                inverted: false, ..
-            } => self.last_pattern = Some(gray),
-            PatternFrame::Bit {
-                axis,
-                inverted: true,
-                ..
-            } => {
-                if let (Some(p), Some(a), Some(w), Some(b)) = (
-                    &mut self.preview,
-                    &self.last_pattern,
-                    &self.white_gray,
-                    &self.black_gray,
-                ) {
-                    p.add(axis, a, &gray, w, b);
+            PatternFrame::Bit { inverted, .. } => {
+                if !inverted {
+                    self.last_pattern = Some(gray.clone());
                 }
+                self.develop(at, gray);
             }
         }
         false

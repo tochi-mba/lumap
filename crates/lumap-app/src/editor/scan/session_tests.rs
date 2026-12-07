@@ -366,6 +366,17 @@ pub(super) fn scan_timed(
     before: u8,
     source: impl Fn(usize) -> usize + Send + Sync + 'static,
 ) -> (ScanSession, Editor, f64, f64, Duration) {
+    scan_watched(name, before, source, |_| {})
+}
+
+/// The same, with `each` given the session after every tick: a hand in the works, for what a
+/// camera cannot be made to do on cue.
+pub(super) fn scan_watched(
+    name: &str,
+    before: u8,
+    source: impl Fn(usize) -> usize + Send + Sync + 'static,
+    mut each: impl FnMut(&mut ScanSession),
+) -> (ScanSession, Editor, f64, f64, Duration) {
     let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::new(Mutex::new(Vec::new()));
     let room = Room::flat_wall(PW, PH, CW, CH);
     let to_camera = room.faces[0].to_camera;
@@ -429,6 +440,7 @@ pub(super) fn scan_timed(
             .push(editor.scan_pattern.as_ref().map(|(_, f)| Arc::clone(f)));
         fake.advance();
         session.tick(&mut editor, &mut hub, now);
+        each(&mut session);
         if matches!(session.phase(), Phase::Adjust(_)) {
             session.accept();
         }

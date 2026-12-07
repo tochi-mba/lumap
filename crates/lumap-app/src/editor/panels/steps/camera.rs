@@ -546,7 +546,9 @@ fn scan_hint(session: &ScanSession, progress: &Progress) -> String {
     }
     let Some(framing) = session.framing() else {
         return if session.steady() {
-            "The camera runs seconds behind, so the patterns go up without waiting for it and              lumap reads them as the camera catches up. Keep the camera still and stay out of              the light."
+            "The camera runs seconds behind, so the patterns go up without waiting for it and \
+             lumap reads them as the camera catches up. Keep the camera still and stay out of \
+             the light."
                 .into()
         } else if session.light_overdue(std::time::Instant::now()) {
             "The wall is lit, and the camera has not shown it yet. A phone streamed to a busy \
@@ -575,7 +577,9 @@ fn scan_hint(session: &ScanSession, progress: &Progress) -> String {
         // camera's delay before it has shown the last of them.
         let behind = session.lag().unwrap_or_default().as_secs_f64();
         return format!(
-            "{light} The camera runs {behind:.0} s behind, so the patterns go up about one a              second without waiting for it, and lumap reads them as the camera catches up.              About {} s to go. Keep the camera still and stay out of the light.",
+            "{light} The camera runs {behind:.0} s behind, so the patterns go up about one a \
+             second without waiting for it, and lumap reads them as the camera catches up. \
+             About {} s to go. Keep the camera still and stay out of the light.",
             left.as_secs().max(1)
         );
     }

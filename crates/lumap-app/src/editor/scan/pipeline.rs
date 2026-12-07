@@ -60,7 +60,10 @@ const OPPOSED: f64 = -0.2;
 enum Shown {
     Black,
     /// A marker of this kind; the block it closes, when it closes one.
-    Marker { kind: usize, closes: Option<usize> },
+    Marker {
+        kind: usize,
+        closes: Option<usize>,
+    },
     /// A stripe pattern, by its place in the code's frames.
     Stripe(usize),
 }
@@ -131,10 +134,6 @@ pub(super) struct Pipeline {
     left: Vec<usize>,
     /// The faintest stripe pair read so far on each axis (X, Y).
     faintest: [Option<f64>; 2],
-    /// Photos the preview has yet to read (it reads each axis coarsest first), by their place
-    /// in the code's frames, and where it has got to on each axis.
-    waiting: Vec<Option<Gray>>,
-    cursor: [usize; 2],
 }
 
 /// The stripe patterns of a code in the order a steady scan shows them, a block at a time.
@@ -200,7 +199,10 @@ fn marker(code: &GrayCode, frames: &[PatternFrame], kind: usize) -> Option<Gray>
         }))
     };
     // The coarsest stripe of an axis may light a sliver only; the next two never do.
-    let (across, down) = (stripe(Axis::X, 1 + kind / 2)?, stripe(Axis::Y, 1 + kind % 2)?);
+    let (across, down) = (
+        stripe(Axis::X, 1 + kind / 2)?,
+        stripe(Axis::Y, 1 + kind % 2)?,
+    );
     Some(Gray::from_fn(across.width, across.height, |x, y| {
         if (across.get(x, y) > 0) == (down.get(x, y) > 0) {
             0
@@ -223,7 +225,6 @@ impl Pipeline {
             closes: Some(0),
         };
         queue.push_back((first, slot));
-        let x_pairs = bits(frames, Axis::X).len();
         let mut pipeline = Self {
             queue,
             until: now,
@@ -245,8 +246,6 @@ impl Pipeline {
             glanced: None,
             left: Vec::new(),
             faintest: [None; 2],
-            waiting: vec![None; frames.len()],
-            cursor: [2, 2 + 2 * x_pairs],
         };
         for stripes in order(frames) {
             pipeline.add(stripes, 1);
@@ -257,8 +256,8 @@ impl Pipeline {
     /// Queues a block and the marker that closes it.
     fn add(&mut self, stripes: Vec<usize>, showing: u32) {
         let number = self.blocks.len();
-        // Shown again, each pattern stays up longer.
-        let hold = (self.slot * showing).min(SLOT_MAX.max(self.slot));
+        // Shown again, each pattern stays up half as long again, then twice as long.
+        let hold = (self.slot * (showing + 1) / 2).min(SLOT_MAX.max(self.slot));
         self.queue
             .extend(stripes.iter().map(|&s| (Shown::Stripe(s), hold)));
         let closing = Shown::Marker {
@@ -319,7 +318,7 @@ impl Pipeline {
     fn read(
         &mut self,
         detail: &Detail,
-        base: &Base,
+        base: &Base<'_>,
         fresh: &Arc<Frame>,
         now: Instant,
         found: &mut Vec<Found>,
@@ -343,7 +342,7 @@ impl Pipeline {
     fn picture(
         &mut self,
         detail: &Detail,
-        base: &Base,
+        base: &Base<'_>,
         picture: &Picture,
         over: bool,
         found: &mut Vec<Found>,
@@ -367,6 +366,7 @@ impl Pipeline {
                     .iter()
                     .all(|(_, small)| lit(&black, small) && lit(small, &white));
                 if base.strict && !sound {
+                    self.opening.clear();
                     found.push(Found::Baseline);
                     return;
                 }
@@ -404,11 +404,11 @@ impl Pipeline {
     }
 
     /// The camera shows a marker of this kind, first held at `since`.
-    fn marker(&mut self, kind: usize, since: Instant, base: &Base, found: &mut Vec<Found>) {
+    fn marker(&mut self, kind: usize, since: Instant, base: &Base<'_>, found: &mut Vec<Found>) {
         // The next block this kind of marker closes, of those whose marker has gone up.
         let shown = |b: &Block| b.closed.is_some_and(|t| t <= since);
-        let number = (self.next..self.blocks.len())
-            .find(|&n| n % MARKERS == kind && shown(&self.blocks[n]));
+        let number =
+            (self.next..self.blocks.len()).find(|&n| n % MARKERS == kind && shown(&self.blocks[n]));
         let Some(number) = number else {
             // The marker before, once more: whatever came between was no block.
             self.spoiled |= !self.pending.is_empty();
@@ -445,7 +445,7 @@ impl Pipeline {
         &mut self,
         number: usize,
         photos: Vec<Gray>,
-        base: &Base,
+        base: &Base<'_>,
         found: &mut Vec<Found>,
     ) -> bool {
         let stripes = self.blocks[number].stripes.clone();
@@ -453,7 +453,9 @@ impl Pipeline {
         for (at, &pattern) in stripes.iter().enumerate() {
             // A pattern is followed in the code's frames by its inverse.
             let (Some(PatternFrame::Bit { axis, .. }), Some(inverse)) = (
-                base.frames.get(pattern).filter(|_| pattern.is_multiple_of(2)),
+                base.frames
+                    .get(pattern)
+                    .filter(|_| pattern.is_multiple_of(2)),
                 stripes.iter().position(|&s| s == pattern + 1),
             ) else {
                 continue;
@@ -513,6 +515,13 @@ pub(super) struct Steady {
     flush: Option<Instant>,
     /// When the scan last ran.
     now: Option<Instant>,
+    /// The camera has shown something other than a flat picture since the run began: from
+    /// then on a flat picture is a phone's paused screen, not the black the run began with.
+    lively: bool,
+    /// Stripe photos the preview has yet to read, by their place in the code's frames, and
+    /// where it has got to on each axis (X, Y): it reads an axis coarsest first.
+    waiting: Vec<Option<Gray>>,
+    cursor: [usize; 2],
 }
 
 impl Steady {
@@ -522,10 +531,14 @@ impl Steady {
     pub(super) fn stop(&mut self, lag: Option<Duration>) {
         if self.pipe.take().is_some() {
             let behind = lag.unwrap_or(HOLD);
-            self.flush = self.now.map(|t| t + behind * 5 / 4 + Duration::from_secs(1));
+            self.flush = self
+                .now
+                .map(|t| t + behind * 5 / 4 + Duration::from_secs(1));
         }
         self.have.clear();
+        self.waiting.clear();
         self.plain = false;
+        self.lively = false;
     }
 
     /// True while the camera may still be showing a run that was stopped.
@@ -557,12 +570,15 @@ impl ScanSession {
         Some(pipe.to_show(now) + self.lag.unwrap_or_default())
     }
 
-    /// True when white went up a while ago and the camera has not shown it, or showed it
-    /// late: this camera is not worth waiting for pattern by pattern.
+    /// True when this camera is not worth waiting for pattern by pattern: white went up a
+    /// while ago and the camera has yet to show it, or white is photographed and showed late.
+    /// (White that has just shown is left up until its photo is taken: black would be in the
+    /// camera's picture before a slow exposure had settled on white.)
     fn behind(&self, frames: &[PatternFrame], now: Instant) -> bool {
-        let late = match self.changed_at {
-            None => now.duration_since(self.shown_at) >= HOLD,
-            Some(_) => self.lags.last().is_some_and(|lag| *lag >= BEHIND),
+        let late = match (self.frame, self.changed_at) {
+            (0, None) => now.duration_since(self.shown_at) >= HOLD,
+            (1, _) => self.lags.last().is_some_and(|lag| *lag >= BEHIND),
+            _ => false,
         };
         late && !self.steady.plain && markable(frames)
     }
@@ -617,7 +633,8 @@ impl ScanSession {
             return pipe.black_at;
         }
         if let (Some(code), Some(pattern)) = (&self.code, frames.get(self.frame)) {
-            editor.scan_pattern = Some((id.to_string(), Arc::new(gray_frame(&code.render(pattern)))));
+            editor.scan_pattern =
+                Some((id.to_string(), Arc::new(gray_frame(&code.render(pattern)))));
         }
         now
     }
@@ -663,11 +680,15 @@ impl ScanSession {
         fresh: &Arc<Frame>,
         now: Instant,
     ) {
-        // A phone's paused screen is no pattern; one that stays ends the scan.
-        if frames
-            .get(2)
-            .is_some_and(|stripe| self.waiting_out_blank(editor, fresh, *stripe, now))
-        {
+        // A phone's paused screen is no pattern; one that stays ends the scan. Until the
+        // markers show, though, the camera is on the black the run began with, as flat as that.
+        self.steady.lively = self.steady.lively
+            || !lumap_vision::feed::is_blank(fresh.width, fresh.height, &fresh.rgba);
+        let paused = self.steady.lively
+            && frames
+                .get(2)
+                .is_some_and(|stripe| self.waiting_out_blank(editor, fresh, *stripe, now));
+        if paused {
             return;
         }
         let limit = PATIENCE.max(self.lag.unwrap_or_default() * 5 / 2);
@@ -698,7 +719,7 @@ impl ScanSession {
         let mut baseline = false;
         for find in found {
             match find {
-                Found::Photo(at, photo) => self.keep_photo(id, frames, at, photo),
+                Found::Photo(at, photo) => self.keep_photo(id, at, photo),
                 Found::Behind(lag) => {
                     self.lags.push(lag);
                     self.lag = sync::typical(&self.lags);
@@ -716,9 +737,8 @@ impl ScanSession {
         }
     }
 
-    /// A stripe pattern's photo from the steady run: to the decoder, and to the preview once
-    /// the coarser stripes of its axis are in.
-    fn keep_photo(&mut self, id: &str, frames: &[PatternFrame], at: usize, photo: Gray) {
+    /// A stripe pattern's photo from the steady run: to the decoder, and to the preview.
+    fn keep_photo(&mut self, id: &str, at: usize, photo: Gray) {
         if std::env::var_os("LUMAP_SCAN_DEBUG").is_some() {
             let path = self.root.join(id).join("captures");
             let (w, h, data) = (photo.width, photo.height, photo.data.clone());
@@ -737,32 +757,44 @@ impl ScanSession {
             *have = true;
         }
         self.frame = 2 + self.steady.have.iter().filter(|h| **h).count();
-        let (Some(pipe), Some(preview), Some(white), Some(black)) = (
-            self.steady.pipe.as_deref_mut(),
+        self.develop(at, photo);
+    }
+
+    /// A stripe photo for the preview. The preview reads each axis coarsest first, and a
+    /// steady scan photographs the stripes in another order: each pair is handed on once the
+    /// coarser pairs of its axis have been.
+    pub(super) fn develop(&mut self, at: usize, photo: Gray) {
+        let (Some(code), Some(preview), Some(white), Some(black)) = (
+            &self.code,
             &mut self.preview,
             &self.white_gray,
             &self.black_gray,
         ) else {
             return;
         };
-        if let Some(slot) = pipe.waiting.get_mut(at) {
+        let frames = code.frames();
+        let Steady {
+            waiting, cursor, ..
+        } = &mut self.steady;
+        if waiting.len() != frames.len() {
+            *waiting = vec![None; frames.len()];
+            *cursor = [2, 2 + 2 * bits(frames, Axis::X).len()];
+        }
+        if let Some(slot) = waiting.get_mut(at) {
             *slot = Some(photo);
         }
         for axis in [Axis::X, Axis::Y] {
-            let cursor = &mut pipe.cursor[usize::from(axis == Axis::Y)];
-            let on_axis = |at: usize| {
-                matches!(frames.get(at), Some(PatternFrame::Bit { axis: a, .. }) if *a == axis)
-            };
-            while on_axis(*cursor) {
-                let (Some(Some(a)), Some(Some(b))) =
-                    (pipe.waiting.get(*cursor), pipe.waiting.get(*cursor + 1))
+            let next = &mut cursor[usize::from(axis == Axis::Y)];
+            while matches!(frames.get(*next), Some(PatternFrame::Bit { axis: a, .. }) if *a == axis)
+            {
+                let (Some(Some(a)), Some(Some(b))) = (waiting.get(*next), waiting.get(*next + 1))
                 else {
                     break;
                 };
                 preview.add(axis, a, b, white, black);
-                pipe.waiting[*cursor] = None;
-                pipe.waiting[*cursor + 1] = None;
-                *cursor += 2;
+                waiting[*next] = None;
+                waiting[*next + 1] = None;
+                *next += 2;
             }
         }
     }
