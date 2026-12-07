@@ -22,6 +22,11 @@ pub fn card(
 ) {
     crate::theme::section_header(ui, "Camera");
     let names: Vec<String> = hub.devices().iter().map(|d| d.name.clone()).collect();
+    if names.is_empty() && hub.looking() {
+        // The cameras are listed on a thread of their own: the list is a few frames away.
+        looking(ui);
+        return;
+    }
     if names.is_empty() {
         ui.label(
             RichText::new(
@@ -61,6 +66,9 @@ pub fn card(
             hub.refresh();
         }
     });
+    if hub.looking() {
+        looking(ui);
+    }
     let device = if chosen.is_empty() {
         names[0].clone()
     } else {
@@ -121,6 +129,14 @@ pub fn card(
             actions.scan = Some((Kind::Drift, None));
         }
     });
+}
+
+/// Says the cameras are being listed. The list arrives from a thread of its own, and the hub
+/// only takes it in when a frame asks, so this keeps frames coming.
+pub fn looking(ui: &mut egui::Ui) {
+    ui.label(RichText::new("Looking for cameras…").weak().small());
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(50));
 }
 
 /// Under a camera that is not running: why, and that it comes back without being asked. The

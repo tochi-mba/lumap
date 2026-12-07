@@ -70,15 +70,18 @@ fn app(editor: Editor) -> LumapApp {
     };
     let mut app = LumapApp::new(editor, &launch, monitors(), wgpu::TextureFormat::Rgba8Unorm);
     app.panels.dialogs = Box::new(FakeDialogs::default());
-    // A fake camera, so no test touches a real webcam or lists the machine's devices.
-    app.camera = super::camera::CameraHub::new(std::sync::Arc::new(
-        lumap_sources::live_input::camera::FakeCamera::solid(
+    // A fake camera, so no test touches a real webcam or lists the machine's devices: for the
+    // editor's own camera use and for camera content alike.
+    let cameras: std::sync::Arc<dyn lumap_sources::live_input::camera::CameraBackend> =
+        std::sync::Arc::new(lumap_sources::live_input::camera::FakeCamera::solid(
             "Test camera",
             64,
             36,
             [30, 30, 30, 255],
-        ),
-    ));
+        ));
+    app.editor.cameras = std::sync::Arc::clone(&cameras);
+    // The cameras are listed on a thread of their own: have the list in before the first frame.
+    app.camera = super::camera::fakes::listed(super::camera::CameraHub::new(cameras));
     app
 }
 

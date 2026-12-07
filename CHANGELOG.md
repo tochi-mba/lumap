@@ -69,6 +69,25 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   it is in view. Zones are watched while their meters are in view or something is mapped to
   them; once the card had been opened with a zone, they used to keep the camera on for the rest
   of the session, on every step.
+- **A show with a camera as content opens at once, and the camera comes back by itself.** A
+  camera used as content was opened where the editor and every projector window are drawn, when
+  the show loaded and again each time any content was added, removed or changed: a phone that
+  takes seconds to answer froze everything for as long. One that did not open on that single
+  try showed the magenta "missing" pattern until the show was reopened. Camera content now
+  starts its camera on a thread of its own and is black until the first picture arrives. A
+  camera that will not open, or that drops out mid-show, is tried again after 2, 4 and then
+  every 8 seconds, as the editor's own camera is, and the surface keeps its last picture
+  meanwhile. The content panel says when the camera is starting and why it is away. Changing
+  other content no longer restarts a camera that is running.
+- **Looking for cameras never freezes the editor.** Listing the cameras (one ffmpeg run, the
+  first time a camera card is shown and on *Refresh*) happened where the editor is drawn. It
+  now runs on a thread of its own: the camera cards say *Looking for cameras* until the list
+  arrives, and *Refresh* keeps the list it has until the new one is in. A scan asked for in
+  that moment, by a show that has not chosen a camera, says "Still looking for cameras"
+  instead of "There is no camera"; the lab's `camera.json` has `looking`.
+- **The ffmpeg path setting reaches the camera.** The cameras kept the ffmpeg found when lumap
+  started, before the saved path was applied, so a path set in the settings was used for videos
+  and not for cameras. The camera now finds ffmpeg each time it runs it.
 - **Two cameras run side by side.** A show that draws with a desk webcam while another camera
   watches the wall had the two push each other out, each opened again every frame. Each camera
   now keeps its own stream, and one that is slow to open no longer holds up the other.

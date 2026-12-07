@@ -164,14 +164,19 @@ fn last_words(log: &Mutex<VecDeque<String>>) -> String {
 
 /// Cameras through ffmpeg: the default [`CameraBackend`].
 pub struct FfmpegCamera {
-    tools: Tools,
+    /// The ffmpeg to run; `None` finds it each time it is run.
+    tools: Option<Tools>,
     api: Option<Api>,
 }
 
 impl Default for FfmpegCamera {
-    /// ffmpeg found by [`Tools::discover`]: the setting, the bundled copy, then the PATH.
+    /// ffmpeg found by [`Tools::discover`] each time it is run (the setting, the bundled copy,
+    /// then the PATH), so a backend kept for the whole session follows the ffmpeg path setting.
     fn default() -> Self {
-        Self::new(Tools::discover().0)
+        Self {
+            tools: None,
+            api: Api::native(),
+        }
     }
 }
 
@@ -183,12 +188,20 @@ impl FfmpegCamera {
 
     /// Cameras through the given ffmpeg and capture API (tests run every API everywhere).
     pub(super) fn with_api(tools: Tools, api: Option<Api>) -> Self {
-        Self { tools, api }
+        Self {
+            tools: Some(tools),
+            api,
+        }
+    }
+
+    /// The ffmpeg to run now.
+    fn tools(&self) -> Tools {
+        self.tools.clone().unwrap_or_else(|| Tools::discover().0)
     }
 
     /// The stderr of an ffmpeg device listing (empty when ffmpeg cannot run).
     fn run_list(&self, args: &[&str]) -> String {
-        crate::live_input::background(&self.tools.ffmpeg)
+        crate::live_input::background(&self.tools().ffmpeg)
             .args(args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -258,10 +271,11 @@ impl CameraBackend for FfmpegCamera {
             return Err(SourceError::Unavailable(device.to_string(), "camera"));
         };
         let camera = self.resolve(api, device)?;
+        let tools = self.tools();
         let attempts = attempts(settings);
         let (mut i, mut fps_mode, mut reason) = (0, true, String::new());
         while let Some(attempt) = attempts.get(i) {
-            match FfmpegStream::start(&self.tools, api, &camera, attempt, fps_mode) {
+            match FfmpegStream::start(&tools, api, &camera, attempt, fps_mode) {
                 Ok(stream) => return Ok(Arc::new(stream)),
                 Err(why) => {
                     if fps_mode && why.contains("fps_mode") {

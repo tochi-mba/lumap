@@ -435,13 +435,14 @@ impl LumapApp {
                 }
             }
             Pending::New => {
-                let fresh = Editor::new(Project::default(), None);
+                let cameras = self.editor.cameras.clone();
+                let fresh = Editor::with_cameras(Project::default(), None, cameras);
                 let mut old = std::mem::replace(&mut self.editor, fresh);
                 self.editor.adopt_services(&mut old);
                 self.canvas.reset_view();
                 self.panels.home = true;
             }
-            Pending::Open(path) => match Editor::open(&path) {
+            Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     e.adopt_services(&mut self.editor);
                     if let Some(auto) = crate::autosave::recoverable(&path) {

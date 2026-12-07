@@ -144,6 +144,7 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
     json!({
         "chosen": app.editor.project.camera.device,
         "devices": devices,
+        "looking": app.camera.looking(),
         "status": status,
         "vision_fps": app.vision.as_ref().map(|v| v.seen().fps),
     })
@@ -224,7 +225,7 @@ pub fn vision(app: &mut LumapApp, name: &str, now: Instant) -> Reply {
         };
     }
     let Some(device) = app.camera_device() else {
-        return Reply::Error(409, "There is no camera.".into());
+        return Reply::Error(409, app.no_camera());
     };
     let Some(frame) = app.camera.latest(&device, now) else {
         return Reply::Error(503, "The camera has no picture yet.".into());

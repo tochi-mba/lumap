@@ -17,6 +17,7 @@ pub mod sequence;
 pub mod spout;
 pub mod video;
 
+use live_input::camera::CameraBackend;
 use lumap_core::project::{Playback, Project, Source, SourceKind};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -141,6 +142,20 @@ pub trait FrameSource: Send {
     /// Adopts changed settings that do not need the file reopened (generator speed and
     /// colour). Other sources ignore this.
     fn configure(&mut self, _kind: &SourceKind) {}
+    /// Why the source shows a stand-in instead of a picture of its own, while it does. Only
+    /// sources that open in the background (cameras) ever say.
+    fn standby(&self) -> Option<Standby> {
+        None
+    }
+}
+
+/// Why a live source shows a stand-in (black, or its last picture) instead of its own picture.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Standby {
+    /// It is being opened and nothing has gone wrong: its picture is a moment away.
+    Starting,
+    /// It would not open, or it stopped, and is tried again by itself. The message says why.
+    Retrying(String),
 }
 
 /// A source that always returns the same frame.
@@ -169,6 +184,18 @@ pub const PATTERN_SIZE: (u32, u32) = (1024, 1024);
 ///
 /// `base_dir` resolves relative image paths; it should be the project file's folder.
 pub fn open_source(source: &Source, base_dir: &Path) -> Result<Box<dyn FrameSource>, SourceError> {
+    open_source_with(source, base_dir, &live_input::camera::backend())
+}
+
+/// [`open_source`] with cameras reached through `cameras` instead of the platform's own.
+///
+/// A camera is never opened here: its source returns at once and starts the camera on a thread
+/// of its own when it is first polled (see [`live_input::camera::open_source`]).
+pub fn open_source_with(
+    source: &Source,
+    base_dir: &Path,
+    cameras: &Arc<dyn CameraBackend>,
+) -> Result<Box<dyn FrameSource>, SourceError> {
     let (w, h) = PATTERN_SIZE;
     match &source.kind {
         SourceKind::TestPattern { pattern } => Ok(Box::new(StaticSource(Arc::new(
@@ -184,7 +211,10 @@ pub fn open_source(source: &Source, base_dir: &Path) -> Result<Box<dyn FrameSour
         SourceKind::Spout { sender } => {
             live_input::open(&source.id, live_input::Provider::Spout, sender)
         }
-        SourceKind::Camera { device } => live_input::camera::open_source(&source.id, device),
+        SourceKind::Camera { device } => Ok(live_input::camera::open_source_with(
+            Arc::clone(cameras),
+            device,
+        )),
         SourceKind::Room { .. } | SourceKind::Paint { .. } => Ok(Box::new(StaticSource(Arc::new(
             Frame::solid(16, 16, [0, 0, 0, 0]),
         )))),
@@ -217,16 +247,35 @@ pub struct SourceSet {
     sources: HashMap<String, Box<dyn FrameSource>>,
     cache: HashMap<String, Arc<Frame>>,
     time: f64,
+    /// The camera each camera source shows, by source id.
+    cameras: HashMap<String, String>,
 }
 
 impl SourceSet {
     /// Opens every source in the project. Sources that fail to open are reported and
     /// replaced with a magenta "missing" frame so the show keeps running.
+    ///
+    /// Cameras are the exception: one can take seconds to answer, so it is opened on a thread
+    /// of its own once the set is polled, shows black until its first picture arrives, and is
+    /// tried again by itself for as long as it will not open. It is never reported here.
     pub fn open(project: &Project, base_dir: &Path) -> (Self, Vec<SourceError>) {
+        Self::open_with(project, base_dir, &live_input::camera::backend())
+    }
+
+    /// [`SourceSet::open`] with cameras reached through `cameras` instead of the platform's own.
+    pub fn open_with(
+        project: &Project,
+        base_dir: &Path,
+        cameras: &Arc<dyn CameraBackend>,
+    ) -> (Self, Vec<SourceError>) {
         let mut sources: HashMap<String, Box<dyn FrameSource>> = HashMap::new();
         let mut errors = Vec::new();
+        let mut shown = HashMap::new();
         for s in &project.sources {
-            match open_source(s, base_dir) {
+            if let SourceKind::Camera { device } = &s.kind {
+                shown.insert(s.id.clone(), device.clone());
+            }
+            match open_source_with(s, base_dir, cameras) {
                 Ok(src) => {
                     sources.insert(s.id.clone(), src);
                 }
@@ -245,9 +294,36 @@ impl SourceSet {
                 sources,
                 cache: HashMap::new(),
                 time: 0.0,
+                cameras: shown,
             },
             errors,
         )
+    }
+
+    /// Takes over from `old`, the set this one replaces, every camera source this set shows the
+    /// same way (same source id, same camera): its running stream and its last picture move
+    /// across, so reopening a show's sources after an edit elsewhere does not restart a camera
+    /// that is already sending pictures.
+    pub fn keep_cameras(&mut self, old: &mut Self) {
+        for (id, device) in &self.cameras {
+            if old.cameras.get(id) != Some(device) {
+                continue;
+            }
+            if let Some(source) = old.sources.remove(id) {
+                old.cameras.remove(id);
+                self.sources.insert(id.clone(), source);
+                if let Some(frame) = old.cache.remove(id) {
+                    self.cache.insert(id.clone(), frame);
+                }
+            }
+        }
+    }
+
+    /// Why a source shows a stand-in instead of its own picture: a camera that is still
+    /// starting, or one that is away and being tried again. `None` for every source that has
+    /// its picture, and for unknown ids.
+    pub fn standby(&self, id: &str) -> Option<Standby> {
+        self.sources.get(id).and_then(|s| s.standby())
     }
 
     /// Sets the frame-clock time (seconds) that the next poll renders at.
@@ -310,6 +386,7 @@ impl SourceSet {
     /// Replaces or adds a source at runtime (used by the editor when a source is edited).
     pub fn insert(&mut self, id: String, source: Box<dyn FrameSource>) {
         self.cache.remove(&id);
+        self.cameras.remove(&id);
         self.sources.insert(id, source);
     }
 }

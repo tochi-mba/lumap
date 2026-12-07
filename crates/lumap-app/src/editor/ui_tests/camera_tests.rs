@@ -1,17 +1,17 @@
-//! The camera through the real UI: it runs only while something on screen needs it, and opening
-//! it never holds up a frame.
+//! The camera through the real UI: it runs only while something on screen needs it, and neither
+//! opening it, listing the cameras nor loading a show that uses one as content holds up a frame.
 
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use crate::editor::camera::fakes::{eventually, Slow};
+use crate::editor::camera::fakes::{eventually, listed, Slow, SlowList};
 use crate::editor::camera::{CameraHub, CameraStatus};
 use crate::editor::scan::Kind;
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use lumap_core::cammap::CamKey;
 use lumap_core::midimap::MidiMode;
-use lumap_core::project::{demo_project, Zone};
+use lumap_core::project::{demo_project, Source, SourceKind, Zone};
 use lumap_sources::live_input::camera::FakeCamera;
 use std::sync::Arc;
 use std::time::Instant;
@@ -33,7 +33,7 @@ fn camera(name: &str) -> Arc<FakeCamera> {
 /// Camera card starts below the fold, the way it does on a laptop.
 fn show_step(camera: &Arc<FakeCamera>) -> Harness<'static, LumapApp> {
     let mut app = app(Editor::new(demo_project(), None));
-    app.camera = CameraHub::new(Arc::clone(camera) as Arc<_>);
+    app.camera = listed(CameraHub::new(Arc::clone(camera) as Arc<_>));
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(1400.0, SHORT))
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
@@ -211,4 +211,158 @@ fn a_scan_started_before_its_camera_is_ready_waits_for_it() {
     click(&mut h, "Stop scanning");
     click(&mut h, "Close");
     assert!(h.state().scan_session().is_none());
+}
+
+/// The colour of the camera used as content below, and of the black shown before it arrives.
+const CONTENT: [u8; 4] = [200, 40, 40, 255];
+const BLACK: [u8; 4] = [0, 0, 0, 255];
+/// What the content panel says under camera content whose camera has not answered yet.
+const STARTING: &str = "Starting the camera. It is black until its picture arrives.";
+
+/// The colour camera content `id` shows now.
+fn shown(h: &Harness<'static, LumapApp>, id: &str) -> Option<[u8; 4]> {
+    h.state().editor.sources.frame(id).map(|f| f.pixel(0, 0))
+}
+
+#[test]
+fn loading_a_show_with_a_slow_camera_as_content_keeps_the_editor_drawing() {
+    let _settings = settings_guard();
+    let name = "Slow phone as content (ui test)";
+    let (slow, open) = Slow::new(FakeCamera::solid(name, 64, 36, CONTENT));
+    // A show on disk with that camera on one of its surfaces.
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("camera.lumap.toml");
+    let mut show = demo_project();
+    show.sources.push(Source {
+        id: "phone".into(),
+        kind: SourceKind::Camera {
+            device: name.into(),
+        },
+    });
+    show.surfaces[0].source = "phone".into();
+    show.save(&path).unwrap();
+
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.cameras = Arc::clone(&slow) as Arc<_>;
+    // The show opens at once, though its camera has not: were the camera opened where the show
+    // is loaded, this call would never return (nothing has let the camera through yet).
+    h.state_mut().perform(Pending::Open(path.clone()));
+    assert_eq!(h.state().editor.path.as_deref(), Some(path.as_path()));
+    assert!(eventually(|| {
+        h.run_steps(1);
+        slow.entered() == 1
+    }));
+    // The camera is opening, and will be for as long as this test holds it. Every one of these
+    // frames is drawn all the same: the content is black (not the magenta of something
+    // missing), nothing is reported as failed, and its panel says what is going on.
+    h.run_steps(10);
+    assert_eq!(shown(&h, "phone"), Some(BLACK));
+    assert!(!h.state().editor.status.contains("failed to open"));
+    h.state_mut().editor.selection = Selection::Source("phone".into());
+    step(&mut h, "3 Content");
+    assert!(h.query_by_label("Content phone").is_some());
+    assert!(h.query_by_label(STARTING).is_some());
+    assert_eq!(slow.entered(), 1, "one attempt, however many frames");
+
+    // The camera answers: its picture is on the surface without anyone asking again.
+    open.send(()).unwrap();
+    assert!(eventually(|| {
+        h.run_steps(1);
+        shown(&h, "phone") == Some(CONTENT)
+    }));
+    h.run_steps(2);
+    assert!(h.query_by_label(STARTING).is_none());
+
+    // Other content is added and every source is opened again: the camera that is running
+    // stays as it is, and its content never goes back to black.
+    h.state_mut()
+        .editor
+        .add_source(SourceKind::Solid { color: [1.0; 4] });
+    assert_eq!(shown(&h, "phone"), Some(CONTENT));
+    h.run_steps(5);
+    assert_eq!(shown(&h, "phone"), Some(CONTENT));
+    assert_eq!(slow.entered(), 1, "the camera was opened again");
+}
+
+#[test]
+fn camera_content_whose_camera_goes_away_says_so_and_keeps_the_editor_drawing() {
+    let _settings = settings_guard();
+    let name = "Phone as content that is not there (ui test)";
+    // The cameras the show can reach do not include the one its content names: a phone that is
+    // off the network.
+    let cameras = Arc::new(FakeCamera::solid(
+        "Another camera (ui test)",
+        64,
+        36,
+        CONTENT,
+    ));
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.cameras = Arc::clone(&cameras) as Arc<_>;
+    let id = h.state_mut().editor.add_source(SourceKind::Camera {
+        device: name.into(),
+    });
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    step(&mut h, "3 Content");
+    // The attempt fails on its own thread; the panel says why and that lumap keeps trying, and
+    // the content is black rather than missing.
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("The camera is not sending pictures.")
+            .is_some()
+    }));
+    assert!(h
+        .query_by_label(
+            "lumap keeps trying: the picture comes back by itself when the camera does."
+        )
+        .is_some());
+    assert_eq!(shown(&h, &id), Some(BLACK));
+    assert!(!h.state().editor.status.contains("failed to open"));
+    assert_eq!(cameras.opens(), 0);
+}
+
+#[test]
+fn the_camera_card_says_it_is_looking_until_the_cameras_are_listed() {
+    let _settings = settings_guard();
+    let name = "Camera slow to be listed (ui test)";
+    let (system, list, hub) = SlowList::hub(FakeCamera::solid(name, 64, 36, [30, 30, 30, 255]));
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().camera = hub;
+    step(&mut h, "1 Setup");
+    // The list is being fetched, and will be for as long as this test holds it. Every one of
+    // these frames is drawn all the same, and the card says what is going on instead of
+    // "No camera found".
+    assert!(eventually(|| {
+        h.run_steps(1);
+        system.entered() == 1
+    }));
+    h.run_steps(10);
+    assert!(h.query_by_label("Looking for cameras…").is_some());
+    assert!(h.query_by_label("Look for cameras again").is_none());
+    assert!(h.query_by_label("Look through it").is_none());
+    assert_eq!(system.entered(), 1, "listed once, however many frames");
+
+    // The list arrives: the card offers the camera without anyone asking again.
+    list.send(()).unwrap();
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Look through it").is_some()
+    }));
+    assert!(h.query_by_label("Looking for cameras…").is_none());
+    assert!(h.query_by_label("Scan the room").is_some());
+
+    // Refresh lists them again: the camera stays on offer while the new list is fetched.
+    click(&mut h, "Refresh");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        system.entered() == 2
+    }));
+    h.run_steps(5);
+    assert!(h.query_by_label("Looking for cameras…").is_some());
+    assert!(h.query_by_label("Look through it").is_some());
+    list.send(()).unwrap();
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Looking for cameras…").is_none()
+    }));
+    assert!(h.query_by_label("Look through it").is_some());
 }
