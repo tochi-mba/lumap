@@ -32,6 +32,22 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   up to seven behind, every stripe the camera resolves is now seen arriving and the map is as
   true as through a steady camera. Stripes that differ by more than white and black did mean
   those two photos were taken late: they are taken again instead of spoiling the whole scan.
+- **A camera many seconds behind is scanned in about a minute and a half.** The scan waited
+  for the camera to show each of its 46 patterns before putting up the next, so every pattern
+  cost the camera's whole delay: over fifteen minutes through a hot phone twenty seconds
+  behind, longer than the phone lasted. When white has been up three and a half seconds and
+  the camera has not shown it (or showed it more than a second and a half late), the patterns
+  now go up about one a second without waiting, and the scan reads them out of the camera's
+  stream by their order, however late they arrive and however the stream freezes and hurries
+  on the way. The stripes are shown coarse and fine by turns, with one of four chequered
+  markers after every eight; eight pictures between the expected markers, each clear pattern
+  the opposite of its inverse, are eight patterns read, and anything else (the stream skipped,
+  a hand went through the light) is shown again after the rest, each pattern for longer. What
+  three showings cannot read goes back to the pattern-by-pattern scan. In the simulated scan
+  through a camera twenty seconds behind, in fits, with a five-second freeze, the map is as
+  true as through a steady camera and the scan takes under seventy seconds instead of
+  fifteen minutes; a camera less than a second and a half behind is scanned as before. The
+  scan sheet says which way the scan is running and how long is left.
 - **The projectors stay on.** While a projector window is open or the show is live, lumap holds
   the computer's displays on. Before, a show that ran on cues, OSC, MIDI or the phone remote
   with nobody touching the keyboard went dark when the system's "turn off the display" minutes

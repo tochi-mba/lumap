@@ -19,7 +19,7 @@ const PH: u32 = 36;
 const CW: u32 = 128;
 const CH: u32 = 72;
 
-fn editor_with(id: &str) -> Editor {
+pub(super) fn editor_with(id: &str) -> Editor {
     let mut project = Project::default();
     project.outputs.push(Output {
         id: id.into(),
@@ -63,7 +63,7 @@ fn detailed_half(v: u8, left: bool, focused: bool) -> Arc<Frame> {
     }))
 }
 
-fn session(now: Instant) -> ScanSession {
+pub(super) fn session(now: Instant) -> ScanSession {
     let editor = editor_with("p");
     let dir = std::env::temp_dir().join("lumap-scan-tests");
     ScanSession::start(Kind::Full, &editor, &["p".into()], "cam", dir, now)
@@ -356,6 +356,16 @@ fn scan_through(
     before: u8,
     source: impl Fn(usize) -> usize + Send + Sync + 'static,
 ) -> (ScanSession, Editor, f64, f64) {
+    let (session, editor, error, read, _) = scan_timed(name, before, source);
+    (session, editor, error, read)
+}
+
+/// The same, with how long the scan took on its own clock up to the last photo.
+pub(super) fn scan_timed(
+    name: &str,
+    before: u8,
+    source: impl Fn(usize) -> usize + Send + Sync + 'static,
+) -> (ScanSession, Editor, f64, f64, Duration) {
     let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::new(Mutex::new(Vec::new()));
     let room = Room::flat_wall(PW, PH, CW, CH);
     let to_camera = room.faces[0].to_camera;
@@ -411,7 +421,7 @@ fn scan_through(
         dir.path().to_path_buf(),
         start,
     );
-    let mut now = start;
+    let (mut now, mut took) = (start, Duration::ZERO);
     for _ in 0..40_000 {
         shown
             .lock()
@@ -425,6 +435,9 @@ fn scan_through(
         now += Duration::from_millis(33);
         if session.finished() {
             break;
+        }
+        if *session.phase() == Phase::Showing {
+            took = now.duration_since(start);
         }
         if *session.phase() == Phase::Decoding {
             std::thread::sleep(Duration::from_millis(5));
@@ -447,7 +460,8 @@ fn scan_through(
         }
     }
     let error = off / f64::from(read.max(1));
-    (session, editor, error, f64::from(read) / f64::from(CW * CH))
+    let read = f64::from(read) / f64::from(CW * CH);
+    (session, editor, error, read, took)
 }
 
 #[test]
@@ -489,7 +503,7 @@ fn a_scan_through_a_camera_twelve_seconds_behind_waits_for_it() {
 
 /// The mean error, in camera pixels, of a scan through a camera that keeps to its lag. A
 /// camera that does not must do no worse.
-const STEADY_ERROR: f64 = 1.0;
+pub(super) const STEADY_ERROR: f64 = 1.0;
 
 /// Where a phone's stream has got to, tick by tick, on a computer too busy to keep up with
 /// it: a second behind at best, frozen for six seconds in every twenty (then rushing to catch

@@ -453,7 +453,7 @@ impl Pipeline {
         for (at, &pattern) in stripes.iter().enumerate() {
             // A pattern is followed in the code's frames by its inverse.
             let (Some(PatternFrame::Bit { axis, .. }), Some(inverse)) = (
-                base.frames.get(pattern).filter(|_| pattern % 2 == 0),
+                base.frames.get(pattern).filter(|_| pattern.is_multiple_of(2)),
                 stripes.iter().position(|&s| s == pattern + 1),
             ) else {
                 continue;
@@ -738,7 +738,7 @@ impl ScanSession {
         }
         self.frame = 2 + self.steady.have.iter().filter(|h| **h).count();
         let (Some(pipe), Some(preview), Some(white), Some(black)) = (
-            &mut self.steady.pipe,
+            self.steady.pipe.as_deref_mut(),
             &mut self.preview,
             &self.white_gray,
             &self.black_gray,

@@ -74,4 +74,51 @@ impl ScanSession {
             && self.tally.missed < 2
             && detail::sure_to_show(inverted, self.pair_contrast[usize::from(axis == Axis::Y)])
     }
+
+    /// A phone streamed as a webcam sends a paused screen instead of the room whenever its
+    /// camera stops or the link drops. True while the scan should wait for the room: the
+    /// pattern stays up and its wait starts again, so the first real picture is the one later
+    /// frames are compared with.
+    pub(super) fn waiting_out_blank(
+        &mut self,
+        editor: &mut crate::editor::Editor,
+        fresh: &lumap_sources::Frame,
+        pattern: PatternFrame,
+        now: std::time::Instant,
+    ) -> bool {
+        let judged = match pattern {
+            // With the projector black, a dark room looks no different from a placeholder, and
+            // until white shows the camera is still looking at that black. A camera that never
+            // shows white is caught by white's own wait.
+            PatternFrame::White | PatternFrame::Black => false,
+            PatternFrame::Bit { .. } => self.white_lively,
+        };
+        if !judged || !lumap_vision::feed::is_blank(fresh.width, fresh.height, &fresh.rgba) {
+            self.blank_since = None;
+            return false;
+        }
+        if self.blank_since.is_none() {
+            self.tally.blanks += 1;
+        }
+        let waited = now.duration_since(*self.blank_since.get_or_insert(now));
+        if waited >= super::BLANK_DROP {
+            self.fail(
+                editor,
+                "The camera's picture went blank during the scan and did not come back. If it \
+                 is a phone, unlock it and keep its camera open on screen, then scan again.",
+            );
+            return true;
+        }
+        self.shown_at = now;
+        self.reference = None;
+        self.after_blank = true;
+        if let Some(d) = &mut self.detail {
+            d.pattern_up(None);
+        }
+        self.previous = None;
+        self.changed_at = None;
+        self.still = 0;
+        self.collected.clear();
+        true
+    }
 }

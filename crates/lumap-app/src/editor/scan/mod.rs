@@ -9,6 +9,7 @@
 
 mod data;
 mod detail;
+mod pictures;
 pub mod preview;
 mod session;
 mod sync;

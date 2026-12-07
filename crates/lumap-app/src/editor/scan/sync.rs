@@ -396,6 +396,44 @@ pub(super) fn pair_contrast(
     (range > 0).then(|| flipped as f64 / range as f64)
 }
 
+/// How photos of a stripe pattern and its inverse stand to one another where the projector's
+/// light lands: the correlation of their brightness, near -1 for a pattern the camera resolves
+/// and its true inverse (lit in one is dark in the other), near 0 for two patterns that do not
+/// belong together, whatever the camera's exposure was for each. `None` where either photo is
+/// flat (stripes too fine to see) or the photos do not match the footprint.
+pub(super) fn opposition(pattern: &Gray, inverse: &Gray, footprint: &Gray) -> Option<f64> {
+    let n = footprint.data.len();
+    if pattern.data.len() != n || inverse.data.len() != n {
+        return None;
+    }
+    // Every other pixel each way, as for the contrast.
+    let (w, h) = (footprint.width as usize, footprint.height as usize);
+    let lit: Vec<usize> = (0..h)
+        .step_by(2)
+        .flat_map(|y| (0..w).step_by(2).map(move |x| y * w + x))
+        .filter(|&i| footprint.data[i] > 0)
+        .collect();
+    if lit.is_empty() {
+        return None;
+    }
+    let count = lit.len() as f64;
+    let mean = |g: &Gray| lit.iter().map(|&i| f64::from(g.data[i])).sum::<f64>() / count;
+    let (ma, mb) = (mean(pattern), mean(inverse));
+    let (mut ab, mut aa, mut bb) = (0.0, 0.0, 0.0);
+    for &i in &lit {
+        let (da, db) = (
+            f64::from(pattern.data[i]) - ma,
+            f64::from(inverse.data[i]) - mb,
+        );
+        ab += da * db;
+        aa += da * da;
+        bb += db * db;
+    }
+    // Under about two brightness levels of spread there is no shape to compare.
+    let flat = 4.0 * count;
+    (aa >= flat && bb >= flat).then(|| ab / (aa * bb).sqrt())
+}
+
 /// A pair's contrast this far below the pair before it on the same axis is a late photo, not
 /// stripes getting finer: one step finer never costs this much on its own.
 const COLLAPSED: f64 = 0.2;
@@ -684,6 +722,16 @@ mod tests {
         assert!(!collapsed(0.45, Some(0.9)));
         assert!(!collapsed(0.01, Some(0.2)));
         assert!(!collapsed(0.0, None));
+        // A pattern and its inverse are opposites, however each was exposed; two patterns that
+        // do not belong together are not, and a flat photo says nothing either way.
+        let dimmed = Gray::from_fn(CW, CH, |x, y| stripes(true).get(x, y) / 2 + 20);
+        assert!(opposition(&stripes(false), &stripes(true), &fp).unwrap() < -0.95);
+        assert!(opposition(&stripes(false), &dimmed, &fp).unwrap() < -0.95);
+        let other = Gray::from_fn(CW, CH, |x, y| if x >= CW / 2 && (y / 8) % 2 == 0 { 200 } else { 10 });
+        assert!(opposition(&stripes(false), &other, &fp).unwrap().abs() < 0.1);
+        assert!(opposition(&stripes(false), &black, &fp).is_none());
+        assert!(opposition(&stripes(false), &stripes(true), &Gray::new(2, 2)).is_none());
+        assert!(opposition(&black, &black, &Gray::from_fn(CW, CH, |_, _| 0)).is_none());
         // No light, or photos of different sizes: nothing to say.
         assert!(pair_contrast(&black, &black, &black, &black, &fp).is_none());
         assert!(pair_contrast(&black, &black, &black, &black, &Gray::new(2, 2)).is_none());

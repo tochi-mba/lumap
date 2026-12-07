@@ -227,10 +227,20 @@ the camera runs behind; a scan through a slow phone takes longer, not worse.
 A hot phone on a computer that is busy with other work can run twenty seconds behind and more.
 So the scan starts each projector black, then white, and takes its white photo only once the
 camera shows the light coming on (it waits up to 45 s, and the scan sheet says it is waiting);
-black is then given twice the delay white needed, and never less than ten seconds. A scan
-through a camera that far behind is as true as any other, but each of its 46 patterns waits out
-the delay: allow ten minutes and more, or close what keeps the computer busy and let the phone
-cool down.
+black is then given twice the delay white needed, and never less than ten seconds.
+Waiting for such a camera pattern by pattern would cost its delay 46 times over, a quarter of
+an hour at twenty seconds. So when white has been up three and a half seconds and the camera
+has not shown it (or showed it more than a second and a half late), the patterns stop waiting:
+black and the stripes go up about one a second, and lumap reads them out of the camera's
+picture as they arrive, by their order. The stripes go up coarse and fine by turns, so no two
+that a camera might not tell apart follow one another, and between every eight goes one of
+four chequered markers. Eight pictures between the markers expected, each clear pattern the
+opposite of its inverse, is eight patterns read; if the stream froze and skipped some, or a
+hand went through the light, those eight are shown again after the rest, each for longer. A
+scan through a camera twenty seconds behind then takes about a minute and a half per
+projector, and is as true as any other. What still cannot be read after three showings is
+photographed pattern by pattern as before, so the worst case is the old one. The scan sheet
+says which way the scan is running and how long is left.
 A phone also keeps adjusting its exposure for a few seconds after the white pattern, which is
 not taken for black arriving: black is photographed once the projector's light has gone out.
 A stripe photo taken before a late frame arrived shows up as a pair with no contrast, and that

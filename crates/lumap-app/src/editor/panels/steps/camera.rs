@@ -545,7 +545,10 @@ fn scan_hint(session: &ScanSession, progress: &Progress) -> String {
             .into();
     }
     let Some(framing) = session.framing() else {
-        return if session.light_overdue(std::time::Instant::now()) {
+        return if session.steady() {
+            "The camera runs seconds behind, so the patterns go up without waiting for it and              lumap reads them as the camera catches up. Keep the camera still and stay out of              the light."
+                .into()
+        } else if session.light_overdue(std::time::Instant::now()) {
             "The wall is lit, and the camera has not shown it yet. A phone streamed to a busy \
              computer can run many seconds behind, so lumap waits for it: up to 45 s. If it is \
              a phone, check its camera is still open."
@@ -567,6 +570,15 @@ fn scan_hint(session: &ScanSession, progress: &Progress) -> String {
              carefully, so a few fine details may fill in from around them."
         }
     };
+    if let Some(left) = session.steady_left(std::time::Instant::now()) {
+        // Nothing waits for the camera: what is left is the patterns still to show, and the
+        // camera's delay before it has shown the last of them.
+        let behind = session.lag().unwrap_or_default().as_secs_f64();
+        return format!(
+            "{light} The camera runs {behind:.0} s behind, so the patterns go up about one a              second without waiting for it, and lumap reads them as the camera catches up.              About {} s to go. Keep the camera still and stay out of the light.",
+            left.as_secs().max(1)
+        );
+    }
     let left = progress.frames.saturating_sub(progress.frame);
     let pace = session.lag().map_or(String::new(), |lag| {
         // Each pattern waits out the camera's delay, its fade-in and a few still frames.

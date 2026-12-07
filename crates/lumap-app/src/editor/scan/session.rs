@@ -176,6 +176,8 @@ pub struct ScanSession {
     still: u32,
     /// When the black before this projector's white went up.
     led: Option<Instant>,
+    /// The scan at a steady pace, for a camera too far behind to wait for.
+    steady: pipeline::Steady,
     /// Fresh white→black visibility proofs attempted for the current projector.
     visibility_retries: u8,
     /// When the camera was first seen sending pictures in this scan.
@@ -267,6 +269,7 @@ impl ScanSession {
             lags: Vec::new(),
             still: 0,
             led: None,
+            steady: pipeline::Steady::default(),
             visibility_retries: 0,
             live_since: None,
             white_gray: None,
@@ -455,6 +458,7 @@ impl ScanSession {
             self.frame = 0;
             self.shown = false;
             self.led = None;
+            self.steady.stop(self.lag);
             self.white_color = None;
             self.watch = None;
             self.detail = None;
@@ -492,17 +496,19 @@ impl ScanSession {
                 editor.scan_pattern =
                     Some((id.clone(), Arc::new(Frame::solid(w, h, [0, 0, 0, 255]))));
             }
-            if self.led.is_some_and(|t| now.duration_since(t) < LEAD_IN) {
+            if self.led.is_some_and(|t| now.duration_since(t) < LEAD_IN) || self.steady.flushing(now)
+            {
                 return;
             }
         }
         let Some(code) = &self.code else { return };
         let frames = code.frames().to_vec();
+        if self.keep_pace(editor, stream.as_ref(), &id, &frames, now) {
+            return;
+        }
         if !self.shown {
-            let gray = code.render(&frames[self.frame]);
-            editor.scan_pattern = Some((id, Arc::new(gray_frame(&gray))));
+            self.shown_at = self.put_up(editor, &id, &frames, seen, now);
             self.shown = true;
-            self.shown_at = now;
             self.seen_at_show = seen;
             self.collected.clear();
             self.collected_seen = seen;
@@ -608,25 +614,27 @@ impl ScanSession {
         if let Some(d) = &mut self.decoder {
             d.add(self.frame, &gray);
         }
-        self.frame += 1;
+        self.frame = self.steady.after(self.frame);
         self.shown = false;
         if self.read(editor, &id, pattern, gray) {
             return;
         }
         if self.frame >= frames.len() {
-            log::info!(
-                target: "lumap::scan",
-                "{id}: {}",
-                self.tally.summary(frames.len(), now.duration_since(self.began), &self.lags)
-            );
-            self.dispatch(editor, &id);
-            self.current += 1;
-            self.code = None;
-            self.decoder = None;
-            if self.current >= self.projectors.len() {
-                self.phase = Phase::Decoding;
-                editor.scan_pattern = None;
-            }
+            self.finish_projector(editor, &id, frames.len(), now);
+        }
+    }
+
+    /// Every pattern of a projector is photographed: on to decoding it, and the next one.
+    fn finish_projector(&mut self, editor: &mut Editor, id: &str, patterns: usize, now: Instant) {
+        let took = now.duration_since(self.began);
+        log::info!(target: "lumap::scan", "{id}: {}", self.tally.summary(patterns, took, &self.lags));
+        self.dispatch(editor, id);
+        self.current += 1;
+        self.code = None;
+        self.decoder = None;
+        if self.current >= self.projectors.len() {
+            self.phase = Phase::Decoding;
+            editor.scan_pattern = None;
         }
     }
 
@@ -656,6 +664,7 @@ impl ScanSession {
                             Some((id.to_string(), Arc::new(Frame::solid(w, h, [255; 4]))));
                         self.accept_framing = self.accept_framing && !blind;
                         self.frame = 0;
+                        self.steady.stop(self.lag);
                         self.phase = Phase::Adjust(advice);
                         return true;
                     }
@@ -795,53 +804,6 @@ impl ScanSession {
         }
     }
 
-    /// A phone streamed as a webcam sends a paused screen instead of the room whenever its
-    /// camera stops or the link drops. True while the scan should wait for the room: the
-    /// pattern stays up and its wait starts again, so the first real picture is the one later
-    /// frames are compared with.
-    fn waiting_out_blank(
-        &mut self,
-        editor: &mut Editor,
-        fresh: &Frame,
-        pattern: PatternFrame,
-        now: Instant,
-    ) -> bool {
-        let judged = match pattern {
-            // With the projector black, a dark room looks no different from a placeholder, and
-            // until white shows the camera is still looking at that black. A camera that never
-            // shows white is caught by white's own wait.
-            PatternFrame::White | PatternFrame::Black => false,
-            PatternFrame::Bit { .. } => self.white_lively,
-        };
-        if !judged || !lumap_vision::feed::is_blank(fresh.width, fresh.height, &fresh.rgba) {
-            self.blank_since = None;
-            return false;
-        }
-        if self.blank_since.is_none() {
-            self.tally.blanks += 1;
-        }
-        let waited = now.duration_since(*self.blank_since.get_or_insert(now));
-        if waited >= BLANK_DROP {
-            self.fail(
-                editor,
-                "The camera's picture went blank during the scan and did not come back. If it \
-                 is a phone, unlock it and keep its camera open on screen, then scan again.",
-            );
-            return true;
-        }
-        self.shown_at = now;
-        self.reference = None;
-        self.after_blank = true;
-        if let Some(d) = &mut self.detail {
-            d.pattern_up(None);
-        }
-        self.previous = None;
-        self.changed_at = None;
-        self.still = 0;
-        self.collected.clear();
-        true
-    }
-
     /// Gives up on the projector being photographed and moves to the next one.
     fn next_projector(&mut self, editor: &mut Editor) {
         self.current += 1;
@@ -857,6 +819,7 @@ impl ScanSession {
 
     /// Restarts this projector at white without discarding any previously saved calibration.
     fn retry_visibility(&mut self, editor: &mut Editor) {
+        self.steady.stop(self.lag);
         self.code = None;
         self.decoder = None;
         self.frame = 0;
@@ -968,6 +931,8 @@ fn gray_frame(g: &Gray) -> Frame {
 mod adopt;
 #[path = "checks.rs"]
 mod checks;
+#[path = "pipeline.rs"]
+mod pipeline;
 
 #[cfg(test)]
 #[path = "session_tests.rs"]
