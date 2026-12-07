@@ -5,8 +5,8 @@
 use super::parse::explain;
 use super::source::CameraSource;
 use super::{
-    shared, CameraBackend, CameraInfo, CameraStream, CaptureSettings, FakeCamera, FIRST_RETRY,
-    SLOWEST_RETRY,
+    shared, CameraBackend, CameraInfo, CameraStream, CaptureSettings, FakeCamera, FakeRig,
+    FIRST_RETRY, SLOWEST_RETRY,
 };
 use crate::{FrameSource, SourceError, SourceSet, Standby};
 use lumap_core::project::{Project, Source, SourceKind};
@@ -468,4 +468,83 @@ fn making_camera_content_opens_nothing() {
     );
     assert!(errors.is_empty());
     assert_eq!(set.standby("cam"), Some(Standby::Starting));
+}
+
+#[test]
+fn camera_content_that_names_no_camera_shows_the_shows_camera_and_follows_it() {
+    // A laptop with its own webcam, which the system lists first, and a phone.
+    let (webcam, phone) = (
+        "laptop webcam (sources test)",
+        "phone the show chose (sources test)",
+    );
+    let (seen_by_webcam, seen_by_phone) = ([10, 0, 0, 255], [0, 20, 0, 255]);
+    let rig = Arc::new(FakeRig::new(vec![
+        FakeCamera::solid(webcam, 4, 2, seen_by_webcam),
+        FakeCamera::solid(phone, 4, 2, seen_by_phone),
+    ]));
+    let backend: Arc<dyn CameraBackend> = Arc::clone(&rig) as Arc<_>;
+    let shows = |set: &mut SourceSet, colour: [u8; 4]| {
+        eventually(|| {
+            set.poll();
+            set.frame("cam").is_some_and(|f| f.pixel(0, 0) == colour)
+        })
+    };
+    // The show chose the phone in Setup, and its camera content names no camera.
+    let mut show = show_with_camera("");
+    show.camera.device = phone.into();
+    let (mut set, _) = SourceSet::open_with(&show, Path::new("."), &backend);
+    assert!(shows(&mut set, seen_by_phone), "the show's camera");
+    assert_eq!(
+        rig.camera(0).opens(),
+        0,
+        "the first camera listed was opened"
+    );
+    // Frame after frame of the same show changes nothing.
+    for _ in 0..100 {
+        set.sync(&show);
+        set.poll();
+    }
+    assert_eq!(rig.camera(1).opens(), 1);
+
+    // The show chooses the webcam instead: the content goes to it, by way of black, and the
+    // phone is let go.
+    show.camera.device = webcam.into();
+    set.sync(&show);
+    set.poll();
+    assert_eq!(set.frame("cam").expect("black").pixel(0, 0), BLACK);
+    assert!(shows(&mut set, seen_by_webcam), "it follows the show");
+    assert_eq!(rig.camera(1).advance(), 0, "the phone was left running");
+
+    // Content that names a camera shows that one, whatever the show has chosen.
+    show.sources[0].kind = SourceKind::Camera {
+        device: phone.into(),
+    };
+    set.sync(&show);
+    assert!(shows(&mut set, seen_by_phone), "the camera it names");
+    assert_eq!(rig.camera(0).advance(), 0, "the webcam was left running");
+
+    // With no camera chosen anywhere, it is the first camera the system lists.
+    show.sources[0].kind = SourceKind::Camera {
+        device: String::new(),
+    };
+    show.camera.device = String::new();
+    set.sync(&show);
+    assert!(shows(&mut set, seen_by_webcam), "the first camera");
+
+    // Reopening the sources keeps the camera only while the show still means the same one.
+    let (mut same, _) = SourceSet::open_with(&show, Path::new("."), &backend);
+    same.keep_cameras(&mut set);
+    assert_eq!(same.standby("cam"), None, "kept");
+    show.camera.device = phone.into();
+    let (mut other, _) = SourceSet::open_with(&show, Path::new("."), &backend);
+    other.keep_cameras(&mut same);
+    assert_eq!(
+        other.standby("cam"),
+        Some(Standby::Starting),
+        "a new camera"
+    );
+    // A camera the rig does not have is an error like any other.
+    assert!(rig
+        .open("no such camera (sources test)", &CaptureSettings::default())
+        .is_err());
 }

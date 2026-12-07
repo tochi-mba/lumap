@@ -190,7 +190,9 @@ pub fn open_source(source: &Source, base_dir: &Path) -> Result<Box<dyn FrameSour
 /// [`open_source`] with cameras reached through `cameras` instead of the platform's own.
 ///
 /// A camera is never opened here: its source returns at once and starts the camera on a thread
-/// of its own when it is first polled (see [`live_input::camera::open_source`]).
+/// of its own when it is first polled (see [`live_input::camera::open_source`]). A camera
+/// source that names no camera is the first camera here, where no show is known;
+/// [`SourceSet`] gives it the show's camera.
 pub fn open_source_with(
     source: &Source,
     base_dir: &Path,
@@ -249,6 +251,19 @@ pub struct SourceSet {
     time: f64,
     /// The camera each camera source shows, by source id.
     cameras: HashMap<String, String>,
+    /// Where cameras are reached, for a camera source that has to change camera.
+    backend: Arc<dyn CameraBackend>,
+}
+
+/// The camera a camera source shows: the one it names, or the show's camera when it names none
+/// (the camera chosen in Setup). Still empty when the show has chosen none either, which opens
+/// the first camera the system lists.
+fn camera_shown<'a>(project: &'a Project, device: &'a str) -> &'a str {
+    if device.is_empty() {
+        &project.camera.device
+    } else {
+        device
+    }
 }
 
 impl SourceSet {
@@ -257,7 +272,9 @@ impl SourceSet {
     ///
     /// Cameras are the exception: one can take seconds to answer, so it is opened on a thread
     /// of its own once the set is polled, shows black until its first picture arrives, and is
-    /// tried again by itself for as long as it will not open. It is never reported here.
+    /// tried again by itself for as long as it will not open. It is never reported here. A
+    /// camera source that names no camera shows the show's camera (`project.camera.device`),
+    /// and [`SourceSet::sync`] moves it along when the show chooses another.
     pub fn open(project: &Project, base_dir: &Path) -> (Self, Vec<SourceError>) {
         Self::open_with(project, base_dir, &live_input::camera::backend())
     }
@@ -272,10 +289,17 @@ impl SourceSet {
         let mut errors = Vec::new();
         let mut shown = HashMap::new();
         for s in &project.sources {
-            if let SourceKind::Camera { device } = &s.kind {
-                shown.insert(s.id.clone(), device.clone());
-            }
-            match open_source_with(s, base_dir, cameras) {
+            let opened = if let SourceKind::Camera { device } = &s.kind {
+                let device = camera_shown(project, device);
+                shown.insert(s.id.clone(), device.to_string());
+                Ok(live_input::camera::open_source_with(
+                    Arc::clone(cameras),
+                    device,
+                ))
+            } else {
+                open_source_with(s, base_dir, cameras)
+            };
+            match opened {
                 Ok(src) => {
                     sources.insert(s.id.clone(), src);
                 }
@@ -295,6 +319,7 @@ impl SourceSet {
                 cache: HashMap::new(),
                 time: 0.0,
                 cameras: shown,
+                backend: Arc::clone(cameras),
             },
             errors,
         )
@@ -353,8 +378,23 @@ impl SourceSet {
 
     /// Pushes the project's current transport and generator settings into every live
     /// source, so inspector, OSC and cue changes take effect without reopening files.
+    ///
+    /// Camera content follows its camera here too: when the show chooses another camera (or
+    /// the source names another), the source lets the old one go and starts the new one, on a
+    /// thread of its own like any camera, black until its first picture arrives.
     pub fn sync(&mut self, project: &Project) {
         for s in &project.sources {
+            if let SourceKind::Camera { device } = &s.kind {
+                let device = camera_shown(project, device);
+                if self.cameras.get(&s.id).is_some_and(|shown| shown != device) {
+                    self.cameras.insert(s.id.clone(), device.to_string());
+                    self.sources.insert(
+                        s.id.clone(),
+                        live_input::camera::open_source_with(Arc::clone(&self.backend), device),
+                    );
+                }
+                continue;
+            }
             if let Some(src) = self.sources.get_mut(&s.id) {
                 if let Some(pb) = s.kind.playback() {
                     src.set_playback(pb);
