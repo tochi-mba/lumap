@@ -208,11 +208,7 @@ fn give_or_take(span: (u32, u32)) -> String {
 
 /// A grid line's projector pixel number, written where the line starts.
 fn number(painter: &egui::Painter, picture: Rect, label: &Label) {
-    let at = picture.min
-        + egui::vec2(
-            label.at.0 * picture.width(),
-            label.at.1 * picture.height(),
-        );
+    let at = picture.min + egui::vec2(label.at.0 * picture.width(), label.at.1 * picture.height());
     let (at, anchor) = match label.axis {
         Axis::X => (at + egui::vec2(4.0, 3.0), egui::Align2::LEFT_TOP),
         Axis::Y => (at + egui::vec2(3.0, -3.0), egui::Align2::LEFT_BOTTOM),
@@ -285,11 +281,7 @@ fn dots(painter: &egui::Painter, rect: Rect) {
     for j in 0..down {
         for i in 0..across {
             let at = rect.min + egui::vec2(EVERY * (i as f32 + 0.5), EVERY * (j as f32 + 0.5));
-            painter.rect_filled(
-                Rect::from_center_size(at, egui::vec2(1.5, 1.5)),
-                0.0,
-                LINE,
-            );
+            painter.rect_filled(Rect::from_center_size(at, egui::vec2(1.5, 1.5)), 0.0, LINE);
         }
     }
 }

@@ -12,7 +12,7 @@ use egui_kittest::kittest::Queryable;
 use lumap_core::cammap::CamKey;
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{demo_project, Source, SourceKind, Zone};
-use lumap_sources::live_input::camera::FakeCamera;
+use lumap_sources::live_input::camera::{FakeCamera, FakeRig};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -365,4 +365,53 @@ fn the_camera_card_says_it_is_looking_until_the_cameras_are_listed() {
         h.query_by_label("Looking for cameras…").is_none()
     }));
     assert!(h.query_by_label("Look through it").is_some());
+}
+
+#[test]
+fn camera_content_shows_the_camera_chosen_in_setup_and_follows_the_choice() {
+    let _settings = settings_guard();
+    // A laptop with its own webcam, which the system lists first, and a phone.
+    let (webcam, phone) = ("Laptop webcam (ui test)", "Phone chosen in Setup (ui test)");
+    let seen_by_webcam = [10, 0, 0, 255];
+    let rig = Arc::new(FakeRig::new(vec![
+        FakeCamera::solid(webcam, 64, 36, seen_by_webcam),
+        FakeCamera::solid(phone, 64, 36, CONTENT),
+    ]));
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.cameras = Arc::clone(&rig) as Arc<_>;
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
+    // The show's camera is the phone, as chosen on Setup's Camera card, and the Camera tile's
+    // content names no camera: it shows the phone, not the first camera the system lists.
+    let choose = |h: &mut Harness<'static, LumapApp>, name: &str| {
+        let name = name.to_string();
+        h.state_mut().editor.edit(move |p| p.camera.device = name);
+        h.state_mut().editor.commit();
+    };
+    choose(&mut h, phone);
+    let id = h.state_mut().editor.add_source(SourceKind::Camera {
+        device: String::new(),
+    });
+    h.state_mut().editor.commit();
+    assert!(eventually(|| {
+        h.run_steps(1);
+        shown(&h, &id) == Some(CONTENT)
+    }));
+    assert_eq!(
+        rig.camera(0).opens(),
+        0,
+        "the first camera listed was opened"
+    );
+    // Another camera is chosen: the content follows within a few frames, with nothing
+    // reopened by hand, and goes back when the choice is undone.
+    choose(&mut h, webcam);
+    assert!(eventually(|| {
+        h.run_steps(1);
+        shown(&h, &id) == Some(seen_by_webcam)
+    }));
+    assert!(h.state_mut().editor.undo());
+    assert!(eventually(|| {
+        h.run_steps(1);
+        shown(&h, &id) == Some(CONTENT)
+    }));
+    assert_eq!(h.state().editor.project.camera.device, phone);
 }

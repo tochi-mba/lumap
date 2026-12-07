@@ -155,7 +155,12 @@ pub fn paint(
     let uv = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
     painter
         .with_clip_rect(Rect::from_min_max(rect.min, egui::pos2(x, rect.max.y)))
-        .image(edges, rect, uv, signal.gamma_multiply(moment.edges * moment.cover));
+        .image(
+            edges,
+            rect,
+            uv,
+            signal.gamma_multiply(moment.edges * moment.cover),
+        );
     let thick = (rect.height() * 0.004).max(1.5);
     if moment.sweep > 0.0 && moment.sweep < 1.0 {
         // The line of light, with a tail behind it.
@@ -218,7 +223,10 @@ mod tests {
         assert!(fading.cover < 0.5 && fading.outlines == 1.0);
         assert!(at(3600).is_none());
         // A clock that reads earlier than the start is the start.
-        assert_eq!(r.at(t0.checked_sub(Duration::from_secs(1)).unwrap_or(t0)), at(0));
+        assert_eq!(
+            r.at(t0.checked_sub(Duration::from_secs(1)).unwrap_or(t0)),
+            at(0)
+        );
     }
 
     #[test]

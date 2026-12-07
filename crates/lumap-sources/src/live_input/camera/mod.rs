@@ -24,7 +24,7 @@ mod source;
 #[cfg(test)]
 mod tests;
 
-pub use fake::{FakeCamera, FrameFn};
+pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
 pub use reopen::{Reopener, FIRST_RETRY, LOOK, SLOWEST_RETRY};

@@ -6,7 +6,9 @@
 
 use super::super::tests::{editor_with, frame, session, CH, CW, PH, PW};
 use super::super::*;
-use lumap_sources::live_input::camera::{CameraBackend, CameraInfo, CaptureSettings, FakeCamera};
+use lumap_sources::live_input::camera::{
+    CameraBackend, CameraInfo, CameraStream, CaptureSettings, FakeCamera,
+};
 use std::sync::Mutex;
 
 /// A camera whose picture the test sets.
@@ -166,16 +168,17 @@ fn a_phone_that_shows_a_sign_is_waited_for_and_the_scan_carries_on_when_the_room
     assert!(!lead(&mut s, 22_500));
     assert_eq!(s.phase(), &Phase::Showing);
 
-    // Plain black long after a sign is a dark room again, not that sign.
+    // Plain black long after a sign is a dark room again, not that sign: the sheet stops
+    // asking for the phone, and black is held no longer than for any room too dark to tell.
     let mut s = session(t0);
     s.live_since = Some(t0);
     feed.show(sign());
     assert!(lead(&mut s, 0));
     assert!(lead(&mut s, 100));
     feed.show(frame(0));
-    assert!(lead(&mut s, 14_000));
+    assert!(lead(&mut s, 5_000));
     assert!(!s.camera_blank());
-    assert!(!lead(&mut s, 15_500));
+    assert!(!lead(&mut s, 13_000));
 
     // A sign that stays: the scan stops and says what to do with the phone.
     let mut s = session(t0);

@@ -235,8 +235,12 @@ fn ladder(ui: &mut egui::Ui, session: &ScanSession, progress: &Progress) {
                 egui::StrokeKind::Outside,
             );
         }
-        ui.interact(slot, ui.id().with(("scan-rung", i)), egui::Sense::hover())
-            .on_hover_text(rung_text(*rung));
+        ui.interact(
+            slot,
+            ui.scope_id().with(("scan-rung", i)),
+            egui::Sense::hover(),
+        )
+        .on_hover_text(rung_text(*rung));
         x += each;
     }
     let words = [
@@ -299,12 +303,9 @@ fn camera_strip(ui: &mut egui::Ui, session: &ScanSession) {
                     ""
                 };
                 ui.label(
-                    RichText::new(format!(
-                        "camera {:.1} s behind{uneven}",
-                        lag.as_secs_f64()
-                    ))
-                    .small()
-                    .weak(),
+                    RichText::new(format!("camera {:.1} s behind{uneven}", lag.as_secs_f64()))
+                        .small()
+                        .weak(),
                 );
                 delays(ui, session.lags());
             }
@@ -366,7 +367,10 @@ fn chips(ui: &mut egui::Ui, session: &ScanSession) {
         crate::theme::pill(ui, light, false).on_hover_text(why);
         crate::theme::pill(
             ui,
-            &format!("fills {:.0}% of the camera's view", framing.coverage * 100.0),
+            &format!(
+                "fills {:.0}% of the camera's view",
+                framing.coverage * 100.0
+            ),
             false,
         );
         if reshot > 0 {

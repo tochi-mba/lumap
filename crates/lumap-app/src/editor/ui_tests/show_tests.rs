@@ -290,6 +290,11 @@ fn file_flows_through_dialogs_and_unsaved_prompt() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("ui.lumap.toml");
     let mut h = harness(Editor::new(demo_project(), None));
+    // The show is left unsaved more than once below, and the editor autosaves an unsaved show
+    // on a real clock (ten seconds). On a slow run that wrote an autosave this test had just
+    // seen discarded, so the timer is put out of reach.
+    h.state_mut().editor.autosave =
+        crate::autosave::Autosave::new(std::time::Duration::from_hours(1));
     // Ctrl+S on an untitled project goes through Save As with the scripted dialog.
     fake(&mut h, |d| d.save = Some(path.clone()));
     h.key_press_modifiers(Modifiers::COMMAND, Key::S);

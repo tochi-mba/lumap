@@ -159,7 +159,15 @@ fn result(
         if let Some(moment) = playing {
             // The reveal on the wall, as it is right now.
             let edges = results.edges.id();
-            reveal::paint(&painter, picture, moment, edges, &scan.found, (pw, ph), 0.75);
+            reveal::paint(
+                &painter,
+                picture,
+                moment,
+                edges,
+                &scan.found,
+                (pw, ph),
+                0.75,
+            );
             ui.ctx().request_repaint();
         } else {
             let edges = SIGNAL.gamma_multiply(0.3);

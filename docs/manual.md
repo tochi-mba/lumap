@@ -218,12 +218,51 @@ every projector's picture is inside the frame, then *Scan the room*. Each projec
 shows white, black and stripe patterns while the others stay black: about twenty seconds each.
 Keep the camera still and stay out of the light. Lights on or off, lumap measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`) and the
-projector remembers its folder (`scan = "…"` in the project file). The scan sheet shows how much
-of each projector the camera saw, offers *Use measured blends* and *See them in Map*.
+projector remembers its folder (`scan = "…"` in the project file).
 *Check alignment* runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
 has said why it will not open, 45 for one that is still starting (a phone on a busy computer
 can take half a minute).
+
+**Watching a scan.** The scan sheet shows what lumap learns as it learns it, in two pictures.
+*On the wall* is the camera's live picture with the projector's own pixel grid drawn over the
+real wall: every stripe pair the camera reads adds the lines between its stripes, which are
+exactly where projector columns and rows land, so the grid doubles (1 line, then 3, 7, 15, 31)
+and bends over corners and around objects. The middle and quarter lines carry their pixel
+number. The room outside the projection is dimmed; a hatch in the warning colour marks parts of
+the projection the camera could not read. *Through the projector* is the same wall from the
+projector's point of view, developing like a photograph out of the camera's colours: bars
+while the stripes across are read, then tiles that sharpen into the picture. Parts the camera
+cannot see stay dark and dotted, so a cut-off edge shows early. Point at a spot in either
+picture and the other shows where that spot is, as a box that shrinks pair by pair.
+Under the pictures: how exactly every pixel is placed so far (*Every pixel placed to within
+±60 px across, ±540 px down*, halving as the scan goes and stopping where the camera's eyes
+stop); a ladder with one rung per pattern, filled by how clearly the camera read that size of
+stripe (hollow: too fine for this camera, lumap fills in from the wider ones; a dot: the pair
+was photographed twice); what the camera is doing with the pattern that is up (*Projected*,
+*Seen*, *Steady*, *Photographed*) with its measured delay; and what the white and black photos
+said about the room's light and how much of the view the projection fills.
+
+**Aiming the camera.** If the first two photos show a view that would spoil the scan (the
+projection runs off the picture, is tiny, or cannot be seen) the scan stops before the stripes
+and the sheet becomes an aiming aid. The projector stays white; the projection's outline
+follows the camera as you move it, a bar and an arrow mark each side it runs off, and a dashed
+frame shows how much of the picture to fill. When the view has looked right for a second and a
+half the scan checks again by itself (once per projector; after that, *Check again*). *Scan
+anyway* scans with the view as it is.
+
+**What it found.** When the scan lands, the sheet shows the wall as the projector sees it with
+the room's edges glowing on it, the found surfaces drawing themselves in with their names, and
+everything standing off the wall shaded by how far it stands off (point at it for the distance
+in projector pixels; *Shade what stands off the wall* turns the shading off). Beside it: how
+much of the projector the camera saw, the surfaces found, how long the scan took. *See them in
+Map*, *Use measured blends* and *Close* are where they were.
+At the same moment the scanned projectors play it **on the real wall** for a few seconds: a
+line of light crosses the wall and leaves the room's edges glowing exactly on the real edges,
+then the found outlines draw on, and the show comes back. It is the proof that lumap knows the
+room, and an honest check: outlines that sit beside the real edges mean the camera or the
+projector moved, so scan again. *Show it on the wall* plays it again. It never plays in show
+mode.
 
 **A phone as the camera.** A phone streamed as a webcam (over USB or Wi-Fi) works, and lumap
 allows for what it does differently. Its picture arrives late, and over Wi-Fi not equally late
@@ -284,7 +323,9 @@ or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
 clear) and the Camera itself. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`).
 
-**The camera as content.** The *Camera* tile puts the live picture on a surface. A show that
+**The camera as content.** The *Camera* tile puts the live picture on a surface: the picture
+of the show's camera, the one chosen in Setup ▸ Camera (the first camera when none is chosen),
+and it follows when you choose another. A show that
 uses it opens at once, however long the camera takes to answer: the surface is black until the
 first picture arrives, never the magenta of content that is missing. If the camera will not
 start, or drops out during the show (a phone that locks, a cable pulled, the Wi-Fi gone), the
