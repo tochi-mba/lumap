@@ -84,6 +84,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   to stop and could not restart until lumap was closed, because the old port stayed taken.
 - **The lab wakes the editor** for each request, so it no longer times out while the editor is
   idle. Its token is no longer written to the log, and its *demo* action opens the demo.
+- **The Windows installer builds again.** The pinned ffmpeg download had been deleted upstream,
+  so the installer could not be built. It now pins the 8.1 build of 31 October 2026
+  (`n8.1.3-27`, two commits after the old one), one of the month-end builds that are kept for
+  two years.
 
 ## [0.7.1] - 2026-10-30
 
