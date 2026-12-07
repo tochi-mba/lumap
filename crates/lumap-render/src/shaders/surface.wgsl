@@ -3,7 +3,7 @@
 struct Uniforms {
     crop: vec4<f32>,    // x, y, w, h in normalised source space
     opacity: f32,
-    _pad0: f32,
+    level: f32,       // colour scale: the surface's level
     _pad1: f32,
     _pad2: f32,
 };
@@ -40,5 +40,5 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let suv = u.crop.xy + uv * u.crop.zw;
     let s = textureSample(src_tex, src_samp, suv);
     let a = s.a * u.opacity * mask;
-    return vec4<f32>(s.rgb * a, a);
+    return vec4<f32>(s.rgb * (a * u.level), a);
 }

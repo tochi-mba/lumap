@@ -106,6 +106,10 @@ fn apply(
             let id = crate::editor::wall::add_outline_surface(e, projector, name, points)?;
             return Ok(Some(json!({ "surface": id })));
         }
+        Action::BalanceLevels => {
+            let done = crate::editor::levels::balance(e)?;
+            return Ok(Some(json!({ "surfaces": done })));
+        }
         Action::SetCorners { surface, corners } => {
             let q = Quad {
                 corners: corners.map(|[x, y]| Vec2::new(x, y)),

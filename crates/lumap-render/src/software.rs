@@ -126,7 +126,8 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32) {
                 if alpha <= 0.0 {
                     continue;
                 }
-                let premul = [src[0] * alpha, src[1] * alpha, src[2] * alpha];
+                let lit = alpha * draw.level;
+                let premul = [src[0] * lit, src[1] * lit, src[2] * lit];
                 let idx = (py * w + px) as usize;
                 buf[idx] = blend_pixel(draw.blend_mode, buf[idx], premul, alpha);
             }
@@ -194,6 +195,7 @@ mod tests {
             frame: Arc::new(frame),
             source_id: "f".into(),
             opacity,
+            level: 1.0,
             blend_mode: mode,
             crop: Crop::default(),
             mask: MaskRaster::full(4),

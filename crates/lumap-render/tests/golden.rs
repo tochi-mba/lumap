@@ -134,6 +134,32 @@ fn gpu_matches_software_oracle() {
 }
 
 #[test]
+fn a_surfaces_level_dims_its_colour_the_same_on_the_gpu_as_in_the_oracle() {
+    let mut project = demo_project();
+    for s in &mut project.surfaces {
+        s.level = 0.35;
+    }
+    let dim = &scenes(&project)[1];
+    let full = &scenes(&demo_project())[1];
+    let (a, b) = (
+        software::render_at(dim, GOLDEN_W, GOLDEN_H),
+        software::render_at(full, GOLDEN_W, GOLDEN_H),
+    );
+    let sum = |img: &image::RgbaImage| {
+        img.pixels()
+            .map(|p| u64::from(p.0[0]) + u64::from(p.0[1]) + u64::from(p.0[2]))
+            .sum::<u64>()
+    };
+    assert!(sum(&b) > 0);
+    let ratio = sum(&a) as f64 / sum(&b) as f64;
+    assert!((0.3..0.45).contains(&ratio), "{ratio}");
+    let Some(mut gpu) = gpu() else { return };
+    let actual = gpu.render_to_image(dim, GOLDEN_W, GOLDEN_H).unwrap();
+    let d = diff(&a, &actual, Thresholds::GPU.tolerance).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+}
+
+#[test]
 fn gpu_renders_are_stable_across_frames_and_sizes() {
     let Some(mut gpu) = gpu() else { return };
     let project = demo_project();

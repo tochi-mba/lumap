@@ -15,6 +15,7 @@ mod helpers;
 mod journal;
 mod jukebox;
 mod lab;
+mod levels;
 mod live;
 mod outputs;
 mod pace;

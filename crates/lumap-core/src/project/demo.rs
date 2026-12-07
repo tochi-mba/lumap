@@ -73,6 +73,7 @@ pub fn demo_project() -> Project {
                 z: 0,
                 visible: true,
                 opacity: 1.0,
+                level: 1.0,
                 blend_mode: BlendMode::Normal,
                 crop: Crop {
                     x: 0.0,
@@ -98,6 +99,7 @@ pub fn demo_project() -> Project {
                 z: 0,
                 visible: true,
                 opacity: 1.0,
+                level: 1.0,
                 blend_mode: BlendMode::Normal,
                 crop: Crop {
                     x: 0.4,
@@ -116,6 +118,7 @@ pub fn demo_project() -> Project {
                 z: 1,
                 visible: true,
                 opacity: 0.8,
+                level: 1.0,
                 blend_mode: BlendMode::Screen,
                 crop: Crop::default(),
                 warp: WarpKind::Quad(Quad {

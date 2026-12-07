@@ -98,6 +98,17 @@ pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState,
                 format!("Find surfaces ({})", scan.found.len()),
             )
             .on_hover_text("Surfaces the scan found; click one to use it");
+            if ui
+                .button("Balance levels")
+                .on_hover_text(
+                    "Bring pale surfaces down so they do not glare beside dark ones,                      from how much light each sent back in the scan",
+                )
+                .clicked()
+            {
+                if let Err(e) = super::super::super::levels::balance(editor) {
+                    editor.status = e;
+                }
+            }
             ui.menu_button("Straight screen", |ui| {
                 ui.label(
                     RichText::new("Upright and rectangular from where the camera stood")
@@ -257,6 +268,14 @@ fn layer_row(
             crate::theme::pill(ui, "locked", false);
         }
         ui.label(RichText::new(source).weak().small());
+        if let Some(level) = editor
+            .project
+            .surface(sid)
+            .map(|s| s.level)
+            .filter(|l| *l < 1.0)
+        {
+            level_bar(ui, level);
+        }
     });
     // Dropping a layer here moves it to this layer's place.
     let target = ui.interact(
@@ -278,6 +297,18 @@ fn layer_row(
             editor.move_surface(&dragged, pos as i32 - from as i32);
         }
     }
+}
+
+/// A small bar on a layer that is drawn below full level: how far up it is.
+fn level_bar(ui: &mut egui::Ui, level: f64) {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(24.0, 6.0), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 2.0, crate::theme::LINE);
+    let mut lit = rect;
+    #[allow(clippy::cast_possible_truncation)]
+    lit.set_width(rect.width() * level.clamp(0.0, 1.0) as f32);
+    painter.rect_filled(lit, 2.0, crate::theme::MUTED);
+    response.on_hover_text(format!("Level {:.0} %", level * 100.0));
 }
 
 /// Right-click on a layer.
@@ -462,6 +493,13 @@ pub fn surface_panel(
         editor,
         "Opacity",
         &format!("/surface/{id}/opacity"),
+        0.0..=1.0,
+    );
+    param_slider(
+        ui,
+        editor,
+        "Level",
+        &format!("/surface/{id}/level"),
         0.0..=1.0,
     );
     let mut mode = surface.blend_mode;

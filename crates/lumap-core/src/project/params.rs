@@ -21,6 +21,7 @@ impl Project {
                 let s = self.surface(id)?;
                 match rest {
                     ["opacity"] => Some(Number(s.opacity)),
+                    ["level"] => Some(Number(s.level)),
                     ["visible"] => Some(Bool(s.visible)),
                     ["z"] => Some(Number(f64::from(s.z))),
                     ["corner", n, axis] => {
@@ -104,6 +105,7 @@ impl Project {
                 let s = self.surface_mut(id).ok_or_else(unknown)?;
                 match rest {
                     ["opacity"] => s.opacity = num()?.clamp(0.0, 1.0),
+                    ["level"] => s.level = num()?.clamp(0.0, 1.0),
                     ["visible"] => s.visible = boolean()?,
                     ["z"] => s.z = num()?.round().clamp(-Z_LIMIT, Z_LIMIT) as i32,
                     ["corner", n, axis] => {

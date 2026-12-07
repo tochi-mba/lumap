@@ -131,7 +131,8 @@ struct Vertex {
 struct SurfaceUniforms {
     crop: [f32; 4],
     opacity: f32,
-    _pad: [f32; 3],
+    level: f32,
+    _pad: [f32; 2],
 }
 
 #[repr(C)]
@@ -778,7 +779,8 @@ impl GpuRenderer {
                 draw.crop.h as f32,
             ],
             opacity: draw.opacity as f32,
-            _pad: [0.0; 3],
+            level: draw.level as f32,
+            _pad: [0.0; 2],
         };
         let ub = self
             .device

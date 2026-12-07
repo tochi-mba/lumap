@@ -98,6 +98,8 @@ pub struct SurfaceDraw {
     pub source_id: String,
     /// Opacity in `[0,1]`.
     pub opacity: f64,
+    /// Colour scale in `[0,1]`: the surface's level.
+    pub level: f64,
     /// Compositing mode.
     pub blend_mode: BlendMode,
     /// Source crop.
@@ -260,6 +262,7 @@ impl Scene {
                 frame: Arc::clone(frame),
                 source_id: s.source.clone(),
                 opacity: s.opacity.clamp(0.0, 1.0),
+                level: s.level.clamp(0.0, 1.0),
                 blend_mode: s.blend_mode,
                 crop: s.crop,
                 mask: cache.get(&s.id, &s.masks),
@@ -275,6 +278,7 @@ impl Scene {
                 frame: cache.overlay(kind, width, height),
                 source_id: format!("overlay:{kind:?}:{width}x{height}"),
                 opacity: 1.0,
+                level: 1.0,
                 blend_mode: BlendMode::Normal,
                 crop: Crop::default(),
                 mask: MaskRaster::full(1),

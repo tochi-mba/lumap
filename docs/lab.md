@@ -29,7 +29,12 @@ action list.
   state. A projector's `scan` is `{"loading": true}` while the scan its show names is being
   read and `{"error": "..."}` when it could not be. `{"do": "outline_surface", "projector":
   "wall", "points": [[x, y], ...]}` adds a surface for an outline of any shape (normalised
-  output coordinates): a quad over its bounding box that shows only inside the outline. While a scan runs, `scan_story` says how it is going: what it is doing with the pattern
+  output coordinates): a quad over its bounding box that shows only inside the outline.
+  `{"do": "balance_levels"}` sets each surface's level (`/surface/<id>/level`, 0 to 1, a
+  scale on its colour) from the scan: what it sent back under white less black, median over
+  its area; surfaces brighter than the darker third on their projector come down towards
+  them, never below 0.25, and unseen ones go back to full. The result lists each surface's
+  `brightness` and `level`. While a scan runs, `scan_story` says how it is going: what it is doing with the pattern
   that is up (`stage`), how exactly pixels are placed so far (`precision`, in projector pixels
   across and down), and how clearly each stripe pair read (`pairs`). `POST /lab/act` runs one or
   more editor actions.

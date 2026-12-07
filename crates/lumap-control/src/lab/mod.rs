@@ -224,6 +224,9 @@ pub enum Action {
         #[serde(default)]
         name: Option<String>,
     },
+    /// Set every surface's level from the scans: pale surfaces, which send back far more of
+    /// the projector's light than dark ones beside them, are brought down. One undo step.
+    BalanceLevels,
     /// Move a surface's corner pins.
     SetCorners {
         /// Surface id.

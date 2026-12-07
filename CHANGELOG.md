@@ -8,6 +8,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Balance levels.** Each surface has a level (`/surface/<id>/level`, a slider beside
+  Opacity, a small bar on its layer when below full) that scales how bright its content is
+  drawn. "Balance levels" in the Map step, or `{"do": "balance_levels"}` in the lab, sets them
+  from the scan: a white box beside dark furniture sends back several times the light and
+  glares flat white, so it is brought down towards the darker surfaces. One undo step.
+
 - **A close-up scan of one object.** `POST /lab/closeup` scans a box of the projector's
   picture again and reads it into the room scan. The rest of the picture is held at a steady
   grey so a phone's exposure does not hunt, the stripes are lit for what the object reads

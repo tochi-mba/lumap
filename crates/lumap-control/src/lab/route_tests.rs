@@ -355,6 +355,7 @@ fn the_wire_format_of_every_action() {
          "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
         {"do": "outline_surface", "projector": "left", "name": "bowl",
          "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
+        {"do": "balance_levels"},
         {"do": "set_corners", "surface": "wall",
          "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]},
         {"do": "apply_look", "look": "Aurora"},
@@ -424,6 +425,7 @@ fn the_wire_format_of_every_action() {
             points: vec![[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]],
             name: Some("bowl".into()),
         },
+        Action::BalanceLevels,
         Action::SetCorners {
             surface: "wall".into(),
             corners: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],

@@ -23,6 +23,7 @@ pub mod blend;
 pub mod cammap;
 pub mod cues;
 pub mod geom;
+pub mod levels;
 pub mod looks;
 pub mod mask;
 pub mod midimap;

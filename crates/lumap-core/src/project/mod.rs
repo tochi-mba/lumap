@@ -579,6 +579,11 @@ pub struct Surface {
     /// Opacity in `[0,1]`.
     #[serde(default = "default_one")]
     pub opacity: f64,
+    /// How bright its content is drawn, 0 to 1: its colour is scaled by this. A pale object
+    /// reflects far more of the projector's light than dark furniture beside it and glares
+    /// flat white at the same level; "Balance levels" sets this from the scan.
+    #[serde(default = "default_one", skip_serializing_if = "is_one")]
+    pub level: f64,
     /// Compositing mode.
     #[serde(default)]
     pub blend_mode: BlendMode,
@@ -598,6 +603,11 @@ pub struct Surface {
 
 fn default_one() -> f64 {
     1.0
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_one(v: &f64) -> bool {
+    (*v - 1.0).abs() < 1e-12
 }
 
 /// A complete show.
