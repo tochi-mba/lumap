@@ -63,6 +63,12 @@ action list.
   object is brighter than what is behind it, `brighter`, or `either`) and measures the line
   against it all the way round. The answer has `median` and `worst` in camera pixels, how
   much of the line was `seen`, and `corrected`: the outline put right, in projector pixels.
+  The edge is found in the grey photo taken for the check, not in the scan's, so a camera
+  that has moved since the scan does not show up as a miss. `over_exposed` is the share of
+  the outline where the object reads white (a line blooms there and no number is given;
+  dim the room's light on it or the grey), and `on_frame` the share that is the edge of
+  the projector's own picture, not of the object. Check outlines that share an edge one
+  at a time: two lines side by side read as one.
 - `POST /lab/realign` performs the drift check and re-alignment.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.

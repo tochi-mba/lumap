@@ -235,6 +235,52 @@ pub fn line_offsets(line: &Gray, outline: &[Vec2], reach: f64, least: f64) -> Of
     }
 }
 
+/// A camera pixel this bright has no room left to show a line on it.
+pub const BLOWN: u8 = 250;
+
+impl Offsets {
+    /// The same measurement without the points where the object is over-exposed in `plain`
+    /// (the wall without the line): where the camera already reads white just inside the
+    /// outline, a line blooms and its reading does not move when the line does, so there is
+    /// no number worth giving. Returns it with the share of the outline left out, 0 to 1.
+    #[must_use]
+    pub fn without_blown(mut self, plain: &Rgba) -> (Self, f64) {
+        let grey = Gray::from_rgba(plain);
+        let normals = outward_normals(&self.points);
+        let mut blown = 0usize;
+        for ((p, n), offset) in self.points.iter().zip(&normals).zip(&mut self.offsets) {
+            let inside = *p - *n * 3.0;
+            let lit = inside.is_finite()
+                && inside.x >= 0.0
+                && inside.y >= 0.0
+                && grey.sample(inside.x, inside.y) >= f64::from(BLOWN);
+            if lit {
+                *offset = None;
+                blown += 1;
+            }
+        }
+        let sizes: Vec<f64> = self.offsets.iter().flatten().map(|o| o.abs()).collect();
+        self.seen = sizes.len() as f64 / self.points.len().max(1) as f64;
+        self.worst = sizes.iter().copied().fold(0.0, f64::max);
+        self.median = median(sizes);
+        let share = blown as f64 / self.points.len().max(1) as f64;
+        (self, share)
+    }
+}
+
+/// The share of a projector outline that lies within `near` pixels of the edge of the
+/// projector's picture, 0 to 1. That part is the picture's own frame, not the object's edge:
+/// the lit area stops there whatever is on the wall, and it snaps like an edge.
+pub fn on_frame(outline: &[Vec2], size: (u32, u32), near: f64) -> f64 {
+    let points = densify(outline, SPACING);
+    if points.is_empty() {
+        return 0.0;
+    }
+    let (w, h) = (f64::from(size.0), f64::from(size.1));
+    let at_frame = |p: &&Vec2| p.x <= near || p.y <= near || p.x >= w - near || p.y >= h - near;
+    points.iter().filter(at_frame).count() as f64 / points.len() as f64
+}
+
 /// The outline moved to where the line should have been: each point back along its normal by
 /// what [`line_offsets`] measured there (gaps follow their neighbours). One round of this took
 /// a 4 pixel miss to under half a pixel on a test rig.
@@ -547,6 +593,54 @@ mod tests {
             .map(|p| (p.distance(centre) - 120.0).abs())
             .fold(0.0, f64::max);
         assert!(worst < 2.0, "{worst} projector px off the true edge");
+    }
+
+    #[test]
+    fn an_over_exposed_side_gives_no_number_and_a_side_on_the_frame_is_named() {
+        // The object's right half reads white under the plain grey.
+        let c = Vec2::new(100.0, 80.0);
+        let plain = photo(200, 160, |x, y| {
+            let inside = Vec2::new(x, y).distance(c) < 40.0;
+            match (inside, x > 100.0) {
+                (true, true) => 255.0,
+                (true, false) => 120.0,
+                _ => 40.0,
+            }
+        });
+        let lit = photo(200, 160, |x, y| {
+            let d = (Vec2::new(x, y).distance(c) - 43.0).abs();
+            let base = if Vec2::new(x, y).distance(c) < 40.0 {
+                if x > 100.0 {
+                    255.0
+                } else {
+                    120.0
+                }
+            } else {
+                40.0
+            };
+            base + 150.0 * (1.5 - d).clamp(0.0, 1.0)
+        });
+        let edge = ring(c, 40.0, 64);
+        let all = line_offsets(&line_alone(&lit, &plain), &edge, 10.0, 40.0);
+        assert!(all.seen > 0.95);
+        let (kept, blown) = all.without_blown(&plain);
+        assert!((blown - 0.5).abs() < 0.08, "{blown}");
+        assert!((kept.seen - 0.5).abs() < 0.08, "{}", kept.seen);
+        assert!((kept.median - 3.0).abs() < 1.0, "{}", kept.median);
+        for (p, o) in kept.points.iter().zip(&kept.offsets) {
+            assert!(p.x < 104.0 || o.is_none(), "{p:?} is on the white half");
+        }
+        // A quad whose top side is the projector's own top row.
+        let quad = [
+            Vec2::new(100.0, 0.5),
+            Vec2::new(300.0, 0.5),
+            Vec2::new(300.0, 200.0),
+            Vec2::new(100.0, 200.0),
+        ];
+        let share = on_frame(&quad, (1920, 1080), 2.0);
+        assert!((share - 0.25).abs() < 0.03, "{share}");
+        assert_eq!(on_frame(&quad[2..], (1920, 1080), 2.0), 0.0);
+        assert_eq!(on_frame(&[], (1920, 1080), 2.0), 0.0);
     }
 
     #[test]

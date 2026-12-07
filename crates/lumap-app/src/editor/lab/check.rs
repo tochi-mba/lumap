@@ -127,7 +127,8 @@ impl Run {
             guess
         };
         let line = outline::line_alone(&photo, plain);
-        let measured = outline::line_offsets(&line, &edge, REACH, LEAST);
+        let (measured, blown) =
+            outline::line_offsets(&line, &edge, REACH, LEAST).without_blown(plain);
         let corrected = outline::corrected(&self.drawn, &measured, &room.corr);
         let pairs = |points: &[Vec2]| -> Vec<[f64; 2]> {
             points
@@ -142,6 +143,11 @@ impl Run {
             "seen": measured.seen,
             "median": measured.median,
             "worst": measured.worst,
+            // The share of the outline where the object is over-exposed (no number is given
+            // there: a line on white blooms), and the share that is the projector's own
+            // frame and not an edge of the object.
+            "over_exposed": blown,
+            "on_frame": outline::on_frame(&self.drawn, self.size, 2.0),
             "edge": pairs(&edge),
             "corrected": pairs(&corrected),
         })))

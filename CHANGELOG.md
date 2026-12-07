@@ -24,6 +24,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **The closed loop for curves.** `POST /lab/outline_check` draws an outline on the wall as a
   thin line on grey, photographs it with and without, finds the object's real edge and
   measures the line against it all the way round, then answers with the outline put right.
+  It finds the edge in its own grey photo, so a camera that moved since the scan is not
+  read as a miss; it gives no number where the object is over-exposed (a line on white
+  blooms) and says which part of an outline is only the projector's own frame.
 
 - **Outlines of any shape.** `lumap_vision::outline` moves a rough outline onto an object's
   real edge and can be told which way the brightness steps there (a white bowl's edge goes
