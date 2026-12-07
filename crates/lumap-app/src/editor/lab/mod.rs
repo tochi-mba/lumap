@@ -79,13 +79,16 @@ impl LabRuntime {
     /// the session file a client reads.
     pub fn start(ctx: &egui::Context, port: u16) -> Result<Self, String> {
         let server = LabServer::bind(port)?;
+        // An idle editor runs no frames; without this a request would wait out its timeout.
+        let waker = ctx.clone();
+        server.set_waker(move || waker.request_repaint());
         let dir = lab_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let session = server.write_session(&dir).map_err(|e| e.to_string())?;
+        // The token stays in the session file; logs get shared in bug reports.
         log::info!(
-            "lab: http://{} token {} (session {})",
+            "lab: http://{} (token in {})",
             server.addr(),
-            server.token(),
             session.display()
         );
         let plugin = Arc::new(Mutex::new(plugin::Shared::default()));

@@ -44,6 +44,13 @@ fn show_mode_screen_and_shortcuts() {
     assert!(h.state().editor.show_mode);
     h.key_press(Key::F10);
     settle(&mut h);
+    assert!(
+        h.state().editor.show_mode,
+        "F10 never leaves: Escape twice does"
+    );
+    h.key_press(Key::Escape);
+    h.key_press(Key::Escape);
+    settle(&mut h);
     assert!(!h.state().editor.show_mode);
     // Show mode opened both output windows; close them so the embedded windows do not
     // cover the tree in this headless harness.
@@ -92,6 +99,189 @@ fn show_mode_screen_and_shortcuts() {
     h.key_press(Key::Escape);
     settle(&mut h);
     assert!(!h.state().panels.help);
+}
+
+#[test]
+fn show_mode_answers_only_go_blackout_and_escape() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.project.cues.clear();
+    h.state_mut().editor.store_cue("A", 0.0);
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    h.state_mut().editor.selection = Selection::Output("left".into());
+    let windows = h.state().editor.open_outputs.clone();
+    let grid = h.state().canvas.show_grid;
+    assert!(windows.contains(&"left".to_string()));
+    h.key_press(Key::Delete);
+    h.key_press(Key::Backspace);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::D);
+    h.key_press(Key::I);
+    h.key_press(Key::G);
+    settle(&mut h);
+    assert_eq!(h.state().editor.open_outputs, windows, "no window closed");
+    assert!(h.state().editor.project.output("left").is_some());
+    assert!(
+        h.state().editor.identify_until.is_none(),
+        "no names on the wall"
+    );
+    assert_eq!(h.state().canvas.show_grid, grid);
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(
+        h.state().editor.project.blackout,
+        "B blacks out a live show"
+    );
+    h.key_press(Key::B);
+    settle(&mut h);
+    assert!(!h.state().editor.project.blackout);
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert_eq!(h.state().editor.cues.current, Some(0));
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert_eq!(
+        h.state().editor.cues.current,
+        Some(0),
+        "GO stops at the end"
+    );
+    assert!(h.state().editor.show_mode);
+}
+
+#[test]
+fn text_fields_keep_their_editing_keys() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    step(&mut h, "2 Map");
+    click(&mut h, "right");
+    click(&mut h, "logo");
+    let field = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Name");
+    field.focus();
+    field.type_text("-renamedXY");
+    settle(&mut h);
+    h.key_press(Key::Backspace);
+    h.key_press(Key::Backspace);
+    h.key_press(Key::Delete);
+    h.key_press(Key::G);
+    settle(&mut h);
+    assert!(
+        h.state().editor.project.surface("logo").is_some(),
+        "nothing deleted"
+    );
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    let ids: Vec<_> = h
+        .state()
+        .editor
+        .project
+        .surfaces
+        .iter()
+        .map(|s| s.id.clone())
+        .collect();
+    assert!(
+        ids.iter()
+            .any(|id| id.starts_with("logo-renamed") && !id.contains("XY")),
+        "Backspace edited the name: {ids:?}"
+    );
+}
+
+#[test]
+fn shift_variants_redo_and_save_as() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("first.lumap.toml");
+    let copy = dir.path().join("copy.lumap.toml");
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut()
+        .editor
+        .set_param("/show/master", lumap_core::params::ParamValue::Number(0.3));
+    h.state_mut().editor.commit();
+    h.key_press_modifiers(Modifiers::COMMAND, Key::Z);
+    settle(&mut h);
+    assert_eq!(h.state().editor.project.master, 1.0);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
+    settle(&mut h);
+    assert_eq!(h.state().editor.project.master, 0.3, "Ctrl+Shift+Z redoes");
+    h.state_mut().editor.save_as(&path).unwrap();
+    fake(&mut h, |d| d.save = Some(copy.clone()));
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
+    settle(&mut h);
+    assert!(copy.exists(), "Ctrl+Shift+S asks where to save");
+    assert_eq!(h.state().editor.path.as_deref(), Some(copy.as_path()));
+}
+
+#[test]
+fn opening_a_show_keeps_the_controllers_running() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("other.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.set_osc_port(free_udp_port());
+    let free_tcp = std::net::TcpListener::bind("0.0.0.0:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    h.state_mut().editor.set_remote_port(free_tcp).unwrap();
+    let osc = h.state().editor.osc.as_ref().unwrap().local_addr();
+    let remote = h.state().editor.remote.as_ref().unwrap().addr();
+    h.state_mut().perform(Pending::Open(path));
+    settle(&mut h);
+    assert_eq!(
+        h.state().editor.path.as_deref().map(Path::exists),
+        Some(true)
+    );
+    assert_eq!(
+        h.state().editor.osc.as_ref().map(|o| o.local_addr()),
+        Some(osc)
+    );
+    assert_eq!(
+        h.state().editor.remote.as_ref().map(|r| r.addr()),
+        Some(remote)
+    );
+    h.state_mut().perform(Pending::New);
+    settle(&mut h);
+    assert_eq!(
+        h.state().editor.osc.as_ref().map(|o| o.local_addr()),
+        Some(osc)
+    );
+    assert!(h.state().editor.remote.is_some());
+}
+
+#[test]
+fn the_top_bar_never_draws_over_the_step_tabs() {
+    // The default window (1280x800) and the smallest one (800x500) once had Menu over "4 Show".
+    for (w, h_px) in [(1280.0, 800.0), (800.0, 500.0), (1400.0, 900.0)] {
+        let mut h = Harness::builder()
+            .with_size(egui::Vec2::new(w, h_px))
+            .build_ui_state(
+                |ui, app: &mut LumapApp| app.frame(ui),
+                app(Editor::new(demo_project(), None)),
+            );
+        crate::theme::apply(&h.ctx);
+        h.run_steps(4);
+        let tabs: Vec<egui::Rect> = ["1 Setup", "2 Map", "3 Content", "4 Show"]
+            .iter()
+            .map(|t| h.get_by_label(t).rect())
+            .collect();
+        for control in ["Menu", "Undo", "Redo", "Identify", "Blackout", "Go live"] {
+            let r = h.get_by_label(control).rect();
+            assert!(r.max.x <= w + 0.5, "{control} is cut off at {w}");
+            for t in &tabs {
+                assert!(
+                    !r.intersects(*t),
+                    "{control} covers a step tab at {w}x{h_px}"
+                );
+            }
+        }
+    }
+}
+
+fn free_udp_port() -> u16 {
+    std::net::UdpSocket::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
 }
 
 #[test]
@@ -324,7 +514,7 @@ fn starting_in_show_mode_and_osc_port_zero() {
         new_show: false,
         open_show: false,
         check_updates: false,
-        osc_port: 0,
+        osc_port: Some(0),
         show: true,
         restart_on_stall: Some(60.0),
         remote_port: None,

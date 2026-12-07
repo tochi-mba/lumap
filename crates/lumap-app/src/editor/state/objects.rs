@@ -166,6 +166,11 @@ impl Editor {
     /// Removes whatever is selected (a mask, a surface or an output with its surfaces),
     /// plus every extra Shift-selected surface.
     pub fn delete_selection(&mut self) {
+        // Show mode locks the project; without this a deleted output's window would still
+        // close (the edit is refused, the window list is not).
+        if self.show_mode {
+            return;
+        }
         if !self.extra_selected.is_empty() {
             let mut ids = self.extra_selected.clone();
             if let Selection::Surface { id, mask: None } = &self.selection {

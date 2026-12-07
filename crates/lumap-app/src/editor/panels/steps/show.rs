@@ -62,11 +62,12 @@ pub fn cue_list(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, 
 /// GO, as big as the panel is wide, with what it will fade to under it, and the running fade.
 fn go_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     let cues = &editor.project.cues;
-    let next = (!cues.is_empty()).then(|| editor.cues.current.map_or(0, |i| (i + 1) % cues.len()));
-    let next_text = next.map_or_else(
-        || "Store a cue first".to_string(),
-        |i| format!("Next: {} · {}", i + 1, title(&cues[i])),
-    );
+    let next = editor.cues.next_index(cues.len());
+    let next_text = match next {
+        Some(i) => format!("Next: {} · {}", i + 1, title(&cues[i])),
+        None if cues.is_empty() => "Store a cue first".to_string(),
+        None => "End of the list: GO a cue below to go back".to_string(),
+    };
     ui.add_space(6.0);
     let go = egui::Button::new(
         RichText::new("GO")

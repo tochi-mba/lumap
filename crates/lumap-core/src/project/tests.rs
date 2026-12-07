@@ -261,6 +261,80 @@ fn params_get_and_set() {
 }
 
 #[test]
+fn non_finite_numbers_are_refused_everywhere() {
+    let mut p = demo_project();
+    let before = p.clone();
+    let mut addresses: Vec<String> = crate::cues::capture(&p)
+        .into_iter()
+        .filter(|(_, v)| matches!(v, ParamValue::Number(_)))
+        .map(|(a, _)| a)
+        .collect();
+    addresses.extend(["/surface/logo/z".into(), "/surface/logo/corner/0/x".into()]);
+    assert!(addresses.iter().any(|a| a == "/show/master"));
+    for a in &addresses {
+        for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let err = p
+                .apply_patch(&ParamPatch {
+                    address: ParamAddress::parse(a).unwrap(),
+                    value: ParamValue::Number(v),
+                })
+                .unwrap_err();
+            assert!(matches!(err, ProjectError::BadValue(..)), "{a} = {v}");
+        }
+    }
+    assert_eq!(p, before, "nothing changed");
+    assert!(p.is_valid());
+}
+
+#[test]
+fn layer_order_is_rounded_and_bounded() {
+    let mut p = demo_project();
+    let mut set_z = |v: f64| {
+        p.apply_patch(&ParamPatch {
+            address: ParamAddress::parse("/surface/logo/z").unwrap(),
+            value: ParamValue::Number(v),
+        })
+        .unwrap();
+        p.surface("logo").unwrap().z
+    };
+    assert_eq!(set_z(2.6), 3);
+    assert_eq!(set_z(1e12), 100_000);
+    assert_eq!(set_z(-1e12), -100_000);
+}
+
+#[test]
+fn validate_flags_non_finite_values() {
+    let mut p = demo_project();
+    p.master = f64::NAN;
+    p.surfaces[0].opacity = f64::INFINITY;
+    let mut cue = crate::cues::Cue {
+        id: "bad".into(),
+        name: "Bad".into(),
+        fade_seconds: 0.0,
+        values: std::collections::BTreeMap::new(),
+    };
+    cue.values
+        .insert("/show/master".into(), ParamValue::Number(f64::NAN));
+    p.cues.push(cue);
+    let issues: Vec<String> = p
+        .validate()
+        .into_iter()
+        .filter(|i| i.error)
+        .map(|i| i.message)
+        .collect();
+    assert!(issues
+        .iter()
+        .any(|m| m == "/show/master is not a finite number"));
+    assert!(issues
+        .iter()
+        .any(|m| m.contains("opacity is not a finite number")));
+    assert!(issues
+        .iter()
+        .any(|m| m.starts_with("cue \"bad\" stores /show/master")));
+    assert!(!p.is_valid());
+}
+
+#[test]
 fn source_transport_params() {
     let mut p = demo_project();
     p.sources.push(Source {

@@ -54,8 +54,8 @@ pub struct Launch {
     pub open_show: bool,
     /// Show update controls and request a manual check at startup.
     pub check_updates: bool,
-    /// OSC port, `0` to disable.
-    pub osc_port: u16,
+    /// OSC port from the command line, `0` to disable; `None` uses the saved setting.
+    pub osc_port: Option<u16>,
     /// Start in show mode.
     pub show: bool,
     /// Relaunch after a stall of this many seconds (show mode only).
@@ -98,7 +98,8 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
         None if launch.new_show => Editor::new(Project::default(), None),
         None => Editor::new(demo_project(), None),
     };
-    let _ = &settings;
+    let mut launch_for_app = launch.clone();
+    launch_for_app.osc_port = Some(launch.osc_port.unwrap_or(settings.osc_port));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("lumap")
@@ -118,7 +119,6 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
         },
         ..Default::default()
     };
-    let launch_for_app = launch.clone();
     eframe::run_native(
         "lumap",
         options,
@@ -233,7 +233,7 @@ impl LumapApp {
         monitors: Vec<MonitorInfo>,
         surface_format: wgpu::TextureFormat,
     ) -> Self {
-        editor.set_osc_port(launch.osc_port);
+        editor.set_osc_port(launch.osc_port.unwrap_or(Settings::default().osc_port));
         if let Some(port) = launch.remote_port {
             if let Err(e) = editor.set_remote_port(port) {
                 log::warn!("remote: {e}");
@@ -434,15 +434,15 @@ impl LumapApp {
                 }
             }
             Pending::New => {
-                self.editor = Editor::new(Project::default(), None);
-                self.editor.set_osc_port(self.settings.osc_port);
+                let fresh = Editor::new(Project::default(), None);
+                let mut old = std::mem::replace(&mut self.editor, fresh);
+                self.editor.adopt_services(&mut old);
                 self.canvas.reset_view();
                 self.panels.home = true;
             }
             Pending::Open(path) => match Editor::open(&path) {
                 Ok(mut e) => {
-                    e.set_osc_port(self.settings.osc_port);
-                    e.edit_on_wall = self.editor.edit_on_wall;
+                    e.adopt_services(&mut self.editor);
                     if let Some(auto) = crate::autosave::recoverable(&path) {
                         e.recovery = Some(auto);
                     }

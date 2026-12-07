@@ -40,9 +40,9 @@ struct Args {
     #[arg(long, conflicts_with = "project")]
     check_updates: bool,
 
-    /// UDP port for OSC control (0 disables).
-    #[arg(long, default_value_t = 9000)]
-    osc_port: u16,
+    /// UDP port for OSC control (0 disables; omit to use the saved setting, 9000 by default).
+    #[arg(long)]
+    osc_port: Option<u16>,
 
     /// Serve the lab: a local automation API for driving lumap from scripts (see docs/lab.md).
     #[arg(long)]
@@ -62,9 +62,9 @@ enum Command {
     Show {
         /// Project file.
         project: PathBuf,
-        /// UDP port for OSC control (0 disables).
-        #[arg(long, default_value_t = 9000)]
-        osc_port: u16,
+        /// UDP port for OSC control (0 disables; omit to use the saved setting, 9000 by default).
+        #[arg(long)]
+        osc_port: Option<u16>,
         /// Relaunch the show if the render loop stalls for more than this many seconds.
         #[arg(long)]
         restart_on_stall: Option<f64>,

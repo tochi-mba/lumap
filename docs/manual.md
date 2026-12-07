@@ -99,13 +99,16 @@ output levels, blend widths, transport) plus a fade time.
 - **GO** (`Space`, the big GO, a cue's own GO button, `/cue/go`, `/cue/<id>/go`, a MIDI
   button, the phone) fades to the next cue: numbers interpolate, booleans switch half way.
   Under GO, *Next* names the cue it will fade to; the running cue carries a *live* pill.
+  GO stops at the last cue rather than starting the list again: GO a cue by name to go back.
   **Stop fade** freezes a fade where it is.
 - **Blackout** (`B`) and **master** are always live and are captured by cues too.
 
 ### OSC
 
-`--osc-port 9000` (default; `0` disables), or the OSC card in step 4, Show: set the port and
-*Listen* (lumap remembers it), *Stop OSC* to close it. The card's *OSC addresses* list
+The OSC card in step 4, Show: set the port and *Listen* (lumap remembers it, 9000 at first),
+*Stop OSC* to close it. `--osc-port` overrides the remembered port for one run (`0` disables).
+OSC keeps running when you open or start another show. Values that are not finite numbers
+(NaN, infinity) are refused. The card's *OSC addresses* list
 every address. One message per parameter, the first argument is the value; a message with no
 arguments means `true`.
 
@@ -140,7 +143,9 @@ serves a page on
 the LAN; scan the QR code with a phone. The page has blackout, master, output levels,
 surface opacities and the cue list with GO. It is plain HTML and JavaScript, no app, no
 internet. The JSON API behind it: `GET /api/state`, `POST /api/param {address, value}`,
-`POST /api/cue/go {id?}`.
+`POST /api/cue/go {id?}`. POSTs must be sent as `Content-Type: application/json`, and ones
+that a browser marks as coming from another site are refused, so a web page open on the show
+computer cannot drive the show.
 
 ## 6. Show mode
 
@@ -150,7 +155,9 @@ file) and cues to fade between. Each line ticks or offers one click that puts it
 as *Place on free displays* or *Store the first cue*; *Go live anyway* is always there. `F10`
 goes live without the check, and `lumap show project.lumap.toml` starts in it. Editing is locked,
 every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are
-hidden, autosave pauses, the editor window shows status only. Escape twice leaves.
+hidden, autosave pauses, the editor window shows status only. In show mode the keyboard
+answers only `Space` (GO), `B` (blackout), `?` and Escape: Delete, `I`, Ctrl+Z and the editing
+keys do nothing. Escape twice leaves; `F10` does not.
 
 `--restart-on-stall 5` relaunches the process if the render loop stops beating for five
 seconds. Autosaves go next to the project; on the next open lumap offers to recover one.
@@ -242,7 +249,7 @@ needs the token in `%LOCALAPPDATA%\lumap\lab\session.json`. See [lab.md](lab.md)
 | Scroll, middle-drag, `0` | Zoom, pan, fit |
 | `G` / `S` | Grid / snapping |
 | `L`, Ctrl+D, Delete | Lock, duplicate, delete |
-| Ctrl+Z / Ctrl+Y | Undo / redo (a drag is one step) |
+| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo (a drag is one step) |
 | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S | New / open / save / save as |
 | `I` | Identify outputs |
 | `T` | Stage view |
@@ -251,3 +258,6 @@ needs the token in `%LOCALAPPDATA%\lumap\lab\session.json`. See [lab.md](lab.md)
 | `Space` | GO |
 | `F10`, Escape Escape | Go live without the check; leave show mode |
 | `?` | This list, in the app |
+
+While a text field has the keyboard, keys go to the field (Backspace, Delete, arrows, Ctrl+Z);
+only Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N and `F10` still act.

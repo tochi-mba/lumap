@@ -77,7 +77,10 @@ fn cue_playback_and_control_routing() {
     assert_eq!(e.project.master, 0.5);
     assert!(!e.handle_control(&patch("/nope", ParamValue::Number(0.5)), 12.0));
     assert!(e.cue_go(1, 13.0) && !e.cue_go(7, 13.0));
-    assert_eq!(e.cue_go_next(14.0), Some(0), "wraps from the last cue");
+    assert_eq!(e.cue_go_next(14.0), None, "GO stops at the last cue");
+    assert_eq!(e.cues.current, Some(1));
+    assert!(e.cue_go(0, 15.0), "a named GO starts the list again");
+    assert_eq!(e.cue_go_next(16.0), Some(1));
     let mut empty = Editor::new(Project::default(), None);
     assert_eq!(empty.cue_go_next(0.0), None);
     assert_eq!(empty.tick_cues(0.0), 0);
@@ -166,14 +169,14 @@ fn feedback_and_remote() {
         std::net::SocketAddr::from(([127, 0, 0, 1], e.remote.as_ref().unwrap().addr().port()));
     let mut s = std::net::TcpStream::connect(addr).unwrap();
     let body = r#"{"address":"/show/blackout","value":true}"#;
-    write!(s, "POST /api/param HTTP/1.1\r\nHost: x\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+    write!(s, "POST /api/param HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
     let mut resp = String::new();
     s.read_to_string(&mut resp).unwrap();
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(e.poll_remote(1.0), 1);
     assert!(e.project.blackout);
     let mut s = std::net::TcpStream::connect(addr).unwrap();
-    write!(s, "POST /api/cue/go HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}").unwrap();
+    write!(s, "POST /api/cue/go HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}").unwrap();
     s.read_to_string(&mut resp).unwrap();
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(e.poll_remote(2.0), 1);
