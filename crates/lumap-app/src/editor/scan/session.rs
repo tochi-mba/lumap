@@ -46,7 +46,7 @@ const BLANK_START: Duration = Duration::from_secs(12);
 const BLANK_DROP: Duration = Duration::from_secs(30);
 /// How long black may take to show before the camera is called blind to the projector. Far
 /// longer than any stripe waits: a wrong "blind" fails the scan, a slow one costs seconds.
-const BLIND_WAIT: Duration = Duration::from_secs(6);
+const BLIND_WAIT: Duration = Duration::from_secs(10);
 /// Stripes a drift check uses per axis.
 const DRIFT_BITS: u32 = 4;
 /// A camera that moved more than this (see `realign::camera_moved`) needs a new scan.
@@ -647,7 +647,15 @@ impl ScanSession {
             // Before half the known lag has passed, a change is the camera adjusting, not the
             // pattern arriving.
             let too_soon = self.lag.is_some_and(|lag| waited < lag / 2);
-            let moved = !too_soon && sync::arrived(reference, &small, watch);
+            let mut moved = !too_soon && sync::arrived(reference, &small, watch);
+            if moved && pattern == PatternFrame::Black {
+                // A phone's exposure still settling after white reshapes the picture too.
+                // Black is here only once what the projector lit has dimmed against the rest.
+                let white = self.white_gray.as_ref().map(sync::thumbnail_of);
+                if white.and_then(|w| sync::darkened(&w, &small)) == Some(false) {
+                    moved = false;
+                }
+            }
             // A pair photographed a second time gets twice the patience.
             let limit = sync::limit(self.lag, &self.lags) * if self.reshot { 2 } else { 1 };
             self.previous = Some(small);

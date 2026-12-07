@@ -16,6 +16,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   arrives and how unevenly, and waits accordingly. A stripe pair photographed before a late
   frame arrived is noticed (it has no contrast) and photographed again. The scan sheet says
   when the camera runs behind.
+- **A slow camera is not called blind.** A phone running seconds behind used to fail the scan
+  with "could not prove the light reaches the camera", or pass it with a black photo that still
+  showed white and so gave nonsense framing advice. Black now gets ten seconds to show, the
+  wait is generous until the camera's unevenness is known, and the phone's exposure settling
+  after white is no longer taken for black arriving: what the projector lit has to dim more
+  than the rest of the picture.
 - **Scans wait out a phone's loading and paused screens.** A blank picture no longer fails the
   scan with "could not prove the light reaches the camera": the scan waits for the room to come
   back and carries on, and says what to do if it never does.
