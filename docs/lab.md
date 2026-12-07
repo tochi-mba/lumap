@@ -23,7 +23,8 @@ action list.
 - `GET /lab/ping` reports whether the server and editor are responsive.
 - `GET /lab/state` returns the editor, show, outputs, selections, readiness, scan and frame-rate
   state. `POST /lab/act` runs one or more editor actions.
-- `GET /lab/camera.json` returns camera details. `GET /lab/camera.png?settle_ms=300&frames=3`
+- `GET /lab/camera.json` returns camera details (`looking` is true while the cameras are still
+  being listed, when an empty `devices` means "not known yet"). `GET /lab/camera.png?settle_ms=300&frames=3`
   returns a settled per-pixel median. `POST /lab/record` accepts `{"seconds": 5}`.
 - `GET /lab/projector/<id>.png` and `GET /lab/ui.png` capture the exact output and editor.
   `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects a click, key, typing,

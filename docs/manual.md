@@ -209,7 +209,9 @@ room's shape. On Windows, allow desktop apps to use the camera (Settings ▸ Pri
 The camera only runs while something uses it: its picture where you can see it, a scan, room
 content, or a zone or gesture that drives something. It starts in the background, so a phone
 that takes seconds to answer does not hold up the editor or the projectors; until its picture
-arrives the place for it says *Starting the camera*. Pictures never leave the computer.
+arrives the place for it says *Starting the camera*. The cameras are looked for in the
+background too: a camera card says *Looking for cameras* until the list arrives, and *Refresh*
+keeps the list it has until the new one is in. Pictures never leave the computer.
 
 **Scan the room** (step 1, Setup ▸ Camera). Pick the camera, *Look through it* to aim it so
 every projector's picture is inside the frame, then *Scan the room*. Each projector in turn
@@ -258,6 +260,15 @@ monsters, Snow that settles, Bouncing light, Marble run; Paint with light (a pho
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
 clear) and the Camera itself. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`).
+
+**The camera as content.** The *Camera* tile puts the live picture on a surface. A show that
+uses it opens at once, however long the camera takes to answer: the surface is black until the
+first picture arrives, never the magenta of content that is missing. If the camera will not
+start, or drops out during the show (a phone that locks, a cable pulled, the Wi-Fi gone), the
+surface keeps the last picture it had and lumap tries the camera again in the background, after
+2, 4 and then every 8 seconds: the picture is back by itself within about eight seconds of the
+camera's return, with nothing to click. The content panel says when the camera is starting and
+why it is away. Adding or changing other content does not restart a camera that is running.
 
 **Zones and gestures** (step 4, Show ▸ Camera). Drag across the camera picture to draw a zone;
 its meter shows motion or presence. Type an address in the MIDI card's *Learn address* (for

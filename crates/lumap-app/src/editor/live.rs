@@ -88,10 +88,22 @@ impl LumapApp {
         self.live.awake.is_some()
     }
 
-    /// The show's camera (its choice, or the first one), if there is a camera at all.
+    /// The show's camera (its choice, or the first one), if there is a camera at all. `None`
+    /// too while the cameras are still being listed and the show has not chosen one.
     pub(crate) fn camera_device(&mut self) -> Option<String> {
         let chosen = self.editor.project.camera.device.clone();
         self.camera.resolve(&chosen)
+    }
+
+    /// What to say when [`LumapApp::camera_device`] has no camera: that there is none, or that
+    /// the cameras are still being listed (on a thread of their own) and the answer is a
+    /// moment away.
+    pub(crate) fn no_camera(&self) -> String {
+        if self.camera.looking() {
+            "Still looking for cameras. Try again in a moment.".into()
+        } else {
+            "There is no camera.".into()
+        }
     }
 
     /// Starts a scan, drift check or re-align of one projector, or of every projector that is
@@ -115,9 +127,13 @@ impl LumapApp {
                 return Err("A scan is already running.".into());
             }
         }
-        let device = self
-            .camera_device()
-            .ok_or("There is no camera. Plug one in, or pick one in Setup.")?;
+        let Some(device) = self.camera_device() else {
+            return Err(if self.camera.looking() {
+                self.no_camera()
+            } else {
+                "There is no camera. Plug one in, or pick one in Setup.".into()
+            });
+        };
         // A projector that is not on a display shows its stripes in a window on this screen,
         // where the camera cannot see them: scan only the ones that are.
         let unplaced = self.editor.unplaced_projectors(&self.monitors);

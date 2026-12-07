@@ -141,8 +141,34 @@ pub fn controls(
             } else {
                 format!("Camera: {device}")
             });
+            camera_standby(ui, editor, id);
         }
         _ => {}
+    }
+}
+
+/// Under camera content whose camera is not sending pictures: that it is starting, or why it is
+/// away and that it comes back without being asked. The camera opens, and is tried again, on a
+/// thread of its own, so the content is black (or holds its last picture) meanwhile.
+fn camera_standby(ui: &mut egui::Ui, editor: &Editor, id: &str) {
+    match editor.sources.standby(id) {
+        None => {}
+        Some(lumap_sources::Standby::Starting) => {
+            ui.label(
+                RichText::new("Starting the camera. It is black until its picture arrives.").weak(),
+            );
+        }
+        Some(lumap_sources::Standby::Retrying(why)) => {
+            ui.colored_label(crate::theme::LIVE, "The camera is not sending pictures.");
+            ui.label(RichText::new(why).weak().small());
+            ui.label(
+                RichText::new(
+                    "lumap keeps trying: the picture comes back by itself when the camera does.",
+                )
+                .weak()
+                .small(),
+            );
+        }
     }
 }
 
@@ -157,6 +183,11 @@ fn drawing_camera(
     ui.separator();
     crate::theme::section_header(ui, "Draw at this computer");
     let names: Vec<String> = camera.devices().iter().map(|d| d.name.clone()).collect();
+    if names.is_empty() && camera.looking() {
+        // The cameras are listed on a thread of their own: the list is a few frames away.
+        super::camera::looking(ui);
+        return;
+    }
     if names.is_empty() {
         ui.colored_label(crate::theme::LIVE, "No webcam found.");
         return;
