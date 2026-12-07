@@ -13,9 +13,12 @@ not be mixed up:
    guessed. `references/fitting.md`.
 2. **Content**: what light goes on it. Designed, rendered, previewed. `references/content.md`.
 
-The file format is in `references/project-format.md`, and the tested Python helpers (scan map,
-edge snapping, homographies, ellipses, outline checks) in `references/showtools.md`. Read the
-reference for a step before doing it. Python here has Pillow but no numpy; ffmpeg is on the path.
+The file format is in `references/project-format.md`. The tested Python helpers are in
+`references/showtools.md` (scan map, edge and outline snapping, homographies, curved maps,
+ellipses, outline checks for straight and curved edges, surface TOML) and
+`references/localscan.md` (a close-up stripe scan of one object when the room scan is thin on
+it). Read the reference for a step before doing it. Python here has Pillow but no numpy; ffmpeg
+is on the path.
 
 ## 0. Brief
 
@@ -27,8 +30,14 @@ bowl" is enough to go on: choose.
 ## 1. Attach to the editor, or start one
 
 ```bash
+export MSYS_NO_PATHCONV=1     # Git Bash: otherwise "/lab/ping" reaches lab.py as "C:/Program Files/Git/lab/ping"
 python scripts/lab/lab.py get /lab/ping
 ```
+
+Set `MSYS_NO_PATHCONV=1` in every Bash command that passes a `/lab/...` path (each command
+starts a fresh shell). `ping` also names the editor's `pid`: if another session's editor is
+running (it owns the lab port, the camera and the projector), ask that session before sending
+anything, and never start a second editor beside it.
 
 If nothing answers, start one in the background with a sandbox settings folder, never the user's
 real settings:
@@ -70,22 +79,35 @@ show's scan folder to reuse it.
 ## 3. Look at the room
 
 ```bash
-python scripts/lab/lab.py snap $RUN/photos/room.png --settle-ms 800 --frames 5
+python scripts/lab/lab.py snap $RUN/photos/room.png --settle-ms 8000 --frames 5
 ```
 
-Do nothing else until this shows the room. Read the photo, and check it is the room:
+Outside a scan nothing holds the camera open, so lumap opens it for each lab photo and closes it
+after, and a phone camera sends black or a loading spinner for 5 to 8 s every time it opens.
+Builds with "A lab photo waits for a camera it had to start" in `CHANGELOG.md` wait for the
+room themselves (up to 15 s) and answer 503 with the reason when it never comes; there a settle
+of 1000 to 2000 ms is plenty, and a 503 is a real camera problem. Older builds (check the one
+you run: a binary copied from another worktree can predate its source) photograph the spinner
+with a short settle (seen on the rig at 800 ms, and anything under about 5000 ms), and it looks
+exactly like an asleep phone: use 8000 ms (the most is 10000) and 3 to 5 frames for every photo
+there. Every command in this skill writes 8000; lower it on a build that waits. Do nothing else
+until this shows the room. Read the photo, and check it is the room:
 
-- Not black, not a spinner, not a crossed-out phone or a padlock (a phone webcam sends those while
-  it starts, sleeps or loses its link). A camera failure is silent: `/lab/camera.png` still
-  returns a valid PNG. Measure it too: mean brightness below about 3 (of 255) is an asleep camera.
+- Not black, not a spinner, not a crossed-out phone or a padlock. A camera failure is silent:
+  `/lab/camera.png` still returns a valid PNG. Measure it too: mean brightness below about 3 (of
+  255) is black, and the spinner measured about 1.4. In a dark room that test only means something
+  with the projector lit (show plain grey first); a dark room measured 3.4 with a working camera.
   Two snaps a few seconds apart should differ only by noise.
 - `GET /lab/camera.json` saying `"state": "off"` is normal whenever nothing is using the camera;
   it is not a fault.
 - Not dark because Windows turned the displays off: `displays_held_on` in the state, and the
   projector window open.
+- Not a person. Someone walking through the shot spoils that photo; take it again, and delete any
+  photo with a person in it.
 
-If the picture is wrong, say so in one line, tell the user what it shows, and retry; only they can
-wake the phone. Then say what you see and name the objects you will use.
+A black or spinner photo is almost always the settle, not the phone: retry with the long settle
+first. Only when that still fails, say so in one line and ask the user to wake the phone. Then
+say what you see and name the objects you will use.
 
 ## 4. Scan
 
@@ -112,7 +134,13 @@ Follow `references/fitting.md`. In short: work in the sharp camera photo (`camer
 folder), never by tracing `photo.png`; snap each side to the real edge; carry the points into
 projector pixels through a homography fitted to the scan's own readings around that object; write
 them as normalised output coordinates. Faces are perspective quads or polygons, never upright
-boxes. Round things get an ellipse fit and a polygon mask.
+boxes. Round things get an ellipse fit and a polygon mask. Small, bright, curved or side-on
+things (a bowl, a vase) get their outline snapped in the camera, a close-up scan, and a curved
+map fitted to it (`references/fitting.md`, "Small, bright, curved or side-on objects").
+
+Count the scan's readings on each object before trusting it (`len(m.readings(poly))`): a face
+with a few dozen readings, or readings that disagree by more than a few pixels, needs a
+close-up scan, not a guess.
 
 ## 6. Prove the geometry on the wall, before any content
 
@@ -161,9 +189,18 @@ Read the preview PNGs. Then load it into the running editor:
 python scripts/lab/lab.py act '[{"do":"open","path":"'$RUN/shows/$NAME.lumap.toml'"}]'
 ```
 
-Check `GET /lab/state`: every source `live`, every surface where you put it, the scan still
-attached. `GET /lab/projector/<id>.png` is the exact frame sent to the projector (it answers 504
-while the editor window is minimised).
+`open` closes the projector windows and forgets a camera chosen through the lab (the editor
+fell back to the laptop's own camera on the rig). After every `open`, choose the camera again
+and open the window:
+
+```bash
+python scripts/lab/lab.py act '[{"do":"camera","device":"<name from GET /lab/camera.json>"},{"do":"open_window","projector":"<id>"},{"do":"save"}]'
+```
+
+The save writes `[camera] device` into the show, so the next `open` keeps it. Check `GET
+/lab/state`: every source `live`, every surface where you put it, the scan still attached, the
+camera the one you chose. `GET /lab/projector/<id>.png` is the exact frame sent to the projector
+(it answers 504 while the editor window is minimised).
 
 ## 9. Cues and timing
 
@@ -187,7 +224,12 @@ python scripts/lab/lab.py act '[{"do":"go_live"},{"do":"recording","on":true},{"
 
 While it runs, read `GET /lab/state` every few seconds: `run` (`elapsed`, `total`, `song`,
 `next_in`), `fps`, `pace` (where each frame's time went), `content[].behind` (seconds a film runs
-late; more than a frame or two shows), `recording`. Take camera stills at chosen moments.
+late; more than a frame or two shows), `recording`. Take camera stills at chosen moments; while
+a recording runs the camera is already open, so a 2.5 s settle is enough (photo means of 7 to 8
+in a dark room with one lit object were real pictures, not a sleeping camera). A phone exposes
+a dark room for its darkest parts, so one lit object comes out flat white in stills and in the
+recording, its detail gone, though the eye sees it fine. Say so in the report rather than
+dimming the show for the camera.
 `GET /lab/logs?lines=200&level=warn` shows what the app complained about. Do nothing heavy on the
 machine during the run: the film falls behind under load. `{"do":"stop_show"}` stops cues and
 music together. Afterwards stop the recording, `leave_live`, and report: the idea in a line, the best
@@ -205,6 +247,13 @@ off by N pixels, a scan hole on the bowl).
   lumap bug: report it with what you saw and what you were doing, and propose a fix; do not hide
   it behind a workaround.
 - Two widgets with the same label break `/lab/ui` clicks by label; prefer `/lab/act` actions.
-- Background jobs die when the session is interrupted. Make long renders write in parts (a
-  numbered chunk at a time) so they can resume.
+- Background jobs die when the session is interrupted, and after about 10 minutes. Make long
+  renders write in parts (a numbered chunk to a `.tmp` name, renamed when done) so they can
+  resume, and count each part's frames with `ffprobe`: a full disk fails silently mid-render.
+  Check free disk before rendering and before recording. On the user's laptop, Pillow drew
+  1280x720 frames at 215 to 250 ms each per process; split a long film over 3 or 4 processes.
+- `wait` in one `act` list is capped at about 20 s in total; longer timelines are cues with
+  `follow_seconds`, or several calls.
+- Git Bash with `MSYS_NO_PATHCONV=1`: write file paths `C:/...`, never `/c/...` (lumap.exe and
+  Windows Python do not know the second form).
 - Write scripts and anything with backslashes with the Write tool, not through shell heredocs.

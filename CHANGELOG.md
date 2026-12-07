@@ -13,7 +13,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   edges of objects (flat faces and round ones such as a bowl), prove the fit with projected
   outlines, then either let the show maker build it or render a designed film in projector
   space, time it to the music, cue it and go live. Documentation only, with tested Python
-  helpers (standard library, Pillow, ffmpeg) to copy into a run.
+  helpers (standard library, Pillow, ffmpeg) to copy into a run. Tried on the rig with a small
+  white bowl: it adds a close-up stripe scan of one object (dim stripes, grey around them, so a
+  bright object neither clips nor sends the phone's exposure wandering), outline snapping for
+  any shape, a curved camera-to-projector map, a point-by-point wall check for curved edges, a
+  finder for light that escapes past an object, and a whole surface written from an outline.
 - **The show maker.** *Make the show* on Show builds a whole show from what is mapped: a stack
   of looks on every surface, effects that follow the real room on a scanned projector, and a cue
   list that runs itself from GO and ends in the dark. With music it is a choreography: lumap

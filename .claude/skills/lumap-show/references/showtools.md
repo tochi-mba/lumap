@@ -15,14 +15,24 @@ python -c "import re,pathlib,sys; md=pathlib.Path('.claude/skills/lumap-show/ref
 | `gray(path)` | Sub-pixel sampler over a photo (pixel `i` spans `i..i+1`). |
 | `snap_side(at, a, b)`, `snap_polygon(at, rough)` | Moves rough sides onto the photo's real edges and rebuilds corners from neighbouring lines, with a report per side (rms, samples). |
 | `snap_rim(at, centre, rx, ry, angle)`, `fit_ellipse(pts)` | Rim points snapped radially; robust ellipse fit `(centre, a, b, angle, rms)`. Repeat snap and fit two or three times, feeding each fit back in. |
+| `snap_outline(at, rough)`, `densify(poly)` | Any closed silhouette (a vase, a bowl from the side) snapped point by point along its normals and smoothed; returns the points and the fraction that found an edge. |
 | `ellipse_points`, `ellipse_quad`, `circle_mask` | Outline points; the quad along the ellipse's axes in lumap corner order; the circle window mask in surface space. |
 | `order_quad(pts)` | Orders four points top-left, top-right, bottom-right, bottom-left. |
 | `outline_png`, `grey_png` | Projector-sized pattern PNGs for the closed-loop check. |
 | `line_offsets(lit, grey, cam_poly)` | Per side, where the projected outline landed relative to the object's edge, in camera px (positive = outward). |
+| `grow(poly, d)` | An outline moved outwards by `d` px (negative shrinks), along its normals. |
+| `curve_offsets(lit, grey, cam_pts)`, `nudge_curve(proj_pts, offsets, k)` | The same for a curved outline (a rim, a silhouette), point by point, and the projector outline moved by what was measured (`k` = projector px per camera px there). |
+| `stray_light(lit, grey, cam_polys, pairs or scan)` | Light that landed off the objects, anywhere in the picture, as separate spots: each with its camera box and the projector pixels that sent it. |
+| `map_scale(f, x, y)` | Projector px per camera px of any map near a point: the steady `k` for `nudge_curve`. |
+| `fit_poly_map(pairs)` | Camera to projector as two quadratics, for a small curved object where no single plane fits. Feed it pairs read on the object only (from `ScanMap.readings` or a local scan). |
 | `to_norm(pts)`, `toml_points(name, pts)` | Projector px to the show file's 0..1 numbers, and TOML for them. |
+| `outline_surface(id, source, proj_poly)` | A complete `[[surfaces]]` table for an object of any shape: its bounding box as the warp and its outline as a window mask. |
 
 Tested on synthetic shapes (straight edges within 0.5 px, ellipses within 0.1 px after two
-rounds, outline offsets within 0.15 px) and on a real 1280x720 scan of the rig.
+rounds, outline offsets within 0.15 px, a free-form silhouette snapped to a median 0.15 px, a
+curved outline 4 px off nudged to 0.4 px in one round, a curved map with 6 % wild readings fitted
+within 0.3 px), on a real 1280x720 scan of the rig, and `outline_surface` output through `lumap
+validate` and `lumap render`.
 
 ```python
 """Geometry for a lumap show: scan map, edge snapping, face homographies, ellipses, outlines.
@@ -294,6 +304,32 @@ def snap_rim(at, centre, rx, ry, angle=0.0, n=96, reach=10.0, sign=0):
     return pts
 
 
+def densify(poly, step=3.0):
+    """A closed polygon resampled to a point every `step` px along its outline."""
+    out = []
+    for i in range(len(poly)):
+        a, b = poly[i], poly[(i + 1) % len(poly)]
+        n = max(1, int(math.dist(a, b) / step))
+        out += [(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n) for k in range(n)]
+    return out
+
+
+def snap_outline(at, rough, reach=6.0, step=3.0, sign=0):
+    """Any closed outline (a silhouette that is neither a polygon nor an ellipse: a vase, a bowl
+    seen from the side, a plant pot) snapped to the photo's edges: the rough polygon is resampled
+    every `step` px, each point moved along its outward normal to the strongest edge within
+    `reach`, and the moves smoothed along the outline so one stray edge cannot kink it. Returns
+    (points, found fraction). Repeat with the result as the new rough outline, reach halved."""
+    pts = densify(rough, step); nrm = outward_normals(pts); n = len(pts)
+    offs = [edge_offset(at, x, y, nx, ny, reach, sign=sign) for (x, y), (nx, ny) in zip(pts, nrm)]
+    seen = [o for o in offs if o is not None]
+    full = [o if o is not None else (median([offs[(i + d) % n] for d in range(-3, 4)
+                                             if offs[(i + d) % n] is not None] or [0.0]))
+            for i, o in enumerate(offs)]
+    sm = [median([full[(i + d) % n] for d in range(-2, 3)]) for i in range(n)]
+    return [(x + nx * o, y + ny * o) for (x, y), (nx, ny), o in zip(pts, nrm, sm)], len(seen) / n
+
+
 def fit_ellipse(pts, rounds=3):
     """Least-squares conic, refit without the worst points. Returns (centre, a, b, angle, rms):
     semi-axes a >= b, angle of the a axis in radians."""
@@ -377,10 +413,11 @@ def grey_png(path, size=(1920, 1080), grey=40):
     Image.new("RGB", size, (grey, grey, grey)).save(path)
 
 
-def line_offsets(lit_path, grey_path, cam_poly, reach=12.0):
+def line_offsets(lit_path, grey_path, cam_poly, reach=4.0):
     """Per side of a face's camera polygon (its snapped object edges): signed distance in camera
     px from the object's edge to where the projected outline actually landed (positive =
-    outward), from a photo with the outline up and one of plain grey. (side, offset, samples)."""
+    outward), from a photo with the outline up and one of plain grey. (side, offset, samples).
+    Keep reach small (3.5 to 4): at 10 it latched onto a neighbouring moulding on the rig."""
     lit, base = gray(lit_path, 1.0), gray(grey_path, 1.0)
     cx = sum(p[0] for p in cam_poly) / len(cam_poly); cy = sum(p[1] for p in cam_poly) / len(cam_poly)
     out = []
@@ -411,6 +448,138 @@ def line_offsets(lit_path, grey_path, cam_poly, reach=12.0):
     return out
 
 
+def outward_normals(poly):
+    """Unit normals pointing away from the polygon's centre, one per point (for curved outlines)."""
+    n = len(poly); cx = sum(p[0] for p in poly) / n; cy = sum(p[1] for p in poly) / n
+    out = []
+    for i in range(n):
+        a, b = poly[i - 1], poly[(i + 1) % n]
+        tx, ty = b[0] - a[0], b[1] - a[1]; L = math.hypot(tx, ty) or 1.0
+        nx, ny = ty / L, -tx / L
+        if (poly[i][0] - cx) * nx + (poly[i][1] - cy) * ny < 0:
+            nx, ny = -nx, -ny
+        out.append((nx, ny))
+    return out
+
+
+def grow(poly, d):
+    """The outline moved outwards by d px along its normals (negative d shrinks it): keep scan
+    readings off an object's edge, or pull light a pixel inside it."""
+    return [(x + nx * d, y + ny * d) for (x, y), (nx, ny) in zip(poly, outward_normals(poly))]
+
+
+def curve_offsets(lit_path, grey_path, cam_pts, reach=6.0, min_step=12):
+    """The closed-loop check for a curved outline (a rim, a silhouette): for each point of the
+    object's outline in camera px, where the projected line landed along the outward normal
+    (camera px, + = outside the object), or None where no line was seen."""
+    lit, base = gray(lit_path, 0.8), gray(grey_path, 0.8)
+    res = []
+    for (x, y), (nx, ny) in zip(cam_pts, outward_normals(cam_pts)):
+        prof = [(s / 4, lit(x + nx * s / 4, y + ny * s / 4) - base(x + nx * s / 4, y + ny * s / 4))
+                for s in range(-int(reach * 4), int(reach * 4) + 1)]
+        top = max(v for _, v in prof)
+        if top < min_step:
+            res.append(None); continue
+        k = max(range(len(prof)), key=lambda j: prof[j][1]); lo = hi = k
+        while lo > 0 and prof[lo - 1][1] > top / 2:
+            lo -= 1
+        while hi < len(prof) - 1 and prof[hi + 1][1] > top / 2:
+            hi += 1
+        w = sum(prof[j][1] for j in range(lo, hi + 1))
+        res.append(sum(prof[j][0] * prof[j][1] for j in range(lo, hi + 1)) / w)
+    return res
+
+
+def stray_light(lit_path, grey_path, cam_polys, pairs=None, scan=None, margin=4.0, step=40,
+                min_px=15):
+    """Where light from an outline or a show landed off the objects it was meant for, as separate
+    spots, and which projector pixels sent each. cam_polys: the objects' camera outlines (light
+    inside them, grown by `margin`, is wanted). The projector side comes from close-up pairs
+    (within 1 camera px) or from a ScanMap. Returns spots, largest first: dicts with `px`, `cam`
+    (camera box) and `proj` (projector box or None). Look at each: a reflection in a glossy
+    surface or blur round a lit edge is not a geometry error; a streak on the wall behind is, and
+    the outline points inside its `proj` box are the ones to pull in. Light that misses a near
+    object lands far off, so this looks across the whole picture, not just near the object."""
+    L, G = Image.open(lit_path).convert("L"), Image.open(grey_path).convert("L")
+    w, h = L.size; lp, gp = L.load(), G.load()
+    grown = [grow(p, margin) for p in cam_polys]
+    off = {(x, y) for y in range(h) for x in range(w)
+           if lp[x, y] - gp[x, y] > step and not any(inside(g, x + 0.5, y + 0.5) for g in grown)}
+    cells = {}
+    for a, b in pairs or []:
+        cells.setdefault((int(a[0]), int(a[1])), []).append(b)
+    spots, seen = [], set()
+    for start in off:
+        if start in seen:
+            continue
+        blob, todo = [], [start]; seen.add(start)
+        while todo:                                         # 8-connected flood fill
+            x, y = todo.pop(); blob.append((x, y))
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    q = (x + dx, y + dy)
+                    if q in off and q not in seen:
+                        seen.add(q); todo.append(q)
+        if len(blob) < min_px:
+            continue
+        if cells:
+            proj = [b for x, y in blob for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                    for b in cells.get((x + dx, y + dy), [])]
+        else:
+            proj = [r for r in (scan.reading(x, y) for x, y in blob) if r] if scan is not None else []
+        bx = [p[0] for p in blob]; by = [p[1] for p in blob]
+        spots.append({"px": len(blob), "cam": [min(bx), min(by), max(bx), max(by)],
+                      "proj": [round(min(p[0] for p in proj)), round(min(p[1] for p in proj)),
+                               round(max(p[0] for p in proj)), round(max(p[1] for p in proj))] if proj else None})
+    return sorted(spots, key=lambda s: -s["px"])
+
+
+def map_scale(f, x, y, d=2.0):
+    """Projector px per camera px of a map function (fit_poly_map's, or lambda x, y:
+    apply_h(H, x, y)) around a camera point. Use it as nudge_curve's k: it stays put between
+    rounds, where a ratio of outline sizes drifts as the outline is nudged."""
+    return (math.dist(f(x - d, y), f(x + d, y)) + math.dist(f(x, y - d), f(x, y + d))) / (4 * d)
+
+
+def nudge_curve(proj_pts, offsets, k):
+    """Moves each projector point of a curved outline inwards by its measured camera offset times
+    k (projector px per camera px near the object). Gaps are filled from neighbours and the
+    offsets smoothed along the outline, so one bad reading cannot kink it."""
+    n = len(proj_pts); full = list(offsets)
+    for i in range(n):
+        if full[i] is None:
+            near = [offsets[(i + d) % n] for d in range(-4, 5) if offsets[(i + d) % n] is not None]
+            full[i] = median(near) if near else 0.0
+    sm = [median([full[(i + d) % n] for d in range(-2, 3)]) for i in range(n)]
+    return [(p[0] - nx * o * k, p[1] - ny * o * k)
+            for p, (nx, ny), o in zip(proj_pts, outward_normals(proj_pts), sm)]
+
+
+# ---------- small curved objects ----------
+def fit_poly_map(pairs, rounds=4):
+    """Camera -> projector as two quadratics fitted to (camera, projector) pairs, the worst
+    dropped each round. For a small curved object (a bowl, a vase, a lamp) where one homography
+    does not fit, and local plane fits at its edge are pulled by the wall behind and by holes.
+    Feed it readings from the object only. Returns (map function, rms, pairs used)."""
+    terms = lambda x, y: (1.0, x, y, x * x, x * y, y * y)
+    cx = sum(a[0] for a, _ in pairs) / len(pairs); cy = sum(a[1] for a, _ in pairs) / len(pairs)
+    s = max(1e-9, max(math.hypot(a[0] - cx, a[1] - cy) for a, _ in pairs))
+    nrm = lambda x, y: ((x - cx) / s, (y - cy) / s)
+    for _ in range(rounds):
+        rows = [terms(*nrm(*a)) for a, _ in pairs]
+        cu = lstsq(rows, [b[0] for _, b in pairs]); cv = lstsq(rows, [b[1] for _, b in pairs])
+        f = lambda x, y, cu=cu, cv=cv: (sum(c * t for c, t in zip(cu, terms(*nrm(x, y)))),
+                                       sum(c * t for c, t in zip(cv, terms(*nrm(x, y)))))
+        res = [math.dist(f(*a), b) for a, b in pairs]
+        cut = max(2.0, 2.5 * median(res))
+        kept = [p for p, e in zip(pairs, res) if e <= cut]
+        if len(kept) < 30 or len(kept) == len(pairs):
+            break
+        pairs = kept
+    rms = math.sqrt(sum(math.dist(f(*a), b) ** 2 for a, b in pairs) / len(pairs))
+    return f, rms, len(pairs)
+
+
 def to_norm(pts, size=(1920, 1080)):
     return [(round(x / size[0], 5), round(y / size[1], 5)) for x, y in pts]
 
@@ -418,4 +587,23 @@ def to_norm(pts, size=(1920, 1080)):
 def toml_points(name, pts):
     """TOML for a list of points under an array-of-tables name, e.g. surfaces.warp.corners."""
     return "".join(f"\n[[{name}]]\nx = {x}\ny = {y}\n" for x, y in pts)
+
+
+def outline_surface(sid, source, proj_poly, output="wall", size=(1920, 1080), z=1, margin=3.0,
+                    feather=0.01, blend="screen"):
+    """A whole [[surfaces]] table for an object of any shape: the warp is the outline's upright
+    bounding box in projector px (plus a margin), the outline itself a window mask in that box's
+    surface space. The source fills the box undistorted, so make it the box's aspect ratio
+    (printed in the comment) and black where nothing should be lit."""
+    xs = [p[0] for p in proj_poly]; ys = [p[1] for p in proj_poly]
+    l, t = min(xs) - margin, min(ys) - margin; r, b = max(xs) + margin, max(ys) + margin
+    w, h = r - l, b - t
+    quad = to_norm([(l, t), (r, t), (r, b), (l, b)], size)
+    uv = [(round((x - l) / w, 5), round((y - t) / h, 5)) for x, y in proj_poly]
+    return (f"\n# {w:.0f} x {h:.0f} projector px (aspect {w / h:.3f}) at {l:.0f}, {t:.0f}\n"
+            f"[[surfaces]]\nid = \"{sid}\"\noutput = \"{output}\"\nsource = \"{source}\"\nz = {z}\n"
+            f"visible = true\nopacity = 1.0\nblend_mode = \"{blend}\"\nlocked = true\n"
+            f"[surfaces.warp]\nkind = \"quad\"\n" + toml_points("surfaces.warp.corners", quad)
+            + f"\n[[surfaces.masks]]\nfeather = {feather}\nsubtract = false\n"
+            + toml_points("surfaces.masks.points", uv))
 ```

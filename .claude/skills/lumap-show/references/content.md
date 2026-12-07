@@ -11,6 +11,15 @@ Measured on the rig, through a phone camera:
   reads poorly: lift colours 25 to 45 % towards white there, or light it white. Dark objects
   decode with fewer readings; bright or saturated ones (a white box, a carton, a lamp) decode
   only coarsely, so give those soft glows rather than hard outlines.
+- Bright saturated fills on white doors and walls read strongly; black between faces makes the
+  geometry obvious. 2 px lines photograph crisp on a flat face facing the projector.
+- Leave glossy surfaces (a varnished table) unlit: they mirror everything onto the wall. Black
+  foam and other light-eaters return nothing; no outline will show on them, only marks well
+  inside. A thin line on a surface the light grazes smears into a band (about 10 camera px wide
+  on the rig).
+- A small object (under about 200 projector px across) wants a film or texture made for its own
+  size: 2 to 3 texture px per projector px, every line 3+ projector px after scaling, and black
+  outside its shape. A square texture with a round motif fits a round thing's ellipse quad.
 - Bold shapes, high contrast, slow motion. Fast detail turns to mush on a phone recording.
 - Light belongs to the objects: fill a face, trace its edges, send light from one object to the
   next, let a face breathe. With one projector, avoid forced-perspective tricks that only work
@@ -206,6 +215,8 @@ audio has started; GO on the first cue starts both. `length` in `[soundtrack]` e
 long quiet tail early, with a 6 s fade. Or skip your own timing and let the show maker (`make_show`)
 choreograph looks to the music.
 
-Recordings are silent. To give the user a recording with sound, note the wall-clock time of GO
-and of the recording's start, then mux the song in at that offset with ffmpeg afterwards.
+Builds with "Recordings carry the show's music" in `CHANGELOG.md` lay the soundtrack under a
+recording themselves when it stops (wait until `recording.phase` is `off` before using the file;
+the pill says *adding the music* meanwhile). Older builds record silently: note the wall-clock
+time of GO and of the recording's start, then mux the song in at that offset with ffmpeg.
 Matching brightness to the film does not work on phone footage.
