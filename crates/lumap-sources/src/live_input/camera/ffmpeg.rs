@@ -5,7 +5,7 @@
 //! stderr banner for the frame size and keeps ffmpeg's last words, another slices stdout into
 //! frames and publishes each to the stream's slot. The process is killed when the stream drops.
 
-use super::parse::{parse_avfoundation, parse_dshow, parse_v4l2, Banner};
+use super::parse::{explain, parse_avfoundation, parse_dshow, parse_v4l2, Banner};
 use super::PREFERRED_SIZE;
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
 use crate::video::Tools;
@@ -273,7 +273,7 @@ impl CameraBackend for FfmpegCamera {
                 }
             }
         }
-        Err(camera_error(&camera.name, reason))
+        Err(camera_error(&camera.name, explain(&reason)))
     }
 }
 

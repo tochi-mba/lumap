@@ -369,6 +369,15 @@ pub(super) fn collapsed(contrast: f64, coarser: Option<f64>) -> bool {
     coarser.is_some_and(|c| c >= CLEAR && contrast < c * COLLAPSED)
 }
 
+/// A pair cannot differ by more than white and black did, bar what auto-exposure adds when
+/// half the light goes. Beyond this the white or black photo is not what was on the wall.
+const OVERSHOT: f64 = 1.5;
+
+/// True when a stripe pair's contrast says the white and black photos are wrong.
+pub(super) fn overshot(contrast: f64) -> bool {
+    contrast > OVERSHOT
+}
+
 /// What happened while one projector was photographed, for the log: the numbers that explain a
 /// slow or a doubtful scan.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -377,6 +386,8 @@ pub(super) struct Tally {
     pub seen: u32,
     /// Patterns photographed on the clock, with no change seen (stripes too fine to see).
     pub unseen: u32,
+    /// Of those, patterns that were sure to show and were waited for in vain.
+    pub missed: u32,
     /// Patterns photographed although the picture never held still.
     pub unsteady: u32,
     /// Stripe pairs photographed a second time after a late frame.
@@ -401,10 +412,12 @@ impl Tally {
         );
         format!(
             "{patterns} patterns in {:.0} s; {lag}; {} seen arriving, {} photographed on the \
-             clock, {} never held still, {} pair(s) re-shot, {} blank spell(s)",
+             clock ({} of them waited for in vain), {} never held still, {} pair(s) re-shot, {} \
+             blank spell(s)",
             took.as_secs_f64(),
             self.seen,
             self.unseen,
+            self.missed,
             self.unsteady,
             self.reshoots,
             self.blanks

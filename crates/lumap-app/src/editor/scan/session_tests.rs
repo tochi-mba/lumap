@@ -311,40 +311,54 @@ fn stripes_the_camera_cannot_see_count_after_the_lag_and_a_blind_camera_is_caugh
     );
 }
 
-#[test]
-fn a_scan_through_a_camera_that_lags_like_a_phone_still_decodes() {
-    // What the projector showed at each camera tick; the camera sees it nine ticks (about
-    // 300 ms at 30 frames a second) later.
-    const LAG: usize = 9;
+/// A whole scan of a flat wall through a fake camera which, at its tick `n` (30 a second),
+/// shows what the projector showed at tick `source(n)`. Returns the finished session, the
+/// editor it scanned for, and how far off the decoded map is from the wall's true shape: the
+/// mean error in camera pixels, and the share of the camera's pixels it decoded.
+fn scan_through(
+    name: &str,
+    source: impl Fn(usize) -> usize + Send + Sync + 'static,
+) -> (ScanSession, Editor, f64, f64) {
     let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::new(Mutex::new(Vec::new()));
     let room = Room::flat_wall(PW, PH, CW, CH);
+    let to_camera = room.faces[0].to_camera;
     let cam = CameraModel {
         width: CW,
         height: CH,
         ..CameraModel::default()
     };
     let history = Arc::clone(&shown);
+    // The camera's photo of each pattern, taken once: the same pattern photographs the same.
+    let photos: Mutex<std::collections::HashMap<usize, Frame>> = Mutex::default();
     let frames: FrameFn = Arc::new(move |n| {
-        let h = history.lock().unwrap();
-        let i = (n as usize).saturating_sub(LAG);
-        let gray = h.get(i).cloned().flatten().map_or_else(
-            || Gray::new(PW, PH),
-            |f| {
-                Gray::from_rgba(&Rgba {
-                    width: f.width,
-                    height: f.height,
-                    data: f.rgba.clone(),
-                })
-            },
-        );
-        let img = studio::photograph(&room, &gray, &cam);
-        Frame {
-            width: img.width,
-            height: img.height,
-            rgba: img.data,
-        }
+        let up = history
+            .lock()
+            .unwrap()
+            .get(source(n as usize))
+            .cloned()
+            .flatten();
+        let key = up.as_ref().map_or(0, |f| Arc::as_ptr(f) as usize);
+        let mut photos = photos.lock().unwrap();
+        let photo = photos.entry(key).or_insert_with(|| {
+            let gray = up.as_ref().map_or_else(
+                || Gray::new(PW, PH),
+                |f| {
+                    Gray::from_rgba(&Rgba {
+                        width: f.width,
+                        height: f.height,
+                        data: f.rgba.clone(),
+                    })
+                },
+            );
+            let img = studio::photograph(&room, &gray, &cam);
+            Frame {
+                width: img.width,
+                height: img.height,
+                rgba: img.data,
+            }
+        });
+        photo.clone()
     });
-    let name = "lagging phone (scan test)";
     let fake = Arc::new(FakeCamera::stepped(
         vec![CameraInfo::new(name, name)],
         frames,
@@ -381,12 +395,79 @@ fn a_scan_through_a_camera_that_lags_like_a_phone_still_decodes() {
         }
     }
     assert_eq!(session.phase(), &Phase::Done, "{:?}", session.problems());
+    assert_eq!(session.adopt(&mut editor), 1);
+    assert!(editor.scan_pattern.is_none(), "the projector is given back");
+    // Each decoded camera pixel says which projector pixel lights it; the wall says where
+    // that projector pixel really lands.
+    let corr = &editor.scans.get("p").unwrap().corr;
+    let (mut off, mut read) = (0.0, 0_u32);
+    for y in 0..CH {
+        for x in 0..CW {
+            let Some(lands) = corr.get(x, y).and_then(|p| to_camera.map(p)) else {
+                continue;
+            };
+            off += (lands.x - (f64::from(x) + 0.5)).hypot(lands.y - (f64::from(y) + 0.5));
+            read += 1;
+        }
+    }
+    let error = off / f64::from(read.max(1));
+    (session, editor, error, f64::from(read) / f64::from(CW * CH))
+}
+
+#[test]
+fn a_scan_through_a_camera_that_lags_like_a_phone_still_decodes() {
+    // The camera shows what the projector showed nine ticks (about 300 ms) earlier.
+    let (session, editor, error, read) =
+        scan_through("lagging phone (scan test)", |n| n.saturating_sub(9));
     let lag = session.lag().unwrap();
     assert!(lag >= Duration::from_millis(250), "measured lag {lag:?}");
-    assert_eq!(session.adopt(&mut editor), 1);
     let scan = editor.scans.get("p").unwrap();
     assert!(scan.stats.coverage > 0.5, "{:?}", scan.stats);
-    assert!(editor.scan_pattern.is_none(), "the projector is given back");
+    assert!(
+        error < STEADY_ERROR && read > 0.5,
+        "error {error:.2} px over {read:.2}"
+    );
+}
+
+/// The mean error, in camera pixels, of a scan through a camera that keeps to its lag. A
+/// camera that does not must do no worse.
+const STEADY_ERROR: f64 = 1.0;
+
+/// Where a phone's stream has got to, tick by tick, on a computer too busy to keep up with
+/// it: a second behind at best, frozen for six seconds in every twenty (then rushing to catch
+/// up), with four seconds of slow motion in between. Up to seven seconds behind in all.
+fn stalling_feed(ticks: usize) -> Vec<usize> {
+    let mut at = 0.0_f64;
+    (0..ticks)
+        .map(|n| {
+            let speed = match n % 600 {
+                200..380 => 0.0,
+                450..570 => 0.5,
+                _ => 3.0,
+            };
+            at = (at + speed).min((n as f64 - 30.0).max(at));
+            at as usize
+        })
+        .collect()
+}
+
+#[test]
+fn a_scan_through_a_camera_that_freezes_and_runs_seconds_behind_reads_every_stripe() {
+    let feed = stalling_feed(40_000);
+    let behind = feed.iter().enumerate().map(|(n, s)| n - s).max().unwrap();
+    assert!(behind > 6 * 30, "the feed falls {behind} ticks behind");
+    let (session, _editor, error, read) = scan_through("stalling phone (scan test)", move |n| {
+        feed[n.min(feed.len() - 1)]
+    });
+    // Every stripe the camera can resolve was seen to arrive before it was photographed, so
+    // no photo shows the pattern before, and the map is as true as through a steady camera.
+    assert_eq!(session.tally.missed, 0, "{:?}", session.tally);
+    assert_eq!(session.tally.reshoots, 0, "{:?}", session.tally);
+    assert!(
+        error < STEADY_ERROR && read > 0.5,
+        "error {error:.2} px over {read:.2} of the picture; {:?}",
+        session.tally
+    );
 }
 
 #[test]
@@ -485,6 +566,54 @@ fn a_stripe_pair_that_lost_its_contrast_is_photographed_again_once() {
     assert!(!s.reshot);
     // The other axis keeps its own record.
     assert!(s.pair_contrast[1].is_none());
+}
+
+#[test]
+fn stripes_that_differ_by_more_than_white_and_black_did_mean_those_photos_are_wrong() {
+    let mut s = session(Instant::now());
+    let lit = |level: u8| Gray::from_fn(CW, CH, move |x, _| if x >= CW / 4 { level } else { 10 });
+    let stripes = |inverted: bool| {
+        Gray::from_fn(CW, CH, |x, _| {
+            if x >= CW / 4 && (x / 16).is_multiple_of(2) != inverted {
+                200
+            } else {
+                10
+            }
+        })
+    };
+    let inverse = PatternFrame::Bit {
+        axis: Axis::X,
+        bit: 5,
+        inverted: true,
+    };
+    // The "black" photo was taken while a frozen camera still showed most of white, so the
+    // first stripes swing nearly three times as far as white and black appear to.
+    s.framing = Some(lumap_vision::framing::check(&lit(200), &lit(10)));
+    s.white_gray = Some(lit(200));
+    s.black_gray = Some(lit(130));
+    s.last_pattern = Some(stripes(false));
+    assert!(s.baseline_broken(inverse, &stripes(true)));
+    // Against the real black the same stripes are as they should be, and auto-exposure
+    // lifting them a little past white is not a broken baseline.
+    s.black_gray = Some(lit(10));
+    assert!(!s.baseline_broken(inverse, &stripes(true)));
+    s.white_gray = Some(lit(170));
+    assert!(!s.baseline_broken(inverse, &stripes(true)));
+    // Only a pair's inverse can tell.
+    assert!(!s.baseline_broken(PatternFrame::Black, &stripes(true)));
+    // A change is waited for only where it is sure to show and the wait did not begin again
+    // after a blank picture; twice proved wrong, the scan goes back to the clock.
+    let (white, black) = (lit(200), lit(10));
+    let footprint = lumap_vision::framing::check(&white, &black).footprint;
+    s.detail = Detail::new(&white, &black, &footprint);
+    assert!(s.detail.is_some());
+    assert!(s.sure_to_show(inverse));
+    assert!(!s.sure_to_show(PatternFrame::White));
+    s.pair_contrast[0] = Some(0.1);
+    assert!(!s.sure_to_show(inverse));
+    s.pair_contrast[0] = Some(0.9);
+    s.tally.missed = 2;
+    assert!(!s.sure_to_show(inverse));
 }
 
 /// Decodes a folder of photos saved by a scan with `LUMAP_SCAN_DEBUG` (`LUMAP_CAPTURES`, plus

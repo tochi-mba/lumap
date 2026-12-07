@@ -9,6 +9,7 @@
 //! on the projector from where the old scan saw it to where the new one does).
 
 use super::data::ScanData;
+use super::detail::Detail;
 use super::sync::{self, thumbnail, Watch};
 use crate::editor::camera::{self, CameraHub};
 use crate::editor::Editor;
@@ -36,8 +37,9 @@ const STEADY_FRAMES: u32 = 2;
 const WARM_UP: Duration = Duration::from_millis(2500);
 /// Fresh frames whose median makes one photo.
 const FRAMES_PER_PATTERN: usize = 3;
-/// No new camera frame for this long ends the scan.
-const STALL: Duration = Duration::from_secs(4);
+/// No new camera frame for this long ends the scan. A phone's stream can stop for several
+/// seconds on a busy computer and pick up again, so this is not short.
+const STALL: Duration = Duration::from_secs(15);
 /// How long the first pattern waits for a blank picture (a phone's loading screen) to become
 /// the room before going on regardless: the white and black photos then decide what it sees.
 const BLANK_START: Duration = Duration::from_secs(12);
@@ -47,6 +49,10 @@ const BLANK_DROP: Duration = Duration::from_secs(30);
 /// How long black may take to show before the camera is called blind to the projector. Far
 /// longer than any stripe waits: a wrong "blind" fails the scan, a slow one costs seconds.
 const BLIND_WAIT: Duration = Duration::from_secs(10);
+/// How long a stripe pattern that is sure to show in the camera's picture is waited for before
+/// it is photographed unseen. A phone's stream on a busy computer freezes for seconds at a
+/// time; a photo taken while it is frozen shows the pattern before.
+const PATIENCE: Duration = Duration::from_secs(20);
 /// Stripes a drift check uses per axis.
 const DRIFT_BITS: u32 = 4;
 /// A camera that moved more than this (see `realign::camera_moved`) needs a new scan.
@@ -174,8 +180,13 @@ pub struct ScanSession {
     /// Where the projector's light lands in the camera's picture: all that is watched for
     /// stripes arriving and holding still.
     watch: Option<Watch>,
+    /// The same place pixel by pixel: sees the stripes too fine for a thumbnail arrive.
+    detail: Option<Detail>,
     /// Since when the camera has sent a blank picture instead of the room.
     blank_since: Option<Instant>,
+    /// This pattern's wait began again after a blank picture: the camera may have changed to
+    /// it unseen, so there may be no change left to wait for.
+    after_blank: bool,
     /// The white photo showed enough of the room for a blank picture to mean a lost camera.
     white_lively: bool,
     /// The contrast of the last stripe pair photographed on each axis (X, Y).
@@ -252,7 +263,9 @@ impl ScanSession {
             framing: None,
             accept_framing: false,
             watch: None,
+            detail: None,
             blank_since: None,
+            after_blank: false,
             white_lively: false,
             pair_contrast: [None; 2],
             reshot: false,
@@ -425,6 +438,7 @@ impl ScanSession {
             self.shown = false;
             self.white_color = None;
             self.watch = None;
+            self.detail = None;
             self.pair_contrast = [None; 2];
             self.reshot = false;
             self.began = now;
@@ -433,7 +447,10 @@ impl ScanSession {
         let seen = stream.frames_seen();
         if seen == self.last_seen {
             if now.duration_since(self.last_new_frame) > STALL {
-                self.fail(editor, "The camera stopped sending pictures.");
+                self.fail(
+                    editor,
+                    "The camera stopped sending pictures. If it is a phone, check it is unlocked                      and still linked to this computer, then scan again.",
+                );
                 return;
             }
         } else {
@@ -459,7 +476,12 @@ impl ScanSession {
             self.seen_at_show = seen;
             self.collected.clear();
             self.collected_seen = seen;
-            self.reference = stream.latest().map(|f| thumbnail(&f));
+            let showing = stream.latest();
+            self.reference = showing.as_ref().map(|f| thumbnail(f));
+            if let Some(d) = &mut self.detail {
+                d.pattern_up(showing.as_deref());
+            }
+            self.after_blank = false;
             self.previous = None;
             self.changed_at = None;
             self.still = 0;
@@ -540,6 +562,13 @@ impl ScanSession {
             frames.len(),
             now.duration_since(self.shown_at).as_millis()
         );
+        if self.visibility_retries < 2 && self.baseline_broken(pattern, &gray) {
+            // Every stripe would be read against a white or a black that was not on the wall.
+            log::info!(target: "lumap::scan", "{id}: stripes differ by more than white and black did; photographing white and black again");
+            self.visibility_retries += 1;
+            self.retry_visibility(editor);
+            return;
+        }
         if self.late_pair(&id, pattern, &gray) {
             // Back to this pair's pattern: both photos again, with a longer wait.
             self.frame -= 1;
@@ -582,6 +611,7 @@ impl ScanSession {
                 if let (Some(w), Some(b)) = (&self.white_gray, &self.black_gray) {
                     let framing = lumap_vision::framing::check(w, b);
                     self.watch = Watch::from_footprint(&framing.footprint);
+                    self.detail = Detail::new(w, b, &framing.footprint);
                     self.preview = Some(super::preview::Preview::new(&framing.footprint, w, b));
                     let advice: Vec<String> = framing.problems.iter().map(|p| p.advice()).collect();
                     let blind = framing.problems.iter().any(|p| p.is_blocking());
@@ -623,10 +653,11 @@ impl ScanSession {
     }
 
     /// Decides, frame by frame, when the camera shows the pattern that is up and holds it still.
-    /// First the picture must change from what the camera showed when the pattern went up (or,
-    /// once the camera's lag is known, the lag must pass: stripes finer than the camera can see
-    /// change nothing); then two frames in a row must agree (auto-exposure settling). A camera
-    /// that does not react when its projector goes from white to black cannot see it.
+    /// First the picture must change from what the camera showed when the pattern went up:
+    /// coarse stripes in a thumbnail, finer ones pixel by pixel (`detail`). Only stripes finer
+    /// than the camera can see change nothing, and count once the camera's lag has passed.
+    /// Then two frames in a row must agree (auto-exposure settling). A camera that does not
+    /// react when its projector goes from white to black cannot see it.
     fn ready(&mut self, fresh: &Arc<Frame>, pattern: PatternFrame, now: Instant) -> Ready {
         let small = thumbnail(fresh);
         let waited = now.duration_since(self.shown_at);
@@ -647,7 +678,9 @@ impl ScanSession {
             // Before half the known lag has passed, a change is the camera adjusting, not the
             // pattern arriving.
             let too_soon = self.lag.is_some_and(|lag| waited < lag / 2);
-            let mut moved = !too_soon && sync::arrived(reference, &small, watch);
+            let sharp = matches!(pattern, PatternFrame::Bit { .. })
+                && self.detail.as_mut().is_some_and(|d| d.arrived(fresh));
+            let mut moved = !too_soon && (sharp || sync::arrived(reference, &small, watch));
             if moved && pattern == PatternFrame::Black {
                 // A phone's exposure still settling after white reshapes the picture too.
                 // Black is here only once what the projector lit has dimmed against the rest.
@@ -658,6 +691,9 @@ impl ScanSession {
             }
             // A pair photographed a second time gets twice the patience.
             let limit = sync::limit(self.lag, &self.lags) * if self.reshot { 2 } else { 1 };
+            // A change that is sure to show is waited for, not timed.
+            let sure = !self.after_blank && self.sure_to_show(pattern);
+            let limit = if sure { limit.max(PATIENCE) } else { limit };
             self.previous = Some(small);
             if moved {
                 self.changed_at = Some(now);
@@ -674,6 +710,10 @@ impl ScanSession {
                     return Ready::Wait;
                 }
                 return Ready::Blind;
+            }
+            if sure {
+                log::info!(target: "lumap::scan", "{pattern:?} never showed in the camera's picture; photographed as it is");
+                self.tally.missed += 1;
             }
             self.tally.unseen += 1;
             self.changed_at = Some(now);
@@ -746,52 +786,15 @@ impl ScanSession {
         }
         self.shown_at = now;
         self.reference = None;
+        self.after_blank = true;
+        if let Some(d) = &mut self.detail {
+            d.pattern_up(None);
+        }
         self.previous = None;
         self.changed_at = None;
         self.still = 0;
         self.collected.clear();
         true
-    }
-
-    /// True when this inverse and its pattern show the same picture although the camera saw
-    /// the coarser stripes before them clearly: one photo was taken before a late frame
-    /// arrived, so the pair is photographed again (once).
-    fn late_pair(&mut self, id: &str, pattern: PatternFrame, inverse: &Gray) -> bool {
-        let PatternFrame::Bit {
-            axis,
-            bit,
-            inverted: true,
-        } = pattern
-        else {
-            return false;
-        };
-        let (Some(p), Some(w), Some(b), Some(f)) = (
-            &self.last_pattern,
-            &self.white_gray,
-            &self.black_gray,
-            &self.framing,
-        ) else {
-            return false;
-        };
-        let Some(contrast) = sync::pair_contrast(p, inverse, w, b, &f.footprint) else {
-            return false;
-        };
-        let coarser = &mut self.pair_contrast[usize::from(axis == Axis::Y)];
-        log::debug!(target: "lumap::scan", "{id}: {axis:?} bit {bit} contrast {contrast:.2}");
-        if !self.reshot && sync::collapsed(contrast, *coarser) {
-            log::info!(
-                target: "lumap::scan",
-                "{id}: {axis:?} bit {bit} lost its contrast ({contrast:.2} after {:.2}): a late \
-                 camera frame; photographing the pair again",
-                coarser.unwrap_or(0.0)
-            );
-            self.reshot = true;
-            self.tally.reshoots += 1;
-            return true;
-        }
-        self.reshot = false;
-        *coarser = Some(contrast);
-        false
     }
 
     /// Gives up on the projector being photographed and moves to the next one.
@@ -822,6 +825,7 @@ impl ScanSession {
         self.white_gray = None;
         self.black_gray = None;
         self.watch = None;
+        self.detail = None;
         editor.scan_pattern = None;
     }
 
@@ -917,6 +921,8 @@ fn gray_frame(g: &Gray) -> Frame {
 
 #[path = "adopt.rs"]
 mod adopt;
+#[path = "checks.rs"]
+mod checks;
 
 #[cfg(test)]
 #[path = "session_tests.rs"]

@@ -212,8 +212,11 @@ of each projector the camera saw, offers *Use measured blends* and *See them in 
 
 **A phone as the camera.** A phone streamed as a webcam (over USB or Wi-Fi) works, and lumap
 allows for what it does differently. Its picture arrives late, and over Wi-Fi not equally late
-each time: the scan measures the delay, waits for each pattern to arrive before photographing
-it, and waits longer when the delay is uneven. The scan sheet says when the camera runs behind.
+each time; on a busy computer it can freeze for seconds and then run several seconds behind.
+The scan watches the projector's light in the camera's picture, pixel by pixel, and photographs
+each pattern once it sees the camera show it, however late that is. Only stripes finer than the
+camera can resolve are timed instead, by the delay it has measured. The scan sheet says when
+the camera runs behind; a scan through a slow phone takes longer, not worse.
 A phone also keeps adjusting its exposure for a few seconds after the white pattern, which is
 not taken for black arriving: black is photographed once the projector's light has gone out,
 or after ten seconds without seeing it.
