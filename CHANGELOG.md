@@ -106,6 +106,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   so the installer could not be built. It now pins the 8.1 build of 31 October 2026
   (`n8.1.3-27`, two commits after the old one), one of the month-end builds that are kept for
   two years.
+- **The JSON library is past two security advisories.** `serde_json` goes from 1.0.154 to
+  1.0.157 (RUSTSEC-2026-0649 and RUSTSEC-2026-0650). The phone remote and the lab read JSON
+  from the network, into fixed shapes that neither advisory describes; the update is what
+  keeps the advisory check green.
 
 ## [0.7.1] - 2026-10-30
 
