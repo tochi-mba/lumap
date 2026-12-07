@@ -83,7 +83,10 @@ fn step_inspector(
                  everything you can put on it.",
             );
         }
-        Step::Show => super::steps::controllers::controllers(ui, editor, state, actions),
+        Step::Show => {
+            super::steps::soundtrack::cards(ui, editor, state, actions);
+            super::steps::controllers::controllers(ui, editor, state, actions);
+        }
     }
 }
 

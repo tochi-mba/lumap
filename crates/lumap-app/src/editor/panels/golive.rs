@@ -143,6 +143,7 @@ fn apply(
         Fix::Setup => go_to(Step::Setup, state),
         Fix::Map => go_to(Step::Map, state),
         Fix::Content => go_to(Step::Content, state),
+        Fix::Music => go_to(Step::Show, state),
         Fix::Settings => {
             state.settings_open = true;
             state.golive = false;

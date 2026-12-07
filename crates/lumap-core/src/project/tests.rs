@@ -311,6 +311,7 @@ fn validate_flags_non_finite_values() {
         id: "bad".into(),
         name: "Bad".into(),
         fade_seconds: 0.0,
+        follow_seconds: None,
         values: std::collections::BTreeMap::new(),
     };
     cue.values

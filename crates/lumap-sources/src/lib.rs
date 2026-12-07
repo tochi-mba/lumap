@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod audio;
 pub mod clock;
 pub mod generator;
 pub mod live_input;
@@ -127,6 +128,9 @@ pub enum SourceError {
     /// A video could not be probed or decoded.
     #[error("cannot play video {0}: {1}")]
     Video(PathBuf, String),
+    /// A song could not be probed or decoded.
+    #[error("cannot use the song {0}: {1}")]
+    Audio(PathBuf, String),
 }
 
 /// Anything that can produce frames over time.
@@ -147,6 +151,13 @@ pub trait FrameSource: Send {
     /// sources that open in the background (cameras) ever say.
     fn standby(&self) -> Option<Standby> {
         None
+    }
+    /// True when the source loses nothing by not being asked for a frame while nothing shows
+    /// it: its picture depends on the time alone (a generator), or it makes its pictures by
+    /// itself. A file that plays, a camera and a Spout sender must be kept going, so they say
+    /// no.
+    fn rests(&self) -> bool {
+        false
     }
 }
 
@@ -364,7 +375,18 @@ impl SourceSet {
 
     /// Polls every source once; call at the start of each rendered frame.
     pub fn poll(&mut self) {
+        self.poll_shown(|_| true);
+    }
+
+    /// Polls the sources `shown` says are on show, and every source that has to be kept going
+    /// whether it is seen or not, or has no picture yet. A source that [rests]
+    /// (`FrameSource::rests`) while nothing shows it keeps its last picture: a show with
+    /// dozens of looks stacked dark on a surface only pays for the ones that are lit.
+    pub fn poll_shown(&mut self, shown: impl Fn(&str) -> bool) {
         for (id, src) in &mut self.sources {
+            if src.rests() && self.cache.contains_key(id) && !shown(id) {
+                continue;
+            }
             if let Some(f) = src.frame(self.time) {
                 self.cache.insert(id.clone(), f);
             }
@@ -659,5 +681,50 @@ mod tests {
         set.poll();
         assert_eq!(set.frame("ok").unwrap().pixel(0, 0), [9; 4]);
         assert!(missing_frame().is_consistent());
+    }
+
+    #[test]
+    fn a_look_nobody_shows_rests_and_one_with_no_picture_is_polled_once() {
+        use lumap_core::project::GeneratorKind;
+        let mut p = Project::default();
+        for id in ["lit", "dark"] {
+            p.sources.push(Source {
+                id: id.into(),
+                kind: SourceKind::Generator {
+                    pattern: GeneratorKind::Plasma,
+                    speed: 1.0,
+                    color: [1.0; 4],
+                },
+            });
+        }
+        p.sources.push(Source {
+            id: "flat".into(),
+            kind: SourceKind::Solid { color: [1.0; 4] },
+        });
+        let (mut set, _) = SourceSet::open(&p, Path::new("."));
+        let lit = |id: &str| id == "lit";
+        set.set_time(1.0);
+        set.poll_shown(lit);
+        let first: Vec<Arc<Frame>> = ["lit", "dark", "flat"]
+            .iter()
+            .map(|id| Arc::clone(set.frame(id).unwrap()))
+            .collect();
+        set.set_time(2.0);
+        set.poll_shown(lit);
+        assert!(
+            !Arc::ptr_eq(set.frame("lit").unwrap(), &first[0]),
+            "drawn again"
+        );
+        assert!(Arc::ptr_eq(set.frame("dark").unwrap(), &first[1]), "rested");
+        assert!(
+            set.frame("flat").is_some(),
+            "a source that cannot rest is polled"
+        );
+        set.set_time(3.0);
+        set.poll();
+        assert!(
+            !Arc::ptr_eq(set.frame("dark").unwrap(), &first[1]),
+            "poll is everything"
+        );
     }
 }

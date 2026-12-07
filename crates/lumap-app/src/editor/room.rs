@@ -62,11 +62,44 @@ pub fn clear_paint(id: &str) -> bool {
     }
 }
 
+/// A room source nobody has asked for a frame for this long stops drawing until it is asked
+/// again: a show keeps several of them dark for minutes at a time.
+const REST_AFTER: Duration = Duration::from_millis(1500);
+
+/// When a room source was last asked for a frame, shared with its render thread.
+#[derive(Clone)]
+struct Asked {
+    born: Instant,
+    at_ms: Arc<AtomicU64>,
+}
+
+impl Asked {
+    fn new() -> Self {
+        Self {
+            born: Instant::now(),
+            at_ms: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    fn now(&self) {
+        self.at_ms
+            .store(self.born.elapsed().as_millis() as u64, Ordering::Relaxed);
+    }
+
+    /// True once nobody has asked for longer than [`REST_AFTER`].
+    fn resting(&self) -> bool {
+        let since = (self.born.elapsed().as_millis() as u64)
+            .saturating_sub(self.at_ms.load(Ordering::Relaxed));
+        since > REST_AFTER.as_millis() as u64
+    }
+}
+
 /// A live room or paint source: a render thread and its newest frame.
 pub struct RoomSource {
     kind: Arc<Mutex<SourceKind>>,
     latest: Arc<Mutex<Option<Arc<Frame>>>>,
     stop: Arc<AtomicBool>,
+    asked: Asked,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -77,15 +110,18 @@ impl RoomSource {
         let latest = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
         let clears = counter(id);
+        let asked = Asked::new();
         let (k, l, s) = (Arc::clone(&kind), Arc::clone(&latest), Arc::clone(&stop));
+        let a = asked.clone();
         let thread = std::thread::Builder::new()
             .name(format!("lumap-room-{id}"))
-            .spawn(move || render_loop(&k, &inputs, &l, &s, &clears))
+            .spawn(move || render_loop(&k, &inputs, &l, &s, &clears, &a))
             .ok();
         Self {
             kind,
             latest,
             stop,
+            asked,
             thread,
         }
     }
@@ -102,6 +138,7 @@ impl Drop for RoomSource {
 
 impl FrameSource for RoomSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+        self.asked.now();
         self.latest
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -109,6 +146,10 @@ impl FrameSource for RoomSource {
     }
 
     fn is_live(&self) -> bool {
+        true
+    }
+
+    fn rests(&self) -> bool {
         true
     }
 
@@ -137,11 +178,22 @@ fn render_loop(
     latest: &Mutex<Option<Arc<Frame>>>,
     stop: &AtomicBool,
     clears: &AtomicU64,
+    asked: &Asked,
 ) {
     let started = Instant::now();
     let mut last = started;
     let mut state = State::default();
     while !stop.load(Ordering::Relaxed) {
+        let drawn = latest
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_some();
+        if drawn && asked.resting() {
+            // Dark and unasked for: wait, and carry on from here when asked again.
+            std::thread::sleep(Duration::from_millis(40));
+            last = Instant::now();
+            continue;
+        }
         let now = Instant::now();
         let dt = now.duration_since(last).as_secs_f64().min(0.1);
         last = now;
@@ -562,6 +614,22 @@ pub fn brushes() -> [Brush; 4] {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_room_source_nobody_asks_for_rests_until_it_is_asked_again() {
+        let fresh = Asked::new();
+        assert!(!fresh.resting(), "new: it draws its first pictures unasked");
+        let Some(born) = Instant::now().checked_sub(REST_AFTER * 4) else {
+            return;
+        };
+        let old = Asked {
+            born,
+            at_ms: Arc::new(AtomicU64::new(0)),
+        };
+        assert!(old.resting(), "nobody asked for a long time");
+        old.now();
+        assert!(!old.resting(), "asked: it draws again");
+    }
 
     #[test]
     fn edges_shrink_and_thicken_and_clearing_reaches_running_paint() {

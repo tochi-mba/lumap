@@ -82,6 +82,8 @@ pub enum Fix {
     Save,
     /// Store the live look as a cue.
     StoreCue,
+    /// Put the music right on Show.
+    Music,
     /// Check with the camera that projectors are where they were scanned.
     CheckDrift,
     /// Move the surfaces of projectors that moved, using the camera.
@@ -101,6 +103,7 @@ impl Fix {
             Self::Settings => "Open Settings",
             Self::Save => "Save the show",
             Self::StoreCue => "Store the first cue",
+            Self::Music => "Open the music",
             Self::CheckDrift => "Check with the camera",
             Self::Realign => "Re-align",
             Self::Rescan => "Scan again",
@@ -327,7 +330,41 @@ impl Editor {
         } else {
             Check::ok(format!("{} ready for GO", count(r.cues, "cue", "cues")))
         });
+        checks.extend(self.preflight_music());
         checks
+    }
+
+    /// The music's line of the check, when the show has songs: a song whose file is gone, a
+    /// player that is not there, or ready.
+    pub fn preflight_music(&self) -> Option<Check> {
+        let music = &self.project.soundtrack;
+        if music.is_empty() {
+            return None;
+        }
+        let base = self.base_dir();
+        let missing: Vec<String> = music
+            .tracks
+            .iter()
+            .filter(|t| !lumap_sources::resolve(&t.path, &base).is_file())
+            .map(lumap_core::soundtrack::Track::label)
+            .collect();
+        Some(if !missing.is_empty() {
+            Check::fix(
+                format!("The music has lost a file: {}", names(&missing)),
+                Fix::Music,
+            )
+        } else if !self.jukebox.can_play() {
+            Check::fix(
+                "The music needs ffplay beside ffmpeg, and lumap cannot find it",
+                Fix::Settings,
+            )
+        } else {
+            Check::ok(format!(
+                "Music ready: {}, {}",
+                count(music.tracks.len(), "song", "songs"),
+                lumap_core::soundtrack::clock(music.seconds())
+            ))
+        })
     }
 }
 

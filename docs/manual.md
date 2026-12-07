@@ -103,6 +103,51 @@ output levels, blend widths, transport) plus a fade time.
   **Stop fade** freezes a fade where it is.
 - **Blackout** (`B`) and **master** are always live and are captured by cues too.
 
+### A list that runs itself
+
+Tick **Then go on by itself** on a selected cue and set *Follow after*: the next cue goes that
+many seconds after this one, with nobody pressing GO. A run of such cues is a show on a
+timeline: each card shows the time its cue goes instead of its fade, and while the list runs a
+clock under GO says how far in it is, how long it lasts, what plays and when the next cue goes.
+**Stop show** (or `/cue/stop`) stops the fade, the cues that would follow and the music; the
+look stays as it is and GO carries on with the next cue. **From the top** starts again. When
+the last cue follows on too, the list loops. A cue goes at the moment it was due, not at the
+frame that noticed, so a long list does not drift.
+
+### Music
+
+The **Music** card on Show holds the show's songs in playing order (mp3, flac, wav, m4a, aac,
+ogg, opus, wma, aiff). *Add songs*, click a song to move it up or down or remove it, and set the
+**Crossfade**: how long one song takes to fade into the next. *Play music* plays them without
+the cues, to hear the order and the fades. GO on the first cue starts the music; a GO on any
+cue of a list that runs itself moves the music to that cue's place, so the two stay together.
+lumap listens for where the sound really is and makes the cues wait when a song starts late, so
+pictures land on the beat they were made for.
+
+Songs are played by `ffplay`, which comes with ffmpeg and is looked for beside the ffmpeg lumap
+uses (`LUMAP_FFPLAY` names another). The check before going live says when it is missing or a
+song's file has gone. Song files are stored in the project as paths, like media.
+
+### The show maker
+
+**Make the show** on the Show maker card builds a whole show from what is mapped. Every surface
+gets a stack of looks, a scanned projector gets effects that follow its real room (the room's
+edges traced in light, snow that settles on them, marbles that roll down them), and a cue list
+that runs itself brings them in and out, ending in the dark.
+
+With songs in the Music card the show is a choreography. lumap listens to each song for its
+tempo, its bars and how loud each stretch is. Scenes change on the first beat of a phrase;
+quiet passages get slow fades and calm looks (stars, aurora, rain, candlelight), loud ones get
+fast cuts, busy looks and a hit of light on every bar; looks with a pulse (the disco floor, the
+edge chase) run at the song's tempo. *As long as the music* ends the show with the last song;
+untick it for a length in minutes and the music fades out there. Without songs the show has the
+same shape: it starts quietly, builds in waves and comes down again.
+
+Everything the show maker adds is named `show-...`. Making the show again replaces the last one
+and leaves the surfaces, content and cues you made yourself alone (your cues stay after the
+made ones), and it is one undo step. *Remove made show* takes it out again. The hits are left
+out of the running order unless you tick *List hits too*; they still run.
+
 ### OSC
 
 The OSC card in step 4, Show: set the port and *Listen* (lumap remembers it, 9000 at first),
@@ -152,11 +197,12 @@ computer cannot drive the show.
 
 **Go live** in the top bar checks the show first: projectors on their displays, content on
 every surface, ffmpeg when there is video, the show saved (autosave and crash recovery need a
-file) and cues to fade between. Each line ticks or offers one click that puts it right, such
+file), cues to fade between, and the music's files and player when the show has songs. Each line ticks or offers one click that puts it right, such
 as *Place on free displays* or *Store the first cue*; *Go live anyway* is always there. `F10`
 goes live without the check, and `lumap show project.lumap.toml` starts in it. Editing is locked,
 every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are
-hidden, autosave pauses, the editor window shows status only. In show mode the keyboard
+hidden, autosave pauses, the editor window shows status only: with a show that runs itself,
+how far in it is and the song that plays. In show mode the keyboard
 answers only `Space` (GO), `B` (blackout), `R` (record), `?` and Escape: Delete, `I`, Ctrl+Z and the editing
 keys do nothing. Escape twice leaves; `F10` does not.
 

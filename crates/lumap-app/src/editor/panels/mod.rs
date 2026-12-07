@@ -21,6 +21,8 @@ pub trait FileDialogs {
     fn pick_media(&mut self) -> Vec<PathBuf>;
     /// Choose a folder of image frames.
     fn pick_folder(&mut self) -> Option<PathBuf>;
+    /// Choose songs for the show's music.
+    fn pick_songs(&mut self) -> Vec<PathBuf>;
 }
 
 /// The real dialogs.
@@ -56,6 +58,12 @@ impl FileDialogs for NativeDialogs {
     fn pick_folder(&mut self) -> Option<PathBuf> {
         rfd::FileDialog::new().pick_folder()
     }
+    fn pick_songs(&mut self) -> Vec<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("songs", &lumap_sources::audio::EXTENSIONS)
+            .pick_files()
+            .unwrap_or_default()
+    }
 }
 
 /// Scripted dialogs for tests.
@@ -70,6 +78,8 @@ pub struct FakeDialogs {
     pub media: Vec<PathBuf>,
     /// Returned by the next `pick_folder`.
     pub folder: Option<PathBuf>,
+    /// Returned by the next `pick_songs`.
+    pub songs: Vec<PathBuf>,
 }
 
 #[cfg(test)]
@@ -85,6 +95,9 @@ impl FileDialogs for FakeDialogs {
     }
     fn pick_folder(&mut self) -> Option<PathBuf> {
         self.folder.take()
+    }
+    fn pick_songs(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.songs)
     }
 }
 
@@ -117,6 +130,8 @@ pub struct Actions {
     pub add_media: bool,
     /// Add an image-sequence folder through the dialog.
     pub add_folder: bool,
+    /// Add songs to the show's music through the dialog.
+    pub add_songs: bool,
     /// Create outputs for the detected monitors.
     pub create_outputs: bool,
     /// The unsaved-changes prompt response.
@@ -242,6 +257,16 @@ pub struct PanelState {
     pub zone_drag: Option<egui::Pos2>,
     /// What the scan sheet keeps from frame to frame.
     pub scan_ui: scan::ScanUi,
+    /// The song selected in the music card.
+    pub song: Option<usize>,
+    /// How long the next made show is, in minutes, when it does not end with the music.
+    pub show_minutes: f64,
+    /// The next made show is as long as its music.
+    pub show_to_music: bool,
+    /// The running order lists the hits of a made show too, not only its scenes.
+    pub show_hits: bool,
+    /// The live cue the running order last scrolled to.
+    pub cue_scrolled: Option<usize>,
     /// The recorder, as the panels show it.
     pub record: crate::editor::record::View,
     /// "Record every show" was just switched on or off.
@@ -296,6 +321,11 @@ impl Default for PanelState {
             camera_meters: false,
             zone_drag: None,
             scan_ui: scan::ScanUi::default(),
+            song: None,
+            show_minutes: 10.0,
+            show_to_music: true,
+            show_hits: false,
+            cue_scrolled: None,
             record: crate::editor::record::View::default(),
             record_every: None,
             record_folder: String::new(),
@@ -673,6 +703,18 @@ pub fn show_mode_screen(
                 );
                 if editor.project.blackout {
                     crate::theme::pill(ui, "BLACKOUT", true);
+                }
+                if let Some(t) = editor.transport(editor.sources.time()) {
+                    ui.add_space(8.0);
+                    ui.label(
+                        RichText::new(steps::show::run_line(&t))
+                            .size(18.0)
+                            .family(crate::theme::strong_family())
+                            .color(crate::theme::SIGNAL),
+                    );
+                    if let Some(song) = &t.song {
+                        ui.label(RichText::new(song).color(crate::theme::MUTED));
+                    }
                 }
                 if let Some(pill) = record.pill() {
                     crate::theme::pill(ui, &pill, true);

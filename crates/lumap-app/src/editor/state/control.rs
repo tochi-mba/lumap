@@ -22,7 +22,7 @@ impl Editor {
         let ok = match segs.as_slice() {
             ["cue", "go"] => self.cue_go_next(now).is_some(),
             ["cue", "stop"] => {
-                self.cues.stop();
+                self.cue_stop();
                 true
             }
             ["cue", id, "go"] => self.cue_go_id(id, now),
@@ -107,6 +107,7 @@ impl Editor {
             id: id.clone(),
             name: name.trim().to_string(),
             fade_seconds: fade_seconds.max(0.0),
+            follow_seconds: None,
             values: capture(&self.project),
         };
         let at = self.selected_cue.map_or(self.project.cues.len(), |i| {
@@ -193,46 +194,6 @@ impl Editor {
                 c.name = name;
             }
         })
-    }
-
-    /// GO a cue by index.
-    pub fn cue_go(&mut self, index: usize, now: f64) -> bool {
-        let Some(cue) = self.project.cues.get(index).cloned() else {
-            return false;
-        };
-        self.cues.go(&self.project, &cue, index, now);
-        self.selected_cue = Some(index);
-        true
-    }
-
-    /// GO a cue by id.
-    pub fn cue_go_id(&mut self, id: &str, now: f64) -> bool {
-        match self.project.cues.iter().position(|c| c.id == id) {
-            Some(i) => self.cue_go(i, now),
-            None => false,
-        }
-    }
-
-    /// GO the next cue (Space).
-    pub fn cue_go_next(&mut self, now: f64) -> Option<usize> {
-        let i = self.cues.go_next(&self.project, now)?;
-        self.selected_cue = Some(i);
-        Some(i)
-    }
-
-    /// Advances running fades, applying their values. Returns how many parameters moved.
-    pub fn tick_cues(&mut self, now: f64) -> usize {
-        let patches = self.cues.tick(now);
-        let mut n = 0;
-        for patch in &patches {
-            if self.project.apply_patch(patch).is_ok() {
-                n += 1;
-                if let Some(fb) = &self.feedback {
-                    fb.send(patch);
-                }
-            }
-        }
-        n
     }
 
     /// Opens (or closes, with an empty name) the MIDI input port.

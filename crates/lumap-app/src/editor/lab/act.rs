@@ -144,6 +144,34 @@ fn apply(
                 return Err("No cue to go to.".into());
             }
         }
+        Action::StopShow => e.cue_stop(),
+        Action::AddSongs { paths } => {
+            let files: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
+            if let Some(missing) = files.iter().find(|f| !f.is_file()) {
+                return Err(format!("No file {}.", missing.display()));
+            }
+            if e.add_songs(&files) == 0 {
+                return Err("Songs cannot be added now.".into());
+            }
+        }
+        Action::MakeShow { minutes } => {
+            if e.show_mode {
+                return Err("Leave show mode to make a show.".into());
+            }
+            let mut whole = e.project.soundtrack.clone();
+            whole.length = None;
+            let seconds = match minutes {
+                Some(m) => m * 60.0,
+                None if whole.is_empty() => 600.0,
+                None => whole.seconds(),
+            };
+            e.make_show(seconds);
+        }
+        Action::ClearShow => {
+            if !e.clear_show() {
+                return Err("There is no made show to take out.".into());
+            }
+        }
         Action::Identify => e.identify(now),
         Action::Overlay { projector, overlay } => {
             let o = match overlay.as_deref() {

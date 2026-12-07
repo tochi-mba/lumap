@@ -99,8 +99,24 @@ pub fn state(app: &mut LumapApp) -> Value {
         .cues
         .iter()
         .enumerate()
-        .map(|(i, c)| json!({ "id": c.id, "name": c.name, "fade": c.fade_seconds, "running": e.cues.current == Some(i) }))
+        .map(|(i, c)| json!({ "id": c.id, "name": c.name, "fade": c.fade_seconds, "follow": c.follow_seconds, "running": e.cues.current == Some(i) }))
         .collect();
+    let run = e.transport(e.sources.time());
+    let songs: Vec<Value> = e
+        .project
+        .soundtrack
+        .tracks
+        .iter()
+        .map(|t| json!({ "name": t.label(), "path": t.path, "seconds": t.seconds }))
+        .collect();
+    let music = json!({
+        "songs": songs,
+        "seconds": e.project.soundtrack.seconds(),
+        "crossfade": e.project.soundtrack.crossfade,
+        "playing": e.jukebox.playing(),
+        "making": e.maker.doing,
+        "made": e.has_made_show(),
+    });
     let step = app.panels.step;
     json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -119,6 +135,8 @@ pub fn state(app: &mut LumapApp) -> Value {
         "surfaces": surfaces,
         "content": content,
         "cues": cues,
+        "music": music,
+        "run": run.map(|t| json!({ "elapsed": t.elapsed, "total": t.total, "song": t.song, "next_in": t.next_in })),
         "camera": camera_info(app),
         "recording": app.record_state(),
         "scan": app.scan.as_ref().map(|s| format!("{:?}", s.progress())),

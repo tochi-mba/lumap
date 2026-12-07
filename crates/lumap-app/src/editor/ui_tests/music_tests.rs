@@ -1,0 +1,226 @@
+//! Show: the music card, the show maker and the transport of a show that runs itself.
+
+#![allow(clippy::unwrap_used, clippy::float_cmp, clippy::too_many_lines)]
+
+use super::super::jukebox::Jukebox;
+use super::super::showmaker::ShowMaker;
+use super::super::LumapApp;
+use super::*;
+use crate::editor::Editor;
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+use lumap_core::project::demo_project;
+use lumap_sources::audio::player::FakeOut;
+use lumap_sources::audio::FakeEar;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// The demo on Show, with a fake player and a fake ear (every song a minute long).
+fn on_show() -> (Harness<'static, LumapApp>, FakeOut) {
+    let out = FakeOut::new(0.0);
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.jukebox = Jukebox::new(Arc::new(out.clone()));
+    h.state_mut().editor.maker = ShowMaker::new(Arc::new(FakeEar::default()));
+    step(&mut h, "4 Show");
+    (h, out)
+}
+
+/// Runs frames until the show maker's background work has landed.
+fn wait_for_maker(h: &mut Harness<'static, LumapApp>) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    settle(h);
+    while h.state().editor.maker.busy() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
+        h.run_steps(1);
+    }
+    assert!(
+        !h.state().editor.maker.busy(),
+        "the show maker never finished"
+    );
+    settle(h);
+}
+
+fn add_songs(h: &mut Harness<'static, LumapApp>, names: &[&str]) {
+    let songs: Vec<PathBuf> = names.iter().map(PathBuf::from).collect();
+    fake(h, |d| d.songs = songs);
+    click(h, "Add songs");
+    wait_for_maker(h);
+}
+
+fn labels(h: &Harness<'static, LumapApp>) -> Vec<String> {
+    let music = &h.state().editor.project.soundtrack;
+    music
+        .tracks
+        .iter()
+        .map(lumap_core::soundtrack::Track::label)
+        .collect()
+}
+
+#[test]
+fn songs_are_added_listed_reordered_and_removed_on_show() {
+    let (mut h, out) = on_show();
+    assert!(h.query_by_label("Music").is_some());
+    assert!(h.query_by_label("None").is_some(), "no songs yet");
+    assert!(h.query_by_label("Play music").is_none());
+    // Nothing picked: nothing added.
+    click(&mut h, "Add songs");
+    wait_for_maker(&mut h);
+    assert!(h.state().editor.project.soundtrack.is_empty());
+    add_songs(
+        &mut h,
+        &["sunrise.flac", "holiday-photo.png", "midnight.mp3"],
+    );
+    assert_eq!(labels(&h), vec!["sunrise", "midnight"]);
+    assert!(
+        h.query_by_label("2 songs · 1:56").is_some(),
+        "two minutes less the crossfade"
+    );
+    assert_eq!(
+        h.query_all_by_label("1:00").count(),
+        2,
+        "each song's length beside it"
+    );
+    // A song is moved and removed through the row that is selected.
+    assert!(h.query_by_label("Remove song").is_none());
+    click(&mut h, "sunrise");
+    click(&mut h, "Move song down");
+    assert_eq!(labels(&h), vec!["midnight", "sunrise"]);
+    assert_eq!(
+        h.state().panels.song,
+        Some(1),
+        "the selection follows the song"
+    );
+    click(&mut h, "Move song down");
+    assert_eq!(labels(&h), vec!["midnight", "sunrise"], "already last");
+    click(&mut h, "Move song up");
+    assert_eq!(labels(&h), vec!["sunrise", "midnight"]);
+    // The music can be heard without the cues.
+    click(&mut h, "Play music");
+    assert!(h.state().editor.jukebox.playing());
+    assert_eq!(out.started().len(), 1);
+    assert!(
+        h.query_by_label("Stop show").is_some(),
+        "the transport shows it"
+    );
+    click(&mut h, "Stop music");
+    assert!(!h.state().editor.jukebox.playing());
+    click(&mut h, "Remove song");
+    assert_eq!(labels(&h), vec!["midnight"]);
+    assert_eq!(h.state().panels.song, None);
+    assert!(h.query_by_label("1 song · 1:00").is_some());
+    click(&mut h, "midnight");
+    click(&mut h, "midnight");
+    assert_eq!(h.state().panels.song, None, "a second click lets go");
+    assert!(h.query_by_label("Crossfade").is_some());
+}
+
+#[test]
+fn the_show_maker_makes_a_show_that_runs_from_go() {
+    let (mut h, out) = on_show();
+    assert!(h.query_by_label("Show maker").is_some());
+    assert!(h.query_by_label("Not yet").is_some());
+    assert!(
+        h.query_by_label("Show length").is_some(),
+        "no music: a length in minutes"
+    );
+    add_songs(&mut h, &["sunrise.flac"]);
+    assert!(
+        h.query_by_label("Show length").is_none(),
+        "with music it is as long as the music"
+    );
+    click(&mut h, "As long as the music (1:00)");
+    assert!(h.query_by_label("Show length").is_some());
+    click(&mut h, "As long as the music (1:00)");
+    click(&mut h, "Make the show");
+    wait_for_maker(&mut h);
+    {
+        let e = &h.state().editor;
+        assert!(e.has_made_show());
+        assert!((lumap_core::cues::run_seconds(&e.project.cues).unwrap() - 60.0).abs() < 1e-6);
+    }
+    assert!(h.query_by_label("Made").is_some());
+    assert!(h.query_by_label("Make the show again").is_some());
+    // The running order lists the scenes; the hits are one click away.
+    let scenes = h
+        .state()
+        .editor
+        .project
+        .cues
+        .iter()
+        .filter(|c| c.name != "Hit" && c.name != "Fall")
+        .count();
+    assert!(
+        scenes < h.state().editor.project.cues.len(),
+        "the fake song has loud bars"
+    );
+    assert!(h.query_by_label("GO Hit").is_none());
+    click(&mut h, "List hits too");
+    assert!(h.query_all_by_label("GO Hit").count() > 0);
+    click(&mut h, "List hits too");
+    // GO starts the list and the music; the transport says so and stops both.
+    click(&mut h, "GO");
+    assert!(h.state().editor.show_running());
+    assert_eq!(out.started().len(), 1);
+    assert!(h.query_by_label("Stop show").is_some());
+    assert!(h.query_by_label("From the top").is_none());
+    click(&mut h, "Stop show");
+    assert!(!h.state().editor.show_running());
+    assert!(h.query_by_label("Stop show").is_none());
+    click(&mut h, "From the top");
+    assert_eq!(h.state().editor.cues.current, Some(0));
+    assert!(h.state().editor.show_running());
+    assert_eq!(out.started().len(), 2);
+    // Live, the show-mode screen tells where the show is and what plays.
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    assert!(h.query_by_label("SHOW MODE").is_some());
+    assert!(h.query_by_label("sunrise").is_some());
+    h.state_mut().editor.exit_show_mode();
+    h.state_mut().editor.open_outputs.clear();
+    h.state_mut().editor.cue_stop();
+    settle(&mut h);
+    // The made show comes out again, and the songs stay.
+    click(&mut h, "Remove made show");
+    assert!(!h.state().editor.has_made_show());
+    assert_eq!(labels(&h), vec!["sunrise"]);
+    assert!(h.query_by_label("Not yet").is_some());
+}
+
+#[test]
+fn a_cue_is_told_to_go_on_by_itself_and_the_check_names_missing_songs() {
+    let (mut h, _out) = on_show();
+    {
+        let e = &mut h.state_mut().editor;
+        e.store_cue("Opening", 2.0);
+        e.store_cue("Closing", 1.0);
+    }
+    settle(&mut h);
+    click(&mut h, "Opening");
+    assert!(h.query_by_label("Follow after").is_none());
+    click(&mut h, "Then go on by itself");
+    assert_eq!(
+        h.state().editor.project.cues[0].follow_seconds,
+        Some(2.0),
+        "it starts at the cue's fade"
+    );
+    assert!(h.query_by_label("Follow after").is_some());
+    assert!(
+        h.query_by_label("0:00").is_some(),
+        "a cue on the timeline shows when it goes"
+    );
+    click(&mut h, "Then go on by itself");
+    assert_eq!(h.state().editor.project.cues[0].follow_seconds, None);
+    // Songs whose files are gone are named before going live, with the way to the music.
+    add_songs(&mut h, &["sunrise.flac"]);
+    step(&mut h, "1 Setup");
+    click(&mut h, "Go live");
+    assert!(h
+        .query_by_label("The music has lost a file: sunrise")
+        .is_some());
+    click(&mut h, "Open the music");
+    assert_eq!(
+        h.state().panels.step,
+        crate::editor::panels::shell::Step::Show
+    );
+}

@@ -20,6 +20,10 @@ differences from the usual tools:
   generators, Spout senders on Windows; cues with crossfades; GO from the keyboard, OSC, a
   MIDI controller (learn any fader or button) or a phone on the Wi-Fi; OSC feedback so your
   TouchOSC layout follows the app.
+- **A show that makes itself.** Add songs, press *Make the show*: lumap listens to the music
+  for its tempo, bars and loud passages and builds a cue list that runs itself from GO, with
+  looks on every mapped surface, scene changes on the first beat of a phrase and a hit of
+  light on the bar where it is loud. The music plays with it and the cues stay on the beat.
 - **Show-day reliability.** Locked show mode (double-Escape to leave), autosave with crash
   recovery, atomic project writes, a render-loop watchdog that can relaunch the show, and a
   startup self-check that opens every enabled output where the project says it belongs.
@@ -117,7 +121,8 @@ lumap new my-show.lumap.toml       write the two-projector demo
   grid pulse) and Spout senders. Video, sequences and generators share a transport (play,
   loop, speed, restart).
 - **Cues** snapshot every live parameter with a fade time. GO fades numbers and switches
-  booleans half way.
+  booleans half way. A cue can send the next one by itself, so a list runs as a show on a
+  timeline, with a soundtrack of songs that crossfade and stay in step with it.
 
 ### Control
 
@@ -172,8 +177,8 @@ See `examples/two-projector-demo.lumap.toml` for the full demo.
 cargo xtask ci          # file lengths, fmt, clippy -D warnings, docs, cargo-deny, tests, coverage floors
 ```
 
-Crates: `lumap-core` (geometry, blending, project format, cues, MIDI map, undo),
-`lumap-sources` (patterns, images, video, sequences, generators, Spout), `lumap-render`
+Crates: `lumap-core` (geometry, blending, project format, cues, the show maker, MIDI map, undo),
+`lumap-sources` (patterns, images, video, sequences, generators, songs, Spout), `lumap-render`
 (software oracle + wgpu), `lumap-control` (OSC in and out, MIDI, the phone remote),
 `lumap-app` (editor, show player, CLI). `CLAUDE.md` describes the layout and conventions;
 `CONTRIBUTING.md` the workflow.

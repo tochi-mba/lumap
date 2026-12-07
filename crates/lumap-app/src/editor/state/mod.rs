@@ -241,6 +241,10 @@ pub struct Editor {
     pub cam_learn: Option<(String, MidiMode)>,
     /// Bumped whenever every source is reopened, so the app can attach live room content.
     pub sources_epoch: u64,
+    /// The show's music, playing.
+    pub jukebox: super::jukebox::Jukebox,
+    /// Reads picked songs and listens to the music for a show, in the background.
+    pub maker: super::showmaker::ShowMaker,
 }
 
 /// Something the user asked for that would lose unsaved changes.
@@ -339,6 +343,8 @@ impl Editor {
             hand_cursor: std::collections::HashMap::new(),
             cam_learn: None,
             sources_epoch: 0,
+            jukebox: super::jukebox::Jukebox::default(),
+            maker: super::showmaker::ShowMaker::default(),
         }
         .with_sources(sources)
     }
@@ -385,9 +391,45 @@ impl Editor {
         sources.poll();
         self.sources = sources;
         self.sources_epoch += 1;
+        self.jukebox.forget();
         if !errors.is_empty() {
             self.status = format!("{} piece(s) of content failed to open", errors.len());
         }
+    }
+
+    /// Draws the content for this frame. With `everything`, all of it (the Content step shows a
+    /// thumbnail of each); otherwise what is lit on a surface or selected, and whatever has to
+    /// be kept going: the dozens of looks a made show keeps dark are left alone.
+    pub fn poll_sources(&mut self, everything: bool) {
+        if everything {
+            self.sources.poll();
+            return;
+        }
+        let mut shown: std::collections::HashSet<&str> = self
+            .project
+            .surfaces
+            .iter()
+            .filter(|s| s.visible && s.opacity > 0.0)
+            .map(|s| s.source.as_str())
+            .collect();
+        match &self.selection {
+            Selection::Source(id) => {
+                shown.insert(id);
+            }
+            Selection::Surface { id, .. } => {
+                if let Some(s) = self.project.surface(id) {
+                    shown.insert(&s.source);
+                }
+            }
+            Selection::None | Selection::Output(_) => {}
+        }
+        self.sources.poll_shown(|id| shown.contains(id));
+    }
+
+    /// True while something moves by itself and needs every frame: a fade, a list that runs
+    /// itself, music, or the show maker at work.
+    pub fn show_busy(&self) -> bool {
+        self.cues.is_fading() || self.show_running() || self.maker.busy()
     }
 
     /// Starts (or restarts) the OSC server on `port`; `0` disables.
@@ -615,15 +657,20 @@ impl Editor {
 }
 
 mod control;
+mod music;
 mod objects;
 mod readiness;
 mod session;
 
+pub use music::{Transport, CROSSFADE};
 pub use readiness::{Fix, Readiness};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod control_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod music_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;

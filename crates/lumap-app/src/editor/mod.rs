@@ -13,6 +13,7 @@ mod canvas;
 mod handles;
 mod helpers;
 mod journal;
+mod jukebox;
 mod lab;
 mod live;
 mod outputs;
@@ -21,6 +22,7 @@ mod record;
 mod room;
 mod scan;
 mod shortcuts;
+mod showmaker;
 mod stage;
 mod state;
 mod thumbs;
@@ -562,7 +564,8 @@ impl LumapApp {
             .sources
             .set_time(now.duration_since(self.started).as_secs_f64());
         self.editor.sources.sync(&self.editor.project);
-        self.editor.sources.poll();
+        let library = self.panels.step == panels::shell::Step::Content;
+        self.editor.poll_sources(library && !self.editor.show_mode);
         let project_sources: Vec<String> = self
             .editor
             .project
@@ -579,7 +582,7 @@ impl LumapApp {
         }
         self.editor.poll_midi(clock);
         self.editor.poll_remote(clock);
-        if self.editor.tick_cues(clock) > 0 || self.editor.cues.is_fading() {
+        if self.editor.tick_cues(clock) > 0 || self.editor.show_busy() {
             ctx.request_repaint();
         }
         clock
@@ -885,6 +888,10 @@ impl LumapApp {
             if let Some(dir) = self.panels.dialogs.pick_folder() {
                 self.editor.add_files(&[dir]);
             }
+        }
+        if actions.add_songs {
+            let songs = self.panels.dialogs.pick_songs();
+            self.editor.add_songs(&songs);
         }
         if let Some(path) = actions.ffmpeg_path {
             if path != self.settings.ffmpeg_path {

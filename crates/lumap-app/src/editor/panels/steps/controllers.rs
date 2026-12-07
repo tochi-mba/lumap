@@ -97,7 +97,13 @@ pub fn controllers(
 }
 
 /// A controller's card: name, a pill saying whether it is on, then its settings.
-fn card(ui: &mut egui::Ui, name: &str, status: &str, on: bool, body: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn card(
+    ui: &mut egui::Ui,
+    name: &str,
+    status: &str,
+    on: bool,
+    body: impl FnOnce(&mut egui::Ui),
+) {
     egui::Frame::new()
         .fill(crate::theme::PANEL)
         .stroke(Stroke::new(1.0, crate::theme::LINE))

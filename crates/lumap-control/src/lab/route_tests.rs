@@ -305,6 +305,11 @@ fn the_wire_format_of_every_action() {
         {"do": "store_cue", "name": "Intro", "fade": 2.0},
         {"do": "go"},
         {"do": "go", "cue": "c2"},
+        {"do": "stop_show"},
+        {"do": "add_songs", "paths": ["a.flac", "b.mp3"]},
+        {"do": "make_show"},
+        {"do": "make_show", "minutes": 10.0},
+        {"do": "clear_show"},
         {"do": "identify"},
         {"do": "overlay", "projector": "left", "overlay": "grid"},
         {"do": "show_pattern", "projector": "left", "pattern": {"kind": "solid", "rgb": [255, 255, 255]}},
@@ -372,6 +377,15 @@ fn the_wire_format_of_every_action() {
         Action::Go {
             cue: Some("c2".into()),
         },
+        Action::StopShow,
+        Action::AddSongs {
+            paths: vec!["a.flac".into(), "b.mp3".into()],
+        },
+        Action::MakeShow { minutes: None },
+        Action::MakeShow {
+            minutes: Some(10.0),
+        },
+        Action::ClearShow,
         Action::Identify,
         Action::Overlay {
             projector: "left".into(),

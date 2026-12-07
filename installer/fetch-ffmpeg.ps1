@@ -1,8 +1,8 @@
 # Fetches the ffmpeg the installer ships: one pinned BtbN LGPL shared build of the 8.1 branch,
-# verified against a SHA-256 recorded here. Only ffmpeg.exe, ffprobe.exe, the DLLs they load and
-# the licence text are kept; ffplay is not shipped. Nothing links against ffmpeg (lumap runs it
-# as a separate process), so lumap stays MIT OR Apache-2.0 and the LGPL copy sits beside it with
-# its licence and a note of where its source is.
+# verified against a SHA-256 recorded here. Only ffmpeg.exe, ffprobe.exe, ffplay.exe (it plays a
+# show's music), the DLLs they load and the licence text are kept. Nothing links against ffmpeg
+# (lumap runs it as a separate process), so lumap stays MIT OR Apache-2.0 and the LGPL copy sits
+# beside it with its licence and a note of where its source is.
 #
 # Moving to a newer build is a deliberate commit that changes $Url and $Sha256 together.
 # Pin only the last build of a month: those are kept for two years, every other daily build is
@@ -52,6 +52,10 @@ foreach ($name in @("ffmpeg.exe", "ffprobe.exe")) {
     if (-not (Test-Path $file)) { throw "$name is missing from the ffmpeg build." }
     Copy-Item $file $Destination
 }
+# A build without ffplay still ships: video works, and the check before going live says that
+# the music has no player.
+$ffplay = Join-Path $bin "ffplay.exe"
+if (Test-Path $ffplay) { Copy-Item $ffplay $Destination } else { Write-Warning "ffplay.exe is missing from the ffmpeg build: shows will have no music." }
 Get-ChildItem (Join-Path $bin "*.dll") | Copy-Item -Destination $Destination
 Copy-Item (Join-Path $extracted "$Build\LICENSE.txt") (Join-Path $Destination "LICENSE.txt")
 @(

@@ -222,6 +222,24 @@ pub enum Action {
         /// Cue id; the next cue when `None`.
         cue: Option<String>,
     },
+    /// Stop the show where it is: the fade, the cues that follow on by themselves and the
+    /// music.
+    StopShow,
+    /// Add songs to the show's music. They are read in the background: `music.songs` in
+    /// `/lab/state` grows when that is done.
+    AddSongs {
+        /// Paths of the audio files, in playing order.
+        paths: Vec<String>,
+    },
+    /// Make the show: looks on every surface and a cue list that runs itself, to the music
+    /// when there is some. With music it is listened to first, in the background: `music.making`
+    /// in `/lab/state` says what is going on, and is `null` when the show is made.
+    MakeShow {
+        /// How long, in minutes; as long as the music (ten minutes without any) when `None`.
+        minutes: Option<f64>,
+    },
+    /// Take the made show out again.
+    ClearShow,
     /// Show every projector's name on its output (Identify).
     Identify,
     /// Set or clear a projector's calibration overlay.

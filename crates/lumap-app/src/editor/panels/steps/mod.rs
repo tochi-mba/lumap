@@ -9,4 +9,5 @@ pub mod record;
 pub mod room;
 pub mod setup;
 pub mod show;
+pub mod soundtrack;
 pub mod watch;

@@ -9,13 +9,16 @@
 //! - [`blend`]: soft-edge blending curves for overlapping projectors.
 //! - [`mask`]: feathered polygon masks.
 //! - [`params`]: typed parameter addresses shared by the editor, OSC and tests.
-//! - [`cues`]: stored looks and the crossfade engine between them.
+//! - [`cues`]: stored looks, the crossfade engine between them and lists that run themselves.
+//! - [`soundtrack`]: the songs a show plays along its cue list, and when each one sounds.
+//! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
 //! - [`project`]: the versioned, plain-text project file.
 //! - [`undo`]: command history with drag coalescing.
 
 #![forbid(unsafe_code)]
 
+pub mod autoshow;
 pub mod blend;
 pub mod cammap;
 pub mod cues;
@@ -25,6 +28,7 @@ pub mod mask;
 pub mod midimap;
 pub mod params;
 pub mod project;
+pub mod soundtrack;
 pub mod undo;
 pub mod warp;
 

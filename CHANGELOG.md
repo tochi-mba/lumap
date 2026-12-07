@@ -8,6 +8,25 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **The show maker.** *Make the show* on Show builds a whole show from what is mapped: a stack
+  of looks on every surface, effects that follow the real room on a scanned projector, and a cue
+  list that runs itself from GO and ends in the dark. With music it is a choreography: lumap
+  listens to every song for its tempo, bars and loud passages, changes scene on the first beat
+  of a phrase, fades slowly through quiet stretches, cuts fast and hits every bar with light in
+  the loud ones, and runs looks that pulse at the song's tempo. Making it again replaces it and
+  leaves your own surfaces, content and cues alone; it is one undo step.
+- **Music.** A show has a soundtrack: songs in playing order on the Music card, crossfading
+  into each other. GO on the first cue starts it, and it follows the cue list from there. The
+  cues wait when a song is heard later than it was asked for, so pictures stay on the beat.
+  Songs play through `ffplay` (beside the ffmpeg lumap uses; the installer now ships it). The
+  check before going live names a song whose file has gone and a missing player.
+- **Cues that follow on.** A cue can send the next one by itself, a set time after its own GO
+  (*Then go on by itself*). A run of them is a timeline: cards show when each cue goes, a clock
+  under GO shows where the show is, *Stop show* (and `/cue/stop`) stops cues and music together,
+  and a list whose last cue follows on loops. Follow-ons go at the time they were due, so a long
+  list does not drift from its music.
+- The lab can add songs, make the show, stop it and take it out again (`add_songs`,
+  `make_show`, `stop_show`, `clear_show`); its state gains `music` and `run`.
 - **Record the show through the camera.** *Record the show* on the Show step, `R`, the phone
   remote's button and OSC (`/record/start`, `/record/stop`, `/record/toggle`, `/record/active`
   with feedback) film the wall through the show's camera into `recordings` beside the show:
@@ -123,6 +142,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   for the room to come back and carries on, and says what to do if it never does.
 - **Scan numbers in the log.** Each projector's scan logs how long it took, the camera's delay,
   and how many patterns were photographed on the clock, never held still or were re-shot.
+
+### Changed
+
+- Looks nobody is looking at rest. A generator or room effect on a surface that is hidden or
+  fully transparent is no longer drawn every frame (the Content step still draws them all for
+  its thumbnails), so a show with dozens of looks stacked on a surface costs what is lit.
 
 ### Fixed
 

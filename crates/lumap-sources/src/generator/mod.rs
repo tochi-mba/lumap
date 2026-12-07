@@ -185,6 +185,9 @@ impl FrameSource for GeneratorSource {
     fn is_live(&self) -> bool {
         true
     }
+    fn rests(&self) -> bool {
+        true
+    }
     fn set_playback(&mut self, _playback: &Playback) {}
     fn configure(&mut self, kind: &SourceKind) {
         if let SourceKind::Generator {

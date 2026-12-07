@@ -632,6 +632,12 @@ pub struct Project {
     /// The camera, its zones and what they drive.
     #[serde(default, skip_serializing_if = "CameraSetup::is_empty")]
     pub camera: CameraSetup,
+    /// The music the show plays along its cue list.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::soundtrack::Soundtrack::is_empty"
+    )]
+    pub soundtrack: crate::soundtrack::Soundtrack,
 }
 
 impl Default for Project {
@@ -647,6 +653,7 @@ impl Default for Project {
             cues: Vec::new(),
             midi: crate::midimap::MidiMap::default(),
             camera: CameraSetup::default(),
+            soundtrack: crate::soundtrack::Soundtrack::default(),
         }
     }
 }

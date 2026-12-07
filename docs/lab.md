@@ -42,4 +42,13 @@ Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Ac
 editor: open/demo/new/save, step/select, add a surface, set corners, apply a look, set a parameter,
 store or GO a cue, identify, overlay or show a pattern, open/close outputs, go live/leave, undo,
 redo, wait, choose a camera and start or stop a recording (`{"do":"recording","on":true}`; the
-state's `recording` block says how it stands and how the last one ended). Run the client with `--help` for its commands.
+state's `recording` block says how it stands and how the last one ended). Run the client with
+`--help` for its commands.
+
+The music and the show maker are actions too. `{"do": "add_songs", "paths": [...]}` adds audio
+files to the show's music and `{"do": "make_show"}` makes the show (`"minutes": 10` for a set
+length; as long as the music otherwise). Both do their slow part in the background: `music` in
+`/lab/state` lists the songs once they are read, and `music.making` says what the show maker is
+doing and is `null` when it is done. `{"do": "go"}` starts a made show and its music, `run` in
+`/lab/state` says where it is (`elapsed`, `total`, `song`, `next_in`), `{"do": "stop_show"}` stops
+it, and `{"do": "clear_show"}` takes a made show out again.
