@@ -254,17 +254,46 @@ fn stripes_the_camera_cannot_see_count_after_the_lag_and_a_blind_camera_is_caugh
         s.ready(&frame(50), PatternFrame::White, t0 + FIRST_WAIT),
         Ready::Collect
     );
-    // Going from white to black changes nothing: this camera cannot see the projector.
+    // Going from white to black changes nothing: this camera cannot see the projector. It is
+    // given far longer than a stripe first, because a phone over Wi-Fi can run seconds behind
+    // and calling it blind fails the scan.
     let mut blind = session(t0);
     blind.shown_at = t0;
     blind.reference = Some(thumbnail(&frame(50)));
     assert_eq!(
         blind.ready(&frame(50), PatternFrame::Black, t0 + FIRST_WAIT),
+        Ready::Wait
+    );
+    assert_eq!(
+        blind.ready(&frame(50), PatternFrame::Black, t0 + BLIND_WAIT),
         Ready::Blind
     );
-    // Once the lag is known, an unchanged picture counts after the lag and a margin.
+    // Black that shows up late, well past the first wait, is simply seen.
+    let mut late = session(t0);
+    late.shown_at = t0;
+    late.reference = Some(thumbnail(&half(200, true)));
+    let slow = t0 + FIRST_WAIT + Duration::from_millis(900);
+    assert_eq!(
+        late.ready(&half(200, true), PatternFrame::Black, slow),
+        Ready::Wait
+    );
+    assert_eq!(
+        late.ready(
+            &frame(25),
+            PatternFrame::Black,
+            slow + Duration::from_millis(100)
+        ),
+        Ready::Wait
+    );
+    assert!(
+        late.changed_at.is_some(),
+        "the late black was seen arriving"
+    );
+    // Once the lag is known and has been measured often enough to know it is steady, an
+    // unchanged picture counts after the lag and a margin.
     let mut fine = session(t0);
     fine.lag = Some(Duration::from_millis(300));
+    fine.lags = vec![Duration::from_millis(300); 5];
     fine.shown_at = t0;
     fine.reference = Some(thumbnail(&frame(80)));
     let bit = PatternFrame::Bit {

@@ -44,6 +44,9 @@ const BLANK_START: Duration = Duration::from_secs(12);
 /// How long a scan waits for a picture that went blank part-way (a phone that paused or lost
 /// its connection) to come back.
 const BLANK_DROP: Duration = Duration::from_secs(30);
+/// How long black may take to show before the camera is called blind to the projector. Far
+/// longer than any stripe waits: a wrong "blind" fails the scan, a slow one costs seconds.
+const BLIND_WAIT: Duration = Duration::from_secs(6);
 /// Stripes a drift check uses per axis.
 const DRIFT_BITS: u32 = 4;
 /// A camera that moved more than this (see `realign::camera_moved`) needs a new scan.
@@ -659,6 +662,9 @@ impl ScanSession {
                 return Ready::Wait;
             }
             if pattern == PatternFrame::Black {
+                if waited < BLIND_WAIT.max(limit) {
+                    return Ready::Wait;
+                }
                 return Ready::Blind;
             }
             self.tally.unseen += 1;
