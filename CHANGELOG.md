@@ -22,6 +22,16 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   wait is generous until the camera's unevenness is known, and the phone's exposure settling
   after white is no longer taken for black arriving: what the projector lit has to dim more
   than the rest of the picture.
+- **A camera that freezes or runs seconds behind still scans true.** On a busy computer a
+  phone's stream stops for seconds at a time and then runs behind, and a stripe pattern
+  photographed once "the usual delay" had passed showed the pattern before it. Stripes are
+  now watched at the camera's own resolution, where even the fine ones flip whole pixels, and a
+  pattern is photographed once the camera is seen to show it; one that is sure to show is
+  waited for (up to twenty seconds) instead of timed. On a real rig 29 of 46 patterns used to
+  go by the clock; in the simulated scan through a feed that freezes for six seconds and runs
+  up to seven behind, every stripe the camera resolves is now seen arriving and the map is as
+  true as through a steady camera. Stripes that differ by more than white and black did mean
+  those two photos were taken late: they are taken again instead of spoiling the whole scan.
 - **Scans wait out a phone's loading and paused screens.** A blank picture no longer fails the
   scan with "could not prove the light reaches the camera": the scan waits for the room to come
   back and carries on, and says what to do if it never does.

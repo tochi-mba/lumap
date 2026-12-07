@@ -18,6 +18,35 @@ fn strip_context(line: &str) -> &str {
     line
 }
 
+/// What ffmpeg's last words mean to someone whose camera did not start, with those words kept
+/// in brackets for the log. A camera that is listed but will not open is the commonest case: a
+/// phone used as a webcam that locked or lost its link, or a camera another program holds.
+/// Anything not recognised is passed on as it came.
+pub(super) fn explain(reason: &str) -> String {
+    const WILL_NOT_START: [&str; 4] = [
+        "i/o error",
+        "could not run graph",
+        "device or resource busy",
+        "access is denied",
+    ];
+    const GONE: [&str; 3] = [
+        "could not find video device",
+        "no such file or directory",
+        "no such device",
+    ];
+    let lower = reason.to_lowercase();
+    let found = |words: &[&'static str]| words.iter().copied().find(|w| lower.contains(w));
+    if let Some(words) = found(&WILL_NOT_START) {
+        format!(
+            "it is connected but will not start. If it is a phone, unlock it and check it is              still linked to this computer; if another program is using the camera, close that              program. ({words})"
+        )
+    } else if let Some(words) = found(&GONE) {
+        format!("it is no longer connected. Plug it in or link it again. ({words})")
+    } else {
+        reason.to_string()
+    }
+}
+
 /// Adds a camera unless one with the same id is already listed.
 fn push_unique(out: &mut Vec<CameraInfo>, name: &str, id: &str) {
     if !out.iter().any(|c| c.id == id) {
