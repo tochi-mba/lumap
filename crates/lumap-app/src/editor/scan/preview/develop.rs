@@ -61,7 +61,10 @@ fn extent(band: u32, k: u32, full: u32, size: u32, across: u32) -> (u32, u32) {
     let from = (u64::from(band) << shift).min(size);
     let to = ((u64::from(band) + 1) << shift).min(size);
     let across = u64::from(across);
-    ((from * across / size) as u32, (to * across).div_ceil(size) as u32)
+    (
+        (from * across / size) as u32,
+        (to * across).div_ceil(size) as u32,
+    )
 }
 
 #[cfg(test)]

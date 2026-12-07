@@ -8,6 +8,23 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **The scan stage.** The scan sheet is rebuilt to show what lumap learns as it learns it. The
+  camera's live picture carries the projector's own pixel grid, draped over the real wall and
+  doubling with every stripe pair read; beside it the wall develops like a photograph from the
+  projector's point of view. Point at a spot in either picture to see where it is in the other.
+  Under them: how exactly every pixel is placed so far, a ladder of the patterns filled by how
+  clearly the camera read each stripe size, what the camera is doing with the pattern that is
+  up and how far it runs behind, and the room's light. The blocky rainbow map and the progress
+  bar are gone.
+- **Aiming with a live outline.** When the camera's view would spoil the scan, the projection's
+  outline now follows the camera as it is moved, with a bar and an arrow on each side the
+  projection runs off and a frame to fill when it is too small. Once the view has looked right
+  for a second and a half the scan checks again by itself.
+- **The reveal.** When a scan lands, the scanned projectors draw what it found on the real wall
+  for a few seconds: a line of light crosses it and leaves the room's edges glowing where they
+  are, and the found surfaces' outlines draw on. *Show it on the wall* plays it again. The
+  results show the same picture, with everything standing off the wall shaded by how far it
+  stands off. The lab's state gains `scan_story` (stage, precision, stripe pairs).
 - **Straight screen.** After a scan, *Straight screen* in Map adds the biggest screen that looks
   upright and rectangular from where the camera stood, however the projector leans: the whole
   picture squared up, or only wall with nothing standing in front of it. One click instead of

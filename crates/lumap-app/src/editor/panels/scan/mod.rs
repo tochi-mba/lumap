@@ -237,7 +237,13 @@ fn inked(
 ) {
     let font = egui::FontId::proportional(size);
     let shadow = egui::Color32::from_black_alpha(210);
-    painter.text(at + egui::vec2(1.0, 1.0), anchor, text, font.clone(), shadow);
+    painter.text(
+        at + egui::vec2(1.0, 1.0),
+        anchor,
+        text,
+        font.clone(),
+        shadow,
+    );
     painter.text(at, anchor, text, font, colour);
 }
 

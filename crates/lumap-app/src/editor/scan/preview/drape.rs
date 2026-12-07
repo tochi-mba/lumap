@@ -122,10 +122,12 @@ impl Preview {
 
     /// Inside the projection with the room (not the picture's edge) right beside it.
     fn on_outline(&self, x: u32, y: u32) -> bool {
-        [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().any(|(dx, dy)| {
-            self.get(i64::from(x) + dx, i64::from(y) + dy)
-                .is_some_and(|c| !c.inside)
-        })
+        [(1, 0), (-1, 0), (0, 1), (0, -1)]
+            .into_iter()
+            .any(|(dx, dy)| {
+                self.get(i64::from(x) + dx, i64::from(y) + dy)
+                    .is_some_and(|c| !c.inside)
+            })
     }
 
     /// Inside the projection but not placed: too dim to read at all, or stopped within the
@@ -189,7 +191,10 @@ impl Preview {
                 let Some((a, ka)) = bands[y * w + x] else {
                     continue;
                 };
-                let beside = [(x + 1 < w).then(|| y * w + x + 1), (y + 1 < h).then(|| (y + 1) * w + x)];
+                let beside = [
+                    (x + 1 < w).then(|| y * w + x + 1),
+                    (y + 1 < h).then(|| (y + 1) * w + x),
+                ];
                 for j in beside.into_iter().flatten() {
                     let Some((b, kb)) = bands[j] else { continue };
                     let m = ka.min(kb);
@@ -290,10 +295,12 @@ pub fn aim_layers(footprint: &Gray) -> (Rgba, Rgba) {
                 continue;
             }
             // On the outline when the room, not the picture's edge, is beside it.
-            let edge = [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().any(|(dx, dy)| {
-                let (nx, ny) = (cx + dx, cy + dy);
-                nx >= 0 && ny >= 0 && nx < i64::from(w) && ny < i64::from(h) && !lit(nx, ny)
-            });
+            let edge = [(1, 0), (-1, 0), (0, 1), (0, -1)]
+                .into_iter()
+                .any(|(dx, dy)| {
+                    let (nx, ny) = (cx + dx, cy + dy);
+                    nx >= 0 && ny >= 0 && nx < i64::from(w) && ny < i64::from(h) && !lit(nx, ny)
+                });
             if edge {
                 outline.set(x, y, MASK);
             }
