@@ -54,6 +54,39 @@ pub fn is_blank(width: u32, height: u32, rgba: &[u8]) -> bool {
     liveliness(width, height, rgba) < BLANK
 }
 
+/// True when no camera is behind the picture: it is black through and through, or black but for
+/// a small drawing with hard edges (a loading spinner, the crossed-out phone of a paused
+/// camera). A phone streamed as a webcam sends these once its camera has stopped (too hot,
+/// taken by another app, put away), and can go on sending them until the stream is opened
+/// afresh. A dark room is not this: a sensor grains its picture, and whatever is lit glows
+/// into the dark around it. On a test rig a room at night was exactly black over a quarter of
+/// the picture; the paused sign over ninety-nine hundredths of it, with nothing dim at all.
+pub fn is_dead(width: u32, height: u32, rgba: &[u8]) -> bool {
+    let (w, h) = (width as usize, height as usize);
+    if w == 0 || h == 0 || rgba.len() < w * h * 4 {
+        return true;
+    }
+    // Every fourth pixel each way. The drawing may light what a blank picture may show, and
+    // one sample in five hundred may be dim: the soft edge of a drawn line.
+    let samples = h.div_ceil(STEP as usize) * w.div_ceil(STEP as usize);
+    let (drawn_most, dim_most) = (samples as f64 * BLANK, samples / 500);
+    let (mut drawn, mut dim) = (0usize, 0usize);
+    for y in (0..h).step_by(STEP as usize) {
+        for x in (0..w).step_by(STEP as usize) {
+            let i = (y * w + x) * 4;
+            let v = rgba[i].max(rgba[i + 1]).max(rgba[i + 2]);
+            if v > 1 {
+                drawn += 1;
+                dim += usize::from(v <= DARK);
+                if drawn as f64 > drawn_most || dim > dim_most {
+                    return false;
+                }
+            }
+        }
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,5 +162,37 @@ mod tests {
     fn broken_pictures_count_as_blank() {
         assert_eq!(liveliness(0, 0, &[]), 0.0);
         assert_eq!(liveliness(4, 4, &[0; 8]), 0.0, "too few bytes");
+        assert!(is_dead(0, 0, &[]));
+        assert!(is_dead(4, 4, &[0; 8]), "too few bytes");
+    }
+
+    #[test]
+    fn only_a_picture_black_through_and_through_is_dead() {
+        let black = picture(|_, _| 0);
+        assert!(is_dead(W, H, &black.data));
+        assert!(is_dead(2, 2, &[0, 1, 0, 255].repeat(4)), "a tiny picture");
+        // A loading spinner or a paused sign: a small hard-edged drawing on black.
+        let s = spinner();
+        assert!(is_blank(W, H, &s.data) && is_dead(W, H, &s.data));
+        // A dark room is grainy, a covered lens rarely quite black.
+        let grain = picture(|x, y| ((x * 7 + y * 13) % 5) as u8);
+        assert!(!is_dead(W, H, &grain.data));
+        let murk = picture(|_, _| 3);
+        assert!(!is_dead(W, H, &murk.data));
+        // One small light in a room too dark for the camera glows into the black around it.
+        let lamp = picture(|x, y| {
+            let (dx, dy) = (f64::from(x) - 200.0, f64::from(y) - 60.0);
+            (255.0 * (-(dx * dx + dy * dy) / 40.0).exp()) as u8
+        });
+        assert!(!is_dead(W, H, &lamp.data));
+        // A projector lighting a wall in the dark is far too much picture to be a drawing.
+        let wall = picture(|x, y| {
+            if (100..220).contains(&x) && (40..140).contains(&y) {
+                255
+            } else {
+                0
+            }
+        });
+        assert!(!is_dead(W, H, &wall.data));
     }
 }

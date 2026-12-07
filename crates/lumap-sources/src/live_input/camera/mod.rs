@@ -72,6 +72,9 @@ pub trait CameraStream: Send + Sync {
     fn name(&self) -> &str;
     /// Why the camera stopped, once it has (unplugged, taken by another app, ffmpeg ended).
     fn error(&self) -> Option<String>;
+    /// Ends the capture for everyone sharing it and records `why`. The next [`shared`] call
+    /// then starts the camera afresh, which is what brings back a phone whose camera paused.
+    fn stop(&self, why: &str);
 }
 
 /// A way of reaching cameras: the real one ([`FfmpegCamera`]) or a stand-in ([`FakeCamera`]).

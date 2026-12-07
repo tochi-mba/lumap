@@ -149,7 +149,7 @@ fn preview(
         still_trying(ui, hub);
         return;
     };
-    if stream.error().is_some() {
+    if matches!(hub.status(), CameraStatus::Failed(_)) {
         ui.label(RichText::new("The camera stopped.").color(crate::theme::LIVE));
         still_trying(ui, hub);
     }
@@ -545,7 +545,12 @@ fn scan_hint(session: &ScanSession, progress: &Progress) -> String {
             .into();
     }
     let Some(framing) = session.framing() else {
-        return if progress.frame == 0 {
+        return if session.light_overdue(std::time::Instant::now()) {
+            "The wall is lit, and the camera has not shown it yet. A phone streamed to a busy \
+             computer can run many seconds behind, so lumap waits for it: up to 45 s. If it is \
+             a phone, check its camera is still open."
+                .into()
+        } else if progress.frame == 0 {
             "Waiting for the camera to settle, then lighting the wall white and black to find \
              the projection."
                 .into()

@@ -10,6 +10,12 @@
 //! editor, and the projectors it draws, to a frame a second. The first attempt is made at once;
 //! after it the hub tries again on a thread of its own, a little less often each time, and the
 //! picture comes back by itself when the camera does.
+//!
+//! A camera can also go on running with nothing behind it: a phone streamed as a webcam whose
+//! camera stopped (too hot, taken by another app, put away) sends plain black, or a paused sign
+//! on black, for as long as the stream stays open, and often the room again as soon as it is
+//! opened afresh. So a stream that has sent nothing else for a while is stopped and started
+//! again, and until a picture comes the camera counts as failed, with the reason.
 
 use lumap_sources::live_input::camera::{
     self, CameraBackend, CameraInfo, CameraStream, CaptureSettings,
@@ -24,8 +30,34 @@ const FIRST_RETRY: Duration = Duration::from_secs(2);
 /// The pause doubles after each failure, up to this: short enough that a phone just unlocked
 /// is back before its owner wonders, long enough that the attempts cost nothing.
 const SLOWEST_RETRY: Duration = Duration::from_secs(8);
+/// How long a stream may send no picture (see `lumap_vision::feed::is_dead`) before it is opened
+/// afresh: longer than the few seconds of black and spinner a phone sends while it connects.
+const FIRST_DARK: Duration = Duration::from_secs(8);
+/// That doubles each time opening afresh brings no picture, up to this.
+const SLOWEST_DARK: Duration = Duration::from_secs(60);
+/// What a stream stopped for sending no picture says of itself.
+const WENT_DARK: &str = "the camera is sending no picture. If it is a phone, its camera has \
+                         paused: check it is unlocked, not too hot, and that no other app took it";
 
 type Opened = Result<Arc<dyn CameraStream>, String>;
+
+/// How long the stream has sent no picture, and how long that is borne.
+struct Dark {
+    /// The frame count when the picture was last looked at.
+    seen: u64,
+    since: Option<Instant>,
+    patience: Duration,
+}
+
+impl Default for Dark {
+    fn default() -> Self {
+        Self {
+            seen: u64::MAX,
+            since: None,
+            patience: FIRST_DARK,
+        }
+    }
+}
 
 /// A camera that is not running though something wants it, and when to try it again.
 struct Retry {
@@ -63,6 +95,7 @@ pub struct CameraHub {
     used_since_tick: bool,
     error: Option<String>,
     retry: Option<Retry>,
+    dark: Dark,
 }
 
 impl CameraHub {
@@ -76,6 +109,7 @@ impl CameraHub {
             used_since_tick: false,
             error: None,
             retry: None,
+            dark: Dark::default(),
         }
     }
 
@@ -121,8 +155,12 @@ impl CameraHub {
             .as_ref()
             .filter(|(name, _)| name == device)
             .map(|(_, s)| Arc::clone(s));
-        if held.as_ref().is_some_and(|s| s.error().is_none()) {
-            return held;
+        if let Some(running) = held.as_ref().filter(|s| s.error().is_none()) {
+            if !self.gone_dark(running.as_ref(), now) {
+                return held;
+            }
+            log::warn!("{device} has sent no picture for a while: starting it again");
+            running.stop(WENT_DARK);
         }
         if held.is_none() {
             self.stream = None;
@@ -167,6 +205,49 @@ impl CameraHub {
             }
         }
         held
+    }
+
+    /// [`CameraHub::ensure`] for a scan, which turns its projector black on purpose: in a dark
+    /// room the camera then shows plain black for as long as it runs behind, and starting it
+    /// again would end the scan. A camera that really stopped is the scan's to notice.
+    pub fn ensure_through_black(
+        &mut self,
+        device: &str,
+        now: Instant,
+    ) -> Option<Arc<dyn CameraStream>> {
+        self.dark = Dark::default();
+        self.ensure(device, now)
+    }
+
+    /// True once `stream` has sent nothing but black or a paused sign for longer than is borne:
+    /// time to open it afresh. Each time that brings no picture the next wait is twice as
+    /// long; the first real picture makes it short again.
+    fn gone_dark(&mut self, stream: &dyn CameraStream, now: Instant) -> bool {
+        let seen = stream.frames_seen();
+        if seen != self.dark.seen {
+            self.dark.seen = seen;
+            let dead = stream
+                .latest()
+                .is_some_and(|f| lumap_vision::feed::is_dead(f.width, f.height, &f.rgba));
+            if !dead {
+                self.dark.since = None;
+                if seen > 0 {
+                    self.dark.patience = FIRST_DARK;
+                }
+                return false;
+            }
+            self.dark.since.get_or_insert(now);
+        }
+        let waited = self
+            .dark
+            .since
+            .map_or(Duration::ZERO, |t| now.saturating_duration_since(t));
+        if self.dark.since.is_none() || waited < self.dark.patience {
+            return false;
+        }
+        self.dark.since = None;
+        self.dark.patience = (self.dark.patience * 2).min(SLOWEST_DARK);
+        true
     }
 
     /// The name the backend knows `device` by.
@@ -221,6 +302,7 @@ impl CameraHub {
             self.stream = None;
             self.last_used = None;
             self.retry = None;
+            self.dark = Dark::default();
         }
     }
 
@@ -230,6 +312,7 @@ impl CameraHub {
         self.last_used = None;
         self.used_since_tick = false;
         self.retry = None;
+        self.dark = Dark::default();
     }
 
     /// What the camera is doing.
@@ -240,6 +323,10 @@ impl CameraHub {
         match &self.stream {
             Some((name, s)) => match s.error() {
                 Some(e) => CameraStatus::Failed(e),
+                // Opened afresh for sending no picture, and none has come since.
+                None if self.dark.patience > FIRST_DARK => {
+                    CameraStatus::Failed(WENT_DARK.to_string())
+                }
                 None => CameraStatus::On {
                     name: name.clone(),
                     size: s.size(),
@@ -491,6 +578,130 @@ mod tests {
         assert!(back.error().is_none());
         assert!(!std::ptr::addr_eq(Arc::as_ptr(&back), Arc::as_ptr(&first)));
         assert!(matches!(h.status(), CameraStatus::On { .. }));
+    }
+
+    /// A phone whose camera has paused: every stream opened before `back` is set sends black
+    /// for as long as it stays open, and one opened after shows the room.
+    struct Paused {
+        black: FakeCamera,
+        room: FakeCamera,
+        back: AtomicBool,
+    }
+
+    impl CameraBackend for Paused {
+        fn list(&self) -> Vec<CameraInfo> {
+            self.room.list()
+        }
+
+        fn open(
+            &self,
+            device: &str,
+            settings: &CaptureSettings,
+        ) -> Result<Arc<dyn CameraStream>, lumap_sources::SourceError> {
+            if self.back.load(Ordering::Acquire) {
+                self.room.open(device, settings)
+            } else {
+                self.black.open(device, settings)
+            }
+        }
+    }
+
+    impl Paused {
+        fn hub(name: &str) -> (Arc<Self>, CameraHub) {
+            let fake = |v: u8| {
+                let frame = Frame::solid(8, 4, [v, v, v, 255]);
+                FakeCamera::stepped(
+                    vec![CameraInfo::new(name, name)],
+                    Arc::new(move |_| frame.clone()),
+                )
+            };
+            let phone = Arc::new(Self {
+                black: fake(0),
+                room: fake(90),
+                back: AtomicBool::new(false),
+            });
+            let hub = CameraHub::new(Arc::clone(&phone) as Arc<dyn CameraBackend>);
+            (phone, hub)
+        }
+    }
+
+    #[test]
+    fn a_scan_keeps_a_camera_that_shows_black_while_its_projector_is_dark() {
+        let name = "Phone in a dark room";
+        let (phone, mut h) = Paused::hub(name);
+        let start = Instant::now();
+        for secs in [0, 1, 9, 60, 200] {
+            phone.black.advance();
+            let at = start + Duration::from_secs(secs);
+            let kept = h.ensure_through_black(name, at).unwrap();
+            assert!(kept.error().is_none(), "{secs} s into the scan");
+            h.tick();
+        }
+        assert_eq!(phone.black.opens(), 1);
+        // The scan is over: black is borne as long as ever, counted from now.
+        let after = |secs: u64| start + Duration::from_secs(200 + secs);
+        phone.black.advance();
+        assert!(h.ensure(name, after(7)).unwrap().error().is_none());
+        assert!(h.ensure(name, after(8)).unwrap().error().is_some());
+    }
+
+    #[test]
+    fn a_camera_that_sends_only_black_is_opened_afresh_ever_less_often() {
+        let name = "Phone that paused";
+        let (phone, mut h) = Paused::hub(name);
+        let start = Instant::now();
+        // One camera frame, then one of the app's, `secs` in; an attempt to open the camera
+        // that began is given the real time it takes to finish on its thread.
+        let mut frame = |secs: u64| {
+            phone.black.advance();
+            phone.room.advance();
+            let at = start + Duration::from_secs(secs);
+            let deadline = Instant::now() + Duration::from_secs(2);
+            loop {
+                let got = h.ensure(name, at);
+                h.tick();
+                let trying = h.retry.as_ref().is_some_and(|r| r.attempt.is_some());
+                if !trying || Instant::now() > deadline {
+                    return (got.unwrap(), h.status(), h.dark.patience);
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        let (first, ..) = frame(0);
+        // Black while a phone connects is nothing to act on.
+        for secs in [1, 5, 8] {
+            let (s, status, _) = frame(secs);
+            assert!(s.error().is_none(), "{secs} s in");
+            assert!(matches!(status, CameraStatus::On { .. }));
+        }
+        // Black for eight seconds is a camera that stopped: the stream is ended and says why.
+        let (held, status, _) = frame(9);
+        assert!(std::ptr::addr_eq(Arc::as_ptr(&held), Arc::as_ptr(&first)));
+        assert!(matches!(status, CameraStatus::Failed(why) if why.contains("no picture")));
+        // It is opened afresh without anyone asking. The phone is still paused, so that brings
+        // no picture: the camera still counts as failed, and the next time is left twice as
+        // long.
+        let (second, status, patience) = frame(9);
+        assert!(!std::ptr::addr_eq(
+            Arc::as_ptr(&second),
+            Arc::as_ptr(&first)
+        ));
+        assert!(second.error().is_none());
+        assert!(matches!(status, CameraStatus::Failed(why) if why.contains("no picture")));
+        assert_eq!((phone.black.opens(), patience), (2, FIRST_DARK * 2));
+        for secs in [10, 18, 25] {
+            assert!(frame(secs).0.error().is_none(), "{secs} s in");
+        }
+        assert!(frame(26).0.error().is_some());
+        // The phone's camera is running again: the next fresh stream shows the room, and
+        // black is borne no longer than at first.
+        phone.back.store(true, Ordering::Release);
+        frame(26);
+        let (back, status, patience) = frame(27);
+        assert!(back.error().is_none());
+        assert_eq!(back.latest().unwrap().rgba[0], 90);
+        assert!(matches!(status, CameraStatus::On { .. }));
+        assert_eq!((phone.room.opens(), patience), (1, FIRST_DARK));
     }
 
     #[test]

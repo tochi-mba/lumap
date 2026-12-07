@@ -161,4 +161,7 @@ impl CameraStream for FakeStream {
     fn error(&self) -> Option<String> {
         self.slot.error()
     }
+    fn stop(&self, why: &str) {
+        self.slot.fail(why.to_string());
+    }
 }

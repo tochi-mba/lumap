@@ -282,7 +282,7 @@ pub(super) struct FfmpegStream {
     name: String,
     size: (u32, u32),
     slot: Arc<Slot>,
-    child: Child,
+    child: Mutex<Child>,
 }
 
 impl FfmpegStream {
@@ -347,7 +347,7 @@ impl FfmpegStream {
                     name: camera.name.clone(),
                     size,
                     slot,
-                    child,
+                    child: Mutex::new(child),
                 })
             }
             _ => {
@@ -410,11 +410,24 @@ impl CameraStream for FfmpegStream {
     fn error(&self) -> Option<String> {
         self.slot.error()
     }
+    fn stop(&self, why: &str) {
+        // The reason first: the reader records its own when ffmpeg's output ends.
+        self.slot.fail(why.to_string());
+        self.end();
+    }
+}
+
+impl FfmpegStream {
+    /// Ends ffmpeg and waits for it, so the camera is free for whoever opens it next.
+    fn end(&self) {
+        let mut child = lock(&self.child);
+        let _ = child.kill();
+        let _ = child.wait();
+    }
 }
 
 impl Drop for FfmpegStream {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.end();
     }
 }

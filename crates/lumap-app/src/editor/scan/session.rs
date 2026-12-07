@@ -40,18 +40,26 @@ const FRAMES_PER_PATTERN: usize = 3;
 /// No new camera frame for this long ends the scan. A phone's stream can stop for several
 /// seconds on a busy computer and pick up again, so this is not short.
 const STALL: Duration = Duration::from_secs(15);
-/// How long the first pattern waits for a blank picture (a phone's loading screen) to become
-/// the room before going on regardless: the white and black photos then decide what it sees.
-const BLANK_START: Duration = Duration::from_secs(12);
+/// White up this long without the camera showing it is worth telling the user about.
+const OVERDUE: Duration = Duration::from_secs(5);
 /// How long a scan waits for a picture that went blank part-way (a phone that paused or lost
 /// its connection) to come back.
 const BLANK_DROP: Duration = Duration::from_secs(30);
-/// How long black may take to show before the camera is called blind to the projector. Far
-/// longer than any stripe waits: a wrong "blind" fails the scan, a slow one costs seconds.
+/// How long the projector is black before the first white. After it, white arriving is light
+/// coming on: a change no camera misses however late it shows it, and one that nothing shown
+/// before the scan can pass for.
+const LEAD_IN: Duration = Duration::from_millis(1500);
+/// How long that white may take to show before the camera is called blind to the projector. A
+/// phone streamed to a computer busy with other work has been seen 24 seconds behind; a wrong
+/// "blind" fails the scan, a slow camera only costs time.
+const WHITE_WAIT: Duration = Duration::from_secs(45);
+/// The least black gets to show after white did: it is waited for twice the camera's lag, and
+/// never less than this.
 const BLIND_WAIT: Duration = Duration::from_secs(10);
 /// How long a stripe pattern that is sure to show in the camera's picture is waited for before
 /// it is photographed unseen. A phone's stream on a busy computer freezes for seconds at a
-/// time; a photo taken while it is frozen shows the pattern before.
+/// time; a photo taken while it is frozen shows the pattern before. A camera that runs further
+/// behind than this gets two and a half times its lag.
 const PATIENCE: Duration = Duration::from_secs(20);
 /// Stripes a drift check uses per axis.
 const DRIFT_BITS: u32 = 4;
@@ -166,6 +174,8 @@ pub struct ScanSession {
     lags: Vec<Duration>,
     /// Frames in a row the picture has held still.
     still: u32,
+    /// When the black before this projector's white went up.
+    led: Option<Instant>,
     /// Fresh white→black visibility proofs attempted for the current projector.
     visibility_retries: u8,
     /// When the camera was first seen sending pictures in this scan.
@@ -256,6 +266,7 @@ impl ScanSession {
             lag: None,
             lags: Vec::new(),
             still: 0,
+            led: None,
             visibility_retries: 0,
             live_since: None,
             white_gray: None,
@@ -347,6 +358,7 @@ impl ScanSession {
             self.accept_framing = true;
             self.phase = Phase::Showing;
             self.shown = false;
+            self.led = None;
         }
     }
 
@@ -368,6 +380,12 @@ impl ScanSession {
     /// True while the camera sends a blank picture instead of the room and the scan waits.
     pub fn camera_blank(&self) -> bool {
         self.blank_since.is_some() && self.phase == Phase::Showing
+    }
+
+    /// True while the wall has been white for a while and the camera has yet to show it.
+    pub fn light_overdue(&self, now: Instant) -> bool {
+        let waiting = self.frame == 0 && self.shown && self.changed_at.is_none();
+        waiting && self.phase == Phase::Showing && now.duration_since(self.shown_at) >= OVERDUE
     }
 
     /// Stops it, putting the projectors back the way they were.
@@ -413,7 +431,7 @@ impl ScanSession {
             self.fail(editor, "Show mode started, so the scan stopped.");
             return;
         }
-        let Some(stream) = hub.ensure(&self.camera, now) else {
+        let Some(stream) = hub.ensure_through_black(&self.camera, now) else {
             self.fail(editor, "The camera is not available.");
             return;
         };
@@ -436,6 +454,7 @@ impl ScanSession {
             self.code = Some(code);
             self.frame = 0;
             self.shown = false;
+            self.led = None;
             self.white_color = None;
             self.watch = None;
             self.detail = None;
@@ -449,7 +468,8 @@ impl ScanSession {
             if now.duration_since(self.last_new_frame) > STALL {
                 self.fail(
                     editor,
-                    "The camera stopped sending pictures. If it is a phone, check it is unlocked                      and still linked to this computer, then scan again.",
+                    "The camera stopped sending pictures. If it is a phone, check it is unlocked \
+                     and still linked to this computer, then scan again.",
                 );
                 return;
             }
@@ -465,6 +485,16 @@ impl ScanSession {
             .is_none_or(|t| now.duration_since(t) < WARM_UP)
         {
             return;
+        }
+        if !self.shown && self.frame == 0 {
+            if self.led.is_none() {
+                self.led = Some(now);
+                editor.scan_pattern =
+                    Some((id.clone(), Arc::new(Frame::solid(w, h, [0, 0, 0, 255]))));
+            }
+            if self.led.is_some_and(|t| now.duration_since(t) < LEAD_IN) {
+                return;
+            }
         }
         let Some(code) = &self.code else { return };
         let frames = code.frames().to_vec();
@@ -499,7 +529,7 @@ impl ScanSession {
             Ready::Wait => return,
             Ready::Collect => {}
             Ready::Blind => {
-                if self.visibility_retries < 2 {
+                if frames[self.frame] == PatternFrame::Black && self.visibility_retries < 2 {
                     // A phone can hand us a frame from after black was already presented (or
                     // briefly refocus/reconnect), making white→black look unchanged. Rebuild the
                     // decoder and establish a new white baseline before declaring it invisible.
@@ -508,7 +538,7 @@ impl ScanSession {
                 } else {
                     let blank =
                         lumap_vision::feed::is_blank(fresh.width, fresh.height, &fresh.rgba);
-                    log::warn!(target: "lumap::scan", "{id}: no change from white to black (camera picture blank: {blank})");
+                    log::warn!(target: "lumap::scan", "{id}: the camera never showed the projector's light change (camera picture blank: {blank})");
                     self.problems.push(if blank {
                         format!(
                             "The camera is sending a blank picture, so lumap could not see \
@@ -518,10 +548,10 @@ impl ScanSession {
                         )
                     } else {
                         format!(
-                            "Could not prove that {id}'s light reaches the selected camera \
-                             after 3 fresh white/black checks. The previous calibration is \
-                             unchanged. Check that {id}'s output window is open, the camera \
-                             still shows its wall, and no camera app has switched devices."
+                            "The camera did not see {id}'s light go on and off. Check that \
+                             {id}'s window is on its projector, that the camera shows the wall \
+                             it lights, and that its picture has not frozen. The previous \
+                             calibration is unchanged."
                         )
                     });
                     self.next_projector(editor);
@@ -681,6 +711,16 @@ impl ScanSession {
             let sharp = matches!(pattern, PatternFrame::Bit { .. })
                 && self.detail.as_mut().is_some_and(|d| d.arrived(fresh));
             let mut moved = !too_soon && (sharp || sync::arrived(reference, &small, watch));
+            // White follows black, so it arrives as light coming on. Any other change is that
+            // black, or what was on the wall before the scan, still on its way: white is looked
+            // for from there.
+            let stale = moved
+                && pattern == PatternFrame::White
+                && sync::lit(reference, &small) != Some(true);
+            if stale {
+                self.reference = Some(small.clone());
+                moved = false;
+            }
             if moved && pattern == PatternFrame::Black {
                 // A phone's exposure still settling after white reshapes the picture too.
                 // Black is here only once what the projector lit has dimmed against the rest.
@@ -693,7 +733,8 @@ impl ScanSession {
             let limit = sync::limit(self.lag, &self.lags) * if self.reshot { 2 } else { 1 };
             // A change that is sure to show is waited for, not timed.
             let sure = !self.after_blank && self.sure_to_show(pattern);
-            let limit = if sure { limit.max(PATIENCE) } else { limit };
+            let patience = PATIENCE.max(self.lag.unwrap_or_default() * 5 / 2);
+            let limit = if sure { limit.max(patience) } else { limit };
             self.previous = Some(small);
             if moved {
                 self.changed_at = Some(now);
@@ -701,6 +742,14 @@ impl ScanSession {
                 self.lags.push(waited);
                 self.lag = sync::typical(&self.lags);
                 return Ready::Wait;
+            }
+            if pattern == PatternFrame::White {
+                // After black, white always shows: a camera that never shows it sees nothing.
+                return if waited < WHITE_WAIT {
+                    Ready::Wait
+                } else {
+                    Ready::Blind
+                };
             }
             if waited < limit {
                 return Ready::Wait;
@@ -746,10 +795,10 @@ impl ScanSession {
         }
     }
 
-    /// A phone streamed as a webcam sends a loading screen instead of the room while it
-    /// connects, and a paused screen whenever its camera stops or the link drops. True while
-    /// the scan should wait for the room: the pattern stays up and its wait starts again, so
-    /// the first real picture is the one later frames are compared with.
+    /// A phone streamed as a webcam sends a paused screen instead of the room whenever its
+    /// camera stops or the link drops. True while the scan should wait for the room: the
+    /// pattern stays up and its wait starts again, so the first real picture is the one later
+    /// frames are compared with.
     fn waiting_out_blank(
         &mut self,
         editor: &mut Editor,
@@ -758,9 +807,10 @@ impl ScanSession {
         now: Instant,
     ) -> bool {
         let judged = match pattern {
-            // With the projector black, a dark room looks no different from a placeholder.
-            PatternFrame::Black => false,
-            PatternFrame::White => true,
+            // With the projector black, a dark room looks no different from a placeholder, and
+            // until white shows the camera is still looking at that black. A camera that never
+            // shows white is caught by white's own wait.
+            PatternFrame::White | PatternFrame::Black => false,
             PatternFrame::Bit { .. } => self.white_lively,
         };
         if !judged || !lumap_vision::feed::is_blank(fresh.width, fresh.height, &fresh.rgba) {
@@ -771,12 +821,7 @@ impl ScanSession {
             self.tally.blanks += 1;
         }
         let waited = now.duration_since(*self.blank_since.get_or_insert(now));
-        if pattern == PatternFrame::White {
-            if waited >= BLANK_START {
-                // Go on: white then black will show whether the camera sees anything.
-                return false;
-            }
-        } else if waited >= BLANK_DROP {
+        if waited >= BLANK_DROP {
             self.fail(
                 editor,
                 "The camera's picture went blank during the scan and did not come back. If it \

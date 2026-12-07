@@ -249,10 +249,45 @@ fn stripes_the_camera_cannot_see_count_after_the_lag_and_a_blind_camera_is_caugh
     s.shown_at = t0;
     assert_eq!(s.ready(&frame(50), PatternFrame::White, t0), Ready::Wait);
     assert!(s.reference.is_some());
-    // Lag unknown and no change: the first pattern still counts after the first wait.
+    // White goes up after black, so it always shows. A picture that never changes, for far
+    // longer than any phone runs behind, is a camera that cannot see the projector.
     assert_eq!(
         s.ready(&frame(50), PatternFrame::White, t0 + FIRST_WAIT),
-        Ready::Collect
+        Ready::Wait
+    );
+    assert_eq!(
+        s.ready(&frame(50), PatternFrame::White, t0 + WHITE_WAIT),
+        Ready::Blind
+    );
+    // A camera twelve seconds behind still shows the white that was up before the scan. The
+    // black before white arriving is a change, but light going out, not coming on: white is
+    // looked for from there, and its lag is the real one.
+    let mut behind = session(t0);
+    behind.shown_at = t0;
+    behind.reference = Some(thumbnail(&half(200, true)));
+    let secs = |s| t0 + Duration::from_secs(s);
+    assert_eq!(
+        behind.ready(&frame(20), PatternFrame::White, secs(11)),
+        Ready::Wait
+    );
+    assert!(behind.changed_at.is_none(), "black arriving is not white");
+    assert_eq!(
+        behind.ready(&half(200, true), PatternFrame::White, secs(12)),
+        Ready::Wait
+    );
+    assert!(behind.changed_at.is_some(), "white was seen arriving");
+    assert_eq!(behind.lag(), Some(Duration::from_secs(12)));
+    // Black is then given twice that lag before the camera is called blind to it.
+    behind.shown_at = secs(20);
+    behind.changed_at = None;
+    behind.reference = Some(thumbnail(&half(200, true)));
+    assert_eq!(
+        behind.ready(&half(200, true), PatternFrame::Black, secs(43)),
+        Ready::Wait
+    );
+    assert_eq!(
+        behind.ready(&half(200, true), PatternFrame::Black, secs(45)),
+        Ready::Blind
     );
     // Going from white to black changes nothing: this camera cannot see the projector. It is
     // given far longer than a stripe first, because a phone over Wi-Fi can run seconds behind
@@ -314,9 +349,11 @@ fn stripes_the_camera_cannot_see_count_after_the_lag_and_a_blind_camera_is_caugh
 /// A whole scan of a flat wall through a fake camera which, at its tick `n` (30 a second),
 /// shows what the projector showed at tick `source(n)`. Returns the finished session, the
 /// editor it scanned for, and how far off the decoded map is from the wall's true shape: the
-/// mean error in camera pixels, and the share of the camera's pixels it decoded.
+/// mean error in camera pixels, and the share of the camera's pixels it decoded. A tick no
+/// frame was shown at (`usize::MAX`: before the scan) shows the projector all at `before`.
 fn scan_through(
     name: &str,
+    before: u8,
     source: impl Fn(usize) -> usize + Send + Sync + 'static,
 ) -> (ScanSession, Editor, f64, f64) {
     let shown: Arc<Mutex<Vec<Option<Arc<Frame>>>>> = Arc::new(Mutex::new(Vec::new()));
@@ -330,13 +367,12 @@ fn scan_through(
     let history = Arc::clone(&shown);
     // The camera's photo of each pattern, taken once: the same pattern photographs the same.
     let photos: Mutex<std::collections::HashMap<usize, Frame>> = Mutex::default();
+    let earlier = Arc::new(Frame::solid(PW, PH, [before, before, before, 255]));
     let frames: FrameFn = Arc::new(move |n| {
-        let up = history
-            .lock()
-            .unwrap()
-            .get(source(n as usize))
-            .cloned()
-            .flatten();
+        let up = match source(n as usize) {
+            usize::MAX => Some(Arc::clone(&earlier)),
+            tick => history.lock().unwrap().get(tick).cloned().flatten(),
+        };
         let key = up.as_ref().map_or(0, |f| Arc::as_ptr(f) as usize);
         let mut photos = photos.lock().unwrap();
         let photo = photos.entry(key).or_insert_with(|| {
@@ -418,7 +454,7 @@ fn scan_through(
 fn a_scan_through_a_camera_that_lags_like_a_phone_still_decodes() {
     // The camera shows what the projector showed nine ticks (about 300 ms) earlier.
     let (session, editor, error, read) =
-        scan_through("lagging phone (scan test)", |n| n.saturating_sub(9));
+        scan_through("lagging phone (scan test)", 0, |n| n.saturating_sub(9));
     let lag = session.lag().unwrap();
     assert!(lag >= Duration::from_millis(250), "measured lag {lag:?}");
     let scan = editor.scans.get("p").unwrap();
@@ -426,6 +462,28 @@ fn a_scan_through_a_camera_that_lags_like_a_phone_still_decodes() {
     assert!(
         error < STEADY_ERROR && read > 0.5,
         "error {error:.2} px over {read:.2}"
+    );
+}
+
+#[test]
+fn a_scan_through_a_camera_twelve_seconds_behind_waits_for_it() {
+    // A phone on a computer busy with a build: what the projector showed twelve seconds ago,
+    // and a wall that was white before the scan began (the camera was being aimed).
+    const BEHIND: usize = 12 * 30;
+    let (session, _editor, error, read) =
+        scan_through("phone twelve seconds behind (scan test)", 255, |n| {
+            n.checked_sub(BEHIND).unwrap_or(usize::MAX)
+        });
+    let lag = session.lag().unwrap();
+    assert!(
+        (Duration::from_secs(11)..Duration::from_secs(14)).contains(&lag),
+        "measured lag {lag:?}"
+    );
+    assert_eq!(session.tally.missed, 0, "{:?}", session.tally);
+    assert!(
+        error < STEADY_ERROR && read > 0.5,
+        "error {error:.2} px over {read:.2} of the picture; {:?}",
+        session.tally
     );
 }
 
@@ -456,7 +514,7 @@ fn a_scan_through_a_camera_that_freezes_and_runs_seconds_behind_reads_every_stri
     let feed = stalling_feed(40_000);
     let behind = feed.iter().enumerate().map(|(n, s)| n - s).max().unwrap();
     assert!(behind > 6 * 30, "the feed falls {behind} ticks behind");
-    let (session, _editor, error, read) = scan_through("stalling phone (scan test)", move |n| {
+    let (session, _editor, error, read) = scan_through("stalling phone (scan test)", 0, move |n| {
         feed[n.min(feed.len() - 1)]
     });
     // Every stripe the camera can resolve was seen to arrive before it was photographed, so
@@ -487,25 +545,20 @@ fn a_phone_showing_a_loading_or_paused_screen_makes_the_scan_wait() {
         }
     });
     let room = half(200, true);
-    // While white is up, a blank picture is the phone still connecting: the pattern's wait
-    // starts again, so the first real picture is the one later frames are compared with.
+    // White follows black, and until the camera shows it a dark room looks like any blank
+    // picture: white's own wait deals with a camera that never shows it, and what the picture
+    // is compared with stays as it was.
     s.shown_at = t0;
     s.reference = Some(thumbnail(&room));
-    assert!(s.waiting_out_blank(&mut editor, &spinner, PatternFrame::White, at(500)));
-    assert!(s.camera_blank());
-    assert_eq!(s.shown_at, at(500));
-    assert!(s.reference.is_none());
-    // The room appears: carry on.
-    assert!(!s.waiting_out_blank(&mut editor, &room, PatternFrame::White, at(900)));
+    assert!(!s.waiting_out_blank(&mut editor, &spinner, PatternFrame::White, at(500)));
     assert!(!s.camera_blank());
-    // A camera that stays blank is not waited on for ever: white then black will tell.
-    assert!(s.waiting_out_blank(&mut editor, &spinner, PatternFrame::White, at(1_000)));
-    assert!(!s.waiting_out_blank(
-        &mut editor,
-        &spinner,
-        PatternFrame::White,
-        at(1_000) + BLANK_START
-    ));
+    assert_eq!(s.shown_at, t0);
+    assert!(s.reference.is_some());
+    // That wait is worth a word to the user once it is long.
+    s.shown = true;
+    assert!(!s.light_overdue(at(4_000)));
+    assert!(s.light_overdue(at(5_000)));
+    s.shown = false;
     // With the projector black, a dark room is not a lost camera.
     assert!(!s.waiting_out_blank(&mut editor, &spinner, PatternFrame::Black, at(20_000)));
     // During the stripes a blank picture means the camera dropped out, but only when the
@@ -519,7 +572,7 @@ fn a_phone_showing_a_loading_or_paused_screen_makes_the_scan_wait() {
     s.white_lively = true;
     assert!(s.waiting_out_blank(&mut editor, &spinner, bit, at(22_000)));
     assert_eq!(s.phase(), &Phase::Showing);
-    assert_eq!(s.tally.blanks, 3);
+    assert_eq!(s.tally.blanks, 1);
     // It never comes back: the scan stops and says why.
     assert!(s.waiting_out_blank(&mut editor, &spinner, bit, at(22_000) + BLANK_DROP));
     assert!(matches!(s.phase(), Phase::Failed(why) if why.contains("went blank")));
