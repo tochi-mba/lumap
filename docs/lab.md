@@ -14,6 +14,10 @@ python scripts/lab/lab.py get /lab/state
 python scripts/lab/lab.py experiment scan-quality
 ```
 
+To have Claude Code make a whole show through the lab, use the `lumap-show` skill
+(`.claude/skills/lumap-show/SKILL.md`): it covers the camera check, scanning, fitting surfaces to
+real objects, content, music, cues and going live.
+
 An experiment creates `lab-runs/<time>-<name>/` with the camera, editor, state, metrics and a
 report ready for observations. This folder is ignored by Git. Use `act @actions.json` for a long
 action list.

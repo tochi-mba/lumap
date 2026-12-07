@@ -8,6 +8,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **A Claude skill that makes shows.** `.claude/skills/lumap-show/` teaches Claude Code to make a
+  show on the real rig through `lumap --lab`: check the camera, scan, fit surfaces to the real
+  edges of objects (flat faces and round ones such as a bowl), prove the fit with projected
+  outlines, then either let the show maker build it or render a designed film in projector
+  space, time it to the music, cue it and go live. Documentation only, with tested Python
+  helpers (standard library, Pillow, ffmpeg) to copy into a run.
 - **The show maker.** *Make the show* on Show builds a whole show from what is mapped: a stack
   of looks on every surface, effects that follow the real room on a scanned projector, and a cue
   list that runs itself from GO and ends in the dark. With music it is a choreography: lumap
