@@ -159,6 +159,13 @@ hidden, autosave pauses, the editor window shows status only. In show mode the k
 answers only `Space` (GO), `B` (blackout), `?` and Escape: Delete, `I`, Ctrl+Z and the editing
 keys do nothing. Escape twice leaves; `F10` does not.
 
+While a projector window is open, in show mode or not, lumap holds the computer's displays on:
+a show that runs on cues, OSC, MIDI or the phone remote is not blacked out when the system's
+"turn off the display" minutes run out, and the computer does not lock itself in the middle of
+it. The hold ends when the last projector window closes. This works on Windows and macOS; on
+Linux turn screen blanking off yourself for the show. A lock that a company policy forces after
+a fixed time is not lumap's to prevent.
+
 `--restart-on-stall 5` relaunches the process if the render loop stops beating for five
 seconds. Autosaves go next to the project; on the next open lumap offers to recover one.
 

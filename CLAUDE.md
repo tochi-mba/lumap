@@ -85,7 +85,8 @@ guide is `docs/manual.md`.
 ## Platforms
 
 - Platform code lives in exactly two places: `lumap-sources::live_input` (Spout today, Syphon
-  planned) and `lumap-render::gpu::preferred_backends`. No `cfg(windows)` / `cfg(target_os)`
+  planned; `awake.rs` holds the displays on while a projector window is open) and
+  `lumap-render::gpu::preferred_backends`. No `cfg(windows)` / `cfg(target_os)`
   anywhere else; a new platform concern gets a thin module there with a trait or an enum.
 - `docs/platforms.json` is the capability matrix; `cargo xtask platforms` renders
   `docs/platforms.md` and `check-platforms` (in `xtask ci` and CI's lint job) fails when the

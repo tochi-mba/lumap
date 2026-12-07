@@ -171,3 +171,29 @@ fn a_first_timer_goes_from_the_start_page_to_a_live_show() {
     assert!(h.state().editor.show_mode);
     assert_eq!(h.state().editor.open_outputs, vec![projector]);
 }
+
+#[test]
+fn the_displays_are_held_on_only_while_a_projector_window_is_open() {
+    use lumap_sources::live_input::awake::Awake;
+    let mut h = harness(Editor::new(demo_project(), None));
+    settle(&mut h);
+    h.state_mut().editor.open_outputs.push("left".into());
+    settle(&mut h);
+    assert!(
+        !h.state().displays_held(),
+        "tests leave the displays alone unless they ask"
+    );
+    // The app asks. Whether this system has a way to hold them is its own business.
+    let can = Awake::hold().holding();
+    h.state_mut().live.keep_awake = true;
+    settle(&mut h);
+    assert_eq!(h.state().displays_held(), can);
+    // The last window closes: the displays may sleep again.
+    h.state_mut().editor.open_outputs.clear();
+    settle(&mut h);
+    assert!(!h.state().displays_held());
+    // Show mode holds them too, with no window on this computer's own screens.
+    h.state_mut().editor.show_mode = true;
+    settle(&mut h);
+    assert_eq!(h.state().displays_held(), can);
+}

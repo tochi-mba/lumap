@@ -11,6 +11,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::SourceKind;
 use lumap_core::warp::WarpKind;
+use lumap_sources::live_input::awake::Awake;
 use lumap_vision::Gray;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -38,9 +39,55 @@ pub struct LiveState {
     pub drift: Option<Vec<scan::DriftReport>>,
     /// Projectors the last scan left out because they are not on a display.
     pub skipped: Vec<String>,
+    /// Hold the displays on while a projector window is open. The app sets it; tests leave it
+    /// off so they start no helper program.
+    pub keep_awake: bool,
+    /// The displays, held on.
+    awake: Option<Awake>,
+    /// Holding them was tried for the windows now open, and this system has no way to.
+    cannot_hold: bool,
 }
 
 impl LumapApp {
+    /// Holds the displays on while a projector window is open or the show is live, and lets go
+    /// when neither is. A show runs for hours with nobody at the keyboard; without this the
+    /// system turns the projectors off, and locks, after its idle minutes.
+    pub(crate) fn keep_awake(&mut self) {
+        let projecting = self.editor.show_mode || !self.editor.open_outputs.is_empty();
+        if !(self.live.keep_awake && projecting) {
+            self.live.cannot_hold = false;
+            if self.live.awake.take().is_some() {
+                log::info!("no projector window is open: the displays may sleep again");
+            }
+            return;
+        }
+        match self.live.awake.as_mut().map(Awake::holding) {
+            Some(true) => {}
+            // Nothing to run here, or what ran could not do it and ended.
+            Some(false) => {
+                log::warn!(
+                    "cannot hold the displays on here: turn off screen blanking and the lock \
+                     screen for the length of the show"
+                );
+                self.live.awake = None;
+                self.live.cannot_hold = true;
+            }
+            None if self.live.cannot_hold => {}
+            None => {
+                let mut awake = Awake::hold();
+                if awake.holding() {
+                    log::info!("holding the displays on while a projector window is open");
+                }
+                self.live.awake = Some(awake);
+            }
+        }
+    }
+
+    /// True while the displays are held on.
+    pub(crate) fn displays_held(&self) -> bool {
+        self.live.awake.is_some()
+    }
+
     /// The show's camera (its choice, or the first one), if there is a camera at all.
     pub(crate) fn camera_device(&mut self) -> Option<String> {
         let chosen = self.editor.project.camera.device.clone();

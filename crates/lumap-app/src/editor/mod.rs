@@ -157,6 +157,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
                 render_state.target_format,
             );
             app.apply_settings(Settings::load());
+            app.live.keep_awake = true;
             app.panels.home = !launch_for_app.new_show
                 && !launch_for_app.open_show
                 && launch_for_app.project.is_none()
@@ -745,6 +746,7 @@ impl LumapApp {
         let clock = self.tick(&ctx, now);
         self.update_tick(now);
         self.tick_camera(&ctx, now);
+        self.keep_awake();
         self.journal_changes();
         self.editor.maybe_autosave(now);
         self.handle_close_request(&ctx);

@@ -2,7 +2,7 @@
 
 What lumap does on each platform, generated from `docs/platforms.json` by `cargo xtask platforms`; CI fails when this file is stale. A *supported* cell names the test or file that proves it; *planned* is on the way; *n/a* does not apply there.
 
-Totals: windows: 27 supported, macos: 22 supported, linux: 22 supported.
+Totals: windows: 28 supported, macos: 23 supported, linux: 22 supported.
 
 | Capability | Windows | macOS | Linux | Proof |
 |---|---|---|---|---|
@@ -27,6 +27,7 @@ Totals: windows: 27 supported, macos: 22 supported, linux: 22 supported.
 | Cues with crossfades | supported | supported | supported | `cue_cards_store_go_update_rename_reorder_and_delete` |
 | Locked show mode, autosave, crash recovery | supported | supported | supported | `show_mode_locks_edits_and_double_escape_exits` |
 | Render-loop watchdog that relaunches the show | supported | supported | supported | `crates/lumap-app/src/watchdog.rs` |
+| Displays held on while a projector window is open | supported | supported | planned | `holding_runs_the_helper_until_it_is_let_go` |
 | Headless render, validate, migrate, new | supported | supported | supported | `render_uses_the_gpu_when_one_is_available` |
 | GPU backend (DirectX 12 / Metal / Vulkan) | supported | supported | supported | `windows_prefers_dx12_unless_the_environment_says_otherwise` |
 | Installer (Inno Setup / .dmg / package) | supported | planned | planned | `installer/smoke-test.ps1` |

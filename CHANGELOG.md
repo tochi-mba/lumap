@@ -32,6 +32,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   up to seven behind, every stripe the camera resolves is now seen arriving and the map is as
   true as through a steady camera. Stripes that differ by more than white and black did mean
   those two photos were taken late: they are taken again instead of spoiling the whole scan.
+- **The projectors stay on.** While a projector window is open or the show is live, lumap holds
+  the computer's displays on. Before, a show that ran on cues, OSC, MIDI or the phone remote
+  with nobody touching the keyboard went dark when the system's "turn off the display" minutes
+  ran out, and the computer then locked: twenty minutes into an unattended run on the test rig.
+  The hold ends when the last projector window closes, and by itself if lumap stops. Windows
+  and macOS; on Linux, turn screen blanking off for the show (the log says so).
 - **A camera that drops out no longer drags the editor down.** With the show's camera locked,
   unplugged or off the network, every frame tried to open it again and each try held the whole
   app for most of a second: the editor, and the projectors it draws, ran at about one frame a
