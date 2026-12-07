@@ -90,7 +90,7 @@ impl Detail {
     }
 
     /// The watched pixels of a frame, as brightness. `None` for a frame of another size.
-    fn sample(&self, f: &Frame) -> Option<Vec<u8>> {
+    pub(super) fn sample(&self, f: &Frame) -> Option<Vec<u8>> {
         if (f.width, f.height) != self.size {
             return None;
         }
@@ -115,6 +115,20 @@ impl Detail {
             .map(|(x, y)| u64::from(x.abs_diff(*y)))
             .sum();
         sum as f64 / self.range.max(1) as f64
+    }
+
+    /// How far two samples differ as pictures, on the same scale as `moved`, once the second
+    /// is brought to the brightness of the first: a phone that changes its exposure dims or
+    /// lifts everything alike, and that is not a different pattern.
+    pub(super) fn differs(&self, a: &[u8], b: &[u8]) -> f64 {
+        let total = |v: &[u8]| v.iter().map(|&x| f64::from(x)).sum::<f64>();
+        let gain = (total(a) / total(b).max(1.0)).clamp(0.5, 2.0);
+        let sum: f64 = a
+            .iter()
+            .zip(b)
+            .map(|(&x, &y)| (f64::from(x) - f64::from(y) * gain).abs())
+            .sum();
+        sum / self.range.max(1) as f64
     }
 
     /// A pattern just went up; `showing` is the camera's newest frame at that moment. With
