@@ -224,6 +224,9 @@ A stripe photo taken before a late frame arrived shows up as a pair with no cont
 pair is photographed again. While the phone connects it sends a loading screen, and a paused
 screen when its camera stops or the link drops: the scan waits for the room to come back (half
 a minute at most) and carries on by itself. Keep the phone unlocked with its camera open.
+If the phone locks or drops off the network outside a scan, the camera card says why it will not
+start and lumap keeps trying in the background, every few seconds, without slowing the editor
+or the projectors: unlock it and the picture is back within about eight seconds.
 Anything else in the camera's view (a television, a window, someone walking past) is ignored
 once the projection is found: only the part of the picture the projector lights is watched.
 

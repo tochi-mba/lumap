@@ -37,9 +37,12 @@ pub(super) fn explain(reason: &str) -> String {
     let lower = reason.to_lowercase();
     let found = |words: &[&'static str]| words.iter().copied().find(|w| lower.contains(w));
     if let Some(words) = found(&WILL_NOT_START) {
-        format!(
-            "it is connected but will not start. If it is a phone, unlock it and check it is              still linked to this computer; if another program is using the camera, close that              program. ({words})"
-        )
+        [
+            "it is connected but will not start. If it is a phone, unlock it and check it is",
+            "still linked to this computer; if another program is using the camera, close that",
+            &format!("program. ({words})"),
+        ]
+        .join(" ")
     } else if let Some(words) = found(&GONE) {
         format!("it is no longer connected. Plug it in or link it again. ({words})")
     } else {

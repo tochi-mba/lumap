@@ -120,6 +120,21 @@ pub fn card(
     });
 }
 
+/// Under a camera that is not running: why, and that it comes back without being asked. The
+/// hub only tries again when a frame asks it to, so this keeps frames coming.
+fn still_trying(ui: &mut egui::Ui, hub: &CameraHub) {
+    if let CameraStatus::Failed(why) = hub.status() {
+        ui.label(RichText::new(why).weak().small());
+    }
+    ui.label(
+        RichText::new("lumap keeps trying: the picture comes back by itself when the camera does.")
+            .weak()
+            .small(),
+    );
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_secs(1));
+}
+
 /// The camera's picture, with each scanned projector's footprint outlined in its colour.
 fn preview(
     ui: &mut egui::Ui,
@@ -131,8 +146,13 @@ fn preview(
     let now = Instant::now();
     let Some(stream) = hub.ensure(device, now) else {
         ui.label(RichText::new("The camera did not start.").color(crate::theme::LIVE));
+        still_trying(ui, hub);
         return;
     };
+    if stream.error().is_some() {
+        ui.label(RichText::new("The camera stopped.").color(crate::theme::LIVE));
+        still_trying(ui, hub);
+    }
     let t = ui.input(|i| i.time);
     let stale = state
         .camera_tex

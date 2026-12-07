@@ -235,7 +235,11 @@ impl LumapApp {
             self.vision = None;
             return;
         };
-        if self.vision.as_ref().is_none_or(|v| v.camera() != device) {
+        if self
+            .vision
+            .as_ref()
+            .is_none_or(|v| v.camera() != device || !v.watches(&stream))
+        {
             self.vision = Some(Vision::start(&device, stream, vision::models_dir()));
         }
         let shadow_inputs = if shadows {
