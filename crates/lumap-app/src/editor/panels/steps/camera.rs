@@ -518,6 +518,12 @@ fn done(
 /// coping with the room's light, measured from the white and black photos.
 fn scan_hint(session: &ScanSession, progress: &Progress) -> String {
     use lumap_vision::framing::Light;
+    if session.camera_blank() {
+        return "The camera is sending a blank picture. A phone shows a loading or paused screen \
+                while it connects: unlock it and keep its camera open. The scan carries on by \
+                itself as soon as the room is back."
+            .into();
+    }
     let Some(framing) = session.framing() else {
         return if progress.frame == 0 {
             "Waiting for the camera to settle, then lighting the wall white and black to find \
@@ -541,11 +547,26 @@ fn scan_hint(session: &ScanSession, progress: &Progress) -> String {
         // Each pattern waits out the camera's delay, its fade-in and a few still frames.
         let each = lag.as_secs_f64() + 0.6;
         let secs = (each * left as f64).round() as u64;
-        if secs >= 60 {
-            format!(" About {} min {} s to go.", secs / 60, secs % 60)
+        let to_go = if secs >= 60 {
+            format!("About {} min {} s to go.", secs / 60, secs % 60)
         } else {
-            format!(" About {secs} s to go.")
-        }
+            format!("About {secs} s to go.")
+        };
+        // Worth saying only for a camera slow enough to notice: a phone over Wi-Fi.
+        let delay = if lag.as_millis() >= 250 {
+            let uneven = if session.jitter().as_millis() >= 200 {
+                " and uneven"
+            } else {
+                ""
+            };
+            format!(
+                " The camera runs {:.1} s behind{uneven}, so each pattern waits for it.",
+                lag.as_secs_f64()
+            )
+        } else {
+            String::new()
+        };
+        format!("{delay} {to_go}")
     });
     format!("{light}{pace} Keep the camera still and stay out of the light.")
 }

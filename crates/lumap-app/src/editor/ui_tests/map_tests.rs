@@ -177,3 +177,34 @@ fn a_layers_right_click_menu_duplicates_locks_orders_resets_and_deletes() {
     step(&mut h, "2 Map");
     assert!(h.query_by_label(&new).is_some());
 }
+
+#[test]
+fn straight_screen_adds_a_squared_up_screen_once_the_projector_is_scanned() {
+    let mut h = on_map();
+    assert!(
+        h.query_by_label("Straight screen").is_none(),
+        "nothing to square up before a scan"
+    );
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let scan = crate::editor::wall::tests::leaning_scan(&left);
+    // The show names the scan's folder, as it does after a real scan; a scan it does not name
+    // is forgotten.
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    settle(&mut h);
+    let before = h.state().editor.project.surfaces.len();
+    for kind in ["Whole picture", "Clear wall only"] {
+        click(&mut h, "Straight screen");
+        click(&mut h, kind);
+        assert!(
+            h.state().editor.status.contains("straight screen"),
+            "{kind}: {}",
+            h.state().editor.status
+        );
+    }
+    let surfaces = &h.state().editor.project.surfaces;
+    assert_eq!(surfaces.len(), before + 2);
+    assert!(surfaces[before..]
+        .iter()
+        .all(|s| s.output == left && matches!(s.warp, WarpKind::Quad(_))));
+}

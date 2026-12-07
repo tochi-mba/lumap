@@ -296,6 +296,8 @@ fn the_wire_format_of_every_action() {
         {"do": "step", "step": 2},
         {"do": "select", "what": "surface", "id": "wall"},
         {"do": "add_surface", "projector": "left"},
+        {"do": "straight_screen", "projector": "left"},
+        {"do": "straight_screen", "projector": "left", "clear": true},
         {"do": "set_corners", "surface": "wall",
          "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]},
         {"do": "apply_look", "look": "Aurora"},
@@ -340,6 +342,14 @@ fn the_wire_format_of_every_action() {
         },
         Action::AddSurface {
             projector: "left".into(),
+        },
+        Action::StraightScreen {
+            projector: "left".into(),
+            clear: false,
+        },
+        Action::StraightScreen {
+            projector: "left".into(),
+            clear: true,
         },
         Action::SetCorners {
             surface: "wall".into(),

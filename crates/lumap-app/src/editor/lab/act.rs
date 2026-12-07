@@ -93,6 +93,10 @@ fn apply(
             };
             return Ok(Some(json!({ "surface": id })));
         }
+        Action::StraightScreen { projector, clear } => {
+            let id = crate::editor::wall::add_straight_screen(e, projector, *clear)?;
+            return Ok(Some(json!({ "surface": id })));
+        }
         Action::SetCorners { surface, corners } => {
             let q = Quad {
                 corners: corners.map(|[x, y]| Vec2::new(x, y)),

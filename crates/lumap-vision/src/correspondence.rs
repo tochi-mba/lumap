@@ -283,29 +283,44 @@ impl ProjectorMap {
             Vec2::new(minx.into(), maxy.into()),
         ]
     }
-    /// Projector edges not fully visible in the camera.
+    /// Projector edges the camera misses a real stretch of (more than a twentieth), the edge
+    /// missing the most first. A stray unread pixel at a corner is not a cut-off edge.
     pub fn cut_off_edges(&self, cam_w: u32, cam_h: u32) -> Vec<Edge> {
         let outside = |p: Option<Vec2>| {
             p.is_none_or(|q| {
                 q.x < 0.0 || q.y < 0.0 || q.x >= f64::from(cam_w) || q.y >= f64::from(cam_h)
             })
         };
-        let mut r = Vec::new();
-        if (0..self.proj_h).any(|y| outside(self.get(0, y))) {
-            r.push(Edge::Left)
-        }
-        if (0..self.proj_h).any(|y| outside(self.get(self.proj_w.saturating_sub(1), y))) {
-            r.push(Edge::Right)
-        }
-        if (0..self.proj_w).any(|x| outside(self.get(x, 0))) {
-            r.push(Edge::Top)
-        }
-        if (0..self.proj_w).any(|x| outside(self.get(x, self.proj_h.saturating_sub(1)))) {
-            r.push(Edge::Bottom)
-        }
-        r
+        let (right, bottom) = (self.proj_w.saturating_sub(1), self.proj_h.saturating_sub(1));
+        let column = |x: u32| {
+            let missing = (0..self.proj_h)
+                .filter(|&y| outside(self.get(x, y)))
+                .count();
+            missing as f64 / f64::from(self.proj_h.max(1))
+        };
+        let row = |y: u32| {
+            let missing = (0..self.proj_w)
+                .filter(|&x| outside(self.get(x, y)))
+                .count();
+            missing as f64 / f64::from(self.proj_w.max(1))
+        };
+        let mut missing = [
+            (Edge::Left, column(0)),
+            (Edge::Right, column(right)),
+            (Edge::Top, row(0)),
+            (Edge::Bottom, row(bottom)),
+        ];
+        missing.sort_by(|a, b| b.1.total_cmp(&a.1));
+        missing
+            .into_iter()
+            .filter(|(_, share)| *share > CUT_OFF)
+            .map(|(e, _)| e)
+            .collect()
     }
 }
+
+/// The share of a projector edge the camera must miss for the edge to count as cut off.
+const CUT_OFF: f64 = 0.05;
 
 /// Side, in projector pixels, of the blocks the projection's outline is judged in: a camera that
 /// sees the projector at a third of its resolution leaves samples a few pixels apart, and stripes

@@ -10,6 +10,7 @@
 mod data;
 pub mod preview;
 mod session;
+mod sync;
 
 pub use data::{ScanData, ScanStore};
 pub use session::{DriftReport, Kind, Phase, Progress, ScanSession, CAMERA_MOVED};

@@ -1,0 +1,99 @@
+//! Taking a finished scan into the show: each projector is pointed at its scan folder and, for
+//! a re-align, every surface on it moves from where the old scan saw it to where the new one
+//! does.
+
+use super::{Kind, Phase, ScanSession};
+use crate::editor::scan::ScanData;
+use crate::editor::Editor;
+use lumap_core::geom::Vec2;
+use lumap_core::warp::WarpKind;
+use lumap_vision::realign;
+
+impl ScanSession {
+    /// Adopts finished scans into the show: re-aligns surfaces when asked, points each
+    /// projector at its scan folder (one undo step) and hands the scans to the store.
+    pub fn adopt(&mut self, editor: &mut Editor) -> usize {
+        if self.phase != Phase::Done {
+            return 0;
+        }
+        let scans = std::mem::take(&mut self.scans);
+        if scans.is_empty() {
+            return 0;
+        }
+        let base = editor.base_dir();
+        let kind = self.kind;
+        let moves: Vec<(String, Vec<Moved>)> = if kind == Kind::Realign {
+            scans
+                .iter()
+                .filter_map(|new| {
+                    let old = editor.scans.get(&new.projector)?;
+                    Some((new.projector.clone(), realigned(editor, &old, new)))
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let folders: Vec<(String, String)> = scans
+            .iter()
+            .map(|d| {
+                let rel = d
+                    .folder
+                    .strip_prefix(&base)
+                    .map_or_else(|_| d.folder.clone(), std::path::Path::to_path_buf);
+                (
+                    d.projector.clone(),
+                    rel.to_string_lossy().replace('\\', "/"),
+                )
+            })
+            .collect();
+        editor.edit(move |p| {
+            for (id, folder) in &folders {
+                if let Some(o) = p.output_mut(id) {
+                    o.scan = Some(folder.clone());
+                }
+            }
+            for (_, surfaces) in &moves {
+                for (sid, warp, masks) in surfaces {
+                    if let Some(s) = p.surface_mut(sid) {
+                        s.warp = warp.clone();
+                        for (m, pts) in s.masks.iter_mut().zip(masks) {
+                            m.points.clone_from(pts);
+                        }
+                    }
+                }
+            }
+        });
+        let n = scans.len();
+        for d in scans {
+            editor.scans.put(d);
+        }
+        n
+    }
+}
+
+/// A surface's id, its moved warp and its moved cut-out points.
+type Moved = (String, WarpKind, Vec<Vec<Vec2>>);
+
+/// Every surface on the new scan's projector, with warp and cut-out points moved from where the
+/// old scan saw them to where the new one does (normalised projector coordinates).
+fn realigned(editor: &Editor, old: &ScanData, new: &ScanData) -> Vec<Moved> {
+    let (w, h) = (f64::from(new.corr.proj_w), f64::from(new.corr.proj_h));
+    let follow = |p: Vec2| {
+        realign::realign_point(&old.map, &new.corr, Vec2::new(p.x * w, p.y * h))
+            .map_or(p, |q| Vec2::new(q.x / w, q.y / h))
+    };
+    editor
+        .project
+        .surfaces_for_output(&new.projector)
+        .iter()
+        .map(|s| {
+            let warp = s.warp.map_points(follow);
+            let masks = s
+                .masks
+                .iter()
+                .map(|m| m.points.iter().copied().map(follow).collect())
+                .collect();
+            (s.id.clone(), warp, masks)
+        })
+        .collect()
+}

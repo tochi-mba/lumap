@@ -6,7 +6,32 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Added
+
+- **Straight screen.** After a scan, *Straight screen* in Map adds the biggest screen that looks
+  upright and rectangular from where the camera stood, however the projector leans: the whole
+  picture squared up, or only wall with nothing standing in front of it. One click instead of
+  dragging four corners. The lab has it as `straight_screen`.
+- **Scans cope with a phone camera over Wi-Fi.** The scan measures how late the camera's picture
+  arrives and how unevenly, and waits accordingly. A stripe pair photographed before a late
+  frame arrived is noticed (it has no contrast) and photographed again. The scan sheet says
+  when the camera runs behind.
+- **Scans wait out a phone's loading and paused screens.** A blank picture no longer fails the
+  scan with "could not prove the light reaches the camera": the scan waits for the room to come
+  back and carries on, and says what to do if it never does.
+- **Scan numbers in the log.** Each projector's scan logs how long it took, the camera's delay,
+  and how many patterns were photographed on the clock, never held still or were re-shot.
+
 ### Fixed
+
+- **Moving pictures beside the projection cannot hold a scan up.** Once the projection is found,
+  only the part of the picture the projector lights is watched for stripes arriving and holding
+  still, so a television or someone walking past elsewhere in the camera's view no longer keeps
+  a pattern waiting for its timeout.
+- **The scan's outline of the projection ignores stray light.** A television or a glint that
+  changed between the white and black photos is no longer boxed in with the projection.
+- **"Cut off at the left" when the bottom was cut off.** The scan result names the projector
+  edge the camera misses the most, and ignores a single unread corner pixel.
 
 - **Backspace and Delete work in text fields again.** Shortcuts no longer take keys from a
   field you are typing in (Backspace, Delete, Ctrl+Z, letters, digits).

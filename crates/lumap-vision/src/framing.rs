@@ -181,7 +181,7 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
             lit += 1;
         }
     }
-    let footprint = clean(&footprint);
+    let footprint = main_patches(&clean(&footprint));
     let lit_now = footprint.data.iter().filter(|&&v| v > 0).count();
     let coverage = lit_now as f64 / (w as usize * h as usize) as f64;
     if lit_now < (w as usize * h as usize) / 500 || lit == 0 {
@@ -306,6 +306,66 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
     }
 }
 
+/// A lit patch smaller than this share of the largest one is not the projection: a television
+/// or a window that changed between the two photos, or a glint of bounced light.
+const STRAY: f64 = 0.05;
+
+/// Keeps the projection itself: the largest lit patch and any other at least a twentieth of
+/// its size (something standing in the light can split the projection in two).
+fn main_patches(mask: &Gray) -> Gray {
+    let (w, h) = (mask.width as usize, mask.height as usize);
+    let mut label = vec![0u32; w * h];
+    let mut sizes = vec![0usize];
+    let mut stack = Vec::new();
+    for start in 0..w * h {
+        if mask.data[start] == 0 || label[start] != 0 {
+            continue;
+        }
+        let id = sizes.len() as u32;
+        sizes.push(0);
+        label[start] = id;
+        stack.push(start);
+        while let Some(i) = stack.pop() {
+            sizes[id as usize] += 1;
+            let (x, y) = (i % w, i / w);
+            let mut visit = |j: usize| {
+                if mask.data[j] > 0 && label[j] == 0 {
+                    label[j] = id;
+                    stack.push(j);
+                }
+            };
+            if x > 0 {
+                visit(i - 1);
+            }
+            if x + 1 < w {
+                visit(i + 1);
+            }
+            if y > 0 {
+                visit(i - w);
+            }
+            if y + 1 < h {
+                visit(i + w);
+            }
+        }
+    }
+    let largest = sizes.iter().copied().max().unwrap_or(0);
+    let keep = (largest as f64 * STRAY).max(1.0);
+    Gray {
+        width: mask.width,
+        height: mask.height,
+        data: label
+            .iter()
+            .map(|&l| {
+                if l > 0 && sizes[l as usize] as f64 >= keep {
+                    255
+                } else {
+                    0
+                }
+            })
+            .collect(),
+    }
+}
+
 /// Removes specks (lit pixels with few lit neighbours) and fills pinholes.
 fn clean(mask: &Gray) -> Gray {
     let count = |x: u32, y: u32| {
@@ -355,6 +415,25 @@ mod tests {
         assert!(f.problems.is_empty(), "{:?}", f.problems);
         assert_eq!(f.bounds, Some([30, 15, 129, 74]));
         assert!(f.coverage > 0.3);
+    }
+
+    #[test]
+    fn a_television_beside_the_projection_is_not_part_of_it() {
+        // The projection, and a small patch that happened to be brighter in the white photo.
+        let (mut w, b) = scene([60, 15, 140, 75], None, 150);
+        for y in 30..38 {
+            for x in 5..15 {
+                w.set(x, y, 140);
+            }
+        }
+        let f = check(&w, &b);
+        assert_eq!(f.bounds, Some([60, 15, 139, 74]));
+        assert!(f.problems.is_empty(), "{:?}", f.problems);
+        assert_eq!(f.footprint.get(10, 34), 0);
+        // Something standing in the light splits the projection: both halves are still it.
+        let (w, b) = scene([20, 15, 140, 75], Some([70, 0, 90, 90]), 150);
+        let f = check(&w, &b);
+        assert_eq!(f.bounds, Some([20, 15, 139, 74]));
     }
 
     #[test]

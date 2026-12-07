@@ -8,6 +8,7 @@
 pub mod correspondence;
 pub mod facets;
 pub mod features;
+pub mod feed;
 pub mod find;
 pub mod framing;
 pub mod gestures;
@@ -23,6 +24,7 @@ pub mod paint;
 pub mod photo;
 pub mod physics;
 pub mod realign;
+pub mod screen;
 pub mod shadow;
 pub mod snap;
 pub mod spots;

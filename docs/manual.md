@@ -210,8 +210,24 @@ projector remembers its folder (`scan = "…"` in the project file). The scan sh
 of each projector the camera saw, offers *Use measured blends* and *See them in Map*.
 *Check alignment* runs a two-second check per projector.
 
+**A phone as the camera.** A phone streamed as a webcam (over USB or Wi-Fi) works, and lumap
+allows for what it does differently. Its picture arrives late, and over Wi-Fi not equally late
+each time: the scan measures the delay, waits for each pattern to arrive before photographing
+it, and waits longer when the delay is uneven. The scan sheet says when the camera runs behind.
+A stripe photo taken before a late frame arrived shows up as a pair with no contrast, and that
+pair is photographed again. While the phone connects it sends a loading screen, and a paused
+screen when its camera stops or the link drops: the scan waits for the room to come back (half
+a minute at most) and carries on by itself. Keep the phone unlocked with its camera open.
+Anything else in the camera's view (a television, a window, someone walking past) is ignored
+once the projection is found: only the part of the picture the projector lights is watched.
+
 **Map with the wall** (step 2). *Wall photo* draws what the projector sees over the canvas
 (slider for strength). With snapping on (S), corners snap to real corners and edges.
+*Straight screen* adds the biggest screen that looks upright and rectangular from where the
+camera stood, however the projector leans: *Whole picture* squares up the whole projection
+(what stands in front of the wall is lit too), *Clear wall only* keeps to wall with nothing in
+front of it. Put the camera where the audience sits before scanning, then fine-tune the corners
+by hand if you like.
 *Find surfaces* shows what the scan found as dashed outlines: click one, then *Use this surface*
 or *Use all*. *Pick an object*: click anything on the photo to outline it, then *Make a surface*
 or *Cut it out of* the selected surface. *Hands*: with Edit on the wall on, pinch near a corner

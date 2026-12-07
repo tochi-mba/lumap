@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+use super::sync::{difference, reshaped, FIRST_WAIT, THUMB};
 use super::*;
 use crate::editor::camera::CameraHub;
 use lumap_core::project::{Output, Project};
@@ -359,6 +360,104 @@ fn a_scan_through_a_camera_that_lags_like_a_phone_still_decodes() {
     assert!(editor.scan_pattern.is_none(), "the projector is given back");
 }
 
+#[test]
+fn a_phone_showing_a_loading_or_paused_screen_makes_the_scan_wait() {
+    let t0 = Instant::now();
+    let at = |ms| t0 + Duration::from_millis(ms);
+    let mut editor = editor_with("p");
+    let mut s = session(t0);
+    // A white ring on black: what a phone sends while it connects.
+    let spinner = Frame::from_fn(640, 360, |x, y| {
+        let (dx, dy) = (f64::from(x) - 320.0, f64::from(y) - 180.0);
+        let r = (dx * dx + dy * dy).sqrt();
+        if (18.0..22.0).contains(&r) {
+            [255; 4]
+        } else {
+            [0, 0, 0, 255]
+        }
+    });
+    let room = half(200, true);
+    // While white is up, a blank picture is the phone still connecting: the pattern's wait
+    // starts again, so the first real picture is the one later frames are compared with.
+    s.shown_at = t0;
+    s.reference = Some(thumbnail(&room));
+    assert!(s.waiting_out_blank(&mut editor, &spinner, PatternFrame::White, at(500)));
+    assert!(s.camera_blank());
+    assert_eq!(s.shown_at, at(500));
+    assert!(s.reference.is_none());
+    // The room appears: carry on.
+    assert!(!s.waiting_out_blank(&mut editor, &room, PatternFrame::White, at(900)));
+    assert!(!s.camera_blank());
+    // A camera that stays blank is not waited on for ever: white then black will tell.
+    assert!(s.waiting_out_blank(&mut editor, &spinner, PatternFrame::White, at(1_000)));
+    assert!(!s.waiting_out_blank(
+        &mut editor,
+        &spinner,
+        PatternFrame::White,
+        at(1_000) + BLANK_START
+    ));
+    // With the projector black, a dark room is not a lost camera.
+    assert!(!s.waiting_out_blank(&mut editor, &spinner, PatternFrame::Black, at(20_000)));
+    // During the stripes a blank picture means the camera dropped out, but only when the
+    // white photo showed the room in the first place.
+    let bit = PatternFrame::Bit {
+        axis: Axis::X,
+        bit: 3,
+        inverted: false,
+    };
+    assert!(!s.waiting_out_blank(&mut editor, &spinner, bit, at(21_000)));
+    s.white_lively = true;
+    assert!(s.waiting_out_blank(&mut editor, &spinner, bit, at(22_000)));
+    assert_eq!(s.phase(), &Phase::Showing);
+    assert_eq!(s.tally.blanks, 3);
+    // It never comes back: the scan stops and says why.
+    assert!(s.waiting_out_blank(&mut editor, &spinner, bit, at(22_000) + BLANK_DROP));
+    assert!(matches!(s.phase(), Phase::Failed(why) if why.contains("went blank")));
+    assert!(!s.camera_blank());
+}
+
+#[test]
+fn a_stripe_pair_that_lost_its_contrast_is_photographed_again_once() {
+    let mut s = session(Instant::now());
+    let white = Gray::from_fn(CW, CH, |x, _| if x >= CW / 4 { 200 } else { 10 });
+    let black = Gray::from_fn(CW, CH, |_, _| 10);
+    s.framing = Some(lumap_vision::framing::check(&white, &black));
+    s.white_gray = Some(white);
+    s.black_gray = Some(black);
+    let stripes = |width: u32, inverted: bool| {
+        Gray::from_fn(CW, CH, |x, _| {
+            if x >= CW / 4 && (x / width).is_multiple_of(2) != inverted {
+                200
+            } else {
+                10
+            }
+        })
+    };
+    let inverse = |bit: u32| PatternFrame::Bit {
+        axis: Axis::X,
+        bit,
+        inverted: true,
+    };
+    // Only a pair's inverse is judged, and only once white, black and the pattern are in.
+    assert!(!s.late_pair("p", PatternFrame::White, &stripes(16, false)));
+    assert!(!s.late_pair("p", inverse(5), &stripes(16, true)));
+    // A clear coarse pair.
+    s.last_pattern = Some(stripes(16, false));
+    assert!(!s.late_pair("p", inverse(5), &stripes(16, true)));
+    assert!(s.pair_contrast[0].is_some_and(|c| c > 0.9));
+    // The next pair's inverse was photographed before the camera caught up: it shows the
+    // pattern again. Photograph the pair again.
+    s.last_pattern = Some(stripes(8, false));
+    assert!(s.late_pair("p", inverse(4), &stripes(8, false)));
+    assert!(s.reshot);
+    assert_eq!(s.tally.reshoots, 1);
+    // The second attempt is taken as it comes, so a scan can never loop on one pair.
+    assert!(!s.late_pair("p", inverse(4), &stripes(8, false)));
+    assert!(!s.reshot);
+    // The other axis keeps its own record.
+    assert!(s.pair_contrast[1].is_none());
+}
+
 /// Decodes a folder of photos saved by a scan with `LUMAP_SCAN_DEBUG` (`LUMAP_CAPTURES`, plus
 /// `LUMAP_PROJECTOR=WxH`), and writes `map.png` and the numbers beside them: for tuning the
 /// decoder against a real room without running the scan again.
@@ -436,4 +535,37 @@ fn decode_saved_captures() {
         inverse.coverage(),
         scan.stats.mean_contrast
     );
+}
+
+/// Finds the wall and the straight screen in a saved scan folder (`LUMAP_SCAN_FOLDER`), and
+/// prints the wall cell by cell: `#` on the wall, a digit for how far off it a cell reads (in
+/// tens of projector pixels, `+` beyond ninety), a space where nothing was read. For tuning
+/// against a real room.
+#[test]
+#[ignore = "needs a saved scan folder"]
+#[allow(clippy::print_stderr)]
+fn straight_screen_on_a_saved_scan() {
+    let dir = std::path::PathBuf::from(std::env::var("LUMAP_SCAN_FOLDER").unwrap());
+    let scan = ScanData::load("p", &dir).unwrap();
+    let wall = lumap_vision::screen::wall(&scan.corr).unwrap();
+    let (gw, gh) = wall.size;
+    for y in 0..gh {
+        let row: String = (0..gw)
+            .map(|x| match (wall.cells[y * gw + x], wall.off[y * gw + x]) {
+                (lumap_vision::screen::Cell::Wall, _) => '#',
+                (_, None) => ' ',
+                (_, Some(d)) if d >= 90.0 => '+',
+                (_, Some(d)) => char::from(b'0' + (d / 10.0) as u8),
+            })
+            .collect();
+        eprintln!("{row}");
+    }
+    let aspect = f64::from(scan.corr.proj_w) / f64::from(scan.corr.proj_h);
+    for cover in [
+        lumap_vision::screen::Cover::Picture,
+        lumap_vision::screen::Cover::ClearWall,
+    ] {
+        let screen = lumap_vision::screen::straight(&scan.corr, aspect, cover);
+        eprintln!("{cover:?}: {:?}", screen.map(|s| s.in_camera));
+    }
 }

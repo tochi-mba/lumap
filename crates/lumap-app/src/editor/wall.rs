@@ -261,6 +261,39 @@ pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, size: (
     }
 }
 
+/// Adds the biggest straight screen the scan allows on `output`: a surface that looks upright
+/// and rectangular from where the camera stood. `clear` keeps it to wall with nothing standing
+/// in front; otherwise it is the whole picture squared up. One undo step. Returns the new
+/// surface's id.
+pub fn add_straight_screen(
+    editor: &mut Editor,
+    output: &str,
+    clear: bool,
+) -> Result<String, String> {
+    use lumap_vision::screen::Cover;
+    let scan = editor.scans.get(output).ok_or_else(|| {
+        if editor.scans.loading(output) {
+            format!("{output}'s scan is still loading. Try again in a moment.")
+        } else {
+            format!("{output} has no scan yet. Scan the room first.")
+        }
+    })?;
+    let (w, h) = (f64::from(scan.corr.proj_w), f64::from(scan.corr.proj_h));
+    let cover = if clear {
+        Cover::ClearWall
+    } else {
+        Cover::Picture
+    };
+    let screen = lumap_vision::screen::straight(&scan.corr, w / h, cover).ok_or(
+        "The scan shows no flat wall big enough for a screen. Aim the camera so it sees more of \
+         the wall, then scan again.",
+    )?;
+    let quad = Quad {
+        corners: screen.corners.map(|p| Vec2::new(p.x / w, p.y / h)),
+    };
+    Ok(editor.add_surface_shaped(output, "screen", WarpKind::Quad(quad), Vec::new()))
+}
+
 /// Turns every detected area into one connected surface. Detection often fragments a wall at
 /// furniture, shadows and seams; the bounding surface is the useful default when one piece of
 /// content should flow continuously across the whole scanned projection.
@@ -372,8 +405,88 @@ fn dashed(painter: &egui::Painter, pts: &[Pos2], color: Color32) {
 }
 
 #[cfg(test)]
-mod tests {
+#[allow(clippy::unwrap_used, clippy::panic)]
+pub(crate) mod tests {
     use super::*;
+
+    /// A scan of a projector leaning at its wall: its picture is a trapezoid in the camera's
+    /// view (160x90), projector 320x180.
+    pub(crate) fn leaning_scan(projector: &str) -> ScanData {
+        use lumap_core::geom::Homography;
+        let (cw, ch, pw, ph) = (160u32, 90u32, 320.0, 180.0);
+        let in_camera = [
+            Vec2::new(20.0, 15.0),
+            Vec2::new(145.0, 6.0),
+            Vec2::new(150.0, 85.0),
+            Vec2::new(15.0, 70.0),
+        ];
+        let frame = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(pw, 0.0),
+            Vec2::new(pw, ph),
+            Vec2::new(0.0, ph),
+        ];
+        let to_projector = Homography::from_points(in_camera, frame).unwrap();
+        let proj: Vec<[f32; 2]> = (0..ch)
+            .flat_map(|y| (0..cw).map(move |x| Vec2::new(f64::from(x), f64::from(y))))
+            .map(|c| match to_projector.map(c) {
+                Some(p) if (0.0..pw).contains(&p.x) && (0.0..ph).contains(&p.y) => {
+                    [p.x as f32, p.y as f32]
+                }
+                _ => [f32::NAN, f32::NAN],
+            })
+            .collect();
+        let corr = lumap_vision::correspondence::Correspondence {
+            cam_w: cw,
+            cam_h: ch,
+            proj_w: pw as u32,
+            proj_h: ph as u32,
+            confidence: vec![255; proj.len()],
+            proj,
+        };
+        let grey = lumap_vision::Gray::from_fn(cw, ch, |_, _| 120);
+        ScanData::build(
+            projector,
+            std::env::temp_dir().join("lumap-wall-tests"),
+            "cam",
+            corr,
+            grey.clone(),
+            lumap_vision::Gray::new(cw, ch),
+            &lumap_vision::Rgba::from_gray(&grey),
+            &lumap_vision::graycode::ScanStats::default(),
+        )
+    }
+
+    #[test]
+    fn a_straight_screen_is_one_undoable_surface_and_needs_a_scan() {
+        let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+        let output = editor.project.outputs[0].id.clone();
+        let before = editor.project.surfaces.len();
+        let why = add_straight_screen(&mut editor, &output, false).unwrap_err();
+        assert!(why.contains("no scan yet"), "{why}");
+        editor.scans.put(leaning_scan(&output));
+        for clear in [false, true] {
+            let id = add_straight_screen(&mut editor, &output, clear).unwrap();
+            let surface = editor.project.surface(&id).unwrap();
+            assert_eq!(surface.output, output);
+            let WarpKind::Quad(q) = &surface.warp else {
+                panic!("a straight screen is a corner-pinned quad");
+            };
+            // Inside the projector's picture, and no rectangle there: that is the keystone.
+            assert!(q
+                .corners
+                .iter()
+                .all(|c| (0.0..=1.0).contains(&c.x) && (0.0..=1.0).contains(&c.y)));
+            let (top, bottom) = (
+                q.corners[1].x - q.corners[0].x,
+                q.corners[2].x - q.corners[3].x,
+            );
+            assert!((top - bottom).abs() > 0.01, "{:?}", q.corners);
+        }
+        assert_eq!(editor.project.surfaces.len(), before + 2);
+        editor.undo();
+        assert_eq!(editor.project.surfaces.len(), before + 1);
+    }
 
     #[test]
     fn points_inside_polygons_are_found() {
