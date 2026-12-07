@@ -213,6 +213,11 @@ it. The hold ends when the last projector window closes. This works on Windows a
 Linux turn screen blanking off yourself for the show. A lock that a company policy forces after
 a fixed time is not lumap's to prevent.
 
+If the graphics card stops answering (a driver that hangs, a display that reconnects), lumap
+starts itself again with the same show, its projector windows and show mode, and says so in
+the status line. Edits since the last save come back from the autosave. A cue list that was
+running is not resumed: press GO.
+
 `--restart-on-stall 5` relaunches the process if the render loop stops beating for five
 seconds. Autosaves go next to the project; on the next open lumap offers to recover one.
 

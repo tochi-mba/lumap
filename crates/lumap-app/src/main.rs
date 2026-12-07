@@ -11,6 +11,7 @@ mod autosave;
 mod cli;
 mod editor;
 mod logging;
+mod recover;
 mod settings;
 mod theme;
 mod update;
@@ -51,6 +52,22 @@ struct Args {
     /// Port for the lab (with --lab).
     #[arg(long, default_value_t = 7414)]
     lab_port: u16,
+
+    /// Set by lumap when it starts itself again after the graphics card stopped answering.
+    #[arg(long, hide = true, global = true)]
+    resumed_at: Option<u64>,
+
+    /// The show that was open then.
+    #[arg(long, hide = true, global = true)]
+    resume_project: Option<PathBuf>,
+
+    /// A projector window that was open then.
+    #[arg(long, hide = true, global = true)]
+    resume_window: Vec<String>,
+
+    /// Show mode was on then.
+    #[arg(long, hide = true, global = true)]
+    resume_show: bool,
 
     #[command(subcommand)]
     command: Option<Command>,
@@ -123,17 +140,23 @@ fn main() -> ExitCode {
         "arguments: {:?}",
         std::env::args().skip(1).collect::<Vec<_>>()
     );
+    let resumed = args.resumed_at.map(|_| editor::Resumed {
+        windows: args.resume_window.clone(),
+        show: args.resume_show,
+    });
+    let came_back = resumed.is_some();
     let result = match args.command {
         None => editor::run(&editor::Launch {
-            project: args.project,
-            new_show: args.new_show,
-            open_show: args.open_show,
+            project: args.resume_project.clone().or(args.project),
+            new_show: args.new_show && !came_back,
+            open_show: args.open_show && !came_back,
             check_updates: args.check_updates,
             osc_port: args.osc_port,
             show: false,
             restart_on_stall: None,
             remote_port: None,
             lab: args.lab.then_some(args.lab_port),
+            resumed,
         }),
         Some(Command::Show {
             project,
@@ -150,6 +173,7 @@ fn main() -> ExitCode {
             restart_on_stall,
             remote_port,
             lab: args.lab.then_some(args.lab_port),
+            resumed,
         }),
         Some(Command::Render(render)) => cli::render(&render),
         Some(Command::Validate { project }) => cli::validate(&project),
@@ -184,5 +208,30 @@ mod launch_tests {
         let updates = Args::try_parse_from(["lumap", "--check-updates"]).unwrap();
         assert!(updates.check_updates && !updates.new_show);
         assert!(Args::try_parse_from(["lumap", "example.toml", "--new-show"]).is_err());
+    }
+
+    #[test]
+    fn a_restart_after_the_graphics_card_went_parses_wherever_it_lands() {
+        let again = [
+            recover::AT,
+            "50",
+            recover::PROJECT,
+            "room.toml",
+            recover::WINDOW,
+            "wall",
+            recover::WINDOW,
+            "floor",
+            recover::SHOW,
+        ];
+        let editor =
+            Args::try_parse_from(["lumap", "--new-show"].into_iter().chain(again)).unwrap();
+        assert_eq!(editor.resumed_at, Some(50));
+        assert_eq!(editor.resume_project, Some(PathBuf::from("room.toml")));
+        assert_eq!(editor.resume_window, ["wall", "floor"]);
+        assert!(editor.resume_show);
+        let show =
+            Args::try_parse_from(["lumap", "show", "room.toml"].into_iter().chain(again)).unwrap();
+        assert_eq!(show.resumed_at, Some(50));
+        assert_eq!(show.resume_window, ["wall", "floor"]);
     }
 }

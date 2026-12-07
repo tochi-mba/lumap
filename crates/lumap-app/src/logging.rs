@@ -139,6 +139,7 @@ fn install_panic_hook() {
             thread.name().unwrap_or("unnamed")
         );
         log::logger().flush();
+        crate::recover::after_panic(info.location().map(std::panic::Location::file));
         previous(info);
     }));
 }

@@ -67,6 +67,7 @@ fn app(editor: Editor) -> LumapApp {
         restart_on_stall: None,
         remote_port: None,
         lab: None,
+        resumed: None,
     };
     let mut app = LumapApp::new(editor, &launch, monitors(), wgpu::TextureFormat::Rgba8Unorm);
     app.panels.dialogs = Box::new(FakeDialogs::default());

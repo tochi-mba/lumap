@@ -175,6 +175,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- lumap comes back when the graphics card stops answering. A driver can take its device away
+  from a running program (a hung driver, a display that reconnects); the next picture then
+  panicked inside the graphics library and lumap vanished, projector windows and all. It
+  happened on the rig with a projector window open on the Setup step. lumap now starts
+  itself again with the same show, the same projector windows and show mode if it was on,
+  takes unsaved edits from the autosave, and says what happened. At most once a minute, so a
+  card that is truly gone does not become a loop. A running cue list is not resumed: press GO.
+
 - A lab photo waits for a camera it had to start. Outside a scan nothing holds the camera
   open, so `GET /lab/camera.png` often opened it and photographed the black and the loading
   spinner a phone sends while it connects: a working camera looked asleep, and an hour of rig

@@ -20,6 +20,7 @@ mod outputs;
 mod pace;
 mod panels;
 mod record;
+mod resume;
 mod room;
 mod scan;
 mod shortcuts;
@@ -41,6 +42,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 pub use helpers::{apply_ffmpeg_path, monitor_at, physical_to_points, scene_for};
+pub use resume::{resume, Resumed};
 pub use state::{AlignOp, Editor, Pending, Selection};
 
 use crate::settings::Settings;
@@ -68,6 +70,8 @@ pub struct Launch {
     pub remote_port: Option<u16>,
     /// Serve the lab's automation API on this local port (`0` = any free port).
     pub lab: Option<u16>,
+    /// lumap started itself again after the graphics card stopped answering.
+    pub resumed: Option<Resumed>,
 }
 
 /// A monitor the OS reported at startup.
@@ -96,6 +100,9 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             if let Some(auto) = crate::autosave::recoverable(path) {
                 editor.status = format!("autosave found: {}", auto.display());
                 editor.recovery = Some(auto);
+            }
+            if let Some(resumed) = &launch.resumed {
+                resume(&mut editor, resumed);
             }
             editor
         }
@@ -246,7 +253,7 @@ impl LumapApp {
                 log::warn!("remote: {e}");
             }
         }
-        if launch.show {
+        if launch.show || launch.resumed.as_ref().is_some_and(|r| r.show) {
             editor.enter_show_mode();
         }
         let heartbeat = Heartbeat::new();
@@ -978,6 +985,11 @@ impl LumapApp {
 
 impl eframe::App for LumapApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        crate::recover::note(crate::recover::Resume {
+            project: self.editor.path.clone(),
+            windows: self.editor.open_outputs.clone(),
+            show: self.editor.show_mode,
+        });
         self.frame(ui);
     }
 }
