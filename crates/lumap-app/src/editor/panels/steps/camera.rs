@@ -367,7 +367,7 @@ fn live_view(ui: &mut egui::Ui, session: &ScanSession, state: &mut PanelState) {
     let key = (progress.index * 1000 + progress.frame) as u64;
     if let Some(p) = session.preview() {
         if state.scan_tex.as_ref().is_none_or(|(k, _)| *k != key) {
-            let img = p.image();
+            let img = p.developed(320);
             let image = egui::ColorImage::from_rgba_unmultiplied(
                 [img.width as usize, img.height as usize],
                 &img.data,
