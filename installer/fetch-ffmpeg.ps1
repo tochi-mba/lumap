@@ -5,6 +5,10 @@
 # its licence and a note of where its source is.
 #
 # Moving to a newer build is a deliberate commit that changes $Url and $Sha256 together.
+# Pin only the last build of a month: those are kept for two years, every other daily build is
+# deleted after 14 days (the "Release Retention Policy" in the builds' README), which is how an
+# earlier pin went missing. This one lasts until about the end of October 2028. The builds moved
+# from github.com/BtbN/FFmpeg-Builds to the FFmpeg-Builds organisation in November 2026.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Destination,
@@ -15,10 +19,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$Tag = "autobuild-2026-10-28-19-47"
-$Build = "ffmpeg-n8.1.3-25-g611cec792a-win64-lgpl-shared-8.1"
-$Url = "https://github.com/BtbN/FFmpeg-Builds/releases/download/$Tag/$Build.zip"
-$Sha256 = "0448c3f3b9bdc724cc0189d5ce6e6bfa5b8937e7ec408e1e97fb08719bdb3b92"
+$Tag = "autobuild-2026-10-31-12-59"
+$Build = "ffmpeg-n8.1.3-27-g8dca1586f4-win64-lgpl-shared-8.1"
+$Url = "https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/$Tag/$Build.zip"
+$Sha256 = "5cef7bc48e513f3cee7c881e8b2999d835541edb1846c3e89443a67f8f8556ab"
 
 New-Item -ItemType Directory -Force -Path $Cache | Out-Null
 $zip = Join-Path $Cache "$Build.zip"
@@ -52,7 +56,7 @@ Get-ChildItem (Join-Path $bin "*.dll") | Copy-Item -Destination $Destination
 Copy-Item (Join-Path $extracted "$Build\LICENSE.txt") (Join-Path $Destination "LICENSE.txt")
 @(
     "ffmpeg $Build",
-    "Built by https://github.com/BtbN/FFmpeg-Builds (LGPL build), release $Tag.",
+    "Built by BtbN's https://github.com/FFmpeg-Builds/FFmpeg-Builds (LGPL build), release $Tag.",
     "Downloaded from $Url",
     "SHA-256 of the archive: $Sha256",
     "Source: https://github.com/FFmpeg/FFmpeg and the build scripts in the repository above.",
