@@ -800,6 +800,11 @@ impl LumapApp {
         {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
+        // A camera opens, and is tried again, on a thread of its own, and the hub only hears
+        // of it when a frame asks: keep frames coming while one is wanted and not yet running.
+        if let Some(soon) = self.camera.look_again(now) {
+            ctx.request_repaint_after(soon);
+        }
     }
 
     /// The actions that change lumap's own preferences: updates and the start page.
@@ -826,23 +831,6 @@ impl LumapApp {
             self.settings.skip_welcome = !show;
             self.settings.save();
         }
-    }
-
-    /// The camera features' part of a frame: the lab, scans, the vision worker, live room
-    /// content, and the camera picture panels asked for.
-    fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
-        self.tick_lab(ctx, now);
-        self.tick_scan(now);
-        self.tick_vision(now);
-        let shared = self.vision.as_ref().map(vision::Vision::shared);
-        self.room.sync(&mut self.editor, shared.as_ref());
-        self.panels.seen = self.vision.as_ref().map(vision::Vision::seen);
-        if std::mem::take(&mut self.panels.want_camera) {
-            self.panels.camera_frame = self
-                .camera_device()
-                .and_then(|d| self.camera.latest(&d, now));
-        }
-        self.camera.tick();
     }
 
     /// The camera actions the panels asked for.

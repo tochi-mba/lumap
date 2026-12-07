@@ -774,6 +774,7 @@ fn snapping_locking_and_click_to_select_on_the_canvas() {
     assert!(!h.state().canvas.handles.snap);
 }
 
+mod camera_tests;
 mod content_tests;
 mod control_tests;
 mod golive_tests;

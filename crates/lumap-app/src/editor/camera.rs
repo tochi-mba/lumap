@@ -1,15 +1,16 @@
-//! The show's camera: which one, its live picture (one stream shared by the Setup preview, the
-//! scanner, the trackers, the lab and any Camera content), and the cameras the system has.
+//! The show's cameras: which one the show means, their live pictures (one stream a camera,
+//! shared by the Setup preview, the scanner, the trackers, the lab and any Camera content), and
+//! the cameras the system has.
 //!
-//! The camera only runs while something uses it: every user calls [`CameraHub::ensure`] each
+//! A camera only runs while something uses it: every user calls [`CameraHub::ensure`] each
 //! frame it needs pictures, and [`CameraHub::tick`] closes the stream as soon as no feature used
 //! it during the current frame.
 //!
-//! A camera that will not open, or that stops, is not asked again on every frame: opening one
-//! takes most of a second even to fail, and a phone that locked itself would hold the whole
-//! editor, and the projectors it draws, to a frame a second. The first attempt is made at once;
-//! after it the hub tries again on a thread of its own, a little less often each time, and the
-//! picture comes back by itself when the camera does.
+//! Opening a camera never holds up a frame. It takes most of a second even to fail, and up to
+//! ten when a phone has locked itself, so every attempt runs on a thread of its own: `ensure`
+//! answers at once with what it has, and the stream is there a few frames later. A camera that
+//! will not open, or that stops, is tried again a little less often each time, and the picture
+//! comes back by itself when the camera does.
 
 use lumap_sources::live_input::camera::{
     self, CameraBackend, CameraInfo, CameraStream, CaptureSettings,
@@ -24,25 +25,97 @@ const FIRST_RETRY: Duration = Duration::from_secs(2);
 /// The pause doubles after each failure, up to this: short enough that a phone just unlocked
 /// is back before its owner wonders, long enough that the attempts cost nothing.
 const SLOWEST_RETRY: Duration = Duration::from_secs(8);
+/// How often to look for the answer of an attempt that is under way.
+const LOOK: Duration = Duration::from_millis(50);
 
 type Opened = Result<Arc<dyn CameraStream>, String>;
 
-/// A camera that is not running though something wants it, and when to try it again.
-struct Retry {
+/// A camera something asked for.
+struct Wanted {
     device: String,
-    /// When the last attempt ended.
+    /// Asked for since the last tick.
+    used: bool,
+    /// Its stream, once it has opened. One that stopped stays, with its last picture and its
+    /// error, until the camera starts again.
+    stream: Option<Arc<dyn CameraStream>>,
+    /// Why the last attempt to open it failed.
+    error: Option<String>,
+    /// When the last attempt ended (or when the camera was first asked for).
     since: Instant,
-    /// How long to leave it after that.
+    /// How long to leave it after that before the next attempt.
     wait: Duration,
     /// The attempt in progress on another thread, if one is.
     attempt: Option<Receiver<Opened>>,
 }
 
+impl Wanted {
+    /// True while its stream is sending pictures.
+    fn running(&self) -> bool {
+        self.stream.as_ref().is_some_and(|s| s.error().is_none())
+    }
+
+    /// Takes the answer of the attempt under way, if it has come, or starts an attempt when
+    /// the pause since the last one is over. Never waits.
+    fn open(&mut self, backend: &Arc<dyn CameraBackend>, now: Instant) {
+        let Some(attempt) = &self.attempt else {
+            if now.saturating_duration_since(self.since) >= self.wait {
+                let (tx, rx) = channel();
+                let (backend, device) = (Arc::clone(backend), self.device.clone());
+                // A thread that cannot start drops its sender, which reads as a camera that
+                // did not answer: the same pause, then another attempt.
+                let _ = std::thread::Builder::new()
+                    .name("lumap-camera-open".into())
+                    .spawn(move || {
+                        let opened =
+                            camera::shared(backend.as_ref(), &device, &CaptureSettings::default());
+                        let _ = tx.send(opened.map_err(|e| e.to_string()));
+                    });
+                self.attempt = Some(rx);
+            }
+            return;
+        };
+        let opened = match attempt.try_recv() {
+            Ok(opened) => opened,
+            Err(TryRecvError::Empty) => return,
+            Err(TryRecvError::Disconnected) => Err("the camera did not answer".to_string()),
+        };
+        self.attempt = None;
+        self.since = now;
+        match opened {
+            Ok(stream) => {
+                self.stream = Some(stream);
+                self.error = None;
+                self.wait = Duration::ZERO;
+            }
+            Err(e) => {
+                self.error = Some(e);
+                self.wait = (self.wait * 2).clamp(FIRST_RETRY, SLOWEST_RETRY);
+            }
+        }
+    }
+
+    fn status(&self) -> CameraStatus {
+        match (&self.error, &self.stream) {
+            (Some(e), _) => CameraStatus::Failed(e.clone()),
+            (None, Some(s)) => match s.error() {
+                Some(e) => CameraStatus::Failed(e),
+                None => CameraStatus::On {
+                    name: self.device.clone(),
+                    size: s.size(),
+                },
+            },
+            (None, None) => CameraStatus::Starting,
+        }
+    }
+}
+
 /// What the camera is doing, for pills and the lab.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CameraStatus {
-    /// Not running.
+    /// Not running: nothing asks for it.
     Off,
+    /// Asked for and being opened; no picture yet.
+    Starting,
     /// Streaming.
     On {
         /// Device name.
@@ -54,15 +127,13 @@ pub enum CameraStatus {
     Failed(String),
 }
 
-/// The show's camera.
+/// The show's cameras.
 pub struct CameraHub {
     backend: Arc<dyn CameraBackend>,
     devices: Option<Vec<CameraInfo>>,
-    stream: Option<(String, Arc<dyn CameraStream>)>,
-    last_used: Option<Instant>,
-    used_since_tick: bool,
-    error: Option<String>,
-    retry: Option<Retry>,
+    /// Every camera asked for since the tick before last. Usually one; a show that draws with
+    /// a desk webcam while another camera watches the wall has two.
+    wanted: Vec<Wanted>,
 }
 
 impl CameraHub {
@@ -71,11 +142,7 @@ impl CameraHub {
         Self {
             backend,
             devices: None,
-            stream: None,
-            last_used: None,
-            used_since_tick: false,
-            error: None,
-            retry: None,
+            wanted: Vec::new(),
         }
     }
 
@@ -96,8 +163,8 @@ impl CameraHub {
     /// again straight away.
     pub fn refresh(&mut self) {
         self.devices = None;
-        if let Some(r) = &mut self.retry {
-            r.wait = Duration::ZERO;
+        for w in &mut self.wanted {
+            w.wait = Duration::ZERO;
         }
     }
 
@@ -109,101 +176,36 @@ impl CameraHub {
         self.devices().first().map(|d| d.name.clone())
     }
 
-    /// The live stream of `device`, opened if needed. Call it every frame the camera is wanted.
+    /// The live stream of `device`. Call it every frame the camera is wanted: the first call
+    /// starts opening the camera and returns at once, and the stream follows a few frames
+    /// later.
     ///
-    /// `None` while the camera will not open. A stream that has stopped is still returned, with
-    /// its last picture and its error, until the camera starts again.
+    /// `None` while the camera is starting ([`CameraHub::starting`]) and while it will not
+    /// open ([`CameraHub::problem`] says why). A stream that has stopped is still returned,
+    /// with its last picture and its error, until the camera starts again.
     pub fn ensure(&mut self, device: &str, now: Instant) -> Option<Arc<dyn CameraStream>> {
-        self.last_used = Some(now);
-        self.used_since_tick = true;
-        let held = self
-            .stream
-            .as_ref()
-            .filter(|(name, _)| name == device)
-            .map(|(_, s)| Arc::clone(s));
-        if held.as_ref().is_some_and(|s| s.error().is_none()) {
-            return held;
-        }
-        if held.is_none() {
-            self.stream = None;
-        }
-        if self.retry.as_ref().is_some_and(|r| r.device != device) {
-            self.retry = None;
-        }
-        let Some(retry) = &mut self.retry else {
-            if held.is_some() {
-                // It was running and stopped: start it again without holding up this frame.
-                self.retry = Some(Retry {
+        let at = self
+            .wanted
+            .iter()
+            .position(|w| w.device == device)
+            .unwrap_or_else(|| {
+                self.wanted.push(Wanted {
                     device: device.to_string(),
+                    used: true,
+                    stream: None,
+                    error: None,
                     since: now,
                     wait: Duration::ZERO,
                     attempt: None,
                 });
-                return held;
-            }
-            let id = self.id_of(device);
-            let opened = open(self.backend.as_ref(), &id);
-            return self.opened(device, opened, now, FIRST_RETRY);
-        };
-        if let Some(attempt) = &retry.attempt {
-            let opened = match attempt.try_recv() {
-                Ok(opened) => opened,
-                Err(TryRecvError::Empty) => return held,
-                Err(TryRecvError::Disconnected) => Err("the camera did not answer".to_string()),
-            };
-            let next = (retry.wait * 2).clamp(FIRST_RETRY, SLOWEST_RETRY);
-            return self.opened(device, opened, now, next).or(held);
+                self.wanted.len() - 1
+            });
+        let wanted = &mut self.wanted[at];
+        wanted.used = true;
+        if !wanted.running() {
+            wanted.open(&self.backend, now);
         }
-        if now.saturating_duration_since(retry.since) >= retry.wait {
-            let (tx, rx) = channel();
-            let (backend, id) = (Arc::clone(&self.backend), self.id_of(device));
-            let started = std::thread::Builder::new()
-                .name("lumap-camera-open".into())
-                .spawn(move || {
-                    let _ = tx.send(open(backend.as_ref(), &id));
-                });
-            if let (Ok(_), Some(retry)) = (started, &mut self.retry) {
-                retry.attempt = Some(rx);
-            }
-        }
-        held
-    }
-
-    /// The name the backend knows `device` by.
-    fn id_of(&mut self, device: &str) -> String {
-        self.devices()
-            .iter()
-            .find(|d| d.name == device)
-            .map_or_else(|| device.to_string(), |d| d.name.clone())
-    }
-
-    /// Takes the result of an attempt to open `device`: the stream, or the error to show and
-    /// `wait` before the next attempt.
-    fn opened(
-        &mut self,
-        device: &str,
-        opened: Opened,
-        now: Instant,
-        wait: Duration,
-    ) -> Option<Arc<dyn CameraStream>> {
-        match opened {
-            Ok(s) => {
-                self.error = None;
-                self.retry = None;
-                self.stream = Some((device.to_string(), Arc::clone(&s)));
-                Some(s)
-            }
-            Err(e) => {
-                self.error = Some(e);
-                self.retry = Some(Retry {
-                    device: device.to_string(),
-                    since: now,
-                    wait,
-                    attempt: None,
-                });
-                None
-            }
-        }
+        wanted.stream.clone()
     }
 
     /// The newest picture of `device`, opening it if needed.
@@ -211,53 +213,71 @@ impl CameraHub {
         self.ensure(device, now).and_then(|s| s.latest())
     }
 
-    /// Closes the stream immediately when nothing used it during this app frame. UI camera
-    /// consumers request it every frame, so leaving Camera turns off the OS privacy indicator
-    /// on the next frame instead of keeping the phone/webcam active speculatively.
+    /// True while `device` is being opened for the first time: it has been asked for, has no
+    /// picture yet, and no attempt to open it has failed.
+    pub fn starting(&self, device: &str) -> bool {
+        self.wanted
+            .iter()
+            .any(|w| w.device == device && w.stream.is_none() && w.error.is_none())
+    }
+
+    /// Why `device` is not running though something asks for it: the last attempt to open it
+    /// failed, or it stopped.
+    pub fn problem(&self, device: &str) -> Option<String> {
+        self.wanted
+            .iter()
+            .find(|w| w.device == device)
+            .and_then(|w| match w.status() {
+                CameraStatus::Failed(why) => Some(why),
+                _ => None,
+            })
+    }
+
+    /// How soon to ask again when nothing else would draw a frame: shortly while a camera is
+    /// being opened, at the end of the pause while one waits to be tried again, and `None`
+    /// when every camera wanted is running. The hub only moves when a frame asks it to.
+    pub fn look_again(&self, now: Instant) -> Option<Duration> {
+        self.wanted
+            .iter()
+            .filter(|w| !w.running())
+            .map(|w| {
+                if w.attempt.is_some() {
+                    LOOK
+                } else {
+                    (w.since + w.wait).saturating_duration_since(now).max(LOOK)
+                }
+            })
+            .min()
+    }
+
+    /// Closes every stream nothing used during this app frame. UI camera consumers request
+    /// theirs every frame, so leaving Camera turns off the OS privacy indicator on the next
+    /// frame instead of keeping the phone/webcam active speculatively. An attempt to open a
+    /// camera nobody wants any more is left to finish, and its stream closed as it arrives.
     pub fn tick(&mut self) {
-        if self.used_since_tick {
-            self.used_since_tick = false;
-        } else {
-            self.stream = None;
-            self.last_used = None;
-            self.retry = None;
-        }
+        self.wanted.retain_mut(|w| std::mem::take(&mut w.used));
     }
 
-    /// Stops the camera now.
+    /// Stops the cameras now.
     pub fn close(&mut self) {
-        self.stream = None;
-        self.last_used = None;
-        self.used_since_tick = false;
-        self.retry = None;
+        self.wanted.clear();
     }
 
-    /// What the camera is doing.
+    /// What the cameras are doing, worst news first: a camera that failed, else one still
+    /// starting, else the one that is on.
     pub fn status(&self) -> CameraStatus {
-        if let Some(e) = &self.error {
-            return CameraStatus::Failed(e.clone());
-        }
-        match &self.stream {
-            Some((name, s)) => match s.error() {
-                Some(e) => CameraStatus::Failed(e),
-                None => CameraStatus::On {
-                    name: name.clone(),
-                    size: s.size(),
-                },
-            },
-            None => CameraStatus::Off,
-        }
+        let all: Vec<CameraStatus> = self.wanted.iter().map(Wanted::status).collect();
+        let find = |pick: fn(&CameraStatus) -> bool| all.iter().find(|s| pick(s)).cloned();
+        find(|s| matches!(s, CameraStatus::Failed(_)))
+            .or_else(|| find(|s| *s == CameraStatus::Starting))
+            .or_else(|| all.first().cloned())
+            .unwrap_or(CameraStatus::Off)
     }
 
-    /// The open stream, if any, without keeping it alive.
+    /// An open stream, if any, without keeping it alive.
     pub fn current(&self) -> Option<Arc<dyn CameraStream>> {
-        self.stream.as_ref().map(|(_, s)| Arc::clone(s))
+        self.wanted.iter().find_map(|w| w.stream.clone())
     }
-}
-
-/// Opens `id` through `backend`, sharing a stream something else already has running.
-fn open(backend: &dyn CameraBackend, id: &str) -> Opened {
-    camera::shared(backend, id, &CaptureSettings::default()).map_err(|e| e.to_string())
 }
 
 /// Converts a camera frame into the vision crate's RGBA buffer (one copy of the bytes).
@@ -301,43 +321,212 @@ pub fn median(frames: &[Arc<Frame>]) -> Option<lumap_vision::Rgba> {
     })
 }
 
+/// Stand-in cameras for this module's tests and for the scan and UI tests.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+pub mod fakes {
+    use super::*;
+    use lumap_sources::live_input::camera::FakeCamera;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::mpsc::Sender;
+    use std::sync::Mutex;
+
+    /// A camera whose `open` does not return until the test lets it: a phone taking its ten
+    /// seconds. Each `()` sent lets one attempt through; dropping the sender lets them all
+    /// through, so a failed assertion cannot leave one stuck.
+    pub struct Slow {
+        /// The camera it opens in the end.
+        pub inner: FakeCamera,
+        gate: Mutex<Receiver<()>>,
+        entered: AtomicUsize,
+    }
+
+    impl Slow {
+        /// A hub over a slow `inner`, with the sender that lets its attempts through.
+        pub fn hub(inner: FakeCamera) -> (Arc<Self>, Sender<()>, CameraHub) {
+            let (open, gate) = channel();
+            let slow = Arc::new(Self {
+                inner,
+                gate: Mutex::new(gate),
+                entered: AtomicUsize::new(0),
+            });
+            (Arc::clone(&slow), open, CameraHub::new(slow))
+        }
+
+        /// How many attempts to open it have begun.
+        pub fn entered(&self) -> usize {
+            self.entered.load(Ordering::Acquire)
+        }
+    }
+
+    impl CameraBackend for Slow {
+        fn list(&self) -> Vec<CameraInfo> {
+            self.inner.list()
+        }
+
+        fn open(
+            &self,
+            device: &str,
+            settings: &CaptureSettings,
+        ) -> Result<Arc<dyn CameraStream>, lumap_sources::SourceError> {
+            self.entered.fetch_add(1, Ordering::AcqRel);
+            let _ = self.gate.lock().unwrap().recv();
+            self.inner.open(device, settings)
+        }
+    }
+
+    /// Waits, in real time, for something another thread does (two seconds at most).
+    pub fn eventually(mut what: impl FnMut() -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if what() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        what()
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use super::fakes::{eventually, Slow};
     use super::*;
     use lumap_sources::live_input::camera::FakeCamera;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
-    fn hub() -> CameraHub {
-        CameraHub::new(Arc::new(FakeCamera::solid(
-            "Fake cam",
-            8,
-            4,
-            [10, 20, 30, 255],
-        )))
+    /// Runs frames that ask `h` for `device` at `at` (ask, then tick) until `done`, or until
+    /// two seconds of real time have gone: cameras open on another thread. Returns the last
+    /// answer.
+    fn frames(
+        h: &mut CameraHub,
+        device: &str,
+        at: Instant,
+        done: impl Fn(&CameraHub) -> bool,
+    ) -> Option<Arc<dyn CameraStream>> {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            let got = h.ensure(device, at);
+            h.tick();
+            if done(h) || Instant::now() > deadline {
+                return got;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 
     #[test]
     fn the_hub_lists_resolves_opens_and_closes_when_the_frame_stops_using_it() {
-        let mut h = hub();
+        let name = "Fake cam";
+        let mut h = CameraHub::new(Arc::new(FakeCamera::solid(name, 8, 4, [10, 20, 30, 255])));
         assert_eq!(h.devices().len(), 1);
-        assert_eq!(h.resolve("").as_deref(), Some("Fake cam"));
+        assert_eq!(h.resolve("").as_deref(), Some(name));
         assert_eq!(h.resolve("Other").as_deref(), Some("Other"));
         assert_eq!(h.status(), CameraStatus::Off);
         let now = Instant::now();
-        let s = h.ensure("Fake cam", now).unwrap();
+        frames(&mut h, name, now, |h| h.current().is_some());
+        let s = h.ensure(name, now).unwrap();
         assert_eq!(s.size(), (8, 4));
+        assert_eq!(h.latest(name, now).unwrap().width, 8);
         assert!(matches!(h.status(), CameraStatus::On { .. }));
-        assert!(h.current().is_some());
         h.tick();
         assert!(h.current().is_some(), "used in this frame");
         h.tick();
         assert!(h.current().is_none(), "closed on the first unused frame");
+        assert_eq!(h.status(), CameraStatus::Off);
         h.refresh();
         assert_eq!(h.devices().len(), 1);
-        h.ensure("Fake cam", now);
+        h.ensure(name, now);
         h.close();
         assert_eq!(h.status(), CameraStatus::Off);
+    }
+
+    #[test]
+    fn opening_a_camera_never_holds_up_the_frame_that_asks() {
+        let name = "Phone that takes its time";
+        let (slow, open, mut h) = Slow::hub(FakeCamera::solid(name, 8, 4, [9, 9, 9, 255]));
+        let start = Instant::now();
+        // The frame that first asks has its answer at once, though the camera has not opened:
+        // were the attempt made on this thread, this call would never return.
+        assert!(h.ensure(name, start).is_none());
+        assert!(h.starting(name));
+        assert_eq!(h.status(), CameraStatus::Starting);
+        assert_eq!(h.look_again(start), Some(LOOK));
+        assert!(eventually(|| slow.entered() == 1), "the camera is opening");
+        // Frames go by while it opens. None of them waits, and none starts a second attempt.
+        for ms in 0..500 {
+            assert!(h.ensure(name, start + Duration::from_millis(ms)).is_none());
+            h.tick();
+        }
+        assert_eq!(slow.entered(), 1);
+        assert!(h.starting(name));
+        assert!(h.problem(name).is_none());
+        // The camera opens: its stream is there on a frame soon after.
+        open.send(()).unwrap();
+        let later = start + Duration::from_secs(1);
+        let stream = frames(&mut h, name, later, |h| h.current().is_some()).unwrap();
+        assert_eq!(stream.size(), (8, 4));
+        assert!(!h.starting(name));
+        assert!(matches!(h.status(), CameraStatus::On { .. }));
+        assert_eq!(h.look_again(later), None, "nothing left to look for");
+        assert_eq!(slow.entered(), 1);
+    }
+
+    #[test]
+    fn a_camera_nobody_wants_any_more_is_closed_as_soon_as_it_opens() {
+        let name = "Phone asked for and let go";
+        let (slow, open, mut h) = Slow::hub(FakeCamera::solid(name, 8, 4, [9, 9, 9, 255]));
+        let start = Instant::now();
+        assert!(h.ensure(name, start).is_none());
+        assert!(eventually(|| slow.entered() == 1));
+        // The picture that asked for it is closed while the camera is still opening.
+        h.tick();
+        h.tick();
+        assert_eq!(h.status(), CameraStatus::Off);
+        assert_eq!(h.look_again(start), None);
+        // It opens after all: nothing holds the stream, so the camera goes off again.
+        open.send(()).unwrap();
+        assert!(eventually(|| slow.inner.opens() == 1));
+        assert!(eventually(|| slow.inner.advance() == 0), "left running");
+        assert!(h.current().is_none());
+        // Asked for again, it starts afresh.
+        open.send(()).unwrap();
+        assert!(frames(&mut h, name, start, |h| h.current().is_some()).is_some());
+        assert_eq!(slow.inner.opens(), 2);
+    }
+
+    #[test]
+    fn two_cameras_wanted_in_the_same_frame_both_run() {
+        let (wall, desk) = ("Wall camera (hub test)", "Desk webcam (hub test)");
+        let fake = Arc::new(FakeCamera::stepped(
+            vec![CameraInfo::new(wall, wall), CameraInfo::new(desk, desk)],
+            Arc::new(|_| Frame::solid(8, 4, [5, 5, 5, 255])),
+        ));
+        let mut h = CameraHub::new(Arc::clone(&fake) as Arc<dyn CameraBackend>);
+        let now = Instant::now();
+        // The tracker asks for the desk webcam and a preview for the wall camera, every frame.
+        let both = |h: &mut CameraHub| {
+            let got = (h.ensure(desk, now).is_some(), h.ensure(wall, now).is_some());
+            h.tick();
+            got
+        };
+        assert_eq!(both(&mut h), (false, false));
+        assert!(eventually(|| fake.opens() == 2));
+        for _ in 0..200 {
+            assert_eq!(both(&mut h), (true, true));
+        }
+        // Each opened once: neither pushed the other out.
+        assert_eq!(fake.opens(), 2);
+        assert_eq!(fake.advance(), 2);
+        assert!(matches!(h.status(), CameraStatus::On { .. }));
+        // The preview closes: its camera goes off, the tracker's stays.
+        for _ in 0..3 {
+            assert!(h.ensure(desk, now).is_some());
+            h.tick();
+        }
+        assert_eq!(fake.advance(), 1);
+        assert_eq!(fake.opens(), 2);
     }
 
     /// A camera that opens only while `works` is set, counting every attempt. Running cameras
@@ -365,24 +554,16 @@ mod tests {
         }
 
         /// Asks `h` for the camera as frames at `at` would, until this many attempts have been
-        /// made and the hub has the last one's answer (attempts after the first run on another
-        /// thread), or two seconds of real time have gone.
+        /// made and the hub has the last one's answer, or two seconds of real time have gone.
         fn frames(
             &self,
             h: &mut CameraHub,
             at: Instant,
             attempts: usize,
         ) -> Option<Arc<dyn CameraStream>> {
-            let deadline = Instant::now() + Duration::from_secs(2);
-            loop {
-                let got = h.ensure(self.name, at);
-                h.tick();
-                let answered = h.retry.as_ref().is_none_or(|r| r.attempt.is_none());
-                if (self.attempts() >= attempts && answered) || Instant::now() > deadline {
-                    return got;
-                }
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            frames(h, self.name, at, |h| {
+                self.attempts() >= attempts && h.wanted.iter().all(|w| w.attempt.is_none())
+            })
         }
     }
 
@@ -410,10 +591,13 @@ mod tests {
     fn a_camera_that_will_not_open_is_tried_again_ever_less_often_and_comes_back() {
         let (phone, mut h) = Flaky::hub("Locked phone", false);
         let start = Instant::now();
-        // The first frame tries at once, and says why it failed.
+        // The first frame starts an attempt; a few frames later it has failed, and says why.
         assert!(h.ensure(phone.name, start).is_none());
+        assert!(phone.frames(&mut h, start, 1).is_none());
         assert_eq!(phone.attempts(), 1);
         assert!(matches!(h.status(), CameraStatus::Failed(_)));
+        assert!(h.problem(phone.name).is_some());
+        assert!(!h.starting(phone.name), "it is not starting: it failed");
         // A thousand more frames inside the first pause try nothing.
         for ms in 0..1000 {
             assert!(h
@@ -422,7 +606,10 @@ mod tests {
             h.tick();
         }
         assert_eq!(phone.attempts(), 1);
-        assert!(h.retry.as_ref().is_some_and(|r| r.attempt.is_none()));
+        assert!(h.wanted[0].attempt.is_none());
+        // With nothing else to draw a frame, the next look is when the pause ends.
+        let half = start + FIRST_RETRY / 2;
+        assert_eq!(h.look_again(half), Some(FIRST_RETRY / 2));
         // After the pause one attempt runs, off this thread, however many frames ask.
         let second = start + FIRST_RETRY;
         phone.frames(&mut h, second, 2);
@@ -448,36 +635,41 @@ mod tests {
         phone.works.store(true, Ordering::Release);
         assert!(phone.frames(&mut h, at + SLOWEST_RETRY, 8).is_some());
         assert!(matches!(h.status(), CameraStatus::On { .. }));
-        assert!(h.retry.is_none());
+        assert!(h.problem(phone.name).is_none());
     }
 
     #[test]
     fn looking_again_or_choosing_another_camera_does_not_wait_out_the_pause() {
         let (phone, mut h) = Flaky::hub("Phone to look for again", false);
         let start = Instant::now();
-        assert!(h.ensure(phone.name, start).is_none());
+        phone.frames(&mut h, start, 1);
+        assert!(h.problem(phone.name).is_some());
+        // Looking for cameras again tries it straight away.
         h.refresh();
         phone.frames(&mut h, start, 2);
         assert_eq!(phone.attempts(), 2);
-        // Another camera is tried at once, and coming back to the first is too.
-        assert!(h.ensure("Other", start).is_none());
-        assert_eq!(phone.attempts(), 3);
-        assert!(h.ensure(phone.name, start).is_none());
+        // Another camera is tried at once, whatever pause the first is in.
+        assert!(h.ensure("Other (hub test)", start).is_none());
+        assert!(eventually(|| phone.attempts() == 3));
+        // Nothing asks for a camera any more: nothing tries one either.
+        h.tick();
+        h.tick();
+        assert!(h.wanted.is_empty());
+        assert_eq!(h.status(), CameraStatus::Off);
+        assert_eq!(h.look_again(start), None);
+        // Asked for again after being let go, the first is tried at once: its pause went
+        // with it.
+        phone.frames(&mut h, start, 4);
         assert_eq!(phone.attempts(), 4);
-        // Nothing asks for the camera any more: nothing tries it either.
-        h.tick();
-        h.tick();
-        assert!(h.retry.is_none());
-        assert!(h.ensure(phone.name, start).is_none());
         h.close();
-        assert!(h.retry.is_none());
+        assert!(h.wanted.is_empty());
     }
 
     #[test]
     fn a_camera_that_stops_keeps_its_last_picture_and_starts_again_by_itself() {
         let (phone, mut h) = Flaky::hub("Phone that drops out", true);
         let start = Instant::now();
-        let first = h.ensure(phone.name, start).unwrap();
+        let first = phone.frames(&mut h, start, 1).unwrap();
         // The phone locks: the stream ends with an error, and will not open again.
         phone.works.store(false, Ordering::Release);
         phone.inner.fail("the phone went away");
@@ -485,6 +677,7 @@ mod tests {
         assert_eq!(phone.attempts(), 2);
         assert!(std::ptr::addr_eq(Arc::as_ptr(&held), Arc::as_ptr(&first)));
         assert!(matches!(h.status(), CameraStatus::Failed(_)));
+        assert!(!h.starting(phone.name), "it has a picture, if an old one");
         // It comes back: a new stream replaces the dead one without anyone asking.
         phone.works.store(true, Ordering::Release);
         let back = phone.frames(&mut h, start + FIRST_RETRY, 3).unwrap();

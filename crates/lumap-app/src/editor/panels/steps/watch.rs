@@ -1,6 +1,10 @@
 //! Show's Camera card: zones drawn on the camera picture that report motion or presence, hand
 //! gestures, and Camera learn, which ties a zone or gesture to any parameter the way MIDI learn
 //! does (GO a cue when someone walks up the path; blackout while a hand is held open).
+//!
+//! The card asks for the camera only for what is on screen: the picture while it is in view,
+//! the zones' meters while they are. Scrolled out of view, or on a show with nothing mapped to
+//! the camera, it leaves the camera off.
 
 use super::super::super::Editor;
 use super::super::PanelState;
@@ -14,7 +18,6 @@ use lumap_core::project::Zone;
 #[allow(clippy::too_many_lines)]
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     let zones = editor.project.camera.zones.clone();
-    state.camera_meters = !zones.is_empty();
     ui.label(
         RichText::new(
             "Draw zones on the camera picture; motion in a zone, or a hand gesture, can GO a cue \
@@ -30,7 +33,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         .map(|s| s.zones.clone())
         .unwrap_or_default();
     for z in &zones {
-        ui.horizontal(|ui| {
+        let row = ui.horizontal(|ui| {
             ui.label(RichText::new(&z.id).family(crate::theme::strong_family()));
             let v = readings
                 .iter()
@@ -64,6 +67,10 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 });
             }
         });
+        // A meter someone can see is worth watching its zone for.
+        if ui.is_rect_visible(row.response.rect) {
+            state.camera_meters = true;
+        }
     }
     if ui
         .button("Add a zone")
@@ -138,10 +145,38 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
 }
 
 /// The camera picture with the zones on it; dragging across it draws a new zone.
+///
+/// Its place is kept whether or not there is a picture, and the camera is asked for only while
+/// that place is in view: a card scrolled away, or one nobody has scrolled down to, costs
+/// neither the camera nor the frames it takes to stream it.
 fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones: &[Zone]) {
+    // The shape of the last picture shown, so its place does not jump when one arrives.
+    let shape = state.camera_tex.as_ref().map_or(9.0 / 16.0, |(_, tex)| {
+        let size = tex.size_vec2();
+        size.y / size.x.max(1.0)
+    });
+    let w = ui.available_width().min(300.0);
+    let h = w * shape;
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::drag());
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Image, true, "Camera picture with zones")
+    });
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
     state.want_camera = true;
+    // A picture someone is looking at keeps up with the camera, as Setup's preview does.
+    ui.ctx()
+        .request_repaint_after(std::time::Duration::from_millis(100));
     let Some(frame) = state.camera_frame.clone() else {
-        ui.label(RichText::new("Waiting for the camera…").weak().small());
+        ui.painter().rect_filled(rect, 6.0, crate::theme::INK);
+        ui.painter().text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "Waiting for the camera…",
+            egui::FontId::proportional(12.0),
+            crate::theme::MUTED,
+        );
         return;
     };
     let t = ui.input(|i| i.time);
@@ -162,18 +197,12 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
     let Some((_, tex)) = &state.camera_tex else {
         return;
     };
-    let w = ui.available_width().min(300.0);
-    let h = w * frame.height as f32 / frame.width.max(1) as f32;
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::drag());
     ui.painter().image(
         tex.id(),
         rect,
         egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
         egui::Color32::WHITE,
     );
-    response.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Image, true, "Camera picture with zones")
-    });
     let to_screen = |p: Vec2| egui::pos2(rect.min.x + p.x as f32 * w, rect.min.y + p.y as f32 * h);
     let to_norm = |p: egui::Pos2| {
         Vec2::new(

@@ -191,7 +191,12 @@ fn drawing_camera(
     );
     let now = std::time::Instant::now();
     let Some(stream) = camera.ensure(&device, now) else {
-        ui.colored_label(crate::theme::LIVE, "The drawing webcam did not start.");
+        // The webcam opens on a thread of its own: the picture is a few frames away.
+        if camera.starting(&device) {
+            ui.label(RichText::new("Starting the drawing webcam…").weak());
+        } else {
+            ui.colored_label(crate::theme::LIVE, "The drawing webcam did not start.");
+        }
         return;
     };
     let t = ui.input(|input| input.time);

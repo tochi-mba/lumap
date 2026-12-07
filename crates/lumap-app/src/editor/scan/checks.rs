@@ -5,11 +5,37 @@
 
 use super::super::detail;
 use super::super::sync;
-use super::ScanSession;
+use super::{ScanSession, CAMERA_START};
+use crate::editor::camera::CameraHub;
+use crate::editor::Editor;
 use lumap_vision::graycode::{Axis, PatternFrame};
 use lumap_vision::Gray;
+use std::time::Instant;
+
+/// What to check when a phone used as the camera does not start.
+const PHONE: &str =
+    "If it is a phone, check it is unlocked and still linked to this computer, then scan again.";
 
 impl ScanSession {
+    /// The camera is not running yet. It opens on a thread of its own, so the frame that
+    /// starts a scan has no stream, and a camera that would not open is tried again every few
+    /// seconds: wait for it, up to `CAMERA_START`, then stop the scan and say why.
+    pub(super) fn await_camera(&mut self, editor: &mut Editor, hub: &CameraHub, now: Instant) {
+        let since = *self.camera_wait.get_or_insert(now);
+        self.camera_problem = hub.problem(&self.camera);
+        // The wait for pictures begins when the camera has started.
+        self.last_new_frame = now;
+        if now.duration_since(since) < CAMERA_START {
+            return;
+        }
+        let why = match self.camera_problem.take() {
+            Some(why) => format!("The camera did not start ({why}). {PHONE}"),
+            None => format!("The camera is taking too long to start. {PHONE}"),
+        };
+        self.camera_wait = None;
+        self.fail(editor, &why);
+    }
+
     /// The contrast of a stripe pair once its inverse is photographed (see
     /// `sync::pair_contrast`), with the axis it belongs to and its bit.
     fn pair(&self, pattern: PatternFrame, inverse: &Gray) -> Option<(Axis, u32, f64)> {
