@@ -108,6 +108,35 @@ pub fn route(
     }
 }
 
+/// Whether a POST may change the show. It must be JSON and, when the browser names where it
+/// came from, come from this page. A web page on another site can send a "simple"
+/// cross-origin POST (`text/plain`, no preflight); requiring `application/json` makes the
+/// browser ask first, and this server never says yes, while the Origin check catches the rest.
+/// GETs only read and pass.
+pub fn post_allowed(
+    method: &str,
+    content_type: Option<&str>,
+    origin: Option<&str>,
+    host: Option<&str>,
+) -> bool {
+    if method != "POST" {
+        return true;
+    }
+    let json = content_type.is_some_and(|c| {
+        c.split(';')
+            .next()
+            .is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json"))
+    });
+    let same_origin = match origin {
+        None => true,
+        Some(o) => {
+            let o_host = o.split_once("://").map_or(o, |(_, rest)| rest);
+            host.is_some_and(|h| o_host.trim_end_matches('/').eq_ignore_ascii_case(h.trim()))
+        }
+    };
+    json && same_origin
+}
+
 /// Commands a request produces (only for accepted POSTs).
 pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
     let path = url.split('?').next().unwrap_or("");
@@ -182,8 +211,26 @@ impl RemoteServer {
                         .read_to_string(&mut body);
                     let method = request.method().as_str().to_ascii_uppercase();
                     let url = request.url().to_string();
+                    let header = |name: &str| {
+                        request
+                            .headers()
+                            .iter()
+                            .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
+                            .map(|h| h.value.as_str().to_string())
+                    };
+                    let allowed = post_allowed(
+                        &method,
+                        header("Content-Type").as_deref(),
+                        header("Origin").as_deref(),
+                        header("Host").as_deref(),
+                    );
                     let snapshot = state_t.lock().map(|s| s.clone()).unwrap_or_default();
-                    let (status, mime, text) = route(&method, &url, &body, &snapshot);
+                    let (status, mime, text) = if allowed {
+                        route(&method, &url, &body, &snapshot)
+                    } else {
+                        log::warn!("phone remote: refused a {method} {url} from another page");
+                        (403, "text/plain", "forbidden".into())
+                    };
                     if status == 200 {
                         for c in commands(&method, &url, &body) {
                             let _ = tx.send(c);
@@ -272,9 +319,25 @@ mod tests {
     use std::net::TcpStream;
 
     fn http(addr: SocketAddr, method: &str, path: &str, body: &str) -> (u16, String) {
+        http_with(
+            addr,
+            method,
+            path,
+            body,
+            "Content-Type: application/json\r\n",
+        )
+    }
+
+    fn http_with(
+        addr: SocketAddr,
+        method: &str,
+        path: &str,
+        body: &str,
+        headers: &str,
+    ) -> (u16, String) {
         let mut s = TcpStream::connect(addr).unwrap();
         s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-        write!(s, "{method} {path} HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+        write!(s, "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
         let mut text = String::new();
         s.read_to_string(&mut text).unwrap();
         let status: u16 = text.split_whitespace().nth(1).unwrap().parse().unwrap();
@@ -391,6 +454,58 @@ mod tests {
         drop(server);
         let taken = RemoteServer::bind(0).unwrap();
         assert!(RemoteServer::bind(taken.addr().port()).is_err());
+    }
+
+    #[test]
+    fn only_json_from_this_page_may_post() {
+        let json = Some("application/json");
+        let host = Some("192.168.1.2:8080");
+        assert!(post_allowed("GET", None, Some("http://evil.example"), host));
+        assert!(
+            post_allowed("POST", json, None, host),
+            "phones send no Origin"
+        );
+        assert!(post_allowed(
+            "POST",
+            Some("Application/JSON; charset=utf-8"),
+            Some("http://192.168.1.2:8080"),
+            host
+        ));
+        assert!(!post_allowed("POST", Some("text/plain"), None, host));
+        assert!(!post_allowed("POST", None, None, host));
+        assert!(!post_allowed(
+            "POST",
+            json,
+            Some("http://evil.example"),
+            host
+        ));
+        assert!(!post_allowed(
+            "POST",
+            json,
+            Some("http://192.168.1.2:8080"),
+            None
+        ));
+        assert!(!post_allowed("POST", json, Some("null"), host));
+    }
+
+    #[test]
+    fn cross_site_posts_change_nothing() {
+        let server = RemoteServer::bind(0).unwrap();
+        let addr = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+        let body = r#"{"address":"/show/master","value":0.3}"#;
+        let plain = "Content-Type: text/plain\r\n";
+        assert_eq!(http_with(addr, "POST", "/api/param", body, plain).0, 403);
+        let foreign = "Content-Type: application/json\r\nOrigin: http://evil.example\r\n";
+        assert_eq!(http_with(addr, "POST", "/api/cue/go", "", foreign).0, 403);
+        let own = format!("Content-Type: application/json\r\nOrigin: http://{addr}\r\n");
+        assert_eq!(http_with(addr, "POST", "/api/param", body, &own).0, 200);
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(server.drain().len(), 1, "only the page's own POST counts");
+    }
+
+    #[test]
+    fn page_never_builds_markup_from_names() {
+        assert!(!PAGE.contains("innerHTML"));
     }
 
     #[test]

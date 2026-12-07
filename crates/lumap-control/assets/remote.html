@@ -44,8 +44,11 @@ function slider(container, label, address, value) {
   let row = container.querySelector(`[data-address="${address}"]`);
   if (!row) {
     row = document.createElement('div'); row.className = 'row'; row.dataset.address = address;
-    row.innerHTML = `<label>${label}</label><input type="range" min="0" max="1" step="0.01">`;
-    const input = row.querySelector('input');
+    // Built with textContent, never parsed as markup: names come from the show file.
+    const name = document.createElement('label'); name.textContent = label;
+    const input = document.createElement('input');
+    input.type = 'range'; input.min = '0'; input.max = '1'; input.step = '0.01';
+    row.append(name, input);
     input.addEventListener('input', () => { dragging = address; setParam(address, parseFloat(input.value)); });
     input.addEventListener('change', () => { dragging = null; });
     container.appendChild(row);
@@ -63,10 +66,12 @@ function render() {
     if (address.startsWith('/output/') && address.endsWith('/brightness')) slider(outputs, address.split('/')[2], address, value);
     if (address.startsWith('/surface/') && address.endsWith('/opacity')) slider(surfaces, address.split('/')[2], address, value);
   }
-  const cues = document.getElementById('cues'); cues.innerHTML = '';
+  const cues = document.getElementById('cues'); cues.replaceChildren();
   state.cues.forEach((c, i) => {
     const div = document.createElement('div'); div.className = 'cue' + (i === state.current ? ' current' : '');
-    div.innerHTML = `<span>${i + 1}. ${c.name || c.id} <small>${c.fade}s</small></span>`;
+    const text = document.createElement('span'); text.textContent = `${i + 1}. ${c.name || c.id} `;
+    const fade = document.createElement('small'); fade.textContent = `${c.fade}s`;
+    text.appendChild(fade); div.appendChild(text);
     const b = document.createElement('button'); b.textContent = 'GO'; b.onclick = () => post('/api/cue/go', { id: c.id });
     div.appendChild(b); cues.appendChild(div);
   });

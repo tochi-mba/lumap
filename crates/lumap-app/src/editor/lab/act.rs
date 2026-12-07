@@ -7,7 +7,7 @@ use eframe::egui;
 use lumap_control::lab::{Action, Pattern};
 use lumap_core::geom::Vec2;
 use lumap_core::params::ParamValue;
-use lumap_core::project::{Overlay, Project};
+use lumap_core::project::Overlay;
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_sources::Frame;
 use serde_json::{json, Value};
@@ -47,11 +47,14 @@ fn apply(
             app.panels.home = false;
         }
         Action::Demo => {
-            app.perform(Pending::New);
+            let demo = super::super::Editor::new(lumap_core::project::demo_project(), None);
+            let mut old = std::mem::replace(&mut app.editor, demo);
+            app.editor.adopt_services(&mut old);
+            app.canvas.reset_view();
             app.panels.home = false;
         }
         Action::New => {
-            app.editor = super::super::Editor::new(Project::default(), None);
+            app.perform(Pending::New);
             app.panels.home = false;
         }
         Action::Save { path } => match path {

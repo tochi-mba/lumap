@@ -7,7 +7,6 @@ use super::super::Editor;
 use super::{param_slider, Actions, PanelState};
 use crate::settings::Settings;
 use eframe::egui::{self, Color32, RichText};
-use lumap_core::params::ParamValue;
 use std::time::{Duration, Instant};
 
 /// The four steps of making a show, in order.
@@ -103,6 +102,13 @@ pub fn top_bar(
 ) {
     let readiness = editor.readiness();
     egui::Panel::top("lumap-top").show(ui, |ui| {
+        let width_id = ui.scope_id().with("lumap-top-controls-width");
+        let needed = ui
+            .ctx()
+            .data(|d| d.get_temp::<f32>(width_id))
+            .unwrap_or(0.0)
+            + ui.spacing().item_spacing.x * 2.0;
+        let mut fits = false;
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label(
@@ -141,63 +147,91 @@ pub fn top_bar(
                     state.step = step;
                 }
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if crate::theme::primary_button(ui, "Go live")
-                    .on_hover_text(
-                        "Check the show, then lock editing and open every projector. F10 goes \
-                         live without the check.",
-                    )
-                    .clicked()
-                {
-                    state.golive = true;
-                }
-                param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
-                let blackout = editor.project.blackout;
-                if ui
-                    .add(
-                        egui::Button::new(if blackout {
-                            RichText::new("BLACKOUT").color(crate::theme::LIVE)
-                        } else {
-                            RichText::new("Blackout")
-                        })
-                        .fill(if blackout {
-                            crate::theme::LIVE.linear_multiply(0.2)
-                        } else {
-                            Color32::TRANSPARENT
-                        }),
-                    )
-                    .on_hover_text("Every projector black (B)")
-                    .clicked()
-                {
-                    editor.set_param("/show/blackout", ParamValue::Bool(!blackout));
-                    editor.commit();
-                }
-                if ui
-                    .button("Identify")
-                    .on_hover_text("Flash each projector's name on its wall (I)")
-                    .clicked()
-                {
-                    editor.identify(Instant::now());
-                }
-                if ui
-                    .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
-                    .on_hover_text("Ctrl+Y")
-                    .clicked()
-                {
-                    editor.redo();
-                }
-                if ui
-                    .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
-                    .on_hover_text("Ctrl+Z")
-                    .clicked()
-                {
-                    editor.undo();
-                }
-                menu(ui, state, settings, actions);
-            });
+            // The controls on the right share this row only when they fit; otherwise they get
+            // a row of their own, so they never draw over the step tabs.
+            if ui.available_width() >= needed {
+                top_controls(ui, editor, state, settings, actions, width_id);
+                fits = true;
+            }
         });
+        if !fits {
+            ui.horizontal(|ui| top_controls(ui, editor, state, settings, actions, width_id));
+        }
         ui.add_space(4.0);
     });
+}
+
+/// Menu, undo, redo, identify, blackout, master and Go live, laid out from the right. Records
+/// how wide they were, for the next frame's fit check.
+fn top_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    settings: &Settings,
+    actions: &mut Actions,
+    width_id: egui::Id,
+) {
+    let inner = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        if crate::theme::primary_button(ui, "Go live")
+            .on_hover_text(
+                "Check the show, then lock editing and open every projector. F10 goes live \
+                 without the check.",
+            )
+            .clicked()
+        {
+            state.golive = true;
+        }
+        param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
+        let blackout = editor.project.blackout;
+        if ui
+            .add(
+                egui::Button::new(if blackout {
+                    RichText::new("BLACKOUT").color(crate::theme::LIVE)
+                } else {
+                    RichText::new("Blackout")
+                })
+                .fill(if blackout {
+                    crate::theme::LIVE.linear_multiply(0.2)
+                } else {
+                    Color32::TRANSPARENT
+                }),
+            )
+            .on_hover_text("Every projector black (B)")
+            .clicked()
+        {
+            let now = editor.sources.time();
+            editor.toggle_blackout(now);
+        }
+        if ui
+            .button("Identify")
+            .on_hover_text("Flash each projector's name on its wall (I)")
+            .clicked()
+        {
+            editor.identify(Instant::now());
+        }
+        if ui
+            .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
+            .on_hover_text("Ctrl+Y or Ctrl+Shift+Z")
+            .clicked()
+        {
+            editor.redo();
+        }
+        if ui
+            .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
+            .on_hover_text("Ctrl+Z")
+            .clicked()
+        {
+            editor.undo();
+        }
+        menu(ui, state, settings, actions);
+        ui.min_rect().width()
+    });
+    let width = inner.inner;
+    let known = ui.ctx().data(|d| d.get_temp::<f32>(width_id));
+    if known.is_none_or(|w| (w - width).abs() > 0.5) {
+        ui.ctx().data_mut(|d| d.insert_temp(width_id, width));
+        ui.ctx().request_repaint();
+    }
 }
 
 /// The one menu: home, files, settings, shortcuts, updates.

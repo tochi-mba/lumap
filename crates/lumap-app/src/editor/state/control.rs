@@ -6,7 +6,7 @@ use lumap_control::midi::MidiListener;
 use lumap_control::web::{RemoteCommand, RemoteCue, RemoteServer, RemoteState};
 use lumap_core::cues::{capture, Cue};
 use lumap_core::midimap::{MidiEvent, MidiMode};
-use lumap_core::params::ParamPatch;
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 
 impl Editor {
     /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
@@ -44,6 +44,34 @@ impl Editor {
         if ok {
             self.last_patch = Some(format!("{} = {:?}", patch.address, patch.value));
         }
+        ok
+    }
+
+    /// Takes over the running controllers and session preferences of the editor this one
+    /// replaces (New, Open). They keep their sockets and ports: rebinding would fail while the
+    /// old editor still holds them, and the operator's OSC, remote and MIDI would silently stop.
+    pub fn adopt_services(&mut self, old: &mut Editor) {
+        self.osc = old.osc.take();
+        self.remote = old.remote.take();
+        self.midi = old.midi.take();
+        self.feedback = old.feedback.take();
+        self.edit_on_wall = old.edit_on_wall;
+        self.autosave = old.autosave.clone();
+        self.autosave.mark_saved(std::time::Instant::now());
+    }
+
+    /// Blackout on or off (B, the Blackout button). In the editor it is one undo step; in
+    /// show mode, where edits are locked, it goes live like a controller would.
+    pub fn toggle_blackout(&mut self, now: f64) -> bool {
+        let value = ParamValue::Bool(!self.project.blackout);
+        if self.show_mode {
+            let Ok(address) = ParamAddress::parse("/show/blackout") else {
+                return false;
+            };
+            return self.handle_control(&ParamPatch { address, value }, now);
+        }
+        let ok = self.set_param("/show/blackout", value);
+        self.commit();
         ok
     }
 

@@ -5,6 +5,10 @@ use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::undo::KeyedValues;
 use crate::warp::WarpKind;
 
+/// The largest layer order `/surface/<id>/z` accepts, either way. Far more layers than a show
+/// has, and far from `i32`'s limits, so moving a layer above or below it never overflows.
+const Z_LIMIT: f64 = 100_000.0;
+
 impl Project {
     /// Reads the value at a parameter address, if it exists.
     pub fn get_param(&self, address: &ParamAddress) -> Option<ParamValue> {
@@ -77,7 +81,15 @@ impl Project {
         let addr = patch.address.to_string();
         let unknown = || ProjectError::UnknownParam(addr.clone());
         let bad = || ProjectError::BadValue(addr.clone(), patch.value.clone());
-        let num = || patch.value.as_f64().ok_or_else(bad);
+        // NaN and infinities are refused: `clamp` lets NaN through, and one NaN master blacks
+        // out the whole show while every control still shows the old value.
+        let num = || {
+            patch
+                .value
+                .as_f64()
+                .filter(|v| v.is_finite())
+                .ok_or_else(bad)
+        };
         let boolean = || patch.value.as_bool().ok_or_else(bad);
         let segs: Vec<&str> = patch
             .address
@@ -93,7 +105,7 @@ impl Project {
                 match rest {
                     ["opacity"] => s.opacity = num()?.clamp(0.0, 1.0),
                     ["visible"] => s.visible = boolean()?,
-                    ["z"] => s.z = num()? as i32,
+                    ["z"] => s.z = num()?.round().clamp(-Z_LIMIT, Z_LIMIT) as i32,
                     ["corner", n, axis] => {
                         let v = num()?;
                         let WarpKind::Quad(q) = &mut s.warp else {

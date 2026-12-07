@@ -1,6 +1,7 @@
 //! Referential and geometric checks.
 
 use super::{is_valid_id, Issue, Project, SourceKind, SCHEMA_VERSION};
+use crate::params::ParamValue;
 use crate::warp::Warp;
 use std::collections::HashSet;
 
@@ -106,6 +107,7 @@ impl Project {
             }
         }
         self.validate_camera(&mut issues);
+        self.validate_numbers(&mut issues);
         if self.outputs.is_empty() {
             issues.push(Issue::warn("project has no outputs"));
         }
@@ -142,6 +144,27 @@ impl Project {
                     "camera zone {:?} needs at least three corners inside the view",
                     z.id
                 )));
+            }
+        }
+    }
+
+    /// Every live value and every value a cue stores is a finite number: a NaN master or
+    /// opacity renders black while the controls still show a number.
+    fn validate_numbers(&self, issues: &mut Vec<Issue>) {
+        let non_finite = |v: &ParamValue| matches!(v, ParamValue::Number(n) if !n.is_finite());
+        for (address, value) in crate::cues::capture(self) {
+            if non_finite(&value) {
+                issues.push(Issue::err(format!("{address} is not a finite number")));
+            }
+        }
+        for c in &self.cues {
+            for (address, value) in &c.values {
+                if non_finite(value) {
+                    issues.push(Issue::err(format!(
+                        "cue {:?} stores {address} as a value that is not a finite number",
+                        c.id
+                    )));
+                }
             }
         }
     }

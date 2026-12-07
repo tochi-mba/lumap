@@ -6,6 +6,30 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Fixed
+
+- **Backspace and Delete work in text fields again.** Shortcuts no longer take keys from a
+  field you are typing in (Backspace, Delete, Ctrl+Z, letters, digits).
+- **Ctrl+Shift+Z redoes and Ctrl+Shift+S saves as.** Both used to act as their plain-Ctrl
+  versions.
+- **Show mode is locked.** Delete no longer closes a live projector window, and `I`, Ctrl+D
+  and the other editing keys do nothing while the show runs. `B` now blacks out a live show,
+  and `F10` only goes live: leaving still takes Escape twice.
+- **GO stops at the last cue** instead of starting the list again; GO a cue by name to go back.
+- **No more NaN shows.** OSC, MIDI, cues and the remote refuse values that are not finite
+  numbers, which used to black out the show while the controls still read 1.0. Layer order is
+  kept within ±100 000. `lumap validate` reports a non-finite value in a file or a cue.
+- **The phone remote is safer.** It refuses POSTs that are not JSON or that a browser marks as
+  coming from another site, so a web page on the show computer cannot drive the show. Cue and
+  layer names are shown as text, never as markup.
+- **The top bar fits.** At the default window size the controls on the right covered the
+  *4 Show* tab; when they do not fit beside the steps they now take a row of their own.
+- **The saved OSC port is used at launch.** `--osc-port` overrides it for one run.
+- **OSC, the phone remote and MIDI keep running when you open or start another show.** OSC used
+  to stop and could not restart until lumap was closed, because the old port stayed taken.
+- **The lab wakes the editor** for each request, so it no longer times out while the editor is
+  idle. Its token is no longer written to the log, and its *demo* action opens the demo.
+
 ## [0.7.1] - 2026-10-30
 
 ### Added

@@ -123,12 +123,18 @@ impl CueRunner {
         self.current = Some(index);
     }
 
-    /// GO to the cue after the current one (wrapping), if any. Returns its index.
+    /// The cue GO would run next out of `count` cues: the one after the current one, or the
+    /// first when none has run. `None` after the last cue: GO never wraps back to the opening
+    /// look by accident; GO a cue by name (or click it) to start again.
+    #[must_use]
+    pub fn next_index(&self, count: usize) -> Option<usize> {
+        let index = self.current.map_or(0, |i| i + 1);
+        (index < count).then_some(index)
+    }
+
+    /// GO to the cue after the current one, if any. Returns its index.
     pub fn go_next(&mut self, project: &Project, now: f64) -> Option<usize> {
-        if project.cues.is_empty() {
-            return None;
-        }
-        let index = self.current.map_or(0, |i| (i + 1) % project.cues.len());
+        let index = self.next_index(project.cues.len())?;
         let cue = project.cues.get(index)?.clone();
         self.go(project, &cue, index, now);
         Some(index)
@@ -279,7 +285,9 @@ mod tests {
         apply(&mut p, r.tick(20.0));
         assert_eq!(p.surface("logo").unwrap().opacity, 1.0);
         assert!(!r.is_fading());
-        assert_eq!(r.go_next(&p, 21.0), Some(0), "wraps around");
+        assert_eq!(r.next_index(p.cues.len()), None);
+        assert_eq!(r.go_next(&p, 21.0), None, "stops after the last cue");
+        assert_eq!(r.current, Some(1), "the last cue stays current");
         r.stop();
         assert!(!r.is_fading());
         let empty = Project::default();
