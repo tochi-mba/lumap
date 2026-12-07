@@ -114,6 +114,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         "status": e.status,
         "readiness": { "projectors": r.projectors, "projectors_open": r.projectors_open, "surfaces": r.surfaces, "surfaces_with_content": r.surfaces_with_content, "cues": r.cues },
         "preflight": checks,
+        "displays_held_on": app.displays_held(),
         "projectors": projectors,
         "surfaces": surfaces,
         "content": content,

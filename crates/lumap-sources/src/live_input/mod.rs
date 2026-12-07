@@ -3,6 +3,7 @@
 //! which exist, which this build carries, and how to open one. Nothing outside this module
 //! mentions a platform.
 
+pub mod awake;
 pub mod camera;
 
 /// A command for a console program (ffmpeg, ffprobe) that never opens a console window. lumap is
