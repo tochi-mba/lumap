@@ -129,6 +129,46 @@ impl CameraBackend for FakeCamera {
     }
 }
 
+/// Several fake backends as one system: a laptop's webcam and a phone, say, each with a picture
+/// of its own so a test can tell which camera something opened.
+pub struct FakeRig {
+    cameras: Vec<FakeCamera>,
+}
+
+impl FakeRig {
+    /// A system with the cameras of every backend given, listed in that order.
+    pub fn new(cameras: Vec<FakeCamera>) -> Self {
+        Self { cameras }
+    }
+
+    /// The backend given at `index`, to count its opens or stop its streams.
+    pub fn camera(&self, index: usize) -> &FakeCamera {
+        &self.cameras[index]
+    }
+}
+
+impl CameraBackend for FakeRig {
+    fn list(&self) -> Vec<CameraInfo> {
+        self.cameras.iter().flat_map(FakeCamera::list).collect()
+    }
+
+    fn open(
+        &self,
+        device: &str,
+        settings: &CaptureSettings,
+    ) -> Result<Arc<dyn CameraStream>, SourceError> {
+        self.cameras
+            .iter()
+            .find(|c| {
+                c.cameras
+                    .iter()
+                    .any(|info| device.is_empty() || info.name == device || info.id == device)
+            })
+            .ok_or_else(|| camera_error(device, "no such camera is connected"))?
+            .open(device, settings)
+    }
+}
+
 /// One open fake camera.
 struct FakeStream {
     name: String,

@@ -96,6 +96,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   every 8 seconds, as the editor's own camera is, and the surface keeps its last picture
   meanwhile. The content panel says when the camera is starting and why it is away. Changing
   other content no longer restarts a camera that is running.
+- **Camera content shows the camera the show chose.** Content from the *Camera* tile showed the
+  first camera the system lists, whatever camera was chosen in Setup: on a laptop with its own
+  webcam and a phone as the show's camera, the laptop's. It now shows the show's camera, and
+  follows within a few frames when another is chosen.
 - **Looking for cameras never freezes the editor.** Listing the cameras (one ffmpeg run, the
   first time a camera card is shown and on *Refresh*) happened where the editor is drawn. It
   now runs on a thread of its own: the camera cards say *Looking for cameras* until the list
