@@ -397,7 +397,7 @@ follow it; if the camera itself moved, *Scan again*.
 
 *Record the show* on the Show step (or `R`, `/record/start`, the phone remote's button) films
 the wall through the show's camera into a video file: H.264, 30 pictures a second, the camera's
-own size up to 1920x1080, **no sound**. *Record every show*, there and in Settings, starts a
+own size up to 1920x1080, **with the show's music** (AAC) when music played. *Record every show*, there and in Settings, starts a
 recording when the show goes live and ends it when the show does; the check before going live
 then holds the camera open and says whether it is ready. While it records, a **REC** pill with
 the running time is in the top bar and on the show-mode screen.
@@ -415,6 +415,17 @@ the running time is in the top bar and on the show-mode screen.
   after you stop, the recording goes on for the lag the last scan measured and a second more
   (two and a half seconds when it was never measured, ten at most). The end of the show is in
   the film.
+- **The music is added when the recording stops.** The camera films without sound. While it
+  records, lumap notes when the show's music starts, stops and moves, and when the film is
+  written it lays the same songs under the pictures from their own files, in the order and
+  with the crossfades the show played, silent where nothing played. The pictures are not
+  encoded again. Sound and picture agree: the music sits as late in the film as the camera's
+  pictures are (the lag the last scan measured). The pill says *adding the music* meanwhile;
+  for a long show that takes some seconds. The file gets its sound under the same name only
+  once the new file is complete. If the music cannot be added (a song file that has gone, a
+  full disk), the silent video is kept and the result says why. A recording made while no
+  music played is left exactly as it was filmed. Only the show's own music is recorded, not
+  the room.
 - **It cannot hurt the show.** The film is written by a thread of its own. When the computer is
   too busy to keep up, pictures are left out of the film and the result says how much is
   missing; the show is not slowed.
@@ -424,7 +435,8 @@ the running time is in the top bar and on the show-mode screen.
 - **Whatever happens, the file plays.** While it records the file is `... .recording.mp4`, and
   it plays as it is after a crash, a power cut or a forced quit, up to its last two seconds.
   The next recording in that folder finishes such leftovers into ordinary `.mp4` files.
-  Closing lumap while it records waits for the file, for up to fifteen seconds.
+  Closing lumap while it records waits for the file, for up to fifteen seconds, and for the
+  music to be added, for up to two minutes; after that the video stays silent.
 - A recording started by hand runs until you stop it, also after the show ends. Opening or
   starting another show ends it. Updates never install while one is being written.
 - It needs ffmpeg (the Windows installer brings it; see *Where ffmpeg comes from*). lumap uses

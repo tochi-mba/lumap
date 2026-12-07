@@ -1,10 +1,13 @@
 //! The show's music, playing: the right song sounding at the right place for wherever the cue
 //! list is, started a moment early so it is heard on time, and the cues told to wait when the
 //! sound runs behind them. Headless: it plays through an [`AudioOut`], which tests fake.
+//!
+//! While someone takes note ([`Jukebox::note`], the recorder does), it also keeps what was
+//! heard and when ([`Heard`]), so a film of the show can be given the same music afterwards.
 
 use lumap_core::soundtrack::{Segment, Soundtrack};
 use lumap_sources::audio::player::{AudioOut, Ffplay, Play, Voice};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 /// How long a player is assumed to take from being asked to being heard, until one has been
@@ -25,6 +28,29 @@ struct Sounding {
     early: bool,
 }
 
+/// A stretch of the music as it was heard in the room: from one start of the music to its
+/// stop (or to now, while it plays).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Heard {
+    /// The clock time at which the music's timeline was at zero.
+    pub origin: f64,
+    /// Where on its timeline the music started, in seconds.
+    pub from: f64,
+    /// The clock time at which it stopped.
+    pub until: f64,
+    /// The songs it played, each with its file and how it was played. A song that would not
+    /// play is not among them.
+    pub songs: Vec<(PathBuf, Segment)>,
+}
+
+/// The music since it last started.
+struct Span {
+    /// Where on the timeline it started.
+    from: f64,
+    /// The songs it plays, once the first tick has seen the soundtrack.
+    songs: Option<Vec<(PathBuf, Segment)>>,
+}
+
 /// Plays a [`Soundtrack`] along a clock.
 pub struct Jukebox {
     out: Arc<dyn AudioOut>,
@@ -38,6 +64,13 @@ pub struct Jukebox {
     able: OnceLock<bool>,
     /// Why the music does not play, when it should.
     pub trouble: Option<String>,
+    /// The music since it last started, while it plays.
+    span: Option<Span>,
+    /// What was heard and has stopped, while someone takes note.
+    heard: Vec<Heard>,
+    noting: bool,
+    /// The clock time the jukebox last saw.
+    last: f64,
 }
 
 impl Default for Jukebox {
@@ -57,6 +90,10 @@ impl Jukebox {
             lead: LEAD,
             able: OnceLock::new(),
             trouble: None,
+            span: None,
+            heard: Vec::new(),
+            noting: false,
+            last: 0.0,
         }
     }
 
@@ -84,16 +121,59 @@ impl Jukebox {
     /// Starts the music `at` seconds into its timeline, at clock time `now`. The songs
     /// themselves start on the next [`Jukebox::tick`].
     pub fn play(&mut self, at: f64, now: f64) {
+        self.last = now;
         self.stop();
         self.trouble = None;
         self.origin = Some(now - at.max(0.0));
+        self.span = Some(Span {
+            from: at.max(0.0),
+            songs: None,
+        });
     }
 
     /// Stops the music.
     pub fn stop(&mut self) {
+        if let (Some(span), Some(origin), true) = (self.span.take(), self.origin, self.noting) {
+            self.heard.push(Heard {
+                origin,
+                from: span.from,
+                until: self.last,
+                songs: span.songs.unwrap_or_default(),
+            });
+        }
         self.sounding.clear();
         self.done.clear();
         self.origin = None;
+    }
+
+    /// Starts or stops taking note of what is heard. Music that already plays when the noting
+    /// starts is noted from where it started; stopping forgets what was noted.
+    pub fn note(&mut self, on: bool) {
+        if on != self.noting {
+            self.noting = on;
+            self.heard.clear();
+        }
+    }
+
+    /// What has been heard since the noting started, in order, up to clock time `now`.
+    pub fn heard(&self, now: f64) -> Vec<Heard> {
+        let mut heard = self.heard.clone();
+        if let (Some(span), Some(origin), true) = (&self.span, self.origin, self.noting) {
+            heard.push(Heard {
+                origin,
+                from: span.from,
+                until: now,
+                songs: span.songs.clone().unwrap_or_default(),
+            });
+        }
+        heard
+    }
+
+    /// A song of the music that plays turned out not to sound: it was not heard.
+    fn unheard(span: &mut Option<Span>, track: usize) {
+        if let Some(songs) = span.as_mut().and_then(|s| s.songs.as_mut()) {
+            songs.retain(|(_, segment)| segment.track != track);
+        }
     }
 
     /// Keeps the right songs sounding at clock time `now`, files resolved against `base`.
@@ -101,14 +181,23 @@ impl Jukebox {
     /// behind them (or ahead: a negative wait), so the two stay in step.
     pub fn tick(&mut self, soundtrack: &Soundtrack, base: &Path, now: f64) -> Option<f64> {
         let t = now - self.origin?;
+        self.last = now;
         let segments = soundtrack.segments();
-        let (done, trouble) = (&mut self.done, &mut self.trouble);
+        if let Some(span) = self.span.as_mut().filter(|s| s.songs.is_none()) {
+            let songs = segments.iter().filter_map(|segment| {
+                let track = soundtrack.tracks.get(segment.track)?;
+                Some((lumap_sources::resolve(&track.path, base), *segment))
+            });
+            span.songs = Some(songs.collect());
+        }
+        let (done, trouble, span) = (&mut self.done, &mut self.trouble, &mut self.span);
         self.sounding.retain_mut(|s| {
             let over = s.voice.finished();
             if over {
                 done.push(s.segment.track);
                 // A song that ends without ever being heard did not play: say which.
                 if !s.checked && s.voice.position().is_none() {
+                    Self::unheard(span, s.segment.track);
                     if let Some(track) = soundtrack.tracks.get(s.segment.track) {
                         *trouble = Some(format!(
                             "{} would not play. Is it still an audio file lumap can read?",
@@ -152,6 +241,7 @@ impl Jukebox {
                     log::warn!("soundtrack: {why}");
                     self.trouble = Some(why);
                     self.done.push(segment.track);
+                    Self::unheard(&mut self.span, segment.track);
                 }
             }
         }
@@ -330,6 +420,83 @@ mod tests {
         tick(&mut j, &out, &s, 0.2);
         assert_eq!(j.trouble, None, "said once: the song is not tried again");
         assert!(j.playing(), "the show's clock runs on");
+    }
+
+    #[test]
+    fn what_was_heard_is_noted_while_someone_takes_note() {
+        let out = FakeOut::new(0.25);
+        let mut j = Jukebox::new(Arc::new(out.clone()));
+        let s = two_songs();
+        // Nobody takes note: nothing is kept.
+        j.play(0.0, 10.0);
+        tick(&mut j, &out, &s, 10.0);
+        j.stop();
+        assert!(j.heard(11.0).is_empty());
+        // Music that already plays when the noting starts is noted from its start, at the
+        // place the cues waited for it to be heard.
+        j.play(0.0, 100.0);
+        tick(&mut j, &out, &s, 100.0);
+        j.note(true);
+        j.note(true);
+        tick(&mut j, &out, &s, 100.5);
+        let heard = j.heard(103.0);
+        assert_eq!(heard.len(), 1);
+        assert_eq!(
+            (heard[0].origin, heard[0].from, heard[0].until),
+            (100.25, 0.0, 103.0)
+        );
+        let songs = &heard[0].songs;
+        assert_eq!(songs.len(), 2);
+        assert!(songs[0].0.ends_with("a.flac") && songs[0].0.starts_with("shows"));
+        assert_eq!((songs[1].1.start, songs[1].1.fade_in), (8.0, 2.0));
+        // Starting it somewhere else ends that stretch where the new one starts; stopping
+        // ends the new one at the last time the jukebox saw.
+        j.play(9.0, 104.0);
+        tick(&mut j, &out, &s, 104.0);
+        tick(&mut j, &out, &s, 105.0);
+        j.stop();
+        let heard = j.heard(200.0);
+        assert_eq!(heard.len(), 2);
+        assert_eq!(heard[0].until, 104.0);
+        assert_eq!((heard[1].from, heard[1].until), (9.0, 105.0));
+        assert!((heard[1].origin - 95.0).abs() < 0.26, "{}", heard[1].origin);
+        // Music that plays out is noted to its end; no more noting forgets it all.
+        j.play(16.0, 300.0);
+        tick(&mut j, &out, &s, 300.0);
+        assert!(!j.playing());
+        let heard = j.heard(400.0);
+        assert_eq!((heard.len(), heard[2].until), (3, 300.0));
+        j.note(false);
+        assert!(j.heard(400.0).is_empty());
+    }
+
+    #[test]
+    fn a_song_that_did_not_sound_is_not_noted_as_heard() {
+        let s = two_songs();
+        // The player will not start.
+        let out = FakeOut::broken("no ffplay");
+        let mut j = Jukebox::new(Arc::new(out.clone()));
+        j.note(true);
+        j.play(0.0, 0.0);
+        tick(&mut j, &out, &s, 0.0);
+        let heard = j.heard(1.0);
+        assert_eq!(heard[0].songs.len(), 1, "only the song not tried yet");
+        assert_eq!(heard[0].songs[0].1.track, 1);
+        // It starts and ends without a sound.
+        let out = FakeOut::mute();
+        let mut j = Jukebox::new(Arc::new(out.clone()));
+        j.note(true);
+        j.play(0.0, 0.0);
+        tick(&mut j, &out, &s, 0.0);
+        assert_eq!(j.heard(0.0)[0].songs.len(), 2);
+        tick(&mut j, &out, &s, 0.1);
+        assert_eq!(j.heard(0.1)[0].songs.len(), 1);
+        // Stopped before the first tick: a stretch with no songs.
+        let mut j = Jukebox::new(Arc::new(FakeOut::new(0.0)));
+        j.note(true);
+        j.play(0.0, 5.0);
+        j.stop();
+        assert!(j.heard(6.0)[0].songs.is_empty());
     }
 
     #[test]

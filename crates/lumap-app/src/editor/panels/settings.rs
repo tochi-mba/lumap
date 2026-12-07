@@ -87,7 +87,7 @@ pub fn settings_window(
             });
             ui.label(
                 RichText::new(
-                    "Empty: a recordings folder beside the show. Video only, no sound.",
+                    "Empty: a recordings folder beside the show. Video with the show's music.",
                 )
                 .weak()
                 .small(),

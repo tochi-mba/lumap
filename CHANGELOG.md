@@ -33,10 +33,20 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   list does not drift from its music.
 - The lab can add songs, make the show, stop it and take it out again (`add_songs`,
   `make_show`, `stop_show`, `clear_show`); its state gains `music` and `run`.
+- **Recordings carry the show's music.** When a recording stops, the music the show played
+  while it was filmed is laid under the pictures: the soundtrack's own files, in the order and
+  with the crossfades that were heard, silent where nothing played, placed by when the music
+  started, stopped and moved on the recording's clock and as late as the camera's pictures are,
+  so sound and picture agree. The pictures are copied, not encoded again; the sound is AAC. It
+  happens on a thread of its own while the recording finishes (the pill says *adding the
+  music*), and the file gets its sound under the same name only once the new file is complete.
+  If it fails, the silent video is kept and the result says why; a recording with no music is
+  left as it is. Closing lumap waits for it for up to two minutes. The lab's `recording` state
+  gains `adding_sound`, and `sound` and `sound_problem` in `last`.
 - **Record the show through the camera.** *Record the show* on the Show step, `R`, the phone
   remote's button and OSC (`/record/start`, `/record/stop`, `/record/toggle`, `/record/active`
   with feedback) film the wall through the show's camera into `recordings` beside the show:
-  H.264 at 30 pictures a second, no sound. *Record every show* starts with going live and ends
+  H.264 at 30 pictures a second. *Record every show* starts with going live and ends
   with the show, and adds a line to the check before going live. The recorder shares the
   camera's one picture with scans and camera content, writes on a thread of its own so a busy
   computer costs film and never the show, runs on after the stop for as long as the camera

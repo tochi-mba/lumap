@@ -6,19 +6,26 @@
 //! ([`writer`]), so nothing a recording does can hold up a frame of the show, and the file is
 //! one that plays however the recording ends ([`lumap_sources::record`]).
 //!
+//! The camera has no microphone lumap uses: when the film is written, the music the show played
+//! meanwhile is laid under it ([`sound`]), on another thread, before the recording is finished.
+//!
 //! A recording is not part of the show: it is not saved with it, not in its cues and not
 //! undone. Controllers start and stop it the way they fire a cue ([`Ask`]).
 
 mod app;
 pub mod files;
+pub mod sound;
+#[cfg(test)]
+mod sound_tests;
 #[cfg(test)]
 mod tests;
 mod writer;
 
+pub use sound::{Music, Sound};
 pub use writer::{clock, Outcome};
 
 use lumap_sources::live_input::camera::CameraStream;
-use lumap_sources::record::{Encoders, Ffmpeg, FPS};
+use lumap_sources::record::{Encoders, Ffmpeg, Halt, FPS};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -115,6 +122,8 @@ pub struct View {
     pub every_show: bool,
     /// The camera is sending a picture of the room (known while the recorder holds it open).
     pub camera_ready: bool,
+    /// The film is written and the show's music is being laid under it.
+    pub sounding: bool,
 }
 
 impl View {
@@ -129,6 +138,7 @@ impl View {
             Phase::Off => None,
             Phase::Waiting => Some("REC waiting for the camera".into()),
             Phase::Recording => Some(format!("REC {}", clock(self.seconds))),
+            Phase::Finishing if self.sounding => Some("REC adding the music".into()),
             Phase::Finishing => Some("REC finishing".into()),
         }
     }
@@ -143,6 +153,10 @@ struct Job {
     stop_at: Option<Instant>,
     /// Its encoder was ended by force.
     killed: bool,
+    /// How the filming ended, once it has and while the music is laid under the film.
+    film: Option<Outcome>,
+    /// The thread that lays the music under the film, and what gives it up.
+    sound: Option<(JoinHandle<Sound>, Halt)>,
 }
 
 /// Records the show through the camera: one recording at a time.
@@ -171,7 +185,7 @@ impl Recorder {
     pub fn phase(&self) -> Phase {
         match &self.job {
             None => Phase::Off,
-            Some(job) if job.stop_at.is_some() => Phase::Finishing,
+            Some(job) if job.stop_at.is_some() || job.film.is_some() => Phase::Finishing,
             Some(job) if lock(&job.shared.report).file.is_some() => Phase::Recording,
             Some(_) => Phase::Waiting,
         }
@@ -184,7 +198,20 @@ impl Recorder {
 
     /// True while it wants the camera's pictures: until the last one is filmed.
     pub fn wants_camera(&self) -> bool {
-        self.job.is_some()
+        self.job.as_ref().is_some_and(|job| job.film.is_none())
+    }
+
+    /// True while the film is written and the show's music is being laid under it.
+    pub fn sounding(&self) -> bool {
+        self.job.as_ref().is_some_and(|job| job.film.is_some())
+    }
+
+    /// Gives up laying the music under the film (lumap is closing and has waited long
+    /// enough): the silent film stays.
+    pub fn give_up_sound(&self) {
+        if let Some((_, halt)) = self.job.as_ref().and_then(|job| job.sound.as_ref()) {
+            halt.raise();
+        }
     }
 
     /// Who started the recording under way.
@@ -212,6 +239,8 @@ impl Recorder {
                     thread: Some(thread),
                     stop_at: None,
                     killed: false,
+                    film: None,
+                    sound: None,
                 });
                 true
             }
@@ -248,7 +277,27 @@ impl Recorder {
 
     /// Looks after the recording under way. Returns how it ended, once, when it has.
     pub fn poll(&mut self, now: Instant) -> Option<Outcome> {
+        self.poll_with(now, Music::default)
+    }
+
+    /// [`Recorder::poll`] for a show with music: `music` is asked once, when the film is
+    /// written, for what was heard while it was. When that is anything, the recording goes on
+    /// finishing while a thread lays it under the film.
+    pub fn poll_with(&mut self, now: Instant, music: impl FnOnce() -> Music) -> Option<Outcome> {
         let job = self.job.as_mut()?;
+        if job.film.is_some() {
+            if job.sound.as_ref().is_some_and(|(t, _)| !t.is_finished()) {
+                return None;
+            }
+            let mut outcome = job.film.take()?;
+            outcome.sound = match job.sound.take() {
+                Some((thread, _)) => thread.join().unwrap_or_else(|_| {
+                    Sound::Failed("the thread that adds it stopped unexpectedly".into())
+                }),
+                None => Sound::None,
+            };
+            return self.ended(outcome);
+        }
         let outcome = lock(&job.shared.report).outcome.clone();
         let ended = job.thread.as_ref().is_none_or(JoinHandle::is_finished);
         if outcome.is_none() && !ended {
@@ -264,7 +313,6 @@ impl Recorder {
             }
             return None;
         }
-        let mut job = self.job.take()?;
         if let Some(thread) = job.thread.take() {
             let _ = thread.join();
         }
@@ -276,6 +324,40 @@ impl Recorder {
             outcome.problem =
                 Some("its disk stopped answering, so the last moments may be missing".into());
         }
+        // The film is written. Music that sounded meanwhile goes under it, on a thread.
+        let takes = std::mem::take(&mut lock(&job.shared.report).takes);
+        let work = sound::plan(&takes, &music(), now);
+        if work.is_empty() {
+            return self.ended(outcome);
+        }
+        if job.killed {
+            outcome.sound = Sound::Failed("its disk stopped answering".into());
+            return self.ended(outcome);
+        }
+        let halt = Halt::default();
+        let (encoders, theirs) = (Arc::clone(&self.encoders), halt.clone());
+        let thread = std::thread::Builder::new()
+            .name("lumap-record-sound".into())
+            .spawn(move || sound::lay(&*encoders, &work, &theirs));
+        match thread {
+            Ok(thread) => {
+                job.sound = Some((thread, halt));
+                job.film = Some(outcome);
+                None
+            }
+            Err(e) => {
+                log::warn!("cannot start the thread that adds the music: {e}");
+                outcome.sound =
+                    Sound::Failed(format!("lumap could not start a thread for it ({e})"));
+                self.ended(outcome)
+            }
+        }
+    }
+
+    /// The recording is over.
+    #[allow(clippy::unnecessary_wraps)]
+    fn ended(&mut self, outcome: Outcome) -> Option<Outcome> {
+        self.job = None;
         self.last = Some(outcome.clone());
         Some(outcome)
     }
@@ -295,6 +377,7 @@ impl Recorder {
             blocked: None,
             every_show: false,
             camera_ready: false,
+            sounding: self.sounding(),
         }
     }
 }
@@ -302,7 +385,9 @@ impl Recorder {
 impl Drop for Recorder {
     /// lumap is closing: the recording is told to stop now. Its thread and its encoder finish
     /// the file if they are given the time; if not, the file plays up to its last two seconds.
+    /// Music that is still being laid under a film is given up, and the silent film stays.
     fn drop(&mut self) {
         self.stop(Duration::ZERO, Instant::now());
+        self.give_up_sound();
     }
 }

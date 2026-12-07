@@ -10,6 +10,7 @@
 //! in: the tests drive it with a clock of their own, and the thread is a loop around it.
 
 use super::files::{self, Plan, FLOOR, LOW};
+use super::sound::{Sound, Take};
 use lumap_sources::live_input::camera::CameraStream;
 use lumap_sources::record::{fit, plain, Encoders, Killer, Sink, FPS};
 use lumap_sources::Frame;
@@ -61,6 +62,8 @@ pub struct Outcome {
     pub problem: Option<String>,
     /// What else happened on the way.
     pub notes: Vec<String>,
+    /// Whether it has the show's music.
+    pub sound: Sound,
 }
 
 impl Outcome {
@@ -100,6 +103,13 @@ impl Outcome {
             line.push(' ');
             line.push_str(note);
         }
+        match &self.sound {
+            Sound::None => {}
+            Sound::Added => line.push_str(" The show's music is in it."),
+            Sound::Failed(why) => line.push_str(&format!(
+                " The music could not be added ({why}), so the video is silent."
+            )),
+        }
         line
     }
 }
@@ -115,6 +125,8 @@ pub(super) struct Report {
     pub low_space: Option<u64>,
     /// How it ended, once it has.
     pub outcome: Option<Outcome>,
+    /// Every file it finished, with the times the music is laid under it by.
+    pub takes: Vec<Take>,
 }
 
 /// What the app and the writer share.
@@ -141,6 +153,8 @@ struct Roll {
     t0: Instant,
     /// Slots gone by: written or given up.
     slots: u64,
+    /// Slots given up: the slot each run of them began at, and how many.
+    gaps: Vec<(u64, u64)>,
     /// The picture the next slot gets.
     held: Arc<Frame>,
     /// The stream and the frame count `held` came from.
@@ -271,6 +285,7 @@ impl Writer {
         if due > BEHIND {
             // Too far behind to make up: the film skips to now.
             let given_up = due - 1;
+            roll.gaps.push((roll.slots, given_up));
             roll.slots += given_up;
             self.skipped += given_up;
             due = 1;
@@ -324,6 +339,7 @@ impl Writer {
                                 .filter(|d| *d >= SLOW_START)
                                 .unwrap_or_default(),
                         slots: 0,
+                        gaps: Vec::new(),
                         held: fitted(Arc::clone(first), size),
                         seen: (0, 0),
                         dark: false,
@@ -370,8 +386,22 @@ impl Writer {
         if let Err(why) = roll.sink.finish(FINISH) {
             log::warn!("the encoder of {}: {why}", roll.part.display());
         }
-        self.files
-            .extend(files::finish(&*self.encoders, &roll.part, &roll.done));
+        let Some(file) = files::finish(&*self.encoders, &roll.part, &roll.done) else {
+            return;
+        };
+        let per = f64::from(FPS);
+        let given_up: u64 = roll.gaps.iter().map(|(_, n)| n).sum();
+        lock(&self.shared.report).takes.push(Take {
+            file: file.clone(),
+            t0: roll.t0,
+            seconds: roll.slots.saturating_sub(given_up) as f64 / per,
+            gaps: roll
+                .gaps
+                .iter()
+                .map(|(at, n)| (*at as f64 / per, *n as f64 / per))
+                .collect(),
+        });
+        self.files.push(file);
     }
 
     /// The file being written cannot go on (`why`): what there is of it is kept, and the
@@ -416,6 +446,7 @@ impl Writer {
             no_picture: self.dark as f64 / per,
             problem,
             notes: std::mem::take(&mut self.notes),
+            sound: Sound::None,
         };
         log::info!("{}", outcome.summary());
         let mut report = lock(&self.shared.report);

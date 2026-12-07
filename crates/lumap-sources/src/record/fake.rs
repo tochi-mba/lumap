@@ -1,6 +1,6 @@
 //! Stand-in encoders, for testing a recorder without ffmpeg.
 
-use super::{lock, plain, Encoders, Killer, Sink};
+use super::{lock, plain, Clip, Encoders, Halt, Killer, Sink, HALTED};
 use crate::Frame;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -21,8 +21,27 @@ pub struct Written {
     pub centre: [u8; 4],
 }
 
+/// One film a [`FakeEncoders`] was asked to lay sound under.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sounded {
+    /// The silent film.
+    pub film: PathBuf,
+    /// What was to be heard in it.
+    pub clips: Vec<Clip>,
+    /// How long the film is, in seconds.
+    pub seconds: f64,
+    /// Where the film with sound was written.
+    pub out: PathBuf,
+}
+
+/// What a [`FakeEncoders`] adds to a film it lays sound under.
+pub const FAKE_SOUND: &[u8] = b"+sound";
+
 #[derive(Default)]
 struct FakeState {
+    sounded: Mutex<Vec<Sounded>>,
+    sound_fails: AtomicBool,
+    sound_stalls: AtomicBool,
     written: Mutex<Vec<Written>>,
     starts: Mutex<Vec<PathBuf>>,
     refuse: AtomicUsize,
@@ -91,6 +110,22 @@ impl FakeEncoders {
     /// Whether [`Encoders::tidy`] fails from now on.
     pub fn tidy_fails(&self, on: bool) {
         self.state.tidy_fails.store(on, Ordering::Release);
+    }
+
+    /// Every film sound was laid under (or was to be), in order.
+    #[must_use]
+    pub fn sounded(&self) -> Vec<Sounded> {
+        lock(&self.state.sounded).clone()
+    }
+
+    /// Whether [`Encoders::sound`] fails from now on, as on a full disk.
+    pub fn sound_fails(&self, on: bool) {
+        self.state.sound_fails.store(on, Ordering::Release);
+    }
+
+    /// While set, [`Encoders::sound`] does not come back until it is halted.
+    pub fn sound_stalls(&self, on: bool) {
+        self.state.sound_stalls.store(on, Ordering::Release);
     }
 }
 
@@ -182,5 +217,34 @@ impl Encoders for FakeEncoders {
         std::fs::copy(part, done)
             .map(|_| ())
             .map_err(|e| plain(&e.to_string()))
+    }
+
+    /// The film with [`FAKE_SOUND`] after it.
+    fn sound(
+        &self,
+        film: &Path,
+        clips: &[Clip],
+        seconds: f64,
+        out: &Path,
+        halt: &Halt,
+    ) -> Result<(), String> {
+        lock(&self.state.sounded).push(Sounded {
+            film: film.to_path_buf(),
+            clips: clips.to_vec(),
+            seconds,
+            out: out.to_path_buf(),
+        });
+        while self.state.sound_stalls.load(Ordering::Acquire) && !halt.raised() {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        if halt.raised() {
+            return Err(HALTED.into());
+        }
+        if self.state.sound_fails.load(Ordering::Acquire) {
+            return Err(plain("Error writing trailer: No space left on device"));
+        }
+        let mut bytes = std::fs::read(film).map_err(|e| plain(&e.to_string()))?;
+        bytes.extend_from_slice(FAKE_SOUND);
+        std::fs::write(out, bytes).map_err(|e| plain(&e.to_string()))
     }
 }

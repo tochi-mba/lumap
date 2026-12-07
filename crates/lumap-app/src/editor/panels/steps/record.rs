@@ -18,7 +18,7 @@ pub fn megabytes(bytes: u64) -> String {
 
 /// What the card says under its button while nothing is recording and nothing has been.
 const WHAT: &str = "Films the wall through the camera into a video file beside the show. \
-                    No sound.";
+                    The show's music is added when it stops.";
 
 /// The card, in the Show step's left panel.
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {

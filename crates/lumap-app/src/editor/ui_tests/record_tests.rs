@@ -219,3 +219,129 @@ fn closing_lumap_waits_for_the_recording_to_be_finished() {
     assert_eq!(h.state().panels.record.phase, Phase::Off);
     assert_eq!(fake.finished(), 1);
 }
+
+/// Gives the show one long song and a player that makes no sound of its own.
+fn with_music(h: &mut Harness<'static, LumapApp>) {
+    use crate::editor::jukebox::Jukebox;
+    use lumap_core::soundtrack::Track;
+    use lumap_sources::audio::player::FakeOut;
+    let editor = &mut h.state_mut().editor;
+    editor.jukebox = Jukebox::new(Arc::new(FakeOut::new(0.0)));
+    editor.project.soundtrack.tracks.push(Track {
+        path: "songs/long.flac".into(),
+        title: String::new(),
+        seconds: 3600.0,
+    });
+}
+
+#[test]
+fn a_recording_of_a_show_with_music_is_saved_with_the_music() {
+    let (mut h, fake, dir) = show_step("camera for a film with music (ui test)");
+    with_music(&mut h);
+    assert!(h
+        .query_by_label_contains("The show's music is added when it stops")
+        .is_some());
+    click(&mut h, "Record the show");
+    until(&mut h, Phase::Recording);
+    assert_eq!(h.state().record_state()["adding_sound"], false);
+    // The music starts while it records, and plays until after the stop.
+    let clock = h.state().editor.sources.time();
+    assert!(h.state_mut().editor.toggle_music(clock));
+    std::thread::sleep(Duration::from_millis(300));
+    h.run_steps(2);
+    click(&mut h, "Stop recording");
+    until(&mut h, Phase::Off);
+    settle(&mut h);
+    let last = h.state().panels.record.last.clone().unwrap();
+    assert_eq!(last.sound, crate::editor::record::Sound::Added, "{last:?}");
+    assert!(h.query_all_by_label(&last.summary()).count() >= 1);
+    // The file under the recording's name is the one with sound, and nothing is beside it.
+    let film = std::fs::read(&last.files[0]).unwrap();
+    assert!(film.ends_with(lumap_sources::record::FAKE_SOUND));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    // What was laid under it: the song from its beginning, starting where the film was when
+    // the music started.
+    let sounded = fake.sounded();
+    assert_eq!(sounded.len(), 1);
+    let clip = &sounded[0].clips[0];
+    assert!(clip.file.ends_with("long.flac"), "{clip:?}");
+    assert!(clip.at > 0.0 && clip.from.abs() < 1e-6, "{clip:?}");
+    assert!(clip.at + clip.seconds() <= sounded[0].seconds + 1e-6);
+    // The lab's state says so.
+    let state = h.state().record_state();
+    assert_eq!(state["last"]["sound"], true);
+    assert!(state["last"]["sound_problem"].is_null());
+    assert_eq!(state["adding_sound"], false);
+    assert!(
+        h.state().editor.jukebox.heard(clock + 100.0).is_empty(),
+        "nothing is noted once the film is written"
+    );
+
+    // The next one fails to get its music: the silent video is kept, and the reason is said.
+    fake.sound_fails(true);
+    click(&mut h, "Record the show");
+    until(&mut h, Phase::Recording);
+    std::thread::sleep(Duration::from_millis(100));
+    click(&mut h, "Stop recording");
+    until(&mut h, Phase::Off);
+    let state = h.state().record_state();
+    assert_eq!(state["last"]["sound"], false);
+    assert_eq!(state["last"]["sound_problem"], "the disk is full");
+    assert!(h
+        .state()
+        .editor
+        .status
+        .ends_with("The music could not be added (the disk is full), so the video is silent."));
+    let last = h.state().panels.record.last.clone().unwrap();
+    assert!(!std::fs::read(&last.files[0])
+        .unwrap()
+        .ends_with(lumap_sources::record::FAKE_SOUND));
+}
+
+#[test]
+fn closing_lumap_waits_for_the_music_to_be_laid_under_the_film() {
+    let (mut h, fake, _dir) = show_step("camera for a close with music (ui test)");
+    with_music(&mut h);
+    click(&mut h, "Record the show");
+    until(&mut h, Phase::Recording);
+    let clock = h.state().editor.sources.time();
+    assert!(h.state_mut().editor.toggle_music(clock));
+    std::thread::sleep(Duration::from_millis(100));
+    h.run_steps(2);
+    fake.sound_stalls(true);
+    h.input_mut()
+        .viewports
+        .entry(egui::ViewportId::ROOT)
+        .or_default()
+        .events
+        .push(egui::ViewportEvent::Close);
+    h.run_steps(1);
+    // The film is written, and the close is still held for its music.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !h.state().panels.record.sounding {
+        assert!(Instant::now() < deadline, "the music was never begun");
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    h.run_steps(3);
+    assert!(h.state().live.closing.is_some());
+    assert_eq!(
+        h.state().editor.status,
+        "Adding the music to the recording, then closing."
+    );
+    assert_eq!(h.state().record_state()["adding_sound"], true);
+    assert!(h.query_all_by_label("REC adding the music").count() >= 1);
+    // Asking to stop it now says what it is doing.
+    h.key_press(Key::R);
+    h.run_steps(1);
+    assert_eq!(h.state().panels.record.phase, Phase::Finishing);
+    fake.sound_stalls(false);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while h.state().live.closing.is_some() {
+        assert!(Instant::now() < deadline, "the close was never let through");
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    let last = h.state().panels.record.last.clone().unwrap();
+    assert_eq!(last.sound, crate::editor::record::Sound::Added);
+}

@@ -9,6 +9,9 @@
 //! was killed, or whose computer lost power, plays up to its last two seconds. [`Encoders::tidy`]
 //! then turns such a part file into an ordinary MP4 without encoding anything again.
 //!
+//! A recording is filmed without sound. [`Encoders::sound`] lays the show's music under a
+//! finished one ([`sound`]): the pictures copied, the songs placed where they were heard.
+//!
 //! [`Encoders`] and [`Sink`] are traits so the recorder is tested against [`FakeEncoders`].
 
 use crate::video::Tools;
@@ -304,6 +307,17 @@ pub trait Encoders: Send + Sync {
     fn start(&self, size: (u32, u32), title: &str, out: &Path) -> Result<Box<dyn Sink>, String>;
     /// Turns the part file `part` into the ordinary video `done`. `part` is left as it is.
     fn tidy(&self, part: &Path, done: &Path) -> Result<(), String>;
+    /// Writes `out`: the pictures of `film` (`seconds` long), copied, with `clips` as its
+    /// sound. `film` is left as it is, and nothing is left at `out` when it fails or `halt` is
+    /// raised. This takes as long as reading the songs does: call it on a thread.
+    fn sound(
+        &self,
+        film: &Path,
+        clips: &[Clip],
+        seconds: f64,
+        out: &Path,
+        halt: &Halt,
+    ) -> Result<(), String>;
 }
 
 /// Recording through ffmpeg: the default [`Encoders`].
@@ -411,12 +425,17 @@ impl Run {
     /// Waits for ffmpeg to end, up to `patience`, and ends it by force after that. `Ok` when
     /// it ended by itself and well.
     fn end(&mut self, patience: Duration) -> Result<(), String> {
+        self.end_unless(patience, &Halt::default())
+    }
+
+    /// [`Run::end`], given up as soon as `halt` is raised.
+    fn end_unless(&mut self, patience: Duration, halt: &Halt) -> Result<(), String> {
         self.stdin = None;
         let deadline = Instant::now() + patience;
         let status = loop {
             match lock(&self.child).try_wait() {
                 Ok(Some(status)) => break Some(status),
-                Ok(None) if Instant::now() < deadline => {}
+                Ok(None) if Instant::now() < deadline && !halt.raised() => {}
                 _ => break None,
             }
             std::thread::sleep(Duration::from_millis(10));
@@ -432,6 +451,7 @@ impl Run {
         match status {
             Some(s) if s.success() => Ok(()),
             Some(_) => Err(plain(&self.last_words())),
+            None if halt.raised() => Err(HALTED.into()),
             None => Err(format!(
                 "ffmpeg did not finish within {} s",
                 patience.as_secs()
@@ -531,10 +551,37 @@ impl Encoders for Ffmpeg {
         }
         result
     }
+
+    fn sound(
+        &self,
+        film: &Path,
+        clips: &[Clip],
+        seconds: f64,
+        out: &Path,
+        halt: &Halt,
+    ) -> Result<(), String> {
+        let args = sound_args(film, clips, seconds, out).ok_or("no music was heard in it")?;
+        if sound::command_len(&args) > sound::LONGEST_COMMAND {
+            return Err("the music started and stopped too often to be put together".into());
+        }
+        // Reading the songs and writing AAC is many times faster than playing them: a slow
+        // computer is allowed as long as the film lasts, and two minutes more.
+        let patience = Duration::from_secs_f64(120.0 + seconds.clamp(0.0, 86_400.0));
+        let mut run = Run::start(&self.tools(), args)?;
+        let result = run.end_unless(patience, halt);
+        if result.is_err() {
+            let _ = std::fs::remove_file(out);
+        }
+        result
+    }
 }
 
 mod fake;
+pub mod sound;
+#[cfg(test)]
+mod sound_tests;
 #[cfg(test)]
 mod tests;
 
-pub use fake::{FakeEncoders, Written};
+pub use fake::{FakeEncoders, Sounded, Written, FAKE_SOUND};
+pub use sound::{sound_args, Clip, Halt, HALTED};
