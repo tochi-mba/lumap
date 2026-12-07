@@ -88,10 +88,22 @@ impl LumapApp {
         self.live.awake.is_some()
     }
 
-    /// The show's camera (its choice, or the first one), if there is a camera at all.
+    /// The show's camera (its choice, or the first one), if there is a camera at all. `None`
+    /// too while the cameras are still being listed and the show has not chosen one.
     pub(crate) fn camera_device(&mut self) -> Option<String> {
         let chosen = self.editor.project.camera.device.clone();
         self.camera.resolve(&chosen)
+    }
+
+    /// What to say when [`LumapApp::camera_device`] has no camera: that there is none, or that
+    /// the cameras are still being listed (on a thread of their own) and the answer is a
+    /// moment away.
+    pub(crate) fn no_camera(&self) -> String {
+        if self.camera.looking() {
+            "Still looking for cameras. Try again in a moment.".into()
+        } else {
+            "There is no camera.".into()
+        }
     }
 
     /// Starts a scan, drift check or re-align of one projector, or of every projector that is
@@ -115,9 +127,13 @@ impl LumapApp {
                 return Err("A scan is already running.".into());
             }
         }
-        let device = self
-            .camera_device()
-            .ok_or("There is no camera. Plug one in, or pick one in Setup.")?;
+        let Some(device) = self.camera_device() else {
+            return Err(if self.camera.looking() {
+                self.no_camera()
+            } else {
+                "There is no camera. Plug one in, or pick one in Setup.".into()
+            });
+        };
         // A projector that is not on a display shows its stripes in a window on this screen,
         // where the camera cannot see them: scan only the ones that are.
         let unplaced = self.editor.unplaced_projectors(&self.monitors);
@@ -152,7 +168,11 @@ impl LumapApp {
         } else {
             Vec::new()
         };
+        // A reveal still playing gives its projectors back first: the scan remembers which
+        // windows were open, to put them back the same way.
+        self.end_reveal();
         let root = scan::scan_root(self.editor.path.as_deref());
+        self.panels.scan_ui = panels::scan::ScanUi::default();
         self.scan = Some(ScanSession::start(
             kind,
             &self.editor,
@@ -177,6 +197,11 @@ impl LumapApp {
         self.editor
             .scans
             .sync(&self.editor.project, &self.editor.base_dir());
+        let over = |r: &scan::reveal::Reveal| r.at(now).is_none();
+        if self.editor.show_mode || self.editor.reveal.as_ref().is_some_and(over) {
+            self.end_reveal();
+        }
+        let mut landed = false;
         let Some(session) = &mut self.scan else {
             return;
         };
@@ -200,6 +225,7 @@ impl LumapApp {
         self.live.outcome = Some(match session.phase().clone() {
             Phase::Done => {
                 let adopted = session.adopt(&mut self.editor);
+                landed = kind != Kind::Drift && adopted > 0;
                 if kind == Kind::Drift {
                     self.live.drift = Some(session.drifts().to_vec());
                 } else {
@@ -239,6 +265,70 @@ impl LumapApp {
             Phase::Cancelled => Err("The scan was cancelled.".into()),
             Phase::Showing | Phase::Decoding | Phase::Adjust(_) => return,
         });
+        if landed {
+            // The scan is in the show: prove it on the wall.
+            self.start_reveal(now);
+        }
+    }
+
+    /// Plays the reveal on the wall: every scanned projector of the scan on the sheet (or,
+    /// with no scan there, of the show) draws what its scan found for a few seconds. A
+    /// projector whose window is closed gets it opened for as long as the reveal plays.
+    pub(crate) fn start_reveal(&mut self, now: Instant) {
+        if self.editor.show_mode {
+            return;
+        }
+        self.end_reveal();
+        let of_scan: Option<Vec<String>> = self
+            .scan
+            .as_ref()
+            .map(|s| s.projectors().map(str::to_string).collect());
+        let projectors: Vec<String> = self
+            .editor
+            .project
+            .outputs
+            .iter()
+            .map(|o| &o.id)
+            .filter(|id| of_scan.as_ref().is_none_or(|ids| ids.contains(id)))
+            .filter(|id| self.editor.scans.get(id).is_some())
+            .cloned()
+            .collect();
+        if projectors.is_empty() {
+            return;
+        }
+        let opened: Vec<String> = projectors
+            .iter()
+            .filter(|id| !self.editor.open_outputs.contains(id))
+            .cloned()
+            .collect();
+        self.editor.open_outputs.extend(opened.iter().cloned());
+        self.editor.reveal = Some(scan::reveal::Reveal::new(projectors, opened, now));
+    }
+
+    /// Ends the reveal, closing the projector windows that were opened for it (show mode
+    /// keeps its windows).
+    fn end_reveal(&mut self) {
+        if let Some(reveal) = self.editor.reveal.take() {
+            if !self.editor.show_mode {
+                self.editor
+                    .open_outputs
+                    .retain(|id| !reveal.opened().contains(id));
+            }
+        }
+    }
+
+    /// The scan sheet, while it is up.
+    pub(crate) fn scan_sheet(&mut self, ctx: &egui::Context, actions: &mut panels::Actions) {
+        if self.panels.scan_sheet {
+            panels::scan::sheet(
+                ctx,
+                &self.editor,
+                self.scan.as_ref(),
+                &self.live.skipped,
+                &mut self.panels,
+                actions,
+            );
+        }
     }
 
     /// The camera features' part of a frame: the lab, scans, the vision worker, live room
@@ -503,13 +593,12 @@ impl LumapApp {
         }
     }
 
-    /// Carries out a scan request from the panels.
-    pub(crate) fn run_scan_action(
-        &mut self,
-        request: Option<(Kind, Option<String>)>,
-        now: Instant,
-    ) {
-        let Some((kind, projector)) = request else {
+    /// Carries out what the panels asked of the scan: start one, or play its reveal again.
+    pub(crate) fn run_scan_action(&mut self, actions: &panels::Actions, now: Instant) {
+        if actions.scan_reveal {
+            self.start_reveal(now);
+        }
+        let Some((kind, projector)) = actions.scan.clone() else {
             return;
         };
         if let Err(e) = self.start_scan(kind, projector.as_deref(), now) {

@@ -13,8 +13,10 @@ use lumap_core::project::{Crop, Playback, Project, SourceKind};
 use lumap_core::undo::{Command, History, SetValue};
 use lumap_core::warp::WarpKind;
 use lumap_render::scene::MaskCache;
+use lumap_sources::live_input::camera::{self, CameraBackend};
 use lumap_sources::SourceSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Instant;
 
 /// What the inspector shows.
@@ -181,6 +183,8 @@ pub struct Editor {
     pub status: String,
     /// Opened sources.
     pub sources: SourceSet,
+    /// Where camera content finds its cameras: the platform's, or stand-ins in tests.
+    pub cameras: Arc<dyn CameraBackend>,
     /// Mask raster cache for scene building.
     pub mask_cache: MaskCache,
     /// Output windows the user has opened (ids).
@@ -220,6 +224,8 @@ pub struct Editor {
     /// While a scan runs: the projector showing a pattern, and the pattern. Every other open
     /// projector shows black.
     pub scan_pattern: Option<(String, std::sync::Arc<lumap_sources::Frame>)>,
+    /// After a scan lands: the reveal playing on the scanned projectors.
+    pub reveal: Option<super::scan::reveal::Reveal>,
     /// Counts the patterns a scan has put up, so a projector window can say which one it drew.
     pub scan_generation: u64,
     /// What the scanned projector's window has drawn on its display: the pattern's generation
@@ -266,12 +272,24 @@ pub enum AlignOp {
 impl Editor {
     /// Creates an editor around a project.
     pub fn new(project: Project, path: Option<PathBuf>) -> Self {
+        Self::with_cameras(project, path, camera::backend())
+    }
+
+    /// [`Editor::new`] with camera content reaching its cameras through `cameras`.
+    ///
+    /// No camera is opened here, however slow: camera content starts its camera on a thread of
+    /// its own and is black until the first picture arrives.
+    pub fn with_cameras(
+        project: Project,
+        path: Option<PathBuf>,
+        cameras: Arc<dyn CameraBackend>,
+    ) -> Self {
         let base = path
             .as_deref()
             .and_then(Path::parent)
             .unwrap_or(Path::new("."))
             .to_path_buf();
-        let (mut sources, errors) = SourceSet::open(&project, &base);
+        let (mut sources, errors) = SourceSet::open_with(&project, &base, &cameras);
         sources.poll();
         let status = if errors.is_empty() {
             String::from("ready")
@@ -289,6 +307,7 @@ impl Editor {
             osc: None,
             status,
             sources: SourceSet::open(&Project::default(), &base).0,
+            cameras,
             mask_cache: MaskCache::default(),
             open_outputs: Vec::new(),
             escape_armed: None,
@@ -308,6 +327,7 @@ impl Editor {
             remote: None,
             scans: super::scan::ScanStore::default(),
             scan_pattern: None,
+            reveal: None,
             scan_generation: 0,
             scan_shown: None,
             hand_cursor: std::collections::HashMap::new(),
@@ -324,8 +344,20 @@ impl Editor {
 
     /// Opens a project file.
     pub fn open(path: &Path) -> Result<Self, lumap_core::project::ProjectError> {
+        Self::open_with(path, camera::backend())
+    }
+
+    /// [`Editor::open`] with camera content reaching its cameras through `cameras`.
+    pub fn open_with(
+        path: &Path,
+        cameras: Arc<dyn CameraBackend>,
+    ) -> Result<Self, lumap_core::project::ProjectError> {
         let project = Project::load(path)?;
-        Ok(Self::new(project, Some(path.to_path_buf())))
+        Ok(Self::with_cameras(
+            project,
+            Some(path.to_path_buf()),
+            cameras,
+        ))
     }
 
     /// Folder relative paths resolve against.
@@ -337,9 +369,13 @@ impl Editor {
             .to_path_buf()
     }
 
-    /// Re-opens every source (after sources were added, removed or edited).
+    /// Re-opens every source (after sources were added, removed or edited). Camera content
+    /// that is unchanged keeps its running camera, so its picture does not drop out while the
+    /// camera is opened again.
     pub fn reload_sources(&mut self) {
-        let (mut sources, errors) = SourceSet::open(&self.project, &self.base_dir());
+        let (mut sources, errors) =
+            SourceSet::open_with(&self.project, &self.base_dir(), &self.cameras);
+        sources.keep_cameras(&mut self.sources);
         sources.poll();
         self.sources = sources;
         self.sources_epoch += 1;

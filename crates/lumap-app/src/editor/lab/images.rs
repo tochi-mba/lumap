@@ -121,7 +121,35 @@ pub fn state(app: &mut LumapApp) -> Value {
         "cues": cues,
         "camera": camera_info(app),
         "scan": app.scan.as_ref().map(|s| format!("{:?}", s.progress())),
+        "scan_story": app.scan.as_ref().map(scan_story),
         "fps": app.fps(),
+    })
+}
+
+/// How a scan in progress is going, as the sheet tells it: what it is doing with the pattern
+/// that is up, how exactly pixels are placed so far, and how clearly each stripe pair read.
+fn scan_story(scan: &crate::editor::scan::ScanSession) -> Value {
+    let precision = scan.preview().and_then(|p| p.precision());
+    let pairs: Vec<Value> = scan
+        .pairs()
+        .iter()
+        .map(|p| {
+            json!({
+                "axis": format!("{:?}", p.axis),
+                "bit": p.bit,
+                "contrast": p.contrast,
+                "reshot": p.reshot,
+            })
+        })
+        .collect();
+    json!({
+        "stage": format!("{:?}", scan.stage()),
+        "stripes": scan.stripes(),
+        "precision": precision.map(|(across, down)| json!({ "across": across, "down": down })),
+        "pairs": pairs,
+        "reshoots": scan.reshoots(),
+        "lag_ms": scan.lag().map(|l| l.as_millis()),
+        "aiming": scan.aim_view().map(|v| v.problems.is_empty()),
     })
 }
 
@@ -144,6 +172,7 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
     json!({
         "chosen": app.editor.project.camera.device,
         "devices": devices,
+        "looking": app.camera.looking(),
         "status": status,
         "vision_fps": app.vision.as_ref().map(|v| v.seen().fps),
     })
@@ -224,7 +253,7 @@ pub fn vision(app: &mut LumapApp, name: &str, now: Instant) -> Reply {
         };
     }
     let Some(device) = app.camera_device() else {
-        return Reply::Error(409, "There is no camera.".into());
+        return Reply::Error(409, app.no_camera());
     };
     let Some(frame) = app.camera.latest(&device, now) else {
         return Reply::Error(503, "The camera has no picture yet.".into());

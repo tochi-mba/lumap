@@ -1,6 +1,7 @@
 //! Output windows: one borderless, always-on-top viewport per open output.
 
 use super::handles::{self, HandleState, Mapping};
+use super::scan::{reveal, ScanData};
 use super::{monitor_at, physical_to_points, scene_for, Editor, MonitorInfo};
 use eframe::egui::{self, Sense};
 use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
@@ -157,6 +158,8 @@ pub struct OutputUiState {
     pub last_pos: Option<egui::Pos2>,
     /// The scan pattern on screen, as a texture, keyed by the frame it came from.
     pub pattern: Option<(usize, egui::TextureHandle)>,
+    /// The room's edges for the reveal, as a texture, keyed by the scan they came from.
+    pub reveal: Option<(usize, egui::TextureHandle)>,
     /// Frames this window has been shown.
     pub frames: u32,
     /// Fullscreen has been asked for.
@@ -170,6 +173,7 @@ impl Default for OutputUiState {
             last_move: Instant::now(),
             last_pos: None,
             pattern: None,
+            reveal: None,
             frames: 0,
             fullscreen: false,
         }
@@ -213,6 +217,40 @@ fn paint_pattern(
             egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
             egui::Color32::WHITE,
         );
+    }
+}
+
+/// Draws one moment of the reveal over the whole window: what this projector's scan found, on
+/// the real wall it was found on.
+fn paint_reveal(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    id: &str,
+    moment: reveal::Moment,
+    scan: &Arc<ScanData>,
+    cache: &mut Option<(usize, egui::TextureHandle)>,
+) {
+    let key = Arc::as_ptr(scan) as usize;
+    if cache.as_ref().is_none_or(|(k, _)| *k != key) {
+        let glow = reveal::glow(&scan.edges, 960);
+        if glow.width == 0 || glow.height == 0 {
+            return;
+        }
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [glow.width as usize, glow.height as usize],
+            &glow.data,
+        );
+        let tex = ui.ctx().load_texture(
+            format!("scan-reveal:{id}"),
+            image,
+            egui::TextureOptions::LINEAR,
+        );
+        *cache = Some((key, tex));
+    }
+    if let Some((_, tex)) = cache {
+        let size = (scan.photo.width, scan.photo.height);
+        let found = &scan.found;
+        reveal::paint(ui.painter(), rect, moment, tex.id(), found, size, 1.0);
     }
 }
 
@@ -292,6 +330,13 @@ pub fn show_output_windows(
         } else {
             scene_for(editor, &id).map(Arc::new)
         };
+        // After a scan lands, its projectors draw what it found over the show for a moment.
+        let revealed = editor
+            .reveal
+            .as_ref()
+            .filter(|r| scan.is_none() && r.covers(&id))
+            .and_then(|r| r.at(now))
+            .zip(editor.scans.get(&id));
         let hand = editor.hand_cursor.get(&id).copied();
         let viewport_id = egui::ViewportId::from_hash_of(("lumap-output", &id));
         let mut close = false;
@@ -305,7 +350,8 @@ pub fn show_output_windows(
         let state = ui_state.entry(id.clone()).or_default();
         state.handles.snap = snap;
         state.handles.grid = 0;
-        let editing = !editor.show_mode && editor.edit_on_wall && scan.is_none();
+        let editing =
+            !editor.show_mode && editor.edit_on_wall && scan.is_none() && revealed.is_none();
         ctx.show_viewport_immediate(viewport_id, builder, |ui, class| {
             let rect = ui.max_rect();
             // The whole window, not just the content area, so no light-grey strip shows on the
@@ -346,6 +392,10 @@ pub fn show_output_windows(
                     ui.ctx().request_repaint();
                 }
             }
+            if let Some((moment, found)) = &revealed {
+                paint_reveal(ui, rect, &id, *moment, found, &mut state.reveal);
+                ui.ctx().request_repaint();
+            }
             if let Some(p) = hand {
                 draw_hand_cursor(ui.painter(), rect, p);
             }
@@ -374,6 +424,9 @@ pub fn show_output_windows(
         });
         if scan.is_none() {
             state.pattern = None;
+        }
+        if revealed.is_none() {
+            state.reveal = None;
         }
         if go_fullscreen {
             ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Fullscreen(true));

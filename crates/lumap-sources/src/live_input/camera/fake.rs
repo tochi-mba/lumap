@@ -81,13 +81,6 @@ impl FakeCamera {
         }
     }
 
-    /// Stops every open stream the way their users do ([`CameraStream::stop`]), with `why`.
-    pub fn stop_all(&self, why: &str) {
-        for s in self.live_streams() {
-            s.stop(why);
-        }
-    }
-
     /// How many streams `open` has started, so tests can check a camera is shared.
     pub fn opens(&self) -> usize {
         self.opens.load(Ordering::Acquire)

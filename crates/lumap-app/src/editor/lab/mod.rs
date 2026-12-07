@@ -109,6 +109,9 @@ impl LabRuntime {
 
     /// Answers new requests and finishes waiting ones; call once per frame.
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
+        // The cameras are listed on a thread of their own. With the lab on, ask from the first
+        // frame, so a script's first request finds "the first camera" already known.
+        app.camera.devices();
         for pending in self.server.drain() {
             self.handle(app, ctx, pending, now);
         }
@@ -134,7 +137,7 @@ impl LabRuntime {
             }),
             LabRequest::Camera { settle_ms, frames } => {
                 let Some(device) = app.camera_device() else {
-                    pending.reply(Reply::Error(409, "There is no camera.".into()));
+                    pending.reply(Reply::Error(409, app.no_camera()));
                     return;
                 };
                 let seen = app
@@ -193,7 +196,7 @@ impl LabRuntime {
             },
             LabRequest::Record { seconds } => {
                 let Some(device) = app.camera_device() else {
-                    pending.reply(Reply::Error(409, "There is no camera.".into()));
+                    pending.reply(Reply::Error(409, app.no_camera()));
                     return;
                 };
                 let stamp = images::stamp();
@@ -327,7 +330,7 @@ impl LabRuntime {
                 mut seen,
             } => {
                 let Some(device) = app.camera_device() else {
-                    pending.reply(Reply::Error(409, "There is no camera.".into()));
+                    pending.reply(Reply::Error(409, app.no_camera()));
                     return None;
                 };
                 let Some(stream) = app.camera.ensure(&device, now) else {

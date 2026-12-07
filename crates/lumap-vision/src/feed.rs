@@ -62,9 +62,25 @@ pub fn is_blank(width: u32, height: u32, rgba: &[u8]) -> bool {
 /// into the dark around it. On a test rig a room at night was exactly black over a quarter of
 /// the picture; the paused sign over ninety-nine hundredths of it, with nothing dim at all.
 pub fn is_dead(width: u32, height: u32, rgba: &[u8]) -> bool {
+    drawing(width, height, rgba).is_some()
+}
+
+/// True when the picture is a sign and not a room: black through and through but for a drawing
+/// that is plainly there (a loading spinner, a padlock, a crossed-out phone). A phone streamed
+/// as a webcam sends one while it connects, while it is locked and while its camera is paused.
+/// Plain black can also be a camera in a dark room; this cannot, because whatever is bright in
+/// a room glows into the dark around it. On a test rig the padlock lit one sample in eighty and
+/// the spinner one in a hundred and fifty, each on exact black with nothing dim.
+pub fn is_sign(width: u32, height: u32, rgba: &[u8]) -> bool {
+    drawing(width, height, rgba).is_some_and(|(lit, samples)| lit > samples / 500)
+}
+
+/// For a dead picture (see [`is_dead`]): how many of its samples are lit, and how many samples
+/// there are. `None` for a picture with a room in it.
+fn drawing(width: u32, height: u32, rgba: &[u8]) -> Option<(usize, usize)> {
     let (w, h) = (width as usize, height as usize);
     if w == 0 || h == 0 || rgba.len() < w * h * 4 {
-        return true;
+        return Some((0, 0));
     }
     // Every fourth pixel each way. The drawing may light what a blank picture may show, and
     // one sample in five hundred may be dim: the soft edge of a drawn line.
@@ -79,12 +95,12 @@ pub fn is_dead(width: u32, height: u32, rgba: &[u8]) -> bool {
                 drawn += 1;
                 dim += usize::from(v <= DARK);
                 if drawn as f64 > drawn_most || dim > dim_most {
-                    return false;
+                    return None;
                 }
             }
         }
     }
-    true
+    Some((drawn - dim, samples))
 }
 
 #[cfg(test)]
@@ -174,6 +190,14 @@ mod tests {
         // A loading spinner or a paused sign: a small hard-edged drawing on black.
         let s = spinner();
         assert!(is_blank(W, H, &s.data) && is_dead(W, H, &s.data));
+        assert!(is_sign(W, H, &s.data), "and plainly a drawing");
+        assert!(
+            !is_sign(W, H, &black.data),
+            "plain black may be a dark room"
+        );
+        // One hot pixel on black is no drawing.
+        let speck = picture(|x, y| if (x, y) == (160, 88) { 255 } else { 0 });
+        assert!(is_dead(W, H, &speck.data) && !is_sign(W, H, &speck.data));
         // A dark room is grainy, a covered lens rarely quite black.
         let grain = picture(|x, y| ((x * 7 + y * 13) % 5) as u8);
         assert!(!is_dead(W, H, &grain.data));
@@ -194,5 +218,7 @@ mod tests {
             }
         });
         assert!(!is_dead(W, H, &wall.data));
+        assert!(!is_sign(W, H, &wall.data) && !is_sign(W, H, &lamp.data));
+        assert!(!is_sign(0, 0, &[]), "no picture at all is not a sign");
     }
 }

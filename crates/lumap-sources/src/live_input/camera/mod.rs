@@ -11,16 +11,23 @@
 //! the newest frame (a single slot, never a queue), so a slow reader skips frames instead of
 //! falling behind, and [`CameraStream::frames_seen`] tells a reader when a fresh one arrived.
 //! [`FakeCamera`] stands in for real hardware in tests.
+//!
+//! Opening a camera can take seconds, so nothing that draws opens one itself: a [`Reopener`]
+//! makes every attempt on a thread of its own and tries a camera that dropped out again. The
+//! content source ([`open_source`]) is built on one.
 
 mod fake;
 mod ffmpeg;
 mod parse;
+mod reopen;
+mod source;
 #[cfg(test)]
 mod tests;
 
 pub use fake::{FakeCamera, FrameFn};
 pub use ffmpeg::FfmpegCamera;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
+pub use reopen::{Reopener, FIRST_RETRY, LOOK, SLOWEST_RETRY};
 
 use crate::{Frame, FrameSource, SourceError};
 use std::collections::HashMap;
@@ -89,7 +96,8 @@ pub trait CameraBackend: Send + Sync {
     ) -> Result<Arc<dyn CameraStream>, SourceError>;
 }
 
-/// The default backend for this platform: ffmpeg found the way videos find it.
+/// The default backend for this platform: ffmpeg found the way videos find it, each time it is
+/// run, so a camera opened after the ffmpeg path setting changed uses the new one.
 pub fn backend() -> Arc<dyn CameraBackend> {
     Arc::new(FfmpegCamera::default())
 }
@@ -200,68 +208,18 @@ pub fn shared(
     Ok(opened)
 }
 
-/// The stream now running for `device`, if something has it open. Never starts a camera, and
-/// never waits for one that is being started.
-fn running(device: &str) -> Option<Arc<dyn CameraStream>> {
-    let camera = lock(registry()).get(device).map(Arc::clone)?;
-    let stream = camera.try_lock().ok()?;
-    stream
-        .as_ref()
-        .and_then(Weak::upgrade)
-        .filter(|s| s.error().is_none())
-}
-
-/// A camera as a content source: always its newest frame, shared rather than copied.
-struct CameraSource {
-    /// The name its stream is shared under.
-    device: String,
-    stream: Arc<dyn CameraStream>,
-}
-
-impl FrameSource for CameraSource {
-    fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
-        // A camera that stopped keeps its last picture. Once something starts it again (the
-        // editor does, for a phone that dropped out or sent no picture) the content carries
-        // on with the new stream.
-        if self.stream.error().is_some() {
-            if let Some(next) = running(&self.device) {
-                self.stream = next;
-            }
-        }
-        self.stream.latest()
-    }
-    fn is_live(&self) -> bool {
-        true
-    }
-}
-
-/// Opens a camera as a live content source through the default backend. An empty `device` is
-/// the first camera.
-pub fn open_source(id: &str, device: &str) -> Result<Box<dyn FrameSource>, SourceError> {
-    open_source_with(backend().as_ref(), id, device)
+/// A camera as a live content source through the default backend. An empty `device` is the
+/// first camera.
+///
+/// Returns at once and opens nothing: the camera starts on a thread of its own when the source
+/// is first polled. The source is black until the first picture arrives, keeps the last one
+/// while the camera is away, and tries a camera that will not open or that drops out again
+/// after 2, 4 and then every 8 seconds.
+pub fn open_source(device: &str) -> Box<dyn FrameSource> {
+    open_source_with(backend(), device)
 }
 
 /// [`open_source`] through a given backend, so tests and previews can use a [`FakeCamera`].
-/// `id` is the project source the camera feeds; it names the source when no capture API exists
-/// on this platform.
-pub fn open_source_with(
-    backend: &dyn CameraBackend,
-    id: &str,
-    device: &str,
-) -> Result<Box<dyn FrameSource>, SourceError> {
-    match shared(backend, device, &CaptureSettings::default()) {
-        Ok(stream) => {
-            // An unnamed camera is shared under the name of the first one listed.
-            let device = if device.is_empty() {
-                stream.name().to_string()
-            } else {
-                device.to_string()
-            };
-            Ok(Box::new(CameraSource { device, stream }))
-        }
-        Err(SourceError::Unavailable(_, what)) => {
-            Err(SourceError::Unavailable(id.to_string(), what))
-        }
-        Err(e) => Err(e),
-    }
+pub fn open_source_with(backend: Arc<dyn CameraBackend>, device: &str) -> Box<dyn FrameSource> {
+    Box::new(source::CameraSource::new(backend, device))
 }

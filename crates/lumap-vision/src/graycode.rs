@@ -76,6 +76,19 @@ impl GrayCode {
     pub fn frames(&self) -> &[PatternFrame] {
         &self.frames
     }
+    /// The projector's size in pixels.
+    pub fn size(&self) -> (u32, u32) {
+        (self.w, self.h)
+    }
+    /// Stripe pairs this sequence shows across and down.
+    pub fn bits(&self) -> (u32, u32) {
+        (self.bx, self.by)
+    }
+    /// Stripe pairs a full-resolution sequence takes across and down: a coarse sequence shows
+    /// only the first few of them.
+    pub fn full_bits(&self) -> (u32, u32) {
+        (self.bx + self.sx, self.by + self.sy)
+    }
     /// Renders into an existing buffer.
     pub fn render_into(&self, frame: &PatternFrame, out: &mut Gray) {
         *out = Gray::from_fn(self.w, self.h, |x, y| match *frame {

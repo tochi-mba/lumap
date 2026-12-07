@@ -435,13 +435,14 @@ impl LumapApp {
                 }
             }
             Pending::New => {
-                let fresh = Editor::new(Project::default(), None);
+                let cameras = self.editor.cameras.clone();
+                let fresh = Editor::with_cameras(Project::default(), None, cameras);
                 let mut old = std::mem::replace(&mut self.editor, fresh);
                 self.editor.adopt_services(&mut old);
                 self.canvas.reset_view();
                 self.panels.home = true;
             }
-            Pending::Open(path) => match Editor::open(&path) {
+            Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     e.adopt_services(&mut self.editor);
                     if let Some(auto) = crate::autosave::recoverable(&path) {
@@ -717,16 +718,7 @@ impl LumapApp {
             self.live.drift.as_deref(),
             &mut actions,
         );
-        if self.panels.scan_sheet {
-            panels::steps::camera::sheet(
-                ctx,
-                &self.editor,
-                self.scan.as_ref(),
-                &self.live.skipped,
-                &mut self.panels,
-                &mut actions,
-            );
-        }
+        self.scan_sheet(ctx, &mut actions);
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
@@ -836,7 +828,7 @@ impl LumapApp {
     /// The camera actions the panels asked for.
     fn run_camera_actions(&mut self, actions: &panels::Actions) {
         let now = Instant::now();
-        self.run_scan_action(actions.scan.clone(), now);
+        self.run_scan_action(actions, now);
         if actions.scan_cancel {
             self.cancel_scan();
         }

@@ -9,20 +9,18 @@ use super::*;
 use crate::editor::camera::fakes::{eventually, Slow};
 use crate::editor::camera::CameraHub;
 use lumap_core::project::{Output, Project};
-use lumap_sources::live_input::camera::{
-    CameraBackend, CameraInfo, CaptureSettings, FakeCamera, FrameFn,
-};
+use lumap_sources::live_input::camera::{CameraInfo, FakeCamera, FrameFn};
 use lumap_vision::studio::{self, CameraModel, Room};
 use std::sync::Mutex;
 
 /// A projector small enough to scan quickly in a debug build.
-const PW: u32 = 64;
-const PH: u32 = 36;
+pub(super) const PW: u32 = 64;
+pub(super) const PH: u32 = 36;
 /// The camera watching it.
-const CW: u32 = 128;
-const CH: u32 = 72;
+pub(super) const CW: u32 = 128;
+pub(super) const CH: u32 = 72;
 
-fn editor_with(id: &str) -> Editor {
+pub(super) fn editor_with(id: &str) -> Editor {
     let mut project = Project::default();
     project.outputs.push(Output {
         id: id.into(),
@@ -38,7 +36,7 @@ fn editor_with(id: &str) -> Editor {
     Editor::new(project, None)
 }
 
-fn frame(v: u8) -> Arc<Frame> {
+pub(super) fn frame(v: u8) -> Arc<Frame> {
     Arc::new(Frame::solid(CW, CH, [v, v, v, 255]))
 }
 
@@ -66,7 +64,7 @@ fn detailed_half(v: u8, left: bool, focused: bool) -> Arc<Frame> {
     }))
 }
 
-fn session(now: Instant) -> ScanSession {
+pub(super) fn session(now: Instant) -> ScanSession {
     let editor = editor_with("p");
     let dir = std::env::temp_dir().join("lumap-scan-tests");
     ScanSession::start(Kind::Full, &editor, &["p".into()], "cam", dir, now)
@@ -639,94 +637,6 @@ fn a_scan_whose_camera_never_starts_stops_and_says_why() {
         s.phase()
     );
     drop(open);
-}
-
-#[test]
-fn the_black_before_white_stays_until_white_can_be_seen_arriving() {
-    let name = "camera for the black before white (scan test)";
-    let shown = Arc::new(Mutex::new(frame(0)));
-    let source = Arc::clone(&shown);
-    let cameras = FakeCamera::stepped(
-        vec![CameraInfo::new(name, name)],
-        Arc::new(move |_| (**source.lock().unwrap()).clone()),
-    );
-    let stream = cameras.open(name, &CaptureSettings::default()).unwrap();
-    let show = |f: Arc<Frame>| {
-        *shown.lock().unwrap() = f;
-        cameras.advance();
-    };
-    // A wall the projector lights over the left third of the picture, in a lit room.
-    let wall = |v: u8| {
-        Arc::new(Frame::from_fn(CW, CH, |x, _| {
-            let l = if x < CW / 3 { v } else { 60 };
-            [l, l, l, 255]
-        }))
-    };
-    let t0 = Instant::now();
-    let at = |ms: u64| t0 + Duration::from_millis(ms);
-    let mut editor = editor_with("p");
-    let mut lead = |s: &mut ScanSession, ms: u64| {
-        s.leading(&mut editor, stream.as_ref(), "p", (PW, PH), at(ms))
-    };
-
-    // Black goes up at once, before the camera has sent anything, and stays while a phone
-    // sends its loading screen: that turning into the room is not light coming on.
-    let mut s = session(t0);
-    assert!(lead(&mut s, 0));
-    assert!(lead(&mut s, 100));
-    s.live_since = Some(at(200));
-    show(frame(0));
-    assert!(lead(&mut s, 5_000));
-    // The room appears. Black stays a little longer, so white goes up over a real picture.
-    show(wall(220));
-    assert!(lead(&mut s, 5_100));
-    assert!(lead(&mut s, 6_499));
-    assert!(!lead(&mut s, 6_500));
-    assert_eq!(s.phase(), &Phase::Showing);
-
-    // A room too dark to show anything is not taken for a loading screen for ever.
-    let mut s = session(t0);
-    s.live_since = Some(t0);
-    show(frame(0));
-    assert!(lead(&mut s, 0));
-    assert!(lead(&mut s, 11_000));
-    assert!(lead(&mut s, 12_000));
-    assert!(!lead(&mut s, 12_600));
-
-    // A camera that shows the light going out has black in its picture: no need to wait.
-    let mut s = session(t0);
-    s.live_since = Some(t0);
-    show(wall(220));
-    assert!(lead(&mut s, 0));
-    assert!(lead(&mut s, 100));
-    show(wall(10));
-    assert!(!lead(&mut s, 200));
-
-    // After a white the camera never showed, black is held until it does show that...
-    let mut s = session(t0);
-    (s.live_since, s.lead_sure) = (Some(t0), true);
-    show(wall(220));
-    assert!(lead(&mut s, 0));
-    assert!(lead(&mut s, 100));
-    assert!(lead(&mut s, 20_000));
-    show(wall(10));
-    assert!(!lead(&mut s, 20_100));
-    assert!(s.problems().is_empty());
-    // ...and a camera that shows neither sees nothing of this projector.
-    let mut s = session(t0);
-    (s.live_since, s.lead_sure) = (Some(t0), true);
-    show(wall(220));
-    assert!(lead(&mut s, 0));
-    let almost = u64::try_from(WHITE_WAIT.as_millis()).unwrap() - 1;
-    assert!(lead(&mut s, almost));
-    assert!(s.problems().is_empty());
-    assert!(lead(&mut s, almost + 1));
-    assert!(
-        s.problems()[0].contains("go on and off"),
-        "{:?}",
-        s.problems()
-    );
-    assert_eq!(s.phase(), &Phase::Decoding);
 }
 
 #[test]

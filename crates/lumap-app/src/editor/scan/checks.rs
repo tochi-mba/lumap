@@ -20,6 +20,8 @@ use std::time::{Duration, Instant};
 /// How long after the camera's first frame a picture with nothing in it is still taken for a
 /// phone's loading screen and waited out. After that it is a room too dark to tell.
 const NO_PICTURE: Duration = Duration::from_secs(12);
+/// How long after a sign black still counts as that sign.
+const SIGN_TURN: Duration = Duration::from_secs(3);
 
 /// What to check when a phone used as the camera does not start.
 const PHONE: &str =
@@ -79,6 +81,10 @@ impl ScanSession {
             self.led = Some(now);
             return true;
         };
+        if self.sign_up(editor, &fresh, now) {
+            (self.led, self.reference) = (Some(now), None);
+            return true;
+        }
         let starting = self
             .live_since
             .is_none_or(|t| now.duration_since(t) < NO_PICTURE);
@@ -98,6 +104,39 @@ impl ScanSession {
         }
         if waited >= WHITE_WAIT {
             self.blind(editor, id, &fresh);
+        }
+        true
+    }
+
+    /// A phone streamed as a webcam sends a sign on black in place of the room while it
+    /// connects, while it is locked and while its camera is paused (see
+    /// `lumap_vision::feed::is_sign`). True while one is up before a projector's first
+    /// pattern: the scan waits for the room, with the sheet saying what to do, and carries on
+    /// by itself when the room is back. A spinner turns, and is too thin to tell between
+    /// turns, so black within `SIGN_TURN` of a sign is still the sign. After `BLANK_DROP` the
+    /// scan stops and says why.
+    fn sign_up(&mut self, editor: &mut Editor, fresh: &Frame, now: Instant) -> bool {
+        let (w, h, picture) = (fresh.width, fresh.height, &fresh.rgba[..]);
+        let dead = lumap_vision::feed::is_dead(w, h, picture);
+        if dead && lumap_vision::feed::is_sign(w, h, picture) {
+            self.sign_at = Some(now);
+        }
+        let turning = |t: Instant| now.duration_since(t) < SIGN_TURN;
+        if !dead || !self.sign_at.is_some_and(turning) {
+            self.blank_since = None;
+            return false;
+        }
+        if self.blank_since.is_none() {
+            self.tally.blanks += 1;
+            log::info!(target: "lumap::scan", "the camera shows a sign, not the room: waiting for the room");
+        }
+        if now.duration_since(*self.blank_since.get_or_insert(now)) >= BLANK_DROP {
+            self.fail(
+                editor,
+                "The camera is showing a sign, not the room. A phone does that while it is \
+                 locked, while it connects and while its camera is paused: unlock it, keep its \
+                 camera open on screen, then scan again.",
+            );
         }
         true
     }
@@ -225,8 +264,14 @@ impl ScanSession {
             self.tally.reshoots += 1;
             return true;
         }
-        self.reshot = false;
         *coarser = Some(contrast);
+        let reshot = std::mem::take(&mut self.reshot);
+        self.story.pair(super::story::Pair {
+            axis,
+            bit,
+            contrast,
+            reshot,
+        });
         false
     }
     /// True when the camera is sure to show this pattern arrive, so the scan waits to see it
@@ -241,3 +286,7 @@ impl ScanSession {
             && detail::sure_to_show(inverted, self.pair_contrast[usize::from(axis == Axis::Y)])
     }
 }
+
+#[cfg(test)]
+#[path = "checks_tests.rs"]
+mod tests;

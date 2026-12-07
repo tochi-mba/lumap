@@ -209,6 +209,8 @@ pub struct ScanSession {
     detail: Option<Detail>,
     /// Since when the camera has sent a blank picture instead of the room.
     blank_since: Option<Instant>,
+    /// When the camera last showed a sign in place of the room (see `sign_up`).
+    sign_at: Option<Instant>,
     /// This pattern's wait began again after a blank picture: the camera may have changed to
     /// it unseen, so there may be no change left to wait for.
     after_blank: bool,
@@ -225,6 +227,8 @@ pub struct ScanSession {
     last_pattern: Option<Gray>,
     /// The picture the scan sheet fills in.
     preview: Option<super::preview::Preview>,
+    /// What the sheet tells of this projector's scan.
+    story: story::Story,
     workers: Vec<Receiver<WorkerResult>>,
     scans: Vec<ScanData>,
     drifts: Vec<DriftReport>,
@@ -294,6 +298,7 @@ impl ScanSession {
             watch: None,
             detail: None,
             blank_since: None,
+            sign_at: None,
             after_blank: false,
             white_lively: false,
             pair_contrast: [None; 2],
@@ -302,6 +307,7 @@ impl ScanSession {
             tally: sync::Tally::default(),
             last_pattern: None,
             preview: None,
+            story: story::Story::default(),
             workers: Vec::new(),
             scans: Vec::new(),
             drifts: Vec::new(),
@@ -440,10 +446,8 @@ impl ScanSession {
         match self.phase {
             Phase::Showing => self.show(editor, hub, now),
             Phase::Decoding => self.collect_workers(editor),
-            Phase::Adjust(_) => {
-                // Keep the camera running so the sheet can show what it sees while aiming.
-                let _ = hub.ensure(&self.camera, now);
-            }
+            // Keep the camera running so the sheet can show what it sees while aiming.
+            Phase::Adjust(_) => self.aim(hub, now),
             Phase::Done | Phase::Failed(_) | Phase::Cancelled => {}
         }
     }
@@ -485,6 +489,8 @@ impl ScanSession {
             self.reshot = false;
             self.began = now;
             self.tally = sync::Tally::default();
+            self.story.reset();
+            self.preview = None;
         }
         let seen = stream.frames_seen();
         if seen == self.last_seen {
@@ -545,7 +551,9 @@ impl ScanSession {
             Ready::Wait => return,
             Ready::Collect => {}
             Ready::Blind => {
-                if self.visibility_retries < 2 {
+                // A picture with nothing behind it will not show the next try either.
+                let dead = lumap_vision::feed::is_dead(fresh.width, fresh.height, &fresh.rgba);
+                if self.visibility_retries < 2 && !dead {
                     // White that never showed means the black before it was missed; black that
                     // never showed, that a phone handed over a frame from after it went up. Start
                     // this projector again, after a missed white by holding black until it is
@@ -643,7 +651,10 @@ impl ScanSession {
                     let framing = lumap_vision::framing::check(w, b);
                     self.watch = Watch::from_footprint(&framing.footprint);
                     self.detail = Detail::new(w, b, &framing.footprint);
-                    self.preview = Some(super::preview::Preview::new(&framing.footprint, w, b));
+                    self.preview = self.code.as_ref().map(|code| {
+                        let colour = self.white_color.as_ref();
+                        super::preview::Preview::new(code, &framing.footprint, w, b, colour)
+                    });
                     let advice: Vec<String> = framing.problems.iter().map(|p| p.advice()).collect();
                     let blind = framing.problems.iter().any(|p| p.is_blocking());
                     self.framing = Some(framing);
@@ -923,6 +934,8 @@ fn gray_frame(g: &Gray) -> Frame {
 mod adopt;
 #[path = "checks.rs"]
 mod checks;
+#[path = "story.rs"]
+pub mod story;
 
 #[cfg(test)]
 #[path = "session_tests.rs"]

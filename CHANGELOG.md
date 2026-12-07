@@ -64,7 +64,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   showed the room at once; another time it sent its crossed-out phone sign, and the camera
   card showed that with a pill saying "on". Eight seconds of black, or of a small drawing on
   black, now ends the stream, and lumap opens it again by itself: after 8, 16, 32 and then
-  every 60 seconds. Until a picture arrives the card says the camera is sending no picture
+  every 60 seconds. A sign is left up for at least 30: a spinner is a phone still connecting,
+  which took far longer than eight seconds on a busy computer, and opening the stream afresh
+  made it start again. Until a picture arrives the card says the camera is sending no picture
   and what to check on the phone. A dark room is not taken for this (a sensor's picture is
   never that black), and a scan, which turns its projector black on purpose, keeps its stream.
   Camera content in a show carries on with the new stream when its camera is started again;
@@ -76,6 +78,17 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   to answer (one that refuses outright still says so at once, and opening holds up nothing
   else), one that stays silent is not tried again at other sizes, and a scan waits 45 seconds
   for a camera that is still starting.
+- **A locked phone no longer costs a scan ninety seconds.** A phone that has locked itself
+  sends a padlock on black in place of the room, and a spinner while it connects. The scan
+  took the padlock for a room too dark to tell, lit the wall, waited thirty seconds for white,
+  thirty more for black, and only then said the picture was blank: 92 seconds on the test rig.
+  No room looks like a drawing on exact black, so the scan now knows a sign when it sees one
+  before a projector's first pattern: it lights nothing, the sheet says to unlock the phone,
+  and the scan carries on by itself the moment the room is back. A sign that stays half a
+  minute stops the scan with what to do. Plain black can also be a camera in a dark room, so
+  for that the wall is still lit and white waited for; but a picture still black through and
+  through after thirty seconds of white has no camera behind it, and the scan says so then
+  instead of lighting the wall a second time.
 - **Scans wait out a phone's paused screen.** A picture that goes blank during the stripes no
   longer fails the scan with "could not prove the light reaches the camera": the scan waits
   for the room to come back and carries on, and says what to do if it never does.
@@ -99,6 +112,25 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   it is in view. Zones are watched while their meters are in view or something is mapped to
   them; once the card had been opened with a zone, they used to keep the camera on for the rest
   of the session, on every step.
+- **A show with a camera as content opens at once, and the camera comes back by itself.** A
+  camera used as content was opened where the editor and every projector window are drawn, when
+  the show loaded and again each time any content was added, removed or changed: a phone that
+  takes seconds to answer froze everything for as long. One that did not open on that single
+  try showed the magenta "missing" pattern until the show was reopened. Camera content now
+  starts its camera on a thread of its own and is black until the first picture arrives. A
+  camera that will not open, or that drops out mid-show, is tried again after 2, 4 and then
+  every 8 seconds, as the editor's own camera is, and the surface keeps its last picture
+  meanwhile. The content panel says when the camera is starting and why it is away. Changing
+  other content no longer restarts a camera that is running.
+- **Looking for cameras never freezes the editor.** Listing the cameras (one ffmpeg run, the
+  first time a camera card is shown and on *Refresh*) happened where the editor is drawn. It
+  now runs on a thread of its own: the camera cards say *Looking for cameras* until the list
+  arrives, and *Refresh* keeps the list it has until the new one is in. A scan asked for in
+  that moment, by a show that has not chosen a camera, says "Still looking for cameras"
+  instead of "There is no camera"; the lab's `camera.json` has `looking`.
+- **The ffmpeg path setting reaches the camera.** The cameras kept the ffmpeg found when lumap
+  started, before the saved path was applied, so a path set in the settings was used for videos
+  and not for cameras. The camera now finds ffmpeg each time it runs it.
 - **Two cameras run side by side.** A show that draws with a desk webcam while another camera
   watches the wall had the two push each other out, each opened again every frame. Each camera
   now keeps its own stream, and one that is slow to open no longer holds up the other.
