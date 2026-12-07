@@ -148,6 +148,11 @@ impl LumapApp {
         if folders.is_empty() {
             folders.extend(dirs::home_dir().map(|home| home.join("lumap recordings")));
         }
+        // A show opened by a relative path still gets a folder that can be shown and copied.
+        let folders = folders
+            .into_iter()
+            .map(|dir| std::path::absolute(&dir).unwrap_or(dir))
+            .collect();
         files::Plan {
             show: self.editor.project.name.clone(),
             folders,

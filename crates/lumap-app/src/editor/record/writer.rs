@@ -151,6 +151,9 @@ struct Roll {
     space_at: u64,
 }
 
+/// Starting a file that took at least this long moves the start of the film's clock.
+const SLOW_START: Duration = Duration::from_millis(100);
+
 /// Writes one recording: waits for the camera's first picture, then fills the film's slots
 /// until told to stop.
 pub(super) struct Writer {
@@ -300,6 +303,10 @@ impl Writer {
         let size = fit((first.width, first.height));
         let name = files::clean_name(&self.plan.show);
         let mut why = String::from("there is no folder to record into");
+        // Starting a file can take seconds (an encoder tried for the first time, an
+        // interrupted recording finished first): the film's clock starts after that, or the
+        // wait would count as film the computer was too busy to write.
+        let began = Instant::now();
         while let Some(dir) = self.plan.folders.get(self.folder).cloned() {
             self.folder += 1;
             match self.open_in(&dir, &name, size) {
@@ -312,7 +319,10 @@ impl Writer {
                         part,
                         done,
                         size,
-                        t0: now,
+                        t0: now
+                            + Some(began.elapsed())
+                                .filter(|d| *d >= SLOW_START)
+                                .unwrap_or_default(),
                         slots: 0,
                         held: fitted(Arc::clone(first), size),
                         seen: (0, 0),
