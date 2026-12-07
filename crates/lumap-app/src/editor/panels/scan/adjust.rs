@@ -170,22 +170,34 @@ fn cut_off(painter: &egui::Painter, picture: Rect, side: Side) {
     const ARROW: f32 = 34.0;
     let (bar, tip, way) = match side {
         Side::Left => (
-            Rect::from_min_max(picture.left_top(), picture.left_bottom() + egui::vec2(THICK, 0.0)),
+            Rect::from_min_max(
+                picture.left_top(),
+                picture.left_bottom() + egui::vec2(THICK, 0.0),
+            ),
             picture.left_center(),
             egui::vec2(-1.0, 0.0),
         ),
         Side::Right => (
-            Rect::from_min_max(picture.right_top() - egui::vec2(THICK, 0.0), picture.right_bottom()),
+            Rect::from_min_max(
+                picture.right_top() - egui::vec2(THICK, 0.0),
+                picture.right_bottom(),
+            ),
             picture.right_center(),
             egui::vec2(1.0, 0.0),
         ),
         Side::Top => (
-            Rect::from_min_max(picture.left_top(), picture.right_top() + egui::vec2(0.0, THICK)),
+            Rect::from_min_max(
+                picture.left_top(),
+                picture.right_top() + egui::vec2(0.0, THICK),
+            ),
             picture.center_top(),
             egui::vec2(0.0, -1.0),
         ),
         Side::Bottom => (
-            Rect::from_min_max(picture.left_bottom() - egui::vec2(0.0, THICK), picture.right_bottom()),
+            Rect::from_min_max(
+                picture.left_bottom() - egui::vec2(0.0, THICK),
+                picture.right_bottom(),
+            ),
             picture.center_bottom(),
             egui::vec2(0.0, 1.0),
         ),

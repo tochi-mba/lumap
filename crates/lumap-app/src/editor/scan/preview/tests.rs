@@ -86,7 +86,11 @@ fn the_grid_starts_as_an_outline_and_doubles_its_lines_pair_by_pair() {
     let mid = CH / 2;
     // Before any stripe: the room is dimmed, the projection outlined, nothing else drawn.
     let before = steps[0].drape();
-    assert_eq!(before.room.get(0, 0)[3], 255, "the room beside the projection");
+    assert_eq!(
+        before.room.get(0, 0)[3],
+        255,
+        "the room beside the projection"
+    );
     assert_eq!(before.room.get(CW / 2, mid)[3], 0, "the projection itself");
     assert_eq!(lines_across(&before, mid, 255), 2, "its two sides");
     assert!(before.fresh.data.iter().all(|&v| v == 0));
@@ -121,7 +125,9 @@ fn the_newest_pair_flashes_its_lines_and_its_stripes() {
     let runs = (0..CW - 1).filter(|&x| !strong(x) && strong(x + 1)).count();
     assert_eq!(runs, 2, "the second pair adds the two quarter lines");
     // Its stripes show faintly where they were read as lit, and not where they were dark.
-    let faint = (0..CW).filter(|&x| drape.fresh.get(x, mid)[3] == 56).count();
+    let faint = (0..CW)
+        .filter(|&x| drape.fresh.get(x, mid)[3] == 56)
+        .count();
     let none = (0..CW).filter(|&x| drape.fresh.get(x, mid)[3] == 0).count();
     assert!(faint > 60 && none > 60, "{faint} lit, {none} dark");
     // Lines drawn by earlier pairs are in the grid but no longer fresh.
@@ -181,7 +187,8 @@ fn what_cannot_be_read_is_hatched_and_a_lone_misread_draws_no_ring() {
     let (x, y) = (0..CW)
         .map(|x| (x, CH / 2))
         .find(|&(x, y)| {
-            x > 40 && (x - 3..=x + 3).all(|n| before.grid.get(n, y)[3] == 0 && q.cells[at(n, y)].lit)
+            x > 40
+                && (x - 3..=x + 3).all(|n| before.grid.get(n, y)[3] == 0 && q.cells[at(n, y)].lit)
         })
         .unwrap();
     q.cells[at(x, y)].x.gray ^= 0b1000;
@@ -207,7 +214,11 @@ fn the_picture_develops_from_bars_into_the_wall() {
     let painted = done.data.chunks_exact(4).filter(|p| p[3] == 255).count();
     assert!(painted as u32 > PW * PH * 9 / 10, "{painted} pixels placed");
     let cam = camera();
-    let colour = studio::photograph(&room, &GrayCode::new(PW, PH).render(&PatternFrame::White), &cam);
+    let colour = studio::photograph(
+        &room,
+        &GrayCode::new(PW, PH).render(&PatternFrame::White),
+        &cam,
+    );
     let mut worst = 0;
     let mut compared = 0;
     for cy in (4..CH - 4).step_by(6) {
@@ -228,7 +239,10 @@ fn the_picture_develops_from_bars_into_the_wall() {
             compared += 1;
         }
     }
-    assert!(compared > 100 && worst <= 4, "{compared} spots, worst {worst}");
+    assert!(
+        compared > 100 && worst <= 4,
+        "{compared} spots, worst {worst}"
+    );
     // A wider picture keeps the projector's shape.
     let wide = steps.last().unwrap().developed(160);
     assert_eq!((wide.width, wide.height), (160, 90));
@@ -260,7 +274,8 @@ fn a_spot_is_found_in_the_other_view_in_a_box_that_shrinks() {
     for (pairs, step) in steps.iter().enumerate().skip(1) {
         let runs = step.in_camera(px, py);
         assert!(
-            runs.iter().any(|&(y, from, to)| y == cy && from <= cx && cx < to),
+            runs.iter()
+                .any(|&(y, from, to)| y == cy && from <= cx && cx < to),
             "after {pairs}"
         );
     }
@@ -305,7 +320,13 @@ fn a_big_camera_picture_is_judged_in_cells_and_takes_its_colours_from_the_photo(
     let footprint = Gray::from_fn(w, h, |x, _| if x < 640 { 255 } else { 0 });
     let white = Gray::from_fn(w, h, |_, _| 200);
     let black = Gray::from_fn(w, h, |_, _| 10);
-    let colour = Rgba::from_fn(w, h, |x, _| if x % 4 < 2 { [200, 100, 0, 255] } else { [100, 0, 200, 255] });
+    let colour = Rgba::from_fn(w, h, |x, _| {
+        if x % 4 < 2 {
+            [200, 100, 0, 255]
+        } else {
+            [100, 0, 200, 255]
+        }
+    });
     let code = GrayCode::new(1920, 1080);
     let mut p = Preview::new(&code, &footprint, &white, &black, Some(&colour));
     assert_eq!(p.cells(), (320, 180));

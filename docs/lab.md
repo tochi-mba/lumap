@@ -22,7 +22,10 @@ action list.
 
 - `GET /lab/ping` reports whether the server and editor are responsive.
 - `GET /lab/state` returns the editor, show, outputs, selections, readiness, scan and frame-rate
-  state. `POST /lab/act` runs one or more editor actions.
+  state. While a scan runs, `scan_story` says how it is going: what it is doing with the pattern
+  that is up (`stage`), how exactly pixels are placed so far (`precision`, in projector pixels
+  across and down), and how clearly each stripe pair read (`pairs`). `POST /lab/act` runs one or
+  more editor actions.
 - `GET /lab/camera.json` returns camera details (`looking` is true while the cameras are still
   being listed, when an empty `devices` means "not known yet"). `GET /lab/camera.png?settle_ms=300&frames=3`
   returns a settled per-pixel median. `POST /lab/record` accepts `{"seconds": 5}`.
