@@ -40,6 +40,13 @@ const LAG_MARGIN: Duration = Duration::from_millis(250);
 const JITTER_CAP: Duration = Duration::from_millis(2000);
 /// Lags measured before their spread means anything.
 const JITTER_SAMPLES: usize = 5;
+/// What the projector lit must dim to, against how the rest of the picture dimmed, for its
+/// light to count as gone. Exposure settling leaves the two alike (1, or above it where the
+/// white was clipped); even a weak projector in a bright room falls below this.
+const DARKENED: f64 = 0.85;
+/// A drop this deep in what was brightest is the light going out whatever the rest did: a
+/// projection that fills the camera's view dims all of it alike.
+const DEEP: f64 = 0.5;
 
 /// A small grey version of a camera frame.
 pub(super) fn thumbnail(f: &Frame) -> Vec<u8> {
@@ -95,6 +102,61 @@ impl Watch {
     fn covers(&self, i: usize) -> bool {
         self.mask.get(i).copied().unwrap_or(false)
     }
+}
+
+/// A thumbnail of a grey photo, sampled like [`thumbnail`].
+pub(super) fn thumbnail_of(photo: &Gray) -> Vec<u8> {
+    let (tw, th) = THUMB;
+    if photo.width == 0 || photo.height == 0 {
+        return Vec::new();
+    }
+    (0..th)
+        .flat_map(|ty| (0..tw).map(move |tx| (tx, ty)))
+        .map(|(tx, ty)| {
+            let x = (u64::from(tx) * u64::from(photo.width) / u64::from(tw)) as u32;
+            let y = (u64::from(ty) * u64::from(photo.height) / u64::from(th)) as u32;
+            photo.get(x, y)
+        })
+        .collect()
+}
+
+/// Has the projector's light gone out since the white photo? After white a phone's exposure
+/// keeps settling for seconds, which changes the picture's shape as much as a pattern does,
+/// but it dims everything alike (and what was clipped least of all). The projector going black
+/// dims what it lit far more than the rest, or, where its light fills the camera's view, by
+/// more than half. Compares how much the brightest three tenths of the white photo dimmed with
+/// how much its darker half did; `None` when there is too little of either to tell.
+pub(super) fn darkened(white: &[u8], now: &[u8]) -> Option<bool> {
+    if white.len() != now.len() || white.len() < 4 * WATCH_MIN {
+        return None;
+    }
+    let (w, n) = (softened(white), softened(now));
+    let mut levels = w.clone();
+    levels.sort_unstable();
+    let at = |q: usize| levels[(levels.len() - 1) * q / 100];
+    let (dim, bright) = (at(50), at(70));
+    if bright < 24 || bright <= dim {
+        return None;
+    }
+    let ratio = |a: u8, b: u8| (f64::from(b) + 1.0) / (f64::from(a) + 1.0);
+    let quantile = |mut v: Vec<f64>, q: usize| {
+        v.sort_by(f64::total_cmp);
+        v.get(v.len().saturating_sub(1) * q / 100).copied()
+    };
+    let pairs = || w.iter().zip(&n);
+    let lit: Vec<f64> = pairs()
+        .filter(|(a, _)| **a >= bright)
+        .map(|(a, b)| ratio(*a, *b))
+        .collect();
+    let rest: Vec<f64> = pairs()
+        .filter(|(a, _)| **a <= dim)
+        .map(|(a, b)| ratio(*a, *b))
+        .collect();
+    if lit.len() < WATCH_MIN || rest.len() < WATCH_MIN {
+        return None;
+    }
+    let (lit, rest) = (quantile(lit, 25)?, quantile(rest, 50)?);
+    Some(lit < DEEP || lit < DARKENED * rest)
 }
 
 fn picked(v: &[u8], watch: Option<&Watch>) -> Vec<u8> {
@@ -422,6 +484,51 @@ mod tests {
         assert!(Watch::from_footprint(&speck).is_none());
         assert!(Watch::from_footprint(&Gray::new(0, 0)).is_none());
         assert!(Watch::from_footprint(&footprint()).is_some());
+    }
+
+    #[test]
+    fn exposure_settling_after_white_is_not_the_light_going_out() {
+        // A wall the projector lights on the right, a bright television top left, a dim room.
+        let room = |wall: u8, tv: u8, rest: u8| -> Vec<u8> {
+            let (w, h) = (THUMB.0 as usize, THUMB.1 as usize);
+            (0..w * h)
+                .map(|i| {
+                    let (x, y) = (i % w, i / w);
+                    if x >= w / 2 && y >= h / 3 {
+                        wall
+                    } else if x < 8 && y < 8 {
+                        tv
+                    } else {
+                        rest
+                    }
+                })
+                .collect()
+        };
+        // Photographed while the phone still clipped the white wall.
+        let white = room(250, 230, 40);
+        // Exposure settles: everything dims alike, the clipped wall least.
+        assert_eq!(darkened(&white, &room(200, 150, 26)), Some(false));
+        // The projector goes black: the wall falls far more than the room, even when the
+        // phone then brightens the whole picture.
+        assert_eq!(darkened(&white, &room(45, 230, 40)), Some(true));
+        assert_eq!(darkened(&white, &room(80, 255, 70)), Some(true));
+        // A weak projector in a bright room: the wall dims by a quarter, the room not at all.
+        let bright_room = room(200, 230, 150);
+        assert_eq!(darkened(&bright_room, &room(152, 230, 150)), Some(true));
+        // A projection that fills the camera's view: all of it falls, and far.
+        assert_eq!(
+            darkened(&room(220, 220, 180), &room(30, 30, 25)),
+            Some(true)
+        );
+        // The television changing picture is too small to pass for it.
+        assert_eq!(darkened(&white, &room(250, 20, 40)), Some(false));
+        // Nothing to compare: a flat picture, or thumbnails of different sizes.
+        assert_eq!(darkened(&[90; 3600], &[20; 3600]), None);
+        assert_eq!(darkened(&white, &[0; 10]), None);
+        assert!(thumbnail_of(&Gray::new(0, 0)).is_empty());
+        let grey = Gray::from_fn(160, 90, |x, _| if x < 80 { 10 } else { 200 });
+        let t = thumbnail_of(&grey);
+        assert_eq!((t.len(), t[0], t[79]), (3600, 10, 200));
     }
 
     #[test]
