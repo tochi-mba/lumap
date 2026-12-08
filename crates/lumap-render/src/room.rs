@@ -110,9 +110,9 @@ pub fn load_scans(project: &Project, base_dir: &Path) -> (HashMap<String, RoomSc
 /// Gives `sources` each scanned output's room-view mesh, and a picture to every room-edges
 /// source whose projector was scanned. Returns how many cells each output left out at depth
 /// steps, by output id.
-pub fn attach(
+pub fn attach<S: std::hash::BuildHasher>(
     project: &Project,
-    scans: &HashMap<String, RoomScan>,
+    scans: &HashMap<String, RoomScan, S>,
     sources: &mut SourceSet,
 ) -> HashMap<String, usize> {
     let mut stepped = HashMap::new();

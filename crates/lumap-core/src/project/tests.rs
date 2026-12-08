@@ -754,7 +754,8 @@ fn room_views_and_room_edges_validate_round_trip_and_take_a_live_speed() {
         errors(&bad)
     );
     let mut far = p.clone();
-    if let SourceKind::RoomEdges { projector, .. } = &mut far.sources[far.sources.len() - 2].kind {
+    let edges = far.sources.len() - 2;
+    if let SourceKind::RoomEdges { projector, .. } = &mut far.sources[edges].kind {
         *projector = "nowhere".into();
     }
     assert!(
