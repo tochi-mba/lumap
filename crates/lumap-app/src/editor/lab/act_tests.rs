@@ -97,6 +97,13 @@ fn samples() -> Vec<Action> {
             busy: None,
         },
         s(json!({"do": "recording", "on": true, "name": "sweep"})),
+        s(json!({"do": "ambient", "on": true})),
+        s(json!({"do": "ambient_put", "surface": "wall-left", "content": {"kind": "clock"}})),
+        s(json!({"do": "ambient_remove", "id": "no-such-piece"})),
+        Action::AmbientKeepWall,
+        Action::AmbientClear,
+        s(json!({"do": "add_source", "content": {"kind": "clock"}})),
+        s(json!({"do": "set_content", "surface": "wall-left", "source": "bars"})),
     ]
 }
 
@@ -186,7 +193,7 @@ fn live_the_show_changes_only_as_the_live_policy_allows() {
         app.editor.enter_show_mode();
         let before = app.editor.project.clone();
         let reply = run(&mut app, &a);
-        if let Some(why) = policy::refused_live(&a) {
+        if let Some(why) = policy::refused_live(&a, app.editor.wall_can_be_borrowed()) {
             assert_eq!(reply["ok"], false, "{a:?} must be refused live: {reply}");
             assert_eq!(reply["error"], why, "{a:?}");
             assert_eq!(app.editor.project, before, "{a:?} changed the live show");
@@ -206,6 +213,8 @@ fn an_edit_that_answers_ok_was_made() {
         "apply_look",
         "store_cue",
         "pin",
+        "ambient_put",
+        "add_source",
     ];
     for a in samples()
         .into_iter()
@@ -313,4 +322,27 @@ fn a_finished_scan_leaves_the_wall_free_for_checks() {
     if let Err(e) = super::placed::Run::start(&app, "left") {
         assert!(!e.contains("scan is running"), "{e}");
     }
+}
+
+#[test]
+fn live_a_pattern_borrows_the_wall_only_while_no_show_runs() {
+    let mut app = app(demo_project());
+    app.editor.store_cue("Opening", 0.0);
+    app.editor.store_cue("Closing", 0.0);
+    app.editor.enter_show_mode();
+    let identify = Action::Identify;
+    // Live with nothing running, only the ambient scene: the wall can be borrowed.
+    assert!(app.editor.wall_can_be_borrowed());
+    assert_eq!(policy::refused_live(&identify, true), None);
+    // A show part way through has the room.
+    assert!(app.editor.cue_go(0, 0.0));
+    app.editor.tick_ambient(0.1);
+    assert!(!app.editor.wall_can_be_borrowed());
+    let reply = run(&mut app, &identify);
+    assert_eq!(reply["ok"], false, "{reply}");
+    assert_eq!(
+        reply["error"],
+        policy::refused_live(&identify, false).unwrap(),
+        "{reply}"
+    );
 }

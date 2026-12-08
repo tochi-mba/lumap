@@ -42,7 +42,7 @@ fn apply(
     now: Instant,
 ) -> Result<Option<Value>, String> {
     if app.editor.show_mode {
-        if let Some(why) = super::policy::refused_live(action) {
+        if let Some(why) = super::policy::refused_live(action, app.editor.wall_can_be_borrowed()) {
             return Err(why.into());
         }
     }
