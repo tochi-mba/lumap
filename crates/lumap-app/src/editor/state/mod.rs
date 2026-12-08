@@ -241,6 +241,8 @@ pub struct Editor {
     pub cam_learn: Option<(String, MidiMode)>,
     /// Bumped whenever every source is reopened, so the app can attach live room content.
     pub sources_epoch: u64,
+    /// What the show's room views have been handed (see [`super::room_view`]).
+    pub room_views: super::room_view::RoomViews,
     /// The show's music, playing.
     pub jukebox: super::jukebox::Jukebox,
     /// Reads picked songs and listens to the music for a show, in the background.
@@ -343,6 +345,7 @@ impl Editor {
             hand_cursor: std::collections::HashMap::new(),
             cam_learn: None,
             sources_epoch: 0,
+            room_views: super::room_view::RoomViews::default(),
             jukebox: super::jukebox::Jukebox::default(),
             maker: super::showmaker::ShowMaker::default(),
         }
@@ -422,6 +425,14 @@ impl Editor {
                 }
             }
             Selection::None | Selection::Output(_) => {}
+        }
+        // A room view shows its content.
+        for s in &self.project.sources {
+            if let SourceKind::RoomView { content } = &s.kind {
+                if shown.contains(s.id.as_str()) {
+                    shown.insert(content);
+                }
+            }
         }
         self.sources.poll_shown(|id| shown.contains(id));
     }

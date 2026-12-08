@@ -183,6 +183,12 @@ pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
     for e in &errors {
         eprintln!("warning: {e}");
     }
+    // Room views draw through the scans beside the show.
+    let (scans, warnings) = lumap_render::room::load_scans(&project, base_dir);
+    for w in &warnings {
+        eprintln!("warning: {w}");
+    }
+    lumap_render::room::attach(&project, &scans, &mut sources);
     sources.poll();
 
     let ids: Vec<String> = if args.outputs.is_empty() {

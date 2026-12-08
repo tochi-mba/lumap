@@ -546,6 +546,8 @@ fn describe(kind: &SourceKind) -> String {
         SourceKind::Paint {
             projector, brush, ..
         } => format!("{} paint on {projector}", brush.label()),
+        SourceKind::RoomView { content } => format!("{content} over the room"),
+        SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
     }
 }
 
