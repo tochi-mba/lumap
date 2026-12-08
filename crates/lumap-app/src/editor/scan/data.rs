@@ -49,6 +49,9 @@ pub struct ScanData {
     pub steps: lumap_vision::depth::Steps,
     /// How good the scan is.
     pub stats: ScanInfo,
+    /// How sharp the projector's picture is at each camera pixel (`sharp.png`, see
+    /// [`lumap_vision::focus`]); empty for a scan made before it was kept.
+    pub sharp: Rgba,
 }
 
 /// How far off the wall, as a share of the projector's longer side, [`ScanData::relief`] shades
@@ -174,6 +177,7 @@ impl ScanData {
             wall,
             steps,
             stats,
+            sharp: Rgba::new(0, 0),
         }
     }
 
@@ -227,6 +231,9 @@ impl ScanData {
         save_rgba(&self.folder.join("camera.png"), color)?;
         save_gray(&self.folder.join("white.png"), &self.white)?;
         save_gray(&self.folder.join("black.png"), &self.black)?;
+        if self.sharp.width > 0 {
+            save_rgba(&self.folder.join("sharp.png"), &self.sharp)?;
+        }
         let (w, h) = (self.corr.cam_w, self.corr.cam_h);
         let data = self.corr.to_rgba16();
         let img: image::ImageBuffer<image::Rgba<u16>, Vec<u16>> =
@@ -251,7 +258,7 @@ impl ScanData {
         let white = load_gray(&folder.join("white.png"))?;
         let black = load_gray(&folder.join("black.png"))?;
         let color = load_rgba(&folder.join("camera.png"))?;
-        Ok(Self::derive(
+        let mut data = Self::derive(
             projector,
             folder.to_path_buf(),
             corr,
@@ -260,7 +267,13 @@ impl ScanData {
             black,
             &color,
             stats,
-        ))
+        );
+        // Older scans have none: their surfaces' focus is not known.
+        data.sharp = load_rgba(&folder.join("sharp.png"))
+            .ok()
+            .filter(|s| (s.width, s.height) == (data.corr.cam_w, data.corr.cam_h))
+            .unwrap_or_else(|| Rgba::new(0, 0));
+        Ok(data)
     }
 
     /// This scan with a close-up scan's readings put into its map, everything derived from the
@@ -276,7 +289,7 @@ impl ScanData {
         let color = load_rgba(&self.folder.join("camera.png"))?;
         let mut stats = self.stats.clone();
         stats.coverage = map.coverage();
-        let data = Self::derive(
+        let mut data = Self::derive(
             &self.projector,
             self.folder.clone(),
             corr,
@@ -286,6 +299,7 @@ impl ScanData {
             &color,
             stats,
         );
+        data.sharp = self.sharp.clone();
         data.save(&color)?;
         Ok((data, put))
     }
@@ -339,7 +353,7 @@ impl ScanData {
         let map = corr.invert();
         let mut stats = self.stats.clone();
         stats.coverage = map.coverage();
-        let data = Self::derive(
+        let mut data = Self::derive(
             &self.projector,
             self.folder.clone(),
             corr,
@@ -349,6 +363,19 @@ impl ScanData {
             &color,
             stats,
         );
+        if self.sharp.width == w && self.sharp.height == h {
+            data.sharp = Rgba::from_fn(w, h, |x, y| {
+                from(x, y).map_or([lumap_vision::focus::UNKNOWN; 4], |j| {
+                    let k = j * 4;
+                    [
+                        self.sharp.data[k],
+                        self.sharp.data[k + 1],
+                        self.sharp.data[k + 2],
+                        self.sharp.data[k + 3],
+                    ]
+                })
+            });
+        }
         data.save(&color)?;
         Ok(data)
     }

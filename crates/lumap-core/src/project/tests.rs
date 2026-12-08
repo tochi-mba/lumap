@@ -766,3 +766,38 @@ fn room_views_and_room_edges_validate_round_trip_and_take_a_live_speed() {
         errors(&far)
     );
 }
+
+#[test]
+fn a_surface_can_be_cropped_live_and_the_crop_stays_inside_its_source() {
+    let mut p = demo_project();
+    let set = |p: &mut Project, a: &str, v: f64| {
+        p.apply_patch(&ParamPatch {
+            address: ParamAddress::parse(a).unwrap(),
+            value: ParamValue::Number(v),
+        })
+    };
+    let get = |p: &Project, a: &str| p.get_param(&ParamAddress::parse(a).unwrap());
+    let id = p.surfaces[0].id.clone();
+    let at = |axis: &str| format!("/surface/{id}/crop/{axis}");
+    set(&mut p, &at("w"), 0.5).unwrap();
+    set(&mut p, &at("x"), 0.25).unwrap();
+    assert_eq!(get(&p, &at("x")), Some(ParamValue::Number(0.25)));
+    assert_eq!(get(&p, &at("w")), Some(ParamValue::Number(0.5)));
+    // Pushed past the source's edge, the box shrinks rather than leaving it.
+    set(&mut p, &at("x"), 0.8).unwrap();
+    let c = p.surfaces[0].crop;
+    assert!(
+        (c.x - 0.8).abs() < 1e-9 && (c.w - 0.2).abs() < 1e-9,
+        "{c:?}"
+    );
+    set(&mut p, &at("w"), 5.0).unwrap();
+    assert!((p.surfaces[0].crop.w - 0.2).abs() < 1e-9);
+    set(&mut p, &at("h"), 0.0).unwrap();
+    assert!((p.surfaces[0].crop.h - 0.01).abs() < 1e-9, "never empty");
+    set(&mut p, &at("y"), -1.0).unwrap();
+    assert_eq!(get(&p, &at("y")), Some(ParamValue::Number(0.0)));
+    assert!(set(&mut p, &at("q"), 0.5).is_err());
+    assert_eq!(get(&p, &at("q")), None);
+    assert!(set(&mut p, &at("x"), f64::NAN).is_err());
+    assert!(p.validate().iter().all(|i| !i.error));
+}

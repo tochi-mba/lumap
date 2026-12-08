@@ -28,7 +28,7 @@ impl Run {
         if app.editor.show_mode {
             return Err("Leave show mode to check a projector.".into());
         }
-        if app.scan.is_some() {
+        if app.scan_running() {
             return Err("A scan is running.".into());
         }
         if app.editor.project.output(projector).is_none() {
@@ -109,7 +109,21 @@ fn answer(
         .map_or((0.0, 0.0), |s| (s.dx, s.dy));
     let round = |v: f64| (v * 10.0).round() / 10.0;
     let camera_json = json!({ "dx": round(camera.0), "dy": round(camera.1) });
-    let Some(p) = placed::compare(&then.footprint, &now.footprint, camera) else {
+    let (then_lift, now_lift) = (
+        placed::lift(scan_white, scan_black),
+        placed::lift(white, black),
+    );
+    let views = (
+        placed::View {
+            footprint: &then.footprint,
+            lift: &then_lift,
+        },
+        placed::View {
+            footprint: &now.footprint,
+            lift: &now_lift,
+        },
+    );
+    let Some(p) = placed::compare(&views.0, &views.1, camera) else {
         return Ok(json!({
             "projector": projector,
             "moved": Value::Null,
@@ -120,23 +134,39 @@ fn answer(
             ),
         }));
     };
-    let say = if p.moved {
-        format!(
+    let pct = |v: f64| (v * 100.0).round();
+    let say = match p.moved {
+        Some(true) if p.seen < placed::SEEN_LEAST => format!(
+            "{projector} has moved since its scan: where its light can be seen in this light ({:.0}% of it), it lands {:.0} px across and {:.0} px down from where it did. Put it back or scan again.",
+            pct(p.seen),
+            p.dx,
+            p.dy
+        ),
+        Some(true) => format!(
             "{projector} has moved since its scan: its light lands {:.0} px across and {:.0} \
              px down from where it did, {:.0}% the size, {:.0}% in the same place. Put it back \
              or scan again.",
             p.dx,
             p.dy,
-            p.size * 100.0,
-            p.overlap * 100.0
-        )
-    } else {
-        format!("{projector} is where it was scanned.")
+            pct(p.size),
+            pct(p.overlap)
+        ),
+        Some(false) if p.seen < placed::SEEN_LEAST => format!(
+            "{projector} is where it was scanned, as far as can be seen: the room's light hides {:.0}% of its picture from the camera.",
+            100.0 - pct(p.seen)
+        ),
+        Some(false) => format!("{projector} is where it was scanned."),
+        None => format!(
+            "Cannot tell whether {projector} has moved in this light: the camera sees only {:.0}% of its picture. Try again with the curtains closed or after dark.",
+            pct(p.seen)
+        ),
     };
     Ok(json!({
         "projector": projector,
         "moved": p.moved,
         "overlap": (p.overlap * 1000.0).round() / 1000.0,
+        "seen": (p.seen * 1000.0).round() / 1000.0,
+        "inside": (p.inside * 1000.0).round() / 1000.0,
         "dx": round(p.dx),
         "dy": round(p.dy),
         "size": (p.size * 1000.0).round() / 1000.0,
@@ -183,6 +213,20 @@ mod tests {
         let knocked = answer("wall", s, &white, &b0).unwrap();
         assert_eq!(knocked["moved"], true, "{knocked}");
         assert!(knocked["say"].as_str().unwrap().contains("has moved"));
+        // By day only a dark door in the picture shows its light: never a move. Where the
+        // door's edges are too faint in the scan to match, it cannot be told, and says so.
+        let door = photo(Some([70, 30, 110, 95]), (0, 0));
+        let day = Gray::from_fn(200, 120, |x, y| {
+            let in_pic = (40..160).contains(&x) && (20..100).contains(&y);
+            door.get(x, y).max(b0.get(x, y) + u8::from(in_pic) * 3)
+        });
+        let daylit = answer("wall", s, &day, &b0).unwrap();
+        assert_ne!(daylit["moved"], true, "{daylit}");
+        assert!(daylit["seen"].as_f64().unwrap() < 0.5, "{daylit}");
+        assert!(
+            daylit["say"].as_str().unwrap().contains("light"),
+            "{daylit}"
+        );
         // No light at all, or another camera size.
         let dark = answer("wall", s, &b0, &b0).unwrap();
         assert_eq!(dark["moved"], Value::Null);

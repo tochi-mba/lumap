@@ -97,6 +97,7 @@ pub fn state(app: &mut LumapApp) -> Value {
                 "locked": s.locked,
                 "points": s.warp.points().iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
                 "cutouts": s.masks.len(),
+                "seen": seen_json(e, s),
             })
         })
         .collect();
@@ -150,11 +151,13 @@ pub fn state(app: &mut LumapApp) -> Value {
         "music": music,
         "run": run.map(|t| json!({ "elapsed": t.elapsed, "total": t.total, "song": t.song, "next_in": t.next_in })),
         "camera": camera_info(app),
+        "camera_busy": app.live.camera_busy,
+        "camera_moved": camera_moved(app),
         "recording": app.record_state(),
         "scan": app.scan.as_ref().map(|s| format!("{:?}", s.progress())),
         // A scan that ended stays on the sheet until it is closed: this says whether one is
         // still going, and how the last one ended.
-        "scan_running": app.scan.as_ref().is_some_and(|s| !s.finished()),
+        "scan_running": app.scan_running(),
         "scan_outcome": app.scan.as_ref().filter(|s| s.finished()).map(|s| match s.phase() {
             crate::editor::scan::Phase::Done => "done".to_string(),
             crate::editor::scan::Phase::Cancelled => "cancelled".to_string(),
@@ -168,6 +171,55 @@ pub fn state(app: &mut LumapApp) -> Value {
 }
 
 /// Where the frames of the last two seconds went, in milliseconds a frame.
+/// What its projector's scan says about a surface: how sharp the picture is on it and how dark
+/// it stays with the projector black. `null` without a scan.
+fn seen_json(e: &crate::editor::Editor, s: &lumap_core::project::Surface) -> Value {
+    let Some(seen) = e
+        .scans
+        .get(&s.output)
+        .and_then(|scan| crate::editor::scan::surface::seen(&scan, s))
+    else {
+        return Value::Null;
+    };
+    let kept: serde_json::Map<String, Value> = lumap_vision::focus::WIDTHS
+        .iter()
+        .zip(seen.focus.kept)
+        .map(|(w, k)| {
+            (
+                format!("{w}px"),
+                json!(k.map(|k| (k * 100.0).round() / 100.0)),
+            )
+        })
+        .collect();
+    json!({
+        "sharpest_px": seen.focus.sharpest_px,
+        "sharp": seen.focus.sharp(),
+        "kept": kept,
+        "black": seen.black,
+        "lift": seen.lift,
+        "dark": seen.dark(),
+        "say": seen.say(&s.id),
+    })
+}
+
+/// The camera's agreed shift since the scans, in plain words for what it puts off.
+fn camera_moved(app: &LumapApp) -> Value {
+    let Some(m) = &app.live.moved.moved else {
+        return Value::Null;
+    };
+    json!({
+        "projector": m.projector, "dx": m.dx, "dy": m.dy, "sure": m.sure,
+        "say": format!(
+            "The camera has moved by ({}, {}) camera pixels since {}'s scan. Content drawn \
+             through the scan is unaffected (the projector has not moved); anything kept in \
+             camera pixels from before (close-up boxes, outlines found in the camera's picture, \
+             reference photos) is off by that much. Re-align the scans to the camera, or scan \
+             again.",
+            m.dx, m.dy, m.projector
+        ),
+    })
+}
+
 fn pace_story(costs: crate::editor::pace::Costs) -> Value {
     use crate::editor::pace::Part;
     json!({

@@ -207,8 +207,11 @@ fn source_inspector(
             }
             let mut c = *color;
             ui.horizontal(|ui| {
-                ui.label("Tint");
-                if ui.color_edit_button_rgba_unmultiplied(&mut c).changed()
+                let label = ui.label("Tint");
+                if ui
+                    .color_edit_button_rgba_unmultiplied(&mut c)
+                    .labelled_by(label.id)
+                    .changed()
                     && c.iter()
                         .zip(color.iter())
                         .any(|(a, b)| (a - b).abs() > f32::EPSILON)
@@ -250,8 +253,11 @@ fn source_inspector(
             ui.separator();
             let mut c = *color;
             ui.horizontal(|ui| {
-                ui.label("Colour");
-                if ui.color_edit_button_rgba_unmultiplied(&mut c).changed()
+                let label = ui.label("Colour");
+                if ui
+                    .color_edit_button_rgba_unmultiplied(&mut c)
+                    .labelled_by(label.id)
+                    .changed()
                     && c.iter()
                         .zip(color.iter())
                         .any(|(a, b)| (a - b).abs() > f32::EPSILON)

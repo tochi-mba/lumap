@@ -24,7 +24,25 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **A projector that moved since its scan is said to have.** `POST /lab/projector_check`
   puts a projector white then black for a photo each and compares where its light lands with
   where it landed at the scan, the camera's own move taken out, so a knocked, re-zoomed or
-  keystoned projector is caught in seconds, before a show, without scanning again.
+  keystoned projector is caught in seconds, before a show, without scanning again. By day,
+  when the camera sees its light only on the dark surfaces, that is not taken for a move: it
+  says so, or that it cannot tell in this light.
+
+- **A surface's crop can be set live.** `/surface/<id>/crop/x`, `y`, `w` and `h` (0 to 1 of
+  the source) are parameters like any other, for OSC, MIDI, cues, undo and the lab; the
+  crop is kept inside its source.
+
+- **The camera can be held off.** `{"do": "camera", "busy": true}` in the lab closes the
+  camera and makes everything that would use it say at once that it is busy (the phone is
+  taking a call) until it is released. The lab's state also says in plain words when the
+  camera has moved since the scans and what that puts off.
+
+- **Where the projector is out of focus is known.** A scan now measures how much contrast
+  each stripe width keeps at every camera pixel (`sharp.png` beside the scan), and the lab's
+  state gives each surface `seen`: the finest detail that reads on it, how dark it stays with
+  the projector black, and plain words for a soft one ("nothing thinner than about 32 px will
+  read on it"), so text and clocks can be kept off a box too near the projector, and put
+  where it is sharp and dark.
 
 - **The camera stays framed.** The camera is kept open for a minute after each lab photo,
   for 30 minutes with `{"do": "camera", "hold": true}`, and while the Map step is in use on
@@ -291,6 +309,29 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   and says when the show is back. The lab's state has the same figures as `pace`.
 
 ### Fixed
+
+- **The lab never answers `ok` for what it did not do.** While the show is live, an action
+  that would edit it (a surface, a cue, the music, undo, a pattern over the show) is refused
+  with the reason, by one rule that names every action; before, most of them answered `ok`
+  and did nothing, and `add_surface` on a live show with no content crashed lumap. A value
+  set live goes through the same path as OSC. Selecting a cue picks it in the cue list (it
+  used to clear the selection), a wrong name is an error, undo and redo say when there was
+  nothing to do, and opening a show that is not there is an error, not `ok`.
+
+- **A finished scan no longer blocks the lab's checks.** A close-up, projector check or outline
+  check waited for the scan sheet to be closed; now only a running scan holds them off. A
+  check has the wall to itself: a scan, another check or a test pattern asked for meanwhile is
+  refused until it is done. A lab re-align goes on by itself past camera advice, as a lab scan
+  does, and `POST /lab/record` refuses more than the 120 s it records.
+
+- **Every control has an accessible name.** The tint and colour pickers, the corner fields,
+  the curve patches, the blend curves and each surface's show/hide box were unnamed, which
+  breaks the lab's clicks by name and screen readers. A test now walks the editor and fails
+  on any control without one, and another runs every lab action on an empty show, the demo
+  and a live show.
+
+- A camera test no longer fails on a busy computer: it waits for the search for cameras it
+  started to finish instead of assuming it already had.
 
 - **Scanning in daylight.** A scan no longer stops at white with "The camera did not see
   the light go on and off" in a daylit room: white is also found by the light it adds where

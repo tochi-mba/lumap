@@ -108,8 +108,8 @@ fn every_post_route() {
         LabRequest::Record { seconds: 5.0 }
     );
     assert_eq!(
-        ok("POST", "/lab/record", r#"{"seconds":600}"#),
-        LabRequest::Record { seconds: 600.0 }
+        ok("POST", "/lab/record", r#"{"seconds":120}"#),
+        LabRequest::Record { seconds: 120.0 }
     );
     for every in ["", " \r\n", "{}"] {
         assert_eq!(
@@ -328,7 +328,7 @@ fn bodies_are_checked() {
     }
     assert_eq!(refused("POST", "/lab/act", "[]").1, "no actions to run");
     assert_eq!(status("POST", "/lab/ui", r#"{"kind":"tickle"}"#), 400);
-    for body in ["{}", r#"{"seconds":0}"#, r#"{"seconds":600.5}"#] {
+    for body in ["{}", r#"{"seconds":0}"#, r#"{"seconds":120.5}"#] {
         assert_eq!(status("POST", "/lab/record", body), 400, "{body}");
     }
     assert_eq!(status("POST", "/lab/scan", "[1"), 400);
@@ -534,6 +534,7 @@ fn the_wire_format_of_every_action() {
         Action::Camera {
             device: Some("Integrated Webcam".into()),
             hold: None,
+            busy: None,
         },
         Action::Recording {
             on: true,
@@ -697,6 +698,7 @@ fn the_wire_format_of_the_scan_actions() {
         {"do": "camera", "hold": true},
         {"do": "camera", "device": "camera 2", "hold": 90},
         {"do": "camera", "hold": false},
+        {"do": "camera", "busy": true},
         {"do": "new", "keep": "outputs"},
         {"do": "recording", "on": true, "name": "take one"},
     ]);
@@ -738,14 +740,22 @@ fn the_wire_format_of_the_scan_actions() {
         Action::Camera {
             device: None,
             hold: Some(Hold::On(true)),
+            busy: None,
         },
         Action::Camera {
             device: Some("camera 2".into()),
             hold: Some(Hold::For(90.0)),
+            busy: None,
         },
         Action::Camera {
             device: None,
             hold: Some(Hold::On(false)),
+            busy: None,
+        },
+        Action::Camera {
+            device: None,
+            hold: None,
+            busy: Some(true),
         },
         Action::New {
             keep: Some(Keep::Outputs),

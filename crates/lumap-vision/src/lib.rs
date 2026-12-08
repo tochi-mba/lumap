@@ -12,6 +12,7 @@ pub mod facets;
 pub mod features;
 pub mod feed;
 pub mod find;
+pub mod focus;
 pub mod framing;
 pub mod gestures;
 pub mod graycode;

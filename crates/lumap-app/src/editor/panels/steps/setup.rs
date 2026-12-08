@@ -286,6 +286,16 @@ pub fn projector_inspector(
                     for c in BlendCurve::ALL {
                         ui.selectable_value(&mut curve, c, c.label());
                     }
+                })
+                .response
+                .widget_info(|| {
+                    let mut info = egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::ComboBox,
+                        true,
+                        format!("Blend curve {edge}"),
+                    );
+                    info.current_text_value = Some(now.label().to_string());
+                    info
                 });
             if curve != now {
                 let id = id.to_string();

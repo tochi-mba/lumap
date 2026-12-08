@@ -80,14 +80,24 @@ impl Editor {
         self.selection = Selection::Output(id);
     }
 
-    /// Adds a surface on `output` using the first source (or a grid pattern if none).
-    pub fn add_surface(&mut self, output: &str) {
+    /// The content a new surface shows: the show's first, or a grid added for it when the show
+    /// has none. `None` while the show is live, when nothing may be added.
+    fn content_for_new_surface(&mut self) -> Option<String> {
+        if self.show_mode {
+            return None;
+        }
         if self.project.sources.is_empty() {
             self.add_source(SourceKind::TestPattern {
                 pattern: TestPattern::Grid,
             });
         }
-        let source = self.project.sources[0].id.clone();
+        self.project.sources.first().map(|s| s.id.clone())
+    }
+
+    /// Adds a surface on `output` using the first source (or a grid pattern if none), selects
+    /// it and returns its id. `None` while the show is live.
+    pub fn add_surface(&mut self, output: &str) -> Option<String> {
+        let source = self.content_for_new_surface()?;
         let id = self.fresh_id("surface");
         let new_id = id.clone();
         let output = output.to_string();
@@ -109,24 +119,24 @@ impl Editor {
                 locked: false,
             });
         });
-        self.selection = Selection::Surface { id, mask: None };
+        self.selection = Selection::Surface {
+            id: id.clone(),
+            mask: None,
+        };
+        Some(id)
     }
 
     /// Adds a surface on `output` with a shape (and cut-outs) found on the wall, showing the
-    /// show's first content, and selects it. One undo step. Returns its id.
+    /// show's first content, and selects it. One undo step. Returns its id, or `None` while the
+    /// show is live.
     pub fn add_surface_shaped(
         &mut self,
         output: &str,
         name: &str,
         warp: WarpKind,
         masks: Vec<Mask>,
-    ) -> String {
-        if self.project.sources.is_empty() {
-            self.add_source(SourceKind::TestPattern {
-                pattern: TestPattern::Grid,
-            });
-        }
-        let source = self.project.sources[0].id.clone();
+    ) -> Option<String> {
+        let source = self.content_for_new_surface()?;
         let base = if lumap_core::project::is_valid_id(name) {
             name
         } else {
@@ -157,7 +167,7 @@ impl Editor {
             id: id.clone(),
             mask: None,
         };
-        id
+        Some(id)
     }
 
     /// Adds a source.

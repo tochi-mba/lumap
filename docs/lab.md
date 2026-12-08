@@ -27,7 +27,16 @@ action list.
 - `GET /lab/ping` reports whether the server and editor are responsive.
 - `GET /lab/state` returns the editor, show, outputs, selections, readiness, scan and frame-rate
   state. A projector's `scan` is `{"loading": true}` while the scan its show names is being
-  read and `{"error": "..."}` when it could not be. `{"do": "outline_surface", "projector":
+  read and `{"error": "..."}` when it could not be. Each surface's `seen` is what its
+  projector's scan says about it (`null` without a scan): `sharpest_px`, the finest stripe
+  width (4, 8, 16 or 32 projector pixels; 64 for softer) that keeps half the contrast of the
+  coarse stripes there, `sharp` (8 px or finer: text and thin lines read), `kept` (that share
+  for each width), `black` (its typical brightness with the projector black, 0 to 255),
+  `lift` (how much the projector's white brightens it), `dark` (`black` 40 or under: a
+  picture keeps its contrast there by day) and `say`, plain words for a soft surface ("box is
+  out of the projector's focus: nothing thinner than about 32 px will read on it"). A box near
+  the projector is out of its depth of field. Scans made before this was kept (no
+  `sharp.png` in the scan's folder) give `sharpest_px: null`. `{"do": "outline_surface", "projector":
   "wall", "points": [[x, y], ...]}` adds a surface for an outline of any shape (normalised
   output coordinates): a quad over its bounding box that shows only inside the outline.
   When the projector has a scan, the sides that run along a step back in the room (the front
@@ -81,7 +90,12 @@ action list.
   to a hundred pixels differently, which a scan does not survive. The Map step keeps the camera
   open too, once a projector has a scan. Each photo's `X-Lumap-Framing` header says, per
   scanned projector, how far its framing is from the scan's photo of the room (`dx`, `dy`,
-  `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. `POST /lab/record` accepts `{"seconds": 5}`.
+  `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. `{"do": "camera",
+  "busy": true}` holds the camera off (the phone is taking a call): it closes, and every
+  photo, scan, check and recording answers 409 at once that it is busy, until `"busy":
+  false`; the state's `camera_busy` says so. The state's `camera_moved` is the camera's
+  agreed shift since the scans with a plain `say`: content drawn through the scan is
+  unaffected, anything kept in camera pixels from before is off by that much. `POST /lab/record` accepts `{"seconds": 5}`, at most 120.
 - `GET /lab/projector/<id>.png` and `GET /lab/ui.png` capture the exact output and editor.
   A projector window that cannot be photographed (the editor is minimised, and then nothing
   paints) is drawn instead by the reference renderer, without the editor's handles or hand
@@ -118,9 +132,15 @@ action list.
   black, and says whether its light still lands where its scan saw it land: `moved` (`null`
   when the camera sees no light from it), `overlap` (how much of the two footprints agree, 0
   to 1), `dx` and `dy` (how far the footprint's centre moved, camera pixels), `size` (now over
-  then), `camera` (the camera's own shift, found from the black photos and taken out) and
-  `say`. Moved means under 85 % overlap, over 4 px, or over 10 % bigger or smaller: a
-  knocked, re-zoomed or keystoned projector. Two photos, a few seconds.
+  then), `camera` (the camera's own shift, found from the black photos and taken out),
+  `inside` (the share of the light seen now that lands inside the scan's footprint), `seen`
+  (the share of the scan's footprint seen lit now) and `say`. Moved means light landing
+  outside the scan's footprint, or, with the whole picture seen, under 85 % overlap, over
+  4 px, or over 10 % bigger or smaller: a knocked, re-zoomed or keystoned projector. By day
+  the camera sees the projector's light only on dark surfaces (pale paint brightens by a few
+  levels), so `seen` falls: that is not a move. Where it can be seen its brightening is then
+  matched with the scan's to find any shift, and when that cannot be told `moved` is `null`
+  and `say` asks for the curtains closed or after dark. Two photos, a few seconds.
 - `POST /lab/outline_check` with `{"projector": "wall", "points": [[x, y], ...]}`
   (projector pixels) draws the outline on the wall as a thin line on grey, photographs it
   with and without, finds the object's real edge in the photo (`"step"`: `darker` when the
@@ -143,6 +163,9 @@ action list.
 - `POST /lab/realign` performs the drift check and re-alignment.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
+- `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines
+  (1 to 5000, at `error`, `warn`, `info`, `debug` or `trace` and up, only those containing
+  `grep`) and the path of this run's log file.
 
 Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Camera names
 never leave the lab: every answer calls each camera by its alias, `camera 1`, `camera 2` (in
@@ -158,6 +181,29 @@ state's `recording` block says how it stands and how the last one ended: `adding
 the show's music is laid under the film, and in `last`, `sound` (true when the saved video has
 the music) and `sound_problem` (why not, when music played but could not be added)). Run the
 client with `--help` for its commands.
+
+Every action, by its `do`, with the control that does the same in the editor:
+
+| `do` | In the editor |
+|---|---|
+| `open`, `demo`, `new`, `save` | Menu: Open, the start page's demo, New show, Save |
+| `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
+| `add_surface`, `straight_screen`, `outline_surface` | "+ surface"; Map's "Straight screen"; Pick an object |
+| `set_corners`, `square_surface`, `pin`, `unpin` | dragging corners; "Square to the object"; "Pin a point" |
+| `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Balance levels"; the surface menu; the status bar's "Re-align" |
+| `apply_look`, `seek`, `param` | "Apply look"; the content's "Position"; any slider or toggle with an address |
+| `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Store this look", "GO", "Stop show", "Add songs", "Make the show", "Remove made show" |
+| `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration; (no control yet); "Open window" / "Close window" |
+| `go_live`, `leave_live`, `undo`, `redo`, `wait` | "Go live"; Escape twice; Undo; Redo; (pacing only) |
+| `camera`, `recording` | Setup's "Camera"; "Record the show" |
+
+Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
+nothing to undo, or something the show cannot do now. While the show is live the lab may do
+what a person at the show-mode screen can (step, select, `go`, `stop_show`, `param` the way OSC
+sets it, `seek`, `recording`, `save`, `open_window`, `follow_camera`, keeping the camera open or
+holding it off) and is refused the rest with the reason, never answered `ok` for an edit it did
+not make. A close-up, projector check or outline check has the wall to itself: a scan, another
+check or `show_pattern` asked for meanwhile is refused until it is done.
 
 The music and the show maker are actions too. `{"do": "add_songs", "paths": [...]}` adds audio
 files to the show's music and `{"do": "make_show"}` makes the show (`"minutes": 10` for a set

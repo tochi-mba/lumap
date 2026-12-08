@@ -163,6 +163,7 @@ arguments means `true`.
 /show/blackout bool           /show/master 0..1
 /surface/<id>/opacity 0..1    /surface/<id>/visible bool      /surface/<id>/z int
 /surface/<id>/corner/<0-3>/x|y 0..1 (quads)
+/surface/<id>/crop/x|y|w|h 0..1 (the part of the source shown; kept inside it)
 /output/<id>/enabled bool     /output/<id>/brightness|contrast|gamma
 /output/<id>/blend/<left|right|top|bottom>/width 0..0.5    /output/<id>/blend/gamma
 /source/<id>/play bool        /source/<id>/loop bool    /source/<id>/speed    /source/<id>/restart

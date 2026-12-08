@@ -60,7 +60,7 @@ impl Run {
         if app.editor.show_mode {
             return Err("Leave show mode to check an outline.".into());
         }
-        if app.scan.is_some() {
+        if app.scan_running() {
             return Err("A scan is running.".into());
         }
         let output = app
