@@ -256,6 +256,12 @@ scan says so itself with a `washed` trouble and a warning before the stripes. Do
 The daylight changes through the day: note the time and the black/white levels beside any fit,
 and expect to scan again at dusk.
 
+Has the projector moved since the scan? `POST /lab/projector_check {"projector":"wall"}`
+answers in seconds, outside show mode only (`leave_live` first, then `go_live` and
+`{"do":"ambient","on":true}` again). By day do not believe a `moved: true` whose `size` is far
+under 1: pale surfaces barely brighten, so its white-minus-black footprint shrinks to the dark
+things (0.34 on an unmoved projector here). Believe a photo of a fitted outline on the wall.
+
 ## 5. Find each object precisely
 
 Follow `references/fitting.md`. In short: work in the sharp camera photo (`camera.png` in the scan
