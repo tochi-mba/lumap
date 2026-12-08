@@ -440,6 +440,12 @@ or the projectors: unlock it and the picture is back within about eight seconds.
 Anything else in the camera's view (a television, a window, someone walking past) is ignored
 once the projection is found: only the part of the picture the projector lights is watched.
 
+**Whole room** (step 2, once any projector has a scan). The canvas shows the room as the
+camera sees it instead of one projector's picture: the scan's photo, lit by what every scanned
+projector is showing, with each surface outlined where it lands in the room and named. Click a
+surface to select it; its handles are edited back in the projector's own picture (turn *Whole
+room* off). The picture is redrawn a few times a second.
+
 **Map with the wall** (step 2). *Wall photo* draws what the projector sees over the canvas
 (slider for strength). With snapping on (S), corners snap to real corners and edges.
 *Straight screen* adds the biggest screen that looks upright and rectangular from where the
