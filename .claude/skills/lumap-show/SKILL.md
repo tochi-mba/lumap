@@ -237,7 +237,7 @@ scan says so itself with a `washed` trouble and a warning before the stripes. Do
 2. Read those slowly. Either `POST /lab/closeup` with `"slow": true` over each washed box, or the
    script, which does the whole projector and needs no box:
    ```bash
-   cp .claude/skills/lumap-show/scripts/{slowscan,localscan,lq,roomtrace}.py $RUN/ && cd $RUN
+   cp .claude/skills/lumap-show/scripts/{slowscan,localscan,lq,roomtrace,sharp}.py $RUN/ && cd $RUN
    python localscan.py make --box 0 0 1920 1080 --level 255 --low 0 --surround 0 --bits 10 3 --out art/ls
    python slowscan.py                     # about 8 minutes; run_in_background
    python localscan.py decode art/ls photos/ls --cam-box X0 Y0 X1 Y1 --min-diff 3 --coarse 5 --out ls_pairs.json
@@ -353,6 +353,34 @@ the result to the frame the faces made (`ImageChops.add`). What to draw on the c
 Check it on the wall with one frame before rendering: the edge light must sit on the real edges
 (on the rig it did, to about a camera pixel). A frame costs about 1.7 s with this layer.
 
+### Where the projector is soft
+
+A projector is in focus at one distance. An object much nearer or farther than the wall it was
+focused on is blurred, and no content fixes that: on this rig a box on the table lost every
+line under 30 px while the wall behind it was sharp, and the clock on it could not be read.
+Measure it once per scan, from the slow scan's stripe photos:
+
+```bash
+python sharp.py faces.json                      # every fitted object
+python sharp.py --box counter 315 450 455 503   # any camera rectangle you are thinking of using
+```
+
+It prints how much contrast 8, 16 and 32 px stripes keep, the finest detail that reads, and the
+object's level with the projector black. Then:
+
+- Text, digits, clock hands, thin tracing and small faces go only where it says `sharp`. On
+  `soft` make every stroke 16 px or more; on `blurred` and `out of focus` use washes, slow
+  colour and shapes wider than 60 px, nothing else.
+- The best place for a clock or words is sharp AND dark with the projector black (a low last
+  column): the shadow under a counter or shelf, a dark cupboard door. By day that is the only
+  place that keeps its contrast. Ask the user where they look, then measure that spot.
+- A clock is a square picture with its digits in a band 0.88 wide and 0.31 high. On a wide
+  place make the surface a square as wide as the place and let it overhang above and below
+  (it is black there), so the digits are not squashed. Photograph it and read the time off
+  the photo; if you cannot, neither can they.
+- Tell film makers the soft objects and the clock's rectangle (projector pixels to keep black)
+  before they render, not after.
+
 ## 8. Write the show file and preview it
 
 Edit the saved show file: keep its `[[outputs]]` as the editor wrote them (placement, scan), add
@@ -461,11 +489,13 @@ $LQ act '[{"do":"save"}]'
   rather than the whole `level`.
 - A film for the ambient scene must loop without a seam (make the last second the first) and
   stay dark and slow: it is on for hours.
-- Day and night: make two films (the daylight one as "In daylight" in section 4 says) and put
-  both on the same surface with `"when":"day"` and `"when":"night"`; the clock swaps them at
-  `day_from` (7) and `night_from` (19), set with the `ambient` action. A clock piece without
-  `when` shows all day. Check with `$LQ state ambient`: `night` says which is up, and each
-  piece's `drawn` must be true for exactly one of the pair.
+- Parts of the day: a film each for morning, day, evening and night (the daylit ones as "In
+  daylight" in section 4 says), all on the same surface with `"when":"morning"` and so on; the
+  clock swaps them at `morning_from` (6), `day_from` (10), `evening_from` (17) and `night_from`
+  (21), set with the `ambient` action. A clock piece without `when` shows all day. To look at
+  one now: `{"do":"ambient","part":"night"}`, and `"part":"always"` gives it back to the clock.
+  Check with `$LQ state ambient`: `part` says which is up, and each piece's `drawn` must be
+  true for exactly one of the four.
 
 ## Ground rules
 
