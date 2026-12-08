@@ -899,6 +899,7 @@ impl ScanSession {
                             &scan.stats,
                         );
                         data.stats.troubles = troubles.iter().map(Into::into).collect();
+                        data.sharp = scan.sharp;
                         for t in &data.stats.troubles {
                             log::warn!("{id}'s scan: {}", t.text);
                         }

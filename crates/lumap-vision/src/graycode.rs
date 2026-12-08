@@ -160,6 +160,9 @@ pub struct Scan {
     /// For every camera pixel, how many of its finest stripe pairs went unread on the worse
     /// axis; [`crate::trouble::UNLIT`] where the projector does not light it.
     pub unread: Vec<u8>,
+    /// For every camera pixel, how much of its contrast each stripe width keeps (see
+    /// [`crate::focus`]): how sharp the projector's picture is there.
+    pub sharp: crate::Rgba,
 }
 /// Collects camera photographs.
 pub struct Decoder {
@@ -250,6 +253,17 @@ impl Decoder {
         let mut confidence = vec![0; proj.len()];
         let mut band = vec![0u8; proj.len()];
         let mut unread = vec![crate::trouble::UNLIT; proj.len()];
+        let mut sharp = crate::Rgba::from_fn(self.cw, self.ch, |_, _| [crate::focus::UNKNOWN; 4]);
+        // The photo pair of a stripe width on an axis, when the scan showed it.
+        let slot_of = |axis: Axis, width: u32| {
+            let bit = crate::focus::bit_of(width);
+            let (n, start, before) = match axis {
+                Axis::X => (self.code.bx, self.code.sx, 0),
+                Axis::Y => (self.code.by, self.code.sy, self.code.bx),
+            };
+            (bit >= start && bit < start + n)
+                .then(|| 2 + 2 * (before + start + n - 1 - bit) as usize)
+        };
         let (mut valid, mut sum) = (0usize, 0.0);
         for i in 0..proj.len() {
             let contrast = white.data[i].saturating_sub(black.data[i]);
@@ -313,6 +327,19 @@ impl Decoder {
                 }
             }
             unread[i] = missed.min(254) as u8;
+            let stripes = |axis: Axis| {
+                crate::focus::pixel(
+                    |width| {
+                        let at = slot_of(axis, width)?;
+                        let a = f64::from(self.photos.get(at)?.as_ref()?.data[i]);
+                        let b = f64::from(self.photos.get(at + 1)?.as_ref()?.data[i]) * gain(at);
+                        Some((a - b).abs())
+                    },
+                    f64::from(s.min_bit_contrast),
+                )
+            };
+            let px = crate::focus::encode(stripes(Axis::X), stripes(Axis::Y));
+            sharp.data[i * 4..i * 4 + 4].copy_from_slice(&px);
             if readable && gx < self.code.w && gy < self.code.h {
                 proj[i] = [gx as f32 + 0.5, gy as f32 + 0.5];
                 confidence[i] = contrast;
@@ -341,6 +368,38 @@ impl Decoder {
                 bits_y: self.code.by,
             },
             unread,
+            sharp,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_scan_says_where_the_picture_is_soft() {
+        // The camera sees the projector one to one; its right half is out of focus, a blur
+        // 13 px across.
+        let code = GrayCode::new(256, 16);
+        let mut dec = Decoder::new(&code, 256, 16);
+        for (i, f) in code.frames().iter().enumerate() {
+            let p = code.render(f);
+            let photo = Gray::from_fn(256, 16, |x, y| {
+                let v = if x < 128 {
+                    f64::from(p.get(x, y))
+                } else {
+                    let (a, b) = (x.saturating_sub(6), (x + 6).min(255));
+                    (a..=b).map(|u| f64::from(p.get(u, y))).sum::<f64>() / f64::from(b - a + 1)
+                };
+                (20.0 + v * 0.75) as u8
+            });
+            dec.add(i, &photo);
+        }
+        let scan = dec.finish(&DecodeSettings::default());
+        let left = crate::focus::of(&scan.sharp, (20..100).map(|x| (x, 8)));
+        let right = crate::focus::of(&scan.sharp, (150..230).map(|x| (x, 8)));
+        assert_eq!(left.sharpest_px, Some(4), "{left:?}");
+        assert!(right.sharpest_px.is_some_and(|w| w >= 16), "{right:?}");
     }
 }

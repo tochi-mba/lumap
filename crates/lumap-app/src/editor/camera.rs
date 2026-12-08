@@ -864,6 +864,12 @@ mod tests {
         h.tick();
         assert!(h.wanted.is_empty());
         assert_eq!(h.status(), CameraStatus::Off);
+        // The search for cameras `refresh` started may still be running on a busy computer:
+        // that is a reason to look again, not a pause. Once it is in, there is none.
+        assert!(eventually(|| {
+            h.take_list();
+            !h.looking()
+        }));
         assert_eq!(h.look_again(start), None);
         // Asked for again after being let go, the first is tried at once: its pause went
         // with it.

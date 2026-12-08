@@ -97,6 +97,7 @@ pub fn state(app: &mut LumapApp) -> Value {
                 "locked": s.locked,
                 "points": s.warp.points().iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
                 "cutouts": s.masks.len(),
+                "seen": seen_json(e, s),
             })
         })
         .collect();
@@ -168,6 +169,37 @@ pub fn state(app: &mut LumapApp) -> Value {
 }
 
 /// Where the frames of the last two seconds went, in milliseconds a frame.
+/// What its projector's scan says about a surface: how sharp the picture is on it and how dark
+/// it stays with the projector black. `null` without a scan.
+fn seen_json(e: &crate::editor::Editor, s: &lumap_core::project::Surface) -> Value {
+    let Some(seen) = e
+        .scans
+        .get(&s.output)
+        .and_then(|scan| crate::editor::scan::surface::seen(&scan, s))
+    else {
+        return Value::Null;
+    };
+    let kept: serde_json::Map<String, Value> = lumap_vision::focus::WIDTHS
+        .iter()
+        .zip(seen.focus.kept)
+        .map(|(w, k)| {
+            (
+                format!("{w}px"),
+                json!(k.map(|k| (k * 100.0).round() / 100.0)),
+            )
+        })
+        .collect();
+    json!({
+        "sharpest_px": seen.focus.sharpest_px,
+        "sharp": seen.focus.sharp(),
+        "kept": kept,
+        "black": seen.black,
+        "lift": seen.lift,
+        "dark": seen.dark(),
+        "say": seen.say(&s.id),
+    })
+}
+
 fn pace_story(costs: crate::editor::pace::Costs) -> Value {
     use crate::editor::pace::Part;
     json!({

@@ -12,6 +12,7 @@ mod detail;
 pub mod preview;
 pub mod reveal;
 mod session;
+pub mod surface;
 mod sync;
 
 pub use data::{ScanData, ScanStore};

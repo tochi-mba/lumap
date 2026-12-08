@@ -27,7 +27,16 @@ action list.
 - `GET /lab/ping` reports whether the server and editor are responsive.
 - `GET /lab/state` returns the editor, show, outputs, selections, readiness, scan and frame-rate
   state. A projector's `scan` is `{"loading": true}` while the scan its show names is being
-  read and `{"error": "..."}` when it could not be. `{"do": "outline_surface", "projector":
+  read and `{"error": "..."}` when it could not be. Each surface's `seen` is what its
+  projector's scan says about it (`null` without a scan): `sharpest_px`, the finest stripe
+  width (4, 8, 16 or 32 projector pixels; 64 for softer) that keeps half the contrast of the
+  coarse stripes there, `sharp` (8 px or finer: text and thin lines read), `kept` (that share
+  for each width), `black` (its typical brightness with the projector black, 0 to 255),
+  `lift` (how much the projector's white brightens it), `dark` (`black` 40 or under: a
+  picture keeps its contrast there by day) and `say`, plain words for a soft surface ("box is
+  out of the projector's focus: nothing thinner than about 32 px will read on it"). A box near
+  the projector is out of its depth of field. Scans made before this was kept (no
+  `sharp.png` in the scan's folder) give `sharpest_px: null`. `{"do": "outline_surface", "projector":
   "wall", "points": [[x, y], ...]}` adds a surface for an outline of any shape (normalised
   output coordinates): a quad over its bounding box that shows only inside the outline.
   When the projector has a scan, the sides that run along a step back in the room (the front
@@ -118,9 +127,15 @@ action list.
   black, and says whether its light still lands where its scan saw it land: `moved` (`null`
   when the camera sees no light from it), `overlap` (how much of the two footprints agree, 0
   to 1), `dx` and `dy` (how far the footprint's centre moved, camera pixels), `size` (now over
-  then), `camera` (the camera's own shift, found from the black photos and taken out) and
-  `say`. Moved means under 85 % overlap, over 4 px, or over 10 % bigger or smaller: a
-  knocked, re-zoomed or keystoned projector. Two photos, a few seconds.
+  then), `camera` (the camera's own shift, found from the black photos and taken out),
+  `inside` (the share of the light seen now that lands inside the scan's footprint), `seen`
+  (the share of the scan's footprint seen lit now) and `say`. Moved means light landing
+  outside the scan's footprint, or, with the whole picture seen, under 85 % overlap, over
+  4 px, or over 10 % bigger or smaller: a knocked, re-zoomed or keystoned projector. By day
+  the camera sees the projector's light only on dark surfaces (pale paint brightens by a few
+  levels), so `seen` falls: that is not a move. Where it can be seen its brightening is then
+  matched with the scan's to find any shift, and when that cannot be told `moved` is `null`
+  and `say` asks for the curtains closed or after dark. Two photos, a few seconds.
 - `POST /lab/outline_check` with `{"projector": "wall", "points": [[x, y], ...]}`
   (projector pixels) draws the outline on the wall as a thin line on grey, photographs it
   with and without, finds the object's real edge in the photo (`"step"`: `darker` when the

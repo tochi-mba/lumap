@@ -11,7 +11,16 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **A projector that moved since its scan is said to have.** `POST /lab/projector_check`
   puts a projector white then black for a photo each and compares where its light lands with
   where it landed at the scan, the camera's own move taken out, so a knocked, re-zoomed or
-  keystoned projector is caught in seconds, before a show, without scanning again.
+  keystoned projector is caught in seconds, before a show, without scanning again. By day,
+  when the camera sees its light only on the dark surfaces, that is not taken for a move: it
+  says so, or that it cannot tell in this light.
+
+- **Where the projector is out of focus is known.** A scan now measures how much contrast
+  each stripe width keeps at every camera pixel (`sharp.png` beside the scan), and the lab's
+  state gives each surface `seen`: the finest detail that reads on it, how dark it stays with
+  the projector black, and plain words for a soft one ("nothing thinner than about 32 px will
+  read on it"), so text and clocks can be kept off a box too near the projector, and put
+  where it is sharp and dark.
 
 - **The camera stays framed.** The camera is kept open for a minute after each lab photo,
   for 30 minutes with `{"do": "camera", "hold": true}`, and while the Map step is in use on
@@ -278,6 +287,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   and says when the show is back. The lab's state has the same figures as `pace`.
 
 ### Fixed
+
+- A camera test no longer fails on a busy computer: it waits for the search for cameras it
+  started to finish instead of assuming it already had.
 
 - **Scanning in daylight.** A scan no longer stops at white with "The camera did not see
   the light go on and off" in a daylit room: white is also found by the light it adds where
