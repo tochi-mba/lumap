@@ -62,6 +62,9 @@ pub enum LabRequest {
     },
     /// `GET /lab/camera.json`: the camera's size, frame rate and brightness.
     CameraInfo,
+    /// `GET /lab/camera/drift`: how far the camera has moved since each projector's scan,
+    /// from a fresh picture compared with the scan's photo of the room.
+    CameraDrift,
     /// `GET /lab/projector/<id>.png`: the exact frame a projector shows.
     Projector {
         /// Projector (output) id.
@@ -231,6 +234,14 @@ pub enum Action {
     /// Set every surface's level from the scans: pale surfaces, which send back far more of
     /// the projector's light than dark ones beside them, are brought down. One undo step.
     BalanceLevels,
+    /// Shift every scan by a camera move, so the scans fit where the camera stands now (as
+    /// `GET /lab/camera/drift` measured it): nothing is projected.
+    FollowCamera {
+        /// Across, in camera pixels: what was at x in the scan's photo is at x + dx now.
+        dx: f64,
+        /// Down, in camera pixels.
+        dy: f64,
+    },
     /// Move a surface's corner pins.
     SetCorners {
         /// Surface id.

@@ -77,6 +77,11 @@ enum Wait {
         seen: u64,
         count: u32,
     },
+    Drift {
+        pending: Pending,
+        until: Instant,
+        seen: Option<u64>,
+    },
 }
 
 /// The running lab.
@@ -178,6 +183,11 @@ impl LabRuntime {
                 });
             }
             LabRequest::CameraInfo => pending.reply(Reply::Json(images::camera_info(app))),
+            LabRequest::CameraDrift => self.waits.push(Wait::Drift {
+                pending,
+                until: now + warm::LONGEST,
+                seen: None,
+            }),
             LabRequest::Projector { id } => {
                 if !app.editor.open_outputs.contains(&id) {
                     pending.reply(Reply::Error(
@@ -374,6 +384,11 @@ impl LabRuntime {
                 pending.reply(Reply::Json(serde_json::json!({ "results": done })));
                 None
             }
+            Wait::Drift {
+                pending,
+                until,
+                seen,
+            } => drift(app, pending, until, seen, now),
             Wait::Camera {
                 pending,
                 mut until,
@@ -591,4 +606,62 @@ impl LabRuntime {
             }
         }
     }
+}
+
+/// `GET /lab/camera/drift`: waits for a few fresh pictures of the room, then compares the
+/// newest with each scan's photo.
+fn drift(
+    app: &mut LumapApp,
+    pending: Pending,
+    until: Instant,
+    seen: Option<u64>,
+    now: Instant,
+) -> Option<Wait> {
+    /// Fresh frames to let pass, so the picture is of the camera as it stands now.
+    const FRESH: u64 = 3;
+    let Some(device) = app.camera_device() else {
+        pending.reply(Reply::Error(409, app.no_camera()));
+        return None;
+    };
+    if app.editor.scans.ready().is_empty() {
+        pending.reply(Reply::Error(409, "No projector has a scan.".into()));
+        return None;
+    }
+    let stream = app.camera.ensure(&device, now);
+    let picture = stream.as_ref().and_then(|s| s.latest());
+    let warm = !warm::cold(picture.as_deref());
+    let frames = stream.as_ref().map(|s| s.frames_seen());
+    let seen = match (seen, frames) {
+        (None, Some(f)) if warm => Some(f),
+        (s, _) => s,
+    };
+    let ready = matches!((seen, frames), (Some(s), Some(f)) if f >= s + FRESH);
+    if !ready {
+        if now >= until {
+            pending.reply(Reply::Error(503, warm::NO_PICTURE.into()));
+            return None;
+        }
+        return Some(Wait::Drift {
+            pending,
+            until,
+            seen,
+        });
+    }
+    let frame = picture?;
+    let scans = app.editor.scans.ready();
+    let found = super::moved::compare(&scans, &frame);
+    let left_out: Vec<&str> = scans
+        .iter()
+        .filter(|s| !found.iter().any(|f| f.projector == s.projector))
+        .map(|s| s.projector.as_str())
+        .collect();
+    pending.reply(Reply::Json(serde_json::json!({
+        "camera_size": [frame.width, frame.height],
+        "scans": found,
+        // Scans taken at another camera size, or with nothing to match on.
+        "not_compared": left_out,
+        "moved": super::moved::MOVED,
+        "notice": app.live.moved.notice(),
+    })));
+    None
 }

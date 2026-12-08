@@ -58,6 +58,8 @@ pub struct LiveState {
     pub closing: Option<Instant>,
     /// How far behind the wall the camera's picture ran in the last scan.
     pub camera_lag: Option<Duration>,
+    /// Whether the camera has moved since the scans.
+    pub moved: super::moved::Watch,
 }
 
 impl LumapApp {
@@ -364,6 +366,8 @@ impl LumapApp {
     pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
         self.tick_lab(ctx, now);
         self.tick_scan(now);
+        self.watch_camera(now);
+        self.followed_camera();
         self.tick_vision(now);
         let shared = self.vision.as_ref().map(vision::Vision::shared);
         self.room.sync(&mut self.editor, shared.as_ref());
@@ -626,6 +630,9 @@ impl LumapApp {
     pub(crate) fn run_scan_action(&mut self, actions: &panels::Actions, now: Instant) {
         if actions.scan_reveal {
             self.start_reveal(now);
+        }
+        if let Some((dx, dy)) = actions.follow_camera {
+            self.follow_camera(dx, dy);
         }
         let Some((kind, projector)) = actions.scan.clone() else {
             return;

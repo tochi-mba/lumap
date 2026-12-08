@@ -42,6 +42,14 @@ action list.
   that is up (`stage`), how exactly pixels are placed so far (`precision`, in projector pixels
   across and down), and how clearly each stripe pair read (`pairs`). `POST /lab/act` runs one or
   more editor actions.
+- `GET /lab/camera/drift` compares a fresh camera picture with each scan's photo of the room
+  and answers, per projector, how far the camera has moved since that scan (`dx`, `dy`,
+  `moved` in camera pixels; `score` and `sure` say how well the pictures matched). The light
+  may differ: the pictures are matched by their edges. `{"do": "follow_camera", "dx": ...,
+  "dy": ...}` shifts every scan by that move so it fits the camera where it stands now; the
+  scans reload for a few seconds. The editor checks on its own every 15 s while the camera
+  is on (never during a show or scan) and shows "Camera moved N px since the scan" with
+  Re-align and Rescan when two checks in a row agree on 2 px or more.
 - `GET /lab/camera.json` returns camera details (`looking` is true while the cameras are still
   being listed, when an empty `devices` means "not known yet"). `GET /lab/camera.png?settle_ms=300&frames=3`
   returns a settled per-pixel median. A camera that had to be started for the photo is waited

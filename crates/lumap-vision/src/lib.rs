@@ -29,6 +29,7 @@ pub mod physics;
 pub mod realign;
 pub mod screen;
 pub mod shadow;
+pub mod shift;
 pub mod snap;
 pub mod spots;
 pub mod studio;

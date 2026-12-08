@@ -8,6 +8,13 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **The camera has moved.** While the camera is on, lumap compares its picture with each
+  scan's photo of the room every 15 s (by edges, so a different light does not fool it). A
+  nudged phone used to put every outline a few pixels off with nothing to say why; now the
+  status bar says "Camera moved N px since the scan" with Re-align (shift the scans to the
+  camera, nothing projected) and Rescan. The lab has `GET /lab/camera/drift` and
+  `follow_camera`.
+
 - **Light stays off depth edges.** A surface made from a found area or a picked object pulls
   the sides that run along a step back in the room (the front edge of a thing standing before
   the wall) in by 4 projector pixels, so light meant for it does not spill onto what is

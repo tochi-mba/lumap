@@ -46,6 +46,7 @@ fn every_get_route() {
         }
     );
     assert_eq!(ok("GET", "/lab/camera.json", ""), LabRequest::CameraInfo);
+    assert_eq!(ok("GET", "/lab/camera/drift", ""), LabRequest::CameraDrift);
     assert_eq!(
         ok("GET", "/lab/projector/left.png", ""),
         LabRequest::Projector { id: "left".into() }
@@ -356,6 +357,7 @@ fn the_wire_format_of_every_action() {
         {"do": "outline_surface", "projector": "left", "name": "bowl", "guard": 0,
          "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
         {"do": "balance_levels"},
+        {"do": "follow_camera", "dx": 6.5, "dy": -3},
         {"do": "set_corners", "surface": "wall",
          "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]},
         {"do": "apply_look", "look": "Aurora"},
@@ -428,6 +430,7 @@ fn the_wire_format_of_every_action() {
             guard: Some(0.0),
         },
         Action::BalanceLevels,
+        Action::FollowCamera { dx: 6.5, dy: -3.0 },
         Action::SetCorners {
             surface: "wall".into(),
             corners: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],

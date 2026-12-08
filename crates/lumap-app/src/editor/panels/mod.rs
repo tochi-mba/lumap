@@ -172,6 +172,8 @@ pub struct Actions {
     pub review_found: bool,
     /// Play what the scan found on the real wall.
     pub scan_reveal: bool,
+    /// Shift the scans by this camera move (across, down, camera pixels).
+    pub follow_camera: Option<(f64, f64)>,
 }
 
 /// Transient UI state for the panels.
@@ -381,6 +383,7 @@ fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &s
 }
 
 /// Bottom status strip.
+#[allow(clippy::too_many_arguments)]
 pub fn status_bar(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -389,11 +392,13 @@ pub fn status_bar(
     now: Instant,
     banner: &crate::update::flow::Banner,
     check: &crate::update::CheckUi,
+    moved: &crate::editor::moved::Watch,
     actions: &mut Actions,
 ) {
     egui::Panel::bottom("lumap-status").show(ui, |ui| {
         ui.horizontal(|ui| {
             update_banner(ui, banner, actions);
+            camera_moved(ui, moved, actions);
             settings::check_button(ui, check, actions, "Check updates");
             let selected = editor.selected_surfaces();
             if selected.len() > 1 {
@@ -440,6 +445,32 @@ pub fn status_bar(
             });
         });
     });
+}
+
+/// "Camera moved N px since the scan", with the two ways out. Quiet when it has not.
+fn camera_moved(ui: &mut egui::Ui, moved: &crate::editor::moved::Watch, actions: &mut Actions) {
+    let (Some(text), Some(m)) = (moved.notice(), moved.moved.as_ref()) else {
+        return;
+    };
+    crate::theme::pill(ui, &text, false);
+    if moved.shifting {
+        return;
+    }
+    if ui
+        .button("Re-align")
+        .on_hover_text("Move the scans to where the camera stands now: nothing is projected")
+        .clicked()
+    {
+        actions.follow_camera = Some((m.dx, m.dy));
+    }
+    if ui
+        .button("Rescan")
+        .on_hover_text("Scan the room again with the camera where it is")
+        .clicked()
+    {
+        actions.scan = Some((crate::editor::scan::Kind::Full, None));
+    }
+    ui.separator();
 }
 
 /// The update offer in the status bar: a line and the choices it allows. Quiet when there is

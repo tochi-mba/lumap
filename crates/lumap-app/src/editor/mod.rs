@@ -17,6 +17,7 @@ mod jukebox;
 mod lab;
 mod levels;
 mod live;
+mod moved;
 mod outputs;
 mod pace;
 mod panels;
@@ -647,6 +648,7 @@ impl LumapApp {
             now,
             &banner,
             &check,
+            &self.live.moved,
             &mut actions,
         );
         match step {

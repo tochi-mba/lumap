@@ -115,6 +115,16 @@ fn apply(
             let done = crate::editor::levels::balance(e)?;
             return Ok(Some(json!({ "surfaces": done })));
         }
+        Action::FollowCamera { dx, dy } => {
+            if !(dx.is_finite() && dy.is_finite()) {
+                return Err("dx and dy are numbers of camera pixels.".into());
+            }
+            let n = app.follow_camera(*dx, *dy);
+            if n == 0 {
+                return Err("There is no scan to re-align.".into());
+            }
+            return Ok(Some(json!({ "scans": n })));
+        }
         Action::SetCorners { surface, corners } => {
             let q = Quad {
                 corners: corners.map(|[x, y]| Vec2::new(x, y)),

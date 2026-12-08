@@ -281,6 +281,68 @@ impl ScanData {
         Ok((data, put))
     }
 
+    /// This scan moved with its camera: what the camera saw at `(x, y)` it now sees at
+    /// `(x + dx, y + dy)` (rounded to whole pixels), so the map, the photos and everything
+    /// derived from them are moved to match, and its files saved. Heavy (seconds at 1080p).
+    pub fn shifted(&self, dx: f64, dy: f64) -> Result<Self, String> {
+        let (sx, sy) = (dx.round() as i64, dy.round() as i64);
+        let (w, h) = (self.corr.cam_w, self.corr.cam_h);
+        let from = |x: u32, y: u32| {
+            let (fx, fy) = (i64::from(x) - sx, i64::from(y) - sy);
+            (fx >= 0 && fy >= 0 && fx < i64::from(w) && fy < i64::from(h))
+                .then(|| fy as usize * w as usize + fx as usize)
+        };
+        let mut corr = self.corr.clone();
+        for y in 0..h {
+            for x in 0..w {
+                let i = y as usize * w as usize + x as usize;
+                match from(x, y) {
+                    Some(j) => {
+                        corr.proj[i] = self.corr.proj[j];
+                        corr.confidence[i] = self.corr.confidence[j];
+                    }
+                    None => {
+                        corr.proj[i] = [f32::NAN, f32::NAN];
+                        corr.confidence[i] = 0;
+                    }
+                }
+            }
+        }
+        let gray = |g: &Gray| {
+            Gray::from_fn(g.width, g.height, |x, y| {
+                from(x, y).map_or(0, |j| g.data.get(j).copied().unwrap_or(0))
+            })
+        };
+        let old = load_rgba(&self.folder.join("camera.png"))?;
+        let color = Rgba::from_fn(old.width, old.height, |x, y| match from(x, y) {
+            Some(j) if old.width == w => {
+                let k = j * 4;
+                [
+                    old.data[k],
+                    old.data[k + 1],
+                    old.data[k + 2],
+                    old.data[k + 3],
+                ]
+            }
+            _ => [0, 0, 0, 255],
+        });
+        let map = corr.invert();
+        let mut stats = self.stats.clone();
+        stats.coverage = map.coverage();
+        let data = Self::derive(
+            &self.projector,
+            self.folder.clone(),
+            corr,
+            map,
+            gray(&self.white),
+            gray(&self.black),
+            &color,
+            stats,
+        );
+        data.save(&color)?;
+        Ok(data)
+    }
+
     /// The projector's-eye photo as a frame for textures.
     pub fn photo_frame(&self) -> lumap_sources::Frame {
         lumap_sources::Frame {
@@ -398,6 +460,29 @@ impl ScanStore {
     pub fn put(&mut self, data: ScanData) {
         self.slots
             .insert(data.projector.clone(), Slot::Ready(Arc::new(data)));
+    }
+
+    /// Shifts every ready scan by a camera move (see [`ScanData::shifted`]) on threads of
+    /// their own; each is loading until it is done. Returns how many.
+    pub fn shift_all(&mut self, dx: f64, dy: f64) -> usize {
+        let ready: Vec<Arc<ScanData>> = self.ready();
+        let (tx, _) = self.inbox.get_or_insert_with(channel);
+        for scan in &ready {
+            let tx = tx.clone();
+            let scan = Arc::clone(scan);
+            self.slots
+                .insert(scan.projector.clone(), Slot::Loading(scan.folder.clone()));
+            std::thread::spawn(move || {
+                let result = scan.shifted(dx, dy);
+                let _ = tx.send((scan.projector.clone(), scan.folder.clone(), result));
+            });
+        }
+        ready.len()
+    }
+
+    /// True while any scan is loading (or being shifted).
+    pub fn any_loading(&self) -> bool {
+        self.slots.values().any(|s| matches!(s, Slot::Loading(_)))
     }
 
     /// A projector's scan, when ready.
