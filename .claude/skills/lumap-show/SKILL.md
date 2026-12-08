@@ -145,6 +145,14 @@ before the move: `photos/ref`, crop boxes (`preview.py`, `BOX`), the `cam` outli
 all of them; until then judge photos by what sits on which object. Find the shift from one
 photo before trusting any old camera box (here: about 60 px left and 30 px up).
 
+Measured objects (`shared/world.json`'s lamp, boxes and islands) go stale the same way: a
+film once failed the border check because the lamp's stored circle was from an older view.
+Measure each object against the latest scan's white photo before a designer draws to it, and
+keep a `_measured` note saying which scan. A banner or text band on a door top is an
+`outline_surface` with `guard` 0 per lintel (a surface cannot be added while live: leave
+live, add, go live), with the notifications content's `wide` set to the band's length over
+its height so the letters are not squashed.
+
 ## 2. Save the show before scanning
 
 ```bash
