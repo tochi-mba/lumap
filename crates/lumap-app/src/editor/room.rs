@@ -527,6 +527,10 @@ impl Runtime {
             self.attached.clear();
             self.epoch = Some(editor.sources_epoch);
         }
+        // Room views and the room's edges draw from the scans too.
+        let mut views = std::mem::take(&mut editor.room_views);
+        views.sync(editor);
+        editor.room_views = views;
         let wanted: Vec<(String, SourceKind)> = editor
             .project
             .sources

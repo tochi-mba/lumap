@@ -275,6 +275,10 @@ fn source_inspector(
             let kind = source.kind.clone();
             super::steps::room::controls(ui, editor, id, &kind, camera, state);
         }
+        SourceKind::RoomView { .. } | SourceKind::RoomEdges { .. } => {
+            let kind = source.kind.clone();
+            super::steps::roomview::controls(ui, editor, id, &kind);
+        }
         SourceKind::TestPattern { .. } | SourceKind::Spout { .. } => {}
     }
     ui.separator();

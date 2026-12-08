@@ -15,6 +15,7 @@ pub mod live_input;
 pub mod overlay;
 pub mod pattern;
 pub mod record;
+pub mod room_edges;
 pub mod sequence;
 #[cfg(feature = "spout")]
 pub mod spout;
@@ -302,9 +303,14 @@ pub fn open_source_with(
             Arc::clone(cameras),
             device,
         )),
-        SourceKind::Room { .. } | SourceKind::Paint { .. } => Ok(Box::new(StaticSource(Arc::new(
-            Frame::solid(16, 16, [0, 0, 0, 0]),
-        )))),
+        SourceKind::Room { .. }
+        | SourceKind::Paint { .. }
+        | SourceKind::RoomView { .. }
+        | SourceKind::RoomEdges { .. } => Ok(Box::new(StaticSource(Arc::new(Frame::solid(
+            16,
+            16,
+            [0, 0, 0, 0],
+        ))))),
         SourceKind::Video { path, playback } => Ok(Box::new(video::VideoSource::open(
             video::Tools::from_env(),
             &resolve(path, base_dir),
@@ -338,6 +344,9 @@ pub struct SourceSet {
     cameras: HashMap<String, String>,
     /// Where cameras are reached, for a camera source that has to change camera.
     backend: Arc<dyn CameraBackend>,
+    /// Each scanned projector's share of the room view, by output id (see
+    /// [`SourceSet::set_room_mesh`]).
+    room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -405,6 +414,7 @@ impl SourceSet {
                 time: 0.0,
                 cameras: shown,
                 backend: Arc::clone(cameras),
+                room_meshes: HashMap::new(),
             },
             errors,
         )
@@ -537,6 +547,25 @@ impl SourceSet {
     /// True when the source exists in this set.
     pub fn contains(&self, id: &str) -> bool {
         self.sources.contains_key(id)
+    }
+
+    /// Sets the mesh a room view draws through on output `output`: projector positions with
+    /// camera texture coordinates, built from that projector's scan. `None` forgets it, and a
+    /// room view then shows nothing there.
+    pub fn set_room_mesh(&mut self, output: &str, mesh: Option<Arc<lumap_core::warp::WarpMesh>>) {
+        match mesh {
+            Some(m) => {
+                self.room_meshes.insert(output.to_string(), m);
+            }
+            None => {
+                self.room_meshes.remove(output);
+            }
+        }
+    }
+
+    /// The mesh a room view draws through on output `output`, once its scan is in.
+    pub fn room_mesh(&self, output: &str) -> Option<&Arc<lumap_core::warp::WarpMesh>> {
+        self.room_meshes.get(output)
     }
 
     /// Replaces or adds a source at runtime (used by the editor when a source is edited).

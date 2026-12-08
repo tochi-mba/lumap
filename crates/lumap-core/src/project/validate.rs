@@ -114,11 +114,28 @@ impl Project {
         issues
     }
 
-    /// Room and paint sources name a projector that exists; zones are well formed and unique.
+    /// Room, paint and room-edges sources name a projector that exists, a room view content that
+    /// exists and is not a room view; zones are well formed and unique.
     fn validate_camera(&self, issues: &mut Vec<Issue>) {
         for s in &self.sources {
-            if let SourceKind::Room { projector, .. } | SourceKind::Paint { projector, .. } =
-                &s.kind
+            if let SourceKind::RoomView { content } = &s.kind {
+                match self.source(content) {
+                    None => issues.push(Issue::err(format!(
+                        "room view {:?} shows unknown source {content:?}",
+                        s.id
+                    ))),
+                    Some(c) if matches!(c.kind, SourceKind::RoomView { .. }) => {
+                        issues.push(Issue::err(format!(
+                            "room view {:?} shows another room view, {content:?}",
+                            s.id
+                        )));
+                    }
+                    Some(_) => {}
+                }
+            }
+            if let SourceKind::Room { projector, .. }
+            | SourceKind::Paint { projector, .. }
+            | SourceKind::RoomEdges { projector, .. } = &s.kind
             {
                 if self.output(projector).is_none() {
                     issues.push(Issue::err(format!(

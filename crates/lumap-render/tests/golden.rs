@@ -53,6 +53,10 @@ fn cases() -> Vec<(String, Project)> {
 fn scenes(project: &Project) -> Vec<Scene> {
     let (mut sources, errors) = SourceSet::open(project, &golden_dir());
     assert!(errors.is_empty(), "{errors:?}");
+    // Scans are named relative to the case file, as `lumap render` reads them.
+    let (scans, warnings) = lumap_render::room::load_scans(project, &golden_dir().join("cases"));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    lumap_render::room::attach(project, &scans, &mut sources);
     sources.poll();
     project
         .outputs

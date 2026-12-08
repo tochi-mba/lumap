@@ -50,9 +50,10 @@ impl Project {
             ["source", id, rest @ ..] => {
                 let s = self.source(id)?;
                 match (rest, &s.kind) {
-                    (["speed"], SourceKind::Generator { speed, .. }) => {
-                        Some(Number(f64::from(*speed)))
-                    }
+                    (
+                        ["speed"],
+                        SourceKind::Generator { speed, .. } | SourceKind::RoomEdges { speed, .. },
+                    ) => Some(Number(f64::from(*speed))),
                     (["play"], k) => k.playback().map(|p| Bool(!p.paused)),
                     (["loop"], k) => k.playback().map(|p| Bool(p.looping)),
                     (["speed"], k) => k.playback().map(|p| Number(p.speed)),
@@ -145,7 +146,11 @@ impl Project {
                     .iter_mut()
                     .find(|s| s.id == *id)
                     .ok_or_else(unknown)?;
-                if let (["speed"], SourceKind::Generator { speed, .. }) = (rest, &mut s.kind) {
+                if let (
+                    ["speed"],
+                    SourceKind::Generator { speed, .. } | SourceKind::RoomEdges { speed, .. },
+                ) = (rest, &mut s.kind)
+                {
                     *speed = num()?.clamp(0.0, 10.0) as f32;
                     return Ok(());
                 }

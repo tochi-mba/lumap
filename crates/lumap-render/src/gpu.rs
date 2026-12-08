@@ -212,7 +212,17 @@ pub struct GpuRenderer {
     post_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     textures: HashMap<String, CachedTexture>,
     masks: HashMap<String, (wgpu::TextureView, Vec<u8>)>,
+    /// Each draw's last mesh and its vertex and index buffers: a mesh that has not changed
+    /// (a room view's, a still surface's) is not uploaded or checked again.
+    meshes: HashMap<String, CachedMesh>,
     composites: HashMap<String, Composite>,
+}
+
+/// A mesh on the GPU.
+struct CachedMesh {
+    mesh: Arc<lumap_core::warp::WarpMesh>,
+    vertices: wgpu::Buffer,
+    indices: wgpu::Buffer,
 }
 
 impl GpuRenderer {
@@ -341,6 +351,7 @@ impl GpuRenderer {
             post_pipelines: HashMap::new(),
             textures: HashMap::new(),
             masks: HashMap::new(),
+            meshes: HashMap::new(),
             composites: HashMap::new(),
         }
     }
@@ -744,11 +755,16 @@ impl GpuRenderer {
         self.masks[&draw.id].0.clone()
     }
 
-    fn prepare_draw(
-        &mut self,
-        draw: &SurfaceDraw,
-    ) -> Option<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> {
+    /// The vertex and index buffers of a draw's mesh, uploaded only when it changed. `None`
+    /// for a mesh with nothing to draw, or one that folds over itself.
+    fn mesh_buffers(&mut self, draw: &SurfaceDraw) -> Option<(wgpu::Buffer, wgpu::Buffer)> {
+        if let Some(c) = self.meshes.get(&draw.id) {
+            if Arc::ptr_eq(&c.mesh, &draw.mesh) || *c.mesh == *draw.mesh {
+                return Some((c.vertices.clone(), c.indices.clone()));
+            }
+        }
         if draw.mesh.indices.is_empty() || !draw.mesh.is_well_formed() {
+            self.meshes.remove(&draw.id);
             return None;
         }
         let vertices: Vec<Vertex> = draw
@@ -775,6 +791,22 @@ impl GpuRenderer {
                 contents: bytemuck::cast_slice(&draw.mesh.indices),
                 usage: wgpu::BufferUsages::INDEX,
             });
+        self.meshes.insert(
+            draw.id.clone(),
+            CachedMesh {
+                mesh: Arc::clone(&draw.mesh),
+                vertices: vb.clone(),
+                indices: ib.clone(),
+            },
+        );
+        Some((vb, ib))
+    }
+
+    fn prepare_draw(
+        &mut self,
+        draw: &SurfaceDraw,
+    ) -> Option<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> {
+        let (vb, ib) = self.mesh_buffers(draw)?;
         let uniforms = SurfaceUniforms {
             crop: [
                 draw.crop.x as f32,
