@@ -78,7 +78,7 @@ impl Problem {
                  there (black furniture, an open doorway), carry on: the scan reads round it."
             ),
             Self::Washed(share) => format!(
-                "Daylight washes out about {:.0}% of what the projector lights: the pale                  surfaces there will not read. Close the curtains or scan after dark, or scan                  anyway: darker and shaded surfaces will read.",
+                "Daylight washes out about {:.0}% of what the projector lights: the pale surfaces there will not read. Close the curtains or scan after dark, or scan anyway: darker and shaded surfaces will read.",
                 share * 100.0
             ),
         }

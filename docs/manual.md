@@ -137,6 +137,12 @@ gets a stack of looks, a scanned projector gets effects that follow its real roo
 edges traced in light, snow that settles on them, marbles that roll down them), and a cue list
 that runs itself brings them in and out, ending in the dark.
 
+A surface the scan found out of the projector's focus (a box close to the lens, say) gets
+broad looks only: chases, outlines, wireframes, windows and stars blur away there, so the show
+maker puts aurora on it instead. The surface's inspector and the Content step's library say so
+in red ("box is out of focus: no text or thin lines"), and also name a surface the scan read
+badly over (clipped, washed out by daylight, or soft); hover for the whole story.
+
 With songs in the Music card the show is a choreography. lumap listens to each song for its
 tempo, its bars and how loud each stretch is. Scenes change on the first beat of a phrase;
 quiet passages get slow fades and calm looks (stars, aurora, rain, candlelight), loud ones get

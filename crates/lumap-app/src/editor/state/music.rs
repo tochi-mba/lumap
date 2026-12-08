@@ -271,7 +271,20 @@ impl Editor {
     fn finish_show(&mut self, seconds: f64, score: Option<&Score>) -> bool {
         let mut draft = self.project.clone();
         draft.soundtrack.length = None;
-        let made = match autoshow::build(&mut draft, seconds, score) {
+        // Thin looks blur away on a surface out of the projector's focus.
+        let soft: Vec<String> = self
+            .project
+            .surfaces
+            .iter()
+            .filter(|s| {
+                self.scans
+                    .get(&s.output)
+                    .and_then(|scan| crate::editor::scan::surface::seen(&scan, s))
+                    .is_some_and(|seen| seen.soft())
+            })
+            .map(|s| s.id.clone())
+            .collect();
+        let made = match autoshow::build_with(&mut draft, seconds, score, &soft) {
             Ok(made) => made,
             Err(why) => {
                 self.status = why;

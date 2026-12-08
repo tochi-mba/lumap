@@ -25,12 +25,34 @@ pub struct Seen {
     pub black: Option<u8>,
     /// Its typical brightening when the projector goes white.
     pub lift: Option<u8>,
+    /// The areas the scan read badly that it overlaps (see [`super::Trouble`]).
+    pub troubles: Vec<super::Trouble>,
 }
 
 impl Seen {
     /// Stays dark with the projector black: a picture keeps its contrast there, by day too.
     pub fn dark(&self) -> bool {
         self.black.is_some_and(|b| b <= DARK)
+    }
+
+    /// Out of the projector's focus: text, clocks and thin lines will not read on it.
+    pub fn soft(&self) -> bool {
+        self.focus.sharpest_px.is_some() && !self.focus.sharp()
+    }
+
+    /// Short words for the Content step and the inspector: what not to put on it, `None` when
+    /// all is well.
+    pub fn warning(&self, name: &str) -> Option<String> {
+        if self.soft() {
+            return Some(format!("{name} is out of focus: no text or thin lines"));
+        }
+        self.troubles.first().map(|t| match t.kind.as_str() {
+            "clipped" => format!("{name} looked clipped white to the scan: its edges may be off"),
+            "washed" => {
+                format!("{name} is washed out by the room's light: dark looks will not show")
+            }
+            _ => format!("{name} read soft in the scan: its edges may be a few pixels out"),
+        })
     }
 
     /// The plain words for a soft surface, `None` when it is sharp or not known.
@@ -83,7 +105,19 @@ pub fn seen(scan: &ScanData, surface: &Surface) -> Option<Seen> {
         v.sort_unstable();
         v.get(v.len() / 2).copied()
     };
+    let troubles = scan
+        .stats
+        .troubles
+        .iter()
+        .filter(|t| {
+            let [x, y, w, h] = t.area;
+            at.iter()
+                .any(|&(px, py)| (x..x + w).contains(&px) && (y..y + h).contains(&py))
+        })
+        .cloned()
+        .collect();
     Some(Seen {
+        troubles,
         focus: focus::of(&scan.sharp, at.iter().copied()),
         black: median(&|x, y| scan.black.get(x, y)),
         lift: median(&|x, y| scan.white.get(x, y).saturating_sub(scan.black.get(x, y))),
@@ -198,6 +232,24 @@ mod tests {
         assert!(!right.dark());
         let say = right.say("the box").unwrap();
         assert!(say.contains("about 32 px"), "{say}");
+        assert!(right.soft() && !left.soft());
+        assert_eq!(
+            right.warning("box").as_deref(),
+            Some("box is out of focus: no text or thin lines")
+        );
+        assert_eq!(left.warning("wall"), None);
+        // A sharp surface the scan read badly over is told of that.
+        scan.stats.troubles.push(super::super::Trouble {
+            kind: "washed".into(),
+            area: [0, 0, w / 2, h],
+            clipped: 0.0,
+            unread: 0,
+            text: "washed".into(),
+        });
+        let washed = seen(&scan, &surface("wall", 0.05, 0.3)).unwrap();
+        assert_eq!(washed.troubles.len(), 1);
+        assert!(washed.warning("wall").unwrap().contains("washed out"));
+        scan.stats.troubles.clear();
         // Another projector's surface, or a scan with no sharpness kept.
         assert_eq!(seen(&scan, &surface("other", 0.1, 0.3)), None);
         scan.sharp = Rgba::new(0, 0);

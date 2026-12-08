@@ -102,7 +102,7 @@ pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState,
             if ui
                 .button("Balance levels")
                 .on_hover_text(
-                    "Bring pale surfaces down so they do not glare beside dark ones,                      from how much light each sent back in the scan",
+                    "Bring pale surfaces down so they do not glare beside dark ones, from how much light each sent back in the scan",
                 )
                 .clicked()
             {
@@ -395,7 +395,7 @@ fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool
         if ui
             .button("Across the room")
             .on_hover_text(
-                "This surface's content laid over the camera's whole view, every surface                  showing the part where it stands",
+                "This surface's content laid over the camera's whole view, every surface showing the part where it stands",
             )
             .clicked()
         {
@@ -432,7 +432,7 @@ fn surface_context_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, locke
             if ui
                 .button(label)
                 .on_hover_text(
-                    "Move the corners so the picture is a rectangle on the face it lies on,                      as the camera sees it",
+                    "Move the corners so the picture is a rectangle on the face it lies on, as the camera sees it",
                 )
                 .clicked()
             {
@@ -600,6 +600,7 @@ pub fn surface_panel(
     };
 
     crate::theme::section_header(ui, "Content");
+    super::content::warn(ui, editor, id);
     let mut source = surface.source.clone();
     egui::ComboBox::from_label("Content")
         .selected_text(&source)

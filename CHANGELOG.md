@@ -8,6 +8,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Soft surfaces are known.** Each surface now gets its own share of the scan's troubles and
+  its focus. A surface out of the projector's focus, or one the scan read badly over, is
+  flagged in its inspector and in the Content step's library ("box is out of focus: no text
+  or thin lines"). The show maker keeps chases, outlines and other thin looks off it.
+
 - **Whole room on the canvas.** Step 2's *Whole room* toggle shows the room as the camera sees
   it, lit by every scanned projector's output at once, with each surface outlined where the
   camera sees it (the selected one in signal). A click on the picture selects the surface
@@ -352,6 +357,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   and says when the show is back. The lab's state has the same figures as `pace`.
 
 ### Fixed
+
+- A few scan messages (washed out by daylight, and three Map hints) had runs of spaces in the
+  middle of a sentence.
 
 - **The lab never answers `ok` for what it did not do.** While the show is live, an action
   that would edit it (a surface, a cue, the music, undo, a pattern over the show) is refused

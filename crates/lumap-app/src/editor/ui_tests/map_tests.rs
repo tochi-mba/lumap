@@ -208,3 +208,44 @@ fn straight_screen_adds_a_squared_up_screen_once_the_projector_is_scanned() {
         .iter()
         .all(|s| s.output == left && matches!(s.warp, WarpKind::Quad(_))));
 }
+
+#[test]
+fn a_surface_out_of_the_projectors_focus_warns_against_text_and_thin_lines() {
+    let mut h = on_map();
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let mut scan = crate::editor::wall::tests::leaning_scan(&left);
+    let (w, hh) = (scan.white.width, scan.white.height);
+    // Soft everywhere: only stripes far wider than 8 px keep their contrast.
+    scan.sharp = lumap_vision::Rgba::from_fn(w, hh, |_, _| [3, 8, 24, 56]);
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    let id = {
+        let editor = &mut h.state_mut().editor;
+        let s = editor
+            .project
+            .surfaces
+            .iter_mut()
+            .find(|s| s.output == left)
+            .unwrap();
+        s.warp = WarpKind::Quad(lumap_core::warp::Quad {
+            corners: [
+                lumap_core::geom::Vec2::new(0.3, 0.3),
+                lumap_core::geom::Vec2::new(0.7, 0.3),
+                lumap_core::geom::Vec2::new(0.7, 0.7),
+                lumap_core::geom::Vec2::new(0.3, 0.7),
+            ],
+        });
+        let id = s.id.clone();
+        editor.selection = crate::editor::Selection::Surface {
+            id: id.clone(),
+            mask: None,
+        };
+        id
+    };
+    settle(&mut h);
+    let warning = format!("{id} is out of focus: no text or thin lines");
+    assert!(h.query_by_label(&warning).is_some(), "the inspector warns");
+    // The Content step's library warns too, for the surface a tile would go on.
+    step(&mut h, "3 Content");
+    assert!(h.query_all_by_label(&warning).count() >= 1);
+}

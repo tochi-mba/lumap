@@ -45,6 +45,23 @@ impl Ink {
         }
     }
 
+    /// Drawn with thin lines or small points that a soft (out of focus) surface blurs away.
+    pub(super) fn thin(&self) -> bool {
+        matches!(
+            self.draw,
+            Draw::Pattern(
+                GeneratorKind::EdgeChase
+                    | GeneratorKind::Outline
+                    | GeneratorKind::Scan
+                    | GeneratorKind::Wireframe
+                    | GeneratorKind::Windows
+                    | GeneratorKind::Bricks
+                    | GeneratorKind::Stars
+                    | GeneratorKind::Radar
+            )
+        )
+    }
+
     pub(super) fn source(&self, bpm: f64) -> Source {
         let kind = match self.draw {
             Draw::Pattern(pattern) => SourceKind::Generator {

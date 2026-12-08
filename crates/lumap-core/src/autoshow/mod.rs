@@ -15,7 +15,7 @@ use crate::params::ParamValue;
 use crate::project::{BlendMode, Crop, Project, RoomEffect, Source, SourceKind, Surface};
 use crate::warp::{Quad, WarpKind};
 use looks::{
-    Ink, Scene, CALM, CYAN, FLASH, HIGH, HIT_ACCENT, HIT_MAIN, MID, OPENING, SIGNAL, WHITE,
+    Ink, Scene, AURORA, CALM, CYAN, FLASH, HIGH, HIT_ACCENT, HIT_MAIN, MID, OPENING, SIGNAL, WHITE,
 };
 use std::collections::BTreeMap;
 
@@ -296,11 +296,13 @@ fn moments(score: &Score, seconds: f64) -> Vec<Moment> {
 struct Canvas {
     surface: Surface,
     main: bool,
+    /// Out of the projector's focus: thin looks are swapped for broad ones.
+    soft: bool,
 }
 
 /// The surfaces looks go on: per projector the biggest visible one as the main surface and up
-/// to six more as accents.
-fn canvases(project: &Project) -> Vec<Canvas> {
+/// to six more as accents. Those named in `soft` are out of focus.
+fn canvases(project: &Project, soft: &[String]) -> Vec<Canvas> {
     let area = |s: &Surface| {
         let pts = s.warp.points();
         let (mut lo, mut hi) = ((f64::MAX, f64::MAX), (f64::MIN, f64::MIN));
@@ -326,6 +328,7 @@ fn canvases(project: &Project) -> Vec<Canvas> {
             out.push(Canvas {
                 surface: s.clone(),
                 main: i == 0,
+                soft: soft.contains(&s.id),
             });
         }
     }
@@ -379,6 +382,12 @@ impl Stage<'_> {
 
     /// The layer that shows `ink` on a canvas, made the first time it is asked for.
     fn layer(&mut self, canvas: usize, ink: &Ink, bpm: f64) -> String {
+        // Thin lines blur away on a soft surface: a broad look goes there instead.
+        let ink = if self.canvases[canvas].soft && ink.thin() {
+            &AURORA
+        } else {
+            ink
+        };
         let source = ink.source(bpm);
         let base = &self.canvases[canvas].surface;
         let id = format!(
@@ -512,9 +521,20 @@ fn slug(name: &str) -> String {
 /// [`Score::silent`]). Whatever an earlier call made is replaced. Fails, leaving the project as
 /// it was, when there is no visible surface to put a show on.
 pub fn build(project: &mut Project, seconds: f64, score: Option<&Score>) -> Result<Made, String> {
+    build_with(project, seconds, score, &[])
+}
+
+/// [`build`], keeping thin looks (lines, points, chases) off the surfaces named in `soft`:
+/// those the projector's scan says are out of its focus, where thin lines blur away.
+pub fn build_with(
+    project: &mut Project,
+    seconds: f64,
+    score: Option<&Score>,
+    soft: &[String],
+) -> Result<Made, String> {
     let mut draft = project.clone();
     clear(&mut draft);
-    let canvases = canvases(&draft);
+    let canvases = canvases(&draft, soft);
     if canvases.is_empty() {
         return Err(
             "There is nothing to put a show on yet. Add a surface in Map first: after a scan, \

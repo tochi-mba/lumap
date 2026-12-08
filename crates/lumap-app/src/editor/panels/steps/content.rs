@@ -159,6 +159,30 @@ fn find_or_add(editor: &mut Editor, kind: &SourceKind) -> String {
     }
 }
 
+/// What the projector's scan says about surface `id`, `None` without a scan that sees it.
+pub fn seen(editor: &Editor, id: &str) -> Option<crate::editor::scan::surface::Seen> {
+    let surface = editor.project.surface(id)?;
+    let scan = editor.scans.get(&surface.output)?;
+    crate::editor::scan::surface::seen(&scan, surface)
+}
+
+/// Warns, in the live colour, when the scan says surface `id` is out of focus or read badly:
+/// what not to put on it. The full story is in the hover text.
+pub fn warn(ui: &mut egui::Ui, editor: &Editor, id: &str) {
+    let Some(seen) = seen(editor, id) else {
+        return;
+    };
+    let Some(text) = seen.warning(id) else {
+        return;
+    };
+    let more = seen
+        .say(id)
+        .or_else(|| seen.troubles.first().map(|t| t.text.clone()))
+        .unwrap_or_default();
+    ui.label(RichText::new(text).color(crate::theme::LIVE).small())
+        .on_hover_text(more);
+}
+
 /// Where a click on a tile goes: the selected surface, or every surface of the projector.
 fn targets(editor: &Editor, canvas: &CanvasState) -> Vec<String> {
     if let Selection::Surface { id, .. } = &editor.selection {
@@ -204,6 +228,9 @@ pub fn library(
                 _ => "Click a tile to put it on every surface of this projector, or drag it onto one.".into(),
             };
             ui.label(RichText::new(target_text).weak().small());
+            for id in targets(editor, canvas) {
+                warn(ui, editor, &id);
+            }
             ui.add_space(4.0);
             filters(ui, &mut state.library.filter);
             ui.add_space(6.0);

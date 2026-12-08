@@ -3,7 +3,7 @@
 use super::looks::*;
 use super::*;
 use crate::cues::{run_seconds, start_times, CueRunner};
-use crate::project::demo_project;
+use crate::project::{demo_project, GeneratorKind};
 
 /// A song with a quiet start, a middle, a loud stretch and a quiet end.
 fn song(start: f64, bpm: f64, bars: usize) -> Song {
@@ -343,4 +343,45 @@ fn looks_keep_time_and_every_room_effect_has_a_name() {
         .iter()
         .all(|e| (0.0..=1.0).contains(e)));
     assert_eq!(Score::default().seconds(), 0.0);
+}
+
+#[test]
+fn a_soft_surface_gets_broad_looks_and_no_thin_lines() {
+    let mut sharp = scanned_demo();
+    build(&mut sharp, 120.0, None).unwrap();
+    let soft_id = sharp.surfaces[0].id.clone();
+    let thin = |p: &Project, on: &str| {
+        p.surfaces
+            .iter()
+            .filter(|s| is_made(&s.id) && s.id.starts_with(&format!("{PREFIX}{on}-")))
+            .filter(|s| {
+                p.sources.iter().any(|src| {
+                    src.id == s.source
+                        && matches!(
+                            src.kind,
+                            SourceKind::Generator {
+                                pattern: GeneratorKind::EdgeChase
+                                    | GeneratorKind::Outline
+                                    | GeneratorKind::Scan
+                                    | GeneratorKind::Wireframe
+                                    | GeneratorKind::Windows
+                                    | GeneratorKind::Bricks
+                                    | GeneratorKind::Stars
+                                    | GeneratorKind::Radar,
+                                ..
+                            }
+                        )
+                })
+            })
+            .count()
+    };
+    assert!(thin(&sharp, &soft_id) > 0, "a sharp surface gets lines");
+    let mut soft = scanned_demo();
+    let made = build_with(&mut soft, 120.0, None, std::slice::from_ref(&soft_id)).unwrap();
+    assert_eq!(thin(&soft, &soft_id), 0);
+    assert!(made.layers > 0);
+    assert!(soft.validate().iter().all(|i| !i.error));
+    // The others are as they were.
+    let other = soft.surfaces[1].id.clone();
+    assert_eq!(thin(&soft, &other), thin(&sharp, &other));
 }

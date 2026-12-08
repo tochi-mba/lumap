@@ -104,7 +104,7 @@ impl Trouble {
                 1u32 << self.unread.min(12)
             ),
             Kind::Washed => format!(
-                "{at} is washed out by the room's light: it reads {} with the projector black                  and the projector adds only {} to that, too little for stripes to show. Close                  the curtains or scan after dark; darker and shaded surfaces were read.",
+                "{at} is washed out by the room's light: it reads {} with the projector black and the projector adds only {} to that, too little for stripes to show. Close the curtains or scan after dark; darker and shaded surfaces were read.",
                 self.ambient, self.gain
             ),
         }
