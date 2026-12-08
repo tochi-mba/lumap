@@ -203,6 +203,14 @@ fn picked(v: &[u8], watch: Option<&Watch>) -> Vec<u8> {
     watch.map_or_else(|| v.to_vec(), |w| w.pick(v))
 }
 
+/// True when plain white (`white`) or black has come since `reference` by its light alone:
+/// what the projector lights rose (or fell) against the rest. In daylight the room's own shape
+/// rules the picture and a phone turns its exposure down as the projector comes on, so the
+/// shape test ([`arrived`]) can miss a white that is plainly there.
+pub(super) fn light_arrived(white: bool, reference: &[u8], now: &[u8]) -> bool {
+    lit(reference, now) == Some(white)
+}
+
 /// True when the camera's picture has taken a new shape since `reference`: the pattern that is
 /// up has arrived. Judged at a deliberately defocused scale: a phone hunting focus can make
 /// every edge change without the projected pattern having reached the camera yet.
@@ -613,6 +621,32 @@ mod tests {
         assert_eq!(lit(&room(80, 150), &room(80, 150)), None);
         assert_eq!(lit(&room(80, 150), &room(92, 172)), None);
         assert_eq!(lit(&room(80, 150), &[0; 10]), None);
+    }
+
+    #[test]
+    fn daylight_white_is_found_by_its_light_when_the_shape_hardly_moves() {
+        // A daylit room full of detail; the projector's white adds 70 levels over a sixth of
+        // it, and the phone, seeing more light, turns the whole picture down by a fifth.
+        let (w, h) = (THUMB.0 as usize, THUMB.1 as usize);
+        let room: Vec<u8> = (0..w * h)
+            .map(|i| 60 + ((i * 37 + (i / w) * 11) % 120) as u8)
+            .collect();
+        let lit_area = |i: usize| i % w >= w * 6 / 10 && i / w >= h * 6 / 10;
+        let white: Vec<u8> = room
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                let v = f64::from(*v) + if lit_area(i) { 70.0 } else { 0.0 };
+                (v * 0.8).round().min(255.0) as u8
+            })
+            .collect();
+        assert!(light_arrived(true, &room, &white), "white came");
+        assert!(!light_arrived(false, &room, &white));
+        assert!(light_arrived(false, &white, &room), "black came");
+        // Only the exposure moved: nothing came.
+        let dimmer: Vec<u8> = room.iter().map(|v| (f64::from(*v) * 0.8) as u8).collect();
+        assert!(!light_arrived(true, &room, &dimmer));
+        assert!(!light_arrived(false, &room, &dimmer));
     }
 
     #[test]

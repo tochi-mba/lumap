@@ -722,7 +722,13 @@ impl ScanSession {
             let too_soon = self.lag.is_some_and(|lag| waited < lag / 2);
             let sharp = matches!(pattern, PatternFrame::Bit { .. })
                 && self.detail.as_mut().is_some_and(|d| d.arrived(fresh));
-            let mut moved = !too_soon && (sharp || sync::arrived(reference, &small, watch));
+            // White can also be told by its light alone: in daylight the room's own shape can
+            // hide it from the shape test. (Not black: a lens losing focus dims the bright
+            // detail too, and black has its own check below.)
+            let light =
+                pattern == PatternFrame::White && sync::light_arrived(true, reference, &small);
+            let mut moved =
+                !too_soon && (sharp || light || sync::arrived(reference, &small, watch));
             // White follows black, so it arrives as light coming on. Any other change is that
             // black, or what was on the wall before the scan, still on its way: white is looked
             // for from there.

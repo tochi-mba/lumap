@@ -274,6 +274,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- **Scanning in daylight.** A scan no longer stops at white with "The camera did not see
+  the light go on and off" in a daylit room: white is also found by the light it adds where
+  the projector lands, which the room's own detail and a phone turning its exposure down can
+  hide from the shape test.
+
 - **Coarse readings no longer count as fine.** A camera pixel that read only the coarse
   stripes is kept with the width of the band it read (saved in the map's file); where a
   projector pixel has finer readings, the coarse ones that piled onto it are left out.
