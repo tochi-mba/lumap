@@ -408,6 +408,13 @@ recording when the show goes live and ends it when the show does; the check befo
 then holds the camera open and says whether it is ready. While it records, a **REC** pill with
 the running time is in the top bar and on the show-mode screen.
 
+- **Only where the projectors show.** With a scan, the film is cut to the part of the
+  camera's picture the projectors light, with a little room round it, at the camera
+  picture's own shape (a 16:9 camera gives a 16:9 film, never stretched); it follows the
+  camera when the camera has moved since the scan. Without a scan, or when the projection
+  fills the picture anyway, the whole picture is recorded. For a recording made before this,
+  `lumap crop-recording "<video>" <show>.lumap.toml` writes `<name> - cropped.mp4` beside it,
+  cut the same way, and leaves the recording as it was.
 - **Where the files go.** `recordings` beside the show file, named `<show> - take 01.mp4`,
   `take 02` and so on. A show that is not saved yet records to `lumap` in your Videos folder.
   *Recordings folder* in Settings chooses another place for every show.

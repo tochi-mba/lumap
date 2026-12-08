@@ -233,6 +233,100 @@ pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// `lumap crop-recording VIDEO SHOW`: a copy of a recording of the show cut to where its
+/// projectors show, at the video's own shape, as recordings are made now. Written beside it
+/// as `<name> - cropped.mp4`; the recording itself is left as it is.
+pub fn crop_recording(video: &Path, show: &Path, force: bool) -> anyhow::Result<ExitCode> {
+    use lumap_sources::record::{crop, Ffmpeg};
+    let project = load(show)?;
+    let base = show.parent().unwrap_or(Path::new("."));
+    let mut lit = Vec::new();
+    for o in &project.outputs {
+        let Some(scan) = &o.scan else { continue };
+        let folder = lumap_sources::resolve(scan, base);
+        let gray = |name: &str| -> anyhow::Result<lumap_vision::Gray> {
+            let path = folder.join(name);
+            let img = image::open(&path)
+                .with_context(|| format!("reading {}", path.display()))?
+                .into_luma8();
+            Ok(lumap_vision::Gray {
+                width: img.width(),
+                height: img.height(),
+                data: img.into_raw(),
+            })
+        };
+        let (white, black) = (gray("white.png")?, gray("black.png")?);
+        if let Some([x0, y0, x1, y1]) = lumap_vision::framing::check(&white, &black).bounds {
+            let (w, h) = (f64::from(white.width), f64::from(white.height));
+            lit.push([
+                f64::from(x0) / w,
+                f64::from(y0) / h,
+                f64::from(x1 + 1) / w,
+                f64::from(y1 + 1) / h,
+            ]);
+        }
+    }
+    if lit.is_empty() {
+        bail!(
+            "{} has no scan that shows where its projectors light",
+            show.display()
+        );
+    }
+    let Some(area) = crop::around(&lit) else {
+        println!("the projection fills the picture already: nothing to cut");
+        return Ok(ExitCode::SUCCESS);
+    };
+    let tools = lumap_sources::video::Tools::from_env();
+    let probe = std::process::Command::new(&tools.ffprobe)
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+        .args(["stream=width,height", "-of", "csv=p=0:s=x"])
+        .arg(video)
+        .output()
+        .with_context(|| format!("running {}", tools.ffprobe.display()))?;
+    let size = parse_size(String::from_utf8_lossy(&probe.stdout).trim())
+        .map_err(|e| anyhow::anyhow!("{}: not a video ({e})", video.display()))?;
+    let (x, y, w, h) = crop::pixels(area, size);
+    let stem = video
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let out = video.with_file_name(format!("{stem} - cropped.mp4"));
+    if out.exists() && !force {
+        bail!(
+            "{} is there already (--force to write it again)",
+            out.display()
+        );
+    }
+    let codec = Ffmpeg::new(tools.clone())
+        .codec()
+        .map_err(anyhow::Error::msg)?;
+    let status = std::process::Command::new(&tools.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(video)
+        .args([
+            "-vf",
+            &format!("crop={w}:{h}:{x}:{y}"),
+            "-c:v",
+            codec.name(),
+        ])
+        .args(codec.quality((w, h)))
+        .args([
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "copy",
+            "-movflags",
+            "+faststart",
+        ])
+        .arg(&out)
+        .status()
+        .with_context(|| format!("running {}", tools.ffmpeg.display()))?;
+    if !status.success() {
+        bail!("ffmpeg could not write {}", out.display());
+    }
+    println!("wrote {} ({w}x{h} of {}x{})", out.display(), size.0, size.1);
+    Ok(ExitCode::SUCCESS)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

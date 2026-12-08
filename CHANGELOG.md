@@ -8,6 +8,16 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Recordings show the show, not the room.** A recording is cut to where the projectors
+  light, with a margin, at the camera picture's own shape, so the film is the projection and
+  plays like any other video. `lumap crop-recording VIDEO SHOW` does the same to a recording
+  made before.
+
+- **A shared to-do list for everyone working on lumap.** `todo/` holds one file per task and
+  `scripts/todo.py` lists, claims and finishes them; a claim is atomic and seen from every
+  worktree at once, so several agents can work from the list without taking the same task.
+  CI checks the list.
+
 - **A projector that moved since its scan is said to have.** `POST /lab/projector_check`
   puts a projector white then black for a photo each and compares where its light lands with
   where it landed at the scan, the camera's own move taken out, so a knocked, re-zoomed or
