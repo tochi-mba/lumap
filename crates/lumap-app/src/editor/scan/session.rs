@@ -886,7 +886,8 @@ impl ScanSession {
                              {id} shines, and check the camera is in focus."
                         ))
                     } else {
-                        let troubles = lumap_vision::trouble::troubles(&scan.white, &scan.unread);
+                        let troubles =
+                            lumap_vision::trouble::troubles(&scan.white, &scan.black, &scan.unread);
                         let mut data = ScanData::build(
                             &id,
                             folder,

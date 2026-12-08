@@ -7,6 +7,11 @@
 //! around inside it and the fine stripes blur into grey. This looks at the camera's picture
 //! in squares and names the areas where either happened, so the person scanning knows which
 //! object to dim, light differently or scan again close-up.
+//!
+//! Daylight fails a third way. A phone exposes for the dark things in a sunny room, so pale
+//! paint sits at 170 or more with the projector black, and white adds only a few levels on
+//! top: nothing is clipped and nothing blurs, the stripes are just too faint to read. Those
+//! areas are named as washed out, with the room's light to blame.
 
 use crate::Gray;
 
@@ -25,6 +30,23 @@ const LIT_SHARE: f64 = 0.06;
 pub const MOST: usize = 6;
 /// A pixel the projector does not light, in the `unread` picture.
 pub const UNLIT: u8 = 255;
+/// A pixel this bright or more with the projector black is lit by the room.
+pub const WASHED_BLACK: u8 = 96;
+/// Where the room lights a pixel, white adding at least this much means the projector
+/// reaches it...
+pub const WASHED_FROM: u8 = 4;
+/// ...and less than this, that its stripes are too faint to read against the room's light.
+pub const WASHED_UNDER: u8 = 24;
+/// A square is washed out when this share of it is.
+const WASHED_SHARE: f64 = 0.5;
+
+/// True when a camera pixel that reads `white` with the projector white and `black` with it
+/// black is washed out: the room lights it brightly, and the projector adds a little light
+/// there, too little for stripes to read against the room's.
+pub fn washed(white: u8, black: u8) -> bool {
+    let gain = white.saturating_sub(black);
+    black >= WASHED_BLACK && white < CLIPPED && (WASHED_FROM..WASHED_UNDER).contains(&gain)
+}
 
 /// What went wrong in an area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +55,8 @@ pub enum Kind {
     Clipped,
     /// The fine stripes did not read there.
     Blurred,
+    /// The room's own light swamps the projector's there.
+    Washed,
 }
 
 /// An area of the camera's picture the scan could not read well.
@@ -48,6 +72,10 @@ pub struct Trouble {
     pub unread: u32,
     /// How many are unread over the scan as a whole, typically.
     pub usual: u32,
+    /// How bright the area is with the projector black, typically (0 to 255).
+    pub ambient: u8,
+    /// How much the projector's white adds there, typically.
+    pub gain: u8,
 }
 
 impl Trouble {
@@ -75,6 +103,10 @@ impl Trouble {
                 self.usual,
                 1u32 << self.unread.min(12)
             ),
+            Kind::Washed => format!(
+                "{at} is washed out by the room's light: it reads {} with the projector black                  and the projector adds only {} to that, too little for stripes to show. Close                  the curtains or scan after dark; darker and shaded surfaces were read.",
+                self.ambient, self.gain
+            ),
         }
     }
 }
@@ -84,6 +116,7 @@ struct Cell {
     lit: u32,
     clipped: u32,
     unread: u32,
+    washed: u32,
     kind: Option<Kind>,
 }
 
@@ -95,24 +128,36 @@ fn middle(mut values: Vec<u32>) -> u32 {
     values[values.len() / 2]
 }
 
-/// The areas of a scan that read badly, biggest first. `white` is the camera's picture with
-/// the projector white; `unread` has, for every camera pixel, how many of its finest stripe
-/// pairs went unread on the worse axis, or [`UNLIT`] where the projector does not light it.
-pub fn troubles(white: &Gray, unread: &[u8]) -> Vec<Trouble> {
+/// The areas of a scan that read badly, biggest first. `white` and `black` are the camera's
+/// pictures with the projector white and black; `unread` has, for every camera pixel, how
+/// many of its finest stripe pairs went unread on the worse axis, or [`UNLIT`] where the
+/// projector does not light it (or too faintly to read at all).
+pub fn troubles(white: &Gray, black: &Gray, unread: &[u8]) -> Vec<Trouble> {
     let (w, h) = (white.width, white.height);
-    if w == 0 || h == 0 || unread.len() != white.data.len() {
+    if w == 0 || h == 0 || unread.len() != white.data.len() || black.data.len() != unread.len() {
         return Vec::new();
     }
+    let washed = |i: usize| washed(white.data[i], black.data[i]);
+    let mut ambient: Vec<Vec<u32>> = Vec::new();
+    let mut gains: Vec<Vec<u32>> = Vec::new();
     let (cols, rows) = (w.div_ceil(CELL) as usize, h.div_ceil(CELL) as usize);
     let mut cells = vec![Cell::default(); cols * rows];
     let mut per_cell: Vec<Vec<u32>> = vec![Vec::new(); cells.len()];
+    ambient.resize(cells.len(), Vec::new());
+    gains.resize(cells.len(), Vec::new());
     for y in 0..h {
         for x in 0..w {
             let i = (y * w + x) as usize;
+            let c = (y / CELL) as usize * cols + (x / CELL) as usize;
+            // Faint light counts whether or not anything read under it.
+            if washed(i) {
+                cells[c].washed += 1;
+                ambient[c].push(u32::from(black.data[i]));
+                gains[c].push(u32::from(white.data[i].saturating_sub(black.data[i])));
+            }
             if unread[i] == UNLIT {
                 continue;
             }
-            let c = (y / CELL) as usize * cols + (x / CELL) as usize;
             cells[c].lit += 1;
             if white.data[i] >= CLIPPED {
                 cells[c].clipped += 1;
@@ -132,6 +177,14 @@ pub fn troubles(white: &Gray, unread: &[u8]) -> Vec<Trouble> {
             .collect(),
     );
     for cell in &mut cells {
+        // A square washed out over half of it, most of which did not read.
+        let size = f64::from(CELL * CELL);
+        if f64::from(cell.washed) >= size * WASHED_SHARE
+            && (cell.lit < enough || cell.unread >= usual + BLURRED_MORE)
+        {
+            cell.kind = Some(Kind::Washed);
+            continue;
+        }
         if cell.lit < enough {
             continue;
         }
@@ -157,10 +210,18 @@ pub fn troubles(white: &Gray, unread: &[u8]) -> Vec<Trouble> {
         let mut stack = vec![start];
         let (mut x0, mut y0, mut x1, mut y1) = (usize::MAX, usize::MAX, 0, 0);
         let (mut lit, mut clipped, mut unread) = (0u32, 0u32, Vec::new());
+        let (mut dark, mut gain) = (Vec::new(), Vec::new());
         while let Some(c) = stack.pop() {
             let (cx, cy) = (c % cols, c / cols);
             (x0, y0, x1, y1) = (x0.min(cx), y0.min(cy), x1.max(cx), y1.max(cy));
-            lit += cells[c].lit;
+            dark.extend_from_slice(&ambient[c]);
+            gain.extend_from_slice(&gains[c]);
+            // A washed-out area is as big as the room's light made it, read or not.
+            lit += if kind == Kind::Washed {
+                cells[c].washed
+            } else {
+                cells[c].lit
+            };
             clipped += cells[c].clipped;
             unread.push(cells[c].unread);
             let mut visit = |n: usize| {
@@ -193,6 +254,8 @@ pub fn troubles(white: &Gray, unread: &[u8]) -> Vec<Trouble> {
                 clipped: f64::from(clipped) / f64::from(lit.max(1)),
                 unread: middle(unread),
                 usual,
+                ambient: u8::try_from(middle(dark)).unwrap_or(u8::MAX),
+                gain: u8::try_from(middle(gain)).unwrap_or(u8::MAX),
             },
         ));
     }
@@ -220,12 +283,21 @@ mod tests {
         (white, unread)
     }
 
+    /// The camera's picture with the projector black, in a dark room.
+    fn dark(white: &Gray) -> Gray {
+        Gray::new(white.width, white.height)
+    }
+
     #[test]
     fn a_scan_that_read_evenly_has_no_trouble() {
         let (white, unread) = scan(|_, _| None);
-        assert_eq!(troubles(&white, &unread), []);
-        assert_eq!(troubles(&white, &unread[1..]), [], "unlike sizes");
-        assert_eq!(troubles(&Gray::default(), &[]), []);
+        assert_eq!(troubles(&white, &dark(&white), &unread), []);
+        assert_eq!(
+            troubles(&white, &dark(&white), &unread[1..]),
+            [],
+            "unlike sizes"
+        );
+        assert_eq!(troubles(&Gray::default(), &Gray::default(), &[]), []);
     }
 
     #[test]
@@ -241,7 +313,7 @@ mod tests {
                 None
             }
         });
-        let found = troubles(&white, &unread);
+        let found = troubles(&white, &dark(&white), &unread);
         assert_eq!(found.len(), 2, "{found:?}");
         assert_eq!(found[0].kind, Kind::Clipped);
         assert_eq!(found[0].area, [96, 64, 64, 64]);
@@ -265,16 +337,61 @@ mod tests {
     fn a_few_clipped_pixels_and_unlit_squares_are_not_trouble() {
         // A glint: a tenth of one square.
         let (white, unread) = scan(|x, y| (x % 32 < 10 && y < 10 && x < 64).then_some((255, 1)));
-        assert_eq!(troubles(&white, &unread), []);
+        assert_eq!(troubles(&white, &dark(&white), &unread), []);
         // Nothing lit at all.
         let dark = Gray::new(64, 64);
-        assert_eq!(troubles(&dark, &vec![UNLIT; 64 * 64]), []);
+        assert_eq!(troubles(&dark, &dark, &vec![UNLIT; 64 * 64]), []);
     }
 
     #[test]
     fn only_the_biggest_few_are_named() {
         // Clipped squares on a checkerboard never touch: each is an area of its own.
         let (white, unread) = scan(|x, y| ((x / 32 + y / 32) % 2 == 0).then_some((255, 1)));
-        assert_eq!(troubles(&white, &unread).len(), MOST);
+        assert_eq!(troubles(&white, &dark(&white), &unread).len(), MOST);
+    }
+
+    #[test]
+    fn pale_paint_in_daylight_is_washed_out_and_said_so() {
+        // A daylit room: everything reads 170 with the projector black. The projector lights
+        // x >= 32: dark things there gain 70 and read; pale paint at x 128..192 gains 6 and,
+        // too faint to read at all, counts as unlit.
+        let (w, h) = (320, 192);
+        let (mut white, mut black) = (Gray::new(w, h), Gray::new(w, h));
+        let mut unread = vec![UNLIT; (w * h) as usize];
+        for y in 0..h {
+            for x in 0..w {
+                let pale = (128..192).contains(&x) && y >= 64;
+                let (b, gain) = match (x >= 32, pale) {
+                    (false, _) => (170, 0),
+                    (true, true) => (176, 6),
+                    (true, false) => (60, 70),
+                };
+                black.set(x, y, b);
+                white.set(x, y, b + gain);
+                if x >= 32 && !pale {
+                    unread[(y * w + x) as usize] = 1;
+                }
+            }
+        }
+        let found = troubles(&white, &black, &unread);
+        assert_eq!(found.len(), 1, "{found:?}");
+        let t = &found[0];
+        assert_eq!(t.kind, Kind::Washed);
+        assert_eq!(t.area, [128, 64, 64, 128]);
+        assert_eq!((t.ambient, t.gain), (176, 6));
+        let said = t.say();
+        assert!(
+            said.contains("washed out") && said.contains("curtains"),
+            "{said}"
+        );
+        // The room outside the projector's light gained nothing: it is not named.
+        assert!(found.iter().all(|t| t.area[0] >= 32));
+        // A white the phone exposed lower than black (a dimmer picture with the projector
+        // on) is not light from the projector.
+        let dimmer = Gray::from_fn(w, h, |x, y| black.get(x, y).saturating_sub(10));
+        assert_eq!(
+            troubles(&dimmer, &black, &vec![UNLIT; (w * h) as usize]),
+            []
+        );
     }
 }

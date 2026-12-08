@@ -152,6 +152,15 @@ pub fn state(app: &mut LumapApp) -> Value {
         "camera": camera_info(app),
         "recording": app.record_state(),
         "scan": app.scan.as_ref().map(|s| format!("{:?}", s.progress())),
+        // A scan that ended stays on the sheet until it is closed: this says whether one is
+        // still going, and how the last one ended.
+        "scan_running": app.scan.as_ref().is_some_and(|s| !s.finished()),
+        "scan_outcome": app.scan.as_ref().filter(|s| s.finished()).map(|s| match s.phase() {
+            crate::editor::scan::Phase::Done => "done".to_string(),
+            crate::editor::scan::Phase::Cancelled => "cancelled".to_string(),
+            crate::editor::scan::Phase::Failed(e) => format!("failed: {e}"),
+            _ => String::new(),
+        }),
         "scan_story": app.scan.as_ref().map(scan_story),
         "fps": app.fps(),
         "pace": app.pace.costs().map(pace_story),

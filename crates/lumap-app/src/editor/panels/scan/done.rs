@@ -284,11 +284,20 @@ fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option
                 .small(),
         );
     }
+    if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
+        // Said first: it is the room, and it is the easiest thing to put right.
+        ui.label(
+            RichText::new(
+                "Daylight washed out the pale surfaces: close the curtains or scan after dark.",
+            )
+            .color(LIVE),
+        );
+    }
     for trouble in &scan.stats.troubles {
-        let what = if trouble.kind == "clipped" {
-            "Too bright to read"
-        } else {
-            "Blurred"
+        let what = match trouble.kind.as_str() {
+            "clipped" => "Too bright to read",
+            "washed" => "Washed out by room light",
+            _ => "Blurred",
         };
         let [x, y, w, h] = trouble.area;
         ui.label(

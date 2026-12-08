@@ -99,7 +99,11 @@ action list.
   steps back, in the camera's view: the edges of things that stand in front of what is behind
   them) and `/lab/found/<id>` (each surface's `depth_step` is the share of its outline that
   runs along such a step). A projector's `scan` in the state lists `troubles`: areas of the
-  camera's picture that were clipped white or whose fine stripes blurred, with what to do.
+  camera's picture that were clipped white, whose fine stripes blurred, or that the room's
+  light washed out (`washed`: pale surfaces in daylight, which the projector brightens too
+  little for stripes to read), with what to do. The state's `scan_running` says whether a
+  scan is still going (one that ended stays on the sheet until it is closed), and
+  `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`.
   A scan the lab starts does not stop for advice about the camera's aim unless the camera
   sees nothing; the advice comes back as `warnings`.
 - `POST /lab/closeup` with `{"projector": "wall", "box": [x, y, w, h]}` (projector

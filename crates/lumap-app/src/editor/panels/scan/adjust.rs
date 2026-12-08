@@ -159,7 +159,7 @@ fn marks(painter: &egui::Painter, picture: Rect, view: &Framing) {
                     TEXT,
                 );
             }
-            Problem::Blind | Problem::Dim | Problem::Blocked(_) => {}
+            Problem::Blind | Problem::Dim | Problem::Blocked(_) | Problem::Washed(_) => {}
         }
     }
 }

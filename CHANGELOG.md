@@ -279,6 +279,13 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   the projector lands, which the room's own detail and a phone turning its exposure down can
   hide from the shape test.
 
+- **Washed out by daylight, said plainly.** Before the stripes start, the scan says what
+  share of the projection the room's light washes out (pale paint in a sunny room, which the
+  projector brightens by a few levels), with "close the curtains or scan after dark, or scan
+  anyway"; afterwards such areas are named `washed` among the scan's troubles, with the same
+  advice first on the result, where they used to be called blurred. The lab's state has
+  `scan_running` and `scan_outcome`.
+
 - **Coarse readings no longer count as fine.** A camera pixel that read only the coarse
   stripes is kept with the width of the band it read (saved in the map's file); where a
   projector pixel has finer readings, the coarse ones that piled onto it are left out.

@@ -80,7 +80,8 @@ pub struct ScanInfo {
 /// An area the scan could not read well (see `lumap_vision::trouble`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Trouble {
-    /// `clipped` (the camera's picture is white there) or `blurred` (fine stripes unread).
+    /// `clipped` (the camera's picture is white there), `blurred` (fine stripes unread) or
+    /// `washed` (the room's light swamps the projector's).
     pub kind: String,
     /// The area in camera pixels: left, top, width, height.
     pub area: [u32; 4],
@@ -98,6 +99,7 @@ impl From<&lumap_vision::trouble::Trouble> for Trouble {
             kind: match t.kind {
                 lumap_vision::trouble::Kind::Clipped => "clipped",
                 lumap_vision::trouble::Kind::Blurred => "blurred",
+                lumap_vision::trouble::Kind::Washed => "washed",
             }
             .into(),
             area: t.area,
