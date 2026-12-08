@@ -125,6 +125,26 @@ profile takes half an hour). Then:
 - The app rewrites its settings file between runs: set what a run needs through actions, not by
   editing `config/settings.toml` beforehand.
 
+### After the computer restarts
+
+Nothing comes back by itself yet. Start the editor again with the same run folder and show,
+then choose the phone camera (`lq.py cam`), step 4, re-apply anything set only live and never
+saved (soft edges are output parameters: save after setting them), `go_live` and
+`{"do":"ambient","on":true}`. The phone camera answers in two ways until the phone is ready:
+"connected but will not start" (the phone is locked or not linked) and "sending no picture,
+only black or a sign" (asleep, or its camera app closed). Both need the user to wake the phone
+and open its camera app; then `cam` again. Background agents and renders all stopped: resume
+each agent with a message (its saved transcript carries on), and tell it its renders died.
+
+### When the phone camera is moved
+
+Content drawn through `roomtrace` and `faces.json` stays right: it is tied to the projector by
+the scan, and the projector did not move. What breaks is everything in camera pixels taken
+before the move: `photos/ref`, crop boxes (`preview.py`, `BOX`), the `cam` outlines in
+`faces.json` that `sharp.py` reads, and pixel comparisons with old photos. A fresh scan resets
+all of them; until then judge photos by what sits on which object. Find the shift from one
+photo before trusting any old camera box (here: about 60 px left and 30 px up).
+
 ## 2. Save the show before scanning
 
 ```bash
@@ -518,13 +538,17 @@ $LQ act '[{"do":"save"}]'
   rather than the whole `level`.
 - A film for the ambient scene must loop without a seam (make the last second the first) and
   stay dark and slow: it is on for hours.
-- Parts of the day: a film each for morning, day, evening and night (the daylit ones as "In
-  daylight" in section 4 says), all on the same surface with `"when":"morning"` and so on; the
-  clock swaps them at `morning_from` (6), `day_from` (10), `evening_from` (17) and `night_from`
-  (21), set with the `ambient` action. A clock piece without `when` shows all day. To look at
-  one now: `{"do":"ambient","part":"night"}`, and `"part":"always"` gives it back to the clock.
-  Check with `$LQ state ambient`: `part` says which is up, and each piece's `drawn` must be
-  true for exactly one of the four.
+- Parts of the day: a piece can have its own hours. Eight parts are named: `dawn` (5 to 7),
+  `morning` (7 to 10), `midday` (10 to 13), `afternoon` (13 to 16), `golden` (16 to 18),
+  `dusk` (18 to 20), `evening` (20 to 23), `night` (23 to 5). Make a film for each (the daylit
+  ones as "In daylight" in section 4 says), put them all on the same surface with
+  `"when":"dawn"` and so on (or `"from":6.5,"until":9`), and leave the clock without `when` so
+  it shows all day. To look at one now: `{"do":"ambient","hour":23.5}`; `"hour":null` gives it
+  back to the clock. Check with `$LQ state ambient`: `hour` is the hour it is at, and exactly
+  one film's `drawn` must be true.
+- A clock for a wide place: `"content":{"kind":"clock","face":"digital","wide":true,
+  "glow":0.6,"seconds":false,"hours24":false,"color":[1,0.9,0.7,1]}` on a surface about three
+  times as wide as tall. `glow` is a soft halo; keep it under 0.7 on pale surfaces.
 
 ## Ground rules
 
