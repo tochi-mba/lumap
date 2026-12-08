@@ -596,6 +596,18 @@ $LQ act '[{"do":"save"}]'
 - A piece that sits over the others needs transparency: a film with alpha (`qtrle`,
   `-pix_fmt argb` in a `.mov`) on the full-frame surface, `blend` normal. Only its own pixels
   change the wall; the scene underneath stays.
+  Pixels with alpha 0 must also be black in RGB, or `lint.py --film` on the `.mov` fails.
+- Lessons from the doorway and portal worlds:
+  - Hide and reveal along real continuous paths behind something (globe, jamb, bar), never
+    pop in. For a track crossing an edge in the scene, look up its projector point on the
+    visible side, or it jumps tens of px in one frame.
+  - A small room behind a hole 3 to 4 m away shows almost no perspective. Sell the depth with
+    the wall's broken thickness, occlusion and light, and turn the inside toward the viewer.
+  - Dark shapes vanish on an unlit wall at night: put dark things against something lit.
+  - Camera auto-exposure can make the white and black photos alike on pale faces. There the
+    even-out has nothing to work with: use geometry only.
+  - Check overlapping pieces: compare the films' alpha at a few times; pieces that share
+    pixels fight.
 
 ## Ground rules
 
