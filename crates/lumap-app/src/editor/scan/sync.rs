@@ -643,10 +643,13 @@ mod tests {
         assert!(light_arrived(true, &room, &white), "white came");
         assert!(!light_arrived(false, &room, &white));
         assert!(light_arrived(false, &white, &room), "black came");
+        // And black has dimmed what white lit, against the rest: black is sure.
+        assert_eq!(darkened(&white, &room), Some(true));
         // Only the exposure moved: nothing came.
         let dimmer: Vec<u8> = room.iter().map(|v| (f64::from(*v) * 0.8) as u8).collect();
         assert!(!light_arrived(true, &room, &dimmer));
         assert!(!light_arrived(false, &room, &dimmer));
+        assert_ne!(darkened(&white, &white), Some(true), "white still up");
     }
 
     #[test]
