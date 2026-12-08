@@ -17,6 +17,7 @@ impl Project {
         match segs.as_slice() {
             ["show", "blackout"] => Some(Bool(self.blackout)),
             ["show", "master"] => Some(Number(self.master)),
+            ["ambient", rest @ ..] => self.ambient.param(rest),
             ["surface", id, rest @ ..] => {
                 let s = self.surface(id)?;
                 match rest {
@@ -101,6 +102,11 @@ impl Project {
         match segs.as_slice() {
             ["show", "blackout"] => self.blackout = boolean()?,
             ["show", "master"] => self.master = num()?.clamp(0.0, 1.0),
+            ["ambient", rest @ ..] => match self.ambient.apply(rest, &patch.value) {
+                Some(true) => {}
+                Some(false) => return Err(bad()),
+                None => return Err(unknown()),
+            },
             ["surface", id, rest @ ..] => {
                 let s = self.surface_mut(id).ok_or_else(unknown)?;
                 match rest {

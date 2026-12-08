@@ -203,7 +203,7 @@ goes live without the check, and `lumap show project.lumap.toml` starts in it. E
 every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are
 hidden, autosave pauses, the editor window shows status only: with a show that runs itself,
 how far in it is and the song that plays. In show mode the keyboard
-answers only `Space` (GO), `B` (blackout), `R` (record), `?` and Escape: Delete, `I`, Ctrl+Z and the editing
+answers only `Space` (GO), `B` (blackout), `A` (ambient), `R` (record), `?` and Escape: Delete, `I`, Ctrl+Z and the editing
 keys do nothing. Escape twice leaves; `F10` does not.
 
 While a projector window is open, in show mode or not, lumap holds the computer's displays on:
@@ -220,6 +220,39 @@ running is not resumed: press GO.
 
 `--restart-on-stall 5` relaunches the process if the render loop stops beating for five
 seconds. Autosaves go next to the project; on the next open lumap offers to recover one.
+
+### Ambient: between shows
+
+A room that is always on needs something on the wall when no show runs. That is the ambient
+scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its card,
+*Ambient*, above the controllers.
+
+- **Pieces sit on mapped surfaces.** *Add to ambient* puts one piece (a clock with hands or
+  digits, a look, any content of the show) on a surface. The piece borrows that surface's
+  shape, cut-outs and level, so re-mapping the surface moves its piece with it. Adding or
+  removing a piece never touches the others. *Use what is on the wall* makes a piece of
+  every surface that is lit now.
+- **When it plays.** With *Show between shows* ticked and lumap live, the scene fades in
+  once the room has been quiet for *Comes back after* seconds (20 at first). GO takes it away
+  within a second and the show plays; when the cue list has run out, or was stopped, the wait
+  starts again. A list stepped by hand keeps the room until its last cue. Going live with
+  the scene switched on brings it up at once. Blackout is black, always. A scan, a test
+  pattern or a calibration overlay takes the wall at once and gives it back afterwards.
+- **By day and by night.** Each piece has a choice beside it: *Day and night*, *By day* or
+  *By night*. A daylit room needs bolder, brighter pictures than the same room after dark, so
+  put both on a surface and the clock picks: day pieces from 7:00, night pieces from 19:00
+  (`day_from` and `night_from` under `[ambient]` in the show file, or `/ambient/day_from` and
+  `/ambient/night_from`). The swap happens on the hour, at once.
+- **By hand.** *Show ambient now* (the `A` key, the phone remote's Ambient button,
+  `/ambient/on`) shows it or sends it away, while editing too, to see it on the wall.
+  `/ambient/hold 1` keeps it off until `/ambient/hold 0`.
+- **Its own brightness.** *Ambient brightness* is the scene's level; the show's master and
+  the cues do not touch it, so a show that ends dark still hands over to a lit room.
+- **While live.** Everything on the card works in show mode, and is autosaved at once: the
+  room does not have to stop to get a clock.
+
+A clock shows the computer's local time and follows summer time. A piece whose surface or
+content was deleted goes with it, in the same undo step.
 
 ## 7. Settings and files
 
@@ -470,6 +503,7 @@ needs the token in `%LOCALAPPDATA%\lumap\lab\session.json`. See [lab.md](lab.md)
 | `T` | Stage view |
 | `[` / `]` | Blend gamma of the shown output |
 | `B` | Blackout |
+| `A` | The ambient scene now, or away |
 | `R` | Record the show through the camera; in show mode, twice within two seconds to stop |
 | `Space` | GO |
 | `F10`, Escape Escape | Go live without the check; leave show mode |

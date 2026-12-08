@@ -190,10 +190,18 @@ fn apply(
                 Value::Number(n) => ParamValue::Number(n.as_f64().unwrap_or(0.0)),
                 _ => return Err("Values are numbers or true/false.".into()),
             };
-            if !e.set_param(address, v) {
-                return Err(format!("{address} cannot be set."));
-            }
-            e.commit();
+            super::ambient::param(e, address, v)?;
+        }
+        Action::Ambient { .. }
+        | Action::AmbientPut { .. }
+        | Action::AmbientRemove { .. }
+        | Action::AmbientClear
+        | Action::AmbientKeepWall
+        | Action::AddSource { .. }
+        | Action::SetContent { .. } => {
+            let done = super::ambient::act(e, action)?;
+            ctx.request_repaint();
+            return Ok(done);
         }
         Action::StoreCue { name, fade } => {
             let id = e.store_cue(name, *fade);

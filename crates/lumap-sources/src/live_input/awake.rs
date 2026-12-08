@@ -16,14 +16,14 @@ const KEEP_DISPLAYS_ON: u32 = 0x8000_0003;
 
 /// The systems lumap knows a helper for, and the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum System {
+pub(super) enum System {
     Windows,
     MacOs,
     Other,
 }
 
 impl System {
-    fn current() -> Self {
+    pub(super) fn current() -> Self {
         if cfg!(target_os = "windows") {
             Self::Windows
         } else if cfg!(target_os = "macos") {

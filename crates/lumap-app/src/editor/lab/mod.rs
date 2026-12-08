@@ -4,6 +4,7 @@
 //! happen: a settled camera photo, a screenshot, a fresh widget tree, input to finish, a scan.
 
 mod act;
+mod ambient;
 mod check;
 mod closeup;
 mod drawn;

@@ -87,6 +87,8 @@ impl Editor {
             .filter(|o| o.enabled)
             .map(|o| o.id.clone())
             .collect();
+        self.ambient
+            .arrive(self.sources.time(), self.project.ambient.after_seconds);
         self.status = "show mode: press Escape twice to leave".into();
     }
 

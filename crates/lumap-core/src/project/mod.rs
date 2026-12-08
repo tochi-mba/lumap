@@ -136,6 +136,21 @@ pub enum SourceKind {
         #[serde(default = "default_white")]
         color: [f32; 4],
     },
+    /// The time of day, drawn as a clock. Clear where nothing is drawn.
+    Clock {
+        /// Hands or digits.
+        #[serde(default)]
+        face: ClockFace,
+        /// Whether seconds are shown.
+        #[serde(default = "default_true")]
+        seconds: bool,
+        /// Twenty-four hour digits; otherwise 1 to 12.
+        #[serde(default = "default_true")]
+        hours24: bool,
+        /// Colour, RGBA in `[0,1]`.
+        #[serde(default = "default_white")]
+        color: [f32; 4],
+    },
 }
 
 fn default_fps() -> f64 {
@@ -378,6 +393,7 @@ impl SourceKind {
             Self::Video { .. } => "video",
             Self::Sequence { .. } => "sequence",
             Self::Generator { .. } => "generator",
+            Self::Clock { .. } => "clock",
         }
     }
 }
@@ -667,6 +683,9 @@ pub struct Project {
         skip_serializing_if = "crate::soundtrack::Soundtrack::is_empty"
     )]
     pub soundtrack: crate::soundtrack::Soundtrack,
+    /// What the room shows when no show is running.
+    #[serde(default, skip_serializing_if = "Ambient::is_empty")]
+    pub ambient: Ambient,
 }
 
 impl Default for Project {
@@ -683,6 +702,7 @@ impl Default for Project {
             midi: crate::midimap::MidiMap::default(),
             camera: CameraSetup::default(),
             soundtrack: crate::soundtrack::Soundtrack::default(),
+            ambient: Ambient::default(),
         }
     }
 }
@@ -790,6 +810,7 @@ impl Project {
             .surface_mut(old)
             .ok_or_else(|| ProjectError::UnknownParam(old.to_string()))?;
         s.id = new.to_string();
+        self.ambient.surface_renamed(old, new);
         Ok(())
     }
 
@@ -822,6 +843,7 @@ impl Project {
                 s.source = new.to_string();
             }
         }
+        self.ambient.source_renamed(old, new);
         Ok(())
     }
 
@@ -950,13 +972,17 @@ pub fn is_valid_id(id: &str) -> bool {
 /// Brings a raw TOML document up to [`SCHEMA_VERSION`] in place.
 ///
 /// Each step is a pure function on the table; add a new arm when the schema changes and leave
+mod ambient;
 mod camera;
+mod clockface;
 mod demo;
 mod migrate;
 mod params;
 mod validate;
 
+pub use ambient::{Ambient, Piece, When, FASTEST_LEAVE, OWN_SOURCE};
 pub use camera::{Brush, CameraSetup, PaintInput, RoomEffect, Zone};
+pub use clockface::ClockFace;
 pub use demo::demo_project;
 pub use migrate::migrate;
 

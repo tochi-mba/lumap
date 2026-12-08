@@ -32,6 +32,18 @@ pub struct RemoteState {
     /// The show is being recorded through the camera.
     #[serde(default)]
     pub recording: bool,
+    /// The ambient scene, when the show has one.
+    #[serde(default)]
+    pub ambient: Option<RemoteAmbient>,
+}
+
+/// The ambient scene (what the room shows between shows) as the page sees it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct RemoteAmbient {
+    /// Some of it is on the wall.
+    pub showing: bool,
+    /// Seconds until it comes back by itself, while it waits.
+    pub next_in: Option<f64>,
 }
 
 /// A cue as the page sees it.

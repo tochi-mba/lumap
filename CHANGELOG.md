@@ -49,6 +49,17 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   share an edge (whose lines would read as one) are split into sets photographed apart, after
   one grey photo for all, and each outline gets its own answer.
 
+- **Ambient: what the room shows between shows.** Step 4 has an Ambient card: put a clock or
+  a look on any mapped surface, tick *Show between shows*, and while live the scene fades in
+  whenever the room has been quiet, steps aside on GO and comes back when the show is over.
+  Pieces borrow their surface's shape, so re-mapping moves them; adding one never touches the
+  others; all of it can be changed while live. A new Clock content (hands or digits, local
+  time). `A`, the phone remote, `/ambient/on`, `/ambient/hold` and `/ambient/toggle` show it
+  or send it away. The lab has `ambient`, `ambient_put`, `ambient_remove`, `ambient_clear`,
+  `ambient_keep_wall`, and `add_source` and `set_content`, which put content into a show
+  without reopening it; `param` now works while live. A piece can be marked *By day* or
+  *By night* (`when`), and the scene swaps them by the clock at `day_from` and `night_from`.
+
 - **One picture across surfaces.** Right-click a surface for "Share one picture" (with the
   others selected) or "Across the room": one source is laid across them as the camera sees
   the room, each surface showing the part where it stands, in perspective, with nothing in

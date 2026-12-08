@@ -439,6 +439,88 @@ pub enum Action {
         #[serde(default)]
         name: Option<String>,
     },
+    /// The ambient scene (what the room shows between shows): its settings, and showing it or
+    /// sending it away now. Every field is optional; only those given change. Works while live.
+    Ambient {
+        /// Switch it on or off in the show: on, it comes by itself whenever the room is quiet.
+        #[serde(default)]
+        enabled: Option<bool>,
+        /// Show it now (true) or send it away (false; it comes back by itself after the wait).
+        #[serde(default)]
+        on: Option<bool>,
+        /// Hold it off until released with false.
+        #[serde(default)]
+        hold: Option<bool>,
+        /// Quiet seconds after a show before it comes back.
+        #[serde(default)]
+        after: Option<f64>,
+        /// Seconds it takes to fade in.
+        #[serde(default)]
+        fade: Option<f64>,
+        /// Its own brightness, 0 to 1.
+        #[serde(default)]
+        level: Option<f64>,
+        /// The hour of the day (0 to 24) from which pieces marked `day` show.
+        #[serde(default)]
+        day_from: Option<f64>,
+        /// The hour from which pieces marked `night` show.
+        #[serde(default)]
+        night_from: Option<f64>,
+    },
+    /// Put one piece of the ambient scene on a surface: a new piece, or in place of the piece
+    /// with the same id. Every other piece stays as it is. Give exactly one of `source`, `look`
+    /// and `content`. Works while live.
+    AmbientPut {
+        /// The piece's id (one is made from the surface's name when `None`).
+        #[serde(default)]
+        id: Option<String>,
+        /// The surface it sits on: it borrows that surface's shape, masks and level.
+        surface: String,
+        /// Show a source the show already has.
+        #[serde(default)]
+        source: Option<String>,
+        /// Show a look from the library, by name.
+        #[serde(default)]
+        look: Option<String>,
+        /// Show something made for this piece, as a show file writes a source:
+        /// `{"kind": "clock", "face": "analog"}`.
+        #[serde(default)]
+        content: Option<lumap_core::project::SourceKind>,
+        /// Opacity, 0 to 1 (1, or what the replaced piece had, when `None`).
+        #[serde(default)]
+        opacity: Option<f64>,
+        /// `normal`, `add`, `multiply` or `screen`.
+        #[serde(default)]
+        blend: Option<lumap_core::project::BlendMode>,
+        /// `always`, `day` or `night`: the part of the day it shows in (what the replaced
+        /// piece had, or always, when `None`).
+        #[serde(default)]
+        when: Option<lumap_core::project::When>,
+    },
+    /// Take one piece out of the ambient scene.
+    AmbientRemove {
+        /// The piece's id.
+        id: String,
+    },
+    /// Take every piece out of the ambient scene.
+    AmbientClear,
+    /// Make the ambient scene what is on the wall now: one piece for every lit surface.
+    AmbientKeepWall,
+    /// Add a piece of content to the show without touching what is playing.
+    AddSource {
+        /// Its id (one is made from its kind when `None`).
+        #[serde(default)]
+        id: Option<String>,
+        /// The content, as a show file writes a source: `{"kind": "video", "path": "a.mp4"}`.
+        content: lumap_core::project::SourceKind,
+    },
+    /// Choose what a surface shows.
+    SetContent {
+        /// Surface id.
+        surface: String,
+        /// Source id.
+        source: String,
+    },
 }
 
 /// What [`Action::New`] keeps of the show it replaces.

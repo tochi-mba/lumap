@@ -12,6 +12,7 @@ mod camera;
 mod canvas;
 mod handles;
 mod helpers;
+mod idle;
 mod journal;
 mod jukebox;
 mod lab;
@@ -324,9 +325,7 @@ impl LumapApp {
     /// One step of the updater: never during a show or on a projector. Saves the settings
     /// when it changed them, and closes the app once an installer has been handed over.
     fn update_tick(&mut self, now: Instant) {
-        let moment = self
-            .updater
-            .moment(self.on_air(), !self.editor.open_outputs.is_empty(), now);
+        let moment = self.update_moment(now);
         let before = self.settings.update.clone();
         if let Some(message) =
             self.updater
@@ -345,9 +344,7 @@ impl LumapApp {
 
     /// The update banner for this frame.
     fn update_banner(&self, now: Instant) -> crate::update::flow::Banner {
-        let moment = self
-            .updater
-            .moment(self.on_air(), !self.editor.open_outputs.is_empty(), now);
+        let moment = self.update_moment(now);
         crate::update::Updater::banner(&self.settings.update, moment, crate::update::now_unix())
     }
 
@@ -578,7 +575,7 @@ impl LumapApp {
         }
         self.editor.poll_midi(clock);
         self.editor.poll_remote(clock);
-        if self.editor.tick_cues(clock) > 0 || self.editor.show_busy() {
+        if self.editor.tick_show(clock) > 0 || self.editor.show_busy() {
             ctx.request_repaint();
         }
         clock
@@ -596,11 +593,7 @@ impl LumapApp {
     /// The start page, with the windows it can open.
     fn home_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant) {
         let mut actions = panels::Actions::default();
-        let check = self.updater.check_ui(self.updater.moment(
-            self.on_air(),
-            !self.editor.open_outputs.is_empty(),
-            now,
-        ));
+        let check = self.updater.check_ui(self.update_moment(now));
         let banner = self.update_banner(now);
         panels::start_page(
             ui,
@@ -636,11 +629,7 @@ impl LumapApp {
             &mut actions,
         );
         let banner = self.update_banner(now);
-        let check = self.updater.check_ui(self.updater.moment(
-            self.on_air(),
-            !self.editor.open_outputs.is_empty(),
-            now,
-        ));
+        let check = self.updater.check_ui(self.update_moment(now));
         panels::status_bar(
             ui,
             &self.editor,

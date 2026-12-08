@@ -2,7 +2,7 @@
 
 What lumap does on each platform, generated from `docs/platforms.json` by `cargo xtask platforms`; CI fails when this file is stale. A *supported* cell names the test or file that proves it; *planned* is on the way; *n/a* does not apply there.
 
-Totals: windows: 29 supported, macos: 24 supported, linux: 23 supported.
+Totals: windows: 30 supported, macos: 25 supported, linux: 24 supported.
 
 | Capability | Windows | macOS | Linux | Proof |
 |---|---|---|---|---|
@@ -35,4 +35,5 @@ Totals: windows: 29 supported, macos: 24 supported, linux: 23 supported.
 | Open .lumap.toml projects from the file manager | supported | planned | planned | `installer/smoke-test.ps1` |
 | The lumap command on the PATH | supported | planned | planned | `installer/smoke-test.ps1` |
 | In-app updates from GitHub Releases | supported | planned | planned | `notify_mode_checks_offers_downloads_on_request_and_installs_on_request` |
+| Ambient scene between shows; its clock shows local time (the offset is asked of PowerShell on Windows, of date elsewhere) | supported | supported | supported | `this_system_says_its_offset` |
 | Built and tested on every push | supported | supported | supported | `.github/workflows/ci.yml` |

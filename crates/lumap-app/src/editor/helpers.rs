@@ -26,7 +26,10 @@ pub fn monitor_at(monitors: &[MonitorInfo], x: i32, y: i32) -> Option<&MonitorIn
 
 /// Builds a project scene for display, ignoring errors (a broken warp just draws nothing).
 pub fn scene_for(editor: &mut Editor, output: &str) -> Option<lumap_render::Scene> {
-    let project: &Project = &editor.project;
+    // The ambient scene is mixed in on a copy; the show itself is never changed by it.
+    let mix = editor.ambient_mix();
+    let mixed = (mix > 0.0).then(|| editor.project.with_ambient_at(mix, editor.ambient_night));
+    let project: &Project = mixed.as_ref().unwrap_or(&editor.project);
     lumap_render::Scene::build_with(
         project,
         output,
