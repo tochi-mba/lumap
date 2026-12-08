@@ -45,6 +45,10 @@ pub use server::{session_dir, LabServer, DEFAULT_PORT};
 use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
+/// The longest `POST /lab/record` the app makes, in seconds: a PNG for every frame of a
+/// camera adds up fast.
+pub const MAX_RECORD_SECONDS: f64 = 120.0;
+
 /// Something a lab client asked the app for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -79,7 +83,7 @@ pub enum LabRequest {
     UiInput(UiEvent),
     /// `POST /lab/record`: camera frames saved as a PNG sequence, for test fixtures.
     Record {
-        /// How long to record, more than 0 and at most 600.
+        /// How long to record, more than 0 and at most [`MAX_RECORD_SECONDS`].
         seconds: f64,
     },
     /// `POST /lab/scan`: a structured-light scan of one projector, or of every projector.

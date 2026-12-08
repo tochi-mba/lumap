@@ -1,7 +1,7 @@
 //! Routing: method, path, query and body to a [`LabRequest`], with every check that needs no
 //! app state. Pure, so the whole table is unit-tested without a server.
 
-use super::{Action, LabRequest, LogLevel, Pattern, ScanImage, UiEvent};
+use super::{Action, LabRequest, LogLevel, Pattern, ScanImage, UiEvent, MAX_RECORD_SECONDS};
 use lumap_core::params::ParamAddress;
 use lumap_core::project::is_valid_id;
 use serde::Deserialize;
@@ -19,8 +19,6 @@ const MAX_SETTLE_MS: u64 = 10_000;
 const MAX_FRAMES: u64 = 60;
 /// What the `wait` actions of one request may add up to, well inside the 30 s reply timeout.
 const MAX_WAIT_MS: u64 = 20_000;
-/// Longest recording.
-const MAX_RECORD_SECONDS: f64 = 600.0;
 
 /// Turns a request into what the app should do, or the status and message to refuse it with.
 ///

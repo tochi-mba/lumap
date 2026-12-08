@@ -95,7 +95,7 @@ action list.
   photo, scan, check and recording answers 409 at once that it is busy, until `"busy":
   false`; the state's `camera_busy` says so. The state's `camera_moved` is the camera's
   agreed shift since the scans with a plain `say`: content drawn through the scan is
-  unaffected, anything kept in camera pixels from before is off by that much. `POST /lab/record` accepts `{"seconds": 5}`.
+  unaffected, anything kept in camera pixels from before is off by that much. `POST /lab/record` accepts `{"seconds": 5}`, at most 120.
 - `GET /lab/projector/<id>.png` and `GET /lab/ui.png` capture the exact output and editor.
   A projector window that cannot be photographed (the editor is minimised, and then nothing
   paints) is drawn instead by the reference renderer, without the editor's handles or hand
@@ -163,6 +163,9 @@ action list.
 - `POST /lab/realign` performs the drift check and re-alignment.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
+- `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines
+  (1 to 5000, at `error`, `warn`, `info`, `debug` or `trace` and up, only those containing
+  `grep`) and the path of this run's log file.
 
 Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Camera names
 never leave the lab: every answer calls each camera by its alias, `camera 1`, `camera 2` (in
@@ -178,6 +181,29 @@ state's `recording` block says how it stands and how the last one ended: `adding
 the show's music is laid under the film, and in `last`, `sound` (true when the saved video has
 the music) and `sound_problem` (why not, when music played but could not be added)). Run the
 client with `--help` for its commands.
+
+Every action, by its `do`, with the control that does the same in the editor:
+
+| `do` | In the editor |
+|---|---|
+| `open`, `demo`, `new`, `save` | Menu: Open, the start page's demo, New show, Save |
+| `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
+| `add_surface`, `straight_screen`, `outline_surface` | "+ surface"; Map's "Straight screen"; Pick an object |
+| `set_corners`, `square_surface`, `pin`, `unpin` | dragging corners; "Square to the object"; "Pin a point" |
+| `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Balance levels"; the surface menu; the status bar's "Re-align" |
+| `apply_look`, `seek`, `param` | "Apply look"; the content's "Position"; any slider or toggle with an address |
+| `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Store this look", "GO", "Stop show", "Add songs", "Make the show", "Remove made show" |
+| `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration; (no control yet); "Open window" / "Close window" |
+| `go_live`, `leave_live`, `undo`, `redo`, `wait` | "Go live"; Escape twice; Undo; Redo; (pacing only) |
+| `camera`, `recording` | Setup's "Camera"; "Record the show" |
+
+Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
+nothing to undo, or something the show cannot do now. While the show is live the lab may do
+what a person at the show-mode screen can (step, select, `go`, `stop_show`, `param` the way OSC
+sets it, `seek`, `recording`, `save`, `open_window`, `follow_camera`, keeping the camera open or
+holding it off) and is refused the rest with the reason, never answered `ok` for an edit it did
+not make. A close-up, projector check or outline check has the wall to itself: a scan, another
+check or `show_pattern` asked for meanwhile is refused until it is done.
 
 The music and the show maker are actions too. `{"do": "add_songs", "paths": [...]}` adds audio
 files to the show's music and `{"do": "make_show"}` makes the show (`"minutes": 10` for a set

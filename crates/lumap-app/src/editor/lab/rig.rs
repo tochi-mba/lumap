@@ -46,12 +46,19 @@ impl Rig {
     }
 }
 
-/// `{"do": "open"}`: the show at `path`, keeping the camera and the projector windows.
-pub fn open(app: &mut LumapApp, path: &str) {
+/// `{"do": "open"}`: the show at `path`, keeping the camera and the projector windows. A show
+/// that cannot be opened is an error, as the editor shows it; the show open stays.
+pub fn open(app: &mut LumapApp, path: &str) -> Result<(), String> {
     let rig = Rig::of(app);
+    // An earlier error still showing is not this open's.
+    app.panels.error = None;
     app.perform(Pending::Open(PathBuf::from(path)));
+    if let Some(e) = app.panels.error.clone() {
+        return Err(e);
+    }
     rig.restore(app);
     app.panels.home = false;
+    Ok(())
 }
 
 /// `{"do": "new"}`: an empty show; with `keep: "outputs"`, one with this show's projectors,

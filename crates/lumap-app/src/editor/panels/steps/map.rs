@@ -262,11 +262,17 @@ fn layer_row(
             .on_hover_cursor(egui::CursorIcon::Grab)
             .dnd_set_drag_payload(sid.to_string());
         let mut v = visible;
-        if ui
-            .checkbox(&mut v, "")
-            .on_hover_text("Show or hide")
-            .changed()
-        {
+        let shown = ui.checkbox(&mut v, "").on_hover_text("Show or hide");
+        // No text beside it, so it is named for the surface it shows or hides.
+        shown.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::accesskit::Role::CheckBox,
+                true,
+                v,
+                format!("Show {sid}"),
+            )
+        });
+        if shown.changed() {
             editor.set_param(&format!("/surface/{sid}/visible"), ParamValue::Bool(v));
             editor.commit();
         }
@@ -869,6 +875,26 @@ fn precise(
                         .fixed_decimals(1)
                         .suffix(" px"),
                 );
+                // One label for two fields: each is named for its own direction.
+                let n = i + 1;
+                rx.widget_info(|| {
+                    let mut info = egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::SpinButton,
+                        true,
+                        format!("Corner {n} across"),
+                    );
+                    info.value = Some(x);
+                    info
+                });
+                ry.widget_info(|| {
+                    let mut info = egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::SpinButton,
+                        true,
+                        format!("Corner {n} down"),
+                    );
+                    info.value = Some(y);
+                    info
+                });
                 if rx.changed() {
                     editor.set_param(
                         &format!("/surface/{id}/corner/{i}/x"),
@@ -900,16 +926,35 @@ fn precise(
     }
     ui.horizontal(|ui| {
         ui.label("Curve patches");
+        let (cols, rows) = (state.mesh_cols, state.mesh_rows);
         ui.add(
             egui::DragValue::new(&mut state.mesh_cols)
                 .range(1..=BezierMesh::MAX_PATCHES)
                 .prefix("cols "),
-        );
+        )
+        .widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(
+                egui::accesskit::Role::SpinButton,
+                true,
+                "Curve patches across",
+            );
+            info.value = Some(f64::from(cols));
+            info
+        });
         ui.add(
             egui::DragValue::new(&mut state.mesh_rows)
                 .range(1..=BezierMesh::MAX_PATCHES)
                 .prefix("rows "),
-        );
+        )
+        .widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(
+                egui::accesskit::Role::SpinButton,
+                true,
+                "Curve patches down",
+            );
+            info.value = Some(f64::from(rows));
+            info
+        });
     });
     if ui
         .button("MIDI learn opacity")

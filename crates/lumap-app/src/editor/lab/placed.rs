@@ -28,7 +28,7 @@ impl Run {
         if app.editor.show_mode {
             return Err("Leave show mode to check a projector.".into());
         }
-        if app.scan.is_some() {
+        if app.scan_running() {
             return Err("A scan is running.".into());
         }
         if app.editor.project.output(projector).is_none() {

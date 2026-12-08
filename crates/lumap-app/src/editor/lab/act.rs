@@ -41,9 +41,14 @@ fn apply(
     action: &Action,
     now: Instant,
 ) -> Result<Option<Value>, String> {
+    if app.editor.show_mode {
+        if let Some(why) = super::policy::refused_live(action) {
+            return Err(why.into());
+        }
+    }
     let e = &mut app.editor;
     match action {
-        Action::Open { path } => rig::open(app, path),
+        Action::Open { path } => rig::open(app, path)?,
         Action::Demo => {
             let demo = super::super::Editor::new(lumap_core::project::demo_project(), None);
             let mut old = std::mem::replace(&mut app.editor, demo);
@@ -67,25 +72,14 @@ fn apply(
             app.panels.home = false;
             app.panels.step = s;
         }
-        Action::Select { what, id } => {
-            let id = id.clone().unwrap_or_default();
-            e.selection = match what.as_str() {
-                "projector" | "output" => Selection::Output(id),
-                "surface" => Selection::Surface { id, mask: None },
-                "content" | "source" => Selection::Source(id),
-                _ => Selection::None,
-            };
-            e.extra_selected.clear();
-        }
+        Action::Select { what, id } => select(e, what, id.as_deref())?,
         Action::AddSurface { projector } => {
             if e.project.output(projector).is_none() {
                 return Err(format!("No projector {projector}."));
             }
-            e.add_surface(projector);
-            let id = match &e.selection {
-                Selection::Surface { id, .. } => id.clone(),
-                _ => String::new(),
-            };
+            let id = e
+                .add_surface(projector)
+                .ok_or("The surface could not be added.")?;
             return Ok(Some(json!({ "surface": id })));
         }
         Action::StraightScreen { projector, clear } => {
@@ -173,6 +167,9 @@ fn apply(
         }
         Action::ApplyLook { look, surface } => {
             let l = lumap_core::looks::find(look).ok_or_else(|| format!("No look {look}."))?;
+            if let Some(s) = surface.as_deref().filter(|s| e.project.surface(s).is_none()) {
+                return Err(format!("No surface {s}."));
+            }
             match surface {
                 Some(s) => {
                     let s = s.clone();
@@ -190,10 +187,21 @@ fn apply(
                 Value::Number(n) => ParamValue::Number(n.as_f64().unwrap_or(0.0)),
                 _ => return Err("Values are numbers or true/false.".into()),
             };
-            if !e.set_param(address, v) {
-                return Err(format!("{address} cannot be set."));
+            if e.show_mode {
+                // Live, a value is set the way OSC sets it: no undo, and the show stays locked.
+                let address = lumap_core::params::ParamAddress::parse(address)
+                    .map_err(|err| format!("{address}: {err}"))?;
+                let t = e.sources.time();
+                let patch = lumap_core::params::ParamPatch { address, value: v };
+                if !e.handle_control(&patch, t) {
+                    return Err(format!("{} cannot be set.", patch.address));
+                }
+            } else {
+                if !e.set_param(address, v) {
+                    return Err(format!("{address} cannot be set."));
+                }
+                e.commit();
             }
-            e.commit();
         }
         Action::StoreCue { name, fade } => {
             let id = e.store_cue(name, *fade);
@@ -281,10 +289,14 @@ fn apply(
         Action::GoLive => e.enter_show_mode(),
         Action::LeaveLive => e.exit_show_mode(),
         Action::Undo => {
-            e.undo();
+            if !e.undo() {
+                return Err("There is nothing to undo.".into());
+            }
         }
         Action::Redo => {
-            e.redo();
+            if !e.redo() {
+                return Err("There is nothing to redo.".into());
+            }
         }
         Action::Wait { .. } => {}
         Action::Camera { device, hold, busy } => {
@@ -300,6 +312,58 @@ fn apply(
     }
     ctx.request_repaint();
     Ok(None)
+}
+
+/// `{"do": "select"}`: a projector, surface, piece of content or cue by id, or nothing. What
+/// is named must exist: a wrong name is said, never taken as "select nothing".
+fn select(e: &mut super::super::Editor, what: &str, id: Option<&str>) -> Result<(), String> {
+    let named = || id.ok_or_else(|| format!("Selecting a {what} takes its id."));
+    match what {
+        "none" => e.selection = Selection::None,
+        "projector" | "output" => {
+            let id = named()?;
+            e.project
+                .output(id)
+                .ok_or_else(|| format!("No projector {id}."))?;
+            e.selection = Selection::Output(id.to_string());
+        }
+        "surface" => {
+            let id = named()?;
+            e.project
+                .surface(id)
+                .ok_or_else(|| format!("No surface {id}."))?;
+            e.selection = Selection::Surface {
+                id: id.to_string(),
+                mask: None,
+            };
+        }
+        "content" | "source" => {
+            let id = named()?;
+            e.project
+                .source(id)
+                .ok_or_else(|| format!("No content {id}."))?;
+            e.selection = Selection::Source(id.to_string());
+        }
+        "cue" => {
+            let id = named()?;
+            let i = e
+                .project
+                .cues
+                .iter()
+                .position(|c| c.id == id)
+                .ok_or_else(|| format!("No cue {id}."))?;
+            // A cue is chosen in the cue list; what the inspector shows stays as it is.
+            e.selected_cue = Some(i);
+            return Ok(());
+        }
+        _ => {
+            return Err(format!(
+                "Select a projector, surface, source, cue or none, not {what}."
+            ))
+        }
+    }
+    e.extra_selected.clear();
+    Ok(())
 }
 
 /// A full-screen test image for a projector.
