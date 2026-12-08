@@ -52,5 +52,16 @@ pub fn refused_live(action: &Action) -> Option<&'static str> {
             Some("Leave show mode to put a pattern on a projector: it would draw over the show.")
         }
         Action::Undo | Action::Redo => Some("Leave show mode to undo or redo."),
+        // The ambient scene is the one thing that may be edited live: it is what the room
+        // shows between shows, and a room that idles in ambient is always live.
+        Action::Ambient { .. }
+        | Action::AmbientPut { .. }
+        | Action::AmbientRemove { .. }
+        | Action::AmbientClear
+        | Action::AmbientKeepWall => None,
+        Action::AddSource { .. } => {
+            Some("Leave show mode to add content to the show (ambient_put works while live).")
+        }
+        Action::SetContent { .. } => Some("Leave show mode to change the surfaces."),
     }
 }

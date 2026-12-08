@@ -18,6 +18,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ambient;
 pub mod autoshow;
 pub mod blend;
 pub mod cammap;

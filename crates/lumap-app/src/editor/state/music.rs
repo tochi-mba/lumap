@@ -35,6 +35,7 @@ impl Editor {
             return false;
         };
         self.cues.go(&self.project, &cue, index, now);
+        self.ambient.activity(now, true);
         self.selected_cue = Some(index);
         self.start_music(index, now);
         true
@@ -59,6 +60,8 @@ impl Editor {
     pub fn cue_stop(&mut self) {
         self.cues.stop();
         self.jukebox.stop();
+        let now = self.sources.time();
+        self.ambient.activity(now, false);
     }
 
     /// Plays the music from its beginning, without the cues, to hear it (and stops it when it

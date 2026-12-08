@@ -18,6 +18,7 @@ pub mod record;
 pub mod sequence;
 #[cfg(feature = "spout")]
 pub mod spout;
+pub mod timepiece;
 pub mod video;
 
 use live_input::camera::CameraBackend;
@@ -325,6 +326,20 @@ pub fn open_source_with(
             color,
         } => Ok(Box::new(generator::GeneratorSource::new(
             *pattern, *speed, *color,
+        ))),
+        SourceKind::Clock {
+            face,
+            seconds,
+            hours24,
+            color,
+        } => Ok(Box::new(timepiece::ClockSource::new(
+            timepiece::Look {
+                face: *face,
+                seconds: *seconds,
+                hours24: *hours24,
+                color: *color,
+            },
+            timepiece::wall_clock(),
         ))),
     }
 }

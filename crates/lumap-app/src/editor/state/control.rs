@@ -3,7 +3,7 @@
 use super::Editor;
 use lumap_control::feedback::OscFeedback;
 use lumap_control::midi::MidiListener;
-use lumap_control::web::{RemoteCommand, RemoteCue, RemoteServer, RemoteState};
+use lumap_control::web::{RemoteAmbient, RemoteCommand, RemoteCue, RemoteServer, RemoteState};
 use lumap_core::cues::{capture, Cue};
 use lumap_core::midimap::{MidiEvent, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
@@ -28,9 +28,16 @@ impl Editor {
             ["cue", id, "go"] => self.cue_go_id(id, now),
             ["paint", id, "clear"] => super::super::room::clear_paint(id),
             ["record", verb] => self.record_control(verb, &patch.value),
+            ["ambient", verb @ ("on" | "toggle" | "hold")] => {
+                self.ambient_control(verb, &patch.value, now)
+            }
             _ => match self.project.apply_patch(patch) {
                 Ok(()) => {
                     self.dirty = true;
+                    // A hand on a fader keeps the ambient scene waiting; its own values do not.
+                    if segs.first() != Some(&"ambient") && !self.ambient.showing() {
+                        self.ambient.activity(now, false);
+                    }
                     if let Some(fb) = &self.feedback {
                         fb.send(patch);
                     }
@@ -43,6 +50,7 @@ impl Editor {
             },
         };
         if ok {
+            self.ambient_on_since = None;
             self.last_patch = Some(format!("{} = {:?}", patch.address, patch.value));
         }
         ok
@@ -310,6 +318,10 @@ impl Editor {
                     .collect(),
                 current: self.cues.current,
                 recording: self.recording,
+                ambient: (!self.project.ambient.pieces.is_empty()).then(|| RemoteAmbient {
+                    showing: self.ambient.showing(),
+                    next_in: self.ambient.next_in(),
+                }),
             });
         }
         n

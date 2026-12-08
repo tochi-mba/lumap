@@ -203,6 +203,17 @@ fn apply(
                 e.commit();
             }
         }
+        Action::Ambient { .. }
+        | Action::AmbientPut { .. }
+        | Action::AmbientRemove { .. }
+        | Action::AmbientClear
+        | Action::AmbientKeepWall
+        | Action::AddSource { .. }
+        | Action::SetContent { .. } => {
+            let done = super::ambient::act(e, action)?;
+            ctx.request_repaint();
+            return Ok(done);
+        }
         Action::StoreCue { name, fade } => {
             let id = e.store_cue(name, *fade);
             return Ok(Some(json!({ "cue": id })));

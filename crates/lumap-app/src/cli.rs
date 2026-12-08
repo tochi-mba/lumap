@@ -33,6 +33,10 @@ pub struct RenderArgs {
     /// Use the CPU reference renderer instead of the GPU.
     #[arg(long)]
     pub software: bool,
+    /// Render the ambient scene (what the room shows between shows) instead of the show.
+    /// Set `LUMAP_CLOCK_TIME=10:10:30` for a clock that does not move.
+    #[arg(long)]
+    pub ambient: bool,
 }
 
 /// Parses `1920x1080`.
@@ -171,12 +175,18 @@ pub fn output_path(out: Option<&Path>, output_id: &str, single: bool) -> PathBuf
 
 /// `lumap render`.
 pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
-    let project = load(&args.project)?;
+    let mut project = load(&args.project)?;
     if !project.is_valid() {
         for issue in project.validate().iter().filter(|i| i.error) {
             eprintln!("{issue}");
         }
         bail!("project has errors; run `lumap validate`");
+    }
+    if args.ambient {
+        if !project.ambient_drawable() {
+            bail!("the ambient scene has nothing to show: no piece on a surface that exists");
+        }
+        project = project.with_ambient(1.0);
     }
     let base_dir = args.project.parent().unwrap_or(Path::new("."));
     let (mut sources, errors) = SourceSet::open(&project, base_dir);

@@ -5,6 +5,7 @@ use lumap_control::feedback::OscFeedback;
 use lumap_control::midi::MidiListener;
 use lumap_control::web::RemoteServer;
 use lumap_control::OscServer;
+use lumap_core::ambient::Phase;
 use lumap_core::cues::CueRunner;
 use lumap_core::mask::Mask;
 use lumap_core::midimap::{MidiEvent, MidiMode};
@@ -245,6 +246,14 @@ pub struct Editor {
     pub jukebox: super::jukebox::Jukebox,
     /// Reads picked songs and listens to the music for a show, in the background.
     pub maker: super::showmaker::ShowMaker,
+    /// When the ambient scene plays (the scene itself is in the project).
+    pub ambient: lumap_core::ambient::Flow,
+    /// Since when the ambient scene has been fully on and nobody has touched anything.
+    pub ambient_on_since: Option<f64>,
+    /// Whether it is night for the ambient scene: `None` while no piece asks about the hour.
+    pub ambient_night: Option<bool>,
+    /// The hour of the day to take in place of the clock's (tests, and a rig that is told).
+    pub ambient_hour: Option<f64>,
 }
 
 /// Something the user asked for that would lose unsaved changes.
@@ -345,6 +354,10 @@ impl Editor {
             sources_epoch: 0,
             jukebox: super::jukebox::Jukebox::default(),
             maker: super::showmaker::ShowMaker::default(),
+            ambient: lumap_core::ambient::Flow::new(),
+            ambient_on_since: None,
+            ambient_night: None,
+            ambient_hour: None,
         }
         .with_sources(sources)
     }
@@ -412,6 +425,10 @@ impl Editor {
             .filter(|s| s.visible && s.opacity > 0.0)
             .map(|s| s.source.as_str())
             .collect();
+        if self.ambient.showing() {
+            let pieces = self.project.ambient_pieces_at(self.ambient_night);
+            shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+        }
         match &self.selection {
             Selection::Source(id) => {
                 shown.insert(id);
@@ -429,7 +446,10 @@ impl Editor {
     /// True while something moves by itself and needs every frame: a fade, a list that runs
     /// itself, music, or the show maker at work.
     pub fn show_busy(&self) -> bool {
-        self.cues.is_fading() || self.show_running() || self.maker.busy()
+        self.cues.is_fading()
+            || self.show_running()
+            || self.maker.busy()
+            || matches!(self.ambient.phase(), Phase::FadingIn | Phase::FadingOut)
     }
 
     /// Starts (or restarts) the OSC server on `port`; `0` disables.
@@ -610,6 +630,8 @@ impl Editor {
         let before = self.project.clone();
         let mut after = before.clone();
         f(&mut after);
+        // A surface or source that went takes its ambient pieces with it, in the same step.
+        after.tidy_ambient();
         if after == before {
             return true;
         }
@@ -656,6 +678,7 @@ impl Editor {
     }
 }
 
+pub mod ambient;
 mod control;
 mod music;
 mod objects;
@@ -665,6 +688,9 @@ mod session;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Fix, Readiness};
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod ambient_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod control_tests;

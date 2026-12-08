@@ -546,6 +546,7 @@ fn describe(kind: &SourceKind) -> String {
         SourceKind::Paint {
             projector, brush, ..
         } => format!("{} paint on {projector}", brush.label()),
+        SourceKind::Clock { face, .. } => format!("clock, {}", face.label().to_lowercase()),
     }
 }
 
