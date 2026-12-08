@@ -32,6 +32,7 @@ pub mod shadow;
 pub mod shift;
 pub mod snap;
 pub mod spots;
+pub mod square;
 pub mod studio;
 pub mod trace;
 pub mod trouble;

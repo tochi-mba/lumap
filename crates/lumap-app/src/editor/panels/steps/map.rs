@@ -313,6 +313,34 @@ fn level_bar(ui: &mut egui::Ui, level: f64) {
 
 /// Right-click on a layer.
 fn surface_context_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, locked: bool) {
+    let quad = editor
+        .project
+        .surface(sid)
+        .is_some_and(|s| matches!(s.warp, lumap_core::warp::WarpKind::Quad(_)));
+    let scanned = editor
+        .project
+        .surface(sid)
+        .is_some_and(|s| editor.scans.get(&s.output).is_some());
+    if quad && scanned {
+        for (label, checker) in [
+            ("Square to the object", false),
+            ("Square, with a checkerboard", true),
+        ] {
+            if ui
+                .button(label)
+                .on_hover_text(
+                    "Move the corners so the picture is a rectangle on the face it lies on,                      as the camera sees it",
+                )
+                .clicked()
+            {
+                if let Err(e) = crate::editor::square::square_surface(editor, sid, checker) {
+                    editor.status = e;
+                }
+                ui.close();
+            }
+        }
+        ui.separator();
+    }
     if ui.button("Duplicate  (Ctrl+D)").clicked() {
         editor.duplicate_surface(sid);
         ui.close();

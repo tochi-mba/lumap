@@ -115,6 +115,10 @@ fn apply(
             let done = crate::editor::levels::balance(e)?;
             return Ok(Some(json!({ "surfaces": done })));
         }
+        Action::SquareSurface { surface, checker } => {
+            let done = crate::editor::square::square_surface(e, surface, *checker)?;
+            return Ok(Some(serde_json::to_value(done).map_err(|e| e.to_string())?));
+        }
         Action::FollowCamera { dx, dy } => {
             if !(dx.is_finite() && dy.is_finite()) {
                 return Err("dx and dy are numbers of camera pixels.".into());

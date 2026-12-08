@@ -38,7 +38,11 @@ action list.
   scale on its colour) from the scan: what it sent back under white less black, median over
   its area; surfaces brighter than the darker third on their projector come down towards
   them, never below 0.25, and unseen ones go back to full. The result lists each surface's
-  `brightness` and `level`. While a scan runs, `scan_story` says how it is going: what it is doing with the pattern
+  `brightness` and `level`. `{"do": "square_surface", "surface": "box", "checker": true}`
+  moves a four-corner surface's corners so its picture is a rectangle on the face it lies on,
+  as the camera sees it (the face's plane is fitted from the scan; `flat` says how much of the
+  surface lies on it, `moved` how far the farthest corner went); `checker` puts a
+  checkerboard on it in the same undo step. While a scan runs, `scan_story` says how it is going: what it is doing with the pattern
   that is up (`stage`), how exactly pixels are placed so far (`precision`, in projector pixels
   across and down), and how clearly each stripe pair read (`pairs`). `POST /lab/act` runs one or
   more editor actions.

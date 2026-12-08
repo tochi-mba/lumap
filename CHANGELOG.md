@@ -8,6 +8,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Square to the object.** Right-click a four-corner surface on a scanned projector: its
+  corners move so its picture is a rectangle on the face it lies on, as the camera sees it
+  (the face's plane comes from the scan), optionally with a checkerboard to judge it by. The
+  lab has `square_surface`.
+
 - **The camera has moved.** While the camera is on, lumap compares its picture with each
   scan's photo of the room every 15 s (by edges, so a different light does not fool it). A
   nudged phone used to put every outline a few pixels off with nothing to say why; now the

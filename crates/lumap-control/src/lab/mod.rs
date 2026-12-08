@@ -242,6 +242,15 @@ pub enum Action {
         /// Down, in camera pixels.
         dy: f64,
     },
+    /// Square a four-corner surface to the face it lies on: its corners moved so its picture
+    /// is a rectangle there as the camera sees it, from the projector's scan. One undo step.
+    SquareSurface {
+        /// Surface id.
+        surface: String,
+        /// Put a checkerboard on it too, in the same step.
+        #[serde(default)]
+        checker: bool,
+    },
     /// Move a surface's corner pins.
     SetCorners {
         /// Surface id.

@@ -27,6 +27,7 @@ mod room;
 mod scan;
 mod shortcuts;
 mod showmaker;
+mod square;
 mod stage;
 mod state;
 mod thumbs;
