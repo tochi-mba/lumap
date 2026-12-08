@@ -22,6 +22,14 @@ An experiment creates `lab-runs/<time>-<name>/` with the camera, editor, state, 
 report ready for observations. This folder is ignored by Git. Use `act @actions.json` for a long
 action list.
 
+## Without the server
+
+The lab's requests are answered by the editor with or without `--lab`: inside lumap a caller
+(the assistant) submits `METHOD path` and a body in-process, through the same router, and gets
+the very bytes the HTTP server would send (a PNG as its bytes, to base64 where it travels as
+JSON). Only the widget routes, `GET /lab/ui/tree` and `POST /lab/ui`, need `--lab`: without its
+input plugin they answer `409`.
+
 ## Endpoints
 
 - `GET /lab/ping` reports whether the server and editor are responsive.
@@ -184,6 +192,19 @@ action list.
 - `POST /lab/realign` performs the drift check and re-alignment.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
+- `POST /lab/vision/to_projector {"projector": "<id>", "points": [[x, y], ...]}` turns camera
+  pixels (up to 4000 points) into projector coordinates through the projector's scan: `points`
+  normalised (0..1, origin top-left) and `pixels` in projector pixels, in the order sent. A
+  point the scan did not read is a `422` that names the nearest reading, how far it is and
+  where it lands, so the caller can move the point; one outside the camera's picture is a `400`.
+- `POST /lab/vision/snap {"projector": "<id>", "points": [[x, y], ...], "reach": 6, "step":
+  "darker"}` moves a rough outline drawn in camera pixels (3 to 4000 points) onto the real edge
+  in the scan's camera photo (`camera.png`; its white photo when that is gone, `"photo":
+  "white"`). `reach` is how far the edge is looked for (1 to 12 camera pixels, 6 by default) and
+  `step` which way brightness steps leaving the object (`either`, `darker`, `brighter`). The
+  answer is the outline with a point every 4 camera pixels, `rms` (how far the points moved,
+  root mean square), `moved` (the median move of points that found an edge) and `found` (the
+  share that did). Turn the points into projector coordinates with `vision/to_projector`.
 - `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines
   (1 to 5000, at `error`, `warn`, `info`, `debug` or `trace` and up, only those containing
   `grep`) and the path of this run's log file.

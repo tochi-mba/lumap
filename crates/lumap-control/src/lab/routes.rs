@@ -46,9 +46,9 @@ pub fn route(method: &str, path_and_query: &str, body: &[u8]) -> Result<LabReque
     endpoint.request(&query, body)
 }
 
-/// What the server does with an authorised request.
+/// What is done with an authorised request, over HTTP or in-process.
 #[derive(Debug, PartialEq)]
-pub(crate) enum Dispatch {
+pub enum Dispatch {
     /// `GET /lab/ping`: the server answers it without the app.
     Ping,
     /// Everything else goes to the app.
@@ -56,11 +56,11 @@ pub(crate) enum Dispatch {
 }
 
 /// [`route`], plus `GET /lab/ping`.
-pub(crate) fn dispatch(
-    method: &str,
-    path_and_query: &str,
-    body: &[u8],
-) -> Result<Dispatch, Refusal> {
+///
+/// # Errors
+///
+/// The status and message to refuse the request with, as [`route`] gives them.
+pub fn dispatch(method: &str, path_and_query: &str, body: &[u8]) -> Result<Dispatch, Refusal> {
     match (method, path_and_query.split('?').next().unwrap_or_default()) {
         ("GET", "/lab/ping") => Ok(Dispatch::Ping),
         (_, "/lab/ping") => Err((405, format!("/lab/ping answers GET, not {method}"))),
@@ -89,6 +89,8 @@ enum Endpoint {
     Pins(String),
     Realign,
     Vision(String),
+    ToProjector,
+    Snap,
     Logs,
 }
 
@@ -121,6 +123,8 @@ impl Endpoint {
             ["", "lab", "found", projector] => Self::Found(id(projector, "projector")?),
             ["", "lab", "surface", surface, "pins"] => Self::Pins(id(surface, "surface")?),
             ["", "lab", "realign"] => Self::Realign,
+            ["", "lab", "vision", "to_projector"] => Self::ToProjector,
+            ["", "lab", "vision", "snap"] => Self::Snap,
             ["", "lab", "vision", file] => Self::Vision(id(png(file, path)?, "vision image")?),
             ["", "lab", "logs"] => Self::Logs,
             _ => return Err(not_found(path)),
@@ -136,6 +140,8 @@ impl Endpoint {
             | Self::Closeup
             | Self::ProjectorCheck
             | Self::OutlineCheck
+            | Self::ToProjector
+            | Self::Snap
             | Self::Realign => "POST",
             _ => "GET",
         }
@@ -164,6 +170,8 @@ impl Endpoint {
             Self::Pins(surface) => LabRequest::Pins { surface },
             Self::Realign => LabRequest::Realign,
             Self::Vision(name) => LabRequest::Vision { name },
+            Self::ToProjector => to_projector(body)?,
+            Self::Snap => snap(body)?,
             Self::Logs => logs(query)?,
         })
     }
@@ -541,6 +549,74 @@ fn outline_check(body: &[u8]) -> Result<LabRequest, Refusal> {
         step,
         reach: b.reach,
     })
+}
+
+/// Most points one vision request takes.
+const MAX_POINTS: usize = 4000;
+
+/// `{"projector": "<id>", "points": [[x, y], ...]}` in camera pixels.
+fn to_projector(body: &[u8]) -> Result<LabRequest, Refusal> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        projector: String,
+        points: Vec<[f64; 2]>,
+    }
+
+    let b: Body = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
+    if b.points.is_empty() || b.points.len() > MAX_POINTS {
+        return Err((400, format!("\"points\" is 1 to {MAX_POINTS} [x, y] pairs")));
+    }
+    finite(&b.points)?;
+    Ok(LabRequest::ToProjector {
+        projector: id(&b.projector, "projector")?,
+        points: b.points,
+    })
+}
+
+/// `{"projector": "<id>", "points": [[x, y], ...]}` in camera pixels, with `"reach"` (camera
+/// pixels) and `"step"` (`either`, `darker`, `brighter`) when wanted.
+fn snap(body: &[u8]) -> Result<LabRequest, Refusal> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        projector: String,
+        points: Vec<[f64; 2]>,
+        #[serde(default)]
+        reach: Option<f64>,
+        #[serde(default)]
+        step: Option<String>,
+    }
+
+    let b: Body = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
+    if b.points.len() < 3 || b.points.len() > MAX_POINTS {
+        return Err((400, format!("an outline is 3 to {MAX_POINTS} [x, y] pairs")));
+    }
+    finite(&b.points)?;
+    if b.reach.is_some_and(|r| !(1.0..=12.0).contains(&r)) {
+        return Err((400, "\"reach\" is 1 to 12 camera pixels".into()));
+    }
+    let step = b.step.unwrap_or_else(|| "either".into());
+    if !["either", "darker", "brighter"].contains(&step.as_str()) {
+        return Err((400, "\"step\" is either, darker or brighter".into()));
+    }
+    Ok(LabRequest::Snap {
+        projector: id(&b.projector, "projector")?,
+        points: b.points,
+        reach: b.reach,
+        step,
+    })
+}
+
+/// Refuses points that are not numbers.
+fn finite(points: &[[f64; 2]]) -> Result<(), Refusal> {
+    match points
+        .iter()
+        .position(|p| !(p[0].is_finite() && p[1].is_finite()))
+    {
+        Some(i) => Err((400, format!("points[{i}] is not a pair of numbers"))),
+        None => Ok(()),
+    }
 }
 
 /// An empty body scans every projector; `{"projector": "<id>"}` scans one.

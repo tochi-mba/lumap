@@ -8,6 +8,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **The lab runs without its server.** The editor answers lab requests with or without
+  `--lab`: an in-process caller submits a request through the same router and gets the same
+  bytes as over HTTP, which the coming assistant uses. `POST /lab/vision/to_projector` turns
+  camera pixels into projector coordinates through a scan, naming the nearest reading when a
+  point falls in a hole, and `POST /lab/vision/snap` moves a rough outline onto the real edge
+  in the scan's camera photo. The undo history can be marked and undone back to the mark
+  (`History::mark`, `History::undo_to`).
+
 - **Whole room on the canvas.** Step 2's *Whole room* toggle shows the room as the camera sees
   it, lit by every scanned projector's output at once, with each surface outlined where the
   camera sees it (the selected one in signal). A click on the picture selects the surface

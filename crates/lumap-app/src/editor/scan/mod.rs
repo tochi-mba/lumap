@@ -15,6 +15,7 @@ mod session;
 pub mod surface;
 mod sync;
 
+pub(crate) use data::load_rgba;
 pub use data::{ScanData, ScanStore};
 pub use session::story::{Pair, Stage, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, ScanSession, CAMERA_MOVED};
