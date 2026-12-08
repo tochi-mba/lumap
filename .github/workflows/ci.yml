@@ -136,7 +136,7 @@ jobs:
         env:
           LUMAP_REQUIRE_GPU: "1"
           WGPU_BACKEND: vulkan
-      - name: Enforce 100% per file (lines, regions, branches; window shell excluded)
+      - name: Enforce the coverage floors (workspace lines and regions)
         shell: bash
         run: |
           set -o pipefail
