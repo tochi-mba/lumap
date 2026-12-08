@@ -311,6 +311,54 @@ fn level_bar(ui: &mut egui::Ui, level: f64) {
     response.on_hover_text(format!("Level {:.0} %", level * 100.0));
 }
 
+/// One picture across surfaces: the selected ones, or the whole room.
+fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool) {
+    use crate::editor::square::picture::{lay, own, Frame};
+    let mut group = editor.selected_surfaces();
+    if !group.iter().any(|s| s == sid) {
+        group.push(sid.to_string());
+    }
+    let shared = editor
+        .project
+        .surface(sid)
+        .is_some_and(|s| s.source_quad.is_some());
+    if scanned {
+        let source = editor.project.surface(sid).map(|s| s.source.clone());
+        if group.len() > 1
+            && ui
+                .button(format!("Share one picture ({} surfaces)", group.len()))
+                .on_hover_text(
+                    "This surface's content, laid across all of them as the camera sees them",
+                )
+                .clicked()
+        {
+            if let Err(e) = lay(editor, &group, Frame::Together, source.as_deref()) {
+                editor.status = e;
+            }
+            ui.close();
+        }
+        if ui
+            .button("Across the room")
+            .on_hover_text(
+                "This surface's content laid over the camera's whole view, every surface                  showing the part where it stands",
+            )
+            .clicked()
+        {
+            if let Err(e) = lay(editor, &[], Frame::Room, source.as_deref()) {
+                editor.status = e;
+            }
+            ui.close();
+        }
+    }
+    if shared && ui.button("A picture of its own").clicked() {
+        own(editor, &[sid.to_string()]);
+        ui.close();
+    }
+    if scanned || shared {
+        ui.separator();
+    }
+}
+
 /// Right-click on a layer.
 fn surface_context_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, locked: bool) {
     let quad = editor
@@ -341,6 +389,7 @@ fn surface_context_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, locke
         }
         ui.separator();
     }
+    picture_menu(ui, editor, sid, scanned);
     if ui.button("Duplicate  (Ctrl+D)").clicked() {
         editor.duplicate_surface(sid);
         ui.close();

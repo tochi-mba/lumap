@@ -3,6 +3,8 @@
 //! a checkerboard can go on it in the same step, which shows at a glance whether it is square.
 
 use super::Editor;
+
+pub mod picture;
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Source, SourceKind, TestPattern};
 use lumap_core::warp::{Quad, WarpKind};

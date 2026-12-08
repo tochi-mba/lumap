@@ -6,6 +6,7 @@
 //! versions forward so a show saved years ago still opens.
 
 use crate::blend::EdgeBlend;
+use crate::geom::Vec2;
 use crate::mask::Mask;
 use crate::params::ParamValue;
 use crate::warp::WarpKind;
@@ -584,6 +585,12 @@ pub struct Surface {
     /// flat white at the same level; "Balance levels" sets this from the scan.
     #[serde(default = "default_one", skip_serializing_if = "is_one")]
     pub level: f64,
+    /// Where its corners (top-left, top-right, bottom-right, bottom-left) fall in its source,
+    /// 0 to 1, in place of `crop`: the picture between them is drawn in perspective. Set by
+    /// "Across the room" and "Share one picture", so one picture runs on across surfaces the
+    /// way the camera sees the room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_quad: Option<[Vec2; 4]>,
     /// Compositing mode.
     #[serde(default)]
     pub blend_mode: BlendMode,

@@ -130,6 +130,23 @@ fn apply(
             let length = e.sources.playhead(source).and_then(|(_, l)| l);
             return Ok(Some(json!({ "at": at, "length": length })));
         }
+        Action::AcrossRoom { surfaces, source } => {
+            use crate::editor::square::picture::{lay, Frame};
+            let done = lay(e, surfaces, Frame::Room, source.as_deref())?;
+            return Ok(Some(serde_json::to_value(done).map_err(|e| e.to_string())?));
+        }
+        Action::SharePicture { surfaces, source } => {
+            use crate::editor::square::picture::{lay, Frame};
+            if surfaces.len() < 2 {
+                return Err("Sharing one picture takes two surfaces at least.".into());
+            }
+            let done = lay(e, surfaces, Frame::Together, source.as_deref())?;
+            return Ok(Some(serde_json::to_value(done).map_err(|e| e.to_string())?));
+        }
+        Action::OwnPicture { surfaces } => {
+            let n = crate::editor::square::picture::own(e, surfaces);
+            return Ok(Some(json!({ "surfaces": n })));
+        }
         Action::FollowCamera { dx, dy } => {
             if !(dx.is_finite() && dy.is_finite()) {
                 return Err("dx and dy are numbers of camera pixels.".into());

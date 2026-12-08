@@ -259,6 +259,31 @@ pub enum Action {
         /// Where, in seconds from the start of the file.
         seconds: f64,
     },
+    /// Lay one picture across the room: each surface shows the part of its source that falls
+    /// where it stands in the camera's view. One undo step.
+    AcrossRoom {
+        /// The surfaces (every surface on a scanned projector when empty).
+        #[serde(default)]
+        surfaces: Vec<String>,
+        /// Make this the source of every one of them.
+        #[serde(default)]
+        source: Option<String>,
+    },
+    /// Lay one picture across a group of surfaces: the smallest box round them, as the camera
+    /// sees them, is the whole picture. One undo step.
+    SharePicture {
+        /// The surfaces.
+        surfaces: Vec<String>,
+        /// Make this the source of every one of them.
+        #[serde(default)]
+        source: Option<String>,
+    },
+    /// Give surfaces a picture of their own again (every surface when empty).
+    OwnPicture {
+        /// The surfaces.
+        #[serde(default)]
+        surfaces: Vec<String>,
+    },
     /// Move a surface's corner pins.
     SetCorners {
         /// Surface id.

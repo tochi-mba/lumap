@@ -356,11 +356,6 @@ fn the_wire_format_of_every_action() {
          "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
         {"do": "outline_surface", "projector": "left", "name": "bowl", "guard": 0,
          "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
-        {"do": "balance_levels"},
-        {"do": "seek", "source": "film", "seconds": 69.2},
-        {"do": "square_surface", "surface": "box"},
-        {"do": "square_surface", "surface": "box", "checker": true},
-        {"do": "follow_camera", "dx": 6.5, "dy": -3},
         {"do": "set_corners", "surface": "wall",
          "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]},
         {"do": "apply_look", "look": "Aurora"},
@@ -432,20 +427,6 @@ fn the_wire_format_of_every_action() {
             name: Some("bowl".into()),
             guard: Some(0.0),
         },
-        Action::BalanceLevels,
-        Action::Seek {
-            source: "film".into(),
-            seconds: 69.2,
-        },
-        Action::SquareSurface {
-            surface: "box".into(),
-            checker: false,
-        },
-        Action::SquareSurface {
-            surface: "box".into(),
-            checker: true,
-        },
-        Action::FollowCamera { dx: 6.5, dy: -3.0 },
         Action::SetCorners {
             surface: "wall".into(),
             corners: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
@@ -640,4 +621,52 @@ fn logs_take_lines_level_and_grep() {
     ] {
         assert_eq!(level.to_log(), want);
     }
+}
+
+/// The actions that make, lay and align pictures from the scan (a second list: one `json!`
+/// that long passes the macro's recursion limit).
+#[test]
+fn the_wire_format_of_the_scan_actions() {
+    let wire = json!([
+        {"do": "balance_levels"},
+        {"do": "across_room", "source": "film"},
+        {"do": "share_picture", "surfaces": ["a", "b"]},
+        {"do": "own_picture"},
+        {"do": "seek", "source": "film", "seconds": 69.2},
+        {"do": "square_surface", "surface": "box"},
+        {"do": "square_surface", "surface": "box", "checker": true},
+        {"do": "follow_camera", "dx": 6.5, "dy": -3},
+    ]);
+    let expected = vec![
+        Action::BalanceLevels,
+        Action::AcrossRoom {
+            surfaces: Vec::new(),
+            source: Some("film".into()),
+        },
+        Action::SharePicture {
+            surfaces: vec!["a".into(), "b".into()],
+            source: None,
+        },
+        Action::OwnPicture {
+            surfaces: Vec::new(),
+        },
+        Action::Seek {
+            source: "film".into(),
+            seconds: 69.2,
+        },
+        Action::SquareSurface {
+            surface: "box".into(),
+            checker: false,
+        },
+        Action::SquareSurface {
+            surface: "box".into(),
+            checker: true,
+        },
+        Action::FollowCamera { dx: 6.5, dy: -3.0 },
+    ];
+    let actions: Vec<Action> = serde_json::from_value(wire.clone()).unwrap();
+    assert_eq!(actions, expected);
+    let again: Vec<Action> =
+        serde_json::from_value(serde_json::to_value(&actions).unwrap()).unwrap();
+    assert_eq!(again, expected, "what serialises reads back the same");
 }

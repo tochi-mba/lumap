@@ -30,9 +30,11 @@ pub struct Squared {
     pub flat: f64,
 }
 
-/// Squares the surface with `corners` (projector pixels, in order round it). `None` when the
-/// camera saw too little of it, or the corners do not make a quad.
-pub fn square(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<Squared> {
+/// A surface's face as the camera sees it: the plane fitted to what the camera saw under the
+/// surface with `corners` (projector pixels, in order round it), the corners seen through it
+/// (camera pixels, even where the camera did not read them), and the share of seen points on
+/// that plane. `None` when the camera saw too little of it, or the corners make no quad.
+pub fn seen(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<(Homography, [Vec2; 4], f64)> {
     let quad = Homography::unit_square_to(corners).ok()?;
     let mut pairs = Vec::new();
     for j in 0..GRID {
@@ -60,8 +62,15 @@ pub fn square(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<Squared> {
     // The surface as the camera sees it on that plane.
     let seen: Vec<Vec2> = corners
         .iter()
-        .map(|p| plane.unmap(*p))
+        .map(|p| plane.unmap(*p).filter(|c| c.is_finite()))
         .collect::<Option<_>>()?;
+    Some((plane, [seen[0], seen[1], seen[2], seen[3]], flat))
+}
+
+/// Squares the surface with `corners` (projector pixels, in order round it). `None` when the
+/// camera saw too little of it, or the corners do not make a quad.
+pub fn square(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<Squared> {
+    let (plane, seen, flat) = seen(map, corners)?;
     let (top, bottom) = (seen[1] - seen[0], seen[2] - seen[3]);
     let along =
         top.scale(1.0 / top.length().max(1e-9)) + bottom.scale(1.0 / bottom.length().max(1e-9));

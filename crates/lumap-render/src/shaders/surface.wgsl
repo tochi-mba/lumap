@@ -4,8 +4,11 @@ struct Uniforms {
     crop: vec4<f32>,    // x, y, w, h in normalised source space
     opacity: f32,
     level: f32,       // colour scale: the surface's level
-    _pad1: f32,
-    _pad2: f32,
+    mapped: f32,      // 1: the source map below in place of the crop
+    _pad: f32,
+    map0: vec4<f32>,  // the source map's rows: (u, v, 1) to (x w, y w, w)
+    map1: vec4<f32>,
+    map2: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -37,7 +40,12 @@ fn vs_main(in: VsIn) -> VsOut {
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let uv = clamp(in.uvw.xy / in.uvw.z, vec2<f32>(0.0), vec2<f32>(1.0));
     let mask = textureSample(mask_tex, src_samp, uv).r;
-    let suv = u.crop.xy + uv * u.crop.zw;
+    var suv = u.crop.xy + uv * u.crop.zw;
+    if (u.mapped > 0.5) {
+        let h = vec3<f32>(uv, 1.0);
+        let q = vec3<f32>(dot(u.map0.xyz, h), dot(u.map1.xyz, h), dot(u.map2.xyz, h));
+        suv = q.xy / q.z;
+    }
     let s = textureSample(src_tex, src_samp, suv);
     let a = s.a * u.opacity * mask;
     return vec4<f32>(s.rgb * (a * u.level), a);

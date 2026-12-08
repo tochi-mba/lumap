@@ -421,6 +421,7 @@ impl Stage<'_> {
             visible: true,
             opacity: 0.0,
             level: 1.0,
+            source_quad: None,
             blend_mode: BlendMode::Add,
             crop: Crop::default(),
             warp: WarpKind::Quad(Quad::full_frame()),

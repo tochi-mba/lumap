@@ -160,6 +160,47 @@ fn a_surfaces_level_dims_its_colour_the_same_on_the_gpu_as_in_the_oracle() {
 }
 
 #[test]
+fn a_source_quad_is_drawn_in_perspective_the_same_on_the_gpu_as_in_the_oracle() {
+    use lumap_core::geom::Vec2;
+    // The whole source as a quad draws exactly what no quad does.
+    let mut whole = demo_project();
+    for s in &mut whole.surfaces {
+        s.source_quad = Some([
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(0.0, 1.0),
+        ]);
+        s.crop = lumap_core::project::Crop::default();
+    }
+    let mut plain = demo_project();
+    for s in &mut plain.surfaces {
+        s.crop = lumap_core::project::Crop::default();
+    }
+    let a = software::render_at(&scenes(&whole)[1], GOLDEN_W, GOLDEN_H);
+    let b = software::render_at(&scenes(&plain)[1], GOLDEN_W, GOLDEN_H);
+    let d = diff(&a, &b, 1).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+    // A leaning part of the source: the GPU draws it as the oracle does.
+    let mut leaning = demo_project();
+    for s in &mut leaning.surfaces {
+        s.source_quad = Some([
+            Vec2::new(0.1, 0.2),
+            Vec2::new(0.7, 0.05),
+            Vec2::new(0.9, 0.95),
+            Vec2::new(0.2, 0.8),
+        ]);
+    }
+    let scene = &scenes(&leaning)[1];
+    let expected = software::render_at(scene, GOLDEN_W, GOLDEN_H);
+    assert_ne!(expected, b, "the quad changes what is drawn");
+    let Some(mut gpu) = gpu() else { return };
+    let actual = gpu.render_to_image(scene, GOLDEN_W, GOLDEN_H).unwrap();
+    let d = diff(&expected, &actual, Thresholds::GPU.tolerance).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+}
+
+#[test]
 fn gpu_renders_are_stable_across_frames_and_sizes() {
     let Some(mut gpu) = gpu() else { return };
     let project = demo_project();

@@ -104,6 +104,9 @@ pub struct SurfaceDraw {
     pub blend_mode: BlendMode,
     /// Source crop.
     pub crop: Crop,
+    /// In place of `crop`: the surface's (u, v, 1) to its source's (x w, y w, w), row by row,
+    /// so a source quad is drawn in perspective.
+    pub source_map: Option<[f64; 9]>,
     /// Mask coverage.
     pub mask: MaskRaster,
 }
@@ -265,6 +268,10 @@ impl Scene {
                 level: s.level.clamp(0.0, 1.0),
                 blend_mode: s.blend_mode,
                 crop: s.crop,
+                source_map: s
+                    .source_quad
+                    .and_then(|q| lumap_core::geom::Homography::unit_square_to(q).ok())
+                    .map(|h| h.matrix().0),
                 mask: cache.get(&s.id, &s.masks),
             });
         }
@@ -281,6 +288,7 @@ impl Scene {
                 level: 1.0,
                 blend_mode: BlendMode::Normal,
                 crop: Crop::default(),
+                source_map: None,
                 mask: MaskRaster::full(1),
             });
         }

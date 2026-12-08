@@ -119,8 +119,7 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32) {
                 let (u, v) = (uq / q, vq / q);
                 let (u, v) = (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
                 let mask = draw.mask.sample(u, v);
-                let su = draw.crop.x + u * draw.crop.w;
-                let sv = draw.crop.y + v * draw.crop.h;
+                let (su, sv) = source_at(draw, u, v);
                 let src = draw.frame.sample_bilinear(su, sv);
                 let alpha = src[3] * draw.opacity * mask;
                 if alpha <= 0.0 {
@@ -132,6 +131,24 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32) {
                 buf[idx] = blend_pixel(draw.blend_mode, buf[idx], premul, alpha);
             }
         }
+    }
+}
+
+/// Where in its source a point `(u, v)` of a surface comes from: through its source map, or
+/// its crop.
+fn source_at(draw: &SurfaceDraw, u: f64, v: f64) -> (f64, f64) {
+    match draw.source_map {
+        Some(m) => {
+            let w = m[6] * u + m[7] * v + m[8];
+            if w.abs() < 1e-12 {
+                return (0.0, 0.0);
+            }
+            (
+                (m[0] * u + m[1] * v + m[2]) / w,
+                (m[3] * u + m[4] * v + m[5]) / w,
+            )
+        }
+        None => (draw.crop.x + u * draw.crop.w, draw.crop.y + v * draw.crop.h),
     }
 }
 
@@ -198,6 +215,7 @@ mod tests {
             level: 1.0,
             blend_mode: mode,
             crop: Crop::default(),
+            source_map: None,
             mask: MaskRaster::full(4),
         }
     }

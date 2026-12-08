@@ -8,6 +8,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **One picture across surfaces.** Right-click a surface for "Share one picture" (with the
+  others selected) or "Across the room": one source is laid across them as the camera sees
+  the room, each surface showing the part where it stands, in perspective, with nothing in
+  the gaps. A surface now reads its source through a quad (`source_quad`), drawn the same by
+  the oracle and the GPU. The lab has `across_room`, `share_picture` and `own_picture`.
+
 - **Any moment of a film on the wall.** A film's inspector has a Position bar: drag it, paused
   or playing, and that frame is on the wall within a frame or two. The lab's `seek` does the
   same, so a frame can be photographed on the real objects without playing up to it.

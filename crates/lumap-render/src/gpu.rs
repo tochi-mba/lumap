@@ -132,7 +132,11 @@ struct SurfaceUniforms {
     crop: [f32; 4],
     opacity: f32,
     level: f32,
-    _pad: [f32; 2],
+    /// 1 when the source map below is used in place of the crop.
+    mapped: f32,
+    _pad: f32,
+    /// The source map's rows, each padded to four.
+    map: [[f32; 4]; 3],
 }
 
 #[repr(C)]
@@ -780,7 +784,18 @@ impl GpuRenderer {
             ],
             opacity: draw.opacity as f32,
             level: draw.level as f32,
-            _pad: [0.0; 2],
+            mapped: if draw.source_map.is_some() { 1.0 } else { 0.0 },
+            _pad: 0.0,
+            map: {
+                let m = draw
+                    .source_map
+                    .unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+                [
+                    [m[0] as f32, m[1] as f32, m[2] as f32, 0.0],
+                    [m[3] as f32, m[4] as f32, m[5] as f32, 0.0],
+                    [m[6] as f32, m[7] as f32, m[8] as f32, 0.0],
+                ]
+            },
         };
         let ub = self
             .device

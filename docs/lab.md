@@ -38,7 +38,13 @@ action list.
   scale on its colour) from the scan: what it sent back under white less black, median over
   its area; surfaces brighter than the darker third on their projector come down towards
   them, never below 0.25, and unseen ones go back to full. The result lists each surface's
-  `brightness` and `level`. `{"do": "seek", "source": "film", "seconds": 69.2}` puts that
+  `brightness` and `level`. `{"do": "across_room", "source": "film"}` lays one picture over the
+  camera's whole view: every surface on a scanned projector (or those named in `surfaces`)
+  shows the part of it where it stands, read through its face's plane (`source_quad`), so the
+  picture runs on from one surface to the next and nothing is drawn in the gaps.
+  `{"do": "share_picture", "surfaces": ["a", "b"]}` does the same for a group, the smallest
+  box round them being the whole picture; `own_picture` undoes either. The result names the
+  surfaces laid and those `skipped` (no scan, or not seen). `{"do": "seek", "source": "film", "seconds": 69.2}` puts that
   moment of a film on the wall (answering `at`, where it went, and the film's `length`);
   pause the film first with `{"do": "param", "address": "/source/film/play", "value":
   false}` to hold the frame while it is photographed. `{"do": "square_surface", "surface": "box", "checker": true}`
