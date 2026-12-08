@@ -39,6 +39,7 @@ pub struct Put {
     pub blend: Option<BlendMode>,
     /// Its hours of the day: `None` keeps the replaced piece's (all day for a new one),
     /// `Some(None)` is all day.
+    #[allow(clippy::option_option)] // keep the old hours, or set them (to none: all day)
     pub hours: Option<Option<Hours>>,
 }
 

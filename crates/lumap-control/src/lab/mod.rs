@@ -46,6 +46,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
 /// Reads a field that may be told to be nothing: left out is `None`, `null` is `Some(None)`.
+#[allow(clippy::option_option)] // left out and `null` say different things
 fn told<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
 where
     D: serde::Deserializer<'de>,
