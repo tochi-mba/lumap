@@ -13,6 +13,9 @@ import base64
 import io
 from typing import Any
 
+# At module level: the MCP server reads get_pictures' return annotation by name.
+from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
+
 from lumap_assistant import __version__
 from lumap_assistant.lab import Attachment, Lab
 
@@ -58,7 +61,6 @@ def build(ask: bool = False, transport_factory: Any = None) -> Any:
     """The server, not yet connected. ``ask`` keeps weftai's approvals on changes; MCP has no
     way to answer them, so it is off by default and the client's own tool permission is the
     person's yes."""
-    from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
     from weftai.mcp import create_mcp_server
 
     from lumap_assistant.ops import runtime
