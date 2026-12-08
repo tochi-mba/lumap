@@ -138,7 +138,11 @@ fn lay_out(font: &FontRef<'_>, app: &str, text: &str) -> Strip {
         }
         w
     };
-    let app_w = if app.is_empty() { 0.0 } else { advance(app) + gap };
+    let app_w = if app.is_empty() {
+        0.0
+    } else {
+        advance(app) + gap
+    };
     let total = app_w + advance(text) + px;
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let width = (total.ceil() as u32).max(1);
@@ -160,7 +164,10 @@ fn lay_out(font: &FontRef<'_>, app: &str, text: &str) -> Strip {
                 let b = outline.px_bounds();
                 outline.draw(|gx, gy, cov| {
                     #[allow(clippy::cast_possible_truncation)]
-                    let (px, py) = (b.min.x as i64 + i64::from(gx), b.min.y as i64 + i64::from(gy));
+                    let (px, py) = (
+                        b.min.x as i64 + i64::from(gx),
+                        b.min.y as i64 + i64::from(gy),
+                    );
                     if px >= 0 && py >= 0 && px < i64::from(width) && py < i64::from(HEIGHT) {
                         #[allow(clippy::cast_sign_loss)]
                         let i = (py as u32 * width + px as u32) as usize;
@@ -237,7 +244,8 @@ fn paint(strip: &Strip, x: f64, fade: f32, color: [f32; 4]) -> Frame {
             for k in 0..3 {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
                 {
-                    rgba[i + k] = ((c[k] * a / out_a.max(1e-6)).clamp(0.0, 1.0) * 255.0).round() as u8;
+                    rgba[i + k] =
+                        ((c[k] * a / out_a.max(1e-6)).clamp(0.0, 1.0) * 255.0).round() as u8;
                 }
             }
             #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -282,7 +290,8 @@ impl FrameSource for BannerSource {
         }
         // The band fades in as the words start and out as the last pass leaves.
         let since = t - s.started;
-        let left = (x + f64::from(s.strip.width)) / (f64::from(self.look.speed.max(0.1)) * f64::from(HEIGHT));
+        let left = (x + f64::from(s.strip.width))
+            / (f64::from(self.look.speed.max(0.1)) * f64::from(HEIGHT));
         let last = s.passes_left <= 1 || !self.waiting.is_empty();
         let mut fade = (since / FADE).min(1.0);
         if last {

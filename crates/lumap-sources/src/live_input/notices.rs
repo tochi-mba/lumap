@@ -288,15 +288,24 @@ fn unescape(s: &str) -> String {
 fn app_name(id: &str) -> String {
     let id = id.split('!').next().unwrap_or(id);
     let id = id.rsplit(['\\', '/']).next().unwrap_or(id);
-    let id = id.strip_suffix(".exe").or_else(|| id.strip_suffix(".EXE")).unwrap_or(id);
+    let id = id
+        .strip_suffix(".exe")
+        .or_else(|| id.strip_suffix(".EXE"))
+        .unwrap_or(id);
     let id = match id.rsplit_once('_') {
-        Some((head, tail)) if tail.len() >= 10 && tail.bytes().all(|b| b.is_ascii_alphanumeric()) => head,
+        Some((head, tail))
+            if tail.len() >= 10 && tail.bytes().all(|b| b.is_ascii_alphanumeric()) =>
+        {
+            head
+        }
         _ => id,
     };
     let name = id
         .rsplit('.')
         .find(|s| {
-            !s.is_empty() && !s.eq_ignore_ascii_case("exe") && !s.bytes().all(|b| b.is_ascii_digit())
+            !s.is_empty()
+                && !s.eq_ignore_ascii_case("exe")
+                && !s.bytes().all(|b| b.is_ascii_digit())
         })
         .unwrap_or(id);
     let mut chars = name.chars();
@@ -315,7 +324,10 @@ mod tests {
         const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut out = String::new();
         for chunk in bytes.chunks(3) {
-            let n = chunk.iter().enumerate().fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
+            let n = chunk
+                .iter()
+                .enumerate()
+                .fold(0u32, |n, (i, b)| n | u32::from(*b) << (16 - 8 * i));
             for i in 0..=chunk.len() {
                 out.push(A[((n >> (18 - 6 * i)) & 63) as usize] as char);
             }
@@ -331,7 +343,11 @@ mod tests {
         let xml = "<toast launch=\"x\"><visual><binding template=\"ToastGeneric\">\
                    <text hint-maxLines=\"1\">Sam &amp; Alex</text><text>Dinner at 8?\n See you</text>\
                    <text placement=\"attribution\">via Phone</text><text/></binding></visual></toast>";
-        let line = format!("42\t{}\t{}", b64(b"Microsoft.YourPhone_8wekyb3d8bbwe!App"), b64(xml.as_bytes()));
+        let line = format!(
+            "42\t{}\t{}",
+            b64(b"Microsoft.YourPhone_8wekyb3d8bbwe!App"),
+            b64(xml.as_bytes())
+        );
         let (app, title, body) = read_line(&line).unwrap();
         assert_eq!(app, "YourPhone");
         assert_eq!(title, "Sam & Alex");
@@ -342,14 +358,24 @@ mod tests {
     fn odd_lines_and_empty_toasts_are_skipped() {
         assert_eq!(read_line("not a line"), None);
         assert_eq!(read_line("7\t%%%\tAAAA"), None);
-        let empty = format!("7\t{}\t{}", b64(b"Chrome"), b64(b"<toast><visual/></toast>"));
+        let empty = format!(
+            "7\t{}\t{}",
+            b64(b"Chrome"),
+            b64(b"<toast><visual/></toast>")
+        );
         assert_eq!(read_line(&empty), None);
     }
 
     #[test]
     fn app_ids_become_short_names() {
-        assert_eq!(app_name("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"), "WindowsTerminal");
-        assert_eq!(app_name("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"), "Chrome");
+        assert_eq!(
+            app_name("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"),
+            "WindowsTerminal"
+        );
+        assert_eq!(
+            app_name("C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"),
+            "Chrome"
+        );
         assert_eq!(app_name("com.squirrel.Discord.Discord"), "Discord");
         assert_eq!(app_name("Microsoft.Office.OUTLOOK.EXE.15"), "OUTLOOK");
         assert_eq!(app_name(""), "");
@@ -357,7 +383,10 @@ mod tests {
 
     #[test]
     fn entities_and_spaces_are_cleaned() {
-        assert_eq!(unescape("a &lt;b&gt; &#65;&#x42; &bogus; &"), "a <b> AB &bogus; &");
+        assert_eq!(
+            unescape("a &lt;b&gt; &#65;&#x42; &bogus; &"),
+            "a <b> AB &bogus; &"
+        );
         assert_eq!(unescape("  two\n\tlines  "), "two lines");
     }
 
