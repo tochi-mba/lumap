@@ -239,11 +239,13 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   starts again. A list stepped by hand keeps the room until its last cue. Going live with
   the scene switched on brings it up at once. Blackout is black, always. A scan, a test
   pattern or a calibration overlay takes the wall at once and gives it back afterwards.
-- **By day and by night.** Each piece has a choice beside it: *Day and night*, *By day* or
-  *By night*. A daylit room needs bolder, brighter pictures than the same room after dark, so
-  put both on a surface and the clock picks: day pieces from 7:00, night pieces from 19:00
-  (`day_from` and `night_from` under `[ambient]` in the show file, or `/ambient/day_from` and
-  `/ambient/night_from`). The swap happens on the hour, at once.
+- **By the time of day.** Each piece has a choice beside it: *All day*, *Morning*, *Day*,
+  *Evening* or *Night*. A daylit room needs bolder, brighter pictures than the same room at
+  dusk or after dark, so put one for each on a surface and the clock picks: morning from 6:00,
+  day from 10:00, evening from 17:00, night from 21:00 (`morning_from`, `day_from`,
+  `evening_from` and `night_from` under `[ambient]` in the show file, or `/ambient/day_from`
+  and its three siblings). The swap happens on the hour, at once. A part of the day with no
+  piece of its own shows only the pieces marked *All day*.
 - **By hand.** *Show ambient now* (the `A` key, the phone remote's Ambient button,
   `/ambient/on`) shows it or sends it away, while editing too, to see it on the wall.
   `/ambient/hold 1` keeps it off until `/ambient/hold 0`.

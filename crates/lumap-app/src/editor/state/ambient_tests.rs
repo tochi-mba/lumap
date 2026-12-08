@@ -307,7 +307,7 @@ fn what_is_on_the_wall_becomes_the_scene() {
 }
 
 #[test]
-fn the_hour_swaps_the_day_piece_for_the_night_piece() {
+fn the_hour_swaps_one_part_of_the_day_for_the_next() {
     let mut e = Editor::new(demo_project(), None);
     let surface = e.project.surfaces[0].id.clone();
     let source = e.project.sources[0].id.clone();
@@ -323,7 +323,7 @@ fn the_hour_swaps_the_day_piece_for_the_night_piece() {
     e.show_mode = true;
     let drawn = |e: &Editor| -> Vec<String> {
         e.project
-            .with_ambient_at(1.0, e.ambient_night)
+            .with_ambient_at(1.0, e.ambient_part)
             .surfaces
             .iter()
             .filter(|s| s.id.starts_with("ambient-piece-"))
@@ -332,12 +332,26 @@ fn the_hour_swaps_the_day_piece_for_the_night_piece() {
     };
     e.ambient_hour = Some(12.0);
     e.tick_ambient(0.0);
-    assert_eq!(e.ambient_night, Some(false));
+    assert_eq!(e.ambient_part, Some(When::Day));
     assert_eq!(drawn(&e), ["ambient-piece-by-day"]);
     e.ambient_hour = Some(23.0);
     e.tick_ambient(1.0);
-    assert_eq!(e.ambient_night, Some(true));
+    assert_eq!(e.ambient_part, Some(When::Night));
     assert_eq!(drawn(&e), ["ambient-piece-by-night"]);
+    e.ambient_hour = Some(18.0);
+    e.tick_ambient(1.5);
+    assert_eq!(e.ambient_part, Some(When::Evening));
+    assert!(drawn(&e).is_empty(), "nothing is marked for the evening");
+    e.ambient_held_part = Some(When::Day);
+    e.tick_ambient(1.55);
+    assert_eq!(
+        drawn(&e),
+        ["ambient-piece-by-day"],
+        "a held part beats the hour"
+    );
+    e.ambient_held_part = None;
+    e.ambient_hour = Some(23.0);
+    e.tick_ambient(1.6);
     // Replacing a piece without saying when keeps its hours; with no timed piece the hour is
     // not asked about at all.
     e.ambient_put(Put {
@@ -353,5 +367,5 @@ fn the_hour_swaps_the_day_piece_for_the_night_piece() {
     e.ambient_remove("by-day");
     e.ambient_remove("by-night");
     e.tick_ambient(2.0);
-    assert_eq!(e.ambient_night, None);
+    assert_eq!(e.ambient_part, None);
 }

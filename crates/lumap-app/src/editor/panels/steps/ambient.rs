@@ -148,7 +148,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
             {
                 dim = Some((piece.id.clone(), opacity));
             }
-            // Day or night: a daylit room wants bolder pictures than the same room after dark.
+            // The part of the day: a daylit room wants bolder pictures than the same room after dark.
             let mut when = piece.when;
             egui::ComboBox::from_id_salt(("ambient-when", &piece.id))
                 .selected_text(when.label())
@@ -203,7 +203,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.ambient_keep_wall();
         }
         let showing = editor.ambient.asked_for() || editor.ambient.showing();
-        let drawable = editor.project.ambient_drawable_at(editor.ambient_night);
+        let drawable = editor.project.ambient_drawable_at(editor.ambient_part);
         let text = if showing {
             "Send ambient away"
         } else {

@@ -66,8 +66,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   time). `A`, the phone remote, `/ambient/on`, `/ambient/hold` and `/ambient/toggle` show it
   or send it away. The lab has `ambient`, `ambient_put`, `ambient_remove`, `ambient_clear`,
   `ambient_keep_wall`, and `add_source` and `set_content`, which put content into a show
-  without reopening it; `param` now works while live. A piece can be marked *By day* or
-  *By night* (`when`), and the scene swaps them by the clock at `day_from` and `night_from`.
+  without reopening it; `param` now works while live. A piece can be marked for the
+  *Morning*, the *Day*, the *Evening* or the *Night* (`when`), and the scene swaps them by the
+  clock at `morning_from`, `day_from`, `evening_from` and `night_from`.
 
 - **One picture across surfaces.** Right-click a surface for "Share one picture" (with the
   others selected) or "Across the room": one source is laid across them as the camera sees

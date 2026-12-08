@@ -359,7 +359,9 @@ pub(super) fn check(actions: &[Action]) -> Result<(), Refusal> {
                 after,
                 fade,
                 level,
+                morning_from,
                 day_from,
+                evening_from,
                 night_from,
                 ..
             } => [("after", after), ("fade", fade), ("level", level)]
@@ -367,10 +369,15 @@ pub(super) fn check(actions: &[Action]) -> Result<(), Refusal> {
                 .find(|(_, v)| v.is_some_and(|v| !v.is_finite() || v < 0.0))
                 .map(|(name, _)| format!("{name} must be a number, not negative"))
                 .or_else(|| {
-                    [("day_from", day_from), ("night_from", night_from)]
-                        .into_iter()
-                        .find(|(_, v)| v.is_some_and(|v| !(0.0..=24.0).contains(&v)))
-                        .map(|(name, _)| format!("{name} must be an hour, 0 to 24"))
+                    [
+                        ("morning_from", morning_from),
+                        ("day_from", day_from),
+                        ("evening_from", evening_from),
+                        ("night_from", night_from),
+                    ]
+                    .into_iter()
+                    .find(|(_, v)| v.is_some_and(|v| !(0.0..=24.0).contains(&v)))
+                    .map(|(name, _)| format!("{name} must be an hour, 0 to 24"))
                 }),
             Action::AmbientPut {
                 source,
