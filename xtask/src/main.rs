@@ -111,6 +111,7 @@ fn ci() -> anyhow::Result<()> {
     doc.env("RUSTDOCFLAGS", "-D warnings");
     run("doc", doc)?;
     site()?;
+    assistant()?;
     if has_subcommand("deny") {
         run("deny", cargo(&["deny", "check"]))?;
     } else {
@@ -231,6 +232,40 @@ fn todo_list(python: &str) -> anyhow::Result<()> {
         ])
         .current_dir(root());
     run("todo script tests", tests)
+}
+
+/// The assistant package (`python/lumap-assistant`), as CI's `assistant` job checks it: ruff,
+/// pytest and `ops.json`. Skipped unless a Python with the package's test extra is on the path
+/// (`pip install -e "python/lumap-assistant[test]"`); Cargo's own tests never need Python.
+fn assistant() -> anyhow::Result<()> {
+    let ready = |python: &&&str| {
+        Command::new(python)
+            .args(["-c", "import weftai.testing, pytest, ruff, lumap_assistant"])
+            .current_dir(root())
+            .output()
+            .is_ok_and(|o| o.status.success())
+    };
+    let Some(python) = ["python3", "python"].iter().find(ready) else {
+        println!("==> assistant skipped (no Python with lumap-assistant[test] installed)");
+        return Ok(());
+    };
+    let step = |name: &str, args: &[&str]| {
+        let mut command = Command::new(python);
+        command.args(args);
+        run(name, command)
+    };
+    step(
+        "assistant ruff",
+        &["-m", "ruff", "check", "python/lumap-assistant"],
+    )?;
+    step(
+        "assistant pytest",
+        &["-m", "pytest", "-q", "python/lumap-assistant"],
+    )?;
+    step(
+        "assistant ops.json",
+        &["-m", "lumap_assistant", "describe", "--json", "--check"],
+    )
 }
 
 /// `docs/platforms.json`: what lumap does on each platform.

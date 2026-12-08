@@ -37,13 +37,15 @@ class Lab:
     ``run`` can turn it off; the app's "Ask before each change" sets it."""
     attachments: list[Attachment] = field(default_factory=list)
     _wall: asyncio.Lock | None = None
+    _wall_loop: asyncio.AbstractEventLoop | None = None
 
     @property
     def wall(self) -> asyncio.Lock:
         """Held by every operation that lights the wall: the lab refuses a second one anyway
         (409), and a plan that runs two side by side would only lose one of them."""
-        if self._wall is None:
-            self._wall = asyncio.Lock()
+        loop = asyncio.get_running_loop()
+        if self._wall is None or self._wall_loop is not loop:
+            self._wall, self._wall_loop = asyncio.Lock(), loop
         return self._wall
 
     async def call(self, method: str, path: str, body: Any = None) -> Any:

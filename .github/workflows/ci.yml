@@ -61,6 +61,33 @@ jobs:
       - name: Test the page script (100% lines, branches, functions)
         run: node --test --experimental-test-coverage --test-coverage-include='site/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/site/app.test.mjs
 
+  assistant:
+    name: Assistant (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        working-directory: python/lumap-assistant
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: python/lumap-assistant/pyproject.toml
+      - name: Install the package and its test extra
+        run: python -m pip install -e ".[test]"
+      - name: Ruff
+        run: python -m ruff check .
+      - name: Pytest
+        run: python -m pytest -q
+      - name: ops.json is what describe --json writes
+        run: python -m lumap_assistant describe --json --check
+
   deny:
     name: Licences and advisories
     runs-on: ubuntu-latest

@@ -649,7 +649,7 @@
     },
     {
       "name": "surfaces.pin",
-      "description": "Put a named pin on a four-corner surface at an output point (0..1); the same name moves it.",
+      "description": "Put a named pin on a four-corner surface at an output point (0..1); a name moves it.",
       "effects": "write",
       "approval": "ask",
       "annotations": {
@@ -725,7 +725,7 @@
     },
     {
       "name": "vision.snap",
-      "description": "Snap a rough outline in camera px to the real edges in the scan's photo; answers the points and an rms.",
+      "description": "Snap a rough outline in camera px to the real edges in the scan's photo; answers a point every 4 px, rms, moved and the share found.",
       "effects": "read",
       "approval": null,
       "annotations": {
@@ -743,7 +743,7 @@
     },
     {
       "name": "vision.toProjector",
-      "description": "Camera px to normalised projector coordinates through the projector's scan; a point on a hole is an error naming the nearest reading.",
+      "description": "Camera px to normalised projector coordinates through the projector's scan; answers `points` (0..1) and `pixels`; an unread point is an error naming the nearest reading.",
       "effects": "read",
       "approval": null,
       "annotations": {

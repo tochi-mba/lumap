@@ -136,7 +136,7 @@ def operations() -> list[Any]:
            obj({"surface": SURFACE, "checker": flag("also put a checkerboard on it").optional()}),
            ANY, _action("square_surface", {"surface": None, "checker": None}), routes=[act_route("square_surface")],
            effects="write", approval=ask, annotations=UNDOABLE),
-        op("surfaces.pin", "Put a named pin on a four-corner surface at an output point (0..1); the same name moves it.",
+        op("surfaces.pin", "Put a named pin on a four-corner surface at an output point (0..1); a name moves it.",
            obj({"surface": SURFACE, "name": text("pin name, such as nose"), "at": point("[x, y] in 0..1")}),
            ANY, _action("pin", {"surface": None, "name": None, "at": None}), routes=[act_route("pin")],
            effects="write", approval=ask, annotations=UNDOABLE),
