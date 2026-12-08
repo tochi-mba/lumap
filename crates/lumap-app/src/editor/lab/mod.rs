@@ -9,6 +9,7 @@ mod closeup;
 mod drawn;
 mod images;
 mod photo;
+mod placed;
 pub mod plugin;
 mod rig;
 mod warm;
@@ -57,6 +58,10 @@ enum Wait {
     Check {
         pending: Pending,
         run: Box<check::Run>,
+    },
+    Placed {
+        pending: Pending,
+        run: Box<placed::Run>,
     },
     Shot {
         pending: Pending,
@@ -315,6 +320,13 @@ impl LabRuntime {
                 slow,
             } => match closeup::Run::start(app, &projector, area, levels, finest, slow) {
                 Ok(run) => self.waits.push(Wait::Closeup {
+                    pending,
+                    run: Box::new(run),
+                }),
+                Err(e) => pending.reply(Reply::Error(409, e)),
+            },
+            LabRequest::ProjectorCheck { projector } => match placed::Run::start(app, &projector) {
+                Ok(run) => self.waits.push(Wait::Placed {
                     pending,
                     run: Box::new(run),
                 }),
@@ -624,6 +636,20 @@ impl LabRuntime {
                 None => {
                     ctx.request_repaint();
                     Some(Wait::Closeup { pending, run })
+                }
+                Some(Ok(json)) => {
+                    pending.reply(Reply::Json(json));
+                    None
+                }
+                Some(Err(e)) => {
+                    pending.reply(Reply::Error(500, e));
+                    None
+                }
+            },
+            Wait::Placed { pending, mut run } => match run.tick(app, now) {
+                None => {
+                    ctx.request_repaint();
+                    Some(Wait::Placed { pending, run })
                 }
                 Some(Ok(json)) => {
                     pending.reply(Reply::Json(json));

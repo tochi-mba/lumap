@@ -114,6 +114,13 @@ action list.
   `"slow": true` reads an area daylight washes out (a `washed` trouble): full-brightness
   stripes, each photo the median of 7 frames taken 1.8 s after it goes up, and a floor of 3
   levels between a stripe and its inverse where the usual is 6. Several minutes for a box.
+- `POST /lab/projector_check` with `{"projector": "wall"}` puts the projector white, then
+  black, and says whether its light still lands where its scan saw it land: `moved` (`null`
+  when the camera sees no light from it), `overlap` (how much of the two footprints agree, 0
+  to 1), `dx` and `dy` (how far the footprint's centre moved, camera pixels), `size` (now over
+  then), `camera` (the camera's own shift, found from the black photos and taken out) and
+  `say`. Moved means under 85 % overlap, over 4 px, or over 10 % bigger or smaller: a
+  knocked, re-zoomed or keystoned projector. Two photos, a few seconds.
 - `POST /lab/outline_check` with `{"projector": "wall", "points": [[x, y], ...]}`
   (projector pixels) draws the outline on the wall as a thin line on grey, photographs it
   with and without, finds the object's real edge in the photo (`"step"`: `darker` when the

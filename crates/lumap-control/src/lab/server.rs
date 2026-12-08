@@ -58,6 +58,7 @@ impl Config {
         match request {
             LabRequest::Scan { .. }
             | LabRequest::Closeup { .. }
+            | LabRequest::ProjectorCheck { .. }
             | LabRequest::OutlineCheck { .. }
             | LabRequest::Record { .. }
             | LabRequest::Realign => self.long_reply,

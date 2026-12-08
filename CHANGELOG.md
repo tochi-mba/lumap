@@ -8,6 +8,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **A projector that moved since its scan is said to have.** `POST /lab/projector_check`
+  puts a projector white then black for a photo each and compares where its light lands with
+  where it landed at the scan, the camera's own move taken out, so a knocked, re-zoomed or
+  keystoned projector is caught in seconds, before a show, without scanning again.
+
 - **The camera stays framed.** The camera is kept open for a minute after each lab photo,
   for 30 minutes with `{"do": "camera", "hold": true}`, and while the Map step is in use on
   a scanned rig: a phone's camera opened afresh can frame the room up to a hundred pixels

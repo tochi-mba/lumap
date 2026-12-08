@@ -26,6 +26,7 @@ pub mod overlap;
 pub mod paint;
 pub mod photo;
 pub mod physics;
+pub mod placed;
 pub mod realign;
 pub mod screen;
 pub mod shadow;

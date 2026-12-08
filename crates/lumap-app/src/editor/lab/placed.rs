@@ -1,0 +1,191 @@
+//! `POST /lab/projector_check`: whether a projector still lights what its scan saw it light.
+//!
+//! Two photos, the projector white then black, give its footprint now
+//! ([`lumap_vision::framing::check`]); the scan's own white and black photos give the one it
+//! was mapped with. The camera's shift is found from the black photos, where only the room
+//! shows, and taken out, so what is left is the projector's own move.
+
+use super::photo::Taker;
+use crate::editor::moved::REACH;
+use crate::editor::scan::ScanData;
+use crate::editor::LumapApp;
+use lumap_vision::{framing, placed, shift, Gray};
+use serde_json::{json, Value};
+use std::sync::Arc;
+use std::time::Instant;
+
+/// A projector check under way.
+pub struct Run {
+    projector: String,
+    scan: Arc<ScanData>,
+    taker: Taker,
+    white: Option<Gray>,
+}
+
+impl Run {
+    /// Checks the projector can be checked.
+    pub fn start(app: &LumapApp, projector: &str) -> Result<Self, String> {
+        if app.editor.show_mode {
+            return Err("Leave show mode to check a projector.".into());
+        }
+        if app.scan.is_some() {
+            return Err("A scan is running.".into());
+        }
+        if app.editor.project.output(projector).is_none() {
+            return Err(format!("No projector {projector}."));
+        }
+        if !app.editor.open_outputs.iter().any(|o| o == projector) {
+            return Err(format!("Projector {projector}'s window is not open."));
+        }
+        let scan = app
+            .editor
+            .scans
+            .get(projector)
+            .ok_or_else(|| format!("{projector} has no scan to check against."))?;
+        Ok(Self {
+            projector: projector.to_string(),
+            scan,
+            taker: Taker::default(),
+            white: None,
+        })
+    }
+
+    /// Moves the check on. `None` while it runs; the answer, or why it stopped, when it ends.
+    /// The projector is given back either way.
+    pub fn tick(&mut self, app: &mut LumapApp, now: Instant) -> Option<Result<Value, String>> {
+        let ended = self.step(app, now).transpose()?;
+        app.editor.scan_pattern = None;
+        Some(ended)
+    }
+
+    fn step(&mut self, app: &mut LumapApp, now: Instant) -> Result<Option<Value>, String> {
+        let output = app
+            .editor
+            .project
+            .output(&self.projector)
+            .ok_or("The projector went away during the check.")?;
+        let (w, h) = (output.width, output.height);
+        let level = if self.white.is_none() { 255 } else { 0 };
+        let Some(photo) = self.taker.take(app, now, &self.projector, || {
+            Gray::from_fn(w, h, |_, _| level)
+        })?
+        else {
+            return Ok(None);
+        };
+        let photo = Gray::from_rgba(&photo);
+        let Some(white) = self.white.take() else {
+            self.white = Some(photo);
+            return Ok(None);
+        };
+        answer(
+            &self.projector,
+            (&self.scan.white, &self.scan.black),
+            &white,
+            &photo,
+        )
+        .map(Some)
+    }
+}
+
+/// The check's answer from the scan's photos white and black and the ones now.
+fn answer(
+    projector: &str,
+    scan: (&Gray, &Gray),
+    white: &Gray,
+    black: &Gray,
+) -> Result<Value, String> {
+    let (scan_white, scan_black) = scan;
+    if white.width != scan_white.width || white.height != scan_white.height {
+        return Err(format!(
+            "The camera's picture is {}x{} now and was {}x{} at the scan: choose the camera \
+             the scan used, at the same size.",
+            white.width, white.height, scan_white.width, scan_white.height
+        ));
+    }
+    let now = framing::check(white, black);
+    let then = framing::check(scan_white, scan_black);
+    let camera = shift::estimate(scan_black, black, REACH)
+        .filter(shift::Shift::sure)
+        .map_or((0.0, 0.0), |s| (s.dx, s.dy));
+    let round = |v: f64| (v * 10.0).round() / 10.0;
+    let camera_json = json!({ "dx": round(camera.0), "dy": round(camera.1) });
+    let Some(p) = placed::compare(&then.footprint, &now.footprint, camera) else {
+        return Ok(json!({
+            "projector": projector,
+            "moved": Value::Null,
+            "camera": camera_json,
+            "say": format!(
+                "The camera sees no light from {projector} now. Is it on, and its window on \
+                 the projector?"
+            ),
+        }));
+    };
+    let say = if p.moved {
+        format!(
+            "{projector} has moved since its scan: its light lands {:.0} px across and {:.0} \
+             px down from where it did, {:.0}% the size, {:.0}% in the same place. Put it back \
+             or scan again.",
+            p.dx,
+            p.dy,
+            p.size * 100.0,
+            p.overlap * 100.0
+        )
+    } else {
+        format!("{projector} is where it was scanned.")
+    };
+    Ok(json!({
+        "projector": projector,
+        "moved": p.moved,
+        "overlap": (p.overlap * 1000.0).round() / 1000.0,
+        "dx": round(p.dx),
+        "dy": round(p.dy),
+        "size": (p.size * 1000.0).round() / 1000.0,
+        "camera": camera_json,
+        "say": say,
+    }))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// A room with a few edges to find the camera by, lit by the projector over `lit`.
+    fn photo(lit: Option<[u32; 4]>, nudge: (u32, u32)) -> Gray {
+        Gray::from_fn(200, 120, |x, y| {
+            let (rx, ry) = (x.wrapping_sub(nudge.0), y.wrapping_sub(nudge.1));
+            // Blocks of uneven brightness, so the room matches itself at one shift only.
+            let block = (rx / 9).wrapping_mul(2_654_435_761) ^ (ry / 7).wrapping_mul(40_503);
+            let room = 20 + (block.wrapping_mul(2_246_822_519) >> 27) as u8 * 2;
+            let on = lit.is_some_and(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3]);
+            if on {
+                room + 150
+            } else {
+                room
+            }
+        })
+    }
+
+    #[test]
+    fn a_projector_is_checked_against_its_scan() {
+        let (w0, b0) = (photo(Some([40, 20, 160, 100]), (0, 0)), photo(None, (0, 0)));
+        let s = (&w0, &b0);
+        let still = answer("wall", s, &w0, &b0).unwrap();
+        assert_eq!(still["moved"], false, "{still}");
+        // The camera nudged, the projector not: still where it was scanned.
+        let white = photo(Some([45, 23, 165, 103]), (5, 3));
+        let black = photo(None, (5, 3));
+        let nudged = answer("wall", s, &white, &black).unwrap();
+        assert_eq!(nudged["moved"], false, "{nudged}");
+        assert_eq!(nudged["camera"]["dx"], 5.0, "{nudged}");
+        // The projector knocked 10 px left.
+        let white = photo(Some([30, 20, 150, 100]), (0, 0));
+        let knocked = answer("wall", s, &white, &b0).unwrap();
+        assert_eq!(knocked["moved"], true, "{knocked}");
+        assert!(knocked["say"].as_str().unwrap().contains("has moved"));
+        // No light at all, or another camera size.
+        let dark = answer("wall", s, &b0, &b0).unwrap();
+        assert_eq!(dark["moved"], Value::Null);
+        assert!(answer("wall", s, &Gray::new(8, 8), &Gray::new(8, 8)).is_err());
+    }
+}

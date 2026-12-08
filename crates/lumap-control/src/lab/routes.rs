@@ -84,6 +84,7 @@ enum Endpoint {
     Record,
     Scan,
     Closeup,
+    ProjectorCheck,
     OutlineCheck,
     ScanImage(String, ScanImage),
     Found(String),
@@ -109,6 +110,7 @@ impl Endpoint {
             ["", "lab", "record"] => Self::Record,
             ["", "lab", "scan"] => Self::Scan,
             ["", "lab", "closeup"] => Self::Closeup,
+            ["", "lab", "projector_check"] => Self::ProjectorCheck,
             ["", "lab", "outline_check"] => Self::OutlineCheck,
             ["", "lab", "scan", projector, file] => {
                 let name = png(file, path)?;
@@ -134,6 +136,7 @@ impl Endpoint {
             | Self::Record
             | Self::Scan
             | Self::Closeup
+            | Self::ProjectorCheck
             | Self::OutlineCheck
             | Self::Realign => "POST",
             _ => "GET",
@@ -156,6 +159,7 @@ impl Endpoint {
             Self::Record => record(body)?,
             Self::Scan => scan(body)?,
             Self::Closeup => closeup(body)?,
+            Self::ProjectorCheck => projector_check(body)?,
             Self::OutlineCheck => outline_check(body)?,
             Self::ScanImage(projector, which) => LabRequest::ScanImage { projector, which },
             Self::Found(projector) => LabRequest::Found { projector },
@@ -424,6 +428,20 @@ fn closeup(body: &[u8]) -> Result<LabRequest, Refusal> {
         levels,
         finest: b.finest,
         slow: b.slow,
+    })
+}
+
+/// `{"projector": "<id>"}`.
+fn projector_check(body: &[u8]) -> Result<LabRequest, Refusal> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        projector: String,
+    }
+
+    let Body { projector } = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
+    Ok(LabRequest::ProjectorCheck {
+        projector: id(&projector, "projector")?,
     })
 }
 

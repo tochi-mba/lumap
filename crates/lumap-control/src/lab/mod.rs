@@ -103,6 +103,13 @@ pub enum LabRequest {
         #[serde(default)]
         slow: bool,
     },
+    /// `POST /lab/projector_check`: puts the projector white then black, and says whether its
+    /// light still lands where its scan saw it land (a knocked, re-zoomed or keystoned
+    /// projector), the camera's own move taken out.
+    ProjectorCheck {
+        /// Projector id.
+        projector: String,
+    },
     /// `POST /lab/outline_check`: draws an outline on the wall as a thin line, photographs it
     /// and measures it against the object's edge, all the way round.
     OutlineCheck {

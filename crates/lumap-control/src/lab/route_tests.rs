@@ -126,6 +126,14 @@ fn every_post_route() {
     );
     assert_eq!(ok("POST", "/lab/realign", ""), LabRequest::Realign);
     assert_eq!(
+        ok("POST", "/lab/projector_check", r#"{"projector":"wall"}"#),
+        LabRequest::ProjectorCheck {
+            projector: "wall".into()
+        }
+    );
+    assert_eq!(refused("POST", "/lab/projector_check", "{}").0, 400);
+    assert_eq!(refused("GET", "/lab/projector_check", "").0, 405);
+    assert_eq!(
         ok(
             "POST",
             "/lab/closeup",
