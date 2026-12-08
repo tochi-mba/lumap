@@ -133,6 +133,9 @@ action list.
   `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`.
   A scan the lab starts does not stop for advice about the camera's aim unless the camera
   sees nothing; the advice comes back as `warnings`.
+- `closeup`, `projector_check` and `outline_check` work while live as long as no show is
+  running: a room that idles in its ambient scene is always live, and the scene steps aside for
+  the check's pictures and comes back afterwards. During a show they refuse.
 - `POST /lab/closeup` with `{"projector": "wall", "box": [x, y, w, h]}` (projector
   pixels) scans that box again close-up and reads it into the room scan: grey everywhere
   else so a phone's exposure holds still, stripes lit for what the object reads under that
