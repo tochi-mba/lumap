@@ -446,16 +446,13 @@ def cmd_done(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
     # A finished task no longer holds anyone up: take it out of every other task's depends.
     for other in task_files(root):
         text = other.read_text(encoding="utf-8")
-        lines = text.split("
-")
+        lines = text.split("\n")
         for i, line in enumerate(lines):
             if line.startswith("depends:") and args.id in line:
                 kept = [d.strip() for d in line[len("depends:"):].strip(" []").split(",")]
                 kept = [d for d in kept if d and d != args.id]
                 lines[i] = "depends: [" + ", ".join(kept) + "]"
-                other.write_text("
-".join(lines), encoding="utf-8", newline="
-")
+                other.write_text("\n".join(lines), encoding="utf-8", newline="\n")
                 break
     if read_claim(root, args.id):
         give_back(root, args.id, None, True)
