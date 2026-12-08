@@ -534,6 +534,7 @@ fn the_wire_format_of_every_action() {
         Action::Camera {
             device: Some("Integrated Webcam".into()),
             hold: None,
+            busy: None,
         },
         Action::Recording {
             on: true,
@@ -697,6 +698,7 @@ fn the_wire_format_of_the_scan_actions() {
         {"do": "camera", "hold": true},
         {"do": "camera", "device": "camera 2", "hold": 90},
         {"do": "camera", "hold": false},
+        {"do": "camera", "busy": true},
         {"do": "new", "keep": "outputs"},
         {"do": "recording", "on": true, "name": "take one"},
     ]);
@@ -738,14 +740,22 @@ fn the_wire_format_of_the_scan_actions() {
         Action::Camera {
             device: None,
             hold: Some(Hold::On(true)),
+            busy: None,
         },
         Action::Camera {
             device: Some("camera 2".into()),
             hold: Some(Hold::For(90.0)),
+            busy: None,
         },
         Action::Camera {
             device: None,
             hold: Some(Hold::On(false)),
+            busy: None,
+        },
+        Action::Camera {
+            device: None,
+            hold: None,
+            busy: Some(true),
         },
         Action::New {
             keep: Some(Keep::Outputs),

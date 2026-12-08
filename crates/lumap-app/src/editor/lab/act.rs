@@ -287,8 +287,8 @@ fn apply(
             e.redo();
         }
         Action::Wait { .. } => {}
-        Action::Camera { device, hold } => {
-            return rig::camera(app, device.as_deref(), *hold, now).map(Some);
+        Action::Camera { device, hold, busy } => {
+            return rig::camera(app, device.as_deref(), *hold, *busy, now).map(Some);
         }
         Action::Recording { on, name } => {
             use crate::editor::record::Ask;

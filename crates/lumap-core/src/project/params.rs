@@ -8,6 +8,8 @@ use crate::warp::WarpKind;
 /// The largest layer order `/surface/<id>/z` accepts, either way. Far more layers than a show
 /// has, and far from `i32`'s limits, so moving a layer above or below it never overflows.
 const Z_LIMIT: f64 = 100_000.0;
+/// The smallest share of a source a crop shows, each way.
+const MIN_CROP: f64 = 0.01;
 
 impl Project {
     /// Reads the value at a parameter address, if it exists.
@@ -24,6 +26,13 @@ impl Project {
                     ["level"] => Some(Number(s.level)),
                     ["visible"] => Some(Bool(s.visible)),
                     ["z"] => Some(Number(f64::from(s.z))),
+                    ["crop", axis] => Some(Number(match *axis {
+                        "x" => s.crop.x,
+                        "y" => s.crop.y,
+                        "w" => s.crop.w,
+                        "h" => s.crop.h,
+                        _ => return None,
+                    })),
                     ["corner", n, axis] => {
                         let WarpKind::Quad(q) = &s.warp else {
                             return None;
@@ -108,6 +117,12 @@ impl Project {
                     ["level"] => s.level = num()?.clamp(0.0, 1.0),
                     ["visible"] => s.visible = boolean()?,
                     ["z"] => s.z = num()?.round().clamp(-Z_LIMIT, Z_LIMIT) as i32,
+                    ["crop", axis] => {
+                        let v = num()?;
+                        if !s.crop.set(axis, v) {
+                            return Err(unknown());
+                        }
+                    }
                     ["corner", n, axis] => {
                         let v = num()?;
                         let WarpKind::Quad(q) = &mut s.warp else {
@@ -182,5 +197,27 @@ impl KeyedValues<ParamValue> for Project {
                 value: value.clone(),
             });
         }
+    }
+}
+
+impl super::Crop {
+    /// Sets one side of the part of the source shown (0 to 1 of it), keeping it inside the
+    /// source and at least [`MIN_CROP`] of it each way: a position that would push the box
+    /// out shrinks it. False for an axis that is not `x`, `y`, `w` or `h`.
+    fn set(&mut self, axis: &str, v: f64) -> bool {
+        match axis {
+            "x" => {
+                self.x = v.clamp(0.0, 1.0 - MIN_CROP);
+                self.w = self.w.min(1.0 - self.x);
+            }
+            "y" => {
+                self.y = v.clamp(0.0, 1.0 - MIN_CROP);
+                self.h = self.h.min(1.0 - self.y);
+            }
+            "w" => self.w = v.clamp(MIN_CROP, 1.0 - self.x),
+            "h" => self.h = v.clamp(MIN_CROP, 1.0 - self.y),
+            _ => return false,
+        }
+        true
     }
 }

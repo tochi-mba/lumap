@@ -429,6 +429,10 @@ pub enum Action {
         /// frame the room a little differently, which a scan does not survive.
         #[serde(default)]
         hold: Option<Hold>,
+        /// `true` holds the camera off (the phone is taking a call, say): it closes, and
+        /// everything that would use it answers at once that it is busy, until `false`.
+        #[serde(default)]
+        busy: Option<bool>,
     },
     /// Start or stop recording the show through the camera.
     Recording {

@@ -117,8 +117,17 @@ pub fn camera(
     app: &mut LumapApp,
     named: Option<&str>,
     hold: Option<Hold>,
+    busy: Option<bool>,
     now: Instant,
 ) -> Result<Value, String> {
+    if busy == Some(true) {
+        // Whatever has it open lets it go now, and nothing opens it until it is released.
+        app.live.camera_busy = true;
+        app.live.camera_hold = None;
+        app.camera.close();
+    } else if busy == Some(false) {
+        app.live.camera_busy = false;
+    }
     if let Some(named) = named {
         let d = device(app, named)?;
         app.camera.keep(&d);
@@ -126,6 +135,9 @@ pub fn camera(
         app.camera.refresh();
     }
     match hold {
+        Some(_) if app.live.camera_busy => {
+            return Err("The camera is held off as busy: release it with \"busy\": false.".into())
+        }
         Some(Hold::On(true)) => app.hold_camera(now, LONGEST_HOLD),
         Some(Hold::On(false)) => app.live.camera_hold = None,
         Some(Hold::For(s)) if s.is_finite() && s >= 0.0 => {
@@ -135,7 +147,7 @@ pub fn camera(
         Some(Hold::For(_)) => return Err("hold is true, false or a number of seconds.".into()),
         None => {}
     }
-    Ok(json!({ "held_for": app.camera_held_for(now) }))
+    Ok(json!({ "held_for": app.camera_held_for(now), "busy": app.live.camera_busy }))
 }
 
 /// `{"do": "recording", "name": ...}`: the name the next recording's file starts with.
@@ -204,7 +216,7 @@ mod tests {
         assert!(device(&mut app, "camera 9")
             .unwrap_err()
             .contains("no camera 9"));
-        let held = camera(&mut app, Some("camera 1"), Some(Hold::On(true)), now).unwrap();
+        let held = camera(&mut app, Some("camera 1"), Some(Hold::On(true)), None, now).unwrap();
         assert_eq!(app.editor.project.camera.device, "Test camera");
         assert_eq!(held["held_for"], 1800.0);
         // Held, it runs though nothing else asks for it, frame after frame.
@@ -214,12 +226,12 @@ mod tests {
         }
         assert_ne!(app.camera.status(), CameraStatus::Off);
         // A shorter hold does not cut a longer one; `false` lets it go.
-        camera(&mut app, None, Some(Hold::For(5.0)), now).unwrap();
+        camera(&mut app, None, Some(Hold::For(5.0)), None, now).unwrap();
         assert_eq!(app.camera_held_for(now), 5.0, "a number sets the hold");
         app.hold_camera(now, Duration::from_secs(2));
         assert_eq!(app.camera_held_for(now), 5.0);
-        assert!(camera(&mut app, None, Some(Hold::For(f64::NAN)), now).is_err());
-        camera(&mut app, None, Some(Hold::On(false)), now).unwrap();
+        assert!(camera(&mut app, None, Some(Hold::For(f64::NAN)), None, now).is_err());
+        camera(&mut app, None, Some(Hold::On(false)), None, now).unwrap();
         assert_eq!(app.camera_held_for(now), 0.0);
         app.keep_camera_held(now);
         app.camera.tick();
@@ -236,6 +248,33 @@ mod tests {
         app.keep_camera_held(now);
         app.camera.tick();
         assert_eq!(app.camera.status(), CameraStatus::Off);
+    }
+
+    #[test]
+    fn a_camera_held_off_as_busy_is_let_go_and_used_by_nothing_until_released() {
+        let mut app = app();
+        let now = Instant::now();
+        camera(&mut app, Some("camera 1"), Some(Hold::On(true)), None, now).unwrap();
+        app.keep_camera_held(now);
+        app.camera.tick();
+        assert_ne!(app.camera.status(), CameraStatus::Off);
+        // The phone takes a call: the camera closes, the hold goes, nothing opens it again.
+        let busy = camera(&mut app, None, None, Some(true), now).unwrap();
+        assert_eq!(busy["busy"], true);
+        assert_eq!(app.camera_held_for(now), 0.0);
+        app.keep_camera_held(now);
+        app.camera.tick();
+        assert_eq!(app.camera.status(), CameraStatus::Off);
+        assert_eq!(app.camera_device(), None);
+        assert_eq!(app.no_camera(), crate::editor::live::BUSY);
+        assert!(app
+            .start_scan(crate::editor::scan::Kind::Full, None, now)
+            .unwrap_err()
+            .contains("busy"));
+        assert!(camera(&mut app, None, Some(Hold::On(true)), None, now).is_err());
+        // Released, it is the camera it was.
+        camera(&mut app, None, None, Some(false), now).unwrap();
+        assert_eq!(app.camera_device().as_deref(), Some("Test camera"));
     }
 
     #[test]

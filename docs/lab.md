@@ -90,7 +90,12 @@ action list.
   to a hundred pixels differently, which a scan does not survive. The Map step keeps the camera
   open too, once a projector has a scan. Each photo's `X-Lumap-Framing` header says, per
   scanned projector, how far its framing is from the scan's photo of the room (`dx`, `dy`,
-  `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. `POST /lab/record` accepts `{"seconds": 5}`.
+  `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. `{"do": "camera",
+  "busy": true}` holds the camera off (the phone is taking a call): it closes, and every
+  photo, scan, check and recording answers 409 at once that it is busy, until `"busy":
+  false`; the state's `camera_busy` says so. The state's `camera_moved` is the camera's
+  agreed shift since the scans with a plain `say`: content drawn through the scan is
+  unaffected, anything kept in camera pixels from before is off by that much. `POST /lab/record` accepts `{"seconds": 5}`.
 - `GET /lab/projector/<id>.png` and `GET /lab/ui.png` capture the exact output and editor.
   A projector window that cannot be photographed (the editor is minimised, and then nothing
   paints) is drawn instead by the reference renderer, without the editor's handles or hand

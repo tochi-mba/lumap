@@ -15,6 +15,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   when the camera sees its light only on the dark surfaces, that is not taken for a move: it
   says so, or that it cannot tell in this light.
 
+- **A surface's crop can be set live.** `/surface/<id>/crop/x`, `y`, `w` and `h` (0 to 1 of
+  the source) are parameters like any other, for OSC, MIDI, cues, undo and the lab; the
+  crop is kept inside its source.
+
+- **The camera can be held off.** `{"do": "camera", "busy": true}` in the lab closes the
+  camera and makes everything that would use it say at once that it is busy (the phone is
+  taking a call) until it is released. The lab's state also says in plain words when the
+  camera has moved since the scans and what that puts off.
+
 - **Where the projector is out of focus is known.** A scan now measures how much contrast
   each stripe width keeps at every camera pixel (`sharp.png` beside the scan), and the lab's
   state gives each surface `seen`: the finest detail that reads on it, how dark it stays with
