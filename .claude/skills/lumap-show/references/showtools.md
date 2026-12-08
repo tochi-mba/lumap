@@ -1,11 +1,17 @@
 # showtools.py
 
-The geometry helpers the fitting steps use. Standard library, Pillow and `ffmpeg` on the path; no
-numpy. Copy the block into the run folder once per run and import it from your own small scripts:
+The geometry helpers the fitting steps use. They are real, tested code now: the module
+`lumap_assistant.fit` in `python/lumap-assistant/` (its tests check the numbers quoted below).
+Import from the package:
 
-```bash
-cp .claude/skills/lumap-show/scripts/showtools.py $RUN/showtools.py
+```python
+from lumap_assistant.fit import *     # after: pip install -e python/lumap-assistant
 ```
+
+Scripts that say `from showtools import *` still work: `scripts/showtools.py` is a small shim
+that finds the package from the repository (copy it into `$RUN` as before, or set `LUMAP_REPO`).
+Standard library, Pillow and `ffmpeg` on the path (for `ScanMap`); no numpy. Change the geometry
+in `fit.py`, with a test, never in a copy.
 
 | Name | What it does |
 | --- | --- |

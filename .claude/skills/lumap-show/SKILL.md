@@ -14,7 +14,7 @@ not be mixed up:
 2. **Content**: what light goes on it. Designed, rendered, previewed. `references/content.md`.
 
 The file format is in `references/project-format.md`. The tested Python helpers are in
-`references/showtools.md` (scan map, edge and outline snapping, homographies, curved maps,
+`references/showtools.md` (now the package `lumap_assistant.fit`: scan map, edge and outline snapping, homographies, curved maps,
 ellipses, outline checks for straight and curved edges, camera drift, squared textures,
 surface TOML), `references/localscan.md` (a close-up scan of one object, or a table of them,
 when the room scan is thin there) and `references/filmtools.md` (a film drawn surface by
@@ -58,6 +58,37 @@ Never, whatever else happens:
 - Never download or run programs. Pictures, sounds and films only, from sources whose licence
   allows it, and write down where each came from.
 - Never say a step worked without reading its answer: every action returns `ok` or an `error`.
+
+## Fast path: weftai plans
+
+When the `lumap` MCP server is connected (its tools are `run_plan`, `describe_operations`,
+`get_result` and `get_pictures`), or `python -m lumap_assistant` is importable, drive the lab with
+**plans** instead of one `lq.py` call at a time. Connect it once with
+`claude mcp add lumap -- python -m lumap_assistant mcp` (after `pip install -e
+python/lumap-assistant`); from a shell, `python -m lumap_assistant run plan.json` runs the same
+plans, asking before each change (`--yes` does not ask; `--pictures DIR` keeps the photos).
+
+A plan is a list of named steps; a later step takes an earlier one's result as `"$id"`, so one
+call does what took six to ten lab calls. `describe_operations` lists them all; the ones a fit
+needs: `projectors.find`, `surfaces.find` (with `sharp`, `dark`, `readings`, `say`; filter with
+`surfaces.filter`), `scan.report`, `camera.drift`, `scan.closeup`, `check.outline`,
+`surfaces.applyCorrection`, `camera.photo`, `camera.crop`, `vision.snap`, `vision.toProjector`.
+The close-up, check, correct and verify loop of step 6 is one plan:
+
+```json
+{"steps": [
+  {"id": "near", "op": "scan.closeup", "input": {"projector": "wall", "box": [600, 300, 240, 180]}},
+  {"id": "check", "op": "check.outline", "input": {"projector": "wall", "surfaces": ["box"]}},
+  {"id": "fix", "op": "surfaces.applyCorrection", "input": {"check": "$check"}},
+  {"id": "again", "op": "check.outline", "input": {"projector": "wall", "surfaces": ["box"]}},
+  {"id": "look", "op": "camera.photo"}
+]}
+```
+
+Wall steps (scans, close-ups, checks, patterns) run one at a time even when written side by side.
+Pictures come back through `get_pictures`; Read them as you would a snapped photo. The plan's
+answers hide the camera's device name, like `lq.py`. Everything below still holds: the checks
+of the checklist, the "never" list, and `lq.py` for anything no operation covers.
 
 The helpers are real files: `cp .claude/skills/lumap-show/scripts/*.py $RUN/` once per run, then
 `import showtools` from small scripts of your own in `$RUN`. Write scripts with the Write tool.
