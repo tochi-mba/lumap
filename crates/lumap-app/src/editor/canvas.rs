@@ -54,6 +54,11 @@ pub struct CanvasState {
     /// Pull the sides of a new surface that run along a step back in the room in by
     /// [`super::wall::GUARD`] pixels, so its light does not spill past the object's front edge.
     pub guard_edges: bool,
+    /// Show the whole room as the camera sees it, every scanned projector lit, in place of
+    /// one projector's picture.
+    pub room: bool,
+    /// The whole-room view's picture.
+    pub room_canvas: super::room_canvas::RoomCanvas,
 }
 
 /// What a click on the canvas does.
@@ -96,6 +101,8 @@ impl Default for CanvasState {
             wall_tex: None,
             hands_map: false,
             guard_edges: true,
+            room: false,
+            room_canvas: super::room_canvas::RoomCanvas::default(),
         }
     }
 }
@@ -175,6 +182,12 @@ pub fn show(
         .is_none_or(|o| editor.project.output(o).is_none())
     {
         state.output = editor.project.outputs.first().map(|o| o.id.clone());
+    }
+    if state.room {
+        let avail = ui.available_rect_before_wrap();
+        if super::room_canvas::show(ui, editor, state, avail) {
+            return;
+        }
     }
     let Some(output_id) = state.output.clone() else {
         state.last_rect = None;
