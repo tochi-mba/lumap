@@ -422,6 +422,7 @@ impl Stage<'_> {
             opacity: 0.0,
             level: 1.0,
             source_quad: None,
+            pins: Vec::new(),
             blend_mode: BlendMode::Add,
             crop: Crop::default(),
             warp: WarpKind::Quad(Quad::full_frame()),

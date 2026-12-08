@@ -36,6 +36,11 @@ pub struct ScanData {
     pub edges: Gray,
     /// Surfaces worth mapping, best first.
     pub found: Vec<find::Suggestion>,
+    /// For each found surface, how much more the projector's pixels stretch on it than on the
+    /// main wall (see [`lumap_vision::square::stretch`]); over
+    /// [`lumap_vision::square::SHALLOW`] it is too shallow to map. `None` where it could not
+    /// be told.
+    pub stretch: Vec<Option<f64>>,
     /// Real corners and edges to snap to.
     pub snap: snap::SnapIndex,
     /// The main flat wall, and how far everything else stands off it.
@@ -151,6 +156,7 @@ impl ScanData {
         let snap = snap::SnapIndex::build(&photo);
         let wall = screen::wall(&corr);
         let steps = lumap_vision::depth::steps(&corr);
+        let stretch = stretches(&map, &found, wall.as_ref(), &corr);
         Self {
             projector: projector.to_string(),
             folder,
@@ -161,6 +167,7 @@ impl ScanData {
             photo,
             edges,
             found,
+            stretch,
             snap,
             wall,
             steps,
@@ -351,6 +358,34 @@ impl ScanData {
             rgba: self.photo.data.clone(),
         }
     }
+}
+
+/// Each found surface's stretch over the main wall's.
+fn stretches(
+    map: &ProjectorMap,
+    found: &[find::Suggestion],
+    wall: Option<&screen::Wall>,
+    corr: &Correspondence,
+) -> Vec<Option<f64>> {
+    use lumap_vision::square;
+    let middle =
+        lumap_core::geom::Vec2::new(f64::from(corr.proj_w) / 2.0, f64::from(corr.proj_h) / 2.0);
+    let Some(base) = wall.and_then(|w| square::stretch(&w.map, middle)) else {
+        return vec![None; found.len()];
+    };
+    found
+        .iter()
+        .map(|s| {
+            let (plane, _) = square::face(map, &s.points)?;
+            let n = s.points.len().max(1) as f64;
+            let centre = s
+                .points
+                .iter()
+                .fold(lumap_core::geom::Vec2::default(), |a, p| a + *p)
+                .scale(1.0 / n);
+            square::stretch(&plane, centre).map(|v| ((v / base) * 100.0).round() / 100.0)
+        })
+        .collect()
 }
 
 fn save_rgba(path: &Path, img: &Rgba) -> Result<(), String> {

@@ -606,6 +606,18 @@ pub struct Surface {
     /// Locked surfaces show no handles and ignore drags, so a finished calibration stays put.
     #[serde(default)]
     pub locked: bool,
+    /// Named points on the object ("nose", "keyhole"), in the surface's own 0..1 space.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<Pin>,
+}
+
+/// A named point on a surface.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pin {
+    /// Its name, one to a name on a surface.
+    pub name: String,
+    /// Where, in the surface's own 0..1 space (so it moves with the surface).
+    pub at: Vec2,
 }
 
 fn default_one() -> f64 {

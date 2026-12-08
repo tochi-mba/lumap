@@ -44,7 +44,10 @@ action list.
   picture runs on from one surface to the next and nothing is drawn in the gaps.
   `{"do": "share_picture", "surfaces": ["a", "b"]}` does the same for a group, the smallest
   box round them being the whole picture; `own_picture` undoes either. The result names the
-  surfaces laid and those `skipped` (no scan, or not seen). `{"do": "seek", "source": "film", "seconds": 69.2}` puts that
+  surfaces laid and those `skipped` (no scan, or not seen). `{"do": "pin", "surface": "face",
+  "name": "nose", "at": [x, y]}` puts a named pin on a four-corner surface (output 0..1; the
+  same name moves it), `unpin` takes it off, and `GET /lab/surface/<id>/pins` lists them in
+  the surface's own space (`at`), the output's, the projector's pixels and the camera's. `{"do": "seek", "source": "film", "seconds": 69.2}` puts that
   moment of a film on the wall (answering `at`, where it went, and the film's `length`);
   pause the film first with `{"do": "param", "address": "/source/film/play", "value":
   false}` to hold the frame while it is photographed. `{"do": "square_surface", "surface": "box", "checker": true}`
@@ -97,8 +100,15 @@ action list.
   that has moved since the scan does not show up as a miss. `over_exposed` is the share of
   the outline where the object reads white (a line blooms there and no number is given;
   dim the room's light on it or the grey), and `on_frame` the share that is the edge of
-  the projector's own picture, not of the object. Check outlines that share an edge one
-  at a time: two lines side by side read as one.
+  the projector's own picture, not of the object. Several outlines go as `"outlines": [[[x,
+  y], ...], ...]` (up to 64): two lines side by side read as one, so outlines that share an
+  edge or run within 16 projector pixels of each other are photographed in different `sets`
+  after one shared grey photo, and the answer's `outlines` has one answer per outline (an
+  outline the camera does not see answers `ok: false` with its `error`).
+- `GET /lab/found/<projector>` lists the surfaces the scan found, each with `depth_step` (how
+  much of its outline runs along a step back in the room), `stretch` (how much more the
+  projector's pixels spread on it than on the main wall) and `shallow` (over 2.5: the light
+  grazes it and nothing drawn there reads).
 - `POST /lab/realign` performs the drift check and re-alignment.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.

@@ -48,6 +48,12 @@ fn every_get_route() {
     assert_eq!(ok("GET", "/lab/camera.json", ""), LabRequest::CameraInfo);
     assert_eq!(ok("GET", "/lab/camera/drift", ""), LabRequest::CameraDrift);
     assert_eq!(
+        ok("GET", "/lab/surface/face/pins", ""),
+        LabRequest::Pins {
+            surface: "face".into()
+        }
+    );
+    assert_eq!(
         ok("GET", "/lab/projector/left.png", ""),
         LabRequest::Projector { id: "left".into() }
     );
@@ -153,8 +159,26 @@ fn every_post_route() {
         ),
         LabRequest::OutlineCheck {
             projector: "wall".into(),
-            points: vec![[10.0, 10.0], [90.0, 12.0], [50.0, 80.0]],
+            outlines: vec![vec![[10.0, 10.0], [90.0, 12.0], [50.0, 80.0]]],
+            many: false,
             step: "darker".into(),
+            reach: None,
+        }
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/outline_check",
+            r#"{"projector":"wall","outlines":[[[1,1],[9,1],[5,8]],[[20,1],[29,1],[25,8]]]}"#
+        ),
+        LabRequest::OutlineCheck {
+            projector: "wall".into(),
+            outlines: vec![
+                vec![[1.0, 1.0], [9.0, 1.0], [5.0, 8.0]],
+                vec![[20.0, 1.0], [29.0, 1.0], [25.0, 8.0]],
+            ],
+            many: true,
+            step: "either".into(),
             reach: None,
         }
     );
@@ -162,6 +186,10 @@ fn every_post_route() {
         r#"{"projector":"wall","points":[[1,1],[2,2]]}"#,
         r#"{"projector":"wall","points":[[1,1],[2,2],[3,9]],"step":"sideways"}"#,
         r#"{"projector":"wall","points":[[1,1],[2,2],[3,9]],"reach":40}"#,
+        r#"{"projector":"wall"}"#,
+        r#"{"projector":"wall","outlines":[]}"#,
+        r#"{"projector":"wall","outlines":[[[1,1],[2,2]]]}"#,
+        r#"{"projector":"wall","points":[[1,1],[2,2],[3,9]],"outlines":[[[1,1],[2,2],[3,9]]]}"#,
     ] {
         assert_eq!(refused("POST", "/lab/outline_check", bad).0, 400, "{bad}");
     }
@@ -636,6 +664,8 @@ fn the_wire_format_of_the_scan_actions() {
         {"do": "square_surface", "surface": "box"},
         {"do": "square_surface", "surface": "box", "checker": true},
         {"do": "follow_camera", "dx": 6.5, "dy": -3},
+        {"do": "pin", "surface": "face", "name": "nose", "at": [0.4, 0.3]},
+        {"do": "unpin", "surface": "face", "name": "nose"},
     ]);
     let expected = vec![
         Action::BalanceLevels,
@@ -663,6 +693,15 @@ fn the_wire_format_of_the_scan_actions() {
             checker: true,
         },
         Action::FollowCamera { dx: 6.5, dy: -3.0 },
+        Action::Pin {
+            surface: "face".into(),
+            name: "nose".into(),
+            at: [0.4, 0.3],
+        },
+        Action::Unpin {
+            surface: "face".into(),
+            name: "nose".into(),
+        },
     ];
     let actions: Vec<Action> = serde_json::from_value(wire.clone()).unwrap();
     assert_eq!(actions, expected);

@@ -65,6 +65,24 @@ pub fn tools(
         for (i, s) in scan.found.iter().enumerate() {
             let pts: Vec<Pos2> = s.points.iter().map(|p| to_screen(*p)).collect();
             let chosen = state.found_pick == Some(i);
+            let shallow = scan
+                .stretch
+                .get(i)
+                .copied()
+                .flatten()
+                .is_some_and(|v| v > lumap_vision::square::SHALLOW);
+            if shallow {
+                hatch(&painter, &pts);
+                if let Some(first) = pts.first() {
+                    painter.text(
+                        *first + egui::vec2(4.0, -14.0),
+                        egui::Align2::LEFT_TOP,
+                        "too shallow to map",
+                        egui::FontId::proportional(11.0),
+                        crate::theme::MUTED,
+                    );
+                }
+            }
             dashed(
                 &painter,
                 &pts,
@@ -91,12 +109,15 @@ pub fn tools(
         let pts: Vec<Pos2> = o.points.iter().map(|p| to_screen(*p)).collect();
         dashed(&painter, &pts, crate::theme::SIGNAL);
     }
+    draw_pins(&painter, editor, map);
     let mut consumed = false;
     if response.clicked() {
         if let Some(pos) = response.interact_pointer_pos() {
             let n = map.to_norm(pos);
             let px = Vec2::new(n.x * size.0, n.y * size.1);
-            if state.tool == Tool::Pick {
+            if state.tool == Tool::Pin {
+                consumed = put_pin(editor, n);
+            } else if state.tool == Tool::Pick {
                 state.picked = lumap_vision::wand::pick(&scan.photo, px, 24.0);
                 if state.picked.is_none() {
                     editor.status = "Nothing to pick there: click inside an object.".into();
@@ -155,6 +176,50 @@ pub fn tools(
     }
     popups(ui, editor, state, map, output, scan, size);
     consumed
+}
+
+/// Puts a pin where the wall photo was clicked, on the selected surface. True when it did.
+fn put_pin(editor: &mut Editor, at: Vec2) -> bool {
+    let Selection::Surface { id, .. } = &editor.selection else {
+        editor.status = "Select a surface to pin a point of it.".into();
+        return false;
+    };
+    let id = id.clone();
+    let name = super::square::pins::next_name(editor, &id);
+    match super::square::pins::pin(editor, &id, &name, at) {
+        Ok(_) => {
+            editor.status = format!("Pinned {name} on {id}: rename it in the inspector.");
+            true
+        }
+        Err(e) => {
+            editor.status = e;
+            false
+        }
+    }
+}
+
+/// The pins of the selected surface, as dots with their names.
+fn draw_pins(painter: &egui::Painter, editor: &Editor, map: &Mapping) {
+    let Selection::Surface { id, .. } = &editor.selection else {
+        return;
+    };
+    let Some(s) = editor.project.surface(id) else {
+        return;
+    };
+    let WarpKind::Quad(q) = &s.warp else { return };
+    let Ok(h) = q.homography() else { return };
+    for p in &s.pins {
+        let Some(at) = h.map(p.at) else { continue };
+        let pos = map.to_screen(at);
+        painter.circle_stroke(pos, 4.0, Stroke::new(2.0, crate::theme::SIGNAL));
+        painter.text(
+            pos + egui::vec2(6.0, -6.0),
+            egui::Align2::LEFT_BOTTOM,
+            &p.name,
+            egui::FontId::proportional(11.0),
+            crate::theme::SIGNAL,
+        );
+    }
 }
 
 /// The little menus beside a chosen suggestion or a picked outline.
@@ -497,6 +562,50 @@ fn cut_out(editor: &mut Editor, surface: &str, o: &Outline, size: (f64, f64)) {
             s.masks.push(Mask::hole(local));
         }
     });
+}
+
+/// Hatches the inside of an outline on screen: what the projector's light only grazes.
+fn hatch(painter: &egui::Painter, pts: &[Pos2]) {
+    if pts.len() < 3 {
+        return;
+    }
+    let poly: Vec<Vec2> = pts
+        .iter()
+        .map(|p| Vec2::new(f64::from(p.x), f64::from(p.y)))
+        .collect();
+    let (lo, hi) = poly.iter().fold(
+        (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN)),
+        |(lo, hi), p| {
+            (
+                Vec2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Vec2::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        },
+    );
+    let stroke = Stroke::new(1.0, crate::theme::MUTED);
+    // Diagonals eight points apart, drawn in short pieces where they are inside.
+    let (step, piece) = (8.0, 3.0);
+    let span = (hi.x - lo.x) + (hi.y - lo.y);
+    let mut k = 0.0;
+    while k < span {
+        let mut t = 0.0;
+        while t < hi.y - lo.y {
+            let a = Vec2::new(lo.x + k - t, lo.y + t);
+            let b = Vec2::new(a.x - piece, a.y + piece);
+            let near = a.x <= hi.x && b.x >= lo.x;
+            if near && contains(&poly, a) && contains(&poly, b) {
+                painter.line_segment(
+                    [
+                        Pos2::new(a.x as f32, a.y as f32),
+                        Pos2::new(b.x as f32, b.y as f32),
+                    ],
+                    stroke,
+                );
+            }
+            t += piece;
+        }
+        k += step;
+    }
 }
 
 /// Point in polygon (even-odd).

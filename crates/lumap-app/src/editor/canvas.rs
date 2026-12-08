@@ -64,6 +64,8 @@ pub enum Tool {
     Edit,
     /// Grow an object's outline from the wall photo.
     Pick,
+    /// Put a named pin on the selected surface.
+    Pin,
 }
 
 impl Default for CanvasState {

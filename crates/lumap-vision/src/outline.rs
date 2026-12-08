@@ -300,7 +300,57 @@ pub fn nudged(measured: &Offsets) -> Vec<Vec2> {
 /// pixels wide at `line` on a `ground` of plain grey: what the closed loop shows the wall.
 /// The grey keeps a phone's exposure where it is when the line goes away.
 pub fn draw_line(size: (u32, u32), outline: &[Vec2], width: f64, ground: u8, line: u8) -> Gray {
+    draw_lines(size, &[outline], width, ground, line)
+}
+
+/// [`draw_line`] for several outlines at once.
+pub fn draw_lines(
+    size: (u32, u32),
+    outlines: &[&[Vec2]],
+    width: f64,
+    ground: u8,
+    line: u8,
+) -> Gray {
     let mut out = Gray::from_fn(size.0, size.1, |_, _| ground);
+    for outline in outlines {
+        draw_one(&mut out, size, outline, width, line);
+    }
+    out
+}
+
+/// How near, in projector pixels, two outlines may come and still be checked together: their
+/// lines must not read as one in the camera's picture.
+pub const APART: f64 = 16.0;
+
+/// The outlines split into sets whose members come no nearer each other than `near` (projector
+/// pixels): outlines that share an edge, or run close beside each other, go in different sets,
+/// so each set's lines can be drawn and told apart in one photo. Indices into `outlines`, in
+/// order; as few sets as a first-fit finds.
+pub fn apart(outlines: &[Vec<Vec2>], near: f64) -> Vec<Vec<usize>> {
+    let dense: Vec<Vec<Vec2>> = outlines
+        .iter()
+        .map(|o| densify(o, (near / 2.0).max(1.0)))
+        .collect();
+    let close = |a: usize, b: usize| {
+        dense[a]
+            .iter()
+            .any(|p| dense[b].iter().any(|q| p.distance(*q) < near))
+    };
+    let mut sets: Vec<Vec<usize>> = Vec::new();
+    for i in 0..outlines.len() {
+        match sets
+            .iter_mut()
+            .find(|set| set.iter().all(|&j| !close(i, j)))
+        {
+            Some(set) => set.push(i),
+            None => sets.push(vec![i]),
+        }
+    }
+    sets
+}
+
+/// Draws one closed outline into `out`.
+fn draw_one(out: &mut Gray, size: (u32, u32), outline: &[Vec2], width: f64, line: u8) {
     let half = width.max(1.0) / 2.0;
     let n = outline.len();
     for i in 0..n {
@@ -333,7 +383,6 @@ pub fn draw_line(size: (u32, u32), outline: &[Vec2], width: f64, ground: u8, lin
             }
         }
     }
-    out
 }
 
 /// What the room scan says near camera position `at`: the projector position seen there, and
@@ -641,6 +690,34 @@ mod tests {
         assert!((share - 0.25).abs() < 0.03, "{share}");
         assert_eq!(on_frame(&quad[2..], (1920, 1080), 2.0), 0.0);
         assert_eq!(on_frame(&[], (1920, 1080), 2.0), 0.0);
+    }
+
+    #[test]
+    fn outlines_that_share_an_edge_are_checked_in_different_sets() {
+        let square = |x: f64, y: f64| {
+            vec![
+                Vec2::new(x, y),
+                Vec2::new(x + 100.0, y),
+                Vec2::new(x + 100.0, y + 100.0),
+                Vec2::new(x, y + 100.0),
+            ]
+        };
+        // Two boxes side by side share an edge; a third far away can go with either.
+        let all = [
+            square(0.0, 0.0),
+            square(100.0, 0.0),
+            square(400.0, 0.0),
+            square(200.0, 0.0),
+        ];
+        let sets = apart(&all, APART);
+        assert_eq!(sets, [vec![0, 2, 3], vec![1]]);
+        assert_eq!(apart(&all[..1], APART), [vec![0]]);
+        assert!(apart(&[], APART).is_empty());
+        // Both drawn in one picture.
+        let both = draw_lines((600, 120), &[&all[0], &all[2]], 3.0, 40, 255);
+        assert_eq!(both.get(50, 1), 255);
+        assert_eq!(both.get(450, 1), 255);
+        assert_eq!(both.get(250, 1), 40);
     }
 
     #[test]

@@ -269,7 +269,9 @@ pub fn found(app: &LumapApp, projector: &str) -> Reply {
     let list: Vec<Value> = scan
         .found
         .iter()
-        .map(|s| {
+        .enumerate()
+        .map(|(i, s)| {
+            let stretch = scan.stretch.get(i).copied().flatten();
             // How much of its outline runs along a step back in the room: high for a thing
             // that stands in front of what is behind it, whose shape should stop there.
             let seen: Vec<_> = s
@@ -282,6 +284,10 @@ pub fn found(app: &LumapApp, projector: &str) -> Reply {
                 "label": s.label,
                 "score": s.score,
                 "depth_step": scan.steps.along(&seen),
+                // How much more the projector's pixels stretch on it than on the wall; over
+                // the limit it is too shallow to map (the light grazes it).
+                "stretch": stretch,
+                "shallow": stretch.is_some_and(|v| v > lumap_vision::square::SHALLOW),
                 "points_px": s.points.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
                 "points": s.points.iter().map(|p| [p.x / w, p.y / h]).collect::<Vec<_>>(),
             })

@@ -106,6 +106,83 @@ pub fn square(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<Squared> {
     })
 }
 
+/// A face's stretch beyond the main wall's this many times is too shallow to map: the
+/// projector's light grazes it, every pixel smears into a long streak, and a picture on it
+/// reads as smudges. (On a test rig the side of a box seen nearly edge-on by the projector
+/// was found as a surface; nothing drawn on it was legible.)
+pub const SHALLOW: f64 = 2.5;
+
+/// The plane of the face inside `outline` (projector pixels, any shape): camera pixels to
+/// projector pixels, fitted to what the camera saw there, with the share of points on it.
+pub fn face(map: &ProjectorMap, outline: &[Vec2]) -> Option<(Homography, f64)> {
+    if outline.len() < 3 {
+        return None;
+    }
+    let (lo, hi) = outline.iter().fold(
+        (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN)),
+        |(lo, hi), p| {
+            (
+                Vec2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Vec2::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        },
+    );
+    let mut pairs = Vec::new();
+    for j in 0..GRID {
+        for i in 0..GRID {
+            let p = Vec2::new(
+                lo.x + (hi.x - lo.x) * (f64::from(i) + 0.5) / f64::from(GRID),
+                lo.y + (hi.y - lo.y) * (f64::from(j) + 0.5) / f64::from(GRID),
+            );
+            if !inside(outline, p) {
+                continue;
+            }
+            if let Some(c) = map.sample(p).filter(|c| c.is_finite()) {
+                pairs.push((c, p));
+            }
+        }
+    }
+    if pairs.len() < LEAST {
+        return None;
+    }
+    let settings = RansacSettings {
+        threshold: f64::from(map.proj_w.max(map.proj_h)) * ON_PLANE,
+        iterations: 300,
+        seed: 13,
+    };
+    let (plane, inliers) = homography::ransac(&pairs, &settings)?;
+    let flat = inliers.iter().filter(|i| **i).count() as f64 / pairs.len() as f64;
+    Some((plane, flat))
+}
+
+/// How unevenly a plane (camera pixels to projector pixels) spreads a projector pixel at `at`
+/// as the camera sees it: the longer axis of its footprint over the shorter, 1 for a face the
+/// projector and camera see alike. Large where the projector's light grazes the face.
+pub fn stretch(plane: &Homography, at: Vec2) -> Option<f64> {
+    let c = plane.unmap(at)?;
+    let dx = plane.unmap(at + Vec2::new(1.0, 0.0))? - c;
+    let dy = plane.unmap(at + Vec2::new(0.0, 1.0))? - c;
+    // Singular values of the 2x2 [dx dy]: the square roots of J^T J's eigenvalues.
+    let (a, b, d) = (dx.dot(dx), dx.dot(dy), dy.dot(dy));
+    let mean = (a + d) / 2.0;
+    let spread = (((a - d) / 2.0).powi(2) + b * b).sqrt();
+    let (big, small) = (mean + spread, (mean - spread).max(0.0));
+    (small > 1e-12 && big.is_finite()).then(|| (big / small).sqrt())
+}
+
+/// Point in polygon (even-odd).
+fn inside(poly: &[Vec2], p: Vec2) -> bool {
+    let mut odd = false;
+    let n = poly.len();
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            odd = !odd;
+        }
+    }
+    odd
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -178,6 +255,35 @@ mod tests {
         for (a, b) in again.corners.iter().zip(&s.corners) {
             assert!(a.distance(*b) < 1.0, "{a:?} {b:?}");
         }
+    }
+
+    #[test]
+    fn a_grazed_face_stretches_far_more_than_a_square_one() {
+        let (map, _) = leaning();
+        let tri = [
+            Vec2::new(60.0, 40.0),
+            Vec2::new(260.0, 40.0),
+            Vec2::new(160.0, 150.0),
+        ];
+        let (plane, flat) = face(&map, &tri).unwrap();
+        assert!(flat > 0.95);
+        let wall = stretch(&plane, Vec2::new(160.0, 90.0)).unwrap();
+        assert!((1.0..2.0).contains(&wall), "{wall}");
+        // A face the projector's light grazes: its pixels spread six times wider one way.
+        let grazed = Homography::from_matrix(lumap_core::geom::Mat3([
+            6.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
+        ]))
+        .unwrap();
+        let s = stretch(&grazed, Vec2::new(10.0, 10.0)).unwrap();
+        assert!((s / wall) > SHALLOW, "{s} vs {wall}");
+        // Too little seen, or no shape.
+        assert!(face(&map, &tri[..2]).is_none());
+        let off = [
+            Vec2::new(400.0, 300.0),
+            Vec2::new(500.0, 300.0),
+            Vec2::new(450.0, 400.0),
+        ];
+        assert!(face(&map, &off).is_none());
     }
 
     #[test]

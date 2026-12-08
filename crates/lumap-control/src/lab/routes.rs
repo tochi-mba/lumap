@@ -87,6 +87,7 @@ enum Endpoint {
     OutlineCheck,
     ScanImage(String, ScanImage),
     Found(String),
+    Pins(String),
     Realign,
     Vision(String),
     Logs,
@@ -118,6 +119,7 @@ impl Endpoint {
                 Self::ScanImage(id(projector, "projector")?, which)
             }
             ["", "lab", "found", projector] => Self::Found(id(projector, "projector")?),
+            ["", "lab", "surface", surface, "pins"] => Self::Pins(id(surface, "surface")?),
             ["", "lab", "realign"] => Self::Realign,
             ["", "lab", "vision", file] => Self::Vision(id(png(file, path)?, "vision image")?),
             ["", "lab", "logs"] => Self::Logs,
@@ -157,6 +159,7 @@ impl Endpoint {
             Self::OutlineCheck => outline_check(body)?,
             Self::ScanImage(projector, which) => LabRequest::ScanImage { projector, which },
             Self::Found(projector) => LabRequest::Found { projector },
+            Self::Pins(surface) => LabRequest::Pins { surface },
             Self::Realign => LabRequest::Realign,
             Self::Vision(name) => LabRequest::Vision { name },
             Self::Logs => logs(query)?,
@@ -428,7 +431,10 @@ fn outline_check(body: &[u8]) -> Result<LabRequest, Refusal> {
     #[serde(deny_unknown_fields)]
     struct Body {
         projector: String,
-        points: Vec<[f64; 2]>,
+        #[serde(default)]
+        points: Option<Vec<[f64; 2]>>,
+        #[serde(default)]
+        outlines: Option<Vec<Vec<[f64; 2]>>>,
         #[serde(default)]
         step: Option<String>,
         #[serde(default)]
@@ -440,15 +446,26 @@ fn outline_check(body: &[u8]) -> Result<LabRequest, Refusal> {
     if !["either", "darker", "brighter"].contains(&step.as_str()) {
         return Err((400, "\"step\" is either, darker or brighter".into()));
     }
-    if b.points.len() < 3 || b.points.len() > 4000 {
-        return Err((400, "\"points\" is 3 to 4000 [x, y] pairs".into()));
+    let (outlines, many) = match (b.points, b.outlines) {
+        (Some(p), None) => (vec![p], false),
+        (None, Some(o)) if (1..=64).contains(&o.len()) => (o, true),
+        _ => {
+            return Err((
+                400,
+                "give \"points\" (one outline) or \"outlines\" (1 to 64 of them)".into(),
+            ))
+        }
+    };
+    if outlines.iter().any(|p| p.len() < 3 || p.len() > 4000) {
+        return Err((400, "an outline is 3 to 4000 [x, y] pairs".into()));
     }
     if b.reach.is_some_and(|r| !(1.0..=12.0).contains(&r)) {
         return Err((400, "\"reach\" is 1 to 12 camera pixels".into()));
     }
     Ok(LabRequest::OutlineCheck {
         projector: id(&b.projector, "projector")?,
-        points: b.points,
+        outlines,
+        many,
         step,
         reach: b.reach,
     })

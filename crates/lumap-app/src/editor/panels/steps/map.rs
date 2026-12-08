@@ -143,6 +143,18 @@ pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState,
                 };
                 canvas.picked = None;
             }
+            let pinning = canvas.tool == super::super::super::canvas::Tool::Pin;
+            if ui
+                .selectable_label(pinning, "Pin a point")
+                .on_hover_text("Click the wall photo to put a named pin on the selected surface")
+                .clicked()
+            {
+                canvas.tool = if pinning {
+                    super::super::super::canvas::Tool::Edit
+                } else {
+                    super::super::super::canvas::Tool::Pin
+                };
+            }
             ui.toggle_value(&mut canvas.hands_map, "Hands")
                 .on_hover_text(
                     "Pinch near a corner on the wall to grab it (needs Edit on the wall)",
@@ -309,6 +321,42 @@ fn level_bar(ui: &mut egui::Ui, level: f64) {
     lit.set_width(rect.width() * level.clamp(0.0, 1.0) as f32);
     painter.rect_filled(lit, 2.0, crate::theme::MUTED);
     response.on_hover_text(format!("Level {:.0} %", level * 100.0));
+}
+
+/// The surface's named pins: rename or remove each.
+fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+    let names: Vec<String> = editor
+        .project
+        .surface(id)
+        .map(|s| s.pins.iter().map(|p| p.name.clone()).collect())
+        .unwrap_or_default();
+    if names.is_empty() {
+        return;
+    }
+    crate::theme::section_header(ui, "Pins");
+    for name in names {
+        ui.horizontal(|ui| {
+            let key = ui.scope_id().with(("pin", id, &name));
+            let mut text = ui
+                .data_mut(|d| d.get_temp::<String>(key))
+                .unwrap_or_else(|| name.clone());
+            let label = ui.label("Pin");
+            let r = ui
+                .add(egui::TextEdit::singleline(&mut text).desired_width(120.0))
+                .labelled_by(label.id);
+            if r.lost_focus() && text != name {
+                if let Err(e) = crate::editor::square::pins::rename(editor, id, &name, &text) {
+                    editor.status = e;
+                }
+                ui.data_mut(|d| d.remove::<String>(key));
+            } else if r.changed() {
+                ui.data_mut(|d| d.insert_temp(key, text));
+            }
+            if ui.button(format!("Remove {name}")).clicked() {
+                crate::editor::square::pins::unpin(editor, id, &name);
+            }
+        });
+    }
 }
 
 /// One picture across surfaces: the selected ones, or the whole room.
@@ -579,6 +627,7 @@ pub fn surface_panel(
         &format!("/surface/{id}/level"),
         0.0..=1.0,
     );
+    pins_section(ui, editor, id);
     let mut mode = surface.blend_mode;
     egui::ComboBox::from_label("Blend")
         .selected_text(blend_label(mode))

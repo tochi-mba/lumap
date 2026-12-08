@@ -103,8 +103,12 @@ pub enum LabRequest {
     OutlineCheck {
         /// Projector id.
         projector: String,
-        /// The outline in projector pixels, three points at least.
-        points: Vec<[f64; 2]>,
+        /// The outlines in projector pixels, three points at least each. Outlines that share
+        /// an edge are checked in different photos.
+        outlines: Vec<Vec<[f64; 2]>>,
+        /// Several were sent (`outlines`), so the answer is a list; one (`points`) is answered
+        /// on its own.
+        many: bool,
         /// The way brightness steps leaving the object: `either`, `darker` or `brighter`.
         step: String,
         /// How far the edge is looked for round the outline, in camera pixels.
@@ -121,6 +125,12 @@ pub enum LabRequest {
     Found {
         /// Projector id.
         projector: String,
+    },
+    /// `GET /lab/surface/<id>/pins`: a surface's named pins, in its own space, the output's,
+    /// the projector's pixels and the camera's.
+    Pins {
+        /// Surface id.
+        surface: String,
     },
     /// `POST /lab/realign`: check the rig for drift and re-align the projectors.
     Realign,
@@ -283,6 +293,22 @@ pub enum Action {
         /// The surfaces.
         #[serde(default)]
         surfaces: Vec<String>,
+    },
+    /// Put a named pin on a four-corner surface (or move the one of that name). One undo step.
+    Pin {
+        /// Surface id.
+        surface: String,
+        /// The pin's name.
+        name: String,
+        /// Where, in normalised output coordinates.
+        at: [f64; 2],
+    },
+    /// Take a named pin off a surface.
+    Unpin {
+        /// Surface id.
+        surface: String,
+        /// The pin's name.
+        name: String,
     },
     /// Move a surface's corner pins.
     SetCorners {

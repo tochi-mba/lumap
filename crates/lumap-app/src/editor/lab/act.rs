@@ -147,6 +147,16 @@ fn apply(
             let n = crate::editor::square::picture::own(e, surfaces);
             return Ok(Some(json!({ "surfaces": n })));
         }
+        Action::Pin { surface, name, at } => {
+            let at = Vec2::new(at[0], at[1]);
+            let uv = crate::editor::square::pins::pin(e, surface, name, at)?;
+            return Ok(Some(json!({ "at": [uv.x, uv.y] })));
+        }
+        Action::Unpin { surface, name } => {
+            if !crate::editor::square::pins::unpin(e, surface, name) {
+                return Err(format!("{surface} has no pin {name}."));
+            }
+        }
         Action::FollowCamera { dx, dy } => {
             if !(dx.is_finite() && dy.is_finite()) {
                 return Err("dx and dy are numbers of camera pixels.".into());

@@ -4,6 +4,10 @@
 //! bright line. The object's real edge is found in the grey photo, the line in the difference
 //! of the two, and how far the line is from the edge is measured all the way round. The
 //! answer carries the outline put right, so drawing it again lands on the edge.
+//!
+//! Several outlines are checked together, but two lines side by side read as one: outlines
+//! that share an edge go in different sets ([`outline::apart`]), each set photographed with
+//! its lines on, after the one grey photo they all share.
 
 use super::photo::Taker;
 use crate::editor::LumapApp;
@@ -28,7 +32,15 @@ const EDGE_SHARE: f64 = 0.5;
 pub struct Run {
     projector: String,
     size: (u32, u32),
-    drawn: Vec<Vec2>,
+    drawn: Vec<Vec<Vec2>>,
+    /// Several outlines were asked for: the answer is a list.
+    many: bool,
+    /// The outlines, in sets that share no edge.
+    sets: Vec<Vec<usize>>,
+    /// The set whose lines are on the wall (after the plain photo).
+    set: usize,
+    /// Each outline's answer, as its set is measured.
+    answers: Vec<Option<Value>>,
     step: Step,
     reach: f64,
     plain: Option<Rgba>,
@@ -40,7 +52,8 @@ impl Run {
     pub fn start(
         app: &LumapApp,
         projector: &str,
-        points: &[[f64; 2]],
+        outlines: &[Vec<[f64; 2]>],
+        many: bool,
         step: &str,
         reach: Option<f64>,
     ) -> Result<Self, String> {
@@ -64,9 +77,14 @@ impl Run {
                  with. Scan the room first."
             ));
         }
-        if points.len() < 3 || points.iter().flatten().any(|v| !v.is_finite()) {
+        let bad = |p: &Vec<[f64; 2]>| p.len() < 3 || p.iter().flatten().any(|v| !v.is_finite());
+        if outlines.is_empty() || outlines.iter().any(bad) {
             return Err("An outline is three points at least, in projector pixels.".into());
         }
+        let drawn: Vec<Vec<Vec2>> = outlines
+            .iter()
+            .map(|o| o.iter().map(|[x, y]| Vec2::new(*x, *y)).collect())
+            .collect();
         let step = match step {
             "darker" => Step::Darker,
             "brighter" => Step::Brighter,
@@ -75,7 +93,11 @@ impl Run {
         Ok(Self {
             projector: projector.to_string(),
             size: (output.width, output.height),
-            drawn: points.iter().map(|[x, y]| Vec2::new(*x, *y)).collect(),
+            sets: outline::apart(&drawn, outline::APART),
+            answers: vec![None; drawn.len()],
+            drawn,
+            many,
+            set: 0,
             step,
             reach: reach.unwrap_or(9.0),
             plain: None,
@@ -92,11 +114,15 @@ impl Run {
     }
 
     fn step(&mut self, app: &mut LumapApp, now: Instant) -> Result<Option<Value>, String> {
-        let (size, drawn) = (self.size, &self.drawn);
+        let size = self.size;
         let with_line = self.plain.is_some();
+        let lines: Vec<&[Vec2]> = self.sets[self.set]
+            .iter()
+            .map(|i| self.drawn[*i].as_slice())
+            .collect();
         let Some(photo) = self.taker.take(app, now, &self.projector, || {
             let line = if with_line { 255 } else { GROUND };
-            outline::draw_line(size, drawn, WIDTH, GROUND, line)
+            outline::draw_lines(size, &lines, WIDTH, GROUND, line)
         })?
         else {
             return Ok(None);
@@ -110,12 +136,48 @@ impl Run {
             .scans
             .get(&self.projector)
             .ok_or("The room scan went away while the check ran.")?;
-        // Where the room scan says the camera sees the outline: a first guess at the edge.
-        let guess: Vec<Vec2> = self
-            .drawn
-            .iter()
-            .filter_map(|p| room.map.sample(*p))
+        let line = outline::line_alone(&photo, plain);
+        for i in self.sets[self.set].clone() {
+            let answer = match self.measure(plain, &line, &room, i) {
+                Ok(v) => v,
+                Err(e) if !self.many => return Err(e),
+                Err(e) => json!({ "ok": false, "error": e }),
+            };
+            self.answers[i] = Some(answer);
+        }
+        self.set += 1;
+        if self.set < self.sets.len() {
+            // The next set's lines: a fresh photo.
+            self.taker = Taker::default();
+            return Ok(None);
+        }
+        let mut answers: Vec<Value> = self
+            .answers
+            .iter_mut()
+            .map(|a| a.take().unwrap_or(Value::Null))
             .collect();
+        if !self.many {
+            return Ok(answers.pop());
+        }
+        Ok(Some(json!({
+            "ok": true,
+            // Which outlines were photographed together: none of a set shares an edge.
+            "sets": self.sets,
+            "outlines": answers,
+        })))
+    }
+
+    /// Measures outline `i`'s line (the line photo less the plain one) against the edge.
+    fn measure(
+        &self,
+        plain: &Rgba,
+        line: &lumap_vision::Gray,
+        room: &crate::editor::scan::ScanData,
+        i: usize,
+    ) -> Result<Value, String> {
+        let drawn = &self.drawn[i];
+        // Where the room scan says the camera sees the outline: a first guess at the edge.
+        let guess: Vec<Vec2> = drawn.iter().filter_map(|p| room.map.sample(*p)).collect();
         if guess.len() < 3 {
             return Err("The camera does not see where that outline is.".into());
         }
@@ -126,17 +188,16 @@ impl Run {
         } else {
             guess
         };
-        let line = outline::line_alone(&photo, plain);
         let (measured, blown) =
-            outline::line_offsets(&line, &edge, REACH, LEAST).without_blown(plain);
-        let corrected = outline::corrected(&self.drawn, &measured, &room.corr);
+            outline::line_offsets(line, &edge, REACH, LEAST).without_blown(plain);
+        let corrected = outline::corrected(drawn, &measured, &room.corr);
         let pairs = |points: &[Vec2]| -> Vec<[f64; 2]> {
             points
                 .iter()
                 .map(|p| [(p.x * 10.0).round() / 10.0, (p.y * 10.0).round() / 10.0])
                 .collect()
         };
-        Ok(Some(json!({
+        Ok(json!({
             "ok": true,
             "edge_found": found,
             "edge_moved": snapped.moved,
@@ -147,9 +208,9 @@ impl Run {
             // there: a line on white blooms), and the share that is the projector's own
             // frame and not an edge of the object.
             "over_exposed": blown,
-            "on_frame": outline::on_frame(&self.drawn, self.size, 2.0),
+            "on_frame": outline::on_frame(drawn, self.size, 2.0),
             "edge": pairs(&edge),
             "corrected": pairs(&corrected),
-        })))
+        }))
     }
 }

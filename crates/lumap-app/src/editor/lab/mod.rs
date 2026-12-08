@@ -276,10 +276,11 @@ impl LabRuntime {
             },
             LabRequest::OutlineCheck {
                 projector,
-                points,
+                outlines,
+                many,
                 step,
                 reach,
-            } => match check::Run::start(app, &projector, &points, &step, reach) {
+            } => match check::Run::start(app, &projector, &outlines, many, &step, reach) {
                 Ok(run) => self.waits.push(Wait::Check {
                     pending,
                     run: Box::new(run),
@@ -294,6 +295,14 @@ impl LabRuntime {
                 pending.reply(images::scan_image(app, &projector, which));
             }
             LabRequest::Found { projector } => pending.reply(images::found(app, &projector)),
+            LabRequest::Pins { surface } => {
+                pending.reply(
+                    match crate::editor::square::pins::list(&app.editor, &surface) {
+                        Ok(v) => Reply::Json(v),
+                        Err(e) => Reply::Error(404, e),
+                    },
+                );
+            }
             LabRequest::Vision { name } => pending.reply(images::vision(app, &name, now)),
             LabRequest::Logs { lines, level, grep } => {
                 let lines = crate::logging::recent(lines as usize, level.to_log(), grep.as_deref());

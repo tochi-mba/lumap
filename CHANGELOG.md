@@ -8,6 +8,20 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Too shallow to map.** A found surface whose face the projector's light only grazes (its
+  pixels stretch over 2.5 times more than on the main wall) is hatched and labelled "too
+  shallow to map" on the wall photo; `GET /lab/found/<id>` gives each surface's `stretch` and
+  `shallow`.
+
+- **Named pins.** "Pin a point" in the Map step puts a named point on the selected surface
+  where the wall photo is clicked ("nose", "keyhole"); it moves with the surface. The lab has
+  `pin`, `unpin` and `GET /lab/surface/<id>/pins`, which answers each pin in the surface's,
+  the output's, the projector's and the camera's coordinates.
+
+- **Many outlines checked at once.** `POST /lab/outline_check` takes `outlines`: those that
+  share an edge (whose lines would read as one) are split into sets photographed apart, after
+  one grey photo for all, and each outline gets its own answer.
+
 - **One picture across surfaces.** Right-click a surface for "Share one picture" (with the
   others selected) or "Across the room": one source is laid across them as the camera sees
   the room, each surface showing the part where it stands, in perspective, with nothing in
