@@ -8,6 +8,7 @@ pub mod controllers;
 pub mod map;
 pub mod record;
 pub mod room;
+pub mod roomview;
 pub mod setup;
 pub mod show;
 pub mod soundtrack;

@@ -137,7 +137,7 @@ fn ci() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs cargo-llvm-cov and enforces the per-file 100% gate.
+/// Runs cargo-llvm-cov and enforces the coverage floors in `coverage.rs`.
 fn coverage() -> anyhow::Result<()> {
     println!("==> coverage");
     let output = Command::new(env!("CARGO"))
@@ -192,6 +192,7 @@ fn site() -> anyhow::Result<()> {
         ])
         .current_dir(root());
     run("site checker tests", tests)?;
+    todo_list(&python)?;
     if let Some(node) = tool(&["node"]) {
         let mut script = Command::new(node);
         script
@@ -210,6 +211,26 @@ fn site() -> anyhow::Result<()> {
         println!("==> site script tests skipped (node not installed)");
     }
     Ok(())
+}
+
+/// The shared to-do list (`todo/`): every task file well formed, and the script's tests.
+fn todo_list(python: &str) -> anyhow::Result<()> {
+    let mut check = Command::new(python);
+    check.args(["scripts/todo.py", "check"]).current_dir(root());
+    run("todo list", check)?;
+    let mut tests = Command::new(python);
+    tests
+        .args([
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests/todo",
+            "-p",
+            "test_*.py",
+        ])
+        .current_dir(root());
+    run("todo script tests", tests)
 }
 
 /// `docs/platforms.json`: what lumap does on each platform.

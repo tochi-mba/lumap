@@ -52,6 +52,9 @@ pub struct ScanData {
     /// How sharp the projector's picture is at each camera pixel (`sharp.png`, see
     /// [`lumap_vision::focus`]); empty for a scan made before it was kept.
     pub sharp: Rgba,
+    /// The box the projector lights in the camera's picture (left, top, right, bottom, camera
+    /// pixels), from the white and black photos; `None` when it lit nothing the camera saw.
+    pub lit: Option<[u32; 4]>,
 }
 
 /// How far off the wall, as a share of the projector's longer side, [`ScanData::relief`] shades
@@ -162,6 +165,7 @@ impl ScanData {
         let wall = screen::wall(&corr);
         let steps = lumap_vision::depth::steps(&corr);
         let stretch = stretches(&map, &found, wall.as_ref(), &corr);
+        let lit = lumap_vision::framing::check(&white, &black).bounds;
         Self {
             projector: projector.to_string(),
             folder,
@@ -178,6 +182,7 @@ impl ScanData {
             steps,
             stats,
             sharp: Rgba::new(0, 0),
+            lit,
         }
     }
 

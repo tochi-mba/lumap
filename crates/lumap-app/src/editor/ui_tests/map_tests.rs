@@ -33,7 +33,7 @@ fn layers_list_one_projector_top_first_and_tabs_switch_it() {
     assert!(h.query_by_label("On right, top first").is_some());
     assert!(h.query_by_label("logo").is_some());
     // Hide and show from the eye.
-    h.get_all_by_label("Show or hide").next().unwrap().click();
+    h.get_by_label("Show or hide logo").click();
     settle(&mut h);
     let hidden = h
         .state()

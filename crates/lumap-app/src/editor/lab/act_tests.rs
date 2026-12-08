@@ -198,6 +198,7 @@ fn live_the_show_changes_only_as_the_live_policy_allows() {
 #[test]
 fn an_edit_that_answers_ok_was_made() {
     // Actions that only exist to edit the show: `ok` from one of these means the show changed.
+    // (The picture actions need a scanned projector, so the demo show answers them with an error.)
     let edits = [
         "add_surface",
         "outline_surface",
@@ -205,7 +206,6 @@ fn an_edit_that_answers_ok_was_made() {
         "apply_look",
         "store_cue",
         "pin",
-        "share_picture",
     ];
     for a in samples()
         .into_iter()

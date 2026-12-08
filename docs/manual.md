@@ -58,6 +58,8 @@ files anywhere on the window.
 | Sequence | Folder of numbered PNG/JPEG frames, or a GIF, with a frame rate |
 | Generator | Twenty patterns in six groups, speed and tint: **Edges** (edge chase, outline, scan), **Facade** (bricks, windows, blocks, wireframe), **Nature** (water, fire, aurora, stars), **Party** (disco, kaleidoscope), **Romance** (hearts), **Classic** (plasma, noise, colour cycle, strobe, radar, grid pulse) |
 | Spout | Windows builds: any Spout sender by name (empty = the active sender) |
+| Room view | Other content laid over the camera's picture of the room, each scanned projector showing its share; see "Design on the room" in section 8 |
+| Room edges | The room's edges from a projector's scan, in camera space, as content for a room view |
 
 **Looks** are ready-made generators with a colour, speed and blend mode: *Try a look* on the
 welcome screen puts one on every surface; the surface inspector's *Looks* section puts one on
@@ -456,6 +458,39 @@ or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
 clear) and the Camera itself. The content panel sets effect, tint and speed, or brush, colour,
 width and fade; *Clear the paint* (or `/paint/<id>/clear`).
 
+**Design on the room** (step 3, Library ▸ Design on the room). A *room view* lays content over
+the camera's picture of the whole room instead of one projector's pixels: pick the content in
+*Room view of* and press *Lay over the room*. Every projector with a scan gets a surface that
+shows its share, warped through its scan's camera-to-projector map, so one picture runs across
+every surface and every projector, the joins where the camera sees them. Content for a room view
+is laid out in camera space: an image the size of the camera's picture (`<show>.scan/<projector>/camera.png`
+is a good thing to paint over) lands on the room where the camera saw it. A surface that shows a
+room view draws through the scan and ignores its own corners; its opacity, level, blend mode,
+masks (in camera space) and layer order still apply. Where the room steps back (the edge of
+anything standing in front of the wall) the cells of the warp that straddle a jump of more than
+about 14 camera pixels are left out, so content does not smear across the step; the content
+panel says how many cells each projector draws and leaves out. A projector without a scan shows
+nothing of a room view. *Edges of the room* is content made for it: the room's edges found in
+the scan's photo with the projector dark (`black.png`), with a soft light running along them;
+its panel sets which projector's scan, the line colour and the speed of the light
+(`/source/<id>/speed`, `0` holds it still). In a project file:
+
+```toml
+[[sources]]
+id = "edges"
+kind = "room_edges"
+projector = "left"   # the projector whose scan photo the edges come from
+color = [0.84, 1.0, 0.25, 1.0]
+speed = 1.0
+
+[[sources]]
+id = "room-edges"
+kind = "room_view"
+content = "edges"    # any source but another room view
+```
+
+`lumap render` reads the scans named by each output's `scan` and draws room views the same way.
+
 **The camera as content.** The *Camera* tile puts the live picture on a surface: the picture
 of the show's camera, the one chosen in Setup ▸ Camera (the first camera when none is chosen),
 and it follows when you choose another. A show that
@@ -488,6 +523,15 @@ recording when the show goes live and ends it when the show does; the check befo
 then holds the camera open and says whether it is ready. While it records, a **REC** pill with
 the running time is in the top bar and on the show-mode screen.
 
+- **Only where the projectors show.** With a scan, the film is cut to the part of the
+  camera's picture where the projectors show: around the visible surfaces as the scan places
+  them in the camera's view (the projectors' light alone when no surface is mapped, which
+  also takes in what spills onto the floor), with a little room round it, at the camera
+  picture's own shape (a 16:9 camera gives a 16:9 film, never stretched); it follows the
+  camera when the camera has moved since the scan. Without a scan, or when the projection
+  fills the picture anyway, the whole picture is recorded. For a recording made before this,
+  `lumap crop-recording "<video>" <show>.lumap.toml` writes `<name> - cropped.mp4` beside it,
+  cut the same way, and leaves the recording as it was.
 - **Where the files go.** `recordings` beside the show file, named `<show> - take 01.mp4`,
   `take 02` and so on. A show that is not saved yet records to `lumap` in your Videos folder.
   *Recordings folder* in Settings chooses another place for every show.

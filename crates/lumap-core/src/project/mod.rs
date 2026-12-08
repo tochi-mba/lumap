@@ -125,6 +125,27 @@ pub enum SourceKind {
         #[serde(default)]
         fade_seconds: f32,
     },
+    /// Content laid out on the room as the camera sees it. Its content source is stretched
+    /// over the camera's whole picture of the room; every projector whose output has a scan
+    /// shows its own share, warped through the scan's camera-to-projector map. A surface that
+    /// shows a room view draws through that map instead of its own corners.
+    RoomView {
+        /// The source shown, in camera space (any kind but another room view).
+        content: String,
+    },
+    /// The edges of the room, found in a projector's scan photo of the room with the projector
+    /// dark (`black.png`), in camera space: content for a room view. A soft light runs along
+    /// them.
+    RoomEdges {
+        /// The projector whose scan photo the edges are found in.
+        projector: String,
+        /// Line colour, RGBA in `[0,1]`.
+        #[serde(default = "default_white")]
+        color: [f32; 4],
+        /// How fast the light runs along the edges; `0` holds them still.
+        #[serde(default = "default_one_f32")]
+        speed: f32,
+    },
     /// A procedural animated pattern.
     Generator {
         /// Which pattern.
@@ -398,6 +419,8 @@ impl SourceKind {
             Self::Camera { .. } => "camera",
             Self::Room { .. } => "room",
             Self::Paint { .. } => "paint",
+            Self::RoomView { .. } => "room-view",
+            Self::RoomEdges { .. } => "room-edges",
             Self::Video { .. } => "video",
             Self::Sequence { .. } => "sequence",
             Self::Generator { .. } => "generator",
@@ -804,6 +827,16 @@ impl Project {
     /// Finds a source by id.
     pub fn source(&self, id: &str) -> Option<&Source> {
         self.sources.iter().find(|s| s.id == id)
+    }
+
+    /// True when a surface shows source `id`, or a room view shows it as its content: removing
+    /// it would leave them nothing to show.
+    pub fn source_in_use(&self, id: &str) -> bool {
+        self.surfaces.iter().any(|s| s.source == id)
+            || self
+                .sources
+                .iter()
+                .any(|s| matches!(&s.kind, SourceKind::RoomView { content } if content == id))
     }
 
     /// Finds an output by id.

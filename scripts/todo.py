@@ -1,0 +1,535 @@
+#!/usr/bin/env python3
+"""lumap's shared to-do list: one file per task in `todo/`, claimed atomically.
+
+Several agents (Claude sessions in their own worktrees, people) work on this repository at
+once. The list is built so they never trip over each other:
+
+* Each task is its own file, `todo/<id>.md`, so adding tasks on different branches never
+  conflicts. A task is finished by deleting its file in the change that does it.
+* Who is working on what is not written into the branch (other worktrees would not see it
+  until a merge). A claim is a file in the repository's shared git folder, made with an
+  exclusive create, so two agents claiming the same task at the same moment cannot both win,
+  and every worktree on this machine sees it at once.
+* `list` shows the tasks on `main` as well as the ones this branch adds, so an agent on an
+  old branch still sees what was added since; a task deleted on `main` is done.
+
+Run `python scripts/todo.py --help`. Standard library only.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import functools
+import json
+import os
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+
+STATUSES = ("open", "blocked")
+FIELDS = ("id", "title", "status", "priority", "area", "files", "depends", "added")
+REQUIRED = ("id", "title", "status", "priority", "area", "added")
+LISTS = ("files", "depends")
+ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+MAIN = "main"
+# A claim whose worktree is gone, or older than this, is stale: shown as such and free to take.
+STALE_DAYS = 7
+
+
+@dataclass
+class Task:
+    id: str
+    title: str
+    status: str
+    priority: int
+    area: str
+    added: str
+    files: list[str] = field(default_factory=list)
+    depends: list[str] = field(default_factory=list)
+    body: str = ""
+    # Where it was read from: "main", "branch" (added on this branch) or "both".
+    source: str = "branch"
+
+
+class TodoError(Exception):
+    """A problem to tell the user about, exit status 1."""
+
+
+# --- git ------------------------------------------------------------------------------
+
+
+def git(root: Path, *args: str, check: bool = True) -> str:
+    done = subprocess.run(
+        ["git", *args], cwd=root, capture_output=True, text=True, encoding="utf-8"
+    )
+    if check and done.returncode != 0:
+        raise TodoError(f"git {' '.join(args)}: {done.stderr.strip()}")
+    return done.stdout if done.returncode == 0 else ""
+
+
+def repo_root(start: Path) -> Path:
+    return Path(git(start, "rev-parse", "--show-toplevel").strip())
+
+
+@functools.lru_cache(maxsize=None)
+def claims_dir(root: Path) -> Path:
+    common = Path(git(root, "rev-parse", "--git-common-dir").strip())
+    if not common.is_absolute():
+        common = root / common
+    return common / "lumap-todo" / "claims"
+
+
+# --- the task file --------------------------------------------------------------------
+
+
+def parse(text: str, name: str) -> Task:
+    """Reads a task file: a `---` header of `key: value` lines, then the description."""
+    lines = text.replace("\r\n", "\n").split("\n")
+    if not lines or lines[0] != "---" or "---" not in lines[1:]:
+        raise TodoError(f"{name}: must start with a --- header and close it with ---")
+    end = lines.index("---", 1)
+    meta: dict[str, object] = {}
+    for n, line in enumerate(lines[1:end], start=2):
+        key, sep, value = line.partition(":")
+        key, value = key.strip(), value.strip()
+        if not sep or key not in FIELDS:
+            raise TodoError(f"{name}:{n}: expected one of {', '.join(FIELDS)} as `key: value`")
+        if key in meta:
+            raise TodoError(f"{name}:{n}: {key} given twice")
+        if key in LISTS:
+            if not (value.startswith("[") and value.endswith("]")):
+                raise TodoError(f"{name}:{n}: {key} is a list: [a, b]")
+            meta[key] = [v.strip() for v in value[1:-1].split(",") if v.strip()]
+        else:
+            meta[key] = value
+    missing = [k for k in REQUIRED if not meta.get(k)]
+    if missing:
+        raise TodoError(f"{name}: missing {', '.join(missing)}")
+    try:
+        priority = int(str(meta["priority"]))
+    except ValueError:
+        raise TodoError(f"{name}: priority is 1 (first), 2 or 3") from None
+    task = Task(
+        id=str(meta["id"]),
+        title=str(meta["title"]),
+        status=str(meta["status"]),
+        priority=priority,
+        area=str(meta["area"]),
+        added=str(meta["added"]),
+        files=list(meta.get("files", [])),  # type: ignore[arg-type]
+        depends=list(meta.get("depends", [])),  # type: ignore[arg-type]
+        body="\n".join(lines[end + 1 :]).strip(),
+    )
+    problems = problems_of(task, name)
+    if problems:
+        raise TodoError("; ".join(problems))
+    return task
+
+
+def problems_of(task: Task, name: str) -> list[str]:
+    out = []
+    stem = Path(name).stem
+    if not ID.match(task.id):
+        out.append(f"{name}: id is lower-case words joined by -")
+    elif task.id != stem:
+        out.append(f"{name}: id {task.id} does not match the file name")
+    if task.status not in STATUSES:
+        out.append(f"{name}: status is {' or '.join(STATUSES)} (a done task is deleted)")
+    if task.priority not in (1, 2, 3):
+        out.append(f"{name}: priority is 1 (first), 2 or 3")
+    try:
+        dt.date.fromisoformat(task.added)
+    except ValueError:
+        out.append(f"{name}: added is a date, YYYY-MM-DD")
+    if not task.body:
+        out.append(f"{name}: say what is wanted and what done looks like, under the header")
+    if not task.title.isascii() or not task.body.isascii():
+        out.append(f"{name}: keep it to ASCII")
+    return out
+
+
+def render(task: Task) -> str:
+    head = [
+        "---",
+        f"id: {task.id}",
+        f"title: {task.title}",
+        f"status: {task.status}",
+        f"priority: {task.priority}",
+        f"area: {task.area}",
+        f"files: [{', '.join(task.files)}]",
+        f"depends: [{', '.join(task.depends)}]",
+        f"added: {task.added}",
+        "---",
+        "",
+    ]
+    return "\n".join(head) + task.body.strip() + "\n"
+
+
+# --- reading the list -----------------------------------------------------------------
+
+
+def task_files(root: Path) -> list[Path]:
+    folder = root / "todo"
+    if not folder.is_dir():
+        return []
+    return [p for p in sorted(folder.glob("*.md")) if p.name != "README.md"]
+
+
+def tasks_here(root: Path) -> dict[str, Task]:
+    out = {}
+    for path in task_files(root):
+        task = parse(path.read_text(encoding="utf-8"), f"todo/{path.name}")
+        out[task.id] = task
+    return out
+
+
+@functools.lru_cache(maxsize=None)
+def has_main(root: Path) -> bool:
+    return bool(git(root, "rev-parse", "--verify", "--quiet", MAIN, check=False))
+
+
+def tasks_on_main(root: Path) -> dict[str, Task]:
+    if not has_main(root):
+        return {}
+    names = [
+        n
+        for n in git(root, "ls-tree", "--name-only", MAIN, "todo/").split()
+        if n.endswith(".md") and not n.endswith("README.md")
+    ]
+    if not names:
+        return {}
+    # One git for every file: `cat-file --batch` answers each name with a header and its text.
+    done = subprocess.run(
+        ["git", "cat-file", "--batch"],
+        cwd=root,
+        input="".join(f"{MAIN}:{n}\n" for n in names).encode(),
+        capture_output=True,
+        check=True,
+    )
+    data, out = done.stdout, {}
+    for name in names:
+        head, _, data = data.partition(b"\n")
+        size = int(head.split()[-1])
+        text, data = data[:size].decode("utf-8"), data[size + 1 :]
+        task = parse(text, name)
+        task.source = "main"
+        out[task.id] = task
+    return out
+
+
+def finished_on_main(root: Path, task_id: str) -> bool:
+    """True when `main` once had the task and deleted it: it was done there."""
+    return task_id in finished(root)
+
+
+def finished(root: Path) -> set[str]:
+    """The tasks `main` once had and deleted, in one look at its history."""
+    if not has_main(root):
+        return set()
+    log = git(root, "log", MAIN, "--no-renames", "--diff-filter=D", "--name-only", "--format=", "--", "todo/")
+    return {Path(n).stem for n in log.split() if n.endswith(".md")}
+
+
+def all_tasks(root: Path) -> dict[str, Task]:
+    """The tasks on `main` and on this branch; this branch's copy wins where both have one,
+    and a task `main` has finished is left out even if this branch is older."""
+    main = tasks_on_main(root)
+    here = tasks_here(root)
+    out = dict(main)
+    done = finished(root) if set(here) - set(main) else set()
+    for tid, task in here.items():
+        if tid in main:
+            task.source = "both"
+            out[tid] = task
+        elif tid not in done:
+            out[tid] = task
+    return out
+
+
+# --- claims ---------------------------------------------------------------------------
+
+
+def read_claim(root: Path, task_id: str) -> dict | None:
+    path = claims_dir(root) / f"{task_id}.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return {"owner": "?", "stale": True}
+
+
+def stale(claim: dict, now: dt.datetime) -> bool:
+    if claim.get("stale"):
+        return True
+    worktree = claim.get("worktree")
+    if worktree and not Path(worktree).exists():
+        return True
+    try:
+        at = dt.datetime.fromisoformat(claim["at"])
+    except (KeyError, ValueError, TypeError):
+        return True
+    return now - at > dt.timedelta(days=STALE_DAYS)
+
+
+def take(root: Path, task_id: str, owner: str, now: dt.datetime) -> dict:
+    """Claims a task: refused when someone else holds a live claim on it."""
+    tasks = all_tasks(root)
+    if task_id not in tasks:
+        raise TodoError(f"no task {task_id}: `todo.py list` shows them")
+    task = tasks[task_id]
+    if task.status == "blocked":
+        raise TodoError(f"{task_id} is blocked: read it first (`todo.py show {task_id}`)")
+    waiting = [d for d in task.depends if d in tasks]
+    if waiting:
+        raise TodoError(f"{task_id} waits for {', '.join(waiting)}")
+    folder = claims_dir(root)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{task_id}.json"
+    record = {
+        "task": task_id,
+        "owner": owner,
+        "branch": git(root, "branch", "--show-current", check=False).strip(),
+        "worktree": str(root),
+        "at": now.isoformat(timespec="seconds"),
+    }
+    for attempt in (1, 2):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            held = read_claim(root, task_id) or {}
+            if attempt == 1 and stale(held, now):
+                path.unlink(missing_ok=True)
+                continue
+            raise TodoError(
+                f"{task_id} is taken by {held.get('owner', '?')} "
+                f"(branch {held.get('branch', '?')}, since {held.get('at', '?')})"
+            ) from None
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(record, f, indent=2)
+        return record
+    raise TodoError(f"could not claim {task_id}")  # pragma: no cover
+
+
+def give_back(root: Path, task_id: str, owner: str | None, force: bool) -> None:
+    held = read_claim(root, task_id)
+    if held is None:
+        raise TodoError(f"{task_id} is not claimed")
+    if not force and owner is not None and held.get("owner") != owner:
+        raise TodoError(f"{task_id} is {held.get('owner')}'s: --force to take the claim away")
+    (claims_dir(root) / f"{task_id}.json").unlink(missing_ok=True)
+
+
+def default_owner(root: Path) -> str:
+    return (
+        os.environ.get("LUMAP_TODO_OWNER")
+        or git(root, "branch", "--show-current", check=False).strip()
+        or root.name
+    )
+
+
+# --- commands -------------------------------------------------------------------------
+
+
+def ordered(tasks: dict[str, Task]) -> list[Task]:
+    return sorted(tasks.values(), key=lambda t: (t.priority, t.added, t.id))
+
+
+def free(root: Path, t: Task, tasks: dict[str, Task], now: dt.datetime) -> bool:
+    if t.status != "open" or any(d in tasks for d in t.depends):
+        return False
+    held = read_claim(root, t.id)
+    return held is None or stale(held, now)
+
+
+def cmd_list(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    tasks = all_tasks(root)
+    rows = []
+    for t in ordered(tasks):
+        if args.area and t.area != args.area:
+            continue
+        if args.free and not free(root, t, tasks, now):
+            continue
+        held = read_claim(root, t.id)
+        state = t.status
+        if held:
+            state = ("stale claim by " if stale(held, now) else "taken by ") + str(
+                held.get("owner")
+            )
+        rows.append((t, state))
+    if args.json:
+        print(json.dumps([{**t.__dict__, "state": s} for t, s in rows], indent=2))
+        return 0
+    if not rows:
+        print("nothing to do")
+    for t, state in rows:
+        new = " (new on this branch)" if t.source == "branch" else ""
+        print(f"P{t.priority}  {t.id:<40} [{t.area}] {state}{new}\n    {t.title}")
+    return 0
+
+
+def cmd_show(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    tasks = all_tasks(root)
+    if args.id not in tasks:
+        raise TodoError(f"no task {args.id}")
+    t = tasks[args.id]
+    print(render(t), end="")
+    held = read_claim(root, t.id)
+    if held:
+        print(f"\nclaim: {json.dumps(held)}{' (stale)' if stale(held, now) else ''}")
+    return 0
+
+
+def cmd_add(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    if not ID.match(args.id):
+        raise TodoError("the id is lower-case words joined by -, e.g. lab-preview-route")
+    if args.id in all_tasks(root) or finished_on_main(root, args.id):
+        raise TodoError(f"{args.id} is taken: choose another id")
+    task = Task(
+        id=args.id,
+        title=args.title,
+        status="open",
+        priority=args.priority,
+        area=args.area,
+        added=now.date().isoformat(),
+        files=args.files or [],
+        depends=args.depends or [],
+        body=args.body,
+    )
+    problems = problems_of(task, f"todo/{args.id}.md")
+    if problems:
+        raise TodoError("; ".join(problems))
+    path = root / "todo" / f"{args.id}.md"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(render(task), encoding="utf-8", newline="\n")
+    print(f"wrote todo/{args.id}.md: commit it with your change")
+    return 0
+
+
+def cmd_claim(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    record = take(root, args.id, args.owner or default_owner(root), now)
+    print(f"claimed {args.id} for {record['owner']}")
+    return 0
+
+
+def cmd_next(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    tasks = all_tasks(root)
+    for t in ordered(tasks):
+        if (args.area and t.area != args.area) or not free(root, t, tasks, now):
+            continue
+        if args.claim:
+            try:
+                take(root, t.id, args.owner or default_owner(root), now)
+            except TodoError:
+                continue  # Someone took it a moment ago: the next one.
+            print(f"claimed {t.id}")
+        print(render(t), end="")
+        return 0
+    print("nothing free to do")
+    return 1
+
+
+def cmd_release(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    give_back(root, args.id, args.owner or default_owner(root), args.force)
+    print(f"released {args.id}")
+    return 0
+
+
+def cmd_done(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    path = root / "todo" / f"{args.id}.md"
+    if not path.exists():
+        raise TodoError(f"todo/{args.id}.md is not in this checkout")
+    path.unlink()
+    if read_claim(root, args.id):
+        give_back(root, args.id, None, True)
+    print(f"deleted todo/{args.id}.md: commit that with the change that does it")
+    return 0
+
+
+def cmd_check(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    problems = []
+    tasks = {}
+    for path in task_files(root):
+        try:
+            task = parse(path.read_text(encoding="utf-8"), f"todo/{path.name}")
+        except TodoError as e:
+            problems.append(str(e))
+            continue
+        tasks[task.id] = task
+    for t in tasks.values():
+        for d in t.depends:
+            if d not in tasks:
+                problems.append(f"todo/{t.id}.md: depends on {d}, which is not a task")
+        for f in t.files:
+            if not (root / f).exists():
+                problems.append(f"todo/{t.id}.md: {f} does not exist")
+    for p in problems:
+        print(p, file=sys.stderr)
+    if problems:
+        return 1
+    print(f"==> todo list is well formed ({len(tasks)} tasks)")
+    return 0
+
+
+COMMANDS = {
+    "list": cmd_list,
+    "show": cmd_show,
+    "add": cmd_add,
+    "claim": cmd_claim,
+    "next": cmd_next,
+    "release": cmd_release,
+    "done": cmd_done,
+    "check": cmd_check,
+}
+
+
+def parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="todo.py", description=(__doc__ or "").splitlines()[0])
+    p.add_argument("-C", dest="where", default=".", help="run as if in this folder")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("list", help="the tasks, first things first, and who has them")
+    s.add_argument("--area")
+    s.add_argument("--free", action="store_true", help="only tasks free to take")
+    s.add_argument("--json", action="store_true")
+    s = sub.add_parser("show", help="one task in full")
+    s.add_argument("id")
+    s = sub.add_parser("add", help="write a new task file")
+    s.add_argument("id")
+    s.add_argument("--title", required=True)
+    s.add_argument("--area", required=True)
+    s.add_argument("--priority", type=int, default=2)
+    s.add_argument("--files", nargs="*")
+    s.add_argument("--depends", nargs="*")
+    s.add_argument("--body", required=True, help="what is wanted and what done looks like")
+    for name, text in (("claim", "take a task"), ("release", "give a task back")):
+        s = sub.add_parser(name, help=text)
+        s.add_argument("id")
+        s.add_argument("--owner", help="default: $LUMAP_TODO_OWNER, else the branch")
+        if name == "release":
+            s.add_argument("--force", action="store_true")
+    s = sub.add_parser("next", help="the first free task; --claim takes it")
+    s.add_argument("--area")
+    s.add_argument("--claim", action="store_true")
+    s.add_argument("--owner")
+    s = sub.add_parser("done", help="delete a finished task's file and its claim")
+    s.add_argument("id")
+    sub.add_parser("check", help="check every task file (CI runs this)")
+    return p
+
+
+def main(argv: list[str] | None = None, now: dt.datetime | None = None) -> int:
+    args = parser().parse_args(argv)
+    now = now or dt.datetime.now(dt.timezone.utc)
+    try:
+        root = repo_root(Path(args.where))
+        return COMMANDS[args.cmd](root, args, now)
+    except TodoError as e:
+        print(f"todo: {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

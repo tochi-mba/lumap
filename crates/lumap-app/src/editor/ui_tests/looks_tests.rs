@@ -79,3 +79,38 @@ fn the_source_menu_groups_generators_by_category() {
         }
     )));
 }
+
+#[test]
+fn the_library_lays_the_edges_of_the_room_over_every_scanned_projector() {
+    let mut p = demo_project();
+    p.outputs[0].scan = Some("demo.scan/left".into());
+    p.outputs[1].scan = Some("demo.scan/right".into());
+    let mut h = harness(Editor::new(p, None));
+    step(&mut h, "3 Content");
+    h.get_by_label("Room view of");
+    click(&mut h, "Lay over the room");
+    let p = &h.state().editor.project;
+    assert!(matches!(
+        &p.source("room-edges").unwrap().kind,
+        SourceKind::RoomEdges { projector, .. } if projector == "left"
+    ));
+    assert_eq!(
+        p.source("room-room-edges").map(|s| &s.kind),
+        Some(&SourceKind::RoomView {
+            content: "room-edges".into()
+        })
+    );
+    let outputs: Vec<&str> = p
+        .surfaces
+        .iter()
+        .filter(|s| s.source == "room-room-edges")
+        .map(|s| s.output.as_str())
+        .collect();
+    assert_eq!(outputs, ["left", "right"]);
+    // The room view's own panel: what it shows and each projector's share.
+    h.state_mut().editor.selection = crate::editor::Selection::Source("room-room-edges".into());
+    settle(&mut h);
+    h.get_by_label("Shows");
+    h.get_by_label("left: its scan is not in yet");
+    h.get_by_label("Lay over every scanned projector");
+}

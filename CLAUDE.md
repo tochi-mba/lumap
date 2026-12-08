@@ -10,6 +10,14 @@ publishes `v<version>` from main when the version is new) and `release.yml` (pre
 `.claude/skills/lumap-show/` (making a show on the real rig through `lumap --lab`), and the user
 guide is `docs/manual.md`.
 
+## The to-do list
+
+`todo/` is the shared list of work, one file per task; `scripts/todo.py` reads and claims it
+(see `todo/README.md`). Before starting work that is on it, `python scripts/todo.py claim <id>`
+(set `LUMAP_TODO_OWNER` to your session's name); it refuses a task someone else holds. Delete
+the task's file (`todo.py done <id>`) in the change that finishes it, and `add` work you find
+and will not do now. `todo.py check` is part of `cargo xtask ci`.
+
 ## Layout
 
 - `crates/lumap-core/`: pure geometry (homographies, corner-pin quads, bicubic Bezier meshes),

@@ -3,7 +3,7 @@
 use lumap_core::blend::EdgeBlend;
 use lumap_core::geom::Vec2;
 use lumap_core::mask::combined_coverage;
-use lumap_core::project::{BlendMode, ColorAdjust, Crop, Overlay, Project};
+use lumap_core::project::{BlendMode, ColorAdjust, Crop, Overlay, Project, SourceKind};
 use lumap_core::warp::{Quad, Warp, WarpError, WarpMesh};
 use lumap_sources::{Frame, SourceSet};
 use std::sync::Arc;
@@ -90,8 +90,8 @@ impl MaskRaster {
 pub struct SurfaceDraw {
     /// Surface id, for diagnostics.
     pub id: String,
-    /// Tessellated warp.
-    pub mesh: WarpMesh,
+    /// Tessellated warp; for a room view, the projector's share of the camera's picture.
+    pub mesh: Arc<WarpMesh>,
     /// Source pixels.
     pub frame: Arc<Frame>,
     /// Source id, so a renderer can cache textures per source.
@@ -252,18 +252,34 @@ impl Scene {
             if !s.visible || s.opacity <= 0.0 {
                 continue;
             }
-            let Some(frame) = sources.frame(&s.source) else {
+            // A room view shows its content through the projector's scan, not the surface's
+            // corners: nothing until the scan is in.
+            let room = match project.source(&s.source).map(|x| &x.kind) {
+                Some(SourceKind::RoomView { content }) => match sources.room_mesh(output_id) {
+                    Some(mesh) => Some((content.as_str(), Arc::clone(mesh))),
+                    None => continue,
+                },
+                _ => None,
+            };
+            let Some(frame) = sources.frame(room.as_ref().map_or(s.source.as_str(), |r| r.0))
+            else {
                 continue;
             };
-            let mesh = s
-                .warp
-                .tessellate(mesh_density)
-                .map_err(|e| SceneError::Warp(s.id.clone(), e))?;
+            let mesh = match &room {
+                Some((_, mesh)) => Arc::clone(mesh),
+                None => Arc::new(
+                    s.warp
+                        .tessellate(mesh_density)
+                        .map_err(|e| SceneError::Warp(s.id.clone(), e))?,
+                ),
+            };
             draws.push(SurfaceDraw {
                 id: s.id.clone(),
                 mesh,
                 frame: Arc::clone(frame),
-                source_id: s.source.clone(),
+                source_id: room
+                    .as_ref()
+                    .map_or_else(|| s.source.clone(), |r| r.0.to_string()),
                 opacity: s.opacity.clamp(0.0, 1.0),
                 level: s.level.clamp(0.0, 1.0),
                 blend_mode: s.blend_mode,
@@ -279,9 +295,11 @@ impl Scene {
         if let Some(kind) = output.overlay.filter(|_| overlays) {
             draws.push(SurfaceDraw {
                 id: format!("overlay:{kind:?}"),
-                mesh: Quad::full_frame()
-                    .tessellate(1)
-                    .map_err(|e| SceneError::Warp("overlay".into(), e))?,
+                mesh: Arc::new(
+                    Quad::full_frame()
+                        .tessellate(1)
+                        .map_err(|e| SceneError::Warp("overlay".into(), e))?,
+                ),
                 frame: cache.overlay(kind, width, height),
                 source_id: format!("overlay:{kind:?}:{width}x{height}"),
                 opacity: 1.0,
