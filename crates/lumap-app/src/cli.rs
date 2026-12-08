@@ -193,6 +193,12 @@ pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
     for e in &errors {
         eprintln!("warning: {e}");
     }
+    // Room views draw through the scans beside the show.
+    let (scans, warnings) = lumap_render::room::load_scans(&project, base_dir);
+    for w in &warnings {
+        eprintln!("warning: {w}");
+    }
+    lumap_render::room::attach(&project, &scans, &mut sources);
     sources.poll();
 
     let ids: Vec<String> = if args.outputs.is_empty() {
@@ -240,6 +246,85 @@ pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
             if gpu.is_some() { "gpu" } else { "software" }
         );
     }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `lumap crop-recording VIDEO SHOW`: a copy of a recording of the show cut to where its
+/// projectors show, at the video's own shape, as recordings are made now. Written beside it
+/// as `<name> - cropped.mp4`; the recording itself is left as it is.
+pub fn crop_recording(video: &Path, show: &Path, force: bool) -> anyhow::Result<ExitCode> {
+    use lumap_sources::record::{crop, Ffmpeg};
+    let project = load(show)?;
+    let base = show.parent().unwrap_or(Path::new("."));
+    let mut lit = Vec::new();
+    for o in &project.outputs {
+        let Some(scan) = &o.scan else { continue };
+        let folder = lumap_sources::resolve(scan, base);
+        let data = crate::editor::scan::ScanData::load(&o.id, &folder)
+            .map_err(|e| anyhow::anyhow!("reading the scan in {}: {e}", folder.display()))?;
+        lit.extend(crate::editor::scan::surface::shown(
+            &data,
+            &project.surfaces,
+        ));
+    }
+    if lit.is_empty() {
+        bail!(
+            "{} has no scan that shows where its projectors light",
+            show.display()
+        );
+    }
+    let Some(area) = crop::around(&lit) else {
+        println!("the projection fills the picture already: nothing to cut");
+        return Ok(ExitCode::SUCCESS);
+    };
+    let tools = lumap_sources::video::Tools::from_env();
+    let probe = std::process::Command::new(&tools.ffprobe)
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+        .args(["stream=width,height", "-of", "csv=p=0:s=x"])
+        .arg(video)
+        .output()
+        .with_context(|| format!("running {}", tools.ffprobe.display()))?;
+    let size = parse_size(String::from_utf8_lossy(&probe.stdout).trim())
+        .map_err(|e| anyhow::anyhow!("{}: not a video ({e})", video.display()))?;
+    let (x, y, w, h) = crop::pixels(area, size);
+    let stem = video
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let out = video.with_file_name(format!("{stem} - cropped.mp4"));
+    if out.exists() && !force {
+        bail!(
+            "{} is there already (--force to write it again)",
+            out.display()
+        );
+    }
+    let codec = Ffmpeg::new(tools.clone())
+        .codec()
+        .map_err(anyhow::Error::msg)?;
+    let status = std::process::Command::new(&tools.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(video)
+        .args([
+            "-vf",
+            &format!("crop={w}:{h}:{x}:{y}"),
+            "-c:v",
+            codec.name(),
+        ])
+        .args(codec.quality((w, h)))
+        .args([
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "copy",
+            "-movflags",
+            "+faststart",
+        ])
+        .arg(&out)
+        .status()
+        .with_context(|| format!("running {}", tools.ffmpeg.display()))?;
+    if !status.success() {
+        bail!("ffmpeg could not write {}", out.display());
+    }
+    println!("wrote {} ({w}x{h} of {}x{})", out.display(), size.0, size.1);
     Ok(ExitCode::SUCCESS)
 }
 

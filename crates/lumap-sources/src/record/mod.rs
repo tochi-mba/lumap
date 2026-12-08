@@ -95,7 +95,8 @@ impl Codec {
 
     /// The encoder's own arguments for a picture of `size`: quality where it has a quality
     /// setting, else a bit rate that grows with the picture (8 Mbit/s at 1280x720).
-    fn quality(self, size: (u32, u32)) -> Vec<String> {
+    #[must_use]
+    pub fn quality(self, size: (u32, u32)) -> Vec<String> {
         let pixels = u64::from(size.0) * u64::from(size.1);
         let rate = format!("{}k", (pixels * 8000 / 921_600).clamp(1500, 16000));
         let own: &[&str] = match self {
@@ -576,6 +577,7 @@ impl Encoders for Ffmpeg {
     }
 }
 
+pub mod crop;
 mod fake;
 pub mod sound;
 #[cfg(test)]

@@ -122,6 +122,16 @@ enum Command {
         /// Destination `.ico`.
         out: PathBuf,
     },
+    /// Copy a recording of a show cut to where its projectors show, at the video's own shape.
+    CropRecording {
+        /// The recording.
+        video: PathBuf,
+        /// The show it is a recording of (its scans say where the projectors show).
+        show: PathBuf,
+        /// Write the cropped copy again when it is there already.
+        #[arg(long)]
+        force: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -181,6 +191,9 @@ fn main() -> ExitCode {
         Some(Command::New { path, force, look }) => cli::new_project(&path, force, look.as_deref()),
         Some(Command::Looks) => cli::list_looks(),
         Some(Command::Icon { out }) => cli::icon(&out),
+        Some(Command::CropRecording { video, show, force }) => {
+            cli::crop_recording(&video, &show, force)
+        }
     };
     match result {
         Ok(code) => code,

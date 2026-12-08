@@ -2285,10 +2285,12 @@ dependencies = [
  "log",
  "lumap-core",
  "lumap-sources",
+ "lumap-vision",
  "pollster 0.4.0",
  "proptest",
  "tempfile",
  "thiserror 2.0.21",
+ "toml 0.9.12+spec-1.1.0",
  "wgpu",
 ]
 

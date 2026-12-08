@@ -42,6 +42,10 @@ pub struct Plan {
     pub folders: Vec<PathBuf>,
     /// Reads the free disk space.
     pub space: Space,
+    /// The part of the camera's picture recorded (left, top, right, bottom, as shares of it):
+    /// where the projectors show, at the picture's shape (see [`lumap_sources::record::crop`]). `None` records
+    /// the whole picture.
+    pub crop: Option<[f64; 4]>,
 }
 
 /// The real disk: the free space of the nearest folder that exists.

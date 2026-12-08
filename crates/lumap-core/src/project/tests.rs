@@ -1,6 +1,6 @@
 use super::*;
 use crate::geom::Vec2;
-use crate::params::{ParamAddress, ParamPatch};
+use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::undo::KeyedValues;
 use proptest::prelude::*;
 
@@ -672,6 +672,99 @@ proptest! {
         let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
         prop_assert_eq!(back, p);
     }
+}
+
+#[test]
+fn room_views_and_room_edges_validate_round_trip_and_take_a_live_speed() {
+    let mut p = demo_project();
+    p.sources.push(Source {
+        id: "edges".into(),
+        kind: SourceKind::RoomEdges {
+            projector: "left".into(),
+            color: [1.0; 4],
+            speed: 1.0,
+        },
+    });
+    p.sources.push(Source {
+        id: "room".into(),
+        kind: SourceKind::RoomView {
+            content: "edges".into(),
+        },
+    });
+    assert!(p.is_valid(), "{:?}", p.validate());
+    assert_eq!(Project::from_toml(&p.to_toml().unwrap()).unwrap(), p);
+    assert!(p.source_in_use("edges"), "the room view shows it");
+    assert!(!p.source_in_use("room"), "nothing shows the room view yet");
+    assert_eq!(p.source("room").map(|s| s.kind.label()), Some("room-view"));
+    assert_eq!(
+        p.source("edges").map(|s| s.kind.label()),
+        Some("room-edges")
+    );
+    // A minimal file: colour and speed take their defaults.
+    let text =
+        "schema_version = 1\n[[sources]]\nid = \"e\"\nkind = \"room_edges\"\nprojector = \"p\"\n";
+    let e = Project::from_toml(text).unwrap();
+    assert_eq!(
+        e.sources[0].kind,
+        SourceKind::RoomEdges {
+            projector: "p".into(),
+            color: [1.0; 4],
+            speed: 1.0
+        }
+    );
+    // The light's speed is live.
+    let address = ParamAddress::parse("/source/edges/speed").unwrap();
+    p.apply_patch(&ParamPatch {
+        address: address.clone(),
+        value: ParamValue::Number(2.5),
+    })
+    .unwrap();
+    assert_eq!(p.get_param(&address), Some(ParamValue::Number(2.5)));
+    assert!(p
+        .get_param(&ParamAddress::parse("/source/room/speed").unwrap())
+        .is_none());
+    // What a room view or room edges may not name.
+    let errors = |p: &Project| {
+        p.validate()
+            .into_iter()
+            .filter(|i| i.error)
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+    };
+    let mut bad = p.clone();
+    if let SourceKind::RoomView { content } = &mut bad.sources.last_mut().unwrap().kind {
+        *content = "ghost".into();
+    }
+    assert!(
+        errors(&bad)
+            .iter()
+            .any(|e| e.contains("unknown source \"ghost\"")),
+        "{:?}",
+        errors(&bad)
+    );
+    bad.sources.push(Source {
+        id: "loop".into(),
+        kind: SourceKind::RoomView {
+            content: "room".into(),
+        },
+    });
+    assert!(
+        errors(&bad).iter().any(|e| e.contains("another room view")),
+        "{:?}",
+        errors(&bad)
+    );
+    let mut far = p.clone();
+    let edges = far.sources.len() - 2;
+    if let SourceKind::RoomEdges { projector, .. } = &mut far.sources[edges].kind {
+        *projector = "nowhere".into();
+    }
+    assert!(
+        errors(&far)
+            .iter()
+            .any(|e| e.contains("unknown output \"nowhere\"")),
+        "{:?}",
+        errors(&far)
+    );
 }
 
 #[test]

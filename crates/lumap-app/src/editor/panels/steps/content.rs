@@ -331,6 +331,7 @@ pub fn library(
                             clicked = Some(Tile::Camera);
                         }
                     });
+                    super::roomview::library_section(ui, editor);
                 }
                 if matches!(filter, Filter::All | Filter::Patterns) {
                     crate::theme::section_header(ui, "Patterns");
@@ -445,10 +446,10 @@ fn source_menu(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
         editor.extra_selected.clear();
         ui.close();
     }
-    let used = editor.project.surfaces.iter().any(|s| s.source == id);
+    let used = editor.project.source_in_use(id);
     if ui
         .add_enabled(!used, egui::Button::new("Remove"))
-        .on_disabled_hover_text("A surface still shows it")
+        .on_disabled_hover_text("A surface or a room view still shows it")
         .clicked()
     {
         let id = id.to_string();

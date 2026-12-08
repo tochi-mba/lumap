@@ -8,6 +8,29 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Design on the room.** A `room_view` source lays content over the camera's picture of the
+  whole room; every projector with a scan shows its share, warped through its scan's
+  camera-to-projector map, so one piece of content spans every surface and projector. Cells of
+  the warp that straddle a depth step of more than about 14 camera pixels are left out, so
+  content does not smear across the edge of something in front of the wall. Library ▸ *Design
+  on the room* lays content over every scanned projector in one step; `lumap render` draws room
+  views from the scans beside the show. A golden case (`room-view`) draws through a made-up
+  scan of a wall with a box in front of it.
+
+- **Edges of the room.** A `room_edges` source finds the room's edges in a scan's photo with
+  the projector dark (`black.png`) and runs a soft light along them, in camera space, as content
+  for a room view. Its light's speed is live at `/source/<id>/speed`.
+
+- **Recordings show the show, not the room.** A recording is cut to where the projectors
+  show (the mapped surfaces as the camera sees them, else all their light), with a margin, at the camera picture's own shape, so the film is the projection and
+  plays like any other video. `lumap crop-recording VIDEO SHOW` does the same to a recording
+  made before.
+
+- **A shared to-do list for everyone working on lumap.** `todo/` holds one file per task and
+  `scripts/todo.py` lists, claims and finishes them; a claim is atomic and seen from every
+  worktree at once, so several agents can work from the list without taking the same task.
+  CI checks the list.
+
 - **A projector that moved since its scan is said to have.** `POST /lab/projector_check`
   puts a projector white then black for a photo each and compares where its light lands with
   where it landed at the scan, the camera's own move taken out, so a knocked, re-zoomed or

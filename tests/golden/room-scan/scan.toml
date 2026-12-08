@@ -1,0 +1,8 @@
+# A made-up scan for the room-view golden case (crates/lumap-render/tests/room.rs).
+camera = "made up"
+projector_size = [256, 144]
+camera_size = [160, 90]
+valid_fraction = 1.0
+coverage = 0.9
+mean_contrast = 120.0
+taken = 0
