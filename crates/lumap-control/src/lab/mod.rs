@@ -39,8 +39,8 @@ mod route_tests;
 #[cfg(test)]
 mod tests;
 
-pub use routes::route;
-pub use server::{session_dir, LabServer, DEFAULT_PORT};
+pub use routes::{dispatch, route, Dispatch};
+pub use server::{ping, session_dir, LabServer, DEFAULT_PORT};
 
 use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -150,6 +150,26 @@ pub enum LabRequest {
     },
     /// `POST /lab/realign`: check the rig for drift and re-align the projectors.
     Realign,
+    /// `POST /lab/vision/to_projector`: camera pixels to normalised projector coordinates,
+    /// through a projector's scan.
+    ToProjector {
+        /// Projector id.
+        projector: String,
+        /// Points in camera pixels.
+        points: Vec<[f64; 2]>,
+    },
+    /// `POST /lab/vision/snap`: a rough outline in camera pixels moved onto the real edge in
+    /// the photo of a projector's scan.
+    Snap {
+        /// Projector id.
+        projector: String,
+        /// The outline in camera pixels, three points at least.
+        points: Vec<[f64; 2]>,
+        /// How far the edge is looked for, in camera pixels.
+        reach: Option<f64>,
+        /// The way brightness steps leaving the object: `either`, `darker` or `brighter`.
+        step: String,
+    },
     /// `GET /lab/vision/<name>.png`: a debug image from the vision code (edges, facets, ...).
     Vision {
         /// Debug image name.
@@ -604,6 +624,60 @@ impl Reply {
             Self::Error(..) => 500,
         }
     }
+
+    /// What is sent for this reply, the same bytes over HTTP and in-process: camera names
+    /// hidden behind their aliases, an error as `{"error": message}`.
+    pub fn to_wire(self) -> Wire {
+        let status = self.status();
+        let hide = alias::hide;
+        let (content_type, body, framing) = match self {
+            Self::Json(value) => ("application/json", hide(&value.to_string()).into_bytes(), None),
+            Self::Png(png) => ("image/png", png, None),
+            Self::Photo { png, framing } => {
+                ("image/png", png, Some(hide(&framing.to_string())))
+            }
+            Self::Error(_, message) => (
+                "application/json",
+                hide(&serde_json::json!({ "error": message }).to_string()).into_bytes(),
+                None,
+            ),
+        };
+        Wire {
+            status,
+            content_type,
+            body,
+            framing,
+        }
+    }
+}
+
+/// A [`Reply`] as it is sent: what `lumap --lab` writes to a client, and what an in-process
+/// caller (the assistant) gets back, so the two are always the same.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wire {
+    /// The HTTP status.
+    pub status: u16,
+    /// `application/json` or `image/png`.
+    pub content_type: &'static str,
+    /// The body: JSON text, or the PNG's bytes (base64 them to put them in JSON).
+    pub body: Vec<u8>,
+    /// A camera photo's framing, the `X-Lumap-Framing` header's compact JSON.
+    pub framing: Option<String>,
+}
+
+impl Wire {
+    /// Whether the body is a PNG.
+    pub fn is_png(&self) -> bool {
+        self.content_type == "image/png"
+    }
+
+    /// The body as JSON; `None` for a PNG.
+    pub fn json(&self) -> Option<serde_json::Value> {
+        if self.is_png() {
+            return None;
+        }
+        serde_json::from_slice(&self.body).ok()
+    }
 }
 
 /// A request waiting for the app. Answer it with [`Pending::reply`], in this frame or a later
@@ -621,6 +695,13 @@ impl Pending {
     pub fn new(request: LabRequest) -> (Self, Receiver<Reply>) {
         let (reply, answer) = channel();
         (Self { request, reply }, answer)
+    }
+
+    /// A receiver that already holds `reply`: for a request refused before it reached the app.
+    pub fn answered(reply: Reply) -> Receiver<Reply> {
+        let (tx, rx) = channel();
+        let _ = tx.send(reply);
+        rx
     }
 
     /// Answers the request. Nothing happens when the client already gave up waiting.

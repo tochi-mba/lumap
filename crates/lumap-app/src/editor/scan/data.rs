@@ -446,7 +446,7 @@ fn load_gray(path: &Path) -> Result<Gray, String> {
     })
 }
 
-fn load_rgba(path: &Path) -> Result<Rgba, String> {
+pub(crate) fn load_rgba(path: &Path) -> Result<Rgba, String> {
     let g = image::open(path).map_err(|e| e.to_string())?.into_rgba8();
     Ok(Rgba {
         width: g.width(),

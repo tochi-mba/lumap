@@ -630,23 +630,27 @@ impl LumapApp {
         }
     }
 
-    /// Answers the lab and starts it on the first frame when asked for.
+    /// Answers the lab, and starts `--lab`'s server on the first frame when asked for.
     pub(crate) fn tick_lab(&mut self, ctx: &egui::Context, now: Instant) {
-        if self.lab.is_none() {
+        if self.lab_server.is_none() {
             if let Some(port) = self.lab_port.take() {
-                match super::lab::LabRuntime::start(ctx, port) {
-                    Ok(lab) => {
-                        self.editor.status = format!("Lab on {}", lab.url());
-                        self.lab = Some(lab);
+                match super::lab::LabRuntime::start(ctx, port, &mut self.lab) {
+                    Ok(server) => {
+                        self.editor.status = format!("Lab on {}", server.url());
+                        self.lab_server = Some(server);
                     }
                     Err(e) => self.panels.error = Some(format!("The lab could not start: {e}")),
                 }
             }
         }
-        if let Some(mut lab) = self.lab.take() {
-            lab.tick(self, ctx, now);
-            self.lab = Some(lab);
-        }
+        let fed = self
+            .lab_server
+            .as_ref()
+            .map(super::lab::LabRuntime::drain)
+            .unwrap_or_default();
+        let mut core = std::mem::take(&mut self.lab);
+        core.tick(self, ctx, now, fed);
+        self.lab = core;
     }
 
     /// Carries out what the panels asked of the scan: start one, or play its reveal again.

@@ -1,7 +1,12 @@
-//! The lab, app side: `lumap --lab` serves a local automation API (see `lumap_control::lab` and
-//! docs/lab.md) and this module answers it. Each frame it takes the requests that arrived and
-//! either answers at once (state, actions, scan images) or keeps them waiting for something to
-//! happen: a settled camera photo, a screenshot, a fresh widget tree, input to finish, a scan.
+//! The lab, app side. [`LabCore`] answers lab requests (see `lumap_control::lab` and
+//! docs/lab.md) and is always there: each frame it takes the requests that arrived and either
+//! answers at once (state, actions, scan images) or keeps them waiting for something to happen:
+//! a settled camera photo, a screenshot, a fresh widget tree, input to finish, a scan.
+//!
+//! Requests come from two feeders. `lumap --lab` starts [`LabRuntime`]: the local HTTP server,
+//! its `session.json` and the input plugin that reads and drives the editor's widgets. A
+//! [`LabInbox`] submits requests in-process (the assistant does), through the same router, so
+//! its replies are the same bytes the HTTP server sends.
 
 mod act;
 #[cfg(test)]
@@ -15,14 +20,17 @@ mod placed;
 pub mod plugin;
 mod policy;
 mod rig;
+mod vision;
 mod warm;
+#[cfg(test)]
+mod core_tests;
 
 use super::LumapApp;
 use eframe::egui;
-use lumap_control::lab::{LabRequest, LabServer, Pending, Reply};
+use lumap_control::lab::{Dispatch, LabRequest, LabServer, Pending, Reply};
 use lumap_sources::Frame;
 use std::path::PathBuf;
-use std::sync::mpsc::Receiver;
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -106,14 +114,85 @@ enum Wait {
 /// Why a scan, a check or a pattern waits while a check has the wall.
 const CHECKING: &str = "A wall check is running: wait for it to finish.";
 
-/// The running lab.
-pub struct LabRuntime {
-    server: LabServer,
-    plugin: Arc<Mutex<plugin::Shared>>,
+/// Why the widget routes answer nothing without `--lab`.
+const NO_PLUGIN: &str =
+    "The editor's widgets are read and driven only under `lumap --lab` (its input plugin).";
+
+/// What lab requests are answered with, whoever sent them: the waiting requests, the wall
+/// guard and the live policy. Always on the app, with or without `--lab`.
+pub struct LabCore {
     waits: Vec<Wait>,
     dir: PathBuf,
     /// The cameras whose names lab answers hide, as last told to the server.
     cameras: Vec<(String, String)>,
+    /// The input plugin, under `--lab` only.
+    plugin: Option<Arc<Mutex<plugin::Shared>>>,
+    /// Requests submitted in-process.
+    queue: Receiver<Pending>,
+    inbox: LabInbox,
+}
+
+impl Default for LabCore {
+    fn default() -> Self {
+        let (tx, queue) = channel();
+        Self {
+            waits: Vec::new(),
+            dir: lab_dir(),
+            cameras: Vec::new(),
+            plugin: None,
+            queue,
+            inbox: LabInbox {
+                tx,
+                shared: Arc::default(),
+            },
+        }
+    }
+}
+
+/// What an inbox shares with its core.
+#[derive(Default)]
+struct InboxShared {
+    /// Repaints the editor when a request arrives, once the core has seen a frame.
+    waker: Option<egui::Context>,
+    /// When the core last took requests, for `GET /lab/ping`.
+    drained: Option<Instant>,
+}
+
+/// Submits lab requests in-process, from any thread. Clone it freely.
+#[derive(Clone)]
+pub struct LabInbox {
+    tx: Sender<Pending>,
+    shared: Arc<Mutex<InboxShared>>,
+}
+
+impl LabInbox {
+    /// Asks the lab, as `METHOD path` with a JSON (or empty) body would over HTTP, and returns
+    /// where the reply arrives: at once for a refused request or `GET /lab/ping`, else once the
+    /// editor has answered it, in this frame or a later one. [`Reply::to_wire`] gives the very
+    /// bytes `lumap --lab` would send, a PNG's included. The receiver is closed without a
+    /// reply when the app drops the request.
+    pub fn submit(&self, method: &str, path: &str, body: &[u8]) -> Receiver<Reply> {
+        let shared = || self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        match lumap_control::lab::dispatch(method, path, body) {
+            Err((status, message)) => Pending::answered(Reply::Error(status, message)),
+            Ok(Dispatch::Ping) => {
+                Pending::answered(Reply::Json(lumap_control::lab::ping(shared().drained)))
+            }
+            Ok(Dispatch::App(request)) => {
+                let (pending, answer) = Pending::new(request);
+                let _ = self.tx.send(pending);
+                if let Some(ctx) = &shared().waker {
+                    ctx.request_repaint();
+                }
+                answer
+            }
+        }
+    }
+}
+
+/// The `--lab` feeder: the HTTP server and its session file.
+pub struct LabRuntime {
+    server: LabServer,
 }
 
 /// The lab's folder: `%LOCALAPPDATA%\lumap\lab` (or the platform's data folder).
@@ -125,9 +204,9 @@ pub fn lab_dir() -> PathBuf {
 }
 
 impl LabRuntime {
-    /// Starts the server on `port` (0 = any free port), registers the input plugin and writes
-    /// the session file a client reads.
-    pub fn start(ctx: &egui::Context, port: u16) -> Result<Self, String> {
+    /// Starts the server on `port` (0 = any free port), registers the input plugin with `core`
+    /// and writes the session file a client reads.
+    pub fn start(ctx: &egui::Context, port: u16, core: &mut LabCore) -> Result<Self, String> {
         let server = LabServer::bind(port)?;
         // An idle editor runs no frames; without this a request would wait out its timeout.
         let waker = ctx.clone();
@@ -144,13 +223,26 @@ impl LabRuntime {
         let plugin = Arc::new(Mutex::new(plugin::Shared::default()));
         ctx.add_plugin(plugin::LabPlugin::new(Arc::clone(&plugin)));
         ctx.enable_accesskit();
-        Ok(Self {
-            server,
-            plugin,
-            waits: Vec::new(),
-            dir,
-            cameras: Vec::new(),
-        })
+        core.plugin = Some(plugin);
+        core.dir = dir;
+        Ok(Self { server })
+    }
+
+    /// Where the lab listens.
+    pub fn url(&self) -> String {
+        format!("http://{}", self.server.addr())
+    }
+
+    /// The requests that came over HTTP since the last frame.
+    pub fn drain(&self) -> Vec<Pending> {
+        self.server.drain()
+    }
+}
+
+impl LabCore {
+    /// Where requests can be submitted in-process.
+    pub fn inbox(&self) -> LabInbox {
+        self.inbox.clone()
     }
 
     /// A close-up, projector check or outline check has the wall: its pictures are on a
@@ -164,13 +256,22 @@ impl LabRuntime {
         })
     }
 
-    /// Where the lab listens.
-    pub fn url(&self) -> String {
-        format!("http://{}", self.server.addr())
-    }
-
-    /// Answers new requests and finishes waiting ones; call once per frame.
-    pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
+    /// Answers new requests (`fed` from the HTTP server, and the in-process ones) and finishes
+    /// waiting ones; call once per frame.
+    pub fn tick(
+        &mut self,
+        app: &mut LumapApp,
+        ctx: &egui::Context,
+        now: Instant,
+        fed: Vec<Pending>,
+    ) {
+        {
+            let mut shared = self.inbox.shared.lock().unwrap_or_else(PoisonError::into_inner);
+            shared.drained = Some(Instant::now());
+            if shared.waker.is_none() {
+                shared.waker = Some(ctx.clone());
+            }
+        }
         // The cameras are listed on a thread of their own. With the lab on, ask from the first
         // frame, so a script's first request finds "the first camera" already known.
         let mut cameras: Vec<(String, String)> = app
@@ -190,7 +291,8 @@ impl LabRuntime {
             );
             self.cameras = cameras;
         }
-        for pending in self.server.drain() {
+        let local: Vec<Pending> = self.queue.try_iter().collect();
+        for pending in fed.into_iter().chain(local) {
             self.handle(app, ctx, pending, now);
         }
         // Read before the waits are taken out to be moved on: an action list run below must
@@ -290,6 +392,9 @@ impl LabRuntime {
                     deadline: now + SHOT_TIMEOUT,
                     projector: None,
                 });
+            }
+            LabRequest::UiTree | LabRequest::UiInput(_) if self.plugin.is_none() => {
+                pending.reply(Reply::Error(409, NO_PLUGIN.into()));
             }
             LabRequest::UiTree => {
                 let after = self.plugin_state(|s| s.tree_frames);
@@ -398,6 +503,23 @@ impl LabRuntime {
                 );
             }
             LabRequest::Vision { name } => pending.reply(images::vision(app, &name, now)),
+            LabRequest::ToProjector { projector, points } => {
+                pending.reply(vision::to_projector(app, &projector, &points));
+            }
+            LabRequest::Snap {
+                projector,
+                points,
+                reach,
+                step,
+            } => {
+                // Reading the photo and following its edges takes a moment: not on the frame.
+                match vision::snap_job(app, &projector, points, reach, &step) {
+                    Ok(job) => {
+                        std::thread::spawn(move || pending.reply(job()));
+                    }
+                    Err(reply) => pending.reply(reply),
+                }
+            }
             LabRequest::Logs { lines, level, grep } => {
                 let lines = crate::logging::recent(lines as usize, level.to_log(), grep.as_deref());
                 pending.reply(Reply::Json(serde_json::json!({
@@ -408,8 +530,12 @@ impl LabRuntime {
         }
     }
 
+    /// Runs `f` on the input plugin's state; on an empty one without `--lab`.
     fn plugin_state<R>(&self, f: impl FnOnce(&mut plugin::Shared) -> R) -> R {
-        f(&mut self.plugin.lock().unwrap_or_else(PoisonError::into_inner))
+        match &self.plugin {
+            Some(p) => f(&mut p.lock().unwrap_or_else(PoisonError::into_inner)),
+            None => f(&mut plugin::Shared::default()),
+        }
     }
 
     /// Turns a UI event into frames of raw input for the plugin.

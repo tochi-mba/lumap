@@ -2,9 +2,8 @@
 //! `Origin` and the session token, and a few worker threads that hand requests to the app and
 //! wait for its answers.
 
-use super::alias::hide;
 use super::routes::{dispatch, Dispatch, Refusal};
-use super::{LabRequest, Pending, Reply};
+use super::{LabRequest, Pending, Reply, Wire};
 use serde_json::json;
 use std::collections::hash_map::RandomState;
 use std::ffi::OsString;
@@ -300,13 +299,7 @@ impl Worker {
     /// Alive, which lumap, and how long since the app last took requests (`null` before its
     /// first frame; a number that keeps growing means the app is stuck).
     fn ping(&self) -> serde_json::Value {
-        let drained = self.shared.drained.lock().ok().and_then(|at| *at);
-        json!({
-            "ok": true,
-            "lumap": env!("CARGO_PKG_VERSION"),
-            "pid": std::process::id(),
-            "since_drain_ms": drained.map(|at| at.elapsed().as_millis() as u64),
-        })
+        ping(self.shared.drained.lock().ok().and_then(|at| *at))
     }
 
     fn ask(&self, request: LabRequest) -> Reply {
@@ -317,6 +310,17 @@ impl Worker {
         self.shared.wake();
         wait(&answer, timeout, &self.shared.stop)
     }
+}
+
+/// `GET /lab/ping`'s answer: alive, which lumap, and how long since the app last took requests
+/// (`drained`; `null` before its first frame).
+pub fn ping(drained: Option<Instant>) -> serde_json::Value {
+    json!({
+        "ok": true,
+        "lumap": env!("CARGO_PKG_VERSION"),
+        "pid": std::process::id(),
+        "since_drain_ms": drained.map(|at| at.elapsed().as_millis() as u64),
+    })
 }
 
 /// Waits for the app's answer: `504` after `timeout`, `500` when the app dropped the request,
@@ -345,20 +349,13 @@ pub(crate) fn wait(answer: &Receiver<Reply>, timeout: Duration, stop: &AtomicBoo
 }
 
 fn respond(request: tiny_http::Request, reply: Reply) {
-    let status = reply.status();
-    let mut extra = Vec::new();
-    let (mime, body) = match reply {
-        Reply::Json(value) => ("application/json", hide(&value.to_string()).into_bytes()),
-        Reply::Png(png) => ("image/png", png),
-        Reply::Photo { png, framing } => {
-            extra.push(format!("X-Lumap-Framing: {}", hide(&framing.to_string())));
-            ("image/png", png)
-        }
-        Reply::Error(_, message) => (
-            "application/json",
-            hide(&json!({ "error": message }).to_string()).into_bytes(),
-        ),
-    };
+    let Wire {
+        status,
+        content_type: mime,
+        body,
+        framing,
+    } = reply.to_wire();
+    let extra = framing.map(|f| format!("X-Lumap-Framing: {f}"));
     let mut response = tiny_http::Response::from_data(body).with_status_code(status);
     for header in [
         format!("Content-Type: {mime}"),
