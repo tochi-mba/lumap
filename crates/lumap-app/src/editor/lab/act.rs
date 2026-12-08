@@ -119,6 +119,17 @@ fn apply(
             let done = crate::editor::square::square_surface(e, surface, *checker)?;
             return Ok(Some(serde_json::to_value(done).map_err(|e| e.to_string())?));
         }
+        Action::Seek { source, seconds } => {
+            if e.project.source(source).is_none() {
+                return Err(format!("No source {source}."));
+            }
+            let at = e
+                .sources
+                .seek(source, *seconds)
+                .ok_or_else(|| format!("{source} is not a film: it has no moment to go to."))?;
+            let length = e.sources.playhead(source).and_then(|(_, l)| l);
+            return Ok(Some(json!({ "at": at, "length": length })));
+        }
         Action::FollowCamera { dx, dy } => {
             if !(dx.is_finite() && dy.is_finite()) {
                 return Err("dx and dy are numbers of camera pixels.".into());

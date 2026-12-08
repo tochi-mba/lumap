@@ -222,6 +222,16 @@ pub trait FrameSource: Send {
     fn behind(&self) -> f64 {
         0.0
     }
+    /// Moves the playhead to `seconds` (kept inside the file) and returns where it went; the
+    /// picture there follows within a frame or two, paused or not. `None` for a source that
+    /// cannot seek.
+    fn seek(&mut self, _seconds: f64) -> Option<f64> {
+        None
+    }
+    /// The playhead and the length of the file, in seconds, for a source that can seek.
+    fn playhead(&self) -> Option<(f64, Option<f64>)> {
+        None
+    }
 }
 
 /// Why a live source shows a stand-in (black, or its last picture) instead of its own picture.
@@ -430,6 +440,20 @@ impl SourceSet {
     /// unknown ids.
     pub fn behind(&self, id: &str) -> f64 {
         self.sources.get(id).map_or(0.0, |s| s.behind())
+    }
+
+    /// Moves a source's playhead (see [`FrameSource::seek`]); `None` for an unknown id or a
+    /// source that cannot seek.
+    pub fn seek(&mut self, id: &str, seconds: f64) -> Option<f64> {
+        if !seconds.is_finite() {
+            return None;
+        }
+        self.sources.get_mut(id)?.seek(seconds)
+    }
+
+    /// A source's playhead and length, in seconds (see [`FrameSource::playhead`]).
+    pub fn playhead(&self, id: &str) -> Option<(f64, Option<f64>)> {
+        self.sources.get(id)?.playhead()
     }
 
     /// Sets the frame-clock time (seconds) that the next poll renders at.

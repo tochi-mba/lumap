@@ -38,7 +38,10 @@ action list.
   scale on its colour) from the scan: what it sent back under white less black, median over
   its area; surfaces brighter than the darker third on their projector come down towards
   them, never below 0.25, and unseen ones go back to full. The result lists each surface's
-  `brightness` and `level`. `{"do": "square_surface", "surface": "box", "checker": true}`
+  `brightness` and `level`. `{"do": "seek", "source": "film", "seconds": 69.2}` puts that
+  moment of a film on the wall (answering `at`, where it went, and the film's `length`);
+  pause the film first with `{"do": "param", "address": "/source/film/play", "value":
+  false}` to hold the frame while it is photographed. `{"do": "square_surface", "surface": "box", "checker": true}`
   moves a four-corner surface's corners so its picture is a rectangle on the face it lies on,
   as the camera sees it (the face's plane is fitted from the scan; `flat` says how much of the
   surface lies on it, `moved` how far the farthest corner went); `checker` puts a

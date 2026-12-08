@@ -148,6 +148,17 @@ fn source_inspector(
                 });
             }
         });
+        // A scrub bar: put any moment of the film on the wall, paused or playing.
+        if let Some((mut at, Some(length))) = editor.sources.playhead(id) {
+            let r = ui.add(
+                egui::Slider::new(&mut at, 0.0..=length)
+                    .text("Position")
+                    .custom_formatter(|v, _| clock(v)),
+            );
+            if r.changed() {
+                editor.sources.seek(id, at);
+            }
+        }
         let mut speed = pb.speed;
         let r = ui.add(egui::Slider::new(&mut speed, 0.0..=4.0).text("Speed"));
         if r.drag_stopped() || r.lost_focus() {
@@ -357,4 +368,10 @@ pub(in crate::editor::panels) fn crop_preview(
         .weak()
         .small(),
     );
+}
+
+/// Seconds as minutes, seconds and tenths: `1:09.2`.
+fn clock(seconds: f64) -> String {
+    let tenths = (seconds.max(0.0) * 10.0).round() as u64;
+    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
 }

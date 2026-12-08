@@ -8,6 +8,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Any moment of a film on the wall.** A film's inspector has a Position bar: drag it, paused
+  or playing, and that frame is on the wall within a frame or two. The lab's `seek` does the
+  same, so a frame can be photographed on the real objects without playing up to it.
+
 - **Square to the object.** Right-click a four-corner surface on a scanned projector: its
   corners move so its picture is a rectangle on the face it lies on, as the camera sees it
   (the face's plane comes from the scan), optionally with a checkerboard to judge it by. The

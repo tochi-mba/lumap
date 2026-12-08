@@ -251,6 +251,14 @@ pub enum Action {
         #[serde(default)]
         checker: bool,
     },
+    /// Put a moment of a film on the wall: its playhead to `seconds`.
+    /// Pause it first (`/source/<id>/play` false) to hold that frame.
+    Seek {
+        /// Source id.
+        source: String,
+        /// Where, in seconds from the start of the file.
+        seconds: f64,
+    },
     /// Move a surface's corner pins.
     SetCorners {
         /// Surface id.

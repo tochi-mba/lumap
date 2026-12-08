@@ -509,6 +509,22 @@ impl FrameSource for VideoSource {
             self.restart();
         }
     }
+    fn seek(&mut self, seconds: f64) -> Option<f64> {
+        let fps = self.info.fps.max(1.0);
+        let last = self
+            .info
+            .duration
+            .map_or(f64::MAX, |d| (d - 1.0 / fps).max(0.0));
+        let at = seconds.clamp(0.0, last);
+        let first = (at * fps).floor() as i64;
+        self.transport.position = first as f64 / fps;
+        // The picture already shown stays until the one asked for arrives.
+        self.start_at(first);
+        Some(self.transport.position)
+    }
+    fn playhead(&self) -> Option<(f64, Option<f64>)> {
+        Some((self.transport.position, self.info.duration))
+    }
 }
 
 #[cfg(test)]
