@@ -7,6 +7,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ## [Unreleased]
 
 ### Added
+- Lab photos: a phone camera that drops to a sign part way through a photo is waited for (and restarted once) instead of answering 503 at once.
 
 - **Soft surfaces are known.** Each surface now gets its own share of the scan's troubles and
   its focus. A surface out of the projector's focus, or one the scan read badly over, is
