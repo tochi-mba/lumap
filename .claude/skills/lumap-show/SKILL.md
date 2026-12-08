@@ -578,6 +578,13 @@ $LQ act '[{"do":"save"}]'
   scan again from each place people watch from and check the picture from each. A real object
   (a ball lamp) needs no viewpoint: paint its own surface. Something passing behind the object
   and coming out again (occlusion) sells the depth more than anything else.
+- A film's frames are not what the wall gets: H.264 smears light 3 to 30 levels across 8x8
+  blocks, so a bright line 1 to 5 px from a dark band, the border or a capped area lights it.
+  Keep a block of black (8 px) next to bright edges, step brightness down over 3 px beside a
+  cap, and encode five stills with the film's own settings and lint them before a long render
+  (`lint.py --film` checks the finished film). Drive the drawing and the character's track from
+  one plan function, so the travel check can never disagree with what is drawn.
+
 - A piece that sits over the others needs transparency: a film with alpha (`qtrle`,
   `-pix_fmt argb` in a `.mov`) on the full-frame surface, `blend` normal. Only its own pixels
   change the wall; the scene underneath stays.

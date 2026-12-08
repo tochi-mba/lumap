@@ -10,10 +10,11 @@ use lumap_core::project::SourceKind;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-/// The picture: a wide band, sixteen times as wide as tall.
-pub const WIDTH: u32 = 2048;
+/// The picture: a band four times as wide as tall, the shape of a door's width, so letters on
+/// a surface of about that shape are not squashed.
+pub const WIDTH: u32 = 1024;
 /// Its height.
-pub const HEIGHT: u32 = 128;
+pub const HEIGHT: u32 = 256;
 /// The letters' height, as a share of the band's.
 const LETTERS: f32 = 0.58;
 /// How long the band takes to come and go, in seconds.

@@ -281,7 +281,7 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   `"content": {"kind": "notifications"}`) shows the computer's own notifications as they
   arrive: each scrolls across its surface in large letters on a dark band, the app's name in
   amber first, twice, and the band goes clear again. Put it on a flat, wide surface people can
-  read from the room, three or more times as wide as tall. Only notifications that come after
+  read from the room, about four times as wide as tall. Only notifications that come after
   the show opened are shown, the words go to the wall and nowhere else, and hiding the piece (or
   taking it out) keeps them off the wall. Windows only for now.
 
