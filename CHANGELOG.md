@@ -7,6 +7,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ## [Unreleased]
 
 ### Added
+- Notifications banner: an ambient piece that shows the computer's own notifications as they arrive, scrolling across in large letters on a dark band (Windows; nothing is logged). The lab's `notice` action shows a test one.
 - Lab photos: a phone camera that drops to a sign part way through a photo is waited for (and restarted once) instead of answering 503 at once.
 - Ambient changes made while live (a piece, a sound, the mute) are written into the show file two seconds after the last one, like a projector's settings, so a restart brings the scene back as it was.
 - Ambient sound: a piece of the ambient scene can make a sound, heard from where it is on the wall (left or right) and as near or far as it is (farther is quieter and duller). A sound can follow a track so it moves with a character and goes muffled while it is hidden. *Ambient sound* in the top bar and the show-mode screen, the M key, `/ambient/sound` and the lab mute it; *Ambient sound level* and `/ambient/sound_level` set how loud.

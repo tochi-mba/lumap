@@ -537,6 +537,18 @@ pub enum Action {
     },
     /// Take every piece out of the ambient scene.
     AmbientClear,
+    /// Show a notification on every notifications banner, as if the computer had just had it:
+    /// how a banner is checked on the wall without waiting for a real one.
+    Notice {
+        /// The app it is from (`lumap` when `None`).
+        #[serde(default)]
+        app: Option<String>,
+        /// Its first line.
+        title: String,
+        /// The rest.
+        #[serde(default)]
+        body: Option<String>,
+    },
     /// Make the ambient scene what is on the wall now: one piece for every lit surface.
     AmbientKeepWall,
     /// Add a piece of content to the show without touching what is playing.

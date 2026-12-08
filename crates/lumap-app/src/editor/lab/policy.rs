@@ -34,6 +34,7 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
         | Action::AmbientPut { .. }
         | Action::AmbientRemove { .. }
         | Action::AmbientClear
+        | Action::Notice { .. }
         | Action::AmbientKeepWall
         | Action::AddSource { .. }
         | Action::SetContent { .. } => None,

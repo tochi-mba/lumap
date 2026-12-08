@@ -102,6 +102,7 @@ fn samples() -> Vec<Action> {
         s(json!({"do": "ambient_remove", "id": "no-such-piece"})),
         Action::AmbientKeepWall,
         Action::AmbientClear,
+        s(json!({"do": "notice", "title": "Dinner at 8", "body": "see you there"})),
         s(json!({"do": "add_source", "content": {"kind": "clock"}})),
         s(json!({"do": "set_content", "surface": "wall-left", "source": "bars"})),
     ]

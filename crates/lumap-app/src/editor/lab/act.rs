@@ -196,6 +196,7 @@ fn apply(
         | Action::AmbientPut { .. }
         | Action::AmbientRemove { .. }
         | Action::AmbientClear
+        | Action::Notice { .. }
         | Action::AmbientKeepWall
         | Action::AddSource { .. }
         | Action::SetContent { .. } => {

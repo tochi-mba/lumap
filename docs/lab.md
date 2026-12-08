@@ -69,6 +69,9 @@ action list.
   past midnight when `until` is the smaller) and answers
   `piece`; every other piece stays as it is. `ambient_remove` (`id`), `ambient_clear` and
   `ambient_keep_wall` (one piece for every lit surface) are the rest.
+  `{"do": "notice", "app": "Mail", "title": "Dinner at 8", "body": "see you there"}` shows a
+  notification on every notifications banner (`"content": {"kind": "notifications"}`), as if
+  the computer had just had one: how a banner is checked on the wall.
   `{"do": "ambient", "enabled": true, "after": 20, "fade": 3, "level": 0.8, "on": true}`
   sets what is given: `on` shows it now or sends it away, `hold` keeps it off, `hour` holds an hour of the day
   (0 to 24) in place of the clock's so the pieces of that part of the day can be looked at now

@@ -129,6 +129,14 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
             Ok(None)
         }
         Action::AmbientClear => Ok(Some(json!({ "pieces": e.ambient_clear() }))),
+        Action::Notice { app, title, body } => {
+            lumap_sources::live_input::notices::push(
+                app.as_deref().unwrap_or("lumap"),
+                title,
+                body.as_deref().unwrap_or(""),
+            );
+            Ok(None)
+        }
         Action::AmbientKeepWall => match e.ambient_keep_wall() {
             0 => Err("Nothing is lit on the wall to keep.".into()),
             n => Ok(Some(json!({ "pieces": n }))),

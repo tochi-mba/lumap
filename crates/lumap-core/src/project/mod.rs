@@ -182,6 +182,27 @@ pub enum SourceKind {
         #[serde(default, skip_serializing_if = "clockface::not")]
         wide: bool,
     },
+    /// The computer's own notifications as they arrive, scrolling across in large letters on
+    /// a dark band. Clear while there is nothing new to show.
+    Notifications {
+        /// How fast the words go by, in band heights a second.
+        #[serde(default = "default_notice_speed")]
+        speed: f32,
+        /// The letters' colour, RGBA in `[0,1]`.
+        #[serde(default = "default_white")]
+        color: [f32; 4],
+        /// How many times each notification goes across.
+        #[serde(default = "default_notice_passes")]
+        passes: u32,
+    },
+}
+
+fn default_notice_speed() -> f32 {
+    2.5
+}
+
+fn default_notice_passes() -> u32 {
+    2
 }
 
 fn default_fps() -> f64 {
@@ -315,6 +336,7 @@ impl SourceKind {
             Self::Sequence { .. } => "sequence",
             Self::Generator { .. } => "generator",
             Self::Clock { .. } => "clock",
+            Self::Notifications { .. } => "notifications",
         }
     }
 }

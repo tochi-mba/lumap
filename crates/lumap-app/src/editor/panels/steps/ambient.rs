@@ -40,6 +40,14 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
     let mut all = vec![
         ("Clock with hands".to_string(), clock(ClockFace::Analog)),
         ("Clock with digits".to_string(), clock(ClockFace::Digital)),
+        (
+            "Notifications banner".to_string(),
+            Content::Kind(SourceKind::Notifications {
+                speed: 2.5,
+                color: [1.0; 4],
+                passes: 2,
+            }),
+        ),
     ];
     all.extend(lumap_core::looks::LOOKS.iter().map(|l| {
         (

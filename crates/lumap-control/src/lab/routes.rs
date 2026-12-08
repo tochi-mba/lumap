@@ -344,6 +344,9 @@ pub(super) fn check(actions: &[Action]) -> Result<(), Refusal> {
             Action::Param { address, .. } => {
                 ParamAddress::parse(address).err().map(|e| e.to_string())
             }
+            Action::Notice { title, .. } if title.trim().is_empty() => {
+                Some("a notice needs a title".into())
+            }
             Action::StoreCue { fade, .. } if *fade < 0.0 => {
                 Some(format!("fade must not be negative, not {fade}"))
             }

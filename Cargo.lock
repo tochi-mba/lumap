@@ -2298,6 +2298,7 @@ dependencies = [
 name = "lumap-sources"
 version = "0.7.1"
 dependencies = [
+ "ab_glyph",
  "image",
  "log",
  "lumap-core",

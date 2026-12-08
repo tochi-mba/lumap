@@ -568,6 +568,20 @@ $LQ act '[{"do":"save"}]'
   "glow":0.6,"seconds":false,"hours24":false,"color":[1,0.9,0.7,1]}` on a surface about three
   times as wide as tall. `glow` is a soft halo; keep it under 0.7 on pale surfaces.
 
+- 3D illusions (a globe floating in a doorway, a hole in a box): draw the thing as it should look
+  **from where people stand**, not on the projector's grid. A close-up scan gives, for every
+  projector pixel, the camera point it lights (`localscan.py`: Gray-code stripes over a box,
+  decoded per camera pixel). Draw the object in that camera's pixels and look each projector
+  pixel up: the pieces landing on different surfaces (far door, the gap between leaves, a jamb)
+  then line up from that spot into one object. Even the surfaces out with the scan's white and
+  black photos (a pale jamb gets less, a dark door more). It only holds near the scanned spot:
+  scan again from each place people watch from and check the picture from each. A real object
+  (a ball lamp) needs no viewpoint: paint its own surface. Something passing behind the object
+  and coming out again (occlusion) sells the depth more than anything else.
+- A piece that sits over the others needs transparency: a film with alpha (`qtrle`,
+  `-pix_fmt argb` in a `.mov`) on the full-frame surface, `blend` normal. Only its own pixels
+  change the wall; the scene underneath stays.
+
 ## Ground rules
 
 - `lab-runs/` is git-ignored scratch. Shows, art, photos and scripts for a run live in `$RUN`.

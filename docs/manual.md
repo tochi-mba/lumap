@@ -277,6 +277,13 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   the show-mode screen (the `M` key, `/ambient/sound`) mutes or hears them all at once;
   *Ambient sound level* sets how loud. Each sound is made ready once with ffmpeg the first time
   it plays (a few seconds), into the computer's temporary folder.
+- **Notifications banner.** *Notifications banner* in a piece's content menu (or
+  `"content": {"kind": "notifications"}`) shows the computer's own notifications as they
+  arrive: each scrolls across its surface in large letters on a dark band, the app's name in
+  amber first, twice, and the band goes clear again. Put it on a flat, wide surface people can
+  read from the room, three or more times as wide as tall. Only notifications that come after
+  the show opened are shown, the words go to the wall and nowhere else, and hiding the piece (or
+  taking it out) keeps them off the wall. Windows only for now.
 
 A clock shows the computer's local time and follows summer time. A piece whose surface or
 content was deleted goes with it, in the same undo step.

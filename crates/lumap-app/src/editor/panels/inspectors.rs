@@ -283,7 +283,9 @@ fn source_inspector(
             let kind = source.kind.clone();
             super::steps::roomview::controls(ui, editor, id, &kind);
         }
-        SourceKind::TestPattern { .. } | SourceKind::Spout { .. } => {}
+        SourceKind::TestPattern { .. }
+        | SourceKind::Spout { .. }
+        | SourceKind::Notifications { .. } => {}
     }
     ui.separator();
     let used = editor

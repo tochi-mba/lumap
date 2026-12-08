@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 pub mod audio;
+pub mod banner;
 pub mod clock;
 pub mod generator;
 pub mod instep;
@@ -350,6 +351,13 @@ pub fn open_source_with(
                 wide: *wide,
             },
             timepiece::wall_clock(),
+        ))),
+        kind @ SourceKind::Notifications { .. } => Ok(Box::new(banner::BannerSource::new(
+            banner::Look::of(kind).unwrap_or(banner::Look {
+                speed: 2.5,
+                color: [1.0; 4],
+                passes: 2,
+            }),
         ))),
     }
 }
