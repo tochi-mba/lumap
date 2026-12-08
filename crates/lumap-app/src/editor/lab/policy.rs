@@ -4,8 +4,10 @@
 
 use lumap_control::lab::Action;
 
-/// Why `action` is refused while the show is live, or `None` when it may run then.
-pub fn refused_live(action: &Action) -> Option<&'static str> {
+/// Why `action` is refused while the show is live, or `None` when it may run then. `wall_free`
+/// is true when no show is running, only the ambient scene, which steps aside for a pattern
+/// and comes back: a room that idles in ambient is always live and must still be checkable.
+pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
     match action {
         // Looking around, and pacing, change nothing on the wall.
         Action::Step { .. } | Action::Select { .. } | Action::Wait { .. } => None,
@@ -54,12 +56,13 @@ pub fn refused_live(action: &Action) -> Option<&'static str> {
         Action::AddSongs { .. } | Action::MakeShow { .. } | Action::ClearShow => {
             Some("Leave show mode to change the music or the made show.")
         }
-        Action::Identify => {
-            Some("Leave show mode to identify the projectors: it would draw over the show.")
-        }
-        Action::Overlay { .. } | Action::ShowPattern { .. } => {
-            Some("Leave show mode to put a pattern on a projector: it would draw over the show.")
-        }
+        Action::Identify | Action::Overlay { .. } | Action::ShowPattern { .. } if wall_free => None,
+        Action::Identify => Some(
+            "A show is running: wait for it to end, or leave show mode, to identify the projectors.",
+        ),
+        Action::Overlay { .. } | Action::ShowPattern { .. } => Some(
+            "A show is running: wait for it to end, or leave show mode, to put up a pattern.",
+        ),
         Action::Undo | Action::Redo => Some("Leave show mode to undo or redo."),
     }
 }

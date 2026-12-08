@@ -110,6 +110,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   one of eight parts of the day from *Dawn* to *Night*, or any `from` and `until`, and the
   scene swaps its pieces by the clock. A clock can glow (`glow`) and its digits can be drawn
   `wide`, three times as wide as tall, for a shelf or the space under a counter.
+  A room that idles in Ambient is always live, and it can still be checked: while no show
+  runs, projector and outline checks, close-ups, patterns and identify borrow the wall and
+  give it back; while one runs they wait.
 
 - **One picture across surfaces.** Right-click a surface for "Share one picture" (with the
   others selected) or "Across the room": one source is laid across them as the camera sees
