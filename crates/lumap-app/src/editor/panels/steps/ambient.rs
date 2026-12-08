@@ -46,6 +46,7 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
                 speed: 2.5,
                 color: [1.0; 4],
                 passes: 2,
+                wide: 4.0,
             }),
         ),
     ];

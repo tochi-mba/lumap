@@ -10,11 +10,9 @@ use lumap_core::project::SourceKind;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-/// The picture: a band four times as wide as tall, the shape of a door's width, so letters on
-/// a surface of about that shape are not squashed.
-pub const WIDTH: u32 = 1024;
-/// Its height.
-pub const HEIGHT: u32 = 256;
+/// The band's height in pixels; its width is this times the look's `wide`, so the letters keep
+/// their shape on a long, thin place (a door's top rail) as on a squarer one.
+pub const HEIGHT: u32 = 160;
 /// The letters' height, as a share of the band's.
 const LETTERS: f32 = 0.58;
 /// How long the band takes to come and go, in seconds.
@@ -37,6 +35,27 @@ pub struct Look {
     pub color: [f32; 4],
     /// How many times each goes across.
     pub passes: u32,
+    /// How many times as wide as tall.
+    pub wide: f32,
+}
+
+impl Look {
+    /// The band's width in pixels.
+    #[must_use]
+    pub fn width(&self) -> u32 {
+        let wide = if self.wide.is_finite() {
+            self.wide.clamp(1.0, 32.0)
+        } else {
+            4.0
+        };
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            clippy::cast_precision_loss
+        )]
+        let w = (HEIGHT as f32 * wide).round() as u32;
+        w
+    }
 }
 
 impl Look {
@@ -48,10 +67,12 @@ impl Look {
                 speed,
                 color,
                 passes,
+                wide,
             } => Some(Self {
                 speed: *speed,
                 color: *color,
                 passes: *passes,
+                wide: *wide,
             }),
             _ => None,
         }
@@ -93,11 +114,7 @@ impl BannerSource {
             seen: notices::newest(),
             waiting: VecDeque::new(),
             showing: None,
-            empty: Arc::new(Frame {
-                width: WIDTH,
-                height: HEIGHT,
-                rgba: vec![0; (WIDTH * HEIGHT * 4) as usize],
-            }),
+            empty: empty(look.width()),
             font: FontRef::try_from_slice(FONT).ok(),
         }
     }
@@ -114,7 +131,8 @@ impl BannerSource {
 
     /// The band's offset at `t`: where the words' left edge is, in pixels.
     fn offset(&self, s: &Showing, t: f64) -> f64 {
-        f64::from(WIDTH) - (t - s.started) * f64::from(self.look.speed.max(0.1)) * f64::from(HEIGHT)
+        f64::from(self.look.width())
+            - (t - s.started) * f64::from(self.look.speed.max(0.1)) * f64::from(HEIGHT)
     }
 }
 
@@ -201,9 +219,17 @@ fn words(n: &Notice) -> String {
     s
 }
 
-/// The frame: the band at `fade` (0..1) with the strip's left edge at `x`.
-fn paint(strip: &Strip, x: f64, fade: f32, color: [f32; 4]) -> Frame {
-    let (w, h) = (WIDTH as usize, HEIGHT as usize);
+fn empty(width: u32) -> Arc<Frame> {
+    Arc::new(Frame {
+        width,
+        height: HEIGHT,
+        rgba: vec![0; (width * HEIGHT * 4) as usize],
+    })
+}
+
+/// The frame, `width` wide: the band at `fade` (0..1) with the strip's left edge at `x`.
+fn paint(strip: &Strip, width: u32, x: f64, fade: f32, color: [f32; 4]) -> Frame {
+    let (w, h) = (width as usize, HEIGHT as usize);
     let mut rgba = vec![0u8; w * h * 4];
     #[allow(clippy::cast_precision_loss)]
     for y in 0..h {
@@ -256,7 +282,7 @@ fn paint(strip: &Strip, x: f64, fade: f32, color: [f32; 4]) -> Frame {
         }
     }
     Frame {
-        width: WIDTH,
+        width,
         height: HEIGHT,
         rgba,
     }
@@ -300,13 +326,22 @@ impl FrameSource for BannerSource {
         }
         #[allow(clippy::cast_possible_truncation)]
         let fade = fade.clamp(0.0, 1.0) as f32;
-        Some(Arc::new(paint(&s.strip, x, fade, self.look.color)))
+        Some(Arc::new(paint(
+            &s.strip,
+            self.look.width(),
+            x,
+            fade,
+            self.look.color,
+        )))
     }
     fn is_live(&self) -> bool {
         true
     }
     fn configure(&mut self, kind: &SourceKind) {
         if let Some(look) = Look::of(kind) {
+            if look.width() != self.look.width() {
+                self.empty = empty(look.width());
+            }
             self.look = look;
         }
     }
@@ -322,6 +357,7 @@ mod tests {
             speed: 4.0,
             color: [1.0; 4],
             passes: 1,
+            wide: 4.0,
         }
     }
 
@@ -361,10 +397,16 @@ mod tests {
             speed: 1.5,
             color: [0.5; 4],
             passes: 3,
+            wide: 12.0,
         };
         let mut b = BannerSource::new(look());
         b.configure(&kind);
         assert_eq!(b.look, Look::of(&kind).unwrap());
+        assert_eq!(
+            b.frame(0.0).unwrap().width,
+            HEIGHT * 12,
+            "the band takes its new shape"
+        );
         assert!(Look::of(&SourceKind::Solid { color: [1.0; 4] }).is_none());
     }
 }

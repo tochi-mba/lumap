@@ -194,6 +194,10 @@ pub enum SourceKind {
         /// How many times each notification goes across.
         #[serde(default = "default_notice_passes")]
         passes: u32,
+        /// How many times as wide as tall the band is: the shape of the place it sits (a door's
+        /// top rail is long and thin), so the letters keep their own shape.
+        #[serde(default = "default_notice_wide")]
+        wide: f32,
     },
 }
 
@@ -203,6 +207,10 @@ fn default_notice_speed() -> f32 {
 
 fn default_notice_passes() -> u32 {
     2
+}
+
+fn default_notice_wide() -> f32 {
+    4.0
 }
 
 fn default_fps() -> f64 {

@@ -357,6 +357,7 @@ pub fn open_source_with(
                 speed: 2.5,
                 color: [1.0; 4],
                 passes: 2,
+                wide: 4.0,
             }),
         ))),
     }
