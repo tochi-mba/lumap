@@ -175,7 +175,36 @@ impl LumapApp {
             show: self.editor.project.name.clone(),
             folders,
             space: files::disk(),
+            crop: self.record_crop(),
         }
+    }
+
+    /// Where the projectors show in the camera's picture, as the scans saw it (moved with the
+    /// camera when it has moved since): the part a recording keeps.
+    fn record_crop(&self) -> Option<[f64; 4]> {
+        let shift = self
+            .live
+            .moved
+            .moved
+            .as_ref()
+            .map_or((0.0, 0.0), |m| (m.dx, m.dy));
+        let lit: Vec<[f64; 4]> = self
+            .editor
+            .scans
+            .ready()
+            .iter()
+            .filter_map(|s| {
+                let [x0, y0, x1, y1] = s.lit?;
+                let (w, h) = (f64::from(s.white.width), f64::from(s.white.height));
+                Some([
+                    (f64::from(x0) + shift.0) / w,
+                    (f64::from(y0) + shift.1) / h,
+                    (f64::from(x1 + 1) + shift.0) / w,
+                    (f64::from(y1 + 1) + shift.1) / h,
+                ])
+            })
+            .collect();
+        lumap_sources::record::crop::around(&lit)
     }
 
     /// Tells an OSC controller whether a recording is on (`/record/active`), for its light.

@@ -72,6 +72,7 @@ pub(super) fn plan(folders: &[&Path], free: &Arc<AtomicU64>) -> Plan {
         show: "Dream".into(),
         folders: folders.iter().map(|f| f.to_path_buf()).collect(),
         space,
+        crop: None,
     }
 }
 

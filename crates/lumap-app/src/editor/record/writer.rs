@@ -252,6 +252,7 @@ impl Writer {
 
     /// Takes the camera's newest picture, when there is a new one.
     fn look(&mut self, stream: Option<&Arc<dyn CameraStream>>) {
+        let area = self.plan.crop;
         let Some(roll) = &mut self.roll else {
             return;
         };
@@ -270,7 +271,7 @@ impl Writer {
         roll.seen = seen;
         if let Some(frame) = stream.latest() {
             roll.dark = lumap_vision::feed::is_dead(frame.width, frame.height, &frame.rgba);
-            roll.held = fitted(frame, roll.size);
+            roll.held = fitted(framed(frame, area), roll.size);
         }
     }
 
@@ -315,6 +316,7 @@ impl Writer {
     /// Starts a file for a recording whose first picture is `first`, in the first folder of
     /// the plan that takes one.
     fn open(&mut self, first: &Arc<Frame>, now: Instant) -> Result<Roll, String> {
+        let first = &framed(Arc::clone(first), self.plan.crop);
         let size = fit((first.width, first.height));
         let name = files::clean_name(&self.plan.show);
         let mut why = String::from("there is no folder to record into");
@@ -459,6 +461,14 @@ impl Writer {
 /// When slot `n` of a file is due, counted from its first.
 fn slot_time(n: u64) -> Duration {
     Duration::from_micros(n.saturating_mul(1_000_000) / u64::from(FPS))
+}
+
+/// `frame` cut to the part of the picture recorded, when there is one.
+fn framed(frame: Arc<Frame>, area: Option<[f64; 4]>) -> Arc<Frame> {
+    match area {
+        Some(area) => Arc::new(lumap_sources::record::crop::cut(&frame, area)),
+        None => frame,
+    }
 }
 
 /// `frame` at the recording's size: itself when it has that size, cut by the odd row or
