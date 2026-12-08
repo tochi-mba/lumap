@@ -284,7 +284,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   projector brightens by a few levels), with "close the curtains or scan after dark, or scan
   anyway"; afterwards such areas are named `washed` among the scan's troubles, with the same
   advice first on the result, where they used to be called blurred. The lab's state has
-  `scan_running` and `scan_outcome`.
+  `scan_running` and `scan_outcome`. `POST /lab/closeup` with `"slow": true` reads such an area
+  after all: full-brightness stripes, each photo a median of 7 frames, and a lower floor.
 
 - **Coarse readings no longer count as fine.** A camera pixel that read only the coarse
   stripes is kept with the width of the band it read (saved in the map's file); where a

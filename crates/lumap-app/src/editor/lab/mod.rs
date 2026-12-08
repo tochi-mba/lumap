@@ -312,7 +312,8 @@ impl LabRuntime {
                 area,
                 levels,
                 finest,
-            } => match closeup::Run::start(app, &projector, area, levels, finest) {
+                slow,
+            } => match closeup::Run::start(app, &projector, area, levels, finest, slow) {
                 Ok(run) => self.waits.push(Wait::Closeup {
                     pending,
                     run: Box::new(run),

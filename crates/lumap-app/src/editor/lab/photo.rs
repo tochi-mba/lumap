@@ -28,12 +28,35 @@ struct Up {
 }
 
 /// Shows pictures on a projector and photographs them, one at a time.
-#[derive(Default)]
 pub struct Taker {
     up: Option<Up>,
+    /// Frames each photo is the median of.
+    frames: usize,
+    /// How long a picture is up before its photo starts.
+    settle: Duration,
+}
+
+impl Default for Taker {
+    fn default() -> Self {
+        Self {
+            up: None,
+            frames: FRAMES,
+            settle: SETTLE,
+        }
+    }
 }
 
 impl Taker {
+    /// A taker whose photos are the median of `frames`, started `settle` after each picture
+    /// goes up: steadier, for faint pictures.
+    pub fn patient(frames: usize, settle: Duration) -> Self {
+        Self {
+            up: None,
+            frames: frames.max(1),
+            settle,
+        }
+    }
+
     /// Call every frame with the picture wanted. The first call puts `picture()` on
     /// `projector`; later ones wait for its photo. `Ok(None)` while waiting, the photo when it
     /// is taken (the next call then shows the next picture), or why it cannot be.
@@ -69,7 +92,7 @@ impl Taker {
         if waited > LONGEST {
             return Err(warm::NO_PICTURE.into());
         }
-        if waited >= SETTLE && stream.frames_seen() > up.seen {
+        if waited >= self.settle && stream.frames_seen() > up.seen {
             up.seen = stream.frames_seen();
             if let Some(f) = stream.latest() {
                 let patient = now < *up.unsteady.get_or_insert(now + warm::UNSTEADY);
@@ -83,7 +106,7 @@ impl Taker {
                 }
             }
         }
-        if up.got.len() < FRAMES {
+        if up.got.len() < self.frames {
             self.up = Some(up);
             return Ok(None);
         }

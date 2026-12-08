@@ -14,6 +14,10 @@ use std::time::Instant;
 
 /// Camera pixels looked at around where the room scan saw the box.
 const MARGIN: u32 = 12;
+/// A slow close-up's photos: the median of this many frames...
+const SLOW_FRAMES: usize = 7;
+/// ...taken this long after each picture goes up.
+const SLOW_SETTLE: std::time::Duration = std::time::Duration::from_millis(1800);
 
 /// A close-up scan under way.
 pub struct Run {
@@ -25,6 +29,8 @@ pub struct Run {
     photos: Vec<Gray>,
     region: [u32; 4],
     taker: Taker,
+    /// Read slowly, for an area daylight washes out.
+    slow: bool,
 }
 
 impl Run {
@@ -35,6 +41,7 @@ impl Run {
         area: [u32; 4],
         levels: Option<(u8, u8)>,
         finest: Option<u32>,
+        slow: bool,
     ) -> Result<Self, String> {
         if app.editor.show_mode {
             return Err("Leave show mode to scan.".into());
@@ -61,8 +68,14 @@ impl Run {
         if let Some(finest) = finest {
             scan.finest = finest;
         }
+        // Daylight swamps the stripes on pale paint: the brightest the projector has, and a
+        // lower floor that the median of many frames can afford.
+        let levels = levels.or(slow.then_some((255, 0)));
         if let Some((level, low)) = levels {
             (scan.level, scan.low) = (level, low);
+        }
+        if slow {
+            scan.min_diff = closeup::SLOW_MIN_DIFF;
         }
         Ok(Self {
             projector: projector.to_string(),
@@ -71,7 +84,12 @@ impl Run {
             at: 0,
             photos: Vec::new(),
             region: [0; 4],
-            taker: Taker::default(),
+            taker: if slow {
+                Taker::patient(SLOW_FRAMES, SLOW_SETTLE)
+            } else {
+                Taker::default()
+            },
+            slow,
         })
     }
 
@@ -146,6 +164,7 @@ impl Run {
             "level": self.scan.level,
             "low": self.scan.low,
             "surround": self.scan.surround,
+            "slow": self.slow,
             "photos": self.photos.len(),
             "read": summary.read,
             "of": summary.of,

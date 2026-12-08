@@ -98,6 +98,10 @@ pub enum LabRequest {
         levels: Option<(u8, u8)>,
         /// The finest stripe pair shown, as a bit (2 = 4 px stripes); the default when `None`.
         finest: Option<u32>,
+        /// Read slowly, for an area daylight washes out: full-brightness stripes, each photo
+        /// the median of many frames, and a lower floor. Several minutes.
+        #[serde(default)]
+        slow: bool,
     },
     /// `POST /lab/outline_check`: draws an outline on the wall as a thin line, photographs it
     /// and measures it against the object's edge, all the way round.

@@ -400,6 +400,8 @@ fn closeup(body: &[u8]) -> Result<LabRequest, Refusal> {
         low: Option<u8>,
         #[serde(default)]
         finest: Option<u32>,
+        #[serde(default)]
+        slow: bool,
     }
 
     let b: Body = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
@@ -421,6 +423,7 @@ fn closeup(body: &[u8]) -> Result<LabRequest, Refusal> {
         area: b.area,
         levels,
         finest: b.finest,
+        slow: b.slow,
     })
 }
 

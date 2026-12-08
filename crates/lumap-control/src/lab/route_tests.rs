@@ -136,6 +136,7 @@ fn every_post_route() {
             area: [480, 840, 256, 256],
             levels: None,
             finest: None,
+            slow: false,
         }
     );
     assert_eq!(
@@ -149,6 +150,21 @@ fn every_post_route() {
             area: [0, 0, 64, 64],
             levels: Some((50, 12)),
             finest: Some(3),
+            slow: false,
+        }
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/closeup",
+            r#"{"projector":"wall","box":[0,0,64,64],"slow":true}"#
+        ),
+        LabRequest::Closeup {
+            projector: "wall".into(),
+            area: [0, 0, 64, 64],
+            levels: None,
+            finest: None,
+            slow: true,
         }
     );
     assert_eq!(

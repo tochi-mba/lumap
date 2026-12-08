@@ -27,6 +27,10 @@ pub const AIM: f64 = 210.0;
 pub const FINEST: u32 = 2;
 /// A stripe and its inverse must differ by this many grey levels to be read.
 pub const MIN_DIFF: u8 = 6;
+/// The floor for a slow close-up, whose photos are medians of many frames: on pale paint in
+/// daylight a stripe and its inverse differ by only a few levels, far above that median's
+/// noise.
+pub const SLOW_MIN_DIFF: u8 = 3;
 /// Stripe pairs a pixel must read on each axis, coarsest first, to count at all.
 pub const MIN_PAIRS: u32 = 3;
 
@@ -61,6 +65,8 @@ pub struct Closeup {
     pub low: u8,
     /// Everything outside the box.
     pub surround: u8,
+    /// A stripe and its inverse must differ by this many levels to be read.
+    pub min_diff: u8,
 }
 
 fn bits(n: u32) -> u32 {
@@ -101,6 +107,7 @@ impl Closeup {
             level,
             low,
             surround: SURROUND,
+            min_diff: MIN_DIFF,
         })
     }
 
@@ -192,7 +199,7 @@ impl Closeup {
                     for bit in (finest..=top).rev() {
                         let (a, b) = (photos[at].data[i], photos[at + 1].data[i]);
                         at += 2;
-                        if a.abs_diff(b) < MIN_DIFF {
+                        if a.abs_diff(b) < self.min_diff {
                             at += 2 * (bit - finest) as usize;
                             break;
                         }
@@ -459,6 +466,31 @@ mod tests {
         // Photos that are not this scan's read nothing.
         assert_eq!(scan.decode(&shots[1..], region), []);
         assert_eq!(scan.decode(&[], region), []);
+    }
+
+    #[test]
+    fn pale_paint_in_daylight_reads_only_slowly() {
+        // Full-brightness stripes on a wall the room already lights to 170: a stripe and its
+        // inverse differ by five levels.
+        let mut scan = Closeup::new((1920, 1080), [350, 250, 256, 256]).unwrap();
+        (scan.level, scan.low) = (255, 0);
+        let shots: Vec<Gray> = photos(&scan, |_, _| 0.02, |_, _| 0)
+            .into_iter()
+            .map(|g| Gray::from_fn(g.width, g.height, |x, y| g.get(x, y).saturating_add(165)))
+            .collect();
+        let region = [0, 0, 160, 120];
+        assert_eq!(
+            scan.decode(&shots, region),
+            [],
+            "too faint for the usual floor"
+        );
+        scan.min_diff = SLOW_MIN_DIFF;
+        let readings = scan.decode(&shots, region);
+        assert!(readings.len() > 8000, "{}", readings.len());
+        for r in &readings {
+            let px = 300 + r.cam.0 * 5 / 2;
+            assert!((r.proj[0] - px as f32).abs() <= 2.5, "{r:?} sees {px}");
+        }
     }
 
     #[test]

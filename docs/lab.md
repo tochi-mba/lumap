@@ -111,6 +111,9 @@ action list.
   else so a phone's exposure holds still, stripes lit for what the object reads under that
   grey (or `"level"` and `"low"`), 4 pixel stripes at the finest (`"finest": 2`). The
   answer says how many camera pixels read and to what band width. About a minute.
+  `"slow": true` reads an area daylight washes out (a `washed` trouble): full-brightness
+  stripes, each photo the median of 7 frames taken 1.8 s after it goes up, and a floor of 3
+  levels between a stripe and its inverse where the usual is 6. Several minutes for a box.
 - `POST /lab/outline_check` with `{"projector": "wall", "points": [[x, y], ...]}`
   (projector pixels) draws the outline on the wall as a thin line on grey, photographs it
   with and without, finds the object's real edge in the photo (`"step"`: `darker` when the
