@@ -63,18 +63,18 @@ action list.
   between shows) is changed one piece at a time, live or not:
   `{"do": "ambient_put", "surface": "lamp", "content": {"kind": "clock", "face": "analog"}}`
   puts a piece on a surface (give exactly one of `content`, `look` and `source`; `id` names it
-  or replaces the piece of that id; `opacity`, `blend` and `when` (`always`, `morning`, `day`,
-  `evening`, `night`)
-  are optional) and answers
+  or replaces the piece of that id; `opacity`, `blend` and the part of the
+  day are optional: `when` names it (`always`, `dawn`, `morning`, `midday`, `afternoon`,
+  `golden`, `dusk`, `evening`, `night`), or `from` and `until` give its own hours, 0 to 24,
+  past midnight when `until` is the smaller) and answers
   `piece`; every other piece stays as it is. `ambient_remove` (`id`), `ambient_clear` and
   `ambient_keep_wall` (one piece for every lit surface) are the rest.
   `{"do": "ambient", "enabled": true, "after": 20, "fade": 3, "level": 0.8, "on": true}`
-  sets what is given: `on` shows it now or sends it away, `hold` keeps it off, `morning_from`,
-  `day_from`, `evening_from` and `night_from` are the hours (0 to 24) at which the pieces marked
-  for each part of the day take over, and `part` holds one part whatever the hour so its pieces
-  can be looked at (`"part": "always"` follows the clock again). `ambient` in
+  sets what is given: `on` shows it now or sends it away, `hold` keeps it off, `hour` holds an hour of the day
+  (0 to 24) in place of the clock's so the pieces of that part of the day can be looked at now
+  (`"hour": null` follows the clock again). `ambient` in
   `/lab/state` has the settings, `state` (`off`, `waiting`, `fading_in`, `on`, `fading_out`),
-  `mix`, `next_in`, `part` (null while no piece asks about the hour), `held_part` and every piece in full. Never rewrite the show file for content:
+  `mix`, `next_in`, `hour` (the hour it is at; null while no piece has hours of its own), `held_hour` and every piece in full. Never rewrite the show file for content:
   `{"do": "add_source", "id": "film", "content": {"kind": "video", "path": "a.mp4"}}` and
   `{"do": "set_content", "surface": "box", "source": "film"}` add it without closing a window,
   and `param` works while live (it arrives as a controller's value would). `{"do": "square_surface", "surface": "box", "checker": true}`

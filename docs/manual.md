@@ -232,19 +232,25 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   shape, cut-outs and level, so re-mapping the surface moves its piece with it. Adding or
   removing a piece never touches the others. *Use what is on the wall* makes a piece of
   every surface that is lit now.
+- **The clock.** Its settings are in the content inspector: hands or digits, seconds, 12 or
+  24 hours, its colour, a *Clock glow* (a soft halo round the strokes, like a lit sign) and
+  *Wide digits*, which draws the digits three times as wide as tall so they fill a shelf or
+  the dark space under a counter instead of sitting small in a square. Put a clock where the
+  projector is in focus and the surface is dark: that is where it can be read.
 - **When it plays.** With *Show between shows* ticked and lumap live, the scene fades in
   once the room has been quiet for *Comes back after* seconds (20 at first). GO takes it away
   within a second and the show plays; when the cue list has run out, or was stopped, the wait
   starts again. A list stepped by hand keeps the room until its last cue. Going live with
   the scene switched on brings it up at once. Blackout is black, always. A scan, a test
   pattern or a calibration overlay takes the wall at once and gives it back afterwards.
-- **By the time of day.** Each piece has a choice beside it: *All day*, *Morning*, *Day*,
-  *Evening* or *Night*. A daylit room needs bolder, brighter pictures than the same room at
-  dusk or after dark, so put one for each on a surface and the clock picks: morning from 6:00,
-  day from 10:00, evening from 17:00, night from 21:00 (`morning_from`, `day_from`,
-  `evening_from` and `night_from` under `[ambient]` in the show file, or `/ambient/day_from`
-  and its three siblings). The swap happens on the hour, at once. A part of the day with no
-  piece of its own shows only the pieces marked *All day*.
+- **By the time of day.** Each piece has a choice beside it: *All day*, or one of eight parts
+  of the day: *Dawn* (5 to 7), *Morning* (7 to 10), *Midday* (10 to 13), *Afternoon* (13 to
+  16), *Golden hour* (16 to 18), *Dusk* (18 to 20), *Evening* (20 to 23) and *Night* (23 to 5).
+  A daylit room needs bolder, brighter pictures than the same room at dusk or after dark, so
+  put one for each on a surface and the clock picks; the swap happens on the hour, at once. A
+  part of the day with no piece of its own shows only the pieces marked *All day*, such as a
+  clock. Any other hours can be written in the show file (`hours = { from = 6.5, until = 9.0 }`
+  on the piece; `until` may be past midnight).
 - **By hand.** *Show ambient now* (the `A` key, the phone remote's Ambient button,
   `/ambient/on`) shows it or sends it away, while editing too, to see it on the wall.
   `/ambient/hold 1` keeps it off until `/ambient/hold 0`.

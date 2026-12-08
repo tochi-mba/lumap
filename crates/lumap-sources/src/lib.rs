@@ -332,12 +332,16 @@ pub fn open_source_with(
             seconds,
             hours24,
             color,
+            glow,
+            wide,
         } => Ok(Box::new(timepiece::ClockSource::new(
             timepiece::Look {
                 face: *face,
                 seconds: *seconds,
                 hours24: *hours24,
                 color: *color,
+                glow: *glow,
+                wide: *wide,
             },
             timepiece::wall_clock(),
         ))),

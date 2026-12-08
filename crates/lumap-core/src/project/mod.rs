@@ -150,6 +150,14 @@ pub enum SourceKind {
         /// Colour, RGBA in `[0,1]`.
         #[serde(default = "default_white")]
         color: [f32; 4],
+        /// A soft halo of the same colour round every stroke, 0 (none) to 1: a lit sign
+        /// rather than a printed one.
+        #[serde(default, skip_serializing_if = "clockface::no_glow")]
+        glow: f32,
+        /// Digits drawn three times as wide as tall, filling a wide place (a shelf, the
+        /// space under a counter) instead of a square; hands ignore it.
+        #[serde(default, skip_serializing_if = "clockface::not")]
+        wide: bool,
     },
 }
 
@@ -980,7 +988,7 @@ mod migrate;
 mod params;
 mod validate;
 
-pub use ambient::{Ambient, Piece, When, FASTEST_LEAVE, OWN_SOURCE};
+pub use ambient::{day_part, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_LEAVE, OWN_SOURCE};
 pub use camera::{Brush, CameraSetup, PaintInput, RoomEffect, Zone};
 pub use clockface::ClockFace;
 pub use demo::demo_project;

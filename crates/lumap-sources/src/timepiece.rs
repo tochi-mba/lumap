@@ -95,9 +95,34 @@ pub struct Look {
     pub hours24: bool,
     /// Colour, RGBA in `[0,1]`.
     pub color: [f32; 4],
+    /// A soft halo round every stroke, 0 to 1.
+    pub glow: f32,
+    /// Digits in a picture three times as wide as tall.
+    pub wide: bool,
 }
 
 impl Look {
+    /// The size a clock source draws at: [`CLOCK_SIZE`] on its shorter side.
+    #[must_use]
+    pub fn size(self) -> u32 {
+        if self.picture(3).1 == 1 {
+            CLOCK_SIZE * 3 / 2
+        } else {
+            CLOCK_SIZE
+        }
+    }
+
+    /// The picture's size in pixels when its longer side is `size`: square, or three to one
+    /// for wide digits.
+    #[must_use]
+    pub fn picture(self, size: u32) -> (u32, u32) {
+        if self.wide && self.face == ClockFace::Digital {
+            (size, (size / 3).max(1))
+        } else {
+            (size, size)
+        }
+    }
+
     /// The settings of a clock source; `None` for any other kind.
     #[must_use]
     pub fn of(kind: &SourceKind) -> Option<Self> {
@@ -107,11 +132,15 @@ impl Look {
                 seconds,
                 hours24,
                 color,
+                glow,
+                wide,
             } => Some(Self {
                 face: *face,
                 seconds: *seconds,
                 hours24: *hours24,
                 color: *color,
+                glow: *glow,
+                wide: *wide,
             }),
             _ => None,
         }
@@ -285,15 +314,50 @@ fn digital(s: f64, seconds: bool, hours24: bool) -> Vec<Stroke> {
     strokes
 }
 
-/// Draws the clock at `s` seconds since local midnight, `size` pixels square.
+/// How much of the wide picture's width the digits take: they are 0.88 by 0.31 of a square,
+/// and a third of the width is all the height there is.
+const WIDE_FILL: f64 = 0.86;
+
+/// How far the halo reaches, in units of the picture's width.
+const GLOW_REACH: f64 = 0.04;
+
+/// Draws the clock at `s` seconds since local midnight, its longer side `size` pixels
+/// (see [`Look::picture`]).
 #[must_use]
 pub fn draw(look: Look, s: f64, size: u32) -> Frame {
+    let (width, height) = look.picture(size);
     let strokes = match look.face {
         ClockFace::Analog => analog(s, look.seconds),
         ClockFace::Digital => digital(s, look.seconds, look.hours24),
     };
+    // Everything is laid out in a unit square; a wide picture takes the square's middle
+    // band, shrunk to fit, and puts it in its own middle.
+    let (scale, lift) = if height == width {
+        (1.0, 0.0)
+    } else {
+        (WIDE_FILL, 0.5 - f64::from(height) / f64::from(width) / 2.0)
+    };
+    let strokes: Vec<Stroke> = strokes
+        .into_iter()
+        .map(|s| {
+            let place =
+                |p: (f64, f64)| (0.5 + (p.0 - 0.5) * scale, 0.5 + (p.1 - 0.5) * scale - lift);
+            Stroke {
+                a: place(s.a),
+                b: place(s.b),
+                r: s.r * scale,
+            }
+        })
+        .collect();
     let rim = (look.face == ClockFace::Analog).then_some(RIM);
-    let px = 1.0 / f64::from(size.max(1));
+    let glow = f64::from(if look.glow.is_finite() {
+        look.glow
+    } else {
+        0.0
+    })
+    .clamp(0.0, 1.0);
+    let reach = GLOW_REACH * scale;
+    let px = 1.0 / f64::from(width.max(1));
     let channel = |v: f32| (f64::from(v.clamp(0.0, 1.0)) * 255.0).round();
     let (r, g, b) = (
         channel(look.color[0]),
@@ -301,7 +365,7 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
         channel(look.color[2]),
     );
     let alpha = f64::from(look.color[3].clamp(0.0, 1.0)) * 255.0;
-    Frame::from_fn_shared(size, size, move |x, y| {
+    Frame::from_fn_shared(width, height, move |x, y| {
         let p = ((f64::from(x) + 0.5) * px, (f64::from(y) + 0.5) * px);
         let mut d = strokes
             .iter()
@@ -311,7 +375,13 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
             d = d.min(((p.0 - 0.5).hypot(p.1 - 0.5) - radius).abs() - half);
         }
         // One pixel of soft edge: fully lit half a pixel inside, clear half a pixel outside.
-        let cover = (0.5 - d / px).clamp(0.0, 1.0);
+        let mut cover = (0.5 - d / px).clamp(0.0, 1.0);
+        if glow > 0.0 && d > 0.0 {
+            // A halo that is strongest at the stroke and gone at `reach`, never as bright as
+            // the stroke itself so the digits keep their shape.
+            let fall = (1.0 - d / reach).clamp(0.0, 1.0);
+            cover = cover.max(0.6 * glow * fall * fall);
+        }
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let a = (alpha * cover).round() as u8;
         if a == 0 {
@@ -349,7 +419,7 @@ impl FrameSource for ClockSource {
         match &self.drawn {
             Some((at, frame)) if *at == second => Some(frame.clone()),
             _ => {
-                let frame = Arc::new(draw(self.look, f64::from(second), CLOCK_SIZE));
+                let frame = Arc::new(draw(self.look, f64::from(second), self.look.size()));
                 self.drawn = Some((second, frame.clone()));
                 Some(frame)
             }
@@ -384,7 +454,73 @@ mod tests {
             seconds,
             hours24,
             color: WHITE,
+            glow: 0.0,
+            wide: false,
         }
+    }
+
+    #[test]
+    fn wide_digits_fill_a_wide_picture_and_are_not_squashed() {
+        // 20:08: every digit as wide as a digit gets (a 1 lights only its right side).
+        let mut l = look(ClockFace::Digital, false, true);
+        l.wide = true;
+        assert_eq!(l.picture(768), (768, 256));
+        assert_eq!(look(ClockFace::Analog, true, true).picture(512), (512, 512));
+        let hands = Look {
+            wide: true,
+            ..look(ClockFace::Analog, true, true)
+        };
+        assert_eq!(hands.picture(512), (512, 512), "hands stay round");
+        let f = draw(l, time(20, 8, 0), 768);
+        assert_eq!((f.width, f.height), (768, 256));
+        // The lit pixels: their bounding box.
+        let (mut x0, mut x1, mut y0, mut y1) = (u32::MAX, 0, u32::MAX, 0);
+        for (i, p) in f.rgba.chunks(4).enumerate() {
+            if p[3] > 0 {
+                #[allow(clippy::cast_possible_truncation)]
+                let (x, y) = (i as u32 % f.width, i as u32 / f.width);
+                (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
+            }
+        }
+        let (w, h) = (f64::from(x1 - x0), f64::from(y1 - y0));
+        assert!(w > 0.7 * 768.0 && h > 0.8 * 256.0, "fills it: {w} by {h}");
+        assert!(y0 > 4 && y1 < 252 && x0 > 30 && x1 < 738, "inside it");
+        assert!((y0 + y1).abs_diff(256) < 6, "in the middle");
+        // A digit is twice as tall as wide, as in the square picture: four digits and a
+        // colon are about 2.8 times as wide as tall.
+        assert!((w / h - 2.8).abs() < 0.25, "{}", w / h);
+        // The source draws at the size its look asks for.
+        let mut src = ClockSource::new(l, Box::new(FixedClock(time(20, 8, 0))));
+        let frame = src.frame(0.0).unwrap();
+        assert_eq!(
+            (frame.width, frame.height),
+            (CLOCK_SIZE * 3 / 2, CLOCK_SIZE / 2)
+        );
+    }
+
+    #[test]
+    fn a_glow_surrounds_the_strokes_and_never_outshines_them() {
+        let plain = look(ClockFace::Digital, false, true);
+        let glowing = Look { glow: 1.0, ..plain };
+        let (a, b) = (
+            draw(plain, time(8, 8, 0), 256),
+            draw(glowing, time(8, 8, 0), 256),
+        );
+        let lit_in = |f: &Frame| f.rgba.chunks(4).filter(|p| p[3] > 0).count();
+        assert!(lit_in(&b) > lit_in(&a) * 2, "a halo adds lit pixels");
+        for (p, q) in a.rgba.chunks(4).zip(b.rgba.chunks(4)) {
+            assert!(q[3] >= p[3], "it only adds light");
+            if p[3] == 0 {
+                assert!(q[3] <= 154, "the halo is dimmer than a stroke: {}", q[3]);
+            }
+        }
+        // Far from any stroke it is still clear, and nonsense is no glow at all.
+        assert_eq!(lit(&b, 0.02, 0.05), 0);
+        let odd = Look {
+            glow: f32::NAN,
+            ..plain
+        };
+        assert_eq!(draw(odd, time(8, 8, 0), 256), a);
     }
 
     /// Alpha at a point given in units of the picture's side.
@@ -609,6 +745,8 @@ mod tests {
             seconds: true,
             hours24: true,
             color: WHITE,
+            glow: 0.0,
+            wide: false,
         };
         src.configure(&kind(ClockFace::Analog));
         assert!(Arc::ptr_eq(&a, &src.frame(0.0).unwrap()), "nothing changed");

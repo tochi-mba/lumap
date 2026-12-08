@@ -27,6 +27,18 @@ impl ClockFace {
     }
 }
 
+/// For serde: a glow of nothing is left out of the file.
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+pub(super) fn no_glow(v: &f32) -> bool {
+    *v <= 0.0
+}
+
+/// For serde: a switch that is off is left out of the file.
+#[allow(clippy::trivially_copy_pass_by_ref)] // as above
+pub(super) fn not(v: &bool) -> bool {
+    !*v
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

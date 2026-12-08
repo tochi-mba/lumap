@@ -6,7 +6,7 @@ use super::super::super::state::ambient::{Content, Put};
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::ambient::Phase;
-use lumap_core::project::{ClockFace, SourceKind, When, OWN_SOURCE};
+use lumap_core::project::{ClockFace, Hours, SourceKind, DAY_PARTS, OWN_SOURCE};
 
 /// What the pill on the card says, and whether it is lit.
 pub fn pill(editor: &Editor) -> (String, bool) {
@@ -22,6 +22,9 @@ pub fn pill(editor: &Editor) -> (String, bool) {
     }
 }
 
+/// What the menu calls a piece with no hours of its own.
+const ALL_DAY: &str = "All day";
+
 /// The things a piece can show, by the name the menu gives them.
 fn choices(editor: &Editor) -> Vec<(String, Content)> {
     let clock = |face| {
@@ -30,6 +33,8 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
             seconds: true,
             hours24: true,
             color: [1.0; 4],
+            glow: 0.0,
+            wide: false,
         })
     };
     let mut all = vec![
@@ -135,7 +140,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
     }
     let mut remove = None;
     let mut dim: Option<(String, f64)> = None;
-    let mut hours: Option<(String, When)> = None;
+    let mut hours: Option<(String, Option<Hours>)> = None;
     for piece in &a.pieces {
         ui.horizontal(|ui| {
             let name = format!("{}: {}", piece.surface, shows(editor, &piece.source));
@@ -149,19 +154,23 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                 dim = Some((piece.id.clone(), opacity));
             }
             // The part of the day: a daylit room wants bolder pictures than the same room after dark.
-            let mut when = piece.when;
+            let mut when = piece.hours;
             egui::ComboBox::from_id_salt(("ambient-when", &piece.id))
-                .selected_text(when.label())
+                .selected_text(when.map_or_else(|| ALL_DAY.to_string(), Hours::label))
                 .width(110.0)
                 .show_ui(ui, |ui| {
-                    for choice in When::ALL {
-                        ui.selectable_value(&mut when, choice, choice.label());
+                    ui.selectable_value(&mut when, None, ALL_DAY);
+                    for part in &DAY_PARTS {
+                        ui.selectable_value(&mut when, Some(part.hours), part.label);
                     }
                 })
                 .response
-                .on_hover_text("When this piece shows. The hours are set in the show file.")
+                .on_hover_text(
+                    "The part of the day this piece shows in. Any other hours can be written \
+                     in the show file.",
+                )
                 .labelled_by(label.id);
-            if when != piece.when {
+            if when != piece.hours {
                 hours = Some((piece.id.clone(), when));
             }
             if ui
@@ -183,7 +192,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
     if let Some((id, when)) = hours {
         editor.edit_ambient(|p| {
             if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
-                piece.when = when;
+                piece.hours = when;
             }
         });
     }
@@ -203,7 +212,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.ambient_keep_wall();
         }
         let showing = editor.ambient.asked_for() || editor.ambient.showing();
-        let drawable = editor.project.ambient_drawable_at(editor.ambient_part);
+        let drawable = editor.project.ambient_drawable_at(editor.ambient_time);
         let text = if showing {
             "Send ambient away"
         } else {
@@ -270,7 +279,7 @@ fn add_row(ui: &mut egui::Ui, editor: &mut Editor) {
             content: all[what].1.clone(),
             opacity: None,
             blend: None,
-            when: None,
+            hours: None,
         };
         if let Err(why) = editor.ambient_put(put) {
             editor.status = why;
@@ -287,6 +296,8 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
         seconds,
         hours24,
         color,
+        glow,
+        wide,
     } = kind
     else {
         return;
@@ -307,6 +318,18 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
         chosen == ClockFace::Digital,
         egui::Checkbox::new(&mut h24, "24 hours"),
     );
+    let mut is_wide = *wide;
+    ui.add_enabled(
+        chosen == ClockFace::Digital,
+        egui::Checkbox::new(&mut is_wide, "Wide digits"),
+    )
+    .on_hover_text("For a wide place: the digits fill it instead of sitting in a square.");
+    let mut halo = *glow;
+    ui.horizontal(|ui| {
+        let label = ui.label("Clock glow");
+        ui.add(egui::Slider::new(&mut halo, 0.0..=1.0).show_value(false))
+            .labelled_by(label.id);
+    });
     let mut c = *color;
     ui.horizontal(|ui| {
         ui.label("Clock colour");
@@ -316,12 +339,15 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
         .iter()
         .zip(color.iter())
         .any(|(a, b)| (a - b).abs() > f32::EPSILON);
-    if chosen != *face || secs != *seconds || h24 != *hours24 || moved {
+    let restyled = is_wide != *wide || (halo - glow).abs() > f32::EPSILON;
+    if chosen != *face || secs != *seconds || h24 != *hours24 || moved || restyled {
         let new = SourceKind::Clock {
             face: chosen,
             seconds: secs,
             hours24: h24,
             color: c,
+            glow: halo,
+            wide: is_wide,
         };
         if id.starts_with(OWN_SOURCE) {
             // A clock made for an ambient piece: it can be restyled while live.

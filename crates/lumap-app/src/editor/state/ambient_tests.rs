@@ -1,7 +1,7 @@
 use super::ambient::{Content, Put};
 use super::*;
 use lumap_core::ambient::Phase;
-use lumap_core::project::{demo_project, BlendMode, ClockFace, When, OWN_SOURCE};
+use lumap_core::project::{day_part, demo_project, BlendMode, ClockFace, OWN_SOURCE};
 
 fn editor() -> Editor {
     Editor::new(demo_project(), None)
@@ -13,6 +13,8 @@ fn clock() -> Content {
         seconds: true,
         hours24: true,
         color: [1.0; 4],
+        glow: 0.0,
+        wide: false,
     })
 }
 
@@ -23,7 +25,7 @@ fn put(surface: &str, content: Content) -> Put {
         content,
         opacity: None,
         blend: None,
-        when: None,
+        hours: None,
     }
 }
 
@@ -311,10 +313,11 @@ fn the_hour_swaps_one_part_of_the_day_for_the_next() {
     let mut e = Editor::new(demo_project(), None);
     let surface = e.project.surfaces[0].id.clone();
     let source = e.project.sources[0].id.clone();
-    for (id, when) in [("by-day", When::Day), ("by-night", When::Night)] {
+    let hours = |name: &str| day_part(name).unwrap().hours;
+    for name in ["midday", "night"] {
         e.ambient_put(Put {
-            id: id.into(),
-            when: Some(when),
+            id: name.into(),
+            hours: Some(Some(hours(name))),
             ..put(&surface, Content::Source(source.clone()))
         })
         .unwrap();
@@ -323,7 +326,7 @@ fn the_hour_swaps_one_part_of_the_day_for_the_next() {
     e.show_mode = true;
     let drawn = |e: &Editor| -> Vec<String> {
         e.project
-            .with_ambient_at(1.0, e.ambient_part)
+            .with_ambient_at(1.0, e.ambient_time)
             .surfaces
             .iter()
             .filter(|s| s.id.starts_with("ambient-piece-"))
@@ -332,40 +335,57 @@ fn the_hour_swaps_one_part_of_the_day_for_the_next() {
     };
     e.ambient_hour = Some(12.0);
     e.tick_ambient(0.0);
-    assert_eq!(e.ambient_part, Some(When::Day));
-    assert_eq!(drawn(&e), ["ambient-piece-by-day"]);
-    e.ambient_hour = Some(23.0);
+    assert_eq!(e.ambient_time, Some(12.0));
+    assert_eq!(drawn(&e), ["ambient-piece-midday"]);
+    e.ambient_hour = Some(23.5);
     e.tick_ambient(1.0);
-    assert_eq!(e.ambient_part, Some(When::Night));
-    assert_eq!(drawn(&e), ["ambient-piece-by-night"]);
+    assert_eq!(drawn(&e), ["ambient-piece-night"]);
     e.ambient_hour = Some(18.0);
     e.tick_ambient(1.5);
-    assert_eq!(e.ambient_part, Some(When::Evening));
-    assert!(drawn(&e).is_empty(), "nothing is marked for the evening");
-    e.ambient_held_part = Some(When::Day);
-    e.tick_ambient(1.55);
-    assert_eq!(
-        drawn(&e),
-        ["ambient-piece-by-day"],
-        "a held part beats the hour"
-    );
-    e.ambient_held_part = None;
-    e.ambient_hour = Some(23.0);
+    assert!(drawn(&e).is_empty(), "nothing has dusk for its hours");
+    // With no hour held the computer's clock is asked, and it is some hour of the day.
+    e.ambient_hour = None;
     e.tick_ambient(1.6);
-    // Replacing a piece without saying when keeps its hours; with no timed piece the hour is
-    // not asked about at all.
+    assert!(e.ambient_time.is_some_and(|h| (0.0..24.0).contains(&h)));
+    // Replacing a piece without saying when keeps its hours; saying "all day" clears them;
+    // with no timed piece the hour is not asked about at all.
     e.ambient_put(Put {
-        id: "by-night".into(),
+        id: "night".into(),
         opacity: Some(0.5),
         ..put(&surface, Content::Source(source.clone()))
     })
     .unwrap();
     assert_eq!(
-        e.project.ambient.piece("by-night").unwrap().when,
-        When::Night
+        e.project.ambient.piece("night").unwrap().hours,
+        Some(hours("night"))
     );
-    e.ambient_remove("by-day");
-    e.ambient_remove("by-night");
+    e.ambient_put(Put {
+        id: "night".into(),
+        hours: Some(None),
+        ..put(&surface, Content::Source(source.clone()))
+    })
+    .unwrap();
+    assert_eq!(e.project.ambient.piece("night").unwrap().hours, None);
+    e.ambient_remove("midday");
     e.tick_ambient(2.0);
-    assert_eq!(e.ambient_part, None);
+    assert_eq!(e.ambient_time, None);
+}
+
+#[test]
+fn the_wall_can_be_borrowed_while_only_the_ambient_scene_is_live() {
+    let mut e = Editor::new(demo_project(), None);
+    assert!(e.wall_can_be_borrowed(), "not live");
+    e.show_mode = true;
+    assert!(e.wall_can_be_borrowed(), "live with nothing running: ambient only");
+    // A cue list part way through has the room: a check would cut into the show.
+    e.show_mode = false;
+    e.store_cue("Opening", 0.0);
+    e.store_cue("Closing", 0.0);
+    e.show_mode = true;
+    assert_eq!(e.project.cues.len(), 2);
+    assert!(e.cue_go(0, 0.0));
+    e.tick_ambient(0.1);
+    assert!(!e.wall_can_be_borrowed(), "a show is running");
+    e.show_mode = false;
+    assert!(e.wall_can_be_borrowed(), "out of show mode the user is mapping");
 }
