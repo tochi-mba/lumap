@@ -8,6 +8,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **The lab runs without its server.** The editor answers lab requests with or without
+  `--lab`: an in-process caller submits a request through the same router and gets the same
+  bytes as over HTTP, which the coming assistant uses. `POST /lab/vision/to_projector` turns
+  camera pixels into projector coordinates through a scan, naming the nearest reading when a
+  point falls in a hole, and `POST /lab/vision/snap` moves a rough outline onto the real edge
+  in the scan's camera photo. The undo history can be marked and undone back to the mark
+  (`History::mark`, `History::undo_to`).
+
 - **A room comes back by itself after a restart.** *Settings ▸ Start with Windows* (and an
   installer option) starts lumap when Windows starts, straight into
   `lumap show <file> --start-up`: live, the ambient scene up at once, every projector window

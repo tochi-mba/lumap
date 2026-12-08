@@ -727,11 +727,13 @@ impl Reply {
         let status = self.status();
         let hide = alias::hide;
         let (content_type, body, framing) = match self {
-            Self::Json(value) => ("application/json", hide(&value.to_string()).into_bytes(), None),
+            Self::Json(value) => (
+                "application/json",
+                hide(&value.to_string()).into_bytes(),
+                None,
+            ),
             Self::Png(png) => ("image/png", png, None),
-            Self::Photo { png, framing } => {
-                ("image/png", png, Some(hide(&framing.to_string())))
-            }
+            Self::Photo { png, framing } => ("image/png", png, Some(hide(&framing.to_string()))),
             Self::Error(_, message) => (
                 "application/json",
                 hide(&serde_json::json!({ "error": message }).to_string()).into_bytes(),

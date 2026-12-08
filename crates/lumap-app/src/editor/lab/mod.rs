@@ -14,8 +14,11 @@ mod act_tests;
 mod ambient;
 mod check;
 mod closeup;
+#[cfg(test)]
+mod core_tests;
 mod drawn;
 mod images;
+mod inbox;
 mod photo;
 mod placed;
 pub mod plugin;
@@ -23,15 +26,14 @@ mod policy;
 mod rig;
 mod vision;
 mod warm;
-#[cfg(test)]
-mod core_tests;
 
 use super::LumapApp;
 use eframe::egui;
-use lumap_control::lab::{Dispatch, LabRequest, LabServer, Pending, Reply};
+pub use inbox::LabInbox;
+use lumap_control::lab::{LabRequest, LabServer, Pending, Reply};
 use lumap_sources::Frame;
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -150,47 +152,6 @@ impl Default for LabCore {
     }
 }
 
-/// What an inbox shares with its core.
-#[derive(Default)]
-struct InboxShared {
-    /// Repaints the editor when a request arrives, once the core has seen a frame.
-    waker: Option<egui::Context>,
-    /// When the core last took requests, for `GET /lab/ping`.
-    drained: Option<Instant>,
-}
-
-/// Submits lab requests in-process, from any thread. Clone it freely.
-#[derive(Clone)]
-pub struct LabInbox {
-    tx: Sender<Pending>,
-    shared: Arc<Mutex<InboxShared>>,
-}
-
-impl LabInbox {
-    /// Asks the lab, as `METHOD path` with a JSON (or empty) body would over HTTP, and returns
-    /// where the reply arrives: at once for a refused request or `GET /lab/ping`, else once the
-    /// editor has answered it, in this frame or a later one. [`Reply::to_wire`] gives the very
-    /// bytes `lumap --lab` would send, a PNG's included. The receiver is closed without a
-    /// reply when the app drops the request.
-    pub fn submit(&self, method: &str, path: &str, body: &[u8]) -> Receiver<Reply> {
-        let shared = || self.shared.lock().unwrap_or_else(PoisonError::into_inner);
-        match lumap_control::lab::dispatch(method, path, body) {
-            Err((status, message)) => Pending::answered(Reply::Error(status, message)),
-            Ok(Dispatch::Ping) => {
-                Pending::answered(Reply::Json(lumap_control::lab::ping(shared().drained)))
-            }
-            Ok(Dispatch::App(request)) => {
-                let (pending, answer) = Pending::new(request);
-                let _ = self.tx.send(pending);
-                if let Some(ctx) = &shared().waker {
-                    ctx.request_repaint();
-                }
-                answer
-            }
-        }
-    }
-}
-
 /// The `--lab` feeder: the HTTP server and its session file.
 pub struct LabRuntime {
     server: LabServer,
@@ -267,7 +228,11 @@ impl LabCore {
         fed: Vec<Pending>,
     ) {
         {
-            let mut shared = self.inbox.shared.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut shared = self
+                .inbox
+                .shared
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
             shared.drained = Some(Instant::now());
             if shared.waker.is_none() {
                 shared.waker = Some(ctx.clone());

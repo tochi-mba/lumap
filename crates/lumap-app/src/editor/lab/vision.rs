@@ -94,7 +94,10 @@ fn hole(scan: &ScanData, i: usize, x: f64, y: f64) -> String {
             }
         }
     }
-    let at = format!("points[{i}] ({x}, {y}) is a hole in {}'s scan", scan.projector);
+    let at = format!(
+        "points[{i}] ({x}, {y}) is a hole in {}'s scan",
+        scan.projector
+    );
     match best {
         Some((d2, px, py)) => {
             let p = corr.get(px as u32, py as u32).unwrap_or_default();
@@ -255,7 +258,9 @@ mod tests {
         let Ok(job) = snap_job(&app, &output, rough, Some(6.0), "darker") else {
             panic!("a job")
         };
-        let Reply::Json(v) = job() else { panic!("an answer") };
+        let Reply::Json(v) = job() else {
+            panic!("an answer")
+        };
         assert_eq!(v["photo"], "camera");
         assert!(v["rms"].as_f64().unwrap() > 2.0, "{v}");
         assert!(v["found"].as_f64().unwrap() > 0.8, "{v}");
@@ -270,8 +275,16 @@ mod tests {
         assert!(snap_job(&app, "nope", vec![], None, "either").is_err());
         // Without its camera photo, the white photo is used.
         std::fs::remove_file(dir.path().join("camera.png")).unwrap();
-        let job = snap_job(&app, &output, vec![[1.0, 1.0], [9.0, 1.0], [5.0, 9.0]], None, "x");
-        let Reply::Json(v) = job.ok().unwrap()() else { panic!("an answer") };
+        let job = snap_job(
+            &app,
+            &output,
+            vec![[1.0, 1.0], [9.0, 1.0], [5.0, 9.0]],
+            None,
+            "x",
+        );
+        let Reply::Json(v) = job.ok().unwrap()() else {
+            panic!("an answer")
+        };
         assert_eq!(v["photo"], "white");
     }
 }

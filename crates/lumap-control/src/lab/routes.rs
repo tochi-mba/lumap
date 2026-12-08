@@ -60,11 +60,7 @@ pub enum Dispatch {
 /// # Errors
 ///
 /// The status and message to refuse the request with, as [`route`] gives them.
-pub fn dispatch(
-    method: &str,
-    path_and_query: &str,
-    body: &[u8],
-) -> Result<Dispatch, Refusal> {
+pub fn dispatch(method: &str, path_and_query: &str, body: &[u8]) -> Result<Dispatch, Refusal> {
     match (method, path_and_query.split('?').next().unwrap_or_default()) {
         ("GET", "/lab/ping") => Ok(Dispatch::Ping),
         (_, "/lab/ping") => Err((405, format!("/lab/ping answers GET, not {method}"))),
