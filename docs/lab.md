@@ -30,6 +30,10 @@ action list.
   read and `{"error": "..."}` when it could not be. `{"do": "outline_surface", "projector":
   "wall", "points": [[x, y], ...]}` adds a surface for an outline of any shape (normalised
   output coordinates): a quad over its bounding box that shows only inside the outline.
+  When the projector has a scan, the sides that run along a step back in the room (the front
+  edge of something standing before what is behind it) are pulled in by `guard` projector
+  pixels (default 4, 0 for none) so light meant for the object does not spill past it; the
+  result's `guarded` lists those sides (side i runs from point i to point i + 1).
   `{"do": "balance_levels"}` sets each surface's level (`/surface/<id>/level`, 0 to 1, a
   scale on its colour) from the scan: what it sent back under white less black, median over
   its area; surfaces brighter than the darker third on their projector come down towards

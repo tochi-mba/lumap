@@ -223,6 +223,10 @@ pub enum Action {
         /// What to call the surface (`outline` when `None`).
         #[serde(default)]
         name: Option<String>,
+        /// How far, in projector pixels, sides that run along a step back in the room are
+        /// pulled in (4 when `None`; 0 keeps the outline as given).
+        #[serde(default)]
+        guard: Option<f64>,
     },
     /// Set every surface's level from the scans: pale surfaces, which send back far more of
     /// the projector's light than dark ones beside them, are brought down. One undo step.

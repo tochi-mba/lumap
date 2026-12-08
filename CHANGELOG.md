@@ -8,6 +8,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Light stays off depth edges.** A surface made from a found area or a picked object pulls
+  the sides that run along a step back in the room (the front edge of a thing standing before
+  the wall) in by 4 projector pixels, so light meant for it does not spill onto what is
+  behind. "Keep light off depth edges" is ticked by default; the lab's `outline_surface`
+  takes `guard` and answers with the sides it pulled in.
+
 - **Balance levels.** Each surface has a level (`/surface/<id>/level`, a slider beside
   Opacity, a small bar on its layer when below full) that scales how bright its content is
   drawn. "Balance levels" in the Map step, or `{"do": "balance_levels"}` in the lab, sets them

@@ -114,12 +114,19 @@ pub fn tools(
         }
     }
     if state.show_found && !scan.found.is_empty() {
+        let on = state.guard_edges;
         egui::Area::new(egui::Id::unique("lumap-found-actions"))
             .fixed_pos(map.rect.left_top() + egui::vec2(12.0, 12.0))
             .order(egui::Order::Foreground)
             .show(ui.ctx(), |ui| {
                 crate::theme::toast_frame(false).show(ui, |ui| {
                     ui.label(format!("{} areas found", scan.found.len()));
+                    ui.checkbox(&mut state.guard_edges, "Keep light off depth edges")
+                        .on_hover_text(format!(
+                            "Pull in by {GUARD:.0} px the sides that run along a step back in \
+                             the room, so light meant for an object does not spill past its \
+                             front edge onto what is behind"
+                        ));
                     ui.horizontal(|ui| {
                         if crate::theme::primary_button(ui, "Combine into one surface").clicked() {
                             add_all_as_one(editor, output, &scan.found, size);
@@ -128,7 +135,7 @@ pub fn tools(
                         }
                         if ui.button("Add as separate surfaces").clicked() {
                             for suggestion in &scan.found {
-                                add_suggestion(editor, output, suggestion, size);
+                                add_suggestion(editor, output, suggestion, Guard { scan, on });
                             }
                             state.show_found = false;
                             state.found_pick = None;
@@ -151,6 +158,7 @@ pub fn tools(
 }
 
 /// The little menus beside a chosen suggestion or a picked outline.
+#[allow(clippy::too_many_lines)]
 fn popups(
     ui: &egui::Ui,
     editor: &mut Editor,
@@ -161,6 +169,7 @@ fn popups(
     size: (f64, f64),
 ) {
     let norm = |p: Vec2| Vec2::new(p.x / size.0, p.y / size.1);
+    let on = state.guard_edges;
     if let Some(i) = state.found_pick {
         let Some(s) = scan.found.get(i).cloned() else {
             state.found_pick = None;
@@ -180,7 +189,7 @@ fn popups(
                             close = true;
                         }
                         if ui.button("Use only this").clicked() {
-                            add_suggestion(editor, output, &s, size);
+                            add_suggestion(editor, output, &s, Guard { scan, on });
                             close = true;
                         }
                         if ui
@@ -188,7 +197,7 @@ fn popups(
                             .clicked()
                         {
                             for suggestion in &scan.found {
-                                add_suggestion(editor, output, suggestion, size);
+                                add_suggestion(editor, output, suggestion, Guard { scan, on });
                             }
                             close = true;
                         }
@@ -216,7 +225,7 @@ fn popups(
                 crate::theme::toast_frame(false).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         if crate::theme::primary_button(ui, "Make a surface").clicked() {
-                            add_outline(editor, output, &o, size);
+                            add_outline(editor, output, &o, Guard { scan, on });
                             close = true;
                         }
                         if let Some(sid) = &selected {
@@ -241,14 +250,65 @@ fn popups(
     }
 }
 
+/// How far in, in projector pixels, the sides of a new surface that run along a step back in the
+/// room are pulled: about the scan map's error right at such an edge.
+pub const GUARD: f64 = 4.0;
+
+/// Whether, and against which scan, a new surface's sides are kept off depth edges.
+pub struct Guard<'a> {
+    /// The scan whose steps and size are used.
+    pub scan: &'a ScanData,
+    /// False leaves the outline as found.
+    pub on: bool,
+}
+
+impl Guard<'_> {
+    /// An outline in projector pixels, guarded when on, as normalised output coordinates.
+    fn apply(&self, px: &[Vec2]) -> Vec<Vec2> {
+        let size = (
+            f64::from(self.scan.photo.width),
+            f64::from(self.scan.photo.height),
+        );
+        let pts = if self.on {
+            guard(self.scan, px, GUARD).0
+        } else {
+            px.to_vec()
+        };
+        pts.iter()
+            .map(|p| Vec2::new(p.x / size.0, p.y / size.1))
+            .collect()
+    }
+}
+
+/// An outline in projector pixels with the sides that run along a step back in the room pulled
+/// in by `by` pixels, and which sides those were. A side is on a step when most of it, seen by
+/// the camera, is.
+pub fn guard(scan: &ScanData, px: &[Vec2], by: f64) -> (Vec<Vec2>, Vec<usize>) {
+    let n = px.len();
+    if n < 3 || by <= 0.0 {
+        return (px.to_vec(), Vec::new());
+    }
+    let on_step: Vec<usize> = (0..n)
+        .filter(|&i| {
+            let (a, b) = (px[i], px[(i + 1) % n]);
+            let parts = (a.distance(b) / 4.0).ceil().max(1.0) as usize;
+            let seen: Vec<Vec2> = (0..=parts)
+                .filter_map(|k| scan.map.sample(a + (b - a) * (k as f64 / parts as f64)))
+                .collect();
+            seen.len() * 2 > parts && scan.steps.along(&seen) >= 0.5
+        })
+        .collect();
+    let mut sides = vec![0.0; n];
+    for i in &on_step {
+        sides[*i] = by;
+    }
+    (lumap_core::inset::inset(px, &sides), on_step)
+}
+
 /// Adds a surface shaped like a suggestion: a quad pinned to its corners, a polygon or circle as
 /// a surface over its bounds with a window cut-out of its outline.
-pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, size: (f64, f64)) {
-    let pts: Vec<Vec2> = s
-        .points
-        .iter()
-        .map(|p| Vec2::new(p.x / size.0, p.y / size.1))
-        .collect();
+pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, guard: Guard<'_>) {
+    let pts = guard.apply(&s.points);
     let name = s.label.to_lowercase().replace(' ', "-");
     match s.kind {
         SuggestionKind::Quad if pts.len() == 4 => {
@@ -309,17 +369,17 @@ fn add_all_as_one(editor: &mut Editor, output: &str, suggestions: &[Suggestion],
 }
 
 /// Adds a surface for a picked outline (a quad when it has four clear corners).
-pub fn add_outline(editor: &mut Editor, output: &str, o: &Outline, size: (f64, f64)) {
-    let n = |p: &Vec2| Vec2::new(p.x / size.0, p.y / size.1);
+pub fn add_outline(editor: &mut Editor, output: &str, o: &Outline, guard: Guard<'_>) {
     match &o.quad {
         Some(q) => {
+            let c = guard.apply(q);
             let quad = Quad {
-                corners: [n(&q[0]), n(&q[1]), n(&q[2]), n(&q[3])],
+                corners: [c[0], c[1], c[2], c[3]],
             };
             editor.add_surface_shaped(output, "object", WarpKind::Quad(quad), Vec::new());
         }
         None => {
-            let pts: Vec<Vec2> = o.points.iter().map(n).collect();
+            let pts = guard.apply(&o.points);
             let _ = add_bounded(editor, output, "object", &pts, true);
         }
     }
@@ -356,6 +416,30 @@ fn add_bounded(
         Vec::new()
     };
     Some(editor.add_surface_shaped(output, name, WarpKind::Quad(quad), masks))
+}
+
+/// Adds a surface for an outline of any shape, given in the output's 0..1 space: a surface
+/// over its bounding box that shows only inside the outline. When the projector has a scan,
+/// the sides that run along a step back in the room are first pulled in by `guard` projector
+/// pixels (0: not at all). One undo step. Returns its id and the sides pulled in.
+pub fn add_guarded_outline_surface(
+    editor: &mut Editor,
+    output: &str,
+    name: &str,
+    points: &[[f64; 2]],
+    guard_px: f64,
+) -> Result<(String, Vec<usize>), String> {
+    let Some(scan) = editor.scans.get(output).filter(|_| guard_px > 0.0) else {
+        return add_outline_surface(editor, output, name, points).map(|id| (id, Vec::new()));
+    };
+    let (w, h) = (f64::from(scan.corr.proj_w), f64::from(scan.corr.proj_h));
+    let px: Vec<Vec2> = points
+        .iter()
+        .map(|[x, y]| Vec2::new(x * w, y * h))
+        .collect();
+    let (moved, sides) = guard(&scan, &px, guard_px);
+    let back: Vec<[f64; 2]> = moved.iter().map(|p| [p.x / w, p.y / h]).collect();
+    add_outline_surface(editor, output, name, &back).map(|id| (id, sides))
 }
 
 /// Adds a surface for an outline of any shape, given in the output's 0..1 space: a surface
@@ -578,5 +662,48 @@ pub(crate) mod tests {
         ];
         assert!(contains(&square, Vec2::new(5.0, 5.0)));
         assert!(!contains(&square, Vec2::new(15.0, 5.0)));
+    }
+
+    #[test]
+    fn only_the_sides_on_a_step_back_in_the_room_are_pulled_in() {
+        let mut scan = leaning_scan("p");
+        // The room steps back right of camera column 100.
+        let (cols, rows) = (160usize.div_ceil(6), 90usize.div_ceil(6));
+        scan.steps = lumap_vision::depth::Steps {
+            spacing: 6,
+            size: (cols, rows),
+            jump: (0..rows)
+                .flat_map(|_| (0..cols).map(|x| Some(if x * 6 > 100 { 20.0 } else { 0.0 })))
+                .collect(),
+        };
+        let rect = [
+            Vec2::new(100.0, 40.0),
+            Vec2::new(224.0, 40.0),
+            Vec2::new(224.0, 140.0),
+            Vec2::new(100.0, 140.0),
+        ];
+        let (moved, sides) = guard(&scan, &rect, GUARD);
+        assert_eq!(sides, [1], "{moved:?}");
+        assert!((moved[1].x - 220.0).abs() < 1e-6 && (moved[2].x - 220.0).abs() < 1e-6);
+        assert_eq!(moved[0], rect[0]);
+        // Asked for nothing, nothing moves.
+        assert_eq!(guard(&scan, &rect, 0.0), (rect.to_vec(), Vec::new()));
+        // Through the lab: the outline comes back narrower on its right, and says which side.
+        let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+        let output = editor.project.outputs[0].id.clone();
+        scan.projector.clone_from(&output);
+        editor.scans.put(scan);
+        let n = |p: Vec2| [p.x / 320.0, p.y / 180.0];
+        let points: Vec<[f64; 2]> = rect.iter().map(|p| n(*p)).collect();
+        let (id, sides) =
+            add_guarded_outline_surface(&mut editor, &output, "box", &points, GUARD).unwrap();
+        assert_eq!(sides, [1]);
+        let WarpKind::Quad(q) = &editor.project.surface(&id).unwrap().warp else {
+            panic!("an outline's surface is a quad over its box");
+        };
+        assert!((q.corners[1].x - 220.0 / 320.0).abs() < 1e-6, "{q:?}");
+        let (_, none) =
+            add_guarded_outline_surface(&mut editor, &output, "box", &points, 0.0).unwrap();
+        assert!(none.is_empty());
     }
 }

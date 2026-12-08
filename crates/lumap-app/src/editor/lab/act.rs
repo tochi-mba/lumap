@@ -101,10 +101,15 @@ fn apply(
             projector,
             points,
             name,
+            guard,
         } => {
             let name = name.as_deref().unwrap_or("outline");
-            let id = crate::editor::wall::add_outline_surface(e, projector, name, points)?;
-            return Ok(Some(json!({ "surface": id })));
+            let guard = guard.unwrap_or(crate::editor::wall::GUARD);
+            let (id, sides) = crate::editor::wall::add_guarded_outline_surface(
+                e, projector, name, points, guard,
+            )?;
+            // The sides (from point i to point i + 1) pulled in off a step back in the room.
+            return Ok(Some(json!({ "surface": id, "guarded": sides })));
         }
         Action::BalanceLevels => {
             let done = crate::editor::levels::balance(e)?;

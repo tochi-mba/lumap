@@ -51,6 +51,9 @@ pub struct CanvasState {
     pub wall_tex: Option<(usize, egui::TextureHandle)>,
     /// Track hands so a pinch on the wall can grab a corner.
     pub hands_map: bool,
+    /// Pull the sides of a new surface that run along a step back in the room in by
+    /// [`super::wall::GUARD`] pixels, so its light does not spill past the object's front edge.
+    pub guard_edges: bool,
 }
 
 /// What a click on the canvas does.
@@ -90,6 +93,7 @@ impl Default for CanvasState {
             found_pick: None,
             wall_tex: None,
             hands_map: false,
+            guard_edges: true,
         }
     }
 }
