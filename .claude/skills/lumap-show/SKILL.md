@@ -353,6 +353,29 @@ the result to the frame the faces made (`ImageChops.add`). What to draw on the c
 Check it on the wall with one frame before rendering: the edge light must sit on the real edges
 (on the rig it did, to about a camera pixel). A frame costs about 1.7 s with this layer.
 
+### No edge of the picture may show
+
+The moment a viewer sees where the projector's rectangle stops, it is a projection and not the
+room. The user said so in as many words ("it kills the illusion"). So:
+
+- Black is the wall itself. Never fill a whole face, quad or frame with colour or texture: a
+  filled rectangle is an edge. Light ends exactly on a real edge of the room (a moulding, a
+  door's edge, a switch plate) or dissolves: gradients that reach black over 120 px or more,
+  vines that thin out, sparks that get sparser.
+- Keep everything 90 px inside the projector frame, and feather the frame itself so a mistake
+  cannot show: `{"do":"param","address":"/output/wall/blend/left/width","value":0.06}` and the
+  same for `right`, `top` and `bottom` (leave an edge at 0 only where the picture ends on a
+  real edge there, such as a clock tucked under a counter at the bottom of the frame).
+- No uniform dim glow over the frame "for atmosphere": it draws the rectangle. At night the
+  projector's own black already shows faintly; fewer, smaller lit islands hide it best.
+- In every wall photo hunt for a straight boundary that is not a real edge in the room. Each
+  one is a bug.
+- Illusions that never read as a projection: a window that is not there (a patch of sun or
+  moonlight with leaf and cloud shadows, moving with the hour); a panel that opens into depth
+  (parallax inside, an inner shadow on the real moulding); real things brought alive (the
+  light switch as a tiny front door with light leaking round the plate); drawn things that go
+  BEHIND a real edge and come out the other side, and cast shadows on what they stand on.
+
 ### Where the projector is soft
 
 A projector is in focus at one distance. An object much nearer or farther than the wall it was
