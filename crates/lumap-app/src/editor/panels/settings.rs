@@ -47,6 +47,8 @@ pub fn settings_window(
                 actions.start_page = Some(show);
             }
 
+            start_with_the_computer(ui, state);
+
             crate::theme::section_header(ui, "Video");
             ui.label(if state.ffmpeg_ok {
                 format!(
@@ -172,5 +174,39 @@ pub fn settings_window(
         });
     if !open {
         state.settings_open = false;
+    }
+}
+
+/// Settings ▸ Start with Windows: the open show goes live when the computer starts.
+fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
+    let view = &state.start_up;
+    let Some(system) = view.system else {
+        return;
+    };
+    crate::theme::section_header(ui, &format!("Start with {system}"));
+    let mut on = view.this_show;
+    let label = format!("Start this show when {system} starts");
+    ui.horizontal(|ui| {
+        let r = ui.add_enabled(
+            view.saved && !view.busy,
+            egui::Checkbox::new(&mut on, label.as_str()),
+        );
+        if r.changed() {
+            state.start_up_set = Some(on);
+        }
+        if view.busy {
+            ui.spinner();
+        }
+    });
+    let note = if !view.saved {
+        "Save the show first: it starts from its file.".to_string()
+    } else if view.other {
+        format!("{system} starts lumap with another show (or the last one opened). Tick this to start this one instead.")
+    } else {
+        "It goes live by itself after a restart: the ambient scene, every projector on its display, the camera when it answers. Changes made live to the projectors are saved to the show.".to_string()
+    };
+    ui.label(RichText::new(note).weak().small());
+    if let Some(problem) = &view.problem {
+        ui.label(RichText::new(problem).color(crate::theme::LIVE).small());
     }
 }

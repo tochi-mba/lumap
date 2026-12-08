@@ -206,7 +206,7 @@ goes live without the check, and `lumap show project.lumap.toml` starts in it. E
 every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are
 hidden, autosave pauses, the editor window shows status only: with a show that runs itself,
 how far in it is and the song that plays. In show mode the keyboard
-answers only `Space` (GO), `B` (blackout), `R` (record), `?` and Escape: Delete, `I`, Ctrl+Z and the editing
+answers only `Space` (GO), `B` (blackout), `A` (ambient), `R` (record), `?` and Escape: Delete, `I`, Ctrl+Z and the editing
 keys do nothing. Escape twice leaves; `F10` does not.
 
 While a projector window is open, in show mode or not, lumap holds the computer's displays on:
@@ -224,12 +224,92 @@ running is not resumed: press GO.
 `--restart-on-stall 5` relaunches the process if the render loop stops beating for five
 seconds. Autosaves go next to the project; on the next open lumap offers to recover one.
 
+### Ambient: between shows
+
+A room that is always on needs something on the wall when no show runs. That is the ambient
+scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its card,
+*Ambient*, above the controllers.
+
+- **Pieces sit on mapped surfaces.** *Add to ambient* puts one piece (a clock with hands or
+  digits, a look, any content of the show) on a surface. The piece borrows that surface's
+  shape, cut-outs and level, so re-mapping the surface moves its piece with it. Adding or
+  removing a piece never touches the others. *Use what is on the wall* makes a piece of
+  every surface that is lit now.
+- **The clock.** Its settings are in the content inspector: hands or digits, seconds, 12 or
+  24 hours, its colour, a *Clock glow* (a soft halo round the strokes, like a lit sign) and
+  *Wide digits*, which draws the digits three times as wide as tall so they fill a shelf or
+  the dark space under a counter instead of sitting small in a square. Put a clock where the
+  projector is in focus and the surface is dark: that is where it can be read.
+- **When it plays.** With *Show between shows* ticked and lumap live, the scene fades in
+  once the room has been quiet for *Comes back after* seconds (20 at first). GO takes it away
+  within a second and the show plays; when the cue list has run out, or was stopped, the wait
+  starts again. A list stepped by hand keeps the room until its last cue. Going live with
+  the scene switched on brings it up at once. Blackout is black, always. A scan, a test
+  pattern or a calibration overlay takes the wall at once and gives it back afterwards.
+- **By the time of day.** Each piece has a choice beside it: *All day*, or one of eight parts
+  of the day: *Dawn* (5 to 7), *Morning* (7 to 10), *Midday* (10 to 13), *Afternoon* (13 to
+  16), *Golden hour* (16 to 18), *Dusk* (18 to 20), *Evening* (20 to 23) and *Night* (23 to 5).
+  A daylit room needs bolder, brighter pictures than the same room at dusk or after dark, so
+  put one for each on a surface and the clock picks; the swap happens on the hour, at once. A
+  part of the day with no piece of its own shows only the pieces marked *All day*, such as a
+  clock. Any other hours can be written in the show file (`hours = { from = 6.5, until = 9.0 }`
+  on the piece; `until` may be past midnight).
+- **By hand.** *Show ambient now* (the `A` key, the phone remote's Ambient button,
+  `/ambient/on`) shows it or sends it away, while editing too, to see it on the wall.
+  `/ambient/hold 1` keeps it off until `/ambient/hold 0`.
+- **Its own brightness.** *Ambient brightness* is the scene's level; the show's master and
+  the cues do not touch it, so a show that ends dark still hands over to a lit room.
+- **While live.** Everything on the card works in show mode, and is autosaved at once: the
+  room does not have to stop to get a clock.
+
+A clock shows the computer's local time and follows summer time. A piece whose surface or
+content was deleted goes with it, in the same undo step.
+
+### After a restart: start with Windows
+
+A room that is always on has to come back by itself when the computer restarts (an update, a
+power cut), with nobody at the keyboard. Open the show, save it, then tick **Settings ▸ Start
+with Windows ▸ Start this show when Windows starts**. From then on, when you sign in to
+Windows, lumap runs
+
+    lumap show "D:\Rooms\lounge.lumap.toml" --start-up --restart-on-stall 30
+
+and the room comes back on its own:
+
+- **Live, with the ambient scene up.** Show mode at once and the ambient scene on the wall,
+  even if *Show between shows* is off, until the first GO. A show with no ambient scene goes
+  live as it is.
+- **Each projector on its display.** Every enabled output opens on the display it was placed
+  on. A projector often wakes after Windows has signed in: until its display is there the
+  window waits on the main screen, and lumap looks for the display every two seconds and moves
+  the window onto it, full screen, the moment it arrives. A display that Windows numbered
+  afresh (`DISPLAY3` where it was `DISPLAY2`) is found where it was on the desktop.
+- **The camera when it answers.** The show's own camera is used. A phone camera is often
+  locked or asleep for a while after a restart: nothing waits for it. Camera content is black
+  until its first picture and is tried again by itself; the ambient scene, the cues and the
+  controllers run meanwhile.
+- **A watchdog.** If the picture ever stops drawing for 30 seconds lumap starts itself again.
+
+Untick the box to stop it. Windows lists it in Task Manager ▸ Startup apps as *lumap*. The
+installer offers the same, *Start with Windows: go live with the show opened last*, which runs
+`lumap show --start-up` with no file: the show opened most recently. A show already chosen in
+Settings is kept when lumap is installed again or updated. Other systems are planned.
+
+**Changes made live are kept.** A projector's own settings changed while live (from the phone
+remote, OSC, MIDI or the lab), such as a soft edge's width
+(`/output/<id>/blend/<edge>/width`), the blend gamma, brightness, contrast or gamma, are written
+to the show file by themselves two seconds after the last change, when show mode is left, and
+when lumap closes, so a restart does not lose them. Only those values are written: an edit
+made before going live and not saved stays unsaved, and the master, blackout, surfaces and
+cues as they stand live are not saved.
+
 ## 7. Settings and files
 
 Preferences live in `settings.toml` in the OS config directory (`%APPDATA%\lumap` on
 Windows; `LUMAP_CONFIG_DIR` overrides): recent files, OSC port, MIDI port, OSC feedback
 target, remote port, grid, snap, edit-on-wall, autosave interval, ffmpeg path and whether to
-skip the welcome screen.
+skip the welcome screen. *Start with Windows* is not kept there but in Windows' own list of
+start-up apps (see *After a restart* in section 6).
 
 ### Where ffmpeg comes from
 
@@ -521,6 +601,7 @@ needs the token in `%LOCALAPPDATA%\lumap\lab\session.json`. See [lab.md](lab.md)
 | `T` | Stage view |
 | `[` / `]` | Blend gamma of the shown output |
 | `B` | Blackout |
+| `A` | The ambient scene now, or away |
 | `R` | Record the show through the camera; in show mode, twice within two seconds to stop |
 | `Space` | GO |
 | `F10`, Escape Escape | Go live without the check; leave show mode |

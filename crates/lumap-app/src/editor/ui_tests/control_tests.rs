@@ -316,6 +316,7 @@ fn settings_open_controllers_and_show_launch_takes_a_remote_port() {
         remote_port: Some(fresh),
         lab: None,
         resumed: None,
+        start_up: false,
     };
     let app = LumapApp::new(
         Editor::new(demo_project(), None),

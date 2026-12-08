@@ -331,7 +331,7 @@ fn actions(body: &[u8]) -> Result<Vec<Action>, Refusal> {
 }
 
 /// Checks the values serde cannot: ranges, parameter addresses and the total wait.
-fn check(actions: &[Action]) -> Result<(), Refusal> {
+pub(super) fn check(actions: &[Action]) -> Result<(), Refusal> {
     if actions.is_empty() {
         return Err((400, "no actions to run".into()));
     }
@@ -354,6 +354,59 @@ fn check(actions: &[Action]) -> Result<(), Refusal> {
             Action::Wait { ms } => {
                 waited = waited.saturating_add(*ms);
                 None
+            }
+            Action::Ambient {
+                after,
+                fade,
+                level,
+                hour,
+                ..
+            } => [("after", after), ("fade", fade), ("level", level)]
+                .into_iter()
+                .find(|(_, v)| v.is_some_and(|v| !v.is_finite() || v < 0.0))
+                .map(|(name, _)| format!("{name} must be a number, not negative"))
+                .or_else(|| {
+                    hour.flatten()
+                        .is_some_and(|h| !(0.0..=24.0).contains(&h))
+                        .then(|| "hour must be 0 to 24, or null for the clock's".to_string())
+                }),
+            Action::AmbientPut {
+                source,
+                look,
+                content,
+                opacity,
+                when,
+                from,
+                until,
+                ..
+            } => {
+                let hour = |v: &Option<f64>| v.is_none_or(|h| (0.0..=24.0).contains(&h));
+                let named = when.as_deref();
+                let given = usize::from(source.is_some())
+                    + usize::from(look.is_some())
+                    + usize::from(content.is_some());
+                if given != 1 {
+                    Some("give exactly one of source, look and content".into())
+                } else if opacity.is_some_and(|o| !(0.0..=1.0).contains(&o)) {
+                    Some("opacity must be 0 to 1".into())
+                } else if named
+                    .is_some_and(|w| w != "always" && lumap_core::project::day_part(w).is_none())
+                {
+                    let names: Vec<&str> = lumap_core::project::DAY_PARTS
+                        .iter()
+                        .map(|p| p.name)
+                        .collect();
+                    Some(format!(
+                        "when must be always or one of {}",
+                        names.join(", ")
+                    ))
+                } else if from.is_some() != until.is_some() || !hour(from) || !hour(until) {
+                    Some("from and until go together, each an hour 0 to 24".into())
+                } else if named.is_some() && from.is_some() {
+                    Some("give when, or from and until, not both".into())
+                } else {
+                    None
+                }
             }
             _ => None,
         };

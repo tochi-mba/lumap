@@ -5,7 +5,7 @@ projector pixels. Hand-typed upright boxes were measured 10 to 38 px off, and ov
 face leans (an open door's top edge leans about 18 degrees in projector space). Faces are
 perspective quads or polygons. Measure them.
 
-Tools: `references/showtools.md` (copy it to `$RUN/showtools.py` first) and, for objects the
+Tools: `references/showtools.md` (`cp .claude/skills/lumap-show/scripts/showtools.py $RUN/` first) and, for objects the
 room scan is thin on, `references/localscan.md`.
 
 ## Coordinate spaces
@@ -268,3 +268,29 @@ accumulated `k` per side in a file (`adj.json`) so a later refit uses it. More t
 A new scan with a moved camera invalidates every camera coordinate you typed, but not results in
 projector px. Carry rough camera lines across with an affine fitted to six or so points you can
 find in both photos, then snap them again.
+
+## What went wrong on the rig, and the tell for each
+
+- **Coarse readings poison a fit.** In dim parts of a scan thousands of camera pixels decode to
+  the centre of one coarse stripe (5,806 camera pixels all reading projector (64, 384)).
+  Before fitting, count how many camera pixels share each projector value (rounded to 0.1 px)
+  and drop every value shared by more than 30. On the rig 251,277 readings became 182,860 and
+  every face then fitted at 0.5 to 1.1 px rms, where some had been 30 to 43.
+- **A rough polygon that takes in a second surface.** `face_h` then does not recover by
+  trimming. Start it robustly: 300 random draws of four pairs, count the pairs within 3 px,
+  refit on the best draw's inliers at 4, 3 and 2.5 px. The share of readings on the plane is
+  worth printing (59 % and 88 % on two doors): a low share says the polygon is too generous.
+- **The frame, taken for an edge.** A side that snaps beautifully (0.22 px rms over 226
+  samples) can be the edge of the projector's picture, not of the object. Carried to
+  projector pixels it is a straight line within about 25 px of the frame along its whole
+  length, and it is not parallel to the object's other uprights. Clamp such a side to 2 px
+  inside the frame, and leave it out of the wall check and of any vanishing point.
+- **Two mouldings.** A side with rms over 1 that starts on a panel's outer moulding and ends
+  on the inner one. The second tell: print how far every upright of one face leans, side by
+  side. Edges of one plane lean alike, give or take the perspective; one that leans 71 px
+  where its neighbours lean 10 to 18 is on the wrong moulding.
+- **Reach.** Lines typed from a 3x or 4x ruler crop are good to about 2 px: reach 4 for free
+  edges, 3 beside mouldings, 2 for a switch plate.
+- **A close-up scan through a phone camera** needs `--coarse 4` (its sharpening eats the
+  finest stripes). The pairs then fit at about 7 px rms, which is the coarse steps and not an
+  error: the snapped sides carry the accuracy (0.3 px, and the wall check agreed within 1).

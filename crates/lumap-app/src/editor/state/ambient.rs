@@ -1,0 +1,417 @@
+//! Ambient: what the room shows between shows.
+//!
+//! The scene is in the project ([`lumap_core::project::Ambient`]) and when it plays is decided
+//! by [`lumap_core::ambient::Flow`]. This is the editor's part: telling the flow what is going
+//! on each frame, the commands a controller sends (`/ambient/on`, `/ambient/hold`,
+//! `/ambient/toggle`), and the edits to the scene. Those edits are the one kind allowed while
+//! live: an always-on room is live all day, and adding a clock to the lamp must not need it to
+//! leave show mode. They touch the ambient scene and the sources made for it, nothing else.
+
+use super::{Editor, Snapshot};
+use lumap_core::ambient::{Moment, Phase};
+use lumap_core::params::{ParamPatch, ParamValue};
+use lumap_core::project::{BlendMode, Hours, Piece, Project, Source, SourceKind, OWN_SOURCE};
+use lumap_sources::timepiece::WallClock as _;
+
+/// What a piece shows.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Content {
+    /// A source the show already has, by id.
+    Source(String),
+    /// A look, by name.
+    Look(String),
+    /// Something made for this piece (a clock).
+    Kind(SourceKind),
+}
+
+/// A piece to put on a surface.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Put {
+    /// The piece's id; empty picks one from the surface's name.
+    pub id: String,
+    /// The surface it sits on.
+    pub surface: String,
+    /// What it shows.
+    pub content: Content,
+    /// Opacity; `None` keeps the replaced piece's, or 1.
+    pub opacity: Option<f64>,
+    /// Blend mode; `None` keeps the replaced piece's, or normal.
+    pub blend: Option<BlendMode>,
+    /// Its hours of the day: `None` keeps the replaced piece's (all day for a new one),
+    /// `Some(None)` is all day.
+    #[allow(clippy::option_option)] // keep the old hours, or set them (to none: all day)
+    pub hours: Option<Option<Hours>>,
+}
+
+/// The ambient scene's standing, for the status line, the phone remote and the lab.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Standing {
+    /// Switched on in the show.
+    pub enabled: bool,
+    /// Where it is.
+    pub phase: Phase,
+    /// How much of it is on the wall, 0 to 1.
+    pub mix: f64,
+    /// Seconds until it comes back, while it waits.
+    pub next_in: Option<f64>,
+    /// Held off until released.
+    pub held: bool,
+}
+
+impl Editor {
+    /// How much of the ambient scene is on the wall, 0 to 1.
+    pub fn ambient_mix(&self) -> f64 {
+        self.ambient.mix()
+    }
+
+    /// Seconds the ambient scene has been fully on the wall with nobody touching anything
+    /// (no controller, no edit to the scene); zero when it is not on.
+    pub fn ambient_untouched_for(&self) -> f64 {
+        self.ambient_on_since
+            .map_or(0.0, |since| (self.sources.time() - since).max(0.0))
+    }
+
+    /// The ambient scene's standing as of this frame.
+    pub fn ambient_standing(&self) -> Standing {
+        Standing {
+            enabled: self.project.ambient.enabled,
+            phase: self.ambient.phase(),
+            mix: self.ambient.mix(),
+            next_in: self.ambient.next_in(),
+            held: self.ambient.held(),
+        }
+    }
+
+    /// True while a show has the room: it runs by itself, music plays, a cue fades, or a list
+    /// stepped by hand is part way through. A list that was stopped, or is on its last cue, has
+    /// given the room back.
+    /// Whether the wall may be borrowed for a check, a close-up scan or a pattern: not live,
+    /// or live with no show running (only the ambient scene, which steps aside for it and
+    /// comes back). A room that idles in ambient is always live, and must still be checkable.
+    #[must_use]
+    pub fn wall_can_be_borrowed(&self) -> bool {
+        !self.show_mode || !self.show_has_the_room()
+    }
+
+    fn show_has_the_room(&self) -> bool {
+        let part_way = self.cues.since.is_some()
+            && self
+                .cues
+                .current
+                .is_some_and(|i| i + 1 < self.project.cues.len());
+        self.show_running() || self.cues.is_fading() || part_way
+    }
+
+    /// True while the wall is needed for something that is not a picture: a scan's stripes, a
+    /// pattern, the reveal after a scan, a calibration overlay.
+    fn wall_is_needed(&self) -> bool {
+        self.scan_pattern.is_some()
+            || self.reveal.is_some()
+            || self.project.outputs.iter().any(|o| o.overlay.is_some())
+    }
+
+    /// The cues, the music and then the ambient scene, moved to `now`. Returns how many
+    /// parameters moved, counting a moving ambient fade as one.
+    pub fn tick_show(&mut self, now: f64) -> usize {
+        let moved = self.tick_cues(now);
+        let before = self.ambient.mix();
+        let after = self.tick_ambient(now);
+        moved + usize::from((after - before).abs() > 0.0)
+    }
+
+    /// Moves the ambient scene to `now` and returns how much of it is on the wall.
+    pub fn tick_ambient(&mut self, now: f64) -> f64 {
+        let a = &self.project.ambient;
+        // The hour only matters to a scene whose pieces have hours; the swap is at once.
+        self.ambient_time = a.follows_the_clock().then(|| {
+            self.ambient_hour
+                .unwrap_or_else(|| lumap_sources::timepiece::wall_clock().seconds_of_day() / 3600.0)
+        });
+        let moment = Moment {
+            now,
+            enabled: a.enabled,
+            live: self.show_mode,
+            running: self.show_has_the_room(),
+            busy: self.wall_is_needed(),
+            drawable: self.project.ambient_drawable_at(self.ambient_time),
+            after: a.after_seconds,
+            fade_in: a.fade_seconds,
+            fade_out: a.leave_seconds(),
+        };
+        let was = self.ambient.showing();
+        let mix = self.ambient.tick(&moment);
+        if self.ambient.phase() == Phase::On {
+            self.ambient_on_since.get_or_insert(now);
+        } else {
+            self.ambient_on_since = None;
+        }
+        if was != self.ambient.showing() {
+            self.ambient_feedback();
+        }
+        mix
+    }
+
+    /// Tells OSC feedback whether the ambient scene is on the wall.
+    fn ambient_feedback(&self) {
+        if let (Some(fb), Ok(address)) = (&self.feedback, "/ambient/active".parse()) {
+            fb.send(&ParamPatch {
+                address,
+                value: ParamValue::Bool(self.ambient.showing()),
+            });
+        }
+    }
+
+    /// `/ambient/on` (a value sets it, a bare press toggles), `/ambient/toggle`, `/ambient/hold`.
+    /// A button that sends 1 when pressed and 0 when let go would show the scene and at once
+    /// send it away, so `toggle` ignores a zero.
+    pub fn ambient_control(&mut self, verb: &str, value: &ParamValue, now: f64) -> bool {
+        match (verb, value.as_bool()) {
+            ("on", Some(true)) => self.ambient.show(),
+            ("on", Some(false)) => self.ambient.dismiss(now),
+            ("on", None) | ("toggle", Some(true) | None) => {
+                self.ambient.toggle(now);
+            }
+            ("toggle", Some(false)) => {}
+            ("hold", on) => self.ambient.hold(on.unwrap_or(true), now),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Shows the ambient scene now (`true`) or sends it away (`false`); the editor's "Preview
+    /// on the wall" and the show screen's key.
+    pub fn ambient_show(&mut self, on: bool) {
+        let now = self.sources.time();
+        if on {
+            self.ambient.show();
+        } else {
+            self.ambient.dismiss(now);
+        }
+    }
+
+    /// The single key or button: away if it shows, here if it does not.
+    pub fn ambient_toggle(&mut self) -> bool {
+        let now = self.sources.time();
+        self.ambient.toggle(now)
+    }
+
+    /// An edit to the ambient scene, allowed while live. Only the scene and the sources made
+    /// for it may change: anything else `f` does to the show is put back. One undo step (taken
+    /// back after leaving show mode, like any edit). While live the autosave is written at
+    /// once, because the ordinary one waits for show mode to end.
+    pub fn edit_ambient(&mut self, f: impl FnOnce(&mut Project)) -> bool {
+        let before = self.project.clone();
+        let mut after = before.clone();
+        f(&mut after);
+        after.tidy_ambient();
+        let mut kept = before.clone();
+        kept.ambient = after.ambient;
+        kept.sources.retain(|s| !s.id.starts_with(OWN_SOURCE));
+        kept.sources.extend(
+            after
+                .sources
+                .into_iter()
+                .filter(|s| s.id.starts_with(OWN_SOURCE)),
+        );
+        let after = kept;
+        if after == before {
+            return false;
+        }
+        self.history.commit();
+        self.history
+            .push(&mut self.project, Box::new(Snapshot { before, after }));
+        self.history.commit();
+        self.dirty = true;
+        self.ambient_on_since = None;
+        self.open_new_sources();
+        if self.show_mode {
+            self.autosave_now();
+        }
+        true
+    }
+
+    /// Opens the sources the project has and the running set does not, and nothing else: the
+    /// films and cameras already playing are not touched.
+    pub fn open_new_sources(&mut self) {
+        let base = self.base_dir();
+        let mut opened = false;
+        for source in &self.project.sources {
+            let made_for_ambient = source.id.starts_with(OWN_SOURCE);
+            if self.sources.contains(&source.id) && !made_for_ambient {
+                continue;
+            }
+            match lumap_sources::open_source_with(source, &base, &self.cameras) {
+                Ok(s) => self.sources.insert(source.id.clone(), s),
+                Err(e) => {
+                    log::warn!("source {:?}: {e}", source.id);
+                    self.status = format!("{} could not be opened: {e}", source.id);
+                    continue;
+                }
+            }
+            opened = true;
+        }
+        if opened {
+            self.sources_epoch += 1;
+        }
+    }
+
+    /// Writes the autosave file now, live or not. Quietly does nothing for a show never saved.
+    fn autosave_now(&mut self) {
+        let Some(path) = &self.path else { return };
+        let auto = crate::autosave::autosave_path(path);
+        match self.project.save(&auto) {
+            Ok(()) => self.autosave.mark_saved(std::time::Instant::now()),
+            Err(e) => self.status = format!("autosave failed: {e}"),
+        }
+    }
+
+    /// Puts a piece on a surface: a new one, or in place of the piece with the same id. Every
+    /// other piece stays exactly as it is. Returns the piece's id.
+    pub fn ambient_put(&mut self, put: Put) -> Result<String, String> {
+        let p = &self.project;
+        if p.surface(&put.surface).is_none() {
+            return Err(format!("no surface {:?}", put.surface));
+        }
+        let id = if put.id.trim().is_empty() {
+            p.ambient.fresh_id(&put.surface)
+        } else {
+            put.id.trim().to_string()
+        };
+        if !lumap_core::project::is_valid_id(&id) {
+            return Err(format!(
+                "a piece id is letters, digits, - and _ only, not {id:?}"
+            ));
+        }
+        let own = format!("{OWN_SOURCE}{id}");
+        let (source, made) = match put.content {
+            Content::Source(s) => {
+                if p.source(&s).is_none() {
+                    return Err(format!("no source {s:?}"));
+                }
+                (s, None)
+            }
+            Content::Look(name) => {
+                let look = lumap_core::looks::find(&name)
+                    .ok_or_else(|| format!("no look called {name:?}"))?;
+                (own, Some(look.source_kind()))
+            }
+            Content::Kind(kind) => (own, Some(kind)),
+        };
+        let old = p.ambient.piece(&id);
+        let piece = Piece {
+            opacity: put
+                .opacity
+                .or(old.map(|o| o.opacity))
+                .unwrap_or(1.0)
+                .clamp(0.0, 1.0),
+            blend_mode: put
+                .blend
+                .or(old.map(|o| o.blend_mode))
+                .unwrap_or(BlendMode::Normal),
+            visible: old.is_none_or(|o| o.visible),
+            hours: put.hours.unwrap_or(old.and_then(|o| o.hours)),
+            ..Piece::new(&id, &put.surface, &source)
+        };
+        self.edit_ambient(|p| {
+            if let Some(kind) = made {
+                p.sources.retain(|s| s.id != source);
+                p.sources.push(Source {
+                    id: source.clone(),
+                    kind,
+                });
+            }
+            p.ambient.put(piece);
+        });
+        let problems: Vec<String> = self
+            .project
+            .validate()
+            .into_iter()
+            .filter(|i| i.error && i.message.contains("ambient"))
+            .map(|i| i.message)
+            .collect();
+        if !problems.is_empty() {
+            self.undo_ambient();
+            return Err(problems.join("; "));
+        }
+        self.status = format!("ambient: {id} on {}", put.surface);
+        Ok(id)
+    }
+
+    /// Takes back the last ambient edit, live or not (a piece that turned out not to be valid).
+    fn undo_ambient(&mut self) {
+        if self.history.undo(&mut self.project) {
+            self.open_new_sources();
+        }
+    }
+
+    /// Takes one piece out. Returns false when there is none with that id.
+    pub fn ambient_remove(&mut self, id: &str) -> bool {
+        if self.project.ambient.piece(id).is_none() {
+            return false;
+        }
+        self.edit_ambient(|p| {
+            p.ambient.remove(id);
+        })
+    }
+
+    /// Takes every piece out. Returns how many there were.
+    pub fn ambient_clear(&mut self) -> usize {
+        let n = self.project.ambient.pieces.len();
+        self.edit_ambient(|p| p.ambient.pieces.clear());
+        n
+    }
+
+    /// "Use what is on the wall": one piece for every surface that is lit now, showing what it
+    /// shows now, in place of the pieces there were. Returns how many pieces it made.
+    pub fn ambient_keep_wall(&mut self) -> usize {
+        let pieces: Vec<Piece> = self
+            .project
+            .surfaces
+            .iter()
+            .filter(|s| s.visible && s.opacity > 0.0)
+            .map(|s| Piece {
+                opacity: s.opacity.clamp(0.0, 1.0),
+                blend_mode: s.blend_mode,
+                ..Piece::new(&s.id, &s.id, &s.source)
+            })
+            .collect();
+        let n = pieces.len();
+        if n > 0 {
+            self.edit_ambient(|p| p.ambient.pieces = pieces);
+            self.status = format!("ambient: kept {n} surface(s) as they are on the wall");
+        }
+        n
+    }
+
+    /// Changes the scene's settings (switched on, wait, fade, brightness) through `f`.
+    pub fn ambient_settings(&mut self, f: impl FnOnce(&mut lumap_core::project::Ambient)) -> bool {
+        self.edit_ambient(|p| {
+            f(&mut p.ambient);
+            p.ambient.after_seconds = clean(p.ambient.after_seconds, 0.0, 86_400.0, 20.0);
+            p.ambient.fade_seconds = clean(p.ambient.fade_seconds, 0.0, 600.0, 3.0);
+            p.ambient.level = clean(p.ambient.level, 0.0, 1.0, 1.0);
+        })
+    }
+
+    /// The sources the ambient scene needs drawn this frame: those of its pieces, while any of
+    /// it is on the wall.
+    pub fn ambient_sources(&self) -> Vec<&str> {
+        if !self.ambient.showing() {
+            return Vec::new();
+        }
+        self.project
+            .ambient_pieces_at(self.ambient_time)
+            .into_iter()
+            .map(|(piece, _)| piece.source.as_str())
+            .collect()
+    }
+}
+
+/// `v` kept inside `lo..=hi`, or `fallback` when it is not a number.
+fn clean(v: f64, lo: f64, hi: f64, fallback: f64) -> f64 {
+    if v.is_finite() {
+        v.clamp(lo, hi)
+    } else {
+        fallback
+    }
+}

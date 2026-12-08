@@ -5,6 +5,8 @@
 
 pub mod awake;
 pub mod camera;
+pub mod localtime;
+pub mod startup;
 
 /// A command for a console program (ffmpeg, ffprobe) that never opens a console window. lumap is
 /// a windowed app on Windows, where a console child would otherwise pop up its own black

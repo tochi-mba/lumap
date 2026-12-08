@@ -43,8 +43,12 @@ impl Run {
         finest: Option<u32>,
         slow: bool,
     ) -> Result<Self, String> {
-        if app.editor.show_mode {
-            return Err("Leave show mode to scan.".into());
+        // Live with no show running (a room idling in its ambient scene) is fine: the
+        // picture replaces the scene, which comes back afterwards.
+        if !app.editor.wall_can_be_borrowed() {
+            return Err(
+                "A show is running: wait for it to end, or leave show mode, to scan.".into(),
+            );
         }
         if app.scan_running() {
             return Err("A scan is running.".into());
