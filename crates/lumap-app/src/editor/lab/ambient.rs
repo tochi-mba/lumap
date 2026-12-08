@@ -196,6 +196,7 @@ pub fn state(e: &Editor) -> Value {
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
+    use super::super::act::param;
     use super::*;
     use lumap_core::project::demo_project;
 

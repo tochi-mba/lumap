@@ -2,7 +2,7 @@
 //! on the editor, and answered with what happened.
 
 use super::super::panels::shell::Step;
-use super::super::{LumapApp, Selection};
+use super::super::{Editor, LumapApp, Selection};
 use super::rig;
 use eframe::egui;
 use lumap_control::lab::{Action, Pattern};
@@ -42,7 +42,7 @@ fn apply(
     now: Instant,
 ) -> Result<Option<Value>, String> {
     if app.editor.show_mode {
-        if let Some(why) = super::policy::refused_live(action) {
+        if let Some(why) = super::policy::refused_live(action, app.editor.wall_can_be_borrowed()) {
             return Err(why.into());
         }
     }
@@ -167,7 +167,10 @@ fn apply(
         }
         Action::ApplyLook { look, surface } => {
             let l = lumap_core::looks::find(look).ok_or_else(|| format!("No look {look}."))?;
-            if let Some(s) = surface.as_deref().filter(|s| e.project.surface(s).is_none()) {
+            if let Some(s) = surface
+                .as_deref()
+                .filter(|s| e.project.surface(s).is_none())
+            {
                 return Err(format!("No surface {s}."));
             }
             match surface {
@@ -187,21 +190,7 @@ fn apply(
                 Value::Number(n) => ParamValue::Number(n.as_f64().unwrap_or(0.0)),
                 _ => return Err("Values are numbers or true/false.".into()),
             };
-            if e.show_mode {
-                // Live, a value is set the way OSC sets it: no undo, and the show stays locked.
-                let address = lumap_core::params::ParamAddress::parse(address)
-                    .map_err(|err| format!("{address}: {err}"))?;
-                let t = e.sources.time();
-                let patch = lumap_core::params::ParamPatch { address, value: v };
-                if !e.handle_control(&patch, t) {
-                    return Err(format!("{} cannot be set.", patch.address));
-                }
-            } else {
-                if !e.set_param(address, v) {
-                    return Err(format!("{address} cannot be set."));
-                }
-                e.commit();
-            }
+            param(e, address, v)?;
         }
         Action::Ambient { .. }
         | Action::AmbientPut { .. }
@@ -412,6 +401,26 @@ fn pattern_frame(p: &Pattern, w: u32, h: u32) -> Result<Frame, String> {
         }
         Pattern::Clear => Frame::solid(w, h, [0, 0, 0, 255]),
     })
+}
+
+/// Sets a parameter. Live, a value is set the way OSC sets it: no undo, and the show stays
+/// locked. Otherwise it is an edit, with undo.
+pub(super) fn param(e: &mut Editor, address: &str, v: ParamValue) -> Result<(), String> {
+    if e.show_mode {
+        let address = lumap_core::params::ParamAddress::parse(address)
+            .map_err(|err| format!("{address}: {err}"))?;
+        let t = e.sources.time();
+        let patch = lumap_core::params::ParamPatch { address, value: v };
+        if !e.handle_control(&patch, t) {
+            return Err(format!("{} cannot be set.", patch.address));
+        }
+    } else {
+        if !e.set_param(address, v) {
+            return Err(format!("{address} cannot be set."));
+        }
+        e.commit();
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -97,6 +97,13 @@ fn samples() -> Vec<Action> {
             busy: None,
         },
         s(json!({"do": "recording", "on": true, "name": "sweep"})),
+        s(json!({"do": "ambient", "on": true})),
+        s(json!({"do": "ambient_put", "surface": "wall-left", "content": {"kind": "clock"}})),
+        s(json!({"do": "ambient_remove", "id": "no-such-piece"})),
+        Action::AmbientKeepWall,
+        Action::AmbientClear,
+        s(json!({"do": "add_source", "content": {"kind": "clock"}})),
+        s(json!({"do": "set_content", "surface": "wall-left", "source": "bars"})),
     ]
 }
 
@@ -158,7 +165,9 @@ fn every_lab_action_is_documented() {
     let docs = include_str!("../../../../../docs/lab.md");
     let missing: Vec<String> = every_name()
         .into_iter()
-        .filter(|n| !docs.contains(&format!("\"do\": \"{n}\"")) && !docs.contains(&format!("`{n}`")))
+        .filter(|n| {
+            !docs.contains(&format!("\"do\": \"{n}\"")) && !docs.contains(&format!("`{n}`"))
+        })
         .collect();
     assert!(missing.is_empty(), "docs/lab.md does not name: {missing:?}");
 }
@@ -184,7 +193,7 @@ fn live_the_show_changes_only_as_the_live_policy_allows() {
         app.editor.enter_show_mode();
         let before = app.editor.project.clone();
         let reply = run(&mut app, &a);
-        if let Some(why) = policy::refused_live(&a) {
+        if let Some(why) = policy::refused_live(&a, app.editor.wall_can_be_borrowed()) {
             assert_eq!(reply["ok"], false, "{a:?} must be refused live: {reply}");
             assert_eq!(reply["error"], why, "{a:?}");
             assert_eq!(app.editor.project, before, "{a:?} changed the live show");
@@ -204,13 +213,21 @@ fn an_edit_that_answers_ok_was_made() {
         "store_cue",
         "pin",
         "share_picture",
+        "ambient_put",
+        "add_source",
     ];
-    for a in samples().into_iter().filter(|a| edits.contains(&name(a).as_str())) {
+    for a in samples()
+        .into_iter()
+        .filter(|a| edits.contains(&name(a).as_str()))
+    {
         let mut app = app(demo_project());
         let before = app.editor.project.clone();
         let reply = run(&mut app, &a);
         assert_eq!(reply["ok"], true, "{a:?} works on the demo show: {reply}");
-        assert_ne!(app.editor.project, before, "{a:?} answered ok and changed nothing");
+        assert_ne!(
+            app.editor.project, before,
+            "{a:?} answered ok and changed nothing"
+        );
     }
 }
 
@@ -237,7 +254,11 @@ fn a_wrong_name_is_an_error_never_a_quiet_ok() {
     let open = serde_json::from_value(json!({"do": "open", "path": "no/such.lumap.toml"})).unwrap();
     let reply = run(&mut app, &open);
     assert_eq!(reply["ok"], false, "a show that is not there: {reply}");
-    assert_eq!(app.editor.project.name, demo_project().name, "the show stays");
+    assert_eq!(
+        app.editor.project.name,
+        demo_project().name,
+        "the show stays"
+    );
 }
 
 #[test]
@@ -261,7 +282,11 @@ fn live_values_are_set_the_way_osc_sets_them() {
     };
     assert_eq!(run(&mut app, &a)["ok"], true);
     assert_eq!(app.editor.project.master, 0.25);
-    assert_eq!(app.editor.history.undo_len(), 0, "live control keeps no undo");
+    assert_eq!(
+        app.editor.history.undo_len(),
+        0,
+        "live control keeps no undo"
+    );
 }
 
 #[test]
@@ -297,4 +322,27 @@ fn a_finished_scan_leaves_the_wall_free_for_checks() {
     if let Err(e) = super::placed::Run::start(&app, "left") {
         assert!(!e.contains("scan is running"), "{e}");
     }
+}
+
+#[test]
+fn live_a_pattern_borrows_the_wall_only_while_no_show_runs() {
+    let mut app = app(demo_project());
+    app.editor.store_cue("Opening", 0.0);
+    app.editor.store_cue("Closing", 0.0);
+    app.editor.enter_show_mode();
+    let identify = Action::Identify;
+    // Live with nothing running, only the ambient scene: the wall can be borrowed.
+    assert!(app.editor.wall_can_be_borrowed());
+    assert_eq!(policy::refused_live(&identify, true), None);
+    // A show part way through has the room.
+    assert!(app.editor.cue_go(0, 0.0));
+    app.editor.tick_ambient(0.1);
+    assert!(!app.editor.wall_can_be_borrowed());
+    let reply = run(&mut app, &identify);
+    assert_eq!(reply["ok"], false, "{reply}");
+    assert_eq!(
+        reply["error"],
+        policy::refused_live(&identify, false).unwrap(),
+        "{reply}"
+    );
 }
