@@ -5,11 +5,13 @@ from __future__ import annotations
 import contextlib
 import datetime as dt
 import io
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -173,6 +175,16 @@ class Claiming(Repo):
         (claims / "first.json").write_text("not json")
         self.assertTrue(todo.stale(todo.read_claim(self.root, "first") or {}, NOW))
         self.assertTrue(todo.stale({"owner": "x"}, NOW), "no time: stale")
+        # Someone mid-takeover holds the lock: the stale claim is not taken twice.
+        lock = claims / ".first.lock"
+        lock.write_text("")
+        self.assertEqual(self.run_todo("claim", "first", "--owner", "late")[0], 1)
+        # A lock left by an agent that died mid-takeover runs out.
+        old = time.time() - 60
+        os.utime(lock, (old, old))
+        self.assertEqual(self.run_todo("claim", "first", "--owner", "late")[0], 0)
+        self.assertFalse(lock.exists())
+        self.assertEqual(sorted(p.name for p in claims.iterdir()), ["first.json", "second.json"])
 
     def test_blocked_and_waiting_tasks_are_not_taken(self) -> None:
         self.write("later", task_text("later", depends="first"))

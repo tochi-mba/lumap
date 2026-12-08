@@ -26,6 +26,7 @@ import os
 import re
 import subprocess
 import sys
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -253,7 +254,10 @@ def all_tasks(root: Path) -> dict[str, Task]:
 
 
 def read_claim(root: Path, task_id: str) -> dict | None:
-    path = claims_dir(root) / f"{task_id}.json"
+    return read_claim_at(claims_dir(root) / f"{task_id}.json")
+
+
+def read_claim_at(path: Path) -> dict | None:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -296,22 +300,61 @@ def take(root: Path, task_id: str, owner: str, now: dt.datetime) -> dict:
         "worktree": str(root),
         "at": now.isoformat(timespec="seconds"),
     }
-    for attempt in (1, 2):
+    # The claim is written whole to a file of its own, then linked into place: the link fails
+    # when a claim is there, and nobody ever reads a claim half written.
+    mine = folder / f".{task_id}.{os.getpid()}.{threading.get_ident()}.tmp"
+    mine.write_text(json.dumps(record, indent=2), encoding="utf-8")
+    try:
+        if place(mine, path):
+            return record
+        held = read_claim(root, task_id) or {}
+        if stale(held, now) and take_over(folder, task_id, path, mine, now):
+            return record
+        held = read_claim(root, task_id) or {}
+        raise TodoError(
+            f"{task_id} is taken by {held.get('owner', '?')} "
+            f"(branch {held.get('branch', '?')}, since {held.get('at', '?')})"
+        )
+    finally:
+        mine.unlink(missing_ok=True)
+
+
+def place(mine: Path, path: Path) -> bool:
+    """Links the written claim `mine` in as `path`; false when a claim is there already."""
+    try:
+        os.link(mine, path)
+    except FileExistsError:
+        return False
+    return True
+
+
+#: A takeover lock older than this was left by an agent that died mid-takeover.
+LOCK_SECONDS = 30
+
+
+def take_over(folder: Path, task_id: str, path: Path, mine: Path, now: dt.datetime) -> bool:
+    """Replaces a stale claim with `mine`, one agent at a time: two agents that both found it
+    stale cannot both win, as the second finds the first's fresh claim once it has the lock."""
+    lock = folder / f".{task_id}.lock"
+    try:
+        os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+    except FileExistsError:
         try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            held = read_claim(root, task_id) or {}
-            if attempt == 1 and stale(held, now):
-                path.unlink(missing_ok=True)
-                continue
-            raise TodoError(
-                f"{task_id} is taken by {held.get('owner', '?')} "
-                f"(branch {held.get('branch', '?')}, since {held.get('at', '?')})"
-            ) from None
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(record, f, indent=2)
-        return record
-    raise TodoError(f"could not claim {task_id}")  # pragma: no cover
+            age = dt.datetime.now().timestamp() - lock.stat().st_mtime
+        except OSError:
+            return False
+        if age < LOCK_SECONDS:
+            return False
+        lock.unlink(missing_ok=True)
+        return take_over(folder, task_id, path, mine, now)
+    try:
+        held = read_claim_at(path)
+        if held is not None and not stale(held, now):
+            return False
+        path.unlink(missing_ok=True)
+        return place(mine, path)
+    finally:
+        lock.unlink(missing_ok=True)
 
 
 def give_back(root: Path, task_id: str, owner: str | None, force: bool) -> None:
