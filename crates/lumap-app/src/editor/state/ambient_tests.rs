@@ -376,7 +376,10 @@ fn the_wall_can_be_borrowed_while_only_the_ambient_scene_is_live() {
     let mut e = Editor::new(demo_project(), None);
     assert!(e.wall_can_be_borrowed(), "not live");
     e.show_mode = true;
-    assert!(e.wall_can_be_borrowed(), "live with nothing running: ambient only");
+    assert!(
+        e.wall_can_be_borrowed(),
+        "live with nothing running: ambient only"
+    );
     // A cue list part way through has the room: a check would cut into the show.
     e.show_mode = false;
     e.store_cue("Opening", 0.0);
@@ -387,5 +390,8 @@ fn the_wall_can_be_borrowed_while_only_the_ambient_scene_is_live() {
     e.tick_ambient(0.1);
     assert!(!e.wall_can_be_borrowed(), "a show is running");
     e.show_mode = false;
-    assert!(e.wall_can_be_borrowed(), "out of show mode the user is mapping");
+    assert!(
+        e.wall_can_be_borrowed(),
+        "out of show mode the user is mapping"
+    );
 }

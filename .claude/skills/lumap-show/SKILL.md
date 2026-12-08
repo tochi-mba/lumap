@@ -277,10 +277,12 @@ The daylight changes through the day: note the time and the black/white levels b
 and expect to scan again at dusk.
 
 Has the projector moved since the scan? `POST /lab/projector_check {"projector":"wall"}`
-answers in seconds, outside show mode only (`leave_live` first, then `go_live` and
-`{"do":"ambient","on":true}` again). By day do not believe a `moved: true` whose `size` is far
-under 1: pale surfaces barely brighten, so its white-minus-black footprint shrinks to the dark
-things (0.34 on an unmoved projector here). Believe a photo of a fitted outline on the wall.
+answers in seconds. It, `closeup` and `outline_check` run while live as long as no show is
+running (the ambient scene steps aside for them); during a show they refuse. Older builds
+refuse whenever live: `leave_live`, check, `go_live`, `{"do":"ambient","on":true}`. By day an
+older build's `moved: true` with a `size` far under 1 is false (pale surfaces barely brighten,
+so the footprint shrinks to the dark things: 0.34 on an unmoved projector here); newer builds
+say `moved: null`, "cannot tell in this light". Believe a photo of a fitted outline.
 
 ## 5. Find each object precisely
 
