@@ -280,7 +280,7 @@ fn layer_row(
                 egui::accesskit::Role::CheckBox,
                 true,
                 v,
-                format!("Show {sid}"),
+                format!("Show or hide {sid}"),
             )
         });
         if shown.changed() {

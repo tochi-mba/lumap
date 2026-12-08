@@ -137,7 +137,7 @@ fn ci() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Runs cargo-llvm-cov and enforces the per-file 100% gate.
+/// Runs cargo-llvm-cov and enforces the coverage floors in `coverage.rs`.
 fn coverage() -> anyhow::Result<()> {
     println!("==> coverage");
     let output = Command::new(env!("CARGO"))
