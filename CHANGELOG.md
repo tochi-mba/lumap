@@ -7,6 +7,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ## [Unreleased]
 
 ### Added
+- Lab photos: a phone camera that drops to a sign part way through a photo is waited for (and restarted once) instead of answering 503 at once.
 
 - **Whole room on the canvas.** Step 2's *Whole room* toggle shows the room as the camera sees
   it, lit by every scanned projector's output at once, with each surface outlined where the

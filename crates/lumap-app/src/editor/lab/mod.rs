@@ -601,6 +601,16 @@ impl LabRuntime {
                                 got.push(f);
                             }
                             warm::Take::Skip => level = Some(warm::level(&f)),
+                            // A phone that drops to a sign mid-photo often comes back: wait
+                            // for it again (and restart it once) before giving up.
+                            warm::Take::NoPicture if !retried => {
+                                log::info!(
+                                    "lab photo: the picture went cold; waiting for it again"
+                                );
+                                warming = Some(now + warm::LONGEST);
+                                unsteady = None;
+                                level = None;
+                            }
                             warm::Take::NoPicture => {
                                 pending.reply(Reply::Error(503, warm::NO_PICTURE.into()));
                                 return None;
