@@ -54,6 +54,9 @@ where
 {
     Option::<T>::deserialize(deserializer).map(Some)
 }
+/// The longest `POST /lab/record` the app makes, in seconds: a PNG for every frame of a
+/// camera adds up fast.
+pub const MAX_RECORD_SECONDS: f64 = 120.0;
 
 /// Something a lab client asked the app for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -89,7 +92,7 @@ pub enum LabRequest {
     UiInput(UiEvent),
     /// `POST /lab/record`: camera frames saved as a PNG sequence, for test fixtures.
     Record {
-        /// How long to record, more than 0 and at most 600.
+        /// How long to record, more than 0 and at most [`MAX_RECORD_SECONDS`].
         seconds: f64,
     },
     /// `POST /lab/scan`: a structured-light scan of one projector, or of every projector.
@@ -439,6 +442,10 @@ pub enum Action {
         /// frame the room a little differently, which a scan does not survive.
         #[serde(default)]
         hold: Option<Hold>,
+        /// `true` holds the camera off (the phone is taking a call, say): it closes, and
+        /// everything that would use it answers at once that it is busy, until `false`.
+        #[serde(default)]
+        busy: Option<bool>,
     },
     /// Start or stop recording the show through the camera.
     Recording {

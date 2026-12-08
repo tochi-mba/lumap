@@ -22,6 +22,10 @@ const SHADOW_EVERY: Duration = Duration::from_millis(150);
 /// How close (normalised) a pinch must be to a corner to grab it.
 const GRAB: f64 = 0.04;
 
+/// What a use of the camera hears while it is held off.
+pub const BUSY: &str =
+    "The camera is busy until it is released with {\"do\": \"camera\", \"busy\": false}.";
+
 /// Camera state the app keeps between frames.
 #[derive(Default)]
 pub struct LiveState {
@@ -63,6 +67,8 @@ pub struct LiveState {
     /// Until when the camera is kept open with nothing else using it (the lab's photos, or
     /// `{"do": "camera", "hold": ...}`).
     pub camera_hold: Option<Instant>,
+    /// The camera is held off (`{"do": "camera", "busy": true}`): nothing opens it.
+    pub camera_busy: bool,
     /// What the next recording's file is called, in place of the show's name.
     pub record_name: Option<String>,
 }
@@ -110,6 +116,9 @@ impl LumapApp {
     /// The show's camera (its choice, or the first one), if there is a camera at all. `None`
     /// too while the cameras are still being listed and the show has not chosen one.
     pub(crate) fn camera_device(&mut self) -> Option<String> {
+        if self.live.camera_busy {
+            return None;
+        }
         let chosen = self.editor.project.camera.device.clone();
         self.camera.resolve_kept(&chosen)
     }
@@ -118,11 +127,19 @@ impl LumapApp {
     /// the cameras are still being listed (on a thread of their own) and the answer is a
     /// moment away.
     pub(crate) fn no_camera(&self) -> String {
-        if self.camera.looking() {
+        if self.live.camera_busy {
+            BUSY.into()
+        } else if self.camera.looking() {
             "Still looking for cameras. Try again in a moment.".into()
         } else {
             "There is no camera.".into()
         }
+    }
+
+    /// A scan, drift check or re-align is under way. One that has finished but whose sheet is
+    /// still open is not: the wall is free again.
+    pub(crate) fn scan_running(&self) -> bool {
+        self.scan.as_ref().is_some_and(|s| !s.finished())
     }
 
     /// Starts a scan, drift check or re-align of one projector, or of every projector that is
@@ -147,7 +164,7 @@ impl LumapApp {
             }
         }
         let Some(device) = self.camera_device() else {
-            return Err(if self.camera.looking() {
+            return Err(if self.live.camera_busy || self.camera.looking() {
                 self.no_camera()
             } else {
                 "There is no camera. Plug one in, or pick one in Setup.".into()

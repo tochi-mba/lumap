@@ -4,6 +4,8 @@
 //! happen: a settled camera photo, a screenshot, a fresh widget tree, input to finish, a scan.
 
 mod act;
+#[cfg(test)]
+mod act_tests;
 mod ambient;
 mod check;
 mod closeup;
@@ -12,6 +14,7 @@ mod images;
 mod photo;
 mod placed;
 pub mod plugin;
+mod policy;
 mod rig;
 mod warm;
 
@@ -101,6 +104,9 @@ enum Wait {
     },
 }
 
+/// Why a scan, a check or a pattern waits while a check has the wall.
+const CHECKING: &str = "A wall check is running: wait for it to finish.";
+
 /// The running lab.
 pub struct LabRuntime {
     server: LabServer,
@@ -148,6 +154,17 @@ impl LabRuntime {
         })
     }
 
+    /// A close-up, projector check or outline check has the wall: its pictures are on a
+    /// projector, and another scan, check or pattern would spoil its photos.
+    fn checking_the_wall(&self) -> bool {
+        self.waits.iter().any(|w| {
+            matches!(
+                w,
+                Wait::Closeup { .. } | Wait::Check { .. } | Wait::Placed { .. }
+            )
+        })
+    }
+
     /// Where the lab listens.
     pub fn url(&self) -> String {
         format!("http://{}", self.server.addr())
@@ -177,9 +194,12 @@ impl LabRuntime {
         for pending in self.server.drain() {
             self.handle(app, ctx, pending, now);
         }
+        // Read before the waits are taken out to be moved on: an action list run below must
+        // not put a pattern over a check's.
+        let checking = self.checking_the_wall();
         let waits = std::mem::take(&mut self.waits);
         for w in waits {
-            if let Some(w) = self.advance(app, ctx, w, now) {
+            if let Some(w) = self.advance(app, ctx, w, now, checking) {
                 self.waits.push(w);
             }
         }
@@ -297,11 +317,23 @@ impl LabRuntime {
                     .map_or(0, |s| s.frames_seen());
                 self.waits.push(Wait::Record {
                     pending,
-                    until: now + Duration::from_secs_f64(seconds.clamp(0.1, 120.0)),
+                    until: now
+                        + Duration::from_secs_f64(
+                            seconds.clamp(0.1, lumap_control::lab::MAX_RECORD_SECONDS),
+                        ),
                     dir,
                     seen,
                     count: 0,
                 });
+            }
+            LabRequest::Scan { .. }
+            | LabRequest::Realign
+            | LabRequest::Closeup { .. }
+            | LabRequest::ProjectorCheck { .. }
+            | LabRequest::OutlineCheck { .. }
+                if self.checking_the_wall() =>
+            {
+                pending.reply(Reply::Error(409, CHECKING.into()));
             }
             LabRequest::Scan { projector } => {
                 let kind = super::scan::Kind::Full;
@@ -347,7 +379,11 @@ impl LabRuntime {
                 Err(e) => pending.reply(Reply::Error(409, e)),
             },
             LabRequest::Realign => match app.start_scan(super::scan::Kind::Realign, None, now) {
-                Ok(()) => self.waits.push(Wait::Scan { pending }),
+                Ok(()) => {
+                    // Nobody is at the screen to press "Scan anyway" for a re-align either.
+                    app.live.lab_scan = true;
+                    self.waits.push(Wait::Scan { pending });
+                }
                 Err(e) => pending.reply(Reply::Error(409, e)),
             },
             LabRequest::ScanImage { projector, which } => {
@@ -420,6 +456,7 @@ impl LabRuntime {
         ctx: &egui::Context,
         wait: Wait,
         now: Instant,
+        checking: bool,
     ) -> Option<Wait> {
         match wait {
             Wait::Act {
@@ -446,6 +483,13 @@ impl LabRuntime {
                             resume: now + Duration::from_millis(ms),
                             done,
                         });
+                    }
+                    if checking && matches!(action, lumap_control::lab::Action::ShowPattern { .. })
+                    {
+                        done.push(serde_json::json!({
+                            "do": "show_pattern", "ok": false, "error": CHECKING
+                        }));
+                        continue;
                     }
                     done.push(act::run(app, ctx, &action, now));
                 }

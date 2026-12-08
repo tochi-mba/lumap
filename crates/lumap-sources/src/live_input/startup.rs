@@ -16,7 +16,7 @@ use std::process::Stdio;
 /// The registry key Windows reads at sign-in.
 const RUN_KEY: &str = r"HKCU:\Software\Microsoft\Windows\CurrentVersion\Run";
 
-/// The value under [`RUN_KEY`]: the installer's "Start with Windows" writes the same one.
+/// The value under the `Run` key: the installer's "Start with Windows" writes the same one.
 pub const VALUE_NAME: &str = "lumap";
 
 /// What runs when the computer starts.

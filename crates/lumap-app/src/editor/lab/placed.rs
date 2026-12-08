@@ -33,7 +33,7 @@ impl Run {
                     .into(),
             );
         }
-        if app.scan.is_some() {
+        if app.scan_running() {
             return Err("A scan is running.".into());
         }
         if app.editor.project.output(projector).is_none() {

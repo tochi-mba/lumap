@@ -65,7 +65,7 @@ impl Run {
                     .into(),
             );
         }
-        if app.scan.is_some() {
+        if app.scan_running() {
             return Err("A scan is running.".into());
         }
         let output = app

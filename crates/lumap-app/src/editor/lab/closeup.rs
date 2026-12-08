@@ -50,7 +50,7 @@ impl Run {
                 "A show is running: wait for it to end, or leave show mode, to scan.".into(),
             );
         }
-        if app.scan.is_some() {
+        if app.scan_running() {
             return Err("A scan is running.".into());
         }
         let output = app

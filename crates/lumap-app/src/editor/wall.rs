@@ -418,7 +418,9 @@ pub fn add_straight_screen(
     let quad = Quad {
         corners: screen.corners.map(|p| Vec2::new(p.x / w, p.y / h)),
     };
-    Ok(editor.add_surface_shaped(output, "screen", WarpKind::Quad(quad), Vec::new()))
+    editor
+        .add_surface_shaped(output, "screen", WarpKind::Quad(quad), Vec::new())
+        .ok_or_else(|| "Leave show mode to add a surface.".into())
 }
 
 /// Turns every detected area into one connected surface. Detection often fragments a wall at
@@ -480,7 +482,7 @@ fn add_bounded(
     } else {
         Vec::new()
     };
-    Some(editor.add_surface_shaped(output, name, WarpKind::Quad(quad), masks))
+    editor.add_surface_shaped(output, name, WarpKind::Quad(quad), masks)
 }
 
 /// Adds a surface for an outline of any shape, given in the output's 0..1 space: a surface
@@ -517,6 +519,9 @@ pub fn add_outline_surface(
 ) -> Result<String, String> {
     if editor.project.output(output).is_none() {
         return Err(format!("No projector {output}."));
+    }
+    if editor.show_mode {
+        return Err("Leave show mode to add a surface.".into());
     }
     if points.iter().flatten().any(|v| !v.is_finite()) {
         return Err("An outline's corners are numbers from 0 to 1.".into());
