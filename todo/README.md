@@ -26,8 +26,8 @@ Claims are made in your name: `--owner`, else `$LUMAP_TODO_OWNER`, else your bra
 1. **Claim before you start.** `claim` is atomic: when two agents ask for the same task at the
    same moment, one gets it and the other is told who has it. Do not work on a task someone
    else holds; pick another (`next --claim` does that for you).
-2. **Finish it in the change that does it.** `done <id>` deletes `todo/<id>.md`; commit the
-   deletion with the work, so the task closes when that change reaches `main`. Do not keep
+2. **Finish it in the change that does it.** `done <id>` deletes `todo/<id>.md` and takes
+   it out of other tasks' `depends`; commit all of that with the work, so the task closes when that change reaches `main`. Do not keep
    done tasks around: git history is the record.
 3. **Add what you find.** Work you notice and will not do now becomes a task (`add`), in the
    change you are making. One task per file means two branches adding tasks never conflict.

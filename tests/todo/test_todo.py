@@ -219,6 +219,13 @@ class Writing(Repo):
         self.assertIsNone(todo.read_claim(self.root, "first"))
         self.assertEqual(self.run_todo("done", "first")[0], 1)
 
+    def test_done_frees_the_tasks_that_waited_on_it(self) -> None:
+        self.write("after", task_text("after", depends="first, second"))
+        self.assertEqual(self.run_todo("done", "first")[0], 0)
+        text = (self.root / "todo" / "after.md").read_text(encoding="utf-8")
+        self.assertIn("depends: [second]", text)
+        self.assertEqual(self.run_todo("check")[0], 0)
+
 
 class Checking(Repo):
     def test_check_names_every_problem(self) -> None:
