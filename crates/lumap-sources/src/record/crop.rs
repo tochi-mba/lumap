@@ -9,9 +9,13 @@
 use crate::Frame;
 
 /// Room left round the projection, as a share of the box's side.
-pub const MARGIN: f64 = 0.06;
+pub const MARGIN: f64 = 0.04;
 /// A box at least this share of the picture each way is the whole picture: no cut.
-const WHOLE: f64 = 0.92;
+const WHOLE: f64 = 0.95;
+/// The cut keeps at least this share of the picture each way. A show on one small thing (a
+/// bowl) would otherwise be a postage stamp blown up into a blurred film; this keeps it sharp
+/// and shows what is round it.
+const LEAST: f64 = 0.5;
 
 /// The part of the camera's picture to record, from the boxes the projectors light (left, top,
 /// right, bottom, as shares of the picture): their union with a margin, grown to the
@@ -31,7 +35,7 @@ pub fn around(lit: &[[f64; 4]]) -> Option<[f64; 4]> {
         ]
     });
     // Equal shares across and down: the picture's own aspect ratio.
-    let side = (x1 - x0).max(y1 - y0) * (1.0 + 2.0 * MARGIN);
+    let side = ((x1 - x0).max(y1 - y0) * (1.0 + 2.0 * MARGIN)).max(LEAST);
     if side >= WHOLE {
         return None;
     }
@@ -108,6 +112,13 @@ mod tests {
             None
         );
         assert_eq!(around(&[[0.02, 0.03, 0.97, 0.98]]), None);
+        // One small thing near the bottom: half the picture round it, never a postage stamp.
+        let small = around(&[[0.28, 0.94, 0.37, 0.99]]).unwrap_or_default();
+        assert!((small[2] - small[0] - LEAST).abs() < 1e-9, "{small:?}");
+        assert!(
+            small[0] <= 0.28 && small[2] >= 0.37 && small[3] >= 0.99 - 1e-9,
+            "{small:?}"
+        );
     }
 
     #[test]
