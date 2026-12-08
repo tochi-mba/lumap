@@ -237,6 +237,7 @@ impl Editor {
         self.open_new_sources();
         if self.show_mode {
             self.autosave_now();
+            self.keep_ambient_live();
         }
         true
     }

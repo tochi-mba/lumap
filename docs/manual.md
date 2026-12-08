@@ -265,8 +265,9 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   `/ambient/hold 1` keeps it off until `/ambient/hold 0`.
 - **Its own brightness.** *Ambient brightness* is the scene's level; the show's master and
   the cues do not touch it, so a show that ends dark still hands over to a lit room.
-- **While live.** Everything on the card works in show mode, and is autosaved at once: the
-  room does not have to stop to get a clock.
+- **While live.** Everything on the card works in show mode, and is written into the show
+  file a couple of seconds after the last change: the room does not have to stop to get a
+  clock, and a restart brings the scene back as it was left.
 - **Sound.** A piece can make a sound (birdsong on the window light, a pet's footsteps, rain on
   the hallway). It is heard from where the piece is: more in the left speaker for a piece on
   the left, and quieter and duller the farther away it is, so a bird down the hallway sounds

@@ -5,12 +5,13 @@
 //! from the phone or the lab while the room was live (`/output/<id>/blend/<edge>/width`), a
 //! brightness turned down for the evening, belong to the rig, not to the moment, and a room
 //! that comes back after a restart must come back with them. So every value under `/output/`
-//! that arrives while live is written to the show file by itself, a moment after the last one,
-//! and nothing else of the live show is.
+//! that arrives while live is written to the show file by itself, a moment after the last one.
+//! So is the ambient scene: a clock or a sound put on the wall while live is part of the room,
+//! and a restart must not take it away. Nothing else of the live show is written.
 
 use super::Editor;
 use lumap_core::params::ParamPatch;
-use lumap_core::project::Project;
+use lumap_core::project::{Project, OWN_SOURCE};
 
 /// Seconds after the last change before it is written: a fader being moved writes once.
 pub const SETTLE_SECONDS: f64 = 2.0;
@@ -20,6 +21,8 @@ pub const SETTLE_SECONDS: f64 = 2.0;
 pub struct Kept {
     /// The changes, oldest first; a later one for the same address replaces the earlier.
     patches: Vec<ParamPatch>,
+    /// The ambient scene was changed while live.
+    ambient: bool,
     /// When the last one came, on the show clock.
     last: Option<f64>,
 }
@@ -28,8 +31,21 @@ impl Kept {
     /// True while something waits to be written.
     #[must_use]
     pub fn waiting(&self) -> bool {
-        !self.patches.is_empty()
+        !self.patches.is_empty() || self.ambient
     }
+}
+
+/// Puts `from`'s ambient scene, and the sources made for its pieces, into `show`; every other
+/// part of `show` stays as it is.
+pub fn keep_ambient(show: &mut Project, from: &Project) {
+    show.ambient = from.ambient.clone();
+    show.sources.retain(|s| !s.id.starts_with(OWN_SOURCE));
+    show.sources.extend(
+        from.sources
+            .iter()
+            .filter(|s| s.id.starts_with(OWN_SOURCE))
+            .cloned(),
+    );
 }
 
 /// True for a value that belongs to a projector and is kept when changed live.
@@ -49,6 +65,15 @@ impl Editor {
         self.kept.last = Some(now);
     }
 
+    /// Notes that the ambient scene was changed while live, to be written with the rest.
+    pub(super) fn keep_ambient_live(&mut self) {
+        if !self.show_mode || self.path.is_none() {
+            return;
+        }
+        self.kept.ambient = true;
+        self.kept.last = Some(self.sources.time());
+    }
+
     /// Writes the kept output settings into the show file once they have settled for
     /// [`SETTLE_SECONDS`] (at once with `now = f64::INFINITY`). Only those values change in the
     /// file: an edit made before going live and not saved stays unsaved. Returns true when it
@@ -62,6 +87,7 @@ impl Editor {
             return false;
         }
         let patches = std::mem::take(&mut self.kept.patches);
+        let ambient = std::mem::take(&mut self.kept.ambient);
         self.kept.last = None;
         let Some(path) = self.path.clone() else {
             return false;
@@ -72,13 +98,21 @@ impl Editor {
                     log::warn!("not kept in the show: {e}");
                 }
             }
+            if ambient {
+                keep_ambient(&mut show, &self.project);
+            }
             show.save(&path).map(|()| show)
         });
         match written {
             Ok(show) => {
                 log::info!(
-                    "kept {} projector setting(s) changed live in {}",
+                    "kept {} projector setting(s){} changed live in {}",
                     patches.len(),
+                    if ambient {
+                        " and the ambient scene"
+                    } else {
+                        ""
+                    },
                     path.display()
                 );
                 if show == self.project {
@@ -87,7 +121,7 @@ impl Editor {
                 true
             }
             Err(e) => {
-                self.status = format!("the projector settings changed live were not saved: {e}");
+                self.status = format!("what was changed live was not saved: {e}");
                 log::warn!("{}", self.status);
                 false
             }

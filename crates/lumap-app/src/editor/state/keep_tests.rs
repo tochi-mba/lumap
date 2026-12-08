@@ -164,3 +164,43 @@ fn starting_with_the_computer_goes_live_with_the_ambient_scene_and_never_waits_f
         "the camera is still being tried"
     );
 }
+
+#[test]
+fn an_ambient_piece_put_live_is_in_the_show_file_after_a_restart() {
+    let (_dir, path, mut e) = saved();
+    e.enter_show_mode();
+    let piece = e
+        .ambient_put(Put {
+            id: "wind".into(),
+            surface: "wall-left".into(),
+            content: Content::Kind(SourceKind::Clock {
+                face: lumap_core::project::ClockFace::Digital,
+                seconds: false,
+                hours24: true,
+                color: [1.0; 4],
+                glow: 0.0,
+                wide: false,
+            }),
+            opacity: Some(0.7),
+            blend: None,
+            hours: None,
+            sound: Some(Some(lumap_core::project::ambient_sound::PieceSound::new(
+                "wind.wav",
+            ))),
+        })
+        .unwrap();
+    assert!(e.kept.waiting());
+    assert!(e.write_kept(f64::INFINITY));
+    let after = Editor::open(&path).unwrap();
+    let kept = after.project.ambient.piece(&piece).unwrap();
+    assert_eq!(kept.opacity, 0.7);
+    assert_eq!(kept.sound.as_ref().unwrap().path, Path::new("wind.wav"));
+    assert!(
+        after.project.source(&kept.source).is_some(),
+        "the clock made for the piece is kept with it"
+    );
+    // Muting live is kept too.
+    e.ambient_settings(|a| a.sound = false);
+    assert!(e.write_kept(f64::INFINITY));
+    assert!(!on_disk(&path).ambient.sound);
+}
