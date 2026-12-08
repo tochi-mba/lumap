@@ -250,12 +250,11 @@ pub struct Editor {
     pub ambient: lumap_core::ambient::Flow,
     /// Since when the ambient scene has been fully on and nobody has touched anything.
     pub ambient_on_since: Option<f64>,
-    /// The part of the day for the ambient scene: `None` while no piece asks about the hour.
-    pub ambient_part: Option<lumap_core::project::When>,
-    /// The hour of the day to take in place of the clock's (tests, and a rig that is told).
+    /// The hour of the day (0 to 24) the ambient scene is at: `None` while no piece has hours
+    /// of its own.
+    pub ambient_time: Option<f64>,
+    /// An hour held in place of the clock's ("show me the night scene"), until let go.
     pub ambient_hour: Option<f64>,
-    /// A part of the day held whatever the hour ("show me the night scene"), until let go.
-    pub ambient_held_part: Option<lumap_core::project::When>,
 }
 
 /// Something the user asked for that would lose unsaved changes.
@@ -358,9 +357,8 @@ impl Editor {
             maker: super::showmaker::ShowMaker::default(),
             ambient: lumap_core::ambient::Flow::new(),
             ambient_on_since: None,
-            ambient_part: None,
+            ambient_time: None,
             ambient_hour: None,
-            ambient_held_part: None,
         }
         .with_sources(sources)
     }
@@ -429,7 +427,7 @@ impl Editor {
             .map(|s| s.source.as_str())
             .collect();
         if self.ambient.showing() {
-            let pieces = self.project.ambient_pieces_at(self.ambient_part);
+            let pieces = self.project.ambient_pieces_at(self.ambient_time);
             shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
         }
         match &self.selection {

@@ -800,11 +800,7 @@ fn the_wire_format_of_the_ambient_actions() {
             after: Some(20.0),
             fade: Some(3.0),
             level: Some(0.8),
-            morning_from: None,
-            day_from: None,
-            evening_from: None,
-            night_from: None,
-            part: None,
+            hour: None,
         }
     );
     assert_eq!(
@@ -819,25 +815,43 @@ fn the_wire_format_of_the_ambient_actions() {
                 seconds: true,
                 hours24: true,
                 color: [1.0; 4],
+                glow: 0.0,
+                wide: false,
             }),
             opacity: None,
             blend: None,
             when: None,
+            from: None,
+            until: None,
         }
     );
     let timed: Vec<Action> = serde_json::from_value(json!([
-        {"do": "ambient", "part": "night", "morning_from": 5, "day_from": 7.5, "evening_from": 16, "night_from": 18},
-        {"do": "ambient_put", "surface": "room", "source": "film", "when": "evening"},
+        {"do": "ambient", "hour": 23.5},
+        {"do": "ambient", "hour": null},
+        {"do": "ambient", "on": true},
+        {"do": "ambient_put", "surface": "room", "source": "film", "when": "golden"},
+        {"do": "ambient_put", "surface": "room", "source": "film", "from": 22, "until": 6.5},
+        {"do": "ambient_put", "surface": "room", "source": "film", "when": "always"},
     ]))
     .unwrap();
+    let held = |a: &Action| match a {
+        Action::Ambient { hour, .. } => *hour,
+        _ => None,
+    };
+    // An hour held, the clock given back, and nothing said about the hour at all.
+    assert_eq!(held(&timed[0]), Some(Some(23.5)));
+    assert_eq!(held(&timed[1]), Some(None));
+    assert_eq!(held(&timed[2]), None);
     assert!(matches!(
-        timed[0],
-        Action::Ambient { day_from: Some(d), night_from: Some(n), .. } if d == 7.5 && n == 18.0
+        &timed[3],
+        Action::AmbientPut { when: Some(w), from: None, until: None, .. } if w == "golden"
     ));
     assert!(matches!(
-        timed[1],
+        &timed[4],
         Action::AmbientPut {
-            when: Some(lumap_core::project::When::Evening),
+            when: None,
+            from: Some(_),
+            until: Some(_),
             ..
         }
     ));
@@ -849,8 +863,13 @@ fn the_wire_format_of_the_ambient_actions() {
     assert!(check(&actions).is_ok());
     for bad in [
         json!([{"do": "ambient", "after": -1}]),
-        json!([{"do": "ambient", "night_from": 25}]),
-        json!([{"do": "ambient", "morning_from": -1}]),
+        json!([{"do": "ambient", "hour": 25}]),
+        json!([{"do": "ambient", "hour": -1}]),
+        json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "when": "teatime"}]),
+        json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "from": 6}]),
+        json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "from": 6, "until": 30}]),
+        json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "when": "dawn",
+                "from": 6, "until": 9}]),
         json!([{"do": "ambient_put", "surface": "lamp"}]),
         json!([{"do": "ambient_put", "surface": "lamp", "look": "Aurora", "source": "film"}]),
         json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "opacity": 2}]),

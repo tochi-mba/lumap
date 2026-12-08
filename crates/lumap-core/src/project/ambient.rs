@@ -24,84 +24,105 @@ pub struct Ambient {
     /// Its own brightness, 0 to 1. The show's master does not touch the ambient scene, so a
     /// show that ends with the master down still gives way to it.
     pub level: f64,
-    /// The hour of the local day (0 to 24) at which pieces marked `morning` take over.
-    pub morning_from: f64,
-    /// The hour at which pieces marked `day` take over.
-    pub day_from: f64,
-    /// The hour at which pieces marked `evening` take over.
-    pub evening_from: f64,
-    /// The hour at which pieces marked `night` take over.
-    pub night_from: f64,
     /// What it shows, in draw order.
     pub pieces: Vec<Piece>,
 }
 
-/// The part of the day a piece is shown in. A room in daylight needs bolder pictures than the
-/// same room at dusk or after dark, so a scene can hold one for each and the clock picks.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum When {
-    /// Whatever the hour.
-    #[default]
-    Always,
-    /// From `morning_from` to `day_from`.
-    Morning,
-    /// From `day_from` to `evening_from`.
-    Day,
-    /// From `evening_from` to `night_from`.
-    Evening,
-    /// From `night_from` to `morning_from`.
-    Night,
+/// The hours of the local day a piece is shown in, each 0 to 24. A room in daylight needs
+/// bolder pictures than the same room at dusk or after dark, so a scene can hold a piece for
+/// each part of the day and the clock picks.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Hours {
+    /// The hour it comes.
+    pub from: f64,
+    /// The hour it goes: before `from` when it stays over midnight.
+    pub until: f64,
 }
 
-impl When {
-    /// Every choice, in menu order.
-    pub const ALL: [Self; 5] = [
-        Self::Always,
-        Self::Morning,
-        Self::Day,
-        Self::Evening,
-        Self::Night,
-    ];
+impl Hours {
+    /// Whether `hour` of the day is inside: from `from` up to, not at, `until`, round
+    /// midnight when that is how they are set. The same hour twice is the whole day.
+    #[must_use]
+    pub fn holds(self, hour: f64) -> bool {
+        let wrap = |h: f64| {
+            if h.is_finite() {
+                h.rem_euclid(24.0)
+            } else {
+                0.0
+            }
+        };
+        let (hour, from, until) = (wrap(hour), wrap(self.from), wrap(self.until));
+        if from < until {
+            (from..until).contains(&hour)
+        } else {
+            from <= until || hour >= from || hour < until
+        }
+    }
 
-    /// The four parts of the day, in the order they come.
-    pub const PARTS: [Self; 4] = [Self::Morning, Self::Day, Self::Evening, Self::Night];
+    /// The named part of the day with exactly these hours.
+    #[must_use]
+    pub fn part(self) -> Option<&'static DayPart> {
+        let same = |a: f64, b: f64| (a - b).abs() < 1e-6;
+        DAY_PARTS
+            .iter()
+            .find(|p| same(p.hours.from, self.from) && same(p.hours.until, self.until))
+    }
 
+    /// What a menu calls them: the part's name, or the hours themselves (`6:30 to 9:00`).
+    #[must_use]
+    pub fn label(self) -> String {
+        let clock = |h: f64| {
+            let minutes = if h.is_finite() {
+                (h.rem_euclid(24.0) * 60.0).round()
+            } else {
+                0.0
+            };
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let minutes = minutes as u32 % 1440;
+            format!("{}:{:02}", minutes / 60, minutes % 60)
+        };
+        self.part().map_or_else(
+            || format!("{} to {}", clock(self.from), clock(self.until)),
+            |p| p.label.to_string(),
+        )
+    }
+}
+
+/// A part of the day with a name, to pick hours by.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DayPart {
+    /// The name in the lab and in scripts.
+    pub name: &'static str,
     /// The name shown in menus.
-    #[must_use]
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Always => "All day",
-            Self::Morning => "Morning",
-            Self::Day => "Day",
-            Self::Evening => "Evening",
-            Self::Night => "Night",
-        }
-    }
+    pub label: &'static str,
+    /// Its hours.
+    pub hours: Hours,
+}
 
-    /// The name in files, addresses and the lab.
-    #[must_use]
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Always => "always",
-            Self::Morning => "morning",
-            Self::Day => "day",
-            Self::Evening => "evening",
-            Self::Night => "night",
-        }
+const fn part(name: &'static str, label: &'static str, from: f64, until: f64) -> DayPart {
+    DayPart {
+        name,
+        label,
+        hours: Hours { from, until },
     }
+}
 
-    #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
-    fn is_always(&self) -> bool {
-        *self == Self::Always
-    }
+/// The day in eight parts that follow one another without a gap.
+pub const DAY_PARTS: [DayPart; 8] = [
+    part("dawn", "Dawn", 5.0, 7.0),
+    part("morning", "Morning", 7.0, 10.0),
+    part("midday", "Midday", 10.0, 13.0),
+    part("afternoon", "Afternoon", 13.0, 16.0),
+    part("golden", "Golden hour", 16.0, 18.0),
+    part("dusk", "Dusk", 18.0, 20.0),
+    part("evening", "Evening", 20.0, 23.0),
+    part("night", "Night", 23.0, 5.0),
+];
 
-    /// Whether a piece marked so is shown in `part` of the day; `None` when the hour is not
-    /// asked about, and then every piece counts.
-    #[must_use]
-    pub fn shows(self, part: Option<Self>) -> bool {
-        self == Self::Always || part.is_none_or(|p| p == self)
-    }
+/// The part of the day called `name`.
+#[must_use]
+pub fn day_part(name: &str) -> Option<&'static DayPart> {
+    DAY_PARTS.iter().find(|p| p.name == name)
 }
 
 impl Default for Ambient {
@@ -111,10 +132,6 @@ impl Default for Ambient {
             after_seconds: 20.0,
             fade_seconds: 3.0,
             level: 1.0,
-            morning_from: 6.0,
-            day_from: 10.0,
-            evening_from: 17.0,
-            night_from: 21.0,
             pieces: Vec::new(),
         }
     }
@@ -138,9 +155,9 @@ pub struct Piece {
     /// Shown at all.
     #[serde(default = "yes")]
     pub visible: bool,
-    /// The part of the day it is shown in.
-    #[serde(default, skip_serializing_if = "When::is_always")]
-    pub when: When,
+    /// The hours of the day it is shown in; all day without.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hours: Option<Hours>,
 }
 
 fn one() -> f64 {
@@ -168,7 +185,17 @@ impl Piece {
             opacity: 1.0,
             blend_mode: BlendMode::Normal,
             visible: true,
-            when: When::Always,
+            hours: None,
+        }
+    }
+
+    /// Whether it is shown at `hour` of the day; `None` when the hour is not asked about,
+    /// and then every piece counts.
+    #[must_use]
+    pub fn shows_at(&self, hour: Option<f64>) -> bool {
+        match (self.hours, hour) {
+            (Some(hours), Some(hour)) => hours.holds(hour),
+            _ => true,
         }
     }
 }
@@ -222,55 +249,10 @@ impl Ambient {
             .unwrap_or(base)
     }
 
-    /// The hour at which a part of the day begins.
-    #[must_use]
-    pub fn begins(&self, part: When) -> Option<f64> {
-        match part {
-            When::Always => None,
-            When::Morning => Some(self.morning_from),
-            When::Day => Some(self.day_from),
-            When::Evening => Some(self.evening_from),
-            When::Night => Some(self.night_from),
-        }
-    }
-
-    fn begins_mut(&mut self, part: When) -> Option<&mut f64> {
-        match part {
-            When::Always => None,
-            When::Morning => Some(&mut self.morning_from),
-            When::Day => Some(&mut self.day_from),
-            When::Evening => Some(&mut self.evening_from),
-            When::Night => Some(&mut self.night_from),
-        }
-    }
-
-    /// The part of the day `hour` (0 to 24, local) falls in: the one that began last, going
-    /// back round midnight when none has begun yet today. Two parts set to the same hour leave
-    /// the earlier one no time at all.
-    #[must_use]
-    pub fn part_at(&self, hour: f64) -> When {
-        let wrap = |h: f64| {
-            if h.is_finite() {
-                h.rem_euclid(24.0)
-            } else {
-                0.0
-            }
-        };
-        let hour = wrap(hour);
-        let since = |part: When| (hour - wrap(self.begins(part).unwrap_or(0.0))).rem_euclid(24.0);
-        let mut best = When::Morning;
-        for part in When::PARTS {
-            if since(part) <= since(best) {
-                best = part;
-            }
-        }
-        best
-    }
-
-    /// True when any piece is marked for the day or the night, so the hour matters.
+    /// True when any piece has hours of its own, so the time of day matters.
     #[must_use]
     pub fn follows_the_clock(&self) -> bool {
-        self.pieces.iter().any(|p| p.when != When::Always)
+        self.pieces.iter().any(|p| p.hours.is_some())
     }
 
     /// Seconds the scene takes to leave when a show starts.
@@ -284,11 +266,6 @@ impl Ambient {
         match rest {
             ["enabled"] => Some(Bool(self.enabled)),
             ["level"] => Some(Number(self.level)),
-            [hour] if hour.ends_with("_from") => When::PARTS
-                .into_iter()
-                .find(|p| hour.strip_suffix("_from") == Some(p.name()))
-                .and_then(|p| self.begins(p))
-                .map(Number),
             ["piece", id, "opacity"] => self.piece(id).map(|p| Number(p.opacity)),
             ["piece", id, "visible"] => self.piece(id).map(|p| Bool(p.visible)),
             _ => None,
@@ -302,13 +279,6 @@ impl Ambient {
         match rest {
             ["enabled"] => Some(value.as_bool().map(|v| self.enabled = v).is_some()),
             ["level"] => Some(num().map(|v| self.level = v.clamp(0.0, 1.0)).is_some()),
-            [hour] if hour.ends_with("_from") => {
-                let part = When::PARTS
-                    .into_iter()
-                    .find(|p| hour.strip_suffix("_from") == Some(p.name()))?;
-                let slot = self.begins_mut(part)?;
-                Some(num().map(|v| *slot = v.rem_euclid(24.0)).is_some())
-            }
             ["piece", id, what] => {
                 let p = self.pieces.iter_mut().find(|p| p.id == *id)?;
                 match *what {
@@ -343,13 +313,13 @@ impl Project {
         self.ambient_pieces_at(None)
     }
 
-    /// [`Self::ambient_pieces`] at one part of the day: `Some(true)` at night, `Some(false)` by
-    /// day, `None` for every piece whatever its hours.
-    pub fn ambient_pieces_at(&self, part: Option<When>) -> Vec<(&Piece, &Surface)> {
+    /// [`Self::ambient_pieces`] at one hour of the day (0 to 24), or `None` for every piece
+    /// whatever its hours.
+    pub fn ambient_pieces_at(&self, hour: Option<f64>) -> Vec<(&Piece, &Surface)> {
         self.ambient
             .pieces
             .iter()
-            .filter(|p| p.visible && p.opacity > 0.0 && p.when.shows(part))
+            .filter(|p| p.visible && p.opacity > 0.0 && p.shows_at(hour))
             .filter_map(|p| Some((p, self.surface(&p.surface)?)))
             .filter(|(p, s)| {
                 self.source(&p.source).is_some()
@@ -365,9 +335,9 @@ impl Project {
         self.ambient_drawable_at(None)
     }
 
-    /// [`Self::ambient_drawable`] at one part of the day.
-    pub fn ambient_drawable_at(&self, part: Option<When>) -> bool {
-        self.ambient.level > 0.0 && !self.ambient_pieces_at(part).is_empty()
+    /// [`Self::ambient_drawable`] at one hour of the day.
+    pub fn ambient_drawable_at(&self, hour: Option<f64>) -> bool {
+        self.ambient.level > 0.0 && !self.ambient_pieces_at(hour).is_empty()
     }
 
     /// The show as it is drawn with the ambient scene mixed in by `mix` (0 = the show alone,
@@ -382,9 +352,9 @@ impl Project {
         self.with_ambient_at(mix, None)
     }
 
-    /// [`Self::with_ambient`] with only the pieces of one part of the day.
+    /// [`Self::with_ambient`] with only the pieces shown at one hour of the day.
     #[must_use]
-    pub fn with_ambient_at(&self, mix: f64, part: Option<When>) -> Self {
+    pub fn with_ambient_at(&self, mix: f64, hour: Option<f64>) -> Self {
         let mix = if mix.is_finite() {
             mix.clamp(0.0, 1.0)
         } else {
@@ -399,7 +369,7 @@ impl Project {
             })
             .collect();
         let top = self.surfaces.iter().map(|s| s.z).max().unwrap_or(0);
-        for (i, (piece, on)) in self.ambient_pieces_at(part).into_iter().enumerate() {
+        for (i, (piece, on)) in self.ambient_pieces_at(hour).into_iter().enumerate() {
             surfaces.push(Surface {
                 id: format!("ambient-piece-{}", piece.id),
                 source: piece.source.clone(),
@@ -834,53 +804,59 @@ mod tests {
     }
 
     #[test]
-    fn the_clock_picks_the_part_of_the_day() {
-        let a = Ambient::default();
-        for (hour, part) in [
-            (6.0, When::Morning),
-            (9.99, When::Morning),
-            (10.0, When::Day),
-            (16.5, When::Day),
-            (17.0, When::Evening),
-            (20.99, When::Evening),
-            (21.0, When::Night),
-            (0.0, When::Night),
-            (5.99, When::Night),
-            (24.0 + 12.0, When::Day),
-            (f64::NAN, When::Night),
-        ] {
-            assert_eq!(a.part_at(hour), part, "{hour}");
-        }
-        // Hours in any order still give each part the time from its own hour to the next.
-        let odd = Ambient {
-            morning_from: 22.0,
-            day_from: 2.0,
-            evening_from: 2.0,
-            night_from: 12.0,
-            ..Ambient::default()
+    fn hours_hold_their_part_of_the_day() {
+        let day = Hours {
+            from: 7.0,
+            until: 19.0,
         };
-        assert_eq!(odd.part_at(23.0), When::Morning);
-        assert_eq!(odd.part_at(1.0), When::Morning);
-        assert_eq!(
-            odd.part_at(3.0),
-            When::Evening,
-            "day has no time of its own"
+        assert!(day.holds(7.0) && day.holds(12.0) && day.holds(18.99));
+        assert!(!day.holds(19.0) && !day.holds(23.5) && !day.holds(0.0) && !day.holds(6.99));
+        assert!(
+            day.holds(24.0 + 12.0) && !day.holds(f64::NAN),
+            "no hour reads as midnight"
         );
-        assert_eq!(odd.part_at(13.0), When::Night);
-        assert_eq!(a.begins(When::Always), None);
+        // Over midnight, and the same hour twice (the whole day).
+        let night = Hours {
+            from: 23.0,
+            until: 5.0,
+        };
+        assert!(night.holds(23.0) && night.holds(0.0) && night.holds(4.99));
+        assert!(!night.holds(5.0) && !night.holds(12.0) && !night.holds(22.99));
+        let always = Hours {
+            from: 9.0,
+            until: 9.0,
+        };
+        assert!(always.holds(9.0) && always.holds(8.99) && always.holds(21.0));
+        let odd = Hours {
+            from: f64::NAN,
+            until: 30.0,
+        };
+        assert!(
+            odd.holds(3.0) && !odd.holds(7.0),
+            "tamed to 0:00 until 6:00"
+        );
 
-        assert!(When::Always.shows(None) && When::Always.shows(Some(When::Night)));
-        assert!(When::Day.shows(None) && When::Day.shows(Some(When::Day)));
-        assert!(!When::Day.shows(Some(When::Evening)) && !When::Night.shows(Some(When::Morning)));
-        let mut labels: Vec<&str> = When::ALL.iter().map(|w| w.label()).collect();
-        labels.sort_unstable();
-        labels.dedup();
-        assert_eq!(labels.len(), 5);
-        assert_eq!(
-            When::PARTS.map(When::name),
-            ["morning", "day", "evening", "night"]
-        );
-        assert_eq!(When::Always.name(), "always");
+        // The eight parts follow one another round the clock with no gap and no overlap.
+        for (i, p) in DAY_PARTS.iter().enumerate() {
+            let next = &DAY_PARTS[(i + 1) % DAY_PARTS.len()];
+            assert!((p.hours.until - next.hours.from).abs() < 1e-9, "{}", p.name);
+            assert_eq!(day_part(p.name), Some(p));
+            assert_eq!(p.hours.part(), Some(p));
+            assert_eq!(p.hours.label(), p.label);
+        }
+        for quarter in 0..96 {
+            let hour = f64::from(quarter) / 4.0;
+            let holding = DAY_PARTS.iter().filter(|p| p.hours.holds(hour)).count();
+            assert_eq!(holding, 1, "{hour}");
+        }
+        assert_eq!(day_part("teatime"), None);
+        let own = Hours {
+            from: 6.5,
+            until: 9.0,
+        };
+        assert_eq!(own.part(), None);
+        assert_eq!(own.label(), "6:30 to 9:00");
+        assert_eq!(odd.label(), "0:00 to 6:00");
     }
 
     #[test]
@@ -888,53 +864,56 @@ mod tests {
         let mut p = demo_project();
         let (surface, source) = (p.surfaces[0].id.clone(), p.sources[0].id.clone());
         assert!(!p.ambient.follows_the_clock());
-        for part in When::PARTS {
+        for part in &DAY_PARTS {
             p.ambient.put(Piece {
-                when: part,
-                ..Piece::new(part.name(), &surface, &source)
+                hours: Some(part.hours),
+                ..Piece::new(part.name, &surface, &source)
             });
         }
+        p.ambient.put(Piece::new("clock", &surface, &source));
         assert!(p.ambient.follows_the_clock());
-        let ids = |p: &Project, part| -> Vec<String> {
-            p.ambient_pieces_at(part)
+        let ids = |p: &Project, hour| -> Vec<String> {
+            p.ambient_pieces_at(hour)
                 .iter()
                 .map(|(piece, _)| piece.id.clone())
                 .collect()
         };
-        assert_eq!(ids(&p, None), ["morning", "day", "evening", "night"]);
-        assert_eq!(ids(&p, Some(When::Evening)), ["evening"]);
-        assert!(p.ambient_drawable_at(Some(When::Night)));
-        let drawn = p.with_ambient_at(1.0, Some(When::Night));
+        assert_eq!(
+            ids(&p, None).len(),
+            9,
+            "every piece when the hour is not asked"
+        );
+        assert_eq!(ids(&p, Some(5.5)), ["dawn", "clock"]);
+        assert_eq!(ids(&p, Some(17.0)), ["golden", "clock"]);
+        assert_eq!(ids(&p, Some(2.0)), ["night", "clock"]);
+        assert!(p.ambient_drawable_at(Some(23.5)));
+        let drawn = p.with_ambient_at(1.0, Some(23.5));
         assert!(drawn.surface("ambient-piece-night").is_some());
-        assert!(drawn.surface("ambient-piece-day").is_none());
-        // Nothing for the morning: then there is nothing to draw, and ambient is not shown black.
+        assert!(drawn.surface("ambient-piece-midday").is_none());
+        assert!(drawn.surface("ambient-piece-clock").is_some());
+        // Nothing for the morning: then only what is on all day shows, and with that gone
+        // too there is nothing to draw, so ambient is not shown black.
         p.ambient.remove("morning");
-        assert!(!p.ambient_drawable_at(Some(When::Morning)) && p.ambient_drawable());
+        assert_eq!(ids(&p, Some(8.0)), ["clock"]);
+        p.ambient.remove("clock");
+        assert!(!p.ambient_drawable_at(Some(8.0)) && p.ambient_drawable());
 
-        // The hours are parameters; a piece's part of the day is saved only when it is set.
-        let get = |p: &Project, a: &str| p.get_param(&ParamAddress::parse(a).unwrap());
-        p.apply_patch(&patch("/ambient/night_from", ParamValue::Number(21.5)))
-            .unwrap();
-        assert_eq!(
-            get(&p, "/ambient/night_from"),
-            Some(ParamValue::Number(21.5))
-        );
-        p.apply_patch(&patch("/ambient/morning_from", ParamValue::Number(30.0)))
-            .unwrap();
-        assert_eq!(
-            get(&p, "/ambient/morning_from"),
-            Some(ParamValue::Number(6.0))
-        );
-        assert_eq!(
-            get(&p, "/ambient/evening_from"),
-            Some(ParamValue::Number(17.0))
-        );
-        assert_eq!(get(&p, "/ambient/always_from"), None);
+        // A piece's hours are saved only when it has some.
         let text = p.to_toml().unwrap();
-        assert!(text.contains("when = \"night\""), "{text}");
+        assert!(
+            text.contains("from = 23.0") && text.contains("until = 5.0"),
+            "{text}"
+        );
+        let back = Project::from_toml(&text).unwrap();
+        assert_eq!(back.ambient, p.ambient);
         for piece in &mut p.ambient.pieces {
-            piece.when = When::Always;
+            piece.hours = None;
         }
-        assert!(!p.to_toml().unwrap().contains("when ="));
+        assert!(!p.ambient.follows_the_clock());
+        let text = p.to_toml().unwrap();
+        assert!(
+            !text.contains("hours") && !text.contains("until ="),
+            "{text}"
+        );
     }
 }

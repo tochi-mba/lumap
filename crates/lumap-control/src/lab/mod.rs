@@ -49,6 +49,16 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 /// camera adds up fast.
 pub const MAX_RECORD_SECONDS: f64 = 120.0;
 
+/// Reads a field that may be told to be nothing: left out is `None`, `null` is `Some(None)`.
+#[allow(clippy::option_option)] // left out and `null` say different things
+fn told<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+
 /// Something a lab client asked the app for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -468,22 +478,10 @@ pub enum Action {
         /// Its own brightness, 0 to 1.
         #[serde(default)]
         level: Option<f64>,
-        /// The hour of the day (0 to 24) from which pieces marked `day` show.
-        #[serde(default)]
-        day_from: Option<f64>,
-        /// The hour from which pieces marked `morning` show.
-        #[serde(default)]
-        morning_from: Option<f64>,
-        /// The hour from which pieces marked `evening` show.
-        #[serde(default)]
-        evening_from: Option<f64>,
-        /// Hold one part of the day whatever the hour (`morning`, `day`, `evening`, `night`),
-        /// to look at its pieces; `always` follows the clock again.
-        #[serde(default)]
-        part: Option<lumap_core::project::When>,
-        /// The hour from which pieces marked `night` show.
-        #[serde(default)]
-        night_from: Option<f64>,
+        /// Hold an hour of the day (0 to 24) in place of the clock's, to look at the pieces
+        /// of that part of the day now; `null` follows the clock again.
+        #[serde(default, deserialize_with = "told")]
+        hour: Option<Option<f64>>,
     },
     /// Put one piece of the ambient scene on a surface: a new piece, or in place of the piece
     /// with the same id. Every other piece stays as it is. Give exactly one of `source`, `look`
@@ -510,10 +508,17 @@ pub enum Action {
         /// `normal`, `add`, `multiply` or `screen`.
         #[serde(default)]
         blend: Option<lumap_core::project::BlendMode>,
-        /// `always`, `day` or `night`: the part of the day it shows in (what the replaced
-        /// piece had, or always, when `None`).
+        /// The part of the day it shows in, by name: `always`, `dawn`, `morning`, `midday`,
+        /// `afternoon`, `golden`, `dusk`, `evening` or `night` (what the replaced piece had,
+        /// or always, when `None`).
         #[serde(default)]
-        when: Option<lumap_core::project::When>,
+        when: Option<String>,
+        /// Or its own hours (0 to 24, both together): the hour it comes,
+        #[serde(default)]
+        from: Option<f64>,
+        /// and the hour it goes, which may be past midnight.
+        #[serde(default)]
+        until: Option<f64>,
     },
     /// Take one piece out of the ambient scene.
     AmbientRemove {

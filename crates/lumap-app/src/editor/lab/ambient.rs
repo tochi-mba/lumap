@@ -5,7 +5,7 @@ use super::super::state::ambient::{Content, Put};
 use super::super::Editor;
 use lumap_control::lab::Action;
 use lumap_core::params::ParamValue;
-use lumap_core::project::{Source, When};
+use lumap_core::project::{day_part, Hours, Source};
 use serde_json::{json, Value};
 
 /// Runs one of the ambient and content actions.
@@ -18,31 +18,15 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
             after,
             fade,
             level,
-            morning_from,
-            day_from,
-            evening_from,
-            night_from,
-            part,
+            hour,
         } => {
-            if let Some(part) = part {
-                // `always` lets the clock choose again.
-                e.ambient_held_part = (*part != When::Always).then_some(*part);
+            if let Some(hour) = hour {
+                // A held hour shows that part of the day now; `null` follows the clock again.
+                e.ambient_hour = hour.map(|h| h.rem_euclid(24.0));
             }
-            let settings = [
-                after,
-                fade,
-                level,
-                morning_from,
-                day_from,
-                evening_from,
-                night_from,
-            ];
+            let settings = [after, fade, level];
             if enabled.is_some() || settings.iter().any(|v| v.is_some()) {
                 e.ambient_settings(|a| {
-                    a.morning_from = morning_from.unwrap_or(a.morning_from);
-                    a.evening_from = evening_from.unwrap_or(a.evening_from);
-                    a.day_from = day_from.unwrap_or(a.day_from);
-                    a.night_from = night_from.unwrap_or(a.night_from);
                     a.enabled = enabled.unwrap_or(a.enabled);
                     a.after_seconds = after.unwrap_or(a.after_seconds);
                     a.fade_seconds = fade.unwrap_or(a.fade_seconds);
@@ -54,7 +38,7 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
                 e.ambient.hold(*hold, now);
             }
             if let Some(on) = on {
-                if *on && !e.project.ambient_drawable_at(e.ambient_part) {
+                if *on && !e.project.ambient_drawable_at(e.ambient_time) {
                     return Err(
                         "The ambient scene has nothing to show: put a piece on a surface first."
                             .into(),
@@ -73,7 +57,23 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
             opacity,
             blend,
             when,
+            from,
+            until,
         } => {
+            let hours = match (when.as_deref(), from, until) {
+                (None, None, None) => None,
+                (Some("always"), None, None) => Some(None),
+                (Some(name), None, None) => Some(Some(
+                    day_part(name)
+                        .ok_or_else(|| format!("No part of the day is called {name}."))?
+                        .hours,
+                )),
+                (None, Some(from), Some(until)) => Some(Some(Hours {
+                    from: *from,
+                    until: *until,
+                })),
+                _ => return Err("Give when, or from and until together.".into()),
+            };
             let content = match (source, look, content) {
                 (Some(s), None, None) => Content::Source(s.clone()),
                 (None, Some(l), None) => Content::Look(l.clone()),
@@ -86,7 +86,7 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
                 content,
                 opacity: *opacity,
                 blend: *blend,
-                when: *when,
+                hours,
             })?;
             Ok(Some(json!({ "piece": piece })))
         }
@@ -155,7 +155,7 @@ pub fn state(e: &Editor) -> Value {
     let s = e.ambient_standing();
     let drawable: Vec<&str> = e
         .project
-        .ambient_pieces_at(e.ambient_part)
+        .ambient_pieces_at(e.ambient_time)
         .into_iter()
         .map(|(p, _)| p.id.as_str())
         .collect();
@@ -171,7 +171,9 @@ pub fn state(e: &Editor) -> Value {
                 "opacity": p.opacity,
                 "blend": p.blend_mode,
                 "visible": p.visible,
-                "when": p.when,
+                "when": p.hours.map_or(Some("always"), |h| h.part().map(|p| p.name)),
+                "from": p.hours.map(|h| h.from),
+                "until": p.hours.map(|h| h.until),
                 "drawn": drawable.contains(&p.id.as_str()),
             })
         })
@@ -181,12 +183,8 @@ pub fn state(e: &Editor) -> Value {
         "after": a.after_seconds,
         "fade": a.fade_seconds,
         "level": a.level,
-        "morning_from": a.morning_from,
-        "day_from": a.day_from,
-        "evening_from": a.evening_from,
-        "night_from": a.night_from,
-        "part": e.ambient_part.map(When::name),
-        "held_part": e.ambient_held_part.map(When::name),
+        "hour": e.ambient_time,
+        "held_hour": e.ambient_hour,
         "state": s.phase.name(),
         "mix": s.mix,
         "next_in": s.next_in,

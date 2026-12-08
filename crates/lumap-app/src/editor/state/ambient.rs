@@ -10,7 +10,7 @@
 use super::{Editor, Snapshot};
 use lumap_core::ambient::{Moment, Phase};
 use lumap_core::params::{ParamPatch, ParamValue};
-use lumap_core::project::{BlendMode, Piece, Project, Source, SourceKind, When, OWN_SOURCE};
+use lumap_core::project::{BlendMode, Hours, Piece, Project, Source, SourceKind, OWN_SOURCE};
 use lumap_sources::timepiece::WallClock as _;
 
 /// What a piece shows.
@@ -37,8 +37,10 @@ pub struct Put {
     pub opacity: Option<f64>,
     /// Blend mode; `None` keeps the replaced piece's, or normal.
     pub blend: Option<BlendMode>,
-    /// The part of the day; `None` keeps the replaced piece's, or day and night.
-    pub when: Option<When>,
+    /// Its hours of the day: `None` keeps the replaced piece's (all day for a new one),
+    /// `Some(None)` is all day.
+    #[allow(clippy::option_option)] // keep the old hours, or set them (to none: all day)
+    pub hours: Option<Option<Hours>>,
 }
 
 /// The ambient scene's standing, for the status line, the phone remote and the lab.
@@ -83,6 +85,14 @@ impl Editor {
     /// True while a show has the room: it runs by itself, music plays, a cue fades, or a list
     /// stepped by hand is part way through. A list that was stopped, or is on its last cue, has
     /// given the room back.
+    /// Whether the wall may be borrowed for a check, a close-up scan or a pattern: not live,
+    /// or live with no show running (only the ambient scene, which steps aside for it and
+    /// comes back). A room that idles in ambient is always live, and must still be checkable.
+    #[must_use]
+    pub fn wall_can_be_borrowed(&self) -> bool {
+        !self.show_mode || !self.show_has_the_room()
+    }
+
     fn show_has_the_room(&self) -> bool {
         let part_way = self.cues.since.is_some()
             && self
@@ -112,16 +122,10 @@ impl Editor {
     /// Moves the ambient scene to `now` and returns how much of it is on the wall.
     pub fn tick_ambient(&mut self, now: f64) -> f64 {
         let a = &self.project.ambient;
-        // The hour only matters to a scene with pieces for a part of the day; the swap is at once.
-        let held = self.ambient_held_part;
-        self.ambient_part = a.follows_the_clock().then(|| {
-            if let Some(held) = held {
-                return held;
-            }
-            let hour = self.ambient_hour.unwrap_or_else(|| {
-                lumap_sources::timepiece::wall_clock().seconds_of_day() / 3600.0
-            });
-            a.part_at(hour)
+        // The hour only matters to a scene whose pieces have hours; the swap is at once.
+        self.ambient_time = a.follows_the_clock().then(|| {
+            self.ambient_hour
+                .unwrap_or_else(|| lumap_sources::timepiece::wall_clock().seconds_of_day() / 3600.0)
         });
         let moment = Moment {
             now,
@@ -129,7 +133,7 @@ impl Editor {
             live: self.show_mode,
             running: self.show_has_the_room(),
             busy: self.wall_is_needed(),
-            drawable: self.project.ambient_drawable_at(self.ambient_part),
+            drawable: self.project.ambient_drawable_at(self.ambient_time),
             after: a.after_seconds,
             fade_in: a.fade_seconds,
             fade_out: a.leave_seconds(),
@@ -305,7 +309,7 @@ impl Editor {
                 .or(old.map(|o| o.blend_mode))
                 .unwrap_or(BlendMode::Normal),
             visible: old.is_none_or(|o| o.visible),
-            when: put.when.or(old.map(|o| o.when)).unwrap_or_default(),
+            hours: put.hours.unwrap_or(old.and_then(|o| o.hours)),
             ..Piece::new(&id, &put.surface, &source)
         };
         self.edit_ambient(|p| {
@@ -386,11 +390,6 @@ impl Editor {
             p.ambient.after_seconds = clean(p.ambient.after_seconds, 0.0, 86_400.0, 20.0);
             p.ambient.fade_seconds = clean(p.ambient.fade_seconds, 0.0, 600.0, 3.0);
             p.ambient.level = clean(p.ambient.level, 0.0, 1.0, 1.0);
-            let usual = lumap_core::project::Ambient::default();
-            p.ambient.morning_from = clean(p.ambient.morning_from, 0.0, 24.0, usual.morning_from);
-            p.ambient.day_from = clean(p.ambient.day_from, 0.0, 24.0, usual.day_from);
-            p.ambient.evening_from = clean(p.ambient.evening_from, 0.0, 24.0, usual.evening_from);
-            p.ambient.night_from = clean(p.ambient.night_from, 0.0, 24.0, usual.night_from);
         })
     }
 
@@ -401,7 +400,7 @@ impl Editor {
             return Vec::new();
         }
         self.project
-            .ambient_pieces_at(self.ambient_part)
+            .ambient_pieces_at(self.ambient_time)
             .into_iter()
             .map(|(piece, _)| piece.source.as_str())
             .collect()

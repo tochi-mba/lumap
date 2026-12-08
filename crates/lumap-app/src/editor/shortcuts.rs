@@ -94,7 +94,7 @@ impl LumapApp {
             && self
                 .editor
                 .project
-                .ambient_drawable_at(self.editor.ambient_part)
+                .ambient_drawable_at(self.editor.ambient_time)
         {
             self.editor.ambient_toggle();
         }
