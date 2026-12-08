@@ -542,17 +542,28 @@ mod tests {
                 fullscreen: true,
             }
         );
-        // A display that is not connected: the window keeps the saved place and size.
-        let spec = window_spec(
+        // Windows renumbered the display: the one that starts where it started is it.
+        let renamed = window_spec(
             &output(Some(Placement {
-                monitor: "gone".into(),
+                monitor: "renumbered".into(),
                 x: 1920,
                 y: 0,
             })),
             &monitors,
         );
+        assert!(renamed.fullscreen, "{renamed:?}");
+        // A display that is not connected: the window keeps the saved place and size.
+        let spec = window_spec(
+            &output(Some(Placement {
+                monitor: "gone".into(),
+                x: 3840,
+                y: 0,
+            })),
+            &monitors,
+        );
         assert!(spec.locked && !spec.fullscreen);
-        assert_eq!(spec.pos, Some([960.0, 0.0]));
+        // Placed by the first display's scale (2.0), as no display holds the point.
+        assert_eq!(spec.pos, Some([1920.0, 0.0]));
         let spec = window_spec(
             &output(Some(Placement {
                 monitor: String::new(),

@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: ui
 files: [crates/lumap-app/src/editor/scan/surface.rs]
-depends: [troubles-on-surfaces]
+depends: []
 added: 2026-12-08
 ---
 Content reads where a surface is sharp and stays dark with the projector black (the rig:
