@@ -94,6 +94,7 @@ impl Editor {
 
     /// Leaves show mode.
     pub fn exit_show_mode(&mut self) {
+        self.write_kept(f64::INFINITY);
         self.show_mode = false;
         self.escape_armed = None;
         self.status = "editing".into();

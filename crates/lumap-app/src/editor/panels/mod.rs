@@ -277,6 +277,10 @@ pub struct PanelState {
     pub record_folder: String,
     /// A new recordings folder to remember and use.
     pub record_folder_set: Option<String>,
+    /// What starts when the computer starts, as Settings shows it.
+    pub start_up: crate::editor::startup::View,
+    /// "Start this show with the computer" was just switched on or off.
+    pub start_up_set: Option<bool>,
 }
 
 impl Default for PanelState {
@@ -332,6 +336,8 @@ impl Default for PanelState {
             record_every: None,
             record_folder: String::new(),
             record_folder_set: None,
+            start_up: crate::editor::startup::View::default(),
+            start_up_set: None,
         }
     }
 }

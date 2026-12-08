@@ -255,6 +255,8 @@ pub struct Editor {
     pub ambient_time: Option<f64>,
     /// An hour held in place of the clock's ("show me the night scene"), until let go.
     pub ambient_hour: Option<f64>,
+    /// Projector settings changed while live, on their way to the show file.
+    pub kept: keep::Kept,
 }
 
 /// Something the user asked for that would lose unsaved changes.
@@ -359,6 +361,7 @@ impl Editor {
             ambient_on_since: None,
             ambient_time: None,
             ambient_hour: None,
+            kept: keep::Kept::default(),
         }
         .with_sources(sources)
     }
@@ -681,6 +684,7 @@ impl Editor {
 
 pub mod ambient;
 mod control;
+pub mod keep;
 mod music;
 mod objects;
 mod readiness;
@@ -695,6 +699,9 @@ mod ambient_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod control_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod keep_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod music_tests;

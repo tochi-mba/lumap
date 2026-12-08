@@ -8,6 +8,18 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **A room comes back by itself after a restart.** *Settings ▸ Start with Windows* (and an
+  installer option) starts lumap when Windows starts, straight into
+  `lumap show <file> --start-up`: live, the ambient scene up at once, every projector window
+  on the display it was placed on (waiting for a projector that wakes late, and finding a
+  display Windows numbered afresh), and the show's camera when it answers. Nothing waits for
+  the camera. `lumap show` with no file goes live with the show opened last.
+
+- **Projector settings changed live are saved.** A soft edge, the blend gamma or a projector's
+  colour changed in show mode from the phone, OSC, MIDI or the lab is written to the show file
+  by itself two seconds after the last change, and when show mode ends or lumap closes. Nothing
+  else of the live show is.
+
 - **A projector that moved since its scan is said to have.** `POST /lab/projector_check`
   puts a projector white then black for a photo each and compares where its light lands with
   where it landed at the scan, the camera's own move taken out, so a knocked, re-zoomed or

@@ -41,6 +41,7 @@ impl Editor {
                     if let Some(fb) = &self.feedback {
                         fb.send(patch);
                     }
+                    self.keep_live(patch, now);
                     true
                 }
                 Err(e) => {

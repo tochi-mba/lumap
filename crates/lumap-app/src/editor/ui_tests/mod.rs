@@ -68,6 +68,7 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
         remote_port: None,
         lab: None,
         resumed: None,
+        start_up: false,
     };
     let mut app = LumapApp::new(editor, &launch, monitors(), wgpu::TextureFormat::Rgba8Unorm);
     app.panels.dialogs = Box::new(FakeDialogs::default());
@@ -88,6 +89,9 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
         lumap_sources::record::FakeEncoders::default(),
     ));
     app.settings.record_folder = config_dir().join("recordings").display().to_string();
+    // A start-up list in memory: no test reads or writes the machine's own.
+    app.start_up =
+        super::startup::StartUp::new(std::sync::Arc::new(super::startup::FakeList::default()));
     app
 }
 
@@ -793,6 +797,7 @@ mod map_tests;
 mod music_tests;
 mod record_tests;
 mod show_tests;
+mod startup_tests;
 mod update_tests;
 
 /// Renders the welcome screen and the editor on the demo project to `docs/images/`, through
