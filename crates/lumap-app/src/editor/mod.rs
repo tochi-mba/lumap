@@ -25,7 +25,7 @@ mod record;
 mod resume;
 mod room;
 mod room_view;
-mod scan;
+pub(crate) mod scan;
 mod shortcuts;
 mod showmaker;
 mod square;

@@ -51,11 +51,7 @@ pub fn seen(scan: &ScanData, surface: &Surface) -> Option<Seen> {
     if surface.output != scan.projector {
         return None;
     }
-    let quad = match &surface.warp {
-        WarpKind::Quad(q) => Some(q.homography().ok()?),
-        WarpKind::Bezier(_) => None,
-    };
-    let (pw, ph) = (f64::from(scan.map.proj_w), f64::from(scan.map.proj_h));
+    let to_camera = camera_point(scan, surface)?;
     let (cw, ch) = (i64::from(scan.white.width), i64::from(scan.white.height));
     let mut at = Vec::new();
     // Inside the surface, clear of its edge, where the camera pixels are its own.
@@ -66,12 +62,7 @@ pub fn seen(scan: &ScanData, surface: &Surface) -> Option<Seen> {
         })
     });
     for uv in inside {
-        let p = match (&quad, &surface.warp) {
-            (Some(h), _) => h.map(uv),
-            (None, WarpKind::Bezier(b)) => Some(b.evaluate(uv.x, uv.y)),
-            (None, WarpKind::Quad(_)) => None,
-        };
-        let Some(cam) = p.and_then(|p| scan.map.sample(Vec2::new(p.x * pw, p.y * ph))) else {
+        let Some(cam) = to_camera(uv) else {
             continue;
         };
         let (cx, cy) = (cam.x.round() as i64, cam.y.round() as i64);
@@ -97,6 +88,74 @@ pub fn seen(scan: &ScanData, surface: &Surface) -> Option<Seen> {
         black: median(&|x, y| scan.black.get(x, y)),
         lift: median(&|x, y| scan.white.get(x, y).saturating_sub(scan.black.get(x, y))),
     })
+}
+
+/// Where `surface`'s point `uv` (0 to 1 each way) is in the camera's picture, through
+/// `scan`; `None` for a surface the scan cannot place.
+fn camera_point<'a>(
+    scan: &'a ScanData,
+    surface: &'a Surface,
+) -> Option<impl Fn(Vec2) -> Option<Vec2> + 'a> {
+    let quad = match &surface.warp {
+        WarpKind::Quad(q) => Some(q.homography().ok()?),
+        WarpKind::Bezier(_) => None,
+    };
+    let (pw, ph) = (f64::from(scan.map.proj_w), f64::from(scan.map.proj_h));
+    Some(move |uv: Vec2| {
+        let p = match (&quad, &surface.warp) {
+            (Some(h), _) => h.map(uv),
+            (None, WarpKind::Bezier(b)) => Some(b.evaluate(uv.x, uv.y)),
+            (None, WarpKind::Quad(_)) => None,
+        }?;
+        scan.map.sample(Vec2::new(p.x * pw, p.y * ph))
+    })
+}
+
+/// Steps along each edge of a surface when finding its outline in the camera's picture.
+const EDGE_STEPS: u32 = 64;
+
+/// Where the projector shows its pictures in the camera's view, as left, top, right, bottom
+/// shares of the picture (0 to 1): the box around its visible surfaces as the camera sees
+/// them, or, with none the scan can place, around all the light it throws. The light alone
+/// also takes in what it spills onto the floor and what shines back, which is not the show.
+pub fn shown(scan: &ScanData, surfaces: &[Surface]) -> Option<[f64; 4]> {
+    let (w, h) = (f64::from(scan.white.width), f64::from(scan.white.height));
+    if w == 0.0 || h == 0.0 {
+        return None;
+    }
+    let mut points = Vec::new();
+    for surface in surfaces
+        .iter()
+        .filter(|s| s.visible && s.output == scan.projector)
+    {
+        let Some(to_camera) = camera_point(scan, surface) else {
+            continue;
+        };
+        for k in 0..=EDGE_STEPS {
+            let t = f64::from(k) / f64::from(EDGE_STEPS);
+            for uv in [(t, 0.0), (t, 1.0), (0.0, t), (1.0, t)] {
+                points.extend(to_camera(Vec2::new(uv.0, uv.1)));
+            }
+        }
+    }
+    if points.is_empty() {
+        let [x0, y0, x1, y1] = scan.lit?;
+        return Some([
+            f64::from(x0) / w,
+            f64::from(y0) / h,
+            f64::from(x1 + 1) / w,
+            f64::from(y1 + 1) / h,
+        ]);
+    }
+    let fold = |f: fn(f64, f64) -> f64, start: f64, get: fn(&Vec2) -> f64| {
+        points.iter().map(get).fold(start, f)
+    };
+    Some([
+        (fold(f64::min, f64::INFINITY, |p| p.x) / w).clamp(0.0, 1.0),
+        (fold(f64::min, f64::INFINITY, |p| p.y) / h).clamp(0.0, 1.0),
+        (fold(f64::max, f64::NEG_INFINITY, |p| p.x) / w).clamp(0.0, 1.0),
+        (fold(f64::max, f64::NEG_INFINITY, |p| p.y) / h).clamp(0.0, 1.0),
+    ])
 }
 
 #[cfg(test)]
@@ -145,5 +204,29 @@ mod tests {
         let old = seen(&scan, &surface("wall", 0.7, 0.95)).unwrap();
         assert_eq!(old.focus.sharpest_px, None);
         assert!(old.say("x").is_none());
+    }
+
+    #[test]
+    fn the_show_is_where_the_surfaces_are_not_all_the_light_thrown() {
+        let mut scan = crate::editor::wall::tests::leaning_scan("wall");
+        scan.lit = Some([0, 0, scan.white.width - 1, scan.white.height - 1]);
+        let one = shown(&scan, &[surface("wall", 0.3, 0.6)]).unwrap();
+        assert!(one[2] - one[0] < 0.6 && one[3] - one[1] < 0.9, "{one:?}");
+        // Two surfaces: the box around both.
+        let two = shown(
+            &scan,
+            &[surface("wall", 0.3, 0.6), surface("wall", 0.7, 0.9)],
+        )
+        .unwrap();
+        assert!(two[0] <= one[0] + 1e-9 && two[2] > one[2], "{two:?}");
+        // Hidden ones, and another projector's, do not count: the light alone is left.
+        let mut hidden = surface("wall", 0.3, 0.6);
+        hidden.visible = false;
+        assert_eq!(
+            shown(&scan, &[hidden, surface("other", 0.1, 0.2)]),
+            Some([0.0, 0.0, 1.0, 1.0])
+        );
+        scan.lit = None;
+        assert_eq!(shown(&scan, &[]), None);
     }
 }

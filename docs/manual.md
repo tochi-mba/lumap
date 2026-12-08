@@ -444,7 +444,9 @@ then holds the camera open and says whether it is ready. While it records, a **R
 the running time is in the top bar and on the show-mode screen.
 
 - **Only where the projectors show.** With a scan, the film is cut to the part of the
-  camera's picture the projectors light, with a little room round it, at the camera
+  camera's picture where the projectors show: around the visible surfaces as the scan places
+  them in the camera's view (the projectors' light alone when no surface is mapped, which
+  also takes in what spills onto the floor), with a little room round it, at the camera
   picture's own shape (a 16:9 camera gives a 16:9 film, never stretched); it follows the
   camera when the camera has moved since the scan. Without a scan, or when the projection
   fills the picture anyway, the whole picture is recorded. For a recording made before this,

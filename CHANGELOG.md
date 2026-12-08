@@ -22,7 +22,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   for a room view. Its light's speed is live at `/source/<id>/speed`.
 
 - **Recordings show the show, not the room.** A recording is cut to where the projectors
-  light, with a margin, at the camera picture's own shape, so the film is the projection and
+  show (the mapped surfaces as the camera sees them, else all their light), with a margin, at the camera picture's own shape, so the film is the projection and
   plays like any other video. `lumap crop-recording VIDEO SHOW` does the same to a recording
   made before.
 
