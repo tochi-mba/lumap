@@ -226,3 +226,29 @@ recording themselves when it stops (wait until `recording.phase` is `off` before
 the pill says *adding the music* meanwhile). Older builds record silently: note the wall-clock
 time of GO and of the recording's start, then mux the song in at that offset with ffmpeg.
 Matching brightness to the film does not work on phone footage.
+
+## Footage, words and downloads
+
+- **Downloaded footage** goes through the same engine as drawings (`references/filmtools.md`):
+  cut every clip once to 30 fps JPEG plates with ffmpeg (`art/frames/<clip>/%05d.jpg`; eleven
+  clips took 212 MB), build one wide "world" picture per frame, and let each surface take its
+  own crop of it, so a tall narrow door pans across a wide shot. Footage shot on black (a
+  candle, smoke) is added to what is there (`ImageChops.lighter` or `add`) after cutting its
+  black level (`max(0, v - 20)`), so the clip's rectangle never shows.
+- **Rendering** such a film took about 1.4 s a frame for each process on the user's laptop:
+  start the render before writing the sound and the show file.
+- **Speech bubbles.** A wall 232 px wide holds about nine letters of 40 px type a line. Put a
+  narrow character's bubble on the wide surface beside it, with the tail pointing back. White
+  bubbles with near-black type read well, even on dark wood.
+- **Pale objects** take a third of the light: a moon on the white lamp blew out the camera at
+  gain 0.5 and was right at 0.42.
+- **Where to download from, when the brief allows it.** Pictures, sounds and films only, never
+  programs, and only under a licence the brief accepts (CC BY-SA is not "CC0 or CC BY"). Direct
+  files work from Wikimedia Commons (`upload.wikimedia.org`), `download.blender.org`,
+  `assets.mixkit.co` and incompetech. Commons answers 429 after about sixteen originals, for
+  twenty minutes or more; its renditions keep working (audio `.../commons/transcoded/x/xx/NAME.ogg/NAME.ogg.mp3`,
+  images `.../commons/thumb/x/xx/NAME.png/960px-NAME.png`). One API call with `titles=A|B|C`
+  and `iiprop=extmetadata` gives the author and licence of every file: write them into a
+  `CREDITS.md` in the run folder.
+- Never print ffmpeg's per-frame audio statistics (thousands of lines): decode to 8 kHz and
+  take the RMS of each second in Python.

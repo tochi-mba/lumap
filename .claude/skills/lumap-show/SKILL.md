@@ -18,8 +18,68 @@ The file format is in `references/project-format.md`. The tested Python helpers 
 ellipses, outline checks for straight and curved edges, camera drift, squared textures,
 surface TOML), `references/localscan.md` (a close-up scan of one object, or a table of them,
 when the room scan is thin there) and `references/filmtools.md` (a film drawn surface by
-surface: characters, scenery, a story, with a score made to the same clock). Read the reference for a step before doing it. Python here has Pillow but no numpy; ffmpeg
+surface: characters, scenery, a story, with a score made to the same clock). Each documents
+a script of the same name in `scripts/`. Read the reference for a step before doing it. Python here has Pillow but no numpy; ffmpeg
 is on the path.
+
+## Start here: the checklist
+
+Do the steps in this order. Each has a check with a number in it. Do not go on until the check
+passes; if it fails, do what the "if not" says, at most three times, then stop and tell the
+user what you saw. The numbered sections below explain each step: read a step's section, and
+the reference it names, before doing it.
+
+| # | Do | The check | If not |
+| --- | --- | --- | --- |
+| 1 | `lq.py ping` | It answers with a `pid` | Start the editor (section 1). If another session's editor answers, ask that session first |
+| 2 | Save the show into `$RUN/shows/` | `show.path` in `/lab/state` is that file | Save again with an absolute `C:/...` path |
+| 3 | `snap` a photo and Read it | The room is in it; mean brightness above 3 | Settle 8000 ms and retry; then ask the user to wake the phone |
+| 4 | `lq.py scan` (in the background; nothing else running) | A finished scan's `coverage` above 0.9 in the state; you can see the objects in `photo.png` | In daylight 0.6 with `washed` troubles is normal: go to "In daylight" in section 4. Otherwise scan again. Never fit to a scan whose camera or projector has moved |
+| 5 | Fit each object (`references/fitting.md`) | Every face has more than a few dozen readings and a homography rms under about 1 px | Close-up scan of that object (`references/localscan.md`) |
+| 6 | Project the outlines and photograph them | Every side within about 2 camera px of the object's edge | Nudge and repeat. Do not make content on geometry that failed this |
+| 7 | Make the content | Three or four frames photographed on the wall look right; nothing glares | Lower that surface's gain; redraw |
+| 8 | Put it in the show | `lumap validate` passes; every source `live` in the state | Read the error; fix the file or the action |
+| 9 | Cues | `go` then `/lab/state` shows `run` advancing | Check `follow_seconds` and the source's `play` |
+| 10 | Go live, record, photograph | `fps` above 50, `content[].behind` under 0.1 | Stop other work on the machine; report it |
+
+Never, whatever else happens:
+
+- Never start a second editor beside a running one, and never stop a process you did not start.
+- Never print, commit or report the camera's device name (it can hold a person's name): say
+  "the phone camera". Delete any photo with a person in it and do not describe people.
+- Never run a build, a render or a pixel loop while a scan is running.
+- Never stop processes by name (`taskkill /IM python.exe`): another session's work has the same
+  name. Stop only a process id you started.
+- Never reuse last session's fit without a photo first: the user moves the projector and opens
+  doors between sessions. If the first photo shows content off its objects, scan again.
+- Never guess geometry. If the check in step 5 or 6 fails three times, stop and say so.
+- Never write over another run's folder in `lab-runs/`: every run gets its own `$RUN`.
+- Never show a PNG pattern on any step but Show (4): it has crashed the GPU on the user's laptop.
+- Never download or run programs. Pictures, sounds and films only, from sources whose licence
+  allows it, and write down where each came from.
+- Never say a step worked without reading its answer: every action returns `ok` or an `error`.
+
+The helpers are real files: `cp .claude/skills/lumap-show/scripts/*.py $RUN/` once per run, then
+`import showtools` from small scripts of your own in `$RUN`. Write scripts with the Write tool.
+
+**Talk to the lab through `lq.py`**, from the repository root, with `MSYS_NO_PATHCONV=1` set:
+
+```bash
+export MSYS_NO_PATHCONV=1
+LQ="python .claude/skills/lumap-show/scripts/lq.py"
+$LQ state live fps projectors      # the state, or only these keys
+$LQ cam                            # the cameras, as "camera 1", "camera 2"
+$LQ camera 2                       # choose one by that number
+$LQ act '[{"do":"save"}]'          # any actions; exits 1 when one answers ok: false
+$LQ snap $RUN/photos/room.png      # a photo, and its mean brightness
+$LQ click "Recover"                # a button of the editor, a dialog
+$LQ scan                           # scan, wait, save
+$LQ logs
+```
+
+It replaces every camera's device name in what it prints. `lab.py get /lab/state`,
+`/lab/camera.json` and `/lab/logs` print the name raw: do not use them. Where a section below
+shows `python scripts/lab/lab.py act ...` or `snap`, `$LQ act ...` and `$LQ snap` do the same.
 
 ## 0. Brief
 
@@ -32,7 +92,7 @@ bowl" is enough to go on: choose.
 
 ```bash
 export MSYS_NO_PATHCONV=1     # Git Bash: otherwise "/lab/ping" reaches lab.py as "C:/Program Files/Git/lab/ping"
-python scripts/lab/lab.py get /lab/ping
+python .claude/skills/lumap-show/scripts/lq.py ping
 ```
 
 Set `MSYS_NO_PATHCONV=1` in every Bash command that passes a `/lab/...` path (each command
@@ -71,6 +131,10 @@ profile takes half an hour). Then:
 python scripts/lab/lab.py act '[{"do":"save","path":"'$RUN/shows/$NAME.lumap.toml'"}]'
 ```
 
+When another show is open, `save` with a new path is a save-as: the new file carries the old
+show's name, content, surfaces, cues and music, and the app may warn that the old film's path
+cannot be played. That is harmless here, because step 8 rewrites the file.
+
 A scan is stored beside the show file it belongs to (`$NAME.scan/<projector>/`) and the output
 names it with `scan = "$NAME.scan/<projector>"`. Scanning an unsaved show puts it in a temp
 folder. The file on disk names a new scan only once the show is saved again, so save after
@@ -106,21 +170,39 @@ until this shows the room. Read the photo, and check it is the room:
 - Not a person. Someone walking through the shot spoils that photo; take it again, and delete any
   photo with a person in it.
 
+Take two room photos ten seconds apart. A monitor, a television or the laptop's own screen
+lighting the room shows as one bright and one dark photo (seen: mean 68 against 3), and it
+spoils a scan: wait for it to go dark, or ask the user. With no pattern up and nothing playing,
+a dark room is nearly black (mean about 3): show plain grey with `show_pattern` first, then judge.
+
 A black or spinner photo is almost always the settle, not the phone: retry with the long settle
 first. Only when that still fails, say so in one line and ask the user to wake the phone. Then
 say what you see and name the objects you will use.
 
 ## 4. Scan
 
-Scanning is `POST /lab/scan` (body `{}` for every projector or `{"projector":"<id>"}`). `lab.py`
-has no scan command, so post it through its `Lab` class:
-
 ```bash
-python -c "import sys; sys.path.insert(0, 'scripts/lab'); import lab; print(lab.Lab().request('/lab/scan', {})[0].decode())"
+python .claude/skills/lumap-show/scripts/lq.py scan            # run_in_background; or: scan <projector>
 ```
 
-The request returns when the scan ends (it can take minutes; run it in the background and read
-`scan_story` in `GET /lab/state` meanwhile: the stage, the precision so far, how each stripe pair
+It posts `/lab/scan`, prints the scan's progress every few seconds, saves the show when the
+scan is done, and keeps the file `lab-runs/SCANNING` there while it runs. **Every session on
+this machine must leave cargo, renders and the camera alone while `lab-runs/SCANNING` exists**:
+make that file yourself (and remove it) around close-up scans and wall checks too. A build in
+another session makes the camera's frames arrive late, and a photo then shows the previous
+stripe pattern without any error.
+
+Before a scan starts, lumap checks the framing. It can answer `{"ok": false, "adjust": ["Something
+is blocking the right side of the projection..."], "coverage": 0.27}` and wait (the state's
+`scan` then says `Adjust`). That is not a failed scan. An open doorway or a dark gap inside the
+projector's picture trips it. `lq.py scan` waits 20 s and clicks "Scan anyway" for you; by hand
+it is `$LQ click "Scan anyway"` (the body of `POST /lab/ui` is ONE object, `{"kind": "click",
+"label": "Scan anyway"}`, never a list). Only ask the user to move something when a photo shows
+a thing really standing in the beam. The `coverage` in that answer (the lit share of the
+camera's picture) is not the `coverage` of a finished scan (the share of the projector that was
+read, 0.98 on the rig).
+
+The scan takes minutes (`scan_story` in the state tells the stage, the precision so far, how each stripe pair
 read). A scan replaces the show's previous scan; because each run saves its own show file (step
 2), an older run's scan stays untouched. While it runs, keep the machine idle: no cargo builds, no pixel loops, no other camera use. A
 loaded CPU freezes a phone camera for seconds and ruins the scan.
@@ -128,6 +210,51 @@ loaded CPU freezes a phone camera for seconds and ruins the scan.
 Then read `GET /lab/state` → `projectors[].scan` (`coverage`, `valid_fraction`, `found`) and fetch
 `/lab/scan/<id>/photo.png`, `/lab/scan/<id>/footprint.png` and `/lab/found/<id>`. Rescan whenever
 the camera or the projector moved; the user moves them between sessions without saying so.
+
+After a rescan, find out which of the two moved before reusing anything from an older run:
+blend the old and the new `photo.png` half and half (both are in projector pixels) and look at
+small things, a door handle or a light switch, not at long edges. One handle: only the camera
+moved, and the old run's projector outlines still hold. Two handles some way apart (70 px on
+the rig): the projector moved, and nothing measured in projector pixels carries over.
+
+### In daylight
+
+A scan works in a daylit room, but it reads less, and what it loses is predictable. Measured on
+the rig in the morning with the curtains open: 64 % of the projector placed (98 % at night), and
+
+| Surface | black / white in the camera | read |
+|---|---|---|
+| dark doorway, shaded table front | 62 / 135, 34 / 88 | 96 %, 62 % |
+| wall beside a window-lit wall (mid grey) | 159 / 186 | 82 % |
+| white door | 191 / 205 | 13 % |
+| pale wall facing the light | 170 / 176 | 1 % |
+
+So: dark and shaded things read, pale things in the light do not (the camera exposes for the
+dark, white paint sits near the top of its range, and the projector adds 5 to 15 levels). The
+scan says so itself with a `washed` trouble and a warning before the stripes. Do this:
+
+1. Scan as usual (`lq.py scan`). Read `troubles`: `washed` areas are the pale surfaces.
+2. Read those slowly. Either `POST /lab/closeup` with `"slow": true` over each washed box, or the
+   script, which does the whole projector and needs no box:
+   ```bash
+   cp .claude/skills/lumap-show/scripts/{slowscan,localscan,lq,roomtrace}.py $RUN/ && cd $RUN
+   python localscan.py make --box 0 0 1920 1080 --level 255 --low 0 --surround 0 --bits 10 3 --out art/ls
+   python slowscan.py                     # about 8 minutes; run_in_background
+   python localscan.py decode art/ls photos/ls --cam-box X0 Y0 X1 Y1 --min-diff 3 --coarse 5 --out ls_pairs.json
+   ```
+   Check: `decoded N camera px` is over half of the camera box. On the rig it read 69 % of the
+   box, and the pale wall that the scan read 1 % of fitted a plane to 5 projector px.
+3. Fit each flat face to the readings inside its camera quad (a robust homography, as
+   `references/fitting.md` does), but fit every face on its own: two bits of "the same wall" on
+   either side of a door differed by 50 projector px when fitted as one plane.
+4. Content for daylight is not the night content turned up. Keep black black, thicken every
+   line (a 5 px max filter), drop anything below a tenth of full brightness and push the rest
+   up hard (gamma 0.45). Aurora-like soft fields survive only in dark places (a doorway);
+   lines, dots and rings survive everywhere. Photograph a day frame beside a night frame
+   before rendering.
+
+The daylight changes through the day: note the time and the black/white levels beside any fit,
+and expect to scan again at dusk.
 
 ## 5. Find each object precisely
 
@@ -138,6 +265,11 @@ them as normalised output coordinates. Faces are perspective quads or polygons, 
 boxes. Round things get an ellipse fit and a polygon mask. Small, bright, curved or side-on
 things (a bowl, a vase) get their outline snapped in the camera, a close-up scan, and a curved
 map fitted to it (`references/fitting.md`, "Small, bright, curved or side-on objects").
+
+Type rough outlines from enlarged crops with rulers (`python $RUN/crop.py PHOTO X0 Y0 X1 Y1 4
+OUT.png`: the camera pixel numbers are printed along the margins, so nothing is worked out by
+hand). When the camera was moved by hand since an older run, type new rough lines; old ones are
+only good for a drift of a few pixels.
 
 Count the scan's readings on each object before trusting it (`len(m.readings(poly))`): a face
 with a few dozen readings, or readings that disagree by more than a few pixels, needs a
@@ -150,7 +282,20 @@ plain grey, and measure each side against the object's edge in camera pixels. Nu
 to three rounds, until every side is within about 2 camera pixels. Recipe in
 `references/fitting.md` ("Closed-loop check"). Measure how far the camera has moved since the
 scan first (`camera_shift`): a phone drifts a pixel or two in an hour, and that reads as every
-left side in and every right side out. Outlines that share an edge go in separate pictures. Stay on the Show step (4) while a PNG pattern is
+left side in and every right side out. Outlines that share an edge go in separate pictures.
+
+**Hold the camera open for the whole check.** A phone camera hands back a different crop each
+time it is opened (up to 108 px of shift and 1 % of scale against the scan's photo on the rig;
+steady to 0.4 px while it stays open), and every lab photo with nothing holding the camera
+opens it afresh. So before a close-up scan or a wall check: `{"do":"recording","on":true}`
+(it works without going live; stop it and delete the take afterwards), take one grey photo,
+snap every side again in that photo, and measure against those. A "503: the camera opened but is
+sending no picture" in the middle of this goes away by itself: wait 5 s and ask again, three
+times, before believing it.
+
+Sides the check cannot see, because the surface beside them is as bright, are judged on a
+difference picture: the lit photo minus the grey photo, times 6. Every projected line stands
+out on it at once. Stay on the Show step (4) while a PNG pattern is
 up: on the Setup step it has crashed the GPU device on the user's Intel laptop. Clear the pattern
 with `{"kind":"clear"}` when done.
 
@@ -179,6 +324,34 @@ Two ways, and the brief decides:
   photograph them: pale objects need a third of the light dark ones do.
 
 The two mix: a film on some surfaces, the show maker's looks on others.
+
+### Detail on everything the projector touches
+
+When the user wants detail everywhere ("as much as the projector can touch"), do not fit more
+faces by hand. Build one camera-view canvas for the whole room and draw on it where the camera
+sees things:
+
+```bash
+echo '{"box": [X0, Y0, X1, Y1]}' > $RUN/roomtrace.json   # the camera area the projector lights
+python roomtrace.py                                      # ls_pairs.json -> lattice.json; prints the mesh cell count
+```
+
+`roomtrace.warp(canvas)` carries a camera-view picture (`roomtrace.SIZE`, 3 canvas px per
+camera px) to a projector frame with one mesh transform; cells with no reading and cells across
+a jump in depth stay dark, so light never smears from an object onto what is behind it. Add
+the result to the frame the faces made (`ImageChops.add`). What to draw on the canvas:
+
+- The room's own edges: equalise the black photo, blur 2.6, `FIND_EDGES`, threshold, then a
+  7 px max filter. The widening matters: a line exactly on an edge of an object falls in the
+  cells the mesh drops, and a thin line on a white edge cannot be seen anyway.
+- Motion without redrawing: multiply the edge picture by a ramp picture passed through a
+  256-entry table that changes with time (waves along the edges, a white sweep across the room).
+- Contour lines of the room's shading: blur the black photo by 16, threshold it through a
+  table that shifts with time, `FIND_EDGES`. They crawl over the flat parts and give a plain
+  wall something to look at up close.
+
+Check it on the wall with one frame before rendering: the edge light must sit on the real edges
+(on the rig it did, to about a camera pixel). A frame costs about 1.7 s with this layer.
 
 ## 8. Write the show file and preview it
 
@@ -254,6 +427,45 @@ machine during the run: the film falls behind under load. `{"do":"stop_show"}` s
 music together. Afterwards stop the recording, `leave_live`, and report: the idea in a line, the best
 stills (Read them, attach them), the show file's path, and anything that did not land (a side
 off by N pixels, a scan hole on the bowl).
+
+## 11. Ambient: what the room shows when no show runs
+
+The user may ask for "a clock on the lamp for the idle mode", "something for when nothing is
+playing", "a screensaver". That is the ambient scene. It is made of pieces, each sitting on a
+surface that is already mapped (step 5 and 6 come first, as for any show). Change it one piece
+at a time through the lab; **never rewrite the show file for it, and never reopen the show**.
+Everything here works while the show is live.
+
+```bash
+$LQ state ambient surfaces           # what is there now: every piece in full
+$LQ act '[{"do":"ambient_put","surface":"lamp","content":{"kind":"clock","face":"analog"}}]'
+$LQ act '[{"do":"ambient_put","id":"door-glow","surface":"door","look":"Aurora","opacity":0.6}]'
+$LQ act '[{"do":"add_source","id":"idle-film","content":{"kind":"video","path":"../art/idle.mp4"}}]'
+$LQ act '[{"do":"ambient_put","surface":"room","source":"idle-film"}]'
+$LQ act '[{"do":"ambient","enabled":true,"after":20,"fade":3,"level":0.8,"on":true}]'
+$LQ act '[{"do":"save"}]'
+```
+
+- `ambient_put` adds one piece, or replaces the piece with the same `id`. Give exactly one of
+  `content` (something made for the piece: a clock, `"face"` `analog` or `digital`,
+  `"seconds"`, `"hours24"`, `"color"`), `look` (a look's name) and `source` (content the show
+  has). The other pieces do not change: check with `$LQ state ambient` before and after.
+- `ambient_remove` (`id`), `ambient_clear`, `ambient_keep_wall` (a piece for every lit surface).
+- `ambient` sets what it is given: `enabled` (comes by itself between shows while live),
+  `after` (quiet seconds first), `fade`, `level` (its own brightness; the show's master does
+  not touch it), `on` (show it now, or send it away), `hold`.
+- `state.ambient.state` is `off`, `waiting`, `fading_in`, `on` or `fading_out`; `next_in` counts
+  down the wait. GO takes it away in a second; it returns when the cue list has run out.
+- The check: `go_live`, wait for `state` to say `on`, photograph the wall, Read the photo. A
+  clock's hands must be readable from the door: on a pale object lower the piece's `opacity`
+  rather than the whole `level`.
+- A film for the ambient scene must loop without a seam (make the last second the first) and
+  stay dark and slow: it is on for hours.
+- Day and night: make two films (the daylight one as "In daylight" in section 4 says) and put
+  both on the same surface with `"when":"day"` and `"when":"night"`; the clock swaps them at
+  `day_from` (7) and `night_from` (19), set with the `ambient` action. A clock piece without
+  `when` shows all day. Check with `$LQ state ambient`: `night` says which is up, and each
+  piece's `drawn` must be true for exactly one of the pair.
 
 ## Ground rules
 
