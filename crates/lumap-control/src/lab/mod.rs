@@ -463,6 +463,16 @@ pub enum Action {
         /// The hour of the day (0 to 24) from which pieces marked `day` show.
         #[serde(default)]
         day_from: Option<f64>,
+        /// The hour from which pieces marked `morning` show.
+        #[serde(default)]
+        morning_from: Option<f64>,
+        /// The hour from which pieces marked `evening` show.
+        #[serde(default)]
+        evening_from: Option<f64>,
+        /// Hold one part of the day whatever the hour (`morning`, `day`, `evening`, `night`),
+        /// to look at its pieces; `always` follows the clock again.
+        #[serde(default)]
+        part: Option<lumap_core::project::When>,
         /// The hour from which pieces marked `night` show.
         #[serde(default)]
         night_from: Option<f64>,

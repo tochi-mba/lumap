@@ -790,8 +790,11 @@ fn the_wire_format_of_the_ambient_actions() {
             after: Some(20.0),
             fade: Some(3.0),
             level: Some(0.8),
+            morning_from: None,
             day_from: None,
+            evening_from: None,
             night_from: None,
+            part: None,
         }
     );
     assert_eq!(
@@ -813,8 +816,8 @@ fn the_wire_format_of_the_ambient_actions() {
         }
     );
     let timed: Vec<Action> = serde_json::from_value(json!([
-        {"do": "ambient", "day_from": 7.5, "night_from": 18},
-        {"do": "ambient_put", "surface": "room", "source": "film", "when": "night"},
+        {"do": "ambient", "part": "night", "morning_from": 5, "day_from": 7.5, "evening_from": 16, "night_from": 18},
+        {"do": "ambient_put", "surface": "room", "source": "film", "when": "evening"},
     ]))
     .unwrap();
     assert!(matches!(
@@ -824,7 +827,7 @@ fn the_wire_format_of_the_ambient_actions() {
     assert!(matches!(
         timed[1],
         Action::AmbientPut {
-            when: Some(lumap_core::project::When::Night),
+            when: Some(lumap_core::project::When::Evening),
             ..
         }
     ));
@@ -837,6 +840,7 @@ fn the_wire_format_of_the_ambient_actions() {
     for bad in [
         json!([{"do": "ambient", "after": -1}]),
         json!([{"do": "ambient", "night_from": 25}]),
+        json!([{"do": "ambient", "morning_from": -1}]),
         json!([{"do": "ambient_put", "surface": "lamp"}]),
         json!([{"do": "ambient_put", "surface": "lamp", "look": "Aurora", "source": "film"}]),
         json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "opacity": 2}]),

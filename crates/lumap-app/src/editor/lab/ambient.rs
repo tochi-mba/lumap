@@ -5,7 +5,7 @@ use super::super::state::ambient::{Content, Put};
 use super::super::Editor;
 use lumap_control::lab::Action;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
-use lumap_core::project::Source;
+use lumap_core::project::{Source, When};
 use serde_json::{json, Value};
 
 /// Sets a parameter. While editing it is an edit, with undo; while live it arrives as a
@@ -44,12 +44,29 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
             after,
             fade,
             level,
+            morning_from,
             day_from,
+            evening_from,
             night_from,
+            part,
         } => {
-            let settings = [after, fade, level, day_from, night_from];
+            if let Some(part) = part {
+                // `always` lets the clock choose again.
+                e.ambient_held_part = (*part != When::Always).then_some(*part);
+            }
+            let settings = [
+                after,
+                fade,
+                level,
+                morning_from,
+                day_from,
+                evening_from,
+                night_from,
+            ];
             if enabled.is_some() || settings.iter().any(|v| v.is_some()) {
                 e.ambient_settings(|a| {
+                    a.morning_from = morning_from.unwrap_or(a.morning_from);
+                    a.evening_from = evening_from.unwrap_or(a.evening_from);
                     a.day_from = day_from.unwrap_or(a.day_from);
                     a.night_from = night_from.unwrap_or(a.night_from);
                     a.enabled = enabled.unwrap_or(a.enabled);
@@ -63,7 +80,7 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
                 e.ambient.hold(*hold, now);
             }
             if let Some(on) = on {
-                if *on && !e.project.ambient_drawable_at(e.ambient_night) {
+                if *on && !e.project.ambient_drawable_at(e.ambient_part) {
                     return Err(
                         "The ambient scene has nothing to show: put a piece on a surface first."
                             .into(),
@@ -164,7 +181,7 @@ pub fn state(e: &Editor) -> Value {
     let s = e.ambient_standing();
     let drawable: Vec<&str> = e
         .project
-        .ambient_pieces_at(e.ambient_night)
+        .ambient_pieces_at(e.ambient_part)
         .into_iter()
         .map(|(p, _)| p.id.as_str())
         .collect();
@@ -190,9 +207,12 @@ pub fn state(e: &Editor) -> Value {
         "after": a.after_seconds,
         "fade": a.fade_seconds,
         "level": a.level,
+        "morning_from": a.morning_from,
         "day_from": a.day_from,
+        "evening_from": a.evening_from,
         "night_from": a.night_from,
-        "night": e.ambient_night,
+        "part": e.ambient_part.map(When::name),
+        "held_part": e.ambient_held_part.map(When::name),
         "state": s.phase.name(),
         "mix": s.mix,
         "next_in": s.next_in,

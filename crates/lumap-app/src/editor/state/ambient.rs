@@ -112,12 +112,16 @@ impl Editor {
     /// Moves the ambient scene to `now` and returns how much of it is on the wall.
     pub fn tick_ambient(&mut self, now: f64) -> f64 {
         let a = &self.project.ambient;
-        // The hour only matters to a scene with day or night pieces; the swap is at once.
-        self.ambient_night = a.follows_the_clock().then(|| {
+        // The hour only matters to a scene with pieces for a part of the day; the swap is at once.
+        let held = self.ambient_held_part;
+        self.ambient_part = a.follows_the_clock().then(|| {
+            if let Some(held) = held {
+                return held;
+            }
             let hour = self.ambient_hour.unwrap_or_else(|| {
                 lumap_sources::timepiece::wall_clock().seconds_of_day() / 3600.0
             });
-            a.is_night(hour)
+            a.part_at(hour)
         });
         let moment = Moment {
             now,
@@ -125,7 +129,7 @@ impl Editor {
             live: self.show_mode,
             running: self.show_has_the_room(),
             busy: self.wall_is_needed(),
-            drawable: self.project.ambient_drawable_at(self.ambient_night),
+            drawable: self.project.ambient_drawable_at(self.ambient_part),
             after: a.after_seconds,
             fade_in: a.fade_seconds,
             fade_out: a.leave_seconds(),
@@ -382,8 +386,11 @@ impl Editor {
             p.ambient.after_seconds = clean(p.ambient.after_seconds, 0.0, 86_400.0, 20.0);
             p.ambient.fade_seconds = clean(p.ambient.fade_seconds, 0.0, 600.0, 3.0);
             p.ambient.level = clean(p.ambient.level, 0.0, 1.0, 1.0);
-            p.ambient.day_from = clean(p.ambient.day_from, 0.0, 24.0, 7.0);
-            p.ambient.night_from = clean(p.ambient.night_from, 0.0, 24.0, 19.0);
+            let usual = lumap_core::project::Ambient::default();
+            p.ambient.morning_from = clean(p.ambient.morning_from, 0.0, 24.0, usual.morning_from);
+            p.ambient.day_from = clean(p.ambient.day_from, 0.0, 24.0, usual.day_from);
+            p.ambient.evening_from = clean(p.ambient.evening_from, 0.0, 24.0, usual.evening_from);
+            p.ambient.night_from = clean(p.ambient.night_from, 0.0, 24.0, usual.night_from);
         })
     }
 
@@ -394,7 +401,7 @@ impl Editor {
             return Vec::new();
         }
         self.project
-            .ambient_pieces_at(self.ambient_night)
+            .ambient_pieces_at(self.ambient_part)
             .into_iter()
             .map(|(piece, _)| piece.source.as_str())
             .collect()
