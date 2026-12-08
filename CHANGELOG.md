@@ -7,6 +7,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ## [Unreleased]
 
 ### Added
+- Lab photos: a phone camera that drops to a sign part way through a photo is waited for (and restarted once) instead of answering 503 at once.
+
+- **Whole room on the canvas.** Step 2's *Whole room* toggle shows the room as the camera sees
+  it, lit by every scanned projector's output at once, with each surface outlined where the
+  camera sees it (the selected one in signal). A click on the picture selects the surface
+  there, whichever projector throws it.
 
 - **lumap-assistant: the lab as weftai operations.** A Python package in
   `python/lumap-assistant/` gives every lab route to a model as a
@@ -124,6 +130,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   one of eight parts of the day from *Dawn* to *Night*, or any `from` and `until`, and the
   scene swaps its pieces by the clock. A clock can glow (`glow`) and its digits can be drawn
   `wide`, three times as wide as tall, for a shelf or the space under a counter.
+  A room that idles in Ambient is always live, and it can still be checked: while no show
+  runs, projector and outline checks, close-ups, patterns and identify borrow the wall and
+  give it back; while one runs they wait.
 
 - **One picture across surfaces.** Right-click a surface for "Share one picture" (with the
   others selected) or "Across the room": one source is laid across them as the camera sees

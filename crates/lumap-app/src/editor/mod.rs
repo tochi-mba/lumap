@@ -26,6 +26,7 @@ mod panels;
 mod record;
 mod resume;
 mod room;
+pub(crate) mod room_canvas;
 mod room_view;
 pub(crate) mod scan;
 mod shortcuts;
