@@ -158,7 +158,9 @@ fn every_lab_action_is_documented() {
     let docs = include_str!("../../../../../docs/lab.md");
     let missing: Vec<String> = every_name()
         .into_iter()
-        .filter(|n| !docs.contains(&format!("\"do\": \"{n}\"")) && !docs.contains(&format!("`{n}`")))
+        .filter(|n| {
+            !docs.contains(&format!("\"do\": \"{n}\"")) && !docs.contains(&format!("`{n}`"))
+        })
         .collect();
     assert!(missing.is_empty(), "docs/lab.md does not name: {missing:?}");
 }
@@ -205,12 +207,18 @@ fn an_edit_that_answers_ok_was_made() {
         "pin",
         "share_picture",
     ];
-    for a in samples().into_iter().filter(|a| edits.contains(&name(a).as_str())) {
+    for a in samples()
+        .into_iter()
+        .filter(|a| edits.contains(&name(a).as_str()))
+    {
         let mut app = app(demo_project());
         let before = app.editor.project.clone();
         let reply = run(&mut app, &a);
         assert_eq!(reply["ok"], true, "{a:?} works on the demo show: {reply}");
-        assert_ne!(app.editor.project, before, "{a:?} answered ok and changed nothing");
+        assert_ne!(
+            app.editor.project, before,
+            "{a:?} answered ok and changed nothing"
+        );
     }
 }
 
@@ -237,7 +245,11 @@ fn a_wrong_name_is_an_error_never_a_quiet_ok() {
     let open = serde_json::from_value(json!({"do": "open", "path": "no/such.lumap.toml"})).unwrap();
     let reply = run(&mut app, &open);
     assert_eq!(reply["ok"], false, "a show that is not there: {reply}");
-    assert_eq!(app.editor.project.name, demo_project().name, "the show stays");
+    assert_eq!(
+        app.editor.project.name,
+        demo_project().name,
+        "the show stays"
+    );
 }
 
 #[test]
@@ -261,7 +273,11 @@ fn live_values_are_set_the_way_osc_sets_them() {
     };
     assert_eq!(run(&mut app, &a)["ok"], true);
     assert_eq!(app.editor.project.master, 0.25);
-    assert_eq!(app.editor.history.undo_len(), 0, "live control keeps no undo");
+    assert_eq!(
+        app.editor.history.undo_len(),
+        0,
+        "live control keeps no undo"
+    );
 }
 
 #[test]

@@ -24,7 +24,7 @@ mod panels;
 mod record;
 mod resume;
 mod room;
-mod scan;
+pub(crate) mod scan;
 mod shortcuts;
 mod showmaker;
 mod square;

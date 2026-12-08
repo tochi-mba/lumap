@@ -188,20 +188,19 @@ impl LumapApp {
             .moved
             .as_ref()
             .map_or((0.0, 0.0), |m| (m.dx, m.dy));
+        let surfaces = &self.editor.project.surfaces;
         let lit: Vec<[f64; 4]> = self
             .editor
             .scans
             .ready()
             .iter()
             .filter_map(|s| {
-                let [x0, y0, x1, y1] = s.lit?;
-                let (w, h) = (f64::from(s.white.width), f64::from(s.white.height));
-                Some([
-                    (f64::from(x0) + shift.0) / w,
-                    (f64::from(y0) + shift.1) / h,
-                    (f64::from(x1 + 1) + shift.0) / w,
-                    (f64::from(y1 + 1) + shift.1) / h,
-                ])
+                let [x0, y0, x1, y1] = crate::editor::scan::surface::shown(s, surfaces)?;
+                let (dx, dy) = (
+                    shift.0 / f64::from(s.white.width),
+                    shift.1 / f64::from(s.white.height),
+                );
+                Some([x0 + dx, y0 + dy, x1 + dx, y1 + dy])
             })
             .collect();
         lumap_sources::record::crop::around(&lit)

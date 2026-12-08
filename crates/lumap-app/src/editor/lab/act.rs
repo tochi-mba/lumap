@@ -167,7 +167,10 @@ fn apply(
         }
         Action::ApplyLook { look, surface } => {
             let l = lumap_core::looks::find(look).ok_or_else(|| format!("No look {look}."))?;
-            if let Some(s) = surface.as_deref().filter(|s| e.project.surface(s).is_none()) {
+            if let Some(s) = surface
+                .as_deref()
+                .filter(|s| e.project.surface(s).is_none())
+            {
                 return Err(format!("No surface {s}."));
             }
             match surface {

@@ -244,27 +244,12 @@ pub fn crop_recording(video: &Path, show: &Path, force: bool) -> anyhow::Result<
     for o in &project.outputs {
         let Some(scan) = &o.scan else { continue };
         let folder = lumap_sources::resolve(scan, base);
-        let gray = |name: &str| -> anyhow::Result<lumap_vision::Gray> {
-            let path = folder.join(name);
-            let img = image::open(&path)
-                .with_context(|| format!("reading {}", path.display()))?
-                .into_luma8();
-            Ok(lumap_vision::Gray {
-                width: img.width(),
-                height: img.height(),
-                data: img.into_raw(),
-            })
-        };
-        let (white, black) = (gray("white.png")?, gray("black.png")?);
-        if let Some([x0, y0, x1, y1]) = lumap_vision::framing::check(&white, &black).bounds {
-            let (w, h) = (f64::from(white.width), f64::from(white.height));
-            lit.push([
-                f64::from(x0) / w,
-                f64::from(y0) / h,
-                f64::from(x1 + 1) / w,
-                f64::from(y1 + 1) / h,
-            ]);
-        }
+        let data = crate::editor::scan::ScanData::load(&o.id, &folder)
+            .map_err(|e| anyhow::anyhow!("reading the scan in {}: {e}", folder.display()))?;
+        lit.extend(crate::editor::scan::surface::shown(
+            &data,
+            &project.surfaces,
+        ));
     }
     if lit.is_empty() {
         bail!(
