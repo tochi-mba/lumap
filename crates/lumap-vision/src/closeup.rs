@@ -302,6 +302,7 @@ pub fn merge(corr: &mut Correspondence, readings: &[Reading]) -> usize {
             let i = (y * corr.cam_w + x) as usize;
             corr.proj[i] = r.proj;
             corr.confidence[i] = 255;
+            corr.set_band(i, 0);
             put += 1;
         }
     }
@@ -494,6 +495,7 @@ mod tests {
             proj_h: 1080,
             proj: vec![[f32::NAN; 2]; 160 * 120],
             confidence: vec![0; 160 * 120],
+            band: Vec::new(),
         };
         // The room scan saw the box only at two camera pixels.
         corr.proj[(40 * 160 + 50) as usize] = [400.0, 300.0];

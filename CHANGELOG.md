@@ -8,6 +8,19 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **The camera stays framed.** The camera is kept open for a minute after each lab photo,
+  for 30 minutes with `{"do": "camera", "hold": true}`, and while the Map step is in use on
+  a scanned rig: a phone's camera opened afresh can frame the room up to a hundred pixels
+  differently, which a scan does not survive. Each lab photo's `X-Lumap-Framing` header says
+  how far its framing is from each scan's.
+
+- **Camera names stay on the machine.** Lab answers call cameras `camera 1`, `camera 2`, and
+  actions accept the alias, so a phone named after its owner is never passed on.
+
+- **The rig survives a new show.** `{"do": "new", "keep": "outputs"}` keeps the projectors,
+  their scans, their windows and the camera; `open` keeps the camera and the projector
+  windows. A lab recording can be given a `name`.
+
 - **Too shallow to map.** A found surface whose face the projector's light only grazes (its
   pixels stretch over 2.5 times more than on the main wall) is hatched and labelled "too
   shallow to map" on the wall photo; `GET /lab/found/<id>` gives each surface's `stretch` and
@@ -260,6 +273,17 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   and says when the show is back. The lab's state has the same figures as `pace`.
 
 ### Fixed
+
+- **Coarse readings no longer count as fine.** A camera pixel that read only the coarse
+  stripes is kept with the width of the band it read (saved in the map's file); where a
+  projector pixel has finer readings, the coarse ones that piled onto it are left out.
+  Thousands of such pixels could pull one projector pixel's place far off.
+
+- **A projector's picture while the editor is minimised.** `GET /lab/projector/<id>.png` is
+  drawn by the reference renderer when the window cannot be photographed, instead of a 504.
+
+- **A phone that opens with no picture.** A lab photo starts the camera afresh once before
+  answering 503; during a show a photo is one frame, taken at once.
 
 - The aim check no longer says something is blocking the projection when a black wardrobe
   or an open doorway is simply sending no light back; it says what it sees and that the

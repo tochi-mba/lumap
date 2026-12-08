@@ -55,7 +55,7 @@ fn config_dir() -> PathBuf {
     dir.path().to_path_buf()
 }
 
-fn app(editor: Editor) -> LumapApp {
+pub(crate) fn app(editor: Editor) -> LumapApp {
     config_dir();
     let launch = Launch {
         project: None,

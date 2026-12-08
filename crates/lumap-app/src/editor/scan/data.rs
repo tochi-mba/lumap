@@ -307,6 +307,7 @@ impl ScanData {
                     Some(j) => {
                         corr.proj[i] = self.corr.proj[j];
                         corr.confidence[i] = self.corr.confidence[j];
+                        corr.set_band(i, self.corr.band(j));
                     }
                     None => {
                         corr.proj[i] = [f32::NAN, f32::NAN];

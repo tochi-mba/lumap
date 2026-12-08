@@ -2,6 +2,7 @@
 //! `Origin` and the session token, and a few worker threads that hand requests to the app and
 //! wait for its answers.
 
+use super::alias::hide;
 use super::routes::{dispatch, Dispatch, Refusal};
 use super::{LabRequest, Pending, Reply};
 use serde_json::json;
@@ -344,19 +345,27 @@ pub(crate) fn wait(answer: &Receiver<Reply>, timeout: Duration, stop: &AtomicBoo
 
 fn respond(request: tiny_http::Request, reply: Reply) {
     let status = reply.status();
+    let mut extra = Vec::new();
     let (mime, body) = match reply {
-        Reply::Json(value) => ("application/json", value.to_string().into_bytes()),
+        Reply::Json(value) => ("application/json", hide(&value.to_string()).into_bytes()),
         Reply::Png(png) => ("image/png", png),
+        Reply::Photo { png, framing } => {
+            extra.push(format!("X-Lumap-Framing: {}", hide(&framing.to_string())));
+            ("image/png", png)
+        }
         Reply::Error(_, message) => (
             "application/json",
-            json!({ "error": message }).to_string().into_bytes(),
+            hide(&json!({ "error": message }).to_string()).into_bytes(),
         ),
     };
     let mut response = tiny_http::Response::from_data(body).with_status_code(status);
     for header in [
         format!("Content-Type: {mime}"),
         "Cache-Control: no-store".into(),
-    ] {
+    ]
+    .into_iter()
+    .chain(extra)
+    {
         if let Ok(header) = header.parse::<tiny_http::Header>() {
             response.add_header(header);
         }

@@ -118,7 +118,10 @@ impl LumapApp {
                 self.editor.status = format!("Cannot record: {}", why.text());
                 return;
             }
-            let plan = self.record_plan();
+            let mut plan = self.record_plan();
+            if let Some(name) = self.live.record_name.take() {
+                plan.show = name;
+            }
             if self.record.start(plan, by) {
                 self.editor.status = "Recording through the camera.".into();
                 self.record_feedback(true);

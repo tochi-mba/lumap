@@ -60,6 +60,11 @@ pub struct LiveState {
     pub camera_lag: Option<Duration>,
     /// Whether the camera has moved since the scans.
     pub moved: super::moved::Watch,
+    /// Until when the camera is kept open with nothing else using it (the lab's photos, or
+    /// `{"do": "camera", "hold": ...}`).
+    pub camera_hold: Option<Instant>,
+    /// What the next recording's file is called, in place of the show's name.
+    pub record_name: Option<String>,
 }
 
 impl LumapApp {
@@ -380,6 +385,7 @@ impl LumapApp {
             None
         };
         self.tick_record(now);
+        self.keep_camera_held(now);
         self.camera.tick();
     }
 

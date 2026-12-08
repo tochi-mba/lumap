@@ -2,7 +2,8 @@
 //! on the editor, and answered with what happened.
 
 use super::super::panels::shell::Step;
-use super::super::{LumapApp, Pending, Selection};
+use super::super::{LumapApp, Selection};
+use super::rig;
 use eframe::egui;
 use lumap_control::lab::{Action, Pattern};
 use lumap_core::geom::Vec2;
@@ -42,10 +43,7 @@ fn apply(
 ) -> Result<Option<Value>, String> {
     let e = &mut app.editor;
     match action {
-        Action::Open { path } => {
-            app.perform(Pending::Open(PathBuf::from(path)));
-            app.panels.home = false;
-        }
+        Action::Open { path } => rig::open(app, path),
         Action::Demo => {
             let demo = super::super::Editor::new(lumap_core::project::demo_project(), None);
             let mut old = std::mem::replace(&mut app.editor, demo);
@@ -53,10 +51,7 @@ fn apply(
             app.canvas.reset_view();
             app.panels.home = false;
         }
-        Action::New => {
-            app.perform(Pending::New);
-            app.panels.home = false;
-        }
+        Action::New { keep } => return Ok(Some(rig::new(app, *keep))),
         Action::Save { path } => match path {
             Some(p) => app.editor.save_as(std::path::Path::new(p))?,
             None => match app.editor.path.clone() {
@@ -292,14 +287,15 @@ fn apply(
             e.redo();
         }
         Action::Wait { .. } => {}
-        Action::Camera { device } => {
-            let d = device.clone();
-            e.edit(move |p| p.camera.device = d);
-            app.camera.refresh();
+        Action::Camera { device, hold } => {
+            return rig::camera(app, device.as_deref(), *hold, now).map(Some);
         }
-        Action::Recording { on } => {
+        Action::Recording { on, name } => {
             use crate::editor::record::Ask;
             e.record_ask = Some(if *on { Ask::Start } else { Ask::Stop });
+            if *on {
+                rig::name_recording(app, name.as_deref());
+            }
         }
     }
     ctx.request_repaint();

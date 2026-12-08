@@ -1,0 +1,309 @@
+//! The lab's actions on the rig: a show opened or made keeps the camera and the projector
+//! windows the lab set up, `new` can keep the projectors themselves, the camera is chosen by
+//! its alias and held open between photos, and a recording can be given a name.
+
+use super::super::{Editor, LumapApp, Pending};
+use lumap_control::lab::{alias, Hold, Keep};
+use lumap_core::project::Project;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+/// How long `{"do": "camera", "hold": true}` keeps the camera open.
+pub const LONGEST_HOLD: Duration = Duration::from_secs(30 * 60);
+
+/// What the rig had before a show was opened or made.
+struct Rig {
+    device: String,
+    windows: Vec<String>,
+}
+
+impl Rig {
+    fn of(app: &LumapApp) -> Self {
+        Self {
+            device: app.editor.project.camera.device.clone(),
+            windows: app.editor.open_outputs.clone(),
+        }
+    }
+
+    /// Gives the new show the camera (when it names none) and the windows of its projectors
+    /// that were open.
+    fn restore(self, app: &mut LumapApp) {
+        if !self.device.is_empty() {
+            app.camera.keep(&self.device);
+        }
+        let project = &app.editor.project;
+        let windows: Vec<String> = self
+            .windows
+            .into_iter()
+            .filter(|w| project.output(w).is_some())
+            .collect();
+        for w in windows {
+            if !app.editor.open_outputs.contains(&w) {
+                app.editor.open_outputs.push(w);
+            }
+        }
+    }
+}
+
+/// `{"do": "open"}`: the show at `path`, keeping the camera and the projector windows.
+pub fn open(app: &mut LumapApp, path: &str) {
+    let rig = Rig::of(app);
+    app.perform(Pending::Open(PathBuf::from(path)));
+    rig.restore(app);
+    app.panels.home = false;
+}
+
+/// `{"do": "new"}`: an empty show; with `keep: "outputs"`, one with this show's projectors,
+/// their scans, their open windows and its camera.
+pub fn new(app: &mut LumapApp, keep: Option<Keep>) -> Value {
+    let rig = Rig::of(app);
+    if keep != Some(Keep::Outputs) {
+        app.perform(Pending::New);
+        app.panels.home = false;
+        rig.restore(app);
+        return json!({ "outputs": [] });
+    }
+    let base = app.editor.base_dir();
+    let mut project = Project::default();
+    project.outputs = app.editor.project.outputs.clone();
+    for o in &mut project.outputs {
+        // The new show has no folder yet: its scans are named where they are.
+        if let Some(scan) = &o.scan {
+            let at = lumap_sources::resolve(scan, &base);
+            let at = std::path::absolute(&at).unwrap_or(at);
+            o.scan = Some(at.to_string_lossy().into_owned());
+        }
+    }
+    project.camera.device.clone_from(&rig.device);
+    project.camera.draw_device = app.editor.project.camera.draw_device.clone();
+    let kept: Vec<String> = project.outputs.iter().map(|o| o.id.clone()).collect();
+    app.record_ends_with_its_show();
+    let fresh = Editor::with_cameras(project, None, app.editor.cameras.clone());
+    let mut old = std::mem::replace(&mut app.editor, fresh);
+    app.editor.adopt_services(&mut old);
+    app.canvas.reset_view();
+    app.panels.home = false;
+    rig.restore(app);
+    json!({ "outputs": kept })
+}
+
+/// The device an action names: a camera's name, or its alias in lab answers (`camera 2`).
+pub fn device(app: &mut LumapApp, named: &str) -> Result<String, String> {
+    let devices = app.camera.devices();
+    if let Some(d) = devices
+        .iter()
+        .enumerate()
+        .find(|(i, _)| alias::alias(*i).eq_ignore_ascii_case(named.trim()))
+    {
+        return Ok(d.1.name.clone());
+    }
+    let lower = named.trim().to_lowercase();
+    let is_alias = lower
+        .strip_prefix("camera ")
+        .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    if is_alias {
+        return Err(if app.camera.looking() {
+            "Still looking for cameras. Try again in a moment.".into()
+        } else {
+            format!("There is no {named}: GET /lab/camera.json lists the cameras.")
+        });
+    }
+    Ok(named.to_string())
+}
+
+/// `{"do": "camera"}`: chooses the camera, holds it open, or both.
+pub fn camera(
+    app: &mut LumapApp,
+    named: Option<&str>,
+    hold: Option<Hold>,
+    now: Instant,
+) -> Result<Value, String> {
+    if let Some(named) = named {
+        let d = device(app, named)?;
+        app.camera.keep(&d);
+        app.editor.edit(move |p| p.camera.device = d);
+        app.camera.refresh();
+    }
+    match hold {
+        Some(Hold::On(true)) => app.hold_camera(now, LONGEST_HOLD),
+        Some(Hold::On(false)) => app.live.camera_hold = None,
+        Some(Hold::For(s)) if s.is_finite() && s >= 0.0 => {
+            app.live.camera_hold = None;
+            app.hold_camera(now, Duration::from_secs_f64(s).min(LONGEST_HOLD));
+        }
+        Some(Hold::For(_)) => return Err("hold is true, false or a number of seconds.".into()),
+        None => {}
+    }
+    Ok(json!({ "held_for": app.camera_held_for(now) }))
+}
+
+/// `{"do": "recording", "name": ...}`: the name the next recording's file starts with.
+pub fn name_recording(app: &mut LumapApp, name: Option<&str>) {
+    app.live.record_name = name
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .map(str::to_string);
+}
+
+impl LumapApp {
+    /// Keeps the camera open until at least `now + for_`. Reopening a phone's camera can frame
+    /// the room a little differently, which a scan does not survive, so the lab's photos and
+    /// the Map step keep it open rather than opening it afresh each time.
+    pub(crate) fn hold_camera(&mut self, now: Instant, for_: Duration) {
+        let until = now + for_;
+        if self.live.camera_hold.is_none_or(|t| t < until) {
+            self.live.camera_hold = Some(until);
+        }
+    }
+
+    /// Seconds the camera is held open for from `now`, 0 when it is not.
+    pub(crate) fn camera_held_for(&self, now: Instant) -> f64 {
+        self.live.camera_hold.map_or(0.0, |t| {
+            t.saturating_duration_since(now).as_secs_f64().round()
+        })
+    }
+
+    /// Keeps the camera running while it is held, or while the Map step is in use on a
+    /// scanned rig (the camera-moved check runs then too). Never during a show: nothing
+    /// opens a camera the show does not use.
+    pub(crate) fn keep_camera_held(&mut self, now: Instant) {
+        if self.live.camera_hold.is_some_and(|t| t <= now) {
+            self.live.camera_hold = None;
+        }
+        let mapping = self.panels.step == super::super::panels::shell::Step::Map
+            && !self.panels.home
+            && !self.editor.scans.ready().is_empty();
+        if self.editor.show_mode || !(self.live.camera_hold.is_some() || mapping) {
+            return;
+        }
+        if let Some(device) = self.camera_device() {
+            self.camera.ensure(&device, now);
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::editor::camera::CameraStatus;
+    use lumap_control::lab::Reply;
+
+    fn app() -> LumapApp {
+        crate::editor::ui_tests::app(Editor::new(lumap_core::project::demo_project(), None))
+    }
+
+    #[test]
+    fn the_camera_is_chosen_by_alias_and_held_open_between_photos() {
+        let mut app = app();
+        let now = Instant::now();
+        // By its alias, as lab answers name it; a real name passes through.
+        assert_eq!(device(&mut app, "camera 1").unwrap(), "Test camera");
+        assert_eq!(device(&mut app, "Test camera").unwrap(), "Test camera");
+        assert!(device(&mut app, "camera 9")
+            .unwrap_err()
+            .contains("no camera 9"));
+        let held = camera(&mut app, Some("camera 1"), Some(Hold::On(true)), now).unwrap();
+        assert_eq!(app.editor.project.camera.device, "Test camera");
+        assert_eq!(held["held_for"], 1800.0);
+        // Held, it runs though nothing else asks for it, frame after frame.
+        for _ in 0..3 {
+            app.keep_camera_held(now);
+            app.camera.tick();
+        }
+        assert_ne!(app.camera.status(), CameraStatus::Off);
+        // A shorter hold does not cut a longer one; `false` lets it go.
+        camera(&mut app, None, Some(Hold::For(5.0)), now).unwrap();
+        assert_eq!(app.camera_held_for(now), 5.0, "a number sets the hold");
+        app.hold_camera(now, Duration::from_secs(2));
+        assert_eq!(app.camera_held_for(now), 5.0);
+        assert!(camera(&mut app, None, Some(Hold::For(f64::NAN)), now).is_err());
+        camera(&mut app, None, Some(Hold::On(false)), now).unwrap();
+        assert_eq!(app.camera_held_for(now), 0.0);
+        app.keep_camera_held(now);
+        app.camera.tick();
+        app.camera.tick();
+        assert_eq!(app.camera.status(), CameraStatus::Off);
+        // A hold runs out by itself.
+        app.hold_camera(now, Duration::from_secs(1));
+        app.keep_camera_held(now + Duration::from_secs(2));
+        assert_eq!(app.live.camera_hold, None);
+        // Never during a show.
+        app.hold_camera(now, LONGEST_HOLD);
+        app.editor.show_mode = true;
+        app.camera.tick();
+        app.keep_camera_held(now);
+        app.camera.tick();
+        assert_eq!(app.camera.status(), CameraStatus::Off);
+    }
+
+    #[test]
+    fn a_new_show_can_keep_the_rig() {
+        let mut app = app();
+        let ids: Vec<String> = app
+            .editor
+            .project
+            .outputs
+            .iter()
+            .map(|o| o.id.clone())
+            .collect();
+        app.editor.open_outputs.push(ids[0].clone());
+        app.editor.project.camera.device = "Test camera".into();
+        let kept = new(&mut app, Some(Keep::Outputs));
+        assert_eq!(kept["outputs"], json!(ids));
+        assert!(app.editor.project.surfaces.is_empty(), "a new show");
+        assert_eq!(app.editor.open_outputs, vec![ids[0].clone()]);
+        assert_eq!(app.editor.project.camera.device, "Test camera");
+        // Without `keep`, an empty show, still with the camera it used.
+        let kept = new(&mut app, None);
+        assert_eq!(kept["outputs"], json!([]));
+        assert!(app.editor.project.outputs.is_empty());
+        assert!(app.editor.open_outputs.is_empty());
+        assert_eq!(app.camera_device().as_deref(), Some("Test camera"));
+        // A recording's name is kept for the next one, trimmed; a blank one is none.
+        name_recording(&mut app, Some("  take one "));
+        assert_eq!(app.live.record_name.as_deref(), Some("take one"));
+        name_recording(&mut app, Some(" "));
+        assert_eq!(app.live.record_name, None);
+    }
+
+    #[test]
+    fn a_projector_is_drawn_when_its_window_cannot_be_photographed() {
+        let mut app = app();
+        let output = app.editor.project.outputs[0].clone();
+        let (pending, answer) =
+            lumap_control::lab::Pending::new(lumap_control::lab::LabRequest::Projector {
+                id: output.id.clone(),
+            });
+        super::super::drawn::answer(&mut app, &output.id, pending);
+        let reply = answer.recv_timeout(Duration::from_secs(60)).unwrap();
+        let Reply::Png(png) = reply else {
+            panic!("{reply:?}")
+        };
+        let img = image::load_from_memory(&png).unwrap();
+        assert_eq!((img.width(), img.height()), (output.width, output.height));
+        let (pending, answer) =
+            lumap_control::lab::Pending::new(lumap_control::lab::LabRequest::State);
+        super::super::drawn::answer(&mut app, "nope", pending);
+        assert!(matches!(answer.recv().unwrap(), Reply::Error(404, _)));
+    }
+
+    #[test]
+    fn a_lab_photo_says_how_its_framing_stands() {
+        let frames = vec![std::sync::Arc::new(lumap_sources::Frame::solid(
+            8,
+            4,
+            [9, 9, 9, 255],
+        ))];
+        let Reply::Photo { png, framing } = super::super::photo_reply(&frames, &[]) else {
+            panic!("a photo")
+        };
+        assert!(!png.is_empty());
+        assert_eq!(framing, json!({}), "no scan to compare with");
+        assert!(matches!(
+            super::super::photo_reply(&[], &[]),
+            Reply::Error(500, _)
+        ));
+    }
+}

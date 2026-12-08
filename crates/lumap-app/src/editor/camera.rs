@@ -201,6 +201,13 @@ impl CameraHub {
         found
     }
 
+    /// Remembers `device` as the camera in use, for a show opened next that names none.
+    pub fn keep(&mut self, device: &str) {
+        if !device.is_empty() {
+            self.kept = Some(device.to_string());
+        }
+    }
+
     /// The camera a show means: its own choice, or the first camera when it has none. `None`
     /// when there is no camera, and while the cameras are still being listed for the first
     /// time ([`CameraHub::looking`]).
@@ -245,6 +252,19 @@ impl CameraHub {
         }
         wanted.camera.poll(&self.backend, now);
         wanted.camera.stream().cloned()
+    }
+
+    /// Stops `device`'s stream so it is opened afresh: a phone that sends only black or a sign
+    /// often shows the room again once it is.
+    pub fn restart(&mut self, device: &str) {
+        if let Some(stream) = self
+            .wanted
+            .iter()
+            .find(|w| w.camera.device() == device)
+            .and_then(|w| w.camera.stream())
+        {
+            stream.stop(WENT_DARK);
+        }
     }
 
     /// [`CameraHub::ensure`] for a scan, which turns its projector black on purpose: in a dark

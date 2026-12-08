@@ -674,6 +674,7 @@ pub(crate) mod tests {
             proj_w: pw as u32,
             proj_h: ph as u32,
             confidence: vec![255; proj.len()],
+            band: Vec::new(),
             proj,
         };
         let grey = lumap_vision::Gray::from_fn(cw, ch, |_, _| 120);

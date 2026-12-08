@@ -602,6 +602,7 @@ mod tests {
                 })
                 .collect(),
             confidence: vec![200; (cw * ch) as usize],
+            band: Vec::new(),
         };
         let to_projector = |c: Vec2| Vec2::new(100.0 + 3.0 * c.x, 50.0 + 3.0 * c.y);
         let (at, slope) = local_map(&corr, Vec2::new(90.3, 70.7), 14.0).unwrap();

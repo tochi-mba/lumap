@@ -248,6 +248,7 @@ impl Decoder {
         };
         let mut proj = vec![[f32::NAN; 2]; self.cw as usize * self.ch as usize];
         let mut confidence = vec![0; proj.len()];
+        let mut band = vec![0u8; proj.len()];
         let mut unread = vec![crate::trouble::UNLIT; proj.len()];
         let (mut valid, mut sum) = (0usize, 0.0);
         for i in 0..proj.len() {
@@ -315,6 +316,7 @@ impl Decoder {
             if readable && gx < self.code.w && gy < self.code.h {
                 proj[i] = [gx as f32 + 0.5, gy as f32 + 0.5];
                 confidence[i] = contrast;
+                band[i] = unread[i];
                 valid += 1
             }
         }
@@ -325,6 +327,7 @@ impl Decoder {
             proj_h: self.code.h,
             proj,
             confidence,
+            band,
         };
         let total = correspondence.proj.len().max(1);
         Scan {

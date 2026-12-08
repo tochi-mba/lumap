@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
 use super::routes::{dispatch, Dispatch};
-use super::{route, Action, LabRequest, LogLevel, Pattern, ScanImage, UiEvent};
+use super::{route, Action, Hold, Keep, LabRequest, LogLevel, Pattern, ScanImage, UiEvent};
 use serde_json::json;
 
 fn ok(method: &str, path: &str, body: &str) -> LabRequest {
@@ -422,7 +422,7 @@ fn the_wire_format_of_every_action() {
             path: "show.lumap.toml".into(),
         },
         Action::Demo,
-        Action::New,
+        Action::New { keep: None },
         Action::Save { path: None },
         Action::Save {
             path: Some("copy.lumap.toml".into()),
@@ -508,9 +508,13 @@ fn the_wire_format_of_every_action() {
         Action::Redo,
         Action::Wait { ms: 250 },
         Action::Camera {
-            device: "Integrated Webcam".into(),
+            device: Some("Integrated Webcam".into()),
+            hold: None,
         },
-        Action::Recording { on: true },
+        Action::Recording {
+            on: true,
+            name: None,
+        },
     ];
     let actions: Vec<Action> = serde_json::from_value(wire.clone()).unwrap();
     assert_eq!(actions, expected);
@@ -666,6 +670,11 @@ fn the_wire_format_of_the_scan_actions() {
         {"do": "follow_camera", "dx": 6.5, "dy": -3},
         {"do": "pin", "surface": "face", "name": "nose", "at": [0.4, 0.3]},
         {"do": "unpin", "surface": "face", "name": "nose"},
+        {"do": "camera", "hold": true},
+        {"do": "camera", "device": "camera 2", "hold": 90},
+        {"do": "camera", "hold": false},
+        {"do": "new", "keep": "outputs"},
+        {"do": "recording", "on": true, "name": "take one"},
     ]);
     let expected = vec![
         Action::BalanceLevels,
@@ -701,6 +710,25 @@ fn the_wire_format_of_the_scan_actions() {
         Action::Unpin {
             surface: "face".into(),
             name: "nose".into(),
+        },
+        Action::Camera {
+            device: None,
+            hold: Some(Hold::On(true)),
+        },
+        Action::Camera {
+            device: Some("camera 2".into()),
+            hold: Some(Hold::For(90.0)),
+        },
+        Action::Camera {
+            device: None,
+            hold: Some(Hold::On(false)),
+        },
+        Action::New {
+            keep: Some(Keep::Outputs),
+        },
+        Action::Recording {
+            on: true,
+            name: Some("take one".into()),
         },
     ];
     let actions: Vec<Action> = serde_json::from_value(wire.clone()).unwrap();

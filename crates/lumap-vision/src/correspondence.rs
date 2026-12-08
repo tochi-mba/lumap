@@ -17,8 +17,28 @@ pub struct Correspondence {
     pub proj_h: u32,
     pub proj: Vec<[f32; 2]>,
     pub confidence: Vec<u8>,
+    /// For every camera pixel, how many of its finest stripe pairs went unread: its reading
+    /// is the middle of a band `2^band` projector pixels wide. Empty when every reading is
+    /// exact (maps made by hand, old scans).
+    pub band: Vec<u8>,
 }
 impl Correspondence {
+    /// How many finest stripe pairs camera pixel `i` did not read (0: it is exact).
+    pub fn band(&self, i: usize) -> u8 {
+        self.band.get(i).copied().unwrap_or(0)
+    }
+    /// Sets camera pixel `i`'s band.
+    pub fn set_band(&mut self, i: usize, band: u8) {
+        if self.band.len() != self.proj.len() {
+            if band == 0 {
+                return;
+            }
+            self.band = vec![0; self.proj.len()];
+        }
+        if let Some(b) = self.band.get_mut(i) {
+            *b = band;
+        }
+    }
     /// Reads a valid camera pixel.
     pub fn get(&self, x: u32, y: u32) -> Option<Vec2> {
         if x >= self.cam_w || y >= self.cam_h {
@@ -78,7 +98,9 @@ impl Correspondence {
         let (pw, ph) = (self.proj_w as usize, self.proj_h as usize);
         // Every readable camera pixel that agrees with its neighbours: (projector pixel, camera
         // position).
-        let mut samples: Vec<(usize, [f64; 2])> = Vec::new();
+        let mut samples: Vec<(usize, [f64; 2], u8)> = Vec::new();
+        // The finest reading each projector pixel has.
+        let mut finest = vec![u8::MAX; pw * ph];
         for y in 0..self.cam_h {
             for x in 0..self.cam_w {
                 let Some(p) = self.get(x, y) else { continue };
@@ -88,10 +110,20 @@ impl Correspondence {
                 let (px, py) = (p.x.floor() as i64, p.y.floor() as i64);
                 if px >= 0 && py >= 0 && (px as usize) < pw && (py as usize) < ph {
                     let at = py as usize * pw + px as usize;
-                    samples.push((at, [f64::from(x) + 0.5, f64::from(y) + 0.5]));
+                    let band = self.band(y as usize * self.cam_w as usize + x as usize);
+                    finest[at] = finest[at].min(band);
+                    samples.push((at, [f64::from(x) + 0.5, f64::from(y) + 0.5], band));
                 }
             }
         }
+        // A camera pixel that read only the coarse stripes lands on the middle of its band:
+        // thousands of them can pile onto one projector pixel. Where finer readings of that
+        // pixel exist, the coarse ones are left out; where none do, they are all it has.
+        let samples: Vec<(usize, [f64; 2])> = samples
+            .into_iter()
+            .filter(|(at, _, band)| *band == finest[*at])
+            .map(|(at, c, _)| (at, c))
+            .collect();
         // Light bounced off nearby walls decodes to projector pixels too, from far across the
         // camera's picture. Within each block of projector pixels, keep only the samples close
         // to the block's median camera position.
@@ -144,13 +176,16 @@ impl Correspondence {
         self.proj
             .iter()
             .zip(&self.confidence)
-            .flat_map(|(p, &c)| {
+            .enumerate()
+            .flat_map(|(i, (p, &c))| {
+                let band = self.band(i);
                 if p[0].is_finite() {
                     [
                         ((p[0] / self.proj_w as f32) * 65535.0).clamp(0.0, 65535.0) as u16,
                         ((p[1] / self.proj_h as f32) * 65535.0).clamp(0.0, 65535.0) as u16,
                         u16::from(c) * 257,
-                        65535,
+                        // The alpha keeps the band: 65535 for an exact reading.
+                        65535 - u16::from(band),
                     ]
                 } else {
                     [0, 0, 0, 0]
@@ -171,11 +206,13 @@ impl Correspondence {
         }
         let mut proj = Vec::with_capacity(data.len() / 4);
         let mut confidence = Vec::with_capacity(data.len() / 4);
-        for p in data.chunks_exact(4) {
+        let mut band = vec![0u8; data.len() / 4];
+        for (i, p) in data.chunks_exact(4).enumerate() {
             if p[3] == 0 {
                 proj.push([f32::NAN; 2]);
                 confidence.push(0)
             } else {
+                band[i] = u8::try_from(65535 - p[3]).unwrap_or(u8::MAX);
                 proj.push([
                     p[0] as f32 * proj_w as f32 / 65535.0,
                     p[1] as f32 * proj_h as f32 / 65535.0,
@@ -190,6 +227,11 @@ impl Correspondence {
             proj_h,
             proj,
             confidence,
+            band: if band.iter().any(|b| *b > 0) {
+                band
+            } else {
+                Vec::new()
+            },
         })
     }
     /// Removes isolated decode outliers.

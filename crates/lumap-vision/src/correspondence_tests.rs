@@ -16,6 +16,7 @@ fn straight(cam_w: u32, cam_h: u32) -> Correspondence {
         proj_w: cam_w * 2,
         proj_h: cam_h * 2,
         confidence: vec![255; proj.len()],
+        band: Vec::new(),
         proj,
     }
 }
@@ -108,4 +109,41 @@ fn the_edge_missing_the_most_is_named_first_and_a_stray_corner_is_not_cut_off() 
         map.cam[(y * w + w - 1) as usize] = [w as f32 + 4.0, y as f32];
     }
     assert!(map.cut_off_edges(w, h).contains(&Edge::Right));
+}
+
+#[test]
+fn coarse_readings_give_way_to_fine_ones_and_survive_the_file() {
+    // A patch the fine stripes did not reach reads only the middle of a wide band: every
+    // camera pixel in it lands on one projector pixel, which a fine pixel also reads.
+    let mut c = straight(160, 90);
+    let (px, py) = (101.0, 81.0);
+    for y in 35..46 {
+        for x in 50..90 {
+            if (x, y) == (50, 40) {
+                continue;
+            }
+            let i = (y * 160 + x) as usize;
+            c.proj[i] = [px + 0.5, py + 0.5];
+            c.set_band(i, 5);
+        }
+    }
+    assert_eq!(c.band(40 * 160 + 51), 5);
+    assert_eq!(c.band(40 * 160 + 50), 0, "the fine pixel");
+    let map = c.invert();
+    let at = map.get(101, 81).expect("read");
+    assert!(
+        (at.x - 50.5).abs() < 1.0 && (at.y - 40.5).abs() < 1.0,
+        "the coarse pile pulled it to {at:?}"
+    );
+    // The band goes into the map's file and comes back.
+    let back = Correspondence::from_rgba16(160, 90, 320, 180, &c.to_rgba16()).expect("loads");
+    assert_eq!(back.band(40 * 160 + 51), 5);
+    assert_eq!(back.band(40 * 160 + 50), 0);
+    // A map with no coarse reading keeps no band at all.
+    let plain = straight(4, 4);
+    let back = Correspondence::from_rgba16(4, 4, 8, 8, &plain.to_rgba16()).expect("loads");
+    assert!(back.band.is_empty());
+    let mut quiet = straight(4, 4);
+    quiet.set_band(0, 0);
+    assert!(quiet.band.is_empty(), "setting nothing makes nothing");
 }

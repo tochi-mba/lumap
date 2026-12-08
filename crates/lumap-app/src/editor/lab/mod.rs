@@ -6,9 +6,11 @@
 mod act;
 mod check;
 mod closeup;
+mod drawn;
 mod images;
 mod photo;
 pub mod plugin;
+mod rig;
 mod warm;
 
 use super::LumapApp;
@@ -22,6 +24,11 @@ use std::time::{Duration, Instant};
 
 /// How long a screenshot may take to arrive.
 const SHOT_TIMEOUT: Duration = Duration::from_secs(5);
+/// A projector's screenshot that has not come this long before its deadline is drawn
+/// instead (2 s after it was asked for).
+const SHOT_FALLBACK: Duration = Duration::from_secs(3);
+/// How long the camera stays open after a lab photo, for the next one.
+const AFTER_PHOTO: Duration = Duration::from_secs(60);
 
 /// Something a request is waiting for.
 enum Wait {
@@ -40,6 +47,8 @@ enum Wait {
         level: Option<f64>,
         /// Until when the photo waits for a steady picture, once frames come.
         unsteady: Option<Instant>,
+        /// The camera was already started afresh once for sending no picture.
+        retried: bool,
     },
     Closeup {
         pending: Pending,
@@ -53,6 +62,8 @@ enum Wait {
         pending: Pending,
         rx: Receiver<Arc<egui::ColorImage>>,
         deadline: Instant,
+        /// A projector's window: drawn by the reference renderer if no screenshot comes.
+        projector: Option<String>,
     },
     Tree {
         pending: Pending,
@@ -90,6 +101,8 @@ pub struct LabRuntime {
     plugin: Arc<Mutex<plugin::Shared>>,
     waits: Vec<Wait>,
     dir: PathBuf,
+    /// The cameras whose names lab answers hide, as last told to the server.
+    cameras: Vec<(String, String)>,
 }
 
 /// The lab's folder: `%LOCALAPPDATA%\lumap\lab` (or the platform's data folder).
@@ -125,6 +138,7 @@ impl LabRuntime {
             plugin,
             waits: Vec::new(),
             dir,
+            cameras: Vec::new(),
         })
     }
 
@@ -137,7 +151,23 @@ impl LabRuntime {
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
         // The cameras are listed on a thread of their own. With the lab on, ask from the first
         // frame, so a script's first request finds "the first camera" already known.
-        app.camera.devices();
+        let mut cameras: Vec<(String, String)> = app
+            .camera
+            .devices()
+            .iter()
+            .map(|d| (d.name.clone(), d.id.clone()))
+            .collect();
+        let chosen = app.editor.project.camera.device.clone();
+        if !chosen.is_empty() && !cameras.iter().any(|(name, _)| *name == chosen) {
+            cameras.push((chosen.clone(), chosen));
+        }
+        if cameras != self.cameras {
+            // Lab answers name cameras by alias: a phone is often named after its owner.
+            lumap_control::lab::alias::set_cameras(
+                cameras.iter().map(|(n, i)| (n.as_str(), i.as_str())),
+            );
+            self.cameras = cameras;
+        }
         for pending in self.server.drain() {
             self.handle(app, ctx, pending, now);
         }
@@ -169,17 +199,25 @@ impl LabRuntime {
                 let stream = app.camera.ensure(&device, now);
                 let seen = stream.as_ref().map_or(0, |s| s.frames_seen());
                 let picture = stream.as_ref().and_then(|s| s.latest());
-                let settle = Duration::from_millis(settle_ms);
+                // During a show the picture moves on purpose: a still of the moment, one frame
+                // taken as it comes, with no wait for it to settle.
+                let live = app.editor.show_mode;
+                let settle = if live {
+                    Duration::ZERO
+                } else {
+                    Duration::from_millis(settle_ms)
+                };
                 self.waits.push(Wait::Camera {
                     pending,
                     until: now + settle,
-                    need: frames.max(1) as usize,
+                    need: if live { 1 } else { frames.max(1) as usize },
                     got: Vec::new(),
                     seen,
                     settle,
                     warming: warm::cold(picture.as_deref()).then(|| now + warm::LONGEST),
                     level: None,
                     unsteady: None,
+                    retried: false,
                 });
             }
             LabRequest::CameraInfo => pending.reply(Reply::Json(images::camera_info(app))),
@@ -196,6 +234,11 @@ impl LabRuntime {
                     ));
                     return;
                 }
+                // A minimised editor paints no window: the picture is drawn instead.
+                if ctx.input(|i| i.viewport().minimized == Some(true)) {
+                    drawn::answer(app, &id, pending);
+                    return;
+                }
                 let viewport = egui::ViewportId::from_hash_of(("lumap-output", &id));
                 let (tx, rx) = std::sync::mpsc::channel();
                 ctx.send_viewport_cmd_to(
@@ -208,6 +251,7 @@ impl LabRuntime {
                     pending,
                     rx,
                     deadline: now + SHOT_TIMEOUT,
+                    projector: Some(id),
                 });
             }
             LabRequest::Ui => {
@@ -219,6 +263,7 @@ impl LabRuntime {
                     pending,
                     rx,
                     deadline: now + SHOT_TIMEOUT,
+                    projector: None,
                 });
             }
             LabRequest::UiTree => {
@@ -408,6 +453,7 @@ impl LabRuntime {
                 mut warming,
                 mut level,
                 mut unsteady,
+                retried,
             } => {
                 let Some(device) = app.camera_device() else {
                     pending.reply(Reply::Error(409, app.no_camera()));
@@ -426,6 +472,7 @@ impl LabRuntime {
                             warming,
                             level,
                             unsteady,
+                            retried,
                         });
                     }
                     let why = app.camera.problem(&device).unwrap_or_default();
@@ -446,6 +493,25 @@ impl LabRuntime {
                                 warming,
                                 level,
                                 unsteady,
+                                retried,
+                            });
+                        }
+                        // A phone streamed as a webcam often shows the room again once
+                        // it is opened afresh: once, before giving up.
+                        warm::Warm::GaveUp if !retried => {
+                            log::info!("lab photo: the camera sends no picture; starting it again");
+                            app.camera.restart(&device);
+                            return Some(Wait::Camera {
+                                pending,
+                                until,
+                                need,
+                                got,
+                                seen,
+                                settle,
+                                warming: Some(now + warm::LONGEST),
+                                level,
+                                unsteady,
+                                retried: true,
                             });
                         }
                         warm::Warm::GaveUp => {
@@ -465,7 +531,13 @@ impl LabRuntime {
                     if let Some(f) = stream.latest() {
                         // Signs and frames taken while the exposure moves stay out of it.
                         let patient = now < *unsteady.get_or_insert(now + warm::UNSTEADY);
-                        match warm::take(&f, level, patient) {
+                        let still = app.editor.show_mode && !warm::cold(Some(&f));
+                        let verdict = if still {
+                            warm::Take::Keep
+                        } else {
+                            warm::take(&f, level, patient)
+                        };
+                        match verdict {
                             warm::Take::Keep => {
                                 level = Some(warm::level(&f));
                                 got.push(f);
@@ -489,32 +561,44 @@ impl LabRuntime {
                         warming,
                         level,
                         unsteady,
+                        retried,
                     });
                 }
-                let reply = super::camera::median(&got).map_or_else(
-                    || Reply::Error(500, "No camera frame.".into()),
-                    |img| images::png_reply(img.width, img.height, img.data),
-                );
-                pending.reply(reply);
+                // The next photo finds the camera framed as this one was.
+                app.hold_camera(now, AFTER_PHOTO);
+                let scans = app.editor.scans.ready();
+                // The median, the framing and the PNG take a moment: not on the frame.
+                std::thread::spawn(move || pending.reply(photo_reply(&got, &scans)));
                 None
             }
             Wait::Shot {
                 pending,
                 rx,
                 deadline,
+                projector,
             } => match rx.try_recv() {
                 Ok(img) => {
                     pending.reply(images::color_image_png(&img));
                     None
                 }
-                Err(_) if now > deadline => {
-                    pending.reply(Reply::Error(504, "The screenshot never came.".into()));
+                Err(_)
+                    if now > deadline
+                        || (projector.is_some() && now + SHOT_FALLBACK > deadline) =>
+                {
+                    match projector {
+                        // The window did not paint (minimised, hidden): draw its picture.
+                        Some(id) => drawn::answer(app, &id, pending),
+                        None => {
+                            pending.reply(Reply::Error(504, "The screenshot never came.".into()))
+                        }
+                    }
                     None
                 }
                 Err(_) => Some(Wait::Shot {
                     pending,
                     rx,
                     deadline,
+                    projector,
                 }),
             },
             Wait::Tree { pending, after } => {
@@ -614,6 +698,31 @@ impl LabRuntime {
                 None
             }
         }
+    }
+}
+
+/// A lab photo: the median of `got` as a PNG, with how far its framing is from each scan's
+/// photo of the room (camera pixels) in the `X-Lumap-Framing` header.
+fn photo_reply(got: &[Arc<Frame>], scans: &[Arc<super::scan::ScanData>]) -> Reply {
+    let Some(img) = super::camera::median(got) else {
+        return Reply::Error(500, "No camera frame.".into());
+    };
+    let frame = super::camera::to_frame(img);
+    let framing: serde_json::Map<String, serde_json::Value> = super::moved::compare(scans, &frame)
+        .into_iter()
+        .map(|s| {
+            let v = serde_json::json!({
+                "dx": s.dx, "dy": s.dy, "moved": s.moved, "score": s.score, "sure": s.sure,
+            });
+            (s.projector, v)
+        })
+        .collect();
+    match images::png_reply(frame.width, frame.height, frame.rgba) {
+        Reply::Png(png) => Reply::Photo {
+            png,
+            framing: serde_json::Value::Object(framing),
+        },
+        other => other,
     }
 }
 

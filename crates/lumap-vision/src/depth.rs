@@ -178,6 +178,7 @@ mod tests {
             proj_h: 1080,
             proj,
             confidence: vec![200; (cw * ch) as usize],
+            band: Vec::new(),
         }
     }
 

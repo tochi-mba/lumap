@@ -30,6 +30,7 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+pub mod alias;
 mod routes;
 mod server;
 
@@ -193,7 +194,12 @@ pub enum Action {
     /// Open the demo show.
     Demo,
     /// Start a new, empty show.
-    New,
+    New {
+        /// `"outputs"` keeps the projectors (and their open windows, their scans and the
+        /// camera) so a new show can be made on a rig already set up.
+        #[serde(default)]
+        keep: Option<Keep>,
+    },
     /// Save the show.
     Save {
         /// Where to save; the show's own file when `None`.
@@ -401,16 +407,45 @@ pub enum Action {
         /// Milliseconds.
         ms: u64,
     },
-    /// Use a camera.
+    /// Use a camera, keep it open, or both.
     Camera {
-        /// Device name, as `GET /lab/camera.json` lists them.
-        device: String,
+        /// Device name, as `GET /lab/camera.json` lists them, or its alias there
+        /// (`camera 2`). Leave it out to keep the camera in use.
+        #[serde(default)]
+        device: Option<String>,
+        /// Keep the camera open between photos: `true` (30 minutes), a number of seconds, or
+        /// `false` to let it close when nothing else uses it. Reopening a phone's camera can
+        /// frame the room a little differently, which a scan does not survive.
+        #[serde(default)]
+        hold: Option<Hold>,
     },
     /// Start or stop recording the show through the camera.
     Recording {
         /// True starts, false stops.
         on: bool,
+        /// What to call the recording's file (letters, numbers, spaces and dashes are kept),
+        /// in place of the time it started.
+        #[serde(default)]
+        name: Option<String>,
     },
+}
+
+/// What [`Action::New`] keeps of the show it replaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Keep {
+    /// The projectors, their windows and scans, and the camera.
+    Outputs,
+}
+
+/// How long [`Action::Camera`] keeps the camera open.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Hold {
+    /// `true`: the longest hold; `false`: no hold.
+    On(bool),
+    /// Seconds.
+    For(f64),
 }
 
 /// A test pattern for [`Action::ShowPattern`], named by `kind`: `{"kind": "checker", "size": 64}`.
@@ -528,6 +563,14 @@ pub enum Reply {
     Json(serde_json::Value),
     /// `200` with an encoded PNG.
     Png(Vec<u8>),
+    /// `200` with a camera photo, and how far its framing is from each scan's in an
+    /// `X-Lumap-Framing` header (compact JSON).
+    Photo {
+        /// The encoded PNG.
+        png: Vec<u8>,
+        /// Per projector: `dx`, `dy`, `moved` (camera pixels), `score` and `sure`.
+        framing: serde_json::Value,
+    },
     /// An error status and a message, sent as `{"error": message}`.
     Error(u16, String),
 }
@@ -537,7 +580,7 @@ impl Reply {
     /// when it is `400` to `599`, else `500`.
     pub fn status(&self) -> u16 {
         match self {
-            Self::Json(_) | Self::Png(_) => 200,
+            Self::Json(_) | Self::Png(_) | Self::Photo { .. } => 200,
             Self::Error(status, _) if (400..=599).contains(status) => *status,
             Self::Error(..) => 500,
         }

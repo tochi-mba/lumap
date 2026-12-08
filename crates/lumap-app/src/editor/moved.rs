@@ -255,10 +255,13 @@ mod tests {
         store.put(back);
         assert_eq!(store.shift_all(-5.0, 2.0), 1);
         assert!(store.any_loading());
-        assert!(crate::editor::camera::fakes::eventually(|| {
+        // Shifting is seconds of work on a thread: a debug build under load takes its time.
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while store.any_loading() && Instant::now() < deadline {
             store.receive();
-            !store.any_loading()
-        }));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!store.any_loading(), "the shifted scan never came back");
         let again = store.get("p").unwrap();
         assert!(near(again.corr.get(60, 40), scan.corr.get(60, 40)));
         let _ = std::fs::remove_dir_all(&scan.folder);

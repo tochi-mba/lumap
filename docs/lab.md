@@ -71,12 +71,29 @@ action list.
   returns a settled per-pixel median. A camera that had to be started for the photo is waited
   for (up to 15 s): the settle time counts from its first picture of the room, and a camera
   that sends only black or a sign (a phone's loading spinner) is answered with 503 and why,
-  never with a black photo. A photo also leaves out frames that are a sign and frames taken
+  never with a black photo (a camera that sends none for 15 s is started afresh once before
+  that answer). A photo also leaves out frames that are a sign and frames taken
   while the camera's exposure is still moving (it waits up to 3 s for two frames in a row that
-  agree), so one photo can be trusted without retaking it. `POST /lab/record` accepts `{"seconds": 5}`.
+  agree), so one photo can be trusted without retaking it. During a show a photo is a still of
+  the moment: one frame, taken as it comes. The camera stays open for a minute after each
+  photo, and `{"do": "camera", "hold": true}` keeps it open for 30 minutes (a number holds it
+  that many seconds, `false` lets it go): a phone's camera opened afresh can frame the room up
+  to a hundred pixels differently, which a scan does not survive. The Map step keeps the camera
+  open too, once a projector has a scan. Each photo's `X-Lumap-Framing` header says, per
+  scanned projector, how far its framing is from the scan's photo of the room (`dx`, `dy`,
+  `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. `POST /lab/record` accepts `{"seconds": 5}`.
 - `GET /lab/projector/<id>.png` and `GET /lab/ui.png` capture the exact output and editor.
-  `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects a click, key, typing,
-  drag or scroll event.
+  A projector window that cannot be photographed (the editor is minimised, and then nothing
+  paints) is drawn instead by the reference renderer, without the editor's handles or hand
+  cursor. Keep the editor window up during a show: while it is minimised, eframe sleeps 10 ms
+  every frame and the projectors drop to about 45 frames a second.
+  `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects ONE event, a single
+  object named by `kind` (not a list): `{"kind": "click", "label": "Scan the room"}` (with
+  `"nth": 1` for the second of that label), `{"kind": "click_at", "x": 120, "y": 40}`,
+  `{"kind": "type", "label": "Name", "text": "Dream"}` (no `label`: the focused field),
+  `{"kind": "key", "key": "Enter", "modifiers": ["ctrl"]}`, `{"kind": "drag", "from": [x, y],
+  "to": [x, y]}` or `{"kind": "scroll", "x": 600, "y": 400, "dy": -120}`, in editor points
+  from the window's top-left.
 - `POST /lab/scan` scans every output; `{"projector":"left"}` scans one. Read results from
   `/lab/scan/<id>/photo.png`, `map.png`, `footprint.png`, `steps.png` (white where the room
   steps back, in the camera's view: the edges of things that stand in front of what is behind
@@ -113,10 +130,16 @@ action list.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
 
-Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Actions mirror the
+Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Camera names
+never leave the lab: every answer calls each camera by its alias, `camera 1`, `camera 2` (in
+the order `GET /lab/camera.json` lists them), and `{"do": "camera", "device": "camera 2"}`
+chooses one by it. `open` keeps the camera and the open projector windows the lab chose, and
+`{"do": "new", "keep": "outputs"}` starts a new show with this one's projectors, their scans,
+their open windows and the camera (the result lists the projectors kept). Actions mirror the
 editor: open/demo/new/save, step/select, add a surface, set corners, apply a look, set a parameter,
 store or GO a cue, identify, overlay or show a pattern, open/close outputs, go live/leave, undo,
-redo, wait, choose a camera and start or stop a recording (`{"do":"recording","on":true}`; the
+redo, wait, choose a camera and start or stop a recording (`{"do":"recording","on":true}`, with `"name": "take one"` for its
+file's name in place of the show's; the
 state's `recording` block says how it stands and how the last one ended: `adding_sound` while
 the show's music is laid under the film, and in `last`, `sound` (true when the saved video has
 the music) and `sound_problem` (why not, when music played but could not be added)). Run the

@@ -220,6 +220,7 @@ mod tests {
             proj_w: 320,
             proj_h: 180,
             confidence: vec![255; proj.len()],
+            band: Vec::new(),
             proj,
         };
         (corr.invert(), to_projector)
