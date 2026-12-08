@@ -77,8 +77,12 @@ struct Args {
 enum Command {
     /// Open a project straight into locked show mode with every output window up.
     Show {
-        /// Project file.
-        project: PathBuf,
+        /// Project file; omit it for the show opened last.
+        project: Option<PathBuf>,
+        /// Started with the computer: the ambient scene goes up at once (see Settings, Start
+        /// with Windows, which writes this command).
+        #[arg(long)]
+        start_up: bool,
         /// UDP port for OSC control (0 disables; omit to use the saved setting, 9000 by default).
         #[arg(long)]
         osc_port: Option<u16>,
@@ -167,14 +171,16 @@ fn main() -> ExitCode {
             remote_port: None,
             lab: args.lab.then_some(args.lab_port),
             resumed,
+            start_up: false,
         }),
         Some(Command::Show {
             project,
+            start_up,
             osc_port,
             restart_on_stall,
             remote_port,
         }) => editor::run(&editor::Launch {
-            project: Some(project),
+            project,
             new_show: false,
             open_show: false,
             check_updates: false,
@@ -183,6 +189,7 @@ fn main() -> ExitCode {
             restart_on_stall,
             remote_port,
             lab: args.lab.then_some(args.lab_port),
+            start_up: start_up && !came_back,
             resumed,
         }),
         Some(Command::Render(render)) => cli::render(&render),
@@ -246,5 +253,37 @@ mod launch_tests {
             Args::try_parse_from(["lumap", "show", "room.toml"].into_iter().chain(again)).unwrap();
         assert_eq!(show.resumed_at, Some(50));
         assert_eq!(show.resume_window, ["wall", "floor"]);
+    }
+
+    #[test]
+    fn the_command_that_starts_with_the_computer_parses() {
+        let line = lumap_sources::live_input::startup::show_command(
+            std::path::Path::new("lumap"),
+            std::path::Path::new("room.lumap.toml"),
+        );
+        let words: Vec<&str> = line.split(' ').map(|w| w.trim_matches('"')).collect();
+        let args = Args::try_parse_from(words).unwrap();
+        let Some(Command::Show {
+            project,
+            start_up,
+            restart_on_stall,
+            ..
+        }) = args.command
+        else {
+            panic!("not a show: {line}")
+        };
+        assert_eq!(project, Some(PathBuf::from("room.lumap.toml")));
+        assert!(start_up);
+        assert!(restart_on_stall.is_some_and(|s| (s - 30.0).abs() < 1e-9));
+        // what the installer writes: the show opened last
+        let bare = Args::try_parse_from(["lumap", "show", "--start-up"]).unwrap();
+        assert!(matches!(
+            bare.command,
+            Some(Command::Show {
+                project: None,
+                start_up: true,
+                ..
+            })
+        ));
     }
 }

@@ -2,7 +2,7 @@
 
 What lumap does on each platform, generated from `docs/platforms.json` by `cargo xtask platforms`; CI fails when this file is stale. A *supported* cell names the test or file that proves it; *planned* is on the way; *n/a* does not apply there.
 
-Totals: windows: 29 supported, macos: 24 supported, linux: 23 supported.
+Totals: windows: 32 supported, macos: 26 supported, linux: 25 supported.
 
 | Capability | Windows | macOS | Linux | Proof |
 |---|---|---|---|---|
@@ -28,6 +28,8 @@ Totals: windows: 29 supported, macos: 24 supported, linux: 23 supported.
 | Cues with crossfades | supported | supported | supported | `cue_cards_store_go_update_rename_reorder_and_delete` |
 | Locked show mode, autosave, crash recovery | supported | supported | supported | `show_mode_locks_edits_and_double_escape_exits` |
 | Render-loop watchdog that relaunches the show | supported | supported | supported | `crates/lumap-app/src/watchdog.rs` |
+| Start with the computer, live: the ambient scene up, projectors on their displays, never waiting for the camera (the Run key on Windows) | supported | planned | planned | `starting_with_the_computer_goes_live_with_the_ambient_scene_and_never_waits_for_the_camera` |
+| Projector settings changed live (soft edges, colour) saved to the show by themselves | supported | supported | supported | `a_soft_edge_set_live_is_in_the_show_file_once_it_settles` |
 | Displays held on while a projector window is open | supported | supported | planned | `holding_runs_the_helper_until_it_is_let_go` |
 | Headless render, validate, migrate, new | supported | supported | supported | `render_uses_the_gpu_when_one_is_available` |
 | GPU backend (DirectX 12 / Metal / Vulkan) | supported | supported | supported | `windows_prefers_dx12_unless_the_environment_says_otherwise` |
@@ -35,4 +37,5 @@ Totals: windows: 29 supported, macos: 24 supported, linux: 23 supported.
 | Open .lumap.toml projects from the file manager | supported | planned | planned | `installer/smoke-test.ps1` |
 | The lumap command on the PATH | supported | planned | planned | `installer/smoke-test.ps1` |
 | In-app updates from GitHub Releases | supported | planned | planned | `notify_mode_checks_offers_downloads_on_request_and_installs_on_request` |
+| Ambient scene between shows; its clock shows local time (the offset is asked of PowerShell on Windows, of date elsewhere) | supported | supported | supported | `this_system_says_its_offset` |
 | Built and tested on every push | supported | supported | supported | `.github/workflows/ci.yml` |

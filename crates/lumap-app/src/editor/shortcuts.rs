@@ -20,6 +20,7 @@ struct Shortcuts {
     go: bool,
     delete: bool,
     blackout: bool,
+    ambient: bool,
     record: bool,
     identify: bool,
     grid: bool,
@@ -88,6 +89,14 @@ impl LumapApp {
         if k.blackout {
             let clock = self.editor.sources.time();
             self.editor.toggle_blackout(clock);
+        }
+        if k.ambient
+            && self
+                .editor
+                .project
+                .ambient_drawable_at(self.editor.ambient_time)
+        {
+            self.editor.ambient_toggle();
         }
         if k.record {
             self.record_key(now);
@@ -180,6 +189,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool) -> Shortcuts {
         delete: i.consume_key(Modifiers::NONE, Key::Delete)
             || i.consume_key(Modifiers::NONE, Key::Backspace),
         blackout: i.consume_key(Modifiers::NONE, Key::B),
+        ambient: i.consume_key(Modifiers::NONE, Key::A),
         record: i.consume_key(Modifiers::NONE, Key::R),
         identify: i.consume_key(Modifiers::NONE, Key::I),
         grid: i.consume_key(Modifiers::NONE, Key::G),

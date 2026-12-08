@@ -8,6 +8,18 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **A room comes back by itself after a restart.** *Settings ▸ Start with Windows* (and an
+  installer option) starts lumap when Windows starts, straight into
+  `lumap show <file> --start-up`: live, the ambient scene up at once, every projector window
+  on the display it was placed on (waiting for a projector that wakes late, and finding a
+  display Windows numbered afresh), and the show's camera when it answers. Nothing waits for
+  the camera. `lumap show` with no file goes live with the show opened last.
+
+- **Projector settings changed live are saved.** A soft edge, the blend gamma or a projector's
+  colour changed in show mode from the phone, OSC, MIDI or the lab is written to the show file
+  by itself two seconds after the last change, and when show mode ends or lumap closes. Nothing
+  else of the live show is.
+
 - **Design on the room.** A `room_view` source lays content over the camera's picture of the
   whole room; every projector with a scan shows its share, warped through its scan's
   camera-to-projector map, so one piece of content spans every surface and projector. Cells of
@@ -80,6 +92,19 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **Many outlines checked at once.** `POST /lab/outline_check` takes `outlines`: those that
   share an edge (whose lines would read as one) are split into sets photographed apart, after
   one grey photo for all, and each outline gets its own answer.
+
+- **Ambient: what the room shows between shows.** Step 4 has an Ambient card: put a clock or
+  a look on any mapped surface, tick *Show between shows*, and while live the scene fades in
+  whenever the room has been quiet, steps aside on GO and comes back when the show is over.
+  Pieces borrow their surface's shape, so re-mapping moves them; adding one never touches the
+  others; all of it can be changed while live. A new Clock content (hands or digits, local
+  time). `A`, the phone remote, `/ambient/on`, `/ambient/hold` and `/ambient/toggle` show it
+  or send it away. The lab has `ambient`, `ambient_put`, `ambient_remove`, `ambient_clear`,
+  `ambient_keep_wall`, and `add_source` and `set_content`, which put content into a show
+  without reopening it; `param` now works while live. A piece can have hours of its own:
+  one of eight parts of the day from *Dawn* to *Night*, or any `from` and `until`, and the
+  scene swaps its pieces by the clock. A clock can glow (`glow`) and its digits can be drawn
+  `wide`, three times as wide as tall, for a shelf or the space under a counter.
 
 - **One picture across surfaces.** Right-click a surface for "Share one picture" (with the
   others selected) or "Across the room": one source is laid across them as the camera sees

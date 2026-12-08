@@ -11,6 +11,7 @@
 mod act;
 #[cfg(test)]
 mod act_tests;
+mod ambient;
 mod check;
 mod closeup;
 mod drawn;
