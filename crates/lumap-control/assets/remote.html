@@ -18,6 +18,7 @@
   button.go { width: 100%; padding: 18px; font-size: 20px; background: #2a6; border: none; margin-top: 8px; }
   button.blackout { background: #622; }
   button.on { background: #a22; }
+  button.lit { background: #1d5a78; }
   .cue { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #222; }
   .cue.current { color: #5ac8ff; }
   #status { color: #888; font-size: 12px; }
@@ -28,6 +29,7 @@
 <section>
   <button id="blackout" class="blackout">Blackout</button>
   <button id="record">Record the show</button>
+  <button id="ambient" hidden>Ambient</button>
   <div class="row"><label>Master</label><input type="range" id="master" min="0" max="1" step="0.01"></div>
 </section>
 <section><h2>Cues</h2><div id="cues"></div><button class="go" id="go">GO</button></section>
@@ -64,6 +66,13 @@ function render() {
   const rec = document.getElementById('record');
   rec.classList.toggle('on', !!state.recording);
   rec.textContent = state.recording ? 'REC (tap to stop)' : 'Record the show';
+  const amb = document.getElementById('ambient'), a = state.ambient;
+  amb.hidden = !a;
+  if (a) {
+    amb.classList.toggle('lit', a.showing);
+    amb.textContent = a.showing ? 'Ambient is on (tap to send away)'
+      : a.next_in != null ? `Ambient back in ${Math.ceil(a.next_in)} s (tap for now)` : 'Ambient (tap to show)';
+  }
   if (dragging !== '/show/master') document.getElementById('master').value = p['/show/master'] ?? 1;
   const outputs = document.getElementById('outputs'), surfaces = document.getElementById('surfaces');
   for (const [address, value] of Object.entries(p)) {
@@ -83,7 +92,7 @@ function render() {
 async function poll() {
   try {
     const r = await fetch('/api/state'); const s = await r.json();
-    state.params = s.params; state.cues = s.cues; state.current = s.current; state.recording = !!s.recording;
+    state.params = s.params; state.cues = s.cues; state.current = s.current; state.recording = !!s.recording; state.ambient = s.ambient || null;
     document.getElementById('status').textContent = s.name || 'connected';
     render();
   } catch (e) { document.getElementById('status').textContent = 'offline'; }
@@ -93,6 +102,7 @@ document.getElementById('blackout').onclick = () => setParam('/show/blackout', !
 document.getElementById('record').onclick = () => {
   if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording);
 };
+document.getElementById('ambient').onclick = () => setParam('/ambient/on', !(state.ambient && state.ambient.showing));
 document.getElementById('master').addEventListener('input', e => { dragging = '/show/master'; setParam('/show/master', parseFloat(e.target.value)); });
 document.getElementById('master').addEventListener('change', () => { dragging = null; });
 document.getElementById('go').onclick = () => post('/api/cue/go', {});

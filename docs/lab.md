@@ -59,7 +59,25 @@ action list.
   the surface's own space (`at`), the output's, the projector's pixels and the camera's. `{"do": "seek", "source": "film", "seconds": 69.2}` puts that
   moment of a film on the wall (answering `at`, where it went, and the film's `length`);
   pause the film first with `{"do": "param", "address": "/source/film/play", "value":
-  false}` to hold the frame while it is photographed. `{"do": "square_surface", "surface": "box", "checker": true}`
+  false}` to hold the frame while it is photographed. The ambient scene (what the room shows
+  between shows) is changed one piece at a time, live or not:
+  `{"do": "ambient_put", "surface": "lamp", "content": {"kind": "clock", "face": "analog"}}`
+  puts a piece on a surface (give exactly one of `content`, `look` and `source`; `id` names it
+  or replaces the piece of that id; `opacity`, `blend` and the part of the
+  day are optional: `when` names it (`always`, `dawn`, `morning`, `midday`, `afternoon`,
+  `golden`, `dusk`, `evening`, `night`), or `from` and `until` give its own hours, 0 to 24,
+  past midnight when `until` is the smaller) and answers
+  `piece`; every other piece stays as it is. `ambient_remove` (`id`), `ambient_clear` and
+  `ambient_keep_wall` (one piece for every lit surface) are the rest.
+  `{"do": "ambient", "enabled": true, "after": 20, "fade": 3, "level": 0.8, "on": true}`
+  sets what is given: `on` shows it now or sends it away, `hold` keeps it off, `hour` holds an hour of the day
+  (0 to 24) in place of the clock's so the pieces of that part of the day can be looked at now
+  (`"hour": null` follows the clock again). `ambient` in
+  `/lab/state` has the settings, `state` (`off`, `waiting`, `fading_in`, `on`, `fading_out`),
+  `mix`, `next_in`, `hour` (the hour it is at; null while no piece has hours of its own), `held_hour` and every piece in full. Never rewrite the show file for content:
+  `{"do": "add_source", "id": "film", "content": {"kind": "video", "path": "a.mp4"}}` and
+  `{"do": "set_content", "surface": "box", "source": "film"}` add it without closing a window,
+  and `param` works while live (it arrives as a controller's value would). `{"do": "square_surface", "surface": "box", "checker": true}`
   moves a four-corner surface's corners so its picture is a rectangle on the face it lies on,
   as the camera sees it (the face's plane is fitted from the scan; `flat` says how much of the
   surface lies on it, `moved` how far the farthest corner went); `checker` puts a
@@ -120,6 +138,9 @@ action list.
   `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`.
   A scan the lab starts does not stop for advice about the camera's aim unless the camera
   sees nothing; the advice comes back as `warnings`.
+- `closeup`, `projector_check` and `outline_check` work while live as long as no show is
+  running: a room that idles in its ambient scene is always live, and the scene steps aside for
+  the check's pictures and comes back afterwards. During a show they refuse.
 - `POST /lab/closeup` with `{"projector": "wall", "box": [x, y, w, h]}` (projector
   pixels) scans that box again close-up and reads it into the room scan: grey everywhere
   else so a phone's exposure holds still, stripes lit for what the object reads under that

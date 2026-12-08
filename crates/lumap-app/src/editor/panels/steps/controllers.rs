@@ -15,6 +15,13 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
     ("/record/stop", "Stop recording"),
     ("/record/toggle", "Start or stop recording"),
     ("/record/active", "0 or 1; sent back when it changes"),
+    ("/ambient/on", "Show the ambient scene, 0 or 1"),
+    ("/ambient/toggle", "Show it or send it away"),
+    ("/ambient/hold", "Hold it off, 0 or 1"),
+    ("/ambient/enabled", "Between shows by itself, 0 or 1"),
+    ("/ambient/level", "Its brightness, 0 to 1"),
+    ("/ambient/piece/<id>/opacity", "Also visible"),
+    ("/ambient/active", "Sent back: 1 while it is on the wall"),
     ("/show/blackout", "0 or 1"),
     ("/show/master", "0 to 1"),
     ("/surface/<id>/opacity", "0 to 1"),
@@ -34,6 +41,7 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
 const KEYS: &[(&str, &str)] = &[
     ("Space", "GO the next cue"),
     ("B", "Blackout on and off"),
+    ("A", "Ambient scene now, or away"),
     ("F10", "Go live without the check"),
     ("Esc Esc", "Leave show mode"),
 ];
@@ -46,6 +54,12 @@ pub fn controllers(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    ui.heading("Between shows");
+    ui.add_space(6.0);
+    let (ambient_pill, ambient_on) = super::ambient::pill(editor);
+    card(ui, "Ambient", &ambient_pill, ambient_on, |ui| {
+        super::ambient::card(ui, editor);
+    });
     ui.heading("Control");
     ui.label(
         RichText::new("Everything that can press GO, black out the show or move a fader.")

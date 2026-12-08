@@ -1,7 +1,7 @@
 //! The routing table: every route, every refusal, and the wire format of every action.
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
-use super::routes::{dispatch, Dispatch};
+use super::routes::{check, dispatch, Dispatch};
 use super::{route, Action, Hold, Keep, LabRequest, LogLevel, Pattern, ScanImage, UiEvent};
 use serde_json::json;
 
@@ -770,4 +770,112 @@ fn the_wire_format_of_the_scan_actions() {
     let again: Vec<Action> =
         serde_json::from_value(serde_json::to_value(&actions).unwrap()).unwrap();
     assert_eq!(again, expected, "what serialises reads back the same");
+}
+
+#[test]
+fn the_wire_format_of_the_ambient_actions() {
+    use lumap_core::project::{BlendMode, ClockFace, SourceKind};
+    let wire = json!([
+        {"do": "ambient", "enabled": true, "after": 20, "fade": 3, "level": 0.8},
+        {"do": "ambient", "on": true},
+        {"do": "ambient", "hold": false},
+        {"do": "ambient_put", "surface": "lamp", "content": {"kind": "clock"}},
+        {"do": "ambient_put", "id": "glow", "surface": "door", "look": "Aurora",
+         "opacity": 0.5, "blend": "add"},
+        {"do": "ambient_put", "surface": "box", "source": "film"},
+        {"do": "ambient_remove", "id": "glow"},
+        {"do": "ambient_clear"},
+        {"do": "ambient_keep_wall"},
+        {"do": "add_source", "content": {"kind": "clock", "face": "digital", "seconds": false}},
+        {"do": "set_content", "surface": "box", "source": "film"},
+    ]);
+    let actions: Vec<Action> = serde_json::from_value(wire.clone()).unwrap();
+    assert_eq!(actions.len(), 11);
+    assert_eq!(
+        actions[0],
+        Action::Ambient {
+            enabled: Some(true),
+            on: None,
+            hold: None,
+            after: Some(20.0),
+            fade: Some(3.0),
+            level: Some(0.8),
+            hour: None,
+        }
+    );
+    assert_eq!(
+        actions[3],
+        Action::AmbientPut {
+            id: None,
+            surface: "lamp".into(),
+            source: None,
+            look: None,
+            content: Some(SourceKind::Clock {
+                face: ClockFace::Analog,
+                seconds: true,
+                hours24: true,
+                color: [1.0; 4],
+                glow: 0.0,
+                wide: false,
+            }),
+            opacity: None,
+            blend: None,
+            when: None,
+            from: None,
+            until: None,
+        }
+    );
+    let timed: Vec<Action> = serde_json::from_value(json!([
+        {"do": "ambient", "hour": 23.5},
+        {"do": "ambient", "hour": null},
+        {"do": "ambient", "on": true},
+        {"do": "ambient_put", "surface": "room", "source": "film", "when": "golden"},
+        {"do": "ambient_put", "surface": "room", "source": "film", "from": 22, "until": 6.5},
+        {"do": "ambient_put", "surface": "room", "source": "film", "when": "always"},
+    ]))
+    .unwrap();
+    let held = |a: &Action| match a {
+        Action::Ambient { hour, .. } => *hour,
+        _ => None,
+    };
+    // An hour held, the clock given back, and nothing said about the hour at all.
+    assert_eq!(held(&timed[0]), Some(Some(23.5)));
+    assert_eq!(held(&timed[1]), Some(None));
+    assert_eq!(held(&timed[2]), None);
+    assert!(matches!(
+        &timed[3],
+        Action::AmbientPut { when: Some(w), from: None, until: None, .. } if w == "golden"
+    ));
+    assert!(matches!(
+        &timed[4],
+        Action::AmbientPut {
+            when: None,
+            from: Some(_),
+            until: Some(_),
+            ..
+        }
+    ));
+    assert!(check(&timed).is_ok());
+    assert!(matches!(
+        &actions[4],
+        Action::AmbientPut { blend: Some(BlendMode::Add), opacity: Some(o), .. } if (*o - 0.5).abs() < 1e-12
+    ));
+    assert!(check(&actions).is_ok());
+    for bad in [
+        json!([{"do": "ambient", "after": -1}]),
+        json!([{"do": "ambient", "hour": 25}]),
+        json!([{"do": "ambient", "hour": -1}]),
+        json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "when": "teatime"}]),
+        json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "from": 6}]),
+        json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "from": 6, "until": 30}]),
+        json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "when": "dawn",
+                "from": 6, "until": 9}]),
+        json!([{"do": "ambient_put", "surface": "lamp"}]),
+        json!([{"do": "ambient_put", "surface": "lamp", "look": "Aurora", "source": "film"}]),
+        json!([{"do": "ambient_put", "surface": "lamp", "source": "film", "opacity": 2}]),
+    ] {
+        let actions: Vec<Action> = serde_json::from_value(bad.clone()).unwrap();
+        assert!(check(&actions).is_err(), "{bad}");
+    }
+    assert!(serde_json::from_value::<Vec<Action>>(json!([{"do": "ambient", "speed": 1}])).is_err());
 }

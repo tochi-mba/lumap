@@ -10,8 +10,10 @@
 
 mod camera;
 mod canvas;
+mod displays;
 mod handles;
 mod helpers;
+mod idle;
 mod journal;
 mod jukebox;
 mod lab;
@@ -30,6 +32,7 @@ mod shortcuts;
 mod showmaker;
 mod square;
 mod stage;
+mod startup;
 mod state;
 mod thumbs;
 #[cfg(test)]
@@ -45,6 +48,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+pub use displays::MonitorInfo;
 pub use helpers::{apply_ffmpeg_path, monitor_at, physical_to_points, scene_for};
 pub use resume::{resume, Resumed};
 pub use state::{AlignOp, Editor, Pending, Selection};
@@ -76,29 +80,18 @@ pub struct Launch {
     pub lab: Option<u16>,
     /// lumap started itself again after the graphics card stopped answering.
     pub resumed: Option<Resumed>,
-}
-
-/// A monitor the OS reported at startup.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MonitorInfo {
-    /// OS name, e.g. `\\.\DISPLAY2`.
-    pub name: String,
-    /// Origin in physical pixels of the virtual desktop.
-    pub x: i32,
-    /// Origin in physical pixels of the virtual desktop.
-    pub y: i32,
-    /// Size in physical pixels.
-    pub width: u32,
-    /// Size in physical pixels.
-    pub height: u32,
-    /// DPI scale.
-    pub scale: f64,
+    /// Started with the computer: live at once, the ambient scene up (see `Editor::start_up`).
+    pub start_up: bool,
 }
 
 /// Runs the editor until the window closes.
 pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let settings = Settings::load();
-    let editor = match &launch.project {
+    // `lumap show` with no file: the show opened last.
+    let last = launch
+        .show
+        .then(|| settings.existing_recent().into_iter().next());
+    let editor = match launch.project.as_ref().or(last.flatten().as_ref()) {
         Some(path) => {
             let mut editor = Editor::open(path)?;
             if let Some(auto) = crate::autosave::recoverable(path) {
@@ -114,6 +107,9 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
         None => Editor::new(demo_project(), None),
     };
     let mut launch_for_app = launch.clone();
+    // With no show to go live with, the editor opens instead of the demo going live.
+    launch_for_app.show &= editor.path.is_some();
+    launch_for_app.start_up &= editor.path.is_some();
     launch_for_app.osc_port = Some(launch.osc_port.unwrap_or(settings.osc_port));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -242,6 +238,10 @@ pub struct LumapApp {
     record: record::Recorder,
     /// Last user-visible and operational state written to the run journal.
     journal: journal::Journal,
+    /// What runs when the computer starts.
+    start_up: startup::StartUp,
+    /// When the displays were last listed, looking for a projector's that was missing.
+    displays_listed: Option<Instant>,
 }
 
 impl LumapApp {
@@ -257,7 +257,9 @@ impl LumapApp {
                 log::warn!("remote: {e}");
             }
         }
-        if launch.show || launch.resumed.as_ref().is_some_and(|r| r.show) {
+        if launch.start_up {
+            editor.start_up();
+        } else if launch.show || launch.resumed.as_ref().is_some_and(|r| r.show) {
             editor.enter_show_mode();
         }
         let heartbeat = Heartbeat::new();
@@ -296,6 +298,8 @@ impl LumapApp {
             live: live::LiveState::default(),
             record: record::Recorder::platform(),
             journal: journal::Journal::default(),
+            start_up: startup::StartUp::new(lumap_sources::live_input::startup::platform()),
+            displays_listed: None,
         }
         .on_first_open_step()
     }
@@ -325,9 +329,7 @@ impl LumapApp {
     /// One step of the updater: never during a show or on a projector. Saves the settings
     /// when it changed them, and closes the app once an installer has been handed over.
     fn update_tick(&mut self, now: Instant) {
-        let moment = self
-            .updater
-            .moment(self.on_air(), !self.editor.open_outputs.is_empty(), now);
+        let moment = self.update_moment(now);
         let before = self.settings.update.clone();
         if let Some(message) =
             self.updater
@@ -346,9 +348,7 @@ impl LumapApp {
 
     /// The update banner for this frame.
     fn update_banner(&self, now: Instant) -> crate::update::flow::Banner {
-        let moment = self
-            .updater
-            .moment(self.on_air(), !self.editor.open_outputs.is_empty(), now);
+        let moment = self.update_moment(now);
         crate::update::Updater::banner(&self.settings.update, moment, crate::update::now_unix())
     }
 
@@ -488,6 +488,7 @@ impl LumapApp {
         if !ctx.input(|i| i.viewport().close_requested()) || self.close_confirmed {
             return;
         }
+        self.editor.write_kept(f64::INFINITY);
         if self.editor.dirty && self.editor.pending.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.editor.pending = Some(Pending::Close);
@@ -579,9 +580,10 @@ impl LumapApp {
         }
         self.editor.poll_midi(clock);
         self.editor.poll_remote(clock);
-        if self.editor.tick_cues(clock) > 0 || self.editor.show_busy() {
+        if self.editor.tick_show(clock) > 0 || self.editor.show_busy() {
             ctx.request_repaint();
         }
+        self.editor.write_kept(clock);
         clock
     }
 
@@ -597,11 +599,7 @@ impl LumapApp {
     /// The start page, with the windows it can open.
     fn home_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant) {
         let mut actions = panels::Actions::default();
-        let check = self.updater.check_ui(self.updater.moment(
-            self.on_air(),
-            !self.editor.open_outputs.is_empty(),
-            now,
-        ));
+        let check = self.updater.check_ui(self.update_moment(now));
         let banner = self.update_banner(now);
         panels::start_page(
             ui,
@@ -637,11 +635,7 @@ impl LumapApp {
             &mut actions,
         );
         let banner = self.update_banner(now);
-        let check = self.updater.check_ui(self.updater.moment(
-            self.on_air(),
-            !self.editor.open_outputs.is_empty(),
-            now,
-        ));
+        let check = self.updater.check_ui(self.update_moment(now));
         panels::status_bar(
             ui,
             &self.editor,
@@ -790,6 +784,7 @@ impl LumapApp {
         );
         self.pace.done(pace::Part::Windows, Instant::now());
         self.persist_settings();
+        self.run_start_up();
         if self.close_confirmed {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
@@ -989,7 +984,8 @@ impl LumapApp {
 }
 
 impl eframe::App for LumapApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        self.look_for_displays(frame, Instant::now());
         crate::recover::note(crate::recover::Resume {
             project: self.editor.path.clone(),
             windows: self.editor.open_outputs.clone(),

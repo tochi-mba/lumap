@@ -26,6 +26,15 @@ pub fn refused_live(action: &Action) -> Option<&'static str> {
             .then_some("Leave show mode to choose another camera."),
         // The scans follow the camera so live camera content keeps lining up.
         Action::FollowCamera { .. } => None,
+        // The ambient scene, and content put into it, may change while live: it is how a room
+        // that is always on gets a clock without stopping (see `lab::ambient`).
+        Action::Ambient { .. }
+        | Action::AmbientPut { .. }
+        | Action::AmbientRemove { .. }
+        | Action::AmbientClear
+        | Action::AmbientKeepWall
+        | Action::AddSource { .. }
+        | Action::SetContent { .. } => None,
         Action::Open { .. } | Action::Demo | Action::New { .. } => {
             Some("Leave show mode to open or start another show.")
         }

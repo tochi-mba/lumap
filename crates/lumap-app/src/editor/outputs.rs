@@ -112,12 +112,7 @@ pub fn fills_the_display(fullscreen: bool, this_frame: bool, frames_since: u32) 
 pub const FILL_FRAMES: u32 = 10;
 
 pub fn window_spec(output: &lumap_core::project::Output, monitors: &[MonitorInfo]) -> WindowSpec {
-    if let Some(m) = output
-        .placement
-        .as_ref()
-        .filter(|p| !p.monitor.is_empty())
-        .and_then(|p| monitors.iter().find(|m| m.name == p.monitor))
-    {
+    if let Some(m) = super::displays::placed_on(output, monitors) {
         // Open well inside the display, so fullscreen takes the right one.
         let inset = |origin: i32, extent: u32| origin + (extent / 4) as i32;
         return WindowSpec {

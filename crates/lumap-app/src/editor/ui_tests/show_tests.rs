@@ -525,6 +525,7 @@ fn starting_in_show_mode_and_osc_port_zero() {
         remote_port: None,
         lab: None,
         resumed: None,
+        start_up: false,
     };
     let app = LumapApp::new(
         Editor::new(demo_project(), None),

@@ -24,6 +24,8 @@
     { "id": "cues", "capability": "Cues with crossfades", "windows": "supported", "macos": "supported", "linux": "supported", "test": "cue_cards_store_go_update_rename_reorder_and_delete" },
     { "id": "show-mode", "capability": "Locked show mode, autosave, crash recovery", "windows": "supported", "macos": "supported", "linux": "supported", "test": "show_mode_locks_edits_and_double_escape_exits" },
     { "id": "watchdog", "capability": "Render-loop watchdog that relaunches the show", "windows": "supported", "macos": "supported", "linux": "supported", "test": "crates/lumap-app/src/watchdog.rs" },
+    { "id": "start-with-computer", "capability": "Start with the computer, live: the ambient scene up, projectors on their displays, never waiting for the camera (the Run key on Windows)", "windows": "supported", "macos": "planned", "linux": "planned", "test": "starting_with_the_computer_goes_live_with_the_ambient_scene_and_never_waits_for_the_camera" },
+    { "id": "keep-live-changes", "capability": "Projector settings changed live (soft edges, colour) saved to the show by themselves", "windows": "supported", "macos": "supported", "linux": "supported", "test": "a_soft_edge_set_live_is_in_the_show_file_once_it_settles" },
     { "id": "keep-awake", "capability": "Displays held on while a projector window is open", "windows": "supported", "macos": "supported", "linux": "planned", "test": "holding_runs_the_helper_until_it_is_let_go" },
     { "id": "headless", "capability": "Headless render, validate, migrate, new", "windows": "supported", "macos": "supported", "linux": "supported", "test": "render_uses_the_gpu_when_one_is_available" },
     { "id": "gpu-backend", "capability": "GPU backend (DirectX 12 / Metal / Vulkan)", "windows": "supported", "macos": "supported", "linux": "supported", "test": "windows_prefers_dx12_unless_the_environment_says_otherwise" },
@@ -31,6 +33,7 @@
     { "id": "file-association", "capability": "Open .lumap.toml projects from the file manager", "windows": "supported", "macos": "planned", "linux": "planned", "test": "installer/smoke-test.ps1" },
     { "id": "path-command", "capability": "The lumap command on the PATH", "windows": "supported", "macos": "planned", "linux": "planned", "test": "installer/smoke-test.ps1" },
     { "id": "updater", "capability": "In-app updates from GitHub Releases", "windows": "supported", "macos": "planned", "linux": "planned", "test": "notify_mode_checks_offers_downloads_on_request_and_installs_on_request" },
+    { "id": "ambient", "capability": "Ambient scene between shows; its clock shows local time (the offset is asked of PowerShell on Windows, of date elsewhere)", "windows": "supported", "macos": "supported", "linux": "supported", "test": "this_system_says_its_offset" },
     { "id": "ci", "capability": "Built and tested on every push", "windows": "supported", "macos": "supported", "linux": "supported", "test": ".github/workflows/ci.yml" }
   ]
 }

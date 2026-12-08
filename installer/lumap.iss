@@ -66,6 +66,7 @@ ConfirmUninstall=Remove {#AppName} from this PC?%n%nYour projects and media are 
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "After installing:"; Flags: checkedonce
 Name: "addtopath"; Description: "Add the lumap command to my PATH"; GroupDescription: "After installing:"; Flags: checkedonce
 Name: "associate"; Description: "Open .lumap.toml projects with lumap"; GroupDescription: "After installing:"; Flags: checkedonce
+Name: "startup"; Description: "Start with Windows: go live with the show opened last"; GroupDescription: "After installing:"; Flags: unchecked
 
 [Files]
 Source: "prepare-upgrade.ps1"; Flags: dontcopy
@@ -99,6 +100,10 @@ Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}"; ValueType: string;
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\DefaultIcon"; ValueType: string; ValueData: "{app}\{#AppExe},0"
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\shell\open\command"; ValueType: string; ValueData: """{app}\{#AppExe}"" ""%1"""
 Root: HKA; Subkey: "Software\Classes\Applications\{#AppExe}\SupportedTypes"; ValueType: string; ValueName: ".toml"; ValueData: ""
+; Start with Windows: the same value lumap's Settings write (live_input::startup::VALUE_NAME),
+; always the signed-in user's, so the two never start lumap twice. A show already chosen in
+; Settings is kept; uninstalling takes the value away.
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "lumap"; ValueData: """{app}\{#AppExe}"" show --start-up --restart-on-stall 30"; Flags: createvalueifdoesntexist uninsdeletevalue; Tasks: startup
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
