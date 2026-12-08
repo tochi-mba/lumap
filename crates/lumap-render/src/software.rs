@@ -208,7 +208,7 @@ mod tests {
     fn draw(frame: Frame, quad: Quad, mode: BlendMode, opacity: f64) -> SurfaceDraw {
         SurfaceDraw {
             id: "s".into(),
-            mesh: quad.tessellate(1).unwrap(),
+            mesh: std::sync::Arc::new(quad.tessellate(1).unwrap()),
             frame: Arc::new(frame),
             source_id: "f".into(),
             opacity,
@@ -402,7 +402,8 @@ mod tests {
             1.0,
         );
         // Collapse the first triangle (0,1,2): its half of the output stays black.
-        d.mesh.positions[1] = d.mesh.positions[0];
+        let m = std::sync::Arc::make_mut(&mut d.mesh);
+        m.positions[1] = m.positions[0];
         let img = render(&scene_with(vec![d.clone()]));
         assert_eq!(
             img.get_pixel(12, 1).0,
@@ -416,7 +417,7 @@ mod tests {
         );
         // Zero projective weight on the remaining triangle skips its pixels too.
         for i in [0, 2, 3] {
-            d.mesh.texcoords[i][2] = 0.0;
+            std::sync::Arc::make_mut(&mut d.mesh).texcoords[i][2] = 0.0;
         }
         let img = render(&scene_with(vec![d]));
         assert_eq!(img.get_pixel(2, 6).0, [0, 0, 0, 255]);

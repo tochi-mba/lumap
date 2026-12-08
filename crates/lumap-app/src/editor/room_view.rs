@@ -1,0 +1,367 @@
+//! Designing on the room as the camera sees it, in the editor.
+//!
+//! A `room_view` source lays its content over the camera's picture of the room; each scanned
+//! projector shows its share through its scan (`lumap_vision::room_view`). This keeps the
+//! show's sources fed: each scanned output's mesh, rebuilt when its scan changes, and a picture
+//! for every `room_edges` source once its projector's scan is in. [`lay_over_room`] puts a
+//! piece of content over the whole room in one step.
+
+use super::scan::ScanData;
+use super::Editor;
+use lumap_core::project::{BlendMode, Crop, Source, SourceKind, Surface};
+use lumap_core::warp::WarpKind;
+use lumap_sources::room_edges::RoomEdgesSource;
+use lumap_sources::StaticSource;
+use lumap_vision::Gray;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// What has been handed to the editor's sources, so it is only done again when a scan or the
+/// sources change.
+#[derive(Default)]
+pub struct RoomViews {
+    /// The sources these were handed to.
+    epoch: Option<u64>,
+    /// By output: the scan its mesh was built from, and how many cells it drew and left out
+    /// at depth steps.
+    meshes: HashMap<String, (Arc<ScanData>, usize, usize)>,
+    /// By room-edges source: the projector and scan its picture came from.
+    edges: HashMap<String, (String, Arc<ScanData>)>,
+    /// The edges found in each projector's scan.
+    found: HashMap<String, (Arc<ScanData>, Arc<Gray>)>,
+}
+
+impl RoomViews {
+    /// Hands the editor's sources what its room views need now.
+    pub fn sync(&mut self, editor: &mut Editor) {
+        if self.epoch != Some(editor.sources_epoch) {
+            self.meshes.clear();
+            self.edges.clear();
+            self.epoch = Some(editor.sources_epoch);
+        }
+        let any_view = editor
+            .project
+            .sources
+            .iter()
+            .any(|s| matches!(s.kind, SourceKind::RoomView { .. }));
+        let outputs: Vec<String> = editor
+            .project
+            .outputs
+            .iter()
+            .map(|o| o.id.clone())
+            .collect();
+        for output in &outputs {
+            let scan = editor.scans.get(output).filter(|_| any_view);
+            let current = self.meshes.get(output).map(|m| &m.0);
+            match scan {
+                Some(scan) if current.is_none_or(|c| !Arc::ptr_eq(c, &scan)) => {
+                    let share = lumap_vision::room_view::mesh(
+                        &scan.map,
+                        &scan.steps,
+                        scan.corr.cam_w,
+                        scan.corr.cam_h,
+                    );
+                    editor
+                        .sources
+                        .set_room_mesh(output, Some(Arc::new(share.mesh)));
+                    self.meshes
+                        .insert(output.clone(), (scan, share.cells, share.stepped));
+                }
+                Some(_) => {}
+                None => {
+                    if self.meshes.remove(output).is_some() {
+                        editor.sources.set_room_mesh(output, None);
+                    }
+                }
+            }
+        }
+        self.meshes.retain(|o, _| outputs.contains(o));
+        let wanted: Vec<(String, String, [f32; 4], f32)> = editor
+            .project
+            .sources
+            .iter()
+            .filter_map(|s| match &s.kind {
+                SourceKind::RoomEdges {
+                    projector,
+                    color,
+                    speed,
+                } => Some((s.id.clone(), projector.clone(), *color, *speed)),
+                _ => None,
+            })
+            .collect();
+        self.edges.retain(|id, _| wanted.iter().any(|w| &w.0 == id));
+        for (id, projector, color, speed) in wanted {
+            let scan = editor.scans.get(&projector);
+            let had = self.edges.get(&id).is_some_and(|(p, s)| {
+                *p == projector && scan.as_ref().is_some_and(|n| Arc::ptr_eq(s, n))
+            });
+            if had {
+                continue;
+            }
+            let Some(scan) = scan else {
+                if self.edges.remove(&id).is_some() {
+                    editor.sources.insert(
+                        id,
+                        Box::new(StaticSource(Arc::new(lumap_sources::Frame::solid(
+                            16,
+                            16,
+                            [0, 0, 0, 0],
+                        )))),
+                    );
+                }
+                continue;
+            };
+            let lines = self.lines(&projector, &scan);
+            editor.sources.insert(
+                id.clone(),
+                Box::new(RoomEdgesSource::new(
+                    lines.width,
+                    lines.height,
+                    &lines.data,
+                    color,
+                    speed,
+                )),
+            );
+            self.edges.insert(id, (projector, scan));
+        }
+        self.found
+            .retain(|p, _| self.edges.values().any(|(q, _)| q == p));
+    }
+
+    /// The edges in a projector's scan, found once per scan.
+    fn lines(&mut self, projector: &str, scan: &Arc<ScanData>) -> Arc<Gray> {
+        if let Some((s, g)) = self.found.get(projector) {
+            if Arc::ptr_eq(s, scan) {
+                return Arc::clone(g);
+            }
+        }
+        let g = Arc::new(lumap_vision::room_view::edges(&scan.black));
+        self.found
+            .insert(projector.to_string(), (Arc::clone(scan), Arc::clone(&g)));
+        g
+    }
+
+    /// How many cells output `output`'s share of the room view draws and how many it leaves
+    /// out at depth steps, once its scan is in.
+    pub fn cells(&self, output: &str) -> Option<(usize, usize)> {
+        self.meshes.get(output).map(|m| (m.1, m.2))
+    }
+}
+
+/// Lays `content` over the whole room: a room view of it (the one the show has, or a new one)
+/// and a surface showing it on every projector with a scan that has none yet. One undo step.
+/// Returns the room view's id.
+pub fn lay_over_room(editor: &mut Editor, content: &str) -> Result<String, String> {
+    match editor.project.source(content).map(|s| &s.kind) {
+        None => return Err(format!("there is no content called {content:?}")),
+        Some(SourceKind::RoomView { .. }) => {
+            return Err(format!("{content} is a room view already"));
+        }
+        Some(_) => {}
+    }
+    let scanned: Vec<String> = editor
+        .project
+        .outputs
+        .iter()
+        .filter(|o| o.scan.is_some())
+        .map(|o| o.id.clone())
+        .collect();
+    if scanned.is_empty() {
+        return Err(
+            "Scan the room in step 1, Setup, first: a room view draws through the scans.".into(),
+        );
+    }
+    let existing = editor
+        .project
+        .sources
+        .iter()
+        .find(|s| matches!(&s.kind, SourceKind::RoomView { content: c } if c == content))
+        .map(|s| s.id.clone());
+    let view = existing
+        .clone()
+        .unwrap_or_else(|| editor.fresh_id(&format!("room-{content}")));
+    let mut surfaces = Vec::new();
+    let mut taken: Vec<String> = Vec::new();
+    for output in &scanned {
+        let shown = editor
+            .project
+            .surfaces
+            .iter()
+            .any(|s| s.output == *output && s.source == view);
+        if shown {
+            continue;
+        }
+        let mut id = editor.fresh_id(&format!("{view}-{output}"));
+        let mut n = 2;
+        while taken.contains(&id) {
+            id = editor.fresh_id(&format!("{view}-{output}-{n}"));
+            n += 1;
+        }
+        taken.push(id.clone());
+        surfaces.push((id, output.clone()));
+    }
+    if existing.is_some() && surfaces.is_empty() {
+        return Ok(view);
+    }
+    let content = content.to_string();
+    let new_view = view.clone();
+    let added = surfaces.len();
+    editor.edit(move |p| {
+        if existing.is_none() {
+            p.sources.push(Source {
+                id: new_view.clone(),
+                kind: SourceKind::RoomView { content },
+            });
+        }
+        let top = p.surfaces.iter().map(|s| s.z).max().unwrap_or(0);
+        for (k, (id, output)) in surfaces.into_iter().enumerate() {
+            p.surfaces.push(Surface {
+                id,
+                output,
+                source: new_view.clone(),
+                z: top + 1 + k as i32,
+                visible: true,
+                opacity: 1.0,
+                level: 1.0,
+                source_quad: None,
+                pins: Vec::new(),
+                blend_mode: BlendMode::Normal,
+                crop: Crop::default(),
+                warp: WarpKind::default(),
+                masks: Vec::new(),
+                locked: false,
+            });
+        }
+    });
+    editor.reload_sources();
+    editor.status = format!(
+        "{view} laid over the room on {added} projector{}",
+        if added == 1 { "" } else { "s" }
+    );
+    Ok(view)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+
+    fn scanned_demo() -> Editor {
+        let mut p = demo_project();
+        p.outputs[0].scan = Some("demo.scan/left".into());
+        p.outputs[1].scan = Some("demo.scan/right".into());
+        Editor::new(p, None)
+    }
+
+    #[test]
+    fn content_is_laid_over_every_scanned_projector_in_one_step() {
+        let mut e = scanned_demo();
+        let before = e.project.surfaces.len();
+        let view = lay_over_room(&mut e, "grid").unwrap();
+        assert_eq!(view, "room-grid");
+        assert_eq!(
+            e.project.source(&view).map(|s| &s.kind),
+            Some(&SourceKind::RoomView {
+                content: "grid".into()
+            })
+        );
+        let on: Vec<&str> = e
+            .project
+            .surfaces
+            .iter()
+            .filter(|s| s.source == view)
+            .map(|s| s.output.as_str())
+            .collect();
+        assert_eq!(on, ["left", "right"]);
+        assert_eq!(e.project.surfaces.len(), before + 2);
+        assert!(e.project.is_valid(), "{:?}", e.project.validate());
+        assert!(e.project.source_in_use("grid"), "the room view shows it");
+        // Again: nothing new.
+        assert_eq!(lay_over_room(&mut e, "grid").unwrap(), view);
+        assert_eq!(e.project.surfaces.len(), before + 2);
+        // One undo takes it all away.
+        e.undo();
+        assert!(e.project.source(&view).is_none());
+        assert_eq!(e.project.surfaces.len(), before);
+    }
+
+    #[test]
+    fn a_room_view_needs_content_and_a_scan() {
+        let mut e = scanned_demo();
+        assert!(lay_over_room(&mut e, "nothing").is_err());
+        let view = lay_over_room(&mut e, "grid").unwrap();
+        assert!(
+            lay_over_room(&mut e, &view).is_err(),
+            "not a room view of a room view"
+        );
+        let mut plain = Editor::new(demo_project(), None);
+        let err = lay_over_room(&mut plain, "grid").unwrap_err();
+        assert!(err.contains("Scan the room"), "{err}");
+    }
+
+    #[test]
+    fn without_scans_nothing_is_handed_over() {
+        let mut e = scanned_demo();
+        lay_over_room(&mut e, "grid").unwrap();
+        e.add_source(SourceKind::RoomEdges {
+            projector: "left".into(),
+            color: [1.0; 4],
+            speed: 1.0,
+        });
+        let mut views = RoomViews::default();
+        views.sync(&mut e);
+        assert!(e.sources.room_mesh("left").is_none());
+        assert_eq!(views.cells("left"), None);
+        assert_eq!(e.sources.frame("room-edges").map(|f| f.width), Some(16));
+    }
+
+    #[test]
+    fn a_scan_gives_its_output_a_mesh_and_its_edges_a_picture_once() {
+        let mut e = scanned_demo();
+        lay_over_room(&mut e, "grid").unwrap();
+        let edges = e.add_source(SourceKind::RoomEdges {
+            projector: "left".into(),
+            color: [1.0; 4],
+            speed: 1.0,
+        });
+        e.scans.put(super::super::wall::tests::leaning_scan("left"));
+        let mut views = RoomViews::default();
+        views.sync(&mut e);
+        let mesh = Arc::clone(e.sources.room_mesh("left").unwrap());
+        assert!(mesh.is_well_formed() && !mesh.indices.is_empty());
+        assert!(e.sources.room_mesh("right").is_none(), "no scan there");
+        let (cells, stepped) = views.cells("left").unwrap();
+        assert!(cells > 100, "{cells}");
+        assert_eq!(stepped, 0, "a flat wall");
+        e.sources.poll();
+        assert_eq!(
+            e.sources.frame(&edges).map(|f| (f.width, f.height)),
+            Some((160, 90))
+        );
+        // Nothing changed: nothing is made again.
+        views.sync(&mut e);
+        assert!(Arc::ptr_eq(&mesh, e.sources.room_mesh("left").unwrap()));
+        // Reopened sources are fed again.
+        e.reload_sources();
+        assert!(e.sources.room_mesh("left").is_none());
+        views.sync(&mut e);
+        assert!(e.sources.room_mesh("left").is_some());
+        // Its projector changed to one without a scan: it goes back to nothing.
+        e.edit_source(&edges, |k| {
+            if let SourceKind::RoomEdges { projector, .. } = k {
+                *projector = "right".into();
+            }
+        });
+        views.sync(&mut e);
+        e.sources.poll();
+        assert_eq!(e.sources.frame(&edges).map(|f| f.width), Some(16));
+        // No room view left: the mesh is taken back.
+        e.edit(|p| {
+            p.surfaces.retain(|s| !s.source.starts_with("room-grid"));
+            p.sources.retain(|s| s.id != "room-grid");
+        });
+        views.sync(&mut e);
+        assert!(e.sources.room_mesh("left").is_none());
+    }
+}

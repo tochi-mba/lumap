@@ -24,6 +24,7 @@ mod panels;
 mod record;
 mod resume;
 mod room;
+mod room_view;
 mod scan;
 mod shortcuts;
 mod showmaker;

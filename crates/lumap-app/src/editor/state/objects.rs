@@ -192,8 +192,8 @@ impl Editor {
         match self.selection.clone() {
             Selection::None => {}
             Selection::Source(id) => {
-                if self.project.surfaces.iter().any(|s| s.source == id) {
-                    self.status = format!("{id} is still used by a surface");
+                if self.project.source_in_use(&id) {
+                    self.status = format!("{id} is still used by a surface or a room view");
                     return;
                 }
                 self.edit(|p| p.sources.retain(|s| s.id != id));

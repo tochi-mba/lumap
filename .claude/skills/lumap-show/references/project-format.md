@@ -90,6 +90,15 @@ scan and the live camera, such as snow settling on the room's real ledges), `pai
 (`projector`, `input` = `light` | `hand`, `brush` = `neon` | `ink` | `sparkle` | `rainbow`,
 `color`, `size`, `fade_seconds`), `spout` (Windows).
 
+Designing on the room as the camera sees it: `room_view` (`content` = any source but another
+room view) lays its content over the camera's whole picture of the room, and every output with
+a `scan` shows its share through the scan's camera-to-projector map, so one picture spans every
+surface and projector. Lay the content out in camera space (an image the size of
+`camera.png`, drawn over it). A surface showing a room view ignores its own warp; give it one
+per scanned output. Cells across a depth step of over about 14 camera pixels are left out.
+`room_edges` (`projector`, `color`, `speed`) is the room's edges from that projector's
+`black.png`, in camera space, with a light running along them: content for a room view.
+
 Looks (`lumap looks` lists them) are a generator, colour, speed and blend mode applied to a
 surface in one go: `{"do":"apply_look","look":"Campfire","surface":"<id>"}`.
 
@@ -206,7 +215,7 @@ the phone remote.
 | `/surface/<id>/visible` | bool |
 | `/surface/<id>/z` | integer |
 | `/surface/<id>/corner/<0-3>/x`, `.../y` | normalised, quad warps only |
-| `/source/<id>/speed` | generator speed 0..10, or video/sequence rate 0..16 |
+| `/source/<id>/speed` | generator or room-edges speed 0..10, or video/sequence rate 0..16 |
 | `/source/<id>/play`, `/loop` | bool (videos and sequences) |
 | `/source/<id>/restart` | any value restarts from the first frame |
 | `/output/<id>/enabled` | bool |
