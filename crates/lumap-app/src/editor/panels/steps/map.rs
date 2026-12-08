@@ -83,17 +83,7 @@ pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState,
             }
             ui.separator();
         }
-        if editor
-            .project
-            .outputs
-            .iter()
-            .any(|o| editor.scans.get(&o.id).is_some())
-        {
-            ui.toggle_value(&mut canvas.room, "Whole room")
-                .on_hover_text(
-                    "The room as the camera sees it, lit by every scanned projector; click a                      surface to select it",
-                );
-        }
+        crate::editor::room_canvas::toggle(ui, editor, &mut canvas.room);
         if let Some(scan) = current.as_deref().and_then(|o| editor.scans.get(o)) {
             ui.toggle_value(&mut canvas.wall_photo, "Wall photo")
                 .on_hover_text("What this projector sees, from the camera scan");

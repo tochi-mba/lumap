@@ -137,13 +137,30 @@ pub fn surface_at(editor: &Editor, c: Vec2) -> Option<String> {
             p.y / f64::from(scan.corr.proj_h.max(1)),
         );
         for s in editor.project.surfaces_for_output(&o.id) {
-            if s.visible && super::handles::contains(&s.warp, n) && best.as_ref().is_none_or(|b| s.z >= b.0)
+            if s.visible
+                && super::handles::contains(&s.warp, n)
+                && best.as_ref().is_none_or(|b| s.z >= b.0)
             {
                 best = Some((s.z, s.id.clone()));
             }
         }
     }
     best.map(|b| b.1)
+}
+
+/// The toolbar's *Whole room* toggle, shown once any projector has a scan.
+pub fn toggle(ui: &mut egui::Ui, editor: &Editor, on: &mut bool) {
+    let scanned = editor
+        .project
+        .outputs
+        .iter()
+        .any(|o| editor.scans.get(&o.id).is_some());
+    if scanned {
+        ui.toggle_value(on, "Whole room").on_hover_text(
+            "The room as the camera sees it, lit by every scanned projector; click a \
+             surface to select it",
+        );
+    }
 }
 
 /// Draws the whole-room view in `avail`. False when no projector has a scan yet, and nothing
@@ -171,7 +188,10 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
             };
             let h = (u64::from(OUTPUT_W) * u64::from(scene.height) / u64::from(scene.width.max(1)))
                 .max(1) as u32;
-            rendered.push((Arc::clone(scan), lumap_render::software::render_at(&scene, OUTPUT_W, h)));
+            rendered.push((
+                Arc::clone(scan),
+                lumap_render::software::render_at(&scene, OUTPUT_W, h),
+            ));
         }
         let lights: Vec<Light<'_>> = rendered
             .iter()
@@ -296,4 +316,70 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
         }
     }
     true
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::warp::{Quad, WarpKind};
+
+    /// A camera of 8 by 4 seeing a projector of 4 by 2 at half scale, one to one.
+    fn corr() -> Correspondence {
+        let (cw, ch) = (8u32, 4u32);
+        let mut proj = Vec::new();
+        for y in 0..ch {
+            for x in 0..cw {
+                proj.push([(x as f32 + 0.5) / 2.0, (y as f32 + 0.5) / 2.0]);
+            }
+        }
+        Correspondence {
+            cam_w: cw,
+            cam_h: ch,
+            proj_w: 4,
+            proj_h: 2,
+            proj,
+            confidence: vec![255; (cw * ch) as usize],
+            band: vec![0; (cw * ch) as usize],
+        }
+    }
+
+    #[test]
+    fn the_room_is_lit_where_the_output_falls_and_dim_elsewhere() {
+        let corr = corr();
+        let white = Gray::from_fn(8, 4, |_, _| 255);
+        let mut output = image::RgbaImage::new(4, 2);
+        output.put_pixel(0, 0, image::Rgba([255, 0, 0, 255]));
+        let lit = compose(
+            &white,
+            &[Light {
+                corr: &corr,
+                output: &output,
+            }],
+            8,
+        );
+        assert_eq!((lit.width, lit.height), (8, 4));
+        // Camera (0, 0) sees projector (0.25, 0.25): red.
+        assert_eq!(&lit.data[0..4], &[255, 56, 56, 255]);
+        // Camera (7, 3) sees a dark projector pixel: room light only.
+        let i = (3 * 8 + 7) * 4;
+        assert_eq!(&lit.data[i..i + 4], &[56, 56, 56, 255]);
+        // With nothing lit and a black room, all is black.
+        let dark = compose(&Gray::new(8, 4), &[], 4);
+        assert!(dark.data.chunks(4).all(|p| p == [0, 0, 0, 255]));
+    }
+
+    #[test]
+    fn a_quads_outline_runs_round_its_four_sides() {
+        let quad = WarpKind::Quad(Quad::default());
+        let pieces = outline(&quad);
+        assert!(!pieces.is_empty());
+        assert_eq!(pieces.len() % ALONG, 0);
+        let length: f64 = pieces.iter().map(|(a, b)| a.distance(*b)).sum();
+        let corners = quad.points();
+        let around: f64 = (0..4)
+            .map(|k| corners[k].distance(corners[(k + 1) % 4]))
+            .sum();
+        assert!((length - around).abs() < 1e-6, "{length} vs {around}");
+    }
 }

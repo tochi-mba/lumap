@@ -8,6 +8,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- **Whole room on the canvas.** Step 2's *Whole room* toggle shows the room as the camera sees
+  it, lit by every scanned projector's output at once, with each surface outlined where the
+  camera sees it (the selected one in signal). A click on the picture selects the surface
+  there, whichever projector throws it.
+
 - **Design on the room.** A `room_view` source lays content over the camera's picture of the
   whole room; every projector with a scan shows its share, warped through its scan's
   camera-to-projector map, so one piece of content spans every surface and projector. Cells of
