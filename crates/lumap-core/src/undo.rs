@@ -29,7 +29,15 @@ pub struct History<M> {
     limit: usize,
     /// When false, the next push never merges even if keys match (e.g. after a mouse-up).
     coalescing_open: bool,
+    /// Steps dropped off the bottom by the limit, so a [`Mark`] stays put when they go.
+    dropped: usize,
 }
+
+/// A point in a [`History`] to undo back to with [`History::undo_to`]: everything pushed after
+/// it, and only that, is undone. It counts steps from the start of the history, so it stays
+/// right when old steps fall off the bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Mark(usize);
 
 impl<M> Default for History<M> {
     fn default() -> Self {
@@ -45,6 +53,7 @@ impl<M> History<M> {
             redo: Vec::new(),
             limit: limit.max(1),
             coalescing_open: false,
+            dropped: 0,
         }
     }
 
@@ -64,6 +73,7 @@ impl<M> History<M> {
         self.coalescing_open = true;
         if self.undo.len() > self.limit {
             self.undo.remove(0);
+            self.dropped += 1;
         }
     }
 
@@ -94,6 +104,25 @@ impl<M> History<M> {
         true
     }
 
+    /// Marks where the history stands now, and ends the coalescing run so the next edit is a
+    /// step of its own (never merged into one made before the mark).
+    pub fn mark(&mut self) -> Mark {
+        self.coalescing_open = false;
+        Mark(self.dropped + self.undo.len())
+    }
+
+    /// Undoes every step made after `mark`, newest first, and returns how many. Steps the
+    /// mark's side already undid are left as they are; a mark older than the oldest step kept
+    /// undoes everything there is.
+    pub fn undo_to(&mut self, model: &mut M, mark: Mark) -> usize {
+        let keep = mark.0.saturating_sub(self.dropped);
+        let mut undone = 0;
+        while self.undo.len() > keep && self.undo(model) {
+            undone += 1;
+        }
+        undone
+    }
+
     /// Number of undoable steps.
     pub fn undo_len(&self) -> usize {
         self.undo.len()
@@ -119,6 +148,7 @@ impl<M> History<M> {
         self.undo.clear();
         self.redo.clear();
         self.coalescing_open = false;
+        self.dropped = 0;
     }
 }
 
@@ -306,5 +336,50 @@ mod tests {
             after: 1.0,
         };
         assert!(!Command::<Model>::merge(&mut sv, &other));
+    }
+
+    #[test]
+    fn undo_to_a_mark_undoes_only_what_came_after_it() {
+        let mut m = Model::default();
+        let mut h = History::new(100);
+        h.push(&mut m, set("a", 0.0, 1.0));
+        // A drag of the same key straight after the mark is a step of its own.
+        let mark = h.mark();
+        h.push(&mut m, set("a", 1.0, 2.0));
+        h.commit();
+        h.push(&mut m, set("b", 0.0, 3.0));
+        assert_eq!(h.undo_to(&mut m, mark), 2);
+        assert_eq!((m.0["a"], m.0["b"]), (1.0, 0.0));
+        assert_eq!(h.redo_len(), 2);
+        // Nothing after the mark: nothing to do, even when the mark is ahead.
+        assert_eq!(h.undo_to(&mut m, mark), 0);
+        h.undo(&mut m);
+        assert_eq!(h.undo_to(&mut m, mark), 0);
+        assert_eq!(h.undo_len(), 0);
+    }
+
+    #[test]
+    fn a_mark_stays_put_when_old_steps_fall_off() {
+        let mut m = Model::default();
+        let mut h = History::new(2);
+        h.push(&mut m, set("a", 0.0, 1.0));
+        let mark = h.mark();
+        h.push(&mut m, set("b", 0.0, 2.0));
+        h.commit();
+        h.push(&mut m, set("c", 0.0, 3.0));
+        // "a" fell off; the mark still means "after a".
+        assert_eq!(h.undo_len(), 2);
+        assert_eq!(h.undo_to(&mut m, mark), 2);
+        assert_eq!((m.0["a"], m.0["b"], m.0["c"]), (1.0, 0.0, 0.0));
+        // A mark older than every step kept undoes them all.
+        let mut h = History::new(1);
+        let early = h.mark();
+        h.push(&mut m, set("d", 0.0, 1.0));
+        h.commit();
+        h.push(&mut m, set("e", 0.0, 1.0));
+        assert_eq!(h.undo_to(&mut m, early), 1);
+        assert_eq!(m.0["d"], 1.0, "fell off: kept");
+        h.clear();
+        assert_eq!(h.mark(), early);
     }
 }
