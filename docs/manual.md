@@ -267,6 +267,15 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   the cues do not touch it, so a show that ends dark still hands over to a lit room.
 - **While live.** Everything on the card works in show mode, and is autosaved at once: the
   room does not have to stop to get a clock.
+- **Sound.** A piece can make a sound (birdsong on the window light, a pet's footsteps, rain on
+  the hallway). It is heard from where the piece is: more in the left speaker for a piece on
+  the left, and quieter and duller the farther away it is, so a bird down the hallway sounds
+  far off. A sound can follow a track (where a character is at each moment of its film), so it
+  moves with what is seen and goes muffled while the character is behind a door. Sounds play
+  while the scene is up and stop when a show takes over. *Ambient sound* in the top bar and on
+  the show-mode screen (the `M` key, `/ambient/sound`) mutes or hears them all at once;
+  *Ambient sound level* sets how loud. Each sound is made ready once with ffmpeg the first time
+  it plays (a few seconds), into the computer's temporary folder.
 
 A clock shows the computer's local time and follows summer time. A piece whose surface or
 content was deleted goes with it, in the same undo step.

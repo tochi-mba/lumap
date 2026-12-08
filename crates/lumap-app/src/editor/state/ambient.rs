@@ -41,6 +41,9 @@ pub struct Put {
     /// `Some(None)` is all day.
     #[allow(clippy::option_option)] // keep the old hours, or set them (to none: all day)
     pub hours: Option<Option<Hours>>,
+    /// Its sound: `None` keeps the replaced piece's, `Some(None)` takes it away.
+    #[allow(clippy::option_option)] // keep the old sound, or set it (to none: silent)
+    pub sound: Option<Option<lumap_core::project::ambient_sound::PieceSound>>,
 }
 
 /// The ambient scene's standing, for the status line, the phone remote and the lab.
@@ -147,6 +150,14 @@ impl Editor {
         }
         if was != self.ambient.showing() {
             self.ambient_feedback();
+        }
+        // Its sounds are heard while it comes and while it is up; they go as it leaves.
+        let heard = matches!(self.ambient.phase(), Phase::FadingIn | Phase::On);
+        let base = self.base_dir();
+        self.ambient_sound
+            .tick(&self.project, &base, heard, self.ambient_time);
+        if let Some(why) = self.ambient_sound.trouble.take() {
+            self.status = why;
         }
         mix
     }
@@ -310,6 +321,9 @@ impl Editor {
                 .unwrap_or(BlendMode::Normal),
             visible: old.is_none_or(|o| o.visible),
             hours: put.hours.unwrap_or(old.and_then(|o| o.hours)),
+            sound: put
+                .sound
+                .unwrap_or_else(|| old.and_then(|o| o.sound.clone())),
             ..Piece::new(&id, &put.surface, &source)
         };
         self.edit_ambient(|p| {
@@ -390,6 +404,7 @@ impl Editor {
             p.ambient.after_seconds = clean(p.ambient.after_seconds, 0.0, 86_400.0, 20.0);
             p.ambient.fade_seconds = clean(p.ambient.fade_seconds, 0.0, 600.0, 3.0);
             p.ambient.level = clean(p.ambient.level, 0.0, 1.0, 1.0);
+            p.ambient.sound_level = clean(p.ambient.sound_level, 0.0, 1.0, 0.8);
         })
     }
 

@@ -8,6 +8,7 @@
     clippy::unwrap_used
 )]
 
+mod ambient_sound;
 mod camera;
 mod canvas;
 mod displays;
@@ -757,7 +758,7 @@ impl LumapApp {
 
         if self.editor.show_mode {
             let fps = self.fps();
-            panels::show_mode_screen(ui, &self.editor, fps, &self.panels.record);
+            panels::show_mode_screen(ui, &mut self.editor, fps, &self.panels.record);
             // A system close request needs its confirmation even during show mode.
             if self.editor.pending.is_some() {
                 let mut actions = panels::Actions::default();

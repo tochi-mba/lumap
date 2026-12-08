@@ -23,6 +23,11 @@ pub struct Play {
     pub fade_in: f64,
     /// A fade out over this long, ending at `end` (`0` for none).
     pub fade_out: f64,
+    /// Over and over from the start, for ever (`end` and the fade out are then ignored): an
+    /// ambient sound that has been made to loop.
+    pub looping: bool,
+    /// Loudness, 0 to 1 (1 plays the file as it is).
+    pub volume: f64,
 }
 
 /// A song that is playing.
@@ -51,15 +56,22 @@ pub fn arguments(play: &Play) -> Vec<String> {
         .map(ToString::to_string)
         .collect();
     let from = play.from.max(0.0);
-    if from > 0.01 {
-        out.extend(["-ss".into(), format!("{from:.3}")]);
+    if play.looping {
+        out.extend(["-loop".into(), "0".into()]);
+    } else {
+        if from > 0.01 {
+            out.extend(["-ss".into(), format!("{from:.3}")]);
+        }
+        out.extend(["-t".into(), format!("{:.3}", (play.end - from).max(0.05))]);
     }
-    out.extend(["-t".into(), format!("{:.3}", (play.end - from).max(0.05))]);
     let mut filters = Vec::new();
     if play.fade_in > 0.0 && from < play.fade_in {
         filters.push(format!("afade=t=in:st=0:d={:.3}", play.fade_in));
     }
-    if play.fade_out > 0.0 {
+    if (play.volume - 1.0).abs() > 1e-3 && play.volume.is_finite() {
+        filters.push(format!("volume={:.4}", play.volume.clamp(0.0, 1.0)));
+    }
+    if play.fade_out > 0.0 && !play.looping {
         filters.push(format!(
             "afade=t=out:st={:.3}:d={:.3}",
             (play.end - play.fade_out).max(0.0),
@@ -315,6 +327,8 @@ mod tests {
             end: 169.0,
             fade_in: 0.0,
             fade_out: 0.0,
+            looping: false,
+            volume: 1.0,
         });
         assert_eq!(
             whole.join(" "),
@@ -325,6 +339,8 @@ mod tests {
             end: 100.0,
             fade_in: 4.0,
             fade_out: 6.0,
+            looping: false,
+            volume: 1.0,
         })
         .join(" ");
         assert!(
@@ -336,6 +352,8 @@ mod tests {
             end: 100.0,
             fade_in: 4.0,
             fade_out: 0.0,
+            looping: false,
+            volume: 1.0,
         })
         .join(" ");
         assert!(resumed.contains("-ss 30.500 -t 69.500"), "{resumed}");
@@ -345,6 +363,8 @@ mod tests {
             end: -1.0,
             fade_in: 0.0,
             fade_out: 9.0,
+            looping: false,
+            volume: 1.0,
         })
         .join(" ");
         assert!(
@@ -387,6 +407,8 @@ mod tests {
             end: 8.0,
             fade_in: 0.0,
             fade_out: 0.0,
+            looping: false,
+            volume: 1.0,
         };
         let mut voice = out.start(Path::new("a.flac"), &play).unwrap();
         assert_eq!(voice.position(), None, "not heard yet");
@@ -422,6 +444,8 @@ mod tests {
             end: 1.0,
             fade_in: 0.0,
             fade_out: 0.0,
+            looping: false,
+            volume: 1.0,
         };
         match Ffplay.start(Path::new("/nowhere/lumap-no-song.flac"), &play) {
             Err(why) => {

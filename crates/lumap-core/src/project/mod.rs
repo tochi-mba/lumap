@@ -904,6 +904,7 @@ pub fn is_valid_id(id: &str) -> bool {
 ///
 /// Each step is a pure function on the table; add a new arm when the schema changes and leave
 mod ambient;
+pub mod ambient_sound;
 mod camera;
 mod clockface;
 mod demo;

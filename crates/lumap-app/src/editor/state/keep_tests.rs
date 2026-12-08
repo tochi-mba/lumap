@@ -133,6 +133,7 @@ fn starting_with_the_computer_goes_live_with_the_ambient_scene_and_never_waits_f
         opacity: None,
         blend: None,
         hours: None,
+        sound: None,
     })
     .unwrap();
     e.save().unwrap();

@@ -26,6 +26,10 @@ pub struct Ambient {
     pub level: f64,
     /// What it shows, in draw order.
     pub pieces: Vec<Piece>,
+    /// Whether its pieces' sounds are heard: the room's mute.
+    pub sound: bool,
+    /// How loud its sounds are, 0 to 1.
+    pub sound_level: f64,
 }
 
 /// The hours of the local day a piece is shown in, each 0 to 24. A room in daylight needs
@@ -133,6 +137,8 @@ impl Default for Ambient {
             fade_seconds: 3.0,
             level: 1.0,
             pieces: Vec::new(),
+            sound: true,
+            sound_level: 0.8,
         }
     }
 }
@@ -158,6 +164,9 @@ pub struct Piece {
     /// The hours of the day it is shown in; all day without.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hours: Option<Hours>,
+    /// The sound it makes while it is up, heard from where it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<super::ambient_sound::PieceSound>,
 }
 
 fn one() -> f64 {
@@ -186,6 +195,7 @@ impl Piece {
             blend_mode: BlendMode::Normal,
             visible: true,
             hours: None,
+            sound: None,
         }
     }
 
@@ -266,6 +276,8 @@ impl Ambient {
         match rest {
             ["enabled"] => Some(Bool(self.enabled)),
             ["level"] => Some(Number(self.level)),
+            ["sound"] => Some(Bool(self.sound)),
+            ["sound_level"] => Some(Number(self.sound_level)),
             ["piece", id, "opacity"] => self.piece(id).map(|p| Number(p.opacity)),
             ["piece", id, "visible"] => self.piece(id).map(|p| Bool(p.visible)),
             _ => None,
@@ -279,6 +291,12 @@ impl Ambient {
         match rest {
             ["enabled"] => Some(value.as_bool().map(|v| self.enabled = v).is_some()),
             ["level"] => Some(num().map(|v| self.level = v.clamp(0.0, 1.0)).is_some()),
+            ["sound"] => Some(value.as_bool().map(|v| self.sound = v).is_some()),
+            ["sound_level"] => Some(
+                num()
+                    .map(|v| self.sound_level = v.clamp(0.0, 1.0))
+                    .is_some(),
+            ),
             ["piece", id, what] => {
                 let p = self.pieces.iter_mut().find(|p| p.id == *id)?;
                 match *what {

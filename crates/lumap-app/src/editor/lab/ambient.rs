@@ -45,18 +45,22 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
             fade,
             level,
             hour,
+            sound,
+            sound_level,
         } => {
             if let Some(hour) = hour {
                 // A held hour shows that part of the day now; `null` follows the clock again.
                 e.ambient_hour = hour.map(|h| h.rem_euclid(24.0));
             }
-            let settings = [after, fade, level];
-            if enabled.is_some() || settings.iter().any(|v| v.is_some()) {
+            let settings = [after, fade, level, sound_level];
+            if enabled.is_some() || sound.is_some() || settings.iter().any(|v| v.is_some()) {
                 e.ambient_settings(|a| {
                     a.enabled = enabled.unwrap_or(a.enabled);
                     a.after_seconds = after.unwrap_or(a.after_seconds);
                     a.fade_seconds = fade.unwrap_or(a.fade_seconds);
                     a.level = level.unwrap_or(a.level);
+                    a.sound = sound.unwrap_or(a.sound);
+                    a.sound_level = sound_level.map_or(a.sound_level, |v| v.clamp(0.0, 1.0));
                 });
             }
             let now = e.sources.time();
@@ -85,6 +89,7 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
             when,
             from,
             until,
+            sound,
         } => {
             let hours = match (when.as_deref(), from, until) {
                 (None, None, None) => None,
@@ -113,6 +118,7 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
                 opacity: *opacity,
                 blend: *blend,
                 hours,
+                sound: sound.clone().map(|s| s.map(|b| *b)),
             })?;
             Ok(Some(json!({ "piece": piece })))
         }
@@ -201,6 +207,7 @@ pub fn state(e: &Editor) -> Value {
                 "from": p.hours.map(|h| h.from),
                 "until": p.hours.map(|h| h.until),
                 "drawn": drawable.contains(&p.id.as_str()),
+                "sound": p.sound.as_ref().map(super::super::ambient_sound::describe),
             })
         })
         .collect();
@@ -215,6 +222,10 @@ pub fn state(e: &Editor) -> Value {
         "mix": s.mix,
         "next_in": s.next_in,
         "held": s.held,
+        "sound": a.sound,
+        "sound_level": a.sound_level,
+        "sounding": e.ambient_sound.sounding(),
+        "sounds_making_ready": e.ambient_sound.making(),
         "pieces": pieces,
     })
 }

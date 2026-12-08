@@ -801,6 +801,8 @@ fn the_wire_format_of_the_ambient_actions() {
             fade: Some(3.0),
             level: Some(0.8),
             hour: None,
+            sound: None,
+            sound_level: None,
         }
     );
     assert_eq!(
@@ -823,6 +825,7 @@ fn the_wire_format_of_the_ambient_actions() {
             when: None,
             from: None,
             until: None,
+            sound: None,
         }
     );
     let timed: Vec<Action> = serde_json::from_value(json!([

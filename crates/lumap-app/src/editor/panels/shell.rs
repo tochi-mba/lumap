@@ -185,6 +185,7 @@ fn top_controls(
         if let Some(pill) = state.record.pill() {
             crate::theme::pill(ui, &pill, true);
         }
+        super::steps::ambient::sound_toggle(ui, editor);
         let blackout = editor.project.blackout;
         if ui
             .add(

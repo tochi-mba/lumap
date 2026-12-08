@@ -360,16 +360,22 @@ pub(super) fn check(actions: &[Action]) -> Result<(), Refusal> {
                 fade,
                 level,
                 hour,
+                sound_level,
                 ..
-            } => [("after", after), ("fade", fade), ("level", level)]
-                .into_iter()
-                .find(|(_, v)| v.is_some_and(|v| !v.is_finite() || v < 0.0))
-                .map(|(name, _)| format!("{name} must be a number, not negative"))
-                .or_else(|| {
-                    hour.flatten()
-                        .is_some_and(|h| !(0.0..=24.0).contains(&h))
-                        .then(|| "hour must be 0 to 24, or null for the clock's".to_string())
-                }),
+            } => [
+                ("after", after),
+                ("fade", fade),
+                ("level", level),
+                ("sound_level", sound_level),
+            ]
+            .into_iter()
+            .find(|(_, v)| v.is_some_and(|v| !v.is_finite() || v < 0.0))
+            .map(|(name, _)| format!("{name} must be a number, not negative"))
+            .or_else(|| {
+                hour.flatten()
+                    .is_some_and(|h| !(0.0..=24.0).contains(&h))
+                    .then(|| "hour must be 0 to 24, or null for the clock's".to_string())
+            }),
             Action::AmbientPut {
                 source,
                 look,

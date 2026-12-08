@@ -3,6 +3,7 @@
 //! [`player`] plays it through `ffplay`. Like video, nothing links against ffmpeg: the three
 //! programs run as child processes, found the way [`Tools`] finds them.
 
+pub mod bake;
 pub mod listen;
 pub mod player;
 

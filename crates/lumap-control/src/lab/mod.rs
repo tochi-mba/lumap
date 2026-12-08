@@ -481,6 +481,12 @@ pub enum Action {
         /// of that part of the day now; `null` follows the clock again.
         #[serde(default, deserialize_with = "told")]
         hour: Option<Option<f64>>,
+        /// Hear its pieces' sounds (true) or mute them (false).
+        #[serde(default)]
+        sound: Option<bool>,
+        /// How loud its sounds are, 0 to 1.
+        #[serde(default)]
+        sound_level: Option<f64>,
     },
     /// Put one piece of the ambient scene on a surface: a new piece, or in place of the piece
     /// with the same id. Every other piece stays as it is. Give exactly one of `source`, `look`
@@ -518,6 +524,11 @@ pub enum Action {
         /// and the hour it goes, which may be past midnight.
         #[serde(default)]
         until: Option<f64>,
+        /// The sound it makes, heard from where it is: `{"path": "birds.ogg", "level": 0.6,
+        /// "depth": 0.3, "track": "track.json", "loop_seconds": 48}`; `null` takes it away,
+        /// and without it the replaced piece's sound stays.
+        #[serde(default, deserialize_with = "told")]
+        sound: Option<Option<Box<lumap_core::project::ambient_sound::PieceSound>>>,
     },
     /// Take one piece out of the ambient scene.
     AmbientRemove {

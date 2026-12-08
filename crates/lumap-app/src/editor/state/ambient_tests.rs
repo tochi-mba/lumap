@@ -26,6 +26,7 @@ fn put(surface: &str, content: Content) -> Put {
         opacity: None,
         blend: None,
         hours: None,
+        sound: None,
     }
 }
 

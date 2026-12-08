@@ -20,6 +20,8 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
     ("/ambient/hold", "Hold it off, 0 or 1"),
     ("/ambient/enabled", "Between shows by itself, 0 or 1"),
     ("/ambient/level", "Its brightness, 0 to 1"),
+    ("/ambient/sound", "Its sounds heard, 0 mutes"),
+    ("/ambient/sound_level", "How loud its sounds are, 0 to 1"),
     ("/ambient/piece/<id>/opacity", "Also visible"),
     ("/ambient/active", "Sent back: 1 while it is on the wall"),
     ("/show/blackout", "0 or 1"),
@@ -41,6 +43,7 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
 const KEYS: &[(&str, &str)] = &[
     ("Space", "GO the next cue"),
     ("B", "Blackout on and off"),
+    ("M", "Ambient sound on and off"),
     ("A", "Ambient scene now, or away"),
     ("F10", "Go live without the check"),
     ("Esc Esc", "Leave show mode"),

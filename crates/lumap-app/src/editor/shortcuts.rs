@@ -21,6 +21,7 @@ struct Shortcuts {
     delete: bool,
     blackout: bool,
     ambient: bool,
+    mute: bool,
     record: bool,
     identify: bool,
     grid: bool,
@@ -97,6 +98,11 @@ impl LumapApp {
                 .ambient_drawable_at(self.editor.ambient_time)
         {
             self.editor.ambient_toggle();
+        }
+        if k.mute {
+            let on = !self.editor.project.ambient.sound;
+            self.editor.ambient_settings(|a| a.sound = on);
+            self.editor.status = format!("ambient sound {}", if on { "on" } else { "muted" });
         }
         if k.record {
             self.record_key(now);
@@ -190,6 +196,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool) -> Shortcuts {
             || i.consume_key(Modifiers::NONE, Key::Backspace),
         blackout: i.consume_key(Modifiers::NONE, Key::B),
         ambient: i.consume_key(Modifiers::NONE, Key::A),
+        mute: i.consume_key(Modifiers::NONE, Key::M),
         record: i.consume_key(Modifiers::NONE, Key::R),
         identify: i.consume_key(Modifiers::NONE, Key::I),
         grid: i.consume_key(Modifiers::NONE, Key::G),

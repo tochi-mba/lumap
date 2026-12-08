@@ -226,6 +226,8 @@ impl Jukebox {
                 end: segment.end,
                 fade_in: segment.fade_in,
                 fade_out: segment.fade_out,
+                looping: false,
+                volume: 1.0,
             };
             match self
                 .out

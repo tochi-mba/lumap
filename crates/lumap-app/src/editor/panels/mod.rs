@@ -636,6 +636,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Ctrl+Z / Ctrl+Y", "Undo / redo"),
             ("Ctrl+N / Ctrl+O / Ctrl+S", "New / open / save"),
             ("B", "Blackout"),
+            ("M", "Ambient sound on and off"),
             ("R", "Record the show (twice to stop when live)"),
             ("?", "This list"),
         ],
@@ -700,7 +701,7 @@ pub fn drop_overlay(ctx: &egui::Context) {
 
 pub fn show_mode_screen(
     ui: &mut egui::Ui,
-    editor: &Editor,
+    editor: &mut Editor,
     fps: f32,
     record: &crate::editor::record::View,
 ) {
@@ -744,6 +745,7 @@ pub fn show_mode_screen(
                 if editor.project.blackout {
                     crate::theme::pill(ui, "BLACKOUT", true);
                 }
+                steps::ambient::sound_toggle(ui, editor);
                 if let Some(t) = editor.transport(editor.sources.time()) {
                     ui.add_space(8.0);
                     ui.label(

@@ -70,6 +70,29 @@ fn shows(editor: &Editor, source: &str) -> String {
 
 /// The card's body.
 #[allow(clippy::too_many_lines)]
+/// The room's mute for the ambient scene's sounds, wherever the show is run from: shown once a
+/// piece has a sound. M does the same.
+pub fn sound_toggle(ui: &mut egui::Ui, editor: &mut Editor) {
+    let a = &editor.project.ambient;
+    if !a.pieces.iter().any(|p| p.sound.is_some()) {
+        return;
+    }
+    let mut on = a.sound;
+    let playing = editor.ambient_sound.sounding().len();
+    let tip = if on {
+        format!("The ambient scene's sounds are heard ({playing} playing). Click or press M to mute them.")
+    } else {
+        "The ambient scene's sounds are muted. Click or press M to hear them.".to_string()
+    };
+    if ui
+        .toggle_value(&mut on, "Ambient sound")
+        .on_hover_text(tip)
+        .changed()
+    {
+        editor.ambient_settings(|a| a.sound = on);
+    }
+}
+
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
     ui.label(
         RichText::new("What the room shows when no show is running. A show takes over on GO and this comes back afterwards.")
@@ -129,7 +152,28 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                 editor.ambient_settings(|a| a.level = level);
             }
             ui.end_row();
+            let label = ui.label("Ambient sound level");
+            let mut sound_level = a.sound_level;
+            if ui
+                .add(egui::Slider::new(&mut sound_level, 0.0..=1.0).show_value(false))
+                .labelled_by(label.id)
+                .on_hover_text(
+                    "How loud the pieces' sounds are. Each is heard from where it is on the wall,                      quieter and duller the farther away it is.",
+                )
+                .changed()
+            {
+                editor.ambient_settings(|a| a.sound_level = sound_level);
+            }
+            ui.end_row();
         });
+    let mut sound = a.sound;
+    if ui
+        .checkbox(&mut sound, "Hear the ambient sounds")
+        .on_hover_text("Mute or hear every piece's sound, live too (M).")
+        .changed()
+    {
+        editor.ambient_settings(|a| a.sound = sound);
+    }
     ui.add_space(6.0);
     if a.pieces.is_empty() {
         crate::theme::empty_state(
@@ -280,6 +324,7 @@ fn add_row(ui: &mut egui::Ui, editor: &mut Editor) {
             opacity: None,
             blend: None,
             hours: None,
+            sound: None,
         };
         if let Err(why) = editor.ambient_put(put) {
             editor.status = why;

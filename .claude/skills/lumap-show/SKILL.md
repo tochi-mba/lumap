@@ -548,6 +548,22 @@ $LQ act '[{"do":"save"}]'
   it shows all day. To look at one now: `{"do":"ambient","hour":23.5}`; `"hour":null` gives it
   back to the clock. Check with `$LQ state ambient`: `hour` is the hour it is at, and exactly
   one film's `drawn` must be true.
+- Sound: a piece carries one with `"sound":{"path":"birds.ogg","level":0.6,"depth":0.3}`
+  on `ambient_put` (`depth` 0 is the near wall, 1 far down the hallway; `"at":[x,y]` in 0 to 1
+  places it, else the surface's middle). A moving one follows the film's own track:
+  `"sound":{"path":"steps.wav","track":"track.json","loop_seconds":48}` (the same `track.json`
+  `shared/travel.py` checks; scale says how far, unseen is muffled). Mute or hear all with
+  `{"do":"ambient","sound":false}`, loudness with `"sound_level":0.6`. `state.ambient.sounding`
+  lists the pieces heard now, `sounds_making_ready` the ones ffmpeg is still preparing. Sounds
+  only from free-licence sources (say which in the run's CREDITS.md), or made with ffmpeg.
+- A character's travel must make sense: in one place at a time, walking on screen or hidden
+  behind a real thing for as long as the walk would take, back the way it went. Never out of
+  one place and straight out of another (the owner caught a pet leaving down the hallway and
+  coming out of the light switch a second later). Something must move every second: a film
+  with a frozen stretch reads as a photo on the wall.
+- Map every real feature the light lands on, not only the surfaces: a worktop lip, a shelf, a
+  tile edge. Light either uses it on purpose (one clean band along a lip) or stays off it; a
+  picture smeared across a ledge is the most visible mistake there is.
 - A clock for a wide place: `"content":{"kind":"clock","face":"digital","wide":true,
   "glow":0.6,"seconds":false,"hours24":false,"color":[1,0.9,0.7,1]}` on a surface about three
   times as wide as tall. `glow` is a soft halo; keep it under 0.7 on pale surfaces.
