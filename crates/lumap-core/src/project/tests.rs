@@ -815,6 +815,7 @@ fn a_notice_glow_has_the_banner_defaults_and_a_live_peak() {
             passes: 2,
             wide: 4.0,
             images: true,
+            style: BannerStyle::Rich,
         }
     );
     assert_eq!(glow.kind.label(), "notice-glow");

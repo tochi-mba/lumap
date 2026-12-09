@@ -1,21 +1,23 @@
 //! A glow for the notifications banner's far-off, out-of-focus places (doors seen down a
-//! hallway): no words, only light. When a notification arrives a soft swell blooms from the
-//! surface's centre and two or three rings ripple outward from it; then the surface breathes
-//! with a gentle heartbeat for as long as the banner takes to scroll the words across, and fades
-//! out over a second and a half. Another notification mid-glow swells again from wherever the
-//! light already is, never with a jump. Clear and black while there is nothing to show.
+//! hallway): no words, only light. When a notification arrives the whole surface flashes twice,
+//! quickly and brightly (to the cap, [`FLASH_GAP`] apart: under three flashes a second), so it is
+//! noticed from across the room; then a soft swell blooms from the surface's centre and two or
+//! three rings ripple outward from it; then the surface breathes with a gentle heartbeat for as
+//! long as the banner takes to scroll the words across, and fades out over a second and a half.
+//! Another notification mid-glow flashes and swells again from wherever the light already is:
+//! every change is a ramp, never a hard step. Clear and black while there is nothing to show.
 //!
 //! Its clock agrees with the banner's: it hears each notification on the same frame, and the
 //! time it stays lit is the banner's own sum, the band and the words at the banner's speed, for
 //! as many passes as the banner gives each (see [`banner::crossing`]), a picture's width
 //! included when the banner shows pictures (`images`, which must be the banner's too), framed
-//! at the banner's default size (`picture_scale` and `frame` left at their defaults).
+//! at the banner's default size (`picture_scale` and `frame` left at their defaults), laid out
+//! in the banner's `style`.
 
 use crate::banner::{self, Look as Scroll};
 use crate::live_input::notices::{self, Notice};
 use crate::{Frame, FrameSource};
-use ab_glyph::FontRef;
-use lumap_core::project::SourceKind;
+use lumap_core::project::{BannerLook, SourceKind};
 use std::collections::VecDeque;
 use std::f64::consts::PI;
 use std::sync::Arc;
@@ -43,6 +45,16 @@ const RINGS: [(f64, f64); 3] = [(0.0, 0.75), (0.22, 0.5), (0.44, 0.3)];
 const WAITING: usize = 6;
 /// The most swells kept at once: a flood only swells the newest.
 const SWELLS: usize = 4;
+/// Each flash's length, in seconds: up and down again, a smooth bell.
+pub const FLASH: f64 = 0.24;
+/// From one flash's start to the next's: 2.4 a second, under the 3 a second that is the limit
+/// for flashing light.
+pub const FLASH_GAP: f64 = 0.42;
+/// How many flashes a notification brings.
+pub const FLASHES: u32 = 2;
+/// When the swell and its rings begin, after the notification: once the flashes are over, and
+/// late enough that the swell's rise is not a third flash within a second of the first.
+pub const AFTER_FLASHES: f64 = 1.2;
 
 /// How the glow looks and how long it lasts.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -53,6 +65,17 @@ pub struct Look {
     pub peak: f32,
     /// The banner it keeps time with.
     pub scroll: Scroll,
+}
+
+impl Default for Look {
+    /// A project's glow when it says nothing: the project format's defaults.
+    fn default() -> Self {
+        Self {
+            color: [1.0, 0.82, 0.55, 1.0],
+            peak: 0.6,
+            scroll: Scroll::default(),
+        }
+    }
 }
 
 impl Look {
@@ -67,6 +90,7 @@ impl Look {
                 passes,
                 wide,
                 images,
+                style,
             } => Some(Self {
                 color: *color,
                 peak: *peak,
@@ -78,6 +102,10 @@ impl Look {
                     images: *images,
                     image_peak: lumap_core::project::NOTICE_IMAGE_PEAK,
                     picture: lumap_core::project::PictureFrame::default(),
+                    banner: BannerLook {
+                        style: *style,
+                        ..BannerLook::default()
+                    },
                 },
             }),
             _ => None,
@@ -105,7 +133,7 @@ struct Pass {
 pub struct NoticeGlowSource {
     look: Look,
     seen: u64,
-    font: Option<FontRef<'static>>,
+    fonts: Option<banner::Fonts>,
     /// The banner's schedule: what it shows now and the crossings still waiting.
     showing: Option<Pass>,
     waiting: VecDeque<f64>,
@@ -129,7 +157,7 @@ impl NoticeGlowSource {
         Self {
             look,
             seen: notices::newest(),
-            font: banner::font(),
+            fonts: banner::fonts(),
             showing: None,
             waiting: VecDeque::new(),
             lit_until: f64::NEG_INFINITY,
@@ -155,7 +183,7 @@ impl NoticeGlowSource {
 
     /// A notification arrives at `t`.
     fn arrive(&mut self, t: f64, n: &Notice) {
-        let crossing = banner::crossing(&self.look.scroll, self.font.as_ref(), n);
+        let crossing = banner::crossing(&self.look.scroll, self.fonts.as_ref(), n);
         self.arrive_crossing(t, crossing);
     }
 
@@ -291,6 +319,12 @@ impl NoticeGlowSource {
                 continue;
             }
             let k = s.strength * fade;
+            // The double flash: the whole surface, a little less at the edges.
+            dark *= 1.0 - (k * flashes(age) * (1.0 - 0.12 * d.min(1.5))).clamp(0.0, 1.0);
+            let age = age - AFTER_FLASHES;
+            if age < 0.0 {
+                continue;
+            }
             let x = age / SWELL;
             let swell = x * (1.0 - x).exp();
             let reach = 0.4 + 0.7 * (1.0 - (-age / 0.5).exp());
@@ -309,7 +343,7 @@ impl NoticeGlowSource {
         while self
             .swells
             .front()
-            .is_some_and(|s| t - s.at > (SWELL * SWELL_GONE).max(RING_TIME + 0.5))
+            .is_some_and(|s| t - s.at > AFTER_FLASHES + (SWELL * SWELL_GONE).max(RING_TIME + 0.5))
         {
             self.swells.pop_front();
         }
@@ -344,6 +378,22 @@ impl NoticeGlowSource {
             rgba,
         })
     }
+}
+
+/// The flashes `age` seconds after a notification, 0 to 1: [`FLASHES`] smooth bells, each
+/// [`FLASH`] long, [`FLASH_GAP`] apart.
+fn flashes(age: f64) -> f64 {
+    (0..FLASHES)
+        .map(|i| {
+            let p = (age - f64::from(i) * FLASH_GAP) / FLASH;
+            if (0.0..1.0).contains(&p) {
+                (PI * p).sin().powi(2)
+            } else {
+                0.0
+            }
+        })
+        .sum::<f64>()
+        .min(1.0)
 }
 
 /// The rings of one swell `age` seconds old at distance `d`: each a soft band that eases out
@@ -411,6 +461,7 @@ mod tests {
             passes: 2,
             wide: 4.0,
             images: true,
+            style: lumap_core::project::BannerStyle::Rich,
         })
         .unwrap()
     }
@@ -439,9 +490,12 @@ mod tests {
     fn the_swell_rises_and_peaks_within_the_cap() {
         let mut g = NoticeGlowSource::new(look());
         g.arrive_crossing(10.0, 4.0);
-        let early = centre(&g.draw(10.05));
-        let top = centre(&g.draw(10.0 + SWELL));
+        let early = centre(&g.draw(10.01));
+        let top = centre(&g.draw(10.0 + FLASH / 2.0));
         assert!(top > early, "{early} then {top}");
+        let swell = centre(&g.draw(10.0 + AFTER_FLASHES + SWELL));
+        let before = centre(&g.draw(10.0 + AFTER_FLASHES - 0.05));
+        assert!(swell > before, "then the swell: {before} then {swell}");
         let cap = (0.6f32 * 255.0).round() as u8;
         let brightest = (0..400)
             .map(|i| g.draw(10.0 + f64::from(i) * 0.02))
@@ -459,6 +513,46 @@ mod tests {
             &[255, 209, 140],
             "the colour is the setting's"
         );
+    }
+
+    #[test]
+    fn a_new_notice_flashes_the_surface_twice_under_three_a_second() {
+        const { assert!(1.0 / FLASH_GAP < 3.0 && FLASH < FLASH_GAP) };
+        let mut g = NoticeGlowSource::new(look());
+        g.arrive_crossing(0.0, 4.0);
+        // Up to when the swell has begun: the flashes, and only they, are quick.
+        let samples: Vec<(f64, f64)> = (0..2000)
+            .map(|i| f64::from(i) / 240.0)
+            .take_while(|t| *t < AFTER_FLASHES + 0.05)
+            .map(|t| (t, g.level(t, 0.0)))
+            .collect();
+        let onsets: Vec<f64> = samples
+            .windows(2)
+            .filter(|w| w[0].1 < 0.75 && w[1].1 >= 0.75)
+            .map(|w| w[1].0)
+            .collect();
+        assert_eq!(onsets.len(), 2, "{onsets:?}");
+        assert!(
+            (onsets[1] - onsets[0] - FLASH_GAP).abs() < 0.02,
+            "{onsets:?}"
+        );
+        for (i, o) in onsets.iter().enumerate() {
+            let within = onsets[i..].iter().filter(|p| **p < o + 1.0).count();
+            assert!(
+                within <= 2,
+                "{within} flashes in a second from {o}: {onsets:?}"
+            );
+        }
+        // Each flash reaches the cap over the whole surface, and dark between them.
+        for start in [0.0, FLASH_GAP] {
+            assert!(g.level(start + FLASH / 2.0, 0.0) > 0.99);
+            assert!(g.level(start + FLASH / 2.0, 1.0) > 0.85, "edge to edge");
+        }
+        let between = g.level(FLASH + (FLASH_GAP - FLASH) / 2.0, 0.0);
+        assert!(between < 0.45, "a dark gap between them: {between}");
+        // Then the slower glow: the swell comes after them.
+        assert!(g.level(AFTER_FLASHES + SWELL, 0.0) > between);
+        assert!(flashes(-0.1).abs() < 1e-12 && flashes(FLASH_GAP + FLASH).abs() < 1e-12);
     }
 
     #[test]
@@ -509,7 +603,8 @@ mod tests {
                 g.arrive_crossing(t, 4.0);
             }
             let now = centre(&g.draw(t));
-            assert!(now.abs_diff(last) <= 12, "a jump at {t}: {last} to {now}");
+            // Even a flash ramps: no step from one frame to the next is a jump.
+            assert!(now.abs_diff(last) <= 24, "a jump at {t}: {last} to {now}");
             rose |= now > last;
             last = now;
         }
@@ -532,7 +627,7 @@ mod tests {
             before > 0.0 && (after - before).abs() < 0.005,
             "{before} {after}"
         );
-        assert!(g.level(t + 0.4, 0.0) > after, "and swells again");
+        assert!(g.level(t + FLASH / 2.0, 0.0) > after, "and flashes again");
     }
 
     #[test]
@@ -549,8 +644,14 @@ mod tests {
             passes: 2,
             wide: 4.0,
             images: true,
+            style: lumap_core::project::BannerStyle::Plain,
         };
         g.configure(&kind);
+        assert_eq!(
+            g.look.scroll.banner.style,
+            lumap_core::project::BannerStyle::Plain,
+            "the banner's style, for its crossing"
+        );
         assert!((g.look.peak - 0.3).abs() < f32::EPSILON);
         kind = SourceKind::Solid { color: [1.0; 4] };
         g.configure(&kind);
@@ -575,7 +676,7 @@ mod tests {
         n.picture = Some(pic);
         let mut glow = NoticeGlowSource::new(look());
         glow.arrive(0.0, &n);
-        let banner = banner::crossing(&glow.look.scroll, glow.font.as_ref(), &n);
+        let banner = banner::crossing(&glow.look.scroll, glow.fonts.as_ref(), &n);
         assert!((glow.lit_until - 2.0 * banner).abs() < 1e-9, "two passes");
         assert!(
             glow.lit_until > words.lit_until,

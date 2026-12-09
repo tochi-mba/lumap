@@ -99,6 +99,7 @@ fn a_banners_pictures_are_sized_and_framed_from_its_inspector() {
         images: true,
         image_peak: NOTICE_IMAGE_PEAK,
         picture: PictureFrame::default(),
+        banner: lumap_core::project::BannerLook::default(),
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
     step(&mut h, "3 Content");
@@ -131,4 +132,58 @@ fn a_banners_pictures_are_sized_and_framed_from_its_inspector() {
     // Each change is one undo step.
     h.state_mut().editor.undo();
     assert!(picture(&h).frame);
+}
+
+#[test]
+fn a_banners_style_entrance_plate_and_colours_are_set_from_its_inspector() {
+    use lumap_core::project::{
+        BannerEntrance, BannerLook, BannerStyle, PictureFrame, NOTICE_IMAGE_PEAK,
+    };
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = h.state_mut().editor.add_source(SourceKind::Notifications {
+        speed: 1.8,
+        color: [1.0; 4],
+        passes: 4,
+        wide: 3.9,
+        images: true,
+        image_peak: NOTICE_IMAGE_PEAK,
+        picture: PictureFrame::default(),
+        banner: BannerLook::default(),
+    });
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    step(&mut h, "3 Content");
+    let look = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Notifications { banner, .. } => *banner,
+        _ => panic!("a banner"),
+    };
+    for label in [
+        "Banner style",
+        "Banner entrance",
+        "Backing plate behind the words",
+        "A colour for each app",
+    ] {
+        assert!(h.query_by_label(label).is_some(), "{label}");
+    }
+    click(&mut h, "Banner entrance");
+    click(&mut h, "Letters rise");
+    assert_eq!(look(&h).entrance, BannerEntrance::Rise);
+    click(&mut h, "Backing plate behind the words");
+    assert!(!look(&h).plate);
+    click(&mut h, "A colour for each app");
+    assert!(!look(&h).app_colours);
+    click(&mut h, "Banner style");
+    click(&mut h, "Plain (one line)");
+    assert_eq!(look(&h).style, BannerStyle::Plain);
+    // Each change is one undo step.
+    h.state_mut().editor.undo();
+    assert_eq!(look(&h).style, BannerStyle::Rich);
+    assert!(!look(&h).app_colours);
 }

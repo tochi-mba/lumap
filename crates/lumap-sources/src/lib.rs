@@ -361,37 +361,10 @@ pub fn open_source_with(
             timepiece::wall_clock(),
         ))),
         kind @ SourceKind::Notifications { .. } => Ok(Box::new(banner::BannerSource::new(
-            banner::Look::of(kind).unwrap_or(banner::Look {
-                speed: 2.5,
-                color: [1.0; 4],
-                passes: 2,
-                wide: 4.0,
-                images: true,
-                image_peak: lumap_core::project::NOTICE_IMAGE_PEAK,
-                picture: lumap_core::project::PictureFrame::default(),
-            }),
+            banner::Look::of(kind).unwrap_or_default(),
         ))),
-        SourceKind::NoticeGlow {
-            color,
-            peak,
-            speed,
-            passes,
-            wide,
-            images,
-        } => Ok(Box::new(notice_glow::NoticeGlowSource::new(
-            notice_glow::Look {
-                color: *color,
-                peak: *peak,
-                scroll: banner::Look {
-                    speed: *speed,
-                    color: [1.0; 4],
-                    passes: *passes,
-                    wide: *wide,
-                    images: *images,
-                    image_peak: lumap_core::project::NOTICE_IMAGE_PEAK,
-                    picture: lumap_core::project::PictureFrame::default(),
-                },
-            },
+        kind @ SourceKind::NoticeGlow { .. } => Ok(Box::new(notice_glow::NoticeGlowSource::new(
+            notice_glow::Look::of(kind).unwrap_or_default(),
         ))),
         SourceKind::DeviceStatus(look) => {
             Ok(Box::new(status::DeviceStatusSource::new(look.clone())))

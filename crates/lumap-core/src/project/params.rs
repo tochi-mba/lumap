@@ -1,6 +1,6 @@
 //! Parameter addresses: reading and patching live values.
 
-use super::{FrameHarmony, Project, ProjectError, SourceKind, PICTURE_SCALE_RANGE};
+use super::{BannerStyle, FrameHarmony, Project, ProjectError, SourceKind, PICTURE_SCALE_RANGE};
 use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::undo::KeyedValues;
 use crate::warp::WarpKind;
@@ -76,6 +76,14 @@ impl Project {
                     }
                     (["text_follows_frame"], SourceKind::Notifications { picture, .. }) => {
                         Some(Bool(picture.text_follows_frame))
+                    }
+                    ([name], SourceKind::Notifications { banner, .. })
+                        if banner.param(name).is_some() =>
+                    {
+                        banner.param(name)
+                    }
+                    (["style"], SourceKind::NoticeGlow { style, .. }) => {
+                        Some(ParamValue::Text(style.name().to_string()))
                     }
                     (["play"], k) => k.playback().map(|p| Bool(!p.paused)),
                     (["loop"], k) => k.playback().map(|p| Bool(p.looping)),
@@ -223,6 +231,17 @@ impl Project {
                     }
                     (["text_follows_frame"], SourceKind::Notifications { picture, .. }) => {
                         picture.text_follows_frame = boolean()?;
+                        return Ok(());
+                    }
+                    ([name], SourceKind::Notifications { banner, .. }) => {
+                        match banner.apply(name, &patch.value) {
+                            Some(true) => return Ok(()),
+                            Some(false) => return Err(bad()),
+                            None => {}
+                        }
+                    }
+                    (["style"], SourceKind::NoticeGlow { style, .. }) => {
+                        *style = BannerStyle::parse(&patch.value).ok_or_else(bad)?;
                         return Ok(());
                     }
                     _ => {}

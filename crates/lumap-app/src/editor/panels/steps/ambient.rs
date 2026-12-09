@@ -7,8 +7,8 @@ use super::super::super::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::ambient::Phase;
 use lumap_core::project::{
-    ClockFace, FrameHarmony, Hours, PictureFrame, SourceKind, DAY_PARTS, NOTICE_IMAGE_PEAK,
-    OWN_SOURCE, PICTURE_SCALE_RANGE,
+    BannerEntrance, BannerLook, BannerStyle, ClockFace, FrameHarmony, Hours, PictureFrame,
+    SourceKind, DAY_PARTS, NOTICE_IMAGE_PEAK, OWN_SOURCE, PICTURE_SCALE_RANGE,
 };
 
 /// What the pill on the card says, and whether it is lit.
@@ -41,7 +41,7 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
         })
     };
     // The glow keeps time with the show's banner, so it takes the banner's timing.
-    let (speed, passes, wide, images) = editor
+    let (speed, passes, wide, images, style) = editor
         .project
         .sources
         .iter()
@@ -51,11 +51,12 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
                 passes,
                 wide,
                 images,
+                banner,
                 ..
-            } => Some((speed, passes, wide, images)),
+            } => Some((speed, passes, wide, images, banner.style)),
             _ => None,
         })
-        .unwrap_or((2.5, 2, 4.0, true));
+        .unwrap_or((2.5, 2, 4.0, true, BannerStyle::Rich));
     let mut all = vec![
         ("Clock with hands".to_string(), clock(ClockFace::Analog)),
         ("Clock with digits".to_string(), clock(ClockFace::Digital)),
@@ -71,6 +72,7 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
                 images: true,
                 image_peak: NOTICE_IMAGE_PEAK,
                 picture: PictureFrame::default(),
+                banner: BannerLook::default(),
             }),
         ),
         (
@@ -82,6 +84,7 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
                 passes,
                 wide,
                 images,
+                style,
             }),
         ),
     ];
@@ -513,12 +516,15 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
         images,
         image_peak,
         picture,
+        banner,
         ..
     } = kind
     else {
         return;
     };
     ui.separator();
+    let mut words = *banner;
+    banner_controls(ui, id, &mut words);
     let mut show = *images;
     ui.checkbox(&mut show, "Show notification pictures")
         .on_hover_text(format!(
@@ -537,18 +543,24 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
         });
         picture_controls(ui, id, &mut look);
     });
-    if show != *images || (top - image_peak).abs() > f32::EPSILON || look != *picture {
+    if show != *images
+        || (top - image_peak).abs() > f32::EPSILON
+        || look != *picture
+        || words != *banner
+    {
         let mut new = kind.clone();
         if let SourceKind::Notifications {
             images,
             image_peak,
             picture,
+            banner,
             ..
         } = &mut new
         {
             *images = show;
             *image_peak = top;
             *picture = look;
+            *banner = words;
         }
         if id.starts_with(OWN_SOURCE) {
             let id = id.to_string();
@@ -561,6 +573,43 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
             editor.edit_source(id, |k| *k = new);
         }
     }
+}
+
+/// How a banner draws its words: its style, its entrance, its plate and its app colours.
+fn banner_controls(ui: &mut egui::Ui, id: &str, look: &mut BannerLook) {
+    egui::ComboBox::from_label("Banner style")
+        .selected_text(look.style.label())
+        .show_ui(ui, |ui| {
+            for s in BannerStyle::ALL {
+                ui.selectable_value(&mut look.style, s, s.label());
+            }
+        })
+        .response
+        .on_hover_text(format!(
+            "Rich: the app's name in a chip of its own colour, the title bold, a faint plate              and an entrance. Plain: one line, as the banner first was. OSC: /source/{id}/style"
+        ));
+    let rich = look.style == BannerStyle::Rich;
+    ui.add_enabled_ui(rich, |ui| {
+        egui::ComboBox::from_label("Banner entrance")
+            .selected_text(look.entrance.label())
+            .show_ui(ui, |ui| {
+                for e in BannerEntrance::ALL {
+                    ui.selectable_value(&mut look.entrance, e, e.label());
+                }
+            })
+            .response
+            .on_hover_text(format!(
+                "How a new notification comes in on its first pass, in under a second.                  OSC: /source/{id}/entrance"
+            ));
+        ui.checkbox(&mut look.plate, "Backing plate behind the words")
+            .on_hover_text(format!(
+                "A faint wash of the app's colour behind the words, so they read on a grey                  wall. OSC: /source/{id}/plate"
+            ));
+        ui.checkbox(&mut look.app_colours, "A colour for each app")
+            .on_hover_text(format!(
+                "Each app's name and accents in its own colour, the same every time. Off,                  every app is amber. OSC: /source/{id}/app_colours"
+            ));
+    });
 }
 
 /// A banner picture's size, its frame and the frame's colour rule.

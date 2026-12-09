@@ -213,6 +213,9 @@ pub enum SourceKind {
         /// colour: `picture_scale`, `frame`, `frame_harmony`, `text_follows_frame`.
         #[serde(flatten)]
         picture: PictureFrame,
+        /// How the words are drawn: `style`, `entrance`, `plate`, `app_colours`.
+        #[serde(flatten)]
+        banner: BannerLook,
     },
     /// No words, only light, for a far-off or out-of-focus place: each notification swells from
     /// the centre in rings, breathes while the banner scrolls it, then fades. Clear while idle.
@@ -236,6 +239,9 @@ pub enum SourceKind {
         /// Whether the banner shows pictures (they make its words take longer to cross).
         #[serde(default = "default_true", skip_serializing_if = "notice::is_true")]
         images: bool,
+        /// The banner's style (a plain line is wider or narrower than a rich one).
+        #[serde(default, skip_serializing_if = "BannerStyle::is_rich")]
+        style: BannerStyle,
     },
     /// The laptop's battery, its Wi-Fi and the phone's battery, drawn live as icons.
     DeviceStatus(DeviceStatus),
@@ -982,7 +988,8 @@ pub use demo::demo_project;
 pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
 pub use migrate::migrate;
 pub use notice::{
-    FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK, PICTURE_SCALE, PICTURE_SCALE_RANGE,
+    BannerEntrance, BannerLook, BannerStyle, FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK,
+    PICTURE_SCALE, PICTURE_SCALE_RANGE,
 };
 
 #[cfg(test)]
