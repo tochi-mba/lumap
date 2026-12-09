@@ -14,7 +14,10 @@
 //! cells, or the scan may have filled in wall the camera never saw (its cells squeezed into a
 //! sliver of the camera's picture), so there a cell is left out when it is out of shape at all:
 //! stretched by half a step, or squeezed to under half a usual cell's area or side. A cell turned over
-//! in the camera's picture (the filled-in map folding back) is always left out.
+//! in the camera's picture (the filled-in map folding back) is always left out, and so is a
+//! cell with a corner the scan only guessed ([`ProjectorMap::is_guessed`]: wall the camera
+//! never saw, behind something or in the projector's shadow). Gaps the camera saw but whose
+//! stripes it missed (gloss, blur) are filled between readings and kept.
 //!
 //! The scan's readings land on whole pixels, so each node takes the mean of the readings
 //! around it that agree with it, and the content runs smooth instead of wobbling.
@@ -44,7 +47,8 @@ pub struct RoomMesh {
     pub cells: usize,
     /// Cells left out because they straddle a depth step.
     pub stepped: usize,
-    /// Cells left out because the camera did not see a corner.
+    /// Cells left out because the camera did not see a corner: no value there, or only a guess
+    /// ([`ProjectorMap::is_guessed`]).
     pub unseen: usize,
 }
 
@@ -175,6 +179,10 @@ pub fn mesh(map: &ProjectorMap, steps: &Steps, cam_w: u32, cam_h: u32) -> RoomMe
     for j in 0..ny - 1 {
         for i in 0..nx - 1 {
             let corners = [at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)];
+            let places = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
+            let guessed = places
+                .iter()
+                .any(|&(pi, pj)| map.is_guessed(xs[pi].min(pw - 1), ys[pj].min(ph - 1)));
             let [Some(a), Some(b), Some(c), Some(d)] = corners else {
                 out.unseen += 1;
                 continue;
@@ -200,8 +208,12 @@ pub fn mesh(map: &ProjectorMap, steps: &Steps, cam_w: u32, cam_h: u32) -> RoomMe
                 out.stepped += 1;
                 continue;
             }
+            // Wall the camera never saw: the scan only guessed where it lands.
+            if guessed {
+                out.unseen += 1;
+                continue;
+            }
             let base = out.mesh.positions.len() as u32;
-            let places = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)];
             for ((pi, pj), q) in places.into_iter().zip([a, b, c, d]) {
                 out.mesh
                     .positions
@@ -347,10 +359,27 @@ mod tests {
             proj_h: 4,
             cam: vec![[f32::NAN; 2]; 16],
             filled: Vec::new(),
+            guessed: Vec::new(),
         };
         let none = mesh(&empty, &depth::steps(&corr), 96, 54);
         assert_eq!(none.cells, 0);
         assert!(none.mesh.indices.is_empty());
+    }
+
+    #[test]
+    fn wall_hidden_behind_the_box_is_left_out_not_guessed_at() {
+        let (corr, map) = room(60.0);
+        assert!(!map.guessed.is_empty(), "the box hides some wall");
+        let found = mesh(&map, &depth::steps(&corr), 96, 54);
+        assert!(found.unseen > 0, "{found:?}");
+        // No drawn cell has a corner the camera never saw.
+        for p in &found.mesh.positions {
+            let (x, y) = ((p.x * 192.0).round() as u32, (p.y * 108.0).round() as u32);
+            assert!(!map.is_guessed(x.min(191), y.min(107)), "({x}, {y})");
+        }
+        // A flat wall hides nothing.
+        let (_, flat) = room(0.0);
+        assert!(flat.guessed.is_empty());
     }
 
     #[test]

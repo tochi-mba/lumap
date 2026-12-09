@@ -508,7 +508,8 @@ panel says how many cells each projector draws and leaves out. Patches the scan 
 (gloss, blur, a clipped highlight, a shadow) are filled from the readings around them, up to
 about 80 camera pixels across, so content runs over them instead of leaving black squares; a
 fill never reaches across a step, and the surfaces the scan finds are fitted to real readings
-only. A projector without a scan shows nothing of a room view. *Edges of the room* is content made for it: the room's edges found in
+only. Wall the camera never saw at all (behind something standing in front of it, or in the
+projector's own shadow) is not guessed at: a room view leaves it dark. A projector without a scan shows nothing of a room view. *Edges of the room* is content made for it: the room's edges found in
 the scan's photo with the projector dark (`black.png`), with a soft light running along them;
 its panel sets which projector's scan, the line colour and the speed of the light
 (`/source/<id>/speed`, `0` holds it still). In a project file:

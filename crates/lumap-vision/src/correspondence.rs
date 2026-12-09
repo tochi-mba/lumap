@@ -162,8 +162,10 @@ impl Correspondence {
             .max(BLOCK as f64 * f64::from(self.cam_h) / f64::from(self.proj_h));
         let reach = CONSENSUS * span.max(1.0);
         let mut sum = vec![[0.0f64; 3]; pw * ph];
-        // The projector pixels a reading lands on.
+        // The projector pixels a reading lands on, and those any sample at all lands on (a
+        // camera gap filled between readings included).
         let mut read = vec![false; pw * ph];
+        let mut sampled = vec![false; pw * ph];
         for (at, c, rank) in samples {
             let Some(m) = medians[block(at)] else {
                 continue;
@@ -172,6 +174,7 @@ impl Correspondence {
                 continue;
             }
             read[at] |= rank < FILLED;
+            sampled[at] = true;
             let s = &mut sum[at];
             s[0] += c[0];
             s[1] += c[1];
@@ -179,11 +182,13 @@ impl Correspondence {
         }
         let cam = push_pull(&sum, pw, ph);
         let filled = unbacked(&cam, &read, pw, ph, span);
+        let guessed = unbacked(&cam, &sampled, pw, ph, span);
         ProjectorMap {
             proj_w: self.proj_w,
             proj_h: self.proj_h,
             cam,
             filled,
+            guessed,
         }
     }
     /// Encodes the map for an RGBA16 PNG.
@@ -299,6 +304,11 @@ pub struct ProjectorMap {
     /// For every projector pixel, whether its value was filled in rather than read: no
     /// camera reading lands on it or close by. Empty when every value is a reading.
     pub filled: Vec<bool>,
+    /// For every projector pixel, whether its value is a guess: the camera never saw where it
+    /// lands (wall hidden behind something, the projector's own shadow), so neither a reading
+    /// nor a gap the camera saw filled between readings backs it, only the bridging of holes.
+    /// A subset of [`Self::filled`]; empty when nothing is guessed.
+    pub guessed: Vec<bool>,
 }
 impl ProjectorMap {
     /// Whether projector pixel `(x, y)`'s value was filled in rather than read.
@@ -307,6 +317,17 @@ impl ProjectorMap {
             && y < self.proj_h
             && self
                 .filled
+                .get(y as usize * self.proj_w as usize + x as usize)
+                .copied()
+                .unwrap_or(false)
+    }
+    /// Whether projector pixel `(x, y)`'s value is a guess the camera never saw (see
+    /// [`Self::guessed`]).
+    pub fn is_guessed(&self, x: u32, y: u32) -> bool {
+        x < self.proj_w
+            && y < self.proj_h
+            && self
+                .guessed
                 .get(y as usize * self.proj_w as usize + x as usize)
                 .copied()
                 .unwrap_or(false)

@@ -90,6 +90,7 @@ fn the_edge_missing_the_most_is_named_first_and_a_stray_corner_is_not_cut_off() 
             .flat_map(|y| (0..w).map(move |x| [x as f32, y as f32]))
             .collect(),
         filled: Vec::new(),
+        guessed: Vec::new(),
     };
     assert!(map.cut_off_edges(w, h).is_empty());
     // One unread pixel in the bottom-left corner cuts nothing off.
@@ -176,4 +177,36 @@ fn a_gap_the_camera_missed_is_filled_and_marked_so() {
     assert!(map.reading(0, 180).is_none());
     // A map with no gaps marks nothing.
     assert!(straight(40, 30).invert().filled.is_empty());
+}
+
+#[test]
+fn wall_the_camera_never_saw_is_guessed_and_a_gap_it_saw_is_not() {
+    // A glossy patch the camera saw but read nothing in: filled, not guessed.
+    let mut gloss = straight(160, 90);
+    for y in 30..46 {
+        for x in 60..76 {
+            gloss.proj[y * 160 + x] = [f32::NAN; 2];
+        }
+    }
+    let map = gloss.invert();
+    assert!(map.is_filled(135, 75));
+    assert!(!map.is_guessed(135, 75), "the camera saw that place");
+    // Something in front of the wall: from camera column 60 on, the camera sees projector
+    // columns 32 further right, so projector columns 121..153 land where it never looks.
+    let mut hidden = straight(160, 90);
+    for y in 0..90 {
+        for x in 60..160 {
+            hidden.proj[y * 160 + x][0] += 32.0;
+        }
+    }
+    let map = hidden.invert();
+    assert!(map.is_guessed(136, 75) && map.is_filled(136, 75));
+    assert!(
+        map.get(136, 75).is_some(),
+        "still bridged, for whoever wants a guess"
+    );
+    assert!(!map.is_guessed(21, 21) && !map.is_guessed(200, 75));
+    assert!(!map.is_guessed(400, 0), "out of range is not a guess");
+    // A map with no holes guesses nothing.
+    assert!(straight(40, 30).invert().guessed.is_empty());
 }

@@ -554,6 +554,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   nearer one. Gaps up to about 80 camera pixels across are filled; the dark round the projection
   stays empty. Filled values are marked, and squaring a surface or fitting a face uses real
   readings only.
+- **A room view no longer smears content over wall the camera never saw.** The projector map
+  now also marks the projector pixels it only guessed: those landing where the camera never
+  looked (wall behind a box, the projector's own shadow), apart from gaps the camera saw but
+  could not read. A room view leaves the guessed ones out, instead of drawing them squeezed or
+  stretched.
 
 ## [0.7.1] - 2026-10-30
 
