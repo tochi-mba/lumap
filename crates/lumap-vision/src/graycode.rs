@@ -238,17 +238,19 @@ impl Decoder {
                 slot += 2;
             }
         }
-        let gain = |at: usize| {
-            let (a, b) = (
-                means.get(at).copied().unwrap_or(0.0),
-                means.get(at + 1).copied().unwrap_or(0.0),
-            );
-            if balanced.get(at).copied().unwrap_or(false) && a > 1.0 && b > 1.0 {
-                (a / b).clamp(0.25, 4.0)
-            } else {
-                1.0
-            }
-        };
+        let gains: Vec<f64> = (0..self.photos.len())
+            .map(|at| {
+                let (a, b) = (
+                    means.get(at).copied().unwrap_or(0.0),
+                    means.get(at + 1).copied().unwrap_or(0.0),
+                );
+                if balanced.get(at).copied().unwrap_or(false) && a > 1.0 && b > 1.0 {
+                    (a / b).clamp(0.25, 4.0)
+                } else {
+                    1.0
+                }
+            })
+            .collect();
         let mut proj = vec![[f32::NAN; 2]; self.cw as usize * self.ch as usize];
         let mut confidence = vec![0; proj.len()];
         let mut band = vec![0u8; proj.len()];
@@ -271,7 +273,7 @@ impl Decoder {
             if contrast < s.min_contrast {
                 continue;
             }
-            let (mut gx, mut gy, mut at) = (0, 0, 2);
+            let (mut gx, mut gy) = (0.0f32, 0.0f32);
             let need = (f64::from(contrast) * s.min_bit_ratio)
                 .max(f64::from(s.min_bit_contrast))
                 .round() as u8;
@@ -280,13 +282,15 @@ impl Decoder {
             // The widest band left unread on either axis, counted from the finest stripe of a
             // full code: a sequence that leaves the finest stripes out reads bands that wide.
             let mut coarsest = 0u32;
+            let mut axis_at = 2usize;
             for (axis, n, start) in [
                 (Axis::X, self.code.bx, self.code.sx),
                 (Axis::Y, self.code.by, self.code.sy),
             ] {
-                let mut g = 0u32;
-                let mut unknown = start;
-                for bit in (start..start + n).rev() {
+                let base = axis_at;
+                axis_at += 2 * n as usize;
+                let reading = decode_axis(start, n, need, |step| {
+                    let at = base + 2 * step;
                     let a = self
                         .photos
                         .get(at)
@@ -297,37 +301,20 @@ impl Decoder {
                         .get(at + 1)
                         .and_then(Option::as_ref)
                         .map_or(0, |p| p.data[i]);
-                    let b = (f64::from(b) * gain(at)).round().clamp(0.0, 255.0) as u8;
-                    at += 2;
-                    if a.abs_diff(b) < need {
-                        unknown = bit + 1;
-                        at += 2 * (bit - start) as usize;
-                        break;
-                    }
-                    if a > b {
-                        g |= 1 << bit
-                    }
-                }
-                let mut bin = g;
-                let mut shift = g >> 1;
-                while shift != 0 {
-                    bin ^= shift;
-                    shift >>= 1
-                }
+                    let b = (f64::from(b) * gains[at]).round().clamp(0.0, 255.0) as u8;
+                    (a, b)
+                });
+                let unknown = reading.unknown;
                 // Too few stripes read: this is not a pixel the projector lights directly.
                 if unknown - start + s.min_bits.min(n) > n {
                     readable = false;
                 }
                 missed = missed.max(unknown - start);
                 coarsest = coarsest.max(unknown);
-                if unknown > 0 {
-                    let low = (1u32 << unknown) - 1;
-                    bin &= !low;
-                    bin += 1u32 << (unknown - 1);
-                }
+                let coord = reading.coord(true);
                 match axis {
-                    Axis::X => gx = bin,
-                    Axis::Y => gy = bin,
+                    Axis::X => gx = coord,
+                    Axis::Y => gy = coord,
                 }
             }
             unread[i] = missed.min(254) as u8;
@@ -336,7 +323,7 @@ impl Decoder {
                     |width| {
                         let at = slot_of(axis, width)?;
                         let a = f64::from(self.photos.get(at)?.as_ref()?.data[i]);
-                        let b = f64::from(self.photos.get(at + 1)?.as_ref()?.data[i]) * gain(at);
+                        let b = f64::from(self.photos.get(at + 1)?.as_ref()?.data[i]) * gains[at];
                         Some((a - b).abs())
                     },
                     f64::from(s.min_bit_contrast),
@@ -344,8 +331,8 @@ impl Decoder {
             };
             let px = crate::focus::encode(stripes(Axis::X), stripes(Axis::Y));
             sharp.data[i * 4..i * 4 + 4].copy_from_slice(&px);
-            if readable && gx < self.code.w && gy < self.code.h {
-                proj[i] = [gx as f32 + 0.5, gy as f32 + 0.5];
+            if readable && gx < self.code.w as f32 && gy < self.code.h as f32 {
+                proj[i] = [gx, gy];
                 confidence[i] = contrast;
                 band[i] = coarsest.min(254) as u8;
                 valid += 1
@@ -377,6 +364,116 @@ impl Decoder {
     }
 }
 
+/// One decoded axis of a Gray-code camera pixel.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct AxisReading {
+    /// Decoded binary coordinate (or the exact transition boundary when `on_edge` is true).
+    value: u32,
+    /// Lowest unresolved bit index (`0` = single pixel, `start + n` = nothing resolved).
+    pub unknown: u32,
+    /// True when recovered on a verified Gray-code stripe transition.
+    on_edge: bool,
+}
+
+impl AxisReading {
+    /// Projector coordinate for this reading.
+    pub fn coord(self, plus_half_on_coarse: bool) -> f32 {
+        if self.on_edge {
+            return self.value as f32;
+        }
+        if self.unknown == 0 {
+            self.value as f32 + 0.5
+        } else {
+            let low = (1u32 << self.unknown) - 1;
+            let mid = (self.value & !low) + (1u32 << (self.unknown - 1));
+            if plus_half_on_coarse {
+                mid as f32 + 0.5
+            } else {
+                mid as f32
+            }
+        }
+    }
+}
+
+fn gray_to_bin(g: u32) -> u32 {
+    let mut bin = g;
+    let mut shift = g >> 1;
+    while shift != 0 {
+        bin ^= shift;
+        shift >>= 1;
+    }
+    bin
+}
+
+/// Decodes one axis of a Gray-code pixel from coarsest bit (`start + n - 1`) down to `start`.
+///
+/// `pair(step)` returns `(normal, inverse)` brightness for `step`, where `step = 0` is bit
+/// `start + n - 1` and `step = n - 1` is bit `start`.
+///
+/// When a sharp pixel sits right on a coarse stripe transition (`|a - b| < need`), reflected
+/// Gray code guarantees that bit `bit - 1` is `1` on both sides of the edge and every finer
+/// bit is `0`. Checking those finer bits recovers the exact transition coordinate and its true
+/// uncertainty band instead of dropping the seam or marking a wide coarse band, while rejecting
+/// genuinely blurred regions and depth-discontinuity mixtures.
+pub(crate) fn decode_axis(
+    start: u32,
+    n: u32,
+    need: u8,
+    mut pair: impl FnMut(usize) -> (u8, u8),
+) -> AxisReading {
+    let mut g = 0u32;
+    let top = start + n;
+    for step in 0..n as usize {
+        let bit = top - 1 - step as u32;
+        let (a, b) = pair(step);
+        if a.abs_diff(b) < need {
+            if bit > start {
+                let (a1, b1) = pair(step + 1);
+                if a1.abs_diff(b1) >= need && a1 > b1 {
+                    let mut edge_unknown = start;
+                    let mut blur_hit = false;
+                    let mut contradicted = false;
+                    for finer in (step + 2)..n as usize {
+                        let j = top - 1 - finer as u32;
+                        let (aj, bj) = pair(finer);
+                        if aj.abs_diff(bj) >= need {
+                            if aj > bj {
+                                contradicted = true;
+                                break;
+                            }
+                        } else if !blur_hit {
+                            edge_unknown = j + 1;
+                            blur_hit = true;
+                        }
+                    }
+                    if !contradicted {
+                        let bin = gray_to_bin(g);
+                        let base = bin & !((1u32 << (bit + 1)) - 1);
+                        return AxisReading {
+                            value: base + (1u32 << bit),
+                            unknown: edge_unknown,
+                            on_edge: true,
+                        };
+                    }
+                }
+            }
+            return AxisReading {
+                value: gray_to_bin(g),
+                unknown: bit + 1,
+                on_edge: false,
+            };
+        }
+        if a > b {
+            g |= 1 << bit;
+        }
+    }
+    AxisReading {
+        value: gray_to_bin(g),
+        unknown: start,
+        on_edge: false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -405,5 +502,59 @@ mod tests {
         let right = crate::focus::of(&scan.sharp, (150..230).map(|x| (x, 8)));
         assert_eq!(left.sharpest_px, Some(4), "{left:?}");
         assert!(right.sharpest_px.is_some_and(|w| w >= 16), "{right:?}");
+    }
+
+    #[test]
+    fn coarse_stripe_edges_recover_instead_of_dropping_seams() {
+        // A camera whose pixels straddle projector boundaries (2-px box PSF) hits 50/50 on
+        // every coarse stripe seam (64, 128, 192). Transition recovery reads them to the edge
+        // instead of dropping them or marking a wide coarse band.
+        let code = GrayCode::new(256, 16);
+        let mut dec = Decoder::new(&code, 255, 16);
+        for (i, f) in code.frames().iter().enumerate() {
+            let p = code.render(f);
+            let photo = Gray::from_fn(255, 16, |x, y| {
+                let v = (f64::from(p.get(x, y)) + f64::from(p.get(x + 1, y))) * 0.5;
+                (20.0 + v * 0.8) as u8
+            });
+            dec.add(i, &photo);
+        }
+        let scan = dec.finish(&DecodeSettings::default());
+        for seam in [63u32, 127, 191] {
+            let got = scan
+                .correspondence
+                .get(seam, 8)
+                .unwrap_or_else(|| panic!("seam at {seam} dropped"));
+            let want = (seam + 1) as f32;
+            assert!(
+                (got.x - f64::from(want)).abs() <= 0.5,
+                "seam {seam}: got {}, want {want}",
+                got.x
+            );
+            assert!(
+                scan.correspondence.band((8 * 255 + seam) as usize) <= 1,
+                "seam {seam} should stay fine"
+            );
+        }
+    }
+
+    #[test]
+    fn transition_recovery_rejects_blur_and_depth_mixtures() {
+        // Depth-discontinuity mixture of x=100 (G=0101_0110) and x=156 (G=1101_0010):
+        // bit 7 is 50/50, bit 6 is 1, bit 5 is 0, bit 4 is 1 (contradicts a bit-7 edge!).
+        let mix = |bit: u32| -> (u8, u8) {
+            let a = (((100u32 ^ 50) >> bit) & 1) * 200;
+            let b = (((156u32 ^ 78) >> bit) & 1) * 200;
+            let on = ((a + b) / 2) as u8;
+            (on, 200 - on)
+        };
+        let r = decode_axis(0, 8, 40, |step| mix(7 - step as u32));
+        assert!(!r.on_edge, "depth mixture must not recover as a seam");
+        assert_eq!(r.unknown, 8);
+
+        // Heavy blur: both bit 7 and bit 6 are low contrast -> no recovery.
+        let r = decode_axis(0, 8, 40, |_| (100, 100));
+        assert!(!r.on_edge);
+        assert_eq!(r.unknown, 8);
     }
 }

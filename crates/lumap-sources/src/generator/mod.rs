@@ -174,17 +174,47 @@ impl Lattice {
     }
 
     fn noise(&self, x: f64, y: f64, z: f64) -> f64 {
-        noise_with(x, y, z, |cx, cy, cz| {
-            let (dx, dy, dz) = (cx - self.from.0, cy - self.from.1, cz - self.from.2);
-            if (0..self.size.0).contains(&dx)
-                && (0..self.size.1).contains(&dy)
-                && (0..2).contains(&dz)
-            {
-                self.corners[((dz * self.size.1 + dy) * self.size.0 + dx) as usize]
-            } else {
-                hash(cx, cy, cz)
-            }
-        })
+        let (xi, yi, zi) = (x.floor(), y.floor(), z.floor());
+        let (dx, dy, dz) = (
+            xi as i64 - self.from.0,
+            yi as i64 - self.from.1,
+            zi as i64 - self.from.2,
+        );
+        if dx >= 0 && dx + 1 < self.size.0 && dy >= 0 && dy + 1 < self.size.1 && dz == 0 {
+            let (fx, fy, fz) = (x - xi, y - yi, z - zi);
+            let sx = fx * fx * (3.0 - 2.0 * fx);
+            let sy = fy * fy * (3.0 - 2.0 * fy);
+            let sz = fz * fz * (3.0 - 2.0 * fz);
+            let w = self.size.0 as usize;
+            let plane = (self.size.0 * self.size.1) as usize;
+            let i00 = dy as usize * w + dx as usize;
+            let i01 = i00 + w;
+            let c = &self.corners;
+            let lerp = |a: f64, b: f64, t: f64| a + (b - a) * t;
+            let x0 = lerp(
+                lerp(c[i00], c[i00 + 1], sx),
+                lerp(c[i01], c[i01 + 1], sx),
+                sy,
+            );
+            let x1 = lerp(
+                lerp(c[plane + i00], c[plane + i00 + 1], sx),
+                lerp(c[plane + i01], c[plane + i01 + 1], sx),
+                sy,
+            );
+            lerp(x0, x1, sz)
+        } else {
+            noise_with(x, y, z, |cx, cy, cz| {
+                let (dx, dy, dz) = (cx - self.from.0, cy - self.from.1, cz - self.from.2);
+                if (0..self.size.0).contains(&dx)
+                    && (0..self.size.1).contains(&dy)
+                    && (0..2).contains(&dz)
+                {
+                    self.corners[((dz * self.size.1 + dy) * self.size.0 + dx) as usize]
+                } else {
+                    hash(cx, cy, cz)
+                }
+            })
+        }
     }
 }
 

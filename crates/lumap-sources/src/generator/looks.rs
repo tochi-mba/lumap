@@ -279,16 +279,19 @@ pub(super) fn render(
                 let flame = coarse.noise(u * 5.0, v * 2.5 + t * 1.8, t * 0.3) * 0.7
                     + fine.noise(u * 11.0, v * 6.0 + t * 3.5, t * 0.6) * 0.3;
                 let heat = (flame - (1.0 - v) * 1.2 + 0.45).clamp(0.0, 1.0);
-                tint(heat.powf(1.5))
+                tint(heat * heat.sqrt())
             })
         }
-        GeneratorKind::Aurora => Frame::from_fn_shared(n, n, |x, y| {
-            let (u, v) = uv(x, y);
-            let curtain = value_noise(u * 3.0 + t * 0.15, v * 1.5, t * 0.1);
-            let bands = (u * 20.0 + curtain * 8.0 + t * 0.4).sin().mul_add(0.5, 0.5);
-            let fade = (1.0 - (v - 0.45).abs() * 1.6).clamp(0.0, 1.0);
-            tint((0.02 + 1.8 * curtain * bands * fade).min(1.0))
-        }),
+        GeneratorKind::Aurora => {
+            let field = Lattice::over((t * 0.15, 3.0 + t * 0.15), (0.0, 1.5), t * 0.1);
+            Frame::from_fn_shared(n, n, |x, y| {
+                let (u, v) = uv(x, y);
+                let curtain = field.noise(u * 3.0 + t * 0.15, v * 1.5, t * 0.1);
+                let bands = (u * 20.0 + curtain * 8.0 + t * 0.4).sin().mul_add(0.5, 0.5);
+                let fade = (1.0 - (v - 0.45).abs() * 1.6).clamp(0.0, 1.0);
+                tint((0.02 + 1.8 * curtain * bands * fade).min(1.0))
+            })
+        }
         GeneratorKind::Stars => {
             let sky = night_sky(t, n);
             let side = n as usize;

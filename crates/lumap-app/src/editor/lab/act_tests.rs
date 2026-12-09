@@ -355,3 +355,64 @@ fn live_a_pattern_borrows_the_wall_only_while_no_show_runs() {
         "{reply}"
     );
 }
+
+#[test]
+fn opening_from_home_yields_a_frame_before_opening_a_window() {
+    use lumap_control::lab::{LabRequest, Pending, Reply};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("show.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let mut app = app(Project::default());
+    app.panels.home = true;
+    let ctx = egui::Context::default();
+    let actions = vec![
+        Action::Open {
+            path: path.to_string_lossy().into_owned(),
+        },
+        Action::OpenWindow {
+            projector: "left".into(),
+        },
+    ];
+    let (pending, rx) = Pending::new(LabRequest::Act(actions.clone()));
+    let now = Instant::now();
+    // First frame: `open` leaves Home, then yields before `open_window` runs.
+    let wait = super::advance_act(
+        &mut app,
+        &ctx,
+        pending,
+        actions,
+        now,
+        Vec::new(),
+        now,
+        false,
+    );
+    assert!(!app.panels.home, "open leaves the Home screen");
+    assert!(
+        app.editor.open_outputs.is_empty(),
+        "open_window waits one frame after leaving Home"
+    );
+    let Some(super::Wait::Act {
+        pending,
+        rest,
+        resume,
+        done,
+    }) = wait
+    else {
+        panic!("expected Wait::Act to yield for one frame");
+    };
+    assert_eq!(done.len(), 1);
+    assert_eq!(rest.len(), 1);
+    // Next frame: `open_window` runs on a normal editor frame and completes the batch.
+    let after = super::advance_act(&mut app, &ctx, pending, rest, resume, done, now, false);
+    assert!(after.is_none());
+    assert_eq!(app.editor.open_outputs, vec!["left".to_string()]);
+    match rx.try_recv().unwrap() {
+        Reply::Json(v) => {
+            let results = v["results"].as_array().unwrap();
+            assert_eq!(results.len(), 2);
+            assert_eq!(results[0]["ok"], true);
+            assert_eq!(results[1]["ok"], true);
+        }
+        other => panic!("unexpected reply: {other:?}"),
+    }
+}

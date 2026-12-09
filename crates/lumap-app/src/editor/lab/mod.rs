@@ -467,49 +467,10 @@ impl LabRuntime {
         match wait {
             Wait::Act {
                 pending,
-                mut rest,
+                rest,
                 resume,
-                mut done,
-            } => {
-                if now < resume || act::waiting(app, &mut done) {
-                    return Some(Wait::Act {
-                        pending,
-                        rest,
-                        resume,
-                        done,
-                    });
-                }
-                while !rest.is_empty() {
-                    let action = rest.remove(0);
-                    if let lumap_control::lab::Action::Wait { ms } = action {
-                        done.push(serde_json::json!({ "do": "wait", "ok": true }));
-                        return Some(Wait::Act {
-                            pending,
-                            rest,
-                            resume: now + Duration::from_millis(ms),
-                            done,
-                        });
-                    }
-                    if checking && matches!(action, lumap_control::lab::Action::ShowPattern { .. })
-                    {
-                        done.push(serde_json::json!({
-                            "do": "show_pattern", "ok": false, "error": CHECKING
-                        }));
-                        continue;
-                    }
-                    done.push(act::run(app, ctx, &action, now));
-                    if act::waiting(app, &mut done) {
-                        return Some(Wait::Act {
-                            pending,
-                            rest,
-                            resume: now,
-                            done,
-                        });
-                    }
-                }
-                pending.reply(Reply::Json(serde_json::json!({ "results": done })));
-                None
-            }
+                done,
+            } => advance_act(app, ctx, pending, rest, resume, done, now, checking),
             Wait::Drift {
                 pending,
                 until,
@@ -820,6 +781,61 @@ fn photo_reply(got: &[Arc<Frame>], scans: &[Arc<super::scan::ScanData>]) -> Repl
         },
         other => other,
     }
+}
+
+/// Advances a queued batch of `/lab/act` actions. Yields one frame whenever an action
+/// transitions out of the Home screen before running any remaining actions (such as
+/// `open_window`), so egui creates new viewports only on a normal editor frame.
+#[allow(clippy::too_many_arguments)]
+fn advance_act(
+    app: &mut LumapApp,
+    ctx: &egui::Context,
+    pending: Pending,
+    mut rest: Vec<lumap_control::lab::Action>,
+    resume: Instant,
+    mut done: Vec<serde_json::Value>,
+    now: Instant,
+    checking: bool,
+) -> Option<Wait> {
+    if now < resume || act::waiting(app, &mut done) {
+        return Some(Wait::Act {
+            pending,
+            rest,
+            resume,
+            done,
+        });
+    }
+    while !rest.is_empty() {
+        let action = rest.remove(0);
+        if let lumap_control::lab::Action::Wait { ms } = action {
+            done.push(serde_json::json!({ "do": "wait", "ok": true }));
+            return Some(Wait::Act {
+                pending,
+                rest,
+                resume: now + Duration::from_millis(ms),
+                done,
+            });
+        }
+        if checking && matches!(action, lumap_control::lab::Action::ShowPattern { .. }) {
+            done.push(serde_json::json!({
+                "do": "show_pattern", "ok": false, "error": CHECKING
+            }));
+            continue;
+        }
+        let was_home = app.panels.home;
+        done.push(act::run(app, ctx, &action, now));
+        if act::waiting(app, &mut done) || (was_home && !app.panels.home && !rest.is_empty()) {
+            ctx.request_repaint();
+            return Some(Wait::Act {
+                pending,
+                rest,
+                resume: now,
+                done,
+            });
+        }
+    }
+    pending.reply(Reply::Json(serde_json::json!({ "results": done })));
+    None
 }
 
 /// `GET /lab/camera/drift`: waits for a few fresh pictures of the room, then compares the

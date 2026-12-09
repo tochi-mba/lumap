@@ -195,36 +195,18 @@ impl Closeup {
                 let mut read = [None; 2];
                 for (slot, axis) in [Axis::X, Axis::Y].into_iter().enumerate() {
                     let (top, finest) = self.span(axis);
-                    let (mut gray, mut reached) = (0u32, None);
-                    for bit in (finest..=top).rev() {
-                        let (a, b) = (photos[at].data[i], photos[at + 1].data[i]);
-                        at += 2;
-                        if a.abs_diff(b) < self.min_diff {
-                            at += 2 * (bit - finest) as usize;
-                            break;
-                        }
-                        if a > b {
-                            gray |= 1 << bit;
-                        }
-                        reached = Some(bit);
-                    }
-                    let Some(reached) = reached.filter(|r| top - r + 1 >= MIN_PAIRS.min(top + 1))
-                    else {
+                    let n = top - finest + 1;
+                    let base = at;
+                    at += 2 * n as usize;
+                    let reading = crate::graycode::decode_axis(finest, n, self.min_diff, |step| {
+                        let k = base + 2 * step;
+                        (photos[k].data[i], photos[k + 1].data[i])
+                    });
+                    let resolved = (top + 1).saturating_sub(reading.unknown);
+                    if resolved < MIN_PAIRS.min(top + 1) {
                         continue;
-                    };
-                    let mut bin = gray;
-                    let mut shift = gray >> 1;
-                    while shift != 0 {
-                        bin ^= shift;
-                        shift >>= 1;
                     }
-                    // What was not read is the middle of the band that was.
-                    let centre = if reached > 0 {
-                        f64::from((bin & !((1 << reached) - 1)) + (1 << (reached - 1)))
-                    } else {
-                        f64::from(bin) + 0.5
-                    };
-                    read[slot] = Some((centre, 1u32 << reached));
+                    read[slot] = Some((f64::from(reading.coord(false)), 1u32 << reading.unknown));
                 }
                 if let [Some((px, bx)), Some((py, by))] = read {
                     if px < f64::from(self.area[2]) && py < f64::from(self.area[3]) {
