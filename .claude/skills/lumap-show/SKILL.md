@@ -630,6 +630,15 @@ $LQ act '[{"do":"save"}]'
   lumap bug: report it with what you saw and what you were doing, and propose a fix; do not hide
   it behind a workaround.
 - Two widgets with the same label break `/lab/ui` clicks by label; prefer `/lab/act` actions.
+- Every time the camera moves, measure its lag again before scanning (black, then white, and time
+  until the picture brightens): on the rig a phone on Wi-Fi lagged about 1.5 s at one spot and
+  about 3 s on the bed, and a slow scan with a 1.8 s settle decoded 604 px instead of 140 000.
+  Settle at least lag + 1 s. Before scanning a new spot, photograph full white and full black and
+  look: a knee, a chair or a laptop screen in front, or daylight washing the projection out.
+- Several camera spots give several views of the same projector (projector pixels are shared);
+  keep each spot's photos and pairs in its own folder (`$RUN/../<date>-angleN/`) and fuse them per
+  face. Mark the spot people watch from: depth tricks aim at it, everything else must pass the
+  any-angle rules (references/any-angle.md).
 - Background jobs die when the session is interrupted, and after about 10 minutes. Make long
   renders write in parts (a numbered chunk to a `.tmp` name, renamed when done) so they can
   resume, and count each part's frames with `ffprobe`: a full disk fails silently mid-render.
