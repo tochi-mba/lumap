@@ -7,6 +7,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ## [Unreleased]
 
 ### Added
+- Two modern clock faces. Orbit is a dial of hour dots and two hands, with the minute counting down round the rim as a ring of dots that a bright one eats, one a second. Pulse is hours and minutes with a colon that ticks and tocks (and swells every ten seconds), and the minute running down in a row of dots underneath. Neither shows seconds as numbers. Both are in the ambient step's menu and the lab's `"face":"orbit"` / `"pulse"`.
 - Notifications banner: an ambient piece that shows the computer's own notifications as they arrive, scrolling across in large letters on a dark band (Windows; nothing is logged). The lab's `notice` action shows a test one.
 - Lab photos: a phone camera that drops to a sign part way through a photo is waited for (and restarted once) instead of answering 503 at once.
 - Ambient changes made while live (a piece, a sound, the mute) are written into the show file two seconds after the last one, like a projector's settings, so a restart brings the scene back as it was.

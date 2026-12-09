@@ -11,11 +11,17 @@ pub enum ClockFace {
     Analog,
     /// Seven-stroke digits.
     Digital,
+    /// A modern dial: dots for the hours, two hands, and the minute counting down round the
+    /// rim as a ring of dots that a bright one eats, one a second.
+    Orbit,
+    /// Hours and minutes in seven-stroke digits with a colon that ticks and tocks, and the
+    /// minute counting down underneath as a row of dots going out.
+    Pulse,
 }
 
 impl ClockFace {
     /// Every face, in menu order.
-    pub const ALL: [Self; 2] = [Self::Analog, Self::Digital];
+    pub const ALL: [Self; 4] = [Self::Analog, Self::Digital, Self::Orbit, Self::Pulse];
 
     /// The name shown in menus.
     #[must_use]
@@ -23,6 +29,8 @@ impl ClockFace {
         match self {
             Self::Analog => "Hands",
             Self::Digital => "Digits",
+            Self::Orbit => "Orbit",
+            Self::Pulse => "Pulse",
         }
     }
 }
@@ -46,6 +54,8 @@ mod tests {
     #[test]
     fn faces_have_distinct_names() {
         assert_eq!(ClockFace::default(), ClockFace::Analog);
-        assert_ne!(ClockFace::ALL[0].label(), ClockFace::ALL[1].label());
+        let names: std::collections::HashSet<_> =
+            ClockFace::ALL.iter().map(|f| f.label()).collect();
+        assert_eq!(names.len(), ClockFace::ALL.len());
     }
 }

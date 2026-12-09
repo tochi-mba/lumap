@@ -246,6 +246,12 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   *Wide digits*, which draws the digits three times as wide as tall so they fill a shelf or
   the dark space under a counter instead of sitting small in a square. Put a clock where the
   projector is in focus and the surface is dark: that is where it can be read.
+- **Two modern faces.** *Orbit* is a dial of hour dots and two hands, with the minute counting
+  down round the rim as a ring of dots that a bright one eats, one a second; the whole ring
+  comes back when the minute turns. *Pulse* is hours and minutes in large digits with a colon
+  that ticks and tocks (both dots swell every ten seconds) and a row of twelve dots under it
+  that goes out five seconds at a time. Neither shows seconds as numbers, so they read from
+  across the room. They are square: give them a square place.
 - **When it plays.** With *Show between shows* ticked and lumap live, the scene fades in
   once the room has been quiet for *Comes back after* seconds (20 at first). GO takes it away
   within a second and the show plays; when the cue list has run out, or was stopped, the wait

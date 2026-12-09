@@ -40,6 +40,8 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
     let mut all = vec![
         ("Clock with hands".to_string(), clock(ClockFace::Analog)),
         ("Clock with digits".to_string(), clock(ClockFace::Digital)),
+        ("Orbit clock".to_string(), clock(ClockFace::Orbit)),
+        ("Pulse clock".to_string(), clock(ClockFace::Pulse)),
         (
             "Notifications banner".to_string(),
             Content::Kind(SourceKind::Notifications {
@@ -369,7 +371,7 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     ui.checkbox(&mut secs, "Show seconds");
     let mut h24 = *hours24;
     ui.add_enabled(
-        chosen == ClockFace::Digital,
+        matches!(chosen, ClockFace::Digital | ClockFace::Pulse),
         egui::Checkbox::new(&mut h24, "24 hours"),
     );
     let mut is_wide = *wide;

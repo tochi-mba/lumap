@@ -20,6 +20,8 @@ pub const FIXED_TIME_VAR: &str = "LUMAP_CLOCK_TIME";
 
 const DAY: f64 = 86_400.0;
 
+mod modern;
+
 /// Where a clock reads the time of day.
 pub trait WallClock: Send {
     /// Seconds since local midnight, `0..86400`.
@@ -290,28 +292,35 @@ fn digital(s: f64, seconds: bool, hours24: bool) -> Vec<Stroke> {
             x += 0.7 * w;
             continue;
         };
-        let lit = SEGMENTS.get(usize::from(digit)).copied().unwrap_or(0);
-        // The corners of the digit's box, pulled in by the stroke's half width, and a small
-        // gap at each end so neighbouring strokes read as separate.
-        let (l, rt, t, mid, b) = (x + r, x + w - r, y + r, y + w, y + 2.0 * w - r);
-        let gap = r * 1.3;
-        let lines = [
-            ((l + gap, t), (rt - gap, t)),
-            ((rt, t + gap), (rt, mid - gap)),
-            ((rt, mid + gap), (rt, b - gap)),
-            ((l + gap, b), (rt - gap, b)),
-            ((l, mid + gap), (l, b - gap)),
-            ((l, t + gap), (l, mid - gap)),
-            ((l + gap, mid), (rt - gap, mid)),
-        ];
-        for (bit, (a, b)) in lines.into_iter().enumerate() {
-            if lit >> bit & 1 == 1 {
-                strokes.push(Stroke { a, b, r });
-            }
-        }
+        strokes.extend(digit_strokes(digit, x, y, w, r));
         x += 1.3 * w;
     }
     strokes
+}
+
+/// The lit strokes of one seven-stroke digit in a box `w` wide and `2w` tall whose top left
+/// is `(x, y)`, the strokes `r` thick either side. Digit 10 (and anything past 9) is blank.
+fn digit_strokes(digit: u8, x: f64, y: f64, w: f64, r: f64) -> Vec<Stroke> {
+    let lit = SEGMENTS.get(usize::from(digit)).copied().unwrap_or(0);
+    // The corners of the digit's box, pulled in by the stroke's half width, and a small
+    // gap at each end so neighbouring strokes read as separate.
+    let (l, rt, t, mid, b) = (x + r, x + w - r, y + r, y + w, y + 2.0 * w - r);
+    let gap = r * 1.3;
+    let lines = [
+        ((l + gap, t), (rt - gap, t)),
+        ((rt, t + gap), (rt, mid - gap)),
+        ((rt, mid + gap), (rt, b - gap)),
+        ((l + gap, b), (rt - gap, b)),
+        ((l, mid + gap), (l, b - gap)),
+        ((l, t + gap), (l, mid - gap)),
+        ((l + gap, mid), (rt - gap, mid)),
+    ];
+    lines
+        .into_iter()
+        .enumerate()
+        .filter(|(bit, _)| lit >> bit & 1 == 1)
+        .map(|(_, (a, b))| Stroke { a, b, r })
+        .collect()
 }
 
 /// How much of the wide picture's width the digits take: they are 0.88 by 0.31 of a square,
@@ -326,9 +335,12 @@ const GLOW_REACH: f64 = 0.04;
 #[must_use]
 pub fn draw(look: Look, s: f64, size: u32) -> Frame {
     let (width, height) = look.picture(size);
+    let full = |v: Vec<Stroke>| v.into_iter().map(|s| (s, 1.0)).collect::<Vec<_>>();
     let strokes = match look.face {
-        ClockFace::Analog => analog(s, look.seconds),
-        ClockFace::Digital => digital(s, look.seconds, look.hours24),
+        ClockFace::Analog => full(analog(s, look.seconds)),
+        ClockFace::Digital => full(digital(s, look.seconds, look.hours24)),
+        ClockFace::Orbit => modern::orbit(s, look.seconds),
+        ClockFace::Pulse => modern::pulse(s, look.seconds, look.hours24),
     };
     // Everything is laid out in a unit square; a wide picture takes the square's middle
     // band, shrunk to fit, and puts it in its own middle.
@@ -337,16 +349,17 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
     } else {
         (WIDE_FILL, 0.5 - f64::from(height) / f64::from(width) / 2.0)
     };
-    let strokes: Vec<Stroke> = strokes
+    let strokes: Vec<(Stroke, f64)> = strokes
         .into_iter()
-        .map(|s| {
+        .map(|(s, lum)| {
             let place =
                 |p: (f64, f64)| (0.5 + (p.0 - 0.5) * scale, 0.5 + (p.1 - 0.5) * scale - lift);
-            Stroke {
+            let s = Stroke {
                 a: place(s.a),
                 b: place(s.b),
                 r: s.r * scale,
-            }
+            };
+            (s, lum.clamp(0.0, 1.0))
         })
         .collect();
     let rim = (look.face == ClockFace::Analog).then_some(RIM);
@@ -367,20 +380,24 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
     let alpha = f64::from(look.color[3].clamp(0.0, 1.0)) * 255.0;
     Frame::from_fn_shared(width, height, move |x, y| {
         let p = ((f64::from(x) + 0.5) * px, (f64::from(y) + 0.5) * px);
-        let mut d = strokes
+        let shade = |d: f64| {
+            // One pixel of soft edge: fully lit half a pixel inside, clear half a pixel
+            // outside.
+            let mut cover = (0.5 - d / px).clamp(0.0, 1.0);
+            if glow > 0.0 && d > 0.0 {
+                // A halo that is strongest at the stroke and gone at `reach`, never as bright
+                // as the stroke itself so the digits keep their shape.
+                let fall = (1.0 - d / reach).clamp(0.0, 1.0);
+                cover = cover.max(0.6 * glow * fall * fall);
+            }
+            cover
+        };
+        let mut cover = strokes
             .iter()
-            .map(|s| s.distance(p))
-            .fold(f64::INFINITY, f64::min);
+            .map(|(s, lum)| lum * shade(s.distance(p)))
+            .fold(0.0, f64::max);
         if let Some((radius, half)) = rim {
-            d = d.min(((p.0 - 0.5).hypot(p.1 - 0.5) - radius).abs() - half);
-        }
-        // One pixel of soft edge: fully lit half a pixel inside, clear half a pixel outside.
-        let mut cover = (0.5 - d / px).clamp(0.0, 1.0);
-        if glow > 0.0 && d > 0.0 {
-            // A halo that is strongest at the stroke and gone at `reach`, never as bright as
-            // the stroke itself so the digits keep their shape.
-            let fall = (1.0 - d / reach).clamp(0.0, 1.0);
-            cover = cover.max(0.6 * glow * fall * fall);
+            cover = cover.max(shade(((p.0 - 0.5).hypot(p.1 - 0.5) - radius).abs() - half));
         }
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let a = (alpha * cover).round() as u8;
