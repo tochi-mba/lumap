@@ -301,6 +301,25 @@ pub enum Action {
         /// Where, in seconds from the start of the file.
         seconds: f64,
     },
+    /// The alignment check: each surface's outline is projected as thin lines and photographed,
+    /// and every side measured against the real edge it was mapped to. Answers per-side offsets
+    /// in camera pixels (`+` = the line landed outside the object), or why a side was not
+    /// measured. Takes the projectors for a few seconds per projector.
+    AlignCheck {
+        /// The surfaces (every visible surface when empty).
+        #[serde(default)]
+        surfaces: Vec<String>,
+        /// Move the surfaces by the corrections measured, as one undo step.
+        #[serde(default)]
+        apply: bool,
+        /// Apply and check again until every side is within the tolerance, three rounds at
+        /// most.
+        #[serde(default)]
+        auto: bool,
+        /// Within this many camera pixels a side counts as aligned (1 when not given).
+        #[serde(default)]
+        tolerance: Option<f64>,
+    },
     /// Lay one picture across the room: each surface shows the part of its source that falls
     /// where it stands in the camera's view. One undo step.
     AcrossRoom {

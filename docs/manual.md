@@ -520,6 +520,25 @@ or *Use all*. *Pick an object*: click anything on the photo to outline it, then 
 or *Cut it out of* the selected surface. *Hands*: with Edit on the wall on, pinch near a corner
 on the wall to grab it.
 
+**Check the alignment** (steps 1 and 2: *Check alignment of all surfaces* with nothing
+selected, or *Check this surface's alignment* in a surface's inspector). Each surface's outline
+goes up on its projector as a thin line over plain grey, and the camera photographs the wall
+with the lines and without. For every side lumap finds the object's real edge in the grey photo
+and measures, sample by sample along the side, how far the line landed from it in camera
+pixels (+ is outside the object). A straight side gives an offset at each end, so a line that
+landed slanted is straightened and not only moved; a curved outline (a mask of many points, a
+Bezier mesh's edge) is measured point by point. The *Alignment check* sheet shows the photo
+with every side drawn on it: signal within the tolerance (1 camera pixel), the live colour
+when off, grey when not measured, each labelled with its offset, and a list of every side with
+its offset or why it was not measured: along the projector's own frame, outside what the scan
+saw, too short, no edge found, no line seen, or over-exposed (dim the room or the grey). Those
+sides are never counted as aligned. *Apply corrections* moves the corners (or the mask points,
+or the mesh's edge) by what was measured, carried into projector pixels by the scan, as one
+undo step; *Check again* measures afresh; *Apply and check until aligned* repeats both until
+every side is within the tolerance, three rounds at most. Outlines that share an edge are
+photographed separately. It needs the projectors' windows open, a room scan and the camera, and
+waits while a show is running.
+
 **See the focus** (steps 2 to 4, the canvas toolbar). A projector is sharp at one distance:
 a box close to the lens, or a lamp well in front of the wall, gets a softer picture than the
 wall, and the scan measures how soft. *Focus map* lays that over the canvas: clear where the

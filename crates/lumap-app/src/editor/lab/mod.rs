@@ -11,7 +11,7 @@ mod check;
 mod closeup;
 mod drawn;
 mod images;
-mod photo;
+pub(crate) mod photo;
 mod placed;
 pub mod plugin;
 mod policy;
@@ -156,7 +156,7 @@ impl LabRuntime {
 
     /// A close-up, projector check or outline check has the wall: its pictures are on a
     /// projector, and another scan, check or pattern would spoil its photos.
-    fn checking_the_wall(&self) -> bool {
+    pub(crate) fn checking_the_wall(&self) -> bool {
         self.waits.iter().any(|w| {
             matches!(
                 w,
@@ -196,7 +196,7 @@ impl LabRuntime {
         }
         // Read before the waits are taken out to be moved on: an action list run below must
         // not put a pattern over a check's.
-        let checking = self.checking_the_wall();
+        let checking = self.checking_the_wall() || app.live.align.busy();
         let waits = std::mem::take(&mut self.waits);
         for w in waits {
             if let Some(w) = self.advance(app, ctx, w, now, checking) {
@@ -331,7 +331,7 @@ impl LabRuntime {
             | LabRequest::Closeup { .. }
             | LabRequest::ProjectorCheck { .. }
             | LabRequest::OutlineCheck { .. }
-                if self.checking_the_wall() =>
+                if self.checking_the_wall() || app.live.align.busy() =>
             {
                 pending.reply(Reply::Error(409, CHECKING.into()));
             }
@@ -466,7 +466,7 @@ impl LabRuntime {
                 resume,
                 mut done,
             } => {
-                if now < resume {
+                if now < resume || act::align_waiting(app, &mut done) {
                     return Some(Wait::Act {
                         pending,
                         rest,
@@ -493,6 +493,14 @@ impl LabRuntime {
                         continue;
                     }
                     done.push(act::run(app, ctx, &action, now));
+                    if act::align_waiting(app, &mut done) {
+                        return Some(Wait::Act {
+                            pending,
+                            rest,
+                            resume: now,
+                            done,
+                        });
+                    }
                 }
                 pending.reply(Reply::Json(serde_json::json!({ "results": done })));
                 None

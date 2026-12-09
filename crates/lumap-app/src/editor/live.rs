@@ -73,6 +73,8 @@ pub struct LiveState {
     pub camera_busy: bool,
     /// What the next recording's file is called, in place of the show's name.
     pub record_name: Option<String>,
+    /// The alignment check: running, or what it found.
+    pub align: scan::align::Align,
 }
 
 impl LumapApp {
@@ -155,6 +157,9 @@ impl LumapApp {
         let careful = std::mem::take(&mut self.live.careful);
         if self.editor.show_mode {
             return Err("Leave show mode to scan.".into());
+        }
+        if self.live.align.busy() {
+            return Err("An alignment check is running: wait for it, or stop it.".into());
         }
         if let Some(s) = &mut self.scan {
             if matches!(s.phase(), Phase::Adjust(_)) {
@@ -380,6 +385,7 @@ impl LumapApp {
                 actions,
             );
         }
+        scan::align::sheet::sheet(ctx, &mut self.live.align, actions);
     }
 
     /// The camera features' part of a frame: the lab, scans, the vision worker, live room
@@ -387,6 +393,7 @@ impl LumapApp {
     pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
         self.tick_lab(ctx, now);
         self.tick_scan(now);
+        self.tick_align(now);
         self.watch_camera(now);
         self.followed_camera();
         self.tick_vision(now);
@@ -655,6 +662,9 @@ impl LumapApp {
         }
         if let Some((dx, dy)) = actions.follow_camera {
             self.follow_camera(dx, dy);
+        }
+        if let Some(ask) = actions.align.clone() {
+            self.align_ask(ask, now);
         }
         let Some((kind, projector)) = actions.scan.clone() else {
             return;

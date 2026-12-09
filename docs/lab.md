@@ -171,6 +171,19 @@ action list.
   levels), so `seen` falls: that is not a move. Where it can be seen its brightening is then
   matched with the scan's to find any shift, and when that cannot be told `moved` is `null`
   and `say` asks for the curtains closed or after dark. Two photos, a few seconds.
+- `{"do": "align_check", "surfaces": ["box"], "apply": false}` is the editor's alignment
+  check (every visible surface when `surfaces` is empty or left out): each surface's outline
+  is projected as thin lines on grey and photographed with and without, and every side
+  measured against the object's edge. The action list waits for it (a few seconds a
+  projector). `result.surfaces[].sides[]` gives each side's `name`, `offset` (median, camera
+  pixels, + = the line landed outside the object), `ends` (a straight side's offsets at its
+  two ends), `worst`, `samples`, `within` (the `tolerance`, 1 camera pixel unless given) and
+  `move_px` (the correction, projector pixels), or `measured: false` with `why` (`on_frame`,
+  `not_in_camera`, `too_short`, `no_edge`, `no_line`, `over_exposed`) and `reason`. A surface
+  that could not be checked at all has `checked: false` and `why`. `"apply": true` moves the
+  surfaces by the corrections as one undo step after the check (`applied`); `"auto": true`
+  applies and checks again until `aligned`, three rounds at most (`worst_by_round`). Refused
+  while live.
 - `POST /lab/outline_check` with `{"projector": "wall", "points": [[x, y], ...]}`
   (projector pixels) draws the outline on the wall as a thin line on grey, photographs it
   with and without, finds the object's real edge in the photo (`"step"`: `darker` when the
@@ -220,6 +233,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
 | `add_surface`, `straight_screen`, `outline_surface` | "+ surface"; Map's "Straight screen"; Pick an object |
 | `set_corners`, `square_surface`, `pin`, `unpin` | dragging corners; "Square to the object"; "Pin a point" |
+| `align_check` | "Check alignment of all surfaces"; "Check this surface's alignment"; the sheet's "Apply corrections" |
 | `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Balance levels"; the surface menu; the status bar's "Re-align" |
 | `apply_look`, `seek`, `param` | "Apply look"; the content's "Position"; any slider or toggle with an address |
 | `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Store this look", "GO", "Stop show", "Add songs", "Make the show", "Remove made show" |

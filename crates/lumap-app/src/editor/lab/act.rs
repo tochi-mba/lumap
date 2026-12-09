@@ -119,6 +119,21 @@ fn apply(
             let length = e.sources.playhead(source).and_then(|(_, l)| l);
             return Ok(Some(json!({ "at": at, "length": length })));
         }
+        Action::AlignCheck {
+            surfaces,
+            apply,
+            auto,
+            tolerance,
+        } => {
+            if tolerance.is_some_and(|t| !(t > 0.0 && t <= 20.0)) {
+                return Err("The tolerance is in camera pixels, over 0 and at most 20.".into());
+            }
+            app.live.align.tolerance = *tolerance;
+            app.start_align(surfaces, *auto, now)?;
+            // The auto mode applies by itself.
+            app.live.align.apply_when_done = *apply && !*auto;
+            return Ok(Some(json!({ "running": true })));
+        }
         Action::AcrossRoom { surfaces, source } => {
             use crate::editor::square::picture::{lay, Frame};
             let done = lay(e, surfaces, Frame::Room, source.as_deref())?;
@@ -402,6 +417,35 @@ fn pattern_frame(p: &Pattern, w: u32, h: u32) -> Result<Frame, String> {
         }
         Pattern::Clear => Frame::solid(w, h, [0, 0, 0, 255]),
     })
+}
+
+/// Whether the last action run started an alignment check that is still running, so the list
+/// waits for it. Once the check has ended, its answer takes the place of the `running` one.
+pub fn align_waiting(app: &LumapApp, done: &mut [Value]) -> bool {
+    let Some(last) = done.last_mut() else {
+        return false;
+    };
+    let started = last.get("do").and_then(Value::as_str) == Some("align_check")
+        && last.pointer("/result/running") == Some(&Value::Bool(true));
+    if !started {
+        return false;
+    }
+    let a = &app.live.align;
+    if a.busy() {
+        return true;
+    }
+    let mut result = a.report.as_ref().map_or(Value::Null, |r| r.to_json());
+    if let Some(obj) = result.as_object_mut() {
+        obj.insert("worst_by_round".into(), json!(a.history));
+    }
+    *last = match &a.error {
+        Some(e) => json!({ "do": "align_check", "ok": false, "error": e, "result": result }),
+        None if result.is_null() => {
+            json!({ "do": "align_check", "ok": false, "error": "The check found nothing." })
+        }
+        None => json!({ "do": "align_check", "ok": true, "result": result }),
+    };
+    false
 }
 
 #[cfg(test)]

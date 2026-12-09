@@ -176,6 +176,8 @@ pub struct Actions {
     pub scan_reveal: bool,
     /// Shift the scans by this camera move (across, down, camera pixels).
     pub follow_camera: Option<(f64, f64)>,
+    /// Start, apply, repeat or close the alignment check.
+    pub align: Option<crate::editor::scan::align::Ask>,
 }
 
 /// Transient UI state for the panels.

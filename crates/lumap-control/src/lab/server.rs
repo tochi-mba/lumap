@@ -62,6 +62,14 @@ impl Config {
             | LabRequest::OutlineCheck { .. }
             | LabRequest::Record { .. }
             | LabRequest::Realign => self.long_reply,
+            // The alignment check photographs every projector, maybe for several rounds.
+            LabRequest::Act(actions)
+                if actions
+                    .iter()
+                    .any(|a| matches!(a, crate::lab::Action::AlignCheck { .. })) =>
+            {
+                self.long_reply
+            }
             // A photo may first wait for a camera it had to start.
             LabRequest::Camera { .. } | LabRequest::CameraDrift => self.reply * 2,
             _ => self.reply,

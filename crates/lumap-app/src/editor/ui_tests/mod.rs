@@ -788,6 +788,7 @@ fn snapping_locking_and_click_to_select_on_the_canvas() {
 }
 
 mod a11y_tests;
+mod align_tests;
 mod ambient_tests;
 mod camera_tests;
 mod content_tests;

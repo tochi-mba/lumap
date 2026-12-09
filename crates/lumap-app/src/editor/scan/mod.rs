@@ -7,6 +7,7 @@
 //! camera to see it and settle, take the median of a few frames, move on. Decoding and the
 //! analysis afterwards run on worker threads, so the editor never waits.
 
+pub mod align;
 mod data;
 mod detail;
 pub mod preview;

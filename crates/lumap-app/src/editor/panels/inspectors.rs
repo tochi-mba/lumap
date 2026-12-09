@@ -3,6 +3,7 @@
 use super::super::{camera::CameraHub, Editor, MonitorInfo, Selection};
 use super::shell::Step;
 use super::{describe, rename_box, Actions, PanelState};
+use crate::editor::scan::align::sheet as align_sheet;
 use eframe::egui::{self, Color32, RichText};
 use lumap_core::project::{GeneratorKind, SourceKind};
 
@@ -25,6 +26,10 @@ pub fn inspector(
                 }
                 Selection::Surface { id, mask } => {
                     super::steps::map::surface_panel(ui, editor, &id, mask, state);
+                    if matches!(state.step, Step::Map | Step::Setup) {
+                        ui.separator();
+                        align_sheet::start_button(ui, actions, Some(&id));
+                    }
                 }
                 Selection::Source(id) => source_inspector(ui, editor, &id, camera, state),
             });
@@ -60,6 +65,9 @@ fn step_inspector(
                     editor.suggest_blends();
                 }
             });
+            if !editor.project.surfaces.is_empty() {
+                align_sheet::start_button(ui, actions, None);
+            }
         }
         Step::Map => {
             ui.heading("Surfaces");
@@ -72,6 +80,9 @@ fn step_inspector(
                 if ui.button("Add surface").clicked() {
                     editor.add_surface(&first);
                 }
+            }
+            if !editor.project.surfaces.is_empty() {
+                align_sheet::start_button(ui, actions, None);
             }
         }
         Step::Content => {
