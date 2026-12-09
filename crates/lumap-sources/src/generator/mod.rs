@@ -116,13 +116,18 @@ fn hash(x: i64, y: i64, z: i64) -> f64 {
 }
 
 fn value_noise(x: f64, y: f64, z: f64) -> f64 {
+    noise_with(x, y, z, hash)
+}
+
+/// Value noise at a point, its lattice corners from `corner`.
+fn noise_with(x: f64, y: f64, z: f64, corner: impl Fn(i64, i64, i64) -> f64) -> f64 {
     let (xi, yi, zi) = (x.floor(), y.floor(), z.floor());
     let (fx, fy, fz) = (x - xi, y - yi, z - zi);
     let smooth = |t: f64| t * t * (3.0 - 2.0 * t);
     let (sx, sy, sz) = (smooth(fx), smooth(fy), smooth(fz));
     let (xi, yi, zi) = (xi as i64, yi as i64, zi as i64);
     let lerp = |a: f64, b: f64, t: f64| a + (b - a) * t;
-    let c = |dx: i64, dy: i64, dz: i64| hash(xi + dx, yi + dy, zi + dz);
+    let c = |dx: i64, dy: i64, dz: i64| corner(xi + dx, yi + dy, zi + dz);
     let x0 = lerp(
         lerp(c(0, 0, 0), c(1, 0, 0), sx),
         lerp(c(0, 1, 0), c(1, 1, 0), sx),
@@ -134,6 +139,53 @@ fn value_noise(x: f64, y: f64, z: f64) -> f64 {
         sy,
     );
     lerp(x0, x1, sz)
+}
+
+/// The lattice of [`value_noise`] over one box, hashed once for a whole frame: a generator
+/// that asks for noise at every pixel pays for a few dozen hashes instead of eight a pixel,
+/// and gets exactly the same values (a point outside the box is hashed as before).
+struct Lattice {
+    from: (i64, i64, i64),
+    size: (i64, i64),
+    corners: Vec<f64>,
+}
+
+impl Lattice {
+    /// The lattice under every point with `x` and `y` in the given ranges and depth `z`.
+    fn over(x: (f64, f64), y: (f64, f64), z: f64) -> Self {
+        let from = (x.0.floor() as i64, y.0.floor() as i64, z.floor() as i64);
+        let size = (
+            x.1.floor() as i64 - from.0 + 2,
+            y.1.floor() as i64 - from.1 + 2,
+        );
+        let mut corners = Vec::with_capacity((size.0 * size.1 * 2).max(0) as usize);
+        for dz in 0..2 {
+            for dy in 0..size.1 {
+                for dx in 0..size.0 {
+                    corners.push(hash(from.0 + dx, from.1 + dy, from.2 + dz));
+                }
+            }
+        }
+        Self {
+            from,
+            size,
+            corners,
+        }
+    }
+
+    fn noise(&self, x: f64, y: f64, z: f64) -> f64 {
+        noise_with(x, y, z, |cx, cy, cz| {
+            let (dx, dy, dz) = (cx - self.from.0, cy - self.from.1, cz - self.from.2);
+            if (0..self.size.0).contains(&dx)
+                && (0..self.size.1).contains(&dy)
+                && (0..2).contains(&dz)
+            {
+                self.corners[((dz * self.size.1 + dy) * self.size.0 + dx) as usize]
+            } else {
+                hash(cx, cy, cz)
+            }
+        })
+    }
 }
 
 /// A generator as a frame source.
@@ -283,6 +335,23 @@ mod tests {
         assert!(
             cost <= middle * 10,
             "{slowest:?} takes {cost:?} a frame; a generator in the middle takes {middle:?}"
+        );
+    }
+
+    #[test]
+    fn a_lattice_gives_exactly_the_noise_it_stands_for() {
+        let field = Lattice::over((0.0, 5.0), (1.3, 3.8), 2.7);
+        for i in 0..200 {
+            let (x, y) = (f64::from(i) * 0.031, 1.3 + f64::from(i % 17) * 0.15);
+            assert_eq!(
+                field.noise(x, y, 2.7).to_bits(),
+                value_noise(x, y, 2.7).to_bits()
+            );
+        }
+        // Outside its box it hashes as before.
+        assert_eq!(
+            field.noise(-3.2, 9.5, 7.1).to_bits(),
+            value_noise(-3.2, 9.5, 7.1).to_bits()
         );
     }
 

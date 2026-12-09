@@ -237,7 +237,10 @@ mod tests {
         let trail = lit(&f, at(18.0 / 60.0, RING));
         let gone = lit(&f, at(5.0 / 60.0, RING));
         assert_eq!(now, 255, "the bright one stands on the second");
-        assert!(ahead > 60 && ahead < now, "seconds to go are dimmer: {ahead}");
+        assert!(
+            ahead > 60 && ahead < now,
+            "seconds to go are dimmer: {ahead}"
+        );
         assert!(trail > 0 && trail < ahead, "a fading trail: {trail}");
         assert_eq!(gone, 0, "spent seconds are gone");
         // the minute turns: the whole ring is back
@@ -283,10 +286,17 @@ mod tests {
         }
         let later = at(32);
         assert!(lit(&later, (row_x(0), ROW_Y)) < 80, "spent dot is faint");
-        assert!(lit(&later, (row_x(5), ROW_Y)) < 80, "dot 5 (25 to 30 s) spent");
+        assert!(
+            lit(&later, (row_x(5), ROW_Y)) < 80,
+            "dot 5 (25 to 30 s) spent"
+        );
         let part = lit(&later, (row_x(6), ROW_Y));
         assert!(part > 80 && part < 255, "dot 6 half way out: {part}");
-        assert_eq!(lit(&later, (row_x(11), ROW_Y)), 255, "the last dot still full");
+        assert_eq!(
+            lit(&later, (row_x(11), ROW_Y)),
+            255,
+            "the last dot still full"
+        );
     }
 
     #[test]

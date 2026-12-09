@@ -3,7 +3,7 @@
 //! `t` at a given size so the oracle can test it, and keeps its per-frame setup (drop points,
 //! stars, blocks) outside the per-pixel closure with no allocation inside it.
 
-use super::{hash, value_noise};
+use super::{hash, value_noise, Lattice};
 use crate::Frame;
 use lumap_core::project::GeneratorKind;
 use std::f64::consts::{PI, TAU};
@@ -265,15 +265,23 @@ pub(super) fn render(
                 tint((h * 0.35 + 0.5).clamp(0.0, 1.0) * 0.9 + 0.05)
             })
         }
-        GeneratorKind::Fire => Frame::from_fn_shared(n, n, |x, y| {
-            let (u, v) = uv(x, y);
-            // Noise stretched upwards and scrolled up, so it reads as tongues of flame, hottest
-            // at the bottom and burning out towards the top.
-            let flame = value_noise(u * 5.0, v * 2.5 + t * 1.8, t * 0.3) * 0.7
-                + value_noise(u * 11.0, v * 6.0 + t * 3.5, t * 0.6) * 0.3;
-            let heat = (flame - (1.0 - v) * 1.2 + 0.45).clamp(0.0, 1.0);
-            tint(heat.powf(1.5))
-        }),
+        GeneratorKind::Fire => {
+            // The noise's lattice for this frame, hashed once (the same values as hashing it
+            // at every pixel, at a fraction of the cost).
+            let (coarse, fine) = (
+                Lattice::over((0.0, 5.0), (t * 1.8, 2.5 + t * 1.8), t * 0.3),
+                Lattice::over((0.0, 11.0), (t * 3.5, 6.0 + t * 3.5), t * 0.6),
+            );
+            Frame::from_fn_shared(n, n, |x, y| {
+                let (u, v) = uv(x, y);
+                // Noise stretched upwards and scrolled up, so it reads as tongues of flame,
+                // hottest at the bottom and burning out towards the top.
+                let flame = coarse.noise(u * 5.0, v * 2.5 + t * 1.8, t * 0.3) * 0.7
+                    + fine.noise(u * 11.0, v * 6.0 + t * 3.5, t * 0.6) * 0.3;
+                let heat = (flame - (1.0 - v) * 1.2 + 0.45).clamp(0.0, 1.0);
+                tint(heat.powf(1.5))
+            })
+        }
         GeneratorKind::Aurora => Frame::from_fn_shared(n, n, |x, y| {
             let (u, v) = uv(x, y);
             let curtain = value_noise(u * 3.0 + t * 0.15, v * 1.5, t * 0.1);
