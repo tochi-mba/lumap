@@ -56,6 +56,8 @@ pub fn state(app: &mut LumapApp) -> Value {
                 json!({
                     "coverage": s.stats.coverage,
                     "valid_fraction": s.stats.valid_fraction,
+                    // The share of the seen projector pixels filled in rather than read.
+                    "filled_fraction": s.map.filled_fraction(),
                     "found": s.found.len(),
                     "taken": s.stats.taken,
                     "troubles": s.stats.troubles.iter().map(|t| json!({

@@ -504,8 +504,11 @@ room view draws through the scan and ignores its own corners; its opacity, level
 masks (in camera space) and layer order still apply. Where the room steps back (the edge of
 anything standing in front of the wall) the cells of the warp that straddle a jump of more than
 about 14 camera pixels are left out, so content does not smear across the step; the content
-panel says how many cells each projector draws and leaves out. A projector without a scan shows
-nothing of a room view. *Edges of the room* is content made for it: the room's edges found in
+panel says how many cells each projector draws and leaves out. Patches the scan could not read
+(gloss, blur, a clipped highlight, a shadow) are filled from the readings around them, up to
+about 80 camera pixels across, so content runs over them instead of leaving black squares; a
+fill never reaches across a step, and the surfaces the scan finds are fitted to real readings
+only. A projector without a scan shows nothing of a room view. *Edges of the room* is content made for it: the room's edges found in
 the scan's photo with the projector dark (`black.png`), with a soft light running along them;
 its panel sets which projector's scan, the line colour and the speed of the light
 (`/source/<id>/speed`, `0` holds it still). In a project file:

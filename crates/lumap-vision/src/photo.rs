@@ -17,16 +17,22 @@ pub fn projector_eye(map: &ProjectorMap, photo: &Rgba) -> Rgba {
         })
     })
 }
-/// Projector image resampled in camera pixels.
+/// Projector image resampled in camera pixels, the gaps in the camera's readings filled
+/// ([`crate::gaps`]) so they do not come out black.
 pub fn camera_eye(corr: &Correspondence, image: &Rgba) -> Rgba {
+    let gaps = crate::gaps::fill(corr);
     Rgba::from_fn(corr.cam_w, corr.cam_h, |x, y| {
-        corr.get(x, y).map_or([0; 4], |p| {
-            image.get(
-                p.x.floor()
-                    .clamp(0.0, f64::from(image.width.saturating_sub(1))) as u32,
-                p.y.floor()
-                    .clamp(0.0, f64::from(image.height.saturating_sub(1))) as u32,
-            )
-        })
+        corr.get(x, y)
+            .or_else(|| gaps.get(x, y))
+            .map_or([0; 4], |p| {
+                image.get(
+                    p.x.floor()
+                        .clamp(0.0, f64::from(image.width.saturating_sub(1)))
+                        as u32,
+                    p.y.floor()
+                        .clamp(0.0, f64::from(image.height.saturating_sub(1)))
+                        as u32,
+                )
+            })
     })
 }

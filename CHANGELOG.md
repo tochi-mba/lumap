@@ -546,6 +546,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   1.0.157 (RUSTSEC-2026-0649 and RUSTSEC-2026-0650). The phone remote and the lab read JSON
   from the network, into fixed shapes that neither advisory describes; the update is what
   keeps the advisory check green.
+- **No more black squares where the scan could not read.** A room view (and the scan's photo in
+  projector pixels) showed random black squares wherever the camera missed the stripes: gloss,
+  blur, clipped highlights, shadow. The scan's camera-to-projector map now fills a gap inside
+  what the camera read from the readings around it, through the plane they lie on, and never
+  across a depth step: where the readings round a gap are two surfaces, each gap pixel takes the
+  nearer one. Gaps up to about 80 camera pixels across are filled; the dark round the projection
+  stays empty. Filled values are marked, and squaring a surface or fitting a face uses real
+  readings only.
 
 ## [0.7.1] - 2026-10-30
 

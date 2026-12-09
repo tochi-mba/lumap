@@ -89,6 +89,7 @@ fn the_edge_missing_the_most_is_named_first_and_a_stray_corner_is_not_cut_off() 
         cam: (0..h)
             .flat_map(|y| (0..w).map(move |x| [x as f32, y as f32]))
             .collect(),
+        filled: Vec::new(),
     };
     assert!(map.cut_off_edges(w, h).is_empty());
     // One unread pixel in the bottom-left corner cuts nothing off.
@@ -146,4 +147,33 @@ fn coarse_readings_give_way_to_fine_ones_and_survive_the_file() {
     let mut quiet = straight(4, 4);
     quiet.set_band(0, 0);
     assert!(quiet.band.is_empty(), "setting nothing makes nothing");
+}
+
+#[test]
+fn a_gap_the_camera_missed_is_filled_and_marked_so() {
+    // A glossy patch the camera read nothing in: camera x 60..76, y 30..46.
+    let mut c = straight(160, 90);
+    for y in 30..46 {
+        for x in 60..76 {
+            c.proj[y * 160 + x] = [f32::NAN; 2];
+        }
+    }
+    let map = c.invert();
+    // Its middle is filled close to where it really is, and marked filled.
+    let e = error_at(&map, 135, 75).expect("filled, not black");
+    assert!(e < 1.0, "off by {e}");
+    assert!(map.is_filled(135, 75));
+    assert!(map.reading(135, 75).is_none(), "a fit never sees it");
+    assert!(map.sample_reading(Vec2::new(135.2, 74.8)).is_none());
+    // A pixel the camera read is a reading, and so is one between two readings.
+    assert!(!map.is_filled(21, 21));
+    assert!(map.reading(21, 21).is_some());
+    assert!(map.reading(22, 22).is_some());
+    let share = map.filled_fraction();
+    assert!(share > 0.0 && share < 0.05, "{share}");
+    // Out of range is neither filled nor read.
+    assert!(!map.is_filled(320, 0));
+    assert!(map.reading(0, 180).is_none());
+    // A map with no gaps marks nothing.
+    assert!(straight(40, 30).invert().filled.is_empty());
 }

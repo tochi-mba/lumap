@@ -346,6 +346,7 @@ mod tests {
             proj_w: 4,
             proj_h: 4,
             cam: vec![[f32::NAN; 2]; 16],
+            filled: Vec::new(),
         };
         let none = mesh(&empty, &depth::steps(&corr), 96, 54);
         assert_eq!(none.cells, 0);

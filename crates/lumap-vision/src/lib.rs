@@ -14,6 +14,7 @@ pub mod feed;
 pub mod find;
 pub mod focus;
 pub mod framing;
+pub mod gaps;
 pub mod gestures;
 pub mod graycode;
 #[cfg(feature = "hands")]

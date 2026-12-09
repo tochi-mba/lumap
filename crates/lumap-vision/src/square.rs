@@ -44,7 +44,8 @@ pub fn seen(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<(Homography, [Vec2
                 (f64::from(j) + 0.5) / f64::from(GRID),
             );
             let Some(p) = quad.map(uv) else { continue };
-            if let Some(c) = map.sample(p).filter(|c| c.is_finite()) {
+            // Fitted to what the camera read, never to what the scan filled in.
+            if let Some(c) = map.sample_reading(p).filter(|c| c.is_finite()) {
                 pairs.push((c, p));
             }
         }
@@ -137,7 +138,7 @@ pub fn face(map: &ProjectorMap, outline: &[Vec2]) -> Option<(Homography, f64)> {
             if !inside(outline, p) {
                 continue;
             }
-            if let Some(c) = map.sample(p).filter(|c| c.is_finite()) {
+            if let Some(c) = map.sample_reading(p).filter(|c| c.is_finite()) {
                 pairs.push((c, p));
             }
         }

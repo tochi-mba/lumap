@@ -235,7 +235,7 @@ read). A scan replaces the show's previous scan; because each run saves its own 
 2), an older run's scan stays untouched. While it runs, keep the machine idle: no cargo builds, no pixel loops, no other camera use. A
 loaded CPU freezes a phone camera for seconds and ruins the scan.
 
-Then read `GET /lab/state` → `projectors[].scan` (`coverage`, `valid_fraction`, `found`) and fetch
+Then read `GET /lab/state` → `projectors[].scan` (`coverage`, `valid_fraction`, `filled_fraction`: the share of seen projector pixels filled in rather than read, `found`) and fetch
 `/lab/scan/<id>/photo.png`, `/lab/scan/<id>/footprint.png` and `/lab/found/<id>`. Rescan whenever
 the camera or the projector moved; the user moves them between sessions without saying so.
 
