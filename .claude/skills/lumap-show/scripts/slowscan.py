@@ -28,8 +28,7 @@ def photo(out):
 
 
 names = subprocess.run([sys.executable, "localscan.py", "names", "art/ls"], capture_output=True, text=True).stdout.split()
-MARK.write_text("a slow scan is running: no builds, no renders, no camera
-")
+MARK.write_text("a slow scan is running: no builds, no renders, no camera" + chr(10))
 try:
     lq.act([{"do": "step", "step": 4}])
     for n in names:
