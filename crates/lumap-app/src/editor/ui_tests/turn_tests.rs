@@ -1,0 +1,88 @@
+//! Turning the camera's picture upright through the real UI: a phone on its side, between
+//! black bars, comes out the right way up and without the bars.
+
+#![allow(clippy::unwrap_used)]
+
+use super::*;
+use crate::editor::camera::fakes::{eventually, listed};
+use crate::editor::camera::CameraHub;
+use crate::editor::Editor;
+use lumap_core::project::demo_project;
+use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
+use lumap_sources::Frame;
+use std::sync::Arc;
+use std::time::Instant;
+
+/// A phone on its side, small: 64 by 36 with the room between x 20 and 44 and black bars on
+/// either side.
+fn phone(name: &str) -> Arc<FakeCamera> {
+    Arc::new(FakeCamera::new(
+        vec![CameraInfo::new(name, name)],
+        30,
+        Arc::new(|_| {
+            Frame::from_fn(64, 36, |x, _| {
+                if (20..44).contains(&x) {
+                    [120, 110, 100, 255]
+                } else {
+                    [2, 2, 2, 255]
+                }
+            })
+        }),
+    ))
+}
+
+/// The size of the newest picture the editor's camera gives.
+fn shown(h: &mut Harness<'static, LumapApp>, name: &str) -> Option<(u32, u32)> {
+    h.state_mut()
+        .camera
+        .latest(name, Instant::now())
+        .map(|f| (f.width, f.height))
+}
+
+#[test]
+fn rotate_right_and_left_turn_the_cameras_picture_and_cut_its_bars() {
+    let _settings = settings_guard();
+    let name = "Phone on its side (ui test)";
+    let camera = phone(name);
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&camera) as Arc<_>));
+    let device = name.to_string();
+    h.state_mut().editor.edit(move |p| p.camera.device = device);
+    step(&mut h, "1 Setup");
+    click(&mut h, "Look through it");
+    assert!(eventually(|| {
+        h.run_steps(1);
+        h.query_by_label("Camera picture").is_some()
+    }));
+    assert!(h.query_by_label("as the camera sends it").is_some());
+    assert_eq!(shown(&mut h, name), Some((64, 36)));
+
+    // A quarter clockwise: the left edge on top, and the bars gone.
+    click(&mut h, "Rotate right");
+    let view = h.state().editor.project.camera.view;
+    assert_eq!(view.degrees(), 90);
+    assert_eq!(view.crop, Some([20, 0, 44, 36]));
+    assert!(h
+        .query_by_label("turned 90 degrees, black bars cut")
+        .is_some());
+    assert!(eventually(|| {
+        h.run_steps(1);
+        shown(&mut h, name) == Some((36, 24))
+    }));
+    let up = h.state_mut().camera.latest(name, Instant::now()).unwrap();
+    assert!(up.rgba.chunks(4).all(|p| p[0] == 120), "no bar left");
+
+    // Back a quarter: upright as it came, still without the bars.
+    click(&mut h, "Rotate left");
+    assert_eq!(h.state().editor.project.camera.view.degrees(), 0);
+    assert!(eventually(|| {
+        h.run_steps(1);
+        shown(&mut h, name) == Some((24, 36))
+    }));
+
+    // The flip, and undo takes it back.
+    click(&mut h, "Mirror");
+    assert!(h.state().editor.project.camera.view.mirror);
+    assert!(h.state_mut().editor.undo());
+    assert!(!h.state().editor.project.camera.view.mirror);
+}

@@ -14,6 +14,9 @@ pub struct CameraSetup {
     /// Optional desk-facing camera used for hand painting; empty reuses `device`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub draw_device: String,
+    /// How the camera's picture is set upright: turned, flipped and its black bars cut off.
+    #[serde(default, skip_serializing_if = "crate::camview::CameraView::is_plain")]
+    pub view: crate::camview::CameraView,
     /// Regions of the camera view that report motion or presence.
     pub zones: Vec<Zone>,
     /// What zones and gestures drive.
@@ -26,6 +29,7 @@ impl CameraSetup {
     pub fn is_empty(&self) -> bool {
         self.device.is_empty()
             && self.draw_device.is_empty()
+            && self.view.is_plain()
             && self.zones.is_empty()
             && self.map.mappings.is_empty()
     }
@@ -239,6 +243,11 @@ mod tests {
         let mut setup = CameraSetup {
             device: "Integrated Camera".into(),
             draw_device: "Desk webcam".into(),
+            view: crate::camview::CameraView {
+                turn: 90,
+                mirror: false,
+                crop: Some([388, 0, 893, 720]),
+            },
             ..CameraSetup::default()
         };
         setup

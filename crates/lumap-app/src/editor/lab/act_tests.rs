@@ -97,6 +97,7 @@ fn samples() -> Vec<Action> {
             busy: None,
         },
         s(json!({"do": "recording", "on": true, "name": "sweep"})),
+        s(json!({"do": "camera_rotation", "degrees": 90})),
         s(json!({"do": "ambient", "on": true})),
         s(json!({"do": "ambient_put", "surface": "wall-left", "content": {"kind": "clock"}})),
         s(json!({"do": "ambient_remove", "id": "no-such-piece"})),

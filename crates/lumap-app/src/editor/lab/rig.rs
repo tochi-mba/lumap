@@ -15,6 +15,8 @@ pub const LONGEST_HOLD: Duration = Duration::from_secs(30 * 60);
 /// What the rig had before a show was opened or made.
 struct Rig {
     device: String,
+    /// How the camera's picture was set upright: the rig's phone is still on its side.
+    view: lumap_core::camview::CameraView,
     windows: Vec<String>,
 }
 
@@ -22,15 +24,20 @@ impl Rig {
     fn of(app: &LumapApp) -> Self {
         Self {
             device: app.editor.project.camera.device.clone(),
+            view: app.editor.project.camera.view,
             windows: app.editor.open_outputs.clone(),
         }
     }
 
-    /// Gives the new show the camera (when it names none) and the windows of its projectors
-    /// that were open.
+    /// Gives the new show the camera (when it names none), set upright the same way, and the
+    /// windows of its projectors that were open.
     fn restore(self, app: &mut LumapApp) {
         if !self.device.is_empty() {
             app.camera.keep(&self.device);
+        }
+        let camera = &mut app.editor.project.camera;
+        if camera.device.is_empty() && camera.view.is_plain() {
+            camera.view = self.view;
         }
         let project = &app.editor.project;
         let windows: Vec<String> = self
@@ -155,6 +162,38 @@ pub fn camera(
         None => {}
     }
     Ok(json!({ "held_for": app.camera_held_for(now), "busy": app.live.camera_busy }))
+}
+
+/// `{"do": "camera_rotation", "degrees": 90}`: sets the camera's picture upright, turned that
+/// far clockwise from the picture as the camera sends it, with its black bars measured again.
+pub fn rotate_camera(
+    app: &mut LumapApp,
+    degrees: i32,
+    mirror: Option<bool>,
+    now: Instant,
+) -> Result<Value, String> {
+    use crate::editor::camera::upright;
+    if degrees.rem_euclid(90) != 0 {
+        return Err("degrees is 0, 90, 180 or 270.".into());
+    }
+    let old = app.editor.project.camera.view;
+    let mut view = upright::CameraView {
+        turn: 0,
+        mirror: mirror.unwrap_or(old.mirror),
+        crop: old.crop,
+    }
+    .turned(degrees);
+    if let Some(device) = app.camera_device() {
+        view = upright::measured(view, upright::raw_bars(&mut app.camera, &device, now));
+    }
+    if view != old {
+        app.editor.edit(move |p| p.camera.view = view);
+    }
+    Ok(json!({
+        "degrees": view.degrees(),
+        "mirror": view.mirror,
+        "crop": view.crop,
+    }))
 }
 
 /// `{"do": "recording", "name": ...}`: the name the next recording's file starts with.

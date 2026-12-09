@@ -29,6 +29,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod dark;
+pub mod upright;
 use dark::{Dark, WENT_DARK};
 
 /// A camera something asked for.
@@ -94,6 +95,8 @@ pub struct CameraHub {
     wanted: Vec<Wanted>,
     /// The camera a show last chose, kept for a show that names none.
     kept: Option<String>,
+    /// The camera last set upright by [`CameraHub::show_view`].
+    viewed: Option<String>,
 }
 
 /// The camera for a show that names none: the one the last show chose when the computer still
@@ -117,6 +120,7 @@ impl CameraHub {
             listed: false,
             wanted: Vec::new(),
             kept: None,
+            viewed: None,
         }
     }
 
@@ -205,6 +209,29 @@ impl CameraHub {
     pub fn keep(&mut self, device: &str) {
         if !device.is_empty() {
             self.kept = Some(device.to_string());
+        }
+    }
+
+    /// Sets the show's camera upright everywhere it is watched (see
+    /// [`camera::set_view`]): `chosen` is the show's choice, empty for the one
+    /// [`CameraHub::resolve_kept`] would give, as far as it is known without listing the
+    /// cameras. A camera the show no longer uses goes back to plain. Call it every frame.
+    pub fn show_view(&mut self, chosen: &str, view: upright::CameraView) {
+        let device = if chosen.is_empty() {
+            self.kept
+                .clone()
+                .or_else(|| self.devices.first().map(|d| d.name.clone()))
+        } else {
+            Some(chosen.to_string())
+        };
+        if self.viewed != device {
+            if let Some(old) = self.viewed.take() {
+                camera::set_view(&old, upright::CameraView::default());
+            }
+        }
+        if let Some(device) = device {
+            camera::set_view(&device, view);
+            self.viewed = Some(device);
         }
     }
 

@@ -6,6 +6,7 @@
 //! for each camera pixel, the projector pixel it sees) and `scan.toml` (sizes, camera, quality).
 //! Plain files, so a scan can be inspected and copied with the show.
 
+use lumap_core::camview::CameraView;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
 use lumap_vision::{features, find, photo, screen, snap, Gray, Rgba};
@@ -87,6 +88,10 @@ pub struct ScanInfo {
     /// The careful scan was laid over the projector's earlier scan.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub merged: bool,
+    /// How the camera's picture was set upright while it scanned: every camera pixel above is
+    /// in that picture. A scan is only used while the camera is set upright the same way.
+    #[serde(default, skip_serializing_if = "CameraView::is_plain")]
+    pub view: CameraView,
 }
 
 /// An area the scan could not read well (see `lumap_vision::trouble`).
@@ -150,6 +155,7 @@ impl ScanData {
             troubles: Vec::new(),
             careful: false,
             merged: false,
+            view: lumap_sources::live_input::camera::view_of(camera),
         };
         Self::derive(projector, folder, corr, map, white, black, color, info)
     }
@@ -468,7 +474,13 @@ enum Slot {
     Loading(PathBuf),
     Ready(Arc<ScanData>),
     Failed(String),
+    /// Taken with the camera set upright another way: kept on disk, not used, until the camera
+    /// is turned back or the projector scanned again.
+    Turned(PathBuf, CameraView),
 }
+
+/// Why a scan taken with the camera turned another way is not used.
+pub const TURNED: &str = "The camera has been turned since this projector was scanned: scan again.";
 
 /// The scans of a show's projectors, loaded in the background from their folders.
 #[derive(Default)]
@@ -478,6 +490,8 @@ pub struct ScanStore {
         Sender<(String, PathBuf, Result<ScanData, String>)>,
         Receiver<(String, PathBuf, Result<ScanData, String>)>,
     )>,
+    /// How the show's camera is set upright now.
+    view: CameraView,
 }
 
 impl ScanStore {
@@ -493,8 +507,11 @@ impl ScanStore {
                     .map(|s| (o.id.clone(), lumap_sources::resolve(s, base)))
             })
             .collect();
+        let view = project.camera.view;
+        self.view = view;
         self.slots.retain(|id, slot| match (wanted.get(id), slot) {
-            (Some(path), Slot::Ready(d)) => &d.folder == path,
+            (Some(path), Slot::Ready(d)) => &d.folder == path && d.stats.view == view,
+            (Some(path), Slot::Turned(p, v)) => p == path && *v != view,
             (Some(path), Slot::Loading(p)) => p == path,
             (Some(_), Slot::Failed(_)) => true,
             (None, _) => false,
@@ -523,6 +540,10 @@ impl ScanStore {
                 self.slots.insert(
                     id,
                     match result {
+                        Ok(d) if d.stats.view != self.view => {
+                            log::warn!("{}: {TURNED}", path.display());
+                            Slot::Turned(path, d.stats.view)
+                        }
                         Ok(d) => Slot::Ready(Arc::new(d)),
                         Err(e) => {
                             log::warn!("the scan in {} did not load: {e}", path.display());
@@ -575,6 +596,7 @@ impl ScanStore {
     pub fn error(&self, projector: &str) -> Option<&str> {
         match self.slots.get(projector) {
             Some(Slot::Failed(e)) => Some(e),
+            Some(Slot::Turned(..)) => Some(TURNED),
             _ => None,
         }
     }

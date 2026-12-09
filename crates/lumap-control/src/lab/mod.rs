@@ -468,6 +468,17 @@ pub enum Action {
         #[serde(default)]
         busy: Option<bool>,
     },
+    /// Set the camera's picture upright: turned `degrees` clockwise (0, 90, 180 or 270), from
+    /// the picture as the camera sends it. The black bars a phone on its side sends are found
+    /// and cut off at the same time. Scans taken another way are not used until the projectors
+    /// are scanned again.
+    CameraRotation {
+        /// Clockwise quarter turns, in degrees: 0, 90, 180 or 270.
+        degrees: i32,
+        /// Flip the picture left to right too; left out keeps the flip as it is.
+        #[serde(default)]
+        mirror: Option<bool>,
+    },
     /// Start or stop recording the show through the camera.
     Recording {
         /// True starts, false stops.

@@ -26,6 +26,8 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
         Action::Camera { device, .. } => device
             .is_some()
             .then_some("Leave show mode to choose another camera."),
+        // Turning the camera puts the scans out of use.
+        Action::CameraRotation { .. } => Some("Leave show mode to turn the camera's picture."),
         // The scans follow the camera so live camera content keeps lining up.
         Action::FollowCamera { .. } => None,
         // The ambient scene, and content put into it, may change while live: it is how a room

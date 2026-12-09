@@ -10,7 +10,9 @@
 //! scan and a tracker all get the same [`CameraStream`] from [`shared`]. A stream holds only
 //! the newest frame (a single slot, never a queue), so a slow reader skips frames instead of
 //! falling behind, and [`CameraStream::frames_seen`] tells a reader when a fresh one arrived.
-//! [`FakeCamera`] stands in for real hardware in tests.
+//! [`FakeCamera`] stands in for real hardware in tests. Every stream [`shared`] gives out comes
+//! out set upright the way the show says ([`set_view`]): a phone on its side shows the room the
+//! right way up everywhere.
 //!
 //! Opening a camera can take seconds, so nothing that draws opens one itself: a [`Reopener`]
 //! makes every attempt on a thread of its own and tries a camera that dropped out again. The
@@ -23,11 +25,13 @@ mod reopen;
 mod source;
 #[cfg(test)]
 mod tests;
+mod view;
 
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};
 pub use reopen::{Reopener, FIRST_RETRY, LOOK, SLOWEST_RETRY};
+pub use view::{apply as apply_view, bars, set_view, view_of, Bars};
 
 use crate::{Frame, FrameSource, SourceError};
 use std::collections::HashMap;
@@ -69,8 +73,14 @@ pub struct CaptureSettings {
 /// A running camera. Cloned handles share one capture; it stops when the last one drops.
 pub trait CameraStream: Send + Sync {
     /// The newest frame, or `None` before the first one arrives. Never a queue: a reader that
-    /// polls slowly simply sees fewer frames.
+    /// polls slowly simply sees fewer frames. A stream from [`shared`] gives it set upright
+    /// (see [`set_view`]).
     fn latest(&self) -> Option<Arc<Frame>>;
+    /// The newest frame as the camera sent it, before it was set upright: for finding the
+    /// black bars around the room.
+    fn raw(&self) -> Option<Arc<Frame>> {
+        self.latest()
+    }
     /// How many frames have arrived so far; wait for it to grow to get a fresh frame.
     fn frames_seen(&self) -> u64;
     /// Frame size in pixels.
@@ -203,7 +213,7 @@ pub fn shared(
     if let Some(live) = live {
         return Ok(live);
     }
-    let opened = backend.open(device, settings)?;
+    let opened = view::Viewed::wrap(backend.open(device, settings)?, device);
     *stream = Some(Arc::downgrade(&opened));
     Ok(opened)
 }

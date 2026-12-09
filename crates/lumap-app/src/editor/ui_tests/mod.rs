@@ -800,6 +800,7 @@ mod music_tests;
 mod record_tests;
 mod show_tests;
 mod startup_tests;
+mod turn_tests;
 mod update_tests;
 
 /// Renders the welcome screen and the editor on the demo project to `docs/images/`, through

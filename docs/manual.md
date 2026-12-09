@@ -405,6 +405,18 @@ ready waits for it and says why if the camera never starts: twenty seconds for a
 has said why it will not open, 45 for one that is still starting (a phone on a busy computer
 can take half a minute).
 
+**A camera on its side.** A phone mounted in portrait sends the room on its side, often
+between black bars. Under the camera in Setup, *Rotate left* and *Rotate right* turn its picture
+a quarter at a time and *Mirror* flips it; each turn also finds the black bars and cuts them off
+(when the picture is too dark to tell, the bars stay as they were). The card says how the
+picture is set (*turned 90 degrees, black bars cut*). Once a projector is scanned, lumap knows
+which way its top is in the camera's picture: when that is not the picture's top, the card
+offers *Rotate to match the projector*. The turn is kept in the show (`[camera.view]`: `turn`,
+`mirror`, `crop`) and applied the moment camera pictures come into lumap, so the Camera step,
+the room view, scans, checks, lab photos and recordings all see the room upright. A scan is
+made in the upright picture, so turning the camera puts the scans taken the other way out of
+use (the card says *scan again*); they stay on disk, and turning back brings them back.
+
 **Scanning in daylight.** In a sunlit room the camera exposes for the dark things, so pale
 walls and doors sit near the top of its range and the projector adds only a few levels to them:
 a normal scan cannot tell its stripes apart there and leaves them unread. A *careful* scan reads

@@ -391,6 +391,9 @@ impl LumapApp {
     /// The camera features' part of a frame: the lab, scans, the vision worker, live room
     /// content, and the camera picture panels asked for.
     pub(crate) fn tick_camera(&mut self, ctx: &egui::Context, now: Instant) {
+        // Before anything looks through the camera: its pictures come out upright.
+        let setup = &self.editor.project.camera;
+        self.camera.show_view(&setup.device, setup.view);
         self.tick_lab(ctx, now);
         self.tick_scan(now);
         self.tick_align(now);

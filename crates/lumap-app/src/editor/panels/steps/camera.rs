@@ -90,6 +90,7 @@ pub fn card(
             CameraStatus::Off => {}
         }
     });
+    super::turn::row(ui, editor, hub, &device);
     if state.camera_preview {
         preview(ui, editor, hub, state, &device);
     }

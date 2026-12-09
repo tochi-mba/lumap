@@ -318,6 +318,9 @@ fn apply(
         Action::Camera { device, hold, busy } => {
             return rig::camera(app, device.as_deref(), *hold, *busy, now).map(Some);
         }
+        Action::CameraRotation { degrees, mirror } => {
+            return rig::rotate_camera(app, *degrees, *mirror, now).map(Some);
+        }
         Action::Recording { on, name } => {
             use crate::editor::record::Ask;
             e.record_ask = Some(if *on { Ask::Start } else { Ask::Stop });

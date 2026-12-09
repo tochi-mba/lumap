@@ -218,7 +218,11 @@ chooses one by it. `open` keeps the camera and the open projector windows the la
 their open windows and the camera (the result lists the projectors kept). Actions mirror the
 editor: open/demo/new/save, step/select, add a surface, set corners, apply a look, set a parameter,
 store or GO a cue, identify, overlay or show a pattern, open/close outputs, go live/leave, undo,
-redo, wait, choose a camera and start or stop a recording (`{"do":"recording","on":true}`, with `"name": "take one"` for its
+redo, wait, choose a camera, set the camera's picture upright (`{"do": "camera_rotation",
+"degrees": 90}` turns it a quarter clockwise from the picture as the camera sends it, finds and
+cuts off the black bars a phone on its side sends, and takes `"mirror": true` to flip it; the
+answer says the turn, the flip and the crop; refused live, and scans taken another way are not
+used until the projectors are scanned again) and start or stop a recording (`{"do":"recording","on":true}`, with `"name": "take one"` for its
 file's name in place of the show's; the
 state's `recording` block says how it stands and how the last one ended: `adding_sound` while
 the show's music is laid under the film, and in `last`, `sound` (true when the saved video has

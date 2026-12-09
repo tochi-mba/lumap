@@ -16,7 +16,7 @@ mod session;
 pub mod surface;
 mod sync;
 
-pub use data::{ScanData, ScanStore, Trouble};
+pub use data::{ScanData, ScanStore, Trouble, TURNED};
 pub use session::careful::Care;
 pub use session::story::{Pair, Stage, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, ScanSession, CAMERA_MOVED};

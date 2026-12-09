@@ -12,4 +12,5 @@ pub mod roomview;
 pub mod setup;
 pub mod show;
 pub mod soundtrack;
+pub mod turn;
 pub mod watch;

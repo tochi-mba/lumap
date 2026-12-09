@@ -12,6 +12,7 @@
 //! - [`cues`]: stored looks, the crossfade engine between them and lists that run themselves.
 //! - [`soundtrack`]: the songs a show plays along its cue list, and when each one sounds.
 //! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
+//! - [`camview`]: the camera's picture cropped, turned and flipped upright.
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
 //! - [`project`]: the versioned, plain-text project file.
 //! - [`undo`]: command history with drag coalescing.
@@ -22,6 +23,7 @@ pub mod ambient;
 pub mod autoshow;
 pub mod blend;
 pub mod cammap;
+pub mod camview;
 pub mod cues;
 pub mod geom;
 pub mod inset;
