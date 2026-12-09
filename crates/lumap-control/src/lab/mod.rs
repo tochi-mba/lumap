@@ -537,8 +537,9 @@ pub enum Action {
     },
     /// Take every piece out of the ambient scene.
     AmbientClear,
-    /// Show a notification on every notifications banner, as if the computer had just had it:
-    /// how a banner is checked on the wall without waiting for a real one.
+    /// Show a notification on every notifications banner (and light every notifications
+    /// glow), as if the computer had just had it: how a banner is checked on the wall without
+    /// waiting for a real one.
     Notice {
         /// The app it is from (`lumap` when `None`).
         #[serde(default)]

@@ -290,6 +290,15 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   read from the room, such as the tops of the doors, and give `wide` (how many times as wide as tall the place is, 4 when not given) so the letters keep their shape. Only notifications that come after
   the show opened are shown, the words go to the wall and nowhere else, and hiding the piece (or
   taking it out) keeps them off the wall. Windows only for now.
+- **Notifications glow.** *Notifications glow* (or `"content": {"kind": "notice_glow"}`) is
+  the banner's companion for places too far or too soft for words, such as doors seen down a
+  hallway. At each notification a warm swell blooms from the surface's centre and rings ripple
+  out from it; the surface then breathes with a slow heartbeat for exactly as long as the
+  banner takes to scroll the words across, and fades out over a second and a half. Another
+  notification mid-glow swells again from where the light already is. `peak` caps how bright
+  it gets (0.6 when not given, live as `/source/<id>/peak`), `color` is its colour (the
+  banner's amber when not given), and `speed`, `passes` and `wide` must be the banner's so the
+  two keep time (the menu copies them from the show's banner). It is clear while idle.
 
 A clock shows the computer's local time and follows summer time. A piece whose surface or
 content was deleted goes with it, in the same undo step.

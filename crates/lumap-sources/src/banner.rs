@@ -115,7 +115,7 @@ impl BannerSource {
             waiting: VecDeque::new(),
             showing: None,
             empty: empty(look.width()),
-            font: FontRef::try_from_slice(FONT).ok(),
+            font: font(),
         }
     }
 
@@ -136,14 +136,16 @@ impl BannerSource {
     }
 }
 
-/// Lays out `app` then `text` in one line.
-fn lay_out(font: &FontRef<'_>, app: &str, text: &str) -> Strip {
+/// The banner's font, if it loads.
+pub(crate) fn font() -> Option<FontRef<'static>> {
+    FontRef::try_from_slice(FONT).ok()
+}
+
+/// How far the app's name and the whole line reach, in pixels: `(app, total)`.
+fn measure(font: &FontRef<'_>, app: &str, text: &str) -> (f32, f32) {
     #[allow(clippy::cast_precision_loss)]
     let px = HEIGHT as f32 * LETTERS;
-    let scale = PxScale::from(px);
-    let scaled = font.as_scaled(scale);
-    let gap = px * 0.9;
-    // First pass: width.
+    let scaled = font.as_scaled(PxScale::from(px));
     let advance = |s: &str| -> f32 {
         let mut w = 0.0;
         let mut prev = None;
@@ -160,9 +162,34 @@ fn lay_out(font: &FontRef<'_>, app: &str, text: &str) -> Strip {
     let app_w = if app.is_empty() {
         0.0
     } else {
-        advance(app) + gap
+        advance(app) + px * 0.9
     };
-    let total = app_w + advance(text) + px;
+    (app_w, app_w + advance(text) + px)
+}
+
+/// How long one notification takes to go across once, in seconds: from its first letter
+/// coming in on the right to its last leaving on the left. Without the font (it is built in, so
+/// never in practice) a guess from the number of letters.
+#[must_use]
+pub fn crossing(look: &Look, font: Option<&FontRef<'_>>, n: &Notice) -> f64 {
+    let text = words(n);
+    #[allow(clippy::cast_precision_loss)]
+    let strip = match font {
+        Some(f) => f64::from(measure(f, &n.app, &text).1.ceil().max(1.0)),
+        None => {
+            (n.app.chars().count() + text.chars().count() + 2) as f64 * 0.55 * f64::from(HEIGHT)
+        }
+    };
+    (f64::from(look.width()) + strip) / (f64::from(look.speed.max(0.1)) * f64::from(HEIGHT))
+}
+
+/// Lays out `app` then `text` in one line.
+fn lay_out(font: &FontRef<'_>, app: &str, text: &str) -> Strip {
+    #[allow(clippy::cast_precision_loss)]
+    let px = HEIGHT as f32 * LETTERS;
+    let scale = PxScale::from(px);
+    let scaled = font.as_scaled(scale);
+    let (app_w, total) = measure(font, app, text);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let width = (total.ceil() as u32).max(1);
     let mut mask = vec![0u8; (width * HEIGHT) as usize];
@@ -210,7 +237,7 @@ fn lay_out(font: &FontRef<'_>, app: &str, text: &str) -> Strip {
 }
 
 /// What a notification says on one line.
-fn words(n: &Notice) -> String {
+pub(crate) fn words(n: &Notice) -> String {
     let mut s = n.title.clone();
     if !n.body.is_empty() {
         s.push_str("  \u{2014}  ");
@@ -374,6 +401,21 @@ mod tests {
         let bare = lay_out(&font, "", "Hello there");
         assert_eq!(bare.app_until, 0);
         assert!(bare.width < s.width);
+    }
+
+    #[test]
+    fn a_crossing_is_the_band_and_the_words_at_the_speed() {
+        let font = font().unwrap();
+        let n = Notice {
+            seq: 1,
+            app: "Mail".into(),
+            title: "Hello".into(),
+            body: "there".into(),
+        };
+        let strip = lay_out(&font, &n.app, &words(&n));
+        let want = f64::from(look().width() + strip.width) / (4.0 * f64::from(HEIGHT));
+        assert!((crossing(&look(), Some(&font), &n) - want).abs() < 1e-9);
+        assert!(crossing(&look(), None, &n) > 0.0);
     }
 
     #[test]

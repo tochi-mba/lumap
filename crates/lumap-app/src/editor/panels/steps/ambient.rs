@@ -37,6 +37,21 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
             wide: false,
         })
     };
+    // The glow keeps time with the show's banner, so it takes the banner's timing.
+    let (speed, passes, wide) = editor
+        .project
+        .sources
+        .iter()
+        .find_map(|s| match s.kind {
+            SourceKind::Notifications {
+                speed,
+                passes,
+                wide,
+                ..
+            } => Some((speed, passes, wide)),
+            _ => None,
+        })
+        .unwrap_or((2.5, 2, 4.0));
     let mut all = vec![
         ("Clock with hands".to_string(), clock(ClockFace::Analog)),
         ("Clock with digits".to_string(), clock(ClockFace::Digital)),
@@ -49,6 +64,16 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
                 color: [1.0; 4],
                 passes: 2,
                 wide: 4.0,
+            }),
+        ),
+        (
+            "Notifications glow".to_string(),
+            Content::Kind(SourceKind::NoticeGlow {
+                color: [1.0, 0.82, 0.55, 1.0],
+                peak: 0.6,
+                speed,
+                passes,
+                wide,
             }),
         ),
     ];
@@ -407,6 +432,49 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
         };
         if id.starts_with(OWN_SOURCE) {
             // A clock made for an ambient piece: it can be restyled while live.
+            let id = id.to_string();
+            editor.edit_ambient(|p| {
+                if let Some(s) = p.sources.iter_mut().find(|s| s.id == id) {
+                    s.kind = new;
+                }
+            });
+        } else {
+            editor.edit_source(id, |k| *k = new);
+        }
+    }
+}
+
+/// A notifications glow's brightness cap and colour. Its timing is the banner's.
+pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
+    let SourceKind::NoticeGlow { color, peak, .. } = kind else {
+        return;
+    };
+    ui.separator();
+    let mut top = *peak;
+    ui.horizontal(|ui| {
+        let label = ui.label("Glow brightness");
+        ui.add(egui::Slider::new(&mut top, 0.0..=1.0))
+            .labelled_by(label.id)
+            .on_hover_text(format!(
+                "The brightest it gets at a notification. OSC: /source/{id}/peak"
+            ));
+    });
+    let mut c = *color;
+    ui.horizontal(|ui| {
+        ui.label("Glow colour");
+        ui.color_edit_button_rgba_unmultiplied(&mut c);
+    });
+    let moved = c
+        .iter()
+        .zip(color.iter())
+        .any(|(a, b)| (a - b).abs() > f32::EPSILON);
+    if moved || (top - peak).abs() > f32::EPSILON {
+        let mut new = kind.clone();
+        if let SourceKind::NoticeGlow { color, peak, .. } = &mut new {
+            *color = c;
+            *peak = top;
+        }
+        if id.starts_with(OWN_SOURCE) {
             let id = id.to_string();
             editor.edit_ambient(|p| {
                 if let Some(s) = p.sources.iter_mut().find(|s| s.id == id) {

@@ -199,6 +199,34 @@ pub enum SourceKind {
         #[serde(default = "default_notice_wide")]
         wide: f32,
     },
+    /// No words, only light, for a far-off or out-of-focus place: each notification swells from
+    /// the centre in rings, breathes while the banner scrolls it, then fades. Clear while idle.
+    /// `speed`, `passes` and `wide` are the banner's, so the two keep time.
+    NoticeGlow {
+        /// The light's colour, RGBA in `[0,1]`; the banner's warm amber when not given.
+        #[serde(default = "default_notice_amber")]
+        color: [f32; 4],
+        /// The brightest it gets, 0 to 1, so it never floods the room.
+        #[serde(default = "default_notice_peak")]
+        peak: f32,
+        /// The banner's speed, in band heights a second.
+        #[serde(default = "default_notice_speed")]
+        speed: f32,
+        /// The banner's passes.
+        #[serde(default = "default_notice_passes")]
+        passes: u32,
+        /// The banner's width over its height.
+        #[serde(default = "default_notice_wide")]
+        wide: f32,
+    },
+}
+
+fn default_notice_amber() -> [f32; 4] {
+    [1.0, 0.82, 0.55, 1.0]
+}
+
+fn default_notice_peak() -> f32 {
+    0.6
 }
 
 fn default_notice_speed() -> f32 {
@@ -345,6 +373,7 @@ impl SourceKind {
             Self::Generator { .. } => "generator",
             Self::Clock { .. } => "clock",
             Self::Notifications { .. } => "notifications",
+            Self::NoticeGlow { .. } => "notice-glow",
         }
     }
 }

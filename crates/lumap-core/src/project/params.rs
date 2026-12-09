@@ -55,6 +55,9 @@ impl Project {
                         ["speed"],
                         SourceKind::Generator { speed, .. } | SourceKind::RoomEdges { speed, .. },
                     ) => Some(Number(f64::from(*speed))),
+                    (["peak"], SourceKind::NoticeGlow { peak, .. }) => {
+                        Some(Number(f64::from(*peak)))
+                    }
                     (["play"], k) => k.playback().map(|p| Bool(!p.paused)),
                     (["loop"], k) => k.playback().map(|p| Bool(p.looping)),
                     (["speed"], k) => k.playback().map(|p| Number(p.speed)),
@@ -160,6 +163,10 @@ impl Project {
                 ) = (rest, &mut s.kind)
                 {
                     *speed = num()?.clamp(0.0, 10.0) as f32;
+                    return Ok(());
+                }
+                if let (["peak"], SourceKind::NoticeGlow { peak, .. }) = (rest, &mut s.kind) {
+                    *peak = num()?.clamp(0.0, 1.0) as f32;
                     return Ok(());
                 }
                 let pb = s.kind.playback_mut().ok_or_else(unknown)?;
