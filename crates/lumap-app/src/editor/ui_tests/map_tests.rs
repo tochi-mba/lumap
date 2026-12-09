@@ -249,3 +249,43 @@ fn a_surface_out_of_the_projectors_focus_warns_against_text_and_thin_lines() {
     step(&mut h, "3 Content");
     assert!(h.query_all_by_label(&warning).count() >= 1);
 }
+
+#[test]
+fn focus_map_and_preview_focus_switch_once_the_scan_measured_focus() {
+    let mut h = on_map();
+    assert!(
+        h.query_by_label("Focus map").is_none(),
+        "nothing to show before a scan"
+    );
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let mut scan = crate::editor::wall::tests::leaning_scan(&left);
+    let (w, hh) = (scan.white.width, scan.white.height);
+    // Soft everywhere the projector lights: only wide stripes keep their contrast.
+    scan.sharp = lumap_vision::Rgba::from_fn(w, hh, |_, _| [3, 8, 24, 56]);
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    settle(&mut h);
+    let focus = |h: &Harness<'static, LumapApp>| {
+        let f = &h.state().canvas.focus;
+        (f.map, f.preview)
+    };
+    assert_eq!(focus(&h), (false, false));
+    click(&mut h, "Focus map");
+    assert_eq!(focus(&h), (true, false));
+    click(&mut h, "Preview focus");
+    assert_eq!(focus(&h), (true, true));
+    // The pointer over the picture reads the blur there.
+    let mid = h.state().canvas.last_rect.unwrap().center();
+    h.event(egui::Event::PointerMoved(mid));
+    settle(&mut h);
+    let hover = h.state().canvas.focus.hover.clone().unwrap_or_default();
+    assert!(hover.contains("px blur: soft: no fine text"), "{hover}");
+    assert_eq!(
+        h.state().canvas.focus.state()["preview"],
+        serde_json::json!(true)
+    );
+    click(&mut h, "Focus map");
+    click(&mut h, "Preview focus");
+    assert_eq!(focus(&h), (false, false));
+    assert_eq!(h.state().canvas.focus.hover, None);
+}

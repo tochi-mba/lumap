@@ -102,7 +102,167 @@ pub fn of(sharp: &Rgba, at: impl IntoIterator<Item = (u32, u32)>) -> Focus {
     Focus { kept, sharpest_px }
 }
 
+/// The stripe width the scan can still tell from sharp: a picture that keeps half its contrast
+/// at it is as sharp as the scan can see, so blur is measured from it in quadrature.
+const FLOOR_PX: f64 = WIDTHS[0] as f64;
+/// The blur radius, projector pixels, of a picture whose stripes keep half their contrast at a
+/// width of one pixel: a disc of radius `r` halves the contrast of stripes about `r / 0.75` wide.
+const RADIUS_PER_WIDTH: f64 = 0.75;
+/// The widest half-contrast width told: four times the widest stripes measured.
+const WIDEST_PX: f64 = 4.0 * WIDTHS[3] as f64;
+
+/// The stripe width, projector pixels, at which the picture keeps [`HELD`] of its contrast,
+/// from a reading's kept contrasts (see [`Focus::kept`]); `None` when nothing was measured.
+///
+/// Between two measured widths it is interpolated on a log scale; past the finest or the
+/// widest it is extrapolated as a Gaussian blur would fall off, and kept within 4 to 128 px.
+/// It lies between the finest width that holds and the one before it, so it is at most 8
+/// exactly when [`Focus::sharp`] says sharp.
+pub fn half_width(kept: [Option<f64>; 4]) -> Option<f64> {
+    // A Gaussian keeps exp(-c / w²) of stripes w wide, so the half width is w·√(ln(1/k)/ln 2).
+    let gauss =
+        |w: f64, k: f64| w * (1.0 / k.clamp(0.01, 1.0)).ln().max(0.0).sqrt() / 2f64.ln().sqrt();
+    let measured: Vec<(f64, f64)> = WIDTHS
+        .iter()
+        .zip(kept)
+        .filter_map(|(w, k)| k.map(|k| (f64::from(*w), k.max(0.0))))
+        .collect();
+    let mut before: Option<(f64, f64)> = None;
+    for &(w, k) in &measured {
+        if k >= HELD {
+            return Some(match before {
+                None => gauss(w, k).clamp(FLOOR_PX, w),
+                Some((pw, pk)) => {
+                    let t = ((HELD - pk) / (k - pk).max(1e-9)).clamp(0.0, 1.0);
+                    pw * (w / pw).powf(t)
+                }
+            });
+        }
+        before = Some((w, k));
+    }
+    before.map(|(w, k)| gauss(w, k).clamp(w, WIDEST_PX))
+}
+
+/// How far, in projector pixels, the projector's picture is smeared: the radius of the blur a
+/// reading's kept contrasts say (see [`half_width`]); 0 for a picture as sharp as the scan can
+/// tell, `None` where nothing was measured.
+pub fn blur_px(kept: [Option<f64>; 4]) -> Option<f64> {
+    half_width(kept).map(|w| RADIUS_PER_WIDTH * (w * w - FLOOR_PX * FLOOR_PX).max(0.0).sqrt())
+}
+
+/// The blur at which fine text and thin lines stop reading: that of a picture whose 8 px
+/// stripes just keep half their contrast (where [`Focus::sharp`] stops).
+pub fn soft_px() -> f64 {
+    RADIUS_PER_WIDTH * (64.0 - FLOOR_PX * FLOOR_PX).sqrt()
+}
+
+/// The blur past which only broad looks read: that of a picture whose 32 px stripes just keep
+/// half their contrast.
+pub fn blurred_px() -> f64 {
+    RADIUS_PER_WIDTH * (1024.0 - FLOOR_PX * FLOOR_PX).sqrt()
+}
+
+/// What a blur means for content.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Band {
+    /// Text and thin lines read.
+    Sharp,
+    /// No fine text or thin lines.
+    Soft,
+    /// Broad looks only: colour, light, big shapes.
+    Blurred,
+}
+
+impl Band {
+    /// The band a blur of `px` projector pixels falls in.
+    pub fn of(px: f64) -> Self {
+        if px <= soft_px() {
+            Self::Sharp
+        } else if px <= blurred_px() {
+            Self::Soft
+        } else {
+            Self::Blurred
+        }
+    }
+
+    /// Plain words for it.
+    pub fn say(self) -> &'static str {
+        match self {
+            Self::Sharp => "sharp",
+            Self::Soft => "soft: no fine text",
+            Self::Blurred => "blurred: broad looks only",
+        }
+    }
+}
+
+/// The projector's blur over its whole picture, on a coarse grid of equal cells that cover the
+/// picture exactly (so a cell's place, as a share of the grid, is the same share of the
+/// picture).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BlurField {
+    /// Cells across.
+    pub width: u32,
+    /// Cells down.
+    pub height: u32,
+    /// Each cell's blur radius in projector pixels (see [`blur_px`]), row by row; `None` where
+    /// the scan did not read it.
+    pub px: Vec<Option<f32>>,
+}
+
+impl BlurField {
+    /// The cell at normalised picture position `(u, v)` (0 to 1 across the projector's
+    /// picture); `None` outside it or where unread.
+    pub fn at(&self, u: f64, v: f64) -> Option<f32> {
+        if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) || self.width == 0 {
+            return None;
+        }
+        let i = ((u * f64::from(self.width)) as u32).min(self.width - 1);
+        let j = ((v * f64::from(self.height)) as u32).min(self.height.saturating_sub(1));
+        self.px
+            .get(j as usize * self.width as usize + i as usize)
+            .copied()
+            .flatten()
+    }
+
+    /// Whether the scan read any of it.
+    pub fn any(&self) -> bool {
+        self.px.iter().any(Option::is_some)
+    }
+}
+
+/// The blur over a projector's picture, from its sharpness image (camera pixels) and the
+/// projector-to-camera map, on cells of about `cells` across. Each cell pools the readings of
+/// a few of its projector pixels, as [`of`] pools a surface's; pixels the map only guessed are
+/// left out.
+pub fn field(sharp: &Rgba, map: &crate::correspondence::ProjectorMap, cells: u32) -> BlurField {
+    let (pw, ph) = (map.proj_w.max(1), map.proj_h.max(1));
+    let width = cells.clamp(1, pw);
+    let height = ((f64::from(ph) * f64::from(width) / f64::from(pw)).round() as u32).clamp(1, ph);
+    let (cw, ch) = (
+        f64::from(pw) / f64::from(width),
+        f64::from(ph) / f64::from(height),
+    );
+    let mut px = Vec::with_capacity(width as usize * height as usize);
+    for j in 0..height {
+        for i in 0..width {
+            let at = (0..3u32)
+                .flat_map(|b| (0..3u32).map(move |a| (a, b)))
+                .filter_map(|(a, b)| {
+                    let x = (f64::from(i) + f64::from(2 * a + 1) / 6.0) * cw;
+                    let y = (f64::from(j) + f64::from(2 * b + 1) / 6.0) * ch;
+                    let (x, y) = ((x as u32).min(pw - 1), (y as u32).min(ph - 1));
+                    // A guess (the camera never saw where it lands) says nothing of focus.
+                    let c = map.get(x, y).filter(|_| !map.is_guessed(x, y))?;
+                    Some((c.x.round().max(0.0) as u32, c.y.round().max(0.0) as u32))
+                });
+            px.push(blur_px(of(sharp, at).kept).map(|b| b as f32));
+        }
+    }
+    BlurField { width, height, px }
+}
+
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -153,5 +313,76 @@ mod tests {
         );
         let img = Rgba::from_fn(1, 1, |_, _| blur);
         assert_eq!(of(&img, [(0, 0)]).sharpest_px, Some(64));
+    }
+    #[test]
+    fn blur_is_told_in_projector_pixels_and_unread_is_not_sharp() {
+        // The rig's wall keeps its 4 px stripes: as sharp as the scan can tell.
+        assert_eq!(
+            blur_px([Some(0.95), Some(0.97), Some(1.0), Some(1.0)]),
+            Some(0.0)
+        );
+        // The rig's box: soft, between the 16 and 32 px stripes.
+        let boxed = blur_px([Some(0.03), Some(0.08), Some(0.24), Some(0.56)]).unwrap();
+        assert!(boxed > soft_px() && boxed < blurred_px(), "{boxed}");
+        assert_eq!(Band::of(boxed), Band::Soft);
+        // Nothing holds: blurred, but within reason.
+        let lost = blur_px([Some(0.02), Some(0.03), Some(0.05), Some(0.1)]).unwrap();
+        assert_eq!(Band::of(lost), Band::Blurred);
+        assert!(lost <= RADIUS_PER_WIDTH * WIDEST_PX);
+        // Unread is unknown, never sharp.
+        assert_eq!(blur_px([None; 4]), None);
+        // Holding at 8 px is the edge of sharp, as Focus::sharp says.
+        let edge = blur_px([Some(0.2), Some(0.5), Some(0.9), Some(1.0)]).unwrap();
+        assert!((edge - soft_px()).abs() < 1e-9);
+        assert_eq!(Band::of(edge), Band::Sharp);
+        // Softer readings never blur less.
+        let mut last = 0.0;
+        for k in [0.9, 0.7, 0.5, 0.3, 0.1] {
+            let b = blur_px([Some(k * 0.5), Some(k), Some(1.0), Some(1.0)]).unwrap();
+            assert!(b >= last, "{k}: {b} < {last}");
+            last = b;
+        }
+        // A finest width left unmeasured is extrapolated from the next.
+        assert!(blur_px([None, Some(0.99), Some(1.0), Some(1.0)]).unwrap() < soft_px());
+        assert_eq!(Band::Blurred.say(), "blurred: broad looks only");
+        assert_eq!(Band::Sharp.say(), "sharp");
+        assert_eq!(Band::Soft.say(), "soft: no fine text");
+    }
+
+    #[test]
+    fn a_field_maps_the_cameras_readings_onto_the_projectors_picture() {
+        // Camera and projector line up one to one; the left half sharp, the right soft, and
+        // the bottom rows never read.
+        let (w, h) = (40u32, 20u32);
+        let sharp = Rgba::from_fn(w, h, |x, y| {
+            if y >= 16 {
+                [UNKNOWN; 4]
+            } else if x < w / 2 {
+                [95, 97, 100, 100]
+            } else {
+                [3, 8, 24, 56]
+            }
+        });
+        let map = crate::correspondence::ProjectorMap {
+            proj_w: w,
+            proj_h: h,
+            cam: (0..h)
+                .flat_map(|y| (0..w).map(move |x| [x as f32, y as f32]))
+                .collect(),
+            filled: Vec::new(),
+            guessed: Vec::new(),
+        };
+        let f = field(&sharp, &map, 10);
+        assert_eq!((f.width, f.height), (10, 5));
+        assert_eq!(f.at(0.1, 0.1), Some(0.0));
+        assert_eq!(
+            f.at(0.9, 0.1).map(|b| Band::of(f64::from(b))),
+            Some(Band::Soft)
+        );
+        assert_eq!(f.at(0.5, 0.95), None, "unread rows are unknown");
+        assert_eq!(f.at(1.5, 0.5), None);
+        assert!(f.any());
+        let empty = field(&Rgba::new(0, 0), &map, 10);
+        assert!(!empty.any());
     }
 }

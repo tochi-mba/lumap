@@ -2,7 +2,6 @@
 //! outlines and overlaps highlighted. Click selects an output, drag moves its placement.
 
 use super::canvas::CanvasState;
-use super::outputs::paint_scene;
 use super::{scene_for, Editor, MonitorInfo, Selection};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use std::sync::Arc;
@@ -121,7 +120,16 @@ pub fn show(
         painter.rect_filled(sr, 0.0, Color32::BLACK);
         if let Some(scene) = scene_for(editor, id) {
             ui.set_clip_rect(avail);
-            paint_scene(ui, sr, format!("stage:{id}"), Arc::new(scene), format);
+            let scan = editor.scans.get(id);
+            super::focus_view::paint_scene(
+                ui,
+                sr,
+                format!("stage:{id}"),
+                Arc::new(scene),
+                format,
+                &mut state.focus,
+                scan.as_ref(),
+            );
         }
     }
     // Overlaps on top, so the blend region is obvious.

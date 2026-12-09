@@ -1,0 +1,354 @@
+//! Seeing the projector's focus while designing: the Focus map and Preview focus toggles of
+//! the canvas toolbar.
+//!
+//! The scan measures how sharp the projector's picture is across the room (`sharp.png`, see
+//! [`lumap_vision::focus`]); [`lumap_vision::focus::field`] turns that into a blur radius in
+//! projector pixels over the projector's picture. The **Focus map** lays it over the canvas as
+//! a heat layer (clean where sharp, the signal colour where soft, the live colour where
+//! blurred, neutral where the scan read nothing) with a legend and the blur under the pointer.
+//! **Preview focus** draws the canvas and stage previews blurred by it, on the GPU
+//! ([`lumap_render::focus::gpu::FocusBlur`]). Neither ever reaches a projector's window: the
+//! windows draw through [`super::outputs::paint_scene`] alone. Off, they cost nothing.
+
+use super::scan::ScanData;
+use crate::theme;
+use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, Stroke, Vec2};
+use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
+use lumap_render::focus::gpu::FocusBlur;
+use lumap_render::gpu::{GpuRenderer, COMPOSITE_FORMAT};
+use lumap_render::Scene;
+use lumap_vision::focus::{self, Band, BlurField};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Cells across a projector's blur field: fine enough to follow a box's edge on the wall,
+/// coarse enough to make in a moment.
+const CELLS: u32 = 160;
+
+/// The two toggles and what they keep.
+#[derive(Default)]
+pub struct FocusView {
+    /// Lay the measured focus over the canvas.
+    pub map: bool,
+    /// Draw the previews blurred the way the room will show them.
+    pub preview: bool,
+    /// The blur reading under the pointer last frame ("12 px blur: soft: no fine text"), for
+    /// the lab and the tests.
+    pub hover: Option<String>,
+    /// Each projector's blur field, keyed by the scan it came from; `None` for a scan that did
+    /// not measure focus.
+    fields: HashMap<String, (usize, Option<Arc<BlurField>>)>,
+    /// The heat layer's texture, keyed by the field it shows.
+    heat: Option<(usize, egui::TextureHandle)>,
+}
+
+impl FocusView {
+    /// The blur field of `scan`'s projector, made once per scan; `None` when the scan did not
+    /// measure focus.
+    pub fn field(&mut self, scan: &Arc<ScanData>) -> Option<Arc<BlurField>> {
+        let key = Arc::as_ptr(scan) as usize;
+        if let Some((k, f)) = self.fields.get(&scan.projector) {
+            if *k == key {
+                return f.clone();
+            }
+        }
+        let f = (scan.sharp.width > 0)
+            .then(|| focus::field(&scan.sharp, &scan.map, CELLS))
+            .filter(BlurField::any)
+            .map(Arc::new);
+        self.fields.insert(scan.projector.clone(), (key, f.clone()));
+        f
+    }
+
+    /// Whether either view is on, for the lab.
+    pub fn state(&self) -> serde_json::Value {
+        serde_json::json!({ "map": self.map, "preview": self.preview, "hover": self.hover })
+    }
+}
+
+/// The toolbar's two toggles, for a projector with a scan.
+pub fn toggles(ui: &mut egui::Ui, view: &mut FocusView, scan: &ScanData) {
+    let measured = scan.sharp.width > 0;
+    ui.add_enabled_ui(measured, |ui| {
+        ui.toggle_value(&mut view.map, "Focus map")
+            .on_hover_text("How sharp this projector's picture is across the room, from the scan")
+            .on_disabled_hover_text("This scan did not measure focus: scan again to see it");
+        ui.toggle_value(&mut view.preview, "Preview focus")
+            .on_hover_text(
+                "The preview blurred the way the room will show it. The projectors stay sharp",
+            )
+            .on_disabled_hover_text("This scan did not measure focus: scan again to see it");
+    });
+}
+
+/// Draws `scene` into `rect` like [`super::outputs::paint_scene`], blurred by the scan's
+/// focus when Preview focus is on and the scan measured it. Only for previews in the editor.
+pub fn paint_scene(
+    ui: &egui::Ui,
+    rect: Rect,
+    key: String,
+    scene: Arc<Scene>,
+    format: wgpu::TextureFormat,
+    view: &mut FocusView,
+    scan: Option<&Arc<ScanData>>,
+) {
+    let blurred = if view.preview { scan } else { None };
+    let Some((scan, field)) = blurred.and_then(|s| view.field(s).map(|f| (s, f))) else {
+        super::outputs::paint_scene(ui, rect, key, scene, format);
+        return;
+    };
+    let ppp = ui.ctx().pixels_per_point();
+    let size = [
+        (rect.width() * ppp).round().max(1.0) as u32,
+        (rect.height() * ppp).round().max(1.0) as u32,
+    ];
+    let scale = size[0] as f32 / scan.map.proj_w.max(1) as f32;
+    ui.painter().add(egui_wgpu::Callback::new_paint_callback(
+        rect,
+        FocusPaint {
+            key: format!("focus:{key}"),
+            scene,
+            field,
+            size,
+            scale,
+            format,
+        },
+    ));
+}
+
+/// Paints a scene blurred by a blur field: the scene's post pass into the blur's picture, its
+/// mip levels, then the blur into the editor's pass.
+struct FocusPaint {
+    key: String,
+    scene: Arc<Scene>,
+    field: Arc<BlurField>,
+    size: [u32; 2],
+    scale: f32,
+    format: wgpu::TextureFormat,
+}
+
+impl CallbackTrait for FocusPaint {
+    fn prepare(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        _screen: &ScreenDescriptor,
+        encoder: &mut wgpu::CommandEncoder,
+        resources: &mut CallbackResources,
+    ) -> Vec<wgpu::CommandBuffer> {
+        if resources.get::<GpuRenderer>().is_none() {
+            return Vec::new();
+        }
+        if resources.get::<FocusBlur>().is_none() {
+            resources.insert(FocusBlur::new(device.clone(), queue.clone()));
+        }
+        let [w, h] = self.size;
+        let Some(target) = resources
+            .get_mut::<FocusBlur>()
+            .map(|b| b.prepare(&self.key, w, h, &self.field, self.scale, self.format))
+        else {
+            return Vec::new();
+        };
+        if let Some(renderer) = resources.get_mut::<GpuRenderer>() {
+            renderer.prepare(&self.key, &self.scene, w, h, COMPOSITE_FORMAT, encoder);
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("lumap focus picture"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            renderer.paint(&self.key, COMPOSITE_FORMAT, &mut pass);
+        }
+        if let Some(blur) = resources.get::<FocusBlur>() {
+            blur.reduce(&self.key, encoder);
+        }
+        Vec::new()
+    }
+
+    fn paint(
+        &self,
+        _info: egui::PaintCallbackInfo,
+        pass: &mut wgpu::RenderPass<'static>,
+        resources: &CallbackResources,
+    ) {
+        if let Some(blur) = resources.get::<FocusBlur>() {
+            blur.paint(&self.key, self.format, pass);
+        }
+    }
+}
+
+/// The heat layer's colour for a cell, unmultiplied: clear where sharp, the signal colour
+/// deepening through soft, the live colour through blurred, neutral where unread.
+pub fn heat(px: Option<f32>) -> [u8; 4] {
+    let tint = |c: Color32, a: f64| [c.r(), c.g(), c.b(), a.round().clamp(0.0, 255.0) as u8];
+    let Some(px) = px.map(f64::from) else {
+        return tint(theme::MUTED, 110.0);
+    };
+    let (soft, blurred) = (focus::soft_px(), focus::blurred_px());
+    match Band::of(px) {
+        Band::Sharp => [0; 4],
+        Band::Soft => tint(theme::SIGNAL, 60.0 + 90.0 * (px - soft) / (blurred - soft)),
+        Band::Blurred => tint(theme::LIVE, 130.0 + 80.0 * (px / blurred - 1.0).min(1.0)),
+    }
+}
+
+/// [`heat`] as a colour to paint with.
+fn colour(px: Option<f32>) -> Color32 {
+    let [r, g, b, a] = heat(px);
+    Color32::from_rgba_unmultiplied(r, g, b, a)
+}
+
+/// What the pointer is over: "12 px blur: soft: no fine text", or that the scan did not read it.
+pub fn reading(px: Option<f32>) -> String {
+    match px {
+        Some(px) => format!("{:.0} px blur: {}", px, Band::of(f64::from(px)).say()),
+        None => "not read by the scan".into(),
+    }
+}
+
+/// The Focus map over the canvas: the heat layer on `rect` (the projector's picture), its
+/// legend in the corner of `clip`, and the blur under the pointer.
+pub fn overlay(ui: &egui::Ui, rect: Rect, clip: Rect, view: &mut FocusView, scan: &Arc<ScanData>) {
+    view.hover = None;
+    if !view.map {
+        return;
+    }
+    let painter = ui.painter_at(clip);
+    let Some(field) = view.field(scan) else {
+        painter.text(
+            clip.center_top() + Vec2::new(0.0, 24.0),
+            Align2::CENTER_TOP,
+            "This scan did not measure focus: scan again to see it",
+            FontId::proportional(13.0),
+            theme::MUTED,
+        );
+        return;
+    };
+    let key = Arc::as_ptr(&field) as usize;
+    if view.heat.as_ref().is_none_or(|(k, _)| *k != key) {
+        let rgba: Vec<u8> = field.px.iter().flat_map(|p| heat(*p)).collect();
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [field.width as usize, field.height as usize],
+            &rgba,
+        );
+        let tex = ui
+            .ctx()
+            .load_texture("focus-map", image, egui::TextureOptions::LINEAR);
+        view.heat = Some((key, tex));
+    }
+    if let Some((_, tex)) = &view.heat {
+        painter.image(
+            tex.id(),
+            rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::WHITE,
+        );
+    }
+    legend(&painter, clip);
+    let pointer = ui.input(|i| i.pointer.hover_pos());
+    if let Some(p) = pointer.filter(|p| rect.contains(*p) && clip.contains(*p)) {
+        let u = f64::from((p.x - rect.min.x) / rect.width());
+        let v = f64::from((p.y - rect.min.y) / rect.height());
+        let text = reading(field.at(u, v));
+        let galley = painter.layout_no_wrap(text.clone(), FontId::proportional(12.0), theme::TEXT);
+        let at = p + Vec2::new(14.0, 14.0);
+        painter.rect_filled(
+            Rect::from_min_size(at, galley.size()).expand(4.0),
+            3.0,
+            theme::PANEL,
+        );
+        painter.galley(at, galley, theme::TEXT);
+        view.hover = Some(text);
+    }
+}
+
+/// The key to the heat layer, in the top-right corner of `clip`.
+fn legend(painter: &egui::Painter, clip: Rect) {
+    let (soft, blurred) = (focus::soft_px(), focus::blurred_px());
+    let rows = [
+        (Color32::TRANSPARENT, format!("sharp: under {soft:.0} px")),
+        (
+            colour(Some(((soft + blurred) / 2.0) as f32)),
+            format!("{}, {soft:.0} to {blurred:.0} px", Band::Soft.say()),
+        ),
+        (
+            colour(Some((blurred * 1.5) as f32)),
+            format!("{}, over {blurred:.0} px", Band::Blurred.say()),
+        ),
+        (colour(None), "not read by the scan".to_string()),
+    ];
+    let (row, width) = (18.0, 250.0);
+    let top_right = clip.right_top() + Vec2::new(-8.0, 8.0);
+    let frame = Rect::from_min_size(
+        top_right - Vec2::new(width, 0.0),
+        Vec2::new(width, row * (rows.len() as f32 + 1.0) + 8.0),
+    );
+    painter.rect_filled(frame, 4.0, theme::PANEL.gamma_multiply(0.92));
+    painter.rect_stroke(
+        frame,
+        4.0,
+        Stroke::new(1.0, theme::LINE),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        frame.min + Vec2::new(8.0, 6.0),
+        Align2::LEFT_TOP,
+        "Focus: projector pixels of blur",
+        FontId::proportional(12.0),
+        theme::MUTED,
+    );
+    for (i, (colour, text)) in rows.iter().enumerate() {
+        let y = frame.min.y + 6.0 + row * (i as f32 + 1.0);
+        let swatch = Rect::from_min_size(Pos2::new(frame.min.x + 8.0, y + 2.0), Vec2::splat(12.0));
+        painter.rect_filled(swatch, 2.0, *colour);
+        painter.rect_stroke(
+            swatch,
+            2.0,
+            Stroke::new(1.0, theme::LINE),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            Pos2::new(swatch.max.x + 8.0, y),
+            Align2::LEFT_TOP,
+            text,
+            FontId::proportional(12.0),
+            theme::TEXT,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_heat_layer_is_clear_where_sharp_and_tinted_where_not() {
+        assert_eq!(heat(Some(0.0)), [0; 4]);
+        let soft = heat(Some(12.0));
+        let blurred = heat(Some(60.0));
+        let unread = heat(None);
+        assert!(soft[3] > 0 && blurred[3] > soft[3]);
+        // Only the palette's colours: the signal for soft, live for blurred, muted for unread.
+        assert_eq!(soft[..3], theme::SIGNAL.to_array()[..3]);
+        assert_eq!(blurred[..3], theme::LIVE.to_array()[..3]);
+        assert_eq!(unread[..3], theme::MUTED.to_array()[..3]);
+        assert_eq!(colour(Some(0.0)), Color32::TRANSPARENT);
+        assert_eq!(reading(Some(0.0)), "0 px blur: sharp");
+        assert_eq!(reading(Some(12.0)), "12 px blur: soft: no fine text");
+        assert_eq!(reading(None), "not read by the scan");
+        assert_eq!(
+            FocusView::default().state(),
+            serde_json::json!({ "map": false, "preview": false, "hover": null })
+        );
+    }
+}

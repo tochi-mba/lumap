@@ -99,6 +99,7 @@ pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState,
                 format!("Find surfaces ({})", scan.found.len()),
             )
             .on_hover_text("Surfaces the scan found; click one to use it");
+            crate::editor::focus_view::toggles(ui, &mut canvas.focus, &scan);
             if ui
                 .button("Balance levels")
                 .on_hover_text(

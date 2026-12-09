@@ -159,6 +159,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         "camera_busy": app.live.camera_busy,
         "camera_moved": camera_moved(app),
         "recording": app.record_state(),
+        "focus_view": app.canvas.focus.state(),
         "scan": app.scan.as_ref().map(|s| format!("{:?}", s.progress())),
         // A scan that ended stays on the sheet until it is closed: this says whether one is
         // still going, and how the last one ended.

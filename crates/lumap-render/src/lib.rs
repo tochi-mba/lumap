@@ -5,11 +5,13 @@
 //! golden images are made from. [`gpu`] renders the same scene with wgpu for real-time output,
 //! and the tests prove it matches the oracle within a tight tolerance. [`compare`] holds the
 //! image-difference metrics those tests use. [`room`] reads the scans a room view draws
-//! through, for `lumap render` and the tests.
+//! through, for `lumap render` and the tests. [`focus`] blurs a rendered preview the way the
+//! projector's measured focus will: a preview for the editor, never part of the oracle.
 
 #![forbid(unsafe_code)]
 
 pub mod compare;
+pub mod focus;
 pub mod gpu;
 pub mod room;
 pub mod scene;

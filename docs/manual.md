@@ -520,6 +520,21 @@ or *Use all*. *Pick an object*: click anything on the photo to outline it, then 
 or *Cut it out of* the selected surface. *Hands*: with Edit on the wall on, pinch near a corner
 on the wall to grab it.
 
+**See the focus** (steps 2 to 4, the canvas toolbar). A projector is sharp at one distance:
+a box close to the lens, or a lamp well in front of the wall, gets a softer picture than the
+wall, and the scan measures how soft. *Focus map* lays that over the canvas: clear where the
+picture is sharp, tinted in signal where it is soft (no fine text or thin lines), in the live
+colour where it is blurred (broad looks only: colour, light, big shapes), and grey where the
+scan read nothing (unknown, not sharp). A key in the corner gives the bands in projector
+pixels of blur (sharp under about 5 px, soft to about 24, blurred beyond), and the pointer
+reads the blur under it ("12 px blur: soft: no fine text"). *Preview focus* draws the canvas,
+and the projectors on the stage view, the way the room will really show them: every pixel
+blurred by the blur the scan measured there, so a clock or a line of text can be tried where
+it is going before the show. It is a preview only: the projectors stay sharp, and with it off
+the preview costs nothing extra. A scan made before lumap kept its focus has the toggles
+greyed out; scan again to see it. The blur comes from the scan's stripes: the stripe width at
+which the picture keeps half its contrast, less what the camera itself blurs, gives the radius.
+
 **Room content** (step 3, Library ▸ Room). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to

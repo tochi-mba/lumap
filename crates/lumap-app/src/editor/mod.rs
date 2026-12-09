@@ -12,6 +12,7 @@ mod ambient_sound;
 mod camera;
 mod canvas;
 mod displays;
+mod focus_view;
 mod handles;
 mod helpers;
 mod idle;

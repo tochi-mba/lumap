@@ -1,7 +1,6 @@
 //! The preview canvas: the selected output rendered live, with zoom, pan, grid and handles.
 
 use super::handles::{self, HandleState, Mapping};
-use super::outputs::paint_scene;
 use super::{scene_for, Editor, Selection};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Vec2 as EVec2};
 use std::sync::Arc;
@@ -59,6 +58,8 @@ pub struct CanvasState {
     pub room: bool,
     /// The whole-room view's picture.
     pub room_canvas: super::room_canvas::RoomCanvas,
+    /// The Focus map and Preview focus toggles.
+    pub focus: super::focus_view::FocusView,
 }
 
 /// What a click on the canvas does.
@@ -103,6 +104,7 @@ impl Default for CanvasState {
             guard_edges: true,
             room: false,
             room_canvas: super::room_canvas::RoomCanvas::default(),
+            focus: super::focus_view::FocusView::default(),
         }
     }
 }
@@ -214,19 +216,22 @@ pub fn show(
     let response = ui.allocate_rect(avail, Sense::click_and_drag());
     let painter = ui.painter_at(avail);
     painter.rect_filled(rect, 0.0, Color32::BLACK);
+    let scan = editor.scans.get(&output_id);
     if let Some(scene) = scene_for(editor, &output_id) {
         ui.set_clip_rect(avail);
-        paint_scene(
+        super::focus_view::paint_scene(
             ui,
             rect,
             format!("preview:{output_id}"),
             Arc::new(scene),
             format,
+            &mut state.focus,
+            scan.as_ref(),
         );
     }
-    let scan = editor.scans.get(&output_id);
     if let Some(scan) = &scan {
         super::wall::backdrop(ui, rect, scan, state);
+        super::focus_view::overlay(ui, rect, avail, &mut state.focus, scan);
     }
     state.handles.wall.clone_from(&scan);
     painter.rect_stroke(
