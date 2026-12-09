@@ -85,3 +85,50 @@ fn removing_a_piece_from_the_card_leaves_the_others() {
     h.state_mut().editor.undo();
     assert_eq!(h.state().editor.project.ambient.pieces, pieces);
 }
+
+#[test]
+fn a_banners_pictures_are_sized_and_framed_from_its_inspector() {
+    use lumap_core::project::{FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = h.state_mut().editor.add_source(SourceKind::Notifications {
+        speed: 2.5,
+        color: [1.0; 4],
+        passes: 2,
+        wide: 4.0,
+        images: true,
+        image_peak: NOTICE_IMAGE_PEAK,
+        picture: PictureFrame::default(),
+    });
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    step(&mut h, "3 Content");
+    let picture = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Notifications { picture, .. } => *picture,
+        _ => panic!("a banner"),
+    };
+    for label in [
+        "Picture size",
+        "Frame notification pictures",
+        "Frame colour",
+        "Words follow the frame colour",
+    ] {
+        assert!(h.query_by_label(label).is_some(), "{label}");
+    }
+    click(&mut h, "Frame colour");
+    click(&mut h, "Split complementary");
+    assert_eq!(picture(&h).frame_harmony, FrameHarmony::Split);
+    click(&mut h, "Words follow the frame colour");
+    assert!(!picture(&h).text_follows_frame);
+    click(&mut h, "Frame notification pictures");
+    assert!(!picture(&h).frame);
+    // Each change is one undo step.
+    h.state_mut().editor.undo();
+    assert!(picture(&h).frame);
+}

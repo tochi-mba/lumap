@@ -209,6 +209,10 @@ pub enum SourceKind {
             skip_serializing_if = "notice::is_notice_image_peak"
         )]
         image_peak: f32,
+        /// The picture's size, frame, frame colour rule and whether the words take the frame's
+        /// colour: `picture_scale`, `frame`, `frame_harmony`, `text_follows_frame`.
+        #[serde(flatten)]
+        picture: PictureFrame,
     },
     /// No words, only light, for a far-off or out-of-focus place: each notification swells from
     /// the centre in rings, breathes while the banner scrolls it, then fades. Clear while idle.
@@ -972,7 +976,9 @@ pub use camera::{Brush, CameraSetup, PaintInput, RoomEffect, Zone};
 pub use clockface::ClockFace;
 pub use demo::demo_project;
 pub use migrate::migrate;
-pub use notice::NOTICE_IMAGE_PEAK;
+pub use notice::{
+    FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK, PICTURE_SCALE, PICTURE_SCALE_RANGE,
+};
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]

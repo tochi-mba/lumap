@@ -4,16 +4,18 @@
 //! [`crate::live_input::notices`].
 //!
 //! A notification that carries a picture (a message's photo or GIF) has it at the head of its
-//! words, a rounded thumbnail as tall as the letters' band that travels with them on every
-//! pass, a GIF playing as it goes. The picture is tinted by the letters' colour and kept under
-//! its own brightness cap so a white photo cannot light the room, and it fades in and out with
-//! the words. `images` off shows the words alone.
+//! words, filling most of the band's height in its own shape and travelling with them on every
+//! pass, a GIF playing as it goes. It is shown in its own colours, held under its brightness
+//! cap so a white photo cannot light the room, and framed in colours taken from it (see
+//! [`crate::live_input::notice_frame`]); the words take the frame's colour family. It fades
+//! in and out with the words. `images` off shows the words alone.
 
+use crate::live_input::notice_frame::{self, Framing};
 use crate::live_input::notice_pictures::Picture;
 use crate::live_input::notices::{self, Notice};
 use crate::{Frame, FrameSource};
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
-use lumap_core::project::SourceKind;
+use lumap_core::project::{PictureFrame, SourceKind};
 use std::collections::VecDeque;
 use std::sync::Arc;
 
@@ -50,6 +52,8 @@ pub struct Look {
     pub images: bool,
     /// The brightest a picture gets, 0 to 1.
     pub image_peak: f32,
+    /// How a picture is sized and framed.
+    pub picture: PictureFrame,
 }
 
 impl Look {
@@ -83,6 +87,7 @@ impl Look {
                 wide,
                 images,
                 image_peak,
+                picture,
             } => Some(Self {
                 speed: *speed,
                 color: *color,
@@ -90,6 +95,7 @@ impl Look {
                 wide: *wide,
                 images: *images,
                 image_peak: *image_peak,
+                picture: *picture,
             }),
             _ => None,
         }
@@ -109,8 +115,10 @@ struct Strip {
     mask: Vec<u8>,
     /// The words' columns before this are the app's name.
     app_until: u32,
-    /// The picture at the head, if shown.
-    picture: Option<Picture>,
+    /// The picture at the head, if shown, and where it and its frame go.
+    picture: Option<(Picture, Framing)>,
+    /// The app name's and the words' colours when they follow the picture's frame.
+    letters: Option<([f32; 3], [f32; 3])>,
 }
 
 struct Showing {
@@ -198,11 +206,13 @@ fn shown<'a>(look: &Look, n: &'a Notice) -> Option<&'a Picture> {
     n.picture.as_ref().filter(|_| look.images)
 }
 
-/// How far a picture reaches ahead of the words, its gap included; 0 without one.
-fn lead(picture: Option<&Picture>) -> u32 {
-    picture
-        .and_then(|p| p.thumb().frames.first())
-        .map_or(0, |f| f.width + PICTURE_GAP)
+/// How far a picture reaches ahead of the words, its frame, glow and gap included; 0 without
+/// one.
+fn lead(look: &Look, picture: Option<&Picture>) -> u32 {
+    picture.map_or(0, |p| {
+        let (w, h) = p.thumb_size();
+        notice_frame::layout(w, h, HEIGHT, &look.picture).width + PICTURE_GAP
+    })
 }
 
 /// How long one notification takes to go across once, in seconds: from its picture or first
@@ -218,12 +228,18 @@ pub fn crossing(look: &Look, font: Option<&FontRef<'_>>, n: &Notice) -> f64 {
             (n.app.chars().count() + text.chars().count() + 2) as f64 * 0.55 * f64::from(HEIGHT)
         }
     };
-    let strip = f64::from(lead(shown(look, n))) + words;
+    let strip = f64::from(lead(look, shown(look, n))) + words;
     (f64::from(look.width()) + strip) / (f64::from(look.speed.max(0.1)) * f64::from(HEIGHT))
 }
 
-/// Lays out the picture (if any), then `app` then `text` in one line.
-fn lay_out(font: &FontRef<'_>, app: &str, text: &str, picture: Option<&Picture>) -> Strip {
+/// Lays out the picture (if any) as `look` frames it, then `app` then `text` in one line.
+fn lay_out(
+    font: &FontRef<'_>,
+    look: &Look,
+    app: &str,
+    text: &str,
+    picture: Option<&Picture>,
+) -> Strip {
     #[allow(clippy::cast_precision_loss)]
     let px = HEIGHT as f32 * LETTERS;
     let scale = PxScale::from(px);
@@ -268,14 +284,24 @@ fn lay_out(font: &FontRef<'_>, app: &str, text: &str, picture: Option<&Picture>)
     draw(text, app_w);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let app_until = app_w.max(0.0) as u32;
-    let text_x = lead(picture);
+    let text_x = lead(look, picture);
+    let picture = picture.map(|p| {
+        let letters = [look.color[0], look.color[1], look.color[2]];
+        let framing = Framing::new(p, HEIGHT, &look.picture, look.image_peak, [letters, APP]);
+        (p.clone(), framing)
+    });
+    let letters = picture
+        .as_ref()
+        .filter(|_| look.picture.text_follows_frame)
+        .and_then(|(_, f)| f.letters());
     Strip {
         width: text_x + width,
         text_x,
         text_w: width,
         mask,
         app_until,
-        picture: picture.cloned(),
+        picture,
+        letters,
     }
 }
 
@@ -313,49 +339,28 @@ fn over(rgba: &mut [u8], i: usize, c: [f32; 3], a: f32, opacity: f32) {
     }
 }
 
-/// The strip's picture at `age` seconds (a GIF loops), tinted by the letters' `color` and kept
-/// under `peak`, over the band with its left edge at `x0`.
-#[allow(clippy::too_many_arguments)]
+/// The strip's picture at `age` seconds (a GIF loops) in its frame, under `peak`, over the
+/// band with its box's left edge at `x0`.
 fn paint_picture(
     rgba: &mut [u8],
     width: u32,
-    picture: &Picture,
+    (picture, framing): &(Picture, Framing),
     x0: i64,
-    age: f64,
-    fade: f32,
-    color: [f32; 4],
-    peak: f32,
+    m: &Moment,
+    look: &Look,
 ) {
     let clip = picture.thumb();
     let at = if clip.duration > 0.0 {
-        age.rem_euclid(clip.duration)
+        m.age.rem_euclid(clip.duration)
     } else {
         0.0
     };
     let Some(f) = clip.index_at(at).and_then(|i| clip.frames.get(i)) else {
         return;
     };
-    let peak = peak.clamp(0.0, 1.0);
-    let tint = [color[0], color[1], color[2]].map(|c| c.clamp(0.0, 1.0) * peak);
-    let top = HEIGHT.saturating_sub(f.height) / 2;
-    let w = i64::from(width);
-    for y in 0..f.height.min(HEIGHT) {
-        for sx in 0..f.width {
-            let px = x0 + i64::from(sx);
-            if px < 0 || px >= w {
-                continue;
-            }
-            let s = ((y * f.width + sx) * 4) as usize;
-            let a = f32::from(f.rgba[s + 3]) / 255.0 * fade;
-            if a <= 0.0 {
-                continue;
-            }
-            let c = [0, 1, 2].map(|k| f32::from(f.rgba[s + k]) / 255.0 * tint[k]);
-            #[allow(clippy::cast_sign_loss)]
-            let i = (((top + y) * width) as usize + px as usize) * 4;
-            over(rgba, i, c, a, color[3]);
-        }
-    }
+    notice_frame::paint(width, HEIGHT, framing, f, x0, look.image_peak, |i, c, a| {
+        over(rgba, i, c, a * m.fade, look.color[3]);
+    });
 }
 
 /// How the band is drawn at one moment.
@@ -387,8 +392,11 @@ fn paint(strip: &Strip, width: u32, m: &Moment, look: &Look) -> Frame {
     #[allow(clippy::cast_possible_truncation)]
     let x0 = x.floor() as i64;
     if let Some(p) = &strip.picture {
-        paint_picture(&mut rgba, width, p, x0, m.age, fade, color, look.image_peak);
+        paint_picture(&mut rgba, width, p, x0, m, look);
     }
+    let (app, words) = strip
+        .letters
+        .unwrap_or((APP, [color[0], color[1], color[2]]));
     let x0 = x0 + i64::from(strip.text_x);
     for y in 0..h {
         for sx in 0..strip.text_w as usize {
@@ -405,9 +413,9 @@ fn paint(strip: &Strip, width: u32, m: &Moment, look: &Look) -> Frame {
             let a = f32::from(cov) / 255.0 * fade;
             #[allow(clippy::cast_possible_truncation)]
             let c = if (sx as u32) < strip.app_until {
-                [APP[0], APP[1], APP[2]]
+                app
             } else {
-                [color[0], color[1], color[2]]
+                words
             };
             #[allow(clippy::cast_sign_loss)]
             let i = (y * w + px as usize) * 4;
@@ -429,7 +437,7 @@ impl FrameSource for BannerSource {
             let font = self.font.as_ref()?;
             if let Some(n) = self.waiting.pop_front() {
                 self.showing = Some(Showing {
-                    strip: lay_out(font, &n.app, &words(&n), shown(&self.look, &n)),
+                    strip: lay_out(font, &self.look, &n.app, &words(&n), shown(&self.look, &n)),
                     started: t,
                     born: t,
                     passes_left: self.look.passes.max(1),
@@ -499,17 +507,24 @@ mod tests {
             wide: 4.0,
             images: true,
             image_peak: 0.5,
+            picture: PictureFrame::default(),
         }
     }
 
-    /// A made-up picture: `values` frames of one grey each, a tenth of a second apiece.
-    fn picture(values: &[u8], w: u32, h: u32) -> Picture {
+    /// A made-up picture: `values` frames of one colour each, a tenth of a second apiece.
+    fn picture_of(values: &[[u8; 3]], w: u32, h: u32) -> Picture {
         let frames: Vec<Arc<Frame>> = values
             .iter()
-            .map(|v| Arc::new(Frame::solid(w, h, [*v, *v, *v, 255])))
+            .map(|v| Arc::new(Frame::solid(w, h, [v[0], v[1], v[2], 255])))
             .collect();
         let delays = vec![0.1; frames.len()];
         Picture::from_clip(crate::sequence::Clip::with_delays(frames, &delays))
+    }
+
+    /// A made-up grey picture.
+    fn picture(values: &[u8], w: u32, h: u32) -> Picture {
+        let colours: Vec<[u8; 3]> = values.iter().map(|v| [*v; 3]).collect();
+        picture_of(&colours, w, h)
     }
 
     fn notice(picture: Option<Picture>) -> Notice {
@@ -532,39 +547,59 @@ mod tests {
         Moment { x, fade: 1.0, age }
     }
 
+    /// The column at the middle of a strip's picture.
+    fn picture_middle(s: &Strip) -> u32 {
+        let pic = s.picture.as_ref().unwrap().1.layout.picture;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let x = (pic.x + pic.w / 2.0) as u32;
+        x
+    }
+
     #[test]
-    fn a_picture_leads_the_words_and_the_crossing_waits_for_it() {
+    fn a_framed_picture_leads_the_words_and_the_crossing_waits_for_it() {
         let font = font().unwrap();
         let pic = picture(&[255], 300, 200);
         let with = notice(Some(pic.clone()));
         let bare = notice(None);
-        let s = lay_out(&font, &with.app, &words(&with), shown(&look(), &with));
-        let plain = lay_out(&font, &bare.app, &words(&bare), None);
-        let thumb_w = pic.thumb().frames[0].width;
-        assert_eq!(
-            thumb_w, 192,
-            "the band's thumbnail keeps the picture's shape"
+        let s = lay_out(
+            &font,
+            &look(),
+            &with.app,
+            &words(&with),
+            shown(&look(), &with),
         );
-        assert_eq!(s.text_x, thumb_w + PICTURE_GAP, "the picture comes first");
+        let plain = lay_out(&font, &look(), &bare.app, &words(&bare), None);
+        let framing = &s.picture.as_ref().unwrap().1;
+        let outer = framing.layout.outer.unwrap();
+        assert_eq!(
+            s.text_x,
+            framing.layout.width + PICTURE_GAP,
+            "the picture, its frame and glow come first"
+        );
+        assert!(
+            f64::from(framing.layout.width)
+                >= f64::from(outer.w) + 2.0 * f64::from(framing.layout.glow),
+            "the crossing counts the frame and its glow"
+        );
+        assert!(
+            framing.layout.picture.h > 110.0,
+            "most of the band's height"
+        );
         assert_eq!(s.width, plain.width + s.text_x);
         let want = f64::from(look().width() + s.width) / (4.0 * f64::from(HEIGHT));
         assert!((crossing(&look(), Some(&font), &with) - want).abs() < 1e-9);
         let longer = crossing(&look(), Some(&font), &with) - crossing(&look(), Some(&font), &bare);
         assert!((longer - f64::from(s.text_x) / (4.0 * f64::from(HEIGHT))).abs() < 1e-9);
-        // The picture is drawn ahead of the words, tinted and under its cap.
+        // Unframed it is narrower, and the crossing shorter.
+        let mut bare_look = look();
+        bare_look.picture.frame = false;
+        assert!(crossing(&bare_look, Some(&font), &with) < crossing(&look(), Some(&font), &with));
+        // A white photo is held at the cap.
         let f = paint(&s, look().width(), &at(0.0, 0.0), &look());
-        let px = middle(&f, thumb_w / 2);
+        let px = middle(&f, picture_middle(&s));
         assert!(
-            px[0] <= 128 && px[0] >= 120,
+            px[0] <= 130 && px[0] >= 124 && px[0] == px[2],
             "a white photo is held at the cap: {px:?}"
-        );
-        let mut amber = look();
-        amber.color = [1.0, 0.5, 0.0, 1.0];
-        let f = paint(&s, amber.width(), &at(0.0, 0.0), &amber);
-        let px = middle(&f, thumb_w / 2);
-        assert!(
-            px[0] > px[1] && px[2] == 0,
-            "tinted by the letters' colour: {px:?}"
         );
         // It fades with the words.
         let faded = paint(
@@ -576,7 +611,45 @@ mod tests {
             },
             &look(),
         );
-        assert!(middle(&faded, thumb_w / 2)[3] < middle(&f, thumb_w / 2)[3]);
+        assert!(middle(&faded, picture_middle(&s))[3] < middle(&f, picture_middle(&s))[3]);
+    }
+
+    #[test]
+    fn a_picture_keeps_its_own_colours_and_the_words_follow_its_frame() {
+        let font = font().unwrap();
+        let red = notice(Some(picture_of(&[[220, 30, 30]], 200, 160)));
+        let mut amber = look();
+        amber.color = [1.0, 0.5, 0.0, 1.0];
+        amber.image_peak = 1.0;
+        let s = lay_out(&font, &amber, &red.app, &words(&red), shown(&amber, &red));
+        let f = paint(&s, amber.width(), &at(0.0, 0.0), &amber);
+        let px = middle(&f, picture_middle(&s));
+        assert!(
+            px[0] > 180 && px[1] < 60 && px[2] < 60,
+            "red, not tinted by the amber letters: {px:?}"
+        );
+        // The words are drawn in the frame's family, not amber.
+        let (app, words_rgb) = s.letters.unwrap();
+        let framing = &s.picture.as_ref().unwrap().1;
+        assert_eq!(Some((app, words_rgb)), framing.letters());
+        assert!(
+            words_rgb[2] > 0.5,
+            "a cool tint, the complement of red: {words_rgb:?}"
+        );
+        let mut own = amber;
+        own.picture.text_follows_frame = false;
+        let s = lay_out(&font, &own, &red.app, &words(&red), shown(&own, &red));
+        assert!(s.letters.is_none(), "the letters keep their own colour");
+        let mut unframed = amber;
+        unframed.picture.frame = false;
+        let s = lay_out(
+            &font,
+            &unframed,
+            &red.app,
+            &words(&red),
+            shown(&unframed, &red),
+        );
+        assert!(s.letters.is_none(), "no frame, no frame colour");
     }
 
     #[test]
@@ -589,30 +662,40 @@ mod tests {
         assert!(
             (crossing(&off, Some(&font), &with) - crossing(&off, Some(&font), &bare)).abs() < 1e-12
         );
-        let s = lay_out(&font, &with.app, &words(&with), shown(&off, &with));
+        let s = lay_out(&font, &off, &with.app, &words(&with), shown(&off, &with));
         assert_eq!(s.text_x, 0);
-        assert!(s.picture.is_none());
-        let plain = lay_out(&font, &bare.app, &words(&bare), None);
+        assert!(s.picture.is_none() && s.letters.is_none());
+        let plain = lay_out(&font, &off, &bare.app, &words(&bare), None);
         let a = paint(&s, off.width(), &at(0.0, 0.0), &off);
         let b = paint(&plain, off.width(), &at(0.0, 0.0), &off);
         assert_eq!(a.rgba, b.rgba, "exactly as without a picture");
+        // And the words are the letters' own colour and the app's amber, as before pictures.
+        let row = (HEIGHT / 2 * plain.text_w) as usize;
+        let x = (0..plain.app_until)
+            .find(|x| plain.mask[row + *x as usize] == 255)
+            .unwrap();
+        let p = middle(&b, x);
+        assert_eq!([p[0], p[1], p[2]], [255, 184, 77], "amber app name");
     }
 
     #[test]
     fn a_gif_plays_as_it_goes_by() {
         let font = font().unwrap();
         let gif = notice(Some(picture(&[40, 250], 128, 128)));
-        let s = lay_out(&font, &gif.app, &words(&gif), shown(&look(), &gif));
-        let first = middle(&paint(&s, look().width(), &at(0.0, 0.05), &look()), 64);
-        let second = middle(&paint(&s, look().width(), &at(0.0, 0.15), &look()), 64);
-        let again = middle(&paint(&s, look().width(), &at(0.0, 0.25), &look()), 64);
+        let s = lay_out(&font, &look(), &gif.app, &words(&gif), shown(&look(), &gif));
+        let x = picture_middle(&s);
+        let first = middle(&paint(&s, look().width(), &at(0.0, 0.05), &look()), x);
+        let second = middle(&paint(&s, look().width(), &at(0.0, 0.15), &look()), x);
+        let again = middle(&paint(&s, look().width(), &at(0.0, 0.25), &look()), x);
         assert!(second[0] > first[0], "{first:?} then {second:?}");
         assert_eq!(again, first, "and loops");
         // And it travels with the words: further on, it is further left.
         let still = paint(&s, look().width(), &at(0.0, 0.15), &look());
-        let moved = paint(&s, look().width(), &at(-40.0, 0.15), &look());
-        assert!(middle(&still, 100)[0] > 100, "the picture is at column 100");
-        assert_eq!(middle(&moved, 100)[0], 0, "and then the gap after it");
+        // Moved on until column x shows the middle of the gap between picture and words.
+        let gap = f64::from(s.text_x - PICTURE_GAP / 2) - f64::from(x);
+        let moved = paint(&s, look().width(), &at(-gap, 0.15), &look());
+        assert!(middle(&still, x)[0] > 100, "the picture is at its middle");
+        assert_eq!(middle(&moved, x)[0], 0, "and then the gap after it");
     }
 
     fn alpha_sum(f: &Frame) -> u64 {
@@ -622,10 +705,10 @@ mod tests {
     #[test]
     fn words_are_laid_out_with_the_app_first() {
         let font = FontRef::try_from_slice(FONT).unwrap();
-        let s = lay_out(&font, "Mail", "Hello there", None);
+        let s = lay_out(&font, &look(), "Mail", "Hello there", None);
         assert!(s.app_until > 0 && s.app_until < s.width);
         assert!(s.mask.iter().any(|v| *v > 200), "letters are drawn solid");
-        let bare = lay_out(&font, "", "Hello there", None);
+        let bare = lay_out(&font, &look(), "", "Hello there", None);
         assert_eq!(bare.app_until, 0);
         assert!(bare.width < s.width);
     }
@@ -634,7 +717,7 @@ mod tests {
     fn a_crossing_is_the_band_and_the_words_at_the_speed() {
         let font = font().unwrap();
         let n = notice(None);
-        let strip = lay_out(&font, &n.app, &words(&n), None);
+        let strip = lay_out(&font, &look(), &n.app, &words(&n), None);
         let want = f64::from(look().width() + strip.width) / (4.0 * f64::from(HEIGHT));
         assert!((crossing(&look(), Some(&font), &n) - want).abs() < 1e-9);
         assert!(crossing(&look(), None, &n) > 0.0);
@@ -664,6 +747,7 @@ mod tests {
             wide: 12.0,
             images: false,
             image_peak: 0.3,
+            picture: PictureFrame::default(),
         };
         let mut b = BannerSource::new(look());
         b.configure(&kind);

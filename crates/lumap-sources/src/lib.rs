@@ -365,6 +365,7 @@ pub fn open_source_with(
                 wide: 4.0,
                 images: true,
                 image_peak: lumap_core::project::NOTICE_IMAGE_PEAK,
+                picture: lumap_core::project::PictureFrame::default(),
             }),
         ))),
         SourceKind::NoticeGlow {
@@ -385,6 +386,7 @@ pub fn open_source_with(
                     wide: *wide,
                     images: *images,
                     image_peak: lumap_core::project::NOTICE_IMAGE_PEAK,
+                    picture: lumap_core::project::PictureFrame::default(),
                 },
             },
         ))),

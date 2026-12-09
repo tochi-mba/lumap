@@ -875,3 +875,86 @@ kind = \"notifications\"
     let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
     assert_eq!(back.sources, p.sources);
 }
+
+#[test]
+fn a_banner_frames_its_pictures_and_each_setting_is_live() {
+    let mut p = Project::default();
+    let banner: Source = toml::from_str("id = \"top\"\nkind = \"notifications\"\n").unwrap();
+    let SourceKind::Notifications { picture, .. } = banner.kind else {
+        panic!("a banner")
+    };
+    assert_eq!(picture, PictureFrame::default());
+    assert!((picture.picture_scale - PICTURE_SCALE).abs() < f32::EPSILON);
+    assert!(picture.frame && picture.text_follows_frame);
+    assert_eq!(picture.frame_harmony, FrameHarmony::Auto);
+    p.sources.push(banner);
+    let saved = p.to_toml().unwrap();
+    for name in ["picture_scale", "frame", "text_follows_frame"] {
+        assert!(!saved.contains(name), "a default is not written: {name}");
+    }
+    let set = |p: &mut Project, name: &str, value: ParamValue| {
+        let address = ParamAddress::parse(&format!("/source/top/{name}")).unwrap();
+        p.apply_patch(&ParamPatch {
+            address: address.clone(),
+            value,
+        })
+        .unwrap();
+        p.get_param(&address).unwrap()
+    };
+    assert_eq!(
+        set(&mut p, "picture_scale", ParamValue::Number(5.0)),
+        ParamValue::Number(f64::from(PICTURE_SCALE_RANGE.1))
+    );
+    assert_eq!(
+        set(&mut p, "picture_scale", ParamValue::Number(0.75)),
+        ParamValue::Number(0.75)
+    );
+    assert_eq!(
+        set(&mut p, "frame", ParamValue::Bool(false)),
+        ParamValue::Bool(false)
+    );
+    assert_eq!(
+        set(&mut p, "text_follows_frame", ParamValue::Bool(false)),
+        ParamValue::Bool(false)
+    );
+    assert_eq!(
+        set(&mut p, "frame_harmony", ParamValue::Text("Split".into())),
+        ParamValue::Text("split".into())
+    );
+    assert_eq!(
+        set(&mut p, "frame_harmony", ParamValue::Number(2.0)),
+        ParamValue::Text("complementary".into())
+    );
+    let harmony = ParamAddress::parse("/source/top/frame_harmony").unwrap();
+    assert!(p
+        .apply_patch(&ParamPatch {
+            address: harmony,
+            value: ParamValue::Text("clashing".into()),
+        })
+        .is_err());
+    // Written beside the banner's other settings, and read back the same.
+    let saved = p.to_toml().unwrap();
+    assert!(
+        saved.contains("frame_harmony = \"complementary\""),
+        "{saved}"
+    );
+    assert!(saved.contains("picture_scale = 0.75"), "{saved}");
+    let back = Project::from_toml(&saved).unwrap();
+    assert_eq!(back.sources, p.sources);
+    // A file written by hand reads the same way.
+    let hand: Source = toml::from_str(
+        "id = \"top\"
+kind = \"notifications\"
+frame = false
+frame_harmony = \"analogous\"
+picture_scale = 1
+",
+    )
+    .unwrap();
+    let SourceKind::Notifications { picture, .. } = hand.kind else {
+        panic!("a banner")
+    };
+    assert!(!picture.frame);
+    assert_eq!(picture.frame_harmony, FrameHarmony::Analogous);
+    assert!((picture.picture_scale - 1.0).abs() < f32::EPSILON);
+}

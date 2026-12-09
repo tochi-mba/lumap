@@ -6,6 +6,8 @@
 pub mod awake;
 pub mod camera;
 pub mod localtime;
+pub mod notice_colour;
+pub mod notice_frame;
 pub mod notice_pictures;
 pub mod notices;
 pub mod startup;

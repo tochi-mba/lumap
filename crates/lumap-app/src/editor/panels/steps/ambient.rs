@@ -6,7 +6,10 @@ use super::super::super::state::ambient::{Content, Put};
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::ambient::Phase;
-use lumap_core::project::{ClockFace, Hours, SourceKind, DAY_PARTS, NOTICE_IMAGE_PEAK, OWN_SOURCE};
+use lumap_core::project::{
+    ClockFace, FrameHarmony, Hours, PictureFrame, SourceKind, DAY_PARTS, NOTICE_IMAGE_PEAK,
+    OWN_SOURCE, PICTURE_SCALE_RANGE,
+};
 
 /// What the pill on the card says, and whether it is lit.
 pub fn pill(editor: &Editor) -> (String, bool) {
@@ -67,6 +70,7 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
                 wide: 4.0,
                 images: true,
                 image_peak: NOTICE_IMAGE_PEAK,
+                picture: PictureFrame::default(),
             }),
         ),
         (
@@ -491,10 +495,14 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
     }
 }
 
-/// A notifications banner's pictures: shown or not (for privacy), and how bright they get.
+/// A notifications banner's pictures: shown or not (for privacy), how bright and how big they
+/// get, their frame and its colour rule, and whether the words take the frame's colour.
 pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
     let SourceKind::Notifications {
-        images, image_peak, ..
+        images,
+        image_peak,
+        picture,
+        ..
     } = kind
     else {
         return;
@@ -506,6 +514,7 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
             "A message's photo or GIF scrolls at the head of its words. Off keeps pictures              off the wall. OSC: /source/{id}/images"
         ));
     let mut top = *image_peak;
+    let mut look = *picture;
     ui.add_enabled_ui(show, |ui| {
         ui.horizontal(|ui| {
             let label = ui.label("Picture brightness");
@@ -515,15 +524,20 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
                     "The brightest a picture gets, so a white photo cannot light the room.                      OSC: /source/{id}/image_peak"
                 ));
         });
+        picture_controls(ui, id, &mut look);
     });
-    if show != *images || (top - image_peak).abs() > f32::EPSILON {
+    if show != *images || (top - image_peak).abs() > f32::EPSILON || look != *picture {
         let mut new = kind.clone();
         if let SourceKind::Notifications {
-            images, image_peak, ..
+            images,
+            image_peak,
+            picture,
+            ..
         } = &mut new
         {
             *images = show;
             *image_peak = top;
+            *picture = look;
         }
         if id.starts_with(OWN_SOURCE) {
             let id = id.to_string();
@@ -536,4 +550,38 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
             editor.edit_source(id, |k| *k = new);
         }
     }
+}
+
+/// A banner picture's size, its frame and the frame's colour rule.
+fn picture_controls(ui: &mut egui::Ui, id: &str, look: &mut PictureFrame) {
+    let (lo, hi) = PICTURE_SCALE_RANGE;
+    ui.horizontal(|ui| {
+        let label = ui.label("Picture size");
+        ui.add(egui::Slider::new(&mut look.picture_scale, lo..=hi))
+            .labelled_by(label.id)
+            .on_hover_text(format!(
+                "How much of the band's height the picture and its frame fill.                  OSC: /source/{id}/picture_scale"
+            ));
+    });
+    ui.checkbox(&mut look.frame, "Frame notification pictures")
+        .on_hover_text(format!(
+            "A dark mat and a thin frame round the picture, in a colour taken from it.              OSC: /source/{id}/frame"
+        ));
+    ui.add_enabled_ui(look.frame, |ui| {
+        egui::ComboBox::from_label("Frame colour")
+            .selected_text(look.frame_harmony.label())
+            .show_ui(ui, |ui| {
+                for h in FrameHarmony::ALL {
+                    ui.selectable_value(&mut look.frame_harmony, h, h.label());
+                }
+            })
+            .response
+            .on_hover_text(format!(
+                "How the frame's colour is found from the picture's accent colour.                  OSC: /source/{id}/frame_harmony"
+            ));
+        ui.checkbox(&mut look.text_follows_frame, "Words follow the frame colour")
+            .on_hover_text(format!(
+                "The words take the frame's hue, lighter, so picture, frame and words read                  as one. OSC: /source/{id}/text_follows_frame"
+            ));
+    });
 }

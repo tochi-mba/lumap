@@ -291,13 +291,35 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   the show opened are shown, the words go to the wall and nowhere else, and hiding the piece (or
   taking it out) keeps them off the wall. Windows only for now.
   A notification that carries a picture (a photo or GIF sent through Phone Link, for one) shows
-  it as a rounded thumbnail at the head of its words, as tall as the band, travelling with them
-  on every pass; a GIF plays as it goes. The picture is tinted by the letters' colour and held
-  under *Picture brightness* (`image_peak`, 0.6 when not given, live as
-  `/source/<id>/image_peak`) so a white photo cannot light the room, and it fades in and out
-  with the words. A picture that is still arriving is waited for a few seconds, and the
-  notification comes with it. Untick *Show notification pictures* (`images = false`,
-  `/source/<id>/images`) to keep pictures off the wall and show the words alone.
+  it at the head of its words, whole and in its own shape, filling most of the band's height
+  (*Picture size*, `picture_scale`, 0.92 of the band when not given, `/source/<id>/picture_scale`;
+  a very wide picture is fitted, never cropped), travelling with them on every pass; a GIF plays
+  as it goes. It is shown in its own colours, never tinted, held under *Picture brightness*
+  (`image_peak`, 0.6 when not given, live as `/source/<id>/image_peak`) so a white photo cannot
+  light the room: the cap scales the picture's OKLab colour evenly, so hues and saturation stay
+  as they are, and a gentle contrast lift helps it read on a grey wall. It fades in and out with
+  the words. A picture that is still arriving is waited for a few seconds, and the notification
+  comes with it. Untick *Show notification pictures* (`images = false`, `/source/<id>/images`)
+  to keep pictures off the wall and show the words alone.
+
+  *Frame notification pictures* (`frame`, on when not given, `/source/<id>/frame`) puts the
+  picture in a dark mat and a thin frame with a soft glow that fades into the wall, the mat 8 %
+  and the frame 4 % of the picture's short side, the mat's bottom a quarter heavier, as framers
+  do. The frame's colour comes from the picture. lumap finds the picture's five main colours
+  (k-means in OKLab, a perceptual colour space, vivid areas counting a little more) and takes
+  its accent: the most colourful one that covers a fair share of it. *Frame colour*
+  (`frame_harmony`, `/source/<id>/frame_harmony`) turns that hue round the colour wheel:
+  `complementary` (opposite), `analogous` (30 degrees along), `split` (150 degrees, beside the
+  opposite), or `auto` (the default), which answers a grey or one-colour picture with its
+  complement and calms a busy, saturated one with a neighbour, and uses split between them. A
+  grey picture's hue comes from the letters' colour, else the app name's amber. The frame's
+  lightness is then the one nearest a mid-light that stands clearly apart from the picture's
+  outer edge and reads against a dark wall, and its colour is kept inside what the projector
+  can show by lowering only its strength, never its hue or lightness. The mat is a near-neutral
+  dark, tinted toward the accent so the eye goes to the picture. *Words follow the frame colour*
+  (`text_follows_frame`, on when not given, `/source/<id>/text_follows_frame`) draws the app's
+  name in the frame's colour and the words in a lighter tint of it, so picture, frame and words
+  read as one.
 - **Notifications glow.** *Notifications glow* (or `"content": {"kind": "notice_glow"}`) is
   the banner's companion for places too far or too soft for words, such as doors seen down a
   hallway. At each notification a warm swell blooms from the surface's centre and rings ripple

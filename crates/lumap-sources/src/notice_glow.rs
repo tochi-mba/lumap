@@ -8,7 +8,8 @@
 //! Its clock agrees with the banner's: it hears each notification on the same frame, and the
 //! time it stays lit is the banner's own sum, the band and the words at the banner's speed, for
 //! as many passes as the banner gives each (see [`banner::crossing`]), a picture's width
-//! included when the banner shows pictures (`images`, which must be the banner's too).
+//! included when the banner shows pictures (`images`, which must be the banner's too), framed
+//! at the banner's default size (`picture_scale` and `frame` left at their defaults).
 
 use crate::banner::{self, Look as Scroll};
 use crate::live_input::notices::{self, Notice};
@@ -76,6 +77,7 @@ impl Look {
                     wide: *wide,
                     images: *images,
                     image_peak: lumap_core::project::NOTICE_IMAGE_PEAK,
+                    picture: lumap_core::project::PictureFrame::default(),
                 },
             }),
             _ => None,

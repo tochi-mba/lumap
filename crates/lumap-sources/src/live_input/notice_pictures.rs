@@ -11,6 +11,7 @@
 //!
 //! The files are reached through [`Files`], so tests use a fake and never the disk.
 
+use super::notice_colour::{self, Character};
 use crate::sequence::Clip;
 use crate::Frame;
 use image::ImageDecoder;
@@ -34,16 +35,25 @@ pub const WAIT: Duration = Duration::from_secs(10);
 /// How often the file is looked at while it is waited for.
 pub const STEP: Duration = Duration::from_millis(250);
 
-/// The height of a picture's thumbnail on the notifications band, in pixels (the band is
-/// [`crate::banner::HEIGHT`] tall, so a margin is left above and below).
-pub const THUMB: u32 = 128;
-/// The thumbnail's corners' radius, in pixels.
-const ROUND: f32 = 18.0;
+/// The tallest a picture is ever drawn: the notifications band's whole height. Its drawing
+/// copy is made this tall at most (and never enlarged), so a picture is drawn at about its own
+/// size rather than blown up from a small thumbnail.
+pub const THUMB: u32 = crate::banner::HEIGHT;
+/// The widest a picture's drawing copy is, times [`THUMB`]: a wider one is fitted whole, a
+/// little shorter, never cropped.
+pub const THUMB_WIDE: u32 = 3;
 
-/// A decoded picture: one frame, or a GIF's frames with their timing, and its thumbnail for
-/// the band, made with it (off the frame thread). Cheap to clone.
+/// A decoded picture: one frame, or a GIF's frames with their timing; its drawing copy for the
+/// band and what its colours are like, both made with it (off the frame thread). Cheap to clone.
 #[derive(Debug, Clone)]
-pub struct Picture(Arc<(Clip, Clip)>);
+pub struct Picture(Arc<Inner>);
+
+#[derive(Debug)]
+struct Inner {
+    clip: Clip,
+    thumb: Clip,
+    character: Character,
+}
 
 impl PartialEq for Picture {
     fn eq(&self, other: &Self) -> bool {
@@ -57,14 +67,31 @@ impl Picture {
     /// Its frames and their timing.
     #[must_use]
     pub fn clip(&self) -> &Clip {
-        &self.0 .0
+        &self.0.clip
     }
 
-    /// Its thumbnail: [`THUMB`] tall, its own shape between half and twice as wide as tall
-    /// (cropped from the middle beyond that), with rounded corners in its alpha. Same timing.
+    /// Its drawing copy: its whole picture in its own shape, at most [`THUMB`] tall and
+    /// [`THUMB_WIDE`] times that wide, in its true colours with a gentle contrast lift for a grey
+    /// wall (see [`notice_colour::lift`]). Same timing. The banner draws it smoothly at the
+    /// size it is shown and rounds its corners as it does.
     #[must_use]
     pub fn thumb(&self) -> &Clip {
-        &self.0 .1
+        &self.0.thumb
+    }
+
+    /// Its drawing copy's size in pixels.
+    #[must_use]
+    pub fn thumb_size(&self) -> (u32, u32) {
+        self.thumb()
+            .frames
+            .first()
+            .map_or((1, 1), |f| (f.width.max(1), f.height.max(1)))
+    }
+
+    /// What its colours are like: its palette, accent and edge, for its frame.
+    #[must_use]
+    pub fn character(&self) -> &Character {
+        &self.0.character
     }
 
     /// Its size in pixels (every frame's).
@@ -82,69 +109,66 @@ impl Picture {
         self.clip().frames.len() > 1
     }
 
-    /// A picture from frames already decoded, its thumbnail made from them.
+    /// A picture from frames already decoded, its drawing copy and character made from them.
     #[must_use]
     pub fn from_clip(clip: Clip) -> Self {
         let thumb = thumbnail(&clip);
-        Self(Arc::new((clip, thumb)))
+        let character = thumb.frames.first().map_or_else(
+            || notice_colour::palette(&[], 1, 1),
+            |f| notice_colour::palette(&f.rgba, f.width, f.height),
+        );
+        Self(Arc::new(Inner {
+            clip,
+            thumb,
+            character,
+        }))
     }
 }
 
-/// The thumbnail's width for a picture `w` by `h`.
-fn thumb_width(w: u32, h: u32) -> u32 {
-    let wide = f64::from(THUMB) * f64::from(w.max(1)) / f64::from(h.max(1));
+/// The drawing copy's size for a picture `w` by `h`: its own shape, no taller than [`THUMB`],
+/// no wider than [`THUMB_WIDE`] times that, never larger than it is.
+fn thumb_size(w: u32, h: u32) -> (u32, u32) {
+    let (w, h) = (f64::from(w.max(1)), f64::from(h.max(1)));
+    let k = (f64::from(THUMB) / h)
+        .min(f64::from(THUMB * THUMB_WIDE) / w)
+        .min(1.0);
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let wide = wide.round() as u32;
-    wide.clamp(THUMB / 2, THUMB * 2)
+    let size = (
+        ((w * k).round() as u32).max(1),
+        ((h * k).round() as u32).max(1),
+    );
+    size
 }
 
-/// See [`Picture::thumb`].
+/// See [`Picture::thumb`]. Every frame's lift is about the first frame's mean lightness, so a
+/// GIF does not flicker.
 fn thumbnail(clip: &Clip) -> Clip {
-    let frames = clip
-        .frames
-        .iter()
-        .map(|f| Arc::new(thumb_frame(f)))
-        .collect();
+    let mut frames: Vec<Frame> = clip.frames.iter().map(|f| thumb_frame(f)).collect();
+    let mean = frames
+        .first()
+        .map_or(0.5, |f| notice_colour::mean_lightness(&f.rgba));
+    for f in &mut frames {
+        notice_colour::lift(&mut f.rgba, mean);
+    }
     Clip {
-        frames,
+        frames: frames.into_iter().map(Arc::new).collect(),
         starts: clip.starts.clone(),
         duration: clip.duration,
     }
 }
 
 fn thumb_frame(f: &Frame) -> Frame {
-    let (w, h) = (f.width.max(1), f.height.max(1));
-    let tw = thumb_width(w, h);
-    let Some(img) = image::RgbaImage::from_raw(f.width, f.height, f.rgba.clone()) else {
-        return Frame::solid(tw, THUMB, [0; 4]);
-    };
-    // Crop the middle to the thumbnail's shape, then scale.
-    let aspect = f64::from(tw) / f64::from(THUMB);
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let (cw, ch) = if f64::from(w) / f64::from(h) > aspect {
-        (((f64::from(h) * aspect).round() as u32).clamp(1, w), h)
-    } else {
-        (w, ((f64::from(w) / aspect).round() as u32).clamp(1, h))
-    };
-    let cropped = image::imageops::crop_imm(&img, (w - cw) / 2, (h - ch) / 2, cw, ch).to_image();
-    let mut small =
-        image::imageops::resize(&cropped, tw, THUMB, image::imageops::FilterType::Triangle);
-    #[allow(clippy::cast_precision_loss)]
-    let (fw, fh) = (tw as f32, THUMB as f32);
-    for (x, y, p) in small.enumerate_pixels_mut() {
-        #[allow(clippy::cast_precision_loss)]
-        let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-        let cx = px.clamp(ROUND, fw - ROUND);
-        let cy = py.clamp(ROUND, fh - ROUND);
-        let inside = (ROUND - (px - cx).hypot(py - cy) + 0.5).clamp(0.0, 1.0);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        {
-            p.0[3] = (f32::from(p.0[3]) * inside).round() as u8;
-        }
+    let (tw, th) = thumb_size(f.width, f.height);
+    if (tw, th) == (f.width, f.height) {
+        return f.clone();
     }
+    let Some(img) = image::RgbaImage::from_raw(f.width, f.height, f.rgba.clone()) else {
+        return Frame::solid(tw, th, [0; 4]);
+    };
+    let small = image::imageops::resize(&img, tw, th, image::imageops::FilterType::Triangle);
     Frame {
         width: tw,
-        height: THUMB,
+        height: th,
         rgba: small.into_raw(),
     }
 }
@@ -471,16 +495,23 @@ mod tests {
         let j = decode(&jpeg).unwrap();
         assert_eq!(j.size().1, LONGEST);
         assert!(decode(b"not a picture").is_none());
-        // The thumbnail is the band's picture: wide ones are cropped to twice as wide as tall,
-        // and the corners are round.
+        // The drawing copy is the whole picture in its own shape, as tall as the band at most
+        // and never enlarged; a very wide one is fitted, not cropped.
+        assert_eq!(big.thumb_size(), (2 * THUMB, THUMB));
         let t = &big.thumb().frames[0];
-        assert_eq!((t.width, t.height), (THUMB * 2, THUMB));
-        assert_eq!(t.rgba[3], 0, "a round corner");
-        let mid = ((THUMB / 2 * t.width + t.width / 2) * 4 + 3) as usize;
-        assert_eq!(t.rgba[mid], 255);
-        assert_eq!(small.thumb().frames[0].width, thumb_width(40, 30));
+        assert!(t.rgba.chunks(4).all(|p| p[3] == 255), "no corner is cut");
+        assert_eq!(small.thumb_size(), (40, 30), "a small one is not blown up");
         let tall = decode(&png(10, 100, 50)).unwrap();
-        assert_eq!(tall.thumb().frames[0].width, THUMB / 2);
+        assert_eq!(tall.thumb_size(), (10, 100));
+        assert_eq!(thumb_size(100, 1000), (THUMB / 10, THUMB));
+        assert_eq!(
+            thumb_size(5000, 500),
+            (THUMB * THUMB_WIDE, THUMB * THUMB_WIDE / 10)
+        );
+        // In its own colours: a grey stays grey (no tint), only its contrast is lifted.
+        let p = &small.thumb().frames[0].rgba;
+        assert!(p[0] == p[1] && p[1] == p[2]);
+        assert_eq!(small.character().palette.len(), 1);
         assert!(decode(b"GIF89a broken").is_none());
     }
 

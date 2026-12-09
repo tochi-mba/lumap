@@ -1,6 +1,6 @@
 //! Parameter addresses: reading and patching live values.
 
-use super::{Project, ProjectError, SourceKind};
+use super::{FrameHarmony, Project, ProjectError, SourceKind, PICTURE_SCALE_RANGE};
 use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::undo::KeyedValues;
 use crate::warp::WarpKind;
@@ -61,6 +61,18 @@ impl Project {
                     (["images"], SourceKind::Notifications { images, .. }) => Some(Bool(*images)),
                     (["image_peak"], SourceKind::Notifications { image_peak, .. }) => {
                         Some(Number(f64::from(*image_peak)))
+                    }
+                    (["picture_scale"], SourceKind::Notifications { picture, .. }) => {
+                        Some(Number(f64::from(picture.picture_scale)))
+                    }
+                    (["frame"], SourceKind::Notifications { picture, .. }) => {
+                        Some(Bool(picture.frame))
+                    }
+                    (["frame_harmony"], SourceKind::Notifications { picture, .. }) => {
+                        Some(ParamValue::Text(picture.frame_harmony.name().to_string()))
+                    }
+                    (["text_follows_frame"], SourceKind::Notifications { picture, .. }) => {
+                        Some(Bool(picture.text_follows_frame))
                     }
                     (["play"], k) => k.playback().map(|p| Bool(!p.paused)),
                     (["loop"], k) => k.playback().map(|p| Bool(p.looping)),
@@ -180,6 +192,27 @@ impl Project {
                     }
                     (["image_peak"], SourceKind::Notifications { image_peak, .. }) => {
                         *image_peak = num()?.clamp(0.0, 1.0) as f32;
+                        return Ok(());
+                    }
+                    (["picture_scale"], SourceKind::Notifications { picture, .. }) => {
+                        let (lo, hi) = PICTURE_SCALE_RANGE;
+                        picture.picture_scale = (num()? as f32).clamp(lo, hi);
+                        return Ok(());
+                    }
+                    (["frame"], SourceKind::Notifications { picture, .. }) => {
+                        picture.frame = boolean()?;
+                        return Ok(());
+                    }
+                    (["frame_harmony"], SourceKind::Notifications { picture, .. }) => {
+                        picture.frame_harmony = match &patch.value {
+                            ParamValue::Text(t) => FrameHarmony::parse(t),
+                            v => v.as_f64().and_then(FrameHarmony::from_index),
+                        }
+                        .ok_or_else(bad)?;
+                        return Ok(());
+                    }
+                    (["text_follows_frame"], SourceKind::Notifications { picture, .. }) => {
+                        picture.text_follows_frame = boolean()?;
                         return Ok(());
                     }
                     _ => {}
