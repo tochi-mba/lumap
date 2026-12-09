@@ -335,8 +335,9 @@ impl LabRuntime {
             {
                 pending.reply(Reply::Error(409, CHECKING.into()));
             }
-            LabRequest::Scan { projector } => {
+            LabRequest::Scan { projector, careful } => {
                 let kind = super::scan::Kind::Full;
+                app.live.careful = careful;
                 match app.start_scan(kind, projector.as_deref(), now) {
                     Ok(()) => {
                         app.live.lab_scan = true;

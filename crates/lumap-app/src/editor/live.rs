@@ -39,6 +39,8 @@ pub struct LiveState {
     pub outcome: Option<Result<serde_json::Value, String>>,
     /// The lab started the scan that is running: nobody is at the screen to answer it.
     pub lab_scan: bool,
+    /// The next scan is careful (slower, for daylight) whatever the room; taken by it.
+    pub careful: bool,
     /// Advice the running scan was given about the camera's aim and went on in spite of.
     pub warnings: Vec<String>,
     /// The last scan was adopted (or reported).
@@ -150,6 +152,7 @@ impl LumapApp {
         projector: Option<&str>,
         now: Instant,
     ) -> Result<(), String> {
+        let careful = std::mem::take(&mut self.live.careful);
         if self.editor.show_mode {
             return Err("Leave show mode to scan.".into());
         }
@@ -209,14 +212,9 @@ impl LumapApp {
         self.end_reveal();
         let root = scan::scan_root(self.editor.path.as_deref());
         self.panels.scan_ui = panels::scan::ScanUi::default();
-        self.scan = Some(ScanSession::start(
-            kind,
-            &self.editor,
-            &ids,
-            &device,
-            root,
-            now,
-        ));
+        self.scan = Some(
+            ScanSession::start(kind, &self.editor, &ids, &device, root, now).carefully(careful),
+        );
         self.live.outcome = None;
         self.live.settled = false;
         self.live.lab_scan = false;
@@ -307,6 +305,7 @@ impl LumapApp {
                     "problems": session.problems(),
                     "skipped": self.live.skipped,
                     "lag_ms": session.lag().map(|l| l.as_millis()),
+                    "careful": session.carefully_scanned(),
                     "warnings": self.live.warnings,
                 }))
             }
@@ -660,6 +659,7 @@ impl LumapApp {
         let Some((kind, projector)) = actions.scan.clone() else {
             return;
         };
+        self.live.careful = self.panels.scan_careful || actions.scan_careful;
         if let Err(e) = self.start_scan(kind, projector.as_deref(), now) {
             self.panels.error = Some(e);
         }

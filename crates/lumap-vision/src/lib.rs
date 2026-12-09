@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 #![allow(missing_docs, dead_code, unused_imports, clippy::pedantic)]
 
+pub mod careful;
 pub mod closeup;
 pub mod correspondence;
 pub mod depth;

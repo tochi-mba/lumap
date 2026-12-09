@@ -440,7 +440,10 @@ fn timeouts_and_statuses() {
     };
     assert_eq!(config.timeout(&photo), Duration::from_secs(60));
     for long in [
-        LabRequest::Scan { projector: None },
+        LabRequest::Scan {
+            projector: None,
+            careful: false,
+        },
         LabRequest::Record { seconds: 5.0 },
         LabRequest::Realign,
     ] {

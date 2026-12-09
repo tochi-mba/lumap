@@ -5,7 +5,7 @@
 //! Nothing here decides anything about the scan itself, with one exception: a camera that has
 //! been aimed well for a moment starts the framing check again by itself, once a projector.
 
-use super::{Phase, ScanSession, FRAMES_PER_PATTERN};
+use super::{Phase, ScanSession};
 use crate::editor::camera::{self, CameraHub};
 use crate::editor::scan::ScanData;
 use lumap_vision::framing::{self, Framing};
@@ -118,7 +118,7 @@ impl ScanSession {
         } else if self.collected.is_empty() {
             Stage::Seen
         } else {
-            Stage::Photographing(self.collected.len(), FRAMES_PER_PATTERN)
+            Stage::Photographing(self.collected.len(), self.frames_per_pattern())
         }
     }
 
@@ -142,13 +142,23 @@ impl ScanSession {
     }
 
     /// How long the scan still takes at the pace it has kept so far, for this projector and
-    /// the ones after it. `None` until a few patterns are in.
+    /// the ones after it. `None` until a few patterns are in; a careful scan, slow from the
+    /// start, guesses from its settle and frames until then. A projector that turned careful
+    /// part-way is paced by its careful photos alone.
     pub fn time_left(&self, now: Instant) -> Option<Duration> {
         let frames = self.code.as_ref()?.frames().len();
-        if self.frame < PACE_AFTER || self.phase != Phase::Showing {
+        if self.phase != Phase::Showing {
             return None;
         }
-        let each = now.saturating_duration_since(self.began).as_secs_f64() / self.frame as f64;
+        let (from, since) = self.pace.unwrap_or((0, self.began));
+        let paced = self.frame.saturating_sub(from);
+        let each = if paced >= PACE_AFTER {
+            now.saturating_duration_since(since).as_secs_f64() / paced as f64
+        } else if self.careful {
+            self.careful_each().as_secs_f64()
+        } else {
+            return None;
+        };
         let after = self.projectors.len().saturating_sub(self.current + 1);
         let left = frames.saturating_sub(self.frame) + after * frames;
         Some(Duration::from_secs_f64(each * left as f64))

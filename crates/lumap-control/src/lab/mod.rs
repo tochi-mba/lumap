@@ -99,6 +99,8 @@ pub enum LabRequest {
     Scan {
         /// Projector id, or `None` for all of them.
         projector: Option<String>,
+        /// Scan carefully (slower, for daylight) whatever the room.
+        careful: bool,
     },
     /// `POST /lab/closeup`: a close-up scan of one box of a projector's picture, read into
     /// its room scan.

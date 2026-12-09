@@ -16,6 +16,9 @@ use super::{Actions, PanelState};
 use eframe::egui::{self, RichText, Stroke};
 use std::time::Instant;
 
+/// The choice of a careful scan beside "Scan the room".
+pub const CAREFULLY: &str = "Scan carefully (slower, for daylight)";
+
 /// How often the camera's picture is made into a texture, in seconds.
 const CAMERA_EVERY: f64 = 0.08;
 
@@ -92,6 +95,14 @@ pub fn sheet(
                         if ui.button("Try again").clicked() {
                             actions.scan = Some((session.kind, None));
                         }
+                        if session.kind != Kind::Drift
+                            && ui
+                                .button("Try again carefully (slower, for daylight)")
+                                .clicked()
+                        {
+                            actions.scan_careful = true;
+                            actions.scan = Some((session.kind, None));
+                        }
                         if ui.button("Close").clicked() {
                             actions.scan_close = true;
                         }
@@ -136,6 +147,12 @@ fn header(ui: &mut egui::Ui, session: &ScanSession, progress: &Progress) {
             }
         } else {
             ui.label(RichText::new(&progress.projector).weak());
+        }
+        if progress.careful {
+            crate::theme::pill(ui, "careful, for daylight", false).on_hover_text(
+                "Each stripe is photographed slowly and fainter ones are read: the room's \
+                 light washes the projector out, or a careful scan was asked for.",
+            );
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(left) = session.time_left(Instant::now()) {

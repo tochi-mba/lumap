@@ -81,6 +81,12 @@ pub struct ScanInfo {
     /// Areas of the camera's picture the scan could not read well, biggest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub troubles: Vec<Trouble>,
+    /// Scanned carefully, for daylight (see `scan::session::careful`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub careful: bool,
+    /// The careful scan was laid over the projector's earlier scan.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub merged: bool,
 }
 
 /// An area the scan could not read well (see `lumap_vision::trouble`).
@@ -142,6 +148,8 @@ impl ScanData {
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| d.as_secs()),
             troubles: Vec::new(),
+            careful: false,
+            merged: false,
         };
         Self::derive(projector, folder, corr, map, white, black, color, info)
     }

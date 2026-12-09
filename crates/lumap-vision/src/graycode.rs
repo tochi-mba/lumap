@@ -277,6 +277,9 @@ impl Decoder {
                 .round() as u8;
             let mut readable = true;
             let mut missed = 0u32;
+            // The widest band left unread on either axis, counted from the finest stripe of a
+            // full code: a sequence that leaves the finest stripes out reads bands that wide.
+            let mut coarsest = 0u32;
             for (axis, n, start) in [
                 (Axis::X, self.code.bx, self.code.sx),
                 (Axis::Y, self.code.by, self.code.sy),
@@ -316,6 +319,7 @@ impl Decoder {
                     readable = false;
                 }
                 missed = missed.max(unknown - start);
+                coarsest = coarsest.max(unknown);
                 if unknown > 0 {
                     let low = (1u32 << unknown) - 1;
                     bin &= !low;
@@ -343,7 +347,7 @@ impl Decoder {
             if readable && gx < self.code.w && gy < self.code.h {
                 proj[i] = [gx as f32 + 0.5, gy as f32 + 0.5];
                 confidence[i] = contrast;
-                band[i] = unread[i];
+                band[i] = coarsest.min(254) as u8;
                 valid += 1
             }
         }

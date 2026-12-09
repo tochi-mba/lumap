@@ -4,6 +4,7 @@
 use super::super::super::camera::{CameraHub, CameraStatus};
 use super::super::super::scan::Kind;
 use super::super::super::Editor;
+use super::super::scan::CAREFULLY;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText, Stroke};
 use std::time::Instant;
@@ -128,6 +129,11 @@ pub fn card(
             actions.scan = Some((Kind::Drift, None));
         }
     });
+    ui.checkbox(&mut state.scan_careful, CAREFULLY)
+        .on_hover_text(
+        "Photographs each stripe slowly and reads fainter ones: for a room the daylight washes \
+         out. Two or three times as long. A bright room is scanned carefully by itself.",
+    );
 }
 
 /// Says the cameras are being listed. The list arrives from a thread of its own, and the hub

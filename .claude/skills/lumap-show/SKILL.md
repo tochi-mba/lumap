@@ -266,7 +266,11 @@ So: dark and shaded things read, pale things in the light do not (the camera exp
 dark, white paint sits near the top of its range, and the projector adds 5 to 15 levels). The
 scan says so itself with a `washed` trouble and a warning before the stripes. Do this:
 
-1. Scan as usual (`lq.py scan`). Read `troubles`: `washed` areas are the pale surfaces.
+1. Scan as usual (`lq.py scan`). In a bright room the app's scan turns careful by itself: the
+   slow scan below, built in (the answer's `careful` lists the projectors it did that for, and
+   `scan.toml` says `careful = true`; `POST /lab/scan` with `{"careful": true}` forces it).
+   Read `troubles`: `washed` areas are the pale surfaces still unread. Not yet measured on the
+   rig: if a careful scan still leaves them, go on to 2.
 2. Read those slowly. Either `POST /lab/closeup` with `"slow": true` over each washed box, or the
    script, which does the whole projector and needs no box:
    ```bash

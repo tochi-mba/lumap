@@ -269,6 +269,17 @@ fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option
     );
     ui.label(format!("{:.0}% seen", scan.stats.coverage * 100.0))
         .on_hover_text("The share of this projector's pixels the camera saw.");
+    if scan.stats.careful {
+        let how = if scan.stats.merged {
+            "Scanned carefully for daylight, over the earlier scan"
+        } else {
+            "Scanned carefully for daylight"
+        };
+        ui.label(RichText::new(how).weak().small()).on_hover_text(
+            "Its stripes were photographed slowly and fainter ones read. Where only the coarse \
+             stripes read, a place is known to within a band up to 32 projector pixels wide.",
+        );
+    }
     let cut = scan.map.cut_off_edges(scan.corr.cam_w, scan.corr.cam_h);
     if let Some(edge) = cut.first() {
         ui.label(

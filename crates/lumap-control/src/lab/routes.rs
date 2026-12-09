@@ -552,20 +552,27 @@ fn outline_check(body: &[u8]) -> Result<LabRequest, Refusal> {
     })
 }
 
-/// An empty body scans every projector; `{"projector": "<id>"}` scans one.
+/// An empty body scans every projector; `{"projector": "<id>"}` scans one, and
+/// `{"careful": true}` scans carefully (slower, for daylight) whatever the room.
 fn scan(body: &[u8]) -> Result<LabRequest, Refusal> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
     struct Body {
         #[serde(default)]
         projector: Option<String>,
+        #[serde(default)]
+        careful: bool,
     }
 
     if body.iter().all(u8::is_ascii_whitespace) {
-        return Ok(LabRequest::Scan { projector: None });
+        return Ok(LabRequest::Scan {
+            projector: None,
+            careful: false,
+        });
     }
-    let Body { projector } = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
+    let Body { projector, careful } = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
     Ok(LabRequest::Scan {
         projector: projector.map(|p| id(&p, "projector")).transpose()?,
+        careful,
     })
 }

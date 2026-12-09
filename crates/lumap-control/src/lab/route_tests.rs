@@ -114,16 +114,28 @@ fn every_post_route() {
     for every in ["", " \r\n", "{}"] {
         assert_eq!(
             ok("POST", "/lab/scan", every),
-            LabRequest::Scan { projector: None },
+            LabRequest::Scan {
+                projector: None,
+                careful: false
+            },
             "{every:?}"
         );
     }
     assert_eq!(
         ok("POST", "/lab/scan", r#"{"projector":"left"}"#),
         LabRequest::Scan {
-            projector: Some("left".into())
+            projector: Some("left".into()),
+            careful: false
         }
     );
+    assert_eq!(
+        ok("POST", "/lab/scan", r#"{"careful":true}"#),
+        LabRequest::Scan {
+            projector: None,
+            careful: true
+        }
+    );
+    assert_eq!(refused("POST", "/lab/scan", r#"{"careful":"yes"}"#).0, 400);
     assert_eq!(ok("POST", "/lab/realign", ""), LabRequest::Realign);
     assert_eq!(
         ok("POST", "/lab/projector_check", r#"{"projector":"wall"}"#),

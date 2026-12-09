@@ -158,6 +158,8 @@ pub struct Actions {
     pub look: Option<String>,
     /// Start a scan, drift check or re-align (of one projector, or of all).
     pub scan: Option<(crate::editor::scan::Kind, Option<String>)>,
+    /// That scan is careful (slower, for daylight), whatever the checkbox says.
+    pub scan_careful: bool,
     /// Stop the running scan.
     pub scan_cancel: bool,
     /// Close the scan sheet.
@@ -243,6 +245,8 @@ pub struct PanelState {
     pub library: steps::content::LibraryState,
     /// The scan sheet is up.
     pub scan_sheet: bool,
+    /// Scans are careful (slower, for daylight) whatever the room.
+    pub scan_careful: bool,
     /// Setup's camera card shows the live picture.
     pub camera_preview: bool,
     /// The camera picture's texture and when it was made.
@@ -319,6 +323,7 @@ impl Default for PanelState {
             look: 0,
             library: steps::content::LibraryState::default(),
             scan_sheet: false,
+            scan_careful: false,
             camera_preview: false,
             camera_tex: None,
             want_camera: false,

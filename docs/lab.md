@@ -132,7 +132,10 @@ action list.
   `{"kind": "key", "key": "Enter", "modifiers": ["ctrl"]}`, `{"kind": "drag", "from": [x, y],
   "to": [x, y]}` or `{"kind": "scroll", "x": 600, "y": 400, "dy": -120}`, in editor points
   from the window's top-left.
-- `POST /lab/scan` scans every output; `{"projector":"left"}` scans one. Read results from
+- `POST /lab/scan` scans every output; `{"projector":"left"}` scans one; `{"careful": true}`
+  scans carefully whatever the room (slower, for daylight: each stripe photographed slowly as
+  the median of seven frames, fainter stripes read; a bright room gets it by itself). The
+  answer's `careful` lists the projectors scanned carefully. Read results from
   `/lab/scan/<id>/photo.png`, `map.png`, `footprint.png`, `steps.png` (white where the room
   steps back, in the camera's view: the edges of things that stand in front of what is behind
   them) and `/lab/found/<id>` (each surface's `depth_step` is the share of its outline that
