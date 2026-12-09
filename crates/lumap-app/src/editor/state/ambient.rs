@@ -307,6 +307,13 @@ impl Editor {
                     .ok_or_else(|| format!("no look called {name:?}"))?;
                 (own, Some(look.source_kind()))
             }
+            Content::Kind(SourceKind::DeviceStatus(mut d)) => {
+                // A status panel keeps its icons' shape on the place it is put.
+                if d.wide <= 0.0 {
+                    d.wide = shape_of(p, &put.surface).unwrap_or(0.0) as f32;
+                }
+                (own, Some(SourceKind::DeviceStatus(d)))
+            }
             Content::Kind(kind) => (own, Some(kind)),
         };
         let old = p.ambient.piece(&id);
@@ -424,6 +431,25 @@ impl Editor {
 }
 
 /// `v` kept inside `lo..=hi`, or `fallback` when it is not a number.
+/// How many times as wide as tall a surface stands on its projector: the mean of its top and
+/// bottom over the mean of its sides, in the projector's pixels. `None` for a mesh, or a
+/// surface with no size.
+fn shape_of(p: &Project, surface: &str) -> Option<f64> {
+    let s = p.surface(surface)?;
+    let o = p.output(&s.output)?;
+    let lumap_core::warp::WarpKind::Quad(q) = &s.warp else {
+        return None;
+    };
+    let (w, h) = (f64::from(o.width), f64::from(o.height));
+    let len = |a: usize, b: usize| {
+        let (a, b) = (q.corners[a], q.corners[b]);
+        ((b.x - a.x) * w).hypot((b.y - a.y) * h)
+    };
+    let across = (len(0, 1) + len(3, 2)) / 2.0;
+    let down = (len(0, 3) + len(1, 2)) / 2.0;
+    (across > 0.0 && down > 0.0).then(|| across / down)
+}
+
 fn clean(v: f64, lo: f64, hi: f64, fallback: f64) -> f64 {
     if v.is_finite() {
         v.clamp(lo, hi)

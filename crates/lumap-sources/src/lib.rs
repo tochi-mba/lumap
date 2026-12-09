@@ -21,6 +21,7 @@ pub mod room_edges;
 pub mod sequence;
 #[cfg(feature = "spout")]
 pub mod spout;
+pub mod status;
 pub mod timepiece;
 pub mod video;
 
@@ -286,6 +287,8 @@ pub fn open_source(source: &Source, base_dir: &Path) -> Result<Box<dyn FrameSour
 /// of its own when it is first polled (see [`live_input::camera::open_source`]). A camera
 /// source that names no camera is the first camera here, where no show is known;
 /// [`SourceSet`] gives it the show's camera.
+// One arm per kind of source: longer, not harder to read.
+#[allow(clippy::too_many_lines)]
 pub fn open_source_with(
     source: &Source,
     base_dir: &Path,
@@ -390,6 +393,9 @@ pub fn open_source_with(
                 },
             },
         ))),
+        SourceKind::DeviceStatus(look) => {
+            Ok(Box::new(status::DeviceStatusSource::new(look.clone())))
+        }
     }
 }
 

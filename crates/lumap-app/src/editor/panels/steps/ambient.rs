@@ -85,6 +85,17 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
             }),
         ),
     ];
+    all.extend(lumap_core::project::StatusStyle::ALL.map(|style| {
+        (
+            format!("Device status, {}", style.label().to_lowercase()),
+            Content::Kind(SourceKind::DeviceStatus(
+                lumap_core::project::DeviceStatus {
+                    style,
+                    ..Default::default()
+                },
+            )),
+        )
+    }));
     all.extend(lumap_core::looks::LOOKS.iter().map(|l| {
         (
             format!("Look: {}", l.name),

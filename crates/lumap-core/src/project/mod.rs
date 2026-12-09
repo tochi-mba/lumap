@@ -237,6 +237,8 @@ pub enum SourceKind {
         #[serde(default = "default_true", skip_serializing_if = "notice::is_true")]
         images: bool,
     },
+    /// The laptop's battery, its Wi-Fi and the phone's battery, drawn live as icons.
+    DeviceStatus(DeviceStatus),
 }
 
 fn default_fps() -> f64 {
@@ -372,6 +374,7 @@ impl SourceKind {
             Self::Clock { .. } => "clock",
             Self::Notifications { .. } => "notifications",
             Self::NoticeGlow { .. } => "notice-glow",
+            Self::DeviceStatus(_) => "device-status",
         }
     }
 }
@@ -965,6 +968,7 @@ pub mod ambient_sound;
 mod camera;
 mod clockface;
 mod demo;
+mod device;
 mod generators;
 mod migrate;
 mod notice;
@@ -975,6 +979,7 @@ pub use ambient::{day_part, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_L
 pub use camera::{Brush, CameraSetup, PaintInput, RoomEffect, Zone};
 pub use clockface::ClockFace;
 pub use demo::demo_project;
+pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
 pub use migrate::migrate;
 pub use notice::{
     FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK, PICTURE_SCALE, PICTURE_SCALE_RANGE,

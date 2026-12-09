@@ -50,6 +50,9 @@ impl Project {
             }
             ["source", id, rest @ ..] => {
                 let s = self.source(id)?;
+                if let SourceKind::DeviceStatus(d) = &s.kind {
+                    return d.param(rest);
+                }
                 match (rest, &s.kind) {
                     (
                         ["speed"],
@@ -173,6 +176,13 @@ impl Project {
                     .iter_mut()
                     .find(|s| s.id == *id)
                     .ok_or_else(unknown)?;
+                if let SourceKind::DeviceStatus(d) = &mut s.kind {
+                    return match d.apply(rest, &patch.value) {
+                        Some(true) => Ok(()),
+                        Some(false) => Err(bad()),
+                        None => Err(unknown()),
+                    };
+                }
                 if let (
                     ["speed"],
                     SourceKind::Generator { speed, .. } | SourceKind::RoomEdges { speed, .. },

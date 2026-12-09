@@ -12,5 +12,6 @@ pub mod roomview;
 pub mod setup;
 pub mod show;
 pub mod soundtrack;
+pub mod status;
 pub mod turn;
 pub mod watch;

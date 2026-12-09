@@ -75,6 +75,12 @@ action list.
   gives it a picture (PNG, JPEG or GIF) as a message's photo would have: the file is read in
   the background and the notice comes once it has been (`{"image": "reading"}`; no such file
   is an error).
+  `{"do": "ambient_put", "surface": "panel", "content": {"kind": "device_status", "style":
+  "neon"}}` puts a live device status panel there (the laptop's battery, its Wi-Fi and the
+  phone's battery); `style` is `orb`, `minimal`, `neon` or `retro`, and `show_laptop`,
+  `show_wifi`, `show_phone`, `show_labels`, `show_ssid`, `color` (`[r, g, b, a]`), `peak`,
+  `layout` (`auto`, `row`, `stack`) and `wide` are optional. Its shape is measured from the
+  surface, and `/source/<id>/style` and the rest change it live.
   `{"do": "ambient", "enabled": true, "after": 20, "fade": 3, "level": 0.8, "on": true}`
   sets what is given: `on` shows it now or sends it away, `hold` keeps it off, `hour` holds an hour of the day
   (0 to 24) in place of the clock's so the pieces of that part of the day can be looked at now

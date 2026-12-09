@@ -329,6 +329,30 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   it gets (0.6 when not given, live as `/source/<id>/peak`), `color` is its colour (the
   banner's amber when not given), and `speed`, `passes`, `wide` and `images` must be the banner's so the
   two keep time (the menu copies them from the show's banner). It is clear while idle.
+- **Device status.** *Device status, orb* (or *minimal*, *neon*, *retro*) in a piece's content
+  menu, or `"content": {"kind": "device_status", "style": "neon"}`, is a live panel of the
+  computer's battery, its Wi-Fi and the phone's battery, each with a big number and a small
+  label under it. The four styles: *Orb*, a glass orb of liquid at the charge, a beacon whose
+  rings light with the signal, and a phone filling up; *Minimal*, clean line icons inside a
+  thick ring gauge; *Neon*, glowing tube outlines that flicker as they change; *Retro*,
+  pixel-art segments and LCD digits. Each state shows itself: charging flows and pulses up,
+  full glows calmly, low (under 20 %) breathes amber, critical (under 8 %) pulses red once a
+  second without ever flashing the whole panel, a battery just taken off the charger says
+  *unplugged* for a few seconds, strong, fine and weak Wi-Fi light three, two or one ring (weak
+  ones stutter), and offline Wi-Fi or a phone that is not linked is dim, crossed through and
+  slowly fading in and out. Plugging in sends a spark up into the icon; every other change has
+  a short ring of its own. In the inspector: *Status style*, *Status layout* (by the place's
+  shape, in a row or in a stack), a tick for each item, *Show status labels*, *Show the network
+  name* (off by default: the network's name stays off the wall), a colour of its own (amber and
+  red stay for warnings) and *Status brightness* (`peak`, 0.75 when not given). Every one is a
+  live address: `/source/<id>/style` (`orb`, `minimal`, `neon`, `retro`, or 0 to 3),
+  `show_laptop`, `show_wifi`, `show_phone`, `show_labels`, `show_ssid`, `color` (`#rrggbb`, or
+  `auto` for the style's own), `peak`, `layout` (`auto`, `row`, `stack`) and `wide` (the
+  place's width over its height, measured when the panel is put on a surface). On Windows the
+  battery is read through WMI, the Wi-Fi through `netsh`, and the phone's battery from the card
+  Phone Link writes for the Start menu, of which only the battery line is ever read; nothing is
+  logged. It is read every 20 seconds on a thread of its own while a panel is shown. Other
+  systems show every item as unknown for now.
 
 A clock shows the computer's local time and follows summer time. A piece whose surface or
 content was deleted goes with it, in the same undo step.

@@ -106,6 +106,7 @@ fn samples() -> Vec<Action> {
         s(json!({"do": "notice", "title": "Dinner at 8", "body": "see you there"})),
         s(json!({"do": "notice", "title": "A photo", "image": "no/such/made-up.gif"})),
         s(json!({"do": "add_source", "content": {"kind": "clock"}})),
+        s(json!({"do": "add_source", "content": {"kind": "device_status", "style": "neon"}})),
         s(json!({"do": "set_content", "surface": "wall-left", "source": "bars"})),
         s(json!({"do": "align_check"})),
         s(json!({"do": "align_check", "surfaces": ["wall-left"], "apply": true, "tolerance": 0.5})),

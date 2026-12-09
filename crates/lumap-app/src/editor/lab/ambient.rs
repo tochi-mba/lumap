@@ -386,4 +386,42 @@ mod tests {
         )
         .is_err());
     }
+
+    #[test]
+    fn a_device_status_panel_goes_on_the_wall_in_the_style_asked_for() {
+        use lumap_core::project::{DeviceStatus, SourceKind, StatusStyle};
+        let mut e = Editor::new(demo_project(), None);
+        e.enter_show_mode();
+        one(
+            &mut e,
+            json!({"do": "ambient_put", "id": "status", "surface": "wall-left",
+                   "content": {"kind": "device_status", "style": "neon", "show_phone": false}}),
+        )
+        .unwrap();
+        let piece = e.project.ambient.piece("status").unwrap().clone();
+        let SourceKind::DeviceStatus(d) = &e.project.source(&piece.source).unwrap().kind else {
+            panic!("a device status panel")
+        };
+        assert_eq!(d.style, StatusStyle::Neon);
+        assert!(!d.show_phone && d.show_laptop && !d.show_ssid);
+        // Its shape is the surface's, measured as it went on.
+        assert!(d.wide > 0.0, "{}", d.wide);
+        assert!(e.sources.contains(&piece.source));
+        assert_eq!(state(&e)["pieces"][0]["kind"], "device-status");
+        // Its style is a live address.
+        let at = format!("/source/{}/style", piece.source);
+        param(&mut e, &at, ParamValue::Text("retro".into())).unwrap();
+        let SourceKind::DeviceStatus(d) = &e.project.source(&piece.source).unwrap().kind else {
+            panic!("still a panel")
+        };
+        assert_eq!(
+            d,
+            &DeviceStatus {
+                style: StatusStyle::Retro,
+                show_phone: false,
+                wide: d.wide,
+                ..DeviceStatus::default()
+            }
+        );
+    }
 }

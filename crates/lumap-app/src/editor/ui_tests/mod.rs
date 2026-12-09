@@ -800,6 +800,7 @@ mod music_tests;
 mod record_tests;
 mod show_tests;
 mod startup_tests;
+mod status_tests;
 mod turn_tests;
 mod update_tests;
 

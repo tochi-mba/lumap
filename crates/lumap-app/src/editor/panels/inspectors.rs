@@ -298,6 +298,10 @@ fn source_inspector(
             let kind = source.kind.clone();
             super::steps::ambient::notice_controls(ui, editor, id, &kind);
         }
+        SourceKind::DeviceStatus(_) => {
+            let kind = source.kind.clone();
+            super::steps::status::controls(ui, editor, id, &kind);
+        }
         SourceKind::RoomView { .. } | SourceKind::RoomEdges { .. } => {
             let kind = source.kind.clone();
             super::steps::roomview::controls(ui, editor, id, &kind);
