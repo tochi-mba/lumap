@@ -4,8 +4,10 @@
 pub mod ambient;
 pub mod camera;
 pub mod content;
+mod content_widgets;
 pub mod controllers;
 pub mod map;
+pub mod now_playing;
 pub mod record;
 pub mod room;
 pub mod roomview;

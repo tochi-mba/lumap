@@ -54,6 +54,9 @@ impl Project {
                 if let SourceKind::DeviceStatus(d) = &s.kind {
                     return d.param(rest);
                 }
+                if let SourceKind::NowPlaying(np) = &s.kind {
+                    return np.param(rest);
+                }
                 match (rest, &s.kind) {
                     (
                         ["speed"],
@@ -187,6 +190,13 @@ impl Project {
                     .ok_or_else(unknown)?;
                 if let SourceKind::DeviceStatus(d) = &mut s.kind {
                     return match d.apply(rest, &patch.value) {
+                        Some(true) => Ok(()),
+                        Some(false) => Err(bad()),
+                        None => Err(unknown()),
+                    };
+                }
+                if let SourceKind::NowPlaying(np) = &mut s.kind {
+                    return match np.apply(rest, &patch.value) {
                         Some(true) => Ok(()),
                         Some(false) => Err(bad()),
                         None => Err(unknown()),

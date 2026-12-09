@@ -71,6 +71,118 @@ const SIGNAL: [f32; 4] = [0.84, 1.0, 0.25, 1.0];
 /// Every built-in look, grouped by category in menu order.
 pub const LOOKS: &[Look] = &[
     Look {
+        name: "Astrolabe vault",
+        kind: GeneratorKind::AstrolabeVault,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Coffered obsidian-and-gold alcove with a floating kinetic astrolabe. Built for upper door panels and recesses.",
+    },
+    Look {
+        name: "Kyoto rain window",
+        kind: GeneratorKind::KyotoWindow,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Recessed dark-bronze midnight garden window with falling rain streaks and warm lantern bokeh.",
+    },
+    Look {
+        name: "Cathedral corridor",
+        kind: GeneratorKind::CathedralCorridor,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Receding obsidian and brushed-gold Art-Deco arches for tall narrow doors and panels.",
+    },
+    Look {
+        name: "Kintsugi moon",
+        kind: GeneratorKind::KintsugiMoon,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Rotating 3D volcanic moon sphere fractured with glowing champagne-gold seams. Great on bowls, globes, or domes.",
+    },
+    Look {
+        name: "Cove molding",
+        kind: GeneratorKind::MoldingGlow,
+        color: [1.0, 0.85, 0.56, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Add,
+        blurb: "Dual warm gold and cyan light filaments tracing a dark recessed frame perimeter.",
+    },
+    Look {
+        name: "Water caustics",
+        kind: GeneratorKind::Caustics,
+        color: [0.65, 0.90, 1.0, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Screen,
+        blurb: "Shimmering dual-phase underwater light caustics for under-counter coves, floors, and ceilings.",
+    },
+    Look {
+        name: "Cartographer compass",
+        kind: GeneratorKind::CompassRose,
+        color: [1.0, 0.86, 0.54, 1.0],
+        speed: 1.0,
+        blend: BlendMode::Add,
+        blurb: "Gilded navigational star rose and slowly rotating degree rings.",
+    },
+    Look {
+        name: "Cafe wall",
+        kind: GeneratorKind::CafeWall,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Sliding high-contrast tiles whose straight grey mortar lines appear to tilt and sway from any angle.",
+    },
+    Look {
+        name: "Barber pole",
+        kind: GeneratorKind::BarberPole,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Diagonal ribbons with amber seams that appear to climb endlessly up narrow panels.",
+    },
+    Look {
+        name: "Infinite shaft",
+        kind: GeneratorKind::InfiniteTunnel,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Stepped amber and periwinkle frames falling continuously into deep perspective.",
+    },
+    Look {
+        name: "Spinning column",
+        kind: GeneratorKind::KineticColumn,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Kinetic-depth rotating cylinder of dots that flips spin direction as you watch.",
+    },
+    Look {
+        name: "Stepping feet",
+        kind: GeneratorKind::SteppingFeet,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Amber and periwinkle blocks gliding at the exact same speed while seeming to step in turns.",
+    },
+    Look {
+        name: "Lilac chaser",
+        kind: GeneratorKind::LilacChaser,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Ten soft rose discs around a cross; stare at the centre to conjure a vivid green afterimage.",
+    },
+    Look {
+        name: "Waterfall drift",
+        kind: GeneratorKind::Waterfall,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Flowing indigo ripples that pause beside an amber dot to trigger an upward motion aftereffect.",
+    },
+    Look {
         name: "Edge chase",
         kind: GeneratorKind::EdgeChase,
         color: SIGNAL,
@@ -201,15 +313,16 @@ pub fn find(name: &str) -> Option<&'static Look> {
         .find(|l| l.name.eq_ignore_ascii_case(name.trim()))
 }
 
-/// The looks shown on the welcome screen: one per category, the most striking first.
-pub const FEATURED: [&str; 7] = [
+/// The looks shown on the welcome screen: flagship scenes, illusions, and classics.
+pub const FEATURED: [&str; 8] = [
+    "Astrolabe vault",
+    "Kyoto rain window",
+    "Kintsugi moon",
+    "Cafe wall",
     "Anniversary",
     "Edge chase",
-    "Night windows",
-    "Campfire",
     "Northern lights",
-    "Disco floor",
-    "Starfield",
+    "Campfire",
 ];
 
 #[cfg(test)]
@@ -273,6 +386,6 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn the_docs_count_the_looks_right() {
-    // README, CHANGELOG and the website say "seventeen"; change them together with this list.
-    assert_eq!(LOOKS.len(), 17);
+    // README, CHANGELOG and the website say "thirty-one"; change them together with this list.
+    assert_eq!(LOOKS.len(), 31);
 }

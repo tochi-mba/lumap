@@ -179,13 +179,13 @@ impl Default for DeviceStatus {
 }
 
 /// `#rrggbb` for a colour, as the `color` address reads and takes it.
-fn hex(c: [f32; 4]) -> String {
+pub(super) fn hex(c: [f32; 4]) -> String {
     let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     format!("#{:02x}{:02x}{:02x}", b(c[0]), b(c[1]), b(c[2]))
 }
 
 /// A colour from `#rrggbb` (the `#` may be left out).
-fn from_hex(text: &str) -> Option<[f32; 4]> {
+pub(super) fn from_hex(text: &str) -> Option<[f32; 4]> {
     let t = text.trim().trim_start_matches('#');
     if t.len() != 6 || !t.is_ascii() {
         return None;

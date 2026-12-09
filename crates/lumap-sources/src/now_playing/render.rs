@@ -1,0 +1,548 @@
+//! Frame renderer for [`lumap_core::project::NowPlaying`] using [`crate::status::canvas`].
+
+use crate::live_input::now_playing::{MediaReading, Track, Volume};
+use crate::status::canvas::{mix, Canvas, Ink, Rgb};
+use crate::Frame;
+use ab_glyph::FontRef;
+use lumap_core::project::{NowPlaying, NowPlayingStyle};
+use std::f32::consts::TAU;
+
+/// Smoothed real-time audio envelope and bar trail driving the visualizer and disc spin.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AudioMotion {
+    /// Current normalized audio peak envelope in `0.0..=1.0`.
+    pub env: f32,
+    /// Circular/shift peak trail (`levels[0]` is newest, expanding outward from center).
+    pub levels: [f32; 18],
+}
+
+#[derive(Clone, Copy)]
+struct DrawCtx<'a> {
+    look: &'a NowPlaying,
+    reading: &'a MediaReading,
+    motion: AudioMotion,
+    pal: ThemePalette,
+    font: Option<&'a FontRef<'a>>,
+    t: f64,
+}
+
+#[derive(Clone, Copy)]
+struct ThemePalette {
+    accent: Rgb,
+    secondary: Rgb,
+    text: Rgb,
+    muted: Rgb,
+    frame_dim: Rgb,
+    warn: Rgb,
+}
+
+fn palette(style: NowPlayingStyle, custom: Option<[f32; 4]>) -> ThemePalette {
+    let mut p = match style {
+        NowPlayingStyle::Atelier => ThemePalette {
+            accent: [1.00, 0.85, 0.56],
+            secondary: [0.36, 0.86, 1.00],
+            text: [1.00, 0.96, 0.88],
+            muted: [0.62, 0.58, 0.50],
+            frame_dim: [0.16, 0.14, 0.12],
+            warn: [0.95, 0.45, 0.38],
+        },
+        NowPlayingStyle::Minimal => ThemePalette {
+            accent: [0.92, 0.94, 0.98],
+            secondary: [0.70, 0.78, 0.90],
+            text: [0.98, 0.98, 1.00],
+            muted: [0.55, 0.58, 0.64],
+            frame_dim: [0.18, 0.20, 0.24],
+            warn: [0.95, 0.48, 0.42],
+        },
+        NowPlayingStyle::Neon => ThemePalette {
+            accent: [0.32, 0.92, 1.00],
+            secondary: [1.00, 0.34, 0.76],
+            text: [0.95, 0.98, 1.00],
+            muted: [0.52, 0.66, 0.78],
+            frame_dim: [0.12, 0.22, 0.32],
+            warn: [1.00, 0.38, 0.35],
+        },
+        NowPlayingStyle::Retro => ThemePalette {
+            accent: [1.00, 0.72, 0.26],
+            secondary: [0.94, 0.48, 0.18],
+            text: [1.00, 0.86, 0.56],
+            muted: [0.65, 0.48, 0.25],
+            frame_dim: [0.22, 0.16, 0.08],
+            warn: [1.00, 0.36, 0.28],
+        },
+    };
+    if let Some(c) = custom {
+        let rgb = [
+            c[0].clamp(0.0, 1.0),
+            c[1].clamp(0.0, 1.0),
+            c[2].clamp(0.0, 1.0),
+        ];
+        p.accent = rgb;
+        p.secondary = mix(rgb, [1.0, 1.0, 1.0], 0.28);
+    }
+    p
+}
+
+fn fit_text(font: &FontRef<'_>, text: &str, max_px: f32, size: f32, track: f32) -> String {
+    if text.is_empty() || Canvas::measure(font, text, size, track) <= max_px {
+        return text.to_string();
+    }
+    let mut s: String = text.chars().take(48).collect();
+    while !s.is_empty() {
+        let candidate = format!("{s}...");
+        if Canvas::measure(font, &candidate, size, track) <= max_px {
+            return candidate;
+        }
+        s.pop();
+    }
+    String::new()
+}
+
+fn fmt_time(secs: f64) -> String {
+    let s = secs.max(0.0).floor() as u64;
+    format!("{}:{:02}", s / 60, s % 60)
+}
+
+fn draw_art(c: &mut Canvas, ctx: &DrawCtx<'_>, active: bool, center: (f32, f32), art_size: f32) {
+    let (art_cx, art_cy) = center;
+    let hw = art_size * 0.5;
+    let track = ctx.reading.track.as_ref();
+    let drawn_art = track
+        .and_then(|tr| tr.art.as_ref())
+        .filter(|a| a.width > 0 && a.height > 0);
+    if let Some(art) = drawn_art {
+        c.blit_rounded_rgb(
+            art_cx,
+            art_cy,
+            hw - 2.0,
+            hw - 2.0,
+            7.0,
+            art.width,
+            art.height,
+            &art.rgba,
+            0.85,
+        );
+        c.rounded_outline(
+            art_cx,
+            art_cy,
+            hw,
+            hw,
+            8.0,
+            1.8,
+            Ink::new(ctx.pal.accent, 0.72).glow(0.35, 4.0),
+        );
+    } else {
+        c.rounded(
+            art_cx,
+            art_cy,
+            hw,
+            hw,
+            8.0,
+            Ink::new(ctx.pal.frame_dim, 0.45),
+        );
+        c.rounded_outline(
+            art_cx,
+            art_cy,
+            hw,
+            hw,
+            8.0,
+            1.8,
+            Ink::new(ctx.pal.accent, 0.55),
+        );
+        let spin = if active {
+            (ctx.t as f32 * 1.8).rem_euclid(TAU)
+        } else {
+            0.4
+        };
+        c.ring(
+            art_cx,
+            art_cy,
+            hw * 0.56,
+            2.0,
+            Ink::new(ctx.pal.secondary, 0.55),
+        );
+        c.arc(
+            art_cx,
+            art_cy,
+            hw * 0.34,
+            2.2,
+            spin,
+            2.2,
+            Ink::new(ctx.pal.accent, 0.82),
+        );
+        c.disc(art_cx, art_cy, 3.2, Ink::new(ctx.pal.text, 0.85));
+    }
+}
+
+fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, dims: (f32, f32)) -> f32 {
+    let (w, pad) = dims;
+    let track = ctx.reading.track.as_ref();
+    let art_size = (w * 0.21).clamp(44.0, 88.0);
+    let live_audio = ctx.motion.env > 0.025;
+    let is_playing = track.is_some_and(|tr| tr.playing) || (track.is_none() && live_audio);
+    let has_active = track.is_some() || live_audio;
+
+    let text_x = if ctx.look.show_art {
+        draw_art(
+            c,
+            ctx,
+            is_playing,
+            (pad + art_size * 0.5, pad + art_size * 0.5),
+            art_size,
+        );
+        pad + art_size + pad * 0.75
+    } else {
+        pad
+    };
+
+    let text_w = (w - text_x - pad).max(40.0);
+    if let Some(f) = ctx.font {
+        let status_label = match track {
+            Some(tr) if tr.playing => format!("PLAYING · {}", tr.app.to_uppercase()),
+            Some(tr) if live_audio => format!("LIVE AUDIO · {}", tr.app.to_uppercase()),
+            Some(tr) => format!("PAUSED · {}", tr.app.to_uppercase()),
+            None if live_audio => "LIVE AUDIO · PLAYING".into(),
+            None => "IDLE · NO AUDIO".into(),
+        };
+        let badge_ink = Ink::new(
+            if is_playing {
+                ctx.pal.secondary
+            } else {
+                ctx.pal.muted
+            },
+            0.88,
+        );
+        c.text(
+            f,
+            &status_label,
+            (text_x, pad + 7.0),
+            9.5,
+            0.0,
+            0.08,
+            badge_ink,
+        );
+
+        let title = track.map_or(
+            if live_audio {
+                "System Audio"
+            } else {
+                "No Track Playing"
+            },
+            |tr| tr.title.as_str(),
+        );
+        let title_fit = fit_text(f, title, text_w, 17.0, 0.01);
+        let title_col = if has_active {
+            ctx.pal.text
+        } else {
+            ctx.pal.muted
+        };
+        c.text(
+            f,
+            &title_fit,
+            (text_x, pad + 26.0),
+            17.0,
+            0.0,
+            0.01,
+            Ink::new(title_col, 0.96).glow(0.18, 3.0),
+        );
+
+        let artist = track.map_or(
+            if live_audio {
+                "Playing on this device"
+            } else {
+                "Start music on this device"
+            },
+            |tr| {
+                if tr.artist.is_empty() {
+                    tr.app.as_str()
+                } else {
+                    tr.artist.as_str()
+                }
+            },
+        );
+        let artist_fit = fit_text(f, artist, text_w, 12.5, 0.01);
+        let sub_col = if is_playing {
+            ctx.pal.accent
+        } else {
+            ctx.pal.muted
+        };
+        c.text(
+            f,
+            &artist_fit,
+            (text_x, pad + 47.0),
+            12.5,
+            0.0,
+            0.01,
+            Ink::new(sub_col, 0.90),
+        );
+    }
+    pad + art_size + pad * 0.55
+}
+
+fn draw_visualizer(c: &mut Canvas, ctx: &DrawCtx<'_>, box_rect: [f32; 4]) -> f32 {
+    let [x0, y_top, width, height] = box_rect;
+    let bars = 18usize;
+    let step = width / bars as f32;
+    let bar_hw = (step * 0.30).max(2.0);
+    let y_bot = y_top + height;
+    let phase = (ctx.t as f32) * TAU / 12.0;
+    let retro = ctx.look.style == NowPlayingStyle::Retro;
+    let track = ctx.reading.track.as_ref();
+    let playing = track.is_some_and(|tr| tr.playing);
+    let live_audio = ctx.motion.env > 0.02;
+
+    for k in 0..bars {
+        let fk = k as f32;
+        let frac = fk / (bars - 1) as f32;
+        let dist = ((fk - 8.5).abs() * 2.0).round() as usize;
+        let peak_trail = ctx.motion.levels[dist.min(17)];
+        let amp = if live_audio {
+            let ripple = 0.72 + 0.28 * (phase * 4.0 + fk * 0.85).sin();
+            let shape = 1.0 - 0.18 * (fk - 8.5).abs() / 8.5;
+            (0.10 + peak_trail * 0.92 * shape * ripple).clamp(0.10, 1.0)
+        } else if playing {
+            let breath = 0.5 + 0.5 * (phase * 2.0 + fk * 0.65).sin();
+            0.14 + 0.10 * breath
+        } else if track.is_some() {
+            0.12 + 0.04 * (phase + fk * 0.45).sin()
+        } else {
+            0.08 + 0.03 * (phase + fk * 0.35).sin()
+        };
+        let bh = (height * amp).max(4.0);
+        let cx = x0 + (fk + 0.5) * step;
+        let col = mix(ctx.pal.accent, ctx.pal.secondary, frac);
+        let active = live_audio || playing;
+        let alpha = if active {
+            0.55 + 0.40 * peak_trail.max(if playing { 0.35 } else { 0.0 })
+        } else {
+            0.38
+        };
+        let glow = if ctx.look.style == NowPlayingStyle::Neon {
+            0.45
+        } else {
+            0.16
+        };
+        if retro {
+            let segs = ((bh / 6.0).ceil() as usize).max(1);
+            for s in 0..segs {
+                let sy = y_bot - (s as f32 + 0.5) * 6.0;
+                if sy >= y_top {
+                    c.rounded(cx, sy, bar_hw, 2.0, 0.8, Ink::new(col, alpha));
+                }
+            }
+        } else {
+            c.rounded(
+                cx,
+                y_bot - bh * 0.5,
+                bar_hw,
+                bh * 0.5,
+                1.8,
+                Ink::new(col, alpha).glow(glow, 3.0),
+            );
+        }
+    }
+    y_bot + 10.0
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_progress(
+    c: &mut Canvas,
+    track: Option<&Track>,
+    reading: &MediaReading,
+    pal: ThemePalette,
+    font: Option<&FontRef<'_>>,
+    x0: f32,
+    y_mid: f32,
+    width: f32,
+) -> f32 {
+    let cx = x0 + width * 0.5;
+    c.rounded(
+        cx,
+        y_mid,
+        width * 0.5,
+        2.4,
+        2.0,
+        Ink::new(pal.frame_dim, 0.65),
+    );
+    if let Some(tr) = track.filter(|t| t.length_s > 1.0) {
+        let elapsed = if tr.playing {
+            reading
+                .sampled_at
+                .map_or(0.0, |at| at.elapsed().as_secs_f64().min(8.0))
+        } else {
+            0.0
+        };
+        let pos = (tr.position_s + elapsed).clamp(0.0, tr.length_s);
+        let frac = (pos / tr.length_s) as f32;
+        let fw = (width * frac).max(6.0);
+        c.rounded(
+            x0 + fw * 0.5,
+            y_mid,
+            fw * 0.5,
+            2.4,
+            2.0,
+            Ink::new(pal.accent, 0.90).glow(0.25, 3.0),
+        );
+        c.disc(x0 + width * frac, y_mid, 4.0, Ink::new(pal.text, 0.95));
+        if let Some(f) = font {
+            c.text(
+                f,
+                &fmt_time(pos),
+                (x0, y_mid + 12.0),
+                9.5,
+                0.0,
+                0.02,
+                Ink::new(pal.muted, 0.85),
+            );
+            c.text(
+                f,
+                &fmt_time(tr.length_s),
+                (x0 + width, y_mid + 12.0),
+                9.5,
+                1.0,
+                0.02,
+                Ink::new(pal.muted, 0.85),
+            );
+        }
+        return y_mid + 24.0;
+    }
+    y_mid + 12.0
+}
+
+fn draw_volume(
+    c: &mut Canvas,
+    vol: Option<Volume>,
+    pal: ThemePalette,
+    font: Option<&FontRef<'_>>,
+    x0: f32,
+    y_top: f32,
+    width: f32,
+) {
+    let mid_y = y_top + 12.0;
+    let muted = vol.is_some_and(|v| v.muted);
+    let col = if muted { pal.warn } else { pal.secondary };
+    if let Some(f) = font {
+        let title = if muted { "MUTED" } else { "VOLUME" };
+        c.text(f, title, (x0, mid_y), 10.5, 0.0, 0.08, Ink::new(col, 0.92));
+        let pct = vol.map_or_else(|| "--".into(), |v| format!("{}%", v.percent));
+        c.text(
+            f,
+            &pct,
+            (x0 + width, mid_y),
+            11.5,
+            1.0,
+            0.02,
+            Ink::new(pal.text, 0.95),
+        );
+    }
+    let bar_x0 = x0 + 62.0;
+    let bar_w = (width - 106.0).max(40.0);
+    c.rounded(
+        bar_x0 + bar_w * 0.5,
+        mid_y,
+        bar_w * 0.5,
+        3.5,
+        2.5,
+        Ink::new(pal.frame_dim, 0.65),
+    );
+    let frac = vol.map_or(0.0, |v| f32::from(v.percent.min(100)) / 100.0);
+    if frac > 0.01 {
+        let fw = (bar_w * frac).max(5.0);
+        c.rounded(
+            bar_x0 + fw * 0.5,
+            mid_y,
+            fw * 0.5,
+            3.5,
+            2.5,
+            Ink::new(col, if muted { 0.45 } else { 0.88 }).glow(0.28, 3.0),
+        );
+    }
+}
+
+/// Renders one RGBA8 [`Frame`] of `look` for `reading` at frame-clock time `t`.
+#[must_use]
+pub fn draw(
+    look: &NowPlaying,
+    reading: &MediaReading,
+    motion: AudioMotion,
+    t: f64,
+    font: Option<&FontRef<'_>>,
+    width: u32,
+    height: u32,
+) -> Frame {
+    let w = width.max(64) as f32;
+    let h = height.max(64) as f32;
+    let mut c = Canvas::new(width.max(64), height.max(64));
+    let pal = palette(look.style, look.color);
+    let pad = 16.0;
+    let ctx = DrawCtx {
+        look,
+        reading,
+        motion,
+        pal,
+        font,
+        t,
+    };
+
+    // Subtle dark recessed architectural bezel around perimeter.
+    c.rounded_outline(
+        w * 0.5,
+        h * 0.5,
+        w * 0.5 - 3.0,
+        h * 0.5 - 3.0,
+        10.0,
+        1.6,
+        Ink::new(pal.frame_dim, 0.85),
+    );
+    c.rounded_outline(
+        w * 0.5,
+        h * 0.5,
+        w * 0.5 - 3.0,
+        h * 0.5 - 3.0,
+        10.0,
+        1.0,
+        Ink::new(pal.accent, 0.30).glow(0.25, 4.0),
+    );
+
+    let track = reading.track.as_ref();
+    let mut y = draw_header(&mut c, &ctx, (w, pad));
+
+    let vol_h = if look.show_volume { 28.0 } else { 0.0 };
+    let prog_h = if look.show_progress { 26.0 } else { 0.0 };
+    let avail = (h - pad - y - vol_h - prog_h - 6.0).max(16.0);
+
+    if look.show_visualizer {
+        y = draw_visualizer(
+            &mut c,
+            &ctx,
+            [pad, y, w - 2.0 * pad, avail.clamp(22.0, 56.0)],
+        );
+    }
+
+    if look.show_progress {
+        y = draw_progress(
+            &mut c,
+            track,
+            reading,
+            pal,
+            font,
+            pad,
+            y + 6.0,
+            w - 2.0 * pad,
+        );
+    }
+
+    if look.show_volume {
+        draw_volume(
+            &mut c,
+            reading.volume,
+            pal,
+            font,
+            pad,
+            y.min(h - pad - 24.0),
+            w - 2.0 * pad,
+        );
+    }
+
+    c.into_frame(look.peak)
+}

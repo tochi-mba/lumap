@@ -569,6 +569,7 @@ fn describe(kind: &SourceKind) -> String {
         SourceKind::Notifications { .. } => "the computer's notifications".to_string(),
         SourceKind::NoticeGlow { .. } => "a glow at each notification".to_string(),
         SourceKind::DeviceStatus(d) => format!("device status, {}", d.style.name()),
+        SourceKind::NowPlaying(np) => format!("now playing, {}", np.style.name()),
         SourceKind::RoomView { content } => format!("{content} over the room"),
         SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
     }

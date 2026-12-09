@@ -2,7 +2,7 @@
 
 What lumap does on each platform, generated from `docs/platforms.json` by `cargo xtask platforms`; CI fails when this file is stale. A *supported* cell names the test or file that proves it; *planned* is on the way; *n/a* does not apply there.
 
-Totals: windows: 34 supported, macos: 26 supported, linux: 25 supported.
+Totals: windows: 35 supported, macos: 26 supported, linux: 25 supported.
 
 | Capability | Windows | macOS | Linux | Proof |
 |---|---|---|---|---|
@@ -13,8 +13,8 @@ Totals: windows: 34 supported, macos: 26 supported, linux: 25 supported.
 | PNG and JPEG sources | supported | supported | supported | `image_round_trip_and_errors` |
 | Video through ffmpeg (bundled on Windows; PATH elsewhere) | supported | supported | supported | `ffmpeg_is_found_in_the_setting_then_beside_the_exe_then_on_the_path` |
 | Image sequences and GIFs | supported | supported | supported | `folder_and_gif_sources` |
-| Six animated generators | supported | supported | supported | `every_generator_is_deterministic_and_consistent` |
-| Built-in looks (generators with colour, speed and blend) | supported | supported | supported | `applying_a_look_points_the_surface_at_it_and_is_idempotent` |
+| Animated generators, curated architectural scenes, and view-independent optical illusions | supported | supported | supported | `every_generator_is_deterministic_and_consistent` |
+| Thirty-one built-in looks and live widgets ready from the Content Library | supported | supported | supported | `applying_a_look_points_the_surface_at_it_and_is_idempotent` |
 | Live input from Spout senders | supported | n/a | n/a | `lifecycle` |
 | Live input from Syphon servers | n/a | planned | n/a | `` |
 | Webcam capture and Camera live input | supported | supported | supported | `crates/lumap-sources/src/live_input/camera` |
@@ -39,5 +39,6 @@ Totals: windows: 34 supported, macos: 26 supported, linux: 25 supported.
 | In-app updates from GitHub Releases | supported | planned | planned | `notify_mode_checks_offers_downloads_on_request_and_installs_on_request` |
 | Ambient scene between shows; its clock shows local time (the offset is asked of PowerShell on Windows, of date elsewhere) | supported | supported | supported | `this_system_says_its_offset` |
 | Device status panel: the computer's battery and Wi-Fi and the linked phone's battery, read live | supported | planned | planned | `only_windows_reads_device_status_and_elsewhere_it_is_unknown` |
+| Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live | supported | planned | planned | `windows_media_reader_matches_os_capabilities` |
 | Notifications banner: the computer's own notifications scroll across the wall as they arrive | supported | planned | planned | `only_windows_has_a_reader_and_it_ends_with_lumap` |
 | Built and tested on every push | supported | supported | supported | `.github/workflows/ci.yml` |

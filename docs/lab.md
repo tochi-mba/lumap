@@ -75,6 +75,11 @@ action list.
   gives it a picture (PNG, JPEG or GIF) as a message's photo would have: the file is read in
   the background and the notice comes once it has been (`{"image": "reading"}`; no such file
   is an error).
+  `{"do": "ambient_put", "surface": "door", "content": {"kind": "now_playing", "style":
+  "atelier"}}` puts a live Now Playing + spectrum visualizer + master speaker volume panel there;
+  `style` is `atelier`, `minimal`, `neon` or `retro`, and `show_art`, `show_visualizer`,
+  `show_volume`, `show_progress`, `color`, `peak` and `wide` are optional and live-editable at
+  `/source/<id>/*`.
   `{"do": "ambient_put", "surface": "panel", "content": {"kind": "device_status", "style":
   "neon"}}` puts a live device status panel there (the laptop's battery, its Wi-Fi and the
   phone's battery); `style` is `orb`, `minimal`, `neon` or `retro`, and `show_laptop`,

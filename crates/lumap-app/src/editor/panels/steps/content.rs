@@ -8,6 +8,7 @@ use super::super::super::handles::{contains, handles, Mapping};
 use super::super::super::thumbs::downscale;
 use super::super::super::{Editor, Selection};
 use super::super::{Actions, PanelState};
+use super::content_widgets::{self, WidgetPreset};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::looks::LOOKS;
 use lumap_core::project::{GeneratorCategory, SourceKind, TestPattern};
@@ -31,6 +32,8 @@ pub enum Tile {
     Look(usize),
     /// Content already in the show.
     Source(String),
+    /// A built-in live widget (now playing, device status, clock, notifications).
+    Widget(WidgetPreset),
     /// A test pattern.
     Pattern(TestPattern),
     /// Plain white.
@@ -51,6 +54,8 @@ pub enum Filter {
     All,
     /// Looks of one category.
     Looks(GeneratorCategory),
+    /// Live clocks, now-playing, device status, and notifications widgets.
+    Widgets,
     /// Media and live inputs already in the show.
     Media,
     /// Test patterns and white.
@@ -66,6 +71,8 @@ pub struct LibraryState {
     previews: HashMap<usize, (f64, egui::TextureHandle)>,
     /// Pattern previews, drawn once.
     patterns: HashMap<&'static str, egui::TextureHandle>,
+    /// Widget previews, drawn once.
+    widgets: HashMap<WidgetPreset, egui::TextureHandle>,
     /// Look previews still allowed to move on this frame.
     budget: usize,
 }
@@ -96,6 +103,7 @@ pub fn apply_tile(editor: &mut Editor, tile: &Tile, surface: &str) {
             return;
         }
         Tile::Source(id) => id.clone(),
+        Tile::Widget(preset) => content_widgets::apply_widget(editor, *preset, surface),
         Tile::Pattern(p) => find_or_add(editor, &SourceKind::TestPattern { pattern: *p }),
         Tile::White => find_or_add(
             editor,
@@ -255,6 +263,29 @@ pub fn library(
                         }
                     });
                 }
+                if matches!(filter, Filter::All | Filter::Widgets) {
+                    crate::theme::section_header(ui, "Live widgets");
+                    grid(ui, |ui| {
+                        for preset in WidgetPreset::ALL {
+                            let lib = &mut state.library;
+                            let r = tile_response(
+                                ui,
+                                &Tile::Widget(preset),
+                                preset.label(),
+                                preset.blurb(),
+                                |ctx| {
+                                    Some(
+                                        content_widgets::preview_texture(ctx, &mut lib.widgets, preset)
+                                            .id(),
+                                    )
+                                },
+                            );
+                            if r.clicked() {
+                                clicked = Some(Tile::Widget(preset));
+                            }
+                        }
+                    });
+                }
                 if matches!(filter, Filter::All | Filter::Media) {
                     crate::theme::section_header(ui, "In this show");
                     let media: Vec<(String, bool)> = editor
@@ -399,6 +430,7 @@ fn filters(ui: &mut egui::Ui, filter: &mut Filter) {
         for c in GeneratorCategory::ALL {
             ui.selectable_value(filter, Filter::Looks(c), c.label());
         }
+        ui.selectable_value(filter, Filter::Widgets, "Widgets");
         ui.selectable_value(filter, Filter::Media, "Your media");
         ui.selectable_value(filter, Filter::Patterns, "Patterns");
     });

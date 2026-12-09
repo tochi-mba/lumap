@@ -9,8 +9,8 @@
     { "id": "images", "capability": "PNG and JPEG sources", "windows": "supported", "macos": "supported", "linux": "supported", "test": "image_round_trip_and_errors" },
     { "id": "video", "capability": "Video through ffmpeg (bundled on Windows; PATH elsewhere)", "windows": "supported", "macos": "supported", "linux": "supported", "test": "ffmpeg_is_found_in_the_setting_then_beside_the_exe_then_on_the_path" },
     { "id": "sequences", "capability": "Image sequences and GIFs", "windows": "supported", "macos": "supported", "linux": "supported", "test": "folder_and_gif_sources" },
-    { "id": "generators", "capability": "Six animated generators", "windows": "supported", "macos": "supported", "linux": "supported", "test": "every_generator_is_deterministic_and_consistent" },
-    { "id": "looks", "capability": "Built-in looks (generators with colour, speed and blend)", "windows": "supported", "macos": "supported", "linux": "supported", "test": "applying_a_look_points_the_surface_at_it_and_is_idempotent" },
+    { "id": "generators", "capability": "Animated generators, curated architectural scenes, and view-independent optical illusions", "windows": "supported", "macos": "supported", "linux": "supported", "test": "every_generator_is_deterministic_and_consistent" },
+    { "id": "looks", "capability": "Thirty-one built-in looks and live widgets ready from the Content Library", "windows": "supported", "macos": "supported", "linux": "supported", "test": "applying_a_look_points_the_surface_at_it_and_is_idempotent" },
     { "id": "live-spout", "capability": "Live input from Spout senders", "windows": "supported", "macos": "n/a", "linux": "n/a", "test": "lifecycle" },
     { "id": "live-syphon", "capability": "Live input from Syphon servers", "windows": "n/a", "macos": "planned", "linux": "n/a", "test": "" },
     { "id": "camera", "capability": "Webcam capture and Camera live input", "windows": "supported", "macos": "supported", "linux": "supported", "test": "crates/lumap-sources/src/live_input/camera" },
@@ -35,6 +35,7 @@
     { "id": "updater", "capability": "In-app updates from GitHub Releases", "windows": "supported", "macos": "planned", "linux": "planned", "test": "notify_mode_checks_offers_downloads_on_request_and_installs_on_request" },
     { "id": "ambient", "capability": "Ambient scene between shows; its clock shows local time (the offset is asked of PowerShell on Windows, of date elsewhere)", "windows": "supported", "macos": "supported", "linux": "supported", "test": "this_system_says_its_offset" },
     { "id": "device-status", "capability": "Device status panel: the computer's battery and Wi-Fi and the linked phone's battery, read live", "windows": "supported", "macos": "planned", "linux": "planned", "test": "only_windows_reads_device_status_and_elsewhere_it_is_unknown" },
+    { "id": "now-playing", "capability": "Now Playing panel: active media track, album art, spectrum visualizer, and speaker volume read live", "windows": "supported", "macos": "planned", "linux": "planned", "test": "windows_media_reader_matches_os_capabilities" },
     { "id": "notifications", "capability": "Notifications banner: the computer's own notifications scroll across the wall as they arrive", "windows": "supported", "macos": "planned", "linux": "planned", "test": "only_windows_has_a_reader_and_it_ends_with_lumap" },
     { "id": "ci", "capability": "Built and tested on every push", "windows": "supported", "macos": "supported", "linux": "supported", "test": ".github/workflows/ci.yml" }
   ]

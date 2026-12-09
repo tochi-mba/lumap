@@ -273,6 +273,82 @@ impl Canvas {
         self.shape(b, ink, |x, y| polygon(x, y, points));
     }
 
+    /// Fills a rounded rectangle with a bilinearly sampled RGB image scaled by `gain` (`0..=1`),
+    /// preserving the panel's peak squeeze so bright album art cannot glare on the wall.
+    #[allow(clippy::too_many_arguments)]
+    pub fn blit_rounded_rgb(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        hw: f32,
+        hh: f32,
+        r: f32,
+        img_w: u32,
+        img_h: u32,
+        rgba: &[u8],
+        gain: f32,
+    ) {
+        if img_w == 0
+            || img_h == 0
+            || rgba.len() < (img_w as usize * img_h as usize * 4)
+            || gain <= 0.0
+        {
+            return;
+        }
+        let clip = |v: f32, hi: u32| (v.floor().max(0.0) as u32).min(hi);
+        let (x0, x1) = (
+            clip(cx - hw - 1.0, self.width),
+            clip(cx + hw + 2.0, self.width),
+        );
+        let (y0, y1) = (
+            clip(cy - hh - 1.0, self.height),
+            clip(cy + hh + 2.0, self.height),
+        );
+        let left = cx - hw;
+        let top = cy - hh;
+        let span_w = (2.0 * hw).max(1.0);
+        let span_h = (2.0 * hh).max(1.0);
+        let px_at = |ix: u32, iy: u32| -> [f32; 3] {
+            let idx = (iy as usize * img_w as usize + ix as usize) * 4;
+            [
+                f32::from(rgba[idx]) / 255.0,
+                f32::from(rgba[idx + 1]) / 255.0,
+                f32::from(rgba[idx + 2]) / 255.0,
+            ]
+        };
+        for y in y0..y1 {
+            let row = (y * self.width) as usize;
+            let py = y as f32 + 0.5;
+            let v = ((py - top) / span_h).clamp(0.0, 1.0);
+            let fy = v * (img_h - 1) as f32;
+            let iy0 = fy.floor() as u32;
+            let iy1 = (iy0 + 1).min(img_h - 1);
+            let wy = fy - iy0 as f32;
+            for x in x0..x1 {
+                let px = x as f32 + 0.5;
+                let k = (0.5 - rounded_box(px, py, cx, cy, hw, hh, r)).clamp(0.0, 1.0);
+                if k <= 0.0 {
+                    continue;
+                }
+                let u = ((px - left) / span_w).clamp(0.0, 1.0);
+                let fx = u * (img_w - 1) as f32;
+                let ix0 = fx.floor() as u32;
+                let ix1 = (ix0 + 1).min(img_w - 1);
+                let wx = fx - ix0 as f32;
+                let c00 = px_at(ix0, iy0);
+                let c10 = px_at(ix1, iy0);
+                let c01 = px_at(ix0, iy1);
+                let c11 = px_at(ix1, iy1);
+                let p = &mut self.light[row + x as usize];
+                for c in 0..3 {
+                    let top_c = c00[c] * (1.0 - wx) + c10[c] * wx;
+                    let bot_c = c01[c] * (1.0 - wx) + c11[c] * wx;
+                    p[c] += (top_c * (1.0 - wy) + bot_c * wy) * gain * k;
+                }
+            }
+        }
+    }
+
     /// Writes `text` in `font` at `size` pixels, its capitals' middle at `y`, starting at, centred
     /// on or ending at `x` as `align` is 0, 0.5 or 1, with letters `track` ems further apart
     /// than usual. Returns how wide it was.

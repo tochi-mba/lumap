@@ -314,6 +314,12 @@ impl Editor {
                 }
                 (own, Some(SourceKind::DeviceStatus(d)))
             }
+            Content::Kind(SourceKind::NowPlaying(mut np)) => {
+                if np.wide <= 0.0 {
+                    np.wide = shape_of(p, &put.surface).unwrap_or(0.0) as f32;
+                }
+                (own, Some(SourceKind::NowPlaying(np)))
+            }
             Content::Kind(kind) => (own, Some(kind)),
         };
         let old = p.ambient.piece(&id);
@@ -434,7 +440,7 @@ impl Editor {
 /// How many times as wide as tall a surface stands on its projector: the mean of its top and
 /// bottom over the mean of its sides, in the projector's pixels. `None` for a mesh, or a
 /// surface with no size.
-fn shape_of(p: &Project, surface: &str) -> Option<f64> {
+pub(crate) fn shape_of(p: &Project, surface: &str) -> Option<f64> {
     let s = p.surface(surface)?;
     let o = p.output(&s.output)?;
     let lumap_core::warp::WarpKind::Quad(q) = &s.warp else {

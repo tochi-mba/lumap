@@ -14,6 +14,7 @@ pub mod generator;
 pub mod instep;
 pub mod live_input;
 pub mod notice_glow;
+pub mod now_playing;
 pub mod overlay;
 pub mod pattern;
 pub mod record;
@@ -368,6 +369,9 @@ pub fn open_source_with(
         ))),
         SourceKind::DeviceStatus(look) => {
             Ok(Box::new(status::DeviceStatusSource::new(look.clone())))
+        }
+        SourceKind::NowPlaying(look) => {
+            Ok(Box::new(now_playing::NowPlayingSource::new(look.clone())))
         }
     }
 }

@@ -348,6 +348,19 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   it gets (0.6 when not given, live as `/source/<id>/peak`), `color` is its colour (the
   banner's amber when not given), and `speed`, `passes`, `wide`, `images` and `style` (`/source/<id>/style`)
   must be the banner's so the two keep time (the menu copies them from the show's banner). It is clear while idle.
+- **Now playing.** *Now playing, atelier* (or *minimal*, *neon*, *retro*) in Step 3's *Widgets*
+  library or Step 4's Ambient menu (`"content": {"kind": "now_playing", "style": "atelier"}`),
+  displays the active track playing on the computer (title, artist, app, album art thumbnail, and
+  timeline progress via Windows Media Transport Controls), an animated harmonic spectrum
+  visualizer, and the system master speaker volume and mute status (via CoreAudio) under a safe
+  `peak` brightness cap (0.75 by default). Every setting (`style`, `show_art`, `show_visualizer`,
+  `show_volume`, `show_progress`, `color`, `peak`, `wide`) works live through `/source/<id>/*`
+  or the *Settings* button on any ambient piece row.
+- **Built-in scenes and optical illusions.** Step 3's Content Library now includes *Scenes*
+  (*Astrolabe vault*, *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*,
+  *Water caustics*, *Cartographer compass*) and *Illusions* (*Cafe wall*, *Barber pole*,
+  *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
+  bringing thirty-one ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 - **Device status.** *Device status, orb* (or *minimal*, *neon*, *retro*) in a piece's content
   menu, or `"content": {"kind": "device_status", "style": "neon"}`, is a live panel of the
   computer's battery, its Wi-Fi and the phone's battery, each with a big number and a small

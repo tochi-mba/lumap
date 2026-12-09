@@ -1,6 +1,8 @@
 //! Procedural animated sources, rendered on the CPU so the oracle can test them.
 
+mod illusions;
 mod looks;
+mod scenes;
 
 use crate::{Frame, FrameSource};
 use lumap_core::project::{GeneratorKind, Playback, SourceKind};
@@ -24,7 +26,7 @@ pub fn render(kind: GeneratorKind, t: f64, color: [f32; 4], size: u32) -> Frame 
     };
     let fsize = f64::from(n);
     let shade = |v: f64| tint(v, 0, 0);
-    if let Some(frame) = looks::render(kind, t, n, &shade) {
+    if let Some(frame) = looks::render(kind, t, n, color, &shade) {
         return frame;
     }
     match kind {

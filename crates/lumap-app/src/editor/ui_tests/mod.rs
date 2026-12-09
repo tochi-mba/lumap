@@ -797,6 +797,7 @@ mod golive_tests;
 mod looks_tests;
 mod map_tests;
 mod music_tests;
+mod now_playing_tests;
 mod record_tests;
 mod show_tests;
 mod startup_tests;

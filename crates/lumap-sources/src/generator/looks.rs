@@ -74,8 +74,15 @@ pub(super) fn render(
     kind: GeneratorKind,
     t: f64,
     n: u32,
+    color: [f32; 4],
     tint: &(dyn Fn(f64) -> [u8; 4] + Sync),
 ) -> Option<Frame> {
+    if let Some(frame) = super::scenes::render(kind, t, n, color) {
+        return Some(frame);
+    }
+    if let Some(frame) = super::illusions::render(kind, t, n, color) {
+        return Some(frame);
+    }
     let s = f64::from(n);
     let uv = |x: u32, y: u32| ((f64::from(x) + 0.5) / s, (f64::from(y) + 0.5) / s);
     let frame = match kind {
@@ -377,7 +384,7 @@ mod tests {
     fn the_look_generators_render_and_the_first_batch_kinds_do_not() {
         let tint = |v: f64| [(v.clamp(0.0, 1.0) * 255.0) as u8, 0, 0, 255];
         for kind in GeneratorKind::ALL {
-            let drawn = render(kind, 1.0, 24, &tint);
+            let drawn = render(kind, 1.0, 24, [1.0; 4], &tint);
             assert_eq!(
                 drawn.is_some(),
                 kind.category() != lumap_core::project::GeneratorCategory::Classic,
@@ -392,7 +399,7 @@ mod tests {
             }
         }
         // The edge chase lights the border and leaves the middle dark.
-        let f = render(GeneratorKind::EdgeChase, 0.3, 64, &tint).unwrap();
+        let f = render(GeneratorKind::EdgeChase, 0.3, 64, [1.0; 4], &tint).unwrap();
         assert!(f.pixel(32, 32)[0] < 10);
         assert!((0..64).any(|x| f.pixel(x, 1)[0] > 200));
     }

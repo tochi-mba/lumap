@@ -1,0 +1,117 @@
+//! Source transport, generator kinds, and built-in test patterns.
+
+use serde::{Deserialize, Serialize};
+
+/// Transport state of a playable source. Every field is optional in a project file.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Playback {
+    /// Start again at the end.
+    pub looping: bool,
+    /// Rate multiplier, `1` is normal speed.
+    pub speed: f64,
+    /// Frozen on the current frame.
+    pub paused: bool,
+    /// Bumped by a restart request; never saved.
+    #[serde(skip)]
+    pub restart_token: u32,
+}
+
+impl Default for Playback {
+    fn default() -> Self {
+        Self {
+            looping: true,
+            speed: 1.0,
+            paused: false,
+            restart_token: 0,
+        }
+    }
+}
+
+/// Procedural patterns, curated architectural scenes, and optical illusions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GeneratorKind {
+    /// Classic sine plasma.
+    Plasma,
+    /// Smooth value noise.
+    Noise,
+    /// Hue sweep across the frame.
+    ColorCycle,
+    /// Full-frame flashes.
+    Strobe,
+    /// Rotating radar sweep.
+    Radar,
+    /// Grid whose lines pulse.
+    GridPulse,
+    /// A bright segment running around the frame's border.
+    EdgeChase,
+    /// The border pulsing in and out.
+    Outline,
+    /// A light bar sweeping across, then down.
+    Scan,
+    /// A brick wall whose bricks breathe in waves.
+    Bricks,
+    /// A grid of windows lighting up and going dark.
+    Windows,
+    /// Blocks falling and stacking.
+    Blocks,
+    /// A rotating wireframe cube.
+    Wireframe,
+    /// Ripples spreading from drifting drops.
+    Water,
+    /// Flames rising.
+    Fire,
+    /// Slow curtains of light.
+    Aurora,
+    /// Twinkling stars drifting.
+    Stars,
+    /// Tiles flashing on the beat.
+    Disco,
+    /// Plasma folded into six mirrored wedges.
+    Kaleidoscope,
+    /// Soft glowing hearts drifting upwards, with a gentle heartbeat.
+    Hearts,
+    /// Deep obsidian-and-gold recessed coffered gallery vault with floating kinetic astrolabe.
+    AstrolabeVault,
+    /// Midnight rain-drenched Kyoto garden window with lanterns and falling raindrops.
+    KyotoWindow,
+    /// Towering Art-Deco cathedral gallery corridor with receding golden and sapphire arches.
+    CathedralCorridor,
+    /// Rotating 3D obsidian volcanic moon fractured with molten champagne-gold kintsugi veins.
+    KintsugiMoon,
+    /// Dual opposing golden and cyan light filaments tracing a recessed architectural molding.
+    MoldingGlow,
+    /// Shimmering underwater light caustics fading smoothly into darkness.
+    Caustics,
+    /// Gilded cartographer compass rose with orbiting star points.
+    CompassRose,
+    /// Cafe wall illusion: sliding offset tiles whose straight grey mortar lines appear to tilt.
+    CafeWall,
+    /// Barber pole illusion: drifting diagonal stripes that appear to climb continuously.
+    BarberPole,
+    /// Infinite shaft: log-depth stepped portal frames receding into the wall.
+    InfiniteTunnel,
+    /// Kinetic depth cylinder: rotating dot field perceived as a solid 3D spinning column.
+    KineticColumn,
+    /// Stepping feet illusion: blocks gliding over stripes at steady speed that seem to step in turns.
+    SteppingFeet,
+    /// Lilac chaser illusion: missing-dot orbital ring producing a vivid green afterimage.
+    LilacChaser,
+    /// Waterfall motion aftereffect: steady flowing bands pausing around a fixation point.
+    Waterfall,
+}
+
+/// Built-in test patterns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TestPattern {
+    /// Alignment grid with a centre crosshair.
+    Grid,
+    /// SMPTE-style colour bars.
+    Bars,
+    /// Checkerboard.
+    Checker,
+    /// Linear grey ramp, left to right.
+    Ramp,
+}

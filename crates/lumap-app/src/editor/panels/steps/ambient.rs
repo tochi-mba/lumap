@@ -88,6 +88,15 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
             }),
         ),
     ];
+    all.extend(lumap_core::project::NowPlayingStyle::ALL.map(|style| {
+        (
+            format!("Now playing, {}", style.label().to_lowercase()),
+            Content::Kind(SourceKind::NowPlaying(lumap_core::project::NowPlaying {
+                style,
+                ..Default::default()
+            })),
+        )
+    }));
     all.extend(lumap_core::project::StatusStyle::ALL.map(|style| {
         (
             format!("Device status, {}", style.label().to_lowercase()),
@@ -241,6 +250,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
         );
     }
     let mut remove = None;
+    let mut inspect_source: Option<String> = None;
     let mut dim: Option<(String, f64)> = None;
     let mut hours: Option<(String, Option<Hours>)> = None;
     for piece in &a.pieces {
@@ -276,6 +286,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                 hours = Some((piece.id.clone(), when));
             }
             if ui
+                .small_button(format!("Settings {}", piece.id))
+                .on_hover_text("Adjust this piece's style and options")
+                .clicked()
+            {
+                inspect_source = Some(piece.source.clone());
+            }
+            if ui
                 .small_button(format!("Remove {}", piece.id))
                 .on_hover_text("Take this piece out. The others stay as they are.")
                 .clicked()
@@ -283,6 +300,10 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor) {
                 remove = Some(piece.id.clone());
             }
         });
+    }
+    if let Some(src) = inspect_source {
+        editor.selection = super::super::super::Selection::Source(src);
+        editor.extra_selected.clear();
     }
     if let Some((id, opacity)) = dim {
         editor.edit_ambient(|p| {

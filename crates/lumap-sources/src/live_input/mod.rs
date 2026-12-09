@@ -11,6 +11,7 @@ pub mod notice_colour;
 pub mod notice_frame;
 pub mod notice_pictures;
 pub mod notices;
+pub mod now_playing;
 pub mod startup;
 
 /// A command for a console program (ffmpeg, ffprobe) that never opens a console window. lumap is

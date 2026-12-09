@@ -424,4 +424,40 @@ mod tests {
             }
         );
     }
+
+    #[test]
+    fn a_now_playing_panel_goes_on_the_wall_and_accepts_live_style_patches() {
+        use lumap_core::project::{NowPlaying, NowPlayingStyle, SourceKind};
+        let mut e = Editor::new(demo_project(), None);
+        e.enter_show_mode();
+        one(
+            &mut e,
+            json!({"do": "ambient_put", "id": "music", "surface": "wall-left",
+                   "content": {"kind": "now_playing", "style": "atelier", "show_art": false}}),
+        )
+        .unwrap();
+        let piece = e.project.ambient.piece("music").unwrap().clone();
+        let SourceKind::NowPlaying(np) = &e.project.source(&piece.source).unwrap().kind else {
+            panic!("expected NowPlaying panel")
+        };
+        assert_eq!(np.style, NowPlayingStyle::Atelier);
+        assert!(!np.show_art && np.show_visualizer && np.show_volume);
+        assert!(np.wide > 0.0, "{}", np.wide);
+        assert!(e.sources.contains(&piece.source));
+        assert_eq!(state(&e)["pieces"][0]["kind"], "now-playing");
+        let at = format!("/source/{}/style", piece.source);
+        param(&mut e, &at, ParamValue::Text("neon".into())).unwrap();
+        let SourceKind::NowPlaying(np) = &e.project.source(&piece.source).unwrap().kind else {
+            panic!("still NowPlaying")
+        };
+        assert_eq!(
+            np,
+            &NowPlaying {
+                style: NowPlayingStyle::Neon,
+                show_art: false,
+                wide: np.wide,
+                ..NowPlaying::default()
+            }
+        );
+    }
 }

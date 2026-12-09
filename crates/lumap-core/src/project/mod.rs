@@ -245,94 +245,8 @@ pub enum SourceKind {
     },
     /// The laptop's battery, its Wi-Fi and the phone's battery, drawn live as icons.
     DeviceStatus(DeviceStatus),
-}
-
-fn default_fps() -> f64 {
-    25.0
-}
-
-fn default_one_f32() -> f32 {
-    1.0
-}
-
-fn default_brush_size() -> f32 {
-    12.0
-}
-
-fn default_white() -> [f32; 4] {
-    [1.0, 1.0, 1.0, 1.0]
-}
-
-/// Transport state of a playable source. Every field is optional in a project file.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Playback {
-    /// Start again at the end.
-    pub looping: bool,
-    /// Rate multiplier, `1` is normal speed.
-    pub speed: f64,
-    /// Frozen on the current frame.
-    pub paused: bool,
-    /// Bumped by a restart request; never saved.
-    #[serde(skip)]
-    pub restart_token: u32,
-}
-
-impl Default for Playback {
-    fn default() -> Self {
-        Self {
-            looping: true,
-            speed: 1.0,
-            paused: false,
-            restart_token: 0,
-        }
-    }
-}
-
-/// Procedural patterns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GeneratorKind {
-    /// Classic sine plasma.
-    Plasma,
-    /// Smooth value noise.
-    Noise,
-    /// Hue sweep across the frame.
-    ColorCycle,
-    /// Full-frame flashes.
-    Strobe,
-    /// Rotating radar sweep.
-    Radar,
-    /// Grid whose lines pulse.
-    GridPulse,
-    /// A bright segment running around the frame's border.
-    EdgeChase,
-    /// The border pulsing in and out.
-    Outline,
-    /// A light bar sweeping across, then down.
-    Scan,
-    /// A brick wall whose bricks breathe in waves.
-    Bricks,
-    /// A grid of windows lighting up and going dark.
-    Windows,
-    /// Blocks falling and stacking.
-    Blocks,
-    /// A rotating wireframe cube.
-    Wireframe,
-    /// Ripples spreading from drifting drops.
-    Water,
-    /// Flames rising.
-    Fire,
-    /// Slow curtains of light.
-    Aurora,
-    /// Twinkling stars drifting.
-    Stars,
-    /// Tiles flashing on the beat.
-    Disco,
-    /// Plasma folded into six mirrored wedges.
-    Kaleidoscope,
-    /// Soft glowing hearts drifting upwards, with a gentle heartbeat.
-    Hearts,
+    /// Currently playing track, spectrum visualizer, and system speaker volume.
+    NowPlaying(NowPlaying),
 }
 
 impl SourceKind {
@@ -381,22 +295,9 @@ impl SourceKind {
             Self::Notifications { .. } => "notifications",
             Self::NoticeGlow { .. } => "notice-glow",
             Self::DeviceStatus(_) => "device-status",
+            Self::NowPlaying(_) => "now-playing",
         }
     }
-}
-
-/// Built-in test patterns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TestPattern {
-    /// Alignment grid with a centre crosshair.
-    Grid,
-    /// SMPTE-style colour bars.
-    Bars,
-    /// Checkerboard.
-    Checker,
-    /// Linear grey ramp, left to right.
-    Ramp,
 }
 
 /// A named pixel source.
@@ -969,6 +870,22 @@ pub fn is_valid_id(id: &str) -> bool {
 /// Brings a raw TOML document up to [`SCHEMA_VERSION`] in place.
 ///
 /// Each step is a pure function on the table; add a new arm when the schema changes and leave
+fn default_fps() -> f64 {
+    25.0
+}
+
+fn default_one_f32() -> f32 {
+    1.0
+}
+
+fn default_brush_size() -> f32 {
+    12.0
+}
+
+fn default_white() -> [f32; 4] {
+    [1.0, 1.0, 1.0, 1.0]
+}
+
 mod ambient;
 pub mod ambient_sound;
 mod camera;
@@ -978,7 +895,9 @@ mod device;
 mod generators;
 mod migrate;
 mod notice;
+mod now_playing;
 mod params;
+mod source_types;
 mod validate;
 
 pub use ambient::{day_part, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_LEAVE, OWN_SOURCE};
@@ -991,6 +910,10 @@ pub use notice::{
     BannerEntrance, BannerLook, BannerStyle, FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK,
     PICTURE_SCALE, PICTURE_SCALE_RANGE,
 };
+pub use now_playing::{
+    NowPlaying, NowPlayingStyle, NOW_PLAYING_PEAK, NOW_PLAYING_WIDE, NOW_PLAYING_WIDE_RANGE,
+};
+pub use source_types::{GeneratorKind, Playback, TestPattern};
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]

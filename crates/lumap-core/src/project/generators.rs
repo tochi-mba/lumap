@@ -5,8 +5,10 @@ use super::GeneratorKind;
 /// How generators are grouped in menus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum GeneratorCategory {
-    /// The original six: plasma, noise, colour cycle, strobe, radar, grid pulse.
-    Classic,
+    /// Photorealistic architectural portals, moons, caustics, and moldings.
+    Scenes,
+    /// View-independent optical illusions that hold from anywhere in the room.
+    Illusions,
     /// For mapped boxes, frames and windows.
     Edges,
     /// For walls and buildings.
@@ -17,11 +19,15 @@ pub enum GeneratorCategory {
     Party,
     /// For an anniversary, a proposal, a first dance.
     Romance,
+    /// The original six: plasma, noise, colour cycle, strobe, radar, grid pulse.
+    Classic,
 }
 
 impl GeneratorCategory {
     /// Every category, in menu order.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
+        Self::Scenes,
+        Self::Illusions,
         Self::Edges,
         Self::Facade,
         Self::Nature,
@@ -33,6 +39,8 @@ impl GeneratorCategory {
     /// The menu label.
     pub fn label(self) -> &'static str {
         match self {
+            Self::Scenes => "Scenes",
+            Self::Illusions => "Illusions",
             Self::Classic => "Classic",
             Self::Edges => "Edges",
             Self::Facade => "Facade",
@@ -45,7 +53,21 @@ impl GeneratorCategory {
 
 impl GeneratorKind {
     /// Every kind, for menus.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 34] = [
+        Self::AstrolabeVault,
+        Self::KyotoWindow,
+        Self::CathedralCorridor,
+        Self::KintsugiMoon,
+        Self::MoldingGlow,
+        Self::Caustics,
+        Self::CompassRose,
+        Self::CafeWall,
+        Self::BarberPole,
+        Self::InfiniteTunnel,
+        Self::KineticColumn,
+        Self::SteppingFeet,
+        Self::LilacChaser,
+        Self::Waterfall,
         Self::Plasma,
         Self::Noise,
         Self::ColorCycle,
@@ -71,6 +93,20 @@ impl GeneratorKind {
     /// Which menu group the kind belongs to.
     pub fn category(self) -> GeneratorCategory {
         match self {
+            Self::AstrolabeVault
+            | Self::KyotoWindow
+            | Self::CathedralCorridor
+            | Self::KintsugiMoon
+            | Self::MoldingGlow
+            | Self::Caustics
+            | Self::CompassRose => GeneratorCategory::Scenes,
+            Self::CafeWall
+            | Self::BarberPole
+            | Self::InfiniteTunnel
+            | Self::KineticColumn
+            | Self::SteppingFeet
+            | Self::LilacChaser
+            | Self::Waterfall => GeneratorCategory::Illusions,
             Self::Plasma
             | Self::Noise
             | Self::ColorCycle
@@ -90,6 +126,20 @@ impl GeneratorKind {
     /// A readable name for menus.
     pub fn label(self) -> &'static str {
         match self {
+            Self::AstrolabeVault => "Astrolabe vault",
+            Self::KyotoWindow => "Kyoto rain window",
+            Self::CathedralCorridor => "Cathedral corridor",
+            Self::KintsugiMoon => "Kintsugi moon",
+            Self::MoldingGlow => "Cove molding",
+            Self::Caustics => "Water caustics",
+            Self::CompassRose => "Cartographer compass",
+            Self::CafeWall => "Cafe wall",
+            Self::BarberPole => "Barber pole",
+            Self::InfiniteTunnel => "Infinite shaft",
+            Self::KineticColumn => "Spinning column",
+            Self::SteppingFeet => "Stepping feet",
+            Self::LilacChaser => "Lilac chaser",
+            Self::Waterfall => "Waterfall drift",
             Self::Plasma => "Plasma",
             Self::Noise => "Noise",
             Self::ColorCycle => "Colour cycle",
