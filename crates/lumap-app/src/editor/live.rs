@@ -75,6 +75,8 @@ pub struct LiveState {
     pub record_name: Option<String>,
     /// The alignment check: running, or what it found.
     pub align: scan::align::Align,
+    /// The close-up checks: running, or what they did.
+    pub closer: scan::closer::Closer,
 }
 
 impl LumapApp {
@@ -143,7 +145,7 @@ impl LumapApp {
     /// A scan, drift check or re-align is under way. One that has finished but whose sheet is
     /// still open is not: the wall is free again.
     pub(crate) fn scan_running(&self) -> bool {
-        self.scan.as_ref().is_some_and(|s| !s.finished())
+        self.scan.as_ref().is_some_and(|s| !s.finished()) || self.live.closer.busy()
     }
 
     /// Starts a scan, drift check or re-align of one projector, or of every projector that is
@@ -160,6 +162,9 @@ impl LumapApp {
         }
         if self.live.align.busy() {
             return Err("An alignment check is running: wait for it, or stop it.".into());
+        }
+        if self.live.closer.busy() {
+            return Err("Close-up checks are running: wait for them, or skip them.".into());
         }
         if let Some(s) = &mut self.scan {
             if matches!(s.phase(), Phase::Adjust(_)) {
@@ -321,10 +326,9 @@ impl LumapApp {
             Phase::Cancelled => Err("The scan was cancelled.".into()),
             Phase::Showing | Phase::Decoding | Phase::Adjust(_) => return,
         });
-        if landed {
-            // The scan is in the show: prove it on the wall.
-            self.start_reveal(now);
-        }
+        // The scan is in the show: read what it is unsure of close up, then prove it on the
+        // wall.
+        self.after_scan(kind, landed, now);
     }
 
     /// Plays the reveal on the wall: every scanned projector of the scan on the sheet (or,
@@ -375,15 +379,20 @@ impl LumapApp {
 
     /// The scan sheet, while it is up.
     pub(crate) fn scan_sheet(&mut self, ctx: &egui::Context, actions: &mut panels::Actions) {
+        let closer = self.live.closer.progress();
         if self.panels.scan_sheet {
             panels::scan::sheet(
                 ctx,
                 &self.editor,
                 self.scan.as_ref(),
+                closer.as_ref().filter(|_| !self.live.closer.manual),
                 &self.live.skipped,
                 &mut self.panels,
                 actions,
             );
+        }
+        if let Some(p) = closer.filter(|_| self.live.closer.manual || !self.panels.scan_sheet) {
+            scan::closer::sheet::window(ctx, &p, actions);
         }
         scan::align::sheet::sheet(ctx, &mut self.live.align, actions);
     }
@@ -396,6 +405,7 @@ impl LumapApp {
         self.camera.show_view(&setup.device, setup.view);
         self.tick_lab(ctx, now);
         self.tick_scan(now);
+        self.tick_closer(now);
         self.tick_align(now);
         self.watch_camera(now);
         self.followed_camera();
@@ -668,6 +678,19 @@ impl LumapApp {
         }
         if let Some(ask) = actions.align.clone() {
             self.align_ask(ask, now);
+        }
+        if actions.closer_skip {
+            self.live.closer.skip();
+        }
+        if let Some(on) = actions.scan_closeups {
+            self.settings.scan_closeups = on;
+            self.settings.save();
+        }
+        if let Some(id) = &actions.scan_closer {
+            let target = scan::closer::Target::Surface(id.clone());
+            if let Err(e) = self.scan_closer(&target, now) {
+                self.panels.error = Some(e);
+            }
         }
         let Some((kind, projector)) = actions.scan.clone() else {
             return;

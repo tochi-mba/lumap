@@ -552,8 +552,9 @@ fn outline_check(body: &[u8]) -> Result<LabRequest, Refusal> {
     })
 }
 
-/// An empty body scans every projector; `{"projector": "<id>"}` scans one, and
-/// `{"careful": true}` scans carefully (slower, for daylight) whatever the room.
+/// An empty body scans every projector; `{"projector": "<id>"}` scans one,
+/// `{"careful": true}` scans carefully (slower, for daylight) whatever the room, and
+/// `{"closeups": false}` leaves out the close-up checks of unsure places afterwards.
 fn scan(body: &[u8]) -> Result<LabRequest, Refusal> {
     #[derive(Deserialize)]
     #[serde(deny_unknown_fields)]
@@ -562,17 +563,28 @@ fn scan(body: &[u8]) -> Result<LabRequest, Refusal> {
         projector: Option<String>,
         #[serde(default)]
         careful: bool,
+        #[serde(default = "yes")]
+        closeups: bool,
+    }
+    fn yes() -> bool {
+        true
     }
 
     if body.iter().all(u8::is_ascii_whitespace) {
         return Ok(LabRequest::Scan {
             projector: None,
             careful: false,
+            closeups: true,
         });
     }
-    let Body { projector, careful } = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
+    let Body {
+        projector,
+        careful,
+        closeups,
+    } = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
     Ok(LabRequest::Scan {
         projector: projector.map(|p| id(&p, "projector")).transpose()?,
         careful,
+        closeups,
     })
 }

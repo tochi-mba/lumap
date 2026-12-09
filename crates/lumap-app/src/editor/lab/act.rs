@@ -134,6 +134,23 @@ fn apply(
             app.live.align.apply_when_done = *apply && !*auto;
             return Ok(Some(json!({ "running": true })));
         }
+        Action::ScanCloser {
+            surface,
+            area,
+            projector,
+        } => {
+            use crate::editor::scan::closer::Target;
+            let target = match (surface, area) {
+                (Some(id), None) => Target::Surface(id.clone()),
+                (None, Some(corners)) => Target::Box {
+                    projector: projector.clone(),
+                    corners: *corners,
+                },
+                _ => return Err("Give a surface, or a box: [left, top, right, bottom].".into()),
+            };
+            app.scan_closer(&target, now)?;
+            return Ok(Some(json!({ "running": true })));
+        }
         Action::AcrossRoom { surfaces, source } => {
             use crate::editor::square::picture::{lay, Frame};
             let done = lay(e, surfaces, Frame::Room, source.as_deref())?;
@@ -422,9 +439,46 @@ fn pattern_frame(p: &Pattern, w: u32, h: u32) -> Result<Frame, String> {
     })
 }
 
+/// Whether the last action run started an alignment check or a close-up that is still
+/// running, so the list waits for it.
+pub fn waiting(app: &LumapApp, done: &mut [Value]) -> bool {
+    align_waiting(app, done) || closer_waiting(app, done)
+}
+
+/// Whether the last action run started a close-up that is still running. Once it has ended,
+/// what it read takes the place of the `running` answer.
+fn closer_waiting(app: &LumapApp, done: &mut [Value]) -> bool {
+    let Some(last) = done.last_mut() else {
+        return false;
+    };
+    let started = last.get("do").and_then(Value::as_str) == Some("scan_closer")
+        && last.pointer("/result/running") == Some(&Value::Bool(true));
+    if !started {
+        return false;
+    }
+    let c = &app.live.closer;
+    if c.busy() {
+        return true;
+    }
+    let result = c.last.clone().unwrap_or(Value::Null);
+    let ok = result.get("checked").and_then(Value::as_u64).unwrap_or(0) > 0;
+    *last = if ok {
+        json!({ "do": "scan_closer", "ok": true, "result": result })
+    } else {
+        let error = result
+            .pointer("/places/0/error")
+            .or_else(|| result.get("stopped"))
+            .and_then(Value::as_str)
+            .unwrap_or("Nothing was read.")
+            .to_string();
+        json!({ "do": "scan_closer", "ok": false, "error": error, "result": result })
+    };
+    false
+}
+
 /// Whether the last action run started an alignment check that is still running, so the list
 /// waits for it. Once the check has ended, its answer takes the place of the `running` one.
-pub fn align_waiting(app: &LumapApp, done: &mut [Value]) -> bool {
+fn align_waiting(app: &LumapApp, done: &mut [Value]) -> bool {
     let Some(last) = done.last_mut() else {
         return false;
     };

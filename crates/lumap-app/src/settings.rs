@@ -44,6 +44,8 @@ pub struct Settings {
     pub record_shows: bool,
     /// Folder for recordings; empty means `recordings` beside the show.
     pub record_folder: String,
+    /// After a scan, read the places it is unsure of again close up.
+    pub scan_closeups: bool,
 }
 
 impl Default for Settings {
@@ -64,6 +66,7 @@ impl Default for Settings {
             update: crate::update::flow::UpdateSettings::default(),
             record_shows: false,
             record_folder: String::new(),
+            scan_closeups: true,
         }
     }
 }

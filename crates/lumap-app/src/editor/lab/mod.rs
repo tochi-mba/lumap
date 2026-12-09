@@ -335,9 +335,14 @@ impl LabRuntime {
             {
                 pending.reply(Reply::Error(409, CHECKING.into()));
             }
-            LabRequest::Scan { projector, careful } => {
+            LabRequest::Scan {
+                projector,
+                careful,
+                closeups,
+            } => {
                 let kind = super::scan::Kind::Full;
                 app.live.careful = careful;
+                app.live.closer.off_next = !closeups;
                 match app.start_scan(kind, projector.as_deref(), now) {
                     Ok(()) => {
                         app.live.lab_scan = true;
@@ -466,7 +471,7 @@ impl LabRuntime {
                 resume,
                 mut done,
             } => {
-                if now < resume || act::align_waiting(app, &mut done) {
+                if now < resume || act::waiting(app, &mut done) {
                     return Some(Wait::Act {
                         pending,
                         rest,
@@ -493,7 +498,7 @@ impl LabRuntime {
                         continue;
                     }
                     done.push(act::run(app, ctx, &action, now));
-                    if act::align_waiting(app, &mut done) {
+                    if act::waiting(app, &mut done) {
                         return Some(Wait::Act {
                             pending,
                             rest,

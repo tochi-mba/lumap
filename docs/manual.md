@@ -501,6 +501,26 @@ said about the room's light and how much of the view the projection fills.
 **Aiming the camera.** If the first two photos show a view that would spoil the scan (the
 projection runs off the picture, is tiny, or cannot be seen) the scan stops before the stripes
 and the sheet becomes an aiming aid. The projector stays white; the projection's outline
+**How the scan checks itself.** When a scan ends, lumap looks over what it read before it says
+it is done. It cuts the projector's picture into squares of about 64 pixels and scores each for
+doubt: places it read nothing or only guessed, places that read only the coarse stripes,
+readings that disagree with their neighbours, glare (the camera clipped white), places the
+daylight washed out, places too dark to read, and the edges of things standing in front of
+others, with a little more weight where a surface's outline runs. Doubtful squares of the same
+kind join into boxes, and the worst are checked again close up, one by one, each with settings
+of its own: glare is lit dimmer (a glossy white box at 110 of 255, or lower where it still
+clips) on a black surround, dark and washed-out places at full brightness photographed slowly,
+an edge with finer stripes. Before any stripe, the box is lit and then dark: where the projector
+brightens it by less than three grey levels (pale paint far off in daylight) the place is left,
+"too bright here to read". At most six places and about four minutes. The sheet says *Checking
+3 unsure places close up: the white box (glare), ...* with the time left; *Skip the close-up
+checks* stops them. A close-up is merged only where it agrees with the map around it: a finer
+reading replaces a coarse one, a hole is filled, and where it disagrees (a camera knocked
+between the two) it is flagged and the scan is left as it was. `scan.toml` lists each place
+checked, why, with what settings and what it changed (`[[closeups]]`). Untick *Check unsure
+places close up after a scan* in Settings to turn it off. *Scan closer* in a surface's
+inspector checks that one surface close up whenever the room is not showing.
+
 follows the camera as you move it, a bar and an arrow mark each side it runs off, and a dashed
 frame shows how much of the picture to fill. When the view has looked right for a second and a
 half the scan checks again by itself (once per projector; after that, *Check again*). *Scan

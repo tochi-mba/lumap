@@ -273,7 +273,11 @@ scan says so itself with a `washed` trouble and a warning before the stripes. Do
    slow scan below, built in (the answer's `careful` lists the projectors it did that for, and
    `scan.toml` says `careful = true`; `POST /lab/scan` with `{"careful": true}` forces it).
    Read `troubles`: `washed` areas are the pale surfaces still unread. Not yet measured on the
-   rig: if a careful scan still leaves them, go on to 2.
+   rig: if a careful scan still leaves them, go on to 2. Every full scan now ends with the
+   app's own close-up checks (up to 6 unsure boxes, 4 min; the outcome's `closeups` lists each
+   place, its settings and what it changed, or `too bright here to read` where the projector
+   adds under 3 levels). `{"closeups": false}` on `/lab/scan` leaves them out;
+   `{"do":"scan_closer","surface":"box"}` checks one surface by hand.
 2. Read those slowly. Either `POST /lab/closeup` with `"slow": true` over each washed box, or the
    script, which does the whole projector and needs no box:
    ```bash

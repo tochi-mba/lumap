@@ -61,7 +61,7 @@ impl Correspondence {
     /// Within a 5x5 window, the median of the other readings must lie within `OUTLIER` projector
     /// pixels (scaled by how many projector pixels one camera pixel spans). Pixels with too few
     /// readings around them are kept.
-    fn agrees(&self, x: u32, y: u32, p: Vec2) -> bool {
+    pub fn agrees(&self, x: u32, y: u32, p: Vec2) -> bool {
         let mut xs = Vec::with_capacity(24);
         let mut ys = Vec::with_capacity(24);
         for dy in -2i64..=2 {

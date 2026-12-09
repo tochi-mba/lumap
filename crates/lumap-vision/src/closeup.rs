@@ -316,6 +316,229 @@ pub fn merge(corr: &mut Correspondence, readings: &[Reading]) -> usize {
     put
 }
 
+/// How far, in projector pixels (scaled by how many projector pixels one camera pixel spans),
+/// a close-up reading may sit from a reading of the room scan near it, beyond half their two
+/// bands, and still agree with it.
+pub const AGREE: f64 = 6.0;
+/// How far round a camera pixel, in camera pixels, the room scan's readings are looked for.
+pub const NEAR: i64 = 4;
+/// When more than this share of a close-up's readings disagree with the room scan (and at
+/// least [`MOVED_LEAST`] do), the projector or the camera moved: nothing is merged.
+pub const MOVED_SHARE: f64 = 0.5;
+/// The fewest disagreeing readings that can mean that.
+pub const MOVED_LEAST: usize = 50;
+
+/// A close-up reading's band as the room scan keeps it: how many finest stripe pairs short of
+/// one pixel it is (its band is `2^n` pixels wide).
+pub fn band_of(r: &Reading) -> u8 {
+    r.band[0].max(r.band[1]).max(1).trailing_zeros().min(254) as u8
+}
+
+/// What merging a close-up into a room scan did.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Merged {
+    /// Readings that took the place of coarser ones.
+    pub improved: usize,
+    /// Readings where the room scan had none (a hole it filled in or guessed).
+    pub filled: usize,
+    /// Readings that agreed but were no finer than what was there.
+    pub kept: usize,
+    /// Readings that disagreed with the room scan round them, and were left out.
+    pub flagged: usize,
+    /// So many disagreed that the projector or the camera must have moved: none went in.
+    pub moved: bool,
+    /// The box of the flagged readings, camera pixels: left, top, width, height.
+    pub flagged_area: Option<[u32; 4]>,
+}
+
+impl Merged {
+    /// How many readings went into the map.
+    pub fn merged(&self) -> usize {
+        self.improved + self.filled
+    }
+}
+
+/// Puts close-up readings into a room scan's map by the careful scan's rules
+/// (`crate::careful::merge`), checked against the map round them:
+///
+/// - a reading where the map has none fills it: what was gap-filled or guessed becomes read;
+/// - where the map has one, the finer band wins (the map's when they are as fine);
+/// - but only where the close-up agrees with the room scan's readings within [`NEAR`] camera
+///   pixels (any one of them within [`AGREE`], scaled, plus half the two bands: at the edge of
+///   something either side's reading is right). A reading with no room-scan reading round it
+///   at all (inside a hole) agrees with nothing and is taken.
+///
+/// Disagreeing readings are flagged and left out; when most of them disagree, none go in.
+pub fn merge_checked(corr: &mut Correspondence, readings: &[Reading]) -> Merged {
+    let before = corr.clone();
+    let scale = (f64::from(corr.proj_w) / f64::from(corr.cam_w.max(1)))
+        .max(f64::from(corr.proj_h) / f64::from(corr.cam_h.max(1)))
+        .max(1.0);
+    let mut out = Merged::default();
+    let mut puts: Vec<(usize, [f32; 2], u8, bool)> = Vec::new();
+    let (mut fx0, mut fy0, mut fx1, mut fy1) = (u32::MAX, u32::MAX, 0, 0);
+    for r in readings {
+        let (x, y) = r.cam;
+        if x >= corr.cam_w || y >= corr.cam_h {
+            continue;
+        }
+        let i = (y * corr.cam_w + x) as usize;
+        let band = band_of(r);
+        let width = |b: u8| f64::from(1u32 << b.min(16));
+        let mut near = 0;
+        let mut agrees = false;
+        for dy in -NEAR..=NEAR {
+            for dx in -NEAR..=NEAR {
+                let (nx, ny) = (i64::from(x) + dx, i64::from(y) + dy);
+                if nx < 0 || ny < 0 || nx >= i64::from(corr.cam_w) || ny >= i64::from(corr.cam_h) {
+                    continue;
+                }
+                let Some(q) = before.get(nx as u32, ny as u32) else {
+                    continue;
+                };
+                near += 1;
+                let j = (ny as u32 * corr.cam_w + nx as u32) as usize;
+                let tol = AGREE * scale + (width(before.band(j)) + width(band)) / 2.0;
+                let d = (q.x - f64::from(r.proj[0]))
+                    .abs()
+                    .max((q.y - f64::from(r.proj[1])).abs());
+                agrees |= d <= tol;
+            }
+        }
+        if near > 0 && !agrees {
+            out.flagged += 1;
+            (fx0, fy0, fx1, fy1) = (fx0.min(x), fy0.min(y), fx1.max(x), fy1.max(y));
+            continue;
+        }
+        match before.get(x, y) {
+            None => puts.push((i, r.proj, band, true)),
+            Some(_) if band < before.band(i) => puts.push((i, r.proj, band, false)),
+            Some(_) => out.kept += 1,
+        }
+    }
+    if fx0 <= fx1 {
+        out.flagged_area = Some([fx0, fy0, fx1 - fx0 + 1, fy1 - fy0 + 1]);
+    }
+    let tried = out.flagged + out.kept + puts.len();
+    if out.flagged >= MOVED_LEAST && out.flagged as f64 > MOVED_SHARE * tried as f64 {
+        out.moved = true;
+        out.kept = 0;
+        return out;
+    }
+    for (i, p, band, hole) in puts {
+        corr.proj[i] = p;
+        corr.confidence[i] = 255;
+        corr.set_band(i, band);
+        if hole {
+            out.filled += 1;
+        } else {
+            out.improved += 1;
+        }
+    }
+    out
+}
+
+impl Closeup {
+    /// The photo of a stripe bit on an axis, by its place in [`Closeup::shots`].
+    fn slot(&self, axis: Axis, bit: u32) -> Option<usize> {
+        let (top, finest) = self.span(axis);
+        if bit < finest || bit > top {
+            return None;
+        }
+        let before = match axis {
+            Axis::X => 0,
+            Axis::Y => {
+                let (tx, fx) = self.span(Axis::X);
+                2 * (tx - fx + 1) as usize
+            }
+        };
+        Some(1 + before + 2 * (top - bit) as usize)
+    }
+
+    /// How sharp the projector's picture is at each camera pixel of `region`, from the
+    /// close-up's stripes as the room scan measures it (`crate::focus`): the contrast each
+    /// stripe width keeps against the coarse ones. Only pixels where something was measured.
+    pub fn sharpness(&self, photos: &[Gray], region: [u32; 4]) -> Vec<((u32, u32), [u8; 4])> {
+        if photos.len() != self.shots().len() {
+            return Vec::new();
+        }
+        let Some(first) = photos.first() else {
+            return Vec::new();
+        };
+        let (cw, ch) = (first.width, first.height);
+        if photos.iter().any(|p| p.width != cw || p.height != ch) {
+            return Vec::new();
+        }
+        let [rx, ry, rw, rh] = region;
+        let mut out = Vec::new();
+        for y in ry..(ry + rh).min(ch) {
+            for x in rx..(rx + rw).min(cw) {
+                let i = (y * cw + x) as usize;
+                let stripes = |axis: Axis| {
+                    crate::focus::pixel(
+                        |width| {
+                            let at = self.slot(axis, crate::focus::bit_of(width))?;
+                            let (a, b) = (photos[at].data[i], photos[at + 1].data[i]);
+                            Some(f64::from(a.abs_diff(b)))
+                        },
+                        f64::from(self.min_diff),
+                    )
+                };
+                let px = crate::focus::encode(stripes(Axis::X), stripes(Axis::Y));
+                if px != [crate::focus::UNKNOWN; 4] {
+                    out.push(((x, y), px));
+                }
+            }
+        }
+        out
+    }
+}
+
+/// The least the stripes may brighten a close-up's box by, in grey levels, for it to be read:
+/// from far off in daylight the rig's projector added under 3 levels to pale paint, which no
+/// number of frames reads.
+pub const LEAST_CONTRAST: f64 = 3.0;
+
+/// The camera pixels the room scan saw inside projector box `area`.
+pub fn seen_in(corr: &Correspondence, area: [u32; 4]) -> Vec<usize> {
+    let [ax, ay, aw, ah] = area.map(|v| v as f32);
+    corr.proj
+        .iter()
+        .enumerate()
+        .filter(|(_, p)| p[0] >= ax && p[0] < ax + aw && p[1] >= ay && p[1] < ay + ah)
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// How much brighter the camera saw the box lit than dark, in grey levels: the middle of
+/// `lit` minus `dark` over camera pixels `at`. `None` with no pixels to tell.
+pub fn contrast(lit: &Gray, dark: &Gray, at: &[usize]) -> Option<f64> {
+    let mut d: Vec<i32> = at
+        .iter()
+        .filter_map(|&i| Some(i32::from(*lit.data.get(i)?) - i32::from(*dark.data.get(i)?)))
+        .collect();
+    if d.is_empty() {
+        return None;
+    }
+    d.sort_unstable();
+    Some(f64::from(d[d.len() / 2]))
+}
+
+impl Closeup {
+    /// The box filled with `v` on the surround: the two pictures that tell, before any stripes,
+    /// how much the projector can brighten the box at this scan's levels.
+    pub fn fill(&self, v: u8) -> Gray {
+        let [ax, ay, aw, ah] = self.area;
+        Gray::from_fn(self.size.0, self.size.1, |x, y| {
+            if x >= ax && x < ax + aw && y >= ay && y < ay + ah {
+                v
+            } else {
+                self.surround
+            }
+        })
+    }
+}
+
 /// How a close-up scan went, for the person who asked for it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Summary {
@@ -562,5 +785,148 @@ mod tests {
         assert_eq!(corr.proj[(40 * 160 + 50) as usize], [402.0, 298.0]);
         assert_eq!(corr.proj[(40 * 160 + 51) as usize], [406.0, 298.0]);
         assert_eq!(corr.confidence[(40 * 160 + 51) as usize], 255);
+    }
+
+    /// A room scan of a camera 64 by 48 that sees projector pixel `(4 x + 2, 4 y + 2)` at its
+    /// pixel `(x, y)`, every reading 8 pixels coarse (band 3), with a hole where `hole` says.
+    fn room(hole: impl Fn(u32, u32) -> bool) -> Correspondence {
+        let (w, h) = (64u32, 48u32);
+        let mut corr = Correspondence {
+            cam_w: w,
+            cam_h: h,
+            proj_w: 256,
+            proj_h: 192,
+            proj: vec![[f32::NAN; 2]; (w * h) as usize],
+            confidence: vec![0; (w * h) as usize],
+            band: Vec::new(),
+        };
+        for y in 0..h {
+            for x in 0..w {
+                if !hole(x, y) {
+                    let i = (y * w + x) as usize;
+                    corr.proj[i] = [(4 * x + 2) as f32, (4 * y + 2) as f32];
+                    corr.confidence[i] = 100;
+                    corr.set_band(i, 3);
+                }
+            }
+        }
+        corr
+    }
+
+    fn reading(x: u32, y: u32, dx: f32, band: u32) -> Reading {
+        Reading {
+            cam: (x, y),
+            proj: [(4 * x + 2) as f32 + dx, (4 * y + 2) as f32],
+            band: [band, band],
+        }
+    }
+
+    #[test]
+    fn an_agreeing_close_up_improves_the_map_and_fills_its_holes() {
+        let hole = |x: u32, y: u32| (20..40).contains(&x) && (10..30).contains(&y);
+        let mut corr = room(hole);
+        let readings: Vec<Reading> = (12..32)
+            .flat_map(|y| (16..44).map(move |x| reading(x, y, 0.5, 4)))
+            .collect();
+        let merged = merge_checked(&mut corr, &readings);
+        // Inside the hole, deep in it, nothing of the room scan is near: taken all the same.
+        let holes = readings.iter().filter(|r| hole(r.cam.0, r.cam.1)).count();
+        assert_eq!(merged.filled, holes);
+        assert_eq!(
+            merged.improved,
+            readings.len() - holes,
+            "band 2 beats band 3"
+        );
+        assert_eq!((merged.flagged, merged.moved, merged.kept), (0, false, 0));
+        assert_eq!(merged.merged(), readings.len());
+        let i = (15 * 64 + 25) as usize;
+        assert_eq!(corr.proj[i], [102.5, 62.0]);
+        assert_eq!((corr.band(i), corr.confidence[i]), (2, 255));
+        // What was guessed in the projector's map is read now.
+        let before = room(hole).invert();
+        let after = corr.invert();
+        assert!(before.is_filled(110, 80));
+        assert!(!after.is_filled(110, 80));
+        // A reading no finer than the map's is kept out.
+        let mut fine = room(|_, _| false);
+        let same = merge_checked(&mut fine, &[reading(5, 5, 1.0, 8)]);
+        assert_eq!((same.kept, same.merged()), (1, 0));
+        assert_eq!(fine.proj[(5 * 64 + 5) as usize], [22.0, 22.0]);
+    }
+
+    #[test]
+    fn a_disagreeing_close_up_is_flagged_and_a_moved_one_goes_in_nowhere() {
+        let mut corr = room(|_, _| false);
+        let mut readings: Vec<Reading> = (0..20).map(|x| reading(x, 5, 0.0, 4)).collect();
+        // Three readings 60 projector pixels off where the room scan reads round them.
+        readings.extend((30..33).map(|x| reading(x, 20, 60.0, 4)));
+        let merged = merge_checked(&mut corr, &readings);
+        assert_eq!((merged.improved, merged.flagged), (20, 3));
+        assert_eq!(merged.flagged_area, Some([30, 20, 3, 1]));
+        assert_eq!(
+            corr.proj[(20 * 64 + 31) as usize],
+            [126.0, 82.0],
+            "left alone"
+        );
+        // Most of a close-up disagreeing: the projector moved. Nothing goes in.
+        let mut corr = room(|_, _| false);
+        let readings: Vec<Reading> = (0..48)
+            .flat_map(|y| (0..10).map(move |x| reading(x, y, 80.0, 4)))
+            .chain((0..20).map(|x| reading(x + 20, 2, 0.0, 4)))
+            .collect();
+        let merged = merge_checked(&mut corr, &readings);
+        assert!(merged.moved, "{merged:?}");
+        assert_eq!(merged.merged(), 0);
+        assert_eq!(corr.band((2 * 64 + 25) as usize), 3, "untouched");
+        assert_eq!(band_of(&reading(0, 0, 0.0, 16)), 4);
+        assert_eq!(band_of(&reading(0, 0, 0.0, 0)), 0);
+    }
+
+    #[test]
+    fn a_close_up_measures_how_sharp_the_picture_is_where_it_read() {
+        let scan = Closeup::new((1920, 1080), [350, 250, 256, 256])
+            .unwrap()
+            .lit_for(120.0);
+        // Left of x = 60 the stripes finer than 16 pixels blur away.
+        let shots = photos(&scan, |_, _| 3.0, |x, _| if x < 60 { 16 } else { 0 });
+        let sharp = scan.sharpness(&shots, [0, 0, 160, 120]);
+        let at = |x: u32, y: u32| sharp.iter().find(|(p, _)| *p == (x, y)).map(|(_, v)| *v);
+        let crisp = at(100, 60).unwrap();
+        let soft = at(40, 60).unwrap();
+        // The 8 px stripes keep their contrast on the right and lose it on the left.
+        assert!(crisp[1] >= 50, "{crisp:?}");
+        assert!(soft[1] < 50, "{soft:?}");
+        assert!(at(5, 5).is_none(), "off the box nothing is measured");
+        assert!(scan.sharpness(&shots[1..], [0, 0, 160, 120]).is_empty());
+    }
+
+    #[test]
+    fn the_box_is_lit_and_dark_first_to_tell_whether_it_can_be_read() {
+        let corr = room(|_, _| false);
+        let mut scan = Closeup::new((256, 192), [40, 40, 64, 64]).unwrap();
+        (scan.level, scan.low, scan.surround) = (200, 20, 0);
+        let lit = scan.fill(scan.level);
+        assert_eq!(
+            (lit.get(50, 50), lit.get(39, 50), lit.get(104, 50)),
+            (200, 0, 0)
+        );
+        assert_eq!(scan.fill(scan.low).get(50, 50), 20);
+        // Camera pixels 10..26 see the box (projector 42..102).
+        let at = seen_in(&corr, scan.area);
+        assert_eq!(at.len(), 16 * 16);
+        assert!(at.contains(&(10 * 64 + 10)) && !at.contains(&(9 * 64 + 10)));
+        // A camera that sees the box brighten by a quarter of the projector's light reads it;
+        // pale paint in daylight, brightened by two levels, does not.
+        let seen = |g: &Gray, k: f64, room: f64| {
+            Gray::from_fn(64, 48, |x, y| {
+                (room + k * f64::from(g.get(4 * x + 2, 4 * y + 2))) as u8
+            })
+        };
+        let dark = scan.fill(scan.low);
+        let good = contrast(&seen(&lit, 0.25, 20.0), &seen(&dark, 0.25, 20.0), &at).unwrap();
+        assert_eq!(good, 45.0);
+        let day = contrast(&seen(&lit, 0.012, 200.0), &seen(&dark, 0.012, 200.0), &at).unwrap();
+        assert!(day < LEAST_CONTRAST, "{day}");
+        assert_eq!(contrast(&lit, &dark, &[]), None);
     }
 }

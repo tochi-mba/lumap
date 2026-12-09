@@ -101,6 +101,9 @@ pub enum LabRequest {
         projector: Option<String>,
         /// Scan carefully (slower, for daylight) whatever the room.
         careful: bool,
+        /// Read the places the scan is unsure of again close up afterwards (when the editor's
+        /// setting allows); `false` leaves them out for this scan.
+        closeups: bool,
     },
     /// `POST /lab/closeup`: a close-up scan of one box of a projector's picture, read into
     /// its room scan.
@@ -319,6 +322,21 @@ pub enum Action {
         /// Within this many camera pixels a side counts as aligned (1 when not given).
         #[serde(default)]
         tolerance: Option<f64>,
+    },
+    /// Read one surface, or one box of a projector's picture, again close up: stripes only
+    /// there, with settings chosen for what the room scan read there (dimmer for glare, all the
+    /// light for dark, finer at edges), merged into the room scan. About a minute. Answers what
+    /// was read and merged.
+    ScanCloser {
+        /// The surface.
+        #[serde(default)]
+        surface: Option<String>,
+        /// Or a box, projector pixels: left, top, right, bottom.
+        #[serde(default, rename = "box")]
+        area: Option<[u32; 4]>,
+        /// The box's projector (the first one with a scan when not given).
+        #[serde(default)]
+        projector: Option<String>,
     },
     /// Lay one picture across the room: each surface shows the part of its source that falls
     /// where it stands in the camera's view. One undo step.

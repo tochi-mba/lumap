@@ -57,6 +57,8 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
         | Action::ApplyLook { .. } => Some("Leave show mode to change the surfaces."),
         // It takes the projectors' pictures, and may move the surfaces.
         Action::AlignCheck { .. } => Some("Leave show mode to check the alignment."),
+        // It takes the projectors' pictures, as a scan does.
+        Action::ScanCloser { .. } => Some("Leave show mode to scan."),
         Action::StoreCue { .. } => Some("Leave show mode to store a cue."),
         Action::AddSongs { .. } | Action::MakeShow { .. } | Action::ClearShow => {
             Some("Leave show mode to change the music or the made show.")

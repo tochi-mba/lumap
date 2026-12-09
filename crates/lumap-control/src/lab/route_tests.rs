@@ -97,6 +97,35 @@ fn every_post_route() {
         LabRequest::Act(vec![Action::Undo, Action::Redo])
     );
     assert_eq!(
+        ok(
+            "POST",
+            "/lab/act",
+            r#"[{"do":"scan_closer","surface":"box"},
+                {"do":"scan_closer","box":[10,20,110,90],"projector":"left"}]"#
+        ),
+        LabRequest::Act(vec![
+            Action::ScanCloser {
+                surface: Some("box".into()),
+                area: None,
+                projector: None
+            },
+            Action::ScanCloser {
+                surface: None,
+                area: Some([10, 20, 110, 90]),
+                projector: Some("left".into())
+            },
+        ])
+    );
+    assert_eq!(
+        refused(
+            "POST",
+            "/lab/act",
+            r#"[{"do":"scan_closer","box":[1,2,3]}]"#
+        )
+        .0,
+        400
+    );
+    assert_eq!(
         ok("POST", "/lab/ui", r#"{"kind":"click","label":"Map"}"#),
         LabRequest::UiInput(UiEvent::Click {
             label: "Map".into(),
@@ -116,7 +145,8 @@ fn every_post_route() {
             ok("POST", "/lab/scan", every),
             LabRequest::Scan {
                 projector: None,
-                careful: false
+                careful: false,
+                closeups: true
             },
             "{every:?}"
         );
@@ -125,16 +155,27 @@ fn every_post_route() {
         ok("POST", "/lab/scan", r#"{"projector":"left"}"#),
         LabRequest::Scan {
             projector: Some("left".into()),
-            careful: false
+            careful: false,
+            closeups: true
         }
     );
     assert_eq!(
         ok("POST", "/lab/scan", r#"{"careful":true}"#),
         LabRequest::Scan {
             projector: None,
-            careful: true
+            careful: true,
+            closeups: true
         }
     );
+    assert_eq!(
+        ok("POST", "/lab/scan", r#"{"closeups":false}"#),
+        LabRequest::Scan {
+            projector: None,
+            careful: false,
+            closeups: false
+        }
+    );
+    assert_eq!(refused("POST", "/lab/scan", r#"{"closeups":"no"}"#).0, 400);
     assert_eq!(refused("POST", "/lab/scan", r#"{"careful":"yes"}"#).0, 400);
     assert_eq!(ok("POST", "/lab/realign", ""), LabRequest::Realign);
     assert_eq!(

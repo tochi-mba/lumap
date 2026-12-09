@@ -45,6 +45,7 @@ pub fn sheet(
     ctx: &egui::Context,
     editor: &Editor,
     session: Option<&ScanSession>,
+    closer: Option<&crate::editor::scan::closer::Progress>,
     skipped: &[String],
     state: &mut PanelState,
     actions: &mut Actions,
@@ -88,6 +89,12 @@ pub fn sheet(
                     }
                 }
                 Phase::Adjust(advice) => adjust::show(ui, session, advice, state, actions),
+                // The scan has landed and checks what it is unsure of, close up.
+                Phase::Done if closer.is_some() => {
+                    if let Some(p) = closer {
+                        crate::editor::scan::closer::sheet::show(ui, p, actions);
+                    }
+                }
                 Phase::Done => done::show(ui, editor, session, skipped, state, actions),
                 Phase::Failed(why) => {
                     ui.label(RichText::new(why).color(crate::theme::LIVE));
@@ -116,7 +123,7 @@ pub fn sheet(
                 }
             }
         });
-    if modal.should_close() && session.finished() {
+    if modal.should_close() && session.finished() && closer.is_none() {
         actions.scan_close = true;
     }
 }

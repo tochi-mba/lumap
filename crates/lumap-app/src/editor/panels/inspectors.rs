@@ -29,6 +29,7 @@ pub fn inspector(
                     if matches!(state.step, Step::Map | Step::Setup) {
                         ui.separator();
                         align_sheet::start_button(ui, actions, Some(&id));
+                        crate::editor::scan::closer::sheet::button(ui, actions, &id);
                     }
                 }
                 Selection::Source(id) => source_inspector(ui, editor, &id, camera, state),

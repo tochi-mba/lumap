@@ -443,9 +443,15 @@ fn timeouts_and_statuses() {
         LabRequest::Scan {
             projector: None,
             careful: false,
+            closeups: true,
         },
         LabRequest::Record { seconds: 5.0 },
         LabRequest::Realign,
+        LabRequest::Act(vec![crate::lab::Action::ScanCloser {
+            surface: Some("box".into()),
+            area: None,
+            projector: None,
+        }]),
     ] {
         assert_eq!(config.timeout(&long), Duration::from_secs(900));
     }

@@ -153,6 +153,16 @@ action list.
   `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`.
   A scan the lab starts does not stop for advice about the camera's aim unless the camera
   sees nothing; the advice comes back as `warnings`.
+  A full scan then checks its unsure places close up (the manual's "How the scan checks
+  itself"); `{"closeups": false}` leaves that out. The outcome's `closeups` gives `checked`,
+  `planned`, `left_out`, `stopped` and `places[]`, each with its `projector`, `what`, `box`, `reason`, `surfaces`,
+  settings (`level`, `low`, `surround`, `finest`, `frames`, `settle_ms`, `min_diff`) and what it
+  changed (`read`, `improved`, `filled`, `flagged`, `moved`), or its `error` (`too bright here
+  to read` where the projector brightens the box by under 3 grey levels).
+- `{"do": "scan_closer", "surface": "box"}` checks one surface close up, as its inspector's
+  *Scan closer* does; `{"do": "scan_closer", "box": [x0, y0, x1, y1]}` (projector pixels, with
+  `"projector"`, else the first scanned one) checks a box. The action list waits for it and
+  answers the same `closeups` record. Refused during a show.
 - `closeup`, `projector_check` and `outline_check` work while live as long as no show is
   running: a room that idles in its ambient scene is always live, and the scene steps aside for
   the check's pictures and comes back afterwards. During a show they refuse.
@@ -244,6 +254,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `add_surface`, `straight_screen`, `outline_surface` | "+ surface"; Map's "Straight screen"; Pick an object |
 | `set_corners`, `square_surface`, `pin`, `unpin` | dragging corners; "Square to the object"; "Pin a point" |
 | `align_check` | "Check alignment of all surfaces"; "Check this surface's alignment"; the sheet's "Apply corrections" |
+| `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |
 | `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Balance levels"; the surface menu; the status bar's "Re-align" |
 | `apply_look`, `seek`, `param` | "Apply look"; the content's "Position"; any slider or toggle with an address |
 | `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Store this look", "GO", "Stop show", "Add songs", "Make the show", "Remove made show" |

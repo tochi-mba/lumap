@@ -178,6 +178,12 @@ pub struct Actions {
     pub follow_camera: Option<(f64, f64)>,
     /// Start, apply, repeat or close the alignment check.
     pub align: Option<crate::editor::scan::align::Ask>,
+    /// Read this surface again close up.
+    pub scan_closer: Option<String>,
+    /// Skip the close-up checks that are running.
+    pub closer_skip: bool,
+    /// Check unsure places close up after each scan, or not (the setting).
+    pub scan_closeups: Option<bool>,
 }
 
 /// Transient UI state for the panels.

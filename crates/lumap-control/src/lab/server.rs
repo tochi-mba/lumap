@@ -64,9 +64,13 @@ impl Config {
             | LabRequest::Realign => self.long_reply,
             // The alignment check photographs every projector, maybe for several rounds.
             LabRequest::Act(actions)
-                if actions
-                    .iter()
-                    .any(|a| matches!(a, crate::lab::Action::AlignCheck { .. })) =>
+                if actions.iter().any(|a| {
+                    matches!(
+                        a,
+                        crate::lab::Action::AlignCheck { .. }
+                            | crate::lab::Action::ScanCloser { .. }
+                    )
+                }) =>
             {
                 self.long_reply
             }

@@ -6,6 +6,9 @@ use crate::update::flow::{Mode, Stage};
 use crate::update::{CheckUi, Request};
 use eframe::egui::{self, RichText};
 
+/// The setting that reads a scan's unsure places again close up.
+pub const CLOSEUPS: &str = "Check unsure places close up after a scan";
+
 /// A consistent one-click update action on the welcome page, status bar and in Settings.
 pub fn check_button(ui: &mut egui::Ui, check: &CheckUi, actions: &mut Actions, label: &str) {
     if check.checking && !check.enabled {
@@ -94,6 +97,19 @@ pub fn settings_window(
                 .weak()
                 .small(),
             );
+
+            crate::theme::section_header(ui, "Scanning");
+            let mut closeups = settings.scan_closeups;
+            if ui
+                .checkbox(&mut closeups, CLOSEUPS)
+                .on_hover_text(
+                    "After a scan, the places it is unsure of (glare, daylight, dark corners, \
+                     edges, holes) are read again close up and merged in. A few minutes at most.",
+                )
+                .changed()
+            {
+                actions.scan_closeups = Some(closeups);
+            }
 
             crate::theme::section_header(ui, "Keeping lumap current");
             ui.horizontal(|ui| {

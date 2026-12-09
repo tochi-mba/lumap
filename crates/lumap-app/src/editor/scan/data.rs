@@ -92,6 +92,47 @@ pub struct ScanInfo {
     /// in that picture. A scan is only used while the camera is set upright the same way.
     #[serde(default, skip_serializing_if = "CameraView::is_plain")]
     pub view: CameraView,
+    /// The places read again close up after the scan, and why (see `scan::closer`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub closeups: Vec<CloseupNote>,
+}
+
+/// One place of the picture read again close up, as `scan.toml` keeps it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CloseupNote {
+    /// The box, projector pixels: left, top, width, height.
+    pub area: [u32; 4],
+    /// Why it was read again (`lumap_vision::doubt::Reason::code`), or `asked` for a
+    /// close-up asked for by hand.
+    pub reason: String,
+    /// The surfaces whose outline runs through it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub surfaces: Vec<String>,
+    /// Bright stripes, of 255.
+    pub level: u8,
+    /// Dark stripes.
+    pub low: u8,
+    /// The level round the box.
+    pub surround: u8,
+    /// The finest stripe bit shown.
+    pub finest: u32,
+    /// Frames to a photo.
+    pub frames: usize,
+    /// The least difference between a stripe and its inverse read.
+    pub min_diff: u8,
+    /// Camera pixels the close-up read.
+    pub read: usize,
+    /// Readings finer than what the map had.
+    pub improved: usize,
+    /// Readings where the map had none.
+    pub filled: usize,
+    /// Readings that disagreed with the map round them, left out.
+    pub flagged: usize,
+    /// So many disagreed that nothing went in: the projector or the camera moved.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub moved: bool,
+    /// When, in seconds since 1970.
+    pub taken: u64,
 }
 
 /// An area the scan could not read well (see `lumap_vision::trouble`).
@@ -156,6 +197,7 @@ impl ScanData {
             careful: false,
             merged: false,
             view: lumap_sources::live_input::camera::view_of(camera),
+            closeups: Vec::new(),
         };
         Self::derive(projector, folder, corr, map, white, black, color, info)
     }
@@ -321,6 +363,56 @@ impl ScanData {
         data.sharp = self.sharp.clone();
         data.save(&color)?;
         Ok((data, put))
+    }
+
+    /// This scan with a close-up's readings merged into its map by the checked rules
+    /// (`lumap_vision::closeup::merge_checked`), the sharpness it measured put in where it
+    /// read, the note added to `scan.toml` (its counts filled in), everything derived from the
+    /// map made again (gap filling included), and its files saved. Heavy (seconds at 1080p).
+    pub fn with_closeup(
+        &self,
+        readings: &[lumap_vision::closeup::Reading],
+        sharp: &[((u32, u32), [u8; 4])],
+        mut note: CloseupNote,
+    ) -> Result<(Self, CloseupNote), String> {
+        let mut corr = self.corr.clone();
+        let merged = lumap_vision::closeup::merge_checked(&mut corr, readings);
+        note.read = readings.len();
+        note.improved = merged.improved;
+        note.filled = merged.filled;
+        note.flagged = merged.flagged;
+        note.moved = merged.moved;
+        let color = load_rgba(&self.folder.join("camera.png"))?;
+        let mut stats = self.stats.clone();
+        stats.closeups.push(note.clone());
+        let (corr, map) = if merged.merged() > 0 {
+            let map = corr.invert();
+            stats.coverage = map.coverage();
+            (corr, map)
+        } else {
+            (self.corr.clone(), self.map.clone())
+        };
+        let mut data = Self::derive(
+            &self.projector,
+            self.folder.clone(),
+            corr,
+            map,
+            self.white.clone(),
+            self.black.clone(),
+            &color,
+            stats,
+        );
+        data.sharp = self.sharp.clone();
+        let (w, h) = (data.sharp.width, data.sharp.height);
+        if !merged.moved && (w, h) == (data.corr.cam_w, data.corr.cam_h) {
+            for ((x, y), px) in sharp {
+                if *x < w && *y < h {
+                    data.sharp.set(*x, *y, *px);
+                }
+            }
+        }
+        data.save(&color)?;
+        Ok((data, note))
     }
 
     /// This scan moved with its camera: what the camera saw at `(x, y)` it now sees at
