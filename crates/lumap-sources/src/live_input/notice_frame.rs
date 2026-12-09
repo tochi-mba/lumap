@@ -374,7 +374,8 @@ mod tests {
         // A panorama is fitted whole, a little shorter, never cropped.
         let wide = layout(1000, 100, 160, &look());
         let outer = wide.outer.unwrap();
-        assert!((outer.w - MOST_WIDE * outer.h).abs() < 1e-2);
+        assert!((outer.w - MOST_WIDE * framed.outer.unwrap().h).abs() < 1e-2);
+        assert!(outer.h < framed.outer.unwrap().h);
         assert!((wide.picture.w / wide.picture.h - 10.0).abs() < 1e-3);
         // A bigger scale, a bigger picture.
         let big = layout(

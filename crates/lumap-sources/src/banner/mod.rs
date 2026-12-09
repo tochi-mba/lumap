@@ -22,7 +22,7 @@ mod layout;
 mod paint;
 
 pub use accent::{app_colour, app_hue, SLOTS};
-pub use layout::{clean, fonts, words, Fonts, SEPARATOR};
+pub use layout::{clean, font, fonts, words, Fonts, SEPARATOR};
 pub use paint::ENTRANCE;
 
 use crate::live_input::notices::{self, Notice};

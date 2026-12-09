@@ -240,7 +240,7 @@ pub fn readable() -> bool {
     System::current() == System::Windows
 }
 
-/// The battery from [`BATTERY_SCRIPT`]'s lines: the first battery that gives a percent.
+/// The battery from `BATTERY_SCRIPT`'s lines: the first battery that gives a percent.
 /// `BatteryStatus` 2 and 3 are on the charger (charging, or full), 6 to 9 charging; the rest
 /// are on battery.
 #[must_use]
@@ -248,7 +248,7 @@ pub fn parse_battery(text: &str) -> Option<Power> {
     text.lines().find_map(|line| {
         let mut parts = line.split_whitespace();
         let percent: u32 = parts.next()?.parse().ok()?;
-        let status: u32 = parts.next().and_then(|s| s.parse().ok()).unwrap_or(0);
+        let status: u32 = parts.next()?.parse().ok()?;
         Some(Power {
             percent: percent.min(100) as u8,
             plugged: matches!(status, 2 | 3 | 6..=9),

@@ -255,7 +255,13 @@ impl LumapApp {
             tolerance: self.live.align.tolerance(),
             ..align::Settings::default()
         };
-        let (run, skipped) = Run::start(self, surfaces, settings)?;
+        let (run, skipped) = match Run::start(self, surfaces, settings) {
+            Ok(ok) => ok,
+            Err(e) => {
+                self.live.align.asked = surfaces.to_vec();
+                return Err(e);
+            }
+        };
         let a = &mut self.live.align;
         if a.asked != surfaces || a.report.is_none() {
             a.round = 0;

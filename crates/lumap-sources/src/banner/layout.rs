@@ -67,6 +67,12 @@ pub struct Fonts {
     pub(super) regular: FontRef<'static>,
 }
 
+/// The banner's bold font, if it loads (it is built in).
+#[must_use]
+pub fn font() -> Option<FontRef<'static>> {
+    FontRef::try_from_slice(BOLD).ok()
+}
+
 /// The banner's fonts, if they load (they are built in).
 #[must_use]
 pub fn fonts() -> Option<Fonts> {

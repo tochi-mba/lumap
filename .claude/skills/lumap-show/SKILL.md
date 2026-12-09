@@ -122,7 +122,20 @@ profile takes half an hour). Then:
 - A killed sandbox app reopens with a "Recover autosave?" dialog that swallows clicks. Use
   `GET /lab/ui/tree` to see it and `POST /lab/ui` to click Recover.
 - The projector needs an output whose `placement` is the projector's display (the user's rig:
-  Display 2, 1920x1080). Open its window with `{"do":"open_window","projector":"<id>"}`.
+  Display 2, 1920x1080, `[outputs.placement]` with `monitor = "\\\\.\\DISPLAY2"`, `x = 1920`,
+  `y = 0`, `fullscreen = true`). Open its window with `{"do":"open_window","projector":"<id>"}`.
+  **Never send `open` and `open_window` in the same `act` batch from the Home screen** — send
+  `open`, wait ~1 s, then `open_window` (batching them panics `egui-0.37.0`).
+- On Windows, launching `lumap.exe` from a non-interactive/hidden background shell can spawn it
+  with `MainWindowHandle = 0` (no visible editor or projector window on the user's desktop). If
+  `Get-Process lumap` shows `MainWindowHandle == 0` or the projector still shows the desktop,
+  stop it and ask the user to run `lumap.exe --lab` from their own terminal.
+- Before scanning, verify the projector window is really on the wall: send
+  `{"do":"show_pattern","projector":"<id>","pattern":{"kind":"solid","rgb":[255,255,255]}}`,
+  snap a photo to confirm the wall lights up white, and **always clear it with
+  `{"kind":"clear"}` before starting `lq.py scan`** (a lingering pattern blocks the scan's
+  stripes).
+- Surface quad `corners` in `.lumap.toml` are normalized `[0.0..1.0]` coordinates, not pixels.
 - The app rewrites its settings file between runs: set what a run needs through actions, not by
   editing `config/settings.toml` beforehand.
 

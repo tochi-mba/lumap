@@ -108,7 +108,7 @@ fn troubled() -> Room {
         if inside(x, y, 20, 60, 40, 85) {
             p.read = false;
         }
-        if inside(x, y, 60, 30, 100, 70) {
+        if inside(x, y, 75, 40, 95, 65) {
             p.shift = 40.0;
         }
         p
@@ -176,7 +176,7 @@ fn every_kind_of_doubt_is_found_where_it_is() {
         "{side:?}"
     );
     // Plain wall is not doubted.
-    assert_eq!(tiles.doubtful(5, 0), None);
+    assert_eq!(tiles.doubtful(2, 0), None);
     assert_eq!(tiles.doubtful(0, 5), None);
 
     let jobs = candidates(&input);
@@ -214,7 +214,7 @@ fn surfaces_name_their_jobs_and_say_how_much_of_their_outline_is_in_doubt() {
     let room = troubled();
     let surfaces = vec![
         ("white box".to_string(), rect(40.0, 40.0, 124.0, 124.0)),
-        ("poster".to_string(), rect(330.0, 10.0, 380.0, 50.0)),
+        ("poster".to_string(), rect(10.0, 330.0, 50.0, 380.0)),
     ];
     let input = room.input(&surfaces);
     let plan = plan(&input, &Limits::default());

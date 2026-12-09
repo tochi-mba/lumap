@@ -120,7 +120,7 @@ fn a_banners_pictures_are_sized_and_framed_from_its_inspector() {
         "Frame colour",
         "Words follow the frame colour",
     ] {
-        assert!(h.query_by_label(label).is_some(), "{label}");
+        assert!(h.query_all_by_label(label).next().is_some(), "{label}");
     }
     click(&mut h, "Frame colour");
     click(&mut h, "Split complementary");

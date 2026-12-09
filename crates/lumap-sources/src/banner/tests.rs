@@ -97,10 +97,16 @@ fn a_framed_picture_leads_the_words_and_the_crossing_waits_for_it() {
         let longer = crossing(&look, Some(&fonts), &with) - crossing(&look, Some(&fonts), &bare);
         let picture_w = f64::from(s.text_x - s.head);
         assert!((longer - picture_w / (4.0 * f64::from(HEIGHT))).abs() < 1e-9);
-        // Unframed it is narrower, and the crossing shorter.
+        // Unframed drops the frame and its outer rect, and changes the crossing time.
         let mut bare_look = look;
         bare_look.picture.frame = false;
-        assert!(crossing(&bare_look, Some(&fonts), &with) < crossing(&look, Some(&fonts), &with));
+        let bare_strip = lay_out(&fonts, &bare_look, &with);
+        assert!(bare_strip.picture.as_ref().unwrap().1.layout.outer.is_none());
+        assert!(
+            (crossing(&bare_look, Some(&fonts), &with) - crossing(&look, Some(&fonts), &with))
+                .abs()
+                > 1e-6
+        );
     }
     // A white photo is held at the cap, and fades with the words.
     let s = lay_out(&fonts, &plain(), &with);

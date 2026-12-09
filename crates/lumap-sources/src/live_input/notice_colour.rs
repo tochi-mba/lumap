@@ -369,7 +369,7 @@ pub fn kmeans(points: &[(Lab, f32)], k: usize) -> Vec<Swatch> {
 }
 
 /// A picture's [`Character`] from its RGBA pixels, `w` by `h`: the palette from a copy no
-/// longer than [`SAMPLES`] a side (pixels mostly transparent are left out), the edge from its
+/// longer than `SAMPLES` a side (pixels mostly transparent are left out), the edge from its
 /// outermost ring of samples.
 #[must_use]
 pub fn palette(rgba: &[u8], w: u32, h: u32) -> Character {
