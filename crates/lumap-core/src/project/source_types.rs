@@ -116,6 +116,18 @@ pub enum GeneratorKind {
     NocturnalAlley,
     /// Suspended 4D brushed-brass and crystal optical tesseract refracting caustics.
     TesseractPrism,
+    /// Studio Ghibli inspired arched wooden clockmaker workshop window with glowing astrolabe.
+    GhibliWorkshop,
+    /// Spider-Verse inspired electric-cyan and magenta midnight subway portal arch.
+    NeonSubway,
+    /// Backlit French cut-paper shadow theater forest archway with golden cranes.
+    PaperForest,
+    /// Japanese Ukiyo-e Prussian-blue storm waves cresting beneath a vermilion torii gate.
+    UkiyoeStorm,
+    /// Illuminated Gothic stained-glass cathedral rose and lancet celestial waltz.
+    StainedGlassWaltz,
+    /// Handcrafted nocturnal stop-motion lantern attic and cobblestone hillside village.
+    StopmotionVillage,
 }
 
 /// Built-in test patterns.

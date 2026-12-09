@@ -360,9 +360,10 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   (*Astrolabe vault*, *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*,
   *Water caustics*, *Cartographer compass*, *Abyssal hallway*, *Orbital airlock*,
   *Escher stairwell*, *Bioluminescent jelly*, *Monolith rift*, *Floating Saturn*,
-  *Nocturnal alley*, *Tesseract prism*) and *Illusions* (*Cafe wall*, *Barber pole*,
+  *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*,
+  *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, *Lantern attic village*) and *Illusions* (*Cafe wall*, *Barber pole*,
   *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*),
-  bringing thirty-nine ready-to-use looks out of the box alongside click-or-drag *Widgets*.
+  bringing forty-five ready-to-use looks out of the box alongside click-or-drag *Widgets*.
 - **Device status.** *Device status, orb* (or *minimal*, *neon*, *retro*) in a piece's content
   menu, or `"content": {"kind": "device_status", "style": "neon"}`, is a live panel of the
   computer's battery, its Wi-Fi and the phone's battery, each with a big number and a small

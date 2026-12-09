@@ -191,6 +191,54 @@ pub const LOOKS: &[Look] = &[
         blurb: "Suspended crystal-and-brass 4D prism casting rotating spectral caustics.",
     },
     Look {
+        name: "Clockmaker workshop",
+        kind: GeneratorKind::GhibliWorkshop,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Hand-painted arched wooden clockmaker window bathed in warm amber astrolabe lantern light.",
+    },
+    Look {
+        name: "Neon subway portal",
+        kind: GeneratorKind::NeonSubway,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Graphic-novel ink & halftone midnight subway arch bursting with cyan-and-magenta energy.",
+    },
+    Look {
+        name: "Paper-cut forest",
+        kind: GeneratorKind::PaperForest,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Backlit layered French paper-cut shadow theater forest with rising golden origami cranes.",
+    },
+    Look {
+        name: "Ukiyo-e torii storm",
+        kind: GeneratorKind::UkiyoeStorm,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Woodblock-inspired surging Prussian ocean waves around a vermilion torii gate with gold-leaf lightning.",
+    },
+    Look {
+        name: "Cathedral stained glass",
+        kind: GeneratorKind::StainedGlassWaltz,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Jewel-toned Baroque Gothic cathedral rose & lancet window swept by prismatic constellations.",
+    },
+    Look {
+        name: "Lantern attic village",
+        kind: GeneratorKind::StopmotionVillage,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Cozy handcrafted miniature nocturnal cobblestone village glowing with warm attic lanterns and fireflies.",
+    },
+    Look {
         name: "Cafe wall",
         kind: GeneratorKind::CafeWall,
         color: WHITE,
@@ -450,6 +498,6 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn the_docs_count_the_looks_right() {
-    // README, CHANGELOG and the website say "thirty-nine"; change them together with this list.
-    assert_eq!(LOOKS.len(), 39);
+    // README, CHANGELOG and the website say "forty-five"; change them together with this list.
+    assert_eq!(LOOKS.len(), 45);
 }

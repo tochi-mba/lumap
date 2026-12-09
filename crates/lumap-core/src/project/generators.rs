@@ -53,7 +53,7 @@ impl GeneratorCategory {
 
 impl GeneratorKind {
     /// Every kind, for menus.
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 48] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -69,6 +69,12 @@ impl GeneratorKind {
         Self::FloatingSaturn,
         Self::NocturnalAlley,
         Self::TesseractPrism,
+        Self::GhibliWorkshop,
+        Self::NeonSubway,
+        Self::PaperForest,
+        Self::UkiyoeStorm,
+        Self::StainedGlassWaltz,
+        Self::StopmotionVillage,
         Self::CafeWall,
         Self::BarberPole,
         Self::InfiniteTunnel,
@@ -115,7 +121,13 @@ impl GeneratorKind {
             | Self::MonolithRift
             | Self::FloatingSaturn
             | Self::NocturnalAlley
-            | Self::TesseractPrism => GeneratorCategory::Scenes,
+            | Self::TesseractPrism
+            | Self::GhibliWorkshop
+            | Self::NeonSubway
+            | Self::PaperForest
+            | Self::UkiyoeStorm
+            | Self::StainedGlassWaltz
+            | Self::StopmotionVillage => GeneratorCategory::Scenes,
             Self::CafeWall
             | Self::BarberPole
             | Self::InfiniteTunnel
@@ -157,6 +169,12 @@ impl GeneratorKind {
             Self::FloatingSaturn => "Floating Saturn",
             Self::NocturnalAlley => "Nocturnal alley",
             Self::TesseractPrism => "Tesseract prism",
+            Self::GhibliWorkshop => "Clockmaker workshop",
+            Self::NeonSubway => "Neon subway portal",
+            Self::PaperForest => "Paper-cut forest",
+            Self::UkiyoeStorm => "Ukiyo-e torii storm",
+            Self::StainedGlassWaltz => "Cathedral stained glass",
+            Self::StopmotionVillage => "Lantern attic village",
             Self::CafeWall => "Cafe wall",
             Self::BarberPole => "Barber pole",
             Self::InfiniteTunnel => "Infinite shaft",
