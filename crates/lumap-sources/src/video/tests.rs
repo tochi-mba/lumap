@@ -435,7 +435,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 while [ $i -lt 250 ]; do
-  printf "\$(printf '%03o' $i)\000\000\377" > /tmp/px.$$
+  printf "\\$(printf '%03o' $i)\000\000\377" > /tmp/px.$$
   for p in 1 2 3 4 5 6 7 8; do cat /tmp/px.$$; done
   i=$((i+1))
 done
