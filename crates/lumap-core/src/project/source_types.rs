@@ -100,6 +100,22 @@ pub enum GeneratorKind {
     LilacChaser,
     /// Waterfall motion aftereffect: steady flowing bands pausing around a fixation point.
     Waterfall,
+    /// Submerged titanium-and-glass underwater corridor with turquoise god-rays.
+    AbyssalHallway,
+    /// Octagonal spacecraft observation airlock overlooking Earth's blue atmospheric limb.
+    OrbitalAirlock,
+    /// Impossible multi-axis basalt and brushed-brass Escher stairwell.
+    EscherStairwell,
+    /// Bioluminescent deep-sea jellyfish centered on pitch black.
+    BiolumJellyfish,
+    /// Fractured obsidian wall splitting open into a molten gold and sapphire rift.
+    MonolithRift,
+    /// Side-lit Saturn ringed gas giant centered on pure space black.
+    FloatingSaturn,
+    /// Rain-slicked misty nocturnal stone alleyway receding into distant headlights.
+    NocturnalAlley,
+    /// Suspended 4D brushed-brass and crystal optical tesseract refracting caustics.
+    TesseractPrism,
 }
 
 /// Built-in test patterns.

@@ -3,6 +3,7 @@
 mod illusions;
 mod looks;
 mod scenes;
+mod scenes_odyssey;
 
 use crate::{Frame, FrameSource};
 use lumap_core::project::{GeneratorKind, Playback, SourceKind};

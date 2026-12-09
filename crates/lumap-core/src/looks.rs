@@ -127,6 +127,70 @@ pub const LOOKS: &[Look] = &[
         blurb: "Gilded navigational star rose and slowly rotating degree rings.",
     },
     Look {
+        name: "Abyssal hallway",
+        kind: GeneratorKind::AbyssalHallway,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Submerged titanium underwater corridor with sweeping turquoise god-rays. Built for hallways and deep doorways.",
+    },
+    Look {
+        name: "Orbital airlock",
+        kind: GeneratorKind::OrbitalAirlock,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Spacecraft cupola bay overlooking Earth's blue atmospheric limb and drifting stars.",
+    },
+    Look {
+        name: "Escher stairwell",
+        kind: GeneratorKind::EscherStairwell,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Impossible dark-basalt and brushed-brass stairwell bathed in wandering amber torchlight.",
+    },
+    Look {
+        name: "Bioluminescent jelly",
+        kind: GeneratorKind::BiolumJellyfish,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Screen,
+        blurb: "Translucent sapphire-and-gold deep-sea jellyfish pulsing on pitch black for floating spatial depth.",
+    },
+    Look {
+        name: "Monolith rift",
+        kind: GeneratorKind::MonolithRift,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Fractured obsidian wall splitting open with molten gold energy and levitating rock shards.",
+    },
+    Look {
+        name: "Floating Saturn",
+        kind: GeneratorKind::FloatingSaturn,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Screen,
+        blurb: "Side-lit ringed gas giant isolated on pitch black. Great for lamps, domes, and suspended walls.",
+    },
+    Look {
+        name: "Nocturnal alley",
+        kind: GeneratorKind::NocturnalAlley,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Normal,
+        blurb: "Rain-slicked stone alleyway with glowing lanterns and misty distant headlights.",
+    },
+    Look {
+        name: "Tesseract prism",
+        kind: GeneratorKind::TesseractPrism,
+        color: WHITE,
+        speed: 1.0,
+        blend: BlendMode::Screen,
+        blurb: "Suspended crystal-and-brass 4D prism casting rotating spectral caustics.",
+    },
+    Look {
         name: "Cafe wall",
         kind: GeneratorKind::CafeWall,
         color: WHITE,
@@ -386,6 +450,6 @@ mod tests {
 #[cfg(test)]
 #[test]
 fn the_docs_count_the_looks_right() {
-    // README, CHANGELOG and the website say "thirty-one"; change them together with this list.
-    assert_eq!(LOOKS.len(), 31);
+    // README, CHANGELOG and the website say "thirty-nine"; change them together with this list.
+    assert_eq!(LOOKS.len(), 39);
 }

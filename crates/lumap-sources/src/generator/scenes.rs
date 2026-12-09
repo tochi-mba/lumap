@@ -6,7 +6,7 @@ use lumap_core::project::GeneratorKind;
 use std::f64::consts::{PI, TAU};
 use std::sync::OnceLock;
 
-struct EmbeddedTex {
+pub(super) struct EmbeddedTex {
     width: usize,
     height: usize,
     /// Normalized linear-friendly `[r, g, b]` in `0..=1`, row-major.
@@ -14,7 +14,7 @@ struct EmbeddedTex {
 }
 
 impl EmbeddedTex {
-    fn from_jpeg(bytes: &[u8], gamma: f32) -> Self {
+    pub(super) fn from_jpeg(bytes: &[u8], gamma: f32) -> Self {
         let img = image::load_from_memory(bytes).map_or_else(
             |_| image::RgbImage::new(2, 2),
             image::DynamicImage::into_rgb8,
@@ -34,7 +34,7 @@ impl EmbeddedTex {
         Self { width, height, rgb }
     }
 
-    fn sample(&self, u: f64, v: f64, wrap_u: bool) -> [f64; 3] {
+    pub(super) fn sample(&self, u: f64, v: f64, wrap_u: bool) -> [f64; 3] {
         let uc = if wrap_u {
             u.rem_euclid(1.0)
         } else {
@@ -107,7 +107,7 @@ fn planet_tex() -> &'static EmbeddedTex {
     })
 }
 
-fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
+pub(super) fn smoothstep(e0: f64, e1: f64, x: f64) -> f64 {
     let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
@@ -121,10 +121,10 @@ pub(super) fn scale_rgba(rgb: [f64; 3], color: [f32; 4]) -> [u8; 4] {
     ]
 }
 
-const GOLD_WARM: [f64; 3] = [0.94, 0.66, 0.32];
-const GOLD_BRIGHT: [f64; 3] = [1.00, 0.85, 0.56];
-const CYAN_GLOW: [f64; 3] = [0.36, 0.86, 1.00];
-const SAPPHIRE: [f64; 3] = [0.11, 0.44, 0.78];
+pub(super) const GOLD_WARM: [f64; 3] = [0.94, 0.66, 0.32];
+pub(super) const GOLD_BRIGHT: [f64; 3] = [1.00, 0.85, 0.56];
+pub(super) const CYAN_GLOW: [f64; 3] = [0.36, 0.86, 1.00];
+pub(super) const SAPPHIRE: [f64; 3] = [0.11, 0.44, 0.78];
 
 #[allow(clippy::too_many_lines)]
 pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Option<Frame> {
@@ -389,7 +389,7 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
             ];
             scale_rgba(rgb, color)
         }),
-        _ => return None,
+        _ => return super::scenes_odyssey::render(kind, t, n, color),
     };
     Some(frame)
 }

@@ -53,7 +53,7 @@ impl GeneratorCategory {
 
 impl GeneratorKind {
     /// Every kind, for menus.
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 42] = [
         Self::AstrolabeVault,
         Self::KyotoWindow,
         Self::CathedralCorridor,
@@ -61,6 +61,14 @@ impl GeneratorKind {
         Self::MoldingGlow,
         Self::Caustics,
         Self::CompassRose,
+        Self::AbyssalHallway,
+        Self::OrbitalAirlock,
+        Self::EscherStairwell,
+        Self::BiolumJellyfish,
+        Self::MonolithRift,
+        Self::FloatingSaturn,
+        Self::NocturnalAlley,
+        Self::TesseractPrism,
         Self::CafeWall,
         Self::BarberPole,
         Self::InfiniteTunnel,
@@ -99,7 +107,15 @@ impl GeneratorKind {
             | Self::KintsugiMoon
             | Self::MoldingGlow
             | Self::Caustics
-            | Self::CompassRose => GeneratorCategory::Scenes,
+            | Self::CompassRose
+            | Self::AbyssalHallway
+            | Self::OrbitalAirlock
+            | Self::EscherStairwell
+            | Self::BiolumJellyfish
+            | Self::MonolithRift
+            | Self::FloatingSaturn
+            | Self::NocturnalAlley
+            | Self::TesseractPrism => GeneratorCategory::Scenes,
             Self::CafeWall
             | Self::BarberPole
             | Self::InfiniteTunnel
@@ -133,6 +149,14 @@ impl GeneratorKind {
             Self::MoldingGlow => "Cove molding",
             Self::Caustics => "Water caustics",
             Self::CompassRose => "Cartographer compass",
+            Self::AbyssalHallway => "Abyssal hallway",
+            Self::OrbitalAirlock => "Orbital airlock",
+            Self::EscherStairwell => "Escher stairwell",
+            Self::BiolumJellyfish => "Bioluminescent jelly",
+            Self::MonolithRift => "Monolith rift",
+            Self::FloatingSaturn => "Floating Saturn",
+            Self::NocturnalAlley => "Nocturnal alley",
+            Self::TesseractPrism => "Tesseract prism",
             Self::CafeWall => "Cafe wall",
             Self::BarberPole => "Barber pole",
             Self::InfiniteTunnel => "Infinite shaft",
