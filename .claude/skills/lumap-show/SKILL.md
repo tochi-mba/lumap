@@ -151,7 +151,9 @@ Measure each object against the latest scan's white photo before a designer draw
 keep a `_measured` note saying which scan. A banner or text band on a door top is an
 `outline_surface` with `guard` 0 per lintel (a surface cannot be added while live: leave
 live, add, go live), with the notifications content's `wide` set to the band's length over
-its height so the letters are not squashed.
+its height so the letters are not squashed. A far, blurry place (doors down a hallway) gets
+no words: give it `{"kind":"notice_glow"}` with the banner's `speed`, `passes` and `wide` so
+it stays lit exactly as long as the words scroll; `peak` (0.6) caps how bright it swells.
 
 ## 2. Save the show before scanning
 

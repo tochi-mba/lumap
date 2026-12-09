@@ -801,3 +801,38 @@ fn a_surface_can_be_cropped_live_and_the_crop_stays_inside_its_source() {
     assert!(set(&mut p, &at("x"), f64::NAN).is_err());
     assert!(p.validate().iter().all(|i| !i.error));
 }
+
+#[test]
+fn a_notice_glow_has_the_banner_defaults_and_a_live_peak() {
+    let mut p = Project::default();
+    let glow: Source = toml::from_str("id = \"hall\"\nkind = \"notice_glow\"\n").unwrap();
+    assert_eq!(
+        glow.kind,
+        SourceKind::NoticeGlow {
+            color: [1.0, 0.82, 0.55, 1.0],
+            peak: 0.6,
+            speed: 2.5,
+            passes: 2,
+            wide: 4.0,
+        }
+    );
+    assert_eq!(glow.kind.label(), "notice-glow");
+    p.sources.push(glow);
+    let at = ParamAddress::parse("/source/hall/peak").unwrap();
+    let set = |p: &mut Project, v: f64| {
+        p.apply_patch(&ParamPatch {
+            address: at.clone(),
+            value: ParamValue::Number(v),
+        })
+    };
+    set(&mut p, 0.25).unwrap();
+    assert_eq!(p.get_param(&at), Some(ParamValue::Number(0.25)));
+    set(&mut p, 3.0).unwrap();
+    assert_eq!(
+        p.get_param(&at),
+        Some(ParamValue::Number(1.0)),
+        "kept to 0..1"
+    );
+    let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
+    assert_eq!(back.sources, p.sources);
+}

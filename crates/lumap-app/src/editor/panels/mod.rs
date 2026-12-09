@@ -554,6 +554,7 @@ fn describe(kind: &SourceKind) -> String {
         } => format!("{} paint on {projector}", brush.label()),
         SourceKind::Clock { face, .. } => format!("clock, {}", face.label().to_lowercase()),
         SourceKind::Notifications { .. } => "the computer's notifications".to_string(),
+        SourceKind::NoticeGlow { .. } => "a glow at each notification".to_string(),
         SourceKind::RoomView { content } => format!("{content} over the room"),
         SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
     }

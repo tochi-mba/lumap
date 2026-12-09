@@ -13,6 +13,7 @@ pub mod clock;
 pub mod generator;
 pub mod instep;
 pub mod live_input;
+pub mod notice_glow;
 pub mod overlay;
 pub mod pattern;
 pub mod record;
@@ -363,6 +364,24 @@ pub fn open_source_with(
                 passes: 2,
                 wide: 4.0,
             }),
+        ))),
+        SourceKind::NoticeGlow {
+            color,
+            peak,
+            speed,
+            passes,
+            wide,
+        } => Ok(Box::new(notice_glow::NoticeGlowSource::new(
+            notice_glow::Look {
+                color: *color,
+                peak: *peak,
+                scroll: banner::Look {
+                    speed: *speed,
+                    color: [1.0; 4],
+                    passes: *passes,
+                    wide: *wide,
+                },
+            },
         ))),
     }
 }
