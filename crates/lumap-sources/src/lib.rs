@@ -214,12 +214,16 @@ pub trait FrameSource: Send {
         None
     }
     /// True when the source loses nothing by not being asked for a frame while nothing shows
-    /// it: its picture depends on the time alone (a generator), or it makes its pictures by
-    /// itself. A file that plays, a camera and a Spout sender must be kept going, so they say
+    /// it: its picture depends on the time alone (a generator), it makes its pictures by
+    /// itself, or it can find its place again (a film, which seeks to where its clock says
+    /// when it is shown again). A camera and a Spout sender must be kept going, so they say
     /// no.
     fn rests(&self) -> bool {
         false
     }
+    /// Told, in place of [`frame`](Self::frame), that nothing shows it at frame-clock time `t`
+    /// while it rests. A source that keeps something running can let it go here.
+    fn rest(&mut self, _t: f64) {}
     /// How late its picture is, in seconds: how far what it shows is behind where it should
     /// be by its own clock. Only a source that plays a file ever falls behind.
     fn behind(&self) -> f64 {
@@ -516,6 +520,7 @@ impl SourceSet {
     pub fn poll_shown(&mut self, shown: impl Fn(&str) -> bool) {
         for (id, src) in &mut self.sources {
             if src.rests() && self.cache.contains_key(id) && !shown(id) {
+                src.rest(self.time);
                 continue;
             }
             if let Some(f) = src.frame(self.time) {
@@ -849,6 +854,43 @@ mod tests {
         set.poll();
         assert_eq!(set.frame("ok").unwrap().pixel(0, 0), [9; 4]);
         assert!(missing_frame().is_consistent());
+    }
+
+    /// Counts what it is asked: a picture, or to rest.
+    struct Counted(Arc<std::sync::Mutex<(u32, Vec<f64>)>>);
+
+    impl FrameSource for Counted {
+        fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+            self.0.lock().unwrap().0 += 1;
+            Some(Arc::new(Frame::solid(1, 1, [1; 4])))
+        }
+        fn rests(&self) -> bool {
+            true
+        }
+        fn rest(&mut self, t: f64) {
+            self.0.lock().unwrap().1.push(t);
+        }
+    }
+
+    #[test]
+    fn a_resting_source_is_told_so_instead_of_asked_for_a_picture() {
+        let (mut set, _) = SourceSet::open(&Project::default(), Path::new("."));
+        let asked = Arc::new(std::sync::Mutex::new((0, Vec::new())));
+        set.insert("film".into(), Box::new(Counted(Arc::clone(&asked))));
+        set.set_time(1.0);
+        set.poll_shown(|_| false);
+        assert_eq!(
+            asked.lock().unwrap().0,
+            1,
+            "polled once for a first picture"
+        );
+        for t in [2.0, 3.0] {
+            set.set_time(t);
+            set.poll_shown(|_| false);
+        }
+        assert_eq!(*asked.lock().unwrap(), (1, vec![2.0, 3.0]));
+        set.poll_shown(|id| id == "film");
+        assert_eq!(asked.lock().unwrap().0, 2, "shown again, asked again");
     }
 
     #[test]

@@ -4,7 +4,7 @@ title: A film that falls behind under CPU load must say so
 status: open
 priority: 2
 area: sources
-files: [crates/lumap-sources/src/video.rs]
+files: [crates/lumap-sources/src/video/mod.rs]
 depends: []
 added: 2026-12-09
 ---

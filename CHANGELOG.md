@@ -363,6 +363,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- **A film nothing shows costs nothing.** Every video was decoded every frame, shown or not, so
+  an ambient scene with fifteen films (two to four on the wall at a time) took the editor from
+  60 frames a second to 4-8, and each unseen film kept warning that it was behind. Now a film
+  nothing shows is not decoded, keeps its last picture and never says it is behind; after two
+  seconds away its ffmpeg is ended. Shown again, it starts where its clock says it is (a
+  looping film wrapped into its loop) instead of playing through the time it was away; a
+  paused film stays where it was, and one that blinks off and on goes on from its queue.
+
 - A few scan messages (washed out by daylight, and three Map hints) had runs of spaces in the
   middle of a sentence.
 

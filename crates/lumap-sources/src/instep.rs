@@ -57,6 +57,11 @@ impl InStep {
         self.since = None;
     }
 
+    /// Stops watching a lateness: the film was away, and judges afresh from its next picture.
+    pub fn forget(&mut self) {
+        self.since = None;
+    }
+
     /// The film is `behind` seconds late at clock time `t`, with a decoder that is delivering
     /// pictures. Returns how far ahead of the playhead to restart it (seconds) when it should
     /// jump: it has been late for [`WATCH`] seconds and, at the rate the gap is closing,

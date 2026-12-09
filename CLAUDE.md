@@ -30,7 +30,7 @@ and will not do now. `todo.py check` is part of `cargo xtask ci`.
   `validate.rs`, `migrate.rs`, `demo.rs`, `tests.rs`). No GPU, no I/O beyond the project
   file. Coverage floor 95 %.
 - `crates/lumap-sources/`: RGBA frames, test patterns, calibration overlays (`overlay.rs`),
-  images, video via an `ffmpeg` subprocess (`video.rs`), image sequences and GIFs, generators,
+  images, video via an `ffmpeg` subprocess (`video/`; a film nothing shows rests and comes back where its clock is), image sequences and GIFs, generators,
   songs (`audio/`: `ffprobe` for length and title, `listen.rs` finds tempo, bars and loud
   passages in decoded samples, `player.rs` plays through `ffplay` behind the `AudioOut` trait
   with a `FakeOut` for tests), the frame clock, the Spout receiver (`spout.rs`, native on
