@@ -20,7 +20,8 @@ surface TOML), `references/localscan.md` (a close-up scan of one object, or a ta
 when the room scan is thin there) and `references/filmtools.md` (a film drawn surface by
 surface: characters, scenery, a story, with a score made to the same clock). Each documents
 a script of the same name in `scripts/`. Read the reference for a step before doing it. Python here has Pillow but no numpy; ffmpeg
-is on the path.
+is on the path. `references/any-angle.md`: content that looks right from anywhere in the room
+(view-independent illusions, tolerance angles, scoring over several camera scans).
 
 ## Start here: the checklist
 
