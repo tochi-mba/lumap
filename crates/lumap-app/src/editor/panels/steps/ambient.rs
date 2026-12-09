@@ -6,7 +6,7 @@ use super::super::super::state::ambient::{Content, Put};
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::ambient::Phase;
-use lumap_core::project::{ClockFace, Hours, SourceKind, DAY_PARTS, OWN_SOURCE};
+use lumap_core::project::{ClockFace, Hours, SourceKind, DAY_PARTS, NOTICE_IMAGE_PEAK, OWN_SOURCE};
 
 /// What the pill on the card says, and whether it is lit.
 pub fn pill(editor: &Editor) -> (String, bool) {
@@ -38,7 +38,7 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
         })
     };
     // The glow keeps time with the show's banner, so it takes the banner's timing.
-    let (speed, passes, wide) = editor
+    let (speed, passes, wide, images) = editor
         .project
         .sources
         .iter()
@@ -47,11 +47,12 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
                 speed,
                 passes,
                 wide,
+                images,
                 ..
-            } => Some((speed, passes, wide)),
+            } => Some((speed, passes, wide, images)),
             _ => None,
         })
-        .unwrap_or((2.5, 2, 4.0));
+        .unwrap_or((2.5, 2, 4.0, true));
     let mut all = vec![
         ("Clock with hands".to_string(), clock(ClockFace::Analog)),
         ("Clock with digits".to_string(), clock(ClockFace::Digital)),
@@ -64,6 +65,8 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
                 color: [1.0; 4],
                 passes: 2,
                 wide: 4.0,
+                images: true,
+                image_peak: NOTICE_IMAGE_PEAK,
             }),
         ),
         (
@@ -74,6 +77,7 @@ fn choices(editor: &Editor) -> Vec<(String, Content)> {
                 speed,
                 passes,
                 wide,
+                images,
             }),
         ),
     ];
@@ -473,6 +477,53 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
         if let SourceKind::NoticeGlow { color, peak, .. } = &mut new {
             *color = c;
             *peak = top;
+        }
+        if id.starts_with(OWN_SOURCE) {
+            let id = id.to_string();
+            editor.edit_ambient(|p| {
+                if let Some(s) = p.sources.iter_mut().find(|s| s.id == id) {
+                    s.kind = new;
+                }
+            });
+        } else {
+            editor.edit_source(id, |k| *k = new);
+        }
+    }
+}
+
+/// A notifications banner's pictures: shown or not (for privacy), and how bright they get.
+pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
+    let SourceKind::Notifications {
+        images, image_peak, ..
+    } = kind
+    else {
+        return;
+    };
+    ui.separator();
+    let mut show = *images;
+    ui.checkbox(&mut show, "Show notification pictures")
+        .on_hover_text(format!(
+            "A message's photo or GIF scrolls at the head of its words. Off keeps pictures              off the wall. OSC: /source/{id}/images"
+        ));
+    let mut top = *image_peak;
+    ui.add_enabled_ui(show, |ui| {
+        ui.horizontal(|ui| {
+            let label = ui.label("Picture brightness");
+            ui.add(egui::Slider::new(&mut top, 0.0..=1.0))
+                .labelled_by(label.id)
+                .on_hover_text(format!(
+                    "The brightest a picture gets, so a white photo cannot light the room.                      OSC: /source/{id}/image_peak"
+                ));
+        });
+    });
+    if show != *images || (top - image_peak).abs() > f32::EPSILON {
+        let mut new = kind.clone();
+        if let SourceKind::Notifications {
+            images, image_peak, ..
+        } = &mut new
+        {
+            *images = show;
+            *image_peak = top;
         }
         if id.starts_with(OWN_SOURCE) {
             let id = id.to_string();

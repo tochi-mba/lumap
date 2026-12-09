@@ -6,12 +6,19 @@
 //! base64. lumap reads the lines on a thread into a short log that banners read from. Nothing is
 //! ever written down: the words go to the wall and nowhere else (never to the log file).
 //! Other systems have no helper yet: their banners only show what [`push`] gives them.
+//!
+//! A toast that names a picture (a message's photo) is held back until the picture is read, on
+//! a thread of its own and for a few seconds at most (see [`super::notice_pictures`]), so the
+//! words and the picture reach the wall together.
 
 use super::awake::System;
+pub use super::notice_pictures::Picture;
+use super::notice_pictures::{self as pictures, Files};
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 /// One notification.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,10 +31,14 @@ pub struct Notice {
     pub title: String,
     /// The rest.
     pub body: String,
+    /// The picture it carries, if any.
+    pub picture: Option<Picture>,
 }
 
 /// The most kept: a banner that is not shown for a while only catches up on the newest.
 const KEEP: usize = 20;
+/// The most of the kept notifications that keep their pictures (the rest keep their words).
+const KEEP_PICTURES: usize = 4;
 
 #[derive(Default)]
 struct Log {
@@ -43,12 +54,56 @@ fn log() -> &'static Mutex<Log> {
 
 /// Adds a notification by hand (the lab's test one, or a system without a helper).
 pub fn push(app: &str, title: &str, body: &str) {
+    push_picture(app, title, body, None);
+}
+
+/// Adds a notification by hand with a picture already decoded.
+pub fn push_picture(app: &str, title: &str, body: &str, picture: Option<Picture>) {
     if let Ok(mut l) = log().lock() {
-        add(&mut l, app, title, body);
+        add(&mut l, app, title, body, picture);
     }
 }
 
-fn add(l: &mut Log, app: &str, title: &str, body: &str) {
+/// Adds a notification by hand with the picture in the file at `path`: the file is read and
+/// decoded in the background (as a real toast's is) and the notification comes when it has
+/// been, with no picture if it cannot be.
+pub fn push_with_image(app: &str, title: &str, body: &str, path: PathBuf) {
+    let (app, title, body) = (app.to_string(), title.to_string(), body.to_string());
+    wait_then_add(Arc::new(pictures::Disk), app, title, body, Some(path));
+}
+
+/// Reads the picture at `path` (if any) on a thread of its own, then adds the notification.
+fn wait_then_add(
+    files: Arc<dyn Files>,
+    app: String,
+    title: String,
+    body: String,
+    path: Option<PathBuf>,
+) {
+    wait_then(files, path, move |picture| {
+        push_picture(&app, &title, &body, picture);
+    });
+}
+
+/// Reads the picture at `path` (if any) on a thread of its own, then hands it to `then`.
+fn wait_then(
+    files: Arc<dyn Files>,
+    path: Option<PathBuf>,
+    then: impl FnOnce(Option<Picture>) + Send + 'static,
+) {
+    let Some(path) = path else {
+        then(None);
+        return;
+    };
+    let spawned = std::thread::Builder::new()
+        .name("lumap-notice-wait".into())
+        .spawn(move || then(pictures::fetch_bounded(files, path, pictures::WAIT)));
+    if spawned.is_err() {
+        log::warn!("a notification's picture has no thread: it is shown without it");
+    }
+}
+
+fn add(l: &mut Log, app: &str, title: &str, body: &str, picture: Option<Picture>) {
     l.seq += 1;
     let seq = l.seq;
     l.notices.push_back(Notice {
@@ -56,9 +111,15 @@ fn add(l: &mut Log, app: &str, title: &str, body: &str) {
         app: app.trim().to_string(),
         title: title.trim().to_string(),
         body: body.trim().to_string(),
+        picture,
     });
     while l.notices.len() > KEEP {
         l.notices.pop_front();
+    }
+    // Pictures are large: only the newest few keep theirs.
+    let n = l.notices.len();
+    for old in l.notices.iter_mut().take(n.saturating_sub(KEEP_PICTURES)) {
+        old.picture = None;
     }
 }
 
@@ -167,11 +228,15 @@ fn listen() {
     let spawned = std::thread::Builder::new()
         .name("lumap-notices".into())
         .spawn(move || {
+            let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
+            let disk: Arc<dyn Files> = Arc::new(pictures::Disk);
             for line in BufReader::new(out).lines().map_while(Result::ok) {
-                if let Some((app, title, body)) = read_line(&line) {
-                    if let Ok(mut l) = log().lock() {
-                        add(&mut l, &app, &title, &body);
-                    }
+                if let Some(t) = read_line(&line) {
+                    let path = t
+                        .image
+                        .as_deref()
+                        .and_then(|src| pictures::resolve(src, &t.app_id, local.as_deref()));
+                    wait_then_add(disk.clone(), t.app, t.title, t.body, path);
                 }
             }
             let _ = child.wait();
@@ -181,17 +246,36 @@ fn listen() {
     }
 }
 
-/// One helper line: `id \t base64(app id) \t base64(toast xml)` as (app, title, body).
-fn read_line(line: &str) -> Option<(String, String, String)> {
+/// One toast as the helper prints it.
+#[derive(Debug, PartialEq, Eq)]
+struct Toast {
+    /// The id Windows keeps for the app (its package family, for a packaged one).
+    app_id: String,
+    /// Its short name.
+    app: String,
+    title: String,
+    body: String,
+    /// The picture it names, as written (see [`pictures::toast_image`]).
+    image: Option<String>,
+}
+
+/// One helper line: `id \t base64(app id) \t base64(toast xml)`.
+fn read_line(line: &str) -> Option<Toast> {
     let mut parts = line.trim_end().split('\t');
     let _id: u64 = parts.next()?.parse().ok()?;
-    let app = String::from_utf8_lossy(&base64(parts.next()?)?).into_owned();
+    let app_id = String::from_utf8_lossy(&base64(parts.next()?)?).into_owned();
     let xml = String::from_utf8_lossy(&base64(parts.next()?)?).into_owned();
     let texts = toast_texts(&xml);
     let mut lines = texts.into_iter().filter(|t| !t.trim().is_empty());
     let title = lines.next()?;
     let body = lines.collect::<Vec<_>>().join("  ");
-    Some((app_name(&app), title, body))
+    Some(Toast {
+        app: app_name(&app_id),
+        app_id,
+        title,
+        body,
+        image: pictures::toast_image(&xml),
+    })
 }
 
 /// Standard base64, padding optional; `None` for anything else.
@@ -338,6 +422,45 @@ mod tests {
         out
     }
 
+    fn tiny_png() -> Vec<u8> {
+        let img = image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 9, 9, 255]));
+        let mut out = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn a_picture_comes_with_its_words_after_it_is_read() {
+        struct One(PathBuf, Vec<u8>);
+        impl Files for One {
+            fn len(&self, p: &std::path::Path) -> Option<u64> {
+                (p == self.0).then_some(self.1.len() as u64)
+            }
+            fn read(&self, p: &std::path::Path) -> Option<Vec<u8>> {
+                (p == self.0).then(|| self.1.clone())
+            }
+        }
+        let path = PathBuf::from("made-up/picture.png");
+        let files: Arc<dyn Files> = Arc::new(One(path.clone(), tiny_png()));
+        let (tx, rx) = std::sync::mpsc::channel();
+        let tx2 = tx.clone();
+        wait_then(files.clone(), Some(path), move |p| {
+            let _ = tx.send(p.map(|p| p.size()));
+        });
+        let wait = std::time::Duration::from_secs(10);
+        assert_eq!(rx.recv_timeout(wait).unwrap(), Some((2, 2)));
+        wait_then(files.clone(), Some("elsewhere.png".into()), move |p| {
+            let _ = tx2.send(p.map(|p| p.size()));
+        });
+        assert_eq!(rx.recv_timeout(wait + wait).unwrap(), None, "words alone");
+        let (tx, rx) = std::sync::mpsc::channel();
+        wait_then(files, None, move |p| {
+            let _ = tx.send(p.is_none());
+        });
+        assert!(rx.try_recv().unwrap(), "no picture: at once");
+    }
+
     #[test]
     fn a_toast_line_gives_the_app_its_title_and_the_rest() {
         let xml = "<toast launch=\"x\"><visual><binding template=\"ToastGeneric\">\
@@ -348,10 +471,29 @@ mod tests {
             b64(b"Microsoft.YourPhone_8wekyb3d8bbwe!App"),
             b64(xml.as_bytes())
         );
-        let (app, title, body) = read_line(&line).unwrap();
-        assert_eq!(app, "YourPhone");
-        assert_eq!(title, "Sam & Alex");
-        assert_eq!(body, "Dinner at 8? See you  via Phone");
+        let t = read_line(&line).unwrap();
+        assert_eq!(t.app, "YourPhone");
+        assert_eq!(t.title, "Sam & Alex");
+        assert_eq!(t.body, "Dinner at 8? See you  via Phone");
+        assert_eq!(t.image, None);
+    }
+
+    #[test]
+    fn a_toast_with_a_picture_names_its_file() {
+        let xml = "<toast><visual><binding template=\"ToastGeneric\">\
+                   <image placement=\"appLogoOverride\" src=\"ms-appx:///avatar.png\"/>\
+                   <text>Robin</text><text>look at this</text>\
+                   <image placement=\"hero\" src=\"file:///C:/Temp/made-up.gif\"/>\
+                   </binding></visual></toast>";
+        let line = format!(
+            "43\t{}\t{}",
+            b64(b"Example.Phone_abcdefghij123!App"),
+            b64(xml.as_bytes())
+        );
+        let t = read_line(&line).unwrap();
+        assert_eq!(t.app_id, "Example.Phone_abcdefghij123!App");
+        assert_eq!(t.image.as_deref(), Some("file:///C:/Temp/made-up.gif"));
+        assert_eq!(t.title, "Robin");
     }
 
     #[test]
@@ -394,9 +536,13 @@ mod tests {
     fn the_log_keeps_the_newest_and_counts_on() {
         let mut l = Log::default();
         for i in 0..(KEEP + 5) {
-            add(&mut l, "App", &format!("n{i}"), "");
+            let pic = super::super::notice_pictures::decode(&tiny_png());
+            add(&mut l, "App", &format!("n{i}"), "", pic);
         }
         assert_eq!(l.notices.len(), KEEP);
+        let with = l.notices.iter().filter(|n| n.picture.is_some()).count();
+        assert_eq!(with, KEEP_PICTURES, "only the newest keep their pictures");
+        assert!(l.notices.back().unwrap().picture.is_some());
         assert_eq!(l.notices.back().map(|n| n.seq), Some((KEEP + 5) as u64));
         assert_eq!(l.notices.front().map(|n| n.title.as_str()), Some("n5"));
     }

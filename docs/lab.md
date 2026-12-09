@@ -71,7 +71,10 @@ action list.
   `ambient_keep_wall` (one piece for every lit surface) are the rest.
   `{"do": "notice", "app": "Mail", "title": "Dinner at 8", "body": "see you there"}` shows a
   notification on every notifications banner (`"content": {"kind": "notifications"}`), as if
-  the computer had just had one: how a banner is checked on the wall.
+  the computer had just had one: how a banner is checked on the wall. `"image": "<path>"`
+  gives it a picture (PNG, JPEG or GIF) as a message's photo would have: the file is read in
+  the background and the notice comes once it has been (`{"image": "reading"}`; no such file
+  is an error).
   `{"do": "ambient", "enabled": true, "after": 20, "fade": 3, "level": 0.8, "on": true}`
   sets what is given: `on` shows it now or sends it away, `hold` keeps it off, `hour` holds an hour of the day
   (0 to 24) in place of the clock's so the pieces of that part of the day can be looked at now

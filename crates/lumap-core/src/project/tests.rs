@@ -814,6 +814,7 @@ fn a_notice_glow_has_the_banner_defaults_and_a_live_peak() {
             speed: 2.5,
             passes: 2,
             wide: 4.0,
+            images: true,
         }
     );
     assert_eq!(glow.kind.label(), "notice-glow");
@@ -833,6 +834,44 @@ fn a_notice_glow_has_the_banner_defaults_and_a_live_peak() {
         Some(ParamValue::Number(1.0)),
         "kept to 0..1"
     );
+    let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
+    assert_eq!(back.sources, p.sources);
+}
+
+#[test]
+fn a_banner_shows_pictures_unless_told_not_to() {
+    let mut p = Project::default();
+    let banner: Source = toml::from_str(
+        "id = \"top\"
+kind = \"notifications\"
+",
+    )
+    .unwrap();
+    let SourceKind::Notifications {
+        images, image_peak, ..
+    } = banner.kind
+    else {
+        panic!("a banner")
+    };
+    assert!(images);
+    assert!((image_peak - NOTICE_IMAGE_PEAK).abs() < f32::EPSILON);
+    p.sources.push(banner);
+    // The defaults are not written, so an old file saves as it was.
+    assert!(!p.to_toml().unwrap().contains("images"));
+    let images = ParamAddress::parse("/source/top/images").unwrap();
+    p.apply_patch(&ParamPatch {
+        address: images.clone(),
+        value: ParamValue::Bool(false),
+    })
+    .unwrap();
+    assert_eq!(p.get_param(&images), Some(ParamValue::Bool(false)));
+    let peak = ParamAddress::parse("/source/top/image_peak").unwrap();
+    p.apply_patch(&ParamPatch {
+        address: peak.clone(),
+        value: ParamValue::Number(2.0),
+    })
+    .unwrap();
+    assert_eq!(p.get_param(&peak), Some(ParamValue::Number(1.0)));
     let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
     assert_eq!(back.sources, p.sources);
 }

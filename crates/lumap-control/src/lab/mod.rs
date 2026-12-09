@@ -549,6 +549,10 @@ pub enum Action {
         /// The rest.
         #[serde(default)]
         body: Option<String>,
+        /// A picture file (PNG, JPEG or GIF) it carries, as a message's photo would be: read
+        /// in the background, so the notice comes once it has been.
+        #[serde(default)]
+        image: Option<String>,
     },
     /// Make the ambient scene what is on the wall now: one piece for every lit surface.
     AmbientKeepWall,

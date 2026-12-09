@@ -154,6 +154,9 @@ live, add, go live), with the notifications content's `wide` set to the band's l
 its height so the letters are not squashed. A far, blurry place (doors down a hallway) gets
 no words: give it `{"kind":"notice_glow"}` with the banner's `speed`, `passes` and `wide` so
 it stays lit exactly as long as the words scroll; `peak` (0.6) caps how bright it swells.
+A notice's picture (a phone message's photo or GIF) leads its words on the banner as a rounded
+thumbnail, under `image_peak` (0.6); `images = false` on both banner and glow keeps pictures
+off. Test one without a phone: `{"do":"notice","title":"..","image":"<made-up picture path>"}`.
 
 ## 2. Save the show before scanning
 

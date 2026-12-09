@@ -186,59 +186,53 @@ pub enum SourceKind {
     /// a dark band. Clear while there is nothing new to show.
     Notifications {
         /// How fast the words go by, in band heights a second.
-        #[serde(default = "default_notice_speed")]
+        #[serde(default = "notice::default_notice_speed")]
         speed: f32,
         /// The letters' colour, RGBA in `[0,1]`.
         #[serde(default = "default_white")]
         color: [f32; 4],
         /// How many times each notification goes across.
-        #[serde(default = "default_notice_passes")]
+        #[serde(default = "notice::default_notice_passes")]
         passes: u32,
         /// How many times as wide as tall the band is: the shape of the place it sits (a door's
         /// top rail is long and thin), so the letters keep their own shape.
-        #[serde(default = "default_notice_wide")]
+        #[serde(default = "notice::default_notice_wide")]
         wide: f32,
+        /// Show the picture a notification carries (a message's photo or GIF) as a rounded
+        /// thumbnail ahead of its words. Off keeps pictures off the wall, for privacy.
+        #[serde(default = "default_true", skip_serializing_if = "notice::is_true")]
+        images: bool,
+        /// The brightest a picture gets, 0 to 1 of the letters' colour, so a white photo cannot
+        /// flood the room.
+        #[serde(
+            default = "notice::default_notice_image_peak",
+            skip_serializing_if = "notice::is_notice_image_peak"
+        )]
+        image_peak: f32,
     },
     /// No words, only light, for a far-off or out-of-focus place: each notification swells from
     /// the centre in rings, breathes while the banner scrolls it, then fades. Clear while idle.
     /// `speed`, `passes` and `wide` are the banner's, so the two keep time.
     NoticeGlow {
         /// The light's colour, RGBA in `[0,1]`; the banner's warm amber when not given.
-        #[serde(default = "default_notice_amber")]
+        #[serde(default = "notice::default_notice_amber")]
         color: [f32; 4],
         /// The brightest it gets, 0 to 1, so it never floods the room.
-        #[serde(default = "default_notice_peak")]
+        #[serde(default = "notice::default_notice_peak")]
         peak: f32,
         /// The banner's speed, in band heights a second.
-        #[serde(default = "default_notice_speed")]
+        #[serde(default = "notice::default_notice_speed")]
         speed: f32,
         /// The banner's passes.
-        #[serde(default = "default_notice_passes")]
+        #[serde(default = "notice::default_notice_passes")]
         passes: u32,
         /// The banner's width over its height.
-        #[serde(default = "default_notice_wide")]
+        #[serde(default = "notice::default_notice_wide")]
         wide: f32,
+        /// Whether the banner shows pictures (they make its words take longer to cross).
+        #[serde(default = "default_true", skip_serializing_if = "notice::is_true")]
+        images: bool,
     },
-}
-
-fn default_notice_amber() -> [f32; 4] {
-    [1.0, 0.82, 0.55, 1.0]
-}
-
-fn default_notice_peak() -> f32 {
-    0.6
-}
-
-fn default_notice_speed() -> f32 {
-    2.5
-}
-
-fn default_notice_passes() -> u32 {
-    2
-}
-
-fn default_notice_wide() -> f32 {
-    4.0
 }
 
 fn default_fps() -> f64 {
@@ -969,6 +963,7 @@ mod clockface;
 mod demo;
 mod generators;
 mod migrate;
+mod notice;
 mod params;
 mod validate;
 
@@ -977,6 +972,7 @@ pub use camera::{Brush, CameraSetup, PaintInput, RoomEffect, Zone};
 pub use clockface::ClockFace;
 pub use demo::demo_project;
 pub use migrate::migrate;
+pub use notice::NOTICE_IMAGE_PEAK;
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]

@@ -363,6 +363,8 @@ pub fn open_source_with(
                 color: [1.0; 4],
                 passes: 2,
                 wide: 4.0,
+                images: true,
+                image_peak: lumap_core::project::NOTICE_IMAGE_PEAK,
             }),
         ))),
         SourceKind::NoticeGlow {
@@ -371,6 +373,7 @@ pub fn open_source_with(
             speed,
             passes,
             wide,
+            images,
         } => Ok(Box::new(notice_glow::NoticeGlowSource::new(
             notice_glow::Look {
                 color: *color,
@@ -380,6 +383,8 @@ pub fn open_source_with(
                     color: [1.0; 4],
                     passes: *passes,
                     wide: *wide,
+                    images: *images,
+                    image_peak: lumap_core::project::NOTICE_IMAGE_PEAK,
                 },
             },
         ))),

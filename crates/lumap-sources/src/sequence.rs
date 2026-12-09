@@ -68,29 +68,36 @@ impl Clip {
     pub fn load_gif(path: &Path) -> Result<Self, SourceError> {
         let file = std::fs::File::open(path)
             .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
-        let decoder = image::codecs::gif::GifDecoder::new(std::io::BufReader::new(file))
-            .map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
+        Self::read_gif(std::io::BufReader::new(file), MAX_FRAMES, fit_width)
+            .map_err(|e| SourceError::Image(path.to_path_buf(), e))
+    }
+
+    /// Decodes a GIF from `reader`, each frame passed through `fit` as it comes, stopping after
+    /// `most` frames: the one GIF decoder behind image sequences and notification pictures.
+    pub fn read_gif<R: std::io::BufRead + std::io::Seek>(
+        reader: R,
+        most: usize,
+        mut fit: impl FnMut(Frame) -> Frame,
+    ) -> Result<Self, String> {
+        let decoder = image::codecs::gif::GifDecoder::new(reader).map_err(|e| e.to_string())?;
         let mut frames = Vec::new();
         let mut delays = Vec::new();
         for f in decoder.into_frames() {
-            let f = f.map_err(|e| SourceError::Image(path.to_path_buf(), e.to_string()))?;
+            if frames.len() >= most {
+                break;
+            }
+            let f = f.map_err(|e| e.to_string())?;
             let (num, den) = f.delay().numer_denom_ms();
             delays.push(f64::from(num) / f64::from(den.max(1)) / 1000.0);
             let buf = f.into_buffer();
-            frames.push(Arc::new(fit_width(Frame {
+            frames.push(Arc::new(fit(Frame {
                 width: buf.width(),
                 height: buf.height(),
                 rgba: buf.into_raw(),
             })));
-            if frames.len() >= MAX_FRAMES {
-                break;
-            }
         }
         if frames.is_empty() {
-            return Err(SourceError::Image(
-                path.to_path_buf(),
-                "GIF has no frames".into(),
-            ));
+            return Err("GIF has no frames".into());
         }
         Ok(Self::with_delays(frames, &delays))
     }

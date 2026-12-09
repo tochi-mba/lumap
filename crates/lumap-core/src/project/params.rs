@@ -58,6 +58,10 @@ impl Project {
                     (["peak"], SourceKind::NoticeGlow { peak, .. }) => {
                         Some(Number(f64::from(*peak)))
                     }
+                    (["images"], SourceKind::Notifications { images, .. }) => Some(Bool(*images)),
+                    (["image_peak"], SourceKind::Notifications { image_peak, .. }) => {
+                        Some(Number(f64::from(*image_peak)))
+                    }
                     (["play"], k) => k.playback().map(|p| Bool(!p.paused)),
                     (["loop"], k) => k.playback().map(|p| Bool(p.looping)),
                     (["speed"], k) => k.playback().map(|p| Number(p.speed)),
@@ -168,6 +172,17 @@ impl Project {
                 if let (["peak"], SourceKind::NoticeGlow { peak, .. }) = (rest, &mut s.kind) {
                     *peak = num()?.clamp(0.0, 1.0) as f32;
                     return Ok(());
+                }
+                match (rest, &mut s.kind) {
+                    (["images"], SourceKind::Notifications { images, .. }) => {
+                        *images = boolean()?;
+                        return Ok(());
+                    }
+                    (["image_peak"], SourceKind::Notifications { image_peak, .. }) => {
+                        *image_peak = num()?.clamp(0.0, 1.0) as f32;
+                        return Ok(());
+                    }
+                    _ => {}
                 }
                 let pb = s.kind.playback_mut().ok_or_else(unknown)?;
                 match rest {

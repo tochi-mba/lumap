@@ -283,13 +283,15 @@ fn source_inspector(
             let kind = source.kind.clone();
             super::steps::ambient::notice_glow_controls(ui, editor, id, &kind);
         }
+        SourceKind::Notifications { .. } => {
+            let kind = source.kind.clone();
+            super::steps::ambient::notice_controls(ui, editor, id, &kind);
+        }
         SourceKind::RoomView { .. } | SourceKind::RoomEdges { .. } => {
             let kind = source.kind.clone();
             super::steps::roomview::controls(ui, editor, id, &kind);
         }
-        SourceKind::TestPattern { .. }
-        | SourceKind::Spout { .. }
-        | SourceKind::Notifications { .. } => {}
+        SourceKind::TestPattern { .. } | SourceKind::Spout { .. } => {}
     }
     ui.separator();
     let used = editor

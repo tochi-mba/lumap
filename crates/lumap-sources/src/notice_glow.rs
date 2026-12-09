@@ -7,7 +7,8 @@
 //!
 //! Its clock agrees with the banner's: it hears each notification on the same frame, and the
 //! time it stays lit is the banner's own sum, the band and the words at the banner's speed, for
-//! as many passes as the banner gives each (see [`banner::crossing`]).
+//! as many passes as the banner gives each (see [`banner::crossing`]), a picture's width
+//! included when the banner shows pictures (`images`, which must be the banner's too).
 
 use crate::banner::{self, Look as Scroll};
 use crate::live_input::notices::{self, Notice};
@@ -64,6 +65,7 @@ impl Look {
                 speed,
                 passes,
                 wide,
+                images,
             } => Some(Self {
                 color: *color,
                 peak: *peak,
@@ -72,6 +74,8 @@ impl Look {
                     color: [1.0; 4],
                     passes: *passes,
                     wide: *wide,
+                    images: *images,
+                    image_peak: lumap_core::project::NOTICE_IMAGE_PEAK,
                 },
             }),
             _ => None,
@@ -404,6 +408,7 @@ mod tests {
             speed: 2.5,
             passes: 2,
             wide: 4.0,
+            images: true,
         })
         .unwrap()
     }
@@ -541,6 +546,7 @@ mod tests {
             speed: 2.5,
             passes: 2,
             wide: 4.0,
+            images: true,
         };
         g.configure(&kind);
         assert!((g.look.peak - 0.3).abs() < f32::EPSILON);
@@ -548,5 +554,30 @@ mod tests {
         g.configure(&kind);
         assert!((g.look.peak - 0.3).abs() < f32::EPSILON);
         assert!(g.is_live());
+    }
+
+    #[test]
+    fn a_picture_keeps_it_lit_as_long_as_the_banner_takes() {
+        use crate::live_input::notices::Picture;
+        let frame = Arc::new(Frame::solid(200, 100, [255; 4]));
+        let pic = Picture::from_clip(crate::sequence::Clip::with_delays(vec![frame], &[1.0]));
+        let mut n = Notice {
+            seq: 1,
+            app: "Test".into(),
+            title: "Look".into(),
+            body: String::new(),
+            picture: None,
+        };
+        let mut words = NoticeGlowSource::new(look());
+        words.arrive(0.0, &n);
+        n.picture = Some(pic);
+        let mut glow = NoticeGlowSource::new(look());
+        glow.arrive(0.0, &n);
+        let banner = banner::crossing(&glow.look.scroll, glow.font.as_ref(), &n);
+        assert!((glow.lit_until - 2.0 * banner).abs() < 1e-9, "two passes");
+        assert!(
+            glow.lit_until > words.lit_until,
+            "the picture takes longer to cross"
+        );
     }
 }

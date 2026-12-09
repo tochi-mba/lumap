@@ -129,13 +129,30 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
             Ok(None)
         }
         Action::AmbientClear => Ok(Some(json!({ "pieces": e.ambient_clear() }))),
-        Action::Notice { app, title, body } => {
-            lumap_sources::live_input::notices::push(
+        Action::Notice {
+            app,
+            title,
+            body,
+            image,
+        } => {
+            let (app, body) = (
                 app.as_deref().unwrap_or("lumap"),
-                title,
                 body.as_deref().unwrap_or(""),
             );
-            Ok(None)
+            match image.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+                Some(path) => {
+                    let path = std::path::PathBuf::from(path);
+                    if !path.is_file() {
+                        return Err(format!("No picture file at {}.", path.display()));
+                    }
+                    lumap_sources::live_input::notices::push_with_image(app, title, body, path);
+                    Ok(Some(json!({ "image": "reading" })))
+                }
+                None => {
+                    lumap_sources::live_input::notices::push(app, title, body);
+                    Ok(None)
+                }
+            }
         }
         Action::AmbientKeepWall => match e.ambient_keep_wall() {
             0 => Err("Nothing is lit on the wall to keep.".into()),
