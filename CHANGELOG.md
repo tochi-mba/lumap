@@ -23,6 +23,25 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   camera sees it (the selected one in signal). A click on the picture selects the surface
   there, whichever projector throws it.
 
+- **lumap-assistant: the lab as weftai operations.** A Python package in
+  `python/lumap-assistant/` gives every lab route to a model as a
+  [weftai](https://pypi.org/project/weftai/) operation (`collection.verb`): reads
+  (`show.state`, `projectors.find` and `surfaces.find` with what the scan saw on each, and
+  weftai's filter, count and pick over them, `scan.report`, `scan.found`, `camera.drift`,
+  photos, crops and projector frames as attached pictures), wall work that runs one at a time
+  (`scan.run`, `scan.realign`, `scan.closeup`, `check.outline`, `check.projector`,
+  `wall.pattern`), edits that wait for the person's yes (`surfaces.applyCorrection` takes a
+  `check.outline` result by `$ref`), and `vision.snap` and `vision.toProjector`. One plan does
+  what took six to ten lab calls. It talks to `lumap --lab` over HTTP or to the app over JSON
+  lines on stdio, and takes camera device names out of every answer.
+  `python -m lumap_assistant mcp` serves the operations to Claude Code
+  (`claude mcp add lumap -- python -m lumap_assistant mcp`), `run PLAN.json` runs a plan from a
+  shell, and `describe --json` writes `ops.json`, the operations and the lab routes each uses.
+  The show skill's geometry helpers are now its tested module `lumap_assistant.fit`, and the
+  skill has a fast path that uses plans. CI's new `assistant` job (Linux and Windows) runs ruff,
+  pytest and the `ops.json` check; `cargo xtask ci` runs them too when the package is
+  installed.
+
 - **A room comes back by itself after a restart.** *Settings ▸ Start with Windows* (and an
   installer option) starts lumap when Windows starts, straight into
   `lumap show <file> --start-up`: live, the ambient scene up at once, every projector window

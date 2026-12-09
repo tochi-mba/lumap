@@ -1,0 +1,782 @@
+{
+  "package": "lumap-assistant",
+  "operations": [
+    {
+      "name": "camera.crop",
+      "description": "A close look at one box of the camera's view (camera px), enlarged 3x, attached.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/camera.png"
+        },
+        {
+          "method": "GET",
+          "path": "/lab/scan/<projector>/photo.png"
+        }
+      ]
+    },
+    {
+      "name": "camera.drift",
+      "description": "How far the camera has moved since each scan (dx, dy, moved in camera px).",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/camera/drift"
+        }
+      ]
+    },
+    {
+      "name": "camera.follow",
+      "description": "Shift every scan by the camera's move (camera.drift's dx, dy) so they fit it again.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "follow_camera"
+        }
+      ]
+    },
+    {
+      "name": "camera.photo",
+      "description": "A settled photo of the room from the camera, attached as an image, with its framing.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/camera.png"
+        }
+      ]
+    },
+    {
+      "name": "check.outline",
+      "description": "Draw outlines on the wall and measure each against the object's real edge (camera px); each answer's corrected outline feeds surfaces.applyCorrection.",
+      "effects": "write",
+      "approval": "never",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/state"
+        },
+        {
+          "method": "POST",
+          "path": "/lab/outline_check"
+        }
+      ]
+    },
+    {
+      "name": "check.projector",
+      "description": "Whether a projector's light still lands where its scan saw it (knocked, re-zoomed).",
+      "effects": "write",
+      "approval": "never",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/projector_check"
+        }
+      ]
+    },
+    {
+      "name": "cues.store",
+      "description": "Store what is on the wall now as a cue.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "store_cue"
+        }
+      ]
+    },
+    {
+      "name": "levels.balance",
+      "description": "Set each surface's level from the scan so pale surfaces do not outshine dark ones.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "balance_levels"
+        }
+      ]
+    },
+    {
+      "name": "looks.apply",
+      "description": "Apply a look to one surface, or to every surface.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "apply_look"
+        }
+      ]
+    },
+    {
+      "name": "projector.frame",
+      "description": "Exactly what a projector shows now, attached as an image.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/projector/<projector>.png"
+        }
+      ]
+    },
+    {
+      "name": "projectors.count",
+      "description": "Count projectors. References to this step resolve to the projectors that were counted.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "projectors.countBy",
+      "description": "Group projectors by a field, most common first.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "projectors.details",
+      "description": "Show projectors with their properties: every field, or only those named in fields. Unknown fields are an error; absent values show as not recorded.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "projectors.distinct",
+      "description": "Keep the first projectors for each distinct value of a field.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "projectors.filter",
+      "description": "Keep projectors that match every filter. A wrong field name is an error, not an empty result.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "projectors.find",
+      "description": "Every projector of the show, with its scan's coverage and troubles. Start here.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/state"
+        }
+      ]
+    },
+    {
+      "name": "projectors.first",
+      "description": "The first item in a projectors result. Empty when the set is empty.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "projectors.mostCommon",
+      "description": "The most common value of a field among projectors, with its count.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "projectors.pick",
+      "description": "Pick projectors by 1-based positions in the full result set.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "scan.closeup",
+      "description": "Scan one box of a projector again close-up and read it into the room scan. About a minute; slow for an area daylight washes out.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/closeup"
+        }
+      ]
+    },
+    {
+      "name": "scan.found",
+      "description": "The surfaces a projector's scan found, with depth steps, stretch and shallow faces.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/found/<projector>"
+        }
+      ]
+    },
+    {
+      "name": "scan.picture",
+      "description": "One of a scan's pictures (photo, map, footprint or steps), attached as an image.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/scan/<projector>/<which>.png"
+        }
+      ]
+    },
+    {
+      "name": "scan.realign",
+      "description": "Re-align the scans to where the camera stands now (the drift check, then the shift).",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/realign"
+        }
+      ]
+    },
+    {
+      "name": "scan.report",
+      "description": "How a projector's scan went: coverage, readings, troubles, and the scan running now.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/state"
+        }
+      ]
+    },
+    {
+      "name": "scan.run",
+      "description": "Scan the room with structured light: every projector, or one. Minutes; the wall flashes.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/scan"
+        }
+      ]
+    },
+    {
+      "name": "show.make",
+      "description": "Make the show from the mapped surfaces and the music: looks, scenes and a cue list.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": true,
+        "idempotent": false,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "make_show"
+        }
+      ]
+    },
+    {
+      "name": "show.state",
+      "description": "The whole editor state: show, projectors, surfaces, content, cues, music, camera and scan.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/state"
+        }
+      ]
+    },
+    {
+      "name": "songs.add",
+      "description": "Add audio files to the show's music.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "add_songs"
+        }
+      ]
+    },
+    {
+      "name": "surfaces.applyCorrection",
+      "description": "Set each checked surface's corners to its check.outline correction (four-corner surfaces; a corner moving more than max_move projector px is skipped).",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/state"
+        },
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "set_corners"
+        }
+      ]
+    },
+    {
+      "name": "surfaces.count",
+      "description": "Count surfaces. References to this step resolve to the surfaces that were counted.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "surfaces.countBy",
+      "description": "Group surfaces by a field, most common first.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "surfaces.details",
+      "description": "Show surfaces with their properties: every field, or only those named in fields. Unknown fields are an error; absent values show as not recorded.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "surfaces.distinct",
+      "description": "Keep the first surfaces for each distinct value of a field.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "surfaces.filter",
+      "description": "Keep surfaces that match every filter. A wrong field name is an error, not an empty result.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "surfaces.find",
+      "description": "Every surface, with what the scan saw on it: sharp, dark, readings and plain words.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/state"
+        }
+      ]
+    },
+    {
+      "name": "surfaces.first",
+      "description": "The first item in a surfaces result. Empty when the set is empty.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "surfaces.fromOutline",
+      "description": "Add a surface for an object's outline (any shape): a quad over its box that shows only inside the outline, pulled in off depth steps by `guard` projector px.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": false,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "GET",
+          "path": "/lab/state"
+        },
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "outline_surface"
+        }
+      ]
+    },
+    {
+      "name": "surfaces.mostCommon",
+      "description": "The most common value of a field among surfaces, with its count.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "surfaces.pick",
+      "description": "Pick surfaces by 1-based positions in the full result set.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": []
+    },
+    {
+      "name": "surfaces.pin",
+      "description": "Put a named pin on a four-corner surface at an output point (0..1); a name moves it.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "pin"
+        }
+      ]
+    },
+    {
+      "name": "surfaces.setCorners",
+      "description": "Move a four-corner surface's corners (normalised 0..1; TL, TR, BR, BL).",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "set_corners"
+        }
+      ]
+    },
+    {
+      "name": "surfaces.square",
+      "description": "Make a four-corner surface's picture a true rectangle on the face it lies on.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "square_surface"
+        }
+      ]
+    },
+    {
+      "name": "surfaces.straightScreen",
+      "description": "Add (or clear) the straight screen: one surface over a projector's whole flat wall, squared to it.",
+      "effects": "write",
+      "approval": "ask",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "straight_screen"
+        }
+      ]
+    },
+    {
+      "name": "vision.snap",
+      "description": "Snap a rough outline in camera px to the real edges in the scan's photo; answers a point every 4 px, rms, moved and the share found.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/vision/snap"
+        }
+      ]
+    },
+    {
+      "name": "vision.toProjector",
+      "description": "Camera px to normalised projector coordinates through the projector's scan; answers `points` (0..1) and `pixels`; an unread point is an error naming the nearest reading.",
+      "effects": "read",
+      "approval": null,
+      "annotations": {
+        "readOnly": true,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/vision/to_projector"
+        }
+      ]
+    },
+    {
+      "name": "wall.pattern",
+      "description": "Put a full-screen test pattern on a projector: solid, grid, checker, png, or clear.",
+      "effects": "write",
+      "approval": "never",
+      "annotations": {
+        "readOnly": false,
+        "destructive": false,
+        "idempotent": true,
+        "openWorld": false
+      },
+      "routes": [
+        {
+          "method": "POST",
+          "path": "/lab/act",
+          "do": "show_pattern"
+        }
+      ]
+    }
+  ]
+}

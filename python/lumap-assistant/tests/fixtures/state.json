@@ -1,0 +1,91 @@
+{
+  "version": "0.40.0",
+  "home": false,
+  "step": { "number": 2, "label": "Map" },
+  "show": { "name": "Two projector demo", "path": "C:/shows/demo.lumap.toml", "dirty": false },
+  "live": false,
+  "blackout": false,
+  "master": 1.0,
+  "selection": "None",
+  "status": "Scan done",
+  "readiness": { "projectors": 2, "projectors_open": 1, "surfaces": 3, "surfaces_with_content": 3, "cues": 0 },
+  "preflight": [{ "ok": true, "text": "ffmpeg found", "fix": null }],
+  "displays_held_on": true,
+  "projectors": [
+    {
+      "id": "left",
+      "size": [1920, 1080],
+      "enabled": true,
+      "placement": { "display": 1, "x": 1920, "y": 0 },
+      "window_open": true,
+      "overlay": null,
+      "scan": {
+        "coverage": 0.94,
+        "valid_fraction": 0.81,
+        "found": 2,
+        "taken": "2026-12-08T10:12:00",
+        "troubles": [
+          { "kind": "washed", "area": 0.04, "clipped": 0.0, "unread": 0.6, "text": "The pale cupboard is washed out by daylight: close the curtains or read it slow." }
+        ]
+      }
+    },
+    {
+      "id": "right",
+      "size": [1920, 1080],
+      "enabled": true,
+      "placement": null,
+      "window_open": false,
+      "overlay": null,
+      "scan": null
+    }
+  ],
+  "surfaces": [
+    {
+      "id": "wall-left", "projector": "left", "content": "grid", "visible": true, "opacity": 1.0, "locked": false,
+      "points": [[0.05, 0.08], [0.98, 0.04], [0.96, 0.95], [0.03, 0.9]], "cutouts": 0,
+      "seen": {
+        "sharpest_px": 8, "sharp": true,
+        "kept": { "4px": 0.31, "8px": 0.62, "16px": 0.88, "32px": 0.97, "64px": 1.0 },
+        "black": 22, "lift": 140, "dark": true, "say": null
+      }
+    },
+    {
+      "id": "box", "projector": "left", "content": "bars", "visible": true, "opacity": 1.0, "locked": false,
+      "points": [[0.25, 0.25], [0.5, 0.25], [0.5, 0.5], [0.25, 0.5]], "cutouts": 0,
+      "seen": {
+        "sharpest_px": 32, "sharp": false,
+        "kept": { "4px": null, "8px": null, "16px": 0.21, "32px": 0.55, "64px": 0.9 },
+        "black": 61, "lift": 38, "dark": false,
+        "say": "box is out of the projector's focus: nothing thinner than about 32 px will read on it"
+      }
+    },
+    {
+      "id": "logo", "projector": "right", "content": "bars", "visible": true, "opacity": 0.8, "locked": false,
+      "points": [[0.6, 0.6], [0.9, 0.62], [0.88, 0.9], [0.62, 0.88]], "cutouts": 0,
+      "seen": null
+    }
+  ],
+  "content": [
+    { "id": "grid", "kind": "Test pattern", "live": true, "behind": 0.0 },
+    { "id": "bars", "kind": "Test pattern", "live": true, "behind": 0.0 }
+  ],
+  "cues": [],
+  "music": { "songs": [], "seconds": 0.0, "crossfade": 2.0, "playing": false, "making": null, "made": false },
+  "run": null,
+  "camera": {
+    "chosen": "camera 1",
+    "devices": [{ "name": "Tochi's iPhone Camera", "id": "camera 1" }, { "name": "Integrated Webcam", "id": "camera 2" }],
+    "looking": false,
+    "status": { "state": "on", "name": "Tochi's iPhone Camera", "size": [1280, 720] },
+    "vision_fps": 14.8
+  },
+  "camera_busy": false,
+  "camera_moved": null,
+  "recording": { "on": false, "last": null },
+  "scan": null,
+  "scan_running": false,
+  "scan_outcome": "done",
+  "scan_story": null,
+  "fps": 59.8,
+  "pace": { "fps": 59.8, "frame_ms": 16.7, "show_ms": 2.1, "camera_ms": 0.4, "upkeep_ms": 0.2, "panels_ms": 3.0, "windows_ms": 1.1, "waiting_ms": 9.9, "worst_ms": 21.0 }
+}
