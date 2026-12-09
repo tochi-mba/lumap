@@ -366,7 +366,7 @@ fn the_scan_closer_button_starts_a_check_and_its_skip_button_ends_it() {
     use egui_kittest::kittest::Queryable;
     let dir = tempfile::tempdir().unwrap();
     let mut h = egui_kittest::Harness::builder()
-        .with_size(egui::Vec2::new(1400.0, 900.0))
+        .with_size(egui::Vec2::new(1400.0, 1400.0))
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app(dir.path()));
     h.run_steps(3);
     let click = |h: &mut egui_kittest::Harness<'static, LumapApp>, label: &str| {
@@ -380,6 +380,13 @@ fn the_scan_closer_button_starts_a_check_and_its_skip_button_ends_it() {
     click(&mut h, sheet::SCAN_CLOSER);
     assert!(h.state().live.closer.busy());
     assert!(h.state().live.closer.manual);
+    for _ in 0..200 {
+        if h.query_by_label(sheet::SKIP).is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        h.run_steps(1);
+    }
     assert!(h.query_by_label(sheet::SKIP).is_some());
     click(&mut h, sheet::SKIP);
     run_out(h.state_mut());

@@ -13,6 +13,7 @@ const MIN_CROP: f64 = 0.01;
 
 impl Project {
     /// Reads the value at a parameter address, if it exists.
+    #[allow(clippy::too_many_lines)]
     pub fn get_param(&self, address: &ParamAddress) -> Option<ParamValue> {
         use ParamValue::{Bool, Number};
         let segs: Vec<&str> = address.segments().iter().map(String::as_str).collect();

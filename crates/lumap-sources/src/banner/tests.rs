@@ -101,7 +101,14 @@ fn a_framed_picture_leads_the_words_and_the_crossing_waits_for_it() {
         let mut bare_look = look;
         bare_look.picture.frame = false;
         let bare_strip = lay_out(&fonts, &bare_look, &with);
-        assert!(bare_strip.picture.as_ref().unwrap().1.layout.outer.is_none());
+        assert!(bare_strip
+            .picture
+            .as_ref()
+            .unwrap()
+            .1
+            .layout
+            .outer
+            .is_none());
         assert!(
             (crossing(&bare_look, Some(&fonts), &with) - crossing(&look, Some(&fonts), &with))
                 .abs()
