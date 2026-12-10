@@ -434,6 +434,7 @@ impl LumapApp {
                 || cfg.lightbar.effect != lumap_core::game::LampEffect::Solid
                 || self.editor.show_mode);
         let want = self.live.keep_awake
+            && (!self.panels.home || cfg.enabled || lamp_active)
             && (cfg.enabled
                 || self.panels.step == panels::shell::Step::Show
                 || self.panels.step == panels::shell::Step::Setup

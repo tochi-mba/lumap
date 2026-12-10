@@ -625,6 +625,32 @@ pub fn resolve_lamp(
     }
 }
 
+/// Optional power-saving dim override applied to the resolved controller lamp.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PowerDimConfig {
+    /// Brightness scale factor (`0.0..=1.0`) applied to the lightbar colour.
+    pub factor: f32,
+    /// When `true`, suppresses hardware blink/flash duty cycle to draw less power.
+    pub steady: bool,
+}
+
+/// Applies power-saving lightbar dimming without altering `Blackout` or `Off` states.
+#[must_use]
+pub fn apply_power_dim(mut eval: LampEval, dim: Option<PowerDimConfig>) -> LampEval {
+    let Some(cfg) = dim else {
+        return eval;
+    };
+    if eval.owner == "Blackout" || eval.owner == "Off" || eval.rgb == [0, 0, 0] {
+        return eval;
+    }
+    eval.rgb = scale_rgb(eval.rgb, cfg.factor);
+    if cfg.steady {
+        eval.flash_on = 0;
+        eval.flash_off = 0;
+    }
+    eval
+}
+
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 fn lerp_rgb(a: [u8; 3], b: [u8; 3], t: f32) -> [u8; 3] {
     let t = t.clamp(0.0, 1.0);
@@ -770,5 +796,34 @@ mod tests {
         let expected_bridge = crate::light_bridge::eval_light_bridge(6.0, [0.5, 0.5], &[]).lamp_rgb;
         assert_eq!(bridge_eval.rgb, expected_bridge);
         assert_eq!(bridge_eval.owner, "Ambient");
+
+        let dimmed = apply_power_dim(
+            LampEval {
+                rgb: [200, 100, 40],
+                flash_on: 12,
+                flash_off: 12,
+                owner: "Manual",
+            },
+            Some(PowerDimConfig {
+                factor: 0.25,
+                steady: true,
+            }),
+        );
+        assert_eq!(dimmed.rgb, [50, 25, 10]);
+        assert_eq!((dimmed.flash_on, dimmed.flash_off), (0, 0));
+
+        let black = apply_power_dim(
+            LampEval {
+                rgb: [0, 0, 0],
+                flash_on: 0,
+                flash_off: 0,
+                owner: "Blackout",
+            },
+            Some(PowerDimConfig {
+                factor: 0.5,
+                steady: true,
+            }),
+        );
+        assert_eq!(black.rgb, [0, 0, 0]);
     }
 }

@@ -70,6 +70,8 @@ pub struct Reading {
     pub wifi: Option<Wifi>,
     /// The phone.
     pub phone: Phone,
+    /// True when the OS reports Energy Saver / Battery Saver active.
+    pub energy_saver: bool,
 }
 
 impl Reading {
@@ -80,6 +82,7 @@ impl Reading {
             laptop: None,
             wifi: None,
             phone: Phone::Unknown,
+            energy_saver: false,
         }
     }
 }
@@ -139,9 +142,14 @@ impl DeviceStatus for FakeStatus {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct WindowsStatus;
 
-/// Prints each battery as `percent status`, one a line.
-const BATTERY_SCRIPT: &str = "Get-CimInstance Win32_Battery | ForEach-Object \
-     { \"$($_.EstimatedChargeRemaining) $($_.BatteryStatus)\" }";
+/// Reads charge percent, battery state, and Windows Energy Saver via inbox `WinRT` `PowerManager`
+/// (with `Win32_Battery` fallback if `PowerManager` is unavailable).
+const BATTERY_SCRIPT: &str = "try { \
+    [Windows.System.Power.PowerManager, Windows.System.Power, ContentType=WindowsRuntime] | Out-Null; \
+    Write-Output ('winrt {0} {1} {2}' -f [Windows.System.Power.PowerManager]::RemainingChargePercent, [Windows.System.Power.PowerManager]::BatteryStatus, [Windows.System.Power.PowerManager]::EnergySaverStatus) \
+} catch { \
+    Get-CimInstance Win32_Battery | ForEach-Object { \"$($_.EstimatedChargeRemaining) $($_.BatteryStatus)\" } \
+}";
 
 /// Runs a command and gives what it printed, or `None` when it would not run, failed or took
 /// longer than [`PATIENCE`].
@@ -202,11 +210,11 @@ fn read_phone(path: &Path, age: Option<Duration>) -> Phone {
 
 impl DeviceStatus for WindowsStatus {
     fn read(&self, ssid: bool) -> Reading {
-        let laptop = output(
+        let (laptop, energy_saver) = output(
             "powershell",
             &["-NoProfile", "-NonInteractive", "-Command", BATTERY_SCRIPT],
         )
-        .and_then(|t| parse_battery(&t));
+        .map_or((None, false), |t| parse_windows_power_status(&t));
         let wifi =
             output("netsh", &["wlan", "show", "interfaces"]).and_then(|t| parse_netsh(&t, ssid));
         let phone = std::env::var_os("LOCALAPPDATA").map_or(Phone::Unknown, |local| {
@@ -221,8 +229,86 @@ impl DeviceStatus for WindowsStatus {
             laptop,
             wifi,
             phone,
+            energy_saver,
         }
     }
+}
+
+/// Parses laptop battery status and OS Energy Saver flag from `BATTERY_SCRIPT` output.
+#[must_use]
+pub fn parse_windows_power_status(text: &str) -> (Option<Power>, bool) {
+    for line in text.lines() {
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        if parts.first().copied() == Some("winrt") && parts.len() >= 4 {
+            let energy_saver = parts[3].eq_ignore_ascii_case("on");
+            if parts[2].eq_ignore_ascii_case("notpresent") {
+                return (None, energy_saver);
+            }
+            if let Ok(pct) = parts[1].parse::<u32>() {
+                let plugged = parts[2].eq_ignore_ascii_case("charging")
+                    || parts[2].eq_ignore_ascii_case("idle");
+                return (
+                    Some(Power {
+                        percent: u8::try_from(pct.min(100)).unwrap_or(100),
+                        plugged,
+                    }),
+                    energy_saver,
+                );
+            }
+            return (None, energy_saver);
+        }
+    }
+    (parse_battery(text), false)
+}
+
+/// Lightweight OS power status snapshot (`laptop` charge + `energy_saver`) without `netsh` or
+/// Phone Link work, refreshed at most once every 20 s on a single background worker thread.
+#[must_use]
+pub fn latest_power_reading() -> Reading {
+    struct PowerCache {
+        reading: Mutex<Reading>,
+        asked: Mutex<Instant>,
+        running: AtomicBool,
+    }
+    static CACHE: OnceLock<PowerCache> = OnceLock::new();
+    if !readable() {
+        return Reading::unknown();
+    }
+    let c = CACHE.get_or_init(|| PowerCache {
+        reading: Mutex::new(Reading::unknown()),
+        asked: Mutex::new(Instant::now()),
+        running: AtomicBool::new(false),
+    });
+    if let Ok(mut a) = c.asked.lock() {
+        *a = Instant::now();
+    }
+    if !c.running.swap(true, Ordering::SeqCst) {
+        let spawned = std::thread::Builder::new()
+            .name("lumap-power-status".into())
+            .spawn(move || loop {
+                let (laptop, energy_saver) = output(
+                    "powershell",
+                    &["-NoProfile", "-NonInteractive", "-Command", BATTERY_SCRIPT],
+                )
+                .map_or((None, false), |t| parse_windows_power_status(&t));
+                if let Ok(mut r) = c.reading.lock() {
+                    r.laptop = laptop;
+                    r.energy_saver = energy_saver;
+                }
+                std::thread::sleep(EVERY);
+                let idle = c.asked.lock().ok().is_none_or(|a| a.elapsed() > IDLE);
+                if idle {
+                    c.running.store(false, Ordering::SeqCst);
+                    return;
+                }
+            });
+        if spawned.is_err() {
+            c.running.store(false, Ordering::SeqCst);
+        }
+    }
+    c.reading
+        .lock()
+        .map_or_else(|_| Reading::unknown(), |r| r.clone())
 }
 
 /// This system's reader.
@@ -561,6 +647,7 @@ There is 1 interface on the system:
             }),
             wifi: parse_netsh(NETSH, true),
             phone: Phone::NotLinked,
+            energy_saver: false,
         }));
         let mut direct = Direct::new(fake.clone());
         let (n, r) = direct.latest(false).unwrap();
@@ -573,5 +660,20 @@ There is 1 interface on the system:
         assert!(m > n);
         fake.set(Reading::unknown());
         assert_eq!(direct.latest(true).unwrap().1, Reading::unknown());
+
+        assert_eq!(
+            parse_windows_power_status("winrt 22 Discharging On"),
+            (
+                Some(Power {
+                    percent: 22,
+                    plugged: false
+                }),
+                true
+            )
+        );
+        assert_eq!(
+            parse_windows_power_status("winrt 100 NotPresent Off"),
+            (None, false)
+        );
     }
 }

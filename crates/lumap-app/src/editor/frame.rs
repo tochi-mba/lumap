@@ -15,16 +15,27 @@ impl LumapApp {
         self.editor.sources.sync(&self.editor.project);
         let library = self.panels.step == panels::shell::Step::Content;
         self.editor.poll_sources(library && !self.editor.show_mode);
-        let project_sources: Vec<String> = self
-            .editor
-            .project
-            .sources
-            .iter()
-            .map(|s| s.id.clone())
-            .collect();
+        let sources = &self.editor.project.sources;
         self.panels
             .thumbs
-            .retain(|id| project_sources.iter().any(|s| s == id));
+            .retain(|id| sources.iter().any(|s| s.id == id));
+        if self
+            .power_checked_at
+            .is_none_or(|at| now.saturating_duration_since(at) >= Duration::from_secs(2))
+        {
+            self.power_checked_at = Some(now);
+            self.last_power_reading = if self.settings.power.mode == crate::settings::PowerMode::Off
+            {
+                lumap_sources::live_input::device_status::Reading::unknown()
+            } else {
+                lumap_sources::live_input::device_status::latest_power_reading()
+            };
+        }
+        self.editor.power = crate::settings::evaluate_power(
+            &self.settings.power,
+            &self.last_power_reading,
+            Some(&self.editor.game.gamepad_state),
+        );
         let clock = self.editor.sources.time();
         if self.editor.poll_osc() > 0 {
             ctx.request_repaint();
@@ -32,7 +43,12 @@ impl LumapApp {
         self.editor.poll_midi(clock);
         self.editor.poll_remote(clock);
         if self.editor.tick_show(clock) > 0 || self.editor.show_busy() {
-            ctx.request_repaint();
+            let ms = if self.editor.power.cap_30fps && !self.editor.show_mode {
+                33
+            } else {
+                16
+            };
+            ctx.request_repaint_after(Duration::from_millis(ms));
         }
         self.editor.write_kept(clock);
         clock
@@ -121,6 +137,8 @@ impl LumapApp {
             keeping_room,
             &mut actions,
         );
+        self.canvas.focus.pause_simulation =
+            self.editor.power.pause_previews && !self.editor.show_mode;
         match step {
             panels::shell::Step::Setup => {
                 panels::steps::setup::projector_list(
@@ -298,15 +316,22 @@ impl LumapApp {
 
         // Keep live sources, identify flashes and the show-mode status fresh without
         // spinning when idle.
-        if !self.editor.sources.live_ids().is_empty()
+        let frame_ms = if self.editor.power.cap_30fps && !self.editor.show_mode {
+            33
+        } else {
+            16
+        };
+        if (self.editor.sources.has_live() && !self.panels.home)
             || self.editor.show_mode
             || self.editor.identify_until.is_some()
             || self.scan.is_some()
             || self.vision.is_some()
             || self.record.active()
-            || self.live.gamepad.is_some()
+            || (self.live.gamepad.is_some() && self.editor.game.gamepad_state.connected)
         {
-            ctx.request_repaint_after(Duration::from_millis(16));
+            ctx.request_repaint_after(Duration::from_millis(frame_ms));
+        } else if self.live.gamepad.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(500));
         }
         // A camera opens, and is tried again, on a thread of its own, and the hub only hears
         // of it when a frame asks: keep frames coming while one is wanted and not yet running.
@@ -651,6 +676,14 @@ impl LumapApp {
         }
         if let Some(dir) = actions.open_folder {
             open_in_file_manager(&dir);
+        }
+        if actions.open_settings {
+            self.panels.settings_open = true;
+        }
+        if let Some(power) = actions.power_settings {
+            self.settings.power = power;
+            self.settings.save();
+            self.power_checked_at = None;
         }
         if actions.leave_home {
             self.panels.home = false;

@@ -96,7 +96,7 @@ impl Command<Project> for SetAmbient {
 impl Editor {
     /// How much of the ambient scene is on the wall, 0 to 1.
     pub fn ambient_mix(&self) -> f64 {
-        self.ambient.mix()
+        (self.ambient.mix() * self.power.ambient_scale).clamp(0.0, 1.0)
     }
 
     /// Seconds the ambient scene has been fully on the wall with nobody touching anything

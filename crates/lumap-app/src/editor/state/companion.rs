@@ -561,9 +561,13 @@ impl Editor {
         self.sync_companion_source();
         let out_id = self.companion_projector();
         let scan = out_id.as_deref().and_then(|id| self.scans.get(id));
-        let surface_count = out_id
-            .as_deref()
-            .map_or(0, |id| self.project.surfaces_for_output(id).len());
+        let surface_count = out_id.as_deref().map_or(0, |id| {
+            self.project
+                .surfaces
+                .iter()
+                .filter(|s| s.output == id && s.visible)
+                .count()
+        });
         let expected_stamp = out_id.as_ref().map(|id| {
             (
                 id.clone(),
@@ -722,7 +726,7 @@ impl Editor {
                 ((p[1] - self.companion.position[1]) * 4.0).clamp(-1.0, 1.0),
             ]
         });
-        *guard = CompanionRenderState {
+        let next = CompanionRenderState {
             name: cfg.name.clone(),
             avatar_path: cfg.avatar_path.clone(),
             style: cfg.avatar_style,
@@ -739,6 +743,9 @@ impl Editor {
             legibility: self.companion.last_placement.legibility,
             adaptive_text_scale: cfg.adaptive_text_scale,
         };
+        if *guard != next {
+            *guard = next;
+        }
     }
 
     /// Standardized `lumap.companion.v1` state JSON for `/api/companion` and `/lab/state`.

@@ -31,6 +31,8 @@ pub struct FocusView {
     pub map: bool,
     /// Automatically simulate the room's blur, cast shadows, and ambient light in previews.
     pub preview: bool,
+    /// Temporarily pause simulation when Eco / Power Saver pauses heavy previews.
+    pub pause_simulation: bool,
     /// The blur reading under the pointer last frame ("12 px blur: soft: no fine text"), for
     /// the lab and the tests.
     pub hover: Option<String>,
@@ -48,6 +50,7 @@ impl Default for FocusView {
         Self {
             map: false,
             preview: true,
+            pause_simulation: false,
             hover: None,
             fields: HashMap::new(),
             optics: HashMap::new(),
@@ -109,7 +112,11 @@ pub fn paint_scene(
     view: &mut FocusView,
     scan: Option<&Arc<ScanData>>,
 ) {
-    let simulated = if view.preview { scan } else { None };
+    let simulated = if view.preview && !view.pause_simulation {
+        scan
+    } else {
+        None
+    };
     let Some((scan, optics)) = simulated.and_then(|s| {
         let o = view.optics(s);
         o.has_effect().then_some((s, o))

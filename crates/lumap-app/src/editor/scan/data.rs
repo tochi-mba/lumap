@@ -676,6 +676,11 @@ impl ScanStore {
     /// Makes the store match the show: starts loading scans it names and has not got, and
     /// forgets scans of projectors that are gone or point elsewhere.
     pub fn sync(&mut self, project: &lumap_core::Project, base: &Path) {
+        let view = project.camera.view;
+        let expected_slots = project.outputs.iter().filter(|o| o.scan.is_some()).count();
+        if self.view == view && expected_slots == 0 && self.slots.is_empty() {
+            return;
+        }
         let wanted: HashMap<String, PathBuf> = project
             .outputs
             .iter()
@@ -685,7 +690,6 @@ impl ScanStore {
                     .map(|s| (o.id.clone(), lumap_sources::resolve(s, base)))
             })
             .collect();
-        let view = project.camera.view;
         self.view = view;
         self.slots.retain(|id, slot| match (wanted.get(id), slot) {
             (Some(path), Slot::Ready(d)) => &d.folder == path && d.stats.view == view,

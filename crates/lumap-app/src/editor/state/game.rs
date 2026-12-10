@@ -431,7 +431,7 @@ impl Editor {
             self.game.game_reactive_rgb = None;
         }
         #[allow(clippy::cast_possible_truncation)]
-        let eval = resolve_lamp(
+        let raw_eval = resolve_lamp(
             self.project.blackout,
             reactive,
             self.ambient_mix() as f32,
@@ -439,6 +439,7 @@ impl Editor {
             time_s,
             &self.project.game.lightbar,
         );
+        let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.power.controller_dim);
         self.game.active_lightbar = eval.rgb;
         self.game.active_flash = (eval.flash_on, eval.flash_off);
         self.game.lamp_owner = eval.owner;
@@ -454,10 +455,15 @@ impl Editor {
             self.game.active_rumble_motors = (0.0, 0.0);
             return;
         }
-        if self.project.blackout || !self.project.game.vibration {
+        if self.project.blackout || !self.project.game.vibration || self.power.rumble_scale <= 0.01
+        {
             return;
         }
-        let scaled = pulse.scaled(self.project.game.vibration_percent);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let pct = (f32::from(self.project.game.vibration_percent) * self.power.rumble_scale)
+            .round()
+            .clamp(0.0, 100.0) as u8;
+        let scaled = pulse.scaled(pct);
         if scaled.is_stop() {
             return;
         }

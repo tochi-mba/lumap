@@ -248,6 +248,7 @@ fn layout_follows_the_shape_and_hidden_items_are_left_out() {
             ssid: Some("Home Net".into()),
         }),
         phone: Phone::NotLinked,
+        energy_saver: false,
     };
     let mut tracker = Tracker::default();
     tracker.update(&reading, 0.0);
@@ -296,6 +297,7 @@ fn the_source_follows_its_readings_and_its_settings() {
         }),
         wifi: None,
         phone: Phone::Unknown,
+        energy_saver: false,
     }));
     let mut src =
         DeviceStatusSource::with_feed(look(StatusStyle::Orb), Box::new(Direct::new(fake.clone())));
@@ -319,6 +321,7 @@ fn the_source_follows_its_readings_and_its_settings() {
         }),
         wifi: None,
         phone: Phone::Unknown,
+        energy_saver: false,
     });
     src.frame(20.0);
     assert_eq!(src.tracker.laptop.state, State::Charging);

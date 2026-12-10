@@ -627,6 +627,12 @@ impl SourceSet {
             .collect()
     }
 
+    /// Zero-allocation check for whether any open source changes over time.
+    #[must_use]
+    pub fn has_live(&self) -> bool {
+        self.sources.values().any(|s| s.is_live())
+    }
+
     /// True when the source exists in this set.
     pub fn contains(&self, id: &str) -> bool {
         self.sources.contains_key(id)

@@ -303,6 +303,8 @@ pub struct Editor {
     pub rules: rules::RuleRuntime,
     /// Spatial AI Companion runtime (`lumap.companion.v1`).
     pub companion: companion::CompanionRuntime,
+    /// Latest power & battery status snapshot evaluated against user settings.
+    pub power: crate::settings::PowerStatus,
 }
 
 /// Something the user asked for that would lose unsaved changes.
@@ -413,6 +415,7 @@ impl Editor {
             game: game::GameRuntime::default(),
             rules: rules::RuleRuntime::default(),
             companion: companion::CompanionRuntime::default(),
+            power: crate::settings::PowerStatus::default(),
         }
         .with_sources(sources)
     }
@@ -519,10 +522,15 @@ impl Editor {
     /// True while something moves by itself and needs every frame: a fade, a list that runs
     /// itself, music, or the show maker at work.
     pub fn show_busy(&self) -> bool {
+        let companion_moving = self.project.companion.enabled
+            && ((self.companion.target[0] - self.companion.position[0]).abs() > 1e-3
+                || (self.companion.target[1] - self.companion.position[1]).abs() > 1e-3
+                || self.companion.speech.is_some()
+                || self.companion.camera_person.is_some());
         self.cues.is_fading()
             || self.show_running()
             || self.maker.busy()
-            || self.project.companion.enabled
+            || companion_moving
             || matches!(self.ambient.phase(), Phase::FadingIn | Phase::FadingOut)
     }
 

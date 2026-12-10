@@ -112,7 +112,8 @@ pub fn tools(
     draw_pins(&painter, editor, map);
     if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, output) {
         super::light_bridge::paint(&painter, map.rect, &bridge, mix);
-        ui.ctx().request_repaint();
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(16));
     }
     draw_controller_pin(&painter, editor, map, output);
     let mut consumed = false;

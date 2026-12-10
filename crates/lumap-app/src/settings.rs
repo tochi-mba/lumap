@@ -46,6 +46,209 @@ pub struct Settings {
     pub record_folder: String,
     /// After a scan, read the places it is unsure of again close up.
     pub scan_closeups: bool,
+    /// Power, battery, and OS Energy Saver efficiency preferences.
+    pub power: PowerSettings,
+}
+
+/// How lumap responds to OS Energy Saver and low laptop/controller batteries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PowerMode {
+    /// Automatically activate Eco throttling and lightbar dimming when Windows Energy Saver is
+    /// on, laptop battery is low, or controller battery is low.
+    #[default]
+    Auto,
+    /// Force Eco throttling and controller lightbar dimming on even while plugged in.
+    AlwaysOn,
+    /// Disable automatic power-saving throttling and lightbar dimming.
+    Off,
+}
+
+impl PowerMode {
+    /// All modes in settings selector order.
+    pub const ALL: [Self; 3] = [Self::Auto, Self::AlwaysOn, Self::Off];
+
+    /// Short human label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Auto => "Automatic (Energy Saver & low battery)",
+            Self::AlwaysOn => "Always Eco",
+            Self::Off => "Off (full performance)",
+        }
+    }
+}
+
+/// User preferences for OS Energy Saver, battery thresholds, and controller lightbar dimming.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct PowerSettings {
+    /// Automatic, Always Eco, or Off.
+    pub mode: PowerMode,
+    /// Laptop battery percent at or below which Eco activates while unplugged (`5..=60`).
+    pub low_battery_percent: u8,
+    /// Dim controller lightbar and trim rumble while OS Energy Saver or laptop battery Eco is active.
+    pub dim_controller_on_energy_saver: bool,
+    /// Dim controller lightbar and trim rumble when the game controller reports low/dying battery.
+    pub dim_controller_on_pad_low_battery: bool,
+    /// Target controller lightbar brightness percent while Eco dimmed (`0..=100`).
+    pub controller_dim_percent: u8,
+    /// Cap editor UI previews at ~30 FPS instead of 60 FPS during Eco mode (live shows excluded).
+    pub cap_fps_in_energy_saver: bool,
+    /// Pause heavy background preview renders (Companion web PNG & focus blur mip-pyramid) in Eco mode.
+    pub pause_heavy_previews: bool,
+    /// Optionally attenuate the room's Ambient mix during Eco mode.
+    pub dim_ambient_on_energy_saver: bool,
+    /// Ambient brightness percent during Eco dimming (`10..=100`).
+    pub ambient_dim_percent: u8,
+}
+
+impl Default for PowerSettings {
+    fn default() -> Self {
+        Self {
+            mode: PowerMode::Auto,
+            low_battery_percent: 25,
+            dim_controller_on_energy_saver: true,
+            dim_controller_on_pad_low_battery: true,
+            controller_dim_percent: 25,
+            cap_fps_in_energy_saver: true,
+            pause_heavy_previews: true,
+            dim_ambient_on_energy_saver: false,
+            ambient_dim_percent: 60,
+        }
+    }
+}
+
+/// Effective per-frame power & energy-saving policy derived from [`PowerSettings`], laptop power,
+/// and connected controller battery telemetry.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct PowerStatus {
+    /// True when laptop/manual Eco mode is active.
+    pub eco_active: bool,
+    /// True when OS Energy Saver specifically triggered.
+    pub os_energy_saver: bool,
+    /// True when the laptop is unplugged below `low_battery_percent`.
+    pub laptop_low: bool,
+    /// Current laptop battery percent when known.
+    pub laptop_percent: Option<u8>,
+    /// True when plugged into AC power.
+    pub plugged: bool,
+    /// True when the connected controller reports `Low` or `Dying` battery.
+    pub pad_low: bool,
+    /// True when the connected controller reports `Dying` battery.
+    pub pad_critical: bool,
+    /// Optional lightbar dim override passed into `apply_power_dim`.
+    pub controller_dim: Option<lumap_core::haptics::PowerDimConfig>,
+    /// Rumble scale multiplier (`0.0..=1.0`).
+    pub rumble_scale: f32,
+    /// Ambient wall mix scale (`0.0..=1.0`).
+    pub ambient_scale: f64,
+    /// Throttle editor UI previews to ~30 FPS outside live Show Mode.
+    pub cap_30fps: bool,
+    /// Pause heavy non-critical preview renders (web companion PNG, preview focus blur).
+    pub pause_previews: bool,
+    /// Concise human reason for status pills.
+    pub reason: &'static str,
+}
+
+impl Default for PowerStatus {
+    fn default() -> Self {
+        Self {
+            eco_active: false,
+            os_energy_saver: false,
+            laptop_low: false,
+            laptop_percent: None,
+            plugged: true,
+            pad_low: false,
+            pad_critical: false,
+            controller_dim: None,
+            rumble_scale: 1.0,
+            ambient_scale: 1.0,
+            cap_30fps: false,
+            pause_previews: false,
+            reason: "Normal power",
+        }
+    }
+}
+
+/// Evaluates runtime power policies from settings, laptop power telemetry, and controller battery.
+#[must_use]
+pub fn evaluate_power(
+    cfg: &PowerSettings,
+    reading: &lumap_sources::live_input::device_status::Reading,
+    pad: Option<&lumap_sources::live_input::gamepad::GamepadState>,
+) -> PowerStatus {
+    if cfg.mode == PowerMode::Off {
+        return PowerStatus {
+            laptop_percent: reading.laptop.map(|b| b.percent),
+            plugged: reading.laptop.is_none_or(|b| b.plugged),
+            reason: "Power saving off",
+            ..PowerStatus::default()
+        };
+    }
+    let laptop_percent = reading.laptop.map(|b| b.percent);
+    let plugged = reading.laptop.is_none_or(|b| b.plugged);
+    let laptop_low = reading
+        .laptop
+        .is_some_and(|b| !b.plugged && b.percent <= cfg.low_battery_percent.clamp(5, 60));
+    let os_energy_saver = reading.energy_saver;
+    let eco_active = cfg.mode == PowerMode::AlwaysOn || os_energy_saver || laptop_low;
+    let pad_low = pad.is_some_and(lumap_sources::live_input::gamepad::GamepadState::is_low_battery);
+    let pad_critical =
+        pad.is_some_and(lumap_sources::live_input::gamepad::GamepadState::is_critical_battery);
+
+    let dim_for_laptop = eco_active && cfg.dim_controller_on_energy_saver;
+    let dim_for_pad = pad_low && cfg.dim_controller_on_pad_low_battery;
+    let controller_dim = (dim_for_laptop || dim_for_pad).then(|| {
+        let base = f32::from(cfg.controller_dim_percent.min(100)) / 100.0;
+        lumap_core::haptics::PowerDimConfig {
+            factor: if pad_critical { base.min(0.15) } else { base },
+            steady: true,
+        }
+    });
+    let rumble_scale = if pad_critical && cfg.dim_controller_on_pad_low_battery {
+        0.0
+    } else if dim_for_laptop || dim_for_pad {
+        0.5
+    } else {
+        1.0
+    };
+    let ambient_scale = if eco_active && cfg.dim_ambient_on_energy_saver {
+        f64::from(cfg.ambient_dim_percent.clamp(10, 100)) / 100.0
+    } else {
+        1.0
+    };
+    let reason = if pad_critical {
+        "Controller battery critical"
+    } else if pad_low {
+        "Controller battery low"
+    } else if os_energy_saver {
+        "Windows Energy Saver"
+    } else if laptop_low {
+        "Laptop battery low"
+    } else if cfg.mode == PowerMode::AlwaysOn {
+        "Manual Eco mode"
+    } else {
+        "Normal power"
+    };
+
+    PowerStatus {
+        eco_active,
+        os_energy_saver,
+        laptop_low,
+        laptop_percent,
+        plugged,
+        pad_low,
+        pad_critical,
+        controller_dim,
+        rumble_scale,
+        ambient_scale,
+        cap_30fps: eco_active && cfg.cap_fps_in_energy_saver,
+        pause_previews: eco_active && cfg.pause_heavy_previews,
+        reason,
+    }
 }
 
 impl Default for Settings {
@@ -67,6 +270,7 @@ impl Default for Settings {
             record_shows: false,
             record_folder: String::new(),
             scan_closeups: true,
+            power: PowerSettings::default(),
         }
     }
 }
@@ -194,5 +398,46 @@ mod tests {
         s.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path).unwrap().osc_port, 7);
         assert!(settings_path().is_some());
+    }
+
+    #[test]
+    fn power_status_dims_controller_on_energy_saver_and_low_battery() {
+        use lumap_sources::live_input::device_status::{Phone, Power, Reading};
+        use lumap_sources::live_input::gamepad::GamepadState;
+
+        let cfg = PowerSettings::default();
+        let ac_reading = Reading {
+            laptop: Some(Power {
+                percent: 90,
+                plugged: true,
+            }),
+            wifi: None,
+            phone: Phone::Unknown,
+            energy_saver: false,
+        };
+        let normal = evaluate_power(&cfg, &ac_reading, None);
+        assert!(!normal.eco_active);
+        assert_eq!(normal.controller_dim, None);
+        assert!((normal.rumble_scale - 1.0).abs() < 1e-6);
+
+        let saver_reading = Reading {
+            energy_saver: true,
+            ..ac_reading.clone()
+        };
+        let saver = evaluate_power(&cfg, &saver_reading, None);
+        assert!(saver.eco_active);
+        assert!(saver.cap_30fps && saver.pause_previews);
+        assert_eq!(saver.controller_dim.map(|d| d.factor), Some(0.25));
+        assert_eq!(saver.reason, "Windows Energy Saver");
+
+        let dying_pad = GamepadState {
+            connected: true,
+            battery: Some("Dying"),
+            ..GamepadState::default()
+        };
+        let pad_crit = evaluate_power(&cfg, &ac_reading, Some(&dying_pad));
+        assert!(pad_crit.pad_low && pad_crit.pad_critical);
+        assert!((pad_crit.rumble_scale - 0.0).abs() < 1e-6);
+        assert_eq!(pad_crit.controller_dim.map(|d| d.factor), Some(0.15));
     }
 }

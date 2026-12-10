@@ -175,7 +175,7 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
             .get(&rule.id)
             .is_some_and(|at| now.saturating_duration_since(*at) < Duration::from_millis(1600));
         if just_fired {
-            ui.ctx().request_repaint();
+            ui.ctx().request_repaint_after(Duration::from_millis(33));
         }
         egui::Frame::new()
             .fill(crate::theme::RAISED)

@@ -24,6 +24,44 @@ pub fn status_bar(
         ui.horizontal(|ui| {
             update_banner(ui, banner, actions);
             camera_moved(ui, moved, actions);
+            if editor.power.eco_active || editor.power.pad_low {
+                let pill_label = if editor.power.pad_low && !editor.power.eco_active {
+                    "Pad low"
+                } else {
+                    "Eco"
+                };
+                let mut tip = format!("Power saving active: {}", editor.power.reason);
+                if let Some(pct) = editor.power.laptop_percent {
+                    tip.push_str(&format!(
+                        "\nLaptop battery: {pct}% ({})",
+                        if editor.power.plugged {
+                            "plugged in"
+                        } else {
+                            "on battery"
+                        }
+                    ));
+                }
+                if let Some(dim) = editor.power.controller_dim {
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let pct = (dim.factor * 100.0).round() as u32;
+                    tip.push_str(&format!("\nController lightbar dimmed to {pct}%"));
+                }
+                tip.push_str("\nClick to open Settings ▸ Power & battery.");
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(pill_label).small().color(crate::theme::INK),
+                        )
+                        .fill(crate::theme::WARNING)
+                        .corner_radius(egui::CornerRadius::same(10)),
+                    )
+                    .on_hover_text(tip)
+                    .clicked()
+                {
+                    actions.open_settings = true;
+                }
+                ui.separator();
+            }
             if keeping_room {
                 crate::theme::pill_tone(ui, "Keeping room", crate::theme::PillTone::Signal)
                     .on_hover_text(

@@ -278,6 +278,7 @@ mod tests {
             laptop: power(60, false),
             wifi: Some(net(90)),
             phone: Phone::NotLinked,
+            energy_saver: false,
         };
         let mut k = Tracker::default();
         k.update(&r, 1.0);

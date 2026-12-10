@@ -414,7 +414,8 @@ pub fn show_output_windows(
             }
             if let Some((moment, found)) = &revealed {
                 paint_reveal(ui, rect, &id, *moment, found, &mut state.reveal);
-                ui.ctx().request_repaint();
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(16));
             }
             if let Some(p) = hand {
                 draw_hand_cursor(ui.painter(), rect, p);
@@ -422,12 +423,14 @@ pub fn show_output_windows(
             if scan.is_none() && !beacon_running {
                 if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, &id) {
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
-                    ui.ctx().request_repaint();
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(16));
                 }
                 if !editor.project.blackout {
                     if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
                         draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
-                        ui.ctx().request_repaint();
+                        ui.ctx()
+                            .request_repaint_after(std::time::Duration::from_millis(16));
                     }
                 }
             }

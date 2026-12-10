@@ -137,6 +137,8 @@ pub fn settings_window(
                         actions.scan_closeups = Some(closeups);
                     }
 
+                    power_section(ui, settings, actions);
+
                     crate::theme::section_header(ui, "Keeping lumap current");
                     ui.horizontal(|ui| {
                         ui.strong(format!("lumap {}", env!("CARGO_PKG_VERSION")));
@@ -258,5 +260,62 @@ fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
     ui.label(RichText::new(note).weak().small());
     if let Some(problem) = &view.problem {
         ui.label(RichText::new(problem).color(crate::theme::LIVE).small());
+    }
+}
+
+/// Settings ▸ Power & battery: Energy Saver / battery dimming and frame pacing.
+fn power_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
+    crate::theme::section_header(ui, "Power & battery");
+    let mut p = settings.power.clone();
+    let before = p.clone();
+    let mut mode = p.mode;
+    egui::ComboBox::from_label("Power mode")
+        .selected_text(mode.label())
+        .show_ui(ui, |ui| {
+            for candidate in crate::settings::PowerMode::ALL {
+                ui.selectable_value(&mut mode, candidate, candidate.label());
+            }
+        });
+    p.mode = mode;
+
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Low laptop battery threshold");
+        ui.add(egui::Slider::new(&mut p.low_battery_percent, 5..=60).suffix("%"))
+            .labelled_by(lbl.id);
+    });
+    ui.checkbox(
+        &mut p.dim_controller_on_energy_saver,
+        "Dim controller lightbar on Windows Energy Saver or low laptop battery",
+    );
+    ui.checkbox(
+        &mut p.dim_controller_on_pad_low_battery,
+        "Dim controller lightbar & trim rumble when controller battery is low",
+    );
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Eco controller lightbar level");
+        ui.add(egui::Slider::new(&mut p.controller_dim_percent, 0..=100).suffix("%"))
+            .labelled_by(lbl.id);
+    });
+    ui.checkbox(
+        &mut p.cap_fps_in_energy_saver,
+        "Cap editor preview at 30 fps while Eco mode is active",
+    );
+    ui.checkbox(
+        &mut p.pause_heavy_previews,
+        "Pause heavy background previews (blur & web PNG) in Eco mode",
+    );
+    ui.checkbox(
+        &mut p.dim_ambient_on_energy_saver,
+        "Dim room Ambient level while Eco mode is active",
+    );
+    if p.dim_ambient_on_energy_saver {
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Eco ambient brightness");
+            ui.add(egui::Slider::new(&mut p.ambient_dim_percent, 10..=100).suffix("%"))
+                .labelled_by(lbl.id);
+        });
+    }
+    if p != before {
+        actions.power_settings = Some(p);
     }
 }

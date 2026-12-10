@@ -250,6 +250,12 @@ pub struct LumapApp {
     displays_listed: Option<Instant>,
     /// Set by UI actions to refresh `self.monitors` on the next `eframe::App` tick.
     rescan_displays: bool,
+    /// When the OS power / Energy Saver probe was last sampled into `last_power_reading`.
+    power_checked_at: Option<Instant>,
+    /// Latest OS power / battery snapshot used by [`crate::settings::evaluate_power`].
+    last_power_reading: lumap_sources::live_input::device_status::Reading,
+    /// Last recovery signature written via `recover::note` to avoid per-frame clones/locks.
+    last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
 }
 
 impl LumapApp {
@@ -309,6 +315,9 @@ impl LumapApp {
             start_up: startup::StartUp::new(lumap_sources::live_input::startup::platform()),
             displays_listed: None,
             rescan_displays: false,
+            power_checked_at: None,
+            last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
+            last_resume: None,
         }
         .on_first_open_step()
     }
@@ -597,11 +606,20 @@ impl eframe::App for LumapApp {
             }
         }
         self.look_for_displays(frame, Instant::now());
-        crate::recover::note(crate::recover::Resume {
-            project: self.editor.path.clone(),
-            windows: self.editor.open_outputs.clone(),
-            show: self.editor.show_mode,
+        let resume_changed = self.last_resume.as_ref().is_none_or(|prev| {
+            prev.0 != self.editor.path
+                || prev.1 != self.editor.open_outputs
+                || prev.2 != self.editor.show_mode
         });
+        if resume_changed {
+            let resume = crate::recover::Resume {
+                project: self.editor.path.clone(),
+                windows: self.editor.open_outputs.clone(),
+                show: self.editor.show_mode,
+            };
+            self.last_resume = Some((resume.project.clone(), resume.windows.clone(), resume.show));
+            crate::recover::note(resume);
+        }
         self.frame(ui);
     }
 }

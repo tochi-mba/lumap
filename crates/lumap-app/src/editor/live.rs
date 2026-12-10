@@ -444,7 +444,9 @@ impl LumapApp {
         let now_secs = self.editor.sources.time();
         self.editor
             .tick_companion(now, now_secs, self.panels.seen.as_ref());
-        let cam_frame = (self.editor.remote.is_some()
+        let pause_view = self.editor.power.pause_previews && !self.editor.show_mode;
+        let cam_frame = (!pause_view
+            && self.editor.remote.is_some()
             && self.editor.project.companion.enabled
             && self.editor.project.companion.vision.enabled
             && self.editor.project.companion.vision.mode
@@ -460,11 +462,13 @@ impl LumapApp {
                     })
             })
             .flatten();
-        crate::editor::state::companion_view::maybe_publish_companion_view(
-            &mut self.editor,
-            cam_frame.as_ref(),
-            now,
-        );
+        if !pause_view {
+            crate::editor::state::companion_view::maybe_publish_companion_view(
+                &mut self.editor,
+                cam_frame.as_ref(),
+                now,
+            );
+        }
         // A picture nothing shows any more is let go with its camera.
         self.panels.camera_frame = if std::mem::take(&mut self.panels.want_camera) {
             self.camera_device()

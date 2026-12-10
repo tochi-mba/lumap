@@ -123,6 +123,20 @@ pub struct GamepadState {
     pub hid_connected: bool,
 }
 
+impl GamepadState {
+    /// True when the controller reports low or dying battery over DSU.
+    #[must_use]
+    pub fn is_low_battery(&self) -> bool {
+        matches!(self.battery, Some("Low" | "Dying"))
+    }
+
+    /// True when the controller reports critically low (`Dying`) battery over DSU.
+    #[must_use]
+    pub fn is_critical_battery(&self) -> bool {
+        matches!(self.battery, Some("Dying"))
+    }
+}
+
 #[derive(Default)]
 struct Shared {
     xinput: GamepadState,

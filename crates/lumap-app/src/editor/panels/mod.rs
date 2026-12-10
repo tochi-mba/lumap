@@ -287,6 +287,10 @@ pub struct Actions {
     pub remove_recent: Option<PathBuf>,
     /// Open a local folder in the OS file explorer.
     pub open_folder: Option<PathBuf>,
+    /// Open the Settings window (from status bar or Room Lamp panel).
+    pub open_settings: bool,
+    /// Updated power & energy-saver preferences from Settings.
+    pub power_settings: Option<crate::settings::PowerSettings>,
 }
 
 /// Transient UI state for the panels.

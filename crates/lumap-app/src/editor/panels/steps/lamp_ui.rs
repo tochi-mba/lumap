@@ -40,6 +40,17 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                 crate::theme::PillTone::Signal
             },
         );
+        if let Some(dim) = editor.power.controller_dim {
+            let pct = (dim.factor * 100.0).round() as u32;
+            crate::theme::pill_tone(ui, &format!("Eco dim {pct}%"), crate::theme::PillTone::Live)
+                .on_hover_text(format!(
+                "Lightbar dimmed and rumble trimmed ({}). Configure in Settings ▸ Power & battery.",
+                editor.power.reason
+            ));
+            if ui.small_button("Power settings").clicked() {
+                actions.open_settings = true;
+            }
+        }
     });
     ui.add_space(4.0);
     mode_and_brightness_row(ui, editor);
