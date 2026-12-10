@@ -7,7 +7,7 @@ use super::thumbs::Thumbnails;
 use super::Editor;
 use eframe::egui::{self, Color32, RichText};
 use lumap_core::params::ParamValue;
-use lumap_core::project::SourceKind;
+use lumap_core::project::{SourceKind, TestPattern};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -319,6 +319,8 @@ pub struct PanelState {
     pub midi_ports: Vec<String>,
     /// Address typed into the MIDI learn box.
     pub midi_address: String,
+    /// OSC address selected for Camera learn.
+    pub cam_address: String,
     /// OSC feedback field.
     pub feedback_target: String,
     /// Phone remote port field.
@@ -387,6 +389,8 @@ pub struct PanelState {
     pub mapping_focus_pending: bool,
     /// Surface id to jump back to when viewing a content source opened from Surface Inspector.
     pub return_to_surface: Option<String>,
+    /// Active sub-tab in Step 4, Show.
+    pub show_tab: steps::controllers::ShowTab,
 }
 
 impl Default for PanelState {
@@ -422,6 +426,7 @@ impl Default for PanelState {
             midi_port: String::new(),
             midi_ports: Vec::new(),
             midi_address: "/show/master".into(),
+            cam_address: "/show/master".into(),
             feedback_target: String::new(),
             remote_port: 8080,
             update_mode: crate::update::flow::Mode::default(),
@@ -456,6 +461,7 @@ impl Default for PanelState {
             mapping_include_scans: true,
             mapping_focus_pending: false,
             return_to_surface: None,
+            show_tab: steps::controllers::ShowTab::default(),
         }
     }
 }
@@ -554,7 +560,12 @@ pub(super) use status_bar::update_banner;
 
 fn describe(kind: &SourceKind) -> String {
     match kind {
-        SourceKind::TestPattern { pattern } => format!("{pattern:?}").to_lowercase(),
+        SourceKind::TestPattern { pattern } => match pattern {
+            TestPattern::Grid => "grid test pattern".to_string(),
+            TestPattern::Bars => "colour bars test pattern".to_string(),
+            TestPattern::Checker => "checker test pattern".to_string(),
+            TestPattern::Ramp => "grey ramp test pattern".to_string(),
+        },
         SourceKind::Solid { color } => {
             format!("solid {:.2} {:.2} {:.2}", color[0], color[1], color[2])
         }
@@ -572,7 +583,7 @@ fn describe(kind: &SourceKind) -> String {
             if playback.paused { " (paused)" } else { "" }
         ),
         SourceKind::Sequence { path, .. } => format!("sequence {path}"),
-        SourceKind::Generator { pattern, .. } => format!("generator {pattern:?}").to_lowercase(),
+        SourceKind::Generator { pattern, .. } => format!("{} generator", pattern.label()),
         SourceKind::Camera { device } => format!(
             "camera {}",
             if device.is_empty() {

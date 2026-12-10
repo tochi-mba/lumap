@@ -110,6 +110,7 @@ fn ambient_card_adds_now_playing_and_opens_its_settings() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     step(&mut h, "4 Show");
+    click(&mut h, "Room");
     click(&mut h, "Ambient content");
     click(&mut h, "Now playing, atelier");
     click(&mut h, "Add to ambient");

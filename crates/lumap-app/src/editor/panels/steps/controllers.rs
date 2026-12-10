@@ -75,34 +75,108 @@ const KEYS: &[(&str, &str)] = &[
     ("Esc Esc", "Leave show mode"),
 ];
 
-/// The right-hand panel on Show with nothing selected: keyboard, phone remote, OSC, camera and
-/// MIDI.
-pub fn controllers(
+/// The four sub-tabs organising Step 4, Show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ShowTab {
+    /// Soundtrack and Show Maker.
+    #[default]
+    Show,
+    /// Between-shows Ambient scene and unified Room Lamp.
+    Room,
+    /// AI Companion, Automations, and Spout / Room Breaker Game Mode.
+    Interactive,
+    /// Live control inputs: Keyboard, Phone remote, OSC, Camera, MIDI.
+    Control,
+}
+
+impl ShowTab {
+    /// Every tab in left-to-right display order.
+    pub const ALL: [Self; 4] = [Self::Show, Self::Room, Self::Interactive, Self::Control];
+
+    /// Visible tab label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Show => "Show",
+            Self::Room => "Room",
+            Self::Interactive => "Interactive",
+            Self::Control => "Control",
+        }
+    }
+}
+
+/// The right-hand panel on Show with nothing selected: 4 scannable sub-tabs (`Show`, `Room`,
+/// `Interactive`, `Control`).
+pub fn panel(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for tab in ShowTab::ALL {
+            let active = state.show_tab == tab;
+            let text = RichText::new(tab.label()).strong();
+            let btn = if active {
+                egui::Button::new(text.color(crate::theme::INK)).fill(crate::theme::SIGNAL)
+            } else {
+                egui::Button::new(text)
+            };
+            if ui.add(btn).clicked() {
+                state.show_tab = tab;
+            }
+        }
+    });
+    ui.separator();
+    ui.add_space(4.0);
+    match state.show_tab {
+        ShowTab::Show => super::soundtrack::cards(ui, editor, state, actions),
+        ShowTab::Room => room_tab(ui, editor, actions),
+        ShowTab::Interactive => interactive_tab(ui, editor, state, actions),
+        ShowTab::Control => control_tab(ui, editor, state, actions),
+    }
+}
+
+fn room_tab(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     ui.heading("Between shows");
     ui.add_space(6.0);
     let (ambient_pill, ambient_on) = super::ambient::pill(editor);
     card(ui, "Ambient", &ambient_pill, ambient_on, |ui| {
         super::ambient::card(ui, editor, actions);
     });
-    ui.heading("Game");
-    ui.add_space(6.0);
-    let (game_pill, game_on) = super::game::pill(editor);
-    card(ui, "Game Mode", &game_pill, game_on, |ui| {
-        super::game::card(ui, editor, state, actions);
+    let (lamp_pill, lamp_on) = super::lamp_ui::pill(editor);
+    card(ui, "Room Lamp", &lamp_pill, lamp_on, |ui| {
+        super::lamp_ui::card(ui, editor, actions);
+    });
+}
+
+fn interactive_tab(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    let (comp_pill, comp_on) = super::companion_ui::pill(editor);
+    card(ui, "AI Companion", &comp_pill, comp_on, |ui| {
+        super::companion_ui::card(ui, editor, state, actions);
     });
     let (rules_pill, rules_on) = super::rules_ui::pill(editor);
     card(ui, "Automations", &rules_pill, rules_on, |ui| {
         super::rules_ui::card(ui, editor, state, actions);
     });
-    let (comp_pill, comp_on) = super::companion_ui::pill(editor);
-    card(ui, "AI Companion", &comp_pill, comp_on, |ui| {
-        super::companion_ui::card(ui, editor, state, actions);
+    let (game_pill, game_on) = super::game::pill(editor);
+    card(ui, "Game Mode", &game_pill, game_on, |ui| {
+        super::game::card(ui, editor, state, actions);
     });
+}
+
+fn control_tab(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     ui.heading("Control");
     ui.label(
         RichText::new("Everything that can press GO, black out the show or move a fader.")
@@ -153,7 +227,7 @@ pub fn controllers(
     );
 }
 
-/// A controller's card: name, a pill saying whether it is on, then its settings.
+/// A collapsible Step 4 card: toggle chevron, strong title, live status pill, and body.
 pub(super) fn card(
     ui: &mut egui::Ui,
     name: &str,
@@ -161,9 +235,21 @@ pub(super) fn card(
     on: bool,
     body: impl FnOnce(&mut egui::Ui),
 ) {
+    let key = ui.make_persistent_id(("lumap-step4-card-open", name));
+    let mut open = ui.data_mut(|d| d.get_temp::<bool>(key).unwrap_or(true));
     crate::theme::card_frame().show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
+            let toggle = ui
+                .small_button(if open { "▾" } else { "▸" })
+                .on_hover_text(if open { "Collapse" } else { "Expand" });
+            toggle.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Toggle {name}"))
+            });
+            if toggle.clicked() {
+                open = !open;
+                ui.data_mut(|d| d.insert_temp(key, open));
+            }
             ui.label(RichText::new(name).family(crate::theme::strong_family()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 crate::theme::pill_tone(
@@ -177,8 +263,10 @@ pub(super) fn card(
                 );
             });
         });
-        ui.add_space(4.0);
-        body(ui);
+        if open {
+            ui.add_space(4.0);
+            body(ui);
+        }
     });
     ui.add_space(8.0);
 }

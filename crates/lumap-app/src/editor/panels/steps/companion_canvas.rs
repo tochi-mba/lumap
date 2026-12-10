@@ -1,0 +1,297 @@
+//! Interactive canvas overlay for the AI Companion: heat cells, drag-to-draw, move, and
+//! resize dead zones, plus dragging the Companion's home/target anchor directly on the canvas.
+
+use super::super::super::Editor;
+use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
+use lumap_core::companion::{CellState, CompanionCommand, DeadZoneReason};
+
+/// Draws the dead-zone heatmap, safe anchor spots, interactive dead-zone handles, and the
+/// draggable AI Companion anchor on the canvas. Returns `true` when pointer input was consumed.
+#[allow(clippy::too_many_lines)]
+pub fn canvas_overlay(ui: &mut egui::Ui, rect: Rect, clip: Rect, editor: &mut Editor) -> bool {
+    if !editor.project.companion.enabled || !editor.companion.show_dead_zones {
+        return false;
+    }
+    let mut consumed = false;
+    let painter = ui.painter_at(clip);
+    draw_heatmap_and_spots(&painter, rect, editor);
+
+    // Drag-to-draw a new dead zone rectangle on empty canvas space when draw mode is active.
+    if editor.companion.draw_dead_zone && rect.width() > 4.0 && rect.height() > 4.0 {
+        let draw_resp = ui.interact(rect, ui.make_persistent_id("comp-dz-draw"), Sense::drag());
+        draw_resp.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, "Draw AI dead zone on canvas")
+        });
+        if draw_resp.drag_started() {
+            if let Some(pos) = draw_resp.interact_pointer_pos() {
+                editor.companion.dead_zone_drag_start = Some(to_norm(pos, rect));
+            }
+        }
+        if let (Some(start), Some(cur_pos)) = (
+            editor.companion.dead_zone_drag_start,
+            draw_resp.interact_pointer_pos(),
+        ) {
+            let cur = to_norm(cur_pos, rect);
+            let x0 = start[0].min(cur[0]);
+            let y0 = start[1].min(cur[1]);
+            let x1 = start[0].max(cur[0]);
+            let y1 = start[1].max(cur[1]);
+            let preview = to_screen_rect([x0, y0, (x1 - x0).max(0.01), (y1 - y0).max(0.01)], rect);
+            painter.rect_filled(preview, 3.0, crate::theme::LIVE.linear_multiply(0.18));
+            painter.rect_stroke(
+                preview,
+                3.0,
+                Stroke::new(2.0, crate::theme::LIVE),
+                egui::StrokeKind::Inside,
+            );
+            consumed = true;
+        }
+        if draw_resp.drag_stopped() {
+            if let (Some(start), Some(cur_pos)) = (
+                editor.companion.dead_zone_drag_start.take(),
+                ui.input(|i| i.pointer.interact_pos()),
+            ) {
+                let cur = to_norm(cur_pos, rect);
+                let x = start[0].min(cur[0]).clamp(0.0, 0.96);
+                let y = start[1].min(cur[1]).clamp(0.0, 0.96);
+                let w = (start[0].max(cur[0]) - x).clamp(0.04, 1.0 - x);
+                let h = (start[1].max(cur[1]) - y).clamp(0.04, 1.0 - y);
+                let count = editor.project.companion.dead_zones.len() + 1;
+                editor.apply_companion_command(CompanionCommand::AddDeadZone {
+                    label: format!("Keep-out {count}"),
+                    rect: [x, y, w, h],
+                    reason: DeadZoneReason::UserBlocked,
+                });
+                editor.companion.draw_dead_zone = false;
+            }
+            consumed = true;
+        }
+    }
+
+    // Move & corner-resize handles on user dead zones.
+    let zones = editor.project.companion.dead_zones.clone();
+    let mut updated_rect: Option<(String, [f32; 4])> = None;
+    for z in &zones {
+        let zr = to_screen_rect(z.rect, rect);
+        let body_resp = ui.interact(
+            zr,
+            ui.make_persistent_id(("comp-dz-move", &z.id)),
+            Sense::drag(),
+        );
+        body_resp.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::Role::Button,
+                true,
+                format!("Move dead zone {}", z.label),
+            )
+        });
+        let hovered = body_resp.hovered() || body_resp.dragged();
+        painter.rect_stroke(
+            zr,
+            3.0,
+            Stroke::new(if hovered { 2.2 } else { 1.5 }, crate::theme::LIVE),
+            egui::StrokeKind::Inside,
+        );
+        painter.text(
+            zr.min + Vec2::new(4.0, 4.0),
+            Align2::LEFT_TOP,
+            &z.label,
+            FontId::proportional(11.0),
+            crate::theme::LIVE,
+        );
+        if body_resp.dragged() {
+            let d = body_resp.drag_delta();
+            let dx = d.x / rect.width().max(1.0);
+            let dy = d.y / rect.height().max(1.0);
+            let mut r = z.rect;
+            r[0] = (r[0] + dx).clamp(0.0, (1.0 - r[2]).max(0.0));
+            r[1] = (r[1] + dy).clamp(0.0, (1.0 - r[3]).max(0.0));
+            updated_rect = Some((z.id.clone(), r));
+            consumed = true;
+        }
+        let corners = [
+            (0usize, zr.left_top(), "top-left"),
+            (1usize, zr.right_top(), "top-right"),
+            (2usize, zr.right_bottom(), "bottom-right"),
+            (3usize, zr.left_bottom(), "bottom-left"),
+        ];
+        for (idx, pos, cname) in corners {
+            let hr = Rect::from_center_size(pos, Vec2::splat(10.0));
+            let hresp = ui.interact(
+                hr,
+                ui.make_persistent_id(("comp-dz-corner", &z.id, idx)),
+                Sense::drag(),
+            );
+            hresp.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::Role::Button,
+                    true,
+                    format!("Resize dead zone {} ({cname})", z.label),
+                )
+            });
+            painter.rect_filled(
+                hr.shrink(2.0),
+                2.0,
+                if hresp.hovered() || hresp.dragged() {
+                    crate::theme::SIGNAL
+                } else {
+                    crate::theme::LIVE
+                },
+            );
+            if hresp.dragged() {
+                if let Some(pointer) = hresp.interact_pointer_pos() {
+                    let p = to_norm(pointer, rect);
+                    updated_rect = Some((z.id.clone(), resize_zone(z.rect, idx, p)));
+                }
+                consumed = true;
+            }
+        }
+    }
+    if let Some((id, new_rect)) = updated_rect {
+        editor.companion_settings(|c| {
+            if let Some(z) = c.dead_zones.iter_mut().find(|z| z.id == id) {
+                z.rect = new_rect;
+            }
+        });
+    }
+
+    // Draggable companion screen & anchor dot.
+    let [cx, cy] = editor.companion.position;
+    let [sw, sh] = editor.companion.screen_size;
+    let screen = Rect::from_center_size(
+        Pos2::new(
+            rect.min.x + cx * rect.width(),
+            rect.min.y + cy * rect.height(),
+        ),
+        Vec2::new(sw * rect.width(), sh * rect.height()),
+    );
+    painter.rect_stroke(
+        screen,
+        6.0,
+        Stroke::new(2.0, crate::theme::SIGNAL),
+        egui::StrokeKind::Outside,
+    );
+    painter.text(
+        screen.left_top() + Vec2::new(4.0, -14.0),
+        Align2::LEFT_TOP,
+        format!("AI: {}", editor.project.companion.name),
+        FontId::proportional(11.0),
+        crate::theme::SIGNAL,
+    );
+    let anchor_rect = Rect::from_center_size(screen.center(), Vec2::splat(18.0));
+    let anchor_resp = ui.interact(
+        anchor_rect,
+        ui.make_persistent_id("comp-anchor-drag"),
+        Sense::drag(),
+    );
+    anchor_resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, "Move AI Companion anchor")
+    });
+    let anchor_col = if anchor_resp.hovered() || anchor_resp.dragged() {
+        crate::theme::TEXT
+    } else {
+        crate::theme::SIGNAL
+    };
+    painter.circle_filled(screen.center(), 4.5, anchor_col);
+    painter.circle_stroke(screen.center(), 8.0, Stroke::new(1.5, crate::theme::SIGNAL));
+    if anchor_resp.dragged() {
+        if let Some(p) = anchor_resp.interact_pointer_pos() {
+            let [nx, ny] = to_norm(p, rect);
+            editor.companion_settings(|c| c.home = [nx.clamp(0.05, 0.95), ny.clamp(0.05, 0.95)]);
+            editor.apply_companion_command(CompanionCommand::Move {
+                x: Some(nx),
+                y: Some(ny),
+                surface: None,
+                size: None,
+                instant: true,
+            });
+        }
+        consumed = true;
+    }
+
+    consumed
+}
+
+fn draw_heatmap_and_spots(painter: &egui::Painter, rect: Rect, editor: &Editor) {
+    if let Some(map) = &editor.companion.safe_map {
+        let cw = rect.width() / map.width.max(1) as f32;
+        let ch = rect.height() / map.height.max(1) as f32;
+        for iy in 0..map.height {
+            for ix in 0..map.width {
+                let state = map.cells[iy * map.width + ix];
+                let fill = match state {
+                    CellState::AutoBlur => crate::theme::SIGNAL.linear_multiply(0.14),
+                    CellState::AutoShadow => crate::theme::OVERLAY_SHADOW.linear_multiply(0.18),
+                    CellState::AutoClutter => crate::theme::OVERLAY_CLUTTER.linear_multiply(0.18),
+                    CellState::UserDeadZone => crate::theme::LIVE.linear_multiply(0.22),
+                    CellState::Clear | CellState::Unmapped => continue,
+                };
+                let cell = Rect::from_min_size(
+                    Pos2::new(rect.min.x + ix as f32 * cw, rect.min.y + iy as f32 * ch),
+                    Vec2::new(cw, ch),
+                );
+                painter.rect_filled(cell, 0.0, fill);
+            }
+        }
+    }
+    for (idx, spot) in editor.companion.safe_spots.iter().take(4).enumerate() {
+        let p = Pos2::new(
+            rect.min.x + spot.x * rect.width(),
+            rect.min.y + spot.y * rect.height(),
+        );
+        painter.circle_stroke(p, 6.0, Stroke::new(1.5, crate::theme::SIGNAL));
+        if idx == 0 {
+            painter.text(
+                p + Vec2::new(8.0, -6.0),
+                Align2::LEFT_CENTER,
+                "Best AI spot",
+                FontId::proportional(10.0),
+                crate::theme::SIGNAL,
+            );
+        }
+    }
+}
+
+fn to_norm(pos: Pos2, rect: Rect) -> [f32; 2] {
+    [
+        ((pos.x - rect.min.x) / rect.width().max(1.0)).clamp(0.0, 1.0),
+        ((pos.y - rect.min.y) / rect.height().max(1.0)).clamp(0.0, 1.0),
+    ]
+}
+
+fn to_screen_rect(r: [f32; 4], rect: Rect) -> Rect {
+    Rect::from_min_size(
+        Pos2::new(
+            rect.min.x + r[0] * rect.width(),
+            rect.min.y + r[1] * rect.height(),
+        ),
+        Vec2::new(r[2] * rect.width(), r[3] * rect.height()),
+    )
+}
+
+fn resize_zone(r: [f32; 4], corner: usize, p: [f32; 2]) -> [f32; 4] {
+    const MIN_SZ: f32 = 0.04;
+    let mut x0 = r[0];
+    let mut y0 = r[1];
+    let mut x1 = r[0] + r[2];
+    let mut y1 = r[1] + r[3];
+    match corner {
+        0 => {
+            x0 = p[0].min(x1 - MIN_SZ).clamp(0.0, 1.0);
+            y0 = p[1].min(y1 - MIN_SZ).clamp(0.0, 1.0);
+        }
+        1 => {
+            x1 = p[0].max(x0 + MIN_SZ).clamp(0.0, 1.0);
+            y0 = p[1].min(y1 - MIN_SZ).clamp(0.0, 1.0);
+        }
+        2 => {
+            x1 = p[0].max(x0 + MIN_SZ).clamp(0.0, 1.0);
+            y1 = p[1].max(y0 + MIN_SZ).clamp(0.0, 1.0);
+        }
+        _ => {
+            x0 = p[0].min(x1 - MIN_SZ).clamp(0.0, 1.0);
+            y1 = p[1].max(y0 + MIN_SZ).clamp(0.0, 1.0);
+        }
+    }
+    [x0, y0, (x1 - x0).max(MIN_SZ), (y1 - y0).max(MIN_SZ)]
+}

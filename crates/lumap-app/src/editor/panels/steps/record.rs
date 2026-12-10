@@ -22,35 +22,62 @@ const WHAT: &str = "Films the wall through the camera into a video file beside t
 
 /// The card, in the Show step's left panel.
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
-    crate::theme::section_header(ui, "Recording");
     let view: View = state.record.clone();
     let view = &view;
-    ui.horizontal_wrapped(|ui| {
-        match view.phase {
-            Phase::Off => {
-                let button = ui
-                    .add_enabled(view.blocked.is_none(), egui::Button::new("Record the show"))
-                    .on_hover_text("Films the wall through the camera (R)");
-                if button.clicked() {
-                    editor.record_ask = Some(Ask::Start);
-                }
+    let key = ui.make_persistent_id("lumap-record-card-open");
+    let mut details_open =
+        view.active() || ui.data_mut(|d| d.get_temp::<bool>(key).unwrap_or(true));
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new("Recording")
+                .family(crate::theme::strong_family())
+                .color(crate::theme::TEXT),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let toggle = ui
+                .small_button(if details_open { "▾" } else { "▸" })
+                .on_hover_text(if details_open {
+                    "Collapse recording details"
+                } else {
+                    "Expand recording details"
+                });
+            toggle.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, "Toggle recording details")
+            });
+            if toggle.clicked() {
+                details_open = !details_open;
+                ui.data_mut(|d| d.insert_temp(key, details_open));
             }
-            Phase::Waiting | Phase::Recording => {
-                if crate::theme::danger_button(ui, "Stop recording")
-                    .on_hover_text("Finishes the video file (R)")
-                    .clicked()
-                {
-                    editor.record_ask = Some(Ask::Stop);
-                }
+            if let Some(pill) = view.pill() {
+                crate::theme::pill(ui, &pill, true);
             }
-            Phase::Finishing => {
-                ui.add_enabled(false, egui::Button::new("Finishing the recording"));
+        });
+    });
+    ui.horizontal_wrapped(|ui| match view.phase {
+        Phase::Off => {
+            let button = ui
+                .add_enabled(view.blocked.is_none(), egui::Button::new("Record the show"))
+                .on_hover_text("Films the wall through the camera (R)");
+            if button.clicked() {
+                editor.record_ask = Some(Ask::Start);
             }
         }
-        if let Some(pill) = view.pill() {
-            crate::theme::pill(ui, &pill, true);
+        Phase::Waiting | Phase::Recording => {
+            if crate::theme::danger_button(ui, "Stop recording")
+                .on_hover_text("Finishes the video file (R)")
+                .clicked()
+            {
+                editor.record_ask = Some(Ask::Stop);
+            }
+        }
+        Phase::Finishing => {
+            ui.spinner();
+            ui.add_enabled(false, egui::Button::new("Finishing the recording"));
         }
     });
+    if !details_open {
+        return;
+    }
     if let Some(free) = view.low_space {
         ui.colored_label(
             crate::theme::LIVE,

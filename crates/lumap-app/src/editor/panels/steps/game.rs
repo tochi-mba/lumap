@@ -128,7 +128,7 @@ fn external_section(
     let mut enabled = cfg.enabled;
     ui.horizontal_wrapped(|ui| {
         if ui
-            .checkbox(&mut enabled, "Enable Game Mode")
+            .checkbox(&mut enabled, "Enable Spout receiver")
             .on_hover_text("Receive live frames over Spout and map them across your room")
             .changed()
         {

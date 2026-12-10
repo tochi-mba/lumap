@@ -187,6 +187,85 @@ impl Editor {
         Ok(id)
     }
 
+    /// Creates a surface snapped to a scanned physical room feature and lights it with white
+    /// light in a single undo step. Returns the new surface id.
+    pub fn put_light_on_feature(
+        &mut self,
+        output: &str,
+        feat_id: &str,
+        corners: [[f64; 2]; 4],
+    ) -> Result<String, String> {
+        if self.project.output(output).is_none() {
+            return Err(format!("No projector {output}."));
+        }
+        if self.show_mode && !self.wall_can_be_borrowed() {
+            return Err(
+                "A show is running: wait for it to end, or leave show mode, to add a surface."
+                    .into(),
+            );
+        }
+        if corners.iter().flatten().any(|v| !v.is_finite()) {
+            return Err("corners must be finite numbers".into());
+        }
+        let base = if lumap_core::project::is_valid_id(feat_id.trim()) {
+            feat_id.trim()
+        } else {
+            "feature"
+        };
+        let warp = WarpKind::Quad(Quad {
+            corners: corners.map(|[x, y]| Vec2::new(x, y)),
+        });
+        let id = self.fresh_id(base);
+        let new_id = id.clone();
+        let output = output.to_string();
+        let mut added_source = false;
+        let ok = self.edit_even_live(true, |p| {
+            let white_kind = SourceKind::Solid {
+                color: [1.0, 1.0, 1.0, 1.0],
+            };
+            let white_id = if let Some(s) = p.sources.iter().find(|s| s.kind == white_kind) {
+                s.id.clone()
+            } else {
+                let sid = p.fresh_id(white_kind.label());
+                p.sources.push(Source {
+                    id: sid.clone(),
+                    kind: white_kind,
+                });
+                added_source = true;
+                sid
+            };
+            p.surfaces.push(Surface {
+                id: new_id,
+                output,
+                source: white_id,
+                z: p.surfaces.len() as i32,
+                visible: true,
+                opacity: 1.0,
+                level: 1.0,
+                source_quad: None,
+                pins: Vec::new(),
+                blend_mode: lumap_core::project::BlendMode::Normal,
+                crop: Crop::default(),
+                warp,
+                masks: Vec::new(),
+                locked: false,
+            });
+        });
+        if !ok {
+            return Err("The surface could not be added.".into());
+        }
+        self.history.name_top(format!("Put light on {id}"));
+        if added_source {
+            self.open_new_sources();
+        }
+        self.selection = Selection::Surface {
+            id: id.clone(),
+            mask: None,
+        };
+        self.extra_selected.clear();
+        Ok(id)
+    }
+
     /// Renames a surface, updating ambient pieces and selection. When `allow_live` is true, also
     /// permitted while live if no show is running.
     pub fn rename_surface_live(

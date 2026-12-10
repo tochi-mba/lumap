@@ -433,8 +433,6 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             editor.ambient_toggle();
         }
     });
-    ui.add_space(6.0);
-    ambient_lamp_row(ui, editor, actions);
 }
 
 #[allow(clippy::option_option)]
@@ -633,95 +631,6 @@ fn sun_schedule_row(
                 .weak()
                 .small(),
         );
-    }
-}
-
-fn ambient_lamp_row(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    use lumap_core::game::{day_cycle_rgb, eval_light_bridge, AmbientLampMode};
-
-    let cur = editor.project.game.lightbar.ambient_lamp;
-    let mut chosen = cur;
-    ui.horizontal_wrapped(|ui| {
-        egui::ComboBox::from_label("Room lamp (ambient)")
-            .selected_text(chosen.label())
-            .show_ui(ui, |ui| {
-                for mode in AmbientLampMode::ALL {
-                    ui.selectable_value(&mut chosen, mode, mode.label());
-                }
-            });
-        if chosen != cur {
-            editor.game_settings(|g| g.lightbar.ambient_lamp = chosen);
-        }
-        match chosen {
-            AmbientLampMode::Off => {}
-            AmbientLampMode::Fixed => {
-                let mut rgb = editor.project.game.lightbar.ambient_rgb;
-                if ui.color_edit_button_srgb(&mut rgb).changed() {
-                    editor.game_settings(|g| g.lightbar.ambient_rgb = rgb);
-                }
-                for &(lbl, col) in &[
-                    ("Amber shade", [255, 160, 72]),
-                    ("Cool mist", [140, 200, 255]),
-                ] {
-                    if ui.small_button(lbl).clicked() {
-                        editor.game_settings(|g| g.lightbar.ambient_rgb = col);
-                    }
-                }
-            }
-            AmbientLampMode::DayCycle => {
-                let rgb = day_cycle_rgb(editor.local_hour());
-                let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-                ui.painter().circle_filled(
-                    r.center(),
-                    5.5,
-                    egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
-                );
-                ui.label(RichText::new("Now").weak().small());
-            }
-            AmbientLampMode::LightBridge => {
-                let bridge = eval_light_bridge(editor.sources.time(), [0.5, 0.5], &[]);
-                let [r, g, b] = bridge.lamp_rgb;
-                let (sw, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
-                ui.painter()
-                    .circle_filled(sw.center(), 5.5, egui::Color32::from_rgb(r, g, b));
-                ui.label(RichText::new(bridge.phase.label()).weak().small());
-            }
-        }
-    });
-    if chosen == AmbientLampMode::LightBridge {
-        if let Some(loc) = &editor.project.game.controller_location {
-            if let (Some(proj), Some(_)) = (&loc.projector, loc.projector_pos) {
-                ui.label(
-                    RichText::new(format!(
-                        "Linked to controller on {proj} — light flows between room surfaces and the controller."
-                    ))
-                    .weak()
-                    .small(),
-                );
-            } else {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("Controller seen outside scanned projector beams; re-locate inside a projector beam for wall hand-off.")
-                            .weak()
-                            .small(),
-                    );
-                    if ui.small_button("Locate for Light Bridge").clicked() {
-                        actions.locate_controller = Some(true);
-                    }
-                });
-            }
-        } else {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new("Locate controller with the camera so projector light can enter and leave it.")
-                        .weak()
-                        .small(),
-                );
-                if ui.small_button("Locate for Light Bridge").clicked() {
-                    actions.locate_controller = Some(true);
-                }
-            });
-        }
     }
 }
 

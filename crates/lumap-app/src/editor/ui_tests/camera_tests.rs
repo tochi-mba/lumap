@@ -41,6 +41,7 @@ fn show_step(camera: &Arc<FakeCamera>) -> Harness<'static, LumapApp> {
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
     step(&mut h, "4 Show");
+    click(&mut h, "Control");
     h
 }
 

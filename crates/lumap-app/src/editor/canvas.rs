@@ -56,6 +56,8 @@ pub struct CanvasState {
     pub show_unreached: bool,
     /// Show detected physical room features (ledges, lips, corners, clutter).
     pub show_features: bool,
+    /// Room feature id currently hovered in the Content library, highlighted on the canvas.
+    pub hovered_feature: Option<String>,
     /// Cached unreached-shadow overlay texture, keyed by scan instance pointer.
     pub unreached_tex: Option<(usize, egui::TextureHandle)>,
     /// What a click on the canvas does.
@@ -113,6 +115,7 @@ impl Default for CanvasState {
             show_found: false,
             show_unreached: false,
             show_features: false,
+            hovered_feature: None,
             unreached_tex: None,
             tool: Tool::Edit,
             picked: None,
@@ -265,7 +268,8 @@ pub fn show(
         draw_unreached(ui, rect, avail, scan, state);
         draw_features(&painter, rect, scan, state);
     }
-    super::panels::steps::companion_ui::canvas_overlay(ui, rect, avail, editor);
+    let companion_consumed =
+        super::panels::steps::companion_ui::canvas_overlay(ui, rect, avail, editor);
     state.handles.wall.clone_from(&scan);
     painter.rect_stroke(
         rect,
@@ -301,7 +305,7 @@ pub fn show(
     }
     if response.dragged() && (middle_down || ctrl) {
         state.pan += response.drag_delta();
-    } else {
+    } else if !companion_consumed {
         let map = Mapping { rect };
         let consumed = super::wall::tools(
             ui,
@@ -417,14 +421,17 @@ fn draw_features(
     scan: &Arc<super::scan::ScanData>,
     state: &CanvasState,
 ) {
-    if !state.show_features {
-        return;
-    }
     for feat in &scan.features {
         if feat.outline.len() < 3 {
             continue;
         }
-        let col = if feat.keep_dark {
+        let hovered = state.hovered_feature.as_deref() == Some(feat.id.as_str());
+        if !state.show_features && !hovered {
+            continue;
+        }
+        let col = if hovered {
+            crate::theme::SIGNAL
+        } else if feat.keep_dark {
             crate::theme::OVERLAY_CLUTTER
         } else {
             crate::theme::INFO
@@ -439,13 +446,16 @@ fn draw_features(
                 )
             })
             .collect();
-        painter.add(egui::Shape::closed_line(pts.clone(), Stroke::new(1.5, col)));
+        painter.add(egui::Shape::closed_line(
+            pts.clone(),
+            Stroke::new(if hovered { 2.5 } else { 1.5 }, col),
+        ));
         if let Some(first) = pts.first() {
             painter.text(
                 *first + EVec2::new(3.0, 2.0),
                 egui::Align2::LEFT_TOP,
                 &feat.id,
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(if hovered { 11.5 } else { 10.0 }),
                 col,
             );
         }

@@ -21,38 +21,53 @@ pub fn inspector(
     egui::Panel::right("lumap-right")
         .default_size(310.0)
         .show(ui, |ui| {
-            egui::ScrollArea::vertical().show(ui, |ui| match editor.selection.clone() {
-                Selection::None => step_inspector(ui, editor, state, actions),
-                Selection::Output(id) => {
-                    state.return_to_surface = None;
-                    super::steps::setup::projector_inspector(
-                        ui, editor, &id, monitors, state, actions,
-                    );
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                if state.step == Step::Show && !matches!(editor.selection, Selection::None) {
+                    if ui
+                        .small_button("← Back to Show")
+                        .on_hover_text("Return to the Step 4 Show deck")
+                        .clicked()
+                    {
+                        editor.selection = Selection::None;
+                        editor.extra_selected.clear();
+                        state.return_to_surface = None;
+                        return;
+                    }
+                    ui.add_space(4.0);
                 }
-                Selection::Surface { id, mask } => {
-                    state.return_to_surface = None;
-                    super::steps::map::surface_panel(ui, editor, &id, mask, state, actions);
-                    if state.step == Step::Content {
-                        if let Some(source_id) =
-                            editor.project.surface(&id).map(|s| s.source.clone())
-                        {
-                            if let Some(kind) =
-                                editor.project.source(&source_id).map(|s| s.kind.clone())
+                match editor.selection.clone() {
+                    Selection::None => step_inspector(ui, editor, state, actions),
+                    Selection::Output(id) => {
+                        state.return_to_surface = None;
+                        super::steps::setup::projector_inspector(
+                            ui, editor, &id, monitors, state, actions,
+                        );
+                    }
+                    Selection::Surface { id, mask } => {
+                        state.return_to_surface = None;
+                        super::steps::map::surface_panel(ui, editor, &id, mask, state, actions);
+                        if state.step == Step::Content {
+                            if let Some(source_id) =
+                                editor.project.surface(&id).map(|s| s.source.clone())
                             {
-                                ui.add_space(4.0);
-                                egui::CollapsingHeader::new("Content settings")
-                                    .id_salt(("surface-content-settings", &id, &source_id))
-                                    .default_open(true)
-                                    .show(ui, |ui| {
-                                        source_settings(
-                                            ui, editor, &source_id, camera, state, &kind,
-                                        );
-                                    });
+                                if let Some(kind) =
+                                    editor.project.source(&source_id).map(|s| s.kind.clone())
+                                {
+                                    ui.add_space(4.0);
+                                    egui::CollapsingHeader::new("Content settings")
+                                        .id_salt(("surface-content-settings", &id, &source_id))
+                                        .default_open(true)
+                                        .show(ui, |ui| {
+                                            source_settings(
+                                                ui, editor, &source_id, camera, state, &kind,
+                                            );
+                                        });
+                                }
                             }
                         }
                     }
+                    Selection::Source(id) => source_inspector(ui, editor, &id, camera, state),
                 }
-                Selection::Source(id) => source_inspector(ui, editor, &id, camera, state),
             });
         });
 }
@@ -126,8 +141,7 @@ fn step_inspector(
             );
         }
         Step::Show => {
-            super::steps::soundtrack::cards(ui, editor, state, actions);
-            super::steps::controllers::controllers(ui, editor, state, actions);
+            super::steps::controllers::panel(ui, editor, state, actions);
         }
     }
 }

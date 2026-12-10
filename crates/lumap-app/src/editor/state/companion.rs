@@ -55,6 +55,10 @@ pub struct CompanionRuntime {
     pub bound: bool,
     /// Visualize blur, shadow, and user dead zones on the editor canvas.
     pub show_dead_zones: bool,
+    /// When true, dragging on empty canvas space creates a new companion dead zone.
+    pub draw_dead_zone: bool,
+    /// In-progress normalized `[x, y]` start corner when drawing a dead zone on canvas.
+    pub dead_zone_drag_start: Option<[f32; 2]>,
     /// Projector + scan pointer fingerprint used to invalidate `safe_map` only when needed.
     map_stamp: Option<(String, usize, usize, usize)>,
     /// Last exported SDK directory.
@@ -93,6 +97,8 @@ impl Default for CompanionRuntime {
             shared: Arc::new(Mutex::new(CompanionRenderState::default())),
             bound: false,
             show_dead_zones: true,
+            draw_dead_zone: false,
+            dead_zone_drag_start: None,
             map_stamp: None,
             last_sdk_export: None,
             show_ai_view_preview: false,

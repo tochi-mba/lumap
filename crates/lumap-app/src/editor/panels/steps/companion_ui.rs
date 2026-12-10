@@ -1,16 +1,19 @@
-//! Step 4, Show: the AI Companion card (`lumap.companion.v1`) and canvas dead-zone overlay.
+//! Step 4, Show: the AI Companion card (`lumap.companion.v1`).
 //!
 //! Lets users upload a face image or choose a procedural avatar, configure speech bubbles and OS
 //! speech synthesis, manage blurry/shadowed/manual dead zones so the screen stays legible on any
-//! mapped wall, track the room camera, and export a zero-dependency Python/Node SDK.
+//! mapped wall, track the room camera, preview what the AI sees off-thread, and export the SDK.
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2};
+use eframe::egui::{self, Color32, RichText, Stroke, Vec2};
 use lumap_core::companion::{
-    AvatarStyle, CellState, CompanionCommand, CompanionMood, CompanionViewMode,
+    AvatarStyle, CompanionCommand, CompanionConfig, CompanionMood, CompanionViewMode,
     CompanionVisionConfig, DeadZoneReason, FollowCameraMode, ZoneMaskStyle,
 };
+use std::sync::mpsc;
+
+pub use super::companion_canvas::canvas_overlay;
 
 /// Pill text and highlight flag for the AI Companion card.
 pub fn pill(editor: &Editor) -> (String, bool) {
@@ -40,6 +43,35 @@ pub fn card(
     );
     ui.add_space(4.0);
 
+    let mut enabled = editor.project.companion.enabled;
+    if ui
+        .checkbox(&mut enabled, "Enable AI Companion")
+        .on_hover_text("Project the floating AI screen over the target projector")
+        .changed()
+    {
+        editor.apply_companion_command(CompanionCommand::SetEnabled(enabled));
+    }
+
+    if !enabled {
+        ui.label(
+            RichText::new(
+                "Enable AI Companion to configure its face, dead zones, and vision feed.",
+            )
+            .weak()
+            .small(),
+        );
+        egui::CollapsingHeader::new("Companion setup (disabled)")
+            .id_salt("lumap-companion-disabled-drawer")
+            .default_open(false)
+            .show(ui, |ui| {
+                ui.add_enabled_ui(false, |ui| {
+                    identity_and_avatar_section(ui, editor, actions);
+                    sdk_footer_section(ui, editor, actions);
+                });
+            });
+        return;
+    }
+
     identity_and_avatar_section(ui, editor, actions);
     speech_and_movement_section(ui, editor);
     legibility_and_dead_zones_section(ui, editor);
@@ -49,18 +81,10 @@ pub fn card(
 }
 
 fn identity_and_avatar_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    let mut cfg = editor.project.companion.clone();
-    let mut enabled = cfg.enabled;
-    if ui
-        .checkbox(&mut enabled, "Enable AI Companion")
-        .on_hover_text("Project the floating AI screen over the target projector")
-        .changed()
-    {
-        editor.apply_companion_command(CompanionCommand::SetEnabled(enabled));
-        cfg = editor.project.companion.clone();
-    }
+    let cfg = editor.project.companion.clone();
 
     ui.horizontal_wrapped(|ui| {
+        avatar_thumbnail(ui, &cfg);
         let lbl = ui.label("Assistant name");
         let mut name = cfg.name.clone();
         if ui
@@ -129,6 +153,106 @@ fn identity_and_avatar_section(ui: &mut egui::Ui, editor: &mut Editor, actions: 
     }
 }
 
+fn avatar_thumbnail(ui: &mut egui::Ui, cfg: &CompanionConfig) {
+    let size = Vec2::splat(34.0);
+    let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::hover());
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Image, true, "Companion avatar preview")
+    });
+    let accent = Color32::from_rgba_unmultiplied(
+        (cfg.accent[0] * 255.0).round() as u8,
+        (cfg.accent[1] * 255.0).round() as u8,
+        (cfg.accent[2] * 255.0).round() as u8,
+        255,
+    );
+    let path = cfg.avatar_path.trim();
+    if !path.is_empty() {
+        let path_key = ui.make_persistent_id("lumap-companion-avatar-path");
+        let tex_key = ui.make_persistent_id("lumap-companion-avatar-tex");
+        let prev_path: Option<String> = ui.data(|d| d.get_temp(path_key));
+        if prev_path.as_deref() != Some(path) {
+            if let Ok(tex) = load_circular_avatar_texture(ui.ctx(), path) {
+                ui.data_mut(|d| {
+                    d.insert_temp(path_key, path.to_string());
+                    d.insert_temp(tex_key, tex);
+                });
+            }
+        }
+        if let Some(tex) = ui.data(|d| d.get_temp::<egui::TextureHandle>(tex_key)) {
+            ui.painter().image(
+                tex.id(),
+                rect,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
+            ui.painter().circle_stroke(
+                rect.center(),
+                rect.width() * 0.48,
+                Stroke::new(1.5, accent),
+            );
+            return;
+        }
+    }
+    let p = ui.painter();
+    p.circle_filled(rect.center(), rect.width() * 0.48, crate::theme::INK);
+    p.circle_stroke(rect.center(), rect.width() * 0.48, Stroke::new(1.6, accent));
+    p.circle_filled(
+        rect.center() + Vec2::new(-5.0, -2.0),
+        2.2,
+        crate::theme::TEXT,
+    );
+    p.circle_filled(
+        rect.center() + Vec2::new(5.0, -2.0),
+        2.2,
+        crate::theme::TEXT,
+    );
+    p.line_segment(
+        [
+            rect.center() + Vec2::new(-5.0, 5.0),
+            rect.center() + Vec2::new(5.0, 5.0),
+        ],
+        Stroke::new(1.6, accent),
+    );
+}
+
+fn load_circular_avatar_texture(
+    ctx: &egui::Context,
+    path: &str,
+) -> Result<egui::TextureHandle, String> {
+    let img = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
+    let (w, h) = img.dimensions();
+    let side = w.min(h).max(1);
+    let ox = (w - side) / 2;
+    let oy = (h - side) / 2;
+    let out_px = 48u32;
+    let mut pixels = Vec::with_capacity((out_px * out_px) as usize);
+    let half = out_px as f32 * 0.5;
+    for y in 0..out_px {
+        for x in 0..out_px {
+            let dx = x as f32 + 0.5 - half;
+            let dy = y as f32 + 0.5 - half;
+            if dx * dx + dy * dy > (half - 0.5) * (half - 0.5) {
+                pixels.push(Color32::TRANSPARENT);
+                continue;
+            }
+            let sx = ox + (x * side) / out_px;
+            let sy = oy + (y * side) / out_px;
+            let px = img.get_pixel(sx.min(w - 1), sy.min(h - 1));
+            pixels.push(Color32::from_rgba_unmultiplied(px[0], px[1], px[2], px[3]));
+        }
+    }
+    let cimg = egui::ColorImage {
+        size: [out_px as usize, out_px as usize],
+        source_size: Vec2::splat(out_px as f32),
+        pixels,
+    };
+    Ok(ctx.load_texture(
+        "lumap-companion-avatar-thumb",
+        cimg,
+        egui::TextureOptions::LINEAR,
+    ))
+}
+
 fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
     let cfg = editor.project.companion.clone();
     let mut mood = editor.companion.mood;
@@ -156,7 +280,6 @@ fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
         }
     });
 
-    // Playground: type a bubble line to test speech + bubbles right from the editor.
     let draft_key = ui.make_persistent_id("lumap-companion-say-draft");
     let mut draft: String = ui.data(|d| d.get_temp(draft_key)).unwrap_or_default();
     ui.horizontal_wrapped(|ui| {
@@ -173,6 +296,7 @@ fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
                 duration: None,
                 speak: None,
             });
+            draft.clear();
         }
         if editor.companion.speech.is_some() && ui.small_button("Clear speech").clicked() {
             editor.apply_companion_command(CompanionCommand::Say {
@@ -244,6 +368,7 @@ fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
     });
 }
 
+#[allow(clippy::too_many_lines)]
 fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
     let cfg = editor.project.companion.clone();
     ui.add_space(6.0);
@@ -253,6 +378,11 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
             &mut editor.companion.show_dead_zones,
             "Show dead zones on canvas",
         );
+        ui.toggle_value(
+            &mut editor.companion.draw_dead_zone,
+            "Draw dead zone on canvas",
+        )
+        .on_hover_text("Click and drag on the canvas to mark a keep-out rectangle");
         let mut mapped_only = cfg.stay_on_mapped_surfaces;
         if ui
             .checkbox(&mut mapped_only, "Stay on mapped surfaces")
@@ -284,13 +414,14 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.companion_settings(|c| c.adaptive_text_scale = adaptive);
         }
         let mut idle_sleep = cfg.idle_sleep_seconds;
-        ui.label("Idle sleep (s)");
+        let idle_lbl = ui.label("Idle sleep (s)");
         if ui
             .add(
                 egui::DragValue::new(&mut idle_sleep)
                     .range(0.0..=3600.0)
                     .speed(1.0),
             )
+            .labelled_by(idle_lbl.id)
             .on_hover_text("Seconds of inactivity before mood switches to Sleepy (0 = off)")
             .changed()
         {
@@ -306,13 +437,14 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.companion_settings(|c| c.auto_avoid_blur = avoid_blur);
         }
         let mut max_blur = cfg.max_blur_px;
-        if ui
-            .add_enabled(
-                avoid_blur,
-                egui::Slider::new(&mut max_blur, 4.0..=32.0).suffix(" px blur"),
-            )
-            .changed()
-        {
+        let blur_resp = ui.add_enabled(
+            avoid_blur,
+            egui::Slider::new(&mut max_blur, 4.0..=32.0).suffix(" px blur"),
+        );
+        blur_resp.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Slider, true, "Maximum blur threshold")
+        });
+        if blur_resp.changed() {
             editor.companion_settings(|c| c.max_blur_px = max_blur);
         }
     });
@@ -348,20 +480,41 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
         );
     }
 
-    // Quick button to block the currently selected surface (e.g. a window or TV monitor).
-    let selected_surf = match &editor.selection {
-        super::super::super::Selection::Surface { id, .. } => Some(id.clone()),
-        _ => None,
-    };
-    ui.horizontal_wrapped(|ui| {
-        if let Some(sid) = selected_surf {
-            if ui.small_button(format!("Block surface {sid}")).clicked() {
-                editor.companion_block_surface(&sid, DeadZoneReason::UserBlocked);
-            }
+    // Inline mapped-surface picker so any surface can be blocked right from Step 4.
+    let surface_ids: Vec<String> = editor
+        .project
+        .surfaces
+        .iter()
+        .map(|s| s.id.clone())
+        .collect();
+    if !surface_ids.is_empty() {
+        let pick_key = ui.make_persistent_id("lumap-companion-block-surface-pick");
+        let mut pick: String = ui
+            .data(|d| d.get_temp(pick_key))
+            .unwrap_or_else(|| surface_ids[0].clone());
+        if !surface_ids.contains(&pick) {
+            pick = surface_ids[0].clone();
         }
+        ui.horizontal_wrapped(|ui| {
+            egui::ComboBox::from_label("Surface to block")
+                .selected_text(pick.clone())
+                .width(120.0)
+                .show_ui(ui, |ui| {
+                    for sid in &surface_ids {
+                        ui.selectable_value(&mut pick, sid.clone(), sid.as_str());
+                    }
+                });
+            if ui.small_button("Block surface").clicked() {
+                editor.companion_block_surface(&pick, DeadZoneReason::UserBlocked);
+            }
+        });
+        ui.data_mut(|d| d.insert_temp(pick_key, pick));
+    }
+
+    ui.horizontal_wrapped(|ui| {
         if ui
             .small_button("+ Add center dead zone")
-            .on_hover_text("Adds a sample dead zone rectangle; move/resize via API or project file")
+            .on_hover_text("Adds a sample dead zone rectangle; drag/resize directly on the canvas or edit below")
             .clicked()
         {
             editor.apply_companion_command(CompanionCommand::AddDeadZone {
@@ -376,23 +529,91 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
     });
 
     let mut remove_zone = None;
-    for z in &cfg.dead_zones {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(format!(
-                    "{} ({}) [{:.0}%, {:.0}% {}x{}%]",
-                    z.label,
-                    z.reason.label(),
-                    z.rect[0] * 100.0,
-                    z.rect[1] * 100.0,
-                    z.rect[2] * 100.0,
-                    z.rect[3] * 100.0,
-                ))
-                .small()
-                .weak(),
-            );
-            if ui.small_button(format!("Remove zone {}", z.id)).clicked() {
-                remove_zone = Some(z.id.clone());
+    let mut edited_zone: Option<(usize, String, DeadZoneReason, [f32; 4])> = None;
+    for (idx, z) in cfg.dead_zones.iter().enumerate() {
+        ui.push_id(&z.id, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let mut label = z.label.clone();
+                let mut reason = z.reason;
+                let mut rect = z.rect;
+                ui.add(egui::TextEdit::singleline(&mut label).desired_width(92.0))
+                    .widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::TextInput,
+                            true,
+                            format!("Dead zone {} label", z.id),
+                        )
+                    });
+                egui::ComboBox::from_id_salt(("dz-reason", &z.id))
+                    .selected_text(reason.label())
+                    .width(92.0)
+                    .show_ui(ui, |ui| {
+                        for r in [
+                            DeadZoneReason::UserBlocked,
+                            DeadZoneReason::Window,
+                            DeadZoneReason::Private,
+                            DeadZoneReason::TooBlurry,
+                            DeadZoneReason::Shadow,
+                            DeadZoneReason::Clutter,
+                        ] {
+                            ui.selectable_value(&mut reason, r, r.label());
+                        }
+                    })
+                    .response
+                    .widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::ComboBox,
+                            true,
+                            format!("Dead zone {} reason", z.id),
+                        )
+                    });
+                for (c_idx, cname, max_v) in [
+                    (0usize, "X", (1.0 - rect[2]).max(0.01)),
+                    (1usize, "Y", (1.0 - rect[3]).max(0.01)),
+                    (2usize, "W", (1.0 - rect[0]).max(0.04)),
+                    (3usize, "H", (1.0 - rect[1]).max(0.04)),
+                ] {
+                    let mut pct = rect[c_idx] * 100.0;
+                    let r = ui.add(
+                        egui::DragValue::new(&mut pct)
+                            .range(0.0..=(max_v * 100.0))
+                            .speed(0.5)
+                            .suffix("%"),
+                    );
+                    r.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::SpinButton,
+                            true,
+                            format!("Dead zone {} {cname}", z.id),
+                        )
+                    });
+                    if r.changed() {
+                        rect[c_idx] = (pct / 100.0).clamp(0.0, max_v);
+                    }
+                }
+                let rem = ui.small_button("Remove");
+                rem.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::Button,
+                        true,
+                        format!("Remove zone {}", z.id),
+                    )
+                });
+                if rem.clicked() {
+                    remove_zone = Some(z.id.clone());
+                }
+                if label != z.label || reason != z.reason || rect != z.rect {
+                    edited_zone = Some((idx, label, reason, rect));
+                }
+            });
+        });
+    }
+    if let Some((idx, label, reason, rect)) = edited_zone {
+        editor.companion_settings(|c| {
+            if let Some(z) = c.dead_zones.get_mut(idx) {
+                z.label = label;
+                z.reason = reason;
+                z.rect = rect;
             }
         });
     }
@@ -587,6 +808,13 @@ fn surface_policy_section(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
+#[derive(Clone)]
+struct AsyncPreviewRx {
+    rx: std::sync::Arc<
+        std::sync::Mutex<mpsc::Receiver<(Vec<u8>, Result<image::RgbaImage, String>)>>,
+    >,
+}
+
 fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionConfig) {
     let header = egui::CollapsingHeader::new("Preview what your AI sees")
         .default_open(editor.companion.show_ai_view_preview);
@@ -595,6 +823,47 @@ fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionC
             ui.label(RichText::new("AI vision feed is disabled.").weak().small());
             return;
         }
+        let tex_key = ui.make_persistent_id("lumap-ai-view-tex");
+        let err_key = ui.make_persistent_id("lumap-ai-view-err");
+        let time_key = ui.make_persistent_id("lumap-ai-view-at");
+        let stamp_key = ui.make_persistent_id("lumap-ai-view-stamp");
+        let rx_key = ui.make_persistent_id("lumap-ai-view-rx");
+
+        // Poll any finished background preview render without blocking egui paint.
+        let mut inflight: Option<AsyncPreviewRx> = ui.data(|d| d.get_temp(rx_key));
+        if let Some(holder) = &inflight {
+            let received = holder.rx.lock().ok().and_then(|rx| rx.try_recv().ok());
+            if let Some((done_stamp, res)) = received {
+                ui.data_mut(|d| {
+                    d.remove::<AsyncPreviewRx>(rx_key);
+                    d.insert_temp(stamp_key, done_stamp);
+                    d.insert_temp(time_key, std::time::Instant::now());
+                    match res {
+                        Ok(img) => {
+                            let cimg = egui::ColorImage::from_rgba_unmultiplied(
+                                [img.width() as usize, img.height() as usize],
+                                img.as_raw(),
+                            );
+                            let tex = ui.ctx().load_texture(
+                                "lumap-ai-view-preview",
+                                cimg,
+                                egui::TextureOptions::LINEAR,
+                            );
+                            d.insert_temp(tex_key, tex);
+                            d.remove::<String>(err_key);
+                        }
+                        Err(err) => {
+                            d.insert_temp(err_key, err);
+                        }
+                    }
+                });
+                inflight = None;
+            } else {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(40));
+            }
+        }
+
         let stamp = (
             cfg.clone(),
             editor.companion.position,
@@ -602,145 +871,60 @@ fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionC
             editor.project.companion.blocked_surfaces.clone(),
             editor.project.companion.dead_zones.len(),
         );
-        let tex_key = ui.make_persistent_id("lumap-ai-view-tex");
-        let time_key = ui.make_persistent_id("lumap-ai-view-at");
-        let stamp_key = ui.make_persistent_id("lumap-ai-view-stamp");
-        let now = std::time::Instant::now();
         let prev_at: Option<std::time::Instant> = ui.data(|d| d.get_temp(time_key));
         let prev_stamp: Option<Vec<u8>> = ui.data(|d| d.get_temp(stamp_key));
         let cur_stamp = serde_json::to_vec(&stamp).unwrap_or_default();
         let stale = prev_at.is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(400))
             || prev_stamp.as_ref() != Some(&cur_stamp);
-        if stale {
+        if stale && inflight.is_none() {
             let mut preview_cfg = cfg.clone();
             preview_cfg.width = preview_cfg.width.min(320);
             preview_cfg.height = preview_cfg.height.min(180);
-            match crate::editor::state::companion_view::render_companion_view(
+            match crate::editor::state::companion_view::snapshot_for_companion_view(
                 editor,
                 None,
                 &preview_cfg,
             ) {
-                Ok(img) => {
-                    let cimg = egui::ColorImage::from_rgba_unmultiplied(
-                        [img.width() as usize, img.height() as usize],
-                        img.as_raw(),
-                    );
-                    let tex = ui.ctx().load_texture(
-                        "lumap-ai-view-preview",
-                        cimg,
-                        egui::TextureOptions::LINEAR,
-                    );
+                Ok(snap) => {
+                    let (tx, rx) = mpsc::channel();
+                    let ctx = ui.ctx().clone();
+                    let stamp_copy = cur_stamp.clone();
+                    let _ = std::thread::Builder::new()
+                        .name("lumap-ai-view".into())
+                        .spawn(move || {
+                            let res = crate::editor::state::companion_view::render_snapshot(snap);
+                            let _ = tx.send((stamp_copy, res));
+                            ctx.request_repaint();
+                        });
                     ui.data_mut(|d| {
-                        d.insert_temp(tex_key, tex);
-                        d.insert_temp(time_key, now);
-                        d.insert_temp(stamp_key, cur_stamp);
+                        d.insert_temp(
+                            rx_key,
+                            AsyncPreviewRx {
+                                rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
+                            },
+                        );
                     });
                 }
                 Err(err) => {
-                    ui.label(RichText::new(err).weak().small());
+                    ui.data_mut(|d| d.insert_temp(err_key, err));
                 }
             }
         }
-        let tex: Option<egui::TextureHandle> = ui.data(|d| d.get_temp(tex_key));
-        if let Some(tex) = tex {
+
+        if let Some(err) = ui.data(|d| d.get_temp::<String>(err_key)) {
+            ui.label(RichText::new(err).weak().small());
+        } else if let Some(tex) = ui.data(|d| d.get_temp::<egui::TextureHandle>(tex_key)) {
             let max_w = ui.available_width().clamp(160.0, 340.0);
             let aspect = (cfg.height.max(1) as f32) / (cfg.width.max(1) as f32);
             ui.image(egui::load::SizedTexture::new(
                 tex.id(),
                 Vec2::new(max_w, (max_w * aspect).max(60.0)),
             ));
+        } else {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label(RichText::new("Rendering preview…").weak().small());
+            });
         }
     });
-}
-
-/// Draws the dead-zone heatmap, safe anchor spots, and floating AI Companion frame on the canvas.
-pub fn canvas_overlay(ui: &egui::Ui, rect: Rect, clip: Rect, editor: &Editor) {
-    if !editor.project.companion.enabled || !editor.companion.show_dead_zones {
-        return;
-    }
-    let painter = ui.painter_at(clip);
-    if let Some(map) = &editor.companion.safe_map {
-        let cw = rect.width() / map.width.max(1) as f32;
-        let ch = rect.height() / map.height.max(1) as f32;
-        for iy in 0..map.height {
-            for ix in 0..map.width {
-                let state = map.cells[iy * map.width + ix];
-                let fill = match state {
-                    CellState::AutoBlur => crate::theme::SIGNAL.linear_multiply(0.14),
-                    CellState::AutoShadow => crate::theme::OVERLAY_SHADOW.linear_multiply(0.18),
-                    CellState::AutoClutter => crate::theme::OVERLAY_CLUTTER.linear_multiply(0.18),
-                    CellState::UserDeadZone => crate::theme::LIVE.linear_multiply(0.22),
-                    CellState::Clear | CellState::Unmapped => continue,
-                };
-                let cell = Rect::from_min_size(
-                    Pos2::new(rect.min.x + ix as f32 * cw, rect.min.y + iy as f32 * ch),
-                    Vec2::new(cw, ch),
-                );
-                painter.rect_filled(cell, 0.0, fill);
-            }
-        }
-    }
-
-    for z in &editor.project.companion.dead_zones {
-        let zr = Rect::from_min_size(
-            Pos2::new(
-                rect.min.x + z.rect[0] * rect.width(),
-                rect.min.y + z.rect[1] * rect.height(),
-            ),
-            Vec2::new(z.rect[2] * rect.width(), z.rect[3] * rect.height()),
-        );
-        painter.rect_stroke(
-            zr,
-            3.0,
-            Stroke::new(1.5, crate::theme::LIVE),
-            egui::StrokeKind::Inside,
-        );
-        painter.text(
-            zr.min + Vec2::new(4.0, 4.0),
-            Align2::LEFT_TOP,
-            &z.label,
-            FontId::proportional(11.0),
-            crate::theme::LIVE,
-        );
-    }
-
-    for (idx, spot) in editor.companion.safe_spots.iter().take(4).enumerate() {
-        let p = Pos2::new(
-            rect.min.x + spot.x * rect.width(),
-            rect.min.y + spot.y * rect.height(),
-        );
-        painter.circle_stroke(p, 6.0, Stroke::new(1.5, crate::theme::SIGNAL));
-        if idx == 0 {
-            painter.text(
-                p + Vec2::new(8.0, -6.0),
-                Align2::LEFT_CENTER,
-                "Best AI spot",
-                FontId::proportional(10.0),
-                crate::theme::SIGNAL,
-            );
-        }
-    }
-
-    let [cx, cy] = editor.companion.position;
-    let [sw, sh] = editor.companion.screen_size;
-    let screen = Rect::from_center_size(
-        Pos2::new(
-            rect.min.x + cx * rect.width(),
-            rect.min.y + cy * rect.height(),
-        ),
-        Vec2::new(sw * rect.width(), sh * rect.height()),
-    );
-    painter.rect_stroke(
-        screen,
-        6.0,
-        Stroke::new(2.0, crate::theme::SIGNAL),
-        egui::StrokeKind::Outside,
-    );
-    painter.text(
-        screen.left_top() + Vec2::new(4.0, -14.0),
-        Align2::LEFT_TOP,
-        format!("AI: {}", editor.project.companion.name),
-        FontId::proportional(11.0),
-        crate::theme::SIGNAL,
-    );
 }

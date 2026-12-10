@@ -70,6 +70,7 @@ impl LumapApp {
     /// The four-step editor: top bar, coach line, status bar, the step's panels and the canvas.
     fn editor_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant, clock: f64) {
         self.arrange_for_step();
+        self.canvas.hovered_feature = None;
         let step = self.panels.step;
         let mut actions = panels::Actions::default();
         panels::shell::top_bar(
@@ -126,7 +127,7 @@ impl LumapApp {
                     ui,
                     &mut self.editor,
                     &mut self.panels,
-                    &self.canvas,
+                    &mut self.canvas,
                     &mut actions,
                 );
             }

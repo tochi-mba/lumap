@@ -800,6 +800,7 @@ mod content_tests;
 mod control_tests;
 mod game_tests;
 mod golive_tests;
+mod layout_tests;
 mod looks_tests;
 mod map_tests;
 mod music_tests;

@@ -47,10 +47,12 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             );
             let mut sens = z.sensitivity;
             let label = ui.label("Sensitivity");
-            if ui
+            let sens_resp = ui
                 .add(egui::DragValue::new(&mut sens).range(0.2..=5.0).speed(0.05))
-                .labelled_by(label.id)
-                .drag_stopped()
+                .labelled_by(label.id);
+            if sens_resp.drag_stopped()
+                || sens_resp.lost_focus()
+                || (sens_resp.changed() && !sens_resp.dragged())
             {
                 let id = z.id.clone();
                 editor.edit(move |p| {
@@ -104,6 +106,29 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         }
     }
     crate::theme::section_header(ui, "Camera learn");
+    ui.horizontal_wrapped(|ui| {
+        let tgt_lbl = ui.label("Target");
+        egui::ComboBox::from_id_salt("lumap-cam-learn-target")
+            .selected_text(state.cam_address.as_str())
+            .width(135.0)
+            .show_ui(ui, |ui| {
+                for addr in [
+                    "/show/master",
+                    "/cue/go",
+                    "/show/blackout",
+                    "/ambient/on",
+                    "/record/toggle",
+                    "/lightbar/brightness",
+                ] {
+                    ui.selectable_value(&mut state.cam_address, addr.to_string(), addr);
+                }
+            })
+            .response
+            .labelled_by(tgt_lbl.id);
+        let addr_lbl = ui.label("Address");
+        ui.add(egui::TextEdit::singleline(&mut state.cam_address).desired_width(130.0))
+            .labelled_by(addr_lbl.id);
+    });
     ui.horizontal(|ui| {
         for (what, mode) in [
             ("Learn as fader", MidiMode::Fader),
@@ -112,10 +137,10 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         ] {
             if ui
                 .button(what)
-                .on_hover_text("Drives the address in the MIDI card's Learn address box")
+                .on_hover_text("Drives the Camera learn target address above")
                 .clicked()
             {
-                editor.cam_learn = Some((state.midi_address.trim().to_string(), mode));
+                editor.cam_learn = Some((state.cam_address.trim().to_string(), mode));
             }
         }
     });

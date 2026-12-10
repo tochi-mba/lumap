@@ -5,7 +5,7 @@
 use super::super::super::Editor;
 use super::super::Actions;
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Vec2};
-use lumap_core::game::RumblePulse;
+use lumap_core::game::{RumblePulse, MAX_DEADZONE_PERCENT};
 use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadSource, GamepadState};
 use std::time::Instant;
 
@@ -41,30 +41,53 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             header_row(ui, &pad, rumbling, editor.game.lamp_owner);
-            ui.add_space(6.0);
-            egui::Frame::new()
-                .fill(crate::theme::INK)
-                .stroke(Stroke::new(
-                    1.0,
-                    if rumbling {
-                        crate::theme::SIGNAL.linear_multiply(0.85)
+            ui.add_space(4.0);
+            let diagram_key = ui.make_persistent_id("lumap-gamepad-diagram-open");
+            let show_diagram = if conn {
+                true
+            } else {
+                ui.data_mut(|d| d.get_temp::<bool>(diagram_key).unwrap_or(false))
+            };
+            if !conn {
+                let mut open = show_diagram;
+                if ui
+                    .small_button(if open {
+                        "Hide controller diagram"
                     } else {
-                        crate::theme::LINE
-                    },
-                ))
-                .corner_radius(CornerRadius::same(6))
-                .inner_margin(egui::Margin::symmetric(6, 4))
-                .show(ui, |ui| {
-                    ui.centered_and_justified(|ui| {
-                        draw_controller_graphic(
-                            ui,
-                            &pad,
-                            rumbling,
-                            editor.game.active_rumble_motors,
-                            bar_rgb,
-                        );
+                        "Show controller diagram"
+                    })
+                    .clicked()
+                {
+                    open = !open;
+                    ui.data_mut(|d| d.insert_temp(diagram_key, open));
+                }
+            }
+            if show_diagram {
+                ui.add_space(4.0);
+                egui::Frame::new()
+                    .fill(crate::theme::INK)
+                    .stroke(Stroke::new(
+                        1.0,
+                        if rumbling {
+                            crate::theme::SIGNAL.linear_multiply(0.85)
+                        } else {
+                            crate::theme::LINE
+                        },
+                    ))
+                    .corner_radius(CornerRadius::same(6))
+                    .inner_margin(egui::Margin::symmetric(6, 4))
+                    .show(ui, |ui| {
+                        ui.centered_and_justified(|ui| {
+                            draw_controller_graphic(
+                                ui,
+                                &pad,
+                                rumbling,
+                                editor.game.active_rumble_motors,
+                                bar_rgb,
+                            );
+                        });
                     });
-                });
+            }
             ui.add_space(4.0);
             if conn {
                 let mut tel = format!(
@@ -89,10 +112,24 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             ui.add_space(4.0);
             vibration_row(ui, editor);
             ui.add_space(4.0);
-            location_row(ui, editor, actions);
+            deadzone_row(ui, editor);
             ui.add_space(4.0);
-            super::lamp_ui::controls(ui, editor);
+            location_row(ui, editor, actions);
         });
+}
+
+fn deadzone_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    let mut dz = editor.project.game.stick_deadzone;
+    ui.horizontal_wrapped(|ui| {
+        let dz_lbl = ui.label(RichText::new("Stick deadzone").small());
+        if ui
+            .add(egui::Slider::new(&mut dz, 0..=MAX_DEADZONE_PERCENT).suffix("%"))
+            .labelled_by(dz_lbl.id)
+            .changed()
+        {
+            editor.game_settings(|g| g.stick_deadzone = dz);
+        }
+    });
 }
 
 fn location_row(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {

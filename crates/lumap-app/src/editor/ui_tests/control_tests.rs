@@ -135,6 +135,7 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     step(&mut h, "4 Show");
+    click(&mut h, "Control");
     assert!(h.query_by_label("Control").is_some());
     assert!(h.query_by_label("Always on").is_some(), "the keyboard card");
     assert_eq!(

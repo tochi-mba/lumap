@@ -12,6 +12,7 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
     });
 
     step(&mut h, "4 Show");
+    click(&mut h, "Interactive");
     assert!(h.query_by_label("AI Companion").is_some());
     assert!(!h.state().editor.project.companion.enabled);
 
@@ -69,4 +70,41 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
     assert!(dir.path().join("companion_protocol.json").is_file());
     assert!(dir.path().join("lumap_companion.py").is_file());
     assert!(dir.path().join("lumap_companion.mjs").is_file());
+}
+
+#[test]
+fn companion_disclosure_surface_block_picker_and_speech_clear() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    step(&mut h, "4 Show");
+    click(&mut h, "Interactive");
+    assert!(h.query_by_label("Companion setup (disabled)").is_some());
+
+    click(&mut h, "Enable AI Companion");
+    assert!(h.query_by_label("Companion setup (disabled)").is_none());
+
+    // Inline mapped-surface picker blocks a surface even with Selection::None.
+    click(&mut h, "Block surface");
+    assert!(
+        !h.state().editor.project.companion.dead_zones.is_empty(),
+        "inline surface picker should add a dead zone"
+    );
+
+    // Send speech bubble clears draft input afterwards.
+    let say_box = h.get_by_label("Companion message");
+    say_box.click();
+    say_box.type_text("Hello projection");
+    settle(&mut h);
+    click(&mut h, "Send speech bubble");
+    assert_eq!(
+        h.state()
+            .editor
+            .companion
+            .speech
+            .as_ref()
+            .map(|s| s.text.as_str()),
+        Some("Hello projection")
+    );
+    click(&mut h, "Companion message");
+    assert!(h.query_by_label("Hello projection").is_none());
 }

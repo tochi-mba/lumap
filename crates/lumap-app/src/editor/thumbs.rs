@@ -11,7 +11,30 @@ pub const THUMB_SIZE: u32 = 160;
 /// Caches one texture per source, re-uploaded only when the frame changes.
 #[derive(Default)]
 pub struct Thumbnails {
-    textures: HashMap<String, (usize, egui::TextureHandle, (u32, u32))>,
+    textures: HashMap<String, ((usize, u32, u32, u64), egui::TextureHandle, (u32, u32))>,
+}
+
+/// Lightweight content fingerprint so a freed-and-reused [`Arc<Frame>`] pointer at the same
+/// address still misses when dimensions or pixel samples differ.
+fn frame_fingerprint(frame: &Frame) -> u64 {
+    let w = frame.width;
+    let h = frame.height;
+    let mut hash = u64::from(w) << 32 | u64::from(h);
+    let samples = [
+        (0, 0),
+        (w / 2, h / 2),
+        (w.saturating_sub(1), 0),
+        (0, h.saturating_sub(1)),
+        (w.saturating_sub(1), h.saturating_sub(1)),
+        (w / 4, h / 4),
+        (w * 3 / 4, h * 3 / 4),
+    ];
+    for (x, y) in samples {
+        let p = frame.pixel(i64::from(x), i64::from(y));
+        let px = u64::from(u32::from_le_bytes(p));
+        hash = hash.rotate_left(13) ^ px.wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+    hash
 }
 
 impl Thumbnails {
@@ -22,7 +45,12 @@ impl Thumbnails {
         id: &str,
         frame: &Arc<Frame>,
     ) -> (egui::TextureId, (u32, u32)) {
-        let key = Arc::as_ptr(frame) as usize;
+        let key = (
+            Arc::as_ptr(frame) as usize,
+            frame.width,
+            frame.height,
+            frame_fingerprint(frame),
+        );
         if let Some((k, tex, size)) = self.textures.get(id) {
             if *k == key {
                 return (tex.id(), *size);
@@ -54,7 +82,23 @@ impl Thumbnails {
     }
 }
 
-/// Nearest-neighbour downscale so the longest side is at most `max`.
+/// Fits a `(src_w, src_h)` preview inside `bounds` while preserving aspect ratio.
+#[must_use]
+pub fn fit_rect(bounds: egui::Rect, src_w: u32, src_h: u32) -> egui::Rect {
+    if src_w == 0 || src_h == 0 || bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+        return bounds;
+    }
+    let src_aspect = src_w as f32 / src_h as f32;
+    let dst_aspect = bounds.width() / bounds.height();
+    let size = if src_aspect > dst_aspect {
+        egui::vec2(bounds.width(), bounds.width() / src_aspect)
+    } else {
+        egui::vec2(bounds.height() * src_aspect, bounds.height())
+    };
+    egui::Rect::from_center_size(bounds.center(), size)
+}
+
+/// Aspect-preserving box-filtered downscale so the longest side is at most `max`.
 pub fn downscale(frame: &Frame, max: u32) -> egui::ColorImage {
     let scale = f64::from(max) / f64::from(frame.width.max(frame.height).max(1));
     let (w, h) = if scale >= 1.0 {
@@ -66,14 +110,45 @@ pub fn downscale(frame: &Frame, max: u32) -> egui::ColorImage {
         )
     };
     let mut pixels = Vec::with_capacity((w * h) as usize);
-    for y in 0..h {
-        for x in 0..w {
-            let sx = i64::from(x) * i64::from(frame.width) / i64::from(w);
-            let sy = i64::from(y) * i64::from(frame.height) / i64::from(h);
-            let p = frame.pixel(sx, sy);
-            pixels.push(egui::Color32::from_rgba_unmultiplied(
-                p[0], p[1], p[2], p[3],
-            ));
+    if w == frame.width && h == frame.height {
+        for y in 0..h {
+            for x in 0..w {
+                let p = frame.pixel(i64::from(x), i64::from(y));
+                pixels.push(egui::Color32::from_rgba_unmultiplied(
+                    p[0], p[1], p[2], p[3],
+                ));
+            }
+        }
+    } else {
+        for y in 0..h {
+            let sy0 = (i64::from(y) * i64::from(frame.height)) / i64::from(h);
+            let sy1 = (((i64::from(y) + 1) * i64::from(frame.height)) / i64::from(h))
+                .max(sy0 + 1)
+                .min(i64::from(frame.height));
+            for x in 0..w {
+                let sx0 = (i64::from(x) * i64::from(frame.width)) / i64::from(w);
+                let sx1 = (((i64::from(x) + 1) * i64::from(frame.width)) / i64::from(w))
+                    .max(sx0 + 1)
+                    .min(i64::from(frame.width));
+                let (mut r, mut g, mut b, mut a, mut n) = (0u32, 0u32, 0u32, 0u32, 0u32);
+                for sy in sy0..sy1 {
+                    for sx in sx0..sx1 {
+                        let p = frame.pixel(sx, sy);
+                        r += u32::from(p[0]);
+                        g += u32::from(p[1]);
+                        b += u32::from(p[2]);
+                        a += u32::from(p[3]);
+                        n += 1;
+                    }
+                }
+                let n = n.max(1);
+                pixels.push(egui::Color32::from_rgba_unmultiplied(
+                    (r / n) as u8,
+                    (g / n) as u8,
+                    (b / n) as u8,
+                    (a / n) as u8,
+                ));
+            }
         }
     }
     egui::ColorImage {
@@ -101,6 +176,20 @@ mod tests {
         );
         let tall = Frame::solid(1, 1000, [0; 4]);
         assert_eq!(downscale(&tall, 50).size, [1, 50]);
+    }
+
+    #[test]
+    fn box_filter_averages_checker_instead_of_dropping_rows() {
+        let f = Frame::from_fn(4, 4, |x, _| {
+            if x % 2 == 0 {
+                [200, 200, 200, 255]
+            } else {
+                [0, 0, 0, 255]
+            }
+        });
+        let img = downscale(&f, 2);
+        assert_eq!(img.size, [2, 2]);
+        assert_eq!(img.pixels[0].r(), 100);
     }
 
     #[test]

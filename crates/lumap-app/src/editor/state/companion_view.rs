@@ -31,12 +31,26 @@ pub(crate) fn scan_room_optics(
     )
 }
 
-/// Renders what the AI companion sees into an RGBA image according to `cfg`.
-pub fn render_companion_view(
+/// Owned, thread-safe snapshot for rendering what the AI Companion sees off the UI thread.
+pub struct CompanionViewSnapshot {
+    cfg: CompanionVisionConfig,
+    out_w: u32,
+    scene: Option<lumap_render::Scene>,
+    scan: Option<std::sync::Arc<crate::editor::scan::ScanData>>,
+    safe_map: Option<SafeMap>,
+    safe_spots: Vec<lumap_core::companion::SafeSpot>,
+    dead_zones: Vec<lumap_core::companion::DeadZone>,
+    surface_rects: Vec<(String, [f32; 4])>,
+    camera_rgba: Option<lumap_vision::Rgba>,
+}
+
+/// Captures a lightweight, thread-safe snapshot of everything needed to render the Companion's
+/// view on a background worker thread.
+pub fn snapshot_for_companion_view(
     editor: &mut Editor,
     camera_rgba: Option<&lumap_vision::Rgba>,
     cfg: &CompanionVisionConfig,
-) -> Result<RgbaImage, String> {
+) -> Result<CompanionViewSnapshot, String> {
     let cfg = cfg.clone().sanitised();
     if !cfg.enabled {
         return Err("AI companion vision feed is disabled.".into());
@@ -52,45 +66,84 @@ pub fn render_companion_view(
     if editor.companion.safe_map.is_none() {
         editor.rebuild_companion_safe_map();
     }
+    if cfg.mode == CompanionViewMode::LiveCamera && camera_rgba.is_none() {
+        return Err("No live camera frame available right now.".into());
+    }
+    let scene = if cfg.mode == CompanionViewMode::LiveCamera {
+        None
+    } else {
+        crate::editor::helpers::scene_for_companion(editor, &out_id, cfg.include_self)
+    };
+    let out_w = editor
+        .project
+        .output(&out_id)
+        .map_or(1920, |o| o.width)
+        .max(1);
+    Ok(CompanionViewSnapshot {
+        surface_rects: editor.companion_surface_rects(&out_id),
+        scan: editor.scans.get(&out_id),
+        safe_map: editor.companion.safe_map.clone(),
+        safe_spots: editor.companion.safe_spots.clone(),
+        dead_zones: editor.project.companion.dead_zones.clone(),
+        camera_rgba: camera_rgba.cloned(),
+        cfg,
+        out_w,
+        scene,
+    })
+}
 
+/// Renders a previously captured [`CompanionViewSnapshot`] into an RGBA image.
+pub fn render_snapshot(snap: CompanionViewSnapshot) -> Result<RgbaImage, String> {
+    let cfg = &snap.cfg;
     let (w, h) = (cfg.width, cfg.height);
     let mut img = if cfg.mode == CompanionViewMode::LiveCamera {
-        let cam =
-            camera_rgba.ok_or_else(|| "No live camera frame available right now.".to_string())?;
+        let cam = snap
+            .camera_rgba
+            .as_ref()
+            .ok_or_else(|| "No live camera frame available right now.".to_string())?;
         resample_vision_rgba(cam, w, h)
     } else {
-        let clean =
-            match crate::editor::helpers::scene_for_companion(editor, &out_id, cfg.include_self) {
-                Some(scene) => software::render_at(&scene, w, h),
-                None => RgbaImage::from_pixel(w, h, Rgba([0, 0, 0, 255])),
-            };
+        let clean = match snap.scene {
+            Some(ref scene) => software::render_at(scene, w, h),
+            None => RgbaImage::from_pixel(w, h, Rgba([0, 0, 0, 255])),
+        };
         if matches!(
             cfg.mode,
             CompanionViewMode::SimulatedWall | CompanionViewMode::SplitCompare
         ) {
-            apply_room_simulation(editor, &out_id, &clean, &cfg)
+            apply_room_simulation(snap.scan.as_deref(), snap.out_w, &clean, cfg)
         } else {
             clean
         }
     };
 
-    if let Some(map) = editor.companion.safe_map.clone() {
-        apply_zone_mask(&mut img, &map, &cfg);
+    if let Some(map) = &snap.safe_map {
+        apply_zone_mask(&mut img, map, cfg);
     }
-    draw_annotations(editor, &out_id, &mut img, &cfg);
+    draw_annotations(&snap, &mut img, cfg);
     Ok(img)
 }
 
+/// Renders what the AI companion sees into an RGBA image according to `cfg`.
+pub fn render_companion_view(
+    editor: &mut Editor,
+    camera_rgba: Option<&lumap_vision::Rgba>,
+    cfg: &CompanionVisionConfig,
+) -> Result<RgbaImage, String> {
+    let snap = snapshot_for_companion_view(editor, camera_rgba, cfg)?;
+    render_snapshot(snap)
+}
+
 fn apply_room_simulation(
-    editor: &Editor,
-    out_id: &str,
+    scan: Option<&crate::editor::scan::ScanData>,
+    out_w: u32,
     clean: &RgbaImage,
     cfg: &CompanionVisionConfig,
 ) -> RgbaImage {
-    let Some(scan) = editor.scans.get(out_id) else {
+    let Some(scan) = scan else {
         return clean.clone();
     };
-    let mut optics = scan_room_optics(&scan);
+    let mut optics = scan_room_optics(scan);
     if !cfg.simulate_blur {
         optics.blur.px.fill(None);
     }
@@ -100,11 +153,6 @@ fn apply_room_simulation(
     if !cfg.simulate_washout {
         optics.ambient.fill(0.0);
     }
-    let out_w = editor
-        .project
-        .output(out_id)
-        .map_or(1920, |o| o.width)
-        .max(1);
     let scale = clean.width() as f32 / out_w as f32;
     let sim = focus::simulate(clean, &optics, scale);
     if cfg.mode != CompanionViewMode::SplitCompare {
@@ -189,24 +237,23 @@ fn apply_zone_mask(img: &mut RgbaImage, map: &SafeMap, cfg: &CompanionVisionConf
 }
 
 fn draw_annotations(
-    editor: &Editor,
-    out_id: &str,
+    snap: &CompanionViewSnapshot,
     img: &mut RgbaImage,
     cfg: &CompanionVisionConfig,
 ) {
     if cfg.annotate_surfaces {
-        for (_, rect) in editor.companion_surface_rects(out_id) {
-            draw_rect_outline(img, rect, [56, 189, 248, 255]);
+        for (_, rect) in &snap.surface_rects {
+            draw_rect_outline(img, *rect, [56, 189, 248, 255]);
         }
     }
     if cfg.annotate_dead_zones {
-        for z in &editor.project.companion.dead_zones {
+        for z in &snap.dead_zones {
             draw_rect_outline(img, z.rect, [239, 68, 68, 255]);
         }
     }
     if cfg.annotate_safe_spots {
         let (w, h) = (img.width() as i32, img.height() as i32);
-        for spot in editor.companion.safe_spots.iter().take(4) {
+        for spot in snap.safe_spots.iter().take(4) {
             let cx = (spot.x * w as f32).round() as i32;
             let cy = (spot.y * h as f32).round() as i32;
             for d in -4..=4 {

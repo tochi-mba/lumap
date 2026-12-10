@@ -7,6 +7,7 @@ fn the_ambient_card_adds_pieces_shows_them_and_works_while_live() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     step(&mut h, "4 Show");
+    click(&mut h, "Room");
     assert!(h.query_by_label("Between shows").is_some());
     assert!(
         h.query_by_label("Empty").is_some(),
@@ -76,6 +77,7 @@ fn removing_a_piece_from_the_card_leaves_the_others() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     step(&mut h, "4 Show");
+    click(&mut h, "Room");
     click(&mut h, "Use what is on the wall");
     let pieces = h.state().editor.project.ambient.pieces.clone();
     assert!(pieces.len() >= 2);

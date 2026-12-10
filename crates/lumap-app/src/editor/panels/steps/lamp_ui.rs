@@ -1,17 +1,54 @@
-//! Room Lamp & Granular Controller Lab UI controls (colour, brightness, animated effects,
-//! priority mode selector, independent left/right motor strength, Hz pulse rate, & flash timing).
+//! Unified Room Lamp & Granular Controller Lab UI controls (colour, brightness, animated effects,
+//! priority mode selector, ambient lamp schedule, independent motor strength, Hz pulse rate, & flash timing).
 
 use super::super::super::Editor;
+use super::super::Actions;
 use eframe::egui::{self, RichText};
 use lumap_core::game::{
-    LampEffect, LampMode, RumblePulse, MAX_DEADZONE_PERCENT, MAX_RATE_HZ, MAX_RUMBLE_MS,
+    day_cycle_rgb, eval_light_bridge, AmbientLampMode, LampEffect, LampMode, RumblePulse,
+    MAX_RATE_HZ, MAX_RUMBLE_MS,
 };
 
-/// Draws the Room Lamp mode selector, brightness/effect bar, colour swatches, and granular lab.
-pub fn controls(ui: &mut egui::Ui, editor: &mut Editor) {
+/// Shared rumble preset choices `(label, spec, pulse)` used by both Room Lamp and Automations.
+pub const RUMBLE_CHOICES: &[(&str, &str, RumblePulse)] = &[
+    ("Tap", "tap", RumblePulse::TAP),
+    ("Brick", "brick", RumblePulse::BRICK),
+    ("Portal", "portal", RumblePulse::PORTAL),
+    ("Heartbeat", "heartbeat", RumblePulse::HEARTBEAT),
+    ("Max 100%", "max", RumblePulse::MAX),
+];
+
+/// Status pill text and highlight flag for the Room Lamp card.
+pub fn pill(editor: &Editor) -> (String, bool) {
+    let owner = editor.game.lamp_owner;
+    let on = owner != "Off" && !editor.project.blackout;
+    (owner.to_string(), on)
+}
+
+/// Draws the unified Room Lamp card (active priority owner, mode, brightness/effects, colour
+/// swatches, ambient lamp schedule, and granular motor/flash lab).
+pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    let owner = editor.game.lamp_owner;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Active owner").weak().small());
+        crate::theme::pill_tone(
+            ui,
+            owner,
+            if owner == "Off" || editor.project.blackout {
+                crate::theme::PillTone::Neutral
+            } else {
+                crate::theme::PillTone::Signal
+            },
+        );
+    });
+    ui.add_space(4.0);
     mode_and_brightness_row(ui, editor);
     ui.add_space(4.0);
     lightbar_row(ui, editor);
+    ui.add_space(6.0);
+    ui.separator();
+    ui.add_space(4.0);
+    ambient_schedule_row(ui, editor, actions);
     ui.add_space(4.0);
     granular_lab(ui, editor);
 }
@@ -99,6 +136,102 @@ fn lightbar_row(ui: &mut egui::Ui, editor: &mut Editor) {
     });
 }
 
+fn ambient_schedule_row(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    let cur = editor.project.game.lightbar.ambient_lamp;
+    let mut chosen = cur;
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_label("Room lamp (ambient)")
+            .selected_text(chosen.label())
+            .show_ui(ui, |ui| {
+                for mode in AmbientLampMode::ALL {
+                    ui.selectable_value(&mut chosen, mode, mode.label());
+                }
+            });
+        if chosen != cur {
+            editor.game_settings(|g| g.lightbar.ambient_lamp = chosen);
+        }
+        match chosen {
+            AmbientLampMode::Off => {}
+            AmbientLampMode::Fixed => {
+                let mut rgb = editor.project.game.lightbar.ambient_rgb;
+                if ui.color_edit_button_srgb(&mut rgb).changed() {
+                    editor.game_settings(|g| g.lightbar.ambient_rgb = rgb);
+                }
+                for &(lbl, col) in &[
+                    ("Amber shade", [255, 160, 72]),
+                    ("Cool mist", [140, 200, 255]),
+                ] {
+                    if ui.small_button(lbl).clicked() {
+                        editor.game_settings(|g| g.lightbar.ambient_rgb = col);
+                    }
+                }
+            }
+            AmbientLampMode::DayCycle => {
+                let rgb = day_cycle_rgb(editor.local_hour());
+                let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                ui.painter().circle_filled(
+                    r.center(),
+                    5.5,
+                    egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+                );
+                ui.label(RichText::new("Now").weak().small());
+            }
+            AmbientLampMode::LightBridge => {
+                let bridge = eval_light_bridge(editor.sources.time(), [0.5, 0.5], &[]);
+                let [r, g, b] = bridge.lamp_rgb;
+                let (sw, _) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::hover());
+                ui.painter()
+                    .circle_filled(sw.center(), 5.5, egui::Color32::from_rgb(r, g, b));
+                ui.label(RichText::new(bridge.phase.label()).weak().small());
+            }
+        }
+    });
+    if chosen == AmbientLampMode::LightBridge {
+        if let Some(loc) = &editor.project.game.controller_location {
+            if let (Some(proj), Some(_)) = (&loc.projector, loc.projector_pos) {
+                ui.label(
+                    RichText::new(format!(
+                        "Linked to controller on {proj} — light flows between room surfaces and the controller."
+                    ))
+                    .weak()
+                    .small(),
+                );
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(
+                        RichText::new("Controller seen outside scanned projector beams; re-locate inside a projector beam for wall hand-off.")
+                            .weak()
+                            .small(),
+                    );
+                    if ui.small_button("Locate for Light Bridge").clicked() {
+                        actions.locate_controller = Some(true);
+                    }
+                });
+            }
+        } else {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("Locate controller with the camera so projector light can enter and leave it.")
+                        .weak()
+                        .small(),
+                );
+                if ui.small_button("Locate for Light Bridge").clicked() {
+                    actions.locate_controller = Some(true);
+                }
+            });
+        }
+    }
+}
+
+fn format_flash_ticks(ticks: f64, _: std::ops::RangeInclusive<usize>) -> String {
+    let ms = (ticks * 10.0).round() as u32;
+    if ms >= 1000 {
+        format!("{:.2} s", f64::from(ms) / 1000.0)
+    } else {
+        format!("{ms} ms")
+    }
+}
+
 #[allow(clippy::too_many_lines)]
 fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
     egui::CollapsingHeader::new("Granular motor, speed & lightbar lab")
@@ -175,13 +308,7 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
                 if ui.button("Stop rumble").clicked() {
                     editor.trigger_rumble(RumblePulse::STOP);
                 }
-                for &(name, preset) in &[
-                    ("Tap", RumblePulse::TAP),
-                    ("Brick", RumblePulse::BRICK),
-                    ("Portal", RumblePulse::PORTAL),
-                    ("Heartbeat", RumblePulse::HEARTBEAT),
-                    ("Max 100%", RumblePulse::MAX),
-                ] {
+                for &(name, _, preset) in RUMBLE_CHOICES {
                     if ui.add_enabled(vib, egui::Button::new(name)).clicked() {
                         editor.game.custom_left = preset.left;
                         editor.game.custom_right = preset.right;
@@ -201,12 +328,12 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
             ui.horizontal_wrapped(|ui| {
                 let on_lbl = ui.label(RichText::new("Flash ON").small());
                 flash_changed |= ui
-                    .add(egui::Slider::new(&mut flash_on, 0..=255))
+                    .add(egui::Slider::new(&mut flash_on, 0..=255).custom_formatter(format_flash_ticks))
                     .labelled_by(on_lbl.id)
                     .changed();
                 let off_lbl = ui.label(RichText::new("Flash OFF").small());
                 flash_changed |= ui
-                    .add(egui::Slider::new(&mut flash_off, 0..=255))
+                    .add(egui::Slider::new(&mut flash_off, 0..=255).custom_formatter(format_flash_ticks))
                     .labelled_by(off_lbl.id)
                     .changed();
                 if flash_changed {
@@ -236,18 +363,6 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
                     .changed()
                 {
                     editor.game_settings(|g| g.lightbar.reactive = reactive);
-                }
-            });
-
-            let mut dz = editor.project.game.stick_deadzone;
-            ui.horizontal_wrapped(|ui| {
-                let dz_lbl = ui.label(RichText::new("Stick deadzone").small());
-                if ui
-                    .add(egui::Slider::new(&mut dz, 0..=MAX_DEADZONE_PERCENT).suffix("%"))
-                    .labelled_by(dz_lbl.id)
-                    .changed()
-                {
-                    editor.game_settings(|g| g.stick_deadzone = dz);
                 }
             });
 

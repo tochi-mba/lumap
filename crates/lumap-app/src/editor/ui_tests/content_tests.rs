@@ -68,9 +68,10 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
 fn filters_narrow_the_library() {
     let mut h = on_content();
     assert!(h.query_by_label("Anniversary").is_some());
-    click(&mut h, "Romance");
+    assert!(h.query_by_label("Romance (1)").is_some());
+    click(&mut h, "Looks");
     assert!(h.query_by_label("Anniversary").is_some());
-    assert!(h.query_by_label("Campfire").is_none());
+    assert!(h.query_by_label("Grey ramp").is_none());
     assert!(
         h.query_by_label("Patterns").is_some(),
         "the chip is still there"
@@ -135,4 +136,75 @@ fn content_in_the_show_opens_its_settings_or_is_removed_when_unused() {
     assert_eq!(h.state().editor.selection, Selection::Source("grid".into()));
     assert!(h.query_by_label("Content grid").is_some());
     assert!(h.state().editor.project.source("grid").is_some());
+}
+
+#[test]
+fn search_empty_state_clears_and_filters_own_sources_out() {
+    let mut h = on_content();
+    h.state_mut()
+        .editor
+        .project
+        .sources
+        .push(lumap_core::project::Source {
+            id: format!("{}internal-piece", lumap_core::project::OWN_SOURCE),
+            kind: lumap_core::project::SourceKind::Solid { color: [1.0; 4] },
+        });
+    settle(&mut h);
+    assert!(h
+        .query_by_label(&format!(
+            "{}internal-piece",
+            lumap_core::project::OWN_SOURCE
+        ))
+        .is_none());
+    h.state_mut().panels.library.search = "zzznomatchzz".into();
+    settle(&mut h);
+    assert!(h.query_by_label("No matches").is_some());
+    click(&mut h, "Clear search");
+    assert!(h.state().panels.library.search.is_empty());
+    assert!(h.query_by_label("Anniversary").is_some());
+}
+
+#[test]
+fn room_features_search_matches_ledges_without_room_effect_match() {
+    let mut h = on_content();
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let mut scan = crate::editor::wall::tests::leaning_scan(&left);
+    scan.features
+        .push(lumap_vision::room_features::RoomFeature {
+            id: "bookshelf-lip".into(),
+            kind: lumap_vision::room_features::FeatureKind::Ledge,
+            outline: vec![
+                lumap_core::geom::Vec2::new(0.1, 0.2),
+                lumap_core::geom::Vec2::new(0.5, 0.2),
+                lumap_core::geom::Vec2::new(0.5, 0.25),
+                lumap_core::geom::Vec2::new(0.1, 0.25),
+            ],
+            normal: [0.0, -1.0],
+            keep_dark: false,
+            score: 0.9,
+        });
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    h.state_mut().panels.library.search = "bookshelf".into();
+    settle(&mut h);
+    assert!(h.query_by_label("Put light here").is_some());
+}
+
+#[test]
+fn multi_surface_tile_apply_undoes_in_one_step() {
+    let mut h = on_content();
+    let orig_wall = source_of(&h, "wall-left");
+    let orig_logo = source_of(&h, "logo");
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    h.state_mut().editor.extra_selected = vec!["logo".into()];
+    settle(&mut h);
+    click(&mut h, "White");
+    assert_ne!(source_of(&h, "wall-left"), orig_wall);
+    assert_ne!(source_of(&h, "logo"), orig_logo);
+    click(&mut h, "Undo");
+    assert_eq!(source_of(&h, "wall-left"), orig_wall);
+    assert_eq!(source_of(&h, "logo"), orig_logo);
 }

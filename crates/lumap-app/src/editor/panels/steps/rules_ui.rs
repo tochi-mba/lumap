@@ -4,22 +4,16 @@
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
+use super::rules_pickers::{
+    cue_picker, format_relative_fired, gesture_picker, param_picker, rumble_picker, song_picker,
+    surface_picker, weekday_picker, zone_picker, RulePickContext,
+};
 use eframe::egui::{self, RichText, Stroke};
 use lumap_core::haptics::LampMode;
 use lumap_core::params::ParamValue;
 use lumap_core::project::DAY_PARTS;
 use lumap_core::rules::{Notification, Rule, RuleAction, RuleCondition, RuleTrigger};
 use std::time::Duration;
-
-const RUMBLE_CHOICES: &[(&str, &str)] = &[
-    ("Heartbeat", "heartbeat"),
-    ("Doorbell / Double", "door"),
-    ("Loud Buzz (12 Hz)", "1.0,1.0,900,12"),
-    ("Portal Shimmer", "portal"),
-    ("Brick Impact", "brick"),
-    ("Gentle Tap", "tap"),
-    ("Full Max", "max"),
-];
 
 const PAD_BUTTONS: &[(&str, &str)] = &[
     ("Cross / A", "south"),
@@ -78,24 +72,29 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
 }
 
 fn starter_recipes_bar(ui: &mut egui::Ui, editor: &mut Editor) {
-    ui.horizontal_wrapped(|ui| {
-        for (btn_label, preset_id) in [
-            ("+ Sunset -> Evening", "sunset_evening"),
-            ("+ Messages -> Hallway", "messages_hallway"),
-            ("+ Battery -> Status", "battery_low_status"),
-            ("+ Empty -> Blackout", "nobody_home_blackout"),
-            ("+ Fri 9pm -> Mix", "friday_night_mix"),
-            ("+ Notify -> Rumble", "notification_rumble"),
-            ("+ Urgent Alert", "urgent_alert"),
-            ("+ Doorbell", "doorbell"),
-            ("+ Evening Lamp", "evening_lamp"),
-        ] {
-            if ui.small_button(btn_label).clicked() {
-                if let Some(preset) = Rule::preset(preset_id) {
-                    editor.add_rule(preset);
+    let presets = |ui: &mut egui::Ui, editor: &mut Editor| {
+        ui.horizontal_wrapped(|ui| {
+            for (btn_label, preset_id) in [
+                ("+ Sunset -> Evening", "sunset_evening"),
+                ("+ Messages -> Hallway", "messages_hallway"),
+                ("+ Battery -> Status", "battery_low_status"),
+                ("+ Empty -> Blackout", "nobody_home_blackout"),
+                ("+ Fri 9pm -> Mix", "friday_night_mix"),
+                ("+ Notify -> Rumble", "notification_rumble"),
+                ("+ Urgent Alert", "urgent_alert"),
+                ("+ Doorbell", "doorbell"),
+                ("+ Evening Lamp", "evening_lamp"),
+            ] {
+                if ui.small_button(btn_label).clicked() {
+                    if let Some(preset) = Rule::preset(preset_id) {
+                        editor.add_rule(preset);
+                    }
                 }
             }
-        }
+        });
+    };
+    if editor.project.rules.is_empty() {
+        presets(ui, editor);
         if ui.small_button("+ Blank rule").clicked() {
             editor.add_rule(Rule {
                 id: "custom".into(),
@@ -110,7 +109,28 @@ fn starter_recipes_bar(ui: &mut egui::Ui, editor: &mut Editor) {
                 cooldown_seconds: 1.5,
             });
         }
-    });
+    } else {
+        ui.horizontal(|ui| {
+            if ui.small_button("+ Blank rule").clicked() {
+                editor.add_rule(Rule {
+                    id: "custom".into(),
+                    name: "Custom rule".into(),
+                    enabled: true,
+                    trigger: RuleTrigger::Notification { topic: "*".into() },
+                    conditions: Vec::new(),
+                    run_during_show: false,
+                    actions: vec![RuleAction::Rumble {
+                        spec: "heartbeat".into(),
+                    }],
+                    cooldown_seconds: 1.5,
+                });
+            }
+        });
+        egui::CollapsingHeader::new("Starter recipes")
+            .id_salt("lumap-rules-starter-recipes")
+            .default_open(false)
+            .show(ui, |ui| presets(ui, editor));
+    }
 }
 
 fn test_notification_bar(ui: &mut egui::Ui, editor: &mut Editor) {
@@ -139,8 +159,10 @@ fn test_notification_bar(ui: &mut egui::Ui, editor: &mut Editor) {
 }
 
 fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
+    let pick_ctx = RulePickContext::from_project(&editor.project);
     let rules = editor.project.rules.clone();
     let now = std::time::Instant::now();
+    let uptime_now = editor.sources.time();
     let mut toggle: Option<(String, bool)> = None;
     let mut remove: Option<String> = None;
     let mut test_id: Option<String> = None;
@@ -220,9 +242,11 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
                         rule.conditions.iter().map(RuleCondition::summary).collect();
                     format!("  IF {}  ", parts.join(" & "))
                 };
-                let fired_str = editor.rules.engine.last_fired(&rule.id).map_or_else(
-                    || "never fired".to_string(),
-                    |t| format!("last fired at {t:.1}s"),
+                let fired_str = format_relative_fired(
+                    now,
+                    editor.rules.last_fired_ui.get(&rule.id).copied(),
+                    uptime_now,
+                    editor.rules.engine.last_fired(&rule.id),
                 );
                 ui.label(
                     RichText::new(format!(
@@ -238,7 +262,7 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
                     .default_open(false)
                     .show(ui, |ui| {
                         let mut edited = rule.clone();
-                        if edit_rule_body(ui, &mut edited) {
+                        if edit_rule_body(ui, &mut edited, &pick_ctx) {
                             replace = Some(edited);
                         }
                     });
@@ -273,7 +297,7 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
-fn edit_rule_body(ui: &mut egui::Ui, rule: &mut Rule) -> bool {
+fn edit_rule_body(ui: &mut egui::Ui, rule: &mut Rule, ctx: &RulePickContext) -> bool {
     let before = rule.clone();
     ui.push_id(&rule.id, |ui| {
         ui.horizontal(|ui| {
@@ -282,14 +306,14 @@ fn edit_rule_body(ui: &mut egui::Ui, rule: &mut Rule) -> bool {
                 .labelled_by(lbl.id);
         });
 
-        edit_trigger(ui, &rule.id, &mut rule.trigger);
+        edit_trigger(ui, &rule.id, &mut rule.trigger, ctx);
         edit_conditions(
             ui,
             &rule.id,
             &mut rule.run_during_show,
             &mut rule.conditions,
         );
-        edit_actions(ui, &rule.id, &mut rule.actions);
+        edit_actions(ui, &rule.id, &mut rule.actions, ctx);
 
         ui.horizontal(|ui| {
             let lbl = ui.label("Cooldown");
@@ -306,7 +330,12 @@ fn edit_rule_body(ui: &mut egui::Ui, rule: &mut Rule) -> bool {
     *rule != before
 }
 
-fn edit_trigger(ui: &mut egui::Ui, rule_id: &str, trigger: &mut RuleTrigger) {
+fn edit_trigger(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    trigger: &mut RuleTrigger,
+    ctx: &RulePickContext,
+) {
     ui.horizontal_wrapped(|ui| {
         let mut trig_kind = trigger_kind_index(trigger);
         egui::ComboBox::from_id_salt(("rule-trig-kind", rule_id))
@@ -332,13 +361,18 @@ fn edit_trigger(ui: &mut egui::Ui, rule_id: &str, trigger: &mut RuleTrigger) {
                 }
             });
         if trig_kind != trigger_kind_index(trigger) {
-            *trigger = default_trigger_for_index(trig_kind);
+            *trigger = default_trigger_for_index(trig_kind, ctx);
         }
-        edit_trigger_params(ui, rule_id, trigger);
+        edit_trigger_params(ui, rule_id, trigger, ctx);
     });
 }
 
-fn edit_trigger_params(ui: &mut egui::Ui, rule_id: &str, trigger: &mut RuleTrigger) {
+fn edit_trigger_params(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    trigger: &mut RuleTrigger,
+    ctx: &RulePickContext,
+) {
     match trigger {
         RuleTrigger::Notification { topic } => {
             let lbl = ui.label("Topic");
@@ -347,23 +381,16 @@ fn edit_trigger_params(ui: &mut egui::Ui, rule_id: &str, trigger: &mut RuleTrigg
                 .on_hover_text("* matches every notification");
         }
         RuleTrigger::CueGo { cue } => {
-            let lbl = ui.label("Cue");
-            ui.add(egui::TextEdit::singleline(cue).desired_width(95.0))
-                .labelled_by(lbl.id)
-                .on_hover_text("Leave empty to match any cue GO");
+            cue_picker(ui, ("rule-trig-cue", rule_id), cue, ctx, "Any cue GO");
         }
         RuleTrigger::AmbientChanged { on } => {
             ui.checkbox(on, "When turning on");
         }
         RuleTrigger::CameraZone { zone } => {
-            let lbl = ui.label("Zone");
-            ui.add(egui::TextEdit::singleline(zone).desired_width(95.0))
-                .labelled_by(lbl.id);
+            zone_picker(ui, rule_id, zone, ctx);
         }
         RuleTrigger::HandGesture { gesture } => {
-            let lbl = ui.label("Gesture");
-            ui.add(egui::TextEdit::singleline(gesture).desired_width(95.0))
-                .labelled_by(lbl.id);
+            gesture_picker(ui, rule_id, gesture);
         }
         RuleTrigger::GamepadButton { button } => {
             let cur_label = PAD_BUTTONS
@@ -407,40 +434,30 @@ fn edit_trigger_params(ui: &mut egui::Ui, rule_id: &str, trigger: &mut RuleTrigg
             hour,
             minute,
         } => {
-            let mut day_text = weekday.clone().unwrap_or_default();
-            let d_lbl = ui.label("Weekday");
-            if ui
-                .add(
-                    egui::TextEdit::singleline(&mut day_text)
-                        .desired_width(68.0)
-                        .hint_text("Every day"),
-                )
-                .labelled_by(d_lbl.id)
-                .changed()
-            {
-                *weekday = (!day_text.trim().is_empty()).then(|| day_text.trim().to_string());
-            }
-            ui.add(egui::DragValue::new(hour).range(0..=23).suffix(" h"));
-            ui.add(egui::DragValue::new(minute).range(0..=59).suffix(" m"));
+            weekday_picker(ui, rule_id, weekday);
+            ui.add(egui::DragValue::new(hour).range(0..=23).suffix(" h"))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Hour"));
+            ui.add(egui::DragValue::new(minute).range(0..=59).suffix(" m"))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Minute"));
         }
         RuleTrigger::BatteryLow { threshold_pct } => {
             ui.add(
                 egui::DragValue::new(threshold_pct)
                     .range(1..=100)
                     .suffix(" %"),
-            );
+            )
+            .widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Battery threshold")
+            });
         }
         RuleTrigger::RoomEmpty { minutes } => {
-            ui.add(egui::DragValue::new(minutes).range(1..=720).suffix(" min"));
+            ui.add(egui::DragValue::new(minutes).range(1..=720).suffix(" min"))
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Empty minutes")
+                });
         }
         RuleTrigger::MusicChanged { song, .. } => {
-            let lbl = ui.label("Song");
-            ui.add(
-                egui::TextEdit::singleline(song)
-                    .desired_width(90.0)
-                    .hint_text("Any track"),
-            )
-            .labelled_by(lbl.id);
+            song_picker(ui, rule_id, song, ctx);
         }
         RuleTrigger::WifiLost | RuleTrigger::ProjectorMoved => {}
     }
@@ -465,9 +482,15 @@ fn edit_conditions(
                     start_hour,
                     end_hour,
                 } => {
-                    ui.add(egui::DragValue::new(start_hour).range(0..=23).suffix(":00"));
+                    ui.add(egui::DragValue::new(start_hour).range(0..=23).suffix(":00"))
+                        .widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Start hour")
+                        });
                     ui.label("to");
-                    ui.add(egui::DragValue::new(end_hour).range(0..=23).suffix(":00"));
+                    ui.add(egui::DragValue::new(end_hour).range(0..=23).suffix(":00"))
+                        .widget_info(|| {
+                            egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "End hour")
+                        });
                 }
                 RuleCondition::AmbientIs { on } => {
                     ui.checkbox(on, "Ambient is on");
@@ -496,14 +519,22 @@ fn edit_conditions(
         if ui.small_button("+ If ambient").clicked() {
             conditions.push(RuleCondition::AmbientIs { on: true });
         }
+        if ui.small_button("+ If show running").clicked() {
+            conditions.push(RuleCondition::ShowRunning { running: true });
+        }
     });
 }
 
-fn edit_actions(ui: &mut egui::Ui, rule_id: &str, actions: &mut Vec<RuleAction>) {
+fn edit_actions(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    actions: &mut Vec<RuleAction>,
+    ctx: &RulePickContext,
+) {
     let mut del_idx: Option<usize> = None;
     for (i, action) in actions.iter_mut().enumerate() {
         ui.horizontal_wrapped(|ui| {
-            edit_action_row(ui, rule_id, i, action);
+            edit_action_row(ui, rule_id, i, action, ctx);
             if ui
                 .small_button("x")
                 .on_hover_text("Remove this action")
@@ -530,6 +561,11 @@ fn edit_actions(ui: &mut egui::Ui, rule_id: &str, actions: &mut Vec<RuleAction>)
                 blink: true,
             });
         }
+        if ui.small_button("+ Lamp mode").clicked() {
+            actions.push(RuleAction::LampMode {
+                mode: LampMode::Ambient,
+            });
+        }
         if ui.small_button("+ Wall toast").clicked() {
             actions.push(RuleAction::WallToast {
                 text: String::new(),
@@ -539,12 +575,24 @@ fn edit_actions(ui: &mut egui::Ui, rule_id: &str, actions: &mut Vec<RuleAction>)
         if ui.small_button("+ Cue GO").clicked() {
             actions.push(RuleAction::CueGo { cue: String::new() });
         }
+        if ui.small_button("+ Set param").clicked() {
+            actions.push(RuleAction::Param {
+                address: "/show/master".into(),
+                value: ParamValue::Number(0.5),
+            });
+        }
         if ui.small_button("+ Ambient").clicked() {
             actions.push(RuleAction::Ambient { on: true });
         }
+        if ui.small_button("+ Show surface").clicked() {
+            actions.push(RuleAction::ShowSurface {
+                surface: ctx.default_surface(),
+                visible: true,
+            });
+        }
         if ui.small_button("+ Flash surface").clicked() {
             actions.push(RuleAction::FlashSurface {
-                surface: "hallway".into(),
+                surface: ctx.default_surface(),
                 rgb: [56, 189, 248],
                 duration_ms: 2500,
             });
@@ -555,23 +603,19 @@ fn edit_actions(ui: &mut egui::Ui, rule_id: &str, actions: &mut Vec<RuleAction>)
     });
 }
 
-fn edit_action_row(ui: &mut egui::Ui, rule_id: &str, i: usize, action: &mut RuleAction) {
+fn edit_action_row(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    i: usize,
+    action: &mut RuleAction,
+    ctx: &RulePickContext,
+) {
     match action {
         RuleAction::Rumble { spec } => {
-            let chosen = RUMBLE_CHOICES
-                .iter()
-                .find(|(_, s)| *s == spec)
-                .map_or("Custom", |(l, _)| *l);
-            egui::ComboBox::from_id_salt(("rule-rumble", rule_id, i))
-                .selected_text(chosen)
-                .show_ui(ui, |ui| {
-                    for &(lbl, s) in RUMBLE_CHOICES {
-                        if ui.selectable_label(spec == s, lbl).clicked() {
-                            *spec = s.to_string();
-                        }
-                    }
-                });
+            rumble_picker(ui, rule_id, i, spec);
+            let lbl = ui.label("Spec");
             ui.add(egui::TextEdit::singleline(spec).desired_width(95.0))
+                .labelled_by(lbl.id)
                 .on_hover_text("Preset or l,r,ms,hz (e.g. 1.0,1.0,900,12)");
         }
         RuleAction::LightbarFlash {
@@ -586,7 +630,10 @@ fn edit_action_row(ui: &mut egui::Ui, rule_id: &str, i: usize, action: &mut Rule
                     .range(200..=15_000)
                     .speed(100.0)
                     .suffix(" ms"),
-            );
+            )
+            .widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Flash duration")
+            });
             ui.checkbox(blink, "Blink");
         }
         RuleAction::LampMode { mode } => {
@@ -600,28 +647,32 @@ fn edit_action_row(ui: &mut egui::Ui, rule_id: &str, i: usize, action: &mut Rule
         }
         RuleAction::CueGo { cue } => {
             ui.label("Cue GO");
-            ui.add(egui::TextEdit::singleline(cue).desired_width(85.0))
-                .on_hover_text("Empty = next cue");
+            cue_picker(ui, ("rule-act-cue", rule_id), cue, ctx, "Next cue");
         }
         RuleAction::Ambient { on } => {
             ui.checkbox(on, "Show ambient scene");
         }
         RuleAction::WallToast { text, duration_ms } => {
-            ui.label("Wall toast");
+            let lbl = ui.label("Wall toast");
             ui.add(egui::TextEdit::singleline(text).desired_width(90.0))
+                .labelled_by(lbl.id)
                 .on_hover_text("Empty = notification title/body");
             ui.add(
                 egui::DragValue::new(duration_ms)
                     .range(500..=15_000)
                     .speed(100.0)
                     .suffix(" ms"),
-            );
+            )
+            .widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Toast duration")
+            });
         }
         RuleAction::Param { address, value } => {
-            ui.label("Param");
-            ui.add(egui::TextEdit::singleline(address).desired_width(105.0));
+            param_picker(ui, rule_id, i, address, ctx);
             if let ParamValue::Number(v) = value {
-                ui.add(egui::DragValue::new(v).speed(0.05));
+                ui.add(egui::DragValue::new(v).speed(0.05)).widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Param value")
+                });
             }
         }
         RuleAction::Blackout { on } => {
@@ -629,7 +680,7 @@ fn edit_action_row(ui: &mut egui::Ui, rule_id: &str, i: usize, action: &mut Rule
         }
         RuleAction::ShowSurface { surface, visible } => {
             ui.checkbox(visible, "Show surface");
-            ui.add(egui::TextEdit::singleline(surface).desired_width(90.0));
+            surface_picker(ui, ("rule-show-surf", rule_id, i), surface, ctx);
         }
         RuleAction::FlashSurface {
             surface,
@@ -637,14 +688,17 @@ fn edit_action_row(ui: &mut egui::Ui, rule_id: &str, i: usize, action: &mut Rule
             duration_ms,
         } => {
             ui.label("Flash surface");
-            ui.add(egui::TextEdit::singleline(surface).desired_width(80.0));
+            surface_picker(ui, ("rule-flash-surf", rule_id, i), surface, ctx);
             ui.color_edit_button_srgb(rgb);
             ui.add(
                 egui::DragValue::new(duration_ms)
                     .range(200..=15_000)
                     .speed(100.0)
                     .suffix(" ms"),
-            );
+            )
+            .widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Flash duration")
+            });
         }
     }
 }
@@ -745,12 +799,12 @@ const fn trigger_kind_index(t: &RuleTrigger) -> usize {
     }
 }
 
-fn default_trigger_for_index(idx: usize) -> RuleTrigger {
+fn default_trigger_for_index(idx: usize, ctx: &RulePickContext) -> RuleTrigger {
     match idx {
         1 => RuleTrigger::CueGo { cue: String::new() },
         2 => RuleTrigger::AmbientChanged { on: true },
         3 => RuleTrigger::CameraZone {
-            zone: "zone-1".into(),
+            zone: ctx.default_zone(),
         },
         4 => RuleTrigger::HandGesture {
             gesture: "pinch".into(),
