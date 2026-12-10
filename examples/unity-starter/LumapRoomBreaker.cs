@@ -5,9 +5,9 @@ namespace Lumap.GameMode
 {
     /// <summary>
     /// Complete playable Unity Room Breaker game built on top of <see cref="LumapStage"/> and
-    /// <see cref="LumapVisionOsc"/>. Spawns bricks inside non-full-wall mapped surfaces, links
-    /// <c>portal</c> surfaces as warp portals, and makes <c>door</c> surfaces an unlockable boss
-    /// vault door. Keeps the background pure black so unmapped projector pixels stay dark.
+    /// <see cref="LumapVisionOsc"/>. Spawns perspective-warped bricks inside non-backdrop mapped
+    /// surfaces, links <c>portal</c> surfaces as warp portals, and makes <c>door</c> surfaces an
+    /// unlockable boss vault door. Keeps the background pure black so unmapped projector pixels stay dark.
     /// </summary>
     [RequireComponent(typeof(LumapStage))]
     public class LumapRoomBreaker : MonoBehaviour
@@ -15,7 +15,7 @@ namespace Lumap.GameMode
         [Header("Gameplay")]
         public float paddleSpeed = 12f;
         public float ballSpeed = 8f;
-        public float paddleY = -3.8f;
+        public float paddleY = -3.15f;
         public float paddleWidth = 2.4f;
         public float paddleHeight = 0.28f;
         public float ballRadius = 0.18f;
@@ -38,13 +38,14 @@ namespace Lumap.GameMode
         class BrickObj
         {
             public GameObject go;
-            public Rect rect;
+            public Vector2[] quad;
             public bool alive = true;
         }
 
         class ZoneObj
         {
-            public Rect rect;
+            public Vector2[] quad;
+            public Vector2 center;
             public Renderer rend;
         }
 
@@ -86,34 +87,36 @@ namespace Lumap.GameMode
                 {
                     float bw = surface.bounds != null && surface.bounds.Length >= 4 ? surface.bounds[2] : 1f;
                     float bh = surface.bounds != null && surface.bounds.Length >= 4 ? surface.bounds[3] : 1f;
-                    if (bw >= 0.92f && bh >= 0.92f)
+                    if (surface.is_backdrop || (_stage.Kit.surfaces.Count > 1 && bw >= 0.85f && bh >= 0.85f))
                     {
                         continue;
                     }
-                    Rect r = _stage.SurfaceWorldRect(surface);
+                    Vector3[] wc = _stage.SurfaceWorldCorners(surface);
+                    Vector2[] quad = ToQuad2D(wc);
+                    Vector3 center = _stage.SurfacePoint(surface, 0.5f, 0.5f);
                     if (surface.role == "portal")
                     {
-                        var go = SpawnQuad("Portal_" + surface.id, r, new Color(0.22f, 0.74f, 0.97f));
-                        _portals.Add(new ZoneObj { rect = r, rend = go.GetComponent<Renderer>() });
+                        var go = SpawnMeshObj("Portal_" + surface.id, _stage.CreateSurfaceMesh(surface), new Color(0.22f, 0.74f, 0.97f));
+                        _portals.Add(new ZoneObj { quad = quad, center = center, rend = go.GetComponent<Renderer>() });
                     }
                     else if (surface.role == "door")
                     {
-                        var go = SpawnQuad("Door_" + surface.id, r, new Color(0.58f, 0.64f, 0.72f));
-                        _doors.Add(new ZoneObj { rect = r, rend = go.GetComponent<Renderer>() });
+                        var go = SpawnMeshObj("Door_" + surface.id, _stage.CreateSurfaceMesh(surface), new Color(0.58f, 0.64f, 0.72f));
+                        _doors.Add(new ZoneObj { quad = quad, center = center, rend = go.GetComponent<Renderer>() });
                     }
                     else
                     {
-                        SpawnBrickBank(r);
+                        SpawnBrickBank(surface);
                     }
                 }
             }
 
             if (_bricks.Count == 0)
             {
-                SpawnBrickBank(new Rect(-5.5f, 0.8f, 11f, 2.8f));
+                SpawnFallbackBank(new Rect(-5.5f, 0.8f, 11f, 2.8f));
             }
 
-            _paddle = SpawnQuad("Paddle", new Rect(-paddleWidth * 0.5f, paddleY, paddleWidth, paddleHeight), new Color(0.91f, 0.44f, 0.17f)).transform;
+            _paddle = SpawnAxisQuad("Paddle", new Rect(-paddleWidth * 0.5f, paddleY, paddleWidth, paddleHeight), new Color(0.91f, 0.44f, 0.17f)).transform;
             _ball = GameObject.CreatePrimitive(PrimitiveType.Sphere).transform;
             _ball.name = "Ball";
             _ball.localScale = Vector3.one * (ballRadius * 2f);
@@ -121,10 +124,38 @@ namespace Lumap.GameMode
             ResetBall();
         }
 
-        void SpawnBrickBank(Rect area)
+        void SpawnBrickBank(LumapStage.StageSurfaceData surface)
         {
+            Rect area = _stage.SurfaceWorldRect(surface);
             int cols = Mathf.Clamp(Mathf.RoundToInt(area.width * 1.4f), 2, 6);
             int rows = Mathf.Clamp(Mathf.RoundToInt(area.height * 1.6f), 2, 4);
+            float padU = 0.06f;
+            float padV = 0.08f;
+            float gapU = 0.035f;
+            float gapV = 0.055f;
+            float cu = Mathf.Max(0.05f, (1f - 2f * padU - gapU * Mathf.Max(0, cols - 1)) / cols);
+            float cv = Mathf.Max(0.05f, (1f - 2f * padV - gapV * Mathf.Max(0, rows - 1)) / rows);
+            for (int r = 0; r < rows; r++)
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    float u0 = padU + c * (cu + gapU);
+                    float u1 = Mathf.Min(1f - padU, u0 + cu);
+                    float v0 = padV + r * (cv + gapV);
+                    float v1 = Mathf.Min(1f - padV, v0 + cv);
+                    Mesh mesh = _stage.CreateSurfaceMesh(surface, u0, v0, u1, v1);
+                    if (mesh.bounds.min.y < paddleY + 1.0f) continue;
+                    Color col = Color.HSVToRGB((r * 0.14f + c * 0.05f) % 1f, 0.78f, 0.95f);
+                    GameObject go = SpawnMeshObj("Brick", mesh, col);
+                    _bricks.Add(new BrickObj { go = go, quad = ToQuad2D(mesh.vertices) });
+                }
+            }
+        }
+
+        void SpawnFallbackBank(Rect area)
+        {
+            int cols = 6;
+            int rows = 4;
             float pad = 0.08f;
             float cw = (area.width - pad * (cols + 1)) / cols;
             float ch = (area.height - pad * (rows + 1)) / rows;
@@ -132,21 +163,31 @@ namespace Lumap.GameMode
             {
                 for (int c = 0; c < cols; c++)
                 {
-                    Rect br = new Rect(
-                        area.xMin + pad + c * (cw + pad),
-                        area.yMax - pad - (r + 1) * ch - r * pad,
-                        cw,
-                        ch
-                    );
-                    if (br.yMin < paddleY + 1.2f) continue;
+                    Rect br = new Rect(area.xMin + pad + c * (cw + pad), area.yMax - pad - (r + 1) * ch - r * pad, cw, ch);
                     Color col = Color.HSVToRGB((r * 0.14f + c * 0.05f) % 1f, 0.78f, 0.95f);
-                    GameObject go = SpawnQuad("Brick", br, col);
-                    _bricks.Add(new BrickObj { go = go, rect = br });
+                    GameObject go = SpawnAxisQuad("Brick", br, col);
+                    Vector2[] q = new[]
+                    {
+                        new Vector2(br.xMin, br.yMax),
+                        new Vector2(br.xMax, br.yMax),
+                        new Vector2(br.xMax, br.yMin),
+                        new Vector2(br.xMin, br.yMin),
+                    };
+                    _bricks.Add(new BrickObj { go = go, quad = q });
                 }
             }
         }
 
-        GameObject SpawnQuad(string objName, Rect r, Color color)
+        static GameObject SpawnMeshObj(string objName, Mesh mesh, Color color)
+        {
+            GameObject go = new GameObject(objName);
+            go.AddComponent<MeshFilter>().mesh = mesh;
+            var rend = go.AddComponent<MeshRenderer>();
+            rend.material = new Material(Shader.Find("Unlit/Color")) { color = color };
+            return go;
+        }
+
+        GameObject SpawnAxisQuad(string objName, Rect r, Color color)
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Quad);
             go.name = objName;
@@ -154,6 +195,26 @@ namespace Lumap.GameMode
             go.transform.localScale = new Vector3(r.width, r.height, 1f);
             go.GetComponent<Renderer>().material.color = color;
             return go;
+        }
+
+        static Vector2[] ToQuad2D(Vector3[] v)
+        {
+            return new[] { (Vector2)v[0], (Vector2)v[1], (Vector2)v[2], (Vector2)v[3] };
+        }
+
+        static bool PointInQuad(Vector2 p, Vector2[] q)
+        {
+            return PointInTri(p, q[0], q[1], q[2]) || PointInTri(p, q[0], q[2], q[3]);
+        }
+
+        static bool PointInTri(Vector2 p, Vector2 a, Vector2 b, Vector2 c)
+        {
+            float s1 = (p.x - b.x) * (a.y - b.y) - (a.x - b.x) * (p.y - b.y);
+            float s2 = (p.x - c.x) * (b.y - c.y) - (b.x - c.x) * (p.y - c.y);
+            float s3 = (p.x - a.x) * (c.y - a.y) - (c.x - a.x) * (p.y - a.y);
+            bool neg = s1 < 0f || s2 < 0f || s3 < 0f;
+            bool pos = s1 > 0f || s2 > 0f || s3 > 0f;
+            return !(neg && pos);
         }
 
         void ResetBall()
@@ -217,10 +278,11 @@ namespace Lumap.GameMode
                 LumapHaptics.Tap();
             }
 
+            Vector2 b2 = new Vector2(bPos.x, bPos.y);
             foreach (var brick in _bricks)
             {
                 if (!brick.alive) continue;
-                if (brick.rect.Contains(new Vector2(bPos.x, bPos.y)))
+                if (PointInQuad(b2, brick.quad))
                 {
                     brick.alive = false;
                     brick.go.SetActive(false);
@@ -234,11 +296,11 @@ namespace Lumap.GameMode
             {
                 for (int i = 0; i < _portals.Count; i++)
                 {
-                    if (_portals[i].rect.Contains(new Vector2(bPos.x, bPos.y)))
+                    if (PointInQuad(b2, _portals[i].quad))
                     {
-                        Rect dest = _portals[(i + 1) % _portals.Count].rect;
-                        bPos.x = dest.center.x;
-                        bPos.y = dest.center.y;
+                        Vector2 dest = _portals[(i + 1) % _portals.Count].center;
+                        bPos.x = dest.x;
+                        bPos.y = dest.y;
                         _warpCooldown = 0.5f;
                         LumapHaptics.Portal();
                         break;
@@ -250,7 +312,7 @@ namespace Lumap.GameMode
             foreach (var door in _doors)
             {
                 door.rend.material.color = bricksCleared ? new Color(0.98f, 0.8f, 0.08f) : new Color(0.58f, 0.64f, 0.72f);
-                if (door.rect.Contains(new Vector2(bPos.x, bPos.y)))
+                if (PointInQuad(b2, door.quad))
                 {
                     if (bricksCleared)
                     {

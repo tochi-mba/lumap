@@ -21,10 +21,18 @@ pub fn act(app: &mut LumapApp, action: &Action) -> Result<Option<Value>, String>
             sender,
             export,
             rumble,
+            clip_to_surfaces,
+            show_surface_guides,
         } => {
             if let Some(sender) = sender {
                 let name = sender.clone();
                 e.game_settings(|g| g.spout_sender = name);
+            }
+            if let Some(clip) = *clip_to_surfaces {
+                e.game_settings(|g| g.clip_to_surfaces = clip);
+            }
+            if let Some(guides) = *show_surface_guides {
+                e.game_settings(|g| g.show_surface_guides = guides);
             }
             match builtin {
                 Some(true) => e.start_builtin_game(),
@@ -275,6 +283,8 @@ pub fn state(app: &LumapApp) -> Value {
         "sender": standing.sender,
         "spout_available": standing.spout_available,
         "builtin": standing.builtin_active,
+        "clip_to_surfaces": e.project.game.clip_to_surfaces,
+        "show_surface_guides": e.project.game.show_surface_guides,
         "hud": hud,
         "last_export": standing.last_export.map(|p| p.display().to_string()),
         "controller": {
@@ -330,6 +340,8 @@ mod tests {
                 sender: None,
                 export: Some(dir.path().display().to_string()),
                 rumble: Some("portal".into()),
+                clip_to_surfaces: Some(true),
+                show_surface_guides: Some(true),
             },
         )
         .unwrap()
@@ -338,8 +350,11 @@ mod tests {
         assert_eq!(started["enabled"], true);
         assert_eq!(started["builtin"], true);
         assert_eq!(started["phase"], "live");
+        assert_eq!(started["clip_to_surfaces"], true);
+        assert_eq!(started["show_surface_guides"], true);
         assert!(started["hud"]["waiting_launch"].as_bool().unwrap());
         assert!(dir.path().join("stage.json").is_file());
+        assert!(dir.path().join("stage_mask.png").is_file());
         assert!(a.editor.game.pending_rumble.is_some());
 
         let restarted = act(
@@ -351,6 +366,8 @@ mod tests {
                 sender: None,
                 export: None,
                 rumble: None,
+                clip_to_surfaces: None,
+                show_surface_guides: None,
             },
         )
         .unwrap()
@@ -366,12 +383,16 @@ mod tests {
                 sender: Some("unity-stage".into()),
                 export: None,
                 rumble: None,
+                clip_to_surfaces: Some(false),
+                show_surface_guides: Some(false),
             },
         )
         .unwrap()
         .unwrap();
         assert_eq!(stopped["enabled"], false);
         assert_eq!(stopped["builtin"], false);
+        assert_eq!(stopped["clip_to_surfaces"], false);
+        assert_eq!(stopped["show_surface_guides"], false);
         assert_eq!(stopped["sender"], "unity-stage");
     }
 

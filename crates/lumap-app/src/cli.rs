@@ -347,6 +347,14 @@ pub fn write_stage_kit(
     let png_path = dir.join("stage_template.png");
     img.save(&png_path)
         .with_context(|| format!("writing {}", png_path.display()))?;
+
+    let (mw, mh, mask_rgba) = lumap_core::game::render_stage_mask_rgba(&kit);
+    let mask_img = image::RgbaImage::from_raw(mw, mh, mask_rgba)
+        .context("building stage_mask.png image buffer")?;
+    let mask_path = dir.join("stage_mask.png");
+    mask_img
+        .save(&mask_path)
+        .with_context(|| format!("writing {}", mask_path.display()))?;
     Ok(kit)
 }
 

@@ -456,6 +456,14 @@ pub fn show_output_windows(
                     }
                 }
             }
+            if editor.project.game.enabled
+                && editor.project.game.show_surface_guides
+                && !editor.show_mode
+                && scan.is_none()
+                && revealed.is_none()
+            {
+                paint_game_surface_guides(ui.painter(), rect, editor, &id);
+            }
             if editing {
                 let response = ui.allocate_rect(rect, Sense::click_and_drag());
                 let map = Mapping { rect };
@@ -550,6 +558,97 @@ fn draw_wall_toast(
         galley,
         egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
     );
+}
+
+/// Draws live semantic alignment outlines, 8% safe margins, and role labels over calibrated
+/// architectural surfaces so external games can be aligned flush on the physical room walls.
+fn paint_game_surface_guides(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    editor: &Editor,
+    output_id: &str,
+) {
+    let kit = lumap_core::game::build_stage_kit(&editor.project);
+    let any_architectural = kit.surfaces.iter().any(|s| !s.is_backdrop);
+    let stage_by_id: HashMap<&str, &lumap_core::game::StageSurface> = kit
+        .surfaces
+        .iter()
+        .filter(|s| s.output_id == output_id && (!any_architectural || !s.is_backdrop))
+        .map(|s| (s.id.as_str(), s))
+        .collect();
+    if stage_by_id.is_empty() {
+        return;
+    }
+    let map = Mapping { rect };
+    let bilerp = |c: [egui::Pos2; 4], u: f32, v: f32| -> egui::Pos2 {
+        let tx = c[0].x + (c[1].x - c[0].x) * u;
+        let ty = c[0].y + (c[1].y - c[0].y) * u;
+        let bx = c[3].x + (c[2].x - c[3].x) * u;
+        let by = c[3].y + (c[2].y - c[3].y) * u;
+        egui::pos2(tx + (bx - tx) * v, ty + (by - ty) * v)
+    };
+
+    for s in &editor.project.surfaces {
+        let Some(stage_surface) = stage_by_id.get(s.id.as_str()) else {
+            continue;
+        };
+        let norm_corners = match &s.warp {
+            lumap_core::warp::WarpKind::Quad(q) => q.corners,
+            lumap_core::warp::WarpKind::Bezier(b) => [
+                b.evaluate(0.0, 0.0),
+                b.evaluate(1.0, 0.0),
+                b.evaluate(1.0, 1.0),
+                b.evaluate(0.0, 1.0),
+            ],
+        };
+        let pts = norm_corners.map(|c| map.to_screen(c));
+        let col = match stage_surface.role.as_str() {
+            "portal" => egui::Color32::from_rgb(56, 189, 248),
+            "door" => egui::Color32::from_rgb(250, 204, 21),
+            _ => egui::Color32::from_rgb(232, 111, 44),
+        };
+        let outer = egui::Stroke::new(2.0, col);
+        let safe_stroke = egui::Stroke::new(
+            1.0,
+            egui::Color32::from_rgba_unmultiplied(col.r(), col.g(), col.b(), 120),
+        );
+        let safe = [
+            bilerp(pts, 0.08, 0.08),
+            bilerp(pts, 0.92, 0.08),
+            bilerp(pts, 0.92, 0.92),
+            bilerp(pts, 0.08, 0.92),
+        ];
+        for i in 0..4 {
+            painter.line_segment([pts[i], pts[(i + 1) % 4]], outer);
+            painter.line_segment([safe[i], safe[(i + 1) % 4]], safe_stroke);
+            painter.circle_filled(pts[i], 3.5, col);
+        }
+        let center = bilerp(pts, 0.5, 0.5);
+        let label = format!("{} · {}", stage_surface.id, stage_surface.role);
+        let galley = painter.layout_no_wrap(
+            label,
+            egui::FontId::proportional((rect.height() * 0.016).clamp(11.0, 18.0)),
+            egui::Color32::from_rgb(245, 245, 248),
+        );
+        let pad = egui::vec2(8.0, 4.0);
+        let badge = egui::Rect::from_center_size(center, galley.size() + pad * 2.0);
+        painter.rect_filled(
+            badge,
+            egui::CornerRadius::same(6),
+            egui::Color32::from_rgba_unmultiplied(10, 12, 16, 220),
+        );
+        painter.rect_stroke(
+            badge,
+            egui::CornerRadius::same(6),
+            egui::Stroke::new(1.0, col),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(
+            badge.min + pad,
+            galley,
+            egui::Color32::from_rgb(245, 245, 248),
+        );
+    }
 }
 
 #[cfg(test)]

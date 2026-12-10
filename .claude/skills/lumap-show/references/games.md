@@ -12,10 +12,10 @@ physical wall using `source_quad` perspective warps.
 - `*_portal` -> `"role": "portal"` (linked warp portals in Room Breaker).
 - `*_door` -> `"role": "door"` (boss vault door: locked while bricks remain, gold when clear).
 - `*_wall`, `*_floor`, `*_ceiling`, `*_window`, `*_pillar`, `*_table`, `*_screen` -> matching role.
-- Full-frame backdrop surfaces (`bounds[2] >= 0.92 && bounds[3] >= 0.92`) are left out of brick
-  spawning so gameplay stays on real architectural features and never floods the whole room.
-- Every surface includes `bounds` (`[x, y, w, h]` normalised 0..1), `corners` (4 normalised quad
-  points), and `aspect_ratio` (rectified physical ratio so sprites/UI never stretch).
+- Full-wall backdrop surfaces (`is_backdrop: true` — covering `>= 85%` of the stage, enclosing 2+ architectural surfaces over `>= 55%` area, or named `room`/`backdrop`/`background`/`canvas`/`full` over `>= 45%` area) are excluded from brick spawning in Room Breaker and can be hidden automatically during external Spout play with **Clip to calibrated surfaces only** (`[game].clip_to_surfaces = true`).
+- Unused enabled outputs with zero mapped surfaces do not inflate `canvas_width`/`canvas_height`, keeping single-active-projector layouts aligned 1:1.
+- Every surface includes `bounds` (`[x, y, w, h]` normalised 0..1), `corners` (4 normalised quad points), `corners_flat` (8-float array for Unity `JsonUtility`), `is_backdrop`, `z`, and `aspect_ratio` (rectified physical ratio so sprites/UI never stretch).
+- `lumap export-stage` writes `stage.json`, role-coded `stage_template.png` (with 3x3 perspective sub-grids and 8% safe margins), and `stage_mask.png` (white stencil over `#000000` black). Toggle `[game].show_surface_guides` to draw those alignment outlines directly on the projector wall over any running game.
 
 ## 2. Pure Black & No Edge Bleed
 

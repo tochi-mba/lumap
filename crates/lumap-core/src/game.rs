@@ -60,12 +60,18 @@ pub struct GameConfig {
     pub stick_deadzone: u8,
     /// `DualShock` 4 lightbar RGB color, hardware blink timing, and game reactivity.
     pub lightbar: LightbarConfig,
-    /// Last optically scanned position of the primary controller in the room (persisted with show).
+    /// Primary controller's optically scanned room location (persisted with show).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_location: Option<ControllerLocation>,
     /// All optically located controllers when scanning multiple connected `DualShock` 4 pads.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub controller_locations: Vec<ControllerLocation>,
+    /// Hard-clip Game Mode to architectural surfaces only (skipping backdrop surfaces).
+    #[serde(default)]
+    pub clip_to_surfaces: bool,
+    /// Draw live semantic surface alignment outlines and safe-margin labels over the projector wall.
+    #[serde(default)]
+    pub show_surface_guides: bool,
 }
 
 impl Default for GameConfig {
@@ -85,6 +91,8 @@ impl Default for GameConfig {
             lightbar: LightbarConfig::default(),
             controller_location: None,
             controller_locations: Vec::new(),
+            clip_to_surfaces: false,
+            show_surface_guides: false,
         }
     }
 }
@@ -117,6 +125,8 @@ impl GameConfig {
             ["deadzone"] => Some(ParamValue::Number(f64::from(self.stick_deadzone))),
             ["spout_sender"] => Some(ParamValue::Text(self.spout_sender.clone())),
             ["osc_port"] => Some(ParamValue::Number(f64::from(self.osc_port))),
+            ["clip_to_surfaces"] => Some(ParamValue::Bool(self.clip_to_surfaces)),
+            ["show_surface_guides"] => Some(ParamValue::Bool(self.show_surface_guides)),
             _ => None,
         }
     }
@@ -136,6 +146,15 @@ impl GameConfig {
                 Some(value.as_bool().map(|v| self.keep_game_focus = v).is_some())
             }
             ["vibration"] => Some(value.as_bool().map(|v| self.vibration = v).is_some()),
+            ["clip_to_surfaces"] => {
+                Some(value.as_bool().map(|v| self.clip_to_surfaces = v).is_some())
+            }
+            ["show_surface_guides"] => Some(
+                value
+                    .as_bool()
+                    .map(|v| self.show_surface_guides = v)
+                    .is_some(),
+            ),
             ["vibration_percent"] => Some(
                 value
                     .as_f64()
@@ -216,6 +235,15 @@ pub struct StageSurface {
     pub corners: [[f32; 2]; 4],
     /// Rectified physical aspect ratio (`width / height`) so games avoid stretching sprites or UI.
     pub aspect_ratio: f32,
+    /// True when this surface is a full-room backdrop container spanning multiple architectural surfaces.
+    #[serde(default)]
+    pub is_backdrop: bool,
+    /// Layer stacking order (`z`) copied from the lumap surface.
+    #[serde(default)]
+    pub z: i32,
+    /// Flattened corners `[tl.x, tl.y, tr.x, tr.y, br.x, br.y, bl.x, bl.y]` for Unity `JsonUtility`.
+    #[serde(default)]
+    pub corners_flat: [f32; 8],
 }
 
 impl StageKit {
@@ -249,18 +277,52 @@ pub fn infer_surface_role(id: &str) -> &'static str {
     "surface"
 }
 
-/// Stage pixel origin `(x, y, w, h)` for each enabled output, plus the overall stage bounds
+/// Stage pixel origin `(x, y, w, h)` for each active output, plus the overall stage bounds
 /// `(min_x, min_y, stage_w, stage_h)`.
+///
+/// Unused outputs with zero included surfaces do not stretch the stage canvas when at least one
+/// included output owns mapped surfaces; multi-projector shows keep all active outputs together.
 fn stage_output_rects(project: &Project) -> (HashMap<String, [f64; 4]>, [f64; 4]) {
     let enabled: Vec<&Output> = project.outputs.iter().filter(|o| o.enabled).collect();
-    let list: Vec<&Output> = if enabled.is_empty() {
+    let base_list: Vec<&Output> = if enabled.is_empty() {
         project.outputs.iter().collect()
     } else {
         enabled
     };
-    if list.is_empty() {
+    if base_list.is_empty() {
         return (HashMap::new(), [0.0, 0.0, 1920.0, 1080.0]);
     }
+    let used_outputs: std::collections::HashSet<&str> = project
+        .surfaces
+        .iter()
+        .filter(|s| {
+            project
+                .game
+                .surface_id
+                .as_deref()
+                .is_none_or(|only| s.id == only)
+        })
+        .map(|s| s.output.as_str())
+        .collect();
+    let with_surfaces: Vec<&Output> = base_list
+        .iter()
+        .copied()
+        .filter(|o| used_outputs.contains(o.id.as_str()))
+        .collect();
+    let list: Vec<&Output> = if with_surfaces.is_empty() {
+        let placed: Vec<&Output> = base_list
+            .iter()
+            .copied()
+            .filter(|o| o.placement.is_some())
+            .collect();
+        if placed.is_empty() {
+            base_list
+        } else {
+            placed
+        }
+    } else {
+        with_surfaces
+    };
     let all_placed = list.iter().all(|o| o.placement.is_some());
     let mut rects = HashMap::new();
     let mut cursor_x = 0.0;
@@ -377,6 +439,16 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         } else {
             stage_pts
         };
+        let corners_flat = [
+            corners[0][0],
+            corners[0][1],
+            corners[1][0],
+            corners[1][1],
+            corners[2][0],
+            corners[2][1],
+            corners[3][0],
+            corners[3][1],
+        ];
         surfaces.push(StageSurface {
             id: s.id.clone(),
             name: s.id.clone(),
@@ -385,8 +457,12 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
             bounds,
             corners,
             aspect_ratio: rectified_aspect(local, ow, oh),
+            is_backdrop: false,
+            z: s.z,
+            corners_flat,
         });
     }
+    mark_backdrop_surfaces(&mut surfaces);
     let project_name = if project.name.trim().is_empty() {
         "Untitled show".to_string()
     } else {
@@ -411,6 +487,41 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
     }
 }
 
+/// Marks full-wall / container surfaces (`"room"`, `"backdrop"`, or quads enclosing multiple
+/// architectural surfaces) so built-in and Unity games can skip or dim them cleanly.
+fn mark_backdrop_surfaces(surfaces: &mut [StageSurface]) {
+    if surfaces.len() <= 1 {
+        return;
+    }
+    let centers: Vec<[f32; 2]> = surfaces
+        .iter()
+        .map(|s| {
+            [
+                s.bounds[0] + s.bounds[2] * 0.5,
+                s.bounds[1] + s.bounds[3] * 0.5,
+            ]
+        })
+        .collect();
+    for (i, s) in surfaces.iter_mut().enumerate() {
+        let [bx, by, bw, bh] = s.bounds;
+        let area = bw * bh;
+        let contains_others = centers
+            .iter()
+            .enumerate()
+            .filter(|&(j, _)| j != i)
+            .filter(|&(_, [cx, cy])| *cx >= bx && *cx <= bx + bw && *cy >= by && *cy <= by + bh)
+            .count();
+        let lower = s.id.to_ascii_lowercase();
+        let named_backdrop = matches!(
+            lower.as_str(),
+            "room" | "backdrop" | "background" | "canvas" | "full"
+        );
+        s.is_backdrop = (bw >= 0.85 && bh >= 0.85)
+            || (contains_others >= 2 && area >= 0.55)
+            || (named_backdrop && area >= 0.45);
+    }
+}
+
 impl Project {
     /// Returns a renderable copy of the project with the live Game Mode Spout feed mapped onto
     /// the stage surfaces (either a single chosen surface or perspective-mapped across every stage
@@ -418,20 +529,27 @@ impl Project {
     #[must_use]
     pub fn with_game(&self, spout_source_id: &str) -> Self {
         let kit = build_stage_kit(self);
-        let corners_by_id: HashMap<&str, [[f32; 2]; 4]> = kit
-            .surfaces
-            .iter()
-            .map(|s| (s.id.as_str(), s.corners))
-            .collect();
+        let clip_backdrops = self.game.clip_to_surfaces
+            && self.game.surface_id.is_none()
+            && kit.surfaces.iter().any(|s| !s.is_backdrop);
+        let stage_by_id: HashMap<&str, &StageSurface> =
+            kit.surfaces.iter().map(|s| (s.id.as_str(), s)).collect();
         let surfaces = self
             .surfaces
             .iter()
             .filter_map(|s| {
-                let stage_corners = corners_by_id.get(s.id.as_str())?;
+                let stage_surface = stage_by_id.get(s.id.as_str())?;
+                if clip_backdrops && stage_surface.is_backdrop {
+                    return None;
+                }
                 let source_quad = if self.game.surface_id.is_some() {
                     None
                 } else {
-                    Some(stage_corners.map(|[x, y]| Vec2::new(f64::from(x), f64::from(y))))
+                    Some(
+                        stage_surface
+                            .corners
+                            .map(|[x, y]| Vec2::new(f64::from(x), f64::from(y))),
+                    )
                 };
                 Some(Surface {
                     source: spout_source_id.to_string(),
@@ -476,13 +594,39 @@ impl Project {
     }
 }
 
-/// Renders a dark blueprint preview image (`width`, `height`, RGBA8 bytes) of `kit` so game
-/// developers can import `stage_template.png` as a level-design overlay.
-#[must_use]
-pub fn render_stage_template_rgba(kit: &StageKit) -> (u32, u32, Vec<u8>) {
+fn template_dimensions(kit: &StageKit) -> (u32, u32) {
     let target_w = kit.canvas_width.clamp(640, 1920);
     let aspect = f64::from(kit.canvas_height.max(1)) / f64::from(kit.canvas_width.max(1));
     let target_h = ((f64::from(target_w) * aspect).round() as u32).clamp(360, 1280);
+    (target_w, target_h)
+}
+
+fn role_color(role: &str, is_backdrop: bool) -> [u8; 4] {
+    if is_backdrop {
+        return [100, 116, 139, 170];
+    }
+    match role {
+        "portal" => [56, 189, 248, 255],
+        "door" => [250, 204, 21, 255],
+        _ => [232, 111, 44, 255],
+    }
+}
+
+fn bilerp_pts(pts: [(f32, f32); 4], u: f32, v: f32) -> (f32, f32) {
+    let top_x = pts[0].0 + (pts[1].0 - pts[0].0) * u;
+    let top_y = pts[0].1 + (pts[1].1 - pts[0].1) * u;
+    let bot_x = pts[3].0 + (pts[2].0 - pts[3].0) * u;
+    let bot_y = pts[3].1 + (pts[2].1 - pts[3].1) * u;
+    (top_x + (bot_x - top_x) * v, top_y + (bot_y - top_y) * v)
+}
+
+/// Renders a dark blueprint preview image (`width`, `height`, RGBA8 bytes) of `kit` so game
+/// developers can import `stage_template.png` as a level-design overlay with perspective grids,
+/// role colours, and 8% safe margins.
+#[must_use]
+#[allow(clippy::too_many_lines)]
+pub fn render_stage_template_rgba(kit: &StageKit) -> (u32, u32, Vec<u8>) {
+    let (target_w, target_h) = template_dimensions(kit);
     let mut buf = vec![0u8; (target_w * target_h * 4) as usize];
     // Background: #0E1117.
     for px in buf.chunks_exact_mut(4) {
@@ -512,30 +656,100 @@ pub fn render_stage_template_rgba(kit: &StageKit) -> (u32, u32, Vec<u8>) {
     }
     let wf = target_w as f32;
     let hf = target_h as f32;
-    let signal = [232, 111, 44, 255];
-    let fill = [232, 111, 44, 38];
     let text_col = [236, 240, 245, 255];
     for s in &kit.surfaces {
         let pts = s.corners.map(|c| (c[0] * wf, c[1] * hf));
+        let stroke = role_color(&s.role, s.is_backdrop);
+        if s.is_backdrop {
+            for i in 0..4 {
+                draw_line(
+                    &mut buf,
+                    target_w,
+                    target_h,
+                    pts[i],
+                    pts[(i + 1) % 4],
+                    stroke,
+                );
+            }
+            continue;
+        }
+        let fill = [stroke[0], stroke[1], stroke[2], 40];
         fill_quad(&mut buf, target_w, target_h, pts, fill);
+        let sub_grid = [stroke[0], stroke[1], stroke[2], 75];
+        for t in [1.0 / 3.0, 2.0 / 3.0] {
+            draw_line(
+                &mut buf,
+                target_w,
+                target_h,
+                bilerp_pts(pts, t, 0.0),
+                bilerp_pts(pts, t, 1.0),
+                sub_grid,
+            );
+            draw_line(
+                &mut buf,
+                target_w,
+                target_h,
+                bilerp_pts(pts, 0.0, t),
+                bilerp_pts(pts, 1.0, t),
+                sub_grid,
+            );
+        }
+        let safe = [
+            bilerp_pts(pts, 0.08, 0.08),
+            bilerp_pts(pts, 0.92, 0.08),
+            bilerp_pts(pts, 0.92, 0.92),
+            bilerp_pts(pts, 0.08, 0.92),
+        ];
+        let safe_col = [stroke[0], stroke[1], stroke[2], 120];
         for i in 0..4 {
+            draw_line(
+                &mut buf,
+                target_w,
+                target_h,
+                safe[i],
+                safe[(i + 1) % 4],
+                safe_col,
+            );
             let a = pts[i];
             let b = pts[(i + 1) % 4];
-            draw_line(&mut buf, target_w, target_h, a, b, signal);
+            draw_line(&mut buf, target_w, target_h, a, b, stroke);
             draw_line(
                 &mut buf,
                 target_w,
                 target_h,
                 (a.0 + 1.0, a.1),
                 (b.0 + 1.0, b.1),
-                signal,
+                stroke,
             );
-            draw_dot(&mut buf, target_w, target_h, a.0, a.1, 4, signal);
+            draw_dot(&mut buf, target_w, target_h, a.0, a.1, 4, stroke);
         }
         let cx = ((s.bounds[0] + s.bounds[2] * 0.5) * wf) as i32;
         let cy = ((s.bounds[1] + s.bounds[3] * 0.5) * hf) as i32;
-        let label = format!("{} ({:.2}:1)", s.id, s.aspect_ratio);
+        let label = format!("{} [{}] ({:.2}:1)", s.id, s.role, s.aspect_ratio);
         draw_text_centered(&mut buf, target_w, target_h, cx, cy, &label, text_col);
+    }
+    (target_w, target_h, buf)
+}
+
+/// Renders a hard black-and-white stencil mask (`stage_mask.png`) over pure `#000000` black where
+/// every non-backdrop surface quad is solid white `[255, 255, 255, 255]` so game cameras, shaders,
+/// and compositors can clip strictly inside calibrated surfaces.
+#[must_use]
+pub fn render_stage_mask_rgba(kit: &StageKit) -> (u32, u32, Vec<u8>) {
+    let (target_w, target_h) = template_dimensions(kit);
+    let mut buf = vec![0u8; (target_w * target_h * 4) as usize];
+    for px in buf.chunks_exact_mut(4) {
+        px.copy_from_slice(&[0, 0, 0, 255]);
+    }
+    let wf = target_w as f32;
+    let hf = target_h as f32;
+    let any_architectural = kit.surfaces.iter().any(|s| !s.is_backdrop);
+    for s in &kit.surfaces {
+        if any_architectural && s.is_backdrop {
+            continue;
+        }
+        let pts = s.corners.map(|c| (c[0] * wf, c[1] * hf));
+        fill_quad(&mut buf, target_w, target_h, pts, [255, 255, 255, 255]);
     }
     (target_w, target_h, buf)
 }
@@ -698,6 +912,8 @@ pub(crate) const fn glyph_3x5(ch: char) -> [u8; 5] {
         ':' => [0b000, 0b010, 0b000, 0b010, 0b000],
         '(' => [0b001, 0b010, 0b010, 0b010, 0b001],
         ')' => [0b100, 0b010, 0b010, 0b010, 0b100],
+        '[' => [0b011, 0b010, 0b010, 0b010, 0b011],
+        ']' => [0b110, 0b010, 0b010, 0b010, 0b110],
         _ => [0b000; 5],
     }
 }
@@ -828,5 +1044,47 @@ mod tests {
         assert!(rgba
             .chunks_exact(4)
             .any(|px| px[0] > 200 && px[1] > 80 && px[2] < 80));
+
+        let (mw, mh, mask) = render_stage_mask_rgba(&kit);
+        assert_eq!((mw, mh), (w, h));
+        assert!(mask.chunks_exact(4).any(|px| px == [255, 255, 255, 255]));
+        assert!(mask.chunks_exact(4).any(|px| px == [0, 0, 0, 255]));
+    }
+
+    #[test]
+    fn unused_unplaced_output_does_not_stretch_stage_and_clip_drops_backdrop() {
+        let text = include_str!("../../../examples/atelier-room-game.lumap.toml");
+        let mut p = Project::from_toml(text).unwrap();
+        // Add an extra enabled, unplaced projector with zero surfaces (mirrors live lab show).
+        p.outputs.push(Output {
+            id: "output".into(),
+            width: 1920,
+            height: 1080,
+            enabled: true,
+            blend: crate::blend::EdgeBlend::none(),
+            color: crate::project::ColorAdjust::default(),
+            placement: None,
+            overlay: None,
+            scan: None,
+        });
+        let kit = build_stage_kit(&p);
+        assert_eq!(kit.canvas_width, 1920);
+        assert_eq!(kit.canvas_height, 1080);
+
+        let room = kit.surfaces.iter().find(|s| s.id == "room").unwrap();
+        assert!(room.is_backdrop);
+        assert!(room.bounds[2] > 0.99 && room.bounds[3] > 0.99);
+        let door = kit.surfaces.iter().find(|s| s.id == "status_door").unwrap();
+        assert!(!door.is_backdrop);
+        assert_eq!(door.corners_flat[0], door.corners[0][0]);
+        assert_eq!(door.corners_flat[5], door.corners[2][1]);
+
+        let unclipped = p.with_game(GAME_SOURCE_ID);
+        assert!(unclipped.surfaces.iter().any(|s| s.id == "room"));
+
+        p.game.clip_to_surfaces = true;
+        let clipped = p.with_game(GAME_SOURCE_ID);
+        assert!(!clipped.surfaces.iter().any(|s| s.id == "room"));
+        assert!(clipped.surfaces.iter().any(|s| s.id == "status_door"));
     }
 }

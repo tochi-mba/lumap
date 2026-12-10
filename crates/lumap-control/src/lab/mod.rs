@@ -562,12 +562,18 @@ pub enum Action {
         /// Spout sender name expected by Game Mode.
         #[serde(default)]
         sender: Option<String>,
-        /// Directory path to export `stage.json` and `stage_template.png` into.
+        /// Directory path to export `stage.json`, `stage_template.png`, and `stage_mask.png` into.
         #[serde(default)]
         export: Option<String>,
         /// Trigger a rumble preset or custom `l,r,ms[,hz]` pulse immediately.
         #[serde(default)]
         rumble: Option<String>,
+        /// Hard-clip Game Mode to architectural surfaces only (dropping full-wall backdrops).
+        #[serde(default)]
+        clip_to_surfaces: Option<bool>,
+        /// Draw live semantic surface alignment outlines and safe margins on the projector wall.
+        #[serde(default)]
+        show_surface_guides: Option<bool>,
     },
     /// Controller Room Lamp controls: priority mode, animated effect, ambient behaviour,
     /// brightness, RGB colour, and game reactivity.

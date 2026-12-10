@@ -17,9 +17,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// Resolution the built-in Room Breaker arcade engine renders at.
-const ARCADE_WIDTH: u32 = 960;
+const ARCADE_WIDTH: u32 = 1280;
 /// Height the built-in Room Breaker arcade engine renders at.
-const ARCADE_HEIGHT: u32 = 540;
+const ARCADE_HEIGHT: u32 = 720;
 
 /// Current lifecycle phase of Game Mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -218,6 +218,20 @@ impl Editor {
             .map(|g| g.lock().unwrap_or_else(PoisonError::into_inner).hud())
     }
 
+    /// Opens placed, enabled projector windows when no projector window is open yet so Game Mode
+    /// appears on the wall right away instead of leaving desktop wallpaper behind.
+    fn ensure_game_outputs_open(&mut self) {
+        if self.open_outputs.is_empty() && !self.show_mode {
+            self.open_outputs = self
+                .project
+                .outputs
+                .iter()
+                .filter(|o| o.enabled && o.placement.is_some())
+                .map(|o| o.id.clone())
+                .collect();
+        }
+    }
+
     /// Starts the built-in Room Breaker game mapped to the current calibrated room surfaces.
     pub fn start_builtin_game(&mut self) {
         let kit = build_stage_kit(&self.project);
@@ -227,6 +241,7 @@ impl Editor {
         self.game.pointer_x = None;
         self.game.bound_sender = None;
         self.edit(|p| p.game.enabled = true);
+        self.ensure_game_outputs_open();
         self.sources.insert(
             GAME_SOURCE_ID.to_string(),
             Box::new(ArcadeFrameSource::new(arcade)),
@@ -505,6 +520,7 @@ impl Editor {
         }
         let changed = self.game_settings(|g| g.enabled = enabled);
         if enabled {
+            self.ensure_game_outputs_open();
             self.sync_game_source();
             self.status = format!(
                 "Game Mode on: waiting for Spout sender {:?}",
@@ -559,13 +575,13 @@ impl Editor {
         }
     }
 
-    /// Exports `stage.json` and `stage_template.png` into `dir`.
+    /// Exports `stage.json`, `stage_template.png`, and `stage_mask.png` into `dir`.
     pub fn export_stage_kit(&mut self, dir: &Path) -> anyhow::Result<PathBuf> {
         let kit = crate::cli::write_stage_kit(&self.project, dir)?;
         let out = dir.to_path_buf();
         self.game.last_export = Some(out.clone());
         self.status = format!(
-            "Exported Stage Kit ({}x{}, {} surface(s)) to {}",
+            "Exported Stage Kit (stage.json, stage_template.png, stage_mask.png · {}x{}, {} surface(s)) to {}",
             kit.canvas_width,
             kit.canvas_height,
             kit.surfaces.len(),
@@ -637,14 +653,30 @@ mod tests {
     }
 
     #[test]
-    fn export_stage_kit_writes_json_and_template_png() {
+    fn export_stage_kit_writes_json_template_and_mask_png() {
         let mut e = Editor::new(demo_project(), None);
         let dir = tempfile::tempdir().unwrap();
         let out = e.export_stage_kit(dir.path()).unwrap();
         assert_eq!(out, dir.path());
         assert!(dir.path().join("stage.json").is_file());
         assert!(dir.path().join("stage_template.png").is_file());
+        assert!(dir.path().join("stage_mask.png").is_file());
         assert_eq!(e.game_standing().last_export.as_deref(), Some(dir.path()));
+    }
+
+    #[test]
+    fn starting_game_auto_opens_only_placed_enabled_outputs() {
+        let mut p = demo_project();
+        p.outputs[0].placement = Some(lumap_core::project::Placement {
+            monitor: String::new(),
+            x: 1920,
+            y: 0,
+        });
+        p.outputs[1].placement = None;
+        let mut e = Editor::new(p, None);
+        assert!(e.open_outputs.is_empty());
+        e.start_builtin_game();
+        assert_eq!(e.open_outputs, vec!["left".to_string()]);
     }
 
     #[test]

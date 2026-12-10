@@ -15,10 +15,10 @@ const BASE_BALL_SPEED: f32 = 0.62;
 const MAX_BALL_SPEED: f32 = 1.15;
 /// Ball collision radius in normalised stage width units.
 const BALL_RADIUS: f32 = 0.011;
-/// Paddle vertical centre in normalised stage coordinates.
-const PADDLE_Y: f32 = 0.91;
+/// Paddle vertical centre in normalised stage coordinates (clears low tables from steep angles).
+const PADDLE_Y: f32 = 0.85;
 /// Paddle half-height in normalised stage coordinates.
-const PADDLE_HALF_H: f32 = 0.012;
+const PADDLE_HALF_H: f32 = 0.013;
 /// Default paddle width.
 const BASE_PADDLE_W: f32 = 0.16;
 /// Widened paddle width during a `WidePaddle` power-up.
@@ -78,6 +78,7 @@ pub(super) struct SurfaceZone {
 #[derive(Debug, Clone)]
 pub(super) struct Brick {
     pub rect: [f32; 4],
+    pub corners: [[f32; 2]; 4],
     pub color: [u8; 3],
     pub hp: u8,
     pub alive: bool,
@@ -125,7 +126,6 @@ pub(super) struct Particle {
 /// Playable room-aware breakout + portal + boss-door game state.
 #[derive(Debug, Clone)]
 pub struct RoomBreaker {
-    pub(super) kit: StageKit,
     pub(super) banks: Vec<SurfaceZone>,
     pub(super) portals: Vec<SurfaceZone>,
     pub(super) doors: Vec<SurfaceZone>,
@@ -156,7 +156,9 @@ impl RoomBreaker {
         let mut doors = Vec::new();
 
         for s in &kit.surfaces {
-            if s.bounds[2] >= 0.92 && s.bounds[3] >= 0.92 {
+            if s.is_backdrop
+                || (kit.surfaces.len() > 1 && s.bounds[2] >= 0.85 && s.bounds[3] >= 0.85)
+            {
                 continue;
             }
             let zone = SurfaceZone {
@@ -186,7 +188,6 @@ impl RoomBreaker {
         }
 
         let mut game = Self {
-            kit: kit.clone(),
             banks,
             portals,
             doors,
@@ -298,29 +299,38 @@ impl RoomBreaker {
             [244, 114, 182],
         ];
         for (bank_idx, bank) in self.banks.iter().enumerate() {
-            let [bx, by, bw, bh] = bank.bounds;
+            let [_, _, bw, bh] = bank.bounds;
             let cols = ((bw * 22.0).round() as usize).clamp(2, 7);
             let rows = ((bh * 18.0).round() as usize).clamp(2, 5);
-            let pad_x = (bw * 0.06).max(0.004);
-            let pad_y = (bh * 0.08).max(0.004);
-            let inner_w = (bw - 2.0 * pad_x).max(0.02);
-            let inner_h = (bh - 2.0 * pad_y).max(0.02);
-            let gap = 0.004;
-            let cell_w =
-                ((inner_w - gap * (cols.saturating_sub(1) as f32)) / cols as f32).max(0.01);
-            let cell_h =
-                ((inner_h - gap * (rows.saturating_sub(1) as f32)) / rows as f32).max(0.01);
+            let pad_u = 0.06_f32;
+            let pad_v = 0.08_f32;
+            let gap_u = 0.035_f32;
+            let gap_v = 0.055_f32;
+            let span_u = (1.0 - 2.0 * pad_u - gap_u * (cols.saturating_sub(1) as f32)).max(0.05);
+            let span_v = (1.0 - 2.0 * pad_v - gap_v * (rows.saturating_sub(1) as f32)).max(0.05);
+            let cell_u = span_u / cols as f32;
+            let cell_v = span_v / rows as f32;
             for r in 0..rows {
                 for c in 0..cols {
-                    let x = bx + pad_x + c as f32 * (cell_w + gap);
-                    let y = by + pad_y + r as f32 * (cell_h + gap);
-                    if y + cell_h > PADDLE_Y - 0.12 {
+                    let u0 = pad_u + c as f32 * (cell_u + gap_u);
+                    let u1 = (u0 + cell_u).min(1.0 - pad_u);
+                    let v0 = pad_v + r as f32 * (cell_v + gap_v);
+                    let v1 = (v0 + cell_v).min(1.0 - pad_v);
+                    let corners = [
+                        bilerp_quad(bank.corners, u0, v0),
+                        bilerp_quad(bank.corners, u1, v0),
+                        bilerp_quad(bank.corners, u1, v1),
+                        bilerp_quad(bank.corners, u0, v1),
+                    ];
+                    let rect = quad_aabb(corners);
+                    if rect[1] + rect[3] > PADDLE_Y - 0.10 {
                         continue;
                     }
                     let hp = if self.wave >= 2 && r == 0 { 2 } else { 1 };
                     let color = palette[(bank_idx + r) % palette.len()];
                     self.bricks.push(Brick {
-                        rect: [x, y, cell_w, cell_h],
+                        rect,
+                        corners,
                         color,
                         hp,
                         alive: true,
@@ -462,7 +472,7 @@ impl RoomBreaker {
             if let Some(di) = self
                 .doors
                 .iter()
-                .position(|d| rect_circle_hit(dx, dy, BALL_RADIUS, d.bounds))
+                .position(|d| quad_circle_hit(dx, dy, BALL_RADIUS, d.corners, d.bounds))
             {
                 let door_bounds = self.doors[di].bounds;
                 self.doors[di].flash = 1.0;
@@ -503,7 +513,7 @@ impl RoomBreaker {
         let Some(pi) = self
             .portals
             .iter()
-            .position(|p| point_in_rect(px, py, p.bounds))
+            .position(|p| point_in_quad(px, py, p.corners))
         else {
             return;
         };
@@ -532,7 +542,7 @@ impl RoomBreaker {
         let hit = self
             .bricks
             .iter()
-            .position(|b| b.alive && rect_circle_hit(bx, by, BALL_RADIUS, b.rect));
+            .position(|b| b.alive && quad_circle_hit(bx, by, BALL_RADIUS, b.corners, b.rect));
         let Some(bi) = hit else {
             return;
         };
@@ -655,8 +665,63 @@ impl RoomBreaker {
     }
 }
 
-fn point_in_rect(x: f32, y: f32, r: [f32; 4]) -> bool {
-    x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]
+pub(super) fn bilerp_quad(c: [[f32; 2]; 4], u: f32, v: f32) -> [f32; 2] {
+    let top_x = c[0][0] + (c[1][0] - c[0][0]) * u;
+    let top_y = c[0][1] + (c[1][1] - c[0][1]) * u;
+    let bot_x = c[3][0] + (c[2][0] - c[3][0]) * u;
+    let bot_y = c[3][1] + (c[2][1] - c[3][1]) * u;
+    [top_x + (bot_x - top_x) * v, top_y + (bot_y - top_y) * v]
+}
+
+fn quad_aabb(c: [[f32; 2]; 4]) -> [f32; 4] {
+    let x0 = c.iter().map(|p| p[0]).fold(1.0_f32, f32::min);
+    let y0 = c.iter().map(|p| p[1]).fold(1.0_f32, f32::min);
+    let x1 = c.iter().map(|p| p[0]).fold(0.0_f32, f32::max);
+    let y1 = c.iter().map(|p| p[1]).fold(0.0_f32, f32::max);
+    [x0, y0, (x1 - x0).max(0.001), (y1 - y0).max(0.001)]
+}
+
+fn point_in_tri(p: [f32; 2], a: [f32; 2], b: [f32; 2], c: [f32; 2]) -> bool {
+    let sign = |p1: [f32; 2], p2: [f32; 2], p3: [f32; 2]| {
+        (p1[0] - p3[0]) * (p2[1] - p3[1]) - (p2[0] - p3[0]) * (p1[1] - p3[1])
+    };
+    let d1 = sign(p, a, b);
+    let d2 = sign(p, b, c);
+    let d3 = sign(p, c, a);
+    let has_neg = d1 < 0.0 || d2 < 0.0 || d3 < 0.0;
+    let has_pos = d1 > 0.0 || d2 > 0.0 || d3 > 0.0;
+    !(has_neg && has_pos)
+}
+
+pub(super) fn point_in_quad(x: f32, y: f32, c: [[f32; 2]; 4]) -> bool {
+    let p = [x, y];
+    point_in_tri(p, c[0], c[1], c[2]) || point_in_tri(p, c[0], c[2], c[3])
+}
+
+fn dist_sq_seg(px: f32, py: f32, a: [f32; 2], b: [f32; 2]) -> f32 {
+    let vx = b[0] - a[0];
+    let vy = b[1] - a[1];
+    let len_sq = vx * vx + vy * vy;
+    if len_sq <= 1e-8 {
+        let dx = px - a[0];
+        let dy = py - a[1];
+        return dx * dx + dy * dy;
+    }
+    let t = (((px - a[0]) * vx + (py - a[1]) * vy) / len_sq).clamp(0.0, 1.0);
+    let dx = px - (a[0] + vx * t);
+    let dy = py - (a[1] + vy * t);
+    dx * dx + dy * dy
+}
+
+fn quad_circle_hit(cx: f32, cy: f32, radius: f32, c: [[f32; 2]; 4], bounds: [f32; 4]) -> bool {
+    if !rect_circle_hit(cx, cy, radius, bounds) {
+        return false;
+    }
+    if point_in_quad(cx, cy, c) {
+        return true;
+    }
+    let r2 = radius * radius;
+    (0..4).any(|i| dist_sq_seg(cx, cy, c[i], c[(i + 1) % 4]) <= r2)
 }
 
 fn rect_circle_hit(cx: f32, cy: f32, radius: f32, r: [f32; 4]) -> bool {
@@ -706,6 +771,18 @@ mod tests {
         assert!(!game.bricks.is_empty());
         assert!(game.hud().waiting_launch);
         assert!(!game.hud().door_unlocked);
+
+        // Every brick's corners stay strictly inside its bank's tilted quad.
+        for b in &game.bricks {
+            let bank = &game.banks[b.bank_index];
+            for &[x, y] in &b.corners {
+                assert!(
+                    point_in_quad(x, y, bank.corners),
+                    "brick corner ({x}, {y}) escaped tilted bank quad {:?}",
+                    bank.corners
+                );
+            }
+        }
     }
 
     #[test]
@@ -816,5 +893,20 @@ mod tests {
         assert!(!game.hud().game_over);
         assert_eq!(game.hud().lives, 3);
         assert_eq!(game.hud().score, 0);
+    }
+
+    #[test]
+    fn hd_render_on_atelier_room_has_pure_black_margins_and_crisp_features() {
+        let text = include_str!("../../../../examples/atelier-room-game.lumap.toml");
+        let p = Project::from_toml(text).unwrap();
+        let game = RoomBreaker::from_stage_kit(&build_stage_kit(&p));
+        let mut buf = vec![0u8; 1280 * 720 * 4];
+        game.render_rgba(1280, 720, &mut buf);
+        assert_eq!(&buf[0..4], &[0, 0, 0, 255]);
+        assert_eq!(
+            &buf[((1280 * 719) * 4)..((1280 * 719 + 1) * 4)],
+            &[0, 0, 0, 255]
+        );
+        assert!(buf.chunks_exact(4).any(|px| px[0] > 220 && px[1] > 180));
     }
 }

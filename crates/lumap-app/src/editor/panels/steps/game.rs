@@ -34,7 +34,56 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     ui.add_space(6.0);
     ui.separator();
     ui.add_space(4.0);
+    surface_adherence_section(ui, editor);
+    ui.add_space(6.0);
+    ui.separator();
+    ui.add_space(4.0);
     external_section(ui, editor, state, actions);
+}
+
+/// Surface clipping, wall guides, and live architectural layout summary so games adhere flush
+/// inside calibrated surfaces just like Ambient Mode.
+fn surface_adherence_section(ui: &mut egui::Ui, editor: &mut Editor) {
+    let kit = lumap_core::game::build_stage_kit(&editor.project);
+    let portals = kit.surfaces.iter().filter(|s| s.role == "portal").count();
+    let doors = kit.surfaces.iter().filter(|s| s.role == "door").count();
+    let backdrops = kit.surfaces.iter().filter(|s| s.is_backdrop).count();
+    let arch = kit.surfaces.len().saturating_sub(backdrops);
+
+    ui.label(RichText::new("Surface adherence").small().strong());
+    let summary = if backdrops > 0 {
+        format!(
+            "{arch} architectural surface(s) · {portals} portal(s) · {doors} door(s) · {backdrops} backdrop skipped",
+        )
+    } else {
+        format!("{arch} calibrated surface(s) · {portals} portal(s) · {doors} door(s)")
+    };
+    ui.label(RichText::new(summary).weak().small());
+
+    let cfg = &editor.project.game;
+    let mut clip = cfg.clip_to_surfaces;
+    if ui
+        .checkbox(&mut clip, "Clip to calibrated surfaces only")
+        .on_hover_text(
+            "Keep full-room backdrop surfaces dark so live games project strictly onto mapped \
+             walls, doors, and portals with zero bleed",
+        )
+        .changed()
+    {
+        editor.game_settings(|g| g.clip_to_surfaces = clip);
+    }
+
+    let mut guides = editor.project.game.show_surface_guides;
+    if ui
+        .checkbox(&mut guides, "Show surface alignment guides on wall")
+        .on_hover_text(
+            "Draw live calibrated surface borders, 8% safe margins, and role labels on the \
+             projector wall while building or tuning games",
+        )
+        .changed()
+    {
+        editor.game_settings(|g| g.show_surface_guides = guides);
+    }
 }
 
 /// Built-in Room Breaker launcher and live HUD.
@@ -136,7 +185,9 @@ fn external_section(
         }
         if ui
             .button("Export Stage Kit…")
-            .on_hover_text("Writes stage.json and stage_template.png for Unity or other engines")
+            .on_hover_text(
+                "Writes stage.json, stage_template.png, and stage_mask.png for Unity or other engines",
+            )
             .clicked()
         {
             actions.export_stage_kit = true;

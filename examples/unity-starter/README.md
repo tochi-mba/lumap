@@ -9,9 +9,14 @@ Play games live across your calibrated projection-mapped surfaces on the same Wi
    ```sh
    lumap export-stage examples/atelier-room-game.lumap.toml --out Assets/StreamingAssets
    ```
-   This writes two files:
-   - `stage.json`: stage resolution, expected Spout sender name, vision OSC port, and every surface's normalized bounds, corners, semantic role (`wall`, `portal`, `door`, `floor`, etc.), and rectified aspect ratio.
-   - `stage_template.png`: a dark blueprint image showing every wall/door/window to scale so you can align your Unity scene right on top of the room.
+   This writes three files:
+   - `stage.json`: stage resolution, expected Spout sender name, vision OSC port, and every surface's normalized `bounds`, `corners`, flattened `corners_flat` (for Unity `JsonUtility`), semantic `role` (`wall`, `portal`, `door`, `floor`, etc.), `is_backdrop` flag, layer `z`, and rectified `aspect_ratio`.
+   - `stage_template.png`: a dark blueprint image with role-coloured perspective grids and 8% safe margins so you can align your Unity scene right on top of angled walls.
+   - `stage_mask.png`: a hard white-on-pure-black stencil mask covering non-backdrop calibrated surfaces so shaders or cameras can stay strictly inside the mapped surfaces.
+
+   Inside lumap (**4 Show → Game Mode → Surface adherence**), you can also toggle:
+   - **Clip to calibrated surfaces only** (`clip_to_surfaces`): hides full-room backdrop surfaces while playing so external games adhere strictly to mapped walls, doors, and portals (just like Ambient Mode).
+   - **Show surface alignment guides on wall** (`show_surface_guides`): overlays live calibrated surface borders, 8% safe margins, and role badges right on the projector wall while you tune your game.
 
 ## 2. Set up your Unity scene (includes playable `LumapRoomBreaker.cs`)
 

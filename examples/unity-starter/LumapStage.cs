@@ -8,7 +8,7 @@ namespace Lumap.GameMode
     /// <summary>
     /// Loads a lumap Stage Kit (<c>stage.json</c>), configures a matching <see cref="RenderTexture"/>
     /// for Spout output, keeps Unity running cleanly in the background at a steady frame rate, and
-    /// draws physical room surfaces as Scene-view gizmos so you can build levels right onto walls.
+    /// draws physical room surfaces as Scene-view perspective gizmos so you can build levels right onto walls.
     /// </summary>
     [DisallowMultipleComponent]
     public class LumapStage : MonoBehaviour
@@ -56,6 +56,9 @@ namespace Lumap.GameMode
             public string role;
             public float[] bounds;
             public float aspect_ratio;
+            public bool is_backdrop;
+            public int z;
+            public float[] corners_flat;
         }
 
         void Awake()
@@ -127,9 +130,22 @@ namespace Lumap.GameMode
             }
         }
 
+        Vector3 NormToWorld(float nx, float ny)
+        {
+            float stageAspect = Kit != null && Kit.canvas_height > 0
+                ? (float)Kit.canvas_width / Kit.canvas_height
+                : 16f / 9f;
+            float worldH = gizmoWorldWidth / stageAspect;
+            return new Vector3(
+                transform.position.x + (nx - 0.5f) * gizmoWorldWidth,
+                transform.position.y + (0.5f - ny) * worldH,
+                transform.position.z
+            );
+        }
+
         /// <summary>
         /// Converts normalised stage coordinates (0..1, top-left origin from stage.json) into a
-        /// world-space rectangle centred on this GameObject for 2D/3D level placement.
+        /// world-space bounding rectangle centred on this GameObject for 2D/3D level placement.
         /// </summary>
         public Rect SurfaceWorldRect(StageSurfaceData surface)
         {
@@ -149,6 +165,71 @@ namespace Lumap.GameMode
             return new Rect(xMin, yMax - h, w, h);
         }
 
+        /// <summary>
+        /// Returns the 4 perspective world-space corners [TL, TR, BR, BL] of <paramref name="surface"/>.
+        /// </summary>
+        public Vector3[] SurfaceWorldCorners(StageSurfaceData surface)
+        {
+            if (surface.corners_flat != null && surface.corners_flat.Length >= 8)
+            {
+                return new[]
+                {
+                    NormToWorld(surface.corners_flat[0], surface.corners_flat[1]),
+                    NormToWorld(surface.corners_flat[2], surface.corners_flat[3]),
+                    NormToWorld(surface.corners_flat[4], surface.corners_flat[5]),
+                    NormToWorld(surface.corners_flat[6], surface.corners_flat[7]),
+                };
+            }
+            Rect r = SurfaceWorldRect(surface);
+            float z = transform.position.z;
+            return new[]
+            {
+                new Vector3(r.xMin, r.yMax, z),
+                new Vector3(r.xMax, r.yMax, z),
+                new Vector3(r.xMax, r.yMin, z),
+                new Vector3(r.xMin, r.yMin, z),
+            };
+        }
+
+        /// <summary>
+        /// Bilinearly maps surface-local coordinates (u, v in 0..1, top-left origin) into world space.
+        /// </summary>
+        public Vector3 SurfacePoint(StageSurfaceData surface, float u, float v)
+        {
+            Vector3[] c = SurfaceWorldCorners(surface);
+            Vector3 top = Vector3.LerpUnclamped(c[0], c[1], u);
+            Vector3 bottom = Vector3.LerpUnclamped(c[3], c[2], u);
+            return Vector3.LerpUnclamped(top, bottom, v);
+        }
+
+        /// <summary>
+        /// Builds a perspective-mapped quad <see cref="Mesh"/> spanning sub-rect (u0..u1, v0..v1)
+        /// inside <paramref name="surface"/> so sprites and bricks sit flush on angled walls.
+        /// </summary>
+        public Mesh CreateSurfaceMesh(StageSurfaceData surface, float u0 = 0f, float v0 = 0f, float u1 = 1f, float v1 = 1f)
+        {
+            Mesh mesh = new Mesh { name = $"LumapSurface_{surface.id}" };
+            Vector3[] verts = new[]
+            {
+                SurfacePoint(surface, u0, v0),
+                SurfacePoint(surface, u1, v0),
+                SurfacePoint(surface, u1, v1),
+                SurfacePoint(surface, u0, v1),
+            };
+            mesh.vertices = verts;
+            mesh.uv = new[]
+            {
+                new Vector2(0f, 1f),
+                new Vector2(1f, 1f),
+                new Vector2(1f, 0f),
+                new Vector2(0f, 0f),
+            };
+            mesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
         public StageSurfaceData FindSurface(string idOrRole)
         {
             if (Kit == null)
@@ -166,6 +247,20 @@ namespace Lumap.GameMode
             }
             string streaming = Path.Combine(Application.streamingAssetsPath, path);
             return File.Exists(streaming) ? streaming : Path.Combine(Application.dataPath, path);
+        }
+
+        static Color RoleColor(string role, bool isBackdrop)
+        {
+            if (isBackdrop)
+            {
+                return new Color(0.39f, 0.45f, 0.55f, 0.45f);
+            }
+            switch (role)
+            {
+                case "portal": return new Color(0.22f, 0.74f, 0.97f, 1f);
+                case "door": return new Color(0.98f, 0.80f, 0.08f, 1f);
+                default: return new Color(0.91f, 0.435f, 0.173f, 1f);
+            }
         }
 
         void OnDrawGizmos()
@@ -191,12 +286,30 @@ namespace Lumap.GameMode
             Gizmos.color = new Color(0.25f, 0.3f, 0.38f, 0.8f);
             Gizmos.DrawWireCube(transform.position, new Vector3(gizmoWorldWidth, worldH, 0.01f));
 
-            Gizmos.color = new Color(0.91f, 0.435f, 0.173f, 1f);
             foreach (StageSurfaceData surface in Kit.surfaces)
             {
-                Rect r = SurfaceWorldRect(surface);
-                Vector3 center = new Vector3(r.center.x, r.center.y, transform.position.z);
-                Gizmos.DrawWireCube(center, new Vector3(r.width, r.height, 0.01f));
+                Color col = RoleColor(surface.role, surface.is_backdrop);
+                Gizmos.color = col;
+                Vector3[] c = SurfaceWorldCorners(surface);
+                for (int i = 0; i < 4; i++)
+                {
+                    Gizmos.DrawLine(c[i], c[(i + 1) % 4]);
+                }
+                if (!surface.is_backdrop)
+                {
+                    Gizmos.color = new Color(col.r, col.g, col.b, 0.45f);
+                    Vector3[] safe = new[]
+                    {
+                        SurfacePoint(surface, 0.08f, 0.08f),
+                        SurfacePoint(surface, 0.92f, 0.08f),
+                        SurfacePoint(surface, 0.92f, 0.92f),
+                        SurfacePoint(surface, 0.08f, 0.92f),
+                    };
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Gizmos.DrawLine(safe[i], safe[(i + 1) % 4]);
+                    }
+                }
             }
         }
     }
