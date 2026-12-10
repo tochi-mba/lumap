@@ -153,13 +153,13 @@ fn card(
             );
             ui.horizontal_wrapped(|ui| {
                 if open {
-                    crate::theme::pill(ui, "window open", false);
+                    crate::theme::pill_tone(ui, "window open", crate::theme::PillTone::Signal);
                 }
                 if let Some(o) = output.overlay {
-                    crate::theme::pill(ui, o.label(), false);
+                    crate::theme::pill_tone(ui, o.label(), crate::theme::PillTone::Neutral);
                 }
                 if !output.enabled {
-                    crate::theme::pill(ui, "off in show", true);
+                    crate::theme::pill_tone(ui, "off in show", crate::theme::PillTone::Warning);
                 }
             });
         });

@@ -215,7 +215,7 @@ fn draw_controller_pin(painter: &egui::Painter, editor: &Editor, map: &Mapping, 
         return;
     };
     let screen = map.to_screen(Vec2::new(pos[0], pos[1]));
-    let col = Color32::from_rgb(56, 189, 248);
+    let col = crate::theme::INFO;
     painter.circle_stroke(screen, 9.0, Stroke::new(1.8, col));
     painter.circle_filled(screen, 3.0, col);
     painter.text(

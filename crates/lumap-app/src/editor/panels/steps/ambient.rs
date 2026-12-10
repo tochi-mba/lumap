@@ -213,26 +213,27 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             ui.end_row();
             let label = ui.label("Ambient brightness");
             let mut level = a.level;
-            if ui
+            let lvl_r = ui
                 .add(egui::Slider::new(&mut level, 0.0..=1.0).show_value(false))
-                .labelled_by(label.id)
-                .changed()
-            {
-                editor.ambient_settings(|a| a.level = level);
+                .labelled_by(label.id);
+            if lvl_r.changed() {
+                editor.edit_ambient_live(false, |p| p.ambient.level = level);
             }
+            super::super::finish_drag(editor, &lvl_r);
             ui.end_row();
             let label = ui.label("Ambient sound level");
             let mut sound_level = a.sound_level;
-            if ui
+            let snd_r = ui
                 .add(egui::Slider::new(&mut sound_level, 0.0..=1.0).show_value(false))
                 .labelled_by(label.id)
                 .on_hover_text(
-                    "How loud the pieces' sounds are. Each is heard from where it is on the wall,                      quieter and duller the farther away it is.",
-                )
-                .changed()
-            {
-                editor.ambient_settings(|a| a.sound_level = sound_level);
+                    "How loud the pieces' sounds are. Each is heard from where it is on the wall, \
+                     quieter and duller the farther away it is.",
+                );
+            if snd_r.changed() {
+                editor.edit_ambient_live(false, |p| p.ambient.sound_level = sound_level);
             }
+            super::super::finish_drag(editor, &snd_r);
             ui.end_row();
         });
     let mut sound = a.sound;
@@ -258,6 +259,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let mut remove = None;
     let mut inspect_source: Option<String> = None;
     let mut dim: Option<(String, f64)> = None;
+    let mut commit_dim = false;
     let mut hours: Option<(String, Option<Hours>)> = None;
     let mut sound_update: Option<(
         String,
@@ -272,12 +274,14 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             let name = format!("{}: {}", piece.surface, shows(editor, &piece.source));
             let label = ui.label(name).on_hover_text(format!("Piece {}", piece.id));
             let mut opacity = piece.opacity;
-            if ui
+            let op_r = ui
                 .add(egui::Slider::new(&mut opacity, 0.0..=1.0).show_value(false))
-                .labelled_by(label.id)
-                .changed()
-            {
+                .labelled_by(label.id);
+            if op_r.changed() {
                 dim = Some((piece.id.clone(), opacity));
+            }
+            if op_r.drag_stopped() || op_r.lost_focus() || (op_r.changed() && !op_r.dragged()) {
+                commit_dim = true;
             }
             // The part of the day: a daylit room wants bolder pictures than the same room after dark.
             let mut when = piece.hours;
@@ -341,20 +345,28 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                 sound_open = !sound_open;
                 ui.data_mut(|d| d.insert_temp(sound_open_id, sound_open));
             }
-            if ui
-                .small_button(format!("Settings {}", piece.id))
-                .on_hover_text("Adjust this piece's style and options")
-                .clicked()
-            {
-                inspect_source = Some(piece.source.clone());
-            }
-            if ui
-                .small_button(format!("Remove {}", piece.id))
-                .on_hover_text("Take this piece out. The others stay as they are.")
-                .clicked()
-            {
-                remove = Some(piece.id.clone());
-            }
+            ui.push_id(&piece.id, |ui| {
+                let settings_btn = ui
+                    .small_button("Settings")
+                    .on_hover_text("Adjust this piece's style and options");
+                let settings_label = format!("Settings {}", piece.id);
+                settings_btn.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, settings_label.clone())
+                });
+                if settings_btn.clicked() {
+                    inspect_source = Some(piece.source.clone());
+                }
+                let remove_btn = ui
+                    .small_button("Remove")
+                    .on_hover_text("Take this piece out. The others stay as they are.");
+                let remove_label = format!("Remove {}", piece.id);
+                remove_btn.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, remove_label.clone())
+                });
+                if remove_btn.clicked() {
+                    remove = Some(piece.id.clone());
+                }
+            });
         });
         if sound_open {
             if let Some(next_sound) = piece_sound_drawer(ui, piece, actions) {
@@ -367,11 +379,14 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         editor.extra_selected.clear();
     }
     if let Some((id, opacity)) = dim {
-        editor.edit_ambient(|p| {
+        editor.edit_ambient_live(false, |p| {
             if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
                 piece.opacity = opacity;
             }
         });
+    }
+    if commit_dim {
+        editor.commit();
     }
     if let Some((id, when)) = hours {
         editor.edit_ambient(|p| {

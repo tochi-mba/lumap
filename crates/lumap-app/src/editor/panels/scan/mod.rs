@@ -151,22 +151,25 @@ fn header(ui: &mut egui::Ui, session: &ScanSession, progress: &Progress) {
         if progress.of > 1 {
             // Every projector of the scan, and how it stands.
             for (i, id) in session.projectors().enumerate() {
-                let state = match i.cmp(&progress.index) {
-                    std::cmp::Ordering::Less => "done",
-                    std::cmp::Ordering::Equal if progress.phase == Phase::Decoding => "done",
-                    std::cmp::Ordering::Equal => "scanning",
-                    std::cmp::Ordering::Greater => "waiting",
+                let (state, tone) = match i.cmp(&progress.index) {
+                    std::cmp::Ordering::Less => ("done", crate::theme::PillTone::Signal),
+                    std::cmp::Ordering::Equal if progress.phase == Phase::Decoding => {
+                        ("done", crate::theme::PillTone::Signal)
+                    }
+                    std::cmp::Ordering::Equal => ("scanning", crate::theme::PillTone::Warning),
+                    std::cmp::Ordering::Greater => ("waiting", crate::theme::PillTone::Neutral),
                 };
-                crate::theme::pill(ui, &format!("{id}: {state}"), false);
+                crate::theme::pill_tone(ui, &format!("{id}: {state}"), tone);
             }
         } else {
             ui.label(RichText::new(&progress.projector).weak());
         }
         if progress.careful {
-            crate::theme::pill(ui, "careful, for daylight", false).on_hover_text(
-                "Each stripe is photographed slowly and fainter ones are read: the room's \
+            crate::theme::pill_tone(ui, "careful, for daylight", crate::theme::PillTone::Warning)
+                .on_hover_text(
+                    "Each stripe is photographed slowly and fainter ones are read: the room's \
                  light washes the projector out, or a careful scan was asked for.",
-            );
+                );
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if let Some(left) = session.time_left(Instant::now()) {

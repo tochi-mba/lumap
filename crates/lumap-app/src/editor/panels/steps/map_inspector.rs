@@ -52,6 +52,15 @@ pub fn surface_panel(
             }
         });
     }
+    if ui
+        .small_button("Edit content settings…")
+        .on_hover_text("Open generator, media, clock, or widget settings for this content")
+        .clicked()
+    {
+        state.return_to_surface = Some(id.to_string());
+        editor.selection = Selection::Source(surface.source.clone());
+        return;
+    }
     super::super::looks::surface_section(ui, editor, id, state);
 
     crate::theme::section_header(ui, "Appearance");
@@ -70,7 +79,6 @@ pub fn surface_panel(
         &format!("/surface/{id}/level"),
         0.0..=1.0,
     );
-    pins_section(ui, editor, id);
     let mut mode = surface.blend_mode;
     egui::ComboBox::from_label("Blend")
         .selected_text(blend_label(mode))
@@ -92,6 +100,7 @@ pub fn surface_panel(
             }
         });
     }
+    pins_section(ui, editor, id);
 
     crate::theme::section_header(ui, "Shape");
     match &surface.warp {
@@ -276,21 +285,25 @@ fn cut_outs(
         }
         if selected {
             let mut edited = m.clone();
-            let mut changed = false;
-            let r = ui.add(egui::Slider::new(&mut edited.feather, 0.0..=0.3).text("Feather"));
-            changed |= r.drag_stopped() || r.lost_focus();
-            changed |= ui
+            let mut live_changed = false;
+            let mut commit_now = false;
+            let rf = ui.add(egui::Slider::new(&mut edited.feather, 0.0..=0.3).text("Feather"));
+            live_changed |= rf.changed();
+            let cb_changed = ui
                 .checkbox(
                     &mut edited.subtract,
                     "Hide what is inside (off: show only inside)",
                 )
                 .changed();
+            live_changed |= cb_changed;
+            commit_now |= cb_changed;
             ui.horizontal(|ui| {
                 if ui.button("Add point").clicked() {
                     let last = edited.points.last().copied().unwrap_or_default();
                     let first = edited.points.first().copied().unwrap_or_default();
                     edited.points.push(last.lerp(first, 0.5));
-                    changed = true;
+                    live_changed = true;
+                    commit_now = true;
                 }
                 if crate::theme::danger_button(ui, "Delete cut-out").clicked() {
                     editor.selection = Selection::Surface {
@@ -300,11 +313,15 @@ fn cut_outs(
                     editor.delete_selection();
                 }
             });
-            if changed && edited != *m {
+            if live_changed && edited != *m {
                 let mut masks = surface.masks.clone();
                 masks[i] = edited;
                 editor.set_masks(id, masks);
+            }
+            if commit_now {
                 editor.commit();
+            } else {
+                super::super::finish_drag(editor, &rf);
             }
         }
     }

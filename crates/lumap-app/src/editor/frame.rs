@@ -224,8 +224,8 @@ impl LumapApp {
 
         if self.editor.show_mode {
             panels::show_mode_screen(ui, &mut self.editor, &self.pace, &self.panels.record);
-            // A system close request needs its confirmation even during show mode.
-            if self.editor.pending.is_some() {
+            // System close confirmations and the shortcuts sheet still render during show mode.
+            if self.editor.pending.is_some() || self.panels.help {
                 let mut actions = panels::Actions::default();
                 panels::dialogs(&ctx, &mut self.editor, &mut self.panels, &mut actions);
                 self.run_actions(actions, &ctx);

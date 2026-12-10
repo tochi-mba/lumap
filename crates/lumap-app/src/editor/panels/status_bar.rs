@@ -25,9 +25,10 @@ pub fn status_bar(
             update_banner(ui, banner, actions);
             camera_moved(ui, moved, actions);
             if keeping_room {
-                crate::theme::pill(ui, "Keeping room", true).on_hover_text(
-                    "Starts with the computer and relaunches automatically if it stalls.",
-                );
+                crate::theme::pill_tone(ui, "Keeping room", crate::theme::PillTone::Signal)
+                    .on_hover_text(
+                        "Starts with the computer and relaunches automatically if it stalls.",
+                    );
                 ui.separator();
             }
             if let Some(msg) = pace.busy_message() {
@@ -58,13 +59,17 @@ pub fn status_bar(
                 ui.label(RichText::new(format!("{} surfaces selected", selected.len())).weak());
             }
             ui.separator();
-            crate::theme::pill(
+            crate::theme::pill_tone(
                 ui,
                 &match &editor.osc {
                     Some(s) => format!("OSC {}", s.local_addr().port()),
                     None => "OSC off".into(),
                 },
-                false,
+                if editor.osc.is_some() {
+                    crate::theme::PillTone::Signal
+                } else {
+                    crate::theme::PillTone::Neutral
+                },
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 fps_readout(ui, editor, pace);
@@ -72,14 +77,18 @@ pub fn status_bar(
                 ui.label(RichText::new(format!("{:.0}%", canvas.zoom * 100.0)).weak())
                     .on_hover_text("Scroll to zoom, middle-drag to pan, 0 to fit");
                 ui.separator();
-                crate::theme::pill(
+                crate::theme::pill_tone(
                     ui,
                     if canvas.handles.snap {
                         "snap on"
                     } else {
                         "snap off"
                     },
-                    false,
+                    if canvas.handles.snap {
+                        crate::theme::PillTone::Signal
+                    } else {
+                        crate::theme::PillTone::Neutral
+                    },
                 );
                 ui.separator();
                 if editor.dirty {

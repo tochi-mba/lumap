@@ -305,15 +305,20 @@ fn card(
                     );
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .small_button(format!("GO {name}"))
-                        .on_hover_text("Fade to this cue now")
-                        .clicked()
-                    {
-                        editor.cue_go(i, now);
-                    }
+                    ui.push_id(("cue-go", i, &cue.id), |ui| {
+                        let go_btn = ui
+                            .small_button("GO")
+                            .on_hover_text(format!("Fade to {name} now"));
+                        let accessible = format!("GO {name}");
+                        go_btn.widget_info(move || {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, accessible.clone())
+                        });
+                        if go_btn.clicked() {
+                            editor.cue_go(i, now);
+                        }
+                    });
                     if current {
-                        crate::theme::pill(ui, "live", false);
+                        crate::theme::pill_tone(ui, "live", crate::theme::PillTone::Signal);
                     }
                     let fade = format!("Fades in over {:.1} s", cue.fade_seconds);
                     let (text, hover) = match (at, cue.follow_seconds) {

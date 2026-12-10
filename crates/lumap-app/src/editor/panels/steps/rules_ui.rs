@@ -4,7 +4,7 @@
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, RichText, Stroke};
 use lumap_core::haptics::LampMode;
 use lumap_core::params::ParamValue;
 use lumap_core::project::DAY_PARTS;
@@ -65,7 +65,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     if editor.project.rules.is_empty() {
         crate::theme::empty_state(
             ui,
-            "No IFTTT rules yet",
+            "No automations yet",
             "Click + Notify -> Rumble above to make incoming notifications vibrate and flash your controller.",
         );
     } else {
@@ -173,7 +173,7 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
                     let dot_color = if just_fired {
                         crate::theme::SIGNAL
                     } else if rule.enabled {
-                        crate::theme::LIVE
+                        crate::theme::SIGNAL.linear_multiply(0.75)
                     } else {
                         crate::theme::MUTED
                     };
@@ -187,10 +187,16 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.push_id(&rule.id, |ui| {
-                            if ui
-                                .small_button(format!("Delete rule {}", rule.id))
-                                .clicked()
-                            {
+                            let del_btn = ui.small_button("Delete");
+                            let del_label = format!("Delete rule {}", rule.id);
+                            del_btn.widget_info(move || {
+                                egui::WidgetInfo::labeled(
+                                    egui::Role::Button,
+                                    true,
+                                    del_label.clone(),
+                                )
+                            });
+                            if del_btn.clicked() {
                                 remove = Some(rule.id.clone());
                             }
                             if ui.small_button("Try it").clicked() {
@@ -227,7 +233,8 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
                     .small(),
                 );
 
-                egui::CollapsingHeader::new(format!("Edit {}", rule.id))
+                egui::CollapsingHeader::new(format!("Edit {}", rule.name))
+                    .id_salt(("edit-rule", &rule.id))
                     .default_open(false)
                     .show(ui, |ui| {
                         let mut edited = rule.clone();
@@ -268,30 +275,32 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
 
 fn edit_rule_body(ui: &mut egui::Ui, rule: &mut Rule) -> bool {
     let before = rule.clone();
-    ui.horizontal(|ui| {
-        let lbl = ui.label(format!("Name ({})", rule.id));
-        ui.add(egui::TextEdit::singleline(&mut rule.name).desired_width(180.0))
+    ui.push_id(&rule.id, |ui| {
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Rule name");
+            ui.add(egui::TextEdit::singleline(&mut rule.name).desired_width(180.0))
+                .labelled_by(lbl.id);
+        });
+
+        edit_trigger(ui, &rule.id, &mut rule.trigger);
+        edit_conditions(
+            ui,
+            &rule.id,
+            &mut rule.run_during_show,
+            &mut rule.conditions,
+        );
+        edit_actions(ui, &rule.id, &mut rule.actions);
+
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Cooldown");
+            ui.add(
+                egui::DragValue::new(&mut rule.cooldown_seconds)
+                    .range(0.0..=3600.0)
+                    .speed(0.1)
+                    .suffix(" s"),
+            )
             .labelled_by(lbl.id);
-    });
-
-    edit_trigger(ui, &rule.id, &mut rule.trigger);
-    edit_conditions(
-        ui,
-        &rule.id,
-        &mut rule.run_during_show,
-        &mut rule.conditions,
-    );
-    edit_actions(ui, &rule.id, &mut rule.actions);
-
-    ui.horizontal(|ui| {
-        let lbl = ui.label(format!("Cooldown ({})", rule.id));
-        ui.add(
-            egui::DragValue::new(&mut rule.cooldown_seconds)
-                .range(0.0..=3600.0)
-                .speed(0.1)
-                .suffix(" s"),
-        )
-        .labelled_by(lbl.id);
+        });
     });
 
     *rule != before
@@ -332,13 +341,13 @@ fn edit_trigger(ui: &mut egui::Ui, rule_id: &str, trigger: &mut RuleTrigger) {
 fn edit_trigger_params(ui: &mut egui::Ui, rule_id: &str, trigger: &mut RuleTrigger) {
     match trigger {
         RuleTrigger::Notification { topic } => {
-            let lbl = ui.label(format!("Topic ({rule_id})"));
+            let lbl = ui.label("Topic");
             ui.add(egui::TextEdit::singleline(topic).desired_width(95.0))
                 .labelled_by(lbl.id)
                 .on_hover_text("* matches every notification");
         }
         RuleTrigger::CueGo { cue } => {
-            let lbl = ui.label(format!("Cue ({rule_id})"));
+            let lbl = ui.label("Cue");
             ui.add(egui::TextEdit::singleline(cue).desired_width(95.0))
                 .labelled_by(lbl.id)
                 .on_hover_text("Leave empty to match any cue GO");
@@ -347,12 +356,12 @@ fn edit_trigger_params(ui: &mut egui::Ui, rule_id: &str, trigger: &mut RuleTrigg
             ui.checkbox(on, "When turning on");
         }
         RuleTrigger::CameraZone { zone } => {
-            let lbl = ui.label(format!("Zone ({rule_id})"));
+            let lbl = ui.label("Zone");
             ui.add(egui::TextEdit::singleline(zone).desired_width(95.0))
                 .labelled_by(lbl.id);
         }
         RuleTrigger::HandGesture { gesture } => {
-            let lbl = ui.label(format!("Gesture ({rule_id})"));
+            let lbl = ui.label("Gesture");
             ui.add(egui::TextEdit::singleline(gesture).desired_width(95.0))
                 .labelled_by(lbl.id);
         }
@@ -399,7 +408,7 @@ fn edit_trigger_params(ui: &mut egui::Ui, rule_id: &str, trigger: &mut RuleTrigg
             minute,
         } => {
             let mut day_text = weekday.clone().unwrap_or_default();
-            let d_lbl = ui.label(format!("Weekday ({rule_id})"));
+            let d_lbl = ui.label("Weekday");
             if ui
                 .add(
                     egui::TextEdit::singleline(&mut day_text)
@@ -425,7 +434,7 @@ fn edit_trigger_params(ui: &mut egui::Ui, rule_id: &str, trigger: &mut RuleTrigg
             ui.add(egui::DragValue::new(minutes).range(1..=720).suffix(" min"));
         }
         RuleTrigger::MusicChanged { song, .. } => {
-            let lbl = ui.label(format!("Song ({rule_id})"));
+            let lbl = ui.label("Song");
             ui.add(
                 egui::TextEdit::singleline(song)
                     .desired_width(90.0)
@@ -696,7 +705,7 @@ fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
                 RichText::new(format!("[{}]", rec.topic))
                     .monospace()
                     .small()
-                    .color(Color32::from_rgb(56, 189, 248)),
+                    .color(crate::theme::INFO),
             );
             let line = if rec.body.is_empty() {
                 rec.title.clone()
@@ -704,10 +713,14 @@ fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
                 format!("{} — {}", rec.title, rec.body)
             };
             ui.label(RichText::new(line).small());
-            crate::theme::pill(
+            crate::theme::pill_tone(
                 ui,
                 &format!("{} rule(s)", rec.fired_rules),
-                rec.fired_rules > 0,
+                if rec.fired_rules > 0 {
+                    crate::theme::PillTone::Signal
+                } else {
+                    crate::theme::PillTone::Neutral
+                },
             );
         });
     }

@@ -235,7 +235,7 @@ fn top_controls(
         {
             editor.undo();
         }
-        menu(ui, state, settings, actions);
+        menu(ui, &editor.project.name, state, settings, actions);
         ui.min_rect().width()
     });
     let width = inner.inner;
@@ -247,7 +247,13 @@ fn top_controls(
 }
 
 /// The one menu: home, files, settings, shortcuts, updates.
-fn menu(ui: &mut egui::Ui, state: &mut PanelState, settings: &Settings, actions: &mut Actions) {
+fn menu(
+    ui: &mut egui::Ui,
+    project_name: &str,
+    state: &mut PanelState,
+    settings: &Settings,
+    actions: &mut Actions,
+) {
     ui.menu_button("Menu", |ui| {
         if ui.button("Home").clicked() {
             state.home = true;
@@ -294,7 +300,7 @@ fn menu(ui: &mut egui::Ui, state: &mut PanelState, settings: &Settings, actions:
             ui.close();
         }
         ui.separator();
-        mappings_menu(ui, state, actions);
+        mappings_menu(ui, project_name, state, actions);
         ui.separator();
         if ui.button("Add media…").clicked() {
             actions.add_media = true;
@@ -317,10 +323,15 @@ fn menu(ui: &mut egui::Ui, state: &mut PanelState, settings: &Settings, actions:
 }
 
 /// Saved room spots + portable mapping file export/import submenu.
-fn mappings_menu(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
+fn mappings_menu(
+    ui: &mut egui::Ui,
+    project_name: &str,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     ui.menu_button("Room mappings", |ui| {
         if ui.button("Save current spot…").clicked() {
-            state.open_save_mapping("");
+            state.open_save_mapping(project_name);
             ui.close();
         }
         if ui.button("Export mapping…").clicked() {

@@ -67,8 +67,10 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
 const KEYS: &[(&str, &str)] = &[
     ("Space", "GO the next cue"),
     ("B", "Blackout on and off"),
-    ("M", "Ambient sound on and off"),
     ("A", "Ambient scene now, or away"),
+    ("M", "Ambient sound on and off"),
+    ("R", "Record on and off (twice to stop)"),
+    ("? / F1", "Keyboard shortcuts"),
     ("F10", "Go live without the check"),
     ("Esc Esc", "Leave show mode"),
 ];
@@ -94,7 +96,7 @@ pub fn controllers(
         super::game::card(ui, editor, state, actions);
     });
     let (rules_pill, rules_on) = super::rules_ui::pill(editor);
-    card(ui, "Automations (IFTTT)", &rules_pill, rules_on, |ui| {
+    card(ui, "Automations", &rules_pill, rules_on, |ui| {
         super::rules_ui::card(ui, editor, state, actions);
     });
     let (comp_pill, comp_on) = super::companion_ui::pill(editor);
@@ -159,39 +161,26 @@ pub(super) fn card(
     on: bool,
     body: impl FnOnce(&mut egui::Ui),
 ) {
-    egui::Frame::new()
-        .fill(crate::theme::PANEL)
-        .stroke(Stroke::new(1.0, crate::theme::LINE))
-        .corner_radius(egui::CornerRadius::same(10))
-        .inner_margin(egui::Margin::same(10))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(name).family(crate::theme::strong_family()));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    status_pill(ui, status, on);
-                });
+    crate::theme::card_frame().show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(name).family(crate::theme::strong_family()));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                crate::theme::pill_tone(
+                    ui,
+                    status,
+                    if on {
+                        crate::theme::PillTone::Signal
+                    } else {
+                        crate::theme::PillTone::Neutral
+                    },
+                );
             });
-            ui.add_space(4.0);
-            body(ui);
         });
+        ui.add_space(4.0);
+        body(ui);
+    });
     ui.add_space(8.0);
-}
-
-/// On: signal outline. Off: the quiet pill.
-fn status_pill(ui: &mut egui::Ui, text: &str, on: bool) {
-    if !on {
-        crate::theme::pill(ui, text, false);
-        return;
-    }
-    egui::Frame::new()
-        .fill(crate::theme::SIGNAL.linear_multiply(0.12))
-        .stroke(Stroke::new(1.0, crate::theme::SIGNAL))
-        .corner_radius(egui::CornerRadius::same(10))
-        .inner_margin(egui::Margin::symmetric(8, 2))
-        .show(ui, |ui| {
-            ui.label(RichText::new(text).small().color(crate::theme::SIGNAL));
-        });
 }
 
 /// The phone remote: a port, start and stop, and the address with a QR code to scan.
@@ -394,10 +383,19 @@ fn midi_card(
                 ))
                 .small(),
             );
-            if ui.small_button(format!("Forget {}", m.address)).clicked() {
-                let address = m.address.clone();
-                editor.edit(move |p| p.midi.forget(&address));
-            }
+            ui.push_id((&m.key, &m.address), |ui| {
+                let forget_btn = ui
+                    .small_button("Forget")
+                    .on_hover_text(format!("Remove mapping for {}", m.address));
+                let forget_label = format!("Forget {}", m.address);
+                forget_btn.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, forget_label.clone())
+                });
+                if forget_btn.clicked() {
+                    let address = m.address.clone();
+                    editor.edit(move |p| p.midi.forget(&address));
+                }
+            });
         });
     }
 }

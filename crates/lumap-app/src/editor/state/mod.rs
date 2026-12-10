@@ -117,6 +117,42 @@ pub struct Snapshot {
     after: Project,
 }
 
+/// Replaces one source's kind in place; coalesces slider/colour drags until [`Editor::commit`].
+#[derive(Debug, Clone)]
+struct SetSourceKind {
+    id: String,
+    before: SourceKind,
+    after: SourceKind,
+}
+
+impl Command<Project> for SetSourceKind {
+    fn apply(&self, p: &mut Project) {
+        if let Some(s) = p.sources.iter_mut().find(|s| s.id == self.id) {
+            s.kind.clone_from(&self.after);
+        }
+    }
+    fn revert(&self, p: &mut Project) {
+        if let Some(s) = p.sources.iter_mut().find(|s| s.id == self.id) {
+            s.kind.clone_from(&self.before);
+        }
+    }
+    fn coalesce_key(&self) -> Option<String> {
+        Some(format!("source:{}", self.id))
+    }
+    fn merge(&mut self, later: &dyn Command<Project>) -> bool {
+        match later.as_any().downcast_ref::<Self>() {
+            Some(l) if l.id == self.id => {
+                self.after.clone_from(&l.after);
+                true
+            }
+            _ => false,
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
 impl Command<Project> for Snapshot {
     fn apply(&self, p: &mut Project) {
         *p = self.after.clone();
@@ -612,31 +648,60 @@ impl Editor {
     /// Edits a source's kind in place (transport, generator settings, paths) as one undo step
     /// and pushes the change into the live source without reopening files where possible.
     pub fn edit_source(&mut self, id: &str, f: impl FnOnce(&mut SourceKind)) -> bool {
-        if self.show_mode || self.project.source(id).is_none() {
+        self.edit_source_live(id, true, f)
+    }
+
+    /// Edits a source's kind in place, optionally coalescing continuous drags until `commit` or
+    /// [`Editor::commit`]. Ambient-owned sources (`OWN_SOURCE`) can also be restyled while live.
+    pub fn edit_source_live(
+        &mut self,
+        id: &str,
+        commit: bool,
+        f: impl FnOnce(&mut SourceKind),
+    ) -> bool {
+        let is_ambient = id.starts_with(lumap_core::project::OWN_SOURCE);
+        if self.show_mode && !(is_ambient && self.wall_can_be_borrowed()) {
             return false;
         }
-        let before = self.project.source(id).map(|s| s.kind.clone());
-        let id_owned = id.to_string();
-        let changed = self.edit(move |p| {
-            if let Some(s) = p.sources.iter_mut().find(|s| s.id == id_owned) {
-                f(&mut s.kind);
+        let Some(before) = self.project.source(id).map(|s| s.kind.clone()) else {
+            return false;
+        };
+        let mut after = before.clone();
+        f(&mut after);
+        if after == before {
+            if commit {
+                self.history.commit();
             }
-        });
-        let after = self.project.source(id).map(|s| s.kind.clone());
-        if before != after {
-            let reopen = match (&before, &after) {
-                (Some(b), Some(a)) => {
-                    b.path() != a.path() || std::mem::discriminant(b) != std::mem::discriminant(a)
-                }
-                _ => true,
-            };
-            if reopen {
-                self.reload_sources();
-            } else {
-                self.sources.sync(&self.project);
-            }
+            return true;
         }
-        changed
+        self.history.push_named(
+            &mut self.project,
+            format!("Edit {id}"),
+            Box::new(SetSourceKind {
+                id: id.to_string(),
+                before: before.clone(),
+                after: after.clone(),
+            }),
+        );
+        if commit {
+            self.history.commit();
+        }
+        self.dirty = true;
+        if is_ambient {
+            self.ambient_on_since = None;
+        }
+        let reopen = before.path() != after.path()
+            || std::mem::discriminant(&before) != std::mem::discriminant(&after);
+        if reopen {
+            self.reload_sources();
+        } else {
+            self.sources.sync(&self.project);
+        }
+        if self.show_mode {
+            self.autosave_now();
+            self.keep_ambient_live();
+        }
+        true
     }
 
     /// Replaces a surface's masks through the history.

@@ -504,9 +504,16 @@ pub(super) fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
             } else if r.changed() {
                 ui.data_mut(|d| d.insert_temp(key, text));
             }
-            if ui.button(format!("Remove {name}")).clicked() {
-                crate::editor::square::pins::unpin(editor, id, &name);
-            }
+            ui.push_id(("pin-rm", id, &name), |ui| {
+                let rm_btn = ui.button("Remove");
+                let rm_label = format!("Remove {name}");
+                rm_btn.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, rm_label.clone())
+                });
+                if rm_btn.clicked() {
+                    crate::editor::square::pins::unpin(editor, id, &name);
+                }
+            });
         });
     }
 }

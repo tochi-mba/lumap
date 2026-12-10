@@ -191,24 +191,26 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
             );
             let mut c = *color;
             ui.horizontal(|ui| {
-                ui.label("Line colour");
-                if ui.color_edit_button_rgba_unmultiplied(&mut c).changed() && c != *color {
-                    editor.edit_source(id, |k| {
+                let label = ui.label("Line colour");
+                let cr = ui
+                    .color_edit_button_rgba_unmultiplied(&mut c)
+                    .labelled_by(label.id);
+                if cr.changed() && c != *color {
+                    editor.edit_source_live(id, false, |k| {
                         if let SourceKind::RoomEdges { color, .. } = k {
                             *color = c;
                         }
                     });
                 }
+                super::super::finish_drag(editor, &cr);
             });
             let mut sp = *speed;
             let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Light speed"));
-            if r.drag_stopped() || r.lost_focus() {
-                editor.edit_source(id, |k| {
-                    if let SourceKind::RoomEdges { speed, .. } = k {
-                        *speed = sp;
-                    }
-                });
-            }
+            super::super::apply_source_drag(editor, id, &r, |k| {
+                if let SourceKind::RoomEdges { speed, .. } = k {
+                    *speed = sp;
+                }
+            });
             ui.label(
                 RichText::new(format!("OSC: /source/{id}/speed"))
                     .weak()

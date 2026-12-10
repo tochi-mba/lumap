@@ -57,6 +57,48 @@ impl LumapApp {
         }
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
+        if k.escape {
+            if self.panels.help || self.panels.settings_open {
+                self.panels.help = false;
+                self.panels.settings_open = false;
+                return;
+            }
+            if self.editor.pending.is_some() {
+                self.editor.pending = None;
+                return;
+            }
+            if self.panels.golive {
+                self.panels.golive = false;
+                return;
+            }
+            if self.panels.save_mapping_open {
+                self.panels.save_mapping_open = false;
+                self.panels.mapping_focus_pending = false;
+                return;
+            }
+        }
+        let modal_open = self.editor.pending.is_some()
+            || self.editor.recovery.is_some()
+            || self.panels.golive
+            || self.panels.save_mapping_open
+            || self.panels.settings_open;
+        if self.panels.home {
+            if !live && !modal_open {
+                if k.open {
+                    self.open_dialog();
+                }
+                if k.new {
+                    self.request(Pending::New);
+                }
+            }
+            if k.help && !typing && !modal_open {
+                self.panels.help = !self.panels.help;
+            }
+            return;
+        }
+        if modal_open {
+            return;
+        }
         if !typing && !live {
             if k.undo {
                 self.editor.undo();
@@ -81,15 +123,12 @@ impl LumapApp {
             }
         }
         // F10 only goes live; leaving show mode always takes Escape twice.
-        if k.show && !live {
+        if k.show && !live && !typing {
             self.panels.golive = false;
             self.editor.enter_show_mode();
         }
         if k.escape {
-            if self.panels.help || self.panels.settings_open {
-                self.panels.help = false;
-                self.panels.settings_open = false;
-            } else if !live && game_active {
+            if !live && game_active {
                 self.editor.stop_builtin_game();
             } else {
                 self.editor.press_escape(now, Duration::from_secs(2));
@@ -186,17 +225,16 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
     let save = !save_as && i.consume_key(Modifiers::COMMAND, Key::S);
     let open = i.consume_key(Modifiers::COMMAND, Key::O);
     let new = i.consume_key(Modifiers::COMMAND, Key::N);
-    let show = i.consume_key(Modifiers::NONE, Key::F10);
     if typing {
         return Shortcuts {
             save,
             save_as,
             open,
             new,
-            show,
             ..Shortcuts::default()
         };
     }
+    let show = i.consume_key(Modifiers::NONE, Key::F10);
     if game_active {
         return Shortcuts {
             save,

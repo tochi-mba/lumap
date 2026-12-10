@@ -79,13 +79,14 @@ pub fn card(
             .on_hover_text("Shows the camera's picture here, to aim it at the wall");
         match hub.status() {
             CameraStatus::On { .. } => {
-                crate::theme::pill(ui, "on", false);
+                crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
             }
             CameraStatus::Starting => {
-                crate::theme::pill(ui, "starting", false);
+                crate::theme::pill_tone(ui, "starting", crate::theme::PillTone::Warning);
             }
             CameraStatus::Failed(e) => {
-                crate::theme::pill(ui, "problem", true).on_hover_text(e);
+                crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live)
+                    .on_hover_text(e);
             }
             CameraStatus::Off => {}
         }

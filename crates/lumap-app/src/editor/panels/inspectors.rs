@@ -2,10 +2,12 @@
 
 use super::super::{camera::CameraHub, Editor, MonitorInfo, Selection};
 use super::shell::Step;
-use super::{describe, rename_box, Actions, PanelState};
+use super::{
+    apply_source_drag, describe, draft_field, finish_drag, rename_box, Actions, PanelState,
+};
 use crate::editor::scan::align::sheet as align_sheet;
 use eframe::egui::{self, Color32, RichText};
-use lumap_core::project::{GeneratorKind, SourceKind};
+use lumap_core::project::{GeneratorKind, SourceKind, TestPattern};
 
 /// Right-hand inspector for the selection.
 pub fn inspector(
@@ -22,14 +24,34 @@ pub fn inspector(
             egui::ScrollArea::vertical().show(ui, |ui| match editor.selection.clone() {
                 Selection::None => step_inspector(ui, editor, state, actions),
                 Selection::Output(id) => {
+                    state.return_to_surface = None;
                     super::steps::setup::projector_inspector(ui, editor, &id, monitors, state);
                 }
                 Selection::Surface { id, mask } => {
+                    state.return_to_surface = None;
                     super::steps::map::surface_panel(ui, editor, &id, mask, state);
                     if matches!(state.step, Step::Map | Step::Setup) {
                         ui.separator();
                         align_sheet::start_button(ui, actions, Some(&id));
                         crate::editor::scan::closer::sheet::button(ui, actions, &id);
+                    } else if state.step == Step::Content {
+                        if let Some(source_id) =
+                            editor.project.surface(&id).map(|s| s.source.clone())
+                        {
+                            if let Some(kind) =
+                                editor.project.source(&source_id).map(|s| s.kind.clone())
+                            {
+                                ui.add_space(4.0);
+                                egui::CollapsingHeader::new("Content settings")
+                                    .id_salt(("surface-content-settings", &id, &source_id))
+                                    .default_open(true)
+                                    .show(ui, |ui| {
+                                        source_settings(
+                                            ui, editor, &source_id, camera, state, &kind,
+                                        );
+                                    });
+                            }
+                        }
                     }
                 }
                 Selection::Source(id) => source_inspector(ui, editor, &id, camera, state),
@@ -104,6 +126,188 @@ fn step_inspector(
 
 /// Inspector for a source: preview, transport, generator and file settings.
 #[allow(clippy::too_many_lines)]
+pub(in crate::editor::panels) fn source_settings(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    camera: &mut CameraHub,
+    state: &mut PanelState,
+    kind: &SourceKind,
+) {
+    match kind {
+        SourceKind::Generator {
+            pattern,
+            speed,
+            color,
+        } => {
+            ui.separator();
+            let mut chosen = *pattern;
+            egui::ComboBox::from_label("Pattern")
+                .selected_text(chosen.label())
+                .show_ui(ui, |ui| {
+                    for g in GeneratorKind::ALL {
+                        ui.selectable_value(&mut chosen, g, g.label());
+                    }
+                });
+            if chosen != *pattern {
+                editor.edit_source(id, |k| {
+                    if let SourceKind::Generator { pattern, .. } = k {
+                        *pattern = chosen;
+                    }
+                });
+            }
+            let mut sp = *speed;
+            let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Animation speed"));
+            apply_source_drag(editor, id, &r, |k| {
+                if let SourceKind::Generator { speed, .. } = k {
+                    *speed = sp;
+                }
+            });
+            let mut c = *color;
+            ui.horizontal(|ui| {
+                let label = ui.label("Tint");
+                let cr = ui
+                    .color_edit_button_rgba_unmultiplied(&mut c)
+                    .labelled_by(label.id);
+                if cr.changed()
+                    && c.iter()
+                        .zip(color.iter())
+                        .any(|(a, b)| (a - b).abs() > f32::EPSILON)
+                {
+                    editor.edit_source_live(id, false, |k| {
+                        if let SourceKind::Generator { color, .. } = k {
+                            *color = c;
+                        }
+                    });
+                }
+                finish_drag(editor, &cr);
+            });
+        }
+        SourceKind::Sequence { fps, path, .. } => {
+            ui.separator();
+            ui.label(format!("Path: {path}"));
+            if !path.to_ascii_lowercase().ends_with(".gif") {
+                let mut f = *fps;
+                let r = ui.add(egui::Slider::new(&mut f, 1.0..=120.0).text("Frames per second"));
+                apply_source_drag(editor, id, &r, |k| {
+                    if let SourceKind::Sequence { fps, .. } = k {
+                        *fps = f;
+                    }
+                });
+            }
+        }
+        SourceKind::Video { path, .. } | SourceKind::Image { path } => {
+            ui.separator();
+            ui.label(format!("Path: {path}"));
+            if matches!(kind, SourceKind::Video { .. }) && !state.ffmpeg_ok {
+                ui.colored_label(
+                    crate::theme::LIVE,
+                    "ffmpeg not found: this video cannot play. Set its path in Menu ▸ Settings.",
+                );
+            }
+        }
+        SourceKind::Solid { color } => {
+            ui.separator();
+            let mut c = *color;
+            ui.horizontal(|ui| {
+                let label = ui.label("Colour");
+                let cr = ui
+                    .color_edit_button_rgba_unmultiplied(&mut c)
+                    .labelled_by(label.id);
+                if cr.changed()
+                    && c.iter()
+                        .zip(color.iter())
+                        .any(|(a, b)| (a - b).abs() > f32::EPSILON)
+                {
+                    editor.edit_source_live(id, false, |k| {
+                        if let SourceKind::Solid { color } = k {
+                            *color = c;
+                        }
+                    });
+                    editor.reload_sources();
+                }
+                finish_drag(editor, &cr);
+            });
+        }
+        SourceKind::TestPattern { pattern } => {
+            ui.separator();
+            let mut chosen = *pattern;
+            let pattern_label = |p: TestPattern| match p {
+                TestPattern::Grid => "Grid",
+                TestPattern::Bars => "Colour bars",
+                TestPattern::Checker => "Checkerboard",
+                TestPattern::Ramp => "Grey ramp",
+            };
+            egui::ComboBox::from_label("Test pattern")
+                .selected_text(pattern_label(chosen))
+                .show_ui(ui, |ui| {
+                    for p in [
+                        TestPattern::Grid,
+                        TestPattern::Bars,
+                        TestPattern::Checker,
+                        TestPattern::Ramp,
+                    ] {
+                        ui.selectable_value(&mut chosen, p, pattern_label(p));
+                    }
+                });
+            if chosen != *pattern {
+                editor.edit_source(id, |k| {
+                    if let SourceKind::TestPattern { pattern } = k {
+                        *pattern = chosen;
+                    }
+                });
+            }
+        }
+        SourceKind::Spout { sender } => {
+            ui.separator();
+            ui.horizontal(|ui| {
+                let label = ui.label("Spout sender");
+                let (r, done) = draft_field(
+                    ui,
+                    &mut state.draft,
+                    &format!("spout:{id}"),
+                    sender,
+                    160.0,
+                    "Active sender (leave empty)",
+                );
+                r.labelled_by(label.id).on_hover_text(
+                    "Name of the Windows Spout sender to receive, or blank for the active sender.",
+                );
+                if let Some(next_sender) = done {
+                    editor.edit_source(id, |k| {
+                        if let SourceKind::Spout { sender } = k {
+                            *sender = next_sender;
+                        }
+                    });
+                }
+            });
+        }
+        SourceKind::Camera { .. } | SourceKind::Room { .. } | SourceKind::Paint { .. } => {
+            super::steps::room::controls(ui, editor, id, kind, camera, state);
+        }
+        SourceKind::Clock { .. } => {
+            super::steps::ambient::clock_controls(ui, editor, id, kind);
+        }
+        SourceKind::NoticeGlow { .. } => {
+            super::steps::ambient::notice_glow_controls(ui, editor, id, kind);
+        }
+        SourceKind::Notifications { .. } => {
+            super::steps::ambient::notice_controls(ui, editor, id, kind);
+        }
+        SourceKind::DeviceStatus(_) => {
+            super::steps::status::controls(ui, editor, id, kind);
+        }
+        SourceKind::NowPlaying(_) => {
+            super::steps::now_playing::controls(ui, editor, id, kind);
+        }
+        SourceKind::RoomView { .. } | SourceKind::RoomEdges { .. } => {
+            super::steps::roomview::controls(ui, editor, id, kind);
+        }
+    }
+}
+
+/// Inspector for a source: preview, transport, generator and file settings.
+#[allow(clippy::too_many_lines)]
 fn source_inspector(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -111,6 +315,21 @@ fn source_inspector(
     camera: &mut CameraHub,
     state: &mut PanelState,
 ) {
+    if let Some(sid) = state.return_to_surface.clone() {
+        if editor.project.surface(&sid).is_some() {
+            if ui.small_button(format!("← Back to {sid}")).clicked() {
+                state.return_to_surface = None;
+                editor.selection = Selection::Surface {
+                    id: sid,
+                    mask: None,
+                };
+                return;
+            }
+            ui.add_space(4.0);
+        } else {
+            state.return_to_surface = None;
+        }
+    }
     ui.heading(format!("Content {id}"));
     if rename_box(ui, editor, state, id) {
         return;
@@ -173,156 +392,41 @@ fn source_inspector(
         }
         let mut speed = pb.speed;
         let r = ui.add(egui::Slider::new(&mut speed, 0.0..=4.0).text("Speed"));
-        if r.drag_stopped() || r.lost_focus() {
-            editor.edit_source(id, |k| {
-                if let Some(p) = k.playback_mut() {
-                    p.speed = speed;
-                }
-            });
-        }
+        apply_source_drag(editor, id, &r, |k| {
+            if let Some(p) = k.playback_mut() {
+                p.speed = speed;
+            }
+        });
         ui.label(
             RichText::new(format!("OSC: /source/{id}/play|loop|speed|restart"))
                 .weak()
                 .small(),
         );
     }
-    match &source.kind {
-        SourceKind::Generator {
-            pattern,
-            speed,
-            color,
-        } => {
-            ui.separator();
-            let mut chosen = *pattern;
-            egui::ComboBox::from_label("Pattern")
-                .selected_text(chosen.label())
-                .show_ui(ui, |ui| {
-                    for g in GeneratorKind::ALL {
-                        ui.selectable_value(&mut chosen, g, g.label());
-                    }
-                });
-            if chosen != *pattern {
-                editor.edit_source(id, |k| {
-                    if let SourceKind::Generator { pattern, .. } = k {
-                        *pattern = chosen;
-                    }
-                });
-            }
-            let mut sp = *speed;
-            let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Animation speed"));
-            if r.drag_stopped() || r.lost_focus() {
-                editor.edit_source(id, |k| {
-                    if let SourceKind::Generator { speed, .. } = k {
-                        *speed = sp;
-                    }
-                });
-            }
-            let mut c = *color;
-            ui.horizontal(|ui| {
-                let label = ui.label("Tint");
-                if ui
-                    .color_edit_button_rgba_unmultiplied(&mut c)
-                    .labelled_by(label.id)
-                    .changed()
-                    && c.iter()
-                        .zip(color.iter())
-                        .any(|(a, b)| (a - b).abs() > f32::EPSILON)
-                {
-                    editor.edit_source(id, |k| {
-                        if let SourceKind::Generator { color, .. } = k {
-                            *color = c;
-                        }
-                    });
-                }
-            });
-        }
-        SourceKind::Sequence { fps, path, .. } => {
-            ui.separator();
-            ui.label(format!("Path: {path}"));
-            if !path.to_ascii_lowercase().ends_with(".gif") {
-                let mut f = *fps;
-                let r = ui.add(egui::Slider::new(&mut f, 1.0..=120.0).text("Frames per second"));
-                if r.drag_stopped() || r.lost_focus() {
-                    editor.edit_source(id, |k| {
-                        if let SourceKind::Sequence { fps, .. } = k {
-                            *fps = f;
-                        }
-                    });
-                }
-            }
-        }
-        SourceKind::Video { path, .. } | SourceKind::Image { path } => {
-            ui.separator();
-            ui.label(format!("Path: {path}"));
-            if matches!(source.kind, SourceKind::Video { .. }) && !state.ffmpeg_ok {
-                ui.colored_label(
-                    crate::theme::LIVE,
-                    "ffmpeg not found: this video cannot play. Set its path in Menu ▸ Settings.",
-                );
-            }
-        }
-        SourceKind::Solid { color } => {
-            ui.separator();
-            let mut c = *color;
-            ui.horizontal(|ui| {
-                let label = ui.label("Colour");
-                if ui
-                    .color_edit_button_rgba_unmultiplied(&mut c)
-                    .labelled_by(label.id)
-                    .changed()
-                    && c.iter()
-                        .zip(color.iter())
-                        .any(|(a, b)| (a - b).abs() > f32::EPSILON)
-                {
-                    editor.edit_source(id, |k| {
-                        if let SourceKind::Solid { color } = k {
-                            *color = c;
-                        }
-                    });
-                    editor.reload_sources();
-                }
-            });
-        }
-        SourceKind::Camera { .. } | SourceKind::Room { .. } | SourceKind::Paint { .. } => {
-            let kind = source.kind.clone();
-            super::steps::room::controls(ui, editor, id, &kind, camera, state);
-        }
-        SourceKind::Clock { .. } => {
-            let kind = source.kind.clone();
-            super::steps::ambient::clock_controls(ui, editor, id, &kind);
-        }
-        SourceKind::NoticeGlow { .. } => {
-            let kind = source.kind.clone();
-            super::steps::ambient::notice_glow_controls(ui, editor, id, &kind);
-        }
-        SourceKind::Notifications { .. } => {
-            let kind = source.kind.clone();
-            super::steps::ambient::notice_controls(ui, editor, id, &kind);
-        }
-        SourceKind::DeviceStatus(_) => {
-            let kind = source.kind.clone();
-            super::steps::status::controls(ui, editor, id, &kind);
-        }
-        SourceKind::NowPlaying(_) => {
-            let kind = source.kind.clone();
-            super::steps::now_playing::controls(ui, editor, id, &kind);
-        }
-        SourceKind::RoomView { .. } | SourceKind::RoomEdges { .. } => {
-            let kind = source.kind.clone();
-            super::steps::roomview::controls(ui, editor, id, &kind);
-        }
-        SourceKind::TestPattern { .. } | SourceKind::Spout { .. } => {}
-    }
+    source_settings(ui, editor, id, camera, state, &source.kind);
     ui.separator();
-    let used = editor
+    let used_surfaces = editor
         .project
         .surfaces
         .iter()
         .filter(|s| s.source == *id)
         .count();
-    ui.label(RichText::new(format!("used by {used} surface(s)")).weak());
-    if ui
-        .add_enabled(used == 0, egui::Button::new("Remove from the show"))
+    let in_use = editor.project.source_in_use(id);
+    let usage = if used_surfaces > 0 {
+        format!("used by {used_surfaces} surface(s)")
+    } else if in_use {
+        "used by an active scene".to_string()
+    } else {
+        "unused".to_string()
+    };
+    ui.label(RichText::new(usage).weak());
+    let remove_resp = ui
+        .add_enabled_ui(!in_use, |ui| {
+            crate::theme::danger_button(ui, "Remove from the show")
+        })
+        .inner;
+    if remove_resp
+        .on_disabled_hover_text("In use by a surface, ambient piece, or room view")
         .clicked()
     {
         editor.selection = Selection::Source(id.to_string());

@@ -30,6 +30,16 @@ pub const MUTED: Color32 = Color32::from_rgb(133, 141, 131);
 pub const SIGNAL: Color32 = Color32::from_rgb(215, 255, 63);
 /// Show mode, blackout, destructive actions, errors.
 pub const LIVE: Color32 = Color32::from_rgb(255, 119, 77);
+/// Hover surface fill for interactive buttons and menus.
+pub const HOVER: Color32 = Color32::from_rgb(34, 42, 36);
+/// Non-fatal scan or readiness warning.
+pub const WARNING: Color32 = Color32::from_rgb(245, 185, 66);
+/// Informational tag accent (topics, camera overlay hints).
+pub const INFO: Color32 = Color32::from_rgb(96, 178, 255);
+/// Unreached camera shadow diagnostic tint.
+pub const OVERLAY_SHADOW: Color32 = Color32::from_rgb(185, 72, 230);
+/// Room-clutter / feature diagnostic tint.
+pub const OVERLAY_CLUTTER: Color32 = Color32::from_rgb(245, 165, 66);
 
 /// Accent used for selection, handles and the active cue (the signal colour).
 pub const ACCENT: Color32 = SIGNAL;
@@ -68,8 +78,8 @@ pub fn visuals() -> egui::Visuals {
     v.widgets.inactive.weak_bg_fill = RAISED;
     v.widgets.inactive.bg_stroke = Stroke::new(1.0, LINE);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
-    v.widgets.hovered.bg_fill = Color32::from_rgb(34, 42, 36);
-    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(34, 42, 36);
+    v.widgets.hovered.bg_fill = HOVER;
+    v.widgets.hovered.weak_bg_fill = HOVER;
     v.widgets.hovered.bg_stroke = Stroke::new(1.0, MUTED);
     v.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT);
     v.widgets.active.bg_fill = SIGNAL.linear_multiply(0.45);
@@ -174,6 +184,19 @@ pub fn section_header(ui: &mut Ui, title: &str) -> Response {
     r
 }
 
+/// Visual weight for [`pill_tone`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PillTone {
+    /// Idle or informational readout.
+    Neutral,
+    /// Active, ready, connected, or ON state (signal lime).
+    Signal,
+    /// Show mode, blackout, recording, learning, or error (live coral).
+    Live,
+    /// Non-fatal caution or scan quality notice (amber).
+    Warning,
+}
+
 /// The one button in a group that does the main thing: signal fill, ink text.
 pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
     ui.add(
@@ -181,6 +204,20 @@ pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
             .fill(SIGNAL)
             .stroke(Stroke::NONE),
     )
+}
+
+/// A primary button that dims cleanly to a raised neutral fill when `enabled` is false.
+pub fn primary_button_enabled(ui: &mut Ui, enabled: bool, text: &str) -> Response {
+    let btn = if enabled {
+        egui::Button::new(RichText::new(text).color(INK).family(strong_family()))
+            .fill(SIGNAL)
+            .stroke(Stroke::NONE)
+    } else {
+        egui::Button::new(RichText::new(text).color(MUTED).family(strong_family()))
+            .fill(RAISED)
+            .stroke(Stroke::new(1.0, LINE))
+    };
+    ui.add_enabled(enabled, btn)
 }
 
 /// A button for something hard to undo: live outline, live text.
@@ -192,12 +229,31 @@ pub fn danger_button(ui: &mut Ui, text: &str) -> Response {
     )
 }
 
-/// A small status chip. `live` paints it in the live colour (show mode, blackout, learning).
-pub fn pill(ui: &mut Ui, text: &str, live: bool) -> Response {
-    let (fg, bg, line) = if live {
-        (LIVE, LIVE.linear_multiply(0.18), LIVE)
-    } else {
-        (MUTED, RAISED, LINE)
+/// Shared panel card frame.
+pub fn card_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(PANEL)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(egui::Margin::same(10))
+}
+
+/// Shared modal surface frame.
+pub fn modal_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(RAISED)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(CornerRadius::same(12))
+        .inner_margin(egui::Margin::same(16))
+}
+
+/// A small status chip styled by [`PillTone`].
+pub fn pill_tone(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
+    let (fg, bg, line) = match tone {
+        PillTone::Neutral => (MUTED, RAISED, LINE),
+        PillTone::Signal => (SIGNAL, SIGNAL.linear_multiply(0.14), SIGNAL),
+        PillTone::Live => (LIVE, LIVE.linear_multiply(0.18), LIVE),
+        PillTone::Warning => (WARNING, WARNING.linear_multiply(0.14), WARNING),
     };
     egui::Frame::new()
         .fill(bg)
@@ -206,6 +262,19 @@ pub fn pill(ui: &mut Ui, text: &str, live: bool) -> Response {
         .inner_margin(egui::Margin::symmetric(8, 2))
         .show(ui, |ui| ui.label(RichText::new(text).small().color(fg)))
         .inner
+}
+
+/// A small status chip. `live` paints it in the live colour (show mode, blackout, learning).
+pub fn pill(ui: &mut Ui, text: &str, live: bool) -> Response {
+    pill_tone(
+        ui,
+        text,
+        if live {
+            PillTone::Live
+        } else {
+            PillTone::Neutral
+        },
+    )
 }
 
 /// One of the numbered step tabs in the top bar ("1 Setup"). The current step is filled with
@@ -423,12 +492,24 @@ mod tests {
             }
             pill(ui, "OSC 9000", false);
             pill(ui, "BLACKOUT", true);
+            pill_tone(ui, "Ready", PillTone::Signal);
+            pill_tone(ui, "Daylight", PillTone::Warning);
+            let _ = primary_button_enabled(ui, false, "Disabled Save");
+            card_frame().show(ui, |ui| ui.label("Card body"));
+            modal_frame().show(ui, |ui| ui.label("Modal body"));
             empty_state(ui, "No cues yet", "Store a cue to keep this look.");
         });
         h.run();
         h.get_by_label("Outputs");
         h.get_by_label("OSC 9000");
         h.get_by_label("BLACKOUT");
+        h.get_by_label("Ready");
+        h.get_by_label("Daylight");
+        h.get_by_label("Disabled Save");
+        h.get_by_label("Card body");
+        h.get_by_label("Modal body");
+        assert!(contrast(WARNING, INK) >= 4.5);
+        assert!(contrast(INFO, INK) >= 4.5);
         h.get_by_label("No cues yet");
         h.get_by_label("Store a cue to keep this look.");
         h.get_by_label("GO").click();

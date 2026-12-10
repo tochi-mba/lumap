@@ -3,8 +3,9 @@
 //! on the wall follows at once.
 
 use super::super::super::Editor;
+use super::super::finish_drag;
 use eframe::egui;
-use lumap_core::project::{DeviceStatus, SourceKind, StatusLayout, StatusStyle, OWN_SOURCE};
+use lumap_core::project::{SourceKind, StatusLayout, StatusStyle};
 
 /// The panel's controls.
 pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
@@ -41,39 +42,35 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
     let mut own = d.color.is_some();
     ui.checkbox(&mut own, "Status colour of its own");
     let mut c = d.color.unwrap_or([1.0; 4]);
+    let mut color_resp = None;
     ui.add_enabled_ui(own, |ui| {
         ui.horizontal(|ui| {
             let label = ui.label("Status colour");
-            ui.color_edit_button_rgba_unmultiplied(&mut c)
-                .labelled_by(label.id);
+            color_resp = Some(
+                ui.color_edit_button_rgba_unmultiplied(&mut c)
+                    .labelled_by(label.id),
+            );
         });
     });
     d.color = own.then_some(c);
-    ui.horizontal(|ui| {
-        let label = ui.label("Status brightness");
-        ui.add(egui::Slider::new(&mut d.peak, 0.0..=1.0))
-            .labelled_by(label.id)
-            .on_hover_text(format!(
-                "The brightest any of it gets. OSC: /source/{id}/peak"
-            ));
-    });
+    let peak_resp = ui
+        .horizontal(|ui| {
+            let label = ui.label("Status brightness");
+            ui.add(egui::Slider::new(&mut d.peak, 0.0..=1.0))
+                .labelled_by(label.id)
+                .on_hover_text(format!(
+                    "The brightest any of it gets. OSC: /source/{id}/peak"
+                ))
+        })
+        .inner;
+    let continuous =
+        peak_resp.changed() || color_resp.as_ref().is_some_and(egui::Response::changed);
+    let discrete_changed = d != *now && !continuous;
     if d != *now {
-        apply(editor, id, d);
+        editor.edit_source_live(id, discrete_changed, |k| *k = SourceKind::DeviceStatus(d));
     }
-}
-
-/// Puts the changed settings into the show: a panel made for an ambient piece is changed
-/// through the ambient scene, so it works while live.
-fn apply(editor: &mut Editor, id: &str, d: DeviceStatus) {
-    let new = SourceKind::DeviceStatus(d);
-    if id.starts_with(OWN_SOURCE) {
-        let id = id.to_string();
-        editor.edit_ambient(|p| {
-            if let Some(s) = p.sources.iter_mut().find(|s| s.id == id) {
-                s.kind = new;
-            }
-        });
-    } else {
-        editor.edit_source(id, |k| *k = new);
+    finish_drag(editor, &peak_resp);
+    if let Some(cr) = &color_resp {
+        finish_drag(editor, cr);
     }
 }

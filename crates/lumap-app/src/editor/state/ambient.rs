@@ -7,7 +7,7 @@
 //! live: an always-on room is live all day, and adding a clock to the lamp must not need it to
 //! leave show mode. They touch the ambient scene and the sources made for it, nothing else.
 
-use super::{Editor, Snapshot};
+use super::Editor;
 use lumap_core::ambient::{Moment, Phase};
 use lumap_core::params::{ParamPatch, ParamValue};
 use lumap_core::project::{BlendMode, Hours, Piece, Project, Source, SourceKind, OWN_SOURCE};
@@ -59,6 +59,38 @@ pub struct Standing {
     pub next_in: Option<f64>,
     /// Held off until released.
     pub held: bool,
+}
+
+use lumap_core::undo::Command;
+
+#[derive(Debug, Clone)]
+struct SetAmbient {
+    before: Project,
+    after: Project,
+}
+
+impl Command<Project> for SetAmbient {
+    fn apply(&self, p: &mut Project) {
+        *p = self.after.clone();
+    }
+    fn revert(&self, p: &mut Project) {
+        *p = self.before.clone();
+    }
+    fn coalesce_key(&self) -> Option<String> {
+        Some("ambient-scene".into())
+    }
+    fn merge(&mut self, later: &dyn Command<Project>) -> bool {
+        match later.as_any().downcast_ref::<Self>() {
+            Some(l) => {
+                self.after = l.after.clone();
+                true
+            }
+            _ => false,
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
 }
 
 impl Editor {
@@ -241,11 +273,14 @@ impl Editor {
         self.ambient.toggle(now)
     }
 
-    /// An edit to the ambient scene, allowed while live. Only the scene and the sources made
-    /// for it may change: anything else `f` does to the show is put back. One undo step (taken
-    /// back after leaving show mode, like any edit). While live the autosave is written at
-    /// once, because the ordinary one waits for show mode to end.
+    /// An edit to the ambient scene, committed as one undo step.
     pub fn edit_ambient(&mut self, f: impl FnOnce(&mut Project)) -> bool {
+        self.edit_ambient_live(true, f)
+    }
+
+    /// An edit to the ambient scene, optionally coalescing continuous drags until `commit` or
+    /// [`Editor::commit`].
+    pub fn edit_ambient_live(&mut self, commit: bool, f: impl FnOnce(&mut Project)) -> bool {
         let before = self.project.clone();
         let mut after = before.clone();
         f(&mut after);
@@ -261,15 +296,19 @@ impl Editor {
         );
         let after = kept;
         if after == before {
+            if commit {
+                self.history.commit();
+            }
             return false;
         }
-        self.history.commit();
         self.history.push_named(
             &mut self.project,
             "Edit ambient scene",
-            Box::new(Snapshot { before, after }),
+            Box::new(SetAmbient { before, after }),
         );
-        self.history.commit();
+        if commit {
+            self.history.commit();
+        }
         self.dirty = true;
         self.ambient_on_since = None;
         self.open_new_sources();

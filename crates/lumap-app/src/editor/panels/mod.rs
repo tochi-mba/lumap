@@ -381,6 +381,10 @@ pub struct PanelState {
     pub mapping_note: String,
     /// Whether saving/exporting a mapping bundles companion camera scans.
     pub mapping_include_scans: bool,
+    /// Pending autofocus for the "Save room spot" spot name field.
+    pub mapping_focus_pending: bool,
+    /// Surface id to jump back to when viewing a content source opened from Surface Inspector.
+    pub return_to_surface: Option<String>,
 }
 
 impl Default for PanelState {
@@ -448,6 +452,8 @@ impl Default for PanelState {
             mapping_name: String::new(),
             mapping_note: String::new(),
             mapping_include_scans: true,
+            mapping_focus_pending: false,
+            return_to_surface: None,
         }
     }
 }
@@ -470,6 +476,7 @@ impl PanelState {
             };
         }
         self.mapping_include_scans = true;
+        self.mapping_focus_pending = true;
         self.save_mapping_open = true;
     }
 }
@@ -491,6 +498,27 @@ fn num(editor: &mut Editor, address: &str) -> f64 {
         .unwrap_or(0.0)
 }
 
+/// Commits a coalesced drag or non-drag change to undo history once interaction settles.
+pub(in crate::editor::panels) fn finish_drag(editor: &mut Editor, r: &egui::Response) {
+    if r.drag_stopped() || r.lost_focus() || (r.changed() && !r.dragged()) {
+        editor.commit();
+    }
+}
+
+/// Renders a live-updating source edit from `r`: applies immediately without pushing extra
+/// undo steps while dragging, and commits once on release/focus-loss/click.
+pub(in crate::editor::panels) fn apply_source_drag(
+    editor: &mut Editor,
+    id: &str,
+    r: &egui::Response,
+    f: impl FnOnce(&mut SourceKind),
+) {
+    if r.changed() {
+        editor.edit_source_live(id, false, f);
+    }
+    finish_drag(editor, r);
+}
+
 /// A slider bound to a parameter address, routed through undo.
 fn param_slider(
     ui: &mut egui::Ui,
@@ -504,9 +532,7 @@ fn param_slider(
     if r.changed() {
         editor.set_param(address, ParamValue::Number(v));
     }
-    if r.drag_stopped() || r.lost_focus() {
-        editor.commit();
-    }
+    finish_drag(editor, &r);
 }
 
 fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &str) {
@@ -644,12 +670,15 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         "Everywhere",
         &[
             ("1 / 2 / 3 / 4", "Setup / Map / Content / Show"),
-            ("Ctrl+Z / Ctrl+Y", "Undo / redo"),
-            ("Ctrl+N / Ctrl+O / Ctrl+S", "New / open / save"),
+            ("Ctrl+Z", "Undo"),
+            ("Ctrl+Y / Ctrl+Shift+Z", "Redo"),
+            ("Ctrl+N / Ctrl+O", "New / open show"),
+            ("Ctrl+S / Ctrl+Shift+S", "Save / save as"),
             ("B", "Blackout"),
+            ("A", "Show or hide the ambient scene"),
             ("M", "Ambient sound on and off"),
             ("R", "Record the show (twice to stop when live)"),
-            ("?", "This list"),
+            ("? / F1", "This list"),
         ],
     ),
     (
@@ -680,7 +709,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("G / S", "Grid / snapping"),
             ("L", "Lock or unlock the selected surface"),
             ("Ctrl+D", "Duplicate the selected surface"),
-            ("Delete", "Delete the selection"),
+            ("Delete / Backspace", "Delete the selection"),
         ],
     ),
     (
@@ -689,6 +718,15 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Space", "GO: fade to the next cue"),
             ("F10", "Go live without the check"),
             ("Escape twice", "Leave show mode"),
+        ],
+    ),
+    (
+        "Built-in game mode",
+        &[
+            ("Left / Right or A / D", "Move paddle / ship"),
+            ("Space", "Launch ball / fire"),
+            ("R", "Restart game"),
+            ("Escape", "Stop game"),
         ],
     ),
 ];

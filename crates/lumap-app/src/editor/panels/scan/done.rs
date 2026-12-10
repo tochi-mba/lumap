@@ -161,7 +161,11 @@ fn controller_beacon_banner(
                 None => {
                     if let Some(loc) = &editor.project.game.controller_location {
                         ui.horizontal_wrapped(|ui| {
-                            crate::theme::pill(ui, "Controller pinned", true);
+                            crate::theme::pill_tone(
+                                ui,
+                                "Controller pinned",
+                                crate::theme::PillTone::Signal,
+                            );
                             ui.label(RichText::new(describe_location(loc)).small());
                             if connected && ui.small_button("Re-locate controller").clicked() {
                                 actions.locate_controller = Some(true);

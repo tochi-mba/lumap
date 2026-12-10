@@ -67,7 +67,7 @@ fn lightbar_row(ui: &mut egui::Ui, editor: &mut Editor) {
         ("CandleGlow", [255, 132, 40]),
         ("Warm", [255, 188, 110]),
         ("Daylight", [232, 240, 255]),
-        ("Signal", [232, 111, 44]),
+        ("Signal", [215, 255, 63]),
         ("Cyan", [56, 189, 248]),
         ("Violet", [168, 85, 247]),
         ("Gold", [250, 204, 21]),

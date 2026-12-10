@@ -205,25 +205,37 @@ fn header_row(ui: &mut egui::Ui, pad: &GamepadState, rumbling: bool, lamp_owner:
             .strong(),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            crate::theme::pill(
+            crate::theme::pill_tone(
                 ui,
                 lamp_owner,
-                lamp_owner == "Game" || lamp_owner == "Ambient",
+                if lamp_owner == "Game" || lamp_owner == "Ambient" {
+                    crate::theme::PillTone::Signal
+                } else {
+                    crate::theme::PillTone::Neutral
+                },
             );
             if rumbling {
-                crate::theme::pill(ui, "Rumble", true);
+                crate::theme::pill_tone(ui, "Rumble", crate::theme::PillTone::Signal);
             }
             if pad.hid_connected {
-                crate::theme::pill(ui, "HID", false);
+                crate::theme::pill_tone(ui, "HID", crate::theme::PillTone::Neutral);
             }
             if let Some(bat) = pad.battery {
-                crate::theme::pill(ui, &format!("Bat {bat}"), false);
+                crate::theme::pill_tone(ui, &format!("Bat {bat}"), crate::theme::PillTone::Neutral);
             }
             let proto = match pad.source {
                 GamepadSource::None => "Off",
                 GamepadSource::XInput | GamepadSource::Ds4Udp => pad.source.label(),
             };
-            crate::theme::pill(ui, proto, pad.connected);
+            crate::theme::pill_tone(
+                ui,
+                proto,
+                if pad.connected {
+                    crate::theme::PillTone::Signal
+                } else {
+                    crate::theme::PillTone::Neutral
+                },
+            );
         });
     });
 }

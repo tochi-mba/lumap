@@ -667,8 +667,8 @@ pub fn canvas_overlay(ui: &egui::Ui, rect: Rect, clip: Rect, editor: &Editor) {
                 let state = map.cells[iy * map.width + ix];
                 let fill = match state {
                     CellState::AutoBlur => crate::theme::SIGNAL.linear_multiply(0.14),
-                    CellState::AutoShadow => Color32::from_rgba_unmultiplied(125, 95, 220, 44),
-                    CellState::AutoClutter => Color32::from_rgba_unmultiplied(251, 146, 60, 44),
+                    CellState::AutoShadow => crate::theme::OVERLAY_SHADOW.linear_multiply(0.18),
+                    CellState::AutoClutter => crate::theme::OVERLAY_CLUTTER.linear_multiply(0.18),
                     CellState::UserDeadZone => crate::theme::LIVE.linear_multiply(0.22),
                     CellState::Clear | CellState::Unmapped => continue,
                 };
