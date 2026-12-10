@@ -77,6 +77,14 @@ pub struct LiveState {
     pub align: scan::align::Align,
     /// The close-up checks: running, or what they did.
     pub closer: scan::closer::Closer,
+    /// UDP OSC sender streaming camera vision events to the running game.
+    game_osc: Option<(String, u16, lumap_control::feedback::OscFeedback)>,
+    /// Live `DS4Windows` / `XInput` controller hub + vibration output.
+    pub(crate) gamepad: Option<lumap_sources::live_input::gamepad::GamepadHub>,
+    /// Optical controller lightbar beacon locator when running.
+    pub(crate) beacon: Option<scan::beacon::BeaconScan>,
+    /// Start controller beacon localisation automatically once the current room scan lands.
+    pub(crate) pending_controller_scan: bool,
 }
 
 impl LumapApp {
@@ -329,6 +337,15 @@ impl LumapApp {
         // The scan is in the show: read what it is unsure of close up, then prove it on the
         // wall.
         self.after_scan(kind, landed, now);
+        if landed {
+            if std::mem::take(&mut self.live.pending_controller_scan)
+                && self.editor.game.gamepad_state.connected
+            {
+                self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+            }
+        } else {
+            self.live.pending_controller_scan = false;
+        }
     }
 
     /// Plays the reveal on the wall: every scanned projector of the scan on the sheet (or,
@@ -407,6 +424,14 @@ impl LumapApp {
         self.tick_scan(now);
         self.tick_closer(now);
         self.tick_align(now);
+        let cam_dev = self.camera_device();
+        scan::beacon::tick(
+            &mut self.live.beacon,
+            &mut self.editor,
+            &mut self.camera,
+            cam_dev.as_deref(),
+            now,
+        );
         self.watch_camera(now);
         self.followed_camera();
         self.tick_vision(now);
@@ -450,9 +475,14 @@ impl LumapApp {
         let hands = hand_paint || gesture_mapped || self.canvas.hands_map || learning;
         // Zones are watched while they drive something, or while their meters are on screen.
         let meters = std::mem::take(&mut self.panels.camera_meters);
+        let game_vision = (self.editor.project.game.enabled
+            && self.editor.project.game.stream_vision)
+            || self.editor.builtin_game_active();
+        let spot = spot || game_vision;
         let wanted = spot
             || hands
             || shadows
+            || game_vision
             || (!zones.is_empty() && (!setup.map.mappings.is_empty() || learning || meters));
         if !wanted || self.editor.scan_pattern.is_some() {
             self.vision = None;
@@ -489,6 +519,74 @@ impl LumapApp {
         let seen = v.seen();
         self.camera_events(&seen);
         self.hand_cursor(&seen);
+        self.stream_game_vision(&seen);
+    }
+
+    /// Streams camera zones, light spots, and hand tips over UDP OSC to the active game,
+    /// and feeds pointer X to the built-in Room Breaker game when active.
+    fn stream_game_vision(&mut self, seen: &vision::Seen) {
+        let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
+        if self.editor.builtin_game_active() && w > 0.0 {
+            self.editor.game.pointer_x = seen
+                .hands
+                .first()
+                .map(|hand| (lumap_vision::gestures::pinch_point(hand).x / w) as f32)
+                .or_else(|| seen.spot.map(|(pos, _)| (pos.x / w) as f32));
+        }
+        let game = &self.editor.project.game;
+        if !(game.enabled && game.stream_vision) || game.osc_port == 0 {
+            self.live.game_osc = None;
+            return;
+        }
+        let host = game.osc_host.clone();
+        let port = game.osc_port;
+        let needs_new = self
+            .live
+            .game_osc
+            .as_ref()
+            .is_none_or(|(h, p, _)| *h != host || *p != port);
+        if needs_new {
+            match lumap_control::feedback::OscFeedback::new((host.as_str(), port)) {
+                Ok(fb) => self.live.game_osc = Some((host, port, fb)),
+                Err(e) => {
+                    log::debug!("game vision OSC {host}:{port}: {e}");
+                    self.live.game_osc = None;
+                    return;
+                }
+            }
+        }
+        let Some((_, _, sender)) = &self.live.game_osc else {
+            return;
+        };
+        for (id, value) in &seen.zones {
+            sender.send_floats(&format!("/lumap/zone/{id}"), &[*value as f32]);
+            self.editor.game.osc_sent += 1;
+        }
+        if w > 0.0 && h > 0.0 {
+            if let Some((pos, strength)) = seen.spot {
+                sender.send_floats(
+                    "/lumap/point/0",
+                    &[(pos.x / w) as f32, (pos.y / h) as f32, strength as f32],
+                );
+                self.editor.game.osc_sent += 1;
+            }
+            if let Some(hand) = seen.hands.first() {
+                let tip = lumap_vision::gestures::pinch_point(hand);
+                let pinching = seen
+                    .gestures
+                    .iter()
+                    .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
+                sender.send_floats(
+                    "/lumap/hand/0",
+                    &[
+                        (tip.x / w) as f32,
+                        (tip.y / h) as f32,
+                        if pinching { 1.0 } else { 0.0 },
+                    ],
+                );
+                self.editor.game.osc_sent += 1;
+            }
+        }
     }
 
     /// What each projector with a shadow effect shows now, as its camera should see it.
@@ -559,7 +657,9 @@ impl LumapApp {
         }
         let map = self.editor.project.camera.map.clone();
         let clock = self.editor.sources.time();
-        for e in map.edges(&self.live.previous, &events) {
+        let cam_edges = map.edges(&self.live.previous, &events);
+        self.editor.dispatch_camera_rules(&cam_edges, clock);
+        for e in cam_edges {
             for patch in map.translate(&e) {
                 self.editor.handle_control(&patch, clock);
             }
@@ -692,12 +792,25 @@ impl LumapApp {
                 self.panels.error = Some(e);
             }
         }
+        if let Some(start) = actions.locate_controller {
+            if start {
+                self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+            } else {
+                self.live.beacon = None;
+                self.editor.game.beacon_view = None;
+            }
+        }
         let Some((kind, projector)) = actions.scan.clone() else {
             return;
         };
         self.live.careful = self.panels.scan_careful || actions.scan_careful;
         if let Err(e) = self.start_scan(kind, projector.as_deref(), now) {
             self.panels.error = Some(e);
+        } else if kind != Kind::Drift
+            && self.panels.locate_after_scan
+            && self.editor.game.gamepad_state.connected
+        {
+            self.live.pending_controller_scan = true;
         }
     }
 
@@ -763,6 +876,116 @@ impl LumapApp {
         self.canvas.wall_photo = true;
         self.canvas.show_found = true;
         self.close_scan();
+    }
+
+    /// Prompts for a folder and exports the Game Mode Stage Kit there.
+    pub(crate) fn export_stage_kit_dialog(&mut self) {
+        if let Some(dir) = self.panels.dialogs.pick_folder() {
+            if let Err(e) = self.editor.export_stage_kit(&dir) {
+                self.panels.error = Some(e.to_string());
+            }
+        }
+    }
+
+    /// Keeps the `DS4Windows` / `XInput` controller hub running whenever Game Mode, Step 4 (Show),
+    /// or the Room Lamp is active, flushes rumble + 20 Hz throttled lightbar updates, and returns
+    /// live controller state.
+    pub(crate) fn sync_gamepad(&mut self) -> lumap_sources::live_input::gamepad::GamepadState {
+        let cfg = &self.editor.project.game;
+        let lamp_active = cfg.lightbar.lamp_mode != lumap_core::game::LampMode::Off
+            && (cfg.lightbar.lamp_mode != lumap_core::game::LampMode::FollowShow
+                || cfg.lightbar.ambient_lamp != lumap_core::game::AmbientLampMode::Off
+                || cfg.lightbar.effect != lumap_core::game::LampEffect::Solid
+                || self.editor.show_mode);
+        let want = self.live.keep_awake
+            && (cfg.enabled
+                || self.panels.step == panels::shell::Step::Show
+                || self.panels.step == panels::shell::Step::Setup
+                || self.live.beacon.is_some()
+                || self.lab.is_some()
+                || self.editor.rules_need_gamepad()
+                || lamp_active);
+        if !want {
+            if let Some(hub) = self.live.gamepad.take() {
+                hub.stop_rumble();
+                self.editor.game.pending_rumble = None;
+                self.editor.game.last_sent_lightbar = None;
+                self.editor.game.last_lightbar_sent_at = None;
+            }
+            let pad = self.editor.game.gamepad_state;
+            self.editor
+                .tick_rule_edges(self.editor.sources.time(), pad.buttons.0, pad.connected);
+            return pad;
+        }
+        let freshly_started = self.live.gamepad.is_none();
+        let _ = self
+            .live
+            .gamepad
+            .get_or_insert_with(lumap_sources::live_input::gamepad::GamepadHub::start);
+        if freshly_started {
+            self.editor.game.last_sent_lightbar = None;
+        }
+        let pad = self
+            .live
+            .gamepad
+            .as_ref()
+            .map_or(self.editor.game.gamepad_state, |hub| hub.state());
+        self.editor.game.gamepad_state = pad;
+        self.editor
+            .tick_rule_edges(self.editor.sources.time(), pad.buttons.0, pad.connected);
+        self.flush_gamepad_rumble();
+        pad
+    }
+
+    /// Sends pending rumble pulses immediately and throttles Room Lamp HID writes to 20 Hz.
+    pub(crate) fn flush_gamepad_rumble(&mut self) {
+        if self.live.gamepad.is_none() {
+            return;
+        }
+        let beacon_override = self
+            .live
+            .beacon
+            .as_ref()
+            .and_then(scan::beacon::BeaconScan::lightbar_override);
+        let target =
+            beacon_override.unwrap_or_else(|| self.editor.eval_lamp(self.editor.sources.time()));
+        let Some(hub) = &self.live.gamepad else {
+            return;
+        };
+        if self.editor.project.blackout && beacon_override.is_none() {
+            hub.stop_rumble();
+            if self.editor.game.last_sent_lightbar != Some(([0, 0, 0], 0, 0)) {
+                hub.set_lightbar([0, 0, 0], 0, 0);
+                self.editor.game.last_sent_lightbar = Some(([0, 0, 0], 0, 0));
+                self.editor.game.last_lightbar_sent_at = Some(Instant::now());
+            }
+            self.editor.game.pending_rumble = None;
+            self.editor.game.pending_lightbar = None;
+            self.editor.game.rumble_flash_until = None;
+            self.editor.game.active_rumble_motors = (0.0, 0.0);
+        } else {
+            if let Some(pulse) = self.editor.game.pending_rumble.take() {
+                if pulse.is_stop() {
+                    hub.stop_rumble();
+                } else {
+                    hub.rumble_modulated(pulse.left, pulse.right, pulse.duration_ms, pulse.rate_hz);
+                }
+            }
+            let explicit =
+                self.editor.game.pending_lightbar.take().is_some() || beacon_override.is_some();
+            if self.editor.game.last_sent_lightbar != Some(target) {
+                let due = self
+                    .editor
+                    .game
+                    .last_lightbar_sent_at
+                    .is_none_or(|at| at.elapsed() >= Duration::from_millis(50));
+                if explicit || due {
+                    hub.set_lightbar(target.0, target.1, target.2);
+                    self.editor.game.last_sent_lightbar = Some(target);
+                    self.editor.game.last_lightbar_sent_at = Some(Instant::now());
+                }
+            }
+        }
     }
 }
 

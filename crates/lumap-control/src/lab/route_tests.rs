@@ -179,6 +179,19 @@ fn every_post_route() {
     assert_eq!(refused("POST", "/lab/scan", r#"{"careful":"yes"}"#).0, 400);
     assert_eq!(ok("POST", "/lab/realign", ""), LabRequest::Realign);
     assert_eq!(
+        ok("POST", "/lab/locate_controller", ""),
+        LabRequest::LocateController
+    );
+    assert_eq!(
+        ok("POST", "/lab/locate_controller", "{}"),
+        LabRequest::LocateController
+    );
+    assert_eq!(status("GET", "/lab/locate_controller", ""), 405);
+    assert_eq!(
+        status("POST", "/lab/locate_controller", r#"{"bogus":1}"#),
+        400
+    );
+    assert_eq!(
         ok("POST", "/lab/projector_check", r#"{"projector":"wall"}"#),
         LabRequest::ProjectorCheck {
             projector: "wall".into()
@@ -934,4 +947,38 @@ fn the_wire_format_of_the_ambient_actions() {
         assert!(check(&actions).is_err(), "{bad}");
     }
     assert!(serde_json::from_value::<Vec<Action>>(json!([{"do": "ambient", "speed": 1}])).is_err());
+}
+
+#[test]
+fn the_wire_format_of_game_and_lamp_actions() {
+    let wire = json!([
+        {"do": "game", "builtin": true, "rumble": "portal"},
+        {"do": "game", "restart": true, "export": "C:/tmp/kit"},
+        {"do": "game", "enabled": false, "sender": "my-game"},
+        {"do": "lamp", "mode": "ambient", "ambient": "light_bridge", "effect": "solid", "brightness": 85, "rgb": [255, 160, 72]}
+    ]);
+    let actions: Vec<Action> = serde_json::from_value(wire).unwrap();
+    assert_eq!(actions.len(), 4);
+    assert!(check(&actions).is_ok());
+
+    for bad in [
+        json!([{"do": "game", "rumble": "nope"}]),
+        json!([{"do": "lamp", "mode": "laser"}]),
+        json!([{"do": "lamp", "effect": "strobe_fast"}]),
+        json!([{"do": "lamp", "ambient": "lava"}]),
+        json!([{"do": "lamp", "brightness": 101}]),
+        json!([{"do": "rule", "preset": "not_a_preset"}]),
+    ] {
+        let parsed: Vec<Action> = serde_json::from_value(bad.clone()).unwrap();
+        assert!(check(&parsed).is_err(), "{bad}");
+    }
+
+    let ifttt = json!([
+        {"do": "rule", "preset": "notification_rumble"},
+        {"do": "notify", "topic": "alert", "title": "Build Done", "body": "0 failures", "color": [34, 197, 94]},
+        {"do": "rule", "disable": "notification_rumble", "test": "notification_rumble"}
+    ]);
+    let parsed_ifttt: Vec<Action> = serde_json::from_value(ifttt).unwrap();
+    assert_eq!(parsed_ifttt.len(), 3);
+    assert!(check(&parsed_ifttt).is_ok());
 }

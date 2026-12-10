@@ -166,6 +166,14 @@ enum Command {
     },
     /// List saved room spots in the user library.
     Mappings,
+    /// Export a Game Mode Stage Kit (`stage.json` and `stage_template.png`) for Unity or other engines.
+    ExportStage {
+        /// Project file.
+        project: PathBuf,
+        /// Output directory for `stage.json` and `stage_template.png`.
+        #[arg(long, default_value = "stage-kit")]
+        out: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -243,7 +251,8 @@ fn main() -> ExitCode {
             mapping,
             out,
         }) => cli::import_mapping(&project, &mapping, out.as_deref()),
-        Some(Command::Mappings) => cli::list_mappings(),
+        Some(Command::Mappings) => Ok(cli::list_mappings()),
+        Some(Command::ExportStage { project, out }) => cli::export_stage(&project, &out),
     };
     match result {
         Ok(code) => code,

@@ -1,4 +1,5 @@
 use super::*;
+use crate::blend::EdgeBlend;
 use crate::geom::Vec2;
 use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::undo::KeyedValues;

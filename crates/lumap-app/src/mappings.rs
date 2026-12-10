@@ -113,8 +113,7 @@ pub fn ensure_mapping_extension(path: &Path) -> PathBuf {
 fn bundle_stem(map_path: &Path) -> String {
     let name = map_path
         .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "mapping".into());
+        .map_or_else(|| "mapping".into(), |s| s.to_string_lossy().into_owned());
     for suffix in [".lumap-map.toml", ".toml"] {
         if let Some(prefix) = name
             .to_ascii_lowercase()

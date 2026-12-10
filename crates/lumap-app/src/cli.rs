@@ -340,8 +340,7 @@ pub fn export_mapping(
     let label = name
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(str::to_string)
-        .unwrap_or_else(|| p.name.clone());
+        .map_or_else(|| p.name.clone(), str::to_string);
     let saved = crate::mappings::export_to(
         &p,
         Some(project),
@@ -387,10 +386,10 @@ pub fn import_mapping(
 }
 
 /// `lumap mappings`: lists saved room spots in the user library.
-pub fn list_mappings() -> anyhow::Result<ExitCode> {
+pub fn list_mappings() -> ExitCode {
     let Some(dir) = crate::mappings::mappings_dir() else {
         println!("no mappings directory available");
-        return Ok(ExitCode::SUCCESS);
+        return ExitCode::SUCCESS;
     };
     let list = crate::mappings::list_in(&dir);
     if list.is_empty() {
@@ -409,9 +408,46 @@ pub fn list_mappings() -> anyhow::Result<ExitCode> {
             );
         }
     }
-    Ok(ExitCode::SUCCESS)
+    ExitCode::SUCCESS
 }
 
+/// Writes `stage.json` and `stage_template.png` for `project` into `dir`.
+pub fn write_stage_kit(
+    project: &Project,
+    dir: &Path,
+) -> anyhow::Result<lumap_core::game::StageKit> {
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let kit = lumap_core::game::build_stage_kit(project);
+    let json = kit
+        .to_json_pretty()
+        .context("serialising stage.json for game stage kit")?;
+    let json_path = dir.join("stage.json");
+    std::fs::write(&json_path, json).with_context(|| format!("writing {}", json_path.display()))?;
+
+    let (w, h, rgba) = lumap_core::game::render_stage_template_rgba(&kit);
+    let img = image::RgbaImage::from_raw(w, h, rgba)
+        .context("building stage_template.png image buffer")?;
+    let png_path = dir.join("stage_template.png");
+    img.save(&png_path)
+        .with_context(|| format!("writing {}", png_path.display()))?;
+    Ok(kit)
+}
+
+/// `lumap export-stage`: writes `stage.json` and `stage_template.png` for a game engine.
+pub fn export_stage(project_path: &Path, out: &Path) -> anyhow::Result<ExitCode> {
+    let project = load(project_path)?;
+    let kit = write_stage_kit(&project, out)?;
+    println!(
+        "exported stage kit to {} ({}x{}, {} surface(s), spout {:?}, osc port {})",
+        out.display(),
+        kit.canvas_width,
+        kit.canvas_height,
+        kit.surfaces.len(),
+        kit.spout_sender,
+        kit.osc_port,
+    );
+    Ok(ExitCode::SUCCESS)
+}
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

@@ -154,6 +154,8 @@ pub fn state(app: &mut LumapApp) -> Value {
         "cues": cues,
         "music": music,
         "ambient": super::ambient::state(e),
+        "game": super::game::state(app),
+        "automations": super::game::automations_state(app),
         "run": run.map(|t| json!({ "elapsed": t.elapsed, "total": t.total, "song": t.song, "next_in": t.next_in })),
         "camera": camera_info(app),
         "camera_busy": app.live.camera_busy,

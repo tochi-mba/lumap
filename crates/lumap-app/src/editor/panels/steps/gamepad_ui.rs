@@ -1,0 +1,719 @@
+//! Live interactive `DualShock` 4 / `XInput` controller vector graphic for the Game Mode card.
+//! Drawn strictly with the REX palette (`INK`, `PANEL`, `RAISED`, `LINE`, `TEXT`, `MUTED`,
+//! `SIGNAL`) so pressed buttons, triggers, analog sticks, and touchpad touches animate live.
+
+use super::super::super::Editor;
+use super::super::Actions;
+use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, RichText, Sense, Stroke, Vec2};
+use lumap_core::game::RumblePulse;
+use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadSource, GamepadState};
+use std::time::Instant;
+
+/// Draws the controller status header, live vector graphic, vibration controls, and Room Lamp.
+pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    let pad = editor.game.gamepad_state;
+    let rumbling = editor
+        .game
+        .rumble_flash_until
+        .is_some_and(|until| Instant::now() < until);
+    let conn = pad.connected;
+    let blink_on = lightbar_blink_on(editor.game.active_flash, ui.input(|i| i.time));
+    let bar_rgb = if editor.project.blackout || !blink_on {
+        [0, 0, 0]
+    } else {
+        editor.game.active_lightbar
+    };
+
+    egui::Frame::new()
+        .fill(crate::theme::RAISED)
+        .stroke(Stroke::new(
+            1.0,
+            if rumbling {
+                crate::theme::SIGNAL
+            } else if conn {
+                crate::theme::SIGNAL.linear_multiply(0.45)
+            } else {
+                crate::theme::LINE
+            },
+        ))
+        .corner_radius(CornerRadius::same(8))
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            header_row(ui, &pad, rumbling, editor.game.lamp_owner);
+            ui.add_space(6.0);
+            egui::Frame::new()
+                .fill(crate::theme::INK)
+                .stroke(Stroke::new(
+                    1.0,
+                    if rumbling {
+                        crate::theme::SIGNAL.linear_multiply(0.85)
+                    } else {
+                        crate::theme::LINE
+                    },
+                ))
+                .corner_radius(CornerRadius::same(6))
+                .inner_margin(egui::Margin::symmetric(6, 4))
+                .show(ui, |ui| {
+                    ui.centered_and_justified(|ui| {
+                        draw_controller_graphic(
+                            ui,
+                            &pad,
+                            rumbling,
+                            editor.game.active_rumble_motors,
+                            bar_rgb,
+                        );
+                    });
+                });
+            ui.add_space(4.0);
+            if conn {
+                let mut tel = format!(
+                    "LX {:+.2} · LY {:+.2} · L2 {:>3}% · R2 {:>3}%",
+                    pad.left_x,
+                    pad.left_y,
+                    (u16::from(pad.lt) * 100) / 255,
+                    (u16::from(pad.rt) * 100) / 255
+                );
+                if let Some((tx, ty)) = pad.touch {
+                    use std::fmt::Write;
+                    let _ = write!(tel, " · TP ({tx:.2},{ty:.2})");
+                }
+                ui.label(RichText::new(tel).monospace().weak().small());
+            } else {
+                ui.label(
+                    RichText::new("Connect via DS4Windows (XInput or UDP port 26760 for touchpad)")
+                        .weak()
+                        .small(),
+                );
+            }
+            ui.add_space(4.0);
+            vibration_row(ui, editor);
+            ui.add_space(4.0);
+            location_row(ui, editor, actions);
+            ui.add_space(4.0);
+            super::lamp_ui::controls(ui, editor);
+        });
+}
+
+fn location_row(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
+    use super::super::super::scan::beacon::{describe_location, BeaconView};
+    let conn = editor.game.gamepad_state.connected;
+    if !conn
+        && editor.project.game.controller_location.is_none()
+        && editor.game.beacon_view.is_none()
+    {
+        return;
+    }
+    ui.horizontal_wrapped(|ui| match &editor.game.beacon_view {
+        Some(BeaconView::Running(msg)) => {
+            ui.label(RichText::new(*msg).color(crate::theme::SIGNAL).small());
+            if ui.small_button("Cancel locate").clicked() {
+                actions.locate_controller = Some(false);
+            }
+        }
+        Some(BeaconView::Failed(why)) => {
+            ui.label(RichText::new(why).color(crate::theme::LIVE).small());
+            if conn && ui.small_button("Locate in room").clicked() {
+                actions.locate_controller = Some(true);
+            }
+        }
+        None => {
+            if let Some(loc) = &editor.project.game.controller_location {
+                ui.label(RichText::new(describe_location(loc)).weak().small());
+            } else {
+                ui.label(
+                    RichText::new("Room position not scanned yet")
+                        .weak()
+                        .small(),
+                );
+            }
+            if conn
+                && ui
+                    .small_button("Locate in room")
+                    .on_hover_text(
+                        "Flash the controller white for 1 second so the webcam finds where it sits",
+                    )
+                    .clicked()
+            {
+                actions.locate_controller = Some(true);
+            }
+        }
+    });
+}
+
+fn lightbar_blink_on(flash: (u8, u8), time_s: f64) -> bool {
+    let (on, off) = flash;
+    if on == 0 || off == 0 {
+        return true;
+    }
+    let on_s = f64::from(on) * 0.01;
+    let period_s = on_s + f64::from(off) * 0.01;
+    (time_s.rem_euclid(period_s)) < on_s
+}
+
+fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    let mut vib = editor.project.game.vibration;
+    let mut pct = editor.project.game.vibration_percent;
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .checkbox(&mut vib, "Vibration")
+            .on_hover_text("Enable dual-motor controller rumble via DS4Windows / XInput")
+            .changed()
+        {
+            editor.game_settings(|g| g.vibration = vib);
+            if !vib {
+                editor.trigger_rumble(RumblePulse::STOP);
+            }
+        }
+        let lbl = ui.label(RichText::new("Strength").weak().small());
+        let slider = ui
+            .add_enabled(vib, egui::Slider::new(&mut pct, 0..=100).suffix("%"))
+            .labelled_by(lbl.id)
+            .on_hover_text("Scales rumble strength for Room Breaker and /game/rumble");
+        if slider.changed() {
+            editor.game_settings(|g| g.vibration_percent = pct);
+        }
+        if ui
+            .add_enabled(
+                vib && !editor.project.blackout,
+                egui::Button::new("Test rumble"),
+            )
+            .on_hover_text("Fire full-power 500ms dual-motor vibration test")
+            .clicked()
+        {
+            editor.trigger_rumble(RumblePulse::MAX);
+        }
+    });
+}
+
+fn header_row(ui: &mut egui::Ui, pad: &GamepadState, rumbling: bool, lamp_owner: &str) {
+    ui.horizontal_wrapped(|ui| {
+        let dot_col = if pad.connected {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::MUTED
+        };
+        let (dot_rect, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+        ui.painter().circle_filled(dot_rect.center(), 4.0, dot_col);
+        ui.label(
+            RichText::new(if pad.connected {
+                "Controller connected"
+            } else {
+                "No controller detected"
+            })
+            .small()
+            .strong(),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            crate::theme::pill(
+                ui,
+                lamp_owner,
+                lamp_owner == "Game" || lamp_owner == "Ambient",
+            );
+            if rumbling {
+                crate::theme::pill(ui, "Rumble", true);
+            }
+            if pad.hid_connected {
+                crate::theme::pill(ui, "HID", false);
+            }
+            if let Some(bat) = pad.battery {
+                crate::theme::pill(ui, &format!("Bat {bat}"), false);
+            }
+            let proto = match pad.source {
+                GamepadSource::None => "Off",
+                GamepadSource::XInput | GamepadSource::Ds4Udp => pad.source.label(),
+            };
+            crate::theme::pill(ui, proto, pad.connected);
+        });
+    });
+}
+
+#[allow(clippy::too_many_lines)]
+fn draw_controller_graphic(
+    ui: &mut egui::Ui,
+    pad: &GamepadState,
+    rumbling: bool,
+    motors: (f32, f32),
+    bar_rgb: [u8; 3],
+) {
+    let avail_w = ui.available_width().clamp(180.0, 248.0);
+    let height = (avail_w * 0.54).clamp(96.0, 134.0);
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(avail_w, height), Sense::hover());
+    let p = ui.painter();
+
+    let ink = crate::theme::INK;
+    let body = crate::theme::PANEL;
+    let line = crate::theme::LINE;
+    let text = crate::theme::TEXT;
+    let muted = crate::theme::MUTED;
+    let sig = crate::theme::SIGNAL;
+    let conn_border = if rumbling || pad.connected {
+        sig.linear_multiply(if rumbling { 0.95 } else { 0.7 })
+    } else {
+        line
+    };
+
+    // Helper mapping normalised (0..1, 0..1) inside `rect` to screen coordinates.
+    let at = |nx: f32, ny: f32| {
+        Pos2::new(
+            rect.min.x + nx * rect.width(),
+            rect.min.y + ny * rect.height(),
+        )
+    };
+    let s = rect.width() / 228.0;
+
+    if rumbling {
+        draw_rumble_arcs(p, rect, sig, motors.0, motors.1);
+    }
+
+    // L2 / R2 analog trigger bars (top shoulders).
+    draw_trigger_bar(
+        p,
+        Rect::from_min_max(at(0.16, 0.02), at(0.32, 0.08)),
+        pad.lt,
+        ink,
+        sig,
+        line,
+    );
+    draw_trigger_bar(
+        p,
+        Rect::from_min_max(at(0.68, 0.02), at(0.84, 0.08)),
+        pad.rt,
+        ink,
+        sig,
+        line,
+    );
+
+    // L1 / R1 bumpers.
+    let l1_col = if pad.buttons.has(GamepadButtons::L1) {
+        sig
+    } else {
+        body
+    };
+    let r1_col = if pad.buttons.has(GamepadButtons::R1) {
+        sig
+    } else {
+        body
+    };
+    p.rect(
+        Rect::from_min_max(at(0.14, 0.11), at(0.33, 0.19)),
+        CornerRadius::same(4),
+        l1_col,
+        Stroke::new(1.0, conn_border),
+        egui::StrokeKind::Middle,
+    );
+    p.rect(
+        Rect::from_min_max(at(0.67, 0.11), at(0.86, 0.19)),
+        CornerRadius::same(4),
+        r1_col,
+        Stroke::new(1.0, conn_border),
+        egui::StrokeKind::Middle,
+    );
+
+    // DualShock 4 shell: angled grips + main body bridge.
+    let left_grip = [
+        at(0.08, 0.34),
+        at(0.28, 0.24),
+        at(0.30, 0.72),
+        at(0.16, 0.94),
+        at(0.05, 0.84),
+    ];
+    let right_grip = [
+        at(0.92, 0.34),
+        at(0.95, 0.84),
+        at(0.84, 0.94),
+        at(0.70, 0.72),
+        at(0.72, 0.24),
+    ];
+    for grip in [&left_grip, &right_grip] {
+        p.add(egui::Shape::convex_polygon(
+            grip.to_vec(),
+            body,
+            Stroke::new(1.2, conn_border),
+        ));
+    }
+    let bridge = Rect::from_min_max(at(0.14, 0.18), at(0.86, 0.68));
+    p.rect(
+        bridge,
+        CornerRadius::same((16.0 * s).round() as u8),
+        body,
+        Stroke::new(1.2, conn_border),
+        egui::StrokeKind::Middle,
+    );
+    // Left/right circular wing pods.
+    p.circle(
+        at(0.21, 0.42),
+        29.0 * s,
+        body,
+        Stroke::new(1.2, conn_border),
+    );
+    p.circle(
+        at(0.79, 0.42),
+        29.0 * s,
+        body,
+        Stroke::new(1.2, conn_border),
+    );
+
+    // Top lightbar strip (renders live active lightbar RGB & flash state).
+    let bar = Rect::from_min_max(at(0.37, 0.145), at(0.63, 0.195));
+    let bar_lit = bar_rgb != [0, 0, 0];
+    let bar_col = if bar_lit {
+        Color32::from_rgb(bar_rgb[0], bar_rgb[1], bar_rgb[2])
+    } else {
+        ink
+    };
+    if bar_lit {
+        p.rect_filled(
+            bar.expand(2.0),
+            CornerRadius::same(4),
+            bar_col.linear_multiply(0.35),
+        );
+    }
+    p.rect(
+        bar,
+        CornerRadius::same(2),
+        bar_col,
+        Stroke::new(1.0, if bar_lit { bar_col } else { line }),
+        egui::StrokeKind::Middle,
+    );
+
+    // Central Touchpad.
+    let tp_rect = Rect::from_min_max(at(0.36, 0.22), at(0.64, 0.50));
+    let tp_stroke = if pad.touch.is_some() {
+        Stroke::new(1.6, sig)
+    } else {
+        Stroke::new(1.0, line)
+    };
+    p.rect(
+        tp_rect,
+        CornerRadius::same(5),
+        ink,
+        tp_stroke,
+        egui::StrokeKind::Middle,
+    );
+    if let Some((tx, ty)) = pad.touch {
+        let dot = Pos2::new(
+            tp_rect.min.x + tx.clamp(0.0, 1.0) * tp_rect.width(),
+            tp_rect.min.y + ty.clamp(0.0, 1.0) * tp_rect.height(),
+        );
+        p.circle_filled(dot, 6.5 * s, sig.linear_multiply(0.35));
+        p.circle_filled(dot, 3.2 * s, sig);
+    }
+
+    // Share & Options pills.
+    draw_pill_btn(
+        p,
+        Rect::from_min_max(at(0.31, 0.25), at(0.34, 0.34)),
+        pad.buttons.has(GamepadButtons::SHARE),
+        ink,
+        sig,
+        line,
+    );
+    draw_pill_btn(
+        p,
+        Rect::from_min_max(at(0.66, 0.25), at(0.69, 0.34)),
+        pad.buttons.has(GamepadButtons::OPTIONS),
+        ink,
+        sig,
+        line,
+    );
+
+    // Left D-pad cross.
+    let dc = at(0.21, 0.42);
+    let arm = 8.5 * s;
+    let thick = 6.5 * s;
+    draw_dpad_arm(
+        p,
+        Rect::from_center_size(dc + Vec2::new(0.0, -arm), Vec2::new(thick, arm)),
+        pad.buttons.has(GamepadButtons::DPAD_UP),
+        ink,
+        sig,
+        line,
+    );
+    draw_dpad_arm(
+        p,
+        Rect::from_center_size(dc + Vec2::new(0.0, arm), Vec2::new(thick, arm)),
+        pad.buttons.has(GamepadButtons::DPAD_DOWN),
+        ink,
+        sig,
+        line,
+    );
+    draw_dpad_arm(
+        p,
+        Rect::from_center_size(dc + Vec2::new(-arm, 0.0), Vec2::new(arm, thick)),
+        pad.buttons.has(GamepadButtons::DPAD_LEFT),
+        ink,
+        sig,
+        line,
+    );
+    draw_dpad_arm(
+        p,
+        Rect::from_center_size(dc + Vec2::new(arm, 0.0), Vec2::new(arm, thick)),
+        pad.buttons.has(GamepadButtons::DPAD_RIGHT),
+        ink,
+        sig,
+        line,
+    );
+    p.rect_filled(Rect::from_center_size(dc, Vec2::splat(thick)), 0.0, ink);
+
+    // Right face buttons (Triangle, Circle, Cross, Square).
+    let fc = at(0.79, 0.42);
+    let fo = 11.5 * s;
+    let fr = 5.2 * s;
+    draw_face_btn(
+        p,
+        fc + Vec2::new(0.0, -fo),
+        fr,
+        pad.buttons.has(GamepadButtons::NORTH),
+        FaceGlyph::Triangle,
+        ink,
+        sig,
+        text,
+        muted,
+        line,
+    );
+    draw_face_btn(
+        p,
+        fc + Vec2::new(fo, 0.0),
+        fr,
+        pad.buttons.has(GamepadButtons::EAST),
+        FaceGlyph::Circle,
+        ink,
+        sig,
+        text,
+        muted,
+        line,
+    );
+    draw_face_btn(
+        p,
+        fc + Vec2::new(0.0, fo),
+        fr,
+        pad.buttons.has(GamepadButtons::SOUTH),
+        FaceGlyph::Cross,
+        ink,
+        sig,
+        text,
+        muted,
+        line,
+    );
+    draw_face_btn(
+        p,
+        fc + Vec2::new(-fo, 0.0),
+        fr,
+        pad.buttons.has(GamepadButtons::WEST),
+        FaceGlyph::Square,
+        ink,
+        sig,
+        text,
+        muted,
+        line,
+    );
+
+    // Left & Right Analog Thumbsticks.
+    draw_stick(
+        p,
+        at(0.36, 0.66),
+        12.5 * s,
+        pad.left_x,
+        pad.left_y,
+        pad.buttons.has(GamepadButtons::L3),
+        ink,
+        body,
+        sig,
+        line,
+    );
+    draw_stick(
+        p,
+        at(0.64, 0.66),
+        12.5 * s,
+        pad.right_x,
+        pad.right_y,
+        pad.buttons.has(GamepadButtons::R3),
+        ink,
+        body,
+        sig,
+        line,
+    );
+}
+
+fn draw_rumble_arcs(p: &egui::Painter, rect: Rect, sig: Color32, left: f32, right: f32) {
+    let pt = |nx: f32, ny: f32| {
+        Pos2::new(
+            rect.min.x + nx * rect.width(),
+            rect.min.y + ny * rect.height(),
+        )
+    };
+    if left > 0.05 {
+        let outer = Stroke::new(1.5, sig.linear_multiply(0.55 * left));
+        let inner = Stroke::new(1.8, sig.linear_multiply(left.max(0.4)));
+        p.line_segment([pt(0.035, 0.44), pt(0.015, 0.58)], inner);
+        p.line_segment([pt(0.015, 0.58), pt(0.025, 0.72)], inner);
+        p.line_segment([pt(0.015, 0.39), pt(0.002, 0.58)], outer);
+        p.line_segment([pt(0.002, 0.58), pt(0.012, 0.76)], outer);
+    }
+    if right > 0.05 {
+        let outer = Stroke::new(1.5, sig.linear_multiply(0.55 * right));
+        let inner = Stroke::new(1.8, sig.linear_multiply(right.max(0.4)));
+        p.line_segment([pt(0.965, 0.44), pt(0.985, 0.58)], inner);
+        p.line_segment([pt(0.985, 0.58), pt(0.975, 0.72)], inner);
+        p.line_segment([pt(0.985, 0.39), pt(0.998, 0.58)], outer);
+        p.line_segment([pt(0.998, 0.58), pt(0.988, 0.76)], outer);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_trigger_bar(
+    p: &egui::Painter,
+    rect: Rect,
+    value: u8,
+    bg: Color32,
+    fill: Color32,
+    line: Color32,
+) {
+    p.rect(
+        rect,
+        CornerRadius::same(2),
+        bg,
+        Stroke::new(1.0, line),
+        egui::StrokeKind::Middle,
+    );
+    if value > 0 {
+        let frac = f32::from(value) / 255.0;
+        let filled = Rect::from_min_max(
+            rect.min,
+            Pos2::new(rect.min.x + rect.width() * frac, rect.max.y),
+        );
+        p.rect_filled(filled, CornerRadius::same(2), fill);
+    }
+}
+
+fn draw_pill_btn(
+    p: &egui::Painter,
+    rect: Rect,
+    pressed: bool,
+    bg: Color32,
+    sig: Color32,
+    line: Color32,
+) {
+    p.rect(
+        rect,
+        CornerRadius::same(3),
+        if pressed { sig } else { bg },
+        Stroke::new(1.0, if pressed { sig } else { line }),
+        egui::StrokeKind::Middle,
+    );
+}
+
+fn draw_dpad_arm(
+    p: &egui::Painter,
+    rect: Rect,
+    pressed: bool,
+    bg: Color32,
+    sig: Color32,
+    line: Color32,
+) {
+    p.rect(
+        rect,
+        CornerRadius::same(2),
+        if pressed { sig } else { bg },
+        Stroke::new(1.0, if pressed { sig } else { line }),
+        egui::StrokeKind::Middle,
+    );
+}
+
+#[derive(Clone, Copy)]
+enum FaceGlyph {
+    Triangle,
+    Circle,
+    Cross,
+    Square,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_face_btn(
+    p: &egui::Painter,
+    center: Pos2,
+    r: f32,
+    pressed: bool,
+    glyph: FaceGlyph,
+    ink: Color32,
+    sig: Color32,
+    text: Color32,
+    muted: Color32,
+    line: Color32,
+) {
+    p.circle(
+        center,
+        r,
+        if pressed { sig } else { ink },
+        Stroke::new(1.0, if pressed { sig } else { line }),
+    );
+    let gcol = if pressed {
+        ink
+    } else if text != Color32::TRANSPARENT {
+        muted
+    } else {
+        line
+    };
+    let gr = r * 0.48;
+    let stroke = Stroke::new(1.2, gcol);
+    match glyph {
+        FaceGlyph::Circle => {
+            p.circle_stroke(center, gr, stroke);
+        }
+        FaceGlyph::Cross => {
+            p.line_segment(
+                [center + Vec2::new(-gr, -gr), center + Vec2::new(gr, gr)],
+                stroke,
+            );
+            p.line_segment(
+                [center + Vec2::new(gr, -gr), center + Vec2::new(-gr, gr)],
+                stroke,
+            );
+        }
+        FaceGlyph::Square => {
+            p.rect_stroke(
+                Rect::from_center_size(center, Vec2::splat(gr * 1.8)),
+                0.0,
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+        }
+        FaceGlyph::Triangle => {
+            let pts = vec![
+                center + Vec2::new(0.0, -gr),
+                center + Vec2::new(gr, gr * 0.85),
+                center + Vec2::new(-gr, gr * 0.85),
+            ];
+            p.add(egui::Shape::closed_line(pts, stroke));
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_stick(
+    p: &egui::Painter,
+    center: Pos2,
+    well_r: f32,
+    x: f32,
+    y: f32,
+    clicked: bool,
+    ink: Color32,
+    cap: Color32,
+    sig: Color32,
+    line: Color32,
+) {
+    p.circle(center, well_r, ink, Stroke::new(1.0, line));
+    let travel = well_r * 0.42;
+    let pos = center + Vec2::new(x.clamp(-1.0, 1.0) * travel, -y.clamp(-1.0, 1.0) * travel);
+    let active = clicked || x.abs() > 0.05 || y.abs() > 0.05;
+    p.circle(
+        pos,
+        well_r * 0.62,
+        if clicked { sig } else { cap },
+        Stroke::new(
+            if active { 1.6 } else { 1.0 },
+            if active { sig } else { line },
+        ),
+    );
+}

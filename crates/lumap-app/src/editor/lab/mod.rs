@@ -10,6 +10,7 @@ mod ambient;
 mod check;
 mod closeup;
 mod drawn;
+mod game;
 mod images;
 pub(crate) mod photo;
 mod placed;
@@ -82,6 +83,9 @@ enum Wait {
         pending: Pending,
     },
     Scan {
+        pending: Pending,
+    },
+    Beacon {
         pending: Pending,
     },
     Act {
@@ -328,6 +332,7 @@ impl LabRuntime {
             }
             LabRequest::Scan { .. }
             | LabRequest::Realign
+            | LabRequest::LocateController
             | LabRequest::Closeup { .. }
             | LabRequest::ProjectorCheck { .. }
             | LabRequest::OutlineCheck { .. }
@@ -392,6 +397,23 @@ impl LabRuntime {
                 }
                 Err(e) => pending.reply(Reply::Error(409, e)),
             },
+            LabRequest::LocateController => {
+                if app.scan_running() {
+                    pending.reply(Reply::Error(
+                        409,
+                        "Wait for the room scan to finish.".into(),
+                    ));
+                    return;
+                }
+                if app.camera_device().is_none() {
+                    pending.reply(Reply::Error(409, app.no_camera()));
+                    return;
+                }
+                app.live.beacon = Some(crate::editor::scan::beacon::BeaconScan::start(now));
+                app.editor.game.beacon_view = None;
+                self.waits.push(Wait::Beacon { pending });
+                ctx.request_repaint();
+            }
             LabRequest::ScanImage { projector, which } => {
                 pending.reply(images::scan_image(app, &projector, which));
             }
@@ -715,6 +737,23 @@ impl LabRuntime {
                     None
                 }
             },
+            Wait::Beacon { pending } => {
+                if app.live.beacon.is_some() {
+                    ctx.request_repaint();
+                    Some(Wait::Beacon { pending })
+                } else if let Some(crate::editor::scan::beacon::BeaconView::Failed(err)) =
+                    app.editor.game.beacon_view.clone()
+                {
+                    pending.reply(Reply::Error(409, err));
+                    None
+                } else {
+                    pending.reply(Reply::Json(serde_json::json!({
+                        "ok": true,
+                        "location": app.editor.project.game.controller_location,
+                    })));
+                    None
+                }
+            }
             Wait::Record {
                 pending,
                 until,

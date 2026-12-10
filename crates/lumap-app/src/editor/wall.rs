@@ -110,6 +110,11 @@ pub fn tools(
         dashed(&painter, &pts, crate::theme::SIGNAL);
     }
     draw_pins(&painter, editor, map);
+    if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, output) {
+        super::light_bridge::paint(&painter, map.rect, &bridge, mix);
+        ui.ctx().request_repaint();
+    }
+    draw_controller_pin(&painter, editor, map, output);
     let mut consumed = false;
     if response.clicked() {
         if let Some(pos) = response.interact_pointer_pos() {
@@ -199,6 +204,29 @@ fn put_pin(editor: &mut Editor, at: Vec2) -> bool {
 }
 
 /// The pins of the selected surface, as dots with their names.
+fn draw_controller_pin(painter: &egui::Painter, editor: &Editor, map: &Mapping, output: &str) {
+    let Some(loc) = &editor.project.game.controller_location else {
+        return;
+    };
+    if loc.projector.as_deref() != Some(output) {
+        return;
+    }
+    let Some(pos) = loc.projector_pos else {
+        return;
+    };
+    let screen = map.to_screen(Vec2::new(pos[0], pos[1]));
+    let col = Color32::from_rgb(56, 189, 248);
+    painter.circle_stroke(screen, 9.0, Stroke::new(1.8, col));
+    painter.circle_filled(screen, 3.0, col);
+    painter.text(
+        screen + egui::vec2(11.0, -7.0),
+        egui::Align2::LEFT_TOP,
+        "DS4",
+        egui::FontId::proportional(11.0),
+        col,
+    );
+}
+
 fn draw_pins(painter: &egui::Painter, editor: &Editor, map: &Mapping) {
     let Selection::Surface { id, .. } = &editor.selection else {
         return;

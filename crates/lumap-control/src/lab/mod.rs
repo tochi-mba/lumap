@@ -164,6 +164,9 @@ pub enum LabRequest {
     },
     /// `POST /lab/realign`: check the rig for drift and re-align the projectors.
     Realign,
+    /// `POST /lab/locate_controller`: flash the controller's optical lightbar beacon to
+    /// locate it in the camera view, scanned projectors, and Stage Kit.
+    LocateController,
     /// `GET /lab/vision/<name>.png`: a debug image from the vision code (edges, facets, ...).
     Vision {
         /// Debug image name.
@@ -662,6 +665,93 @@ pub enum Action {
     DeleteMapping {
         /// Saved spot name or slug.
         spot: String,
+    },
+    /// Game Mode controls: built-in Room Breaker arcade game, Spout sender, Stage Kit export,
+    /// and controller rumble trigger. Every field is optional; only given fields change.
+    Game {
+        /// Enable (`true`) or disable (`false`) external Spout Game Mode.
+        #[serde(default)]
+        enabled: Option<bool>,
+        /// Start (`true`) or stop (`false`) the built-in Room Breaker arcade game.
+        #[serde(default)]
+        builtin: Option<bool>,
+        /// Restart the running Room Breaker wave (`true`).
+        #[serde(default)]
+        restart: Option<bool>,
+        /// Spout sender name expected by Game Mode.
+        #[serde(default)]
+        sender: Option<String>,
+        /// Directory path to export `stage.json` and `stage_template.png` into.
+        #[serde(default)]
+        export: Option<String>,
+        /// Trigger a rumble preset or custom `l,r,ms[,hz]` pulse immediately.
+        #[serde(default)]
+        rumble: Option<String>,
+    },
+    /// Controller Room Lamp controls: priority mode, animated effect, ambient behaviour,
+    /// brightness, RGB colour, and game reactivity.
+    Lamp {
+        /// Lamp priority owner: `show`, `ambient`, `manual`, or `off`.
+        #[serde(default)]
+        mode: Option<String>,
+        /// Lamp animation effect: `solid`, `breathe`, `candle`, or `pulse`.
+        #[serde(default)]
+        effect: Option<String>,
+        /// Ambient lamp mode: `off`, `fixed`, `day_cycle`, or `light_bridge`.
+        #[serde(default)]
+        ambient: Option<String>,
+        /// Master dimmer percent (`0..=100`).
+        #[serde(default)]
+        brightness: Option<u8>,
+        /// Manual/Show base RGB colour (`[r, g, b]`).
+        #[serde(default)]
+        rgb: Option<[u8; 3]>,
+        /// Ambient fixed-shade RGB colour (`[r, g, b]`).
+        #[serde(default)]
+        ambient_rgb: Option<[u8; 3]>,
+        /// Hardware blink timing `[on, off]` (`[0, 0]` = solid).
+        #[serde(default)]
+        flash: Option<[u8; 2]>,
+        /// Mirror game hits onto the controller lightbar.
+        #[serde(default)]
+        reactive: Option<bool>,
+    },
+    /// Send a notification into lumap's IFTTT automation engine (can trigger rumble, LED flash,
+    /// wall toast, cues, or ambient mode).
+    Notify {
+        /// Notification topic (`"alert"`, `"doorbell"`, `"notice"`, …).
+        #[serde(default)]
+        topic: Option<String>,
+        /// Notification title.
+        #[serde(default)]
+        title: Option<String>,
+        /// Optional message body.
+        #[serde(default)]
+        body: Option<String>,
+        /// Optional RGB colour accent.
+        #[serde(default)]
+        color: Option<[u8; 3]>,
+    },
+    /// Manage or test IFTTT (`When -> Then`) automation rules.
+    Rule {
+        /// Add a starter recipe preset by id (`"notification_rumble"`, `"urgent_alert"`, `"doorbell"`, …).
+        #[serde(default)]
+        preset: Option<String>,
+        /// Add a custom [`lumap_core::rules::Rule`].
+        #[serde(default)]
+        rule: Option<lumap_core::rules::Rule>,
+        /// Remove a rule by id.
+        #[serde(default)]
+        remove: Option<String>,
+        /// Enable a rule by id.
+        #[serde(default)]
+        enable: Option<String>,
+        /// Disable a rule by id.
+        #[serde(default)]
+        disable: Option<String>,
+        /// Immediately test a rule by id (bypassing cooldown).
+        #[serde(default)]
+        test: Option<String>,
     },
 }
 

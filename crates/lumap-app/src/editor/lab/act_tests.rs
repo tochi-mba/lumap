@@ -113,6 +113,10 @@ fn samples() -> Vec<Action> {
         s(json!({"do": "align_check", "auto": true, "tolerance": 0})),
         s(json!({"do": "scan_closer", "surface": "wall-left"})),
         s(json!({"do": "scan_closer", "box": [0, 0, 100, 100]})),
+        s(json!({"do": "game", "enabled": true, "rumble": "tap"})),
+        s(json!({"do": "lamp", "mode": "ambient", "ambient": "light_bridge", "brightness": 80})),
+        s(json!({"do": "notify", "topic": "alert", "title": "Sweep notice"})),
+        s(json!({"do": "rule", "preset": "notification_rumble"})),
     ]
 }
 

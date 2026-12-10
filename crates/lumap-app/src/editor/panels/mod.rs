@@ -222,6 +222,10 @@ pub struct Actions {
     pub export_mapping: bool,
     /// Import a mapping file via a file dialog onto the current show.
     pub import_mapping: bool,
+    /// Export the Game Mode Stage Kit (`stage.json` + `stage_template.png`).
+    pub export_stage_kit: bool,
+    /// Start (`Some(true)`) or cancel (`Some(false)`) controller lightbar location scan.
+    pub locate_controller: Option<bool>,
 }
 
 /// Transient UI state for the panels.
@@ -293,6 +297,8 @@ pub struct PanelState {
     pub scan_sheet: bool,
     /// Scans are careful (slower, for daylight) whatever the room.
     pub scan_careful: bool,
+    /// Automatically locate a connected controller's lightbar when a room scan finishes.
+    pub locate_after_scan: bool,
     /// Setup's camera card shows the live picture.
     pub camera_preview: bool,
     /// The camera picture's texture and when it was made.
@@ -383,6 +389,7 @@ impl Default for PanelState {
             library: steps::content::LibraryState::default(),
             scan_sheet: false,
             scan_careful: false,
+            locate_after_scan: true,
             camera_preview: false,
             camera_tex: None,
             want_camera: false,

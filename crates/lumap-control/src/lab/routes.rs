@@ -88,6 +88,7 @@ enum Endpoint {
     Found(String),
     Pins(String),
     Realign,
+    LocateController,
     Vision(String),
     Logs,
 }
@@ -121,6 +122,7 @@ impl Endpoint {
             ["", "lab", "found", projector] => Self::Found(id(projector, "projector")?),
             ["", "lab", "surface", surface, "pins"] => Self::Pins(id(surface, "surface")?),
             ["", "lab", "realign"] => Self::Realign,
+            ["", "lab", "locate_controller"] => Self::LocateController,
             ["", "lab", "vision", file] => Self::Vision(id(png(file, path)?, "vision image")?),
             ["", "lab", "logs"] => Self::Logs,
             _ => return Err(not_found(path)),
@@ -136,7 +138,8 @@ impl Endpoint {
             | Self::Closeup
             | Self::ProjectorCheck
             | Self::OutlineCheck
-            | Self::Realign => "POST",
+            | Self::Realign
+            | Self::LocateController => "POST",
             _ => "GET",
         }
     }
@@ -163,6 +166,7 @@ impl Endpoint {
             Self::Found(projector) => LabRequest::Found { projector },
             Self::Pins(surface) => LabRequest::Pins { surface },
             Self::Realign => LabRequest::Realign,
+            Self::LocateController => empty_or_object(body, LabRequest::LocateController)?,
             Self::Vision(name) => LabRequest::Vision { name },
             Self::Logs => logs(query)?,
         })
@@ -337,89 +341,11 @@ pub(super) fn check(actions: &[Action]) -> Result<(), Refusal> {
     }
     let mut waited: u64 = 0;
     for (i, action) in actions.iter().enumerate() {
-        let problem = match action {
-            Action::Step { step } if !(1..=4).contains(step) => {
-                Some(format!("step must be 1 to 4, not {step}"))
-            }
-            Action::Param { address, .. } => {
-                ParamAddress::parse(address).err().map(|e| e.to_string())
-            }
-            Action::Notice { title, .. } if title.trim().is_empty() => {
-                Some("a notice needs a title".into())
-            }
-            Action::StoreCue { fade, .. } if *fade < 0.0 => {
-                Some(format!("fade must not be negative, not {fade}"))
-            }
-            Action::ShowPattern {
-                pattern: Pattern::Checker { size: 0 },
-                ..
-            } => Some("checker squares must be at least 1 pixel".into()),
-            Action::Wait { ms } => {
-                waited = waited.saturating_add(*ms);
-                None
-            }
-            Action::Ambient {
-                after,
-                fade,
-                level,
-                hour,
-                sound_level,
-                ..
-            } => [
-                ("after", after),
-                ("fade", fade),
-                ("level", level),
-                ("sound_level", sound_level),
-            ]
-            .into_iter()
-            .find(|(_, v)| v.is_some_and(|v| !v.is_finite() || v < 0.0))
-            .map(|(name, _)| format!("{name} must be a number, not negative"))
-            .or_else(|| {
-                hour.flatten()
-                    .is_some_and(|h| !(0.0..=24.0).contains(&h))
-                    .then(|| "hour must be 0 to 24, or null for the clock's".to_string())
-            }),
-            Action::AmbientPut {
-                source,
-                look,
-                content,
-                opacity,
-                when,
-                from,
-                until,
-                ..
-            } => {
-                let hour = |v: &Option<f64>| v.is_none_or(|h| (0.0..=24.0).contains(&h));
-                let named = when.as_deref();
-                let given = usize::from(source.is_some())
-                    + usize::from(look.is_some())
-                    + usize::from(content.is_some());
-                if given != 1 {
-                    Some("give exactly one of source, look and content".into())
-                } else if opacity.is_some_and(|o| !(0.0..=1.0).contains(&o)) {
-                    Some("opacity must be 0 to 1".into())
-                } else if named
-                    .is_some_and(|w| w != "always" && lumap_core::project::day_part(w).is_none())
-                {
-                    let names: Vec<&str> = lumap_core::project::DAY_PARTS
-                        .iter()
-                        .map(|p| p.name)
-                        .collect();
-                    Some(format!(
-                        "when must be always or one of {}",
-                        names.join(", ")
-                    ))
-                } else if from.is_some() != until.is_some() || !hour(from) || !hour(until) {
-                    Some("from and until go together, each an hour 0 to 24".into())
-                } else if named.is_some() && from.is_some() {
-                    Some("give when, or from and until, not both".into())
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        };
-        if let Some(problem) = problem {
+        if let Action::Wait { ms } = action {
+            waited = waited.saturating_add(*ms);
+            continue;
+        }
+        if let Some(problem) = check_one(action) {
             return Err((400, format!("actions[{i}]: {problem}")));
         }
     }
@@ -430,6 +356,141 @@ pub(super) fn check(actions: &[Action]) -> Result<(), Refusal> {
         ));
     }
     Ok(())
+}
+
+fn check_one(action: &Action) -> Option<String> {
+    match action {
+        Action::Step { step } if !(1..=4).contains(step) => {
+            Some(format!("step must be 1 to 4, not {step}"))
+        }
+        Action::Param { address, .. } => ParamAddress::parse(address).err().map(|e| e.to_string()),
+        Action::Notice { title, .. } if title.trim().is_empty() => {
+            Some("a notice needs a title".into())
+        }
+        Action::StoreCue { fade, .. } if *fade < 0.0 => {
+            Some(format!("fade must not be negative, not {fade}"))
+        }
+        Action::ShowPattern {
+            pattern: Pattern::Checker { size: 0 },
+            ..
+        } => Some("checker squares must be at least 1 pixel".into()),
+        Action::Ambient {
+            after,
+            fade,
+            level,
+            hour,
+            sound_level,
+            ..
+        } => [
+            ("after", after),
+            ("fade", fade),
+            ("level", level),
+            ("sound_level", sound_level),
+        ]
+            .into_iter()
+            .find(|(_, v)| v.is_some_and(|v| !v.is_finite() || v < 0.0))
+            .map(|(name, _)| format!("{name} must be a number, not negative"))
+            .or_else(|| {
+                hour.flatten()
+                    .is_some_and(|h| !(0.0..=24.0).contains(&h))
+                    .then(|| "hour must be 0 to 24, or null for the clock's".to_string())
+            }),
+        Action::AmbientPut {
+            source,
+            look,
+            content,
+            opacity,
+            when,
+            from,
+            until,
+            ..
+        } => check_ambient_put(
+            source.is_some(),
+            look.is_some(),
+            content.is_some(),
+            *opacity,
+            when.as_deref(),
+            *from,
+            *until,
+        ),
+        Action::Game { rumble, .. } => rumble
+            .as_deref()
+            .is_some_and(|s| lumap_core::haptics::RumblePulse::parse_spec(s).is_none())
+            .then(|| {
+                "rumble must be a preset (tap/brick/portal/door/heavy/heartbeat/max/stop) or l,r,ms[,hz]".into()
+            }),
+        Action::Lamp {
+            mode,
+            effect,
+            ambient,
+            brightness,
+            ..
+        } => check_lamp(
+            mode.as_deref(),
+            effect.as_deref(),
+            ambient.as_deref(),
+            *brightness,
+        ),
+        Action::Rule {
+            preset: Some(p), ..
+        } if lumap_core::rules::Rule::preset(p).is_none() => {
+            Some(format!("unknown rule preset {p:?}"))
+        }
+        _ => None,
+    }
+}
+
+fn check_ambient_put(
+    has_source: bool,
+    has_look: bool,
+    has_content: bool,
+    opacity: Option<f64>,
+    named: Option<&str>,
+    from: Option<f64>,
+    until: Option<f64>,
+) -> Option<String> {
+    let hour = |v: Option<f64>| v.is_none_or(|h| (0.0..=24.0).contains(&h));
+    let given = usize::from(has_source) + usize::from(has_look) + usize::from(has_content);
+    if given != 1 {
+        Some("give exactly one of source, look and content".into())
+    } else if opacity.is_some_and(|o| !(0.0..=1.0).contains(&o)) {
+        Some("opacity must be 0 to 1".into())
+    } else if named.is_some_and(|w| w != "always" && lumap_core::project::day_part(w).is_none()) {
+        let names: Vec<&str> = lumap_core::project::DAY_PARTS
+            .iter()
+            .map(|p| p.name)
+            .collect();
+        Some(format!(
+            "when must be always or one of {}",
+            names.join(", ")
+        ))
+    } else if from.is_some() != until.is_some() || !hour(from) || !hour(until) {
+        Some("from and until go together, each an hour 0 to 24".into())
+    } else if named.is_some() && from.is_some() {
+        Some("give when, or from and until, not both".into())
+    } else {
+        None
+    }
+}
+
+fn check_lamp(
+    mode: Option<&str>,
+    effect: Option<&str>,
+    ambient: Option<&str>,
+    brightness: Option<u8>,
+) -> Option<String> {
+    use lumap_core::game::{AmbientLampMode, LampEffect, LampMode};
+    if mode.is_some_and(|m| LampMode::parse(m).is_none()) {
+        Some("lamp mode must be show, ambient, manual, or off".into())
+    } else if effect.is_some_and(|e| LampEffect::parse(e).is_none()) {
+        Some("lamp effect must be solid, breathe, candle, or pulse".into())
+    } else if ambient.is_some_and(|a| AmbientLampMode::parse(a).is_none()) {
+        Some("lamp ambient must be off, fixed, day_cycle, or light_bridge".into())
+    } else if brightness.is_some_and(|b| b > 100) {
+        Some("lamp brightness must be 0 to 100".into())
+    } else {
+        None
+    }
 }
 
 fn record(body: &[u8]) -> Result<LabRequest, Refusal> {
@@ -587,4 +648,16 @@ fn scan(body: &[u8]) -> Result<LabRequest, Refusal> {
         careful,
         closeups,
     })
+}
+
+fn empty_or_object(body: &[u8], ok: LabRequest) -> Result<LabRequest, Refusal> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Empty {}
+
+    if body.iter().all(u8::is_ascii_whitespace) {
+        return Ok(ok);
+    }
+    let _ = serde_json::from_slice::<Empty>(body).map_err(|e| bad_json(&e))?;
+    Ok(ok)
 }

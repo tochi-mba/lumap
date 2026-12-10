@@ -6,6 +6,7 @@
 pub mod awake;
 pub mod camera;
 pub mod device_status;
+pub mod gamepad;
 pub mod localtime;
 pub mod notice_colour;
 pub mod notice_frame;

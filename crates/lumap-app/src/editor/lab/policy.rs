@@ -77,5 +77,10 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
             "A show is running: wait for it to end, or leave show mode, to put up a pattern.",
         ),
         Action::Undo | Action::Redo => Some("Leave show mode to undo or redo."),
+        // Game Mode, Room Lamp, and IFTTT rules work while live too.
+        Action::Game { .. }
+        | Action::Lamp { .. }
+        | Action::Notify { .. }
+        | Action::Rule { .. } => None,
     }
 }

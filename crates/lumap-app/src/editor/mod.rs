@@ -20,6 +20,7 @@ mod journal;
 mod jukebox;
 mod lab;
 mod levels;
+pub(crate) mod light_bridge;
 mod live;
 mod moved;
 mod outputs;
@@ -832,6 +833,7 @@ impl LumapApp {
             || self.scan.is_some()
             || self.vision.is_some()
             || self.record.active()
+            || self.live.gamepad.is_some()
         {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
@@ -928,6 +930,9 @@ impl LumapApp {
         if actions.add_songs {
             let songs = self.panels.dialogs.pick_songs();
             self.editor.add_songs(&songs);
+        }
+        if actions.export_stage_kit {
+            self.export_stage_kit_dialog();
         }
         if let Some(path) = actions.ffmpeg_path {
             if path != self.settings.ffmpeg_path {

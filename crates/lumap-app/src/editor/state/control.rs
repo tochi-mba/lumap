@@ -31,9 +31,28 @@ impl Editor {
             ["ambient", verb @ ("on" | "toggle" | "hold")] => {
                 self.ambient_control(verb, &patch.value, now)
             }
+            ["game", "rumble"] => self.game_rumble_control(&patch.value),
+            ["game", "lightbar"] => self.game_lightbar_control(&patch.value),
+            ["notify"] | ["notify", _] => {
+                let topic = segs.get(1).copied().unwrap_or("notice");
+                let text = match &patch.value {
+                    ParamValue::Text(s) => s.clone(),
+                    ParamValue::Bool(true) => topic.to_string(),
+                    ParamValue::Bool(false) => String::new(),
+                    ParamValue::Number(v) => format!("{v}"),
+                };
+                if !text.is_empty() || segs.len() > 1 {
+                    let notice = lumap_core::rules::Notification::new(topic, &text, "");
+                    self.dispatch_notification(notice, now);
+                }
+                true
+            }
             _ => match self.project.apply_patch(patch) {
                 Ok(()) => {
                     self.dirty = true;
+                    if self.project.blackout {
+                        self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
+                    }
                     // A hand on a fader keeps the ambient scene waiting; its own values do not.
                     if segs.first() != Some(&"ambient") && !self.ambient.showing() {
                         self.ambient.activity(now, false);
@@ -101,6 +120,9 @@ impl Editor {
             return self.handle_control(&ParamPatch { address, value }, now);
         }
         let ok = self.set_param("/show/blackout", value);
+        if self.project.blackout {
+            self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
+        }
         self.commit();
         ok
     }
@@ -298,6 +320,17 @@ impl Editor {
                 RemoteCommand::Param(p) => self.handle_control(&p, now),
                 RemoteCommand::CueGo(None) => self.cue_go_next(now).is_some(),
                 RemoteCommand::CueGo(Some(id)) => self.cue_go_id(&id, now),
+                RemoteCommand::Notify {
+                    topic,
+                    title,
+                    body,
+                    color,
+                } => {
+                    let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
+                    n.color = color;
+                    self.dispatch_notification(n, now);
+                    true
+                }
             };
             if ok {
                 n += 1;

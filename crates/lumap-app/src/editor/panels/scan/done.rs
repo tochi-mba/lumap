@@ -84,6 +84,8 @@ pub(super) fn show(
             .small(),
         );
     }
+    ui.add_space(6.0);
+    controller_beacon_banner(ui, editor, state, actions);
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
         if crate::theme::primary_button(ui, "See them in Map").clicked() {
@@ -107,6 +109,83 @@ pub(super) fn show(
             actions.scan_close = true;
         }
     });
+}
+
+fn controller_beacon_banner(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    use super::super::super::scan::beacon::{describe_location, BeaconView};
+    let connected = editor.game.gamepad_state.connected;
+    let running = matches!(editor.game.beacon_view, Some(BeaconView::Running(_)));
+    if !connected
+        && editor.project.game.controller_location.is_none()
+        && editor.game.beacon_view.is_none()
+    {
+        return;
+    }
+    if running {
+        ui.ctx().request_repaint();
+    }
+    egui::Frame::new()
+        .fill(crate::theme::RAISED)
+        .stroke(Stroke::new(1.0, if running { SIGNAL } else { crate::theme::LINE }))
+        .corner_radius(egui::CornerRadius::same(8))
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            match &editor.game.beacon_view {
+                Some(BeaconView::Running(msg)) => {
+                    ui.horizontal_wrapped(|ui| {
+                        crate::theme::pill(ui, "Locating controller", true);
+                        ui.label(RichText::new(*msg).small());
+                        if ui.small_button("Cancel locate").clicked() {
+                            actions.locate_controller = Some(false);
+                        }
+                    });
+                }
+                Some(BeaconView::Failed(why)) => {
+                    ui.label(RichText::new(why).color(LIVE).small());
+                    ui.horizontal_wrapped(|ui| {
+                        if connected && ui.small_button("Retry controller light").clicked() {
+                            actions.locate_controller = Some(true);
+                        }
+                        if ui.small_button("Skip controller").clicked() {
+                            actions.locate_controller = Some(false);
+                            state.scan_ui.dismiss_beacon = true;
+                        }
+                    });
+                }
+                None => {
+                    if let Some(loc) = &editor.project.game.controller_location {
+                        ui.horizontal_wrapped(|ui| {
+                            crate::theme::pill(ui, "Controller pinned", true);
+                            ui.label(RichText::new(describe_location(loc)).small());
+                            if connected && ui.small_button("Re-locate controller").clicked() {
+                                actions.locate_controller = Some(true);
+                            }
+                        });
+                    } else if connected && !state.scan_ui.dismiss_beacon {
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label(
+                                RichText::new(
+                                    "Controller connected — also locate its position in the room using its lightbar?",
+                                )
+                                .small(),
+                            );
+                            if crate::theme::primary_button(ui, "Scan controller light").clicked() {
+                                actions.locate_controller = Some(true);
+                            }
+                            if ui.button("Skip controller").clicked() {
+                                state.scan_ui.dismiss_beacon = true;
+                            }
+                        });
+                    }
+                }
+            }
+        });
 }
 
 /// One projector's results: the picture, and beside it the facts.

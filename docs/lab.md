@@ -225,6 +225,9 @@ action list.
   projector's pixels spread on it than on the main wall) and `shallow` (over 2.5: the light
   grazes it and nothing drawn there reads).
 - `POST /lab/realign` performs the drift check and re-alignment.
+- `POST /lab/locate_controller` flashes the DualShock 4 lightbar off then full white, finds it in
+  the camera view, projects it onto any scanned projector & surface, and returns
+  `{"ok": true, "location": ...}` (stored in `[game].controller_location` and `stage.json`).
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
 - `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines
@@ -267,6 +270,8 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `go_live`, `leave_live`, `undo`, `redo`, `wait` | "Go live"; Escape twice; Undo; Redo; (pacing only) |
 | `camera`, `recording` | Setup's "Camera"; "Record the show" |
 | `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Map: "Mappings" menu & "Room spots & backups" (save/export/import/delete projector spots) |
+| `game`, `lamp` | Show's Game Mode, Stage Kit export, rumble; Room Lamp & Light Bridge |
+| `rule`, `notify` | Show's Automations (IFTTT) rules & "Send test notification" |
 
 Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
 nothing to undo, or something the show cannot do now. While the show is live the lab may do
@@ -292,3 +297,17 @@ little work and much waiting is not short of processor.
 
 Each entry of `content` says how late its picture is (`behind`, in seconds): a film whose decoder
 does not keep up with the show's clock falls behind, and anything over a frame or two is seen.
+
+`game` in `/lab/state` reports Game Mode (`enabled`, `phase`, `sender`, `builtin`, `hud`,
+`last_export`), connected controller status + `location`, beacon scan state, and Room Lamp /
+Ambient Light Bridge state (`lamp.mode`, `effect`, `ambient`, `brightness`, `active_rgb`, `owner`,
+`bridge`). `{"do": "game", "builtin": true, "rumble": "portal", "export": "<dir>"}` starts or
+stops Room Breaker, toggles Spout Game Mode (`enabled`), restarts (`restart`), exports Stage Kit,
+or triggers haptic rumble (`rumble`); `{"do": "lamp", "mode": "ambient", "ambient":
+"light_bridge"}` drives the Room Lamp and Ambient Light Bridge live.
+
+`automations` in `/lab/state` lists active IFTTT `When -> Then` rules (`rules`, `enabled_count`),
+recent notifications (`recent`), and starter `presets`. Use `{"do": "rule", "preset":
+"notification_rumble"}` (or `rule`, `enable`, `disable`, `remove`, `test`) and
+`{"do": "notify", "topic": "alert", "title": "..."}` to trigger notification haptics, lightbar
+flashes, and projector wall toasts cleanly while live.

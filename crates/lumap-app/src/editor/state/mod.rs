@@ -261,6 +261,10 @@ pub struct Editor {
     pub ambient_hour: Option<f64>,
     /// Projector settings changed while live, on their way to the show file.
     pub kept: keep::Kept,
+    /// Game Mode runtime state.
+    pub game: game::GameRuntime,
+    /// IFTTT rules & incoming notification runtime state.
+    pub rules: rules::RuleRuntime,
 }
 
 /// Something the user asked for that would lose unsaved changes.
@@ -368,12 +372,15 @@ impl Editor {
             ambient_time: None,
             ambient_hour: None,
             kept: keep::Kept::default(),
+            game: game::GameRuntime::default(),
+            rules: rules::RuleRuntime::default(),
         }
         .with_sources(sources)
     }
 
     fn with_sources(mut self, sources: SourceSet) -> Self {
         self.sources = sources;
+        self.sync_game_source();
         self
     }
 
@@ -414,6 +421,8 @@ impl Editor {
         sources.poll();
         self.sources = sources;
         self.sources_epoch += 1;
+        self.game.bound_sender = None;
+        self.sync_game_source();
         self.jukebox.forget();
         if !errors.is_empty() {
             self.status = format!("{} piece(s) of content failed to open", errors.len());
@@ -698,10 +707,12 @@ impl Editor {
 
 pub mod ambient;
 mod control;
+pub mod game;
 pub mod keep;
 mod music;
 mod objects;
 mod readiness;
+pub mod rules;
 mod session;
 
 pub use music::{Transport, CROSSFADE};

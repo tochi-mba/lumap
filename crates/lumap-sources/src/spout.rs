@@ -76,6 +76,15 @@ impl FrameSource for SpoutReceiver {
     fn is_live(&self) -> bool {
         true
     }
+    fn standby(&self) -> Option<crate::Standby> {
+        if self.connected {
+            None
+        } else if self.last.is_some() {
+            Some(crate::Standby::Retrying("Spout sender disconnected".into()))
+        } else {
+            Some(crate::Standby::Starting)
+        }
+    }
 }
 
 /// DXGI format codes a sender can use; anything else is treated as BGRA, Spout's default.

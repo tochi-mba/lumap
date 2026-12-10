@@ -8,6 +8,7 @@
 //! analysis afterwards run on worker threads, so the editor never waits.
 
 pub mod align;
+pub mod beacon;
 pub mod closer;
 mod data;
 mod detail;

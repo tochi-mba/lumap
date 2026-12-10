@@ -64,6 +64,17 @@ pub enum RemoteCommand {
     Param(ParamPatch),
     /// GO a cue by id, or the next one when `None`.
     CueGo(Option<String>),
+    /// Incoming notification webhook for IFTTT rules.
+    Notify {
+        /// Topic/category (`"alert"`, `"doorbell"`, …).
+        topic: String,
+        /// Short headline.
+        title: String,
+        /// Optional message detail.
+        body: String,
+        /// Optional RGB colour accent.
+        color: Option<[u8; 3]>,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -76,6 +87,23 @@ struct ParamBody {
 struct CueBody {
     #[serde(default)]
     id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct NotifyBody {
+    topic: String,
+    title: String,
+    body: String,
+    color: Option<[u8; 3]>,
+}
+
+impl NotifyBody {
+    fn valid(&self) -> bool {
+        !(self.topic.trim().is_empty()
+            && self.title.trim().is_empty()
+            && self.body.trim().is_empty())
+    }
 }
 
 /// Parses a request into a command. Pure, so the routing is unit-tested.
@@ -119,6 +147,19 @@ pub fn route(
                 ),
             }
         }
+        ("POST", "/api/notify") => match serde_json::from_str::<NotifyBody>(body) {
+            Ok(n) if n.valid() => (200, "application/json", "{\"ok\":true}".into()),
+            Ok(_) => (
+                400,
+                "application/json",
+                r#"{"error":"give at least topic, title, or body"}"#.into(),
+            ),
+            Err(e) => (
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
         _ => (404, "text/plain", "not found".into()),
     }
 }
@@ -175,6 +216,17 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
                 .into_iter()
                 .collect()
         }
+        ("POST", "/api/notify") => serde_json::from_str::<NotifyBody>(body)
+            .ok()
+            .filter(NotifyBody::valid)
+            .map(|n| RemoteCommand::Notify {
+                topic: n.topic,
+                title: n.title,
+                body: n.body,
+                color: n.color,
+            })
+            .into_iter()
+            .collect(),
         _ => Vec::new(),
     }
 }
@@ -419,6 +471,32 @@ mod tests {
         );
         assert!(commands("POST", "/api/param", "junk").is_empty());
         assert!(commands("GET", "/api/state", "").is_empty());
+
+        let (code, _, body) = route(
+            "POST",
+            "/api/notify",
+            r#"{"topic":"alert","title":"Front Door","color":[250,204,21]}"#,
+            &RemoteState::default(),
+        );
+        assert_eq!((code, body), (200, "{\"ok\":true}".to_string()));
+        assert_eq!(
+            route("POST", "/api/notify", "{}", &RemoteState::default()).0,
+            400
+        );
+        let cmds = commands(
+            "POST",
+            "/api/notify",
+            r#"{"topic":"alert","title":"Front Door"}"#,
+        );
+        assert_eq!(
+            cmds,
+            vec![RemoteCommand::Notify {
+                topic: "alert".into(),
+                title: "Front Door".into(),
+                body: String::new(),
+                color: None,
+            }]
+        );
     }
 
     #[test]
