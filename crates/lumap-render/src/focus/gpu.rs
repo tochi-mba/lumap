@@ -140,6 +140,11 @@ impl FocusBlur {
         self.prepare_optics(key, width, height, &optics, scale, format)
     }
 
+    /// Drops focus targets whose keys are no longer active.
+    pub fn retain_targets(&mut self, keep: impl Fn(&str) -> bool) {
+        self.targets.retain(|k, _| keep(k));
+    }
+
     /// Readies `key` using full [`RoomOptics`] (blur + cast shadows + ambient washout).
     pub fn prepare_optics(
         &mut self,
@@ -150,7 +155,8 @@ impl FocusBlur {
         scale: f32,
         format: wgpu::TextureFormat,
     ) -> wgpu::TextureView {
-        let (width, height) = (width.max(1), height.max(1));
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
+        let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
         if !self.blur.contains_key(&format) {
             let p = pipeline(
                 &self.device,
@@ -161,13 +167,28 @@ impl FocusBlur {
             );
             self.blur.insert(format, p);
         }
+        let max_blur = optics
+            .blur
+            .px
+            .iter()
+            .flatten()
+            .copied()
+            .fold(0.0f32, f32::max);
+        let want_levels = if max_blur * scale < 0.5 {
+            1
+        } else {
+            let max_radius = (max_blur * scale).min(MAX_RADIUS);
+            let lod_levels = ((2.0 * max_radius).log2().ceil() as u32).saturating_add(1);
+            lod_levels.clamp(1, levels(width, height))
+        };
         let fresh = self.targets.get(key).is_some_and(|t| {
             t.width == width
                 && t.height == height
+                && t.level_views.len() as u32 == want_levels
                 && (Arc::ptr_eq(&t.optics, optics) || *t.optics == **optics)
         });
         if !fresh {
-            let target = self.target(width, height, optics);
+            let target = self.target(width, height, want_levels, optics);
             self.targets.insert(key.to_string(), target);
         }
         let target = &self.targets[key];
@@ -311,8 +332,14 @@ impl FocusBlur {
         read(&self.device, &buffer, width, height, row)
     }
 
-    fn target(&self, width: u32, height: u32, optics: &Arc<RoomOptics>) -> Target {
-        let count = levels(width, height);
+    fn target(
+        &self,
+        width: u32,
+        height: u32,
+        level_count: u32,
+        optics: &Arc<RoomOptics>,
+    ) -> Target {
+        let count = level_count.clamp(1, levels(width, height));
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("lumap focus picture"),
             size: extent(width, height),

@@ -100,6 +100,7 @@ impl LumapApp {
         );
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
+        self.editor.invalidate_frame_scenes();
     }
 
     /// The four-step editor: top bar, coach line, status bar, the step's panels and the canvas.
@@ -239,6 +240,7 @@ impl LumapApp {
         );
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
+        self.editor.invalidate_frame_scenes();
         self.drop_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
         if self.drop_hover {
             panels::drop_overlay(ctx);
@@ -273,6 +275,7 @@ impl LumapApp {
         }
         self.pace.done(pace::Part::Upkeep, Instant::now());
 
+        self.editor.frame_scenes = Some(std::collections::HashMap::new());
         if self.editor.show_mode {
             let mut actions = panels::Actions::default();
             panels::show_mode_screen(
@@ -288,6 +291,7 @@ impl LumapApp {
                 panels::dialogs(&ctx, &mut self.editor, &mut self.panels, &mut actions);
             }
             self.run_actions(actions, &ctx);
+            self.editor.invalidate_frame_scenes();
         } else if self.panels.home {
             self.home_frame(ui, &ctx, now);
         } else {
@@ -307,6 +311,7 @@ impl LumapApp {
                 0
             },
         );
+        self.editor.frame_scenes = None;
         self.pace.done(pace::Part::Windows, Instant::now());
         self.persist_settings();
         self.run_start_up();

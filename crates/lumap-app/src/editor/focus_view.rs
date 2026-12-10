@@ -39,8 +39,8 @@ pub struct FocusView {
     /// Each projector's blur field, keyed by the scan it came from; `None` for a scan that did
     /// not measure focus.
     fields: HashMap<String, (usize, Option<Arc<BlurField>>)>,
-    /// Measured room optics per projector (blur, shadow attenuation, ambient washout).
-    optics: HashMap<String, (usize, Arc<RoomOptics>)>,
+    /// Measured room optics per projector (blur, shadow attenuation, ambient washout) and cached `has_effect`.
+    optics: HashMap<String, (usize, Arc<RoomOptics>, bool)>,
     /// The heat layer's texture, keyed by the field it shows.
     heat: Option<(usize, egui::TextureHandle)>,
 }
@@ -60,12 +60,11 @@ impl Default for FocusView {
 }
 
 impl FocusView {
-    /// Measured room optics for `scan`, cached per scan instance.
-    pub fn optics(&mut self, scan: &Arc<ScanData>) -> Arc<RoomOptics> {
+    fn optics_cached(&mut self, scan: &Arc<ScanData>) -> (Arc<RoomOptics>, bool) {
         let key = Arc::as_ptr(scan) as usize;
-        if let Some((k, o)) = self.optics.get(&scan.projector) {
+        if let Some((k, o, has_effect)) = self.optics.get(&scan.projector) {
             if *k == key {
-                return Arc::clone(o);
+                return (Arc::clone(o), *has_effect);
             }
         }
         let o = Arc::new(focus::room_optics(
@@ -75,9 +74,15 @@ impl FocusView {
             &scan.black,
             CELLS,
         ));
+        let has_effect = o.has_effect();
         self.optics
-            .insert(scan.projector.clone(), (key, Arc::clone(&o)));
-        o
+            .insert(scan.projector.clone(), (key, Arc::clone(&o), has_effect));
+        (o, has_effect)
+    }
+
+    /// Measured room optics for `scan`, cached per scan instance.
+    pub fn optics(&mut self, scan: &Arc<ScanData>) -> Arc<RoomOptics> {
+        self.optics_cached(scan).0
     }
 
     /// The blur field of `scan`'s projector, made once per scan; `None` when the scan did not
@@ -118,16 +123,18 @@ pub fn paint_scene(
         None
     };
     let Some((scan, optics)) = simulated.and_then(|s| {
-        let o = view.optics(s);
-        o.has_effect().then_some((s, o))
+        let (o, has_effect) = view.optics_cached(s);
+        has_effect.then_some((s, o))
     }) else {
         super::outputs::paint_scene(ui, rect, key, scene, format);
         return;
     };
     let ppp = ui.ctx().pixels_per_point();
+    let max_w = scene.width.max(1);
+    let max_h = scene.height.max(1);
     let size = [
-        (rect.width() * ppp).round().max(1.0) as u32,
-        (rect.height() * ppp).round().max(1.0) as u32,
+        ((rect.width() * ppp).round().max(1.0) as u32).min(max_w),
+        ((rect.height() * ppp).round().max(1.0) as u32).min(max_h),
     ];
     let scale = size[0] as f32 / scan.map.proj_w.max(1) as f32;
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(

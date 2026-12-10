@@ -305,6 +305,9 @@ pub struct Editor {
     pub companion: companion::CompanionRuntime,
     /// Latest power & battery status snapshot evaluated against user settings.
     pub power: crate::settings::PowerStatus,
+    /// Per-frame rendered scene cache keyed by output id (active during UI render pass only).
+    pub frame_scenes:
+        Option<std::collections::HashMap<String, std::sync::Arc<lumap_render::Scene>>>,
 }
 
 /// Something the user asked for that would lose unsaved changes.
@@ -416,6 +419,7 @@ impl Editor {
             rules: rules::RuleRuntime::default(),
             companion: companion::CompanionRuntime::default(),
             power: crate::settings::PowerStatus::default(),
+            frame_scenes: None,
         }
         .with_sources(sources)
     }
@@ -445,6 +449,13 @@ impl Editor {
         ))
     }
 
+    /// Clears any per-frame scene cache entries after an edit or action.
+    pub fn invalidate_frame_scenes(&mut self) {
+        if let Some(m) = &mut self.frame_scenes {
+            m.clear();
+        }
+    }
+
     /// Folder relative paths resolve against.
     pub fn base_dir(&self) -> PathBuf {
         self.path
@@ -464,6 +475,7 @@ impl Editor {
         sources.poll();
         self.sources = sources;
         self.sources_epoch += 1;
+        self.invalidate_frame_scenes();
         self.game.bound_sender = None;
         self.sync_game_source();
         self.jukebox.forget();
@@ -593,6 +605,7 @@ impl Editor {
             }),
         );
         self.dirty = true;
+        self.invalidate_frame_scenes();
         true
     }
 
@@ -625,6 +638,7 @@ impl Editor {
             }),
         );
         self.dirty = true;
+        self.invalidate_frame_scenes();
         true
     }
 
@@ -650,6 +664,7 @@ impl Editor {
             }),
         );
         self.dirty = true;
+        self.invalidate_frame_scenes();
         true
     }
 
@@ -695,6 +710,7 @@ impl Editor {
             self.history.commit();
         }
         self.dirty = true;
+        self.invalidate_frame_scenes();
         if is_ambient {
             self.ambient_on_since = None;
         }
@@ -734,6 +750,7 @@ impl Editor {
             }),
         );
         self.dirty = true;
+        self.invalidate_frame_scenes();
         true
     }
 
@@ -775,6 +792,7 @@ impl Editor {
             .push(&mut self.project, Box::new(Snapshot { before, after }));
         self.history.commit();
         self.dirty = true;
+        self.invalidate_frame_scenes();
         if self.show_mode {
             self.autosave_now();
             self.keep_ambient_live();
@@ -795,6 +813,7 @@ impl Editor {
         let did = self.history.undo(&mut self.project);
         if did {
             self.dirty = true;
+            self.invalidate_frame_scenes();
         }
         did
     }
@@ -807,6 +826,7 @@ impl Editor {
         let did = self.history.redo(&mut self.project);
         if did {
             self.dirty = true;
+            self.invalidate_frame_scenes();
         }
         did
     }

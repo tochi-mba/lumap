@@ -256,6 +256,8 @@ pub struct LumapApp {
     last_power_reading: lumap_sources::live_input::device_status::Reading,
     /// Last recovery signature written via `recover::note` to avoid per-frame clones/locks.
     last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
+    /// Last `(sources_epoch, surfaces.len(), open_outputs.len())` used to prune GPU caches.
+    last_prune_key: (u64, usize, usize),
 }
 
 impl LumapApp {
@@ -318,6 +320,7 @@ impl LumapApp {
             power_checked_at: None,
             last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
             last_resume: None,
+            last_prune_key: (0, 0, 0),
         }
         .on_first_open_step()
     }
@@ -621,5 +624,45 @@ impl eframe::App for LumapApp {
             crate::recover::note(resume);
         }
         self.frame(ui);
+        let prune_key = (
+            self.editor.sources_epoch,
+            self.editor.project.surfaces.len(),
+            self.editor.open_outputs.len(),
+        );
+        if prune_key != self.last_prune_key {
+            self.last_prune_key = prune_key;
+            if let Some(render_state) = frame.wgpu_render_state() {
+                let mut renderer = render_state.renderer.write();
+                if let Some(gpu) = renderer.callback_resources.get_mut::<GpuRenderer>() {
+                    gpu.retain_sources(|id| {
+                        self.editor.project.sources.iter().any(|s| s.id == id)
+                            || id.starts_with(lumap_core::project::OWN_SOURCE)
+                            || id == lumap_core::game::GAME_SOURCE_ID
+                            || id == lumap_core::companion::COMPANION_SOURCE_ID
+                    });
+                    gpu.retain_surfaces(|id| {
+                        self.editor.project.surfaces.iter().any(|s| s.id == id)
+                            || id.starts_with("__")
+                    });
+                    gpu.retain_targets(|k| {
+                        !k.starts_with("output:")
+                            || k.strip_prefix("output:")
+                                .is_some_and(|o| self.editor.open_outputs.iter().any(|id| id == o))
+                    });
+                }
+                if let Some(blur) = renderer
+                    .callback_resources
+                    .get_mut::<lumap_render::focus::gpu::FocusBlur>()
+                {
+                    blur.retain_targets(|k| {
+                        self.editor
+                            .project
+                            .outputs
+                            .iter()
+                            .any(|o| k.ends_with(&format!(":{}", o.id)))
+                    });
+                }
+            }
+        }
     }
 }

@@ -66,9 +66,11 @@ pub fn paint_scene(
     format: wgpu::TextureFormat,
 ) {
     let ppp = ui.ctx().pixels_per_point();
+    let max_w = scene.width.max(1);
+    let max_h = scene.height.max(1);
     let size = [
-        (rect.width() * ppp).round().max(1.0) as u32,
-        (rect.height() * ppp).round().max(1.0) as u32,
+        ((rect.width() * ppp).round().max(1.0) as u32).min(max_w),
+        ((rect.height() * ppp).round().max(1.0) as u32).min(max_h),
     ];
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(
         rect,
@@ -348,7 +350,7 @@ pub fn show_output_windows(
         let scene = if scan.is_some() || beacon_running {
             None
         } else {
-            scene_for(editor, &id).map(Arc::new)
+            scene_for(editor, &id)
         };
         // After a scan lands, its projectors draw what it found over the show for a moment.
         let revealed = editor

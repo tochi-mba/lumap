@@ -13,6 +13,7 @@
 pub mod compare;
 pub mod focus;
 pub mod gpu;
+mod gpu_context;
 pub mod room;
 pub mod scene;
 pub mod software;

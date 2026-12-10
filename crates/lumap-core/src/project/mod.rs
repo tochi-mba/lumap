@@ -768,19 +768,19 @@ impl Project {
     /// Returns a display copy with the floating AI Companion overlay injected on `output`.
     #[must_use]
     pub fn with_companion(&self, output: &str, center: [f32; 2], size: [f32; 2]) -> Self {
-        let mut out = self.clone();
+        let mut surfaces = Vec::with_capacity(self.surfaces.len() + 1);
+        surfaces.extend(self.surfaces.iter().cloned());
         let hw = f64::from(size[0].clamp(0.06, 0.8)) * 0.5;
         let hh = f64::from(size[1].clamp(0.06, 0.8)) * 0.5;
         let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
         let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
-        let z = out
-            .surfaces
+        let z = surfaces
             .iter()
             .map(|s| s.z)
             .max()
             .unwrap_or(0)
             .saturating_add(50);
-        out.surfaces.push(Surface {
+        surfaces.push(Surface {
             id: crate::companion::COMPANION_SURFACE_ID.into(),
             output: output.into(),
             source: crate::companion::COMPANION_SOURCE_ID.into(),
@@ -803,7 +803,16 @@ impl Project {
             locked: true,
             pins: Vec::new(),
         });
-        out
+        Self {
+            schema_version: self.schema_version,
+            name: self.name.clone(),
+            outputs: self.outputs.clone(),
+            surfaces,
+            sources: self.sources.clone(),
+            blackout: self.blackout,
+            master: self.master,
+            ..Self::default()
+        }
     }
 }
 

@@ -216,7 +216,7 @@ mod tests {
             blend_mode: mode,
             crop: Crop::default(),
             source_map: None,
-            mask: MaskRaster::full(4),
+            mask: Arc::new(MaskRaster::full(4)),
         }
     }
 
@@ -387,7 +387,7 @@ mod tests {
         );
         let mut m = MaskRaster::full(2);
         m.data = vec![0, 255, 0, 255];
-        d.mask = m;
+        d.mask = Arc::new(m);
         let img = render(&scene_with(vec![d]));
         assert_eq!(img.get_pixel(0, 0).0[0], 0, "masked out on the left");
         assert!(img.get_pixel(15, 7).0[0] > 100, "visible on the right");

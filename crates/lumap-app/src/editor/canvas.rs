@@ -256,7 +256,7 @@ pub fn show(
             ui,
             rect,
             format!("preview:{output_id}"),
-            Arc::new(scene),
+            Arc::clone(&scene),
             format,
             &mut state.focus,
             scan.as_ref(),

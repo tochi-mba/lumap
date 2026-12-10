@@ -1,0 +1,67 @@
+use super::*;
+
+#[test]
+fn post_uniforms_mirror_post() {
+    let mut post = Post {
+        blend: lumap_core::blend::EdgeBlend::none(),
+        color: lumap_core::project::ColorAdjust {
+            brightness: 1.5,
+            contrast: 0.5,
+            gamma: 2.0,
+            sharpen: 0.5,
+        },
+        master: 0.7,
+        blackout: true,
+    };
+    post.blend.right.width = 0.3;
+    post.blend.right.curve = BlendCurve::Cosine;
+    post.blend.top.curve = BlendCurve::Linear;
+    post.blend.gamma = 99.0;
+    let u = PostUniforms::from_post(&post);
+    assert_eq!(u.widths, [0.0, 0.3, 0.0, 0.0]);
+    assert_eq!(u.curves, [1, 2, 0, 1]);
+    assert_eq!(
+        u.params,
+        [4.0, 1.5, 0.5, 2.0],
+        "gamma sanitised to the 4.0 ceiling"
+    );
+    assert_eq!(u.params2, [0.7, 1.0, 0.5, 0.0]);
+}
+
+#[test]
+fn blend_states_are_distinct() {
+    let states: Vec<_> = [
+        BlendMode::Normal,
+        BlendMode::Add,
+        BlendMode::Multiply,
+        BlendMode::Screen,
+    ]
+    .into_iter()
+    .map(blend_state)
+    .collect();
+    for i in 0..4 {
+        for j in (i + 1)..4 {
+            assert_ne!(states[i], states[j]);
+        }
+    }
+}
+
+#[test]
+fn windows_prefers_dx12_unless_the_environment_says_otherwise() {
+    assert_eq!(preferred_backends_for(None, true), wgpu::Backends::DX12);
+    assert_eq!(preferred_backends_for(Some(""), true), wgpu::Backends::DX12);
+    assert_eq!(
+        preferred_backends_for(Some("nonsense"), true),
+        wgpu::Backends::DX12
+    );
+    assert_eq!(
+        preferred_backends_for(Some("vulkan"), true),
+        wgpu::Backends::VULKAN
+    );
+    assert_eq!(
+        preferred_backends_for(Some("vulkan,dx12"), false),
+        wgpu::Backends::VULKAN | wgpu::Backends::DX12
+    );
+    assert_eq!(preferred_backends_for(None, false), wgpu::Backends::PRIMARY);
+    assert!(!instance_descriptor().backends.is_empty());
+}

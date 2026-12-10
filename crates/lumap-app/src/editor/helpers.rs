@@ -25,8 +25,17 @@ pub fn monitor_at(monitors: &[MonitorInfo], x: i32, y: i32) -> Option<&MonitorIn
 }
 
 /// Builds a project scene for display, ignoring errors (a broken warp just draws nothing).
-pub fn scene_for(editor: &mut Editor, output: &str) -> Option<lumap_render::Scene> {
-    scene_for_companion(editor, output, true)
+/// When an active per-frame cache is installed, reuses the built `Arc<Scene>` across canvas,
+/// stage, and output windows within that frame.
+pub fn scene_for(editor: &mut Editor, output: &str) -> Option<std::sync::Arc<lumap_render::Scene>> {
+    if let Some(cached) = editor.frame_scenes.as_ref().and_then(|m| m.get(output)) {
+        return Some(std::sync::Arc::clone(cached));
+    }
+    let built = scene_for_companion(editor, output, true).map(std::sync::Arc::new)?;
+    if let Some(cache) = &mut editor.frame_scenes {
+        cache.insert(output.to_string(), std::sync::Arc::clone(&built));
+    }
+    Some(built)
 }
 
 /// Builds a project scene for display or AI Companion inspection, optionally hiding the

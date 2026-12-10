@@ -125,7 +125,7 @@ pub fn show(
                 ui,
                 sr,
                 format!("stage:{id}"),
-                Arc::new(scene),
+                Arc::clone(&scene),
                 format,
                 &mut state.focus,
                 scan.as_ref(),
