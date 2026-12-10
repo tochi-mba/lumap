@@ -6,6 +6,44 @@ use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
 use lumap_core::game::{eval_light_bridge, AmbientLampMode, LampMode, LightBridgeState};
 use lumap_core::warp::WarpKind;
 
+/// Resolves the controller's normalised `[x, y]` inside `output_id` and whether it is an
+/// off-beam edge portal (`dist_px > IN_BEAM_MAX_DIST_PX` or camera-only fallback).
+#[must_use]
+#[allow(clippy::cast_possible_truncation)]
+pub fn resolve_pad_pos(editor: &Editor, output_id: &str) -> Option<([f32; 2], bool)> {
+    let loc = editor.project.game.controller_location.as_ref()?;
+    if loc.projector.as_deref() == Some(output_id) {
+        if let Some([px, py]) = loc.projector_pos {
+            let edge =
+                loc.surface_id.is_none() && (px <= 0.02 || px >= 0.98 || py <= 0.02 || py >= 0.98);
+            return Some(([px as f32, py as f32], edge));
+        }
+    }
+    if loc.projector.is_none() {
+        let scans = editor.scans.ready();
+        if !scans.is_empty() {
+            let best = scans
+                .iter()
+                .filter_map(|scan| {
+                    super::scan::beacon::project_camera_to_scan(scan, loc.camera_pos)
+                        .map(|(pn, dist_px)| (scan.projector.as_str(), pn, dist_px))
+                })
+                .min_by(|a, b| a.2.total_cmp(&b.2));
+            return best.and_then(|(proj_id, pn, dist_px)| {
+                (proj_id == output_id).then_some((
+                    [pn[0] as f32, pn[1] as f32],
+                    dist_px > super::scan::beacon::IN_BEAM_MAX_DIST_PX,
+                ))
+            });
+        }
+        let first_enabled = editor.project.outputs.iter().find(|o| o.enabled);
+        if first_enabled.is_some_and(|o| o.id == output_id) {
+            return Some(([loc.stage_pos[0] as f32, loc.stage_pos[1] as f32], true));
+        }
+    }
+    None
+}
+
 /// Evaluates Ambient Light Bridge for `output_id` if active and the controller sits in its beam.
 #[must_use]
 pub fn active_for_output(editor: &Editor, output_id: &str) -> Option<(LightBridgeState, f32)> {
@@ -17,12 +55,7 @@ pub fn active_for_output(editor: &Editor, output_id: &str) -> Option<(LightBridg
     {
         return None;
     }
-    let loc = editor.project.game.controller_location.as_ref()?;
-    if loc.projector.as_deref() != Some(output_id) {
-        return None;
-    }
-    let [px, py] = loc.projector_pos?;
-    let pad = [px as f32, py as f32];
+    let (pad, _) = resolve_pad_pos(editor, output_id)?;
     let mix = if cfg.lamp_mode == LampMode::Ambient {
         1.0
     } else {
@@ -123,4 +156,35 @@ pub fn paint(painter: &egui::Painter, rect: Rect, state: &LightBridgeState, mix:
 fn rgba(rgb: [u8; 3], alpha: f32) -> Color32 {
     let a = (alpha.clamp(0.0, 1.0) * 255.0).round() as u8;
     Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], a)
+}
+
+#[cfg(test)]
+#[allow(clippy::float_cmp, clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::game::ControllerLocation;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn resolve_pad_pos_and_active_for_output_accept_camera_only_location() {
+        let mut proj = demo_project();
+        let output_id = proj.outputs.iter().find(|o| o.enabled).unwrap().id.clone();
+        proj.game.lightbar.lamp_mode = LampMode::Ambient;
+        proj.game.lightbar.ambient_lamp = AmbientLampMode::LightBridge;
+        proj.game.controller_location = Some(ControllerLocation {
+            camera_pos: [0.59, 0.15],
+            projector: None,
+            projector_pos: None,
+            stage_pos: [0.59, 0.15],
+            surface_id: None,
+            confidence: 0.705,
+        });
+
+        let editor = Editor::new(proj, None);
+        let (pad, edge) = resolve_pad_pos(&editor, &output_id).unwrap();
+        assert!(edge);
+        assert!((pad[0] - 0.59).abs() < 1e-4);
+        assert!((pad[1] - 0.15).abs() < 1e-4);
+        assert!(active_for_output(&editor, &output_id).is_some());
+    }
 }

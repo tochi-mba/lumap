@@ -31,6 +31,28 @@ pub struct Reveal {
     projectors: Vec<String>,
     /// Projector windows opened for it, to close when it ends.
     opened: Vec<String>,
+    /// Whether the haptic crossing ping has already fired during this reveal.
+    controller_pinged: bool,
+}
+
+/// Controller coordinates shown inside a projector's reveal sweep or scan preview.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RevealController {
+    /// Normalised `[x, y]` inside the projector frame (or clamped to the nearest beam edge).
+    pub pos: [f32; 2],
+    /// True when the physical controller sits off-beam outside this projector's scanned area.
+    pub edge: bool,
+}
+
+/// Physical DualShock 4 lightbar state synchronised to the reveal sweep crossing `pad_x`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RevealLight {
+    /// Lightbar RGB colour for the current moment of the sweep.
+    pub rgb: [u8; 3],
+    /// Flash intensity (`0.0..=1.0`) peaking right as the scan beam crosses the controller.
+    pub flash: f32,
+    /// True once the sweep beam has reached or passed `pad_x`.
+    pub crossed: bool,
 }
 
 /// One moment of a reveal.
@@ -59,12 +81,29 @@ impl Reveal {
             started: now,
             projectors,
             opened,
+            controller_pinged: false,
         }
     }
 
     /// True when it plays on this projector.
     pub fn covers(&self, projector: &str) -> bool {
         self.projectors.iter().any(|p| p == projector)
+    }
+
+    /// The projectors this reveal plays on.
+    #[must_use]
+    pub fn projectors(&self) -> &[String] {
+        &self.projectors
+    }
+
+    /// Returns `true` once when the controller haptic crossing ping should fire.
+    pub fn mark_controller_pinged(&mut self) -> bool {
+        if self.controller_pinged {
+            false
+        } else {
+            self.controller_pinged = true;
+            true
+        }
     }
 
     /// The projector windows opened for it.
@@ -76,6 +115,29 @@ impl Reveal {
     pub fn at(&self, now: Instant) -> Option<Moment> {
         let t = now.saturating_duration_since(self.started);
         (t < LENGTH).then(|| moment(t.as_secs_f32()))
+    }
+}
+
+/// Evaluates the DualShock 4 lightbar flash and post-sweep glow as the reveal crosses `pad_x`.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn controller_light(moment: Moment, pad_x: f32) -> RevealLight {
+    let pad_x = pad_x.clamp(0.0, 1.0);
+    let delta = moment.sweep - pad_x;
+    let flash = (-(delta / 0.055).powi(2)).exp() * moment.cover;
+    let crossed = moment.sweep >= pad_x;
+    let hold = if crossed {
+        moment.edges * moment.cover * 0.72
+    } else {
+        0.0
+    };
+    let r = (hold * 100.0 + flash * 255.0).clamp(0.0, 255.0).round() as u8;
+    let g = (hold * 218.0 + flash * 255.0).clamp(0.0, 255.0).round() as u8;
+    let b = (hold * 198.0 + flash * 210.0).clamp(0.0, 255.0).round() as u8;
+    RevealLight {
+        rgb: [r, g, b],
+        flash,
+        crossed,
     }
 }
 
@@ -135,9 +197,13 @@ pub fn glow(edges: &Gray, across: u32) -> Rgba {
 }
 
 /// Paints one moment of a reveal over `rect`: the dark, the room's edges (`edges`, a texture
-/// of [`glow`]) behind the line of light, the line, and the found outlines as far as they are
-/// drawn. `size` is the projector's, the space `found` is in; `dark` is how black the dark
-/// goes (all the way on the wall, less over a photo that should stay readable).
+/// of [`glow`]) behind the line of light, the line, the found outlines as far as they are
+/// drawn, and (when known) the locked controller sonar reticle & edge chevron.
+#[allow(
+    clippy::too_many_arguments,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
 pub fn paint(
     painter: &egui::Painter,
     rect: Rect,
@@ -146,6 +212,7 @@ pub fn paint(
     found: &[Suggestion],
     size: (u32, u32),
     dark: f32,
+    controller: Option<RevealController>,
 ) {
     let signal = crate::theme::SIGNAL;
     let painter = painter.with_clip_rect(rect);
@@ -191,6 +258,95 @@ pub fn paint(
                 painter.add(egui::Shape::line(line, stroke));
             }
         }
+    }
+    if let Some(ctrl) = controller {
+        paint_controller_reticle(&painter, rect, moment, ctrl, thick);
+    }
+}
+
+fn paint_controller_reticle(
+    painter: &egui::Painter,
+    rect: Rect,
+    moment: Moment,
+    ctrl: RevealController,
+    thick: f32,
+) {
+    let light = controller_light(moment, ctrl.pos[0]);
+    if !light.crossed && light.flash <= 0.08 {
+        return;
+    }
+    let at = egui::pos2(
+        rect.min.x + ctrl.pos[0].clamp(0.0, 1.0) * rect.width(),
+        rect.min.y + ctrl.pos[1].clamp(0.0, 1.0) * rect.height(),
+    );
+    let cyan = Color32::from_rgb(56, 189, 248);
+    let flash_col = Color32::from_rgb(245, 255, 235);
+    let base_r = (rect.height() * 0.022).max(7.0);
+
+    if light.crossed {
+        let age = ((moment.sweep - ctrl.pos[0].clamp(0.0, 1.0)) / 0.28).clamp(0.0, 1.0);
+        if age < 1.0 {
+            let ring_r = base_r + base_r * 2.8 * age;
+            let alpha = (1.0 - age) * moment.cover * 0.85;
+            painter.circle_stroke(
+                at,
+                ring_r,
+                Stroke::new((thick * 1.6).max(2.0), cyan.gamma_multiply(alpha)),
+            );
+        }
+    }
+
+    let strength = if light.crossed {
+        moment.cover * (0.75 + 0.25 * light.flash)
+    } else {
+        light.flash * moment.cover
+    };
+    let halo_col = if light.flash > 0.35 { flash_col } else { cyan };
+    painter.circle_filled(at, base_r * 1.9, halo_col.gamma_multiply(strength * 0.16));
+    painter.circle_stroke(
+        at,
+        base_r,
+        Stroke::new((thick * 1.3).max(1.8), cyan.gamma_multiply(strength * 0.92)),
+    );
+    painter.circle_stroke(
+        at,
+        base_r * 0.55,
+        Stroke::new(
+            (thick * 1.0).max(1.4),
+            flash_col.gamma_multiply(strength * 0.85),
+        ),
+    );
+    painter.circle_filled(at, base_r * 0.28, flash_col.gamma_multiply(strength));
+
+    let tick_stroke = Stroke::new((thick * 1.1).max(1.5), cyan.gamma_multiply(strength * 0.9));
+    for (dx, dy) in [(1.0f32, 0.0f32), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+        let p0 = at + egui::vec2(dx, dy) * (base_r * 1.12);
+        let p1 = at + egui::vec2(dx, dy) * (base_r * 1.48);
+        painter.line_segment([p0, p1], tick_stroke);
+    }
+
+    if ctrl.edge {
+        let dir = edge_direction(ctrl.pos);
+        let perp = egui::vec2(-dir.y, dir.x);
+        let tip = at + dir * (base_r * 1.95);
+        let back = at + dir * (base_r * 1.35);
+        let chevron_stroke = Stroke::new((thick * 1.3).max(1.8), cyan.gamma_multiply(strength));
+        painter.line_segment([back + perp * (base_r * 0.38), tip], chevron_stroke);
+        painter.line_segment([back - perp * (base_r * 0.38), tip], chevron_stroke);
+    }
+}
+
+fn edge_direction(pos: [f32; 2]) -> egui::Vec2 {
+    if pos[0] >= 0.9 {
+        egui::vec2(1.0, 0.0)
+    } else if pos[0] <= 0.1 {
+        egui::vec2(-1.0, 0.0)
+    } else if pos[1] >= 0.9 {
+        egui::vec2(0.0, 1.0)
+    } else if pos[1] <= 0.1 {
+        egui::vec2(0.0, -1.0)
+    } else {
+        egui::vec2(1.0, 0.0)
     }
 }
 
@@ -252,5 +408,52 @@ mod tests {
         // Points on top of each other draw nothing odd.
         let dot = [Pos2::new(3.0, 3.0), Pos2::new(3.0, 3.0)];
         assert_eq!(drawn(&dot, 0.5).len(), 3);
+    }
+
+    #[test]
+    fn controller_light_tracks_sweep_crossing_and_ping_fires_once() {
+        let before = Moment {
+            cover: 1.0,
+            sweep: 0.1,
+            edges: 1.0,
+            outlines: 0.0,
+        };
+        let dark = controller_light(before, 0.7);
+        assert!(!dark.crossed);
+        assert!(*dark.rgb.iter().max().unwrap() < 20);
+
+        let at_cross = Moment {
+            cover: 1.0,
+            sweep: 0.7,
+            edges: 1.0,
+            outlines: 0.0,
+        };
+        let bright = controller_light(at_cross, 0.7);
+        assert!(bright.crossed);
+        assert!(bright.flash > 0.9);
+        assert!(*bright.rgb.iter().max().unwrap() >= 220);
+
+        let behind = Moment {
+            cover: 1.0,
+            sweep: 1.0,
+            edges: 0.6,
+            outlines: 0.8,
+        };
+        let hold = controller_light(behind, 0.7);
+        assert!(hold.crossed);
+        assert!(hold.rgb[1] > hold.rgb[0]);
+
+        let faded = controller_light(
+            Moment {
+                cover: 0.0,
+                ..behind
+            },
+            0.7,
+        );
+        assert_eq!(faded.rgb, [0, 0, 0]);
+
+        let mut rev = Reveal::new(vec!["wall".into()], Vec::new(), Instant::now());
+        assert!(rev.mark_controller_pinged());
+        assert!(!rev.mark_controller_pinged());
     }
 }

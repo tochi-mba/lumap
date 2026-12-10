@@ -245,6 +245,7 @@ fn paint_reveal(
     moment: reveal::Moment,
     scan: &Arc<ScanData>,
     cache: &mut Option<(usize, egui::TextureHandle)>,
+    ctrl: Option<reveal::RevealController>,
 ) {
     let key = Arc::as_ptr(scan) as usize;
     if cache.as_ref().is_none_or(|(k, _)| *k != key) {
@@ -266,7 +267,7 @@ fn paint_reveal(
     if let Some((_, tex)) = cache {
         let size = (scan.photo.width, scan.photo.height);
         let found = &scan.found;
-        reveal::paint(ui.painter(), rect, moment, tex.id(), found, size, 1.0);
+        reveal::paint(ui.painter(), rect, moment, tex.id(), found, size, 1.0, ctrl);
     }
 }
 
@@ -418,7 +419,9 @@ pub fn show_output_windows(
                 }
             }
             if let Some((moment, found)) = &revealed {
-                paint_reveal(ui, rect, &id, *moment, found, &mut state.reveal);
+                let ctrl = super::light_bridge::resolve_pad_pos(editor, &id)
+                    .map(|(pos, edge)| reveal::RevealController { pos, edge });
+                paint_reveal(ui, rect, &id, *moment, found, &mut state.reveal, ctrl);
                 ui.ctx().request_repaint();
             }
             if let Some(p) = hand {

@@ -79,6 +79,8 @@ pub struct LiveState {
     pub(crate) beacon: Option<scan::beacon::BeaconScan>,
     /// Start controller beacon localisation automatically once the current room scan lands.
     pub(crate) pending_controller_scan: bool,
+    /// Play the synchronized room + controller reveal once the queued beacon scan finishes.
+    pub(crate) reveal_after_beacon: bool,
 }
 
 impl LumapApp {
@@ -326,15 +328,19 @@ impl LumapApp {
             Phase::Showing | Phase::Decoding | Phase::Adjust(_) => return,
         });
         if landed {
-            // The scan is in the show: prove it on the wall.
-            self.start_reveal(now);
             if std::mem::take(&mut self.live.pending_controller_scan)
                 && self.editor.game.gamepad_state.connected
             {
+                // Locate the controller optical beacon while the projector stays dark, then sweep.
                 self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+                self.live.reveal_after_beacon = true;
+            } else {
+                // The scan is in the show: prove it on the wall.
+                self.start_reveal(now);
             }
         } else {
             self.live.pending_controller_scan = false;
+            self.live.reveal_after_beacon = false;
         }
     }
 
@@ -404,13 +410,18 @@ impl LumapApp {
         self.tick_lab(ctx, now);
         self.tick_scan(now);
         let cam_dev = self.camera_device();
-        scan::beacon::tick(
+        let just_located = scan::beacon::tick(
             &mut self.live.beacon,
             &mut self.editor,
             &mut self.camera,
             cam_dev.as_deref(),
             now,
         );
+        let queued_reveal =
+            self.live.beacon.is_none() && std::mem::take(&mut self.live.reveal_after_beacon);
+        if queued_reveal || (just_located && self.panels.scan_sheet) {
+            self.start_reveal(now);
+        }
         self.watch_camera(now);
         self.followed_camera();
         self.tick_vision(now);
@@ -864,6 +875,7 @@ impl LumapApp {
                 || self.panels.step == panels::shell::Step::Show
                 || self.panels.step == panels::shell::Step::Setup
                 || self.live.beacon.is_some()
+                || self.editor.reveal.is_some()
                 || self.lab.is_some()
                 || self.editor.rules_need_gamepad()
                 || lamp_active);
@@ -899,6 +911,31 @@ impl LumapApp {
         pad
     }
 
+    /// Synchronises the DualShock 4 lightbar + one-shot haptic tap to the active room reveal sweep.
+    fn reveal_lightbar_override(&mut self, now: Instant) -> Option<([u8; 3], u8, u8, bool)> {
+        let moment = self.editor.reveal.as_ref()?.at(now)?;
+        let pad_x = self
+            .editor
+            .reveal
+            .as_ref()?
+            .projectors()
+            .iter()
+            .find_map(|proj| super::light_bridge::resolve_pad_pos(&self.editor, proj))
+            .map(|(pad, _)| pad[0])?;
+        let light = scan::reveal::controller_light(moment, pad_x);
+        if light.crossed
+            && self
+                .editor
+                .reveal
+                .as_mut()
+                .is_some_and(scan::reveal::Reveal::mark_controller_pinged)
+        {
+            self.editor
+                .trigger_rumble(lumap_core::game::RumblePulse::TAP);
+        }
+        Some((light.rgb, 0, 0, light.flash > 0.75))
+    }
+
     /// Sends pending rumble pulses immediately and throttles Room Lamp HID writes to 20 Hz.
     pub(crate) fn flush_gamepad_rumble(&mut self) {
         if self.live.gamepad.is_none() {
@@ -909,8 +946,15 @@ impl LumapApp {
             .beacon
             .as_ref()
             .and_then(scan::beacon::BeaconScan::lightbar_override);
-        let target =
-            beacon_override.unwrap_or_else(|| self.editor.eval_lamp(self.editor.sources.time()));
+        let reveal_override = if beacon_override.is_none() {
+            self.reveal_lightbar_override(Instant::now())
+        } else {
+            None
+        };
+        let reveal_urgent = reveal_override.is_some_and(|r| r.3);
+        let target = beacon_override
+            .or_else(|| reveal_override.map(|(rgb, on, off, _)| (rgb, on, off)))
+            .unwrap_or_else(|| self.editor.eval_lamp(self.editor.sources.time()));
         let Some(hub) = &self.live.gamepad else {
             return;
         };
@@ -933,8 +977,9 @@ impl LumapApp {
                     hub.rumble_modulated(pulse.left, pulse.right, pulse.duration_ms, pulse.rate_hz);
                 }
             }
-            let explicit =
-                self.editor.game.pending_lightbar.take().is_some() || beacon_override.is_some();
+            let explicit = self.editor.game.pending_lightbar.take().is_some()
+                || beacon_override.is_some()
+                || reveal_urgent;
             if self.editor.game.last_sent_lightbar != Some(target) {
                 let due = self
                     .editor

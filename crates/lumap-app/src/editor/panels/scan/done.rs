@@ -95,8 +95,9 @@ pub(super) fn show(
             && ui
                 .button("Show it on the wall")
                 .on_hover_text(
-                    "Draws the room's edges and the found surfaces on the real wall for a few \
-                     seconds. If they sit beside the real edges, something moved: scan again.",
+                    "Draws the room's edges and found surfaces on the real wall for a few \
+                     seconds — and flashes the pinned controller lightbar as the beam crosses \
+                     it. If they sit beside the real edges, something moved: scan again.",
                 )
                 .clicked()
         {
@@ -160,9 +161,25 @@ fn controller_beacon_banner(
                 }
                 None => {
                     if let Some(loc) = &editor.project.game.controller_location {
+                        let is_edge = editor.scans.ready().iter().any(|s| {
+                            super::super::super::light_bridge::resolve_pad_pos(
+                                editor,
+                                &s.projector,
+                            )
+                            .is_some_and(|(_, edge)| edge)
+                        });
                         ui.horizontal_wrapped(|ui| {
                             crate::theme::pill(ui, "Controller pinned", true);
                             ui.label(RichText::new(describe_location(loc)).small());
+                            if is_edge {
+                                ui.label(
+                                    RichText::new(
+                                        "Edge portal · sweep & Light Bridge jump off nearest wall edge",
+                                    )
+                                    .weak()
+                                    .small(),
+                                );
+                            }
                             if connected && ui.small_button("Re-locate controller").clicked() {
                                 actions.locate_controller = Some(true);
                             }
@@ -235,6 +252,8 @@ fn result(
             .as_ref()
             .filter(|r| r.covers(&scan.projector))
             .and_then(|r| r.at(Instant::now()));
+        let ctrl = super::super::super::light_bridge::resolve_pad_pos(editor, &scan.projector)
+            .map(|(pos, edge)| reveal::RevealController { pos, edge });
         if let Some(moment) = playing {
             // The reveal on the wall, as it is right now.
             let edges = results.edges.id();
@@ -246,6 +265,7 @@ fn result(
                 &scan.found,
                 (pw, ph),
                 0.75,
+                ctrl,
             );
             ui.ctx().request_repaint();
         } else {
@@ -255,16 +275,32 @@ fn result(
             if found(&painter, picture, scan, age) {
                 ui.ctx().request_repaint();
             }
+            if let Some(c) = ctrl {
+                paint_controller_preview(&painter, picture, c, t as f32);
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(33));
+            }
         }
         caption(&painter, rect, "THROUGH THE PROJECTOR");
         if let Some(at) = response.hover_pos().filter(|p| picture.contains(*p)) {
-            let px = ((at.x - picture.min.x) / picture.width() * pw as f32) as u32;
-            let py = ((at.y - picture.min.y) / picture.height() * ph as f32) as u32;
-            response.on_hover_text_at_pointer(standing(scan, px.min(pw - 1), py.min(ph - 1)));
+            let tip = if let Some(c) = ctrl.filter(|c| {
+                let cp = egui::pos2(
+                    picture.min.x + c.pos[0].clamp(0.0, 1.0) * picture.width(),
+                    picture.min.y + c.pos[1].clamp(0.0, 1.0) * picture.height(),
+                );
+                cp.distance(at) <= 20.0
+            }) {
+                controller_hover_text(editor, scan, c)
+            } else {
+                let px = ((at.x - picture.min.x) / picture.width() * pw as f32) as u32;
+                let py = ((at.y - picture.min.y) / picture.height() * ph as f32) as u32;
+                standing(scan, px.min(pw - 1), py.min(ph - 1))
+            };
+            response.on_hover_text_at_pointer(tip);
         }
         ui.add_space(8.0);
         ui.vertical(|ui| {
-            facts(ui, session, scan, took);
+            facts(ui, editor, session, scan, ctrl, took);
             if results.relief.is_some() {
                 let mut shade = !flat;
                 ui.add_space(4.0);
@@ -339,8 +375,109 @@ fn found(painter: &egui::Painter, picture: Rect, scan: &ScanData, age: f32) -> b
     drawing
 }
 
+fn controller_hover_text(
+    editor: &Editor,
+    scan: &ScanData,
+    ctrl: reveal::RevealController,
+) -> String {
+    let loc = editor.project.game.controller_location.as_ref();
+    if ctrl.edge {
+        let cam = loc.map_or([0.0, 0.0], |l| l.camera_pos);
+        format!(
+            "DualShock 4 edge portal (camera {:.0}%, {:.0}% -> {} {:.0}%, {:.0}%). \
+             Use \"Show it on the wall\" to flash its LED as the sweep crosses.",
+            cam[0] * 100.0,
+            cam[1] * 100.0,
+            scan.projector,
+            ctrl.pos[0] * 100.0,
+            ctrl.pos[1] * 100.0
+        )
+    } else if let Some(surf) = loc.and_then(|l| l.surface_id.as_deref()) {
+        format!(
+            "DualShock 4 on {surf} ({}: {:.0}%, {:.0}%). \
+             Use \"Show it on the wall\" to flash its LED as the sweep crosses.",
+            scan.projector,
+            ctrl.pos[0] * 100.0,
+            ctrl.pos[1] * 100.0
+        )
+    } else {
+        format!(
+            "DualShock 4 in {} ({:.0}%, {:.0}%). \
+             Use \"Show it on the wall\" to flash its LED as the sweep crosses.",
+            scan.projector,
+            ctrl.pos[0] * 100.0,
+            ctrl.pos[1] * 100.0
+        )
+    }
+}
+
+fn paint_controller_preview(
+    painter: &egui::Painter,
+    picture: Rect,
+    ctrl: reveal::RevealController,
+    time_s: f32,
+) {
+    let at = egui::pos2(
+        picture.min.x + ctrl.pos[0].clamp(0.0, 1.0) * picture.width(),
+        picture.min.y + ctrl.pos[1].clamp(0.0, 1.0) * picture.height(),
+    );
+    let pulse = 0.5 + 0.5 * (time_s * 3.0).sin();
+    let cyan = Color32::from_rgb(56, 189, 248);
+    let r = (picture.height() * 0.025).max(8.0);
+    painter.circle_filled(at, r * (1.55 + 0.35 * pulse), cyan.gamma_multiply(0.16));
+    painter.circle_stroke(
+        at,
+        r * 1.08,
+        Stroke::new(3.2, Color32::from_black_alpha(170)),
+    );
+    painter.circle_stroke(at, r * (0.95 + 0.08 * pulse), Stroke::new(1.8, cyan));
+    painter.circle_filled(at, r * 0.3, Color32::WHITE);
+
+    if ctrl.edge {
+        let dir = if ctrl.pos[0] >= 0.9 {
+            egui::vec2(1.0, 0.0)
+        } else if ctrl.pos[0] <= 0.1 {
+            egui::vec2(-1.0, 0.0)
+        } else if ctrl.pos[1] >= 0.9 {
+            egui::vec2(0.0, 1.0)
+        } else if ctrl.pos[1] <= 0.1 {
+            egui::vec2(0.0, -1.0)
+        } else {
+            egui::vec2(1.0, 0.0)
+        };
+        let perp = egui::vec2(-dir.y, dir.x);
+        let tip = at + dir * (r * 1.9);
+        let back = at + dir * (r * 1.3);
+        let st = Stroke::new(1.8, cyan);
+        painter.line_segment([back + perp * (r * 0.38), tip], st);
+        painter.line_segment([back - perp * (r * 0.38), tip], st);
+    }
+
+    let label = if ctrl.edge { "DS4 ->" } else { "DS4" };
+    let flip_x = ctrl.pos[0] > 0.78;
+    let flip_y = ctrl.pos[1] > 0.88;
+    let align = match (flip_x, flip_y) {
+        (true, true) => egui::Align2::RIGHT_BOTTOM,
+        (true, false) => egui::Align2::RIGHT_TOP,
+        (false, true) => egui::Align2::LEFT_BOTTOM,
+        (false, false) => egui::Align2::LEFT_TOP,
+    };
+    let offset = egui::vec2(
+        if flip_x { -(r + 5.0) } else { r + 5.0 },
+        if flip_y { -(r * 0.6) } else { -(r * 0.5) },
+    );
+    inked(painter, at + offset, align, label, 11.0, cyan);
+}
+
 /// The facts of one projector's scan.
-fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option<f64>) {
+fn facts(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    session: &ScanSession,
+    scan: &ScanData,
+    ctrl: Option<reveal::RevealController>,
+    took: Option<f64>,
+) {
     ui.label(
         RichText::new(&scan.projector)
             .family(crate::theme::strong_family())
@@ -362,6 +499,24 @@ fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option
                 .weak()
                 .small(),
         );
+    }
+    if let Some(c) = ctrl {
+        let cyan = Color32::from_rgb(56, 189, 248);
+        let summary = if c.edge {
+            format!(
+                "Controller · edge portal ({:.0}%, {:.0}%)",
+                c.pos[0] * 100.0,
+                c.pos[1] * 100.0
+            )
+        } else {
+            format!(
+                "Controller · in beam ({:.0}%, {:.0}%)",
+                c.pos[0] * 100.0,
+                c.pos[1] * 100.0
+            )
+        };
+        ui.label(RichText::new(summary).color(cyan).small())
+            .on_hover_text(controller_hover_text(editor, scan, c));
     }
     if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
         // Said first: it is the room, and it is the easiest thing to put right.

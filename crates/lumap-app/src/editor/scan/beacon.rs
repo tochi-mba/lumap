@@ -9,7 +9,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::project::{Project, Surface};
 use lumap_core::warp::WarpKind;
 use lumap_sources::Frame;
-use lumap_vision::correspondence::Correspondence;
+use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::spots::{locate_beacon, BeaconHit};
 use lumap_vision::Rgba;
 use std::time::{Duration, Instant};
@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 const DARK_SETTLE: Duration = Duration::from_millis(320);
 const LIT_SETTLE: Duration = Duration::from_millis(380);
 const TIMEOUT: Duration = Duration::from_secs(5);
+/// Maximum distance (camera pixels) from a calibrated projector pixel to count as inside its beam.
+pub const IN_BEAM_MAX_DIST_PX: f64 = 24.0;
 
 /// UI-friendly snapshot of a running or failed controller beacon localisation.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,26 +82,27 @@ impl BeaconScan {
 }
 
 /// Advances `slot` one frame when a controller beacon scan is running.
+/// Returns `true` on the single frame where a beacon hit completes and pins `controller_location`.
 pub fn tick(
     slot: &mut Option<BeaconScan>,
     editor: &mut Editor,
     camera: &mut CameraHub,
     device: Option<&str>,
     now: Instant,
-) {
+) -> bool {
     let Some(state) = slot else {
-        return;
+        return false;
     };
     if state.finished() {
         *slot = None;
-        return;
+        return false;
     }
     let Some(dev) = device else {
         editor.game.beacon_view = Some(BeaconView::Failed(
             "No camera configured for controller location scan.".to_string(),
         ));
         *slot = None;
-        return;
+        return false;
     };
     let Some(stream) = camera.ensure(dev, now) else {
         if let BeaconScan::DarkWait { started, .. } | BeaconScan::LitWait { started, .. } = state {
@@ -114,7 +117,7 @@ pub fn tick(
                 ));
             }
         }
-        return;
+        return false;
     };
 
     let frames = stream.frames_seen();
@@ -134,7 +137,7 @@ pub fn tick(
                         dark: frame_to_rgba(&f),
                         dark_seen: frames,
                     };
-                    return;
+                    return false;
                 }
             }
             if now.duration_since(*started) > TIMEOUT {
@@ -143,6 +146,7 @@ pub fn tick(
                 ));
                 *slot = None;
             }
+            false
         }
         BeaconScan::LitWait {
             started,
@@ -164,7 +168,7 @@ pub fn tick(
                         editor.game.beacon_view = None;
                         editor.status = msg;
                         *slot = None;
-                        return;
+                        return true;
                     }
                     if now.duration_since(*started) > Duration::from_secs(2) {
                         editor.game.beacon_view = Some(BeaconView::Failed(
@@ -174,7 +178,7 @@ pub fn tick(
                         ));
                         *slot = None;
                     }
-                    return;
+                    return false;
                 }
             }
             if now.duration_since(*started) > TIMEOUT {
@@ -183,9 +187,11 @@ pub fn tick(
                 ));
                 *slot = None;
             }
+            false
         }
         BeaconScan::Done | BeaconScan::Failed => {
             *slot = None;
+            false
         }
     }
 }
@@ -210,6 +216,94 @@ pub fn describe_location(loc: &ControllerLocation) -> String {
             loc.camera_pos[1] * 100.0
         ),
     }
+}
+
+/// Projects a normalised camera point onto `scan`, returning `(normalised_proj_xy, dist_px)`.
+///
+/// Uses `scan.corr` first (`dist_px = 0.0`), then falls back to `scan.map` to bridge dark-object
+/// holes inside the beam or project off-beam coordinates onto the nearest beam portal edge.
+#[must_use]
+pub fn project_camera_to_scan(scan: &ScanData, cam_norm: [f64; 2]) -> Option<([f64; 2], f64)> {
+    let cam_vec = Vec2::new(cam_norm[0].clamp(0.0, 1.0), cam_norm[1].clamp(0.0, 1.0));
+    if let Some(proj_px) = lookup_corr(&scan.corr, cam_vec) {
+        let pw = f64::from(scan.corr.proj_w.max(1));
+        let ph = f64::from(scan.corr.proj_h.max(1));
+        let pn = [
+            (proj_px.x / pw).clamp(0.0, 1.0),
+            (proj_px.y / ph).clamp(0.0, 1.0),
+        ];
+        return Some((pn, 0.0));
+    }
+    nearest_in_projector_map(&scan.map, scan.corr.cam_w, scan.corr.cam_h, cam_norm)
+}
+
+fn nearest_in_projector_map(
+    map: &ProjectorMap,
+    cam_w: u32,
+    cam_h: u32,
+    cam_norm: [f64; 2],
+) -> Option<([f64; 2], f64)> {
+    fn consider(
+        map: &ProjectorMap,
+        tx: f64,
+        ty: f64,
+        px: u32,
+        py: u32,
+        best: &mut Option<(u32, u32, f64)>,
+    ) {
+        if let Some(c) = map.get(px, py) {
+            let d2 = (c.x - tx).powi(2) + (c.y - ty).powi(2);
+            if best.is_none_or(|b| d2 < b.2) {
+                *best = Some((px, py, d2));
+            }
+        }
+    }
+
+    if cam_w == 0 || cam_h == 0 || map.proj_w == 0 || map.proj_h == 0 {
+        return None;
+    }
+    let tx = cam_norm[0].clamp(0.0, 1.0) * f64::from(cam_w);
+    let ty = cam_norm[1].clamp(0.0, 1.0) * f64::from(cam_h);
+    let mut best: Option<(u32, u32, f64)> = None;
+
+    // Pass 1: coarse 16 px grid (plus bottom/right edges).
+    for py in (0..map.proj_h)
+        .step_by(16)
+        .chain(std::iter::once(map.proj_h - 1))
+    {
+        for px in (0..map.proj_w)
+            .step_by(16)
+            .chain(std::iter::once(map.proj_w - 1))
+        {
+            consider(map, tx, ty, px, py, &mut best);
+        }
+    }
+    let (cx, cy, _) = best?;
+
+    // Pass 2: medium +/-16 px window at step 4.
+    let y0 = cy.saturating_sub(16);
+    let y1 = (cy + 16).min(map.proj_h - 1);
+    let x0 = cx.saturating_sub(16);
+    let x1 = (cx + 16).min(map.proj_w - 1);
+    for py in (y0..=y1).step_by(4) {
+        for px in (x0..=x1).step_by(4) {
+            consider(map, tx, ty, px, py, &mut best);
+        }
+    }
+    let (mx, my, _) = best?;
+
+    // Pass 3: fine +/-4 px window at step 1.
+    for py in my.saturating_sub(4)..=(my + 4).min(map.proj_h - 1) {
+        for px in mx.saturating_sub(4)..=(mx + 4).min(map.proj_w - 1) {
+            consider(map, tx, ty, px, py, &mut best);
+        }
+    }
+    let (bx, by, d2) = best?;
+    let pn = [
+        (f64::from(bx) / f64::from(map.proj_w)).clamp(0.0, 1.0),
+        (f64::from(by) / f64::from(map.proj_h)).clamp(0.0, 1.0),
+    ];
+    Some((pn, d2.sqrt()))
 }
 
 /// Maps a camera-space [`BeaconHit`] through ready projector scans and onto the Stage Kit.
@@ -239,11 +333,36 @@ pub fn map_hit_to_location(
             };
         }
     }
+    let cam_norm = [hit.camera_pos.x, hit.camera_pos.y];
+    let mut best_scan: Option<(&ScanData, [f64; 2], f64)> = None;
+    for scan in scans {
+        if let Some((pn, dist_px)) = project_camera_to_scan(scan, cam_norm) {
+            if best_scan.is_none_or(|b| dist_px < b.2) {
+                best_scan = Some((scan.as_ref(), pn, dist_px));
+            }
+        }
+    }
+    if let Some((scan, pn, dist_px)) = best_scan {
+        let stage_pos = stage_point_for_output(project, &scan.projector, pn);
+        let surface_id = if dist_px <= IN_BEAM_MAX_DIST_PX {
+            surface_containing(project, &scan.projector, Vec2::new(pn[0], pn[1]))
+        } else {
+            None
+        };
+        return ControllerLocation {
+            camera_pos: cam_norm,
+            projector: Some(scan.projector.clone()),
+            projector_pos: Some(pn),
+            stage_pos,
+            surface_id,
+            confidence: hit.confidence,
+        };
+    }
     ControllerLocation {
-        camera_pos: [hit.camera_pos.x, hit.camera_pos.y],
+        camera_pos: cam_norm,
         projector: None,
         projector_pos: None,
-        stage_pos: [hit.camera_pos.x, hit.camera_pos.y],
+        stage_pos: cam_norm,
         surface_id: None,
         confidence: hit.confidence,
     }
@@ -348,6 +467,49 @@ mod tests {
         assert_eq!(
             describe_location(&loc),
             "Controller located on wall-left (left: 25%, 50%)"
+        );
+    }
+
+    #[test]
+    fn nearest_in_projector_map_fills_holes_and_projects_edge_portals() {
+        let proj_w = 64u32;
+        let proj_h = 36u32;
+        let cam_w = 100u32;
+        let cam_h = 36u32;
+        let mut cam = Vec::with_capacity((proj_w * proj_h) as usize);
+        for py in 0..proj_h {
+            for px in 0..proj_w {
+                let cx = f64::from(px) / f64::from(proj_w) * 60.0;
+                let cy = f64::from(py);
+                cam.push([cx as f32, cy as f32]);
+            }
+        }
+        let map = ProjectorMap {
+            proj_w,
+            proj_h,
+            cam,
+        };
+
+        let (in_pn, in_dist) = nearest_in_projector_map(&map, cam_w, cam_h, [0.30, 0.50]).unwrap();
+        assert!((in_pn[0] - 0.50).abs() < 0.05, "got {:?}", in_pn);
+        assert!((in_pn[1] - 0.50).abs() < 0.05, "got {:?}", in_pn);
+        assert!(in_dist < 2.0, "expected in-beam dist < 2px, got {in_dist}");
+
+        let (edge_pn, edge_dist) =
+            nearest_in_projector_map(&map, cam_w, cam_h, [0.70, 0.25]).unwrap();
+        assert!(
+            edge_pn[0] >= 0.95,
+            "expected right edge snap >= 0.95, got {:?}",
+            edge_pn
+        );
+        assert!(
+            (edge_pn[1] - 0.25).abs() < 0.06,
+            "expected preserved y ~0.25, got {:?}",
+            edge_pn
+        );
+        assert!(
+            edge_dist > 5.0,
+            "expected off-beam dist > 5px, got {edge_dist}"
         );
     }
 }
