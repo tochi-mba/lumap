@@ -102,6 +102,7 @@ pub fn state(app: &mut LumapApp) -> Value {
                 "points": s.warp.points().iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
                 "cutouts": s.masks.len(),
                 "seen": seen_json(e, s),
+                "occlusion": occlusion_note_json(e, s),
                 "usable_area": usable_area_json(e, s),
             })
         })
@@ -191,6 +192,15 @@ pub fn state(app: &mut LumapApp) -> Value {
 }
 
 /// Where the frames of the last two seconds went, in milliseconds a frame.
+/// Explains when a nearer object blocks projector light right beside a surface's edge, or `null`.
+fn occlusion_note_json(e: &crate::editor::Editor, s: &lumap_core::project::Surface) -> Value {
+    let note = e
+        .scans
+        .get(&s.output)
+        .and_then(|scan| crate::editor::scan::surface::occlusion_note(&scan, s));
+    json!(note)
+}
+
 /// What its projector's scan says about a surface: how sharp the picture is on it and how dark
 /// it stays with the projector black. `null` without a scan.
 fn seen_json(e: &crate::editor::Editor, s: &lumap_core::project::Surface) -> Value {
@@ -365,7 +375,34 @@ pub fn scan_image(app: &LumapApp, projector: &str, which: ScanImage) -> Reply {
             png_reply(img.width, img.height, img.data)
         }
         ScanImage::Steps => gray_png(&scan.steps.picture(scan.corr.cam_w, scan.corr.cam_h)),
+        ScanImage::Unreached => {
+            let img = lumap_vision::unreached::preview_rgba(&scan.white, &scan.unreached);
+            png_reply(img.width, img.height, img.data)
+        }
     }
+}
+
+/// Physical room features (ledges, lips, corners, clutter) extracted from a projector's scan.
+pub fn features(app: &LumapApp, projector: &str) -> Reply {
+    let Some(scan) = app.editor.scans.get(projector) else {
+        return Reply::Error(404, format!("{projector} has no scan."));
+    };
+    let list: Vec<Value> = scan
+        .features
+        .iter()
+        .map(|f| {
+            json!({
+                "id": f.id,
+                "kind": f.kind.name(),
+                "label": f.kind.label(),
+                "outline": f.outline.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
+                "normal": f.normal,
+                "keep_dark": f.keep_dark,
+                "score": f.score,
+            })
+        })
+        .collect();
+    Reply::Json(json!({ "projector": projector, "features": list }))
 }
 
 /// The surfaces a scan found, as JSON.

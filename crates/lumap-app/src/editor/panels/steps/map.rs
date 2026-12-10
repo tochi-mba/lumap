@@ -746,6 +746,14 @@ pub fn surface_panel(
 
     crate::theme::section_header(ui, "Content");
     super::content::warn(ui, editor, id);
+    if let Some(scan) = editor.scans.get(&surface.output) {
+        if let Some(note) = crate::editor::scan::surface::occlusion_note(&scan, &surface) {
+            ui.label(RichText::new(note).color(crate::theme::LIVE).small())
+                .on_hover_text(
+                    "Camera pixels right beside this surface receive no projector light (see /lab/scan/<id>/unreached.png).",
+                );
+        }
+    }
     let mut source = surface.source.clone();
     egui::ComboBox::from_label("Content")
         .selected_text(&source)
@@ -825,6 +833,33 @@ pub fn surface_panel(
                     Err(e) => state.error = Some(e.to_string()),
                 }
             }
+            let has_scan = editor.scans.get(&surface.output).is_some();
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(has_scan, egui::Button::new("Snap to edges"))
+                    .on_hover_text(
+                        "Snap each side of this quad to the strongest edges in the room scan",
+                    )
+                    .on_disabled_hover_text("Scan the room in Setup first")
+                    .clicked()
+                {
+                    if let Err(err) = editor.snap_surface_to_edges(id, 10.0) {
+                        state.error = Some(err);
+                    }
+                }
+                if ui
+                    .add_enabled(has_scan, egui::Button::new("Make level"))
+                    .on_hover_text(
+                        "Square this quad to real horizontal and vertical on the scanned wall",
+                    )
+                    .on_disabled_hover_text("Scan the room in Setup first")
+                    .clicked()
+                {
+                    if let Err(err) = editor.make_surface_level(id) {
+                        state.error = Some(err);
+                    }
+                }
+            });
         }
         WarpKind::Bezier(b) => {
             ui.label(

@@ -553,6 +553,66 @@ impl Editor {
         ok
     }
 
+    /// Snaps a quad surface's four sides onto the strongest edges seen in its projector's scan.
+    pub fn snap_surface_to_edges(&mut self, id: &str, reach: f64) -> Result<[[f64; 2]; 4], String> {
+        if self.show_mode {
+            return Err("Leave show mode to change the surfaces.".into());
+        }
+        let surface = self
+            .project
+            .surface(id)
+            .cloned()
+            .ok_or_else(|| format!("No surface {id}."))?;
+        let scan = self
+            .scans
+            .get(&surface.output)
+            .ok_or_else(|| format!("{} has no room scan yet.", surface.output))?;
+        let corners = crate::editor::scan::surface::snap_surface_to_edges(&scan, &surface, reach)
+            .ok_or_else(|| format!("No strong edges found near {id}."))?;
+        let quad = Quad {
+            corners: corners.map(|[x, y]| Vec2::new(x, y)),
+        };
+        let target = id.to_string();
+        self.edit(move |p| {
+            if let Some(s) = p.surface_mut(&target) {
+                s.warp = WarpKind::Quad(quad);
+            }
+        });
+        self.history.name_top(format!("Snap {id} to edges"));
+        self.status = format!("Snapped {id} to scanned edges");
+        Ok(corners)
+    }
+
+    /// Squares a quad surface to real horizontal and vertical on the wall from its projector's scan.
+    pub fn make_surface_level(&mut self, id: &str) -> Result<[[f64; 2]; 4], String> {
+        if self.show_mode {
+            return Err("Leave show mode to change the surfaces.".into());
+        }
+        let surface = self
+            .project
+            .surface(id)
+            .cloned()
+            .ok_or_else(|| format!("No surface {id}."))?;
+        let scan = self
+            .scans
+            .get(&surface.output)
+            .ok_or_else(|| format!("{} has no room scan yet.", surface.output))?;
+        let corners = crate::editor::scan::surface::level_surface_on_wall(&scan, &surface)
+            .ok_or_else(|| format!("Scan cannot level {id} on {}.", surface.output))?;
+        let quad = Quad {
+            corners: corners.map(|[x, y]| Vec2::new(x, y)),
+        };
+        let target = id.to_string();
+        self.edit(move |p| {
+            if let Some(s) = p.surface_mut(&target) {
+                s.warp = WarpKind::Quad(quad);
+            }
+        });
+        self.history.name_top(format!("Make {id} level"));
+        self.status = format!("Levelled {id} on wall");
+        Ok(corners)
+    }
+
     /// Flashes every output's identity for three seconds.
     pub fn identify(&mut self, now: Instant) {
         self.identify_until = Some(now + Duration::from_secs(3));

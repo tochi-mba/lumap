@@ -200,6 +200,14 @@ fn apply(
             }
             e.commit();
         }
+        Action::SnapEdges { surface, reach } => {
+            let corners = e.snap_surface_to_edges(surface, reach.unwrap_or(10.0))?;
+            return Ok(Some(json!({ "surface": surface, "corners": corners })));
+        }
+        Action::MakeLevel { surface } => {
+            let corners = e.make_surface_level(surface)?;
+            return Ok(Some(json!({ "surface": surface, "corners": corners })));
+        }
         Action::ApplyLook { look, surface } => {
             let l = lumap_core::looks::find(look).ok_or_else(|| format!("No look {look}."))?;
             if let Some(s) = surface

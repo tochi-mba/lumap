@@ -152,6 +152,12 @@ pub enum LabRequest {
         /// Which image.
         which: ScanImage,
     },
+    /// `GET /lab/scan/<id>/features.json`: detected physical room features (ledges, lips,
+    /// corners, clutter) from the projector's scan.
+    ScanFeatures {
+        /// Projector id.
+        projector: String,
+    },
     /// `GET /lab/found/<id>`: the surfaces found on a projector's part of the wall, as JSON.
     Found {
         /// Projector id.
@@ -832,6 +838,19 @@ pub enum Action {
         #[serde(default)]
         export_sdk: Option<String>,
     },
+    /// Snap a quad surface's sides onto the strongest scanned camera edges within `reach` pixels.
+    SnapEdges {
+        /// Surface id.
+        surface: String,
+        /// Search distance each way in camera pixels (defaults to `10`).
+        #[serde(default)]
+        reach: Option<f64>,
+    },
+    /// Square a quad surface to real horizontal and vertical on its scanned wall.
+    MakeLevel {
+        /// Surface id.
+        surface: String,
+    },
 }
 
 /// Input payload for adding a dead zone via [`Action::Companion`].
@@ -960,19 +979,29 @@ pub enum ScanImage {
     /// Where the room steps back, in the camera's view: white along the edges of things that
     /// stand in front of what is behind them.
     Steps,
+    /// Camera pixels inside the lit area that received no projector light (shadowed by a nearer
+    /// object), with occluding shadow edges highlighted.
+    Unreached,
 }
 
 impl ScanImage {
     /// Every scan image, in the order the docs list them.
-    pub const ALL: [Self; 4] = [Self::Photo, Self::Map, Self::Footprint, Self::Steps];
+    pub const ALL: [Self; 5] = [
+        Self::Photo,
+        Self::Map,
+        Self::Footprint,
+        Self::Steps,
+        Self::Unreached,
+    ];
 
-    /// The name in URLs: `photo`, `map`, `footprint` or `steps`.
+    /// The name in URLs: `photo`, `map`, `footprint`, `steps` or `unreached`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Photo => "photo",
             Self::Map => "map",
             Self::Footprint => "footprint",
             Self::Steps => "steps",
+            Self::Unreached => "unreached",
         }
     }
 }

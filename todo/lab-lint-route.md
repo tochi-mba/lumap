@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: lab
 files: [crates/lumap-app/src/editor/lab/mod.rs]
-depends: [unreached-areas]
+depends: []
 added: 2026-12-08
 ---
 A route that takes a frame for a projector and answers: pixels in the feathered border,

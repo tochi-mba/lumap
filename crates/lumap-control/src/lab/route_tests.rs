@@ -69,6 +69,12 @@ fn every_get_route() {
         );
     }
     assert_eq!(
+        ok("GET", "/lab/scan/p_2-b/features.json", ""),
+        LabRequest::ScanFeatures {
+            projector: "p_2-b".into()
+        }
+    );
+    assert_eq!(
         ok("GET", "/lab/found/left", ""),
         LabRequest::Found {
             projector: "left".into()
@@ -87,6 +93,31 @@ fn every_post_route() {
     assert_eq!(
         ok("POST", "/lab/act", r#"[{"do":"demo"}]"#),
         LabRequest::Act(vec![Action::Demo])
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/act",
+            r#"[{"do":"snap_edges","surface":"box","reach":8},{"do":"make_level","surface":"box"}]"#
+        ),
+        LabRequest::Act(vec![
+            Action::SnapEdges {
+                surface: "box".into(),
+                reach: Some(8.0),
+            },
+            Action::MakeLevel {
+                surface: "box".into(),
+            },
+        ])
+    );
+    assert_eq!(
+        refused(
+            "POST",
+            "/lab/act",
+            r#"[{"do":"snap_edges","surface":"box","reach":50}]"#
+        )
+        .0,
+        400
     );
     assert_eq!(
         ok(

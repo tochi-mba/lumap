@@ -8,7 +8,7 @@ use eframe::egui::{self, Color32, RichText, Stroke};
 use lumap_core::haptics::LampMode;
 use lumap_core::params::ParamValue;
 use lumap_core::project::DAY_PARTS;
-use lumap_core::rules::{Notification, Rule, RuleAction, RuleTrigger};
+use lumap_core::rules::{Notification, Rule, RuleAction, RuleCondition, RuleTrigger};
 use std::time::Duration;
 
 const RUMBLE_CHOICES: &[(&str, &str)] = &[
@@ -64,6 +64,11 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     // One-click starter recipes.
     ui.horizontal_wrapped(|ui| {
         for (btn_label, preset_id) in [
+            ("+ Sunset -> Evening", "sunset_evening"),
+            ("+ Messages -> Hallway", "messages_hallway"),
+            ("+ Battery -> Status", "battery_low_status"),
+            ("+ Empty -> Blackout", "nobody_home_blackout"),
+            ("+ Fri 9pm -> Mix", "friday_night_mix"),
             ("+ Notify -> Rumble", "notification_rumble"),
             ("+ Urgent Alert", "urgent_alert"),
             ("+ Doorbell", "doorbell"),
@@ -81,6 +86,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
                 name: "Custom rule".into(),
                 enabled: true,
                 trigger: RuleTrigger::Notification { topic: "*".into() },
+                conditions: Vec::new(),
+                run_during_show: false,
                 actions: vec![RuleAction::Rumble {
                     spec: "heartbeat".into(),
                 }],
@@ -178,15 +185,17 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
                         toggle = Some((rule.id.clone(), enabled));
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .small_button(format!("Delete rule {}", rule.id))
-                            .clicked()
-                        {
-                            remove = Some(rule.id.clone());
-                        }
-                        if ui.small_button(format!("Test rule {}", rule.id)).clicked() {
-                            test_id = Some(rule.id.clone());
-                        }
+                        ui.push_id(&rule.id, |ui| {
+                            if ui
+                                .small_button(format!("Delete rule {}", rule.id))
+                                .clicked()
+                            {
+                                remove = Some(rule.id.clone());
+                            }
+                            if ui.small_button("Try it").clicked() {
+                                test_id = Some(rule.id.clone());
+                            }
+                        });
                     });
                 });
 
@@ -197,9 +206,20 @@ fn rules_list(ui: &mut egui::Ui, editor: &mut Editor) {
                 } else {
                     actions_summary.join(" + ")
                 };
+                let if_str = if rule.conditions.is_empty() {
+                    String::new()
+                } else {
+                    let parts: Vec<String> =
+                        rule.conditions.iter().map(RuleCondition::summary).collect();
+                    format!("  IF {}  ", parts.join(" & "))
+                };
+                let fired_str = editor.rules.engine.last_fired(&rule.id).map_or_else(
+                    || "never fired".to_string(),
+                    |t| format!("last fired at {t:.1}s"),
+                );
                 ui.label(
                     RichText::new(format!(
-                        "WHEN {}  ->  THEN {then_str}",
+                        "WHEN {}  {if_str}->  THEN {then_str} ({fired_str})",
                         rule.trigger.summary()
                     ))
                     .weak()
@@ -268,6 +288,13 @@ fn edit_rule_body(ui: &mut egui::Ui, rule: &mut Rule) -> bool {
                     (4, "Hand gesture"),
                     (5, "Controller button"),
                     (6, "Time of day"),
+                    (7, "Sun event"),
+                    (8, "Schedule"),
+                    (9, "Battery low"),
+                    (10, "Wi-Fi lost"),
+                    (11, "Room empty"),
+                    (12, "Music changes"),
+                    (13, "Projector moved"),
                 ] {
                     ui.selectable_value(&mut trig_kind, i, label);
                 }
@@ -327,6 +354,105 @@ fn edit_rule_body(ui: &mut egui::Ui, rule: &mut Rule) -> bool {
                         }
                     });
             }
+            RuleTrigger::SunEvent { event } => {
+                egui::ComboBox::from_id_salt(("rule-sun-event", &rule.id))
+                    .selected_text(event.as_str())
+                    .show_ui(ui, |ui| {
+                        for ev in ["sunset", "sunrise"] {
+                            if ui.selectable_label(event == ev, ev).clicked() {
+                                *event = ev.to_string();
+                            }
+                        }
+                    });
+            }
+            RuleTrigger::Schedule {
+                weekday,
+                hour,
+                minute,
+            } => {
+                let mut day_text = weekday.clone().unwrap_or_default();
+                let d_lbl = ui.label(format!("Weekday ({})", rule.id));
+                if ui
+                    .add(
+                        egui::TextEdit::singleline(&mut day_text)
+                            .desired_width(68.0)
+                            .hint_text("Every day"),
+                    )
+                    .labelled_by(d_lbl.id)
+                    .changed()
+                {
+                    *weekday = (!day_text.trim().is_empty()).then(|| day_text.trim().to_string());
+                }
+                ui.add(egui::DragValue::new(hour).range(0..=23).suffix(" h"));
+                ui.add(egui::DragValue::new(minute).range(0..=59).suffix(" m"));
+            }
+            RuleTrigger::BatteryLow { threshold_pct } => {
+                ui.add(
+                    egui::DragValue::new(threshold_pct)
+                        .range(1..=100)
+                        .suffix(" %"),
+                );
+            }
+            RuleTrigger::RoomEmpty { minutes } => {
+                ui.add(egui::DragValue::new(minutes).range(1..=720).suffix(" min"));
+            }
+            RuleTrigger::MusicChanged { song, .. } => {
+                let lbl = ui.label(format!("Song ({})", rule.id));
+                ui.add(
+                    egui::TextEdit::singleline(song)
+                        .desired_width(90.0)
+                        .hint_text("Any track"),
+                )
+                .labelled_by(lbl.id);
+            }
+            RuleTrigger::WifiLost | RuleTrigger::ProjectorMoved => {}
+        }
+    });
+
+    // Optional IF conditions & show guard
+    ui.checkbox(
+        &mut rule.run_during_show,
+        "Run during show (rules pause while a show plays unless checked)",
+    );
+    let mut del_cond: Option<usize> = None;
+    for (i, cond) in rule.conditions.iter_mut().enumerate() {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new("IF").small().weak());
+            match cond {
+                RuleCondition::TimeBetween {
+                    start_hour,
+                    end_hour,
+                } => {
+                    ui.add(egui::DragValue::new(start_hour).range(0..=23).suffix(":00"));
+                    ui.label("to");
+                    ui.add(egui::DragValue::new(end_hour).range(0..=23).suffix(":00"));
+                }
+                RuleCondition::AmbientIs { on } => {
+                    ui.checkbox(on, "Ambient is on");
+                }
+                RuleCondition::ShowRunning { running } => {
+                    ui.checkbox(running, "Show is running");
+                }
+            }
+            ui.push_id(("cond-del", &rule.id, i), |ui| {
+                if ui.small_button("x").clicked() {
+                    del_cond = Some(i);
+                }
+            });
+        });
+    }
+    if let Some(i) = del_cond {
+        rule.conditions.remove(i);
+    }
+    ui.horizontal_wrapped(|ui| {
+        if ui.small_button("+ If between hours").clicked() {
+            rule.conditions.push(RuleCondition::TimeBetween {
+                start_hour: 18,
+                end_hour: 23,
+            });
+        }
+        if ui.small_button("+ If ambient").clicked() {
+            rule.conditions.push(RuleCondition::AmbientIs { on: true });
         }
     });
 
@@ -402,6 +528,28 @@ fn edit_rule_body(ui: &mut egui::Ui, rule: &mut Rule) -> bool {
                         ui.add(egui::DragValue::new(v).speed(0.05));
                     }
                 }
+                RuleAction::Blackout { on } => {
+                    ui.checkbox(on, "Blackout room");
+                }
+                RuleAction::ShowSurface { surface, visible } => {
+                    ui.checkbox(visible, "Show surface");
+                    ui.add(egui::TextEdit::singleline(surface).desired_width(90.0));
+                }
+                RuleAction::FlashSurface {
+                    surface,
+                    rgb,
+                    duration_ms,
+                } => {
+                    ui.label("Flash surface");
+                    ui.add(egui::TextEdit::singleline(surface).desired_width(80.0));
+                    ui.color_edit_button_srgb(rgb);
+                    ui.add(
+                        egui::DragValue::new(duration_ms)
+                            .range(200..=15_000)
+                            .speed(100.0)
+                            .suffix(" ms"),
+                    );
+                }
             }
             if ui
                 .small_button("x")
@@ -440,6 +588,16 @@ fn edit_rule_body(ui: &mut egui::Ui, rule: &mut Rule) -> bool {
         }
         if ui.small_button("+ Ambient").clicked() {
             rule.actions.push(RuleAction::Ambient { on: true });
+        }
+        if ui.small_button("+ Flash surface").clicked() {
+            rule.actions.push(RuleAction::FlashSurface {
+                surface: "hallway".into(),
+                rgb: [56, 189, 248],
+                duration_ms: 2500,
+            });
+        }
+        if ui.small_button("+ Blackout").clicked() {
+            rule.actions.push(RuleAction::Blackout { on: true });
         }
     });
 
@@ -539,6 +697,13 @@ const fn trigger_kind_index(t: &RuleTrigger) -> usize {
         RuleTrigger::HandGesture { .. } => 4,
         RuleTrigger::GamepadButton { .. } => 5,
         RuleTrigger::DayPart { .. } => 6,
+        RuleTrigger::SunEvent { .. } => 7,
+        RuleTrigger::Schedule { .. } => 8,
+        RuleTrigger::BatteryLow { .. } => 9,
+        RuleTrigger::WifiLost => 10,
+        RuleTrigger::RoomEmpty { .. } => 11,
+        RuleTrigger::MusicChanged { .. } => 12,
+        RuleTrigger::ProjectorMoved => 13,
     }
 }
 
@@ -558,6 +723,59 @@ fn default_trigger_for_index(idx: usize) -> RuleTrigger {
         6 => RuleTrigger::DayPart {
             part: "evening".into(),
         },
+        7 => RuleTrigger::SunEvent {
+            event: "sunset".into(),
+        },
+        8 => RuleTrigger::Schedule {
+            weekday: Some("Friday".into()),
+            hour: 21,
+            minute: 0,
+        },
+        9 => RuleTrigger::BatteryLow { threshold_pct: 20 },
+        10 => RuleTrigger::WifiLost,
+        11 => RuleTrigger::RoomEmpty { minutes: 60 },
+        12 => RuleTrigger::MusicChanged {
+            playing: Some(true),
+            song: String::new(),
+        },
+        13 => RuleTrigger::ProjectorMoved,
         _ => RuleTrigger::Notification { topic: "*".into() },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::kittest::Queryable;
+    use egui_kittest::Harness;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn kittest_builds_and_tries_an_automation_rule() {
+        let mut editor = Editor::new(demo_project(), None);
+        let mut state = PanelState::default();
+        let mut actions = Actions::default();
+
+        {
+            let ed = &mut editor;
+            let st = &mut state;
+            let ac = &mut actions;
+            let mut h = Harness::new_ui(move |ui| {
+                card(ui, ed, st, ac);
+            });
+            h.run();
+            h.get_by_label("+ Sunset -> Evening").click();
+            h.run();
+            h.get_by_label("Try it").click();
+            h.run();
+        }
+
+        assert_eq!(editor.project.rules.len(), 1);
+        assert!(editor.ambient.showing());
+        assert!(editor
+            .rules
+            .engine
+            .last_fired(&editor.project.rules[0].id)
+            .is_some());
     }
 }

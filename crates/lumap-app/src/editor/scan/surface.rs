@@ -287,6 +287,242 @@ pub fn usable_area(
     }
 }
 
+/// Checks whether a nearer object blocks projector light right beside `surface`'s outline in `scan`,
+/// returning a short explanation for the Map panel and `/lab/state`.
+pub fn occlusion_note(scan: &ScanData, surface: &Surface) -> Option<String> {
+    if surface.output != scan.projector {
+        return None;
+    }
+    let (cw, ch) = (scan.unreached.mask.width, scan.unreached.mask.height);
+    if cw == 0 || ch == 0 {
+        return None;
+    }
+    let to_camera = camera_point(scan, surface)?;
+    let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
+    let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for k in 0..=EDGE_STEPS {
+        let t = f64::from(k) / f64::from(EDGE_STEPS);
+        for uv in [(t, 0.0), (t, 1.0), (0.0, t), (1.0, t)] {
+            if let Some(p) = to_camera(Vec2::new(uv.0, uv.1)) {
+                min_x = min_x.min(p.x);
+                min_y = min_y.min(p.y);
+                max_x = max_x.max(p.x);
+                max_y = max_y.max(p.y);
+            }
+        }
+    }
+    if !min_x.is_finite() || max_x <= min_x || max_y <= min_y {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let x0 = (min_x.floor().clamp(0.0, f64::from(cw))) as u32;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let y0 = (min_y.floor().clamp(0.0, f64::from(ch))) as u32;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let x1 = (max_x.ceil().clamp(0.0, f64::from(cw))) as u32;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let y1 = (max_y.ceil().clamp(0.0, f64::from(ch))) as u32;
+    lumap_vision::unreached::surface_occlusion_note(
+        &scan.unreached,
+        [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)],
+    )
+}
+
+fn quad_corners_px(scan: &ScanData, surface: &Surface) -> Option<([Vec2; 4], f64, f64)> {
+    if surface.output != scan.projector {
+        return None;
+    }
+    let WarpKind::Quad(q) = &surface.warp else {
+        return None;
+    };
+    let (pw, ph) = (f64::from(scan.map.proj_w), f64::from(scan.map.proj_h));
+    if pw <= 0.0 || ph <= 0.0 {
+        return None;
+    }
+    let px = q.corners.map(|c| Vec2::new(c.x * pw, c.y * ph));
+    Some((px, pw, ph))
+}
+
+fn corners_to_norm(
+    plane: &lumap_core::geom::Homography,
+    cam: [Vec2; 4],
+    pw: f64,
+    ph: f64,
+) -> Option<[[f64; 2]; 4]> {
+    let mut out = [[0.0_f64; 2]; 4];
+    for (slot, c) in out.iter_mut().zip(cam) {
+        let p = plane.map(c).filter(|p| p.is_finite())?;
+        *slot = [p.x / pw, p.y / ph];
+    }
+    Some(out)
+}
+
+fn line_intersection(a1: Vec2, d1: Vec2, a2: Vec2, d2: Vec2) -> Option<Vec2> {
+    let denom = d1.cross(d2);
+    if denom.abs() < 1e-6 || !denom.is_finite() {
+        return None;
+    }
+    let t = (a2 - a1).cross(d2) / denom;
+    let pt = a1 + d1.scale(t);
+    pt.is_finite().then_some(pt)
+}
+
+/// Snaps each side of a corner-pinned quad surface onto the strongest image edge in `scan.white`
+/// within `reach` camera pixels, moving each side linearly so straight mouldings stay crisp.
+pub fn snap_surface_to_edges(
+    scan: &ScanData,
+    surface: &Surface,
+    reach: f64,
+) -> Option<[[f64; 2]; 4]> {
+    let (corners_px, pw, ph) = quad_corners_px(scan, surface)?;
+    let (plane, seen_cam, _) = lumap_vision::square::seen(&scan.map, corners_px)?;
+    let white_rgba = lumap_vision::Rgba::from_gray(&scan.white);
+    let snapped = lumap_vision::outline::snap_outline(
+        &white_rgba,
+        &seen_cam,
+        reach,
+        lumap_vision::outline::Step::Either,
+    );
+    if snapped.found == 0 || snapped.points.is_empty() {
+        return None;
+    }
+    let area2: f64 = (0..4)
+        .map(|i| seen_cam[i].cross(seen_cam[(i + 1) % 4]))
+        .sum();
+    let side_sign = if area2 < 0.0 { -1.0 } else { 1.0 };
+
+    let mut side_dirs = [Vec2::default(); 4];
+    let mut side_normals = [Vec2::default(); 4];
+    let mut side_lens = [0.0_f64; 4];
+    for i in 0..4 {
+        let edge = seen_cam[(i + 1) % 4] - seen_cam[i];
+        let len = edge.length();
+        if len < 1e-6 || !len.is_finite() {
+            return None;
+        }
+        side_lens[i] = len;
+        side_dirs[i] = edge.scale(1.0 / len);
+        side_normals[i] = Vec2::new(edge.y, -edge.x).scale(side_sign / len);
+    }
+
+    let mut side_offsets: [Vec<f64>; 4] = Default::default();
+    for q in &snapped.points {
+        let mut best: Option<(usize, f64, f64)> = None;
+        for i in 0..4 {
+            let rel = *q - seen_cam[i];
+            let t = rel.dot(side_dirs[i]) / side_lens[i];
+            if !(0.12..=0.88).contains(&t) {
+                continue;
+            }
+            let signed_d = rel.dot(side_normals[i]);
+            let abs_d = signed_d.abs();
+            if abs_d <= reach.clamp(1.0, lumap_vision::outline::FARTHEST) + 1.0
+                && best.is_none_or(|(_, bd, _)| abs_d < bd)
+            {
+                best = Some((i, abs_d, signed_d));
+            }
+        }
+        if let Some((i, _, signed_d)) = best {
+            side_offsets[i].push(signed_d);
+        }
+    }
+
+    let mut shifted_pts = [Vec2::default(); 4];
+    for i in 0..4 {
+        let shift = if side_offsets[i].is_empty() {
+            0.0
+        } else {
+            side_offsets[i].sort_by(f64::total_cmp);
+            side_offsets[i][side_offsets[i].len() / 2]
+        };
+        shifted_pts[i] = seen_cam[i] + side_normals[i].scale(shift);
+    }
+
+    let mut cam_corners = [Vec2::default(); 4];
+    for i in 0..4 {
+        let prev = (i + 3) % 4;
+        cam_corners[i] = line_intersection(
+            shifted_pts[prev],
+            side_dirs[prev],
+            shifted_pts[i],
+            side_dirs[i],
+        )?;
+    }
+    corners_to_norm(&plane, cam_corners, pw, ph)
+}
+
+/// Squares a corner-pinned quad surface to real horizontal and vertical axes in the room, using
+/// vanishing points of long straight ledges/lines in `scan.features` when available and falling
+/// back to camera level/plumb on the surface's fitted wall plane.
+pub fn level_surface_on_wall(scan: &ScanData, surface: &Surface) -> Option<[[f64; 2]; 4]> {
+    let (corners_px, pw, ph) = quad_corners_px(scan, surface)?;
+    let (plane, seen_cam, _) = lumap_vision::square::seen(&scan.map, corners_px)?;
+    let middle = (seen_cam[0] + seen_cam[1] + seen_cam[2] + seen_cam[3]).scale(0.25);
+    let width = 0.5 * ((seen_cam[1] - seen_cam[0]).length() + (seen_cam[2] - seen_cam[3]).length());
+    let height =
+        0.5 * ((seen_cam[3] - seen_cam[0]).length() + (seen_cam[2] - seen_cam[1]).length());
+    if width < 1e-3 || height < 1e-3 {
+        return None;
+    }
+
+    let mut horiz_segs: Vec<(Vec2, Vec2)> = Vec::new();
+    let mut vert_segs: Vec<(Vec2, Vec2)> = Vec::new();
+    for feat in &scan.features {
+        if feat.outline.len() < 2 {
+            continue;
+        }
+        for pair in feat.outline.windows(2) {
+            let p0 = Vec2::new(pair[0].x * pw, pair[0].y * ph);
+            let p1 = Vec2::new(pair[1].x * pw, pair[1].y * ph);
+            let (Some(c0), Some(c1)) = (plane.unmap(p0), plane.unmap(p1)) else {
+                continue;
+            };
+            let d = c1 - c0;
+            if d.length() < 8.0 {
+                continue;
+            }
+            if d.x.abs() >= d.y.abs() * 2.0 {
+                horiz_segs.push((c0, d));
+            } else if d.y.abs() >= d.x.abs() * 2.0 {
+                vert_segs.push((c0, d));
+            }
+        }
+    }
+
+    let axis_from_vps = |segs: &[(Vec2, Vec2)], fallback: Vec2, ref_dir: Vec2| -> Vec2 {
+        if segs.len() >= 2 {
+            for i in 0..segs.len() {
+                for j in (i + 1)..segs.len() {
+                    if let Some(vp) = line_intersection(segs[i].0, segs[i].1, segs[j].0, segs[j].1)
+                    {
+                        let diff = vp - middle;
+                        if diff.length() > width.max(height) * 1.5 {
+                            let unit = diff.scale(1.0 / diff.length());
+                            return if unit.dot(ref_dir) < 0.0 {
+                                unit.scale(-1.0)
+                            } else {
+                                unit
+                            };
+                        }
+                    }
+                }
+            }
+        }
+        fallback
+    };
+
+    let u = axis_from_vps(&horiz_segs, Vec2::new(1.0, 0.0), seen_cam[1] - seen_cam[0]);
+    let v = axis_from_vps(&vert_segs, Vec2::new(0.0, 1.0), seen_cam[3] - seen_cam[0]);
+    let (hu, hv) = (u.scale(width * 0.5), v.scale(height * 0.5));
+    let cam_corners = [
+        middle - hu - hv,
+        middle + hu - hv,
+        middle + hu + hv,
+        middle - hu + hv,
+    ];
+    corners_to_norm(&plane, cam_corners, pw, ph)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -409,5 +645,104 @@ mod tests {
         assert!(u.dark);
         assert_eq!(u.black, Some(18));
         assert_eq!(u.lift, Some(192));
+    }
+
+    #[test]
+    fn occlusion_note_reports_external_shadow_beside_surface() {
+        let mut scan = crate::editor::wall::tests::leaning_scan("wall");
+        let (w, h) = (scan.white.width, scan.white.height);
+        scan.black = Gray::from_fn(w, h, |_, _| 10);
+        scan.white = Gray::from_fn(w, h, |x, _| if x < w / 3 { 12 } else { 220 });
+        scan.unreached =
+            lumap_vision::unreached::compute(&scan.white, &scan.black, Some([0, 0, w - 1, h - 1]));
+
+        let clear = surface("wall", 0.72, 0.92);
+        assert_eq!(occlusion_note(&scan, &clear), None);
+
+        // Find the camera pixel at the left edge of a surface and ensure unreached lies right beside it.
+        let near = surface("wall", 0.35, 0.55);
+        let left_cam = camera_point(&scan, &near).and_then(|to_cam| to_cam(Vec2::new(0.0, 0.5)));
+        if let Some(left_cam) = left_cam {
+            let cx = left_cam.x.round().max(10.0) as u32;
+            let cy = left_cam.y.round().clamp(10.0, f64::from(h - 10)) as u32;
+            scan.white = Gray::from_fn(w, h, |x, y| {
+                if x < cx && (y as i64 - cy as i64).abs() <= 15 {
+                    11
+                } else {
+                    220
+                }
+            });
+            scan.unreached = lumap_vision::unreached::compute(
+                &scan.white,
+                &scan.black,
+                Some([0, 0, w - 1, h - 1]),
+            );
+            let note = occlusion_note(&scan, &near).unwrap();
+            assert!(note.contains("left edge"), "note={note}");
+        }
+    }
+
+    #[test]
+    fn snap_surface_to_edges_pulls_outline_3px_off_back_to_edge() {
+        let mut scan = crate::editor::wall::tests::leaning_scan("wall");
+        let (w, h) = (scan.white.width, scan.white.height);
+        // Draw a sharp bright rectangle in camera space cleanly separated from a dark surround.
+        let (rx0, ry0, rx1, ry1) = (w / 4, h / 4, (w * 3) / 4, (h * 3) / 4);
+        scan.white = Gray::from_fn(w, h, |x, y| {
+            if (rx0..=rx1).contains(&x) && (ry0..=ry1).contains(&y) {
+                230
+            } else {
+                20
+            }
+        });
+        let s0 = surface("wall", 0.3, 0.7);
+        let (px, pw, ph) = quad_corners_px(&scan, &s0).unwrap();
+        let (plane, _, _) = lumap_vision::square::seen(&scan.map, px).unwrap();
+        // Put the rough quad 3 px inside every true rectangle edge in camera space.
+        let rough_cam = [
+            Vec2::new(f64::from(rx0) + 3.0, f64::from(ry0) + 3.0),
+            Vec2::new(f64::from(rx1) - 3.0, f64::from(ry0) + 3.0),
+            Vec2::new(f64::from(rx1) - 3.0, f64::from(ry1) - 3.0),
+            Vec2::new(f64::from(rx0) + 3.0, f64::from(ry1) - 3.0),
+        ];
+        let mut s = s0;
+        s.warp = WarpKind::Quad(Quad {
+            corners: corners_to_norm(&plane, rough_cam, pw, ph)
+                .unwrap()
+                .map(|[x, y]| Vec2::new(x, y)),
+        });
+
+        let snapped_norm = snap_surface_to_edges(&scan, &s, 8.0).unwrap();
+        let snapped_cam: [Vec2; 4] =
+            snapped_norm.map(|[x, y]| plane.unmap(Vec2::new(x * pw, y * ph)).unwrap());
+        let truth = [
+            Vec2::new(f64::from(rx0), f64::from(ry0)),
+            Vec2::new(f64::from(rx1), f64::from(ry0)),
+            Vec2::new(f64::from(rx1), f64::from(ry1)),
+            Vec2::new(f64::from(rx0), f64::from(ry1)),
+        ];
+        for (got, want) in snapped_cam.iter().zip(&truth) {
+            assert!(
+                got.distance(*want) <= 1.5,
+                "expected snapped corner near {want:?}, got {got:?} (dist={})",
+                got.distance(*want)
+            );
+        }
+    }
+
+    #[test]
+    fn level_surface_on_wall_squares_tilted_projector_quad_to_real_axes() {
+        let scan = crate::editor::wall::tests::leaning_scan("wall");
+        let s = surface("wall", 0.25, 0.75);
+        let leveled = level_surface_on_wall(&scan, &s).unwrap();
+        let (pw, ph) = (f64::from(scan.map.proj_w), f64::from(scan.map.proj_h));
+        let (px, _, _) = quad_corners_px(&scan, &s).unwrap();
+        let (plane, _, _) = lumap_vision::square::seen(&scan.map, px).unwrap();
+        let cam = leveled.map(|[x, y]| plane.unmap(Vec2::new(x * pw, y * ph)).unwrap());
+        // Top & bottom edges horizontal; left & right edges vertical in camera space.
+        assert!((cam[0].y - cam[1].y).abs() < 1.0, "{cam:?}");
+        assert!((cam[3].y - cam[2].y).abs() < 1.0, "{cam:?}");
+        assert!((cam[0].x - cam[3].x).abs() < 1.0, "{cam:?}");
+        assert!((cam[1].x - cam[2].x).abs() < 1.0, "{cam:?}");
     }
 }

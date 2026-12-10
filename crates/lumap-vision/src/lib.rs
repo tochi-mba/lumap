@@ -33,6 +33,7 @@ pub mod photo;
 pub mod physics;
 pub mod placed;
 pub mod realign;
+pub mod room_features;
 pub mod room_view;
 pub mod screen;
 pub mod shadow;
@@ -43,6 +44,7 @@ pub mod square;
 pub mod studio;
 pub mod trace;
 pub mod trouble;
+pub mod unreached;
 pub mod wand;
 
 pub use image::{Gray, Rgba};

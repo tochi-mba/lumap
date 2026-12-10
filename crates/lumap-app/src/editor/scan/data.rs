@@ -9,7 +9,7 @@
 use lumap_core::camview::CameraView;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
-use lumap_vision::{features, find, photo, screen, snap, Gray, Rgba};
+use lumap_vision::{features, find, photo, room_features, screen, snap, unreached, Gray, Rgba};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -56,6 +56,10 @@ pub struct ScanData {
     /// The box the projector lights in the camera's picture (left, top, right, bottom, camera
     /// pixels), from the white and black photos; `None` when it lit nothing the camera saw.
     pub lit: Option<[u32; 4]>,
+    /// Physical room features (ledges, lips, corners, clutter) extracted in projector space.
+    pub features: Vec<room_features::RoomFeature>,
+    /// Camera pixels inside the projector beam that received no light, plus occluding edges.
+    pub unreached: unreached::UnreachedReport,
 }
 
 /// How far off the wall, as a share of the projector's longer side, [`ScanData::relief`] shades
@@ -222,6 +226,8 @@ impl ScanData {
         let steps = lumap_vision::depth::steps(&corr);
         let stretch = stretches(&map, &found, wall.as_ref(), &corr);
         let lit = lumap_vision::framing::check(&white, &black).bounds;
+        let features = room_features::extract(&white, &black, &edges, &map);
+        let unreached = unreached::compute(&white, &black, lit);
         Self {
             projector: projector.to_string(),
             folder,
@@ -239,6 +245,8 @@ impl ScanData {
             stats,
             sharp: Rgba::new(0, 0),
             lit,
+            features,
+            unreached,
         }
     }
 

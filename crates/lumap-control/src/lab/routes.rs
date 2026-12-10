@@ -81,6 +81,7 @@ enum Endpoint {
     ProjectorCheck,
     OutlineCheck,
     ScanImage(String, ScanImage),
+    ScanFeatures(String),
     Found(String),
     Pins(String),
     Realign,
@@ -107,6 +108,9 @@ impl Endpoint {
             ["", "lab", "closeup"] => Self::Closeup,
             ["", "lab", "projector_check"] => Self::ProjectorCheck,
             ["", "lab", "outline_check"] => Self::OutlineCheck,
+            ["", "lab", "scan", projector, "features.json"] => {
+                Self::ScanFeatures(id(projector, "projector")?)
+            }
             ["", "lab", "scan", projector, file] => {
                 let name = png(file, path)?;
                 let which = ScanImage::ALL
@@ -159,6 +163,7 @@ impl Endpoint {
             Self::ProjectorCheck => projector_check(body)?,
             Self::OutlineCheck => outline_check(body)?,
             Self::ScanImage(projector, which) => LabRequest::ScanImage { projector, which },
+            Self::ScanFeatures(projector) => LabRequest::ScanFeatures { projector },
             Self::Found(projector) => LabRequest::Found { projector },
             Self::Pins(surface) => LabRequest::Pins { surface },
             Self::Realign => LabRequest::Realign,
@@ -351,18 +356,20 @@ pub(super) fn check(actions: &[Action]) -> Result<(), Refusal> {
     Ok(())
 }
 
+fn check_add_surface(name: Option<&str>, corners: Option<[[f64; 2]; 4]>) -> Option<String> {
+    if name.is_some_and(|n| !is_valid_id(n.trim())) {
+        Some("a surface name is letters, digits, - and _ only".into())
+    } else if corners.is_some_and(|c| c.iter().flatten().any(|v| !v.is_finite())) {
+        Some("corners must be finite numbers".into())
+    } else {
+        None
+    }
+}
+
 fn check_one(action: &Action) -> Option<String> {
     match action {
         Action::AddSurface { name, corners, .. } => {
-            if name.as_deref().is_some_and(|n| !is_valid_id(n.trim())) {
-                Some("a surface name is letters, digits, - and _ only".into())
-            } else if corners
-                .is_some_and(|c| c.iter().flatten().any(|v| !v.is_finite()))
-            {
-                Some("corners must be finite numbers".into())
-            } else {
-                None
-            }
+            check_add_surface(name.as_deref(), *corners)
         }
         Action::RenameSurface { name, .. } if !is_valid_id(name.trim()) => {
             Some("a surface name is letters, digits, - and _ only".into())
@@ -448,6 +455,9 @@ fn check_one(action: &Action) -> Option<String> {
             add_dead_zone.as_ref(),
             *max_blur_px,
         ),
+        Action::SnapEdges { reach, .. } => reach
+            .is_some_and(|r| !r.is_finite() || !(1.0..=24.0).contains(&r))
+            .then(|| "reach is in camera pixels, 1 to 24".into()),
         _ => None,
     }
 }

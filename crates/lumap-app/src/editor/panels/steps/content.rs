@@ -512,6 +512,7 @@ pub fn library(
                                 }
                             });
                             super::roomview::library_section(ui, editor);
+                            room_features_section(ui, editor, &query);
                         }
                     }
                     if matches!(filter, Filter::All | Filter::Patterns) {
@@ -565,6 +566,78 @@ pub fn library(
             ui.ctx()
                 .request_repaint_after(Duration::from_secs_f64(PREVIEW_EVERY));
         });
+}
+
+/// Physical room features (ledges, lips, corners, clutter) extracted from ready scans, shown
+/// as snap targets and `"Put light here"` shortcuts in the Content library.
+fn room_features_section(ui: &mut egui::Ui, editor: &mut Editor, query: &str) {
+    let features: Vec<(String, lumap_vision::room_features::RoomFeature)> = editor
+        .scans
+        .ready()
+        .into_iter()
+        .flat_map(|scan| {
+            let proj = scan.projector.clone();
+            scan.features
+                .iter()
+                .filter(|f| matches_query(query, &f.id, f.kind.label()))
+                .cloned()
+                .map(|f| (proj.clone(), f))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    if features.is_empty() {
+        return;
+    }
+    crate::theme::section_header(ui, &format!("Room features ({})", features.len()));
+    ui.label(
+        RichText::new(
+            "Scanned ledges, lips, corners, and keep-dark clutter areas usable as snap targets.",
+        )
+        .weak()
+        .small(),
+    );
+    let mut put_light: Option<(String, lumap_vision::room_features::RoomFeature)> = None;
+    for (proj, feat) in features.into_iter().take(12) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(format!("{} · {}", feat.kind.label(), feat.id)).small());
+            if feat.keep_dark {
+                crate::theme::pill(ui, "keep dark", false);
+            } else if ui.small_button("Put light here").clicked() {
+                put_light = Some((proj, feat));
+            }
+        });
+    }
+    if let Some((proj, feat)) = put_light {
+        if let Some(corners) = feature_quad(&feat.outline) {
+            if let Ok(sid) = editor.add_surface_named(&proj, Some(&feat.id), Some(corners), true) {
+                apply_tile(editor, &Tile::White, &sid);
+                editor.status = format!("Put light on {} ({})", feat.id, feat.kind.label());
+            }
+        }
+    }
+    ui.add_space(4.0);
+}
+
+fn feature_quad(outline: &[lumap_core::geom::Vec2]) -> Option<[[f64; 2]; 4]> {
+    if outline.len() >= 4 {
+        let mut pts = [[0.0_f64; 2]; 4];
+        for (dst, src) in pts.iter_mut().zip(outline.iter().take(4)) {
+            *dst = [src.x.clamp(0.0, 1.0), src.y.clamp(0.0, 1.0)];
+        }
+        return Some(pts);
+    }
+    if outline.is_empty() {
+        return None;
+    }
+    let (mut x0, mut y0) = (1.0_f64, 1.0_f64);
+    let (mut x1, mut y1) = (0.0_f64, 0.0_f64);
+    for p in outline {
+        x0 = x0.min(p.x).clamp(0.0, 1.0);
+        y0 = y0.min(p.y).clamp(0.0, 1.0);
+        x1 = x1.max(p.x).clamp(0.0, 1.0);
+        y1 = y1.max(p.y).clamp(0.0, 1.0);
+    }
+    Some([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
 }
 
 fn filters(ui: &mut egui::Ui, filter: &mut Filter) {

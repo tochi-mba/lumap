@@ -151,8 +151,13 @@ action list.
   answer's `careful` lists the projectors scanned carefully. Read results from
   `/lab/scan/<id>/photo.png`, `map.png`, `footprint.png`, `steps.png` (white where the room
   steps back, in the camera's view: the edges of things that stand in front of what is behind
-  them) and `/lab/found/<id>` (each surface's `depth_step` is the share of its outline that
-  runs along such a step). A projector's `scan` in the state lists `troubles`: areas of the
+  them), `unreached.png` (camera pixels inside the lit area that received no projector light,
+  with occluding edges highlighted), `/lab/scan/<id>/features.json` (detected ledges, lips,
+  corners and keep-dark clutter regions with `kind`, `outline`, `normal`, `keep_dark`,
+  `score`), and `/lab/found/<id>` (each surface's `depth_step` is the share of its outline
+  that runs along such a step). Each surface in `/lab/state` also includes `occlusion`
+  (a plain note when an unreached shadow sits right beside one of its edges, or `null`). A
+  projector's `scan` in the state lists `troubles`: areas of the camera's picture that were
   camera's picture that were clipped white, whose fine stripes blurred, or that the room's
   light washed out (`washed`: pale surfaces in daylight, which the projector brightens too
   little for stripes to read), with what to do. The state's `scan_running` says whether a
@@ -262,7 +267,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `open`, `demo`, `new`, `save` | Menu: Open, the start page's demo, New show, Save |
 | `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
 | `add_surface`, `rename_surface`, `straight_screen`, `outline_surface` | "+ surface" (accepts optional `"name"` and `"corners"`); Rename surface (both also work live when idle); Map's "Straight screen"; Pick an object |
-| `set_corners`, `square_surface`, `pin`, `unpin` | dragging corners; "Square to the object"; "Pin a point" |
+| `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; "Square to the object"; "Snap to edges"; "Make level"; "Pin a point" |
 | `align_check` | "Check alignment of all surfaces"; "Check this surface's alignment"; the sheet's "Apply corrections" |
 | `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |
 | `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Balance levels"; the surface menu; the status bar's "Re-align" |
@@ -314,7 +319,12 @@ or triggers haptic rumble (`rumble`); `{"do": "lamp", "mode": "ambient", "ambien
 "light_bridge"}` drives the Room Lamp and Ambient Light Bridge live.
 
 `automations` in `/lab/state` lists active IFTTT `When -> Then` rules (`rules`, `enabled_count`),
-recent notifications (`recent`), and starter `presets`. Use `{"do": "rule", "preset":
-"notification_rumble"}` (or `rule`, `enable`, `disable`, `remove`, `test`) and
+recent notifications (`recent`), and starter `presets` (`sunset_evening`, `messages_hallway`,
+`battery_low_status`, `nobody_home_blackout`, `friday_night_mix`, and more). Rules support
+triggers (notifications, cues, ambient changes, sun events, weekday/time schedules, battery
+low, Wi-Fi lost, room empty, music changes, projector moved, camera/controller inputs),
+optional `IF` conditions, `run_during_show` (off by default during a running show), `Blackout` /
+`ShowSurface` / `FlashSurface` actions, and last-fired timestamps. Use `{"do": "rule", "preset":
+"sunset_evening"}` (or `rule`, `enable`, `disable`, `remove`, `test`) and
 `{"do": "notify", "topic": "alert", "title": "..."}` to trigger notification haptics, lightbar
 flashes, and projector wall toasts cleanly while live.

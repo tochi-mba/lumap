@@ -6,7 +6,7 @@ use super::Editor;
 use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::rules::{
-    FiredRule, Notification, Rule, RuleAction, RuleEngine, RuleEvent, RuleTrigger,
+    FiredRule, Notification, Rule, RuleAction, RuleContext, RuleEngine, RuleEvent, RuleTrigger,
 };
 use lumap_sources::live_input::gamepad::GamepadButtons;
 use std::collections::{HashMap, VecDeque};
@@ -140,6 +140,17 @@ impl Editor {
         fired
     }
 
+    /// Current room snapshot evaluated against `IF` conditions and `run_during_show`.
+    #[must_use]
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    pub fn rule_context(&self) -> RuleContext {
+        RuleContext {
+            hour: (self.local_hour().rem_euclid(24.0).floor() as u8) % 24,
+            ambient_on: self.ambient.showing(),
+            show_running: !self.wall_can_be_borrowed(),
+        }
+    }
+
     /// Evaluates `event` against enabled project rules and executes matching actions.
     pub fn dispatch_rule_event(&mut self, event: RuleEvent, now_s: f64) -> usize {
         if self.rules.dispatching || self.project.rules.is_empty() {
@@ -147,7 +158,11 @@ impl Editor {
         }
         self.rules.dispatching = true;
         let rules = self.project.rules.clone();
-        let fired = self.rules.engine.evaluate(&rules, &event, now_s);
+        let ctx = self.rule_context();
+        let fired = self
+            .rules
+            .engine
+            .evaluate_with_context(&rules, &event, &ctx, now_s);
         let now = Instant::now();
         for f in &fired {
             self.rules.last_fired_ui.insert(f.rule_id.clone(), now);
@@ -355,6 +370,48 @@ impl Editor {
                         let ms = u64::from((*duration_ms).clamp(500, 15_000));
                         self.rules.wall_toast =
                             Some((msg, toast_accent, now, now + Duration::from_millis(ms)));
+                    }
+                }
+                RuleAction::Blackout { on } => {
+                    if let Ok(addr) = ParamAddress::parse("/show/blackout") {
+                        self.handle_control(
+                            &ParamPatch {
+                                address: addr,
+                                value: ParamValue::Bool(*on),
+                            },
+                            now_s,
+                        );
+                    }
+                }
+                RuleAction::ShowSurface { surface, visible } => {
+                    if let Ok(addr) =
+                        ParamAddress::parse(&format!("/surface/{}/visible", surface.trim()))
+                    {
+                        self.handle_control(
+                            &ParamPatch {
+                                address: addr,
+                                value: ParamValue::Bool(*visible),
+                            },
+                            now_s,
+                        );
+                    }
+                }
+                RuleAction::FlashSurface {
+                    surface,
+                    rgb,
+                    duration_ms,
+                } => {
+                    if !self.project.blackout {
+                        let ms = u64::from((*duration_ms).clamp(200, 15_000));
+                        self.rules.notice_lightbar =
+                            Some((*rgb, true, now + Duration::from_millis(ms)));
+                        self.set_lightbar(*rgb, 22, 22);
+                        self.rules.wall_toast = Some((
+                            format!("Flash {surface}"),
+                            *rgb,
+                            now,
+                            now + Duration::from_millis(ms),
+                        ));
                     }
                 }
             }

@@ -53,6 +53,8 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
         | Action::OutlineSurface { .. }
         | Action::BalanceLevels
         | Action::SquareSurface { .. }
+        | Action::SnapEdges { .. }
+        | Action::MakeLevel { .. }
         | Action::AcrossRoom { .. }
         | Action::SharePicture { .. }
         | Action::OwnPicture { .. }

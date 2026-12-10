@@ -257,6 +257,11 @@ seconds. Autosaves go next to the project; on the next open lumap offers to reco
   assistant (HTTP/OSC/Lab or Python/Node SDK) into mapped room surfaces with an uploaded face or
   expressive avatar, speech bubbles + TTS, camera user tracking, and automatic blurry/shadowed/user
   dead-zone avoidance (see [the Companion guide](companion.md)).
+- **Automations (`IFTTT`).** Step 4, Show includes *Automations (IFTTT)* for `WHEN -> IF -> THEN`
+  rules triggered by notifications, cues, sun events (`sunset`/`sunrise`), weekday schedules,
+  battery low, Wi-Fi loss, empty room timers, music changes, projector drift, camera zones,
+  or controller buttons. Rules pause while a show runs unless *Run during show* is checked, show
+  when they last fired, include five one-click templates, and can be tested live with *Try it*.
 
 ### Ambient: between shows
 
@@ -666,7 +671,10 @@ by hand if you like.
 *Find surfaces* shows what the scan found as dashed outlines: click one, then *Use this surface*
 or *Use all*. *Pick an object*: click anything on the photo to outline it, then *Make a surface*
 or *Cut it out of* the selected surface. *Hands*: with Edit on the wall on, pinch near a corner
-on the wall to grab it.
+on the wall to grab it. A quad surface's inspector also offers *Snap to edges* (pulls each
+side onto the strongest edge in the white scan photo) and *Make level* (squares a tilted
+rectangle to real horizontal and vertical on the scanned wall), and warns whenever an unreached
+shadow sits right beside one of its edges (`/lab/scan/<id>/unreached.png`).
 
 **Check the alignment** (steps 1 and 2: *Check alignment of all surfaces* with nothing
 selected, or *Check this surface's alignment* in a surface's inspector). Each surface's outline
@@ -705,7 +713,9 @@ off shows the clean unshaded scene.
 monsters, Snow that settles, Bouncing light, Marble run; Paint with light (a phone torch, laser
 or glow stick), Paint with your hand (pinch to draw, open hand to stop, fist to
 clear) and the Camera itself. The content panel sets effect, tint and speed, or brush, colour,
-width and fade; *Clear the paint* (or `/paint/<id>/clear`).
+width and fade; *Clear the paint* (or `/paint/<id>/clear`). Below *Design on the room*,
+*Room features* lists detected ledges, lips, corners and keep-dark clutter areas from ready
+scans (`/lab/scan/<id>/features.json`) with *Put light here* to frame a ledge right away.
 
 **Design on the room** (step 3, Library ▸ Design on the room). A *room view* lays content over
 the camera's picture of the whole room instead of one projector's pixels: pick the content in

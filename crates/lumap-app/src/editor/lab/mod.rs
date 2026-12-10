@@ -428,6 +428,9 @@ impl LabRuntime {
             LabRequest::ScanImage { projector, which } => {
                 pending.reply(images::scan_image(app, &projector, which));
             }
+            LabRequest::ScanFeatures { projector } => {
+                pending.reply(images::features(app, &projector));
+            }
             LabRequest::Found { projector } => pending.reply(images::found(app, &projector)),
             LabRequest::Pins { surface } => {
                 pending.reply(
