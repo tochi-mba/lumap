@@ -38,6 +38,9 @@ pub struct RemoteState {
     /// Live AI Companion snapshot (`lumap.companion.v1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion: Option<serde_json::Value>,
+    /// Live Game Mode snapshot for the phone gamepad view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<RemoteGame>,
 }
 
 /// The ambient scene (what the room shows between shows) as the page sees it.
@@ -47,6 +50,35 @@ pub struct RemoteAmbient {
     pub showing: bool,
     /// Seconds until it comes back by itself, while it waits.
     pub next_in: Option<f64>,
+    /// True when at least one ambient piece carries a sound.
+    #[serde(default)]
+    pub has_sound: bool,
+    /// Room-wide ambient sound enable flag (`true` = audible, `false` = muted).
+    #[serde(default)]
+    pub sound: bool,
+    /// Room-wide ambient sound volume (`0.0..=1.0`).
+    #[serde(default)]
+    pub sound_level: f64,
+}
+
+/// Live Game Mode state published to the phone remote for touch gamepad control.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct RemoteGame {
+    /// True while Game Mode is active.
+    pub active: bool,
+    /// True when running the built-in Room Breaker game (false = external Spout game over OSC).
+    pub builtin: bool,
+    /// Built-in Room Breaker score.
+    pub score: u32,
+    /// Built-in Room Breaker lives left.
+    pub lives: u8,
+    /// Current wave.
+    pub wave: u32,
+    /// Waiting to launch the ball.
+    pub waiting_launch: bool,
+    /// True once all lives are exhausted.
+    pub game_over: bool,
 }
 
 /// A cue as the page sees it.
@@ -80,6 +112,38 @@ pub enum RemoteCommand {
     },
     /// AI Companion control command (`lumap.companion.v1`).
     Companion(lumap_core::companion::CompanionCommand),
+    /// Phone Remote Gamepad touch controller input.
+    GameInput {
+        /// Horizontal paddle velocity steer (`-1.0..=1.0`).
+        steer: Option<f32>,
+        /// Normalised horizontal touch position (`0.0..=1.0`).
+        pointer_x: Option<f32>,
+        /// Fire / launch button press.
+        launch: bool,
+        /// Restart wave / game button press.
+        restart: bool,
+    },
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct GameInputBody {
+    steer: Option<f32>,
+    pointer_x: Option<f32>,
+    launch: bool,
+    restart: bool,
+}
+
+impl GameInputBody {
+    fn validate(&self) -> Result<(), String> {
+        if self.steer.is_some_and(|s| !s.is_finite()) {
+            return Err("steer must be a finite number".into());
+        }
+        if self.pointer_x.is_some_and(|p| !p.is_finite()) {
+            return Err("pointer_x must be a finite number".into());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -335,6 +399,17 @@ pub fn route(
             Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
             Err(e) => (400, "application/json", format!("{{\"error\":{e:?}}}")),
         },
+        ("POST", "/api/game/input") => match serde_json::from_str::<GameInputBody>(body) {
+            Ok(g) => match g.validate() {
+                Ok(()) => (200, "application/json", "{\"ok\":true}".into()),
+                Err(e) => (400, "application/json", format!("{{\"error\":{e:?}}}")),
+            },
+            Err(e) => (
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
         _ => (404, "text/plain", "not found".into()),
     }
 }
@@ -413,6 +488,17 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
         ) => parse_companion_command(p, body)
             .ok()
             .map(RemoteCommand::Companion)
+            .into_iter()
+            .collect(),
+        ("POST", "/api/game/input") => serde_json::from_str::<GameInputBody>(body)
+            .ok()
+            .filter(|g| g.validate().is_ok())
+            .map(|g| RemoteCommand::GameInput {
+                steer: g.steer.map(|s| s.clamp(-1.0, 1.0)),
+                pointer_x: g.pointer_x.map(|p| p.clamp(0.0, 1.0)),
+                launch: g.launch,
+                restart: g.restart,
+            })
             .into_iter()
             .collect(),
         _ => Vec::new(),
@@ -859,6 +945,50 @@ mod tests {
             )
             .0,
             200
+        );
+    }
+
+    #[test]
+    fn gamepad_endpoints_parse_and_validate() {
+        let state = RemoteState {
+            game: Some(RemoteGame {
+                active: true,
+                builtin: true,
+                score: 120,
+                lives: 3,
+                wave: 2,
+                waiting_launch: true,
+                game_over: false,
+            }),
+            ..Default::default()
+        };
+        let (code, _, json) = route("GET", "/api/state", "", &state);
+        assert_eq!(code, 200);
+        assert!(json.contains("\"score\":120"));
+
+        assert_eq!(
+            route(
+                "POST",
+                "/api/game/input",
+                r#"{"pointer_x":0.6,"launch":true}"#,
+                &state
+            )
+            .0,
+            200
+        );
+        assert_eq!(route("POST", "/api/game/input", "not json", &state).0, 400);
+        assert_eq!(
+            commands(
+                "POST",
+                "/api/game/input",
+                r#"{"steer":2.5,"pointer_x":0.4,"launch":true,"restart":false}"#
+            ),
+            vec![RemoteCommand::GameInput {
+                steer: Some(1.0),
+                pointer_x: Some(0.4),
+                launch: true,
+                restart: false,
+            }]
         );
     }
 }

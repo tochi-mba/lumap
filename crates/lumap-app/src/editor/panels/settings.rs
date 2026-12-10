@@ -193,15 +193,15 @@ pub fn settings_window(
     }
 }
 
-/// Settings ▸ Start with Windows: the open show goes live when the computer starts.
+/// Settings ▸ Keep the room running: the open show goes live when the computer starts.
 fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
     let view = &state.start_up;
     let Some(system) = view.system else {
         return;
     };
-    crate::theme::section_header(ui, &format!("Start with {system}"));
+    crate::theme::section_header(ui, "Keep the room running");
     let mut on = view.this_show;
-    let label = format!("Start this show when {system} starts");
+    let label = format!("Keep the room running (start with {system})");
     ui.horizontal(|ui| {
         let r = ui.add_enabled(
             view.saved && !view.busy,

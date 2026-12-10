@@ -30,7 +30,20 @@
   <button id="blackout" class="blackout">Blackout</button>
   <button id="record">Record the show</button>
   <button id="ambient" hidden>Ambient</button>
+  <button id="ambient-sound" hidden>Ambient sound</button>
+  <div class="row" id="ambient-sound-level-row" hidden><label>Ambient sound level</label><input type="range" id="ambient-sound-level" min="0" max="1" step="0.01"></div>
   <div class="row"><label>Master</label><input type="range" id="master" min="0" max="1" step="0.01"></div>
+</section>
+<section id="gamepad" hidden>
+  <h2>Gamepad</h2>
+  <div id="game-hud" style="font-size:13px;color:#9ad;margin-bottom:8px;"></div>
+  <div class="row"><label>Paddle</label><input type="range" id="game-pad" min="0" max="1" step="0.01" value="0.5"></div>
+  <div class="row" style="gap:8px;">
+    <button id="game-left" style="flex:1">◀ Left</button>
+    <button id="game-launch" class="lit" style="flex:1">Launch</button>
+    <button id="game-right" style="flex:1">Right ▶</button>
+  </div>
+  <div class="row"><button id="game-restart" style="width:100%">Restart game</button></div>
 </section>
 <section><h2>Cues</h2><div id="cues"></div><button class="go" id="go">GO</button></section>
 <section><h2>Outputs</h2><div id="outputs"></div></section>
@@ -67,11 +80,26 @@ function render() {
   rec.classList.toggle('on', !!state.recording);
   rec.textContent = state.recording ? 'REC (tap to stop)' : 'Record the show';
   const amb = document.getElementById('ambient'), a = state.ambient;
+  const ambMute = document.getElementById('ambient-sound'), ambRow = document.getElementById('ambient-sound-level-row');
   amb.hidden = !a;
+  ambMute.hidden = !(a && a.has_sound);
+  ambRow.hidden = !(a && a.has_sound);
   if (a) {
     amb.classList.toggle('lit', a.showing);
     amb.textContent = a.showing ? 'Ambient is on (tap to send away)'
       : a.next_in != null ? `Ambient back in ${Math.ceil(a.next_in)} s (tap for now)` : 'Ambient (tap to show)';
+    if (a.has_sound) {
+      ambMute.classList.toggle('lit', !!a.sound);
+      ambMute.textContent = a.sound ? 'Ambient sound: On' : 'Ambient sound: Muted';
+      if (dragging !== '/ambient/sound_level') document.getElementById('ambient-sound-level').value = a.sound_level ?? 0.8;
+    }
+  }
+  const gp = document.getElementById('gamepad'), g = state.game;
+  gp.hidden = !(g && g.active);
+  if (g && g.active) {
+    document.getElementById('game-hud').textContent = g.builtin
+      ? `Score ${g.score} · Lives ${g.lives} · Wave ${g.wave}` + (g.game_over ? ' · Game Over' : g.waiting_launch ? ' · Ready to launch' : '')
+      : 'External game (OSC gamepad active)';
   }
   if (dragging !== '/show/master') document.getElementById('master').value = p['/show/master'] ?? 1;
   const outputs = document.getElementById('outputs'), surfaces = document.getElementById('surfaces');
@@ -92,7 +120,7 @@ function render() {
 async function poll() {
   try {
     const r = await fetch('/api/state'); const s = await r.json();
-    state.params = s.params; state.cues = s.cues; state.current = s.current; state.recording = !!s.recording; state.ambient = s.ambient || null;
+    state.params = s.params; state.cues = s.cues; state.current = s.current; state.recording = !!s.recording; state.ambient = s.ambient || null; state.game = s.game || null;
     document.getElementById('status').textContent = s.name || 'connected';
     render();
   } catch (e) { document.getElementById('status').textContent = 'offline'; }
@@ -103,6 +131,14 @@ document.getElementById('record').onclick = () => {
   if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording);
 };
 document.getElementById('ambient').onclick = () => setParam('/ambient/on', !(state.ambient && state.ambient.showing));
+document.getElementById('ambient-sound').onclick = () => setParam('/ambient/sound', !(state.ambient && state.ambient.sound));
+document.getElementById('ambient-sound-level').addEventListener('input', e => { dragging = '/ambient/sound_level'; setParam('/ambient/sound_level', parseFloat(e.target.value)); });
+document.getElementById('ambient-sound-level').addEventListener('change', () => { dragging = null; });
+document.getElementById('game-pad').addEventListener('input', e => { post('/api/game/input', { pointer_x: parseFloat(e.target.value) }); });
+document.getElementById('game-left').onclick = () => post('/api/game/input', { steer: -1 });
+document.getElementById('game-right').onclick = () => post('/api/game/input', { steer: 1 });
+document.getElementById('game-launch').onclick = () => post('/api/game/input', { launch: true });
+document.getElementById('game-restart').onclick = () => post('/api/game/input', { restart: true });
 document.getElementById('master').addEventListener('input', e => { dragging = '/show/master'; setParam('/show/master', parseFloat(e.target.value)); });
 document.getElementById('master').addEventListener('change', () => { dragging = null; });
 document.getElementById('go').onclick = () => post('/api/cue/go', {});

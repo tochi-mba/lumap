@@ -482,14 +482,14 @@ fn a_resting_film_costs_nothing_and_comes_back_where_its_clock_is() {
     assert!(v.rests());
 
     // A short rest keeps the decoder, and the film goes on from its queue.
-    let child = v.decoder.as_ref().unwrap().child.id();
+    let child = v.decoder.as_ref().unwrap().child.as_ref().unwrap().id();
     for i in 1..=5 {
         v.rest(f64::from(i) / 10.0);
         assert_eq!(v.behind(), 0.0);
     }
     assert_eq!(picture_at(&mut v, 0.55, 5), 5);
     assert_eq!(
-        v.decoder.as_ref().unwrap().child.id(),
+        v.decoder.as_ref().unwrap().child.as_ref().unwrap().id(),
         child,
         "same decoder"
     );
@@ -522,4 +522,41 @@ fn a_resting_film_costs_nothing_and_comes_back_where_its_clock_is() {
     assert_eq!(v.seek(12.0), Some(12.0));
     assert!(!v.rests(), "kept going until the picture comes");
     assert_eq!(picture_at(&mut v, 40.2, 120), 120);
+}
+
+#[test]
+fn slowed_fake_decoder_rises_behind_against_cue_clock_and_catches_up_on_delivery() {
+    let info = VideoInfo {
+        width: 4,
+        height: 2,
+        fps: 10.0,
+        duration: Some(30.0),
+    };
+    let (tx, rx) = sync_channel(16);
+    let mut src = VideoSource::from_channel(info, Playback::default(), rx, 0);
+    let make = |idx: u8| Frame {
+        width: 4,
+        height: 2,
+        rgba: [idx, 0, 0, 255].repeat(8),
+    };
+    // Initial frame delivered at t = 0.0.
+    tx.send(make(0)).unwrap();
+    assert!(src.frame(0.0).is_some());
+    assert_eq!(src.behind(), 0.0);
+
+    // Clock advances 1.8 s while the decoder stalls: `behind()` reports 1.8 s.
+    assert!(src.frame(1.8).is_some());
+    assert!(
+        src.behind() > 1.5,
+        "expected >1.5s behind, got {}",
+        src.behind()
+    );
+
+    // Once the burst of queued frames arrives up to frame 18, `behind()` drops back near 0.
+    for i in 1..=18u8 {
+        tx.send(make(i)).unwrap();
+    }
+    let f = src.frame(1.85).unwrap();
+    assert_eq!(f.pixel(0, 0)[0], 18);
+    assert!(src.behind() <= 0.1, "caught up: {}", src.behind());
 }

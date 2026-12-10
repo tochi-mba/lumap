@@ -192,6 +192,101 @@ pub fn shown(scan: &ScanData, surfaces: &[Surface]) -> Option<[f64; 4]> {
     ])
 }
 
+/// How much of a surface falls inside its output's un-feathered projection area, together
+/// with its scanned sharpness and ambient brightness.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UsableArea {
+    /// Share of interior samples inside `[0, 1]^2` that are clear of edge-blend feathers.
+    pub clear_fraction: f64,
+    /// Bounding rectangle `[x, y, width, height]` in projector pixels of those clear samples.
+    pub clear_px: [u32; 4],
+    /// Thinnest crisp line width (projector pixels) from the scan, if scanned.
+    pub sharpest_px: Option<u32>,
+    /// True when the surface is sharp enough for fine text (`<= SHARP_PX`).
+    pub sharp: bool,
+    /// Median ambient black level (`0..=255`) from the scan.
+    pub black: Option<u8>,
+    /// Median projector lift (`0..=255`) from the scan.
+    pub lift: Option<u8>,
+    /// True when ambient black is at or below [`DARK`].
+    pub dark: bool,
+}
+
+/// Computes the usable (unfeathered, sharp, ambient-contrast) area of `surface` on `output`.
+pub fn usable_area(
+    output: &lumap_core::project::Output,
+    surface: &Surface,
+    scan: Option<&ScanData>,
+) -> UsableArea {
+    let quad = match &surface.warp {
+        WarpKind::Quad(q) => q.homography().ok(),
+        WarpKind::Bezier(_) => None,
+    };
+    let left = output.blend.left.width.clamp(0.0, 1.0);
+    let right = 1.0 - output.blend.right.width.clamp(0.0, 1.0);
+    let top = output.blend.top.width.clamp(0.0, 1.0);
+    let bottom = 1.0 - output.blend.bottom.width.clamp(0.0, 1.0);
+    let mut total = 0u32;
+    let mut clear = 0u32;
+    let (mut min_x, mut min_y) = (f64::INFINITY, f64::INFINITY);
+    let (mut max_x, mut max_y) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for j in 0..GRID {
+        let v = (f64::from(j) + 0.5) / f64::from(GRID);
+        for i in 0..GRID {
+            let u = (f64::from(i) + 0.5) / f64::from(GRID);
+            let p = match (&quad, &surface.warp) {
+                (Some(h), _) => h.map(Vec2::new(u, v)),
+                (None, WarpKind::Bezier(b)) => Some(b.evaluate(u, v)),
+                (None, WarpKind::Quad(_)) => None,
+            };
+            let Some(p) = p else {
+                continue;
+            };
+            total += 1;
+            if (0.0..=1.0).contains(&p.x)
+                && (0.0..=1.0).contains(&p.y)
+                && p.x >= left
+                && p.x <= right
+                && p.y >= top
+                && p.y <= bottom
+            {
+                clear += 1;
+                min_x = min_x.min(p.x);
+                min_y = min_y.min(p.y);
+                max_x = max_x.max(p.x);
+                max_y = max_y.max(p.y);
+            }
+        }
+    }
+    let clear_fraction = if total > 0 {
+        f64::from(clear) / f64::from(total)
+    } else {
+        0.0
+    };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let clear_px = if clear > 0 && min_x.is_finite() {
+        let w = f64::from(output.width);
+        let h = f64::from(output.height);
+        let x0 = (min_x * w).floor().clamp(0.0, w) as u32;
+        let y0 = (min_y * h).floor().clamp(0.0, h) as u32;
+        let x1 = (max_x * w).ceil().clamp(0.0, w) as u32;
+        let y1 = (max_y * h).ceil().clamp(0.0, h) as u32;
+        [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)]
+    } else {
+        [0, 0, 0, 0]
+    };
+    let s = scan.and_then(|sc| seen(sc, surface));
+    UsableArea {
+        clear_fraction,
+        clear_px,
+        sharpest_px: s.as_ref().and_then(|v| v.focus.sharpest_px),
+        sharp: s.as_ref().is_some_and(|v| v.focus.sharp()),
+        black: s.as_ref().and_then(|v| v.black),
+        lift: s.as_ref().and_then(|v| v.lift),
+        dark: s.as_ref().is_some_and(Seen::dark),
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -280,5 +375,39 @@ mod tests {
         );
         scan.lit = None;
         assert_eq!(shown(&scan, &[]), None);
+    }
+
+    #[test]
+    fn usable_area_excludes_edge_blend_borders_and_carries_scan_metrics() {
+        let mut scan = crate::editor::wall::tests::leaning_scan("wall");
+        let (w, h) = (scan.white.width, scan.white.height);
+        scan.sharp = Rgba::from_fn(w, h, |_, _| [95, 90, 98, 100]);
+        scan.black = Gray::from_fn(w, h, |_, _| 18);
+        scan.white = Gray::from_fn(w, h, |_, _| 210);
+
+        let mut output = lumap_core::project::demo_project().outputs[0].clone();
+        output.id = "wall".into();
+        output.width = 1000;
+        output.height = 1000;
+        output.blend.left.width = 0.2;
+        output.blend.bottom.width = 0.3;
+
+        let s = surface("wall", 0.0, 0.8);
+        let u = usable_area(&output, &s, Some(&scan));
+        assert!(
+            u.clear_fraction > 0.5 && u.clear_fraction < 0.75,
+            "fraction={}",
+            u.clear_fraction
+        );
+        assert!(u.clear_px[0] >= 200, "clear_px={:?}", u.clear_px);
+        assert!(
+            u.clear_px[1] + u.clear_px[3] <= 705,
+            "clear_px={:?}",
+            u.clear_px
+        );
+        assert!(u.sharp);
+        assert!(u.dark);
+        assert_eq!(u.black, Some(18));
+        assert_eq!(u.lift, Some(192));
     }
 }

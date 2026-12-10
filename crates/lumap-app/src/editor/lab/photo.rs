@@ -11,12 +11,41 @@ use lumap_vision::{Gray, Rgba};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+/// Default settle time for `GET /lab/camera.png` when omitted and no lag was measured.
+pub const DEFAULT_CAMERA_SETTLE: Duration = Duration::from_millis(300);
+/// Default frame count for `GET /lab/camera.png` when omitted and no lag was measured.
+pub const DEFAULT_CAMERA_FRAMES: usize = 3;
+
 /// How long a picture is up before its photo starts: the projector, and a phone's lag.
 const SETTLE: Duration = Duration::from_millis(1200);
 /// Frames a photo is the median of.
 const FRAMES: usize = 3;
 /// The longest one picture waits for its photo.
 const LONGEST: Duration = Duration::from_secs(25);
+/// Extra margin added onto measured camera lag so the new picture arrives cleanly.
+const LAG_HEADROOM: Duration = Duration::from_millis(400);
+/// Cap on automatic lag-based settle waiting.
+const MAX_LAG_SETTLE: Duration = Duration::from_secs(10);
+
+/// Settle delay for a known camera `lag`, keeping at least `base` and capping at 10 s.
+#[must_use]
+pub fn settle_for(base: Duration, lag: Option<Duration>) -> Duration {
+    match lag {
+        Some(l) if !l.is_zero() => base.max(l.saturating_add(LAG_HEADROOM)).min(MAX_LAG_SETTLE),
+        _ => base,
+    }
+}
+
+/// Median frame count tuned to camera `lag` (5+ frames over 500 ms, 7+ over 2 s).
+#[must_use]
+pub fn frames_for(base: usize, lag: Option<Duration>) -> usize {
+    let min_for_lag = match lag {
+        Some(l) if l >= Duration::from_secs(2) => 7,
+        Some(l) if l >= Duration::from_millis(500) => 5,
+        _ => 1,
+    };
+    base.max(min_for_lag).max(1)
+}
 
 /// The picture that is up and the frames taken of it so far.
 struct Up {
@@ -88,11 +117,14 @@ impl Taker {
             });
             return Ok(None);
         };
+        let settle = settle_for(self.settle, app.live.camera_lag);
+        let need_frames = self.frames.max(frames_for(FRAMES, app.live.camera_lag));
+        let longest = LONGEST.max(settle.saturating_add(Duration::from_secs(15)));
         let waited = now.duration_since(up.since);
-        if waited > LONGEST {
+        if waited > longest {
             return Err(warm::NO_PICTURE.into());
         }
-        if waited >= self.settle && stream.frames_seen() > up.seen {
+        if waited >= settle && stream.frames_seen() > up.seen {
             up.seen = stream.frames_seen();
             if let Some(f) = stream.latest() {
                 let patient = now < *up.unsteady.get_or_insert(now + warm::UNSTEADY);
@@ -106,7 +138,7 @@ impl Taker {
                 }
             }
         }
-        if up.got.len() < self.frames {
+        if up.got.len() < need_frames {
             self.up = Some(up);
             return Ok(None);
         }
@@ -122,5 +154,70 @@ fn frame(g: &Gray) -> Frame {
         width: g.width,
         height: g.height,
         rgba: g.data.iter().flat_map(|v| [*v, *v, *v, 255]).collect(),
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settle_and_frames_scale_with_measured_camera_lag() {
+        assert_eq!(
+            settle_for(DEFAULT_CAMERA_SETTLE, None),
+            DEFAULT_CAMERA_SETTLE
+        );
+        assert_eq!(
+            settle_for(DEFAULT_CAMERA_SETTLE, Some(Duration::from_millis(1400))),
+            Duration::from_millis(1800)
+        );
+        assert_eq!(
+            settle_for(DEFAULT_CAMERA_SETTLE, Some(Duration::from_secs(20))),
+            MAX_LAG_SETTLE
+        );
+        assert_eq!(frames_for(DEFAULT_CAMERA_FRAMES, None), 3);
+        assert_eq!(
+            frames_for(DEFAULT_CAMERA_FRAMES, Some(Duration::from_millis(600))),
+            5
+        );
+        assert_eq!(
+            frames_for(DEFAULT_CAMERA_FRAMES, Some(Duration::from_millis(2100))),
+            7
+        );
+    }
+
+    #[test]
+    fn taker_waits_for_lagging_fake_camera_and_collects_extra_frames() {
+        let mut app = crate::editor::ui_tests::app(crate::editor::Editor::new(
+            lumap_core::project::demo_project(),
+            None,
+        ));
+        app.live.camera_lag = Some(Duration::from_millis(1400));
+        let mut taker = Taker::default();
+        let t0 = Instant::now();
+        // First call puts the pattern up and starts the clock.
+        assert!(taker
+            .take(&mut app, t0, "wall", || Gray::new(8, 8))
+            .unwrap()
+            .is_none());
+        // Before lag+headroom (1.8 s), frames are ignored even if the stream ticked.
+        assert!(taker
+            .take(&mut app, t0 + Duration::from_millis(1300), "wall", || {
+                Gray::new(8, 8)
+            },)
+            .unwrap()
+            .is_none());
+        // Pump enough settled ticks past 1.8 s for 5 median frames.
+        let mut photo = None;
+        for step in 0..10 {
+            let t = t0 + Duration::from_millis(1900 + step * 50);
+            if let Some(p) = taker.take(&mut app, t, "wall", || Gray::new(8, 8)).unwrap() {
+                photo = Some(p);
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(photo.is_some());
     }
 }

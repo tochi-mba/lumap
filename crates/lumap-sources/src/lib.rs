@@ -497,6 +497,22 @@ impl SourceSet {
         self.sources.get(id).map_or(0.0, |s| s.behind())
     }
 
+    /// Sources whose picture is more than [`instep::LATE`] seconds behind their clock, sorted
+    /// worst-first as `(id, behind_seconds)`.
+    #[must_use]
+    pub fn lagging_videos(&self) -> Vec<(String, f64)> {
+        let mut out: Vec<(String, f64)> = self
+            .sources
+            .iter()
+            .filter_map(|(id, src)| {
+                let behind = src.behind();
+                (behind > instep::LATE).then(|| (id.clone(), behind))
+            })
+            .collect();
+        out.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        out
+    }
+
     /// Moves a source's playhead (see [`FrameSource::seek`]); `None` for an unknown id or a
     /// source that cannot seek.
     pub fn seek(&mut self, id: &str, seconds: f64) -> Option<f64> {

@@ -214,7 +214,10 @@ serves a page on
 the LAN; scan the QR code with a phone. The page has blackout, a record button, master, output levels,
 surface opacities and the cue list with GO. It is plain HTML and JavaScript, no app, no
 internet. The JSON API behind it: `GET /api/state`, `POST /api/param {address, value}`,
-`POST /api/cue/go {id?}`. POSTs must be sent as `Content-Type: application/json`, and ones
+`POST /api/cue/go {id?}`. When ambient pieces carry sounds, the remote also shows **Ambient sound**
+mute and **Ambient sound level** controls. When Game Mode is enabled, a **Gamepad** card appears
+with live Room Breaker score/lives/wave, a touch steer slider, `◀ Left` / `Right ▶` hold buttons,
+`Launch`, and `Restart game` (`POST /api/game/input`, also forwarded over OSC for external games). POSTs must be sent as `Content-Type: application/json`, and ones
 that a browser marks as coming from another site are refused, so a web page open on the show
 computer cannot drive the show.
 
@@ -310,7 +313,11 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   moves with what is seen and goes muffled while the character is behind a door. Sounds play
   while the scene is up and stop when a show takes over. *Ambient sound* in the top bar and on
   the show-mode screen (the `M` key, `/ambient/sound`) mutes or hears them all at once;
-  *Ambient sound level* sets how loud. Each sound is made ready once with ffmpeg the first time
+  *Ambient sound level* sets how loud. In Step 4's Ambient card, each piece row now has a
+  **Sound** button opening an inline drawer to pick an audio file, adjust piece level and
+  near-to-far distance (`depth`), attach or clear a spatial JSON track, and preview the sound
+  once; the phone remote also surfaces ambient sound mute and level controls whenever pieces have
+  sound. Each sound is made ready once with ffmpeg the first time
   it plays (a few seconds), into the computer's temporary folder.
 - **Notifications banner.** *Notifications banner* in a piece's content menu (or
   `"content": {"kind": "notifications"}`) shows the computer's own notifications as they
@@ -421,11 +428,10 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
 A clock shows the computer's local time and follows summer time. A piece whose surface or
 content was deleted goes with it, in the same undo step.
 
-### After a restart: start with Windows
+### After a restart: keep the room running
 
 A room that is always on has to come back by itself when the computer restarts (an update, a
-power cut), with nobody at the keyboard. Open the show, save it, then tick **Settings ▸ Start
-with Windows ▸ Start this show when Windows starts**. From then on, when you sign in to
+power cut), with nobody at the keyboard. Open the show, save it, then tick **Settings ▸ Keep the room running ▸ Keep the room running (start with Windows)**. While active for the open show, the bottom status bar shows a subtle **Keeping room** pill. From then on, when you sign in to
 Windows, lumap runs
 
     lumap show "D:\Rooms\lounge.lumap.toml" --start-up --restart-on-stall 30

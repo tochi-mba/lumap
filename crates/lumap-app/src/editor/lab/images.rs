@@ -102,6 +102,7 @@ pub fn state(app: &mut LumapApp) -> Value {
                 "points": s.warp.points().iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
                 "cutouts": s.masks.len(),
                 "seen": seen_json(e, s),
+                "usable_area": usable_area_json(e, s),
             })
         })
         .collect();
@@ -221,6 +222,23 @@ fn seen_json(e: &crate::editor::Editor, s: &lumap_core::project::Surface) -> Val
     })
 }
 
+fn usable_area_json(e: &crate::editor::Editor, s: &lumap_core::project::Surface) -> Value {
+    let Some(output) = e.project.output(&s.output) else {
+        return Value::Null;
+    };
+    let scan = e.scans.get(&s.output);
+    let u = crate::editor::scan::surface::usable_area(output, s, scan.as_deref());
+    json!({
+        "clear_fraction": (u.clear_fraction * 1000.0).round() / 1000.0,
+        "clear_px": u.clear_px,
+        "sharpest_px": u.sharpest_px,
+        "sharp": u.sharp,
+        "black": u.black,
+        "lift": u.lift,
+        "dark": u.dark,
+    })
+}
+
 /// The camera's agreed shift since the scans, in plain words for what it puts off.
 fn camera_moved(app: &LumapApp) -> Value {
     let Some(m) = &app.live.moved.moved else {
@@ -312,6 +330,7 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
         "looking": app.camera.looking(),
         "status": status,
         "vision_fps": app.vision.as_ref().map(|v| v.seen().fps),
+        "lag_ms": app.live.camera_lag.map(|d| d.as_millis() as u64),
     })
 }
 

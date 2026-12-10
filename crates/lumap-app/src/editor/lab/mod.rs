@@ -235,12 +235,23 @@ impl LabRuntime {
                 let settle = if live {
                     Duration::ZERO
                 } else {
-                    Duration::from_millis(settle_ms)
+                    settle_ms.map_or_else(
+                        || photo::settle_for(photo::DEFAULT_CAMERA_SETTLE, app.live.camera_lag),
+                        Duration::from_millis,
+                    )
+                };
+                let need = if live {
+                    1
+                } else {
+                    frames.map_or_else(
+                        || photo::frames_for(photo::DEFAULT_CAMERA_FRAMES, app.live.camera_lag),
+                        |f| f.max(1) as usize,
+                    )
                 };
                 self.waits.push(Wait::Camera {
                     pending,
                     until: now + settle,
-                    need: if live { 1 } else { frames.max(1) as usize },
+                    need,
                     got: Vec::new(),
                     seen,
                     settle,

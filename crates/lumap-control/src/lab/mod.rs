@@ -67,12 +67,13 @@ pub enum LabRequest {
     /// `POST /lab/act`: run these actions in order.
     Act(Vec<Action>),
     /// `GET /lab/camera.png`: a camera photo, the median of `frames` frames taken after waiting
-    /// `settle_ms` for the projector and the camera's exposure to settle.
+    /// `settle_ms` for the projector and the camera's exposure to settle. Omitted values default
+    /// from the measured camera lag.
     Camera {
-        /// Milliseconds to wait before the first frame.
-        settle_ms: u64,
-        /// Frames to take the per-pixel median of.
-        frames: u32,
+        /// Milliseconds to wait before the first frame, or `None` to use the camera-lag default.
+        settle_ms: Option<u64>,
+        /// Frames to take the per-pixel median of, or `None` to use the camera-lag default.
+        frames: Option<u32>,
     },
     /// `GET /lab/camera.json`: the camera's size, frame rate and brightness.
     CameraInfo,

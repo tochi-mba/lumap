@@ -240,7 +240,7 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<VideoInfo, SourceError> {
 }
 
 struct Decoder {
-    child: Child,
+    child: Option<Child>,
     frames: Receiver<Frame>,
     ended: bool,
     /// The film's frame the last delivered picture is; one before `first` until one arrives.
@@ -323,12 +323,23 @@ impl Decoder {
             })
             .map_err(|e| SourceError::Video(path.to_path_buf(), e.to_string()))?;
         Ok(Self {
-            child,
+            child: Some(child),
             frames: rx,
             ended: false,
             index: first - 1,
             first,
         })
+    }
+
+    #[cfg(test)]
+    fn from_channel(frames: Receiver<Frame>, first: i64) -> Self {
+        Self {
+            child: None,
+            frames,
+            ended: false,
+            index: first - 1,
+            first,
+        }
     }
 
     /// True once it has delivered a picture.
@@ -354,8 +365,10 @@ impl Decoder {
 
 impl Drop for Decoder {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(child) = &mut self.child {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 
@@ -368,6 +381,9 @@ pub struct VideoSource {
     transport: Transport,
     decoder: Option<Decoder>,
     current: Option<Arc<Frame>>,
+    /// Film frame index of [`Self::current`], tracked independently of decoder seeks so
+    /// [`Self::behind`] keeps measuring wall-clock lag even while seeking/restarting.
+    shown_index: Option<i64>,
     /// Keeps the picture in step with the playhead when the decoder falls behind.
     instep: InStep,
     /// Frame-clock time of the last call, and of the decoder's start while its first picture
@@ -393,6 +409,7 @@ impl VideoSource {
             transport: Transport::new(playback),
             decoder: None,
             current: None,
+            shown_index: None,
             instep: InStep::default(),
             now: 0.0,
             started: None,
@@ -401,6 +418,31 @@ impl VideoSource {
         };
         v.restart();
         Ok(v)
+    }
+
+    /// Channel-backed video source for deterministic load/lag unit tests across platforms.
+    #[cfg(test)]
+    pub(crate) fn from_channel(
+        info: VideoInfo,
+        playback: Playback,
+        frames: Receiver<Frame>,
+        first: i64,
+    ) -> Self {
+        Self {
+            tools: Tools::from_env(),
+            path: PathBuf::from("test.mp4"),
+            size: info.decoded_size(),
+            info,
+            transport: Transport::new(playback),
+            decoder: Some(Decoder::from_channel(frames, first)),
+            current: None,
+            shown_index: None,
+            instep: InStep::default(),
+            now: 0.0,
+            started: Some(0.0),
+            resting: None,
+            error: None,
+        }
     }
 
     /// Stream information.
@@ -420,6 +462,7 @@ impl VideoSource {
 
     fn restart(&mut self) {
         self.transport.rewind();
+        self.shown_index = Some(0);
         self.start_at(0);
     }
 
@@ -503,7 +546,10 @@ impl FrameSource for VideoSource {
         if let Some(d) = &mut self.decoder {
             while d.index < target {
                 match d.next() {
-                    Some(f) => self.current = Some(Arc::new(f)),
+                    Some(f) => {
+                        self.current = Some(Arc::new(f));
+                        self.shown_index = Some(d.index);
+                    }
                     None => break,
                 }
             }
@@ -512,7 +558,8 @@ impl FrameSource for VideoSource {
                     self.instep.started_in(t - from);
                 }
                 if !d.ended {
-                    let behind = (target - d.index).max(0) as f64 / self.info.fps;
+                    let behind = (target - self.shown_index.unwrap_or(d.index)).max(0) as f64
+                        / self.info.fps;
                     jump = self.instep.judge(t, behind).map(|lead| (lead, behind));
                 }
             }
@@ -558,14 +605,12 @@ impl FrameSource for VideoSource {
     /// A frame or two is the ordinary state of things; more means the decoder is not keeping
     /// up with the clock.
     fn behind(&self) -> f64 {
-        if self.resting.is_some() {
+        if self.resting.is_some() || self.transport.playback.paused || self.decoder.is_none() {
             return 0.0;
         }
-        let Some(d) = &self.decoder else {
-            return 0.0;
-        };
         let target = (self.transport.position * self.info.fps).floor() as i64;
-        (target - d.index.max(0)).max(0) as f64 / self.info.fps
+        let shown = self.shown_index.unwrap_or(0).max(0);
+        (target - shown).max(0) as f64 / self.info.fps
     }
     fn set_playback(&mut self, playback: &Playback) {
         if self.transport.set_playback(*playback) {

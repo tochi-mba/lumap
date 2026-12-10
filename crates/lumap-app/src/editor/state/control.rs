@@ -3,7 +3,9 @@
 use super::Editor;
 use lumap_control::feedback::OscFeedback;
 use lumap_control::midi::MidiListener;
-use lumap_control::web::{RemoteAmbient, RemoteCommand, RemoteCue, RemoteServer, RemoteState};
+use lumap_control::web::{
+    RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState,
+};
 use lumap_core::cues::{capture, Cue};
 use lumap_core::midimap::{MidiEvent, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
@@ -333,12 +335,49 @@ impl Editor {
                     true
                 }
                 RemoteCommand::Companion(cmd) => self.apply_companion_command(cmd),
+                RemoteCommand::GameInput {
+                    steer,
+                    pointer_x,
+                    launch,
+                    restart,
+                } => self.apply_phone_gamepad(
+                    steer,
+                    pointer_x,
+                    launch,
+                    restart,
+                    std::time::Instant::now(),
+                ),
             };
             if ok {
                 n += 1;
             }
         }
         if let Some(r) = &self.remote {
+            let has_sound = self
+                .project
+                .ambient
+                .pieces
+                .iter()
+                .any(|p| p.sound.is_some());
+            let game = self.project.game.enabled.then(|| {
+                if let Some(hud) = self.builtin_game_hud() {
+                    RemoteGame {
+                        active: true,
+                        builtin: true,
+                        score: hud.score,
+                        lives: hud.lives.min(u32::from(u8::MAX)) as u8,
+                        wave: hud.wave,
+                        waiting_launch: hud.waiting_launch,
+                        game_over: hud.game_over,
+                    }
+                } else {
+                    RemoteGame {
+                        active: true,
+                        builtin: false,
+                        ..RemoteGame::default()
+                    }
+                }
+            });
             r.publish(RemoteState {
                 name: self.project.name.clone(),
                 params: capture(&self.project),
@@ -357,8 +396,12 @@ impl Editor {
                 ambient: (!self.project.ambient.pieces.is_empty()).then(|| RemoteAmbient {
                     showing: self.ambient.showing(),
                     next_in: self.ambient.next_in(),
+                    has_sound,
+                    sound: self.project.ambient.sound,
+                    sound_level: self.project.ambient.sound_level,
                 }),
                 companion: Some(self.companion_api_json()),
+                game,
             });
         }
         n

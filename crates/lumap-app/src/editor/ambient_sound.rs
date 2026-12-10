@@ -94,6 +94,8 @@ pub struct AmbientSound {
     died: HashMap<String, u32>,
     /// What was wanted, and from what: read again only when the scene changes.
     wants: Option<(u64, Vec<Want>)>,
+    /// One-shot play-once preview started from the Ambient card.
+    preview: Option<Box<dyn Voice>>,
     /// Why a sound does not play, once, for the status line.
     pub trouble: Option<String>,
 }
@@ -119,6 +121,7 @@ impl AmbientSound {
             sounding: Vec::new(),
             died: HashMap::new(),
             wants: None,
+            preview: None,
             trouble: None,
         }
     }
@@ -139,6 +142,36 @@ impl AmbientSound {
     /// Silence, at once.
     pub fn stop(&mut self) {
         self.sounding.clear();
+        self.preview = None;
+    }
+
+    /// Plays `piece_id`'s sound once (non-looping) at its piece level scaled by room sound level.
+    pub fn preview_once(
+        &mut self,
+        project: &Project,
+        piece_id: &str,
+        base: &Path,
+    ) -> Result<(), String> {
+        let piece = project
+            .ambient
+            .piece(piece_id)
+            .ok_or_else(|| format!("Piece {piece_id} not found."))?;
+        let sound = piece
+            .sound
+            .as_ref()
+            .ok_or_else(|| format!("Piece {piece_id} has no sound."))?;
+        let input = lumap_sources::resolve(&sound.path.to_string_lossy(), base);
+        let play = Play {
+            from: 0.0,
+            end: f64::INFINITY,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            looping: false,
+            volume: (sound.level * project.ambient.sound_level.max(0.25)).clamp(0.0, 1.0),
+        };
+        let voice = self.out.start(&input, &play)?;
+        self.preview = Some(voice);
+        Ok(())
     }
 
     /// Plays what should be heard: every drawn piece's sound while `heard` (the scene is up)
@@ -386,4 +419,55 @@ fn read_track(path: &Path) -> Result<Vec<TrackPoint>, String> {
 /// A piece's sound for the lab and the panel: what it plays and from where.
 pub fn describe(sound: &PieceSound) -> serde_json::Value {
     serde_json::to_value(sound).unwrap_or_default()
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+    use std::sync::Mutex;
+
+    #[derive(Default)]
+    struct FakeOut(Mutex<Vec<(PathBuf, Play)>>);
+    struct FakeVoice;
+    impl Voice for FakeVoice {
+        fn position(&self) -> Option<f64> {
+            None
+        }
+        fn finished(&mut self) -> bool {
+            false
+        }
+    }
+    impl AudioOut for FakeOut {
+        fn start(&self, path: &Path, play: &Play) -> Result<Box<dyn Voice>, String> {
+            self.0.lock().unwrap().push((path.to_path_buf(), *play));
+            Ok(Box::new(FakeVoice))
+        }
+        fn available(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn preview_once_plays_at_piece_and_room_level() {
+        let out = Arc::new(FakeOut::default());
+        let mut mgr = AmbientSound::new(out.clone(), Arc::new(|_| Ok(())), PathBuf::from("."));
+        let mut p = demo_project();
+        p.ambient.sound_level = 0.5;
+        let sid = p.surfaces[0].id.clone();
+        let src = p.sources[0].id.clone();
+        let mut piece = Piece::new("bird", &sid, &src);
+        let mut ps = PieceSound::new("sounds/chirp.wav");
+        ps.level = 0.8;
+        piece.sound = Some(ps);
+        p.ambient.put(piece);
+
+        mgr.preview_once(&p, "bird", Path::new("/show")).unwrap();
+        let started = out.0.lock().unwrap();
+        assert_eq!(started.len(), 1);
+        assert!(!started[0].1.looping);
+        assert!((started[0].1.volume - 0.4).abs() < 1e-6);
+        assert!(started[0].0.ends_with("chirp.wav"));
+    }
 }

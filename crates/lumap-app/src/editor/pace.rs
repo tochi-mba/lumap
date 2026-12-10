@@ -16,6 +16,8 @@ const WINDOW: Duration = Duration::from_secs(2);
 const SLOW: f32 = 24.0;
 /// Sustained frames under this rate while live triggers the busy-computer warning.
 pub const BUSY_FPS: f32 = 20.0;
+/// Minimum editor frame rate required before starting a structured-light scan.
+pub const SCAN_MIN_FPS: f32 = 20.0;
 /// Number of consecutive 2-second windows under [`BUSY_FPS`] before flagging busy (~4 seconds).
 const BUSY_REPORTS: u32 = 2;
 /// Window frame-rate readout shifts to a warning colour below this FPS.
@@ -250,6 +252,34 @@ impl Pace {
         })
     }
 
+    /// Returns an actionable refusal message when the editor frame rate is below [`SCAN_MIN_FPS`],
+    /// naming the slowest frame part and heaviest sources so a scan does not fail mid-stripes.
+    #[must_use]
+    pub fn slow_for_scan(&self, sources: &lumap_sources::SourceSet) -> Option<String> {
+        let costs = self.costs?;
+        if costs.fps >= SCAN_MIN_FPS {
+            return None;
+        }
+        let (part, ms) = costs.bottleneck();
+        let heavy = sources.heaviest_sources(3);
+        let detail = if heavy.is_empty() {
+            format!("slowest part: {part} ({ms:.0} ms)")
+        } else {
+            let list: Vec<String> = heavy
+                .into_iter()
+                .map(|(id, src_ms)| format!("{id} ({src_ms:.1} ms)"))
+                .collect();
+            format!(
+                "slowest part: {part} ({ms:.0} ms); heaviest sources: {}",
+                list.join(", ")
+            )
+        };
+        Some(format!(
+            "Editor is running too slowly to time scan stripes ({:.0} fps < {SCAN_MIN_FPS:.0} fps; {detail}). Pause heavy films or scenes first.",
+            costs.fps.max(0.0)
+        ))
+    }
+
     fn judge(&mut self, costs: &Costs, now: Instant, on_air: bool) -> Option<(log::Level, String)> {
         if on_air && costs.fps < SLOW {
             self.slow = true;
@@ -409,5 +439,26 @@ mod tests {
         assert!(pace.is_busy());
         run(&mut pace, &mut at, 2.5, 20, 2, true);
         assert!(!pace.is_busy());
+    }
+
+    #[test]
+    fn slow_for_scan_flags_under_20_fps_and_names_slow_part() {
+        let mut pace = Pace::default();
+        let sources = lumap_sources::SourceSet::open(
+            &lumap_core::project::Project::default(),
+            std::path::Path::new("."),
+        )
+        .0;
+        assert_eq!(pace.slow_for_scan(&sources), None);
+
+        let mut at = Instant::now();
+        run(&mut pace, &mut at, 3.0, 20, 2, false);
+        assert_eq!(pace.slow_for_scan(&sources), None);
+
+        // Drop to ~8 fps (125 ms per frame, heavy on Show).
+        run(&mut pace, &mut at, 3.0, 125, 10, false);
+        let msg = pace.slow_for_scan(&sources).unwrap();
+        assert!(msg.contains("too slowly to time scan stripes"), "{msg}");
+        assert!(msg.contains("waiting"), "{msg}");
     }
 }

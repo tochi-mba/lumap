@@ -659,6 +659,7 @@ impl LumapApp {
         );
         let banner = self.update_banner(now);
         let check = self.updater.check_ui(self.update_moment(now));
+        let keeping_room = self.start_up.is_keeping_room(self.editor.path.as_deref());
         panels::status_bar(
             ui,
             &self.editor,
@@ -668,6 +669,7 @@ impl LumapApp {
             &banner,
             &check,
             &self.live.moved,
+            keeping_room,
             &mut actions,
         );
         match step {
@@ -939,6 +941,42 @@ impl LumapApp {
         }
         if actions.export_companion_sdk {
             self.export_companion_sdk_dialog();
+        }
+        if let Some(piece_id) = actions.ambient_sound_pick {
+            if let Some(path) = self.panels.dialogs.pick_sound() {
+                let stored = std::path::PathBuf::from(self.editor.relative_path(&path));
+                self.editor.edit_ambient(|p| {
+                    if let Some(piece) = p.ambient.pieces.iter_mut().find(|pc| pc.id == piece_id) {
+                        let mut ps = piece.sound.take().unwrap_or_else(|| {
+                            lumap_core::project::ambient_sound::PieceSound::new(&stored)
+                        });
+                        ps.path = stored;
+                        piece.sound = Some(ps);
+                    }
+                });
+            }
+        }
+        if let Some(piece_id) = actions.ambient_track_pick {
+            if let Some(path) = self.panels.dialogs.pick_track() {
+                let stored = std::path::PathBuf::from(self.editor.relative_path(&path));
+                self.editor.edit_ambient(|p| {
+                    if let Some(piece) = p.ambient.pieces.iter_mut().find(|pc| pc.id == piece_id) {
+                        if let Some(sound) = &mut piece.sound {
+                            sound.track = Some(stored);
+                        }
+                    }
+                });
+            }
+        }
+        if let Some(piece_id) = actions.ambient_sound_preview {
+            let base = self.editor.base_dir();
+            if let Err(e) =
+                self.editor
+                    .ambient_sound
+                    .preview_once(&self.editor.project, &piece_id, &base)
+            {
+                self.panels.error = Some(e);
+            }
         }
         if let Some(path) = actions.ffmpeg_path {
             if path != self.settings.ffmpeg_path {

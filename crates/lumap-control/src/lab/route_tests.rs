@@ -27,22 +27,22 @@ fn every_get_route() {
     assert_eq!(
         ok("GET", "/lab/camera.png", ""),
         LabRequest::Camera {
-            settle_ms: 300,
-            frames: 3
+            settle_ms: None,
+            frames: None
         }
     );
     assert_eq!(
         ok("GET", "/lab/camera.png?settle_ms=0&frames=60", ""),
         LabRequest::Camera {
-            settle_ms: 0,
-            frames: 60
+            settle_ms: Some(0),
+            frames: Some(60)
         }
     );
     assert_eq!(
         ok("GET", "/lab/camera.png?&frames=1&", ""),
         LabRequest::Camera {
-            settle_ms: 300,
-            frames: 1
+            settle_ms: None,
+            frames: Some(1)
         }
     );
     assert_eq!(ok("GET", "/lab/camera.json", ""), LabRequest::CameraInfo);
@@ -684,8 +684,8 @@ fn requests_serialise_for_logs_and_read_back() {
         LabRequest::State,
         LabRequest::Act(vec![Action::Demo]),
         LabRequest::Camera {
-            settle_ms: 300,
-            frames: 3,
+            settle_ms: Some(300),
+            frames: Some(3),
         },
         LabRequest::ScanImage {
             projector: "left".into(),

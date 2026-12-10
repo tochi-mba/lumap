@@ -259,7 +259,15 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let mut inspect_source: Option<String> = None;
     let mut dim: Option<(String, f64)> = None;
     let mut hours: Option<(String, Option<Hours>)> = None;
+    let mut sound_update: Option<(
+        String,
+        Option<lumap_core::project::ambient_sound::PieceSound>,
+    )> = None;
     for piece in &a.pieces {
+        let sound_open_id = ui.make_persistent_id(("ambient-piece-sound", &piece.id));
+        let mut sound_open = ui
+            .data(|d| d.get_temp::<bool>(sound_open_id))
+            .unwrap_or(false);
         ui.horizontal(|ui| {
             let name = format!("{}: {}", piece.surface, shows(editor, &piece.source));
             let label = ui.label(name).on_hover_text(format!("Piece {}", piece.id));
@@ -320,6 +328,19 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             if when != piece.hours {
                 hours = Some((piece.id.clone(), when));
             }
+            let sound_lbl = if piece.sound.is_some() {
+                "Sound ●"
+            } else {
+                "Sound"
+            };
+            if ui
+                .selectable_label(sound_open, sound_lbl)
+                .on_hover_text("Attach, level, track, or preview a sound for this piece")
+                .clicked()
+            {
+                sound_open = !sound_open;
+                ui.data_mut(|d| d.insert_temp(sound_open_id, sound_open));
+            }
             if ui
                 .small_button(format!("Settings {}", piece.id))
                 .on_hover_text("Adjust this piece's style and options")
@@ -335,6 +356,11 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                 remove = Some(piece.id.clone());
             }
         });
+        if sound_open {
+            if let Some(next_sound) = piece_sound_drawer(ui, piece, actions) {
+                sound_update = Some((piece.id.clone(), next_sound));
+            }
+        }
     }
     if let Some(src) = inspect_source {
         editor.selection = super::super::super::Selection::Source(src);
@@ -351,6 +377,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         editor.edit_ambient(|p| {
             if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
                 piece.hours = when;
+            }
+        });
+    }
+    if let Some((id, next_sound)) = sound_update {
+        editor.edit_ambient(|p| {
+            if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
+                piece.sound = next_sound;
             }
         });
     }
@@ -387,6 +420,94 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     });
     ui.add_space(6.0);
     ambient_lamp_row(ui, editor, actions);
+}
+
+#[allow(clippy::option_option)]
+fn piece_sound_drawer(
+    ui: &mut egui::Ui,
+    piece: &lumap_core::project::Piece,
+    actions: &mut Actions,
+) -> Option<Option<lumap_core::project::ambient_sound::PieceSound>> {
+    let mut updated = None;
+    ui.indent(("ambient-sound-indent", &piece.id), |ui| {
+        ui.horizontal_wrapped(|ui| {
+            let file_label = piece.sound.as_ref().map_or_else(
+                || "No sound attached".to_string(),
+                |s| {
+                    s.path
+                        .file_name()
+                        .map_or_else(|| s.path.display().to_string(), |n| n.to_string_lossy().into_owned())
+                },
+            );
+            ui.label(RichText::new(file_label).weak().small());
+            if ui.small_button("Pick sound…").clicked() {
+                actions.ambient_sound_pick = Some(piece.id.clone());
+            }
+            if piece.sound.is_some() {
+                if ui
+                    .small_button("Preview")
+                    .on_hover_text("Play this piece's sound once")
+                    .clicked()
+                {
+                    actions.ambient_sound_preview = Some(piece.id.clone());
+                }
+                if ui.small_button("Clear").clicked() {
+                    updated = Some(None);
+                }
+            }
+        });
+        if let Some(sound) = &piece.sound {
+            let mut next = sound.clone();
+            let mut changed = false;
+            egui::Grid::new(("ambient-sound-grid", &piece.id))
+                .num_columns(2)
+                .spacing(egui::vec2(8.0, 4.0))
+                .show(ui, |ui| {
+                    let lvl_lbl = ui.label("Level");
+                    changed |= ui
+                        .add(egui::Slider::new(&mut next.level, 0.0..=1.0).show_value(true))
+                        .labelled_by(lvl_lbl.id)
+                        .changed();
+                    ui.end_row();
+                    let depth_lbl = ui.label("Near to far");
+                    changed |= ui
+                        .add(
+                            egui::Slider::new(&mut next.depth, 0.0..=1.0)
+                                .text("far")
+                                .show_value(true),
+                        )
+                        .labelled_by(depth_lbl.id)
+                        .on_hover_text("0 = bright on the near wall, 1 = quieter and muffled far down the hallway")
+                        .changed();
+                    ui.end_row();
+                    ui.label("Track");
+                    ui.horizontal(|ui| {
+                        let tr = next.track.as_ref().map_or_else(
+                            || "Fixed on surface".to_string(),
+                            |p| {
+                                p.file_name().map_or_else(
+                                    || p.display().to_string(),
+                                    |n| n.to_string_lossy().into_owned(),
+                                )
+                            },
+                        );
+                        ui.label(RichText::new(tr).weak().small());
+                        if ui.small_button("Pick track…").clicked() {
+                            actions.ambient_track_pick = Some(piece.id.clone());
+                        }
+                        if next.track.is_some() && ui.small_button("×").clicked() {
+                            next.track = None;
+                            changed = true;
+                        }
+                    });
+                    ui.end_row();
+                });
+            if changed {
+                updated = Some(Some(next));
+            }
+        }
+    });
+    updated
 }
 
 fn sun_schedule_row(

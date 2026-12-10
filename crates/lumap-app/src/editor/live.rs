@@ -174,6 +174,9 @@ impl LumapApp {
         if self.live.closer.busy() {
             return Err("Close-up checks are running: wait for them, or skip them.".into());
         }
+        if let Some(why) = self.pace.slow_for_scan(&self.editor.sources) {
+            return Err(why);
+        }
         if let Some(s) = &mut self.scan {
             if matches!(s.phase(), Phase::Adjust(_)) {
                 s.retry();
@@ -456,6 +459,7 @@ impl LumapApp {
     /// Runs the vision worker while something wants it and feeds its reports to Camera learn,
     /// gestures, paint clearing and the hand cursor.
     pub(crate) fn tick_vision(&mut self, now: Instant) {
+        self.flush_phone_gamepad_osc();
         let (spot, hand_paint, shadows) = self.room.needs_camera();
         let setup = &self.editor.project.camera;
         let vision_device = if hand_paint && !setup.draw_device.is_empty() {
@@ -530,21 +534,11 @@ impl LumapApp {
         self.stream_game_vision(&seen);
     }
 
-    /// Streams camera zones, light spots, and hand tips over UDP OSC to the active game,
-    /// and feeds pointer X to the built-in Room Breaker game when active.
-    fn stream_game_vision(&mut self, seen: &vision::Seen) {
-        let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
-        if self.editor.builtin_game_active() && w > 0.0 {
-            self.editor.game.pointer_x = seen
-                .hands
-                .first()
-                .map(|hand| (lumap_vision::gestures::pinch_point(hand).x / w) as f32)
-                .or_else(|| seen.spot.map(|(pos, _)| (pos.x / w) as f32));
-        }
+    /// Ensures the UDP OSC sender for Game Mode is open when enabled and configured.
+    fn ensure_game_osc(&mut self, require_vision_stream: bool) -> bool {
         let game = &self.editor.project.game;
-        if !(game.enabled && game.stream_vision) || game.osc_port == 0 {
-            self.live.game_osc = None;
-            return;
+        if !game.enabled || game.osc_port == 0 || (require_vision_stream && !game.stream_vision) {
+            return false;
         }
         let host = game.osc_host.clone();
         let port = game.osc_port;
@@ -557,11 +551,42 @@ impl LumapApp {
             match lumap_control::feedback::OscFeedback::new((host.as_str(), port)) {
                 Ok(fb) => self.live.game_osc = Some((host, port, fb)),
                 Err(e) => {
-                    log::debug!("game vision OSC {host}:{port}: {e}");
+                    log::debug!("game OSC {host}:{port}: {e}");
                     self.live.game_osc = None;
-                    return;
+                    return false;
                 }
             }
+        }
+        self.live.game_osc.is_some()
+    }
+
+    /// Sends any queued Phone Remote Gamepad inputs over UDP OSC to an external game.
+    fn flush_phone_gamepad_osc(&mut self) {
+        let pending = std::mem::take(&mut self.editor.game.pending_game_osc);
+        if pending.is_empty() || !self.ensure_game_osc(false) {
+            return;
+        }
+        if let Some((_, _, sender)) = &self.live.game_osc {
+            for (addr, args) in pending {
+                sender.send_floats(&addr, &args);
+                self.editor.game.osc_sent += 1;
+            }
+        }
+    }
+
+    /// Streams camera zones, light spots, and hand tips over UDP OSC to the active game,
+    /// and feeds pointer X to the built-in Room Breaker game when active.
+    fn stream_game_vision(&mut self, seen: &vision::Seen) {
+        let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
+        if self.editor.builtin_game_active() && w > 0.0 {
+            self.editor.game.pointer_x = seen
+                .hands
+                .first()
+                .map(|hand| (lumap_vision::gestures::pinch_point(hand).x / w) as f32)
+                .or_else(|| seen.spot.map(|(pos, _)| (pos.x / w) as f32));
+        }
+        if !self.ensure_game_osc(true) {
+            return;
         }
         let Some((_, _, sender)) = &self.live.game_osc else {
             return;

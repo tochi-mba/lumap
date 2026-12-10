@@ -9,10 +9,6 @@ use serde::Deserialize;
 /// A refused request: the HTTP status and a message for the client.
 pub(crate) type Refusal = (u16, String);
 
-/// Settle time of `GET /lab/camera.png` without `settle_ms`.
-const DEFAULT_SETTLE_MS: u64 = 300;
-/// Frames of `GET /lab/camera.png` without `frames`.
-const DEFAULT_FRAMES: u64 = 3;
 /// Longest settle time a camera photo may ask for.
 const MAX_SETTLE_MS: u64 = 10_000;
 /// Most frames a camera photo may take the median of.
@@ -211,11 +207,11 @@ fn pairs(query: &str) -> Result<Vec<(&str, &str)>, Refusal> {
 }
 
 fn camera(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
-    let (mut settle_ms, mut frames) = (DEFAULT_SETTLE_MS, DEFAULT_FRAMES);
+    let (mut settle_ms, mut frames) = (None, None);
     for &(key, value) in query {
         match key {
-            "settle_ms" => settle_ms = number(key, value, 0, MAX_SETTLE_MS)?,
-            "frames" => frames = number(key, value, 1, MAX_FRAMES)?,
+            "settle_ms" => settle_ms = Some(number(key, value, 0, MAX_SETTLE_MS)?),
+            "frames" => frames = Some(number(key, value, 1, MAX_FRAMES)? as u32),
             _ => {
                 return Err((
                     400,
@@ -226,10 +222,7 @@ fn camera(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
             }
         }
     }
-    Ok(LabRequest::Camera {
-        settle_ms,
-        frames: frames as u32,
-    })
+    Ok(LabRequest::Camera { settle_ms, frames })
 }
 
 /// Most log lines one request returns.

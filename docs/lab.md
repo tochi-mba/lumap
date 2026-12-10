@@ -111,8 +111,10 @@ action list.
   is on (never during a show or scan) and shows "Camera moved N px since the scan" with
   Re-align and Rescan when two checks in a row agree on 2 px or more.
 - `GET /lab/camera.json` returns camera details (`looking` is true while the cameras are still
-  being listed, when an empty `devices` means "not known yet"). `GET /lab/camera.png?settle_ms=300&frames=3`
-  returns a settled per-pixel median. A camera that had to be started for the photo is waited
+  being listed, when an empty `devices` means "not known yet", and `lag_ms` reports the last
+  measured scan lag in milliseconds). `GET /lab/camera.png` (or `?settle_ms=300&frames=3`)
+  defaults its settle wait and median frame count from `camera_lag` when query parameters are
+  omitted, and returns a settled per-pixel median. A camera that had to be started for the photo is waited
   for (up to 15 s): the settle time counts from its first picture of the room, and a camera
   that sends only black or a sign (a phone's loading spinner) is answered with 503 and why,
   never with a black photo (a camera that sends none for 15 s is started afresh once before
@@ -297,8 +299,11 @@ the frame, a display's refresh), `worst_ms`, `slowest_part` (`slowest_ms`), and
 `heaviest_sources` (`[{id, ms}]`). A show that runs slow with little work and much waiting is not
 short of processor.
 
-Each entry of `content` says how late its picture is (`behind`, in seconds): a film whose decoder
-does not keep up with the show's clock falls behind, and anything over a frame or two is seen.
+- `GET /lab/state` also gives each mapped surface a `usable_area` object reporting the clear,
+  un-feathered projector area (`clear_fraction`, pixel rect `clear_px`), scan focus
+  (`sharpest_px`, `sharp`), and ambient brightness (`black`, `lift`, `dark`). Each entry of `content` says how late its picture is (`behind`, in seconds): a film whose decoder
+  does not keep up with the show's clock falls behind against the live cue clock, and anything over `0.5 s`
+  shows in both `/lab/state` (`content[].behind`) and the status bar.
 
 `game` in `/lab/state` reports Game Mode (`enabled`, `phase`, `sender`, `builtin`, `hud`,
 `last_export`), connected controller status + `location`, beacon scan state, and Room Lamp /

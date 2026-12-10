@@ -132,6 +132,18 @@ pub struct GameRuntime {
     pub last_lightbar_sent_at: Option<Instant>,
     /// Live snapshot of a running/failed optical controller location scan.
     pub beacon_view: Option<crate::editor::scan::beacon::BeaconView>,
+    /// Phone remote touch gamepad steer (`-1.0..=1.0`).
+    pub phone_steer: f32,
+    /// Phone remote touch pad horizontal target (`0.0..=1.0`).
+    pub phone_pointer_x: Option<f32>,
+    /// Expiry instant for active phone gamepad steer/pointer input.
+    pub phone_input_until: Option<Instant>,
+    /// Pending one-shot launch press from the phone remote gamepad.
+    pub phone_launch: bool,
+    /// Pending one-shot restart press from the phone remote gamepad.
+    pub phone_restart: bool,
+    /// Queued OSC `(address, floats)` messages from phone gamepad inputs.
+    pub pending_game_osc: Vec<(String, Vec<f32>)>,
 }
 
 impl Default for GameRuntime {
@@ -161,6 +173,12 @@ impl Default for GameRuntime {
             last_sent_lightbar: None,
             last_lightbar_sent_at: None,
             beacon_view: None,
+            phone_steer: 0.0,
+            phone_pointer_x: None,
+            phone_input_until: None,
+            phone_launch: false,
+            phone_restart: false,
+            pending_game_osc: Vec::new(),
         }
     }
 }
@@ -253,7 +271,56 @@ impl Editor {
         }
     }
 
-    /// Advances the built-in Room Breaker simulation with keyboard + optional camera/gamepad input.
+    /// Applies touch gamepad input from the phone remote to both the built-in game and the
+    /// external OSC outbound queue when Game Mode is enabled.
+    pub fn apply_phone_gamepad(
+        &mut self,
+        steer: Option<f32>,
+        pointer_x: Option<f32>,
+        launch: bool,
+        restart: bool,
+        now: Instant,
+    ) -> bool {
+        if !self.project.game.enabled {
+            return false;
+        }
+        let hold = Duration::from_millis(600);
+        if let Some(s) = steer {
+            let clamped = s.clamp(-1.0, 1.0);
+            self.game.phone_steer = clamped;
+            self.game.phone_input_until = Some(now + hold);
+            self.game
+                .pending_game_osc
+                .push(("/lumap/gamepad/steer".into(), vec![clamped]));
+        }
+        if let Some(px) = pointer_x {
+            let clamped = px.clamp(0.0, 1.0);
+            self.game.phone_pointer_x = Some(clamped);
+            self.game.phone_input_until = Some(now + hold);
+            self.game
+                .pending_game_osc
+                .push(("/lumap/gamepad/pointer".into(), vec![clamped]));
+        }
+        if launch {
+            self.game.phone_launch = true;
+            self.game
+                .pending_game_osc
+                .push(("/lumap/gamepad/launch".into(), vec![1.0]));
+        }
+        if restart {
+            if self.builtin_game_active() {
+                self.restart_builtin_game();
+            } else {
+                self.game.phone_restart = true;
+            }
+            self.game
+                .pending_game_osc
+                .push(("/lumap/gamepad/restart".into(), vec![1.0]));
+        }
+        true
+    }
+
+    /// Advances the built-in Room Breaker simulation with keyboard + optional camera/gamepad/phone input.
     pub fn tick_builtin_game(&mut self, now: Instant, mut input: ArcadeInput) {
         let Some(arcade) = &self.game.arcade else {
             return;
@@ -264,6 +331,24 @@ impl Editor {
             .map_or(1.0 / 60.0, |prev| now.duration_since(prev).as_secs_f32())
             .clamp(0.001, 0.05);
         self.game.last_tick = Some(now);
+        if self.game.phone_input_until.is_none_or(|until| now > until) {
+            self.game.phone_steer = 0.0;
+            self.game.phone_pointer_x = None;
+            self.game.phone_input_until = None;
+        } else {
+            if input.axis_x.abs() < f32::EPSILON {
+                input.axis_x = self.game.phone_steer;
+            }
+            if input.pointer_x.is_none() {
+                input.pointer_x = self.game.phone_pointer_x;
+            }
+        }
+        if std::mem::take(&mut self.game.phone_launch) {
+            input.launch = true;
+        }
+        if std::mem::take(&mut self.game.phone_restart) {
+            input.restart = true;
+        }
         if input.pointer_x.is_none() {
             input.pointer_x = self.game.pointer_x;
         }
@@ -669,5 +754,31 @@ mod tests {
         assert!(e.game_lightbar_control(&ParamValue::Text("10, 20, 30, 15, 20".into())));
         assert_eq!(e.project.game.lightbar.flash_on, 15);
         assert_eq!(e.project.game.lightbar.flash_off, 20);
+    }
+
+    #[test]
+    fn phone_gamepad_drives_builtin_game_and_queues_osc() {
+        let mut e = Editor::new(demo_project(), None);
+        let t0 = Instant::now();
+        assert!(!e.apply_phone_gamepad(Some(0.5), None, true, false, t0));
+
+        e.start_builtin_game();
+        assert!(e.builtin_game_hud().unwrap().waiting_launch);
+        assert!(e.apply_phone_gamepad(None, Some(0.8), true, false, t0));
+        assert_eq!(e.game.pending_game_osc.len(), 2);
+        assert_eq!(e.game.pending_game_osc[0].0, "/lumap/gamepad/pointer");
+        assert_eq!(e.game.pending_game_osc[1].0, "/lumap/gamepad/launch");
+
+        e.tick_builtin_game(t0 + Duration::from_millis(16), ArcadeInput::default());
+        assert!(!e.builtin_game_hud().unwrap().waiting_launch);
+
+        // Restart over phone parks back on waiting_launch and queues OSC restart.
+        assert!(e.apply_phone_gamepad(None, None, false, true, t0 + Duration::from_millis(32)));
+        assert!(e.builtin_game_hud().unwrap().waiting_launch);
+        assert!(e
+            .game
+            .pending_game_osc
+            .iter()
+            .any(|(addr, _)| addr == "/lumap/gamepad/restart"));
     }
 }

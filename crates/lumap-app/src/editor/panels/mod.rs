@@ -27,6 +27,10 @@ pub trait FileDialogs {
     fn pick_mapping(&mut self) -> Option<PathBuf>;
     /// Choose where to export a `.lumap-map.toml` room mapping.
     fn save_mapping(&mut self, suggested_name: &str) -> Option<PathBuf>;
+    /// Choose an audio file for an ambient piece.
+    fn pick_sound(&mut self) -> Option<PathBuf>;
+    /// Choose a JSON track file for an ambient piece's moving sound.
+    fn pick_track(&mut self) -> Option<PathBuf>;
 }
 
 /// The real dialogs.
@@ -80,6 +84,16 @@ impl FileDialogs for NativeDialogs {
             .set_file_name(format!("{slug}.lumap-map.toml"))
             .save_file()
     }
+    fn pick_sound(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("sound", &lumap_sources::audio::EXTENSIONS)
+            .pick_file()
+    }
+    fn pick_track(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("track json", &["json"])
+            .pick_file()
+    }
 }
 
 /// Scripted dialogs for tests.
@@ -100,6 +114,10 @@ pub struct FakeDialogs {
     pub mapping_open: Option<PathBuf>,
     /// Returned by the next `save_mapping`.
     pub mapping_save: Option<PathBuf>,
+    /// Returned by the next `pick_sound`.
+    pub sound: Option<PathBuf>,
+    /// Returned by the next `pick_track`.
+    pub track: Option<PathBuf>,
 }
 
 #[cfg(test)]
@@ -124,6 +142,12 @@ impl FileDialogs for FakeDialogs {
     }
     fn save_mapping(&mut self, _suggested_name: &str) -> Option<PathBuf> {
         self.mapping_save.take()
+    }
+    fn pick_sound(&mut self) -> Option<PathBuf> {
+        self.sound.take()
+    }
+    fn pick_track(&mut self) -> Option<PathBuf> {
+        self.track.take()
     }
 }
 
@@ -230,6 +254,12 @@ pub struct Actions {
     pub export_companion_sdk: bool,
     /// Start (`Some(true)`) or cancel (`Some(false)`) controller lightbar location scan.
     pub locate_controller: Option<bool>,
+    /// Pick an audio file for this ambient piece id.
+    pub ambient_sound_pick: Option<String>,
+    /// Pick an optional JSON track file for this ambient piece id.
+    pub ambient_track_pick: Option<String>,
+    /// Play this ambient piece's sound once as a preview.
+    pub ambient_sound_preview: Option<String>,
 }
 
 /// Transient UI state for the panels.
@@ -501,18 +531,39 @@ pub fn status_bar(
     banner: &crate::update::flow::Banner,
     check: &crate::update::CheckUi,
     moved: &crate::editor::moved::Watch,
+    keeping_room: bool,
     actions: &mut Actions,
 ) {
     egui::Panel::bottom("lumap-status").show(ui, |ui| {
         ui.horizontal(|ui| {
             update_banner(ui, banner, actions);
             camera_moved(ui, moved, actions);
+            if keeping_room {
+                crate::theme::pill(ui, "Keeping room", true).on_hover_text(
+                    "Starts with the computer and relaunches automatically if it stalls.",
+                );
+                ui.separator();
+            }
             if let Some(msg) = pace.busy_message() {
                 ui.label(
                     RichText::new(msg)
                         .color(crate::theme::LIVE)
                         .family(crate::theme::strong_family()),
                 );
+                ui.separator();
+            }
+            let lagging = editor.sources.lagging_videos();
+            if let Some((worst_id, worst_s)) = lagging.first() {
+                let tip: String = lagging
+                    .iter()
+                    .map(|(id, s)| format!("{id}: {s:.1} s behind"))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                ui.label(
+                    RichText::new(format!("Video behind: {worst_id} ({worst_s:.1} s)"))
+                        .color(crate::theme::LIVE),
+                )
+                .on_hover_text(tip);
                 ui.separator();
             }
             settings::check_button(ui, check, actions, "Check updates");
