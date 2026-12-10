@@ -3,9 +3,11 @@
 
 use super::{camera_error, lock, CameraBackend, CameraInfo, CameraStream, CaptureSettings, Slot};
 use crate::{Frame, SourceError};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
+
+static NEXT_FAKE_SCOPE: AtomicU64 = AtomicU64::new(1);
 
 /// Draws frame number `n` (counting from 0) of a fake camera.
 pub type FrameFn = Arc<dyn Fn(u64) -> Frame + Send + Sync>;
@@ -21,6 +23,7 @@ const SOLID_FPS: u32 = 30;
 /// [`FakeCamera::advance`], so tests are deterministic. The `settings` passed to `open` are
 /// ignored: frames come in whatever size the frame function draws.
 pub struct FakeCamera {
+    scope: u64,
     cameras: Vec<CameraInfo>,
     frames: FrameFn,
     fps: Option<u32>,
@@ -51,6 +54,7 @@ impl FakeCamera {
 
     fn build(cameras: Vec<CameraInfo>, fps: Option<u32>, frames: FrameFn) -> Self {
         Self {
+            scope: NEXT_FAKE_SCOPE.fetch_add(1, Ordering::Relaxed),
             cameras,
             frames,
             fps,
@@ -88,6 +92,10 @@ impl FakeCamera {
 }
 
 impl CameraBackend for FakeCamera {
+    fn scope(&self) -> u64 {
+        self.scope
+    }
+
     fn list(&self) -> Vec<CameraInfo> {
         self.cameras.clone()
     }

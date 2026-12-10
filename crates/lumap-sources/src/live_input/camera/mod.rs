@@ -96,6 +96,10 @@ pub trait CameraStream: Send + Sync {
 
 /// A way of reaching cameras: the real one ([`FfmpegCamera`]) or a stand-in ([`FakeCamera`]).
 pub trait CameraBackend: Send + Sync {
+    /// Registry isolation scope (`0` for the shared hardware camera registry; unique per fake).
+    fn scope(&self) -> u64 {
+        0
+    }
     /// The cameras connected now, in the order the system lists them.
     fn list(&self) -> Vec<CameraInfo>;
     /// Starts a camera by name (or id); an empty `device` is the first camera.
@@ -162,7 +166,7 @@ impl Slot {
 /// One camera's running stream. Its lock is held while the camera is being opened, so a camera
 /// is never opened twice at once.
 type Running = Arc<Mutex<Option<Weak<dyn CameraStream>>>>;
-type Registry = Mutex<HashMap<String, Running>>;
+type Registry = Mutex<HashMap<(u64, String), Running>>;
 
 fn registry() -> &'static Registry {
     static REGISTRY: OnceLock<Registry> = OnceLock::new();
@@ -203,7 +207,11 @@ pub fn shared(
             Arc::strong_count(running) > 1
                 || lock(running).as_ref().is_some_and(|s| s.strong_count() > 0)
         });
-        Arc::clone(cameras.entry(device.to_string()).or_default())
+        Arc::clone(
+            cameras
+                .entry((backend.scope(), device.to_string()))
+                .or_default(),
+        )
     };
     let mut stream = lock(&running);
     let live = stream

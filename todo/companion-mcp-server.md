@@ -4,7 +4,7 @@ title: Built-in Model Context Protocol server for AI Companion control
 status: open
 priority: 2
 area: companion
-files: [crates/lumap-control/src/web.rs, crates/lumap-app/src/editor/state/companion.rs]
+files: [crates/lumap-control/src/web/mod.rs, crates/lumap-app/src/editor/state/companion.rs]
 depends: []
 added: 2026-12-10
 ---

@@ -4,7 +4,7 @@ title: Assistant: ask from the phone remote, with approvals
 status: open
 priority: 2
 area: assistant
-files: [crates/lumap-control/src/web.rs]
+files: [crates/lumap-control/src/web/mod.rs]
 depends: []
 added: 2026-12-08
 ---

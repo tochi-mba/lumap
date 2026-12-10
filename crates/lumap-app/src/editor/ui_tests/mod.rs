@@ -50,8 +50,11 @@ fn settings_guard() -> std::sync::MutexGuard<'static, ()> {
 
 fn config_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
-    let dir = DIR.get_or_init(|| tempfile::tempdir().unwrap());
-    std::env::set_var("LUMAP_CONFIG_DIR", dir.path());
+    let dir = DIR.get_or_init(|| {
+        let d = tempfile::tempdir().unwrap();
+        std::env::set_var("LUMAP_CONFIG_DIR", d.path());
+        d
+    });
     dir.path().to_path_buf()
 }
 
@@ -71,6 +74,7 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
         start_up: false,
     };
     let mut app = LumapApp::new(editor, &launch, monitors(), wgpu::TextureFormat::Rgba8Unorm);
+    app.editor.autosave = crate::autosave::Autosave::new(std::time::Duration::from_secs(3600));
     app.panels.dialogs = Box::new(FakeDialogs::default());
     // A fake camera, so no test touches a real webcam or lists the machine's devices: for the
     // editor's own camera use and for camera content alike.

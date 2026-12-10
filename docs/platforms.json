@@ -10,7 +10,7 @@
     { "id": "video", "capability": "Video through ffmpeg (bundled on Windows; PATH elsewhere)", "windows": "supported", "macos": "supported", "linux": "supported", "test": "ffmpeg_is_found_in_the_setting_then_beside_the_exe_then_on_the_path" },
     { "id": "sequences", "capability": "Image sequences and GIFs", "windows": "supported", "macos": "supported", "linux": "supported", "test": "folder_and_gif_sources" },
     { "id": "generators", "capability": "Animated generators, curated architectural scenes, and view-independent optical illusions", "windows": "supported", "macos": "supported", "linux": "supported", "test": "every_generator_is_deterministic_and_consistent" },
-    { "id": "looks", "capability": "Thirty-one built-in looks and live widgets ready from the Content Library", "windows": "supported", "macos": "supported", "linux": "supported", "test": "applying_a_look_points_the_surface_at_it_and_is_idempotent" },
+    { "id": "looks", "capability": "Forty-five built-in looks and live widgets ready from the Content Library", "windows": "supported", "macos": "supported", "linux": "supported", "test": "applying_a_look_points_the_surface_at_it_and_is_idempotent" },
     { "id": "live-spout", "capability": "Live input from Spout senders", "windows": "supported", "macos": "n/a", "linux": "n/a", "test": "lifecycle" },
     { "id": "live-syphon", "capability": "Live input from Syphon servers", "windows": "n/a", "macos": "planned", "linux": "n/a", "test": "" },
     { "id": "camera", "capability": "Webcam capture and Camera live input", "windows": "supported", "macos": "supported", "linux": "supported", "test": "crates/lumap-sources/src/live_input/camera" },

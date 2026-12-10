@@ -1,0 +1,387 @@
+#![allow(clippy::unwrap_used)]
+
+use super::*;
+use std::io::Write;
+use std::net::TcpStream;
+
+fn http(addr: SocketAddr, method: &str, path: &str, body: &str) -> (u16, String) {
+    http_with(
+        addr,
+        method,
+        path,
+        body,
+        "Content-Type: application/json\r\n",
+    )
+}
+
+fn http_with(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    body: &str,
+    headers: &str,
+) -> (u16, String) {
+    let mut s = TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    write!(s, "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+    let mut text = String::new();
+    s.read_to_string(&mut text).unwrap();
+    let status: u16 = text.split_whitespace().nth(1).unwrap().parse().unwrap();
+    let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+    (status, body)
+}
+
+#[test]
+fn routing_is_pure() {
+    let mut state = RemoteState::default();
+    state
+        .params
+        .insert("/show/master".into(), ParamValue::Number(1.0));
+    assert_eq!(route("GET", "/", "", &state).0, 200);
+    assert!(route("GET", "/?x=1", "", &state)
+        .2
+        .contains("<title>lumap remote"));
+    let (status, mime, json) = route("GET", "/api/state", "", &state);
+    assert_eq!((status, mime), (200, "application/json"));
+    assert!(json.contains("/show/master"));
+    assert_eq!(
+        route(
+            "POST",
+            "/api/param",
+            r#"{"address":"/show/master","value":0.5}"#,
+            &state
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        route(
+            "POST",
+            "/api/param",
+            r#"{"address":"bad","value":0.5}"#,
+            &state
+        )
+        .0,
+        400
+    );
+    assert_eq!(route("POST", "/api/param", "not json", &state).0, 400);
+    assert_eq!(route("POST", "/api/cue/go", "", &state).0, 200);
+    assert_eq!(route("POST", "/api/cue/go", r#"{"id":"x"}"#, &state).0, 200);
+    assert_eq!(route("POST", "/api/cue/go", "[1", &state).0, 400);
+    assert_eq!(route("GET", "/nope", "", &state).0, 404);
+    assert_eq!(
+        commands(
+            "POST",
+            "/api/param",
+            r#"{"address":"/show/blackout","value":true}"#
+        ),
+        vec![RemoteCommand::Param(ParamPatch {
+            address: ParamAddress::parse("/show/blackout").unwrap(),
+            value: ParamValue::Bool(true)
+        })]
+    );
+    assert_eq!(
+        commands("POST", "/api/cue/go", ""),
+        vec![RemoteCommand::CueGo(None)]
+    );
+    assert_eq!(
+        commands("POST", "/api/cue/go", r#"{"id":"c1"}"#),
+        vec![RemoteCommand::CueGo(Some("c1".into()))]
+    );
+    assert!(commands("POST", "/api/param", "junk").is_empty());
+    assert!(commands("GET", "/api/state", "").is_empty());
+
+    let (code, _, body) = route(
+        "POST",
+        "/api/notify",
+        r#"{"topic":"alert","title":"Front Door","color":[250,204,21]}"#,
+        &RemoteState::default(),
+    );
+    assert_eq!((code, body), (200, "{\"ok\":true}".to_string()));
+    assert_eq!(
+        route("POST", "/api/notify", "{}", &RemoteState::default()).0,
+        400
+    );
+    let cmds = commands(
+        "POST",
+        "/api/notify",
+        r#"{"topic":"alert","title":"Front Door"}"#,
+    );
+    assert_eq!(
+        cmds,
+        vec![RemoteCommand::Notify {
+            topic: "alert".into(),
+            title: "Front Door".into(),
+            body: String::new(),
+            color: None,
+        }]
+    );
+}
+
+#[test]
+fn server_round_trip() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    let mut state = RemoteState {
+        name: "Test show".into(),
+        ..Default::default()
+    };
+    state
+        .params
+        .insert("/show/master".into(), ParamValue::Number(0.75));
+    state.cues.push(RemoteCue {
+        id: "c1".into(),
+        name: "One".into(),
+        fade: 2.0,
+    });
+    server.publish(state);
+    let (status, page) = http(addr, "GET", "/", "");
+    assert_eq!(status, 200);
+    assert!(page.contains("lumap remote"));
+    let (status, json) = http(addr, "GET", "/api/state", "");
+    assert_eq!(status, 200);
+    let parsed: RemoteState = serde_json::from_str(&json).unwrap();
+    assert_eq!(parsed.name, "Test show");
+    assert_eq!(parsed.cues[0].id, "c1");
+    assert_eq!(
+        http(
+            addr,
+            "POST",
+            "/api/param",
+            r#"{"address":"/show/master","value":0.25}"#
+        )
+        .0,
+        200
+    );
+    assert_eq!(http(addr, "POST", "/api/cue/go", r#"{"id":"c1"}"#).0, 200);
+    assert_eq!(http(addr, "POST", "/api/param", "nope").0, 400);
+    assert_eq!(http(addr, "GET", "/missing", "").0, 404);
+    std::thread::sleep(Duration::from_millis(100));
+    let cmds = server.drain();
+    assert_eq!(cmds.len(), 2, "{cmds:?}");
+    assert!(matches!(&cmds[0], RemoteCommand::Param(p) if p.value == ParamValue::Number(0.25)));
+    assert_eq!(cmds[1], RemoteCommand::CueGo(Some("c1".into())));
+    assert!(server.drain().is_empty());
+    assert!(format!("{server:?}").contains("RemoteServer"));
+    drop(server);
+    let taken = RemoteServer::bind(0).unwrap();
+    assert!(RemoteServer::bind(taken.addr().port()).is_err());
+}
+
+#[test]
+fn only_json_from_this_page_may_post() {
+    let json = Some("application/json");
+    let host = Some("192.168.1.2:8080");
+    assert!(post_allowed("GET", None, Some("http://evil.example"), host));
+    assert!(
+        post_allowed("POST", json, None, host),
+        "phones send no Origin"
+    );
+    assert!(post_allowed(
+        "POST",
+        Some("Application/JSON; charset=utf-8"),
+        Some("http://192.168.1.2:8080"),
+        host
+    ));
+    assert!(!post_allowed("POST", Some("text/plain"), None, host));
+    assert!(!post_allowed("POST", None, None, host));
+    assert!(!post_allowed(
+        "POST",
+        json,
+        Some("http://evil.example"),
+        host
+    ));
+    assert!(!post_allowed(
+        "POST",
+        json,
+        Some("http://192.168.1.2:8080"),
+        None
+    ));
+    assert!(!post_allowed("POST", json, Some("null"), host));
+}
+
+#[test]
+fn cross_site_posts_change_nothing() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    let body = r#"{"address":"/show/master","value":0.3}"#;
+    let plain = "Content-Type: text/plain\r\n";
+    assert_eq!(http_with(addr, "POST", "/api/param", body, plain).0, 403);
+    let foreign = "Content-Type: application/json\r\nOrigin: http://evil.example\r\n";
+    assert_eq!(http_with(addr, "POST", "/api/cue/go", "", foreign).0, 403);
+    let own = format!("Content-Type: application/json\r\nOrigin: http://{addr}\r\n");
+    assert_eq!(http_with(addr, "POST", "/api/param", body, &own).0, 200);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(server.drain().len(), 1, "only the page's own POST counts");
+}
+
+#[test]
+fn page_never_builds_markup_from_names() {
+    assert!(!PAGE.contains("innerHTML"));
+}
+
+#[test]
+fn helpers() {
+    let (w, modules) = qr_modules("http://192.168.1.2:8080").unwrap();
+    assert!(w >= 21);
+    assert_eq!(modules.len(), w * w);
+    assert!(modules.iter().any(|m| *m) && modules.iter().any(|m| !*m));
+    assert!(
+        qr_modules(&"x".repeat(10_000)).is_none(),
+        "too long for any QR version"
+    );
+    let _ = lan_ip();
+}
+
+#[test]
+fn companion_endpoints_parse_and_validate() {
+    let state = RemoteState {
+        companion: Some(serde_json::json!({
+            "protocol": lumap_core::companion::PROTOCOL_VERSION,
+            "enabled": true
+        })),
+        ..Default::default()
+    };
+    let (code, _, body) = route("GET", "/api/companion", "", &state);
+    assert_eq!(code, 200);
+    assert!(body.contains(lumap_core::companion::PROTOCOL_VERSION));
+
+    let mv = route(
+        "POST",
+        "/api/companion/move",
+        r#"{"x":0.4,"y":0.5,"instant":true}"#,
+        &state,
+    );
+    assert_eq!(mv.0, 200);
+    assert_eq!(
+        commands(
+            "POST",
+            "/api/companion/move",
+            r#"{"x":0.4,"y":0.5,"instant":true}"#
+        )
+        .len(),
+        1
+    );
+    assert_eq!(route("POST", "/api/companion/move", "{}", &state).0, 400);
+
+    let say = route(
+        "POST",
+        "/api/companion/say",
+        r#"{"text":"Hello wall","mood":"happy","speak":true}"#,
+        &state,
+    );
+    assert_eq!(say.0, 200);
+    assert_eq!(
+        route(
+            "POST",
+            "/api/companion/mood",
+            r#"{"mood":"bad_mood"}"#,
+            &state
+        )
+        .0,
+        400
+    );
+    assert_eq!(
+        route(
+            "POST",
+            "/api/companion/dead_zones",
+            r#"{"label":"Window","rect":[0.1,0.1,0.2,0.2],"reason":"window"}"#,
+            &state
+        )
+        .0,
+        200
+    );
+    assert_eq!(route("GET", "/api/companion/zones", "", &state).0, 200);
+    assert_eq!(
+        route(
+            "POST",
+            "/api/companion/vision",
+            r#"{"mode":"split_compare","mask_blurry_zones":true,"mask_fill":"transparent"}"#,
+            &state
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        commands(
+            "POST",
+            "/api/companion/surfaces",
+            r#"{"allow":["door"],"block":["lamp"]}"#
+        )
+        .len(),
+        1
+    );
+    assert_eq!(
+        route("POST", "/api/companion/vision", "not-json", &state).0,
+        400
+    );
+}
+
+#[test]
+fn companion_events_filters_by_since() {
+    let state = RemoteState {
+        companion_events: Some(serde_json::json!({
+            "protocol": lumap_core::companion::PROTOCOL_VERSION,
+            "latest_seq": 2,
+            "events": [
+                { "seq": 1, "kind": "person_entered" },
+                { "seq": 2, "kind": "speech_finished" }
+            ]
+        })),
+        ..Default::default()
+    };
+    let all = route("GET", "/api/companion/events", "", &state);
+    assert_eq!(all.0, 200);
+    assert!(all.2.contains("person_entered") && all.2.contains("speech_finished"));
+    let since = route("GET", "/api/companion/events?since=1", "", &state);
+    assert_eq!(since.0, 200);
+    assert!(!since.2.contains("person_entered") && since.2.contains("speech_finished"));
+    assert_eq!(
+        route("GET", "/api/companion/events?since=abc", "", &state).0,
+        400
+    );
+}
+
+#[test]
+fn gamepad_endpoints_parse_and_validate() {
+    let state = RemoteState {
+        game: Some(RemoteGame {
+            active: true,
+            builtin: true,
+            score: 120,
+            lives: 3,
+            wave: 2,
+            waiting_launch: true,
+            game_over: false,
+        }),
+        ..Default::default()
+    };
+    let (code, _, json) = route("GET", "/api/state", "", &state);
+    assert_eq!(code, 200);
+    assert!(json.contains("\"score\":120"));
+
+    assert_eq!(
+        route(
+            "POST",
+            "/api/game/input",
+            r#"{"pointer_x":0.6,"launch":true}"#,
+            &state
+        )
+        .0,
+        200
+    );
+    assert_eq!(route("POST", "/api/game/input", "not json", &state).0, 400);
+    assert_eq!(
+        commands(
+            "POST",
+            "/api/game/input",
+            r#"{"steer":2.5,"pointer_x":0.4,"launch":true,"restart":false}"#
+        ),
+        vec![RemoteCommand::GameInput {
+            steer: Some(1.0),
+            pointer_x: Some(0.4),
+            launch: true,
+            restart: false,
+        }]
+    );
+}

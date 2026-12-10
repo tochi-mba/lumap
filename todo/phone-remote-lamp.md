@@ -4,7 +4,7 @@ title: Expose Room Lamp colour wheel, brightness, mode, and effect controls in t
 status: open
 priority: 3
 area: control
-files: [crates/lumap-control/src/web.rs, crates/lumap-core/src/haptics.rs, crates/lumap-app/src/editor/state/control.rs]
+files: [crates/lumap-control/src/web/mod.rs, crates/lumap-core/src/haptics.rs, crates/lumap-app/src/editor/state/control.rs]
 depends: []
 added: 2026-12-09
 ---

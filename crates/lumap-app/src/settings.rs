@@ -164,9 +164,10 @@ mod tests {
         assert!(Settings::load_from(&dir.path().join("missing.toml")).is_err());
         std::fs::write(&path, "not = [toml").unwrap();
         assert!(Settings::load_from(&path).is_err());
+        std::fs::write(dir.path().join("file-as-dir"), b"not a directory").unwrap();
         assert!(Settings::default()
             .save_to(&dir.path().join("file-as-dir").join("x").join("s.toml"))
-            .is_ok());
+            .is_err());
     }
 
     #[test]

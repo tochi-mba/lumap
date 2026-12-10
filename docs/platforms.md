@@ -14,7 +14,7 @@ Totals: windows: 35 supported, macos: 26 supported, linux: 25 supported.
 | Video through ffmpeg (bundled on Windows; PATH elsewhere) | supported | supported | supported | `ffmpeg_is_found_in_the_setting_then_beside_the_exe_then_on_the_path` |
 | Image sequences and GIFs | supported | supported | supported | `folder_and_gif_sources` |
 | Animated generators, curated architectural scenes, and view-independent optical illusions | supported | supported | supported | `every_generator_is_deterministic_and_consistent` |
-| Thirty-one built-in looks and live widgets ready from the Content Library | supported | supported | supported | `applying_a_look_points_the_surface_at_it_and_is_idempotent` |
+| Forty-five built-in looks and live widgets ready from the Content Library | supported | supported | supported | `applying_a_look_points_the_surface_at_it_and_is_idempotent` |
 | Live input from Spout senders | supported | n/a | n/a | `lifecycle` |
 | Live input from Syphon servers | n/a | planned | n/a | `` |
 | Webcam capture and Camera live input | supported | supported | supported | `crates/lumap-sources/src/live_input/camera` |

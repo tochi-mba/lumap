@@ -93,8 +93,9 @@ mod tests {
 
     #[test]
     fn timer() {
-        let mut a = Autosave::new(Duration::from_secs(10));
         let start = Instant::now();
+        let mut a = Autosave::new(Duration::from_secs(10));
+        a.mark_saved(start);
         assert!(!a.due(true, start));
         assert!(!a.due(true, start + Duration::from_secs(9)));
         assert!(a.due(true, start + Duration::from_secs(11)));
@@ -103,7 +104,7 @@ mod tests {
             "clean projects never autosave"
         );
         let left = a.due_in(start + Duration::from_secs(4));
-        assert!(left > Duration::from_millis(5900) && left <= Duration::from_secs(6));
+        assert_eq!(left, Duration::from_secs(6));
         assert_eq!(a.due_in(start + Duration::from_secs(40)), Duration::ZERO);
         a.mark_saved(start + Duration::from_secs(11));
         assert!(!a.due(true, start + Duration::from_secs(15)));
@@ -112,6 +113,7 @@ mod tests {
 
     #[test]
     fn recovery_detection() {
+        use std::time::SystemTime;
         let dir = tempfile::tempdir().unwrap();
         let project = dir.path().join("show.lumap.toml");
         assert_eq!(recoverable(&project), None, "nothing to recover");
@@ -122,22 +124,32 @@ mod tests {
             Some(auto.clone()),
             "autosave without a project file"
         );
-        // Project saved after the autosave wins.
-        std::thread::sleep(Duration::from_millis(20));
+        // Project saved after the autosave wins (deterministic mtimes via set_modified).
+        let t_old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let t_mid = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_010);
+        let t_new = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_020);
         demo_project().save(&project).unwrap();
-        let newer = std::fs::metadata(&project).unwrap().modified().unwrap()
-            > std::fs::metadata(&auto).unwrap().modified().unwrap();
-        if newer {
-            assert_eq!(recoverable(&project), None);
-        }
+        std::fs::File::options()
+            .write(true)
+            .open(&auto)
+            .unwrap()
+            .set_modified(t_old)
+            .unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&project)
+            .unwrap()
+            .set_modified(t_mid)
+            .unwrap();
+        assert_eq!(recoverable(&project), None);
         // Autosave written again after the project is offered.
-        std::thread::sleep(Duration::from_millis(20));
-        demo_project().save(&auto).unwrap();
-        let newer = std::fs::metadata(&auto).unwrap().modified().unwrap()
-            > std::fs::metadata(&project).unwrap().modified().unwrap();
-        if newer {
-            assert_eq!(recoverable(&project), Some(auto.clone()));
-        }
+        std::fs::File::options()
+            .write(true)
+            .open(&auto)
+            .unwrap()
+            .set_modified(t_new)
+            .unwrap();
+        assert_eq!(recoverable(&project), Some(auto.clone()));
         discard(&project);
         assert!(!auto.exists());
         discard(&project);

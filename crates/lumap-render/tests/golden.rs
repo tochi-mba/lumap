@@ -84,9 +84,13 @@ fn software_matches_goldens() {
         for scene in scenes(&project) {
             let golden = golden_dir().join(format!("{name}.{}.png", scene.output_id));
             let actual = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
-            if update || !golden.exists() {
+            if update {
                 actual.save(&golden).unwrap();
                 eprintln!("wrote {}", golden.display());
+                continue;
+            }
+            if !golden.exists() {
+                failures.push(format!("missing golden PNG: {}", golden.display()));
                 continue;
             }
             let expected = image::open(&golden).unwrap().to_rgba8();
@@ -120,11 +124,12 @@ fn gpu_matches_software_oracle() {
             let d = diff(&oracle, &actual, Thresholds::GPU.tolerance).unwrap();
             eprintln!("{name}.{}: gpu vs software {d:?}", scene.output_id);
             if !Thresholds::GPU.accepts(&d) {
-                let base = golden_dir().join(format!("{name}.{}", scene.output_id));
-                actual.save(base.with_extension("gpu.actual.png")).unwrap();
+                actual
+                    .save(golden_dir().join(format!("{name}.{}.gpu.actual.png", scene.output_id)))
+                    .unwrap();
                 diff_image(&oracle, &actual, Thresholds::GPU.tolerance)
                     .unwrap()
-                    .save(base.with_extension("gpu.diff.png"))
+                    .save(golden_dir().join(format!("{name}.{}.gpu.diff.png", scene.output_id)))
                     .unwrap();
                 failures.push(format!("{name}.{}: {d:?}", scene.output_id));
             }

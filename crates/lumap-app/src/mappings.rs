@@ -403,10 +403,11 @@ mod tests {
         assert_eq!(rep.outputs, p.outputs.len());
         assert_eq!(rep.surfaces, p.surfaces.len());
         assert_eq!(rep.scans, 1);
+        assert_eq!(other.outputs[0].scan.as_deref(), Some("left.scan"));
         assert!(tmp
             .path()
             .join("showB")
-            .join("wall.scan")
+            .join("left.scan")
             .join("scan.toml")
             .is_file());
 

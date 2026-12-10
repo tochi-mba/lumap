@@ -13,13 +13,13 @@ use serde_json::{json, Value};
 use std::time::Instant;
 
 /// One of every action, aimed at the demo show's projectors, surfaces, content and cues.
-fn samples() -> Vec<Action> {
+fn samples(save_path: &std::path::Path) -> Vec<Action> {
     let s = |v: Value| serde_json::from_value::<Action>(v).unwrap();
     vec![
         s(json!({"do": "open", "path": "no/such/show.lumap.toml"})),
         Action::Demo,
         s(json!({"do": "new"})),
-        s(json!({"do": "save", "path": std::env::temp_dir().join("lumap-act-sweep.lumap.toml")})),
+        s(json!({"do": "save", "path": save_path})),
         Action::Step { step: 2 },
         s(json!({"do": "select", "what": "surface", "id": "logo"})),
         Action::AddSurface {
@@ -27,6 +27,7 @@ fn samples() -> Vec<Action> {
             name: None,
             corners: None,
         },
+        s(json!({"do": "rename_surface", "surface": "wall-left", "name": "Wall Left"})),
         s(json!({"do": "straight_screen", "projector": "left"})),
         s(json!({"do": "outline_surface", "projector": "left",
                  "points": [[0.1, 0.1], [0.5, 0.1], [0.3, 0.6]]})),
@@ -119,6 +120,20 @@ fn samples() -> Vec<Action> {
         s(json!({"do": "lamp", "mode": "ambient", "ambient": "light_bridge", "brightness": 80})),
         s(json!({"do": "notify", "topic": "alert", "title": "Sweep notice"})),
         s(json!({"do": "rule", "preset": "notification_rumble"})),
+        s(json!({"do": "save_mapping", "name": "sweep-spot", "include_scans": false})),
+        s(json!({"do": "apply_mapping", "spot": "no-such-spot"})),
+        s(
+            json!({"do": "export_mapping", "path": save_path.with_extension("lumap-map.toml"), "name": "sweep-spot", "include_scans": false}),
+        ),
+        s(
+            json!({"do": "import_mapping", "path": save_path.with_extension("no-such.lumap-map.toml")}),
+        ),
+        s(json!({"do": "delete_mapping", "spot": "no-such-spot"})),
+        s(
+            json!({"do": "companion", "enabled": true, "mood": "happy", "say": "Sweep", "speak": false}),
+        ),
+        s(json!({"do": "snap_edges", "surface": "wall-left", "reach": 8.0})),
+        s(json!({"do": "make_level", "surface": "wall-left"})),
     ]
 }
 
@@ -132,7 +147,7 @@ fn name(a: &Action) -> String {
 /// Every `do` the lab knows, read from the `Action` enum's source, so a new action without a
 /// sample here fails the sweep rather than slipping past it.
 fn every_name() -> Vec<String> {
-    let src = include_str!("../../../../lumap-control/src/lab/mod.rs");
+    let src = include_str!("../../../../lumap-control/src/lab/actions.rs").replace("\r\n", "\n");
     let body = src
         .split("pub enum Action {")
         .nth(1)
@@ -165,8 +180,12 @@ fn run(app: &mut LumapApp, a: &Action) -> Value {
 
 #[test]
 fn every_action_has_a_sample() {
+    let tmp = tempfile::tempdir().unwrap();
     let mut want = every_name();
-    let mut have: Vec<String> = samples().iter().map(name).collect();
+    let mut have: Vec<String> = samples(&tmp.path().join("sweep.lumap.toml"))
+        .iter()
+        .map(name)
+        .collect();
     want.sort();
     want.dedup();
     have.sort();
@@ -189,8 +208,10 @@ fn every_lab_action_is_documented() {
 
 #[test]
 fn no_action_panics_on_an_empty_show_live_or_not() {
+    let tmp = tempfile::tempdir().unwrap();
+    let save_path = tmp.path().join("sweep.lumap.toml");
     for live in [false, true] {
-        for a in samples() {
+        for a in samples(&save_path) {
             let mut app = app(Project::default());
             if live {
                 app.editor.enter_show_mode();
@@ -203,7 +224,9 @@ fn no_action_panics_on_an_empty_show_live_or_not() {
 
 #[test]
 fn live_the_show_changes_only_as_the_live_policy_allows() {
-    for a in samples() {
+    let tmp = tempfile::tempdir().unwrap();
+    let save_path = tmp.path().join("sweep.lumap.toml");
+    for a in samples(&save_path) {
         let mut app = app(demo_project());
         app.editor.enter_show_mode();
         let before = app.editor.project.clone();
@@ -219,6 +242,8 @@ fn live_the_show_changes_only_as_the_live_policy_allows() {
 
 #[test]
 fn an_edit_that_answers_ok_was_made() {
+    let tmp = tempfile::tempdir().unwrap();
+    let save_path = tmp.path().join("sweep.lumap.toml");
     // Actions that only exist to edit the show: `ok` from one of these means the show changed.
     // (The picture actions need a scanned projector, so the demo show answers them with an error.)
     let edits = [
@@ -231,7 +256,7 @@ fn an_edit_that_answers_ok_was_made() {
         "ambient_put",
         "add_source",
     ];
-    for a in samples()
+    for a in samples(&save_path)
         .into_iter()
         .filter(|a| edits.contains(&name(a).as_str()))
     {

@@ -4,7 +4,7 @@ title: Restyle Phone Remote to REX theme with Companion, Automations, Ambient co
 status: open
 priority: 2
 area: control
-files: [crates/lumap-control/assets/remote.html, crates/lumap-control/src/web.rs, crates/lumap-app/src/editor/state/control.rs]
+files: [crates/lumap-control/assets/remote.html, crates/lumap-control/src/web/mod.rs, crates/lumap-app/src/editor/state/control.rs]
 depends: []
 added: 2026-12-10
 ---

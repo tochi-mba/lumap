@@ -166,8 +166,15 @@ impl SafeMap {
                     .rev()
                     .find(|(_, r)| rect_contains(*r, u, v))
                     .map(|(id, _)| id.clone());
-                let b = sample_grid(blur_grid, u, v).flatten();
-                let l = sample_grid(light_grid, u, v).unwrap_or(1.0);
+                let b = sample_grid(blur_grid, u, v)
+                    .flatten()
+                    .filter(|px| px.is_finite());
+                let raw_blur_bad = sample_grid(blur_grid, u, v)
+                    .flatten()
+                    .is_some_and(|px| !px.is_finite());
+                let l_raw = sample_grid(light_grid, u, v).unwrap_or(1.0);
+                let l_bad = !l_raw.is_finite();
+                let l = if l_bad { 0.0 } else { l_raw };
 
                 let surface_allowed = surface.as_deref().is_none_or(|sid| {
                     let in_allow = config.allowed_surfaces.is_empty()
@@ -185,9 +192,11 @@ impl SafeMap {
                     && surface.is_none()
                 {
                     CellState::Unmapped
-                } else if config.auto_avoid_blur && b.is_some_and(|px| px > config.max_blur_px) {
+                } else if config.auto_avoid_blur
+                    && (raw_blur_bad || b.is_some_and(|px| px > config.max_blur_px))
+                {
                     CellState::AutoBlur
-                } else if config.auto_avoid_shadows && l < config.min_light {
+                } else if config.auto_avoid_shadows && (l_bad || l < config.min_light) {
                     CellState::AutoShadow
                 } else if in_clutter {
                     CellState::AutoClutter
@@ -252,8 +261,12 @@ impl SafeMap {
         cy: f32,
         size: [f32; 2],
     ) -> (Option<DeadZoneReason>, f32, Option<String>) {
-        let hw = size[0].clamp(0.04, 0.8) * 0.5;
-        let hh = size[1].clamp(0.04, 0.8) * 0.5;
+        let cx = if cx.is_finite() { cx } else { 0.5 };
+        let cy = if cy.is_finite() { cy } else { 0.5 };
+        let sx = if size[0].is_finite() { size[0] } else { 0.24 };
+        let sy = if size[1].is_finite() { size[1] } else { 0.24 };
+        let hw = sx.clamp(0.04, 0.8) * 0.5;
+        let hh = sy.clamp(0.04, 0.8) * 0.5;
         let x0 = ((cx - hw).clamp(0.0, 0.999_9) * self.width as f32) as usize;
         let x1 = ((cx + hw).clamp(0.0, 0.999_9) * self.width as f32) as usize;
         let y0 = ((cy - hh).clamp(0.0, 0.999_9) * self.height as f32) as usize;
@@ -291,15 +304,38 @@ impl SafeMap {
     /// out of any blurry/shadowed/clutter/unmapped/user-blocked dead zones to the nearest legible spot.
     #[must_use]
     pub fn resolve(&self, desired: [f32; 2], screen_size: [f32; 2]) -> PlacementResult {
-        let hw = screen_size[0].clamp(0.06, 0.8) * 0.5;
-        let hh = screen_size[1].clamp(0.06, 0.8) * 0.5;
-        let cx = desired[0].clamp(hw, 1.0 - hw);
-        let cy = desired[1].clamp(hh, 1.0 - hh);
-        let (blocked, leg, surf) = self.evaluate_footprint(cx, cy, screen_size);
+        let dx = if desired[0].is_finite() {
+            desired[0]
+        } else {
+            0.5
+        };
+        let dy = if desired[1].is_finite() {
+            desired[1]
+        } else {
+            0.5
+        };
+        let sx = if screen_size[0].is_finite() {
+            screen_size[0]
+        } else {
+            0.24
+        };
+        let sy = if screen_size[1].is_finite() {
+            screen_size[1]
+        } else {
+            0.24
+        };
+        let hw = sx.clamp(0.06, 0.8) * 0.5;
+        let hh = sy.clamp(0.06, 0.8) * 0.5;
+        let cx = dx.clamp(hw, 1.0 - hw);
+        let cy = dy.clamp(hh, 1.0 - hh);
+        let (blocked, leg, surf) = self.evaluate_footprint(cx, cy, [sx, sy]);
         if blocked.is_none() {
             return PlacementResult {
                 position: [cx, cy],
-                clamped: (cx - desired[0]).abs() > 1e-3 || (cy - desired[1]).abs() > 1e-3,
+                clamped: !desired[0].is_finite()
+                    || !desired[1].is_finite()
+                    || (cx - desired[0]).abs() > 1e-3
+                    || (cy - desired[1]).abs() > 1e-3,
                 blocked_by: None,
                 legibility: leg,
                 surface: surf,

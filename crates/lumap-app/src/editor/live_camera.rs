@@ -1,0 +1,560 @@
+//! Game Mode vision streaming, camera learn events, and hand pinch manipulation.
+
+use super::panels::shell::Step;
+use super::scan::{self, Kind, ScanSession};
+use super::vision::{self, ShadowInput};
+use super::{panels, LumapApp};
+use eframe::egui;
+use lumap_core::cammap::{CamEvent, CamKey, Gesture};
+use lumap_core::geom::Vec2;
+use lumap_core::midimap::MidiMode;
+use lumap_core::project::SourceKind;
+use lumap_core::warp::WarpKind;
+use lumap_sources::live_input::awake::Awake;
+use lumap_vision::Gray;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+const SHADOW_EVERY: Duration = Duration::from_millis(150);
+const GRAB: f64 = 0.04;
+
+impl LumapApp {
+    /// Ensures the UDP OSC sender for Game Mode is open when enabled and configured.
+    fn ensure_game_osc(&mut self, require_vision_stream: bool) -> bool {
+        let game = &self.editor.project.game;
+        if !game.enabled || game.osc_port == 0 || (require_vision_stream && !game.stream_vision) {
+            return false;
+        }
+        let host = game.osc_host.clone();
+        let port = game.osc_port;
+        let needs_new = self
+            .live
+            .game_osc
+            .as_ref()
+            .is_none_or(|(h, p, _)| *h != host || *p != port);
+        if needs_new {
+            match lumap_control::feedback::OscFeedback::new((host.as_str(), port)) {
+                Ok(fb) => self.live.game_osc = Some((host, port, fb)),
+                Err(e) => {
+                    log::debug!("game OSC {host}:{port}: {e}");
+                    self.live.game_osc = None;
+                    return false;
+                }
+            }
+        }
+        self.live.game_osc.is_some()
+    }
+
+    /// Sends any queued Phone Remote Gamepad inputs over UDP OSC to an external game.
+    pub(super) fn flush_phone_gamepad_osc(&mut self) {
+        let pending = std::mem::take(&mut self.editor.game.pending_game_osc);
+        if pending.is_empty() || !self.ensure_game_osc(false) {
+            return;
+        }
+        if let Some((_, _, sender)) = &self.live.game_osc {
+            for (addr, args) in pending {
+                sender.send_floats(&addr, &args);
+                self.editor.game.osc_sent += 1;
+            }
+        }
+    }
+
+    /// Streams camera zones, light spots, and hand tips over UDP OSC to the active game,
+    /// and feeds pointer X to the built-in Room Breaker game when active.
+    pub(super) fn stream_game_vision(&mut self, seen: &vision::Seen) {
+        let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
+        if self.editor.builtin_game_active() && w > 0.0 {
+            self.editor.game.pointer_x = seen
+                .hands
+                .first()
+                .map(|hand| (lumap_vision::gestures::pinch_point(hand).x / w) as f32)
+                .or_else(|| seen.spot.map(|(pos, _)| (pos.x / w) as f32));
+        }
+        if !self.ensure_game_osc(true) {
+            return;
+        }
+        let Some((_, _, sender)) = &self.live.game_osc else {
+            return;
+        };
+        for (id, value) in &seen.zones {
+            sender.send_floats(&format!("/lumap/zone/{id}"), &[*value as f32]);
+            self.editor.game.osc_sent += 1;
+        }
+        if w > 0.0 && h > 0.0 {
+            if let Some((pos, strength)) = seen.spot {
+                sender.send_floats(
+                    "/lumap/point/0",
+                    &[(pos.x / w) as f32, (pos.y / h) as f32, strength as f32],
+                );
+                self.editor.game.osc_sent += 1;
+            }
+            if let Some(hand) = seen.hands.first() {
+                let tip = lumap_vision::gestures::pinch_point(hand);
+                let pinching = seen
+                    .gestures
+                    .iter()
+                    .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
+                sender.send_floats(
+                    "/lumap/hand/0",
+                    &[
+                        (tip.x / w) as f32,
+                        (tip.y / h) as f32,
+                        if pinching { 1.0 } else { 0.0 },
+                    ],
+                );
+                self.editor.game.osc_sent += 1;
+            }
+        }
+    }
+
+    /// What each projector with a shadow effect shows now, as its camera should see it.
+    pub(super) fn shadow_inputs(&mut self, now: Instant) -> Vec<ShadowInput> {
+        let mut out = Vec::new();
+        for projector in self.room.shadow_projectors() {
+            let Some(scan) = self.editor.scans.get(&projector) else {
+                continue;
+            };
+            let fresh = self
+                .live
+                .shadows
+                .get(&projector)
+                .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
+            if !fresh {
+                let projected = super::scene_for(&mut self.editor, &projector)
+                    .map(|scene| lumap_render::software::render_at(&scene, 160, 90))
+                    .map_or_else(
+                        || Gray::new(160, 90),
+                        |img| {
+                            Gray::from_rgba(&lumap_vision::Rgba {
+                                width: img.width(),
+                                height: img.height(),
+                                data: img.into_raw(),
+                            })
+                        },
+                    );
+                let input = ShadowInput {
+                    projector: projector.clone(),
+                    white: Arc::new(scan.white.clone()),
+                    black: Arc::new(scan.black.clone()),
+                    projected: Arc::new(in_camera(&scan.corr, &projected)),
+                };
+                self.live.shadows.insert(projector.clone(), (now, input));
+            }
+            if let Some((_, input)) = self.live.shadows.get(&projector) {
+                out.push(input.clone());
+            }
+        }
+        out
+    }
+
+    /// Zones and gestures: learn the next one when asked, otherwise send what changed.
+    pub(super) fn camera_events(&mut self, seen: &vision::Seen) {
+        let mut events: Vec<CamEvent> = seen
+            .zones
+            .iter()
+            .map(|(id, v)| CamEvent {
+                key: CamKey::Zone { zone: id.clone() },
+                value: *v,
+            })
+            .collect();
+        events.extend(seen.gestures.iter().map(|g| CamEvent {
+            key: CamKey::Gesture { gesture: g.gesture },
+            value: g.value,
+        }));
+        if let Some((address, mode)) = self.editor.cam_learn.clone() {
+            if let Some(e) = events.iter().find(|e| e.value >= 0.5) {
+                let key = e.key.clone();
+                let label = key.label();
+                self.editor
+                    .edit(move |p| p.camera.map.learn(key, &address, mode));
+                self.editor.status = format!("Learned: {label}");
+                self.editor.cam_learn = None;
+            }
+            self.live.previous = events;
+            return;
+        }
+        let map = self.editor.project.camera.map.clone();
+        let clock = self.editor.sources.time();
+        let cam_edges = map.edges(&self.live.previous, &events);
+        self.editor.dispatch_camera_rules(&cam_edges, clock);
+        for e in cam_edges {
+            for patch in map.translate(&e) {
+                self.editor.handle_control(&patch, clock);
+            }
+        }
+        // A fist clears hand-drawn paint.
+        let was_fist = self.live.previous.iter().any(|e| {
+            e.key
+                == CamKey::Gesture {
+                    gesture: Gesture::Fist,
+                }
+                && e.value >= 0.5
+        });
+        let fist = events.iter().any(|e| {
+            e.key
+                == CamKey::Gesture {
+                    gesture: Gesture::Fist,
+                }
+                && e.value >= 0.5
+        });
+        if fist && !was_fist {
+            for s in &self.editor.project.sources {
+                if matches!(
+                    s.kind,
+                    SourceKind::Paint {
+                        input: lumap_core::project::PaintInput::Hand,
+                        ..
+                    }
+                ) {
+                    super::room::clear_paint(&s.id);
+                }
+            }
+        }
+        self.live.previous = events;
+    }
+
+    /// Where the hand points on each scanned projector, and grabbing corners with a pinch.
+    pub(super) fn hand_cursor(&mut self, seen: &vision::Seen) {
+        self.editor.hand_cursor.clear();
+        let Some(hand) = seen.hands.first() else {
+            self.release_grab();
+            return;
+        };
+        let pinching = seen
+            .gestures
+            .iter()
+            .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
+        let tip = lumap_vision::gestures::pinch_point(hand);
+        let mut on: Option<(String, Vec2)> = None;
+        for scan in self.editor.scans.ready() {
+            if let Some(p) = scan.corr.sample(tip) {
+                let n = Vec2::new(
+                    p.x / f64::from(scan.corr.proj_w),
+                    p.y / f64::from(scan.corr.proj_h),
+                );
+                self.editor
+                    .hand_cursor
+                    .insert(scan.projector.clone(), (n, pinching));
+                on = Some((scan.projector.clone(), n));
+            }
+        }
+        if !(self.canvas.hands_map && self.editor.edit_on_wall && !self.editor.show_mode) {
+            return;
+        }
+        let Some((projector, n)) = on else {
+            self.release_grab();
+            return;
+        };
+        if !pinching {
+            self.release_grab();
+            return;
+        }
+        if self.live.grab.is_none() {
+            self.live.grab = nearest_corner(&self.editor, &projector, n);
+        }
+        if let Some((sid, corner)) = self.live.grab.clone() {
+            let warp = self.editor.project.surface(&sid).map(|s| s.warp.clone());
+            if let Some(WarpKind::Quad(mut q)) = warp {
+                q.set_corner(corner, n);
+                self.editor.set_warp(&sid, WarpKind::Quad(q));
+            }
+        }
+    }
+
+    fn release_grab(&mut self) {
+        if self.live.grab.take().is_some() {
+            self.editor.commit();
+        }
+    }
+
+    /// Answers the lab and starts it on the first frame when asked for.
+    pub(crate) fn tick_lab(&mut self, ctx: &egui::Context, now: Instant) {
+        if self.lab.is_none() {
+            if let Some(port) = self.lab_port.take() {
+                match super::lab::LabRuntime::start(ctx, port) {
+                    Ok(lab) => {
+                        self.editor.status = format!("Lab on {}", lab.url());
+                        self.lab = Some(lab);
+                    }
+                    Err(e) => self.panels.error = Some(format!("The lab could not start: {e}")),
+                }
+            }
+        }
+        if let Some(mut lab) = self.lab.take() {
+            lab.tick(self, ctx, now);
+            self.lab = Some(lab);
+        }
+    }
+
+    /// Carries out what the panels asked of the scan: start one, or play its reveal again.
+    pub(crate) fn run_scan_action(&mut self, actions: &panels::Actions, now: Instant) {
+        if actions.scan_reveal {
+            self.start_reveal(now);
+        }
+        if let Some((dx, dy)) = actions.follow_camera {
+            self.follow_camera(dx, dy);
+        }
+        if let Some(ask) = actions.align.clone() {
+            self.align_ask(ask, now);
+        }
+        if actions.closer_skip {
+            self.live.closer.skip();
+        }
+        if let Some(on) = actions.scan_closeups {
+            self.settings.scan_closeups = on;
+            self.settings.save();
+        }
+        if let Some(id) = &actions.scan_closer {
+            let target = scan::closer::Target::Surface(id.clone());
+            if let Err(e) = self.scan_closer(&target, now) {
+                self.panels.error = Some(e);
+            }
+        }
+        if let Some(start) = actions.locate_controller {
+            if start {
+                self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+            } else {
+                self.live.beacon = None;
+                self.editor.game.beacon_view = None;
+            }
+        }
+        let Some((kind, projector)) = actions.scan.clone() else {
+            return;
+        };
+        self.live.careful = self.panels.scan_careful || actions.scan_careful;
+        if let Err(e) = self.start_scan(kind, projector.as_deref(), now) {
+            self.panels.error = Some(e);
+        } else if kind != Kind::Drift
+            && self.panels.locate_after_scan
+            && self.editor.game.gamepad_state.connected
+        {
+            self.live.pending_controller_scan = true;
+        }
+    }
+
+    /// The scan in progress or just finished.
+    pub(crate) fn scan_session(&self) -> Option<&ScanSession> {
+        self.scan.as_ref()
+    }
+
+    /// Stops a running scan.
+    pub(crate) fn cancel_scan(&mut self) {
+        if let Some(s) = &mut self.scan {
+            s.cancel(&mut self.editor);
+        }
+    }
+
+    /// Closes the scan sheet and forgets the finished session.
+    pub(crate) fn close_scan(&mut self) {
+        if self.scan.as_ref().is_none_or(ScanSession::finished) {
+            self.scan = None;
+        }
+        self.panels.scan_sheet = false;
+    }
+
+    /// Puts measured blend widths from the scans on every overlapping projector.
+    pub(crate) fn use_measured_blends(&mut self) -> usize {
+        let scans = self.editor.scans.ready();
+        if scans.len() < 2 {
+            return 0;
+        }
+        let maps: Vec<lumap_vision::correspondence::ProjectorMap> =
+            scans.iter().map(|s| s.map.clone()).collect();
+        let (cw, ch) = (scans[0].corr.cam_w, scans[0].corr.cam_h);
+        let overlaps = lumap_vision::overlap::blend_widths(&maps, cw, ch);
+        let edits: Vec<(String, lumap_vision::correspondence::Edge, f64)> = overlaps
+            .iter()
+            .filter_map(|o| {
+                scans
+                    .get(o.projector)
+                    .map(|s| (s.projector.clone(), o.edge, o.width))
+            })
+            .collect();
+        let n = edits.len();
+        self.editor.edit(move |p| {
+            for (id, edge, width) in &edits {
+                if let Some(out) = p.output_mut(id) {
+                    let b = &mut out.blend;
+                    let w = width.clamp(0.0, 0.5);
+                    match edge {
+                        lumap_vision::correspondence::Edge::Left => b.left.width = w,
+                        lumap_vision::correspondence::Edge::Right => b.right.width = w,
+                        lumap_vision::correspondence::Edge::Top => b.top.width = w,
+                        lumap_vision::correspondence::Edge::Bottom => b.bottom.width = w,
+                    }
+                }
+            }
+        });
+        n
+    }
+
+    /// The step the scan sheet sends people to when they want to see what was found.
+    pub(crate) fn review_found(&mut self) {
+        self.panels.step = panels::shell::Step::Map;
+        self.canvas.wall_photo = true;
+        self.canvas.show_found = true;
+        self.close_scan();
+    }
+
+    /// Prompts for a folder and exports the Game Mode Stage Kit there.
+    pub(crate) fn export_stage_kit_dialog(&mut self) {
+        if let Some(dir) = self.panels.dialogs.pick_folder() {
+            if let Err(e) = self.editor.export_stage_kit(&dir) {
+                self.panels.error = Some(e.to_string());
+            }
+        }
+    }
+
+    /// Prompts for a folder and exports the `lumap.companion.v1` SDK bundle there.
+    pub(crate) fn export_companion_sdk_dialog(&mut self) {
+        if let Some(dir) = self.panels.dialogs.pick_folder() {
+            if let Err(e) = self.editor.export_companion_sdk(&dir) {
+                self.panels.error = Some(e.to_string());
+            }
+        }
+    }
+
+    /// Prompts for an image file and sets it as the AI Companion's uploaded face.
+    pub(crate) fn pick_companion_avatar_dialog(&mut self) {
+        if let Some(path) = self.panels.dialogs.pick_media().into_iter().next() {
+            self.editor.apply_companion_command(
+                lumap_core::companion::CompanionCommand::SetAvatar(path.display().to_string()),
+            );
+        }
+    }
+
+    /// Keeps the `DS4Windows` / `XInput` controller hub running whenever Game Mode, Step 4 (Show),
+    /// or the Room Lamp is active, flushes rumble + 20 Hz throttled lightbar updates, and returns
+    /// live controller state.
+    pub(crate) fn sync_gamepad(&mut self) -> lumap_sources::live_input::gamepad::GamepadState {
+        let cfg = &self.editor.project.game;
+        let lamp_active = cfg.lightbar.lamp_mode != lumap_core::game::LampMode::Off
+            && (cfg.lightbar.lamp_mode != lumap_core::game::LampMode::FollowShow
+                || cfg.lightbar.ambient_lamp != lumap_core::game::AmbientLampMode::Off
+                || cfg.lightbar.effect != lumap_core::game::LampEffect::Solid
+                || self.editor.show_mode);
+        let want = self.live.keep_awake
+            && (cfg.enabled
+                || self.panels.step == panels::shell::Step::Show
+                || self.panels.step == panels::shell::Step::Setup
+                || self.live.beacon.is_some()
+                || self.lab.is_some()
+                || self.editor.rules_need_gamepad()
+                || lamp_active);
+        if !want {
+            if let Some(hub) = self.live.gamepad.take() {
+                hub.stop_rumble();
+                self.editor.game.pending_rumble = None;
+                self.editor.game.last_sent_lightbar = None;
+                self.editor.game.last_lightbar_sent_at = None;
+            }
+            let pad = self.editor.game.gamepad_state;
+            self.editor
+                .tick_rule_edges(self.editor.sources.time(), pad.buttons.0, pad.connected);
+            return pad;
+        }
+        let freshly_started = self.live.gamepad.is_none();
+        let _ = self
+            .live
+            .gamepad
+            .get_or_insert_with(lumap_sources::live_input::gamepad::GamepadHub::start);
+        if freshly_started {
+            self.editor.game.last_sent_lightbar = None;
+        }
+        let pad = self
+            .live
+            .gamepad
+            .as_ref()
+            .map_or(self.editor.game.gamepad_state, |hub| hub.state());
+        self.editor.game.gamepad_state = pad;
+        self.editor
+            .tick_rule_edges(self.editor.sources.time(), pad.buttons.0, pad.connected);
+        self.flush_gamepad_rumble();
+        pad
+    }
+
+    /// Sends pending rumble pulses immediately and throttles Room Lamp HID writes to 20 Hz.
+    pub(crate) fn flush_gamepad_rumble(&mut self) {
+        if self.live.gamepad.is_none() {
+            return;
+        }
+        let beacon_override = self
+            .live
+            .beacon
+            .as_ref()
+            .and_then(scan::beacon::BeaconScan::lightbar_override);
+        let target =
+            beacon_override.unwrap_or_else(|| self.editor.eval_lamp(self.editor.sources.time()));
+        let Some(hub) = &self.live.gamepad else {
+            return;
+        };
+        if self.editor.project.blackout && beacon_override.is_none() {
+            hub.stop_rumble();
+            if self.editor.game.last_sent_lightbar != Some(([0, 0, 0], 0, 0)) {
+                hub.set_lightbar([0, 0, 0], 0, 0);
+                self.editor.game.last_sent_lightbar = Some(([0, 0, 0], 0, 0));
+                self.editor.game.last_lightbar_sent_at = Some(Instant::now());
+            }
+            self.editor.game.pending_rumble = None;
+            self.editor.game.pending_lightbar = None;
+            self.editor.game.rumble_flash_until = None;
+            self.editor.game.active_rumble_motors = (0.0, 0.0);
+        } else {
+            if let Some(pulse) = self.editor.game.pending_rumble.take() {
+                if pulse.is_stop() {
+                    hub.stop_rumble();
+                } else {
+                    hub.rumble_modulated(pulse.left, pulse.right, pulse.duration_ms, pulse.rate_hz);
+                }
+            }
+            let explicit =
+                self.editor.game.pending_lightbar.take().is_some() || beacon_override.is_some();
+            if self.editor.game.last_sent_lightbar != Some(target) {
+                let due = self
+                    .editor
+                    .game
+                    .last_lightbar_sent_at
+                    .is_none_or(|at| at.elapsed() >= Duration::from_millis(50));
+                if explicit || due {
+                    hub.set_lightbar(target.0, target.1, target.2);
+                    self.editor.game.last_sent_lightbar = Some(target);
+                    self.editor.game.last_lightbar_sent_at = Some(Instant::now());
+                }
+            }
+        }
+    }
+}
+
+/// The nearest quad corner of a surface on `projector` to `n` (normalised), within reach.
+fn nearest_corner(editor: &super::Editor, projector: &str, n: Vec2) -> Option<(String, usize)> {
+    let mut best: Option<(String, usize, f64)> = None;
+    for s in editor.project.surfaces_for_output(projector) {
+        if editor.is_locked(&s.id) {
+            continue;
+        }
+        if let WarpKind::Quad(q) = &s.warp {
+            for (i, c) in q.corners.iter().enumerate() {
+                let d = c.distance(n);
+                if d < GRAB && best.as_ref().is_none_or(|b| d < b.2) {
+                    best = Some((s.id.clone(), i, d));
+                }
+            }
+        }
+    }
+    best.map(|(s, i, _)| (s, i))
+}
+
+/// A low-resolution projector picture as the camera would see it (camera-space luma).
+fn in_camera(corr: &lumap_vision::correspondence::Correspondence, projected: &Gray) -> Gray {
+    let (sx, sy) = (
+        f64::from(projected.width) / f64::from(corr.proj_w.max(1)),
+        f64::from(projected.height) / f64::from(corr.proj_h.max(1)),
+    );
+    Gray::from_fn(corr.cam_w, corr.cam_h, |x, y| match corr.get(x, y) {
+        Some(p) => projected
+            .sample(p.x * sx, p.y * sy)
+            .round()
+            .clamp(0.0, 255.0) as u8,
+        None => 0,
+    })
+}

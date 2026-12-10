@@ -25,7 +25,10 @@ pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
             let path = entry?.path();
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
             if path.is_dir() {
-                if !matches!(name, "target" | ".git" | "node_modules") {
+                if !matches!(
+                    name,
+                    "target" | ".git" | "node_modules" | "lab-runs" | ".claude"
+                ) {
                     stack.push(path);
                 }
                 continue;

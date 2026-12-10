@@ -194,6 +194,17 @@ mod tests {
             None,
         ));
         app.live.camera_lag = Some(Duration::from_millis(1400));
+        // Wait until the fake camera's background open finishes before timing settle + frames.
+        let cam_dev = app.camera_device();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app
+            .camera
+            .latest(cam_dev.as_deref().unwrap_or(""), Instant::now())
+            .is_none()
+            && Instant::now() < deadline
+        {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         let mut taker = Taker::default();
         let t0 = Instant::now();
         // First call puts the pattern up and starts the clock.
@@ -208,15 +219,15 @@ mod tests {
             },)
             .unwrap()
             .is_none());
-        // Pump enough settled ticks past 1.8 s for 5 median frames.
+        // Pump enough settled ticks past 1.8 s for 6 frames at 30 FPS.
         let mut photo = None;
-        for step in 0..10 {
+        for step in 0..40 {
             let t = t0 + Duration::from_millis(1900 + step * 50);
             if let Some(p) = taker.take(&mut app, t, "wall", || Gray::new(8, 8)).unwrap() {
                 photo = Some(p);
                 break;
             }
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(15));
         }
         assert!(photo.is_some());
     }
