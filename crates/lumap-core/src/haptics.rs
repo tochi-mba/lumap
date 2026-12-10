@@ -312,6 +312,38 @@ impl AmbientLampMode {
     }
 }
 
+/// Selects which connected controller HID slots receive Room Lamp / Light Bridge colours.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LampTarget {
+    /// Automatically targets controllers optically located in camera view (or broadcasts if none/single).
+    #[default]
+    Auto,
+    /// Broadcasts Room Lamp colours to every connected Sony HID pad.
+    All,
+    /// Targets one specific connected HID controller slot (`0..=3`).
+    Pad(u8),
+}
+
+impl LampTarget {
+    /// True when automatic in-view routing is selected (omitted from TOML when default).
+    #[must_use]
+    #[allow(clippy::trivially_copy_pass_by_ref)]
+    pub const fn is_auto(&self) -> bool {
+        matches!(self, Self::Auto)
+    }
+
+    /// Short human-readable label for UI pills and `/lab/state`.
+    #[must_use]
+    pub fn label(self) -> String {
+        match self {
+            Self::Auto => "Auto (in view)".to_string(),
+            Self::All => "All pads".to_string(),
+            Self::Pad(i) => format!("Pad {}", i + 1),
+        }
+    }
+}
+
 /// Persisted `DualShock` 4 lightbar colour, Room Lamp mode/effect, and hardware blink timing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -334,6 +366,9 @@ pub struct LightbarConfig {
     pub ambient_lamp: AmbientLampMode,
     /// Fixed room-lamp shade used when `ambient_lamp` is [`AmbientLampMode::Fixed`].
     pub ambient_rgb: [u8; 3],
+    /// Which connected HID controller(s) receive Room Lamp colours.
+    #[serde(default, skip_serializing_if = "LampTarget::is_auto")]
+    pub target: LampTarget,
 }
 
 impl Default for LightbarConfig {
@@ -348,6 +383,7 @@ impl Default for LightbarConfig {
             effect: LampEffect::Solid,
             ambient_lamp: AmbientLampMode::Off,
             ambient_rgb: [255, 160, 72],
+            target: LampTarget::Auto,
         }
     }
 }
@@ -465,12 +501,12 @@ impl LightbarConfig {
     }
 }
 
-/// Result of locating the controller in the room using its lightbar beacon.
+/// Result of locating a controller in the room using its optical lightbar beacon.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ControllerLocation {
     /// Normalised `(x, y)` inside the webcam frame (`0.0..=1.0`).
     pub camera_pos: [f64; 2],
-    /// Projector id if the controller sits inside a scanned projector's beam.
+    /// Projector id if the controller sits inside (or adjacent to) a scanned projector's beam.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projector: Option<String>,
     /// Normalised `(x, y)` on that projector (`0.0..=1.0`), when visible in its scan.
@@ -483,6 +519,24 @@ pub struct ControllerLocation {
     pub surface_id: Option<String>,
     /// Detection confidence in `0.0..=1.0`.
     pub confidence: f64,
+    /// Sony HID device slot index (`0..=3`) identified during optical beacon scan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hid_index: Option<u8>,
+    /// Short display label (e.g. `"Pad 1"`, `"Pad 2"`, or `"DS4"`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+}
+
+impl ControllerLocation {
+    /// Display label (`"DS4"` when `label` is empty).
+    #[must_use]
+    pub fn display_label(&self) -> &str {
+        if self.label.is_empty() {
+            "DS4"
+        } else {
+            &self.label
+        }
+    }
 }
 
 /// Output of evaluating the deterministic Room Lamp priority stack for one frame.

@@ -3,20 +3,41 @@
 
 use super::Editor;
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
-use lumap_core::game::{eval_light_bridge, AmbientLampMode, LampMode, LightBridgeState};
+use lumap_core::game::{
+    eval_light_bridge, AmbientLampMode, ControllerLocation, LampMode, LampTarget, LightBridgeState,
+};
 use lumap_core::warp::WarpKind;
 
-/// Resolves the controller's normalised `[x, y]` inside `output_id` and whether it is an
-/// off-beam edge portal (`dist_px > IN_BEAM_MAX_DIST_PX` or camera-only fallback).
-#[must_use]
+/// Resolved projector-space placement for a single optically located controller.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedPad {
+    /// Normalised `[x, y]` inside the projector frame (or clamped onto its nearest beam edge).
+    pub pos: [f32; 2],
+    /// True when sitting outside the calibrated projector beam (edge portal jump).
+    pub edge: bool,
+    /// Sony HID device slot index (`0..=3`), if known.
+    pub hid_index: Option<u8>,
+    /// Display tag (`"Pad 1"`, `"Pad 2"`, or `"DS4"`).
+    pub label: String,
+}
+
 #[allow(clippy::cast_possible_truncation)]
-pub fn resolve_pad_pos(editor: &Editor, output_id: &str) -> Option<([f32; 2], bool)> {
-    let loc = editor.project.game.controller_location.as_ref()?;
+fn resolve_one_location(
+    editor: &Editor,
+    loc: &ControllerLocation,
+    output_id: &str,
+) -> Option<ResolvedPad> {
+    let label = loc.display_label().to_string();
     if loc.projector.as_deref() == Some(output_id) {
         if let Some([px, py]) = loc.projector_pos {
             let edge =
                 loc.surface_id.is_none() && (px <= 0.02 || px >= 0.98 || py <= 0.02 || py >= 0.98);
-            return Some(([px as f32, py as f32], edge));
+            return Some(ResolvedPad {
+                pos: [px as f32, py as f32],
+                edge,
+                hid_index: loc.hid_index,
+                label,
+            });
         }
     }
     if loc.projector.is_none() {
@@ -30,18 +51,55 @@ pub fn resolve_pad_pos(editor: &Editor, output_id: &str) -> Option<([f32; 2], bo
                 })
                 .min_by(|a, b| a.2.total_cmp(&b.2));
             return best.and_then(|(proj_id, pn, dist_px)| {
-                (proj_id == output_id).then_some((
-                    [pn[0] as f32, pn[1] as f32],
-                    dist_px > super::scan::beacon::IN_BEAM_MAX_DIST_PX,
-                ))
+                (proj_id == output_id).then_some(ResolvedPad {
+                    pos: [pn[0] as f32, pn[1] as f32],
+                    edge: dist_px > super::scan::beacon::IN_BEAM_MAX_DIST_PX,
+                    hid_index: loc.hid_index,
+                    label,
+                })
             });
         }
         let first_enabled = editor.project.outputs.iter().find(|o| o.enabled);
         if first_enabled.is_some_and(|o| o.id == output_id) {
-            return Some(([loc.stage_pos[0] as f32, loc.stage_pos[1] as f32], true));
+            return Some(ResolvedPad {
+                pos: [loc.stage_pos[0] as f32, loc.stage_pos[1] as f32],
+                edge: true,
+                hid_index: loc.hid_index,
+                label,
+            });
         }
     }
     None
+}
+
+/// Resolves every optically located controller that belongs to `output_id`.
+#[must_use]
+pub fn resolve_all_pads(editor: &Editor, output_id: &str) -> Vec<ResolvedPad> {
+    editor
+        .project
+        .game
+        .located_controllers()
+        .into_iter()
+        .filter_map(|loc| resolve_one_location(editor, loc, output_id))
+        .collect()
+}
+
+/// Resolves the active Light Bridge controller's normalised `[x, y]` inside `output_id` and
+/// whether it is an off-beam edge portal (`dist_px > IN_BEAM_MAX_DIST_PX` or camera-only fallback).
+#[must_use]
+pub fn resolve_pad_pos(editor: &Editor, output_id: &str) -> Option<([f32; 2], bool)> {
+    let pads = resolve_all_pads(editor, output_id);
+    if pads.is_empty() {
+        return None;
+    }
+    let chosen = match editor.project.game.lightbar.target {
+        LampTarget::Pad(slot) => pads
+            .iter()
+            .find(|p| p.hid_index == Some(slot))
+            .or_else(|| pads.first()),
+        LampTarget::Auto | LampTarget::All => pads.first(),
+    };
+    chosen.map(|p| (p.pos, p.edge))
 }
 
 /// Evaluates Ambient Light Bridge for `output_id` if active and the controller sits in its beam.
@@ -178,6 +236,8 @@ mod tests {
             stage_pos: [0.59, 0.15],
             surface_id: None,
             confidence: 0.705,
+            hid_index: None,
+            label: String::new(),
         });
 
         let editor = Editor::new(proj, None);

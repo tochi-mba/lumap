@@ -138,28 +138,37 @@ fn controller_scan_controls(
     actions: &mut Actions,
 ) {
     use super::super::super::scan::beacon::{describe_location, BeaconView};
-    let connected = editor.game.gamepad_state.connected;
-    if !connected
-        && editor.project.game.controller_location.is_none()
-        && editor.game.beacon_view.is_none()
-    {
+    let connected = editor.game.gamepad_state.connected || editor.game.gamepad_state.hid_connected;
+    let located = editor.project.game.located_controllers();
+    if !connected && located.is_empty() && editor.game.beacon_view.is_none() {
         return;
     }
+    let locate_label =
+        if let lumap_core::game::LampTarget::Pad(idx) = editor.project.game.lightbar.target {
+            format!("Locate Pad {}", idx + 1)
+        } else if editor.game.gamepad_state.hid_count > 1 {
+            format!(
+                "Locate all {} controllers",
+                editor.game.gamepad_state.hid_count
+            )
+        } else {
+            "Locate controller".to_string()
+        };
     ui.add_space(4.0);
     if connected {
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut state.locate_after_scan, "Also locate controller light")
                 .on_hover_text(
-                    "Turns the controller lightbar off then white right after scanning to pin its \
-                     exact room location.",
+                    "Turns each controller lightbar off -> white -> off right after scanning to \
+                     pin every in-view prop pad safely.",
                 );
             if matches!(editor.game.beacon_view, Some(BeaconView::Running(_))) {
                 if ui.small_button("Stop locate").clicked() {
                     actions.locate_controller = Some(false);
                 }
             } else if ui
-                .small_button("Locate controller")
-                .on_hover_text("Run just the ~1 second optical beacon scan for the controller")
+                .small_button(&locate_label)
+                .on_hover_text("Run optical beacon scan for the controller(s)")
                 .clicked()
             {
                 actions.locate_controller = Some(true);
@@ -169,14 +178,23 @@ fn controller_scan_controls(
     match &editor.game.beacon_view {
         Some(BeaconView::Running(msg)) => {
             ui.ctx().request_repaint();
-            ui.label(RichText::new(*msg).color(crate::theme::SIGNAL).small());
+            ui.label(
+                RichText::new(msg.as_str())
+                    .color(crate::theme::SIGNAL)
+                    .small(),
+            );
         }
         Some(BeaconView::Failed(why)) => {
             ui.label(RichText::new(why).color(crate::theme::LIVE).small());
         }
         None => {
-            if let Some(loc) = &editor.project.game.controller_location {
-                ui.label(RichText::new(describe_location(loc)).weak().small());
+            if !located.is_empty() {
+                let text = located
+                    .iter()
+                    .map(|l| describe_location(l))
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                ui.label(RichText::new(text).weak().small());
             }
         }
     }

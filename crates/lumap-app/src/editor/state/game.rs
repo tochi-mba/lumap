@@ -126,12 +126,16 @@ pub struct GameRuntime {
     pub lamp_owner: &'static str,
     /// Temporary reactive game-hit colour override `(rgb, expiry)` that yields when finished.
     pub game_reactive_rgb: Option<([u8; 3], Instant)>,
-    /// Last HID lightbar `(rgb, flash_on, flash_off)` pushed to the live gamepad hub.
-    pub last_sent_lightbar: Option<([u8; 3], u8, u8)>,
+    /// Last HID lightbar `(rgb, flash_on, flash_off)` pushed per slot (`0..=3`) and broadcast (`4`).
+    pub last_sent_lightbar: [Option<([u8; 3], u8, u8)>; 5],
     /// Timestamp of the last HID lightbar write (for 20 Hz Bluetooth rate limiting).
     pub last_lightbar_sent_at: Option<Instant>,
     /// Live snapshot of a running/failed optical controller location scan.
     pub beacon_view: Option<crate::editor::scan::beacon::BeaconView>,
+    /// Summary of the most recent multi-controller beacon probe (`total`, found, out-of-view).
+    pub beacon_summary: Option<crate::editor::scan::beacon::BeaconSummary>,
+    /// Short manual white-LED identify flash `(hid_index, expiry)` triggered from the UI.
+    pub identify_flash: Option<(u8, Instant)>,
 }
 
 impl Default for GameRuntime {
@@ -158,9 +162,11 @@ impl Default for GameRuntime {
             custom_hz: 0.0,
             lamp_owner: "Show Cue",
             game_reactive_rgb: None,
-            last_sent_lightbar: None,
+            last_sent_lightbar: [None; 5],
             last_lightbar_sent_at: None,
             beacon_view: None,
+            beacon_summary: None,
+            identify_flash: None,
         }
     }
 }
@@ -396,6 +402,12 @@ impl Editor {
         self.game.active_lightbar = target_rgb;
         self.game.active_flash = (on, off);
         self.game.pending_lightbar = Some((target_rgb, on, off));
+    }
+
+    /// Flashes one connected Sony HID controller bright white briefly + haptic tap to identify it.
+    pub fn identify_controller(&mut self, hid_index: u8) {
+        self.game.identify_flash = Some((hid_index, Instant::now() + Duration::from_millis(380)));
+        self.trigger_rumble(RumblePulse::TAP);
     }
 
     /// Handles `/game/lightbar` from OSC, the phone remote, or Unity (`LumapHaptics.cs`).

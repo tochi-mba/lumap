@@ -205,26 +205,29 @@ fn put_pin(editor: &mut Editor, at: Vec2) -> bool {
 
 /// The pins of the selected surface, as dots with their names.
 fn draw_controller_pin(painter: &egui::Painter, editor: &Editor, map: &Mapping, output: &str) {
-    let Some((pos, edge)) = super::light_bridge::resolve_pad_pos(editor, output) else {
-        return;
-    };
-    let screen = map.to_screen(Vec2::new(f64::from(pos[0]), f64::from(pos[1])));
     let col = Color32::from_rgb(56, 189, 248);
-    painter.circle_stroke(screen, 9.0, Stroke::new(1.8, col));
-    painter.circle_filled(screen, 3.0, col);
-    let label = if edge { "DS4 ->" } else { "DS4" };
-    let (align, offset) = if pos[0] > 0.85 {
-        (egui::Align2::RIGHT_TOP, egui::vec2(-11.0, -7.0))
-    } else {
-        (egui::Align2::LEFT_TOP, egui::vec2(11.0, -7.0))
-    };
-    painter.text(
-        screen + offset,
-        align,
-        label,
-        egui::FontId::proportional(11.0),
-        col,
-    );
+    for pad in super::light_bridge::resolve_all_pads(editor, output) {
+        let screen = map.to_screen(Vec2::new(f64::from(pad.pos[0]), f64::from(pad.pos[1])));
+        painter.circle_stroke(screen, 9.0, Stroke::new(1.8, col));
+        painter.circle_filled(screen, 3.0, col);
+        let label = if pad.edge {
+            format!("{} ->", pad.label)
+        } else {
+            pad.label
+        };
+        let (align, offset) = if pad.pos[0] > 0.85 {
+            (egui::Align2::RIGHT_TOP, egui::vec2(-11.0, -7.0))
+        } else {
+            (egui::Align2::LEFT_TOP, egui::vec2(11.0, -7.0))
+        };
+        painter.text(
+            screen + offset,
+            align,
+            label,
+            egui::FontId::proportional(11.0),
+            col,
+        );
+    }
 }
 
 fn draw_pins(painter: &egui::Painter, editor: &Editor, map: &Mapping) {

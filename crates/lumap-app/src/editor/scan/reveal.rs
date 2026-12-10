@@ -31,20 +31,24 @@ pub struct Reveal {
     projectors: Vec<String>,
     /// Projector windows opened for it, to close when it ends.
     opened: Vec<String>,
-    /// Whether the haptic crossing ping has already fired during this reveal.
-    controller_pinged: bool,
+    /// Bitmask tracking which controller HID slots (`0..=7`) already fired their haptic crossing ping.
+    pinged_mask: u8,
 }
 
 /// Controller coordinates shown inside a projector's reveal sweep or scan preview.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RevealController {
     /// Normalised `[x, y]` inside the projector frame (or clamped to the nearest beam edge).
     pub pos: [f32; 2],
     /// True when the physical controller sits off-beam outside this projector's scanned area.
     pub edge: bool,
+    /// Sony HID device slot index (`0..=3`), if known.
+    pub hid_index: Option<u8>,
+    /// Short display label (e.g. `"Pad 1"`, `"Pad 2"`, or `"DS4"`).
+    pub label: String,
 }
 
-/// Physical DualShock 4 lightbar state synchronised to the reveal sweep crossing `pad_x`.
+/// Physical `DualShock` 4 lightbar state synchronised to the reveal sweep crossing `pad_x`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RevealLight {
     /// Lightbar RGB colour for the current moment of the sweep.
@@ -81,7 +85,7 @@ impl Reveal {
             started: now,
             projectors,
             opened,
-            controller_pinged: false,
+            pinged_mask: 0,
         }
     }
 
@@ -96,12 +100,13 @@ impl Reveal {
         &self.projectors
     }
 
-    /// Returns `true` once when the controller haptic crossing ping should fire.
-    pub fn mark_controller_pinged(&mut self) -> bool {
-        if self.controller_pinged {
+    /// Returns `true` once per HID `slot` when its haptic crossing ping should fire.
+    pub fn mark_controller_pinged(&mut self, slot: u8) -> bool {
+        let bit = 1u8 << slot.min(7);
+        if (self.pinged_mask & bit) != 0 {
             false
         } else {
-            self.controller_pinged = true;
+            self.pinged_mask |= bit;
             true
         }
     }
@@ -118,7 +123,7 @@ impl Reveal {
     }
 }
 
-/// Evaluates the DualShock 4 lightbar flash and post-sweep glow as the reveal crosses `pad_x`.
+/// Evaluates the `DualShock` 4 lightbar flash and post-sweep glow as the reveal crosses `pad_x`.
 #[must_use]
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn controller_light(moment: Moment, pad_x: f32) -> RevealLight {
@@ -212,7 +217,7 @@ pub fn paint(
     found: &[Suggestion],
     size: (u32, u32),
     dark: f32,
-    controller: Option<RevealController>,
+    controllers: &[RevealController],
 ) {
     let signal = crate::theme::SIGNAL;
     let painter = painter.with_clip_rect(rect);
@@ -259,7 +264,7 @@ pub fn paint(
             }
         }
     }
-    if let Some(ctrl) = controller {
+    for ctrl in controllers {
         paint_controller_reticle(&painter, rect, moment, ctrl, thick);
     }
 }
@@ -268,7 +273,7 @@ fn paint_controller_reticle(
     painter: &egui::Painter,
     rect: Rect,
     moment: Moment,
-    ctrl: RevealController,
+    ctrl: &RevealController,
     thick: f32,
 ) {
     let light = controller_light(moment, ctrl.pos[0]);
@@ -453,7 +458,9 @@ mod tests {
         assert_eq!(faded.rgb, [0, 0, 0]);
 
         let mut rev = Reveal::new(vec!["wall".into()], Vec::new(), Instant::now());
-        assert!(rev.mark_controller_pinged());
-        assert!(!rev.mark_controller_pinged());
+        assert!(rev.mark_controller_pinged(0));
+        assert!(!rev.mark_controller_pinged(0));
+        assert!(rev.mark_controller_pinged(1));
+        assert!(!rev.mark_controller_pinged(1));
     }
 }

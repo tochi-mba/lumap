@@ -119,20 +119,32 @@ fn controller_beacon_banner(
     actions: &mut Actions,
 ) {
     use super::super::super::scan::beacon::{describe_location, BeaconView};
-    let connected = editor.game.gamepad_state.connected;
+    let connected = editor.game.gamepad_state.connected || editor.game.gamepad_state.hid_connected;
+    let located = editor.project.game.located_controllers();
     let running = matches!(editor.game.beacon_view, Some(BeaconView::Running(_)));
-    if !connected
-        && editor.project.game.controller_location.is_none()
-        && editor.game.beacon_view.is_none()
-    {
+    if !connected && located.is_empty() && editor.game.beacon_view.is_none() {
         return;
     }
     if running {
         ui.ctx().request_repaint();
     }
+    let scan_btn_label =
+        if let lumap_core::game::LampTarget::Pad(idx) = editor.project.game.lightbar.target {
+            format!("Scan Pad {}", idx + 1)
+        } else if editor.game.gamepad_state.hid_count > 1 {
+            format!(
+                "Scan all {} controllers",
+                editor.game.gamepad_state.hid_count
+            )
+        } else {
+            "Scan controller light".to_string()
+        };
     egui::Frame::new()
         .fill(crate::theme::RAISED)
-        .stroke(Stroke::new(1.0, if running { SIGNAL } else { crate::theme::LINE }))
+        .stroke(Stroke::new(
+            1.0,
+            if running { SIGNAL } else { crate::theme::LINE },
+        ))
         .corner_radius(egui::CornerRadius::same(8))
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
@@ -141,7 +153,7 @@ fn controller_beacon_banner(
                 Some(BeaconView::Running(msg)) => {
                     ui.horizontal_wrapped(|ui| {
                         crate::theme::pill(ui, "Locating controller", true);
-                        ui.label(RichText::new(*msg).small());
+                        ui.label(RichText::new(msg.as_str()).small());
                         if ui.small_button("Cancel locate").clicked() {
                             actions.locate_controller = Some(false);
                         }
@@ -160,17 +172,48 @@ fn controller_beacon_banner(
                     });
                 }
                 None => {
-                    if let Some(loc) = &editor.project.game.controller_location {
+                    if !located.is_empty() {
                         let is_edge = editor.scans.ready().iter().any(|s| {
-                            super::super::super::light_bridge::resolve_pad_pos(
+                            super::super::super::light_bridge::resolve_all_pads(
                                 editor,
                                 &s.projector,
                             )
-                            .is_some_and(|(_, edge)| edge)
+                            .iter()
+                            .any(|p| p.edge)
                         });
+                        let pill_text = if let Some(sum) = editor
+                            .game
+                            .beacon_summary
+                            .as_ref()
+                            .filter(|s| s.total_probed > 1)
+                        {
+                            format!("{} of {} in view", located.len(), sum.total_probed)
+                        } else {
+                            "Controller pinned".to_string()
+                        };
+                        let loc_text = located
+                            .iter()
+                            .map(|l| describe_location(l))
+                            .collect::<Vec<_>>()
+                            .join(" · ");
                         ui.horizontal_wrapped(|ui| {
-                            crate::theme::pill(ui, "Controller pinned", true);
-                            ui.label(RichText::new(describe_location(loc)).small());
+                            crate::theme::pill(ui, &pill_text, true);
+                            ui.label(RichText::new(loc_text).small());
+                            if let Some(sum) = &editor.game.beacon_summary {
+                                if !sum.out_of_view_hids.is_empty() {
+                                    let oov = sum
+                                        .out_of_view_hids
+                                        .iter()
+                                        .map(|i| format!("Pad {}", i + 1))
+                                        .collect::<Vec<_>>()
+                                        .join(", ");
+                                    ui.label(
+                                        RichText::new(format!("{oov} out of view (free for play)"))
+                                            .weak()
+                                            .small(),
+                                    );
+                                }
+                            }
                             if is_edge {
                                 ui.label(
                                     RichText::new(
@@ -185,14 +228,18 @@ fn controller_beacon_banner(
                             }
                         });
                     } else if connected && !state.scan_ui.dismiss_beacon {
+                        let prompt = if editor.game.gamepad_state.hid_count > 1 {
+                            format!(
+                                "{} controllers connected — pulse each lightbar to locate prop pad(s) in view?",
+                                editor.game.gamepad_state.hid_count
+                            )
+                        } else {
+                            "Controller connected — also locate its position in the room using its lightbar?"
+                                .to_string()
+                        };
                         ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                RichText::new(
-                                    "Controller connected — also locate its position in the room using its lightbar?",
-                                )
-                                .small(),
-                            );
-                            if crate::theme::primary_button(ui, "Scan controller light").clicked() {
+                            ui.label(RichText::new(prompt).small());
+                            if crate::theme::primary_button(ui, &scan_btn_label).clicked() {
                                 actions.locate_controller = Some(true);
                             }
                             if ui.button("Skip controller").clicked() {
@@ -252,8 +299,16 @@ fn result(
             .as_ref()
             .filter(|r| r.covers(&scan.projector))
             .and_then(|r| r.at(Instant::now()));
-        let ctrl = super::super::super::light_bridge::resolve_pad_pos(editor, &scan.projector)
-            .map(|(pos, edge)| reveal::RevealController { pos, edge });
+        let ctrls: Vec<reveal::RevealController> =
+            super::super::super::light_bridge::resolve_all_pads(editor, &scan.projector)
+                .into_iter()
+                .map(|p| reveal::RevealController {
+                    pos: p.pos,
+                    edge: p.edge,
+                    hid_index: p.hid_index,
+                    label: p.label,
+                })
+                .collect();
         if let Some(moment) = playing {
             // The reveal on the wall, as it is right now.
             let edges = results.edges.id();
@@ -265,7 +320,7 @@ fn result(
                 &scan.found,
                 (pw, ph),
                 0.75,
-                ctrl,
+                &ctrls,
             );
             ui.ctx().request_repaint();
         } else {
@@ -275,21 +330,29 @@ fn result(
             if found(&painter, picture, scan, age) {
                 ui.ctx().request_repaint();
             }
-            if let Some(c) = ctrl {
-                paint_controller_preview(&painter, picture, c, t as f32);
+            if !ctrls.is_empty() {
+                for c in &ctrls {
+                    paint_controller_preview(&painter, picture, c, t as f32);
+                }
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_millis(33));
             }
         }
         caption(&painter, rect, "THROUGH THE PROJECTOR");
         if let Some(at) = response.hover_pos().filter(|p| picture.contains(*p)) {
-            let tip = if let Some(c) = ctrl.filter(|c| {
-                let cp = egui::pos2(
-                    picture.min.x + c.pos[0].clamp(0.0, 1.0) * picture.width(),
-                    picture.min.y + c.pos[1].clamp(0.0, 1.0) * picture.height(),
-                );
-                cp.distance(at) <= 20.0
-            }) {
+            let nearest = ctrls
+                .iter()
+                .map(|c| {
+                    let cp = egui::pos2(
+                        picture.min.x + c.pos[0].clamp(0.0, 1.0) * picture.width(),
+                        picture.min.y + c.pos[1].clamp(0.0, 1.0) * picture.height(),
+                    );
+                    (c, cp.distance(at))
+                })
+                .filter(|(_, d)| *d <= 20.0)
+                .min_by(|a, b| a.1.total_cmp(&b.1))
+                .map(|(c, _)| c);
+            let tip = if let Some(c) = nearest {
                 controller_hover_text(editor, scan, c)
             } else {
                 let px = ((at.x - picture.min.x) / picture.width() * pw as f32) as u32;
@@ -300,7 +363,7 @@ fn result(
         }
         ui.add_space(8.0);
         ui.vertical(|ui| {
-            facts(ui, editor, session, scan, ctrl, took);
+            facts(ui, editor, session, scan, &ctrls, took);
             if results.relief.is_some() {
                 let mut shade = !flat;
                 ui.add_space(4.0);
@@ -378,14 +441,20 @@ fn found(painter: &egui::Painter, picture: Rect, scan: &ScanData, age: f32) -> b
 fn controller_hover_text(
     editor: &Editor,
     scan: &ScanData,
-    ctrl: reveal::RevealController,
+    ctrl: &reveal::RevealController,
 ) -> String {
-    let loc = editor.project.game.controller_location.as_ref();
+    let located = editor.project.game.located_controllers();
+    let loc = located
+        .iter()
+        .copied()
+        .find(|l| ctrl.hid_index.is_some() && l.hid_index == ctrl.hid_index)
+        .or_else(|| located.first().copied());
     if ctrl.edge {
         let cam = loc.map_or([0.0, 0.0], |l| l.camera_pos);
         format!(
-            "DualShock 4 edge portal (camera {:.0}%, {:.0}% -> {} {:.0}%, {:.0}%). \
+            "{} edge portal (camera {:.0}%, {:.0}% -> {} {:.0}%, {:.0}%). \
              Use \"Show it on the wall\" to flash its LED as the sweep crosses.",
+            ctrl.label,
             cam[0] * 100.0,
             cam[1] * 100.0,
             scan.projector,
@@ -394,16 +463,18 @@ fn controller_hover_text(
         )
     } else if let Some(surf) = loc.and_then(|l| l.surface_id.as_deref()) {
         format!(
-            "DualShock 4 on {surf} ({}: {:.0}%, {:.0}%). \
+            "{} on {surf} ({}: {:.0}%, {:.0}%). \
              Use \"Show it on the wall\" to flash its LED as the sweep crosses.",
+            ctrl.label,
             scan.projector,
             ctrl.pos[0] * 100.0,
             ctrl.pos[1] * 100.0
         )
     } else {
         format!(
-            "DualShock 4 in {} ({:.0}%, {:.0}%). \
+            "{} in {} ({:.0}%, {:.0}%). \
              Use \"Show it on the wall\" to flash its LED as the sweep crosses.",
+            ctrl.label,
             scan.projector,
             ctrl.pos[0] * 100.0,
             ctrl.pos[1] * 100.0
@@ -414,7 +485,7 @@ fn controller_hover_text(
 fn paint_controller_preview(
     painter: &egui::Painter,
     picture: Rect,
-    ctrl: reveal::RevealController,
+    ctrl: &reveal::RevealController,
     time_s: f32,
 ) {
     let at = egui::pos2(
@@ -453,7 +524,11 @@ fn paint_controller_preview(
         painter.line_segment([back - perp * (r * 0.38), tip], st);
     }
 
-    let label = if ctrl.edge { "DS4 ->" } else { "DS4" };
+    let label = if ctrl.edge {
+        format!("{} ->", ctrl.label)
+    } else {
+        ctrl.label.clone()
+    };
     let flip_x = ctrl.pos[0] > 0.78;
     let flip_y = ctrl.pos[1] > 0.88;
     let align = match (flip_x, flip_y) {
@@ -466,7 +541,7 @@ fn paint_controller_preview(
         if flip_x { -(r + 5.0) } else { r + 5.0 },
         if flip_y { -(r * 0.6) } else { -(r * 0.5) },
     );
-    inked(painter, at + offset, align, label, 11.0, cyan);
+    inked(painter, at + offset, align, &label, 11.0, cyan);
 }
 
 /// The facts of one projector's scan.
@@ -475,7 +550,7 @@ fn facts(
     editor: &Editor,
     session: &ScanSession,
     scan: &ScanData,
-    ctrl: Option<reveal::RevealController>,
+    ctrls: &[reveal::RevealController],
     took: Option<f64>,
 ) {
     ui.label(
@@ -500,23 +575,42 @@ fn facts(
                 .small(),
         );
     }
-    if let Some(c) = ctrl {
-        let cyan = Color32::from_rgb(56, 189, 248);
+    let cyan = Color32::from_rgb(56, 189, 248);
+    for c in ctrls {
         let summary = if c.edge {
             format!(
-                "Controller · edge portal ({:.0}%, {:.0}%)",
+                "{} · edge portal ({:.0}%, {:.0}%)",
+                c.label,
                 c.pos[0] * 100.0,
                 c.pos[1] * 100.0
             )
         } else {
             format!(
-                "Controller · in beam ({:.0}%, {:.0}%)",
+                "{} · in beam ({:.0}%, {:.0}%)",
+                c.label,
                 c.pos[0] * 100.0,
                 c.pos[1] * 100.0
             )
         };
         ui.label(RichText::new(summary).color(cyan).small())
             .on_hover_text(controller_hover_text(editor, scan, c));
+    }
+    if let Some(sum) = &editor.game.beacon_summary {
+        if !sum.out_of_view_hids.is_empty() {
+            let oov = sum
+                .out_of_view_hids
+                .iter()
+                .map(|i| format!("Pad {}", i + 1))
+                .collect::<Vec<_>>()
+                .join(", ");
+            ui.label(
+                RichText::new(format!(
+                    "{oov} out of camera view (stays free for gameplay)"
+                ))
+                .weak()
+                .small(),
+            );
+        }
     }
     if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
         // Said first: it is the room, and it is the easiest thing to put right.

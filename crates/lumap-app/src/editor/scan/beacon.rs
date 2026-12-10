@@ -1,16 +1,17 @@
-//! Non-blocking optical beacon scanner: turns the controller's lightbar off then full white
-//! to locate its exact position in the webcam, scanned projector, surface, and Stage Kit.
+//! Non-blocking 3-frame optical beacon scanner: cycles each connected `DualShock` 4 dark -> white
+//! -> dark sequentially so ambient flicker / screens are rejected and every in-view controller is
+//! pinned in the webcam, scanned projector, surface, and Stage Kit.
 
 use super::ScanData;
 use crate::editor::camera::CameraHub;
 use crate::editor::Editor;
-use lumap_core::game::{stage_point_for_output, ControllerLocation, RumblePulse};
+use lumap_core::game::{stage_point_for_output, ControllerLocation, LampTarget, RumblePulse};
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Project, Surface};
 use lumap_core::warp::WarpKind;
 use lumap_sources::Frame;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
-use lumap_vision::spots::{locate_beacon, BeaconHit};
+use lumap_vision::spots::{locate_beacon_verified, BeaconHit};
 use lumap_vision::Rgba;
 use std::time::{Duration, Instant};
 
@@ -24,65 +25,120 @@ pub const IN_BEAM_MAX_DIST_PX: f64 = 24.0;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BeaconView {
     /// Beacon scan in progress (step caption).
-    Running(&'static str),
+    Running(String),
     /// Beacon scan ended with an explanation.
     Failed(String),
 }
 
-/// Frame-stepped state machine driving the DS4 lightbar dark -> white to locate it on camera.
+/// Summary of the most recent multi-controller optical beacon sweep.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct BeaconSummary {
+    /// Number of connected HID slots probed (`1..=4`).
+    pub total_probed: u8,
+    /// HID slots spotted inside the camera frame.
+    pub found_hids: Vec<u8>,
+    /// HID slots not seen inside the camera frame.
+    pub out_of_view_hids: Vec<u8>,
+}
+
+/// Per-pad 3-frame phase machine driving dark1 -> lit -> dark2.
 #[derive(Debug)]
-pub enum BeaconScan {
-    /// Holding the controller LED off (`[0, 0, 0]`) to capture a clean baseline photo.
-    DarkWait {
-        /// When the dark settle began.
+enum BeaconPhase {
+    DarkWait1 {
         started: Instant,
-        /// Last camera frame counter seen before entering this phase.
         seen_at_start: Option<u64>,
     },
-    /// Holding the controller LED bright white (`[255, 255, 255]`) to diff against baseline.
     LitWait {
-        /// When white light turned on.
         started: Instant,
-        /// Baseline camera frame captured with the LED off.
-        dark: Rgba,
-        /// Camera frame counter when lit phase started.
-        dark_seen: u64,
+        dark1: Rgba,
+        dark1_seen: u64,
     },
-    /// Beacon succeeded.
+    DarkWait2 {
+        started: Instant,
+        dark1: Rgba,
+        lit: Rgba,
+        lit_seen: u64,
+    },
     Done,
-    /// Beacon failed with an actionable user message.
     Failed,
 }
 
+/// Frame-stepped state machine probing 1..=4 connected `DualShock` 4 lightbars one by one.
+#[derive(Debug)]
+pub struct BeaconScan {
+    total: u8,
+    end: u8,
+    current: u8,
+    found: Vec<ControllerLocation>,
+    out_of_view: Vec<u8>,
+    phase: BeaconPhase,
+}
+
 impl BeaconScan {
-    /// Starts a new controller optical beacon scan.
+    /// Starts a sequential optical beacon scan across connected `DualShock` 4 lightbars.
+    ///
+    /// Pass `only_slot: Some(idx)` to probe only a dedicated prop pad without touching others.
     #[must_use]
-    pub fn start(now: Instant) -> Self {
-        Self::DarkWait {
-            started: now,
-            seen_at_start: None,
+    pub fn start(now: Instant, hid_count: u8, only_slot: Option<u8>) -> Self {
+        let (start, end, total) = match only_slot {
+            Some(idx) => {
+                let s = idx.min(3);
+                (s, s + 1, 1)
+            }
+            None => {
+                let count = hid_count.clamp(1, 4);
+                (0, count, count)
+            }
+        };
+        Self {
+            total,
+            end,
+            current: start,
+            found: Vec::new(),
+            out_of_view: Vec::new(),
+            phase: BeaconPhase::DarkWait1 {
+                started: now,
+                seen_at_start: None,
+            },
         }
     }
 
-    /// LED colour override `(rgb, flash_on, flash_off)` while the beacon scan owns the controller.
+    /// Targeted LED override `(slot, solo, rgb, flash_on, flash_off)` while owning the probed lightbar.
+    /// Leaves non-probed gameplay pads undisturbed (`solo: false`).
     #[must_use]
-    pub const fn lightbar_override(&self) -> Option<([u8; 3], u8, u8)> {
-        match self {
-            Self::DarkWait { .. } => Some(([0, 0, 0], 0, 0)),
-            Self::LitWait { .. } => Some(([255, 255, 255], 0, 0)),
-            Self::Done | Self::Failed => None,
+    pub const fn lightbar_override(&self) -> Option<(Option<u8>, bool, [u8; 3], u8, u8)> {
+        match &self.phase {
+            BeaconPhase::DarkWait1 { .. } | BeaconPhase::DarkWait2 { .. } => {
+                Some((Some(self.current), false, [0, 0, 0], 0, 0))
+            }
+            BeaconPhase::LitWait { .. } => Some((Some(self.current), false, [255, 255, 255], 0, 0)),
+            BeaconPhase::Done | BeaconPhase::Failed => None,
         }
     }
 
     /// True once done or failed.
     #[must_use]
     pub const fn finished(&self) -> bool {
-        matches!(self, Self::Done | Self::Failed)
+        matches!(self.phase, BeaconPhase::Done | BeaconPhase::Failed)
+    }
+
+    fn pad_caption(&self, step: u8, msg: &str) -> String {
+        if self.total > 1 || self.current > 0 {
+            let ordinal = if self.total > 1 {
+                format!("{}/{}", self.current + 1, self.end)
+            } else {
+                format!("{}", self.current + 1)
+            };
+            format!("Pad {ordinal} ({step}/3) {msg}")
+        } else {
+            format!("{step}/3 {msg}")
+        }
     }
 }
 
 /// Advances `slot` one frame when a controller beacon scan is running.
-/// Returns `true` on the single frame where a beacon hit completes and pins `controller_location`.
+/// Returns `true` on the single frame where at least one beacon completes and pins location(s).
+#[allow(clippy::too_many_lines)]
 pub fn tick(
     slot: &mut Option<BeaconScan>,
     editor: &mut Editor,
@@ -105,15 +161,21 @@ pub fn tick(
         return false;
     };
     let Some(stream) = camera.ensure(dev, now) else {
-        if let BeaconScan::DarkWait { started, .. } | BeaconScan::LitWait { started, .. } = state {
-            if now.duration_since(*started) > TIMEOUT {
+        let started = match &state.phase {
+            BeaconPhase::DarkWait1 { started, .. }
+            | BeaconPhase::LitWait { started, .. }
+            | BeaconPhase::DarkWait2 { started, .. } => Some(*started),
+            BeaconPhase::Done | BeaconPhase::Failed => None,
+        };
+        if let Some(started) = started {
+            if now.duration_since(started) > TIMEOUT {
                 editor.game.beacon_view = Some(BeaconView::Failed(
                     "Camera did not start in time to locate controller.".to_string(),
                 ));
                 *slot = None;
             } else {
                 editor.game.beacon_view = Some(BeaconView::Running(
-                    "1/3 Starting camera & turning controller LED off…",
+                    state.pad_caption(1, "Starting camera & turning controller LEDs off…"),
                 ));
             }
         }
@@ -121,21 +183,36 @@ pub fn tick(
     };
 
     let frames = stream.frames_seen();
-    match state {
-        BeaconScan::DarkWait {
+    let cur = state.current;
+    let total = state.total;
+    let end = state.end;
+    let pad_cap = |step: u8, msg: &str| {
+        if total > 1 || cur > 0 {
+            let ordinal = if total > 1 {
+                format!("{}/{end}", cur + 1)
+            } else {
+                format!("{}", cur + 1)
+            };
+            format!("Pad {ordinal} ({step}/3) {msg}")
+        } else {
+            format!("{step}/3 {msg}")
+        }
+    };
+
+    match &mut state.phase {
+        BeaconPhase::DarkWait1 {
             started,
             seen_at_start,
         } => {
-            editor.game.beacon_view = Some(BeaconView::Running(
-                "1/3 Turning controller light off for baseline…",
-            ));
+            let cap = pad_cap(1, "Turning controller light off for baseline…");
+            editor.game.beacon_view = Some(BeaconView::Running(cap));
             let base = *seen_at_start.get_or_insert(frames);
             if now.duration_since(*started) >= DARK_SETTLE && frames > base {
                 if let Some(f) = stream.latest() {
-                    *state = BeaconScan::LitWait {
+                    state.phase = BeaconPhase::LitWait {
                         started: now,
-                        dark: frame_to_rgba(&f),
-                        dark_seen: frames,
+                        dark1: frame_to_rgba(&f),
+                        dark1_seen: frames,
                     };
                     return false;
                 }
@@ -148,35 +225,32 @@ pub fn tick(
             }
             false
         }
-        BeaconScan::LitWait {
+        BeaconPhase::LitWait {
             started,
-            dark,
-            dark_seen,
+            dark1_seen,
+            ..
         } => {
-            editor.game.beacon_view = Some(BeaconView::Running(
-                "2/3 Flashing bright beacon — point controller lightbar at camera…",
-            ));
-            if now.duration_since(*started) >= LIT_SETTLE && frames > *dark_seen {
+            let cap = if total > 1 {
+                format!(
+                    "Pad {}/{} (2/3) Flashing solo white beacon…",
+                    cur + 1,
+                    total
+                )
+            } else {
+                "2/3 Flashing bright beacon — point controller lightbar at camera…".to_string()
+            };
+            editor.game.beacon_view = Some(BeaconView::Running(cap));
+            if now.duration_since(*started) >= LIT_SETTLE && frames > *dark1_seen {
                 if let Some(f) = stream.latest() {
                     let lit = frame_to_rgba(&f);
-                    if let Some(hit) = locate_beacon(dark, &lit) {
-                        let scans = editor.scans.ready();
-                        let loc = map_hit_to_location(&editor.project, &scans, hit);
-                        let msg = describe_location(&loc);
-                        editor.edit(|p| p.game.controller_location = Some(loc));
-                        editor.trigger_rumble(RumblePulse::TAP);
-                        editor.game.beacon_view = None;
-                        editor.status = msg;
-                        *slot = None;
-                        return true;
-                    }
-                    if now.duration_since(*started) > Duration::from_secs(2) {
-                        editor.game.beacon_view = Some(BeaconView::Failed(
-                            "Could not spot controller lightbar. Aim the LED toward the webcam \
-                             (and set DS4Windows Lightbar Mode to Passthru if locked blue)."
-                                .to_string(),
-                        ));
-                        *slot = None;
+                    let prev = std::mem::replace(&mut state.phase, BeaconPhase::Done);
+                    if let BeaconPhase::LitWait { dark1, .. } = prev {
+                        state.phase = BeaconPhase::DarkWait2 {
+                            started: now,
+                            dark1,
+                            lit,
+                            lit_seen: frames,
+                        };
                     }
                     return false;
                 }
@@ -189,7 +263,114 @@ pub fn tick(
             }
             false
         }
-        BeaconScan::Done | BeaconScan::Failed => {
+        BeaconPhase::DarkWait2 {
+            started,
+            dark1,
+            lit,
+            lit_seen,
+        } => {
+            let cap = pad_cap(3, "Verifying dark cooldown frame…");
+            editor.game.beacon_view = Some(BeaconView::Running(cap));
+            if now.duration_since(*started) >= DARK_SETTLE && frames > *lit_seen {
+                if let Some(f) = stream.latest() {
+                    let dark2 = frame_to_rgba(&f);
+                    if let Some(hit) = locate_beacon_verified(dark1, lit, &dark2) {
+                        let scans = editor.scans.ready();
+                        let mut loc = map_hit_to_location(&editor.project, &scans, hit);
+                        loc.hid_index = Some(cur);
+                        loc.label = if state.total > 1 || cur > 0 {
+                            format!("Pad {}", cur + 1)
+                        } else {
+                            "DS4".to_string()
+                        };
+                        state.found.push(loc);
+                        editor.trigger_rumble(RumblePulse::TAP);
+                    } else {
+                        state.out_of_view.push(cur);
+                    }
+
+                    state.current += 1;
+                    if state.current < state.end {
+                        state.phase = BeaconPhase::DarkWait1 {
+                            started: now,
+                            seen_at_start: None,
+                        };
+                        return false;
+                    }
+
+                    let summary = BeaconSummary {
+                        total_probed: state.total,
+                        found_hids: state.found.iter().filter_map(|l| l.hid_index).collect(),
+                        out_of_view_hids: state.out_of_view.clone(),
+                    };
+                    editor.game.beacon_summary = Some(summary);
+
+                    if state.found.is_empty() {
+                        let err = if state.total > 1 {
+                            format!(
+                                "Checked {} connected controllers — none spotted in camera view. \
+                                 Aim one lightbar at the webcam (and set DS4Windows Lightbar Mode \
+                                 to Passthru if locked blue).",
+                                state.total
+                            )
+                        } else {
+                            "Could not spot controller lightbar. Aim the LED toward the webcam \
+                             (and set DS4Windows Lightbar Mode to Passthru if locked blue)."
+                                .to_string()
+                        };
+                        editor.game.beacon_view = Some(BeaconView::Failed(err));
+                        *slot = None;
+                        return false;
+                    }
+
+                    let msg = if state.total == 1 {
+                        describe_location(&state.found[0])
+                    } else if state.out_of_view.is_empty() {
+                        format!(
+                            "{} of {} controllers located in camera view",
+                            state.found.len(),
+                            state.total
+                        )
+                    } else {
+                        let in_view: Vec<String> =
+                            state.found.iter().map(describe_location).collect();
+                        let oov: Vec<String> = state
+                            .out_of_view
+                            .iter()
+                            .map(|i| format!("Pad {}", i + 1))
+                            .collect();
+                        format!(
+                            "{} of {} controllers in camera view: {} · {} out of view",
+                            state.found.len(),
+                            state.total,
+                            in_view.join(", "),
+                            oov.join(", ")
+                        )
+                    };
+                    let found_len = state.found.len();
+                    let found = std::mem::take(&mut state.found);
+                    editor.edit(|p| {
+                        p.game.controller_locations = found.clone();
+                        p.game.controller_location = found.first().cloned();
+                        if total > 1 && found_len == 1 {
+                            p.game.lightbar.target = LampTarget::Auto;
+                        }
+                    });
+                    editor.game.beacon_view = None;
+                    editor.status = msg;
+                    *slot = None;
+                    return true;
+                }
+            }
+            if now.duration_since(*started) > TIMEOUT {
+                editor.game.beacon_view = Some(BeaconView::Failed(
+                    "Timed out waiting for verification frame.".to_string(),
+                ));
+                *slot = None;
+            }
+            false
+        }
+        BeaconPhase::Done | BeaconPhase::Failed => {
             *slot = None;
             false
         }
@@ -199,19 +380,24 @@ pub fn tick(
 /// Human summary for toast / status bar.
 #[must_use]
 pub fn describe_location(loc: &ControllerLocation) -> String {
+    let who = if loc.label.is_empty() || loc.label == "DS4" {
+        "Controller"
+    } else {
+        loc.label.as_str()
+    };
     match (&loc.projector, &loc.surface_id) {
         (Some(proj), Some(surf)) => format!(
-            "Controller located on {surf} ({proj}: {:.0}%, {:.0}%)",
+            "{who} located on {surf} ({proj}: {:.0}%, {:.0}%)",
             loc.stage_pos[0] * 100.0,
             loc.stage_pos[1] * 100.0
         ),
         (Some(proj), None) => format!(
-            "Controller located in {proj} ({:.0}%, {:.0}%)",
+            "{who} located in {proj} ({:.0}%, {:.0}%)",
             loc.stage_pos[0] * 100.0,
             loc.stage_pos[1] * 100.0
         ),
         (None, _) => format!(
-            "Controller located in camera view ({:.0}%, {:.0}%)",
+            "{who} located in camera view ({:.0}%, {:.0}%)",
             loc.camera_pos[0] * 100.0,
             loc.camera_pos[1] * 100.0
         ),
@@ -330,6 +516,8 @@ pub fn map_hit_to_location(
                 stage_pos,
                 surface_id,
                 confidence: hit.confidence,
+                hid_index: None,
+                label: String::new(),
             };
         }
     }
@@ -356,6 +544,8 @@ pub fn map_hit_to_location(
             stage_pos,
             surface_id,
             confidence: hit.confidence,
+            hid_index: None,
+            label: String::new(),
         };
     }
     ControllerLocation {
@@ -365,6 +555,8 @@ pub fn map_hit_to_location(
         stage_pos: cam_norm,
         surface_id: None,
         confidence: hit.confidence,
+        hid_index: None,
+        label: String::new(),
     }
 }
 
@@ -463,10 +655,38 @@ mod tests {
             stage_pos: [0.25, 0.5],
             surface_id: Some("wall-left".into()),
             confidence: 0.9,
+            hid_index: None,
+            label: String::new(),
         };
         assert_eq!(
             describe_location(&loc),
             "Controller located on wall-left (left: 25%, 50%)"
+        );
+
+        let pad2 = ControllerLocation {
+            hid_index: Some(1),
+            label: "Pad 2".into(),
+            ..loc
+        };
+        assert_eq!(
+            describe_location(&pad2),
+            "Pad 2 located on wall-left (left: 25%, 50%)"
+        );
+    }
+
+    #[test]
+    fn multi_pad_and_single_slot_beacon_target_without_blanking_other_pads() {
+        let now = Instant::now();
+        let scan_all = BeaconScan::start(now, 2, None);
+        assert_eq!(
+            scan_all.lightbar_override(),
+            Some((Some(0), false, [0, 0, 0], 0, 0))
+        );
+
+        let scan_pad2 = BeaconScan::start(now, 2, Some(1));
+        assert_eq!(
+            scan_pad2.lightbar_override(),
+            Some((Some(1), false, [0, 0, 0], 0, 0))
         );
     }
 

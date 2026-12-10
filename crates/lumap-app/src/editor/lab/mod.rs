@@ -403,7 +403,11 @@ impl LabRuntime {
                     pending.reply(Reply::Error(409, app.no_camera()));
                     return;
                 }
-                app.live.beacon = Some(crate::editor::scan::beacon::BeaconScan::start(now));
+                app.live.beacon = Some(crate::editor::scan::beacon::BeaconScan::start(
+                    now,
+                    app.editor.game.gamepad_state.hid_count,
+                    None,
+                ));
                 app.editor.game.beacon_view = None;
                 self.waits.push(Wait::Beacon { pending });
                 ctx.request_repaint();
@@ -765,6 +769,8 @@ impl LabRuntime {
                     pending.reply(Reply::Json(serde_json::json!({
                         "ok": true,
                         "location": app.editor.project.game.controller_location,
+                        "locations": app.editor.project.game.located_controllers(),
+                        "out_of_view_hids": app.editor.game.beacon_summary.as_ref().map(|s| &s.out_of_view_hids),
                     })));
                     None
                 }

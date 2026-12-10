@@ -4,16 +4,87 @@
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
 use lumap_core::game::{
-    LampEffect, LampMode, RumblePulse, MAX_DEADZONE_PERCENT, MAX_RATE_HZ, MAX_RUMBLE_MS,
+    LampEffect, LampMode, LampTarget, RumblePulse, MAX_DEADZONE_PERCENT, MAX_RATE_HZ, MAX_RUMBLE_MS,
 };
 
 /// Draws the Room Lamp mode selector, brightness/effect bar, colour swatches, and granular lab.
 pub fn controls(ui: &mut egui::Ui, editor: &mut Editor) {
+    target_pad_row(ui, editor);
     mode_and_brightness_row(ui, editor);
     ui.add_space(4.0);
     lightbar_row(ui, editor);
     ui.add_space(4.0);
     granular_lab(ui, editor);
+}
+
+fn target_pad_row(ui: &mut egui::Ui, editor: &mut Editor) {
+    let hid_count = editor.game.gamepad_state.hid_count;
+    let located = editor.project.game.located_controllers();
+    let cur = editor.project.game.lightbar.target;
+    if hid_count <= 1 && located.len() <= 1 && matches!(cur, LampTarget::Auto) {
+        return;
+    }
+    let max_located = located
+        .iter()
+        .filter_map(|l| l.hid_index)
+        .max()
+        .map_or(0, |m| m + 1);
+    let slots = hid_count.max(max_located).clamp(1, 4);
+    let in_view_slots: [bool; 4] =
+        std::array::from_fn(|i| located.iter().any(|l| l.hid_index == Some(i as u8)));
+
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Prop / Lamp pad").weak().small());
+        let pill_btn = |ui: &mut egui::Ui, label: &str, active: bool| {
+            let txt = RichText::new(label).small();
+            let btn = if active {
+                egui::Button::new(txt.color(crate::theme::INK)).fill(crate::theme::SIGNAL)
+            } else {
+                egui::Button::new(txt)
+            };
+            ui.add(btn)
+        };
+        if pill_btn(ui, "Auto (in view)", cur == LampTarget::Auto)
+            .on_hover_text(
+                "Drive only controllers spotted in camera view — keep out-of-view gameplay pads untouched",
+            )
+            .clicked()
+        {
+            editor.game_settings(|g| g.lightbar.target = LampTarget::Auto);
+        }
+        for idx in 0..slots {
+            let in_view = in_view_slots[usize::from(idx)];
+            let label = if in_view {
+                format!("Pad {} · in view", idx + 1)
+            } else {
+                format!("Pad {}", idx + 1)
+            };
+            if pill_btn(ui, &label, cur == LampTarget::Pad(idx)).clicked() {
+                editor.game_settings(|g| g.lightbar.target = LampTarget::Pad(idx));
+            }
+            if ui
+                .small_button("Flash")
+                .on_hover_text(format!("Flash Pad {} white briefly + tap to identify", idx + 1))
+                .clicked()
+            {
+                editor.identify_controller(idx);
+            }
+        }
+        if pill_btn(ui, "All pads", cur == LampTarget::All).clicked() {
+            editor.game_settings(|g| g.lightbar.target = LampTarget::All);
+        }
+    });
+    if cur != LampTarget::All {
+        ui.label(
+            RichText::new(
+                "Only the chosen prop pad runs Room Lamp, Light Bridge & Show cues — other pads \
+                 stay free for gameplay.",
+            )
+            .weak()
+            .small(),
+        );
+    }
+    ui.add_space(4.0);
 }
 
 fn mode_and_brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {

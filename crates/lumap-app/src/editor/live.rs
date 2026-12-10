@@ -329,10 +329,19 @@ impl LumapApp {
         });
         if landed {
             if std::mem::take(&mut self.live.pending_controller_scan)
-                && self.editor.game.gamepad_state.connected
+                && (self.editor.game.gamepad_state.connected
+                    || self.editor.game.gamepad_state.hid_connected)
             {
+                let only_slot = match self.editor.project.game.lightbar.target {
+                    lumap_core::game::LampTarget::Pad(s) => Some(s),
+                    lumap_core::game::LampTarget::Auto | lumap_core::game::LampTarget::All => None,
+                };
                 // Locate the controller optical beacon while the projector stays dark, then sweep.
-                self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+                self.live.beacon = Some(scan::beacon::BeaconScan::start(
+                    now,
+                    self.editor.game.gamepad_state.hid_count,
+                    only_slot,
+                ));
                 self.live.reveal_after_beacon = true;
             } else {
                 // The scan is in the show: prove it on the wall.
@@ -768,7 +777,15 @@ impl LumapApp {
         }
         if let Some(start) = actions.locate_controller {
             if start {
-                self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+                let only_slot = match self.editor.project.game.lightbar.target {
+                    lumap_core::game::LampTarget::Pad(s) => Some(s),
+                    lumap_core::game::LampTarget::Auto | lumap_core::game::LampTarget::All => None,
+                };
+                self.live.beacon = Some(scan::beacon::BeaconScan::start(
+                    now,
+                    self.editor.game.gamepad_state.hid_count,
+                    only_slot,
+                ));
             } else {
                 self.live.beacon = None;
                 self.editor.game.beacon_view = None;
@@ -781,7 +798,8 @@ impl LumapApp {
             self.panels.error = Some(e);
         } else if kind != Kind::Drift
             && self.panels.locate_after_scan
-            && self.editor.game.gamepad_state.connected
+            && (self.editor.game.gamepad_state.connected
+                || self.editor.game.gamepad_state.hid_connected)
         {
             self.live.pending_controller_scan = true;
         }
@@ -876,6 +894,7 @@ impl LumapApp {
                 || self.panels.step == panels::shell::Step::Setup
                 || self.live.beacon.is_some()
                 || self.editor.reveal.is_some()
+                || self.editor.game.identify_flash.is_some()
                 || self.lab.is_some()
                 || self.editor.rules_need_gamepad()
                 || lamp_active);
@@ -883,7 +902,7 @@ impl LumapApp {
             if let Some(hub) = self.live.gamepad.take() {
                 hub.stop_rumble();
                 self.editor.game.pending_rumble = None;
-                self.editor.game.last_sent_lightbar = None;
+                self.editor.game.last_sent_lightbar = [None; 5];
                 self.editor.game.last_lightbar_sent_at = None;
             }
             let pad = self.editor.game.gamepad_state;
@@ -897,7 +916,7 @@ impl LumapApp {
             .gamepad
             .get_or_insert_with(lumap_sources::live_input::gamepad::GamepadHub::start);
         if freshly_started {
-            self.editor.game.last_sent_lightbar = None;
+            self.editor.game.last_sent_lightbar = [None; 5];
         }
         let pad = self
             .live
@@ -911,87 +930,163 @@ impl LumapApp {
         pad
     }
 
-    /// Synchronises the DualShock 4 lightbar + one-shot haptic tap to the active room reveal sweep.
-    fn reveal_lightbar_override(&mut self, now: Instant) -> Option<([u8; 3], u8, u8, bool)> {
-        let moment = self.editor.reveal.as_ref()?.at(now)?;
-        let pad_x = self
-            .editor
-            .reveal
-            .as_ref()?
-            .projectors()
-            .iter()
-            .find_map(|proj| super::light_bridge::resolve_pad_pos(&self.editor, proj))
-            .map(|(pad, _)| pad[0])?;
-        let light = scan::reveal::controller_light(moment, pad_x);
-        if light.crossed
-            && self
-                .editor
-                .reveal
-                .as_mut()
-                .is_some_and(scan::reveal::Reveal::mark_controller_pinged)
-        {
-            self.editor
-                .trigger_rumble(lumap_core::game::RumblePulse::TAP);
+    fn push_lightbar_slot(
+        &mut self,
+        slot: Option<u8>,
+        solo: bool,
+        target: ([u8; 3], u8, u8),
+        allow_send: bool,
+    ) -> bool {
+        let cache_idx = slot.map_or(4, |s| usize::from(s.min(3)));
+        if self.editor.game.last_sent_lightbar[cache_idx] == Some(target) || !allow_send {
+            return false;
         }
-        Some((light.rgb, 0, 0, light.flash > 0.75))
+        let Some(hub) = &self.live.gamepad else {
+            return false;
+        };
+        hub.set_lightbar_for(slot, solo, target.0, target.1, target.2);
+        self.editor.game.last_sent_lightbar[cache_idx] = Some(target);
+        if slot.is_none() {
+            self.editor.game.last_sent_lightbar[0..4].fill(Some(target));
+        } else if solo {
+            for (i, cached) in self.editor.game.last_sent_lightbar[0..4]
+                .iter_mut()
+                .enumerate()
+            {
+                if i != cache_idx {
+                    *cached = Some(([0, 0, 0], 0, 0));
+                }
+            }
+            self.editor.game.last_sent_lightbar[4] = None;
+        } else {
+            self.editor.game.last_sent_lightbar[4] = None;
+        }
+        true
     }
 
-    /// Sends pending rumble pulses immediately and throttles Room Lamp HID writes to 20 Hz.
+    /// Sends pending rumble pulses immediately and throttles per-pad Room Lamp HID writes to 20 Hz.
     pub(crate) fn flush_gamepad_rumble(&mut self) {
         if self.live.gamepad.is_none() {
             return;
         }
+        let now_wall = Instant::now();
         let beacon_override = self
             .live
             .beacon
             .as_ref()
             .and_then(scan::beacon::BeaconScan::lightbar_override);
-        let reveal_override = if beacon_override.is_none() {
-            self.reveal_lightbar_override(Instant::now())
-        } else {
-            None
-        };
-        let reveal_urgent = reveal_override.is_some_and(|r| r.3);
-        let target = beacon_override
-            .or_else(|| reveal_override.map(|(rgb, on, off, _)| (rgb, on, off)))
-            .unwrap_or_else(|| self.editor.eval_lamp(self.editor.sources.time()));
-        let Some(hub) = &self.live.gamepad else {
-            return;
+        let identify_slot = match self.editor.game.identify_flash {
+            Some((slot, until)) if now_wall < until => Some(slot),
+            Some(_) => {
+                self.editor.game.identify_flash = None;
+                None
+            }
+            None => None,
         };
         if self.editor.project.blackout && beacon_override.is_none() {
-            hub.stop_rumble();
-            if self.editor.game.last_sent_lightbar != Some(([0, 0, 0], 0, 0)) {
-                hub.set_lightbar([0, 0, 0], 0, 0);
-                self.editor.game.last_sent_lightbar = Some(([0, 0, 0], 0, 0));
-                self.editor.game.last_lightbar_sent_at = Some(Instant::now());
+            if let Some(hub) = &self.live.gamepad {
+                hub.stop_rumble();
+            }
+            if self.push_lightbar_slot(None, false, ([0, 0, 0], 0, 0), true) {
+                self.editor.game.last_lightbar_sent_at = Some(now_wall);
             }
             self.editor.game.pending_rumble = None;
             self.editor.game.pending_lightbar = None;
             self.editor.game.rumble_flash_until = None;
             self.editor.game.active_rumble_motors = (0.0, 0.0);
-        } else {
-            if let Some(pulse) = self.editor.game.pending_rumble.take() {
+            return;
+        }
+
+        if let Some(pulse) = self.editor.game.pending_rumble.take() {
+            if let Some(hub) = &self.live.gamepad {
                 if pulse.is_stop() {
                     hub.stop_rumble();
                 } else {
                     hub.rumble_modulated(pulse.left, pulse.right, pulse.duration_ms, pulse.rate_hz);
                 }
             }
-            let explicit = self.editor.game.pending_lightbar.take().is_some()
-                || beacon_override.is_some()
-                || reveal_urgent;
-            if self.editor.game.last_sent_lightbar != Some(target) {
-                let due = self
-                    .editor
-                    .game
-                    .last_lightbar_sent_at
-                    .is_none_or(|at| at.elapsed() >= Duration::from_millis(50));
-                if explicit || due {
-                    hub.set_lightbar(target.0, target.1, target.2);
-                    self.editor.game.last_sent_lightbar = Some(target);
-                    self.editor.game.last_lightbar_sent_at = Some(Instant::now());
+        }
+
+        let explicit_pending = self.editor.game.pending_lightbar.take().is_some();
+        let due = self
+            .editor
+            .game
+            .last_lightbar_sent_at
+            .is_none_or(|at| at.elapsed() >= Duration::from_millis(50));
+        let mut sent_any = false;
+
+        if let Some((slot, solo, rgb, on, off)) = beacon_override {
+            sent_any |= self.push_lightbar_slot(slot, solo, (rgb, on, off), true);
+        } else if let Some(slot) = identify_slot {
+            sent_any |= self.push_lightbar_slot(Some(slot), false, ([255, 255, 255], 0, 0), true);
+        } else {
+            let reveal_moment = self.editor.reveal.as_ref().and_then(|r| r.at(now_wall));
+            let mut reveal_targets: Vec<(Option<u8>, f32)> = Vec::new();
+            if reveal_moment.is_some() {
+                if let Some(rev) = &self.editor.reveal {
+                    for proj in rev.projectors() {
+                        for pad in super::light_bridge::resolve_all_pads(&self.editor, proj) {
+                            reveal_targets.push((pad.hid_index, pad.pos[0]));
+                        }
+                    }
                 }
             }
+            if let (Some(moment), false) = (reveal_moment, reveal_targets.is_empty()) {
+                let hid_count = self.editor.game.gamepad_state.hid_count;
+                for (hid_opt, pad_x) in reveal_targets {
+                    let light = scan::reveal::controller_light(moment, pad_x);
+                    let ping_slot = hid_opt.unwrap_or(0);
+                    if light.crossed
+                        && self
+                            .editor
+                            .reveal
+                            .as_mut()
+                            .is_some_and(|r| r.mark_controller_pinged(ping_slot))
+                    {
+                        self.editor
+                            .trigger_rumble(lumap_core::game::RumblePulse::TAP);
+                    }
+                    let dest = if hid_count > 1 {
+                        Some(hid_opt.unwrap_or(0))
+                    } else {
+                        None
+                    };
+                    let allow = explicit_pending || due || light.flash > 0.75;
+                    sent_any |= self.push_lightbar_slot(dest, false, (light.rgb, 0, 0), allow);
+                }
+            } else {
+                let base = self.editor.eval_lamp(self.editor.sources.time());
+                let hid_count = self.editor.game.gamepad_state.hid_count;
+                let allow = explicit_pending || due;
+                match self.editor.project.game.lightbar.target {
+                    lumap_core::game::LampTarget::All => {
+                        sent_any |= self.push_lightbar_slot(None, false, base, allow);
+                    }
+                    lumap_core::game::LampTarget::Pad(slot) => {
+                        sent_any |= self.push_lightbar_slot(Some(slot), false, base, allow);
+                    }
+                    lumap_core::game::LampTarget::Auto => {
+                        let located: Vec<u8> = self
+                            .editor
+                            .project
+                            .game
+                            .located_controllers()
+                            .into_iter()
+                            .filter_map(|l| l.hid_index)
+                            .collect();
+                        if hid_count > 1 && !located.is_empty() {
+                            for slot in located {
+                                sent_any |= self.push_lightbar_slot(Some(slot), false, base, allow);
+                            }
+                        } else {
+                            sent_any |= self.push_lightbar_slot(None, false, base, allow);
+                        }
+                    }
+                }
+            }
+        }
+        if sent_any {
+            self.editor.game.last_lightbar_sent_at = Some(now_wall);
         }
     }
 }

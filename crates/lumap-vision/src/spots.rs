@@ -181,9 +181,9 @@ pub struct BeaconHit {
     pub confidence: f64,
 }
 
-/// Locates a compact lit optical beacon (such as the DualShock 4 lightbar turned white) by
+/// Locates a compact lit optical beacon (such as the `DualShock` 4 lightbar turned white) by
 /// subtracting a baseline `dark` frame from a `lit` frame of the same camera size. Static lights
-/// and walls cancel out; the strongest compact compact positive delta blob (`2..=2400` px) wins.
+/// and walls cancel out; the strongest compact positive delta blob (`2..=2400` px) wins.
 pub fn locate_beacon(dark: &Rgba, lit: &Rgba) -> Option<BeaconHit> {
     if dark.width != lit.width || dark.height != lit.height || lit.width == 0 || lit.height == 0 {
         return None;
@@ -208,6 +208,67 @@ pub fn locate_beacon(dark: &Rgba, lit: &Rgba) -> Option<BeaconHit> {
         }
     }
 
+    best_energy_blob(&energy, w, h, lit.width, lit.height)
+}
+
+/// 3-frame flicker-proof optical beacon locator (`dark1 -> lit -> dark2`).
+///
+/// Rejects pixels whose background drifts between `dark1` and `dark2` (e.g., monitors,
+/// animated RGB strips, or passing clouds) and scores only compact blobs that rise sharply
+/// in `lit` above BOTH `dark1` and `dark2`.
+pub fn locate_beacon_verified(dark1: &Rgba, lit: &Rgba, dark2: &Rgba) -> Option<BeaconHit> {
+    if dark1.width != lit.width
+        || dark1.height != lit.height
+        || dark2.width != lit.width
+        || dark2.height != lit.height
+        || lit.width == 0
+        || lit.height == 0
+    {
+        return None;
+    }
+    let w = lit.width as usize;
+    let h = lit.height as usize;
+    let n = w * h;
+    if dark1.data.len() < n * 4 || lit.data.len() < n * 4 || dark2.data.len() < n * 4 {
+        return None;
+    }
+
+    let mut energy = vec![0u16; n];
+    for (i, e) in energy.iter_mut().enumerate() {
+        let base = i * 4;
+        let drift_r = dark2.data[base].abs_diff(dark1.data[base]);
+        let drift_g = dark2.data[base + 1].abs_diff(dark1.data[base + 1]);
+        let drift_b = dark2.data[base + 2].abs_diff(dark1.data[base + 2]);
+        if drift_r.max(drift_g).max(drift_b) > 40 {
+            continue;
+        }
+        let dr = lit.data[base]
+            .saturating_sub(dark1.data[base])
+            .min(lit.data[base].saturating_sub(dark2.data[base]));
+        let dg = lit.data[base + 1]
+            .saturating_sub(dark1.data[base + 1])
+            .min(lit.data[base + 1].saturating_sub(dark2.data[base + 1]));
+        let db = lit.data[base + 2]
+            .saturating_sub(dark1.data[base + 2])
+            .min(lit.data[base + 2].saturating_sub(dark2.data[base + 2]));
+        let peak = dr.max(dg).max(db);
+        let sum = u16::from(dr) + u16::from(dg) + u16::from(db);
+        if peak >= 24 && sum >= 55 {
+            *e = sum;
+        }
+    }
+
+    best_energy_blob(&energy, w, h, lit.width, lit.height)
+}
+
+fn best_energy_blob(
+    energy: &[u16],
+    w: usize,
+    h: usize,
+    orig_w: u32,
+    orig_h: u32,
+) -> Option<BeaconHit> {
+    let n = w * h;
     let mut seen = vec![false; n];
     let mut best: Option<(f64, Vec2, f64)> = None;
     for start in 0..n {
@@ -252,12 +313,12 @@ pub fn locate_beacon(dark: &Rgba, lit: &Rgba) -> Option<BeaconHit> {
     }
 
     best.map(|(_, c, confidence)| {
-        let cam_px_x = (c.x.round() as i64).clamp(0, i64::from(lit.width - 1)) as u32;
-        let cam_px_y = (c.y.round() as i64).clamp(0, i64::from(lit.height - 1)) as u32;
+        let cam_px_x = (c.x.round() as i64).clamp(0, i64::from(orig_w - 1)) as u32;
+        let cam_px_y = (c.y.round() as i64).clamp(0, i64::from(orig_h - 1)) as u32;
         BeaconHit {
             camera_pos: Vec2::new(
-                (c.x / f64::from(lit.width)).clamp(0.0, 1.0),
-                (c.y / f64::from(lit.height)).clamp(0.0, 1.0),
+                (c.x / f64::from(orig_w)).clamp(0.0, 1.0),
+                (c.y / f64::from(orig_h)).clamp(0.0, 1.0),
             ),
             camera_px: [cam_px_x, cam_px_y],
             confidence,
@@ -293,5 +354,33 @@ mod beacon_tests {
         assert!((hit.camera_pos.x - 49.0 / 64.0).abs() < 0.05);
         assert!((hit.camera_pos.y - 32.0 / 48.0).abs() < 0.05);
         assert!(hit.confidence > 0.5);
+    }
+
+    #[test]
+    fn locate_beacon_verified_rejects_ambient_flicker_and_finds_pulsed_led() {
+        let (w, h) = (64, 48);
+        let dark1 = Rgba::new(w, h);
+        let mut lit_mon = dark1.clone();
+        let mut dark2_mon = dark1.clone();
+        // Bright monotonic screen / LED strip patch that turns on and stays on in dark2.
+        for y in 4..18 {
+            for x in 50..62 {
+                lit_mon.set(x, y, [255, 255, 255, 255]);
+                dark2_mon.set(x, y, [255, 255, 255, 255]);
+            }
+        }
+        assert!(locate_beacon_verified(&dark1, &lit_mon, &dark2_mon).is_none());
+
+        // Real controller lightbar pulses white only in `lit`, returning dark in `dark2`.
+        let mut lit = lit_mon;
+        for y in 28..32 {
+            for x in 20..26 {
+                lit.set(x, y, [240, 240, 240, 255]);
+            }
+        }
+        let hit = locate_beacon_verified(&dark1, &lit, &dark2_mon)
+            .expect("pulsed LED should win while drifted monitor patch is rejected");
+        assert!((hit.camera_pos.x - 23.0 / 64.0).abs() < 0.05);
+        assert!((hit.camera_pos.y - 30.0 / 48.0).abs() < 0.05);
     }
 }

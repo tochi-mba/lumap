@@ -97,41 +97,68 @@ pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
 
 fn location_row(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
     use super::super::super::scan::beacon::{describe_location, BeaconView};
-    let conn = editor.game.gamepad_state.connected;
-    if !conn
-        && editor.project.game.controller_location.is_none()
-        && editor.game.beacon_view.is_none()
-    {
+    let conn = editor.game.gamepad_state.connected || editor.game.gamepad_state.hid_connected;
+    let located = editor.project.game.located_controllers();
+    if !conn && located.is_empty() && editor.game.beacon_view.is_none() {
         return;
     }
+    let locate_label =
+        if let lumap_core::game::LampTarget::Pad(idx) = editor.project.game.lightbar.target {
+            format!("Locate Pad {}", idx + 1)
+        } else if editor.game.gamepad_state.hid_count > 1 {
+            format!("Locate all {}", editor.game.gamepad_state.hid_count)
+        } else {
+            "Locate in room".to_string()
+        };
     ui.horizontal_wrapped(|ui| match &editor.game.beacon_view {
         Some(BeaconView::Running(msg)) => {
-            ui.label(RichText::new(*msg).color(crate::theme::SIGNAL).small());
+            ui.label(
+                RichText::new(msg.as_str())
+                    .color(crate::theme::SIGNAL)
+                    .small(),
+            );
             if ui.small_button("Cancel locate").clicked() {
                 actions.locate_controller = Some(false);
             }
         }
         Some(BeaconView::Failed(why)) => {
             ui.label(RichText::new(why).color(crate::theme::LIVE).small());
-            if conn && ui.small_button("Locate in room").clicked() {
+            if conn && ui.small_button(&locate_label).clicked() {
                 actions.locate_controller = Some(true);
             }
         }
         None => {
-            if let Some(loc) = &editor.project.game.controller_location {
-                ui.label(RichText::new(describe_location(loc)).weak().small());
-            } else {
+            if located.is_empty() {
                 ui.label(
                     RichText::new("Room position not scanned yet")
                         .weak()
                         .small(),
                 );
+            } else {
+                let text = located
+                    .iter()
+                    .map(|l| describe_location(l))
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                ui.label(RichText::new(text).weak().small());
+                if let Some(sum) = &editor.game.beacon_summary {
+                    if !sum.out_of_view_hids.is_empty() {
+                        let oov = sum
+                            .out_of_view_hids
+                            .iter()
+                            .map(|i| format!("Pad {} out of view", i + 1))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        ui.label(RichText::new(oov).weak().small());
+                    }
+                }
             }
             if conn
                 && ui
-                    .small_button("Locate in room")
+                    .small_button(&locate_label)
                     .on_hover_text(
-                        "Flash the controller white for 1 second so the webcam finds where it sits",
+                        "Pulses each connected Sony controller lightbar white so the webcam finds \
+                         every in-view prop pad cleanly",
                     )
                     .clicked()
             {
@@ -213,7 +240,9 @@ fn header_row(ui: &mut egui::Ui, pad: &GamepadState, rumbling: bool, lamp_owner:
             if rumbling {
                 crate::theme::pill(ui, "Rumble", true);
             }
-            if pad.hid_connected {
+            if pad.hid_count > 1 {
+                crate::theme::pill(ui, &format!("{}x HID", pad.hid_count), false);
+            } else if pad.hid_connected {
                 crate::theme::pill(ui, "HID", false);
             }
             if let Some(bat) = pad.battery {

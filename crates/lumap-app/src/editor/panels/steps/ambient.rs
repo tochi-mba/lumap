@@ -285,27 +285,45 @@ fn ambient_lamp_row(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Action
         }
     });
     if chosen == AmbientLampMode::LightBridge {
-        if let Some(loc) = &editor.project.game.controller_location {
-            if let (Some(proj), Some(_)) = (&loc.projector, loc.projector_pos) {
+        let links: Vec<String> = editor
+            .project
+            .outputs
+            .iter()
+            .filter(|o| o.enabled)
+            .flat_map(|o| {
+                super::super::super::light_bridge::resolve_all_pads(editor, &o.id)
+                    .into_iter()
+                    .map(move |p| {
+                        if p.edge {
+                            format!("{} via {} edge portal", p.label, o.id)
+                        } else {
+                            format!("{} on {}", p.label, o.id)
+                        }
+                    })
+            })
+            .collect();
+        if !links.is_empty() {
+            ui.label(
+                RichText::new(format!(
+                    "Linked to {} — light flows between room surfaces and the prop controller.",
+                    links.join(" & ")
+                ))
+                .weak()
+                .small(),
+            );
+        } else if !editor.project.game.located_controllers().is_empty() {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new(format!(
-                        "Linked to controller on {proj} — light flows between room surfaces and the controller."
-                    ))
+                    RichText::new(
+                        "Controller located in camera view — scan a projector so Light Bridge knows its wall.",
+                    )
                     .weak()
                     .small(),
                 );
-            } else {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("Controller seen outside scanned projector beams; re-locate inside a projector beam for wall hand-off.")
-                            .weak()
-                            .small(),
-                    );
-                    if ui.small_button("Locate for Light Bridge").clicked() {
-                        actions.locate_controller = Some(true);
-                    }
-                });
-            }
+                if ui.small_button("Locate for Light Bridge").clicked() {
+                    actions.locate_controller = Some(true);
+                }
+            });
         } else {
             ui.horizontal_wrapped(|ui| {
                 ui.label(

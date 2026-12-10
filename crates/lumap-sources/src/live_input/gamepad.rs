@@ -121,6 +121,8 @@ pub struct GamepadState {
     pub battery: Option<&'static str>,
     /// True when a direct Sony `DualShock` 4 HID output handle is open (for lightbar RGB/flash).
     pub hid_connected: bool,
+    /// Number of open Sony `DualShock` 4 HID output handles (`0..=4`).
+    pub hid_count: u8,
 }
 
 #[derive(Default)]
@@ -201,6 +203,21 @@ impl GamepadHub {
         self.send_helper_cmd(&format_lightbar_command(rgb, flash_on, flash_off));
     }
 
+    /// Updates a specific `DualShock` 4 HID slot (`None` = broadcast all, `Some(idx)` = targeted),
+    /// optionally forcing all other connected HID slots black (`solo: true`).
+    pub fn set_lightbar_for(
+        &self,
+        slot: Option<u8>,
+        solo: bool,
+        rgb: [u8; 3],
+        flash_on: u8,
+        flash_off: u8,
+    ) {
+        self.send_helper_cmd(&format_lightbar_command_for(
+            slot, solo, rgb, flash_on, flash_off,
+        ));
+    }
+
     fn send_helper_cmd(&self, cmd: &str) {
         let mut guard = self
             .xinput_stdin
@@ -234,6 +251,7 @@ impl GamepadHub {
             GamepadState::default()
         };
         out.hid_connected = guard.xinput.hid_connected;
+        out.hid_count = guard.xinput.hid_count;
         out
     }
 }
@@ -294,6 +312,26 @@ pub fn format_lightbar_command(rgb: [u8; 3], flash_on: u8, flash_off: u8) -> Str
     )
 }
 
+/// Formats one targeted lightbar command (`L <r> <g> <b> <on> <off> <slot> <solo>\n`).
+///
+/// `slot = None` broadcasts to all open Sony HID pads (`-1`), while `slot = Some(idx)` targets
+/// HID handle `idx` (optionally setting `solo = true` so every other connected DS4 turns off).
+#[must_use]
+pub fn format_lightbar_command_for(
+    slot: Option<u8>,
+    solo: bool,
+    rgb: [u8; 3],
+    flash_on: u8,
+    flash_off: u8,
+) -> String {
+    let slot_i8: i8 = slot.map_or(-1, |s| s.min(3) as i8);
+    let solo_u8 = u8::from(solo);
+    format!(
+        "L {} {} {} {} {} {} {}\n",
+        rgb[0], rgb[1], rgb[2], flash_on, flash_off, slot_i8, solo_u8
+    )
+}
+
 /// Applies a symmetric radial deadzone to a normalised `-1.0..=1.0` axis value.
 #[must_use]
 pub fn apply_deadzone(raw: f32) -> f32 {
@@ -308,7 +346,7 @@ pub fn apply_deadzone(raw: f32) -> f32 {
 }
 
 /// Parses one stdout line emitted by the Windows `XInput` helper
-/// (`X <connected> <lx> <ly> <rx> <ry> <lt> <rt> <buttons> [<hid>]`).
+/// (`X <connected> <lx> <ly> <rx> <ry> <lt> <rt> <buttons> [<hid_count>]`).
 #[must_use]
 pub fn parse_xinput_line(line: &str) -> Option<GamepadState> {
     let mut parts = line.split_whitespace();
@@ -323,13 +361,12 @@ pub fn parse_xinput_line(line: &str) -> Option<GamepadState> {
     let lt: u8 = parts.next()?.parse().ok()?;
     let rt: u8 = parts.next()?.parse().ok()?;
     let buttons: u16 = parts.next()?.parse().ok()?;
-    let hid_connected = parts
-        .next()
-        .and_then(|s| s.parse::<u8>().ok())
-        .is_some_and(|v| v != 0);
+    let hid_count = parts.next().and_then(|s| s.parse::<u8>().ok()).unwrap_or(0);
+    let hid_connected = hid_count > 0;
     if conn == 0 {
         return Some(GamepadState {
             hid_connected,
+            hid_count,
             ..GamepadState::default()
         });
     }
@@ -347,6 +384,7 @@ pub fn parse_xinput_line(line: &str) -> Option<GamepadState> {
         touch: None,
         battery: None,
         hid_connected,
+        hid_count,
     })
 }
 
@@ -458,6 +496,7 @@ pub fn parse_dsu_packet(pkt: &[u8]) -> Option<GamepadState> {
         touch,
         battery,
         hid_connected: false,
+        hid_count: 0,
     })
 }
 
@@ -506,9 +545,11 @@ fn spawn_xinput(
 $ErrorActionPreference = 'Stop';
 Add-Type -TypeDefinition @'
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using System.Threading;
 public static class LumapPad {
+    class HidDev { public string Path; public IntPtr Handle; public int OutLen; }
     [StructLayout(LayoutKind.Sequential)]
     public struct State { public uint packet; public ushort buttons; public byte lt; public byte rt; public short lx; public short ly; public short rx; public short ry; }
     [StructLayout(LayoutKind.Sequential)]
@@ -552,9 +593,10 @@ public static class LumapPad {
     static ushort _lastLeft, _lastRight;
 
     static byte _curR = 232, _curG = 111, _curB = 44, _curOn = 0, _curOff = 0;
+    static int _cmdSlot = -1;
+    static bool _cmdSolo;
     static bool _hidDirty;
-    static IntPtr _hid = (IntPtr)(-1);
-    static int _hidOutLen;
+    static readonly List<HidDev> _hids = new List<HidDev>();
     static long _nextHidProbeTicks;
     static byte _lastHidL, _lastHidR;
 
@@ -577,8 +619,12 @@ public static class LumapPad {
                     byte cr, cg, cb, con, coff;
                     if (byte.TryParse(p[1], out cr) && byte.TryParse(p[2], out cg) && byte.TryParse(p[3], out cb)
                         && byte.TryParse(p[4], out con) && byte.TryParse(p[5], out coff)) {
+                        int slot = -1; bool solo = false;
+                        if (p.Length >= 7) int.TryParse(p[6], out slot);
+                        if (p.Length >= 8) solo = p[7] == "1";
                         lock (_lock) {
                             _curR = cr; _curG = cg; _curB = cb; _curOn = con; _curOff = coff;
+                            _cmdSlot = slot; _cmdSolo = solo;
                             _hidDirty = true;
                         }
                     }
@@ -604,12 +650,13 @@ public static class LumapPad {
         return ~crc;
     }
 
-    static void CloseHid() {
-        if (_hid != (IntPtr)(-1)) { CloseHandle(_hid); _hid = (IntPtr)(-1); _hidOutLen = 0; }
+    static void CloseHids() {
+        for (int i = 0; i < _hids.Count; i++) { CloseHandle(_hids[i].Handle); }
+        _hids.Clear();
     }
 
     static void EnsureHid(long nowTicks) {
-        if (_hid != (IntPtr)(-1) || nowTicks < _nextHidProbeTicks) return;
+        if (_hids.Count >= 4 || nowTicks < _nextHidProbeTicks) return;
         _nextHidProbeTicks = nowTicks + 20000000L;
         Guid g; HidD_GetHidGuid(out g);
         IntPtr devs = SetupDiGetClassDevs(ref g, IntPtr.Zero, IntPtr.Zero, 0x12);
@@ -625,6 +672,11 @@ public static class LumapPad {
                     Marshal.WriteInt32(mem, (IntPtr.Size == 8) ? 8 : 6);
                     if (!SetupDiGetDeviceInterfaceDetail(devs, ref ifd, mem, req, out req, IntPtr.Zero)) continue;
                     string path = Marshal.PtrToStringAuto(IntPtr.Add(mem, 4));
+                    if (string.IsNullOrEmpty(path)) continue;
+                    string key = path.ToLowerInvariant();
+                    bool dup = false;
+                    for (int k = 0; k < _hids.Count; k++) { if (_hids[k].Path == key) { dup = true; break; } }
+                    if (dup) continue;
                     IntPtr h = CreateFile(path, 0xC0000000u, 3u, IntPtr.Zero, 3u, 0u, IntPtr.Zero);
                     if (h == (IntPtr)(-1)) continue;
                     HidAttr attr = new HidAttr(); attr.Size = Marshal.SizeOf(attr);
@@ -635,7 +687,10 @@ public static class LumapPad {
                     IntPtr pp = IntPtr.Zero; HidCaps caps = new HidCaps();
                     if (HidD_GetPreparsedData(h, out pp)) { HidP_GetCaps(pp, out caps); HidD_FreePreparsedData(pp); }
                     if (caps.OutLen >= 32) {
-                        _hid = h; _hidOutLen = caps.OutLen; _hidDirty = true; return;
+                        _hids.Add(new HidDev { Path = key, Handle = h, OutLen = caps.OutLen });
+                        _hidDirty = true;
+                        if (_hids.Count >= 4) return;
+                        continue;
                     }
                     CloseHandle(h);
                 } finally { Marshal.FreeHGlobal(mem); }
@@ -643,10 +698,12 @@ public static class LumapPad {
         } finally { SetupDiDestroyDeviceInfoList(devs); }
     }
 
-    static void WriteHid(byte lb, byte rb, byte r, byte g, byte b, byte on, byte off, bool xinputActive) {
-        if (_hid == (IntPtr)(-1) || _hidOutLen < 32) return;
-        byte[] pkt = new byte[_hidOutLen];
-        if (_hidOutLen >= 78) {
+    static void WriteHidAt(int idx, byte lb, byte rb, byte r, byte g, byte b, byte on, byte off, bool xinputActive) {
+        if (idx < 0 || idx >= _hids.Count) return;
+        HidDev dev = _hids[idx];
+        if (dev.OutLen < 32) return;
+        byte[] pkt = new byte[dev.OutLen];
+        if (dev.OutLen >= 78) {
             pkt[0] = 0x11; pkt[1] = 0xC0; pkt[2] = 0x20;
             pkt[3] = xinputActive ? (byte)0x06 : (byte)0x07;
             pkt[6] = rb; pkt[7] = lb; pkt[8] = r; pkt[9] = g; pkt[10] = b; pkt[11] = on; pkt[12] = off;
@@ -659,29 +716,58 @@ public static class LumapPad {
             pkt[4] = rb; pkt[5] = lb; pkt[6] = r; pkt[7] = g; pkt[8] = b; pkt[9] = on; pkt[10] = off;
         }
         uint wr = 0;
-        if (!WriteFile(_hid, pkt, (uint)pkt.Length, out wr, IntPtr.Zero)) { CloseHid(); }
+        if (!WriteFile(dev.Handle, pkt, (uint)pkt.Length, out wr, IntPtr.Zero)) {
+            CloseHandle(dev.Handle);
+            _hids.RemoveAt(idx);
+        }
     }
 
     public static void ClearAll() {
         for (uint i = 0; i < 4; i++) { SetMotor(i, 0, 0); }
-        lock (_lock) { WriteHid(0, 0, _curR, _curG, _curB, 0, 0, false); }
-        CloseHid();
+        byte cr, cg, cb;
+        lock (_lock) { cr = _curR; cg = _curG; cb = _curB; }
+        for (int i = _hids.Count - 1; i >= 0; i--) { WriteHidAt(i, 0, 0, cr, cg, cb, 0, 0, false); }
+        CloseHids();
     }
 
-    public static bool Poll(out State s, out bool hidReady) {
+    public static bool Poll(out State s, out int hidCount) {
         int active = -1;
-        s = new State();
+        int firstConn = -1;
+        int liveSlot = -1;
+        State firstState = new State();
+        State prevState = new State();
+        State liveState = new State();
         for (uint i = 0; i < 4; i++) {
+            State tmp;
             uint r;
-            try { r = Get14(i, out s); } catch (DllNotFoundException) { r = Get91(i, out s); }
-            if (r == 0) { active = (int)i; break; }
+            try { r = Get14(i, out tmp); } catch (DllNotFoundException) { r = Get91(i, out tmp); }
+            if (r == 0) {
+                if (firstConn < 0) { firstConn = (int)i; firstState = tmp; }
+                if ((int)i == _lastSlot) { prevState = tmp; }
+                bool hasInput = tmp.buttons != 0 || tmp.lt > 20 || tmp.rt > 20
+                    || Math.Abs((int)tmp.lx) > 8000 || Math.Abs((int)tmp.ly) > 8000
+                    || Math.Abs((int)tmp.rx) > 8000 || Math.Abs((int)tmp.ry) > 8000;
+                if (hasInput && liveSlot < 0) { liveSlot = (int)i; liveState = tmp; }
+            }
+        }
+        if (liveSlot >= 0) { active = liveSlot; s = liveState; }
+        else if (_lastSlot >= 0 && firstConn >= 0 && (prevState.packet != 0 || prevState.buttons != 0 || _lastSlot == firstConn)) {
+            uint r; State checkPrev;
+            try { r = Get14((uint)_lastSlot, out checkPrev); } catch (DllNotFoundException) { r = Get91((uint)_lastSlot, out checkPrev); }
+            if (r == 0) { active = _lastSlot; s = checkPrev; }
+            else { active = firstConn; s = firstState; }
+        } else if (firstConn >= 0) {
+            active = firstConn; s = firstState;
+        } else {
+            s = new State();
         }
         long now = DateTime.UtcNow.Ticks;
         EnsureHid(now);
-        hidReady = _hid != (IntPtr)(-1);
+        bool hidReady = _hids.Count > 0;
 
         ushort wantL = 0, wantR = 0;
         byte lr, lg, lb, lon, loff;
+        int slot; bool solo;
         bool flushHid = false;
         lock (_lock) {
             if (now < _untilTicks) {
@@ -694,6 +780,7 @@ public static class LumapPad {
                 if (onPhase) { wantL = _targetLeft; wantR = _targetRight; }
             }
             lr = _curR; lg = _curG; lb = _curB; lon = _curOn; loff = _curOff;
+            slot = _cmdSlot; solo = _cmdSolo;
             byte hl = (active < 0) ? (byte)(wantL >> 8) : (byte)0;
             byte hr = (active < 0) ? (byte)(wantR >> 8) : (byte)0;
             if (_hidDirty || hl != _lastHidL || hr != _lastHidR) {
@@ -712,8 +799,20 @@ public static class LumapPad {
             _lastLeft = wantL; _lastRight = wantR;
         }
         if (flushHid) {
-            WriteHid(_lastHidL, _lastHidR, lr, lg, lb, lon, loff, active >= 0);
+            if (slot < 0) {
+                for (int i = _hids.Count - 1; i >= 0; i--) {
+                    WriteHidAt(i, _lastHidL, _lastHidR, lr, lg, lb, lon, loff, active >= 0);
+                }
+            } else if (solo) {
+                for (int i = _hids.Count - 1; i >= 0; i--) {
+                    if (i == slot) WriteHidAt(i, _lastHidL, _lastHidR, lr, lg, lb, lon, loff, active >= 0);
+                    else WriteHidAt(i, 0, 0, 0, 0, 0, 0, 0, active >= 0);
+                }
+            } else if (slot < _hids.Count) {
+                WriteHidAt(slot, _lastHidL, _lastHidR, lr, lg, lb, lon, loff, active >= 0);
+            }
         }
+        hidCount = _hids.Count;
         _lastSlot = active;
         return active >= 0;
     }
@@ -724,13 +823,11 @@ $parent = Get-Process -Id __PID__ -ErrorAction SilentlyContinue
 try {
     while ($parent -and !$parent.HasExited) {
         $st = New-Object LumapPad+State
-        $hidOk = $false
-        if ([LumapPad]::Poll([ref]$st, [ref]$hidOk)) {
-            $hf = if ($hidOk) { 1 } else { 0 }
-            [Console]::Out.WriteLine("X 1 $($st.lx) $($st.ly) $($st.rx) $($st.ry) $($st.lt) $($st.rt) $($st.buttons) $hf")
+        $hidCount = 0
+        if ([LumapPad]::Poll([ref]$st, [ref]$hidCount)) {
+            [Console]::Out.WriteLine("X 1 $($st.lx) $($st.ly) $($st.rx) $($st.ry) $($st.lt) $($st.rt) $($st.buttons) $hidCount")
         } else {
-            $hf = if ($hidOk) { 1 } else { 0 }
-            [Console]::Out.WriteLine("X 0 0 0 0 0 0 0 0 $hf")
+            [Console]::Out.WriteLine("X 0 0 0 0 0 0 0 0 $hidCount")
         }
         [Console]::Out.Flush()
         Start-Sleep -Milliseconds 10
@@ -887,8 +984,31 @@ mod tests {
             format_lightbar_command([232, 111, 44], 25, 10),
             "L 232 111 44 25 10\n"
         );
+        assert_eq!(
+            format_lightbar_command_for(None, false, [255, 128, 0], 0, 0),
+            "L 255 128 0 0 0 -1 0\n"
+        );
+        assert_eq!(
+            format_lightbar_command_for(Some(1), false, [10, 20, 30], 5, 6),
+            "L 10 20 30 5 6 1 0\n"
+        );
+        assert_eq!(
+            format_lightbar_command_for(Some(0), true, [255, 255, 255], 0, 0),
+            "L 255 255 255 0 0 0 1\n"
+        );
+        let no_hid = parse_xinput_line("X 1 0 0 0 0 0 0 0 0").unwrap();
+        assert!(no_hid.connected);
+        assert!(!no_hid.hid_connected);
+        assert_eq!(no_hid.hid_count, 0);
+
         let with_hid = parse_xinput_line("X 1 0 0 0 0 0 0 0 1").unwrap();
         assert!(with_hid.connected);
         assert!(with_hid.hid_connected);
+        assert_eq!(with_hid.hid_count, 1);
+
+        let two_hids = parse_xinput_line("X 0 0 0 0 0 0 0 0 2").unwrap();
+        assert!(!two_hids.connected);
+        assert!(two_hids.hid_connected);
+        assert_eq!(two_hids.hid_count, 2);
     }
 }

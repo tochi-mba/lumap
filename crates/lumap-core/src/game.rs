@@ -7,8 +7,8 @@
 use crate::geom::Vec2;
 pub use crate::haptics::{
     day_cycle_rgb, resolve_lamp, AmbientLampMode, ControllerLocation, LampEffect, LampEval,
-    LampMode, LightbarConfig, RumblePulse, DEFAULT_DEADZONE_PERCENT, MAX_DEADZONE_PERCENT,
-    MAX_RATE_HZ, MAX_RUMBLE_MS,
+    LampMode, LampTarget, LightbarConfig, RumblePulse, DEFAULT_DEADZONE_PERCENT,
+    MAX_DEADZONE_PERCENT, MAX_RATE_HZ, MAX_RUMBLE_MS,
 };
 pub use crate::light_bridge::{eval_light_bridge, BridgePhase, LightBridgeState};
 use crate::params::ParamValue;
@@ -60,9 +60,12 @@ pub struct GameConfig {
     pub stick_deadzone: u8,
     /// `DualShock` 4 lightbar RGB color, hardware blink timing, and game reactivity.
     pub lightbar: LightbarConfig,
-    /// Last optically scanned position of the controller in the room (persisted with show).
+    /// Last optically scanned position of the primary controller in the room (persisted with show).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_location: Option<ControllerLocation>,
+    /// All optically located controllers when scanning multiple connected `DualShock` 4 pads.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controller_locations: Vec<ControllerLocation>,
 }
 
 impl Default for GameConfig {
@@ -81,6 +84,7 @@ impl Default for GameConfig {
             stick_deadzone: DEFAULT_DEADZONE_PERCENT,
             lightbar: LightbarConfig::default(),
             controller_location: None,
+            controller_locations: Vec::new(),
         }
     }
 }
@@ -89,6 +93,16 @@ impl GameConfig {
     /// True when no Game Mode settings differ from defaults; omitted from `.lumap.toml`.
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// All optically located controllers (falling back to legacy `controller_location` if empty).
+    #[must_use]
+    pub fn located_controllers(&self) -> Vec<&ControllerLocation> {
+        if self.controller_locations.is_empty() {
+            self.controller_location.iter().collect()
+        } else {
+            self.controller_locations.iter().collect()
+        }
     }
 
     /// Reads `/game/...`.
@@ -177,9 +191,12 @@ pub struct StageKit {
     pub osc_port: u16,
     /// Mapped physical surfaces positioned on the normalised stage canvas.
     pub surfaces: Vec<StageSurface>,
-    /// Controller's optically scanned room location, if calibrated.
+    /// Primary controller's optically scanned room location, if calibrated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_location: Option<ControllerLocation>,
+    /// All optically located controllers in room / Stage Kit coordinates.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controller_locations: Vec<ControllerLocation>,
 }
 
 /// One physical surface in the exported `stage.json`.
@@ -390,6 +407,7 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         osc_port: project.game.osc_port,
         surfaces,
         controller_location: project.game.controller_location.clone(),
+        controller_locations: project.game.controller_locations.clone(),
     }
 }
 
