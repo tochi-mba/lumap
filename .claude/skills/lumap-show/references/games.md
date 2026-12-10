@@ -1,0 +1,110 @@
+# Games in lumap
+
+A projection-mapped game runs across the room's calibrated surfaces on the same PC without
+re-mapping geometry in the game engine. Geometry stays in lumap (calibrated by scan); the game
+renders into a flat 2D stage canvas (`stage.json`) and lumap maps each surface back onto the
+physical wall using `source_quad` perspective warps.
+
+## 1. Surface Roles and Stage Kit Conventions
+
+`build_stage_kit` (and `lumap export-stage <project> --out <dir>`) classifies surfaces by `id`:
+
+- `*_portal` -> `"role": "portal"` (linked warp portals in Room Breaker).
+- `*_door` -> `"role": "door"` (boss vault door: locked while bricks remain, gold when clear).
+- `*_wall`, `*_floor`, `*_ceiling`, `*_window`, `*_pillar`, `*_table`, `*_screen` -> matching role.
+- Full-frame backdrop surfaces (`bounds[2] >= 0.92 && bounds[3] >= 0.92`) are left out of brick
+  spawning so gameplay stays on real architectural features and never floods the whole room.
+- Every surface includes `bounds` (`[x, y, w, h]` normalised 0..1), `corners` (4 normalised quad
+  points), and `aspect_ratio` (rectified physical ratio so sprites/UI never stretch).
+
+## 2. Pure Black & No Edge Bleed
+
+Projector light falls wherever pixels are non-black. In both the built-in arcade renderer and any
+Unity/external scene:
+
+- Clear unmapped background pixels to pure `#000000` (not dark grey or Unity's default skybox).
+- When `surface_id` is `None`, `Project::with_game` assigns `source_quad` from each surface's
+  stage corners (`Crop::default()`), so skewed quads sample the exact perspective region of the
+  game frame with zero edge bleed.
+- Leave `fallback_to_ambient = true` so if Unity stops or crashes, the wall gently returns to
+  Ambient Mode (or black) instead of freezing a stale frame or showing the desktop.
+
+## 3. Running on One PC (Same-Machine Checklist)
+
+1. **Focus protection:** Keep `keep_game_focus = true` (`ViewportBuilder::with_active(false)`) so
+   clicking or touching projector windows never steals keyboard/gamepad focus from Unity.
+2. **Background execution & frame cap:** In Unity (`LumapStage.cs`), `Application.runInBackground
+   = true` and `Application.targetFrameRate = 60` prevent Unity from pausing when unfocused or
+   starving lumap's GPU queue on 144Hz displays.
+3. **Color space:** Exported `stage.json` specifies `"color_space": "sRGB"`. Create Unity
+   `RenderTexture` with `RenderTextureReadWrite.sRGB`.
+4. **Spout sender:** Default sender name is `"lumap-game"` (set under `[game].spout_sender` or
+   the Game Mode card). Windows builds with `--features spout` receive frames directly.
+
+## 4. Camera-to-Game Vision OSC Bridge
+
+When `enabled && stream_vision` (`osc_port` default `9001`), lumap forwards camera events over
+non-blocking UDP OSC to `osc_host:osc_port`:
+
+- `/lumap/zone/<id>` (`float` `0..1`): motion/presence in a calibrated camera zone.
+- `/lumap/point/0` (`x, y, strength` normalised `0..1`): brightest moving torch/laser spot.
+- `/lumap/hand/0` (`x, y, pinching` normalised `0..1`): tracked hand tip + pinch state (`0`/`1`).
+
+## 5. DS4Windows 3.9.9 Controller, Granular Haptics & Direct HID Lightbar
+
+- **Live controller detection:** `GamepadHub` (`crates/lumap-sources/src/live_input/gamepad.rs`)
+  polls Windows XInput (`xinput1_4` / `xinput9_1_0` for DS4Windows' virtual Xbox 360 slot),
+  DS4Windows' optional DSU/Cemuhook UDP server (`127.0.0.1:26760`, adding DualShock 4 touchpad
+  steering), and opens Sony DualShock 4 HID handles (`VID_054C`, `PID_09CC`/`05C4`/`0BA0`) in
+  shared mode while **4 Show** or Game Mode is open. Headless tests skip spawning the child helper
+  whenever `live.keep_awake == false`.
+- **Granular dual-motor vibration, Hz pulse rate & lightbar control:**
+  - `RumblePulse` (`crates/lumap-core/src/haptics.rs`) supports independent `left`/`right` motors
+    (`0..=1`), durations up to `MAX_RUMBLE_MS = 4000`, software pulse speed `rate_hz` (`0..=30` Hz,
+    with `0` = steady solid rumble), `[game].vibration_percent` scaling, and frame coalescing.
+  - `LightbarConfig` controls `[game].lightbar` (`rgb`, `flash_on`, `flash_off`, `reactive`) via
+    direct Sony DS4 HID Output Reports (Bluetooth Report `0x11` padded to `caps.OutputLen` with
+    `0xA2`-seeded IEEE CRC-32 at bytes `74..78`, or USB Report `0x05`) using flag `0x06` when XInput
+    is active so lightbar writes never interrupt DS4Windows' rumble motors.
+  - External Unity games drive both via `LumapHaptics`: OSC `/game/rumble` (`"tap"`, `"brick"`,
+    `"portal"`, `"door"`, `"heavy"`, `"heartbeat"`, `"max"`, `"stop"`, `0..1`, or `"l,r,ms,hz"`)
+    and `/game/lightbar` (`"off"`, preset name, `"#RRGGBB"`, `"r,g,b"`, or `"r,g,b,on,off"`). Both
+    zero immediately on blackout or helper exit.
+  - **Room Lamp integration (`/lightbar/*`):** `/lightbar/r`, `/lightbar/g`, `/lightbar/b`, and
+    `/lightbar/brightness` are included in `cues::live_addresses`, so storing a Cue captures
+    the controller lamp shade and **GO** crossfades it alongside projector surfaces (shown as a
+    colour dot in the Cue list). `resolve_lamp` (`crates/lumap-core/src/haptics.rs`) enforces
+    `Blackout > Game > Off > Manual > Ambient > Show Cue`, supports `Solid` / `Breathe` / `Candle`
+    / `Pulse` effects plus `AmbientLampMode::DayCycle` and `AmbientLampMode::LightBridge`
+    (`crates/lumap-core/src/light_bridge.rs` + `crates/lumap-app/src/editor/light_bridge.rs`: an
+    animated comet orb glides across projector surfaces into the optically located controller,
+    dives into its physical lightbar while shifting colour, and launches back onto the wall), and
+    throttles Bluetooth HID writes to 20 Hz.
+  - **`/lab` rig automation:** `GET /lab/state` exposes `game.*` (Game Mode, HUD, controller
+    status + location, lamp, Light Bridge phase) and `automations.*`, `POST /lab/locate_controller`
+    runs the dark->white optical beacon scan, and `POST /lab/act` accepts `{"do": "game", ...}`,
+    `{"do": "lamp", ...}`, `{"do": "rule", ...}`, and `{"do": "notify", ...}` (see `docs/lab.md`).
+  - **Automations (`When -> Then` IFTTT & notifications):** `crates/lumap-core/src/rules.rs` +
+    `crates/lumap-app/src/editor/state/rules.rs` + `panels/steps/rules_ui.rs` connect incoming
+    notifications (`POST /api/notify` on the phone remote server, OSC `/notify/<topic>`,
+    `{"do": "notify", ...}`, or the card's tester), cues, Ambient transitions, camera zones/gestures,
+    controller buttons, and time-of-day shifts to controller rumble, `"Notification"` priority
+    lightbar flashes, projector wall toasts, cues, and parameters with per-rule cooldowns.
+  - **Controller Location Beacon Scan (`crates/lumap-app/src/editor/scan/beacon.rs`):** When a
+    controller is connected during a room scan, lumap offers `"Also locate controller light"`
+    before scanning (or a prompt card when the scan lands, plus a standalone 1-second locate
+    button in Setup and Step 4). `lumap_vision::spots::locate_beacon` turns the controller lightbar
+    dark -> bright white `[255, 255, 255]`, subtracts baseline frames, projects the centroid
+    through `Correspondence` onto mapped surfaces and `stage.json` (`controller_location`), and
+    marks the Map canvas with a `"DS4"` pin.
+  - **DS4Windows 3.9.9 notes:** set DS4Windows Lightbar Mode to `Passthru` if DS4Windows' `DS4Win`
+    mode resets custom colours; keep DS4Windows' optional `UseOSCServer`/`UseOSCSender` off (or
+    off ports `9000`/`9001`) so lumap OSC (`9000`) and Vision OSC (`9001`) can bind cleanly.
+
+## 6. Ground Rules for Game Sessions
+
+- Never commit a `[camera] device = "..."` line into example `.lumap.toml` files (device names
+  can contain a person's name).
+- Keep brick/gameplay targets above the bottom paddle band (`y < 0.79`) so tall wall surfaces
+  never spawn bricks inside the paddle zone.
+- Check `lumap validate <show.lumap.toml>` and `lumap export-stage` after editing stage layouts.

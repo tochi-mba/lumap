@@ -325,6 +325,9 @@ pub fn show_output_windows(
         if spec.locked {
             builder = builder.with_window_level(egui::WindowLevel::AlwaysOnTop);
         }
+        if editor.project.game.enabled && editor.project.game.keep_game_focus {
+            builder = builder.with_active(false);
+        }
         // Fullscreen comes after the window has drawn a few frames: asked for while the window
         // is created, DirectX 12 refuses the swapchain and the app stops.
         let (go_fullscreen, fill) = {
@@ -338,12 +341,16 @@ pub fn show_output_windows(
             let after = state.frames.saturating_sub(state.fullscreen_at);
             (due, fills_the_display(state.fullscreen, due, after))
         };
-        // While a scan runs, its projector shows the pattern and every other one stays black.
+        // While a scan or optical controller beacon runs, projectors stay black / pattern-only.
+        let beacon_running = matches!(
+            editor.game.beacon_view,
+            Some(super::scan::beacon::BeaconView::Running(_))
+        );
         let scan = editor
             .scan_pattern
             .as_ref()
             .map(|(pid, f)| (*pid == id, Arc::clone(f)));
-        let scene = if scan.is_some() {
+        let scene = if scan.is_some() || beacon_running {
             None
         } else {
             scene_for(editor, &id).map(Arc::new)
@@ -417,6 +424,18 @@ pub fn show_output_windows(
             if let Some(p) = hand {
                 draw_hand_cursor(ui.painter(), rect, p);
             }
+            if scan.is_none() && !beacon_running {
+                if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, &id) {
+                    super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
+                    ui.ctx().request_repaint();
+                }
+                if !editor.project.blackout {
+                    if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
+                        draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
+                        ui.ctx().request_repaint();
+                    }
+                }
+            }
             if editing {
                 let response = ui.allocate_rect(rect, Sense::click_and_drag());
                 let map = Mapping { rect };
@@ -461,6 +480,56 @@ pub fn show_output_windows(
             editor.open_outputs.retain(|o| *o != id);
         }
     }
+}
+
+/// Renders a dark-glass notification banner along the top edge of an active projector window.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn draw_wall_toast(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    text: &str,
+    accent: [u8; 3],
+    alpha: f32,
+) {
+    let a = (alpha.clamp(0.0, 1.0) * 235.0).round() as u8;
+    if a == 0 || rect.width() < 80.0 {
+        return;
+    }
+    let font = egui::FontId::proportional((rect.height() * 0.026).clamp(14.0, 26.0));
+    let galley = painter.layout_no_wrap(
+        text.to_string(),
+        font,
+        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
+    );
+    let pad = egui::vec2(18.0, 10.0);
+    let box_size = galley.size() + pad * 2.0;
+    let max_w = (rect.width() * 0.72).max(box_size.x.min(rect.width() - 24.0));
+    let pill = egui::Rect::from_center_size(
+        egui::pos2(
+            rect.center().x,
+            rect.min.y + rect.height() * 0.08 + box_size.y * 0.5,
+        ),
+        egui::vec2(box_size.x.min(max_w), box_size.y),
+    );
+    painter.rect_filled(
+        pill,
+        egui::CornerRadius::same(12),
+        egui::Color32::from_rgba_unmultiplied(12, 12, 16, a),
+    );
+    painter.rect_stroke(
+        pill,
+        egui::CornerRadius::same(12),
+        egui::Stroke::new(
+            2.0,
+            egui::Color32::from_rgba_unmultiplied(accent[0], accent[1], accent[2], a),
+        ),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(
+        pill.min + pad,
+        galley,
+        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
+    );
 }
 
 #[cfg(test)]

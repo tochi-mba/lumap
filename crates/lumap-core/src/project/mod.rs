@@ -5,7 +5,6 @@
 //! source onto an output). Files carry a `schema_version`; [`Project::load`] migrates older
 //! versions forward so a show saved years ago still opens.
 
-use crate::blend::EdgeBlend;
 use crate::geom::Vec2;
 use crate::mask::Mask;
 use crate::params::ParamValue;
@@ -453,118 +452,8 @@ pub struct Source {
     pub kind: SourceKind,
 }
 
-/// Per-output colour adjustments applied after blending.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct ColorAdjust {
-    /// Multiplier, `1` is neutral.
-    pub brightness: f64,
-    /// Contrast around mid-grey, `1` is neutral.
-    pub contrast: f64,
-    /// Output gamma correction, `1` is neutral.
-    pub gamma: f64,
-    /// Sharpening, `0` off and `1` strong: an unsharp mask that crisps up a projector a little
-    /// out of focus (focusing the lens comes first).
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub sharpen: f64,
-}
-
-#[allow(clippy::trivially_copy_pass_by_ref)] // serde hands `skip_serializing_if` a reference.
-fn is_zero(v: &f64) -> bool {
-    *v == 0.0
-}
-
-impl Default for ColorAdjust {
-    fn default() -> Self {
-        Self {
-            brightness: 1.0,
-            contrast: 1.0,
-            gamma: 1.0,
-            sharpen: 0.0,
-        }
-    }
-}
-
-/// Where an output window should live.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Placement {
-    /// Monitor name as reported by the OS, e.g. `\\.\DISPLAY2`.
-    #[serde(default)]
-    pub monitor: String,
-    /// Window origin in virtual-desktop pixels.
-    #[serde(default)]
-    pub x: i32,
-    /// Window origin in virtual-desktop pixels.
-    #[serde(default)]
-    pub y: i32,
-}
-
-/// A physical projector.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Output {
-    /// Unique id.
-    pub id: String,
-    /// Pixel width.
-    pub width: u32,
-    /// Pixel height.
-    pub height: u32,
-    /// Enabled outputs open a window in show mode.
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    /// Edge blend.
-    #[serde(default = "EdgeBlend::none")]
-    pub blend: EdgeBlend,
-    /// Colour adjustments.
-    #[serde(default)]
-    pub color: ColorAdjust,
-    /// Window placement; `None` means "ask at first run".
-    #[serde(default)]
-    pub placement: Option<Placement>,
-    /// Calibration overlay drawn on top of the content (never in show mode).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub overlay: Option<Overlay>,
-    /// Folder holding this projector's camera scan, relative to the project file when not
-    /// absolute.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scan: Option<String>,
-}
-
-/// A calibration pattern drawn over an output while aligning projectors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Overlay {
-    /// Fine alignment grid with a centre cross; content shows through the cells.
-    Grid,
-    /// Centre crosshair with diagonals, for aiming two projectors at one point.
-    Crosshair,
-    /// Colour bars, for colour matching.
-    Bars,
-    /// Eleven grey steps, for gamma matching across a seam.
-    GreySteps,
-    /// Flat white, so any visible seam is the blend's fault.
-    BlendCheck,
-}
-
-impl Overlay {
-    /// Every overlay, in menu order.
-    pub const ALL: [Self; 5] = [
-        Self::Grid,
-        Self::Crosshair,
-        Self::Bars,
-        Self::GreySteps,
-        Self::BlendCheck,
-    ];
-
-    /// Menu label.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Grid => "Grid",
-            Self::Crosshair => "Crosshair",
-            Self::Bars => "Colour bars",
-            Self::GreySteps => "Grey steps",
-            Self::BlendCheck => "Blend check (white)",
-        }
-    }
-}
+mod output;
+pub use output::{ColorAdjust, Output, Overlay, Placement};
 
 fn default_true() -> bool {
     true
@@ -717,6 +606,12 @@ pub struct Project {
     /// What the room shows when no show is running.
     #[serde(default, skip_serializing_if = "Ambient::is_empty")]
     pub ambient: Ambient,
+    /// Game Mode settings (live Spout mapping, focus guard, and vision OSC bridge).
+    #[serde(default, skip_serializing_if = "crate::game::GameConfig::is_empty")]
+    pub game: crate::game::GameConfig,
+    /// User IFTTT (`When -> Then`) automation rules for notifications, haptics, lamp, and cues.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<crate::rules::Rule>,
 }
 
 impl Default for Project {
@@ -734,6 +629,8 @@ impl Default for Project {
             camera: CameraSetup::default(),
             soundtrack: crate::soundtrack::Soundtrack::default(),
             ambient: Ambient::default(),
+            game: crate::game::GameConfig::default(),
+            rules: Vec::new(),
         }
     }
 }
@@ -852,6 +749,9 @@ impl Project {
             .ok_or_else(|| ProjectError::UnknownParam(old.to_string()))?;
         s.id = new.to_string();
         self.ambient.surface_renamed(old, new);
+        if self.game.surface_id.as_deref() == Some(old) {
+            self.game.surface_id = Some(new.to_string());
+        }
         Ok(())
     }
 

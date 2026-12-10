@@ -24,6 +24,23 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
     ("/ambient/active", "Sent back: 1 while it is on the wall"),
     ("/show/blackout", "0 or 1"),
     ("/show/master", "0 to 1"),
+    (
+        "/game/rumble",
+        "Vibrate controller: 0..1, preset, or l,r,ms,hz",
+    ),
+    (
+        "/game/lightbar",
+        "DS4 lightbar: preset, #RRGGBB, or r,g,b,on,off",
+    ),
+    (
+        "/lightbar/r",
+        "Room lamp red, 0 to 1 (also /g, /b, stored in cues)",
+    ),
+    ("/lightbar/brightness", "Room lamp brightness, 0 to 1"),
+    ("/lightbar/mode", "show, ambient, manual, or off"),
+    ("/lightbar/effect", "solid, breathe, candle, or pulse"),
+    ("/notify", "Send notification to IFTTT rules"),
+    ("/notify/<topic>", "Topic notification (e.g. /notify/alert)"),
     ("/surface/<id>/opacity", "0 to 1"),
     ("/surface/<id>/visible", "0 or 1"),
     ("/surface/<id>/z", "Order"),
@@ -58,7 +75,17 @@ pub fn controllers(
     ui.add_space(6.0);
     let (ambient_pill, ambient_on) = super::ambient::pill(editor);
     card(ui, "Ambient", &ambient_pill, ambient_on, |ui| {
-        super::ambient::card(ui, editor);
+        super::ambient::card(ui, editor, actions);
+    });
+    ui.heading("Game");
+    ui.add_space(6.0);
+    let (game_pill, game_on) = super::game::pill(editor);
+    card(ui, "Game Mode", &game_pill, game_on, |ui| {
+        super::game::card(ui, editor, state, actions);
+    });
+    let (rules_pill, rules_on) = super::rules_ui::pill(editor);
+    card(ui, "Automations (IFTTT)", &rules_pill, rules_on, |ui| {
+        super::rules_ui::card(ui, editor, state, actions);
     });
     ui.heading("Control");
     ui.label(

@@ -33,9 +33,20 @@ impl OscFeedback {
 
     /// Encodes and sends one patch. Errors are logged, never fatal: feedback must not stop a show.
     pub fn send(&self, patch: &ParamPatch) {
+        self.send_message(&patch.address.to_string(), vec![to_osc(&patch.value)]);
+    }
+
+    /// Encodes and sends an arbitrary OSC message with float arguments. Errors are logged, never fatal.
+    pub fn send_floats(&self, addr: &str, values: &[f32]) {
+        self.send_message(addr, values.iter().copied().map(OscType::Float).collect());
+    }
+
+    /// Encodes and sends an arbitrary OSC message with multiple arguments. Errors are logged,
+    /// never fatal.
+    pub fn send_message(&self, addr: &str, args: Vec<OscType>) {
         let packet = OscPacket::Message(OscMessage {
-            addr: patch.address.to_string(),
-            args: vec![to_osc(&patch.value)],
+            addr: addr.to_string(),
+            args,
         });
         match rosc::encoder::encode(&packet) {
             Ok(bytes) => {

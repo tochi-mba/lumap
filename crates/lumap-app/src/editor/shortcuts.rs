@@ -39,7 +39,22 @@ impl LumapApp {
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
         let typing = ctx.egui_wants_keyboard_input();
-        let k = ctx.input_mut(|i| read_keys(i, typing));
+        let pad = self.sync_gamepad();
+        let game_active = self.editor.builtin_game_active();
+        if game_active && !typing {
+            let mut input = ctx.input(|i| lumap_core::arcade::ArcadeInput {
+                left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
+                right: i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D),
+                axis_x: 0.0,
+                launch: i.key_pressed(egui::Key::Space),
+                restart: i.key_pressed(egui::Key::R),
+                pointer_x: None,
+            });
+            self.editor.apply_gamepad(pad, &mut input);
+            self.editor.tick_builtin_game(now, input);
+            self.flush_gamepad_rumble();
+        }
+        let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
         if !typing && !live {
             if k.undo {
@@ -73,6 +88,8 @@ impl LumapApp {
             if self.panels.help || self.panels.settings_open {
                 self.panels.help = false;
                 self.panels.settings_open = false;
+            } else if !live && game_active {
+                self.editor.stop_builtin_game();
             } else {
                 self.editor.press_escape(now, Duration::from_secs(2));
             }
@@ -89,6 +106,12 @@ impl LumapApp {
         if k.blackout {
             let clock = self.editor.sources.time();
             self.editor.toggle_blackout(clock);
+        }
+        if game_active {
+            if k.help {
+                self.panels.help = !self.panels.help;
+            }
+            return;
         }
         if k.ambient
             && self
@@ -155,7 +178,7 @@ impl LumapApp {
 /// Ctrl+Z and the arrows included, is left for the field. The Shift variants are matched
 /// before the plain ones, because egui's matching ignores an extra Shift: otherwise
 /// Ctrl+Shift+Z would undo and Ctrl+Shift+S would save.
-fn read_keys(i: &mut egui::InputState, typing: bool) -> Shortcuts {
+fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Shortcuts {
     use egui::{Key, Modifiers};
     let shift_cmd = Modifiers::COMMAND | Modifiers::SHIFT;
     let save_as = i.consume_key(shift_cmd, Key::S);
@@ -170,6 +193,21 @@ fn read_keys(i: &mut egui::InputState, typing: bool) -> Shortcuts {
             open,
             new,
             show,
+            ..Shortcuts::default()
+        };
+    }
+    if game_active {
+        return Shortcuts {
+            save,
+            save_as,
+            open,
+            new,
+            show,
+            escape: i.consume_key(Modifiers::NONE, Key::Escape),
+            blackout: i.consume_key(Modifiers::NONE, Key::B),
+            help: i.consume_key(Modifiers::NONE, Key::Questionmark)
+                || i.consume_key(Modifiers::SHIFT, Key::Slash)
+                || i.consume_key(Modifiers::NONE, Key::F1),
             ..Shortcuts::default()
         };
     }

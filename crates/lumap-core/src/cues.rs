@@ -51,6 +51,9 @@ pub fn live_addresses(project: &Project) -> Vec<String> {
             }
         }
     }
+    for p in ["r", "g", "b", "brightness"] {
+        out.push(format!("/lightbar/{p}"));
+    }
     out
 }
 
@@ -605,5 +608,46 @@ mod tests {
         );
         let text = p.to_toml().unwrap();
         assert!(text.contains("[[cues]]") || p.cues.is_empty());
+    }
+
+    #[test]
+    fn cue_crossfades_controller_lamp_colours() {
+        let mut p = project_with_cues();
+        p.game.lightbar.rgb = [0, 0, 255];
+        let a_vals = capture(&p);
+        p.game.lightbar.rgb = [255, 100, 0];
+        let b_vals = capture(&p);
+
+        p.cues = vec![
+            Cue {
+                id: "blue".into(),
+                name: "Blue".into(),
+                fade_seconds: 0.0,
+                follow_seconds: None,
+                values: a_vals,
+            },
+            Cue {
+                id: "amber".into(),
+                name: "Amber".into(),
+                fade_seconds: 2.0,
+                follow_seconds: None,
+                values: b_vals,
+            },
+        ];
+
+        let mut r = CueRunner::default();
+        r.go(&p, &p.cues[0], 0, 0.0);
+        for patch in r.tick(0.0) {
+            let _ = p.apply_patch(&patch);
+        }
+        assert_eq!(p.game.lightbar.rgb, [0, 0, 255]);
+
+        r.go(&p, &p.cues[1], 1, 10.0);
+        for patch in r.tick(11.0) {
+            let _ = p.apply_patch(&patch);
+        }
+        assert!((126..=129).contains(&p.game.lightbar.rgb[0]));
+        assert!((48..=52).contains(&p.game.lightbar.rgb[1]));
+        assert!((126..=129).contains(&p.game.lightbar.rgb[2]));
     }
 }

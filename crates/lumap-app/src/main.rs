@@ -132,6 +132,14 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Export a Game Mode Stage Kit (`stage.json` and `stage_template.png`) for Unity or other engines.
+    ExportStage {
+        /// Project file.
+        project: PathBuf,
+        /// Output directory for `stage.json` and `stage_template.png`.
+        #[arg(long, default_value = "stage-kit")]
+        out: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -194,6 +202,7 @@ fn main() -> ExitCode {
         Some(Command::CropRecording { video, show, force }) => {
             cli::crop_recording(&video, &show, force)
         }
+        Some(Command::ExportStage { project, out }) => cli::export_stage(&project, &out),
     };
     match result {
         Ok(code) => code,

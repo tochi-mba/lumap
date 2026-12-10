@@ -1,6 +1,6 @@
 ---
 name: lumap-show
-description: Make a projection-mapping show with lumap on the real rig, end to end. Scan the room through the camera, find the objects (a bowl, a door, a box, a frame), fit surfaces to their real edges, make the graphics, cue them (to music if asked), check the result through the camera and go live. Use when asked to "make a show", "map the room", "put something on the bowl/door/box", "animate the wall", "do a light show", or "time it to this song".
+description: Make a projection-mapping show or interactive room game with lumap on the real rig, end to end. Scan the room through the camera, find the objects (a bowl, a door, a box, a frame), fit surfaces to their real edges, make the graphics or run a game, cue them (to music if asked), check the result through the camera and go live. Use when asked to "make a show", "map the room", "put something on the bowl/door/box", "animate the wall", "do a light show", "time it to this song", "make a game", or "play a game on the wall".
 ---
 
 # Making a show with lumap
@@ -551,6 +551,23 @@ $LQ act '[{"do":"save"}]'
 - A clock for a wide place: `"content":{"kind":"clock","face":"digital","wide":true,
   "glow":0.6,"seconds":false,"hours24":false,"color":[1,0.9,0.7,1]}` on a surface about three
   times as wide as tall. `glow` is a soft halo; keep it under 0.7 on pale surfaces.
+
+## Games
+
+A calibrated room can run games across its mapped surfaces in two ways (`references/games.md`):
+
+1. **Built-in Room Breaker.** On **4 Show → Game Mode**, click **Play Room Breaker**. It reads
+   the calibrated stage layout, turns architectural surfaces into brick banks, links `*_portal`
+   surfaces as warp portals, and makes `*_door` surfaces an unlockable boss vault door. Steer
+   with `A`/`D` or `ArrowLeft`/`ArrowRight`, `Space` to launch, `R` to restart, `Esc` to stop,
+   or point a hand / flashlight in view of the camera.
+2. **External engines (Unity / Spout + OSC).** Export the calibrated layout with
+   `lumap export-stage <show.lumap.toml> --out <dir>` (writes `stage.json` + `stage_template.png`),
+   copy `examples/unity-starter/` scripts into Unity, enable **Game Mode** in lumap, and keep
+   **Keep game window focused** and **Fallback to Ambient when game closes** checked so the wall
+   stays dark/ambient between runs and projector windows never steal keyboard or gamepad focus.
+
+Read `references/games.md` before building, mapping, or testing any projection-mapped game.
 
 ## Ground rules
 

@@ -19,18 +19,23 @@
 #![forbid(unsafe_code)]
 
 pub mod ambient;
+pub mod arcade;
 pub mod autoshow;
 pub mod blend;
 pub mod cammap;
 pub mod cues;
+pub mod game;
 pub mod geom;
+pub mod haptics;
 pub mod inset;
 pub mod levels;
+pub mod light_bridge;
 pub mod looks;
 pub mod mask;
 pub mod midimap;
 pub mod params;
 pub mod project;
+pub mod rules;
 pub mod soundtrack;
 pub mod undo;
 pub mod warp;

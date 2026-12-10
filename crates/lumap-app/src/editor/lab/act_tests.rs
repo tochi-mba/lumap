@@ -104,6 +104,10 @@ fn samples() -> Vec<Action> {
         Action::AmbientClear,
         s(json!({"do": "add_source", "content": {"kind": "clock"}})),
         s(json!({"do": "set_content", "surface": "wall-left", "source": "bars"})),
+        s(json!({"do": "game", "enabled": true, "rumble": "tap"})),
+        s(json!({"do": "lamp", "mode": "ambient", "ambient": "light_bridge", "brightness": 80})),
+        s(json!({"do": "notify", "topic": "alert", "title": "Sweep notice"})),
+        s(json!({"do": "rule", "preset": "notification_rumble"})),
     ]
 }
 

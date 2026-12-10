@@ -38,6 +38,13 @@ impl Editor {
         self.ambient.activity(now, true);
         self.selected_cue = Some(index);
         self.start_music(index, now);
+        self.dispatch_rule_event(
+            lumap_core::rules::RuleEvent::CueGo {
+                id: cue.id,
+                name: cue.name,
+            },
+            now,
+        );
         true
     }
 

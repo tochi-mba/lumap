@@ -35,6 +35,8 @@ pub struct ScanUi {
     /// When the scan was first seen running, and finished (egui time).
     began: Option<f64>,
     ended: Option<f64>,
+    /// User dismissed the post-scan controller-light prompt for this scan.
+    pub(super) dismiss_beacon: bool,
 }
 
 /// The scan sheet: the stage while a scan runs, then what it found.
@@ -48,7 +50,12 @@ pub fn sheet(
 ) {
     let Some(session) = session else { return };
     let progress = session.progress();
-    if matches!(progress.phase, Phase::Showing | Phase::Adjust(_)) {
+    if matches!(progress.phase, Phase::Showing | Phase::Adjust(_))
+        || matches!(
+            editor.game.beacon_view,
+            Some(crate::editor::scan::beacon::BeaconView::Running(_))
+        )
+    {
         state.want_camera = true;
     }
     if !matches!(progress.phase, Phase::Adjust(_)) {

@@ -188,7 +188,8 @@ fn apply(
             let v = match value {
                 Value::Bool(b) => ParamValue::Bool(*b),
                 Value::Number(n) => ParamValue::Number(n.as_f64().unwrap_or(0.0)),
-                _ => return Err("Values are numbers or true/false.".into()),
+                Value::String(s) => ParamValue::Text(s.clone()),
+                _ => return Err("Values are numbers, text, or true/false.".into()),
             };
             param(e, address, v)?;
         }
@@ -200,6 +201,11 @@ fn apply(
         | Action::AddSource { .. }
         | Action::SetContent { .. } => {
             let done = super::ambient::act(e, action)?;
+            ctx.request_repaint();
+            return Ok(done);
+        }
+        Action::Game { .. } | Action::Lamp { .. } | Action::Notify { .. } | Action::Rule { .. } => {
+            let done = super::game::act(app, action)?;
             ctx.request_repaint();
             return Ok(done);
         }

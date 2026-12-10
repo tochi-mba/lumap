@@ -55,13 +55,16 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
             "A show is running: wait for it to end, or leave show mode, to put up a pattern.",
         ),
         Action::Undo | Action::Redo => Some("Leave show mode to undo or redo."),
-        // The ambient scene is the one thing that may be edited live: it is what the room
-        // shows between shows, and a room that idles in ambient is always live.
+        // The ambient scene, Game Mode, and the controller lamp work while live too.
         Action::Ambient { .. }
         | Action::AmbientPut { .. }
         | Action::AmbientRemove { .. }
         | Action::AmbientClear
-        | Action::AmbientKeepWall => None,
+        | Action::AmbientKeepWall
+        | Action::Game { .. }
+        | Action::Lamp { .. }
+        | Action::Notify { .. }
+        | Action::Rule { .. } => None,
         Action::AddSource { .. } => {
             Some("Leave show mode to add content to the show (ambient_put works while live).")
         }

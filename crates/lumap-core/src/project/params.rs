@@ -20,6 +20,8 @@ impl Project {
             ["show", "blackout"] => Some(Bool(self.blackout)),
             ["show", "master"] => Some(Number(self.master)),
             ["ambient", rest @ ..] => self.ambient.param(rest),
+            ["game", rest @ ..] => self.game.param(rest),
+            ["lightbar", rest @ ..] => self.game.lightbar.param(rest),
             ["surface", id, rest @ ..] => {
                 let s = self.surface(id)?;
                 match rest {
@@ -89,6 +91,7 @@ impl Project {
     }
 
     /// Applies a parameter change.
+    #[allow(clippy::too_many_lines)]
     pub fn apply_patch(&mut self, patch: &ParamPatch) -> Result<(), ProjectError> {
         let addr = patch.address.to_string();
         let unknown = || ProjectError::UnknownParam(addr.clone());
@@ -113,6 +116,16 @@ impl Project {
             ["show", "blackout"] => self.blackout = boolean()?,
             ["show", "master"] => self.master = num()?.clamp(0.0, 1.0),
             ["ambient", rest @ ..] => match self.ambient.apply(rest, &patch.value) {
+                Some(true) => {}
+                Some(false) => return Err(bad()),
+                None => return Err(unknown()),
+            },
+            ["game", rest @ ..] => match self.game.apply(rest, &patch.value) {
+                Some(true) => {}
+                Some(false) => return Err(bad()),
+                None => return Err(unknown()),
+            },
+            ["lightbar", rest @ ..] => match self.game.lightbar.apply(rest, &patch.value) {
                 Some(true) => {}
                 Some(false) => return Err(bad()),
                 None => return Err(unknown()),

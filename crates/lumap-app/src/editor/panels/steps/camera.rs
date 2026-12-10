@@ -128,6 +128,58 @@ pub fn card(
             actions.scan = Some((Kind::Drift, None));
         }
     });
+    controller_scan_controls(ui, editor, state, actions);
+}
+
+fn controller_scan_controls(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    use super::super::super::scan::beacon::{describe_location, BeaconView};
+    let connected = editor.game.gamepad_state.connected;
+    if !connected
+        && editor.project.game.controller_location.is_none()
+        && editor.game.beacon_view.is_none()
+    {
+        return;
+    }
+    ui.add_space(4.0);
+    if connected {
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut state.locate_after_scan, "Also locate controller light")
+                .on_hover_text(
+                    "Turns the controller lightbar off then white right after scanning to pin its \
+                     exact room location.",
+                );
+            if matches!(editor.game.beacon_view, Some(BeaconView::Running(_))) {
+                if ui.small_button("Stop locate").clicked() {
+                    actions.locate_controller = Some(false);
+                }
+            } else if ui
+                .small_button("Locate controller")
+                .on_hover_text("Run just the ~1 second optical beacon scan for the controller")
+                .clicked()
+            {
+                actions.locate_controller = Some(true);
+            }
+        });
+    }
+    match &editor.game.beacon_view {
+        Some(BeaconView::Running(msg)) => {
+            ui.ctx().request_repaint();
+            ui.label(RichText::new(*msg).color(crate::theme::SIGNAL).small());
+        }
+        Some(BeaconView::Failed(why)) => {
+            ui.label(RichText::new(why).color(crate::theme::LIVE).small());
+        }
+        None => {
+            if let Some(loc) = &editor.project.game.controller_location {
+                ui.label(RichText::new(describe_location(loc)).weak().small());
+            }
+        }
+    }
 }
 
 /// Says the cameras are being listed. The list arrives from a thread of its own, and the hub

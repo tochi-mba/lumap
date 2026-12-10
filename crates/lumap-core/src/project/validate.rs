@@ -108,6 +108,7 @@ impl Project {
         }
         self.validate_camera(&mut issues);
         self.validate_ambient(&mut issues);
+        self.validate_game(&mut issues);
         self.validate_numbers(&mut issues);
         if self.outputs.is_empty() {
             issues.push(Issue::warn("project has no outputs"));

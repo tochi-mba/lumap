@@ -296,6 +296,14 @@ fn card(
                     editor.selected_cue = Some(i);
                 }
                 r.context_menu(|ui| menu(ui, editor, i, now));
+                if let Some(rgb) = cue_lamp_rgb(cue) {
+                    let (sw, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
+                    ui.painter().circle_filled(
+                        sw.center(),
+                        3.8,
+                        egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
+                    );
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .small_button(format!("GO {name}"))
@@ -367,6 +375,28 @@ fn grip(ui: &mut egui::Ui, i: usize) {
     response
         .on_hover_cursor(egui::CursorIcon::Grab)
         .dnd_set_drag_payload(CueDrag(i));
+}
+
+/// Compact lamp colour stored inside `cue.values`, if lit.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn cue_lamp_rgb(cue: &lumap_core::cues::Cue) -> Option<[u8; 3]> {
+    let ch = |addr: &str| {
+        cue.values
+            .get(addr)
+            .and_then(lumap_core::params::ParamValue::as_f64)
+            .map(|v| v.clamp(0.0, 1.0))
+    };
+    let k = ch("/lightbar/brightness").unwrap_or(1.0);
+    if k <= 0.01 {
+        return None;
+    }
+    let to_u8 = |v: f64| (v * k * 255.0).round().clamp(0.0, 255.0) as u8;
+    let rgb = [
+        to_u8(ch("/lightbar/r")?),
+        to_u8(ch("/lightbar/g")?),
+        to_u8(ch("/lightbar/b")?),
+    ];
+    (rgb != [0, 0, 0]).then_some(rgb)
 }
 
 /// Name, fade and the buttons of the selected cue.
