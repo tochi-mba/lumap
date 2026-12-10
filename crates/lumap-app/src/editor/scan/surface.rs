@@ -315,13 +315,13 @@ pub fn occlusion_note(scan: &ScanData, surface: &Surface) -> Option<String> {
         return None;
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let x0 = (min_x.floor().clamp(0.0, f64::from(cw))) as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let y0 = (min_y.floor().clamp(0.0, f64::from(ch))) as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let x1 = (max_x.ceil().clamp(0.0, f64::from(cw))) as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let y1 = (max_y.ceil().clamp(0.0, f64::from(ch))) as u32;
+    fn clamp_u32(v: f64, max: u32) -> u32 {
+        v.clamp(0.0, f64::from(max)) as u32
+    }
+    let x0 = clamp_u32(min_x.floor(), cw);
+    let y0 = clamp_u32(min_y.floor(), ch);
+    let x1 = clamp_u32(max_x.ceil(), cw);
+    let y1 = clamp_u32(max_y.ceil(), ch);
     lumap_vision::unreached::surface_occlusion_note(
         &scan.unreached,
         [x0, y0, x1.saturating_sub(x0), y1.saturating_sub(y0)],

@@ -38,6 +38,8 @@ pub struct CompanionRenderState {
     pub look_dir: [f32; 2],
     /// Current spatial legibility (`0..=1`) for subtle status feedback.
     pub legibility: f32,
+    /// Automatically scale speech bubble text slightly larger on softer surfaces (`legibility < 0.75`).
+    pub adaptive_text_scale: bool,
 }
 
 impl Default for CompanionRenderState {
@@ -53,6 +55,7 @@ impl Default for CompanionRenderState {
             card: None,
             look_dir: [0.0, 0.0],
             legibility: 1.0,
+            adaptive_text_scale: true,
         }
     }
 }
@@ -269,8 +272,14 @@ pub fn render(state: &CompanionRenderState, avatar: Option<(u32, u32, &[u8])>, t
         state.speech.as_deref().filter(|s| !s.trim().is_empty()),
         &regular,
     ) {
-        let lines = wrap_lines(font, text, 520.0, 25.0);
-        let line_h = 31.0;
+        let scale = if state.adaptive_text_scale && state.legibility < 0.75 {
+            1.0 + ((0.75 - state.legibility) / 0.75).clamp(0.0, 1.0) * 0.18
+        } else {
+            1.0
+        };
+        let font_size = 25.0 * scale;
+        let line_h = 31.0 * scale;
+        let lines = wrap_lines(font, text, 520.0, font_size);
         let max_lines = lines.len().min(4);
         let box_hh = (max_lines as f32 * line_h * 0.5 + 18.0).max(34.0);
         let box_hw = 286.0;
@@ -300,7 +309,7 @@ pub fn render(state: &CompanionRenderState, avatar: Option<(u32, u32, &[u8])>, t
                 font,
                 line,
                 (cx, top_y + i as f32 * line_h),
-                25.0,
+                font_size,
                 0.5,
                 0.0,
                 Ink::new([0.97, 0.98, 1.0], 0.98),

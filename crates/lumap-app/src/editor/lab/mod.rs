@@ -441,6 +441,13 @@ impl LabRuntime {
                 );
             }
             LabRequest::Vision { name } => pending.reply(images::vision(app, &name, now)),
+            LabRequest::CompanionView { patch } => {
+                pending.reply(images::companion_view(app, &patch, now));
+            }
+            LabRequest::CompanionZones => pending.reply(images::companion_zones(app)),
+            LabRequest::CompanionEvents { since } => {
+                pending.reply(images::companion_events(app, since));
+            }
             LabRequest::Logs { lines, level, grep } => {
                 let lines = crate::logging::recent(lines as usize, level.to_log(), grep.as_deref());
                 pending.reply(Reply::Json(serde_json::json!({

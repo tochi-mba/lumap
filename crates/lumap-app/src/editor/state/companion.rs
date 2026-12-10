@@ -4,22 +4,23 @@
 //! surfaces + user dead zones), smooth movement, camera person tracking, speech bubbles with
 //! optional OS text-to-speech, and Drop-in SDK export.
 
+use super::companion_view::scan_room_optics;
 use super::Editor;
 use crate::editor::vision::Seen;
 use lumap_core::companion::{
-    build_companion_sdk, CompanionCard, CompanionCommand, CompanionConfig, CompanionMood, DeadZone,
-    DeadZoneReason, FollowCameraMode, PlacementResult, SafeMap, SafeSpot, SpeechBubble,
-    COMPANION_SOURCE_ID, PROTOCOL_VERSION,
+    build_companion_sdk, CompanionCard, CompanionCommand, CompanionConfig, CompanionEvent,
+    CompanionEventKind, CompanionMood, DeadZone, DeadZoneReason, FollowCameraMode, PlacementResult,
+    SafeMap, SafeSpot, SpeechBubble, COMPANION_SOURCE_ID, PROTOCOL_VERSION,
 };
 use lumap_core::params::ParamValue;
 use lumap_sources::companion::{CompanionFrameSource, CompanionRenderState};
-use lumap_vision::focus::room_optics;
 use serde_json::{json, Value};
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-const OPTICS_CELLS: u32 = 48;
+const MAX_COMPANION_EVENTS: usize = 64;
 
 /// Transient runtime state held on [`Editor`] for the active AI Companion.
 #[derive(Debug)]
@@ -58,6 +59,20 @@ pub struct CompanionRuntime {
     map_stamp: Option<(String, usize, usize, usize)>,
     /// Last exported SDK directory.
     pub last_sdk_export: Option<PathBuf>,
+    /// Show the collapsible live AI vision preview inside the Companion card.
+    pub show_ai_view_preview: bool,
+    /// Last time the remote `view.png` buffer was rendered.
+    pub last_view_png_at: Option<Instant>,
+    /// Latest encoded PNG bytes for `GET /api/companion/view.png`.
+    pub cached_remote_view_png: Option<Vec<u8>>,
+    /// Rolling buffer of reactive companion events for `GET /api/companion/events`.
+    pub events: VecDeque<CompanionEvent>,
+    /// Next monotonic sequence number assigned to emitted companion events.
+    pub next_event_seq: u64,
+    /// Tracks whether a person/hand was seen on the previous tick to edge-trigger events.
+    pub prev_person_seen: bool,
+    /// Timestamp of last user/API/camera activity for `idle_sleep_seconds`.
+    pub last_activity_at: Option<Instant>,
 }
 
 impl Default for CompanionRuntime {
@@ -80,6 +95,13 @@ impl Default for CompanionRuntime {
             show_dead_zones: true,
             map_stamp: None,
             last_sdk_export: None,
+            show_ai_view_preview: false,
+            last_view_png_at: None,
+            cached_remote_view_png: None,
+            events: VecDeque::new(),
+            next_event_seq: 1,
+            prev_person_seen: false,
+            last_activity_at: None,
         }
     }
 }
@@ -103,7 +125,9 @@ impl Editor {
     /// True when the companion should composite onto `output`.
     #[must_use]
     pub fn companion_active_on(&self, output: &str) -> bool {
-        self.project.companion.enabled && self.companion_projector().as_deref() == Some(output)
+        self.project.companion.enabled
+            && self.companion_projector().as_deref() == Some(output)
+            && !(self.project.companion.pause_during_show && !self.wall_can_be_borrowed())
     }
 
     /// Registers [`COMPANION_SOURCE_ID`] in `self.sources` when enabled.
@@ -123,51 +147,44 @@ impl Editor {
         }
     }
 
+    /// Normalised `[x, y, w, h]` bounds of visible mapped surfaces on `out_id`.
+    #[must_use]
+    pub fn companion_surface_rects(&self, out_id: &str) -> Vec<(String, [f32; 4])> {
+        self.project
+            .surfaces_for_output(out_id)
+            .into_iter()
+            .filter(|s| s.visible)
+            .map(|s| {
+                let rect = surface_norm_rect(s).unwrap_or([0.0, 0.0, 1.0, 1.0]);
+                (s.id.clone(), rect)
+            })
+            .collect()
+    }
+
     /// Rebuilds the spatial legibility [`SafeMap`] from the active projector's scan optics, mapped
-    /// surface bounding rects, and user dead zones.
+    /// surface bounding rects, scanned clutter features, and user dead zones.
     pub fn rebuild_companion_safe_map(&mut self) {
         let Some(out_id) = self.companion_projector() else {
             self.companion.safe_map = None;
             self.companion.safe_spots.clear();
             return;
         };
-        let surfaces: Vec<(String, [f32; 4])> = self
-            .project
-            .surfaces_for_output(&out_id)
-            .into_iter()
-            .filter(|s| s.visible)
-            .map(|s| {
-                let pts = s.warp.points();
-                let mut min_x = f32::MAX;
-                let mut min_y = f32::MAX;
-                let mut max_x = f32::MIN;
-                let mut max_y = f32::MIN;
-                for p in &pts {
-                    min_x = min_x.min(p.x as f32);
-                    min_y = min_y.min(p.y as f32);
-                    max_x = max_x.max(p.x as f32);
-                    max_y = max_y.max(p.y as f32);
-                }
-                let rect = if pts.is_empty() {
-                    [0.0, 0.0, 1.0, 1.0]
-                } else {
-                    [
-                        min_x.clamp(0.0, 1.0),
-                        min_y.clamp(0.0, 1.0),
-                        (max_x - min_x).clamp(0.02, 1.0),
-                        (max_y - min_y).clamp(0.02, 1.0),
-                    ]
-                };
-                (s.id.clone(), rect)
-            })
-            .collect();
+        let surfaces = self.companion_surface_rects(&out_id);
 
         let scan = self.scans.get(&out_id);
-        let optics = scan
+        let optics = scan.as_ref().map(|s| scan_room_optics(s));
+        let clutter_rects: Vec<[f32; 4]> = scan
             .as_ref()
-            .map(|s| room_optics(&s.sharp, &s.map, &s.white, &s.black, OPTICS_CELLS));
+            .map(|s| {
+                s.features
+                    .iter()
+                    .filter(|f| f.keep_dark)
+                    .filter_map(|f| norm_outline_rect(&f.outline))
+                    .collect()
+            })
+            .unwrap_or_default();
         let map = match &optics {
-            Some(opt) => SafeMap::build(
+            Some(opt) => SafeMap::build_with_clutter(
                 &self.project.companion,
                 &surfaces,
                 if self.scans.get(&out_id).is_some_and(|s| s.sharp.width > 0) {
@@ -176,8 +193,15 @@ impl Editor {
                     None
                 },
                 Some((opt.blur.width, opt.blur.height, &opt.light)),
+                &clutter_rects,
             ),
-            None => SafeMap::build(&self.project.companion, &surfaces, None, None),
+            None => SafeMap::build_with_clutter(
+                &self.project.companion,
+                &surfaces,
+                None,
+                None,
+                &clutter_rects,
+            ),
         };
         let size = [
             self.project.companion.screen_size[0].clamp(0.08, 0.65),
@@ -206,7 +230,10 @@ impl Editor {
             p.companion.move_speed = clean_f32(p.companion.move_speed, 0.2, 6.0, 1.6);
             p.companion.home[0] = clean_f32(p.companion.home[0], 0.05, 0.95, 0.5);
             p.companion.home[1] = clean_f32(p.companion.home[1], 0.05, 0.95, 0.45);
+            p.companion.idle_sleep_seconds =
+                clean_f32(p.companion.idle_sleep_seconds, 0.0, 3600.0, 0.0);
         });
+        self.companion.map_stamp = None;
         self.sync_companion_source();
         self.rebuild_companion_safe_map();
         if let Some(map) = &self.companion.safe_map {
@@ -220,29 +247,9 @@ impl Editor {
 
     /// Blocks a mapped surface's rectangle as a user dead zone.
     pub fn companion_block_surface(&mut self, surface_id: &str, reason: DeadZoneReason) -> bool {
-        let Some(surf) = self.project.surface(surface_id) else {
+        let Some(rect) = self.project.surface(surface_id).and_then(surface_norm_rect) else {
             return false;
         };
-        let pts = surf.warp.points();
-        if pts.is_empty() {
-            return false;
-        }
-        let mut min_x = f32::MAX;
-        let mut min_y = f32::MAX;
-        let mut max_x = f32::MIN;
-        let mut max_y = f32::MIN;
-        for p in pts {
-            min_x = min_x.min(p.x as f32);
-            min_y = min_y.min(p.y as f32);
-            max_x = max_x.max(p.x as f32);
-            max_y = max_y.max(p.y as f32);
-        }
-        let rect = [
-            min_x.clamp(0.0, 1.0),
-            min_y.clamp(0.0, 1.0),
-            (max_x - min_x).clamp(0.03, 1.0),
-            (max_y - min_y).clamp(0.03, 1.0),
-        ];
         let label = format!("Block {surface_id}");
         self.companion_settings(|c| {
             let id = c.fresh_dead_zone_id(surface_id);
@@ -255,9 +262,49 @@ impl Editor {
         })
     }
 
+    /// Records a reactive event in `companion.events` for polling by `/api/companion/events`.
+    pub fn push_companion_event(
+        &mut self,
+        kind: CompanionEventKind,
+        message: impl Into<String>,
+        position: Option<[f32; 2]>,
+        data: Option<Value>,
+    ) {
+        let seq = self.companion.next_event_seq;
+        self.companion.next_event_seq = seq.saturating_add(1);
+        self.companion.events.push_back(CompanionEvent {
+            seq,
+            kind,
+            at_s: self.sources.time(),
+            message: message.into(),
+            position,
+            data,
+        });
+        while self.companion.events.len() > MAX_COMPANION_EVENTS {
+            self.companion.events.pop_front();
+        }
+    }
+
+    /// JSON feed returned by `/api/companion/events` and `/lab/companion/events.json`.
+    #[must_use]
+    pub fn companion_events_json(&self, since: u64) -> Value {
+        let events: Vec<&CompanionEvent> = self
+            .companion
+            .events
+            .iter()
+            .filter(|e| e.seq > since)
+            .collect();
+        json!({
+            "protocol": PROTOCOL_VERSION,
+            "latest_seq": self.companion.next_event_seq.saturating_sub(1),
+            "events": events,
+        })
+    }
+
     /// Executes a normalized [`CompanionCommand`]. Returns `true` when valid/applied.
     pub fn apply_companion_command(&mut self, cmd: CompanionCommand) -> bool {
         let now_secs = self.sources.time();
+        self.companion.last_activity_at = Some(Instant::now());
         match cmd {
             CompanionCommand::SetEnabled(on) => {
                 self.companion_settings(|c| c.enabled = on);
@@ -291,15 +338,9 @@ impl Editor {
                         .find(|s| s.surface.as_deref() == Some(sid.as_str()))
                     {
                         [spot.x, spot.y]
-                    } else if let Some(s) = self.project.surface(sid) {
-                        let pts = s.warp.points();
-                        if pts.is_empty() {
-                            self.companion.target
-                        } else {
-                            let sx = pts.iter().map(|p| p.x as f32).sum::<f32>() / pts.len() as f32;
-                            let sy = pts.iter().map(|p| p.y as f32).sum::<f32>() / pts.len() as f32;
-                            [sx, sy]
-                        }
+                    } else if let Some(rect) = self.project.surface(sid).and_then(surface_norm_rect)
+                    {
+                        [rect[0] + rect[2] * 0.5, rect[1] + rect[3] * 0.5]
                     } else {
                         return false;
                     }
@@ -385,6 +426,33 @@ impl Editor {
             CompanionCommand::ClearDeadZones => {
                 self.companion_settings(|c| c.dead_zones.clear());
             }
+            CompanionCommand::SetVision(patch) => {
+                self.companion_settings(|c| c.vision.apply_patch(&patch));
+                self.push_companion_event(
+                    CompanionEventKind::VisionChanged,
+                    "Companion vision settings updated",
+                    Some(self.companion.position),
+                    serde_json::to_value(&self.project.companion.vision).ok(),
+                );
+            }
+            CompanionCommand::SetSurfacePolicy {
+                allow,
+                block,
+                clear,
+            } => {
+                self.companion_settings(|c| {
+                    if clear {
+                        c.allowed_surfaces.clear();
+                        c.blocked_surfaces.clear();
+                    }
+                    if let Some(a) = allow {
+                        c.allowed_surfaces = a;
+                    }
+                    if let Some(b) = block {
+                        c.blocked_surfaces = b;
+                    }
+                });
+            }
         }
         self.push_companion_render_state(now_secs);
         true
@@ -405,9 +473,22 @@ impl Editor {
                 surface: None,
             },
         };
+        let moved_enough = (self.companion.last_placement.position[0] - res.position[0]).abs()
+            > 0.002
+            || (self.companion.last_placement.position[1] - res.position[1]).abs() > 0.002
+            || !self.companion.last_placement.clamped;
         self.companion.target = res.position;
         if instant {
             self.companion.position = res.position;
+        }
+        if res.clamped && moved_enough {
+            let reason = res.blocked_by.map_or("dead zone", DeadZoneReason::label);
+            self.push_companion_event(
+                CompanionEventKind::PlacementClamped,
+                format!("Clamped placement out of {reason}"),
+                Some(res.position),
+                Some(json!({ "desired": desired, "blocked_by": res.blocked_by })),
+            );
         }
         self.companion.last_placement = res;
     }
@@ -489,9 +570,34 @@ impl Editor {
             self.rebuild_companion_safe_map();
         }
 
-        // Project camera hand / spot into projector coordinates so the AI sees the room & user.
+        self.tick_companion_camera(now_inst, seen, scan.as_deref());
+
+        let dt = self
+            .companion
+            .last_tick
+            .map_or(1.0 / 60.0, |prev| {
+                now_inst.saturating_duration_since(prev).as_secs_f32()
+            })
+            .clamp(0.0, 0.1);
+        self.companion.last_tick = Some(now_inst);
+        let step = (dt * self.project.companion.move_speed.max(0.2) * 4.5).clamp(0.0, 1.0);
+        for k in 0..2 {
+            self.companion.position[k] +=
+                (self.companion.target[k] - self.companion.position[k]) * step;
+        }
+
+        self.tick_companion_speech_and_idle(now_inst, now_secs);
+        self.push_companion_render_state(now_secs);
+    }
+
+    fn tick_companion_camera(
+        &mut self,
+        now_inst: Instant,
+        seen: Option<&Seen>,
+        scan: Option<&crate::editor::scan::ScanData>,
+    ) {
         self.companion.camera_person = None;
-        if let (Some(seen), Some(scan)) = (seen, &scan) {
+        if let (Some(seen), Some(scan)) = (seen, scan) {
             let (cw, ch) = (f64::from(seen.size.0), f64::from(seen.size.1));
             if cw > 0.0 && ch > 0.0 {
                 let cam_pt = seen
@@ -509,6 +615,30 @@ impl Editor {
                     }
                 }
             }
+        }
+
+        let person_pos = self.companion.camera_person;
+        let person_seen = person_pos.is_some();
+        if person_seen != self.companion.prev_person_seen {
+            self.companion.prev_person_seen = person_seen;
+            if person_seen {
+                self.companion.last_activity_at = Some(now_inst);
+                self.push_companion_event(
+                    CompanionEventKind::PersonEntered,
+                    "Camera tracking detected a person or hand in the room",
+                    person_pos,
+                    None,
+                );
+            } else {
+                self.push_companion_event(
+                    CompanionEventKind::PersonLeft,
+                    "Camera tracking no longer sees a person in the room",
+                    None,
+                    None,
+                );
+            }
+        } else if person_seen && self.project.companion.follow_camera != FollowCameraMode::Off {
+            self.companion.last_activity_at = Some(now_inst);
         }
 
         let manual_active = self
@@ -539,30 +669,38 @@ impl Editor {
                 }
             }
         }
+    }
 
-        let dt = self
-            .companion
-            .last_tick
-            .map_or(1.0 / 60.0, |prev| {
-                now_inst.saturating_duration_since(prev).as_secs_f32()
-            })
-            .clamp(0.0, 0.1);
-        self.companion.last_tick = Some(now_inst);
-        let step = (dt * self.project.companion.move_speed.max(0.2) * 4.5).clamp(0.0, 1.0);
-        for k in 0..2 {
-            self.companion.position[k] +=
-                (self.companion.target[k] - self.companion.position[k]) * step;
-        }
-
-        if let Some(sp) = &self.companion.speech {
+    fn tick_companion_speech_and_idle(&mut self, now_inst: Instant, now_secs: f64) {
+        if let Some(sp) = self.companion.speech.take() {
             if now_secs > sp.expires_at {
-                self.companion.speech = None;
+                let text = sp.text;
                 if self.companion.mood == CompanionMood::Speaking {
                     self.companion.mood = CompanionMood::Neutral;
                 }
+                self.push_companion_event(
+                    CompanionEventKind::SpeechFinished,
+                    "Companion finished speaking",
+                    Some(self.companion.position),
+                    Some(json!({ "text": text })),
+                );
+                self.companion.last_activity_at = Some(now_inst);
+            } else {
+                self.companion.speech = Some(sp);
+                self.companion.last_activity_at = Some(now_inst);
             }
         }
-        self.push_companion_render_state(now_secs);
+        let idle_sleep = self.project.companion.idle_sleep_seconds;
+        if idle_sleep > 0.0
+            && self.companion.camera_person.is_none()
+            && self.companion.speech.is_none()
+            && self.companion.mood != CompanionMood::Sleepy
+        {
+            let last = *self.companion.last_activity_at.get_or_insert(now_inst);
+            if now_inst.saturating_duration_since(last).as_secs_f32() >= idle_sleep {
+                self.companion.mood = CompanionMood::Sleepy;
+            }
+        }
     }
 
     fn push_companion_render_state(&self, now_secs: f64) {
@@ -593,6 +731,7 @@ impl Editor {
             card: self.companion.card.clone(),
             look_dir: look,
             legibility: self.companion.last_placement.legibility,
+            adaptive_text_scale: cfg.adaptive_text_scale,
         };
     }
 
@@ -640,8 +779,25 @@ impl Editor {
                 "max_blur_px": cfg.max_blur_px,
                 "auto_avoid_shadows": cfg.auto_avoid_shadows,
                 "min_light": cfg.min_light,
+                "auto_avoid_clutter": cfg.auto_avoid_clutter,
                 "stay_on_mapped_surfaces": cfg.stay_on_mapped_surfaces,
+                "pause_during_show": cfg.pause_during_show,
+                "idle_sleep_seconds": cfg.idle_sleep_seconds,
+                "adaptive_text_scale": cfg.adaptive_text_scale,
             },
+            "vision": cfg.vision,
+            "surface_policy": {
+                "allowed_surfaces": cfg.allowed_surfaces,
+                "blocked_surfaces": cfg.blocked_surfaces,
+            },
+            "permissions": {
+                "allow_camera_view": cfg.allow_camera_view,
+                "allow_ai_vision_override": cfg.allow_ai_vision_override,
+            },
+            "view_endpoint": "/api/companion/view.png",
+            "zones_endpoint": "/api/companion/zones",
+            "events_endpoint": "/api/companion/events",
+            "latest_event_seq": self.companion.next_event_seq.saturating_sub(1),
             "dead_zone_cells": {
                 "too_blurry": counts.0,
                 "shadow": counts.1,
@@ -686,6 +842,32 @@ impl Editor {
         self.status = format!("exported AI Companion SDK to {}", dir.display());
         Ok(dir.to_path_buf())
     }
+}
+
+pub(crate) fn norm_outline_rect(pts: &[lumap_core::geom::Vec2]) -> Option<[f32; 4]> {
+    if pts.is_empty() {
+        return None;
+    }
+    let mut min_x = f32::MAX;
+    let mut min_y = f32::MAX;
+    let mut max_x = f32::MIN;
+    let mut max_y = f32::MIN;
+    for p in pts {
+        min_x = min_x.min(p.x as f32);
+        min_y = min_y.min(p.y as f32);
+        max_x = max_x.max(p.x as f32);
+        max_y = max_y.max(p.y as f32);
+    }
+    Some([
+        min_x.clamp(0.0, 1.0),
+        min_y.clamp(0.0, 1.0),
+        (max_x - min_x).clamp(0.02, 1.0),
+        (max_y - min_y).clamp(0.02, 1.0),
+    ])
+}
+
+fn surface_norm_rect(surface: &lumap_core::project::Surface) -> Option<[f32; 4]> {
+    norm_outline_rect(&surface.warp.points())
 }
 
 fn clean_f32(v: f32, lo: f32, hi: f32, fallback: f32) -> f32 {

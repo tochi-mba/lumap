@@ -378,6 +378,8 @@ impl Editor {
                     }
                 }
             });
+            let companion_zones = Some(super::companion_view::companion_zones_json(self));
+            let companion_events = Some(self.companion_events_json(0));
             r.publish(RemoteState {
                 name: self.project.name.clone(),
                 params: capture(&self.project),
@@ -401,6 +403,8 @@ impl Editor {
                     sound_level: self.project.ambient.sound_level,
                 }),
                 companion: Some(self.companion_api_json()),
+                companion_zones,
+                companion_events,
                 game,
             });
         }

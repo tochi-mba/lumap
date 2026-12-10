@@ -444,6 +444,27 @@ impl LumapApp {
         let now_secs = self.editor.sources.time();
         self.editor
             .tick_companion(now, now_secs, self.panels.seen.as_ref());
+        let cam_frame = (self.editor.remote.is_some()
+            && self.editor.project.companion.enabled
+            && self.editor.project.companion.vision.enabled
+            && self.editor.project.companion.vision.mode
+                == lumap_core::companion::CompanionViewMode::LiveCamera
+            && self.editor.project.companion.allow_camera_view)
+            .then(|| {
+                self.camera_device()
+                    .and_then(|d| self.camera.latest(&d, now))
+                    .map(|f| lumap_vision::Rgba {
+                        width: f.width,
+                        height: f.height,
+                        data: f.rgba.clone(),
+                    })
+            })
+            .flatten();
+        crate::editor::state::companion_view::maybe_publish_companion_view(
+            &mut self.editor,
+            cam_frame.as_ref(),
+            now,
+        );
         // A picture nothing shows any more is let go with its camera.
         self.panels.camera_frame = if std::mem::take(&mut self.panels.want_camera) {
             self.camera_device()

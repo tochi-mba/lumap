@@ -517,6 +517,55 @@ fn polyline(img: &mut Rgba, points: &[Vec2], closed: bool, c: [u8; 4]) {
     }
 }
 
+/// Renders what the AI companion sees (clean, simulated blur/shadow/washout, or masked view)
+/// for `GET /lab/companion/view.png`.
+pub fn companion_view(
+    app: &mut LumapApp,
+    patch: &lumap_core::companion::CompanionVisionPatch,
+    now: Instant,
+) -> Reply {
+    let mut cfg = app.editor.project.companion.vision.clone();
+    if app.editor.project.companion.allow_ai_vision_override {
+        cfg.apply_patch(patch);
+    }
+    let cam_frame = (cfg.mode == lumap_core::companion::CompanionViewMode::LiveCamera
+        && app.editor.project.companion.allow_camera_view)
+        .then(|| {
+            app.camera_device()
+                .and_then(|d| app.camera.latest(&d, now))
+                .map(|f| Rgba {
+                    width: f.width,
+                    height: f.height,
+                    data: f.rgba.clone(),
+                })
+        })
+        .flatten();
+    match crate::editor::state::companion_view::render_companion_view(
+        &mut app.editor,
+        cam_frame.as_ref(),
+        &cfg,
+    ) {
+        Ok(img) => png_reply(img.width(), img.height(), img.into_raw()),
+        Err(msg) => Reply::Error(403, msg),
+    }
+}
+
+/// Returns spatial legibility stats, blurry/shadow rect clusters, and surface policy for
+/// `GET /lab/companion/zones.json`.
+pub fn companion_zones(app: &mut LumapApp) -> Reply {
+    if app.editor.companion.safe_map.is_none() {
+        app.editor.rebuild_companion_safe_map();
+    }
+    Reply::Json(crate::editor::state::companion_view::companion_zones_json(
+        &app.editor,
+    ))
+}
+
+/// Returns incremental companion room/lifecycle events for `GET /lab/companion/events.json`.
+pub fn companion_events(app: &LumapApp, since: u64) -> Reply {
+    Reply::Json(app.editor.companion_events_json(since))
+}
+
 /// A ring around a point.
 fn ring(img: &mut Rgba, c: Vec2, r: f64, colour: [u8; 4]) {
     let points: Vec<Vec2> = (0..48)

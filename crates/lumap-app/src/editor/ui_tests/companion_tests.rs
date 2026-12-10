@@ -58,6 +58,12 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
         Some("Hello room!")
     );
 
+    // Toggle granular AI vision masking options directly from the Step 4 panel.
+    click(&mut h, "Leave out blurry zones");
+    click(&mut h, "Outline mapped surfaces");
+    assert!(h.state().editor.project.companion.vision.mask_blurry_zones);
+    assert!(h.state().editor.project.companion.vision.annotate_surfaces);
+
     // Export the standardized SDK bundle.
     click(&mut h, "Export Companion SDK…");
     assert!(dir.path().join("companion_protocol.json").is_file());

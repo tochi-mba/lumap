@@ -255,8 +255,11 @@ seconds. Autosaves go next to the project; on the next open lumap offers to reco
   the screen and go-live check warn `"The computer is busy: playing at N fps"`.
 - **AI Companion (`lumap.companion.v1`).** Step 4, Show includes *AI Companion* for plugging any
   assistant (HTTP/OSC/Lab or Python/Node SDK) into mapped room surfaces with an uploaded face or
-  expressive avatar, speech bubbles + TTS, camera user tracking, and automatic blurry/shadowed/user
-  dead-zone avoidance (see [the Companion guide](companion.md)).
+  expressive avatar, speech bubbles + TTS, camera user tracking, automatic blurry/shadowed/cluttered/user
+  dead-zone avoidance, show-pause & inactivity sleep options, adaptive bubble text scaling on soft
+  walls, incremental event polling (`/api/companion/events`), granular simulated-wall vs. clean vs.
+  masked AI vision feeds (*Leave out blurry/shadowed/unmapped zones*, per-surface allow/block
+  policies, camera privacy guard, and live *Preview what your AI sees*) (see [the Companion guide](companion.md)).
 - **Automations (`IFTTT`).** Step 4, Show includes *Automations (IFTTT)* for `WHEN -> IF -> THEN`
   rules triggered by notifications, cues, sun events (`sunset`/`sunrise`), weekday schedules,
   battery low, Wi-Fi loss, empty room timers, music changes, projector drift, camera zones,

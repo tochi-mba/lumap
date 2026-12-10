@@ -7,6 +7,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ## [Unreleased]
 
 ### Added
+- **Granular AI Companion vision simulation & masking (`lumap.companion.v1`)**:
+  - Added *What your AI sees* controls in Step 4 (*AI Companion*), `[companion.vision]`, `GET /api/companion/view.png`, `GET /api/companion/zones`, `GET /api/companion/events?since=`, `POST /api/companion/{vision,surfaces}`, `GET /lab/companion/view.png`, `GET /lab/companion/zones.json`, `GET /lab/companion/events.json?since=`, and updated Python/Node SDK clients (`view_png`, `zones`, `events`, `set_vision`, `set_surface_policy`).
+  - Added automatic show-pause (`pause_during_show`), configurable inactivity sleep (`idle_sleep_seconds`), scanned high-clutter keep-dark avoidance (`auto_avoid_clutter`), adaptive speech-bubble legibility scaling (`adaptive_text_scale`), and scanned `room_features` in `zones`.
+  - Users and developers can toggle Simulated Wall (focus blur + cast shadows + room washout), Clean Projector, Split Compare, or Live Camera (privacy-gated); independently mask out blurry zones, shadowed zones, user dead zones, or unmapped areas as pure black, transparent PNG cutout, or dimmed hatch; allow or block individual mapped surfaces; overlay surfaces/dead zones/safe spots; and inspect a live *Preview what your AI sees* thumbnail right in the editor.
 - **Batch 1 room-mapping & automation upgrades**:
   - **Room features (`room_features`)**: extracts ledges, thin horizontal lips, corners, and keep-dark clutter zones from ready projector scans (`/lab/scan/<id>/features.json`), surfaced in Step 3 (*Room features* with *Put light here* shortcuts).
   - **Unreached shadow areas (`unreached`)**: computes per-scan unreached camera pixels and occluding edges (`/lab/scan/<id>/unreached.png`), attaches `occlusion` notes to surfaces in `/lab/state`, and warns beside occluded surfaces in Step 2 (*Map*).

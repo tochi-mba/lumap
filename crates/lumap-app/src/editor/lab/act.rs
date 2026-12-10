@@ -475,6 +475,16 @@ fn apply(
             auto_avoid_blur,
             auto_avoid_shadows,
             export_sdk,
+            vision,
+            allow_surfaces,
+            block_surfaces,
+            clear_surface_filters,
+            allow_camera_view,
+            allow_ai_vision_override,
+            pause_during_show,
+            idle_sleep_seconds,
+            auto_avoid_clutter,
+            adaptive_text_scale,
         } => {
             use lumap_core::companion::{
                 CompanionCommand, CompanionMood, DeadZoneReason, FollowCameraMode,
@@ -487,6 +497,12 @@ fn apply(
                 || max_blur_px.is_some()
                 || auto_avoid_blur.is_some()
                 || auto_avoid_shadows.is_some()
+                || allow_camera_view.is_some()
+                || allow_ai_vision_override.is_some()
+                || pause_during_show.is_some()
+                || idle_sleep_seconds.is_some()
+                || auto_avoid_clutter.is_some()
+                || adaptive_text_scale.is_some()
             {
                 let fc = follow_camera
                     .as_deref()
@@ -511,6 +527,37 @@ fn apply(
                     if let Some(asw) = *auto_avoid_shadows {
                         c.auto_avoid_shadows = asw;
                     }
+                    if let Some(allow_cam) = *allow_camera_view {
+                        c.allow_camera_view = allow_cam;
+                    }
+                    if let Some(allow_ov) = *allow_ai_vision_override {
+                        c.allow_ai_vision_override = allow_ov;
+                    }
+                    if let Some(pause) = *pause_during_show {
+                        c.pause_during_show = pause;
+                    }
+                    if let Some(idle) = *idle_sleep_seconds {
+                        c.idle_sleep_seconds = idle;
+                    }
+                    if let Some(clutter) = *auto_avoid_clutter {
+                        c.auto_avoid_clutter = clutter;
+                    }
+                    if let Some(scale) = *adaptive_text_scale {
+                        c.adaptive_text_scale = scale;
+                    }
+                });
+            }
+            if let Some(patch) = vision {
+                e.apply_companion_command(CompanionCommand::SetVision(patch.clone()));
+            }
+            if allow_surfaces.is_some()
+                || block_surfaces.is_some()
+                || *clear_surface_filters == Some(true)
+            {
+                e.apply_companion_command(CompanionCommand::SetSurfacePolicy {
+                    allow: allow_surfaces.clone(),
+                    block: block_surfaces.clone(),
+                    clear: *clear_surface_filters == Some(true),
                 });
             }
             if let Some(path) = avatar {

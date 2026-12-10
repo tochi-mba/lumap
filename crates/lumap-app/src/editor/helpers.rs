@@ -26,6 +26,16 @@ pub fn monitor_at(monitors: &[MonitorInfo], x: i32, y: i32) -> Option<&MonitorIn
 
 /// Builds a project scene for display, ignoring errors (a broken warp just draws nothing).
 pub fn scene_for(editor: &mut Editor, output: &str) -> Option<lumap_render::Scene> {
+    scene_for_companion(editor, output, true)
+}
+
+/// Builds a project scene for display or AI Companion inspection, optionally hiding the
+/// companion's own overlay surface (`include_self = false`) so an AI only inspects the room.
+pub fn scene_for_companion(
+    editor: &mut Editor,
+    output: &str,
+    include_self: bool,
+) -> Option<lumap_render::Scene> {
     let game = editor.game_standing();
     if game.phase == super::state::game::GamePhase::Live {
         let game_proj = editor.project.with_game(lumap_core::game::GAME_SOURCE_ID);
@@ -52,7 +62,7 @@ pub fn scene_for(editor: &mut Editor, output: &str) -> Option<lumap_render::Scen
             .with_ambient_at_with_sun(mix, editor.ambient_time, sun)
     });
     let base: &Project = mixed.as_ref().unwrap_or(&editor.project);
-    let with_comp = editor.companion_active_on(output).then(|| {
+    let with_comp = (include_self && editor.companion_active_on(output)).then(|| {
         base.with_companion(
             output,
             editor.companion.position,

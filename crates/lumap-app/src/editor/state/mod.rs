@@ -746,6 +746,7 @@ impl Editor {
 
 pub mod ambient;
 pub mod companion;
+pub mod companion_view;
 mod control;
 pub mod game;
 pub mod keep;

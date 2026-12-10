@@ -87,6 +87,9 @@ enum Endpoint {
     Realign,
     LocateController,
     Vision(String),
+    CompanionView,
+    CompanionZones,
+    CompanionEvents,
     Logs,
 }
 
@@ -124,6 +127,9 @@ impl Endpoint {
             ["", "lab", "realign"] => Self::Realign,
             ["", "lab", "locate_controller"] => Self::LocateController,
             ["", "lab", "vision", file] => Self::Vision(id(png(file, path)?, "vision image")?),
+            ["", "lab", "companion", "view.png"] => Self::CompanionView,
+            ["", "lab", "companion", "zones.json"] => Self::CompanionZones,
+            ["", "lab", "companion", "events.json"] => Self::CompanionEvents,
             ["", "lab", "logs"] => Self::Logs,
             _ => return Err(not_found(path)),
         })
@@ -169,6 +175,9 @@ impl Endpoint {
             Self::Realign => LabRequest::Realign,
             Self::LocateController => empty_or_object(body, LabRequest::LocateController)?,
             Self::Vision(name) => LabRequest::Vision { name },
+            Self::CompanionView => companion_view(query)?,
+            Self::CompanionZones => LabRequest::CompanionZones,
+            Self::CompanionEvents => companion_events(query)?,
             Self::Logs => logs(query)?,
         })
     }
@@ -228,6 +237,83 @@ fn camera(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
         }
     }
     Ok(LabRequest::Camera { settle_ms, frames })
+}
+
+fn companion_bool(key: &str, value: &str) -> Result<bool, Refusal> {
+    match value.to_ascii_lowercase().as_str() {
+        "1" | "true" | "yes" | "on" => Ok(true),
+        "0" | "false" | "no" | "off" => Ok(false),
+        _ => Err((
+            400,
+            format!("{key} must be true/false or 1/0, not {value:?}"),
+        )),
+    }
+}
+
+fn companion_view(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
+    use lumap_core::companion::{CompanionViewMode, CompanionVisionPatch, ZoneMaskStyle};
+    let mut patch = CompanionVisionPatch::default();
+    for &(key, value) in query {
+        match key {
+            "mode" => {
+                patch.mode = Some(
+                    CompanionViewMode::parse(value)
+                        .ok_or_else(|| (400, format!("unknown companion view mode {value:?}")))?,
+                );
+            }
+            "blur" => patch.simulate_blur = Some(companion_bool(key, value)?),
+            "shadows" => patch.simulate_shadows = Some(companion_bool(key, value)?),
+            "washout" => patch.simulate_washout = Some(companion_bool(key, value)?),
+            "mask_blur" => patch.mask_blurry_zones = Some(companion_bool(key, value)?),
+            "mask_shadow" => patch.mask_shadow_zones = Some(companion_bool(key, value)?),
+            "mask_dead" => patch.mask_user_dead_zones = Some(companion_bool(key, value)?),
+            "mask_unmapped" => patch.mask_unmapped_areas = Some(companion_bool(key, value)?),
+            "mask_fill" => {
+                patch.mask_fill = Some(
+                    ZoneMaskStyle::parse(value)
+                        .ok_or_else(|| (400, format!("unknown mask_fill {value:?}")))?,
+                );
+            }
+            "self" => patch.include_self = Some(companion_bool(key, value)?),
+            "surfaces" => patch.annotate_surfaces = Some(companion_bool(key, value)?),
+            "dead" => patch.annotate_dead_zones = Some(companion_bool(key, value)?),
+            "spots" => patch.annotate_safe_spots = Some(companion_bool(key, value)?),
+            "w" => patch.width = Some(number(key, value, 160, 1920)? as u32),
+            "h" => patch.height = Some(number(key, value, 90, 1080)? as u32),
+            _ => {
+                return Err((
+                    400,
+                    format!("unknown query parameter `{key}` on /lab/companion/view.png"),
+                ))
+            }
+        }
+    }
+    Ok(LabRequest::CompanionView {
+        patch: Box::new(patch),
+    })
+}
+
+fn companion_events(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
+    let mut since = 0_u64;
+    for &(key, value) in query {
+        match key {
+            "since" => {
+                since = value.parse::<u64>().map_err(|_| {
+                    (
+                        400,
+                        format!("since must be an unsigned integer, not {value:?}"),
+                    )
+                })?;
+            }
+            _ => {
+                return Err((
+                    400,
+                    format!("unknown query parameter `{key}` on /lab/companion/events.json"),
+                ));
+            }
+        }
+    }
+    Ok(LabRequest::CompanionEvents { since })
 }
 
 /// Most log lines one request returns.
@@ -445,6 +531,7 @@ fn check_one(action: &Action) -> Option<String> {
             size,
             add_dead_zone,
             max_blur_px,
+            vision,
             ..
         } => check_companion(
             mood.as_deref(),
@@ -454,6 +541,7 @@ fn check_one(action: &Action) -> Option<String> {
             *size,
             add_dead_zone.as_ref(),
             *max_blur_px,
+            vision.as_deref(),
         ),
         Action::SnapEdges { reach, .. } => reach
             .is_some_and(|r| !r.is_finite() || !(1.0..=24.0).contains(&r))
@@ -537,6 +625,7 @@ fn check_lamp(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn check_companion(
     mood: Option<&str>,
     follow: Option<&str>,
@@ -545,6 +634,7 @@ fn check_companion(
     size: Option<[f32; 2]>,
     zone: Option<&crate::lab::DeadZoneInput>,
     max_blur_px: Option<f32>,
+    vision: Option<&lumap_core::companion::CompanionVisionPatch>,
 ) -> Option<String> {
     if mood.is_some_and(|m| lumap_core::companion::CompanionMood::parse(m).is_none()) {
         return Some(
@@ -573,6 +663,13 @@ fn check_companion(
     }
     if max_blur_px.is_some_and(|b| !b.is_finite() || !(1.0..=64.0).contains(&b)) {
         return Some("max_blur_px must be 1 to 64".into());
+    }
+    if let Some(v) = vision {
+        if v.width.is_some_and(|w| !(160..=1920).contains(&w))
+            || v.height.is_some_and(|h| !(90..=1080).contains(&h))
+        {
+            return Some("companion view dimensions must be 160..=1920 by 90..=1080".into());
+        }
     }
     None
 }

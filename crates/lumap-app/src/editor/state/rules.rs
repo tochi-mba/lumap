@@ -116,6 +116,19 @@ impl Editor {
         } else {
             notice.title
         };
+        if self.project.companion.enabled {
+            self.push_companion_event(
+                lumap_core::companion::CompanionEventKind::Notification,
+                format!("[{}] {title}", notice.topic),
+                Some(self.companion.position),
+                Some(serde_json::json!({
+                    "topic": notice.topic,
+                    "title": title,
+                    "body": notice.body,
+                    "fired_rules": fired,
+                })),
+            );
+        }
         self.rules.recent.push_front(NotificationRecord {
             topic: notice.topic.clone(),
             title: title.clone(),

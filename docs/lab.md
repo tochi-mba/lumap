@@ -279,7 +279,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Map: "Mappings" menu & "Room spots & backups" (save/export/import/delete projector spots) |
 | `game`, `lamp` | Show's Game Mode, Stage Kit export, rumble; Room Lamp & Light Bridge |
 | `rule`, `notify` | Show's Automations (IFTTT) rules & "Send test notification" |
-| `companion` | Show's AI Companion (`lumap.companion.v1`): face, speech bubble/TTS, safe move, dead zones, SDK |
+| `companion` | Show's AI Companion (`lumap.companion.v1`): face, speech bubble/TTS, safe move, dead zones, show pause, idle sleep, clutter avoidance, adaptive text scaling, simulated view (`GET /lab/companion/view.png`, `zones.json`, `events.json`), SDK |
 
 Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
 nothing to undo, or something the show cannot do now. While the show is live the lab may do

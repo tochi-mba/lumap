@@ -8,7 +8,8 @@ use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Align2, Color32, FontId, Pos2, Rect, RichText, Stroke, Vec2};
 use lumap_core::companion::{
-    AvatarStyle, CellState, CompanionCommand, CompanionMood, DeadZoneReason, FollowCameraMode,
+    AvatarStyle, CellState, CompanionCommand, CompanionMood, CompanionViewMode,
+    CompanionVisionConfig, DeadZoneReason, FollowCameraMode, ZoneMaskStyle,
 };
 
 /// Pill text and highlight flag for the AI Companion card.
@@ -23,7 +24,6 @@ pub fn pill(editor: &Editor) -> (String, bool) {
 }
 
 /// The AI Companion card body.
-#[allow(clippy::too_many_lines)]
 pub fn card(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -40,6 +40,15 @@ pub fn card(
     );
     ui.add_space(4.0);
 
+    identity_and_avatar_section(ui, editor, actions);
+    speech_and_movement_section(ui, editor);
+    legibility_and_dead_zones_section(ui, editor);
+    vision_section(ui, editor);
+    surface_policy_section(ui, editor);
+    sdk_footer_section(ui, editor, actions);
+}
+
+fn identity_and_avatar_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let mut cfg = editor.project.companion.clone();
     let mut enabled = cfg.enabled;
     if ui
@@ -118,7 +127,10 @@ pub fn card(
             .unwrap_or(&cfg.avatar_path);
         ui.label(RichText::new(format!("Face image: {short}")).weak().small());
     }
+}
 
+fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
+    let cfg = editor.project.companion.clone();
     let mut mood = editor.companion.mood;
     let mut size = cfg.screen_size[0];
     let mut speak_audio = cfg.speak_audio;
@@ -230,7 +242,10 @@ pub fn card(
             editor.companion_settings(|c| c.follow_camera = follow);
         }
     });
+}
 
+fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
+    let cfg = editor.project.companion.clone();
     ui.add_space(6.0);
     crate::theme::section_header(ui, "Legibility & dead zones");
     ui.horizontal_wrapped(|ui| {
@@ -244,6 +259,42 @@ pub fn card(
             .changed()
         {
             editor.companion_settings(|c| c.stay_on_mapped_surfaces = mapped_only);
+        }
+        let mut avoid_clutter = cfg.auto_avoid_clutter;
+        if ui
+            .checkbox(&mut avoid_clutter, "Auto-avoid cluttered areas")
+            .changed()
+        {
+            editor.companion_settings(|c| c.auto_avoid_clutter = avoid_clutter);
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        let mut pause_show = cfg.pause_during_show;
+        if ui
+            .checkbox(&mut pause_show, "Pause during running shows")
+            .changed()
+        {
+            editor.companion_settings(|c| c.pause_during_show = pause_show);
+        }
+        let mut adaptive = cfg.adaptive_text_scale;
+        if ui
+            .checkbox(&mut adaptive, "Adaptive text size on soft walls")
+            .changed()
+        {
+            editor.companion_settings(|c| c.adaptive_text_scale = adaptive);
+        }
+        let mut idle_sleep = cfg.idle_sleep_seconds;
+        ui.label("Idle sleep (s)");
+        if ui
+            .add(
+                egui::DragValue::new(&mut idle_sleep)
+                    .range(0.0..=3600.0)
+                    .speed(1.0),
+            )
+            .on_hover_text("Seconds of inactivity before mood switches to Sleepy (0 = off)")
+            .changed()
+        {
+            editor.companion_settings(|c| c.idle_sleep_seconds = idle_sleep);
         }
     });
     ui.horizontal_wrapped(|ui| {
@@ -289,7 +340,7 @@ pub fn card(
         let (blur_c, shadow_c, user_c) = map.dead_zone_counts();
         ui.label(
             RichText::new(format!(
-                "Dead cells: {blur_c} too blurry · {shadow_c} shadowed · {user_c} user blocked · {} clean spots",
+                "Dead cells: {blur_c} too blurry · {shadow_c} shadowed · {user_c} blocked · {} clean spots",
                 editor.companion.safe_spots.len()
             ))
             .weak()
@@ -348,7 +399,9 @@ pub fn card(
     if let Some(id) = remove_zone {
         editor.apply_companion_command(CompanionCommand::RemoveDeadZone(id));
     }
+}
 
+fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
     ui.add_space(6.0);
     crate::theme::section_header(ui, "Developer plug-in (lumap.companion.v1)");
     ui.horizontal_wrapped(|ui| {
@@ -376,11 +429,228 @@ pub fn card(
     }
     ui.label(
         RichText::new(
-            "Endpoints: GET /api/companion · POST /api/companion/{move,say,card,mood,avatar,dead_zones} · OSC /companion/{x,y,say,mood,surface,enabled}",
+            "Endpoints: GET /api/companion · GET /api/companion/{view.png,zones,events} · POST /api/companion/{move,say,card,mood,avatar,dead_zones,vision,surfaces} · OSC /companion/{x,y,say,mood,surface,enabled}",
         )
         .weak()
         .small(),
     );
+}
+
+fn vision_section(ui: &mut egui::Ui, editor: &mut Editor) {
+    ui.add_space(6.0);
+    crate::theme::section_header(ui, "What your AI sees (Simulated view & masking)");
+    let mut cfg = editor.project.companion.vision.clone();
+    let mut allow_cam = editor.project.companion.allow_camera_view;
+    let mut allow_override = editor.project.companion.allow_ai_vision_override;
+
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut cfg.enabled, "Enable AI vision feed");
+        let mut mode = cfg.mode;
+        egui::ComboBox::from_label("AI View Mode")
+            .selected_text(mode.label())
+            .show_ui(ui, |ui| {
+                for m in CompanionViewMode::ALL {
+                    ui.selectable_value(&mut mode, m, m.label());
+                }
+            });
+        cfg.mode = mode;
+    });
+
+    if matches!(
+        cfg.mode,
+        CompanionViewMode::SimulatedWall | CompanionViewMode::SplitCompare
+    ) {
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut cfg.simulate_blur, "Simulate focus blur");
+            ui.checkbox(&mut cfg.simulate_shadows, "Simulate shadows");
+            ui.checkbox(&mut cfg.simulate_washout, "Simulate room washout");
+        });
+    }
+
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut cfg.mask_blurry_zones, "Leave out blurry zones");
+        ui.checkbox(&mut cfg.mask_shadow_zones, "Leave out shadowed zones");
+        ui.checkbox(&mut cfg.mask_user_dead_zones, "Mask user dead zones");
+        ui.checkbox(&mut cfg.mask_unmapped_areas, "Mask unmapped areas");
+    });
+
+    ui.horizontal_wrapped(|ui| {
+        let mut fill = cfg.mask_fill;
+        egui::ComboBox::from_label("Mask fill")
+            .selected_text(fill.label())
+            .show_ui(ui, |ui| {
+                for f in ZoneMaskStyle::ALL {
+                    ui.selectable_value(&mut fill, f, f.label());
+                }
+            });
+        cfg.mask_fill = fill;
+
+        let res_label = format!("{}×{}", cfg.width, cfg.height);
+        let mut res = (cfg.width, cfg.height);
+        egui::ComboBox::from_label("Resolution")
+            .selected_text(res_label)
+            .show_ui(ui, |ui| {
+                for (w, h) in [(320, 180), (640, 360), (960, 540), (1280, 720)] {
+                    ui.selectable_value(&mut res, (w, h), format!("{w}×{h}"));
+                }
+            });
+        (cfg.width, cfg.height) = res;
+    });
+
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut cfg.include_self, "Include AI's own face/bubble");
+        ui.checkbox(&mut cfg.annotate_surfaces, "Outline mapped surfaces");
+        ui.checkbox(&mut cfg.annotate_dead_zones, "Outline dead zones");
+        ui.checkbox(&mut cfg.annotate_safe_spots, "Mark safe spots");
+    });
+
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut allow_cam, "Allow AI to access live camera");
+        ui.checkbox(&mut allow_override, "Let external AI override view filters");
+    });
+
+    if cfg != editor.project.companion.vision
+        || allow_cam != editor.project.companion.allow_camera_view
+        || allow_override != editor.project.companion.allow_ai_vision_override
+    {
+        editor.companion_settings(|c| {
+            c.vision = cfg.clone();
+            c.allow_camera_view = allow_cam;
+            c.allow_ai_vision_override = allow_override;
+        });
+    }
+
+    vision_preview(ui, editor, &cfg);
+}
+
+fn surface_policy_section(ui: &mut egui::Ui, editor: &mut Editor) {
+    let Some(out_id) = editor.companion_projector() else {
+        return;
+    };
+    let surface_ids: Vec<String> = editor
+        .companion_surface_rects(&out_id)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    if surface_ids.is_empty() {
+        return;
+    }
+    let allowed = editor.project.companion.allowed_surfaces.clone();
+    let blocked = editor.project.companion.blocked_surfaces.clone();
+    let mut new_allow = allowed.clone();
+    let mut new_block = blocked.clone();
+
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Surface access:").small().weak());
+        if (!allowed.is_empty() || !blocked.is_empty())
+            && ui.small_button("Reset surface filters").clicked()
+        {
+            new_allow.clear();
+            new_block.clear();
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        for sid in &surface_ids {
+            let is_allowed = allowed.iter().any(|a| a == sid);
+            let is_blocked = blocked.iter().any(|b| b == sid);
+            ui.label(RichText::new(sid).small());
+            if ui
+                .selectable_label(is_allowed, format!("Allow {sid}"))
+                .clicked()
+            {
+                if is_allowed {
+                    new_allow.retain(|a| a != sid);
+                } else {
+                    new_allow.push(sid.clone());
+                    new_block.retain(|b| b != sid);
+                }
+            }
+            if ui
+                .selectable_label(is_blocked, format!("Block {sid}"))
+                .clicked()
+            {
+                if is_blocked {
+                    new_block.retain(|b| b != sid);
+                } else {
+                    new_block.push(sid.clone());
+                    new_allow.retain(|a| a != sid);
+                }
+            }
+        }
+    });
+    if new_allow != allowed || new_block != blocked {
+        editor.companion_settings(|c| {
+            c.allowed_surfaces = new_allow;
+            c.blocked_surfaces = new_block;
+        });
+    }
+}
+
+fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionConfig) {
+    let header = egui::CollapsingHeader::new("Preview what your AI sees")
+        .default_open(editor.companion.show_ai_view_preview);
+    header.show(ui, |ui| {
+        if !cfg.enabled {
+            ui.label(RichText::new("AI vision feed is disabled.").weak().small());
+            return;
+        }
+        let stamp = (
+            cfg.clone(),
+            editor.companion.position,
+            editor.project.companion.allowed_surfaces.clone(),
+            editor.project.companion.blocked_surfaces.clone(),
+            editor.project.companion.dead_zones.len(),
+        );
+        let tex_key = ui.make_persistent_id("lumap-ai-view-tex");
+        let time_key = ui.make_persistent_id("lumap-ai-view-at");
+        let stamp_key = ui.make_persistent_id("lumap-ai-view-stamp");
+        let now = std::time::Instant::now();
+        let prev_at: Option<std::time::Instant> = ui.data(|d| d.get_temp(time_key));
+        let prev_stamp: Option<Vec<u8>> = ui.data(|d| d.get_temp(stamp_key));
+        let cur_stamp = serde_json::to_vec(&stamp).unwrap_or_default();
+        let stale = prev_at.is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(400))
+            || prev_stamp.as_ref() != Some(&cur_stamp);
+        if stale {
+            let mut preview_cfg = cfg.clone();
+            preview_cfg.width = preview_cfg.width.min(320);
+            preview_cfg.height = preview_cfg.height.min(180);
+            match crate::editor::state::companion_view::render_companion_view(
+                editor,
+                None,
+                &preview_cfg,
+            ) {
+                Ok(img) => {
+                    let cimg = egui::ColorImage::from_rgba_unmultiplied(
+                        [img.width() as usize, img.height() as usize],
+                        img.as_raw(),
+                    );
+                    let tex = ui.ctx().load_texture(
+                        "lumap-ai-view-preview",
+                        cimg,
+                        egui::TextureOptions::LINEAR,
+                    );
+                    ui.data_mut(|d| {
+                        d.insert_temp(tex_key, tex);
+                        d.insert_temp(time_key, now);
+                        d.insert_temp(stamp_key, cur_stamp);
+                    });
+                }
+                Err(err) => {
+                    ui.label(RichText::new(err).weak().small());
+                }
+            }
+        }
+        let tex: Option<egui::TextureHandle> = ui.data(|d| d.get_temp(tex_key));
+        if let Some(tex) = tex {
+            let max_w = ui.available_width().clamp(160.0, 340.0);
+            let aspect = (cfg.height.max(1) as f32) / (cfg.width.max(1) as f32);
+            ui.image(egui::load::SizedTexture::new(
+                tex.id(),
+                Vec2::new(max_w, (max_w * aspect).max(60.0)),
+            ));
+        }
+    });
 }
 
 /// Draws the dead-zone heatmap, safe anchor spots, and floating AI Companion frame on the canvas.
@@ -398,6 +668,7 @@ pub fn canvas_overlay(ui: &egui::Ui, rect: Rect, clip: Rect, editor: &Editor) {
                 let fill = match state {
                     CellState::AutoBlur => crate::theme::SIGNAL.linear_multiply(0.14),
                     CellState::AutoShadow => Color32::from_rgba_unmultiplied(125, 95, 220, 44),
+                    CellState::AutoClutter => Color32::from_rgba_unmultiplied(251, 146, 60, 44),
                     CellState::UserDeadZone => crate::theme::LIVE.linear_multiply(0.22),
                     CellState::Clear | CellState::Unmapped => continue,
                 };

@@ -179,6 +179,19 @@ pub enum LabRequest {
         /// Debug image name.
         name: String,
     },
+    /// `GET /lab/companion/view.png`: simulated wall / masked visual feed for the AI companion.
+    CompanionView {
+        /// Optional per-request overrides applied when `allow_ai_vision_override` is true.
+        patch: Box<lumap_core::companion::CompanionVisionPatch>,
+    },
+    /// `GET /lab/companion/zones.json`: spatial legibility grid summary, surface policies, and
+    /// blurry/shadow/dead-zone rects for the AI companion.
+    CompanionZones,
+    /// `GET /lab/companion/events.json?since=`: reactive AI companion event stream since `since`.
+    CompanionEvents {
+        /// Return only events with `seq > since` (`0` returns all buffered events).
+        since: u64,
+    },
     /// `GET /lab/logs?lines=&level=&grep=`: the app's most recent log lines as JSON, with the
     /// path of this run's log file.
     Logs {
@@ -837,6 +850,36 @@ pub enum Action {
         /// Directory path to export the drop-in Companion SDK bundle into.
         #[serde(default)]
         export_sdk: Option<String>,
+        /// Granular vision/masking settings patch (`CompanionVisionPatch`).
+        #[serde(default)]
+        vision: Option<Box<lumap_core::companion::CompanionVisionPatch>>,
+        /// Replace `allowed_surfaces` (empty allows every mapped surface).
+        #[serde(default)]
+        allow_surfaces: Option<Vec<String>>,
+        /// Replace `blocked_surfaces`.
+        #[serde(default)]
+        block_surfaces: Option<Vec<String>>,
+        /// Clear both `allowed_surfaces` and `blocked_surfaces`.
+        #[serde(default)]
+        clear_surface_filters: Option<bool>,
+        /// Privacy flag allowing `LiveCamera` view mode for external AI agents.
+        #[serde(default)]
+        allow_camera_view: Option<bool>,
+        /// Allow external HTTP/Lab requests to pass temporary per-request vision overrides.
+        #[serde(default)]
+        allow_ai_vision_override: Option<bool>,
+        /// Automatically pause/hide companion output while a timeline cue or show is actively running.
+        #[serde(default)]
+        pause_during_show: Option<bool>,
+        /// Seconds of inactivity before transitioning mood to `Sleepy` (`0` disables).
+        #[serde(default)]
+        idle_sleep_seconds: Option<f32>,
+        /// Automatically avoid scanned high-clutter keep-dark zones when resolving safe spots.
+        #[serde(default)]
+        auto_avoid_clutter: Option<bool>,
+        /// Automatically enlarge speech bubble font slightly on softer walls (`legibility < 0.75`).
+        #[serde(default)]
+        adaptive_text_scale: Option<bool>,
     },
     /// Snap a quad surface's sides onto the strongest scanned camera edges within `reach` pixels.
     SnapEdges {

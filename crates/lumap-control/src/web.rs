@@ -38,6 +38,12 @@ pub struct RemoteState {
     /// Live AI Companion snapshot (`lumap.companion.v1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion: Option<serde_json::Value>,
+    /// Live AI Companion spatial legibility / dead-zone report (`/api/companion/zones`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_zones: Option<serde_json::Value>,
+    /// Live AI Companion incremental events feed (`/api/companion/events`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_events: Option<serde_json::Value>,
     /// Live Game Mode snapshot for the phone gamepad view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<RemoteGame>,
@@ -226,11 +232,127 @@ struct CompanionDeadZoneBody {
     clear: bool,
 }
 
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionSurfacePolicyBody {
+    allow: Option<Vec<String>>,
+    block: Option<Vec<String>>,
+    clear: bool,
+}
+
+fn parse_dead_zone_command(body: &str) -> Result<lumap_core::companion::CompanionCommand, String> {
+    use lumap_core::companion::{CompanionCommand, DeadZoneReason};
+    let b: CompanionDeadZoneBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    if b.clear {
+        return Ok(CompanionCommand::ClearDeadZones);
+    }
+    if let Some(id) = b.remove {
+        return Ok(CompanionCommand::RemoveDeadZone(id));
+    }
+    let rect = b
+        .rect
+        .ok_or_else(|| "give rect [x, y, w, h], remove, or clear".to_string())?;
+    if rect.iter().any(|v| !v.is_finite()) || rect[2] <= 0.0 || rect[3] <= 0.0 {
+        return Err("rect [x, y, w, h] must be finite with positive width/height".into());
+    }
+    let reason = match b.reason {
+        Some(ref r) => {
+            DeadZoneReason::parse(r).ok_or_else(|| format!("unknown dead zone reason {r:?}"))?
+        }
+        None => DeadZoneReason::UserBlocked,
+    };
+    Ok(CompanionCommand::AddDeadZone {
+        label: b.label.unwrap_or_else(|| "Dead zone".into()),
+        rect,
+        reason,
+    })
+}
+
+fn companion_json_reply(
+    value: Option<&serde_json::Value>,
+    fallback: &serde_json::Value,
+) -> (u16, &'static str, String) {
+    let text = match value {
+        Some(v) => serde_json::to_string(v).unwrap_or_else(|_| "{}".into()),
+        None => serde_json::to_string(fallback).unwrap_or_else(|_| "{}".into()),
+    };
+    (200, "application/json", text)
+}
+
+fn companion_events_reply(
+    value: Option<&serde_json::Value>,
+    query: Option<&str>,
+) -> (u16, &'static str, String) {
+    let mut since = 0_u64;
+    if let Some(q) = query {
+        for pair in q.split('&').filter(|s| !s.is_empty()) {
+            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+            if k == "since" {
+                since = match v.parse::<u64>() {
+                    Ok(n) => n,
+                    Err(_) => {
+                        return (
+                            400,
+                            "application/json",
+                            r#"{"error":"since must be an unsigned integer"}"#.into(),
+                        );
+                    }
+                };
+            } else {
+                return (
+                    400,
+                    "application/json",
+                    format!("{{\"error\":{:?}}}", format!("unknown parameter {k}")),
+                );
+            }
+        }
+    }
+    let Some(val) = value else {
+        return companion_json_reply(
+            None,
+            &serde_json::json!({
+                "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                "latest_seq": 0,
+                "events": []
+            }),
+        );
+    };
+    if since == 0 {
+        return companion_json_reply(Some(val), &serde_json::json!({}));
+    }
+    let filtered: Vec<serde_json::Value> = val
+        .get("events")
+        .and_then(serde_json::Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter(|ev| ev.get("seq").and_then(serde_json::Value::as_u64) > Some(since))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    let payload = serde_json::json!({
+        "protocol": val
+            .get("protocol")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(lumap_core::companion::PROTOCOL_VERSION),
+        "latest_seq": val
+            .get("latest_seq")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0),
+        "events": filtered,
+    });
+    (
+        200,
+        "application/json",
+        serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into()),
+    )
+}
+
 fn parse_companion_command(
     path: &str,
     body: &str,
 ) -> Result<lumap_core::companion::CompanionCommand, String> {
-    use lumap_core::companion::{CompanionCommand, CompanionMood, DeadZoneReason};
+    use lumap_core::companion::{CompanionCommand, CompanionMood};
     match path {
         "/api/companion/move" => {
             let b: CompanionMoveBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
@@ -291,29 +413,19 @@ fn parse_companion_command(
             let b: CompanionAvatarBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
             Ok(CompanionCommand::SetAvatar(b.path))
         }
-        "/api/companion/dead_zones" => {
-            let b: CompanionDeadZoneBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
-            if b.clear {
-                return Ok(CompanionCommand::ClearDeadZones);
-            }
-            if let Some(id) = b.remove {
-                return Ok(CompanionCommand::RemoveDeadZone(id));
-            }
-            let rect = b
-                .rect
-                .ok_or_else(|| "give rect [x, y, w, h], remove, or clear".to_string())?;
-            if rect.iter().any(|v| !v.is_finite()) || rect[2] <= 0.0 || rect[3] <= 0.0 {
-                return Err("rect [x, y, w, h] must be finite with positive width/height".into());
-            }
-            let reason = match b.reason {
-                Some(ref r) => DeadZoneReason::parse(r)
-                    .ok_or_else(|| format!("unknown dead zone reason {r:?}"))?,
-                None => DeadZoneReason::UserBlocked,
-            };
-            Ok(CompanionCommand::AddDeadZone {
-                label: b.label.unwrap_or_else(|| "Dead zone".into()),
-                rect,
-                reason,
+        "/api/companion/dead_zones" => parse_dead_zone_command(body),
+        "/api/companion/vision" => {
+            let patch: lumap_core::companion::CompanionVisionPatch =
+                serde_json::from_str(body).map_err(|e| e.to_string())?;
+            Ok(CompanionCommand::SetVision(Box::new(patch)))
+        }
+        "/api/companion/surfaces" => {
+            let b: CompanionSurfacePolicyBody =
+                serde_json::from_str(body).map_err(|e| e.to_string())?;
+            Ok(CompanionCommand::SetSurfacePolicy {
+                allow: b.allow,
+                block: b.block,
+                clear: b.clear,
             })
         }
         _ => Err("unknown companion route".into()),
@@ -374,19 +486,26 @@ pub fn route(
                 format!("{{\"error\":{:?}}}", e.to_string()),
             ),
         },
-        ("GET", "/api/companion") => {
-            let v = state.companion.clone().unwrap_or_else(|| {
-                serde_json::json!({
-                    "protocol": lumap_core::companion::PROTOCOL_VERSION,
-                    "enabled": false
-                })
-            });
-            (
-                200,
-                "application/json",
-                serde_json::to_string(&v).unwrap_or_else(|_| "{}".into()),
-            )
-        }
+        ("GET", "/api/companion") => companion_json_reply(
+            state.companion.as_ref(),
+            &serde_json::json!({
+                "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                "enabled": false
+            }),
+        ),
+        ("GET", "/api/companion/zones") => companion_json_reply(
+            state.companion_zones.as_ref(),
+            &serde_json::json!({
+                "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                "surfaces": [],
+                "dead_zones": [],
+                "safe_spots": []
+            }),
+        ),
+        ("GET", "/api/companion/events") => companion_events_reply(
+            state.companion_events.as_ref(),
+            url.split_once('?').map(|(_, q)| q),
+        ),
         (
             "POST",
             p @ ("/api/companion/move"
@@ -394,7 +513,9 @@ pub fn route(
             | "/api/companion/card"
             | "/api/companion/mood"
             | "/api/companion/avatar"
-            | "/api/companion/dead_zones"),
+            | "/api/companion/dead_zones"
+            | "/api/companion/vision"
+            | "/api/companion/surfaces"),
         ) => match parse_companion_command(p, body) {
             Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
             Err(e) => (400, "application/json", format!("{{\"error\":{e:?}}}")),
@@ -484,7 +605,9 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
             | "/api/companion/card"
             | "/api/companion/mood"
             | "/api/companion/avatar"
-            | "/api/companion/dead_zones"),
+            | "/api/companion/dead_zones"
+            | "/api/companion/vision"
+            | "/api/companion/surfaces"),
         ) => parse_companion_command(p, body)
             .ok()
             .map(RemoteCommand::Companion)
@@ -509,6 +632,7 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
 pub struct RemoteServer {
     addr: SocketAddr,
     state: Arc<Mutex<RemoteState>>,
+    companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
     rx: Receiver<RemoteCommand>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -520,6 +644,32 @@ impl std::fmt::Debug for RemoteServer {
             .field("addr", &self.addr)
             .finish_non_exhaustive()
     }
+}
+
+fn companion_view_response(
+    view: &Mutex<Option<Vec<u8>>>,
+) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+    let png = view.lock().ok().and_then(|g| g.clone());
+    let mut response = if let Some(bytes) = png {
+        let mut r = tiny_http::Response::from_data(bytes).with_status_code(200);
+        if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", "image/png") {
+            r = r.with_header(h);
+        }
+        r
+    } else {
+        let mut r = tiny_http::Response::from_string(
+            r#"{"error":"companion vision image not ready or disabled"}"#,
+        )
+        .with_status_code(503);
+        if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", "application/json") {
+            r = r.with_header(h);
+        }
+        r
+    };
+    if let Ok(h) = tiny_http::Header::from_bytes("Cache-Control", "no-store") {
+        response = response.with_header(h);
+    }
+    response
 }
 
 impl RemoteServer {
@@ -534,9 +684,14 @@ impl RemoteServer {
             tiny_http::ListenAddr::Unix(_) => return Err("unix socket".into()),
         };
         let state = Arc::new(Mutex::new(RemoteState::default()));
+        let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
         let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
         let stop = Arc::new(AtomicBool::new(false));
-        let (state_t, stop_t) = (Arc::clone(&state), Arc::clone(&stop));
+        let (state_t, view_t, stop_t) = (
+            Arc::clone(&state),
+            Arc::clone(&companion_view_png),
+            Arc::clone(&stop),
+        );
         let thread = std::thread::Builder::new()
             .name("lumap-remote".into())
             .spawn(move || {
@@ -552,6 +707,10 @@ impl RemoteServer {
                         .read_to_string(&mut body);
                     let method = request.method().as_str().to_ascii_uppercase();
                     let url = request.url().to_string();
+                    if method == "GET" && url.split('?').next() == Some("/api/companion/view.png") {
+                        let _ = request.respond(companion_view_response(&view_t));
+                        continue;
+                    }
                     let header = |name: &str| {
                         request
                             .headers()
@@ -591,6 +750,7 @@ impl RemoteServer {
         Ok(Self {
             addr,
             state,
+            companion_view_png,
             rx,
             stop,
             thread: Some(thread),
@@ -606,6 +766,13 @@ impl RemoteServer {
     pub fn publish(&self, state: RemoteState) {
         if let Ok(mut s) = self.state.lock() {
             *s = state;
+        }
+    }
+
+    /// Publishes the latest PNG frame served on `GET /api/companion/view.png`.
+    pub fn publish_companion_view(&self, png: Option<Vec<u8>>) {
+        if let Ok(mut v) = self.companion_view_png.lock() {
+            *v = png;
         }
     }
 
@@ -945,6 +1112,55 @@ mod tests {
             )
             .0,
             200
+        );
+        assert_eq!(route("GET", "/api/companion/zones", "", &state).0, 200);
+        assert_eq!(
+            route(
+                "POST",
+                "/api/companion/vision",
+                r#"{"mode":"split_compare","mask_blurry_zones":true,"mask_fill":"transparent"}"#,
+                &state
+            )
+            .0,
+            200
+        );
+        assert_eq!(
+            commands(
+                "POST",
+                "/api/companion/surfaces",
+                r#"{"allow":["door"],"block":["lamp"]}"#
+            )
+            .len(),
+            1
+        );
+        assert_eq!(
+            route("POST", "/api/companion/vision", "not-json", &state).0,
+            400
+        );
+    }
+
+    #[test]
+    fn companion_events_filters_by_since() {
+        let state = RemoteState {
+            companion_events: Some(serde_json::json!({
+                "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                "latest_seq": 2,
+                "events": [
+                    { "seq": 1, "kind": "person_entered" },
+                    { "seq": 2, "kind": "speech_finished" }
+                ]
+            })),
+            ..Default::default()
+        };
+        let all = route("GET", "/api/companion/events", "", &state);
+        assert_eq!(all.0, 200);
+        assert!(all.2.contains("person_entered") && all.2.contains("speech_finished"));
+        let since = route("GET", "/api/companion/events?since=1", "", &state);
+        assert_eq!(since.0, 200);
+        assert!(!since.2.contains("person_entered") && since.2.contains("speech_finished"));
+        assert_eq!(
+            route("GET", "/api/companion/events?since=abc", "", &state).0,
+            400
         );
     }
 

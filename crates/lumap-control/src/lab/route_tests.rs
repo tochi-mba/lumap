@@ -86,6 +86,35 @@ fn every_get_route() {
             name: "shadow_mask".into()
         }
     );
+    assert_eq!(
+        ok("GET", "/lab/companion/zones.json", ""),
+        LabRequest::CompanionZones
+    );
+    assert_eq!(
+        ok("GET", "/lab/companion/events.json", ""),
+        LabRequest::CompanionEvents { since: 0 }
+    );
+    assert_eq!(
+        ok("GET", "/lab/companion/events.json?since=7", ""),
+        LabRequest::CompanionEvents { since: 7 }
+    );
+    assert_eq!(
+        ok(
+            "GET",
+            "/lab/companion/view.png?mode=split&mask_blur=1&mask_fill=transparent&w=320&h=180",
+            ""
+        ),
+        LabRequest::CompanionView {
+            patch: Box::new(lumap_core::companion::CompanionVisionPatch {
+                mode: Some(lumap_core::companion::CompanionViewMode::SplitCompare),
+                mask_blurry_zones: Some(true),
+                mask_fill: Some(lumap_core::companion::ZoneMaskStyle::Transparent),
+                width: Some(320),
+                height: Some(180),
+                ..Default::default()
+            })
+        }
+    );
 }
 
 #[test]
