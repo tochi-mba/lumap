@@ -132,9 +132,9 @@ pub fn card(
     });
     ui.checkbox(&mut state.scan_careful, CAREFULLY)
         .on_hover_text(
-            "Photographs each stripe slowly and reads fainter ones: for a room the daylight washes \
+        "Photographs each stripe slowly and reads fainter ones: for a room the daylight washes \
              out. Two or three times as long. A bright room is scanned carefully by itself.",
-        );
+    );
     controller_scan_controls(ui, editor, state, actions);
 }
 
