@@ -88,11 +88,32 @@ fn every_control_has_a_name() {
         settle(&mut h);
         look(&h, id);
     }
-    // A cue chosen in the list.
+    // A cue chosen in the list, plus all Step 4 sub-tabs.
     step(&mut h, "4 Show");
     h.state_mut().editor.selected_cue = Some(0);
     settle(&mut h);
     look(&h, "cue");
+    for subtab in ["Show", "Room", "Interactive", "Control"] {
+        click(&mut h, subtab);
+        h.state_mut().editor.selection = Selection::None;
+        settle(&mut h);
+        look(&h, subtab);
+    }
+
+    // Command palette and Settings modals.
+    h.state_mut().panels.palette.open_fresh();
+    settle(&mut h);
+    look(&h, "palette");
+    h.state_mut().panels.palette.open = false;
+    h.state_mut().panels.settings_open = true;
+    settle(&mut h);
+    look(&h, "settings");
+    h.state_mut().panels.settings_open = false;
+
+    // Show Mode operator deck.
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    look(&h, "show_mode");
 
     assert!(
         found.is_empty(),

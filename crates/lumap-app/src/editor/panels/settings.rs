@@ -39,150 +39,184 @@ pub fn settings_window(
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
-        .default_width(420.0)
+        .default_width(440.0)
         .show(ctx, |ui| {
-            crate::theme::section_header(ui, "Start");
-            let mut show = !settings.skip_welcome;
-            if ui
-                .checkbox(&mut show, "Show the start page when lumap opens")
-                .changed()
-            {
-                actions.start_page = Some(show);
-            }
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-settings-scroll")
+                .max_height(520.0)
+                .show(ui, |ui| {
+                    crate::theme::section_header(ui, "Start");
+                    let mut show = !settings.skip_welcome;
+                    if ui
+                        .checkbox(&mut show, "Show the start page when lumap opens")
+                        .changed()
+                    {
+                        actions.start_page = Some(show);
+                    }
 
-            start_with_the_computer(ui, state);
+                    start_with_the_computer(ui, state);
 
-            crate::theme::section_header(ui, "Video");
-            ui.label(if state.ffmpeg_ok {
-                format!(
-                    "ffmpeg found ({}): video plays.",
-                    state.ffmpeg_origin.describe()
-                )
-            } else {
-                "ffmpeg not found: video cannot play. Install it, or point lumap at it below."
-                    .to_string()
-            });
-            ui.horizontal(|ui| {
-                let label = ui.label("ffmpeg path");
-                let r = ui
-                    .text_edit_singleline(&mut state.ffmpeg_path)
-                    .labelled_by(label.id);
-                if r.lost_focus() {
-                    actions.ffmpeg_path = Some(state.ffmpeg_path.trim().to_string());
-                }
-            });
-
-            crate::theme::section_header(ui, "Recording");
-            let mut every = state.record.every_show;
-            if ui
-                .checkbox(&mut every, "Record every show through the camera")
-                .on_hover_text("Starts when the show goes live and stops when it ends")
-                .changed()
-            {
-                state.record_every = Some(every);
-            }
-            ui.horizontal(|ui| {
-                let label = ui.label("Recordings folder");
-                let r = ui
-                    .text_edit_singleline(&mut state.record_folder)
-                    .labelled_by(label.id);
-                if r.lost_focus() {
-                    state.record_folder_set = Some(state.record_folder.trim().to_string());
-                }
-            });
-            ui.label(
-                RichText::new(
-                    "Empty: a recordings folder beside the show. Video with the show's music.",
-                )
-                .weak()
-                .small(),
-            );
-
-            crate::theme::section_header(ui, "Scanning");
-            let mut closeups = settings.scan_closeups;
-            if ui
-                .checkbox(&mut closeups, CLOSEUPS)
-                .on_hover_text(
-                    "After a scan, the places it is unsure of (glare, daylight, dark corners, \
-                     edges, holes) are read again close up and merged in. A few minutes at most.",
-                )
-                .changed()
-            {
-                actions.scan_closeups = Some(closeups);
-            }
-
-            crate::theme::section_header(ui, "Keeping lumap current");
-            ui.horizontal(|ui| {
-                ui.strong(format!("lumap {}", env!("CARGO_PKG_VERSION")));
-                ui.separator();
-                ui.hyperlink_to("Latest releases", crate::update::offer::RELEASES_PAGE);
-            });
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                check_button(ui, check, actions, "Check for updates");
-                let mut mode = state.update_mode;
-                egui::ComboBox::from_label("Updates")
-                    .selected_text(match mode {
-                        Mode::Notify => "Notify only",
-                        Mode::Download => "Download automatically",
-                        Mode::Off => "Off (manual only)",
-                    })
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut mode, Mode::Notify, "Notify only");
-                        ui.selectable_value(&mut mode, Mode::Download, "Download automatically");
-                        ui.selectable_value(&mut mode, Mode::Off, "Off (manual only)");
+                    crate::theme::section_header(ui, "Video");
+                    ui.label(if state.ffmpeg_ok {
+                        format!(
+                            "ffmpeg found ({}): video plays.",
+                            state.ffmpeg_origin.describe()
+                        )
+                    } else {
+                        "ffmpeg not found: video cannot play. Install it, or point lumap at it below."
+                            .to_string()
                     });
-                if mode != state.update_mode {
-                    state.update_mode = mode;
-                    actions.update_mode = Some(mode);
-                }
-            });
-            ui.label(RichText::new(&check.detail).color(crate::theme::MUTED).small());
-            if let Some(p) = &settings.update.pending {
-                ui.add_space(6.0);
-                ui.label(RichText::new(format!("lumap {} — update", p.version)).strong());
-                ui.horizontal_wrapped(|ui| {
-                    match p.stage {
-                        Stage::Available => {
-                            if ui.button("Download update").clicked() {
-                                actions.update = Some(Request::Download);
-                            }
+                    ui.horizontal(|ui| {
+                        let label = ui.label("ffmpeg path");
+                        let r = ui
+                            .text_edit_singleline(&mut state.ffmpeg_path)
+                            .labelled_by(label.id);
+                        if r.lost_focus() {
+                            actions.ffmpeg_path = Some(state.ffmpeg_path.trim().to_string());
                         }
-                        Stage::Downloading => {
-                            ui.spinner();
-                            ui.label("Downloading and verifying securely in the background…");
+                        let browse = ui.small_button("Browse…");
+                        browse.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                true,
+                                "Browse ffmpeg path",
+                            )
+                        });
+                        if browse.clicked() {
+                            actions.browse_ffmpeg = true;
                         }
-                        Stage::Ready => {
-                            ui.label("Downloaded and verified. Install when you are ready.");
-                            if crate::theme::primary_button(ui, "Install and restart").clicked() {
-                                actions.update = Some(Request::Install);
-                            }
-                            if ui.button("Later").clicked() {
-                                actions.update = Some(Request::Later);
-                            }
+                    });
+
+                    crate::theme::section_header(ui, "Recording");
+                    let mut every = state.record.every_show;
+                    if ui
+                        .checkbox(&mut every, "Record every show through the camera")
+                        .on_hover_text("Starts when the show goes live and stops when it ends")
+                        .changed()
+                    {
+                        state.record_every = Some(every);
+                    }
+                    ui.horizontal(|ui| {
+                        let label = ui.label("Recordings folder");
+                        let r = ui
+                            .text_edit_singleline(&mut state.record_folder)
+                            .labelled_by(label.id);
+                        if r.lost_focus() {
+                            state.record_folder_set = Some(state.record_folder.trim().to_string());
                         }
-                        Stage::Installing => {
-                            ui.label("Starting installer…");
+                        let browse = ui.small_button("Browse…");
+                        browse.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                true,
+                                "Browse recordings folder",
+                            )
+                        });
+                        if browse.clicked() {
+                            actions.browse_recordings = true;
+                        }
+                    });
+                    ui.label(
+                        RichText::new(
+                            "Empty: a recordings folder beside the show. Video with the show's music.",
+                        )
+                        .weak()
+                        .small(),
+                    );
+
+                    crate::theme::section_header(ui, "Scanning");
+                    let mut closeups = settings.scan_closeups;
+                    if ui
+                        .checkbox(&mut closeups, CLOSEUPS)
+                        .on_hover_text(
+                            "After a scan, the places it is unsure of (glare, daylight, dark corners, \
+                             edges, holes) are read again close up and merged in. A few minutes at most.",
+                        )
+                        .changed()
+                    {
+                        actions.scan_closeups = Some(closeups);
+                    }
+
+                    crate::theme::section_header(ui, "Keeping lumap current");
+                    ui.horizontal(|ui| {
+                        ui.strong(format!("lumap {}", env!("CARGO_PKG_VERSION")));
+                        ui.separator();
+                        ui.hyperlink_to("Latest releases", crate::update::offer::RELEASES_PAGE);
+                    });
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        check_button(ui, check, actions, "Check for updates");
+                        let mut mode = state.update_mode;
+                        egui::ComboBox::from_label("Updates")
+                            .selected_text(match mode {
+                                Mode::Notify => "Notify only",
+                                Mode::Download => "Download automatically",
+                                Mode::Off => "Off (manual only)",
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut mode, Mode::Notify, "Notify only");
+                                ui.selectable_value(
+                                    &mut mode,
+                                    Mode::Download,
+                                    "Download automatically",
+                                );
+                                ui.selectable_value(&mut mode, Mode::Off, "Off (manual only)");
+                            });
+                        if mode != state.update_mode {
+                            state.update_mode = mode;
+                            actions.update_mode = Some(mode);
+                        }
+                    });
+                    ui.label(RichText::new(&check.detail).color(crate::theme::MUTED).small());
+                    if let Some(p) = &settings.update.pending {
+                        ui.add_space(6.0);
+                        ui.label(RichText::new(format!("lumap {} — update", p.version)).strong());
+                        ui.horizontal_wrapped(|ui| {
+                            match p.stage {
+                                Stage::Available => {
+                                    if ui.button("Download update").clicked() {
+                                        actions.update = Some(Request::Download);
+                                    }
+                                }
+                                Stage::Downloading => {
+                                    ui.spinner();
+                                    ui.label("Downloading and verifying securely in the background…");
+                                }
+                                Stage::Ready => {
+                                    ui.label("Downloaded and verified. Install when you are ready.");
+                                    if crate::theme::primary_button(ui, "Install and restart").clicked() {
+                                        actions.update = Some(Request::Install);
+                                    }
+                                    if ui.button("Later").clicked() {
+                                        actions.update = Some(Request::Later);
+                                    }
+                                }
+                                Stage::Installing => {
+                                    ui.label("Starting installer…");
+                                }
+                            }
+                            let page = if p
+                                .page_url
+                                .starts_with("https://github.com/tochi-mba/lumap/releases/")
+                            {
+                                p.page_url.as_str()
+                            } else {
+                                crate::update::offer::RELEASES_PAGE
+                            };
+                            ui.hyperlink_to("What's new", page);
+                        });
+                        if !p.notes.is_empty() {
+                            ui.collapsing("Release notes", |ui| {
+                                ui.label(&p.notes);
+                            });
                         }
                     }
-                    let page = if p.page_url.starts_with("https://github.com/tochi-mba/lumap/releases/") {
-                        p.page_url.as_str()
-                    } else {
-                        crate::update::offer::RELEASES_PAGE
-                    };
-                    ui.hyperlink_to("What's new", page);
+                    ui.label(
+                        RichText::new("Checks run daily. By default, updates download and verify in the background. You choose when to install and restart. Updates pause during live shows.")
+                            .weak()
+                            .small(),
+                    );
                 });
-                if !p.notes.is_empty() {
-                    ui.collapsing("Release notes", |ui| {
-                        ui.label(&p.notes);
-                    });
-                }
-            }
-            ui.label(
-                RichText::new("Checks run daily. By default, updates download and verify in the background. You choose when to install and restart. Updates pause during live shows.")
-                    .weak()
-                    .small(),
-            );
             ui.add_space(8.0);
             if ui.button("Close settings").clicked() {
                 state.settings_open = false;

@@ -270,109 +270,142 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         let mut sound_open = ui
             .data(|d| d.get_temp::<bool>(sound_open_id))
             .unwrap_or(false);
-        ui.horizontal(|ui| {
-            let name = format!("{}: {}", piece.surface, shows(editor, &piece.source));
-            let label = ui.label(name).on_hover_text(format!("Piece {}", piece.id));
-            let mut opacity = piece.opacity;
-            let op_r = ui
-                .add(egui::Slider::new(&mut opacity, 0.0..=1.0).show_value(false))
-                .labelled_by(label.id);
-            if op_r.changed() {
-                dim = Some((piece.id.clone(), opacity));
-            }
-            if op_r.drag_stopped() || op_r.lost_focus() || (op_r.changed() && !op_r.dragged()) {
-                commit_dim = true;
-            }
-            // The part of the day: a daylit room wants bolder pictures than the same room after dark.
-            let mut when = piece.hours;
-            let selected_text = match (when, a.sun_schedule) {
-                (None, _) => ALL_DAY.to_string(),
-                (Some(h), SunSchedule::Solar) => match h.part() {
-                    Some(p) => {
-                        let eff = effective_parts
-                            .iter()
-                            .find(|e| e.name == p.name)
-                            .map_or(h, |e| e.hours);
-                        format!(
-                            "{} ({}-{})",
-                            p.label,
-                            format_hour(eff.from),
-                            format_hour(eff.until)
+        egui::Frame::new()
+            .fill(crate::theme::RAISED)
+            .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
+            .corner_radius(egui::CornerRadius::same(6))
+            .inner_margin(egui::Margin::symmetric(8, 6))
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let name = format!("{}: {}", piece.surface, shows(editor, &piece.source));
+                let label_id = ui
+                    .horizontal(|ui| {
+                        let label = ui
+                            .add(egui::Label::new(name).truncate())
+                            .on_hover_text(format!("Piece {}", piece.id));
+                        let mut pct = (piece.opacity * 100.0).round();
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let op_r = ui
+                                .add(
+                                    egui::Slider::new(&mut pct, 0.0..=100.0)
+                                        .fixed_decimals(0)
+                                        .suffix("%"),
+                                )
+                                .labelled_by(label.id)
+                                .on_hover_text("How bright this piece shines onto its surface");
+                            if op_r.changed() {
+                                dim = Some((piece.id.clone(), (pct / 100.0).clamp(0.0, 1.0)));
+                            }
+                            if op_r.drag_stopped()
+                                || op_r.lost_focus()
+                                || (op_r.changed() && !op_r.dragged())
+                            {
+                                commit_dim = true;
+                            }
+                        });
+                        label.id
+                    })
+                    .inner;
+                ui.horizontal_wrapped(|ui| {
+                    // The part of the day: a daylit room wants bolder pictures than the same room after dark.
+                    let mut when = piece.hours;
+                    let selected_text = match (when, a.sun_schedule) {
+                        (None, _) => ALL_DAY.to_string(),
+                        (Some(h), SunSchedule::Solar) => match h.part() {
+                            Some(p) => {
+                                let eff = effective_parts
+                                    .iter()
+                                    .find(|e| e.name == p.name)
+                                    .map_or(h, |e| e.hours);
+                                format!(
+                                    "{} ({}-{})",
+                                    p.label,
+                                    format_hour(eff.from),
+                                    format_hour(eff.until)
+                                )
+                            }
+                            None => h.label(),
+                        },
+                        (Some(h), SunSchedule::Fixed) => h.label(),
+                    };
+                    egui::ComboBox::from_id_salt(("ambient-when", &piece.id))
+                        .selected_text(selected_text)
+                        .width(118.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut when, None, ALL_DAY);
+                            for (part, eff) in DAY_PARTS.iter().zip(effective_parts.iter()) {
+                                let text = if a.sun_schedule == SunSchedule::Solar {
+                                    format!(
+                                        "{} ({}-{})",
+                                        part.label,
+                                        format_hour(eff.hours.from),
+                                        format_hour(eff.hours.until)
+                                    )
+                                } else {
+                                    part.label.to_string()
+                                };
+                                ui.selectable_value(&mut when, Some(part.hours), text);
+                            }
+                        })
+                        .response
+                        .on_hover_text(
+                            "The part of the day this piece shows in. Any other hours can be \
+                             written in the show file.",
                         )
+                        .labelled_by(label_id);
+                    if when != piece.hours {
+                        hours = Some((piece.id.clone(), when));
                     }
-                    None => h.label(),
-                },
-                (Some(h), SunSchedule::Fixed) => h.label(),
-            };
-            egui::ComboBox::from_id_salt(("ambient-when", &piece.id))
-                .selected_text(selected_text)
-                .width(130.0)
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut when, None, ALL_DAY);
-                    for (part, eff) in DAY_PARTS.iter().zip(effective_parts.iter()) {
-                        let text = if a.sun_schedule == SunSchedule::Solar {
-                            format!(
-                                "{} ({}-{})",
-                                part.label,
-                                format_hour(eff.hours.from),
-                                format_hour(eff.hours.until)
+                    let sound_lbl = if piece.sound.is_some() {
+                        "Sound ●"
+                    } else {
+                        "Sound"
+                    };
+                    if ui
+                        .selectable_label(sound_open, sound_lbl)
+                        .on_hover_text("Attach, level, track, or preview a sound for this piece")
+                        .clicked()
+                    {
+                        sound_open = !sound_open;
+                        ui.data_mut(|d| d.insert_temp(sound_open_id, sound_open));
+                    }
+                    ui.push_id(&piece.id, |ui| {
+                        let settings_btn = ui
+                            .small_button("Settings")
+                            .on_hover_text("Adjust this piece's style and options");
+                        let settings_label = format!("Settings {}", piece.id);
+                        settings_btn.widget_info(move || {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                true,
+                                settings_label.clone(),
                             )
-                        } else {
-                            part.label.to_string()
-                        };
-                        ui.selectable_value(&mut when, Some(part.hours), text);
+                        });
+                        if settings_btn.clicked() {
+                            inspect_source = Some(piece.source.clone());
+                        }
+                        let remove_btn = ui
+                            .small_button("Remove")
+                            .on_hover_text("Take this piece out. The others stay as they are.");
+                        let remove_label = format!("Remove {}", piece.id);
+                        remove_btn.widget_info(move || {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                true,
+                                remove_label.clone(),
+                            )
+                        });
+                        if remove_btn.clicked() {
+                            remove = Some(piece.id.clone());
+                        }
+                    });
+                });
+                if sound_open {
+                    if let Some(next_sound) = piece_sound_drawer(ui, piece, actions) {
+                        sound_update = Some((piece.id.clone(), next_sound));
                     }
-                })
-                .response
-                .on_hover_text(
-                    "The part of the day this piece shows in. Any other hours can be written \
-                     in the show file.",
-                )
-                .labelled_by(label.id);
-            if when != piece.hours {
-                hours = Some((piece.id.clone(), when));
-            }
-            let sound_lbl = if piece.sound.is_some() {
-                "Sound ●"
-            } else {
-                "Sound"
-            };
-            if ui
-                .selectable_label(sound_open, sound_lbl)
-                .on_hover_text("Attach, level, track, or preview a sound for this piece")
-                .clicked()
-            {
-                sound_open = !sound_open;
-                ui.data_mut(|d| d.insert_temp(sound_open_id, sound_open));
-            }
-            ui.push_id(&piece.id, |ui| {
-                let settings_btn = ui
-                    .small_button("Settings")
-                    .on_hover_text("Adjust this piece's style and options");
-                let settings_label = format!("Settings {}", piece.id);
-                settings_btn.widget_info(move || {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, settings_label.clone())
-                });
-                if settings_btn.clicked() {
-                    inspect_source = Some(piece.source.clone());
-                }
-                let remove_btn = ui
-                    .small_button("Remove")
-                    .on_hover_text("Take this piece out. The others stay as they are.");
-                let remove_label = format!("Remove {}", piece.id);
-                remove_btn.widget_info(move || {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, remove_label.clone())
-                });
-                if remove_btn.clicked() {
-                    remove = Some(piece.id.clone());
                 }
             });
-        });
-        if sound_open {
-            if let Some(next_sound) = piece_sound_drawer(ui, piece, actions) {
-                sound_update = Some((piece.id.clone(), next_sound));
-            }
-        }
     }
     if let Some(src) = inspect_source {
         editor.selection = super::super::super::Selection::Source(src);

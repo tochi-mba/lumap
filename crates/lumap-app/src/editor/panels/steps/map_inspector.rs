@@ -312,9 +312,6 @@ pub fn surface_panel(
         };
         editor.delete_selection();
     }
-    if let Some(e) = &state.error {
-        ui.colored_label(crate::theme::LIVE, e);
-    }
 }
 
 /// Cut-outs (masks): shapes that hide what is inside them, or show only what is inside.

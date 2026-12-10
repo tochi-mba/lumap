@@ -2,146 +2,739 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>lumap remote</title>
 <style>
-  :root { color-scheme: dark; }
-  body { margin: 0; font-family: system-ui, sans-serif; background: #111; color: #eee; padding: 16px; }
-  h1 { font-size: 18px; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: baseline; }
-  h1 small { color: #888; font-weight: normal; font-size: 12px; }
-  section { margin-bottom: 20px; }
-  h2 { font-size: 13px; color: #9ad; text-transform: uppercase; letter-spacing: .08em; margin: 0 0 8px; }
-  .row { display: flex; align-items: center; gap: 12px; margin: 6px 0; }
-  .row label { flex: 0 0 38%; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  input[type=range] { flex: 1; accent-color: #5ac8ff; }
-  button { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid #333; background: #222; color: #eee; }
-  button.go { width: 100%; padding: 18px; font-size: 20px; background: #2a6; border: none; margin-top: 8px; }
-  button.blackout { background: #622; }
-  button.on { background: #a22; }
-  button.lit { background: #1d5a78; }
-  .cue { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #222; }
-  .cue.current { color: #5ac8ff; }
-  #status { color: #888; font-size: 12px; }
+  :root {
+    color-scheme: dark;
+    --ink: #080a09;
+    --panel: #111512;
+    --raised: #181e19;
+    --line: #29302a;
+    --text: #f2f5ee;
+    --muted: #858d83;
+    --signal: #d7ff3f;
+    --live: #ff774d;
+    --warn: #f5b942;
+    --info: #60b2ff;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body {
+    margin: 0;
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+    background: var(--ink);
+    color: var(--text);
+    padding: 12px 14px 104px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .topbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .brand { display: flex; flex-direction: column; min-width: 0; }
+  .brand-row { display: flex; align-items: center; gap: 8px; }
+  .wordmark { font-weight: 700; font-size: 18px; letter-spacing: -.02em; color: var(--text); }
+  .rex-tag {
+    font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--ink); background: var(--signal); border-radius: 4px; padding: 2px 5px;
+  }
+  #status { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 4px; margin-bottom: 14px;
+  }
+  .tab {
+    border: none; background: transparent; color: var(--muted); font: inherit;
+    font-size: 13px; font-weight: 600; padding: 8px 4px; border-radius: 7px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+  }
+  .tab.active { background: var(--raised); color: var(--signal); box-shadow: inset 0 0 0 1px var(--line); }
+  .tab-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--signal); }
+  .card {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px; margin-bottom: 12px;
+  }
+  h2 {
+    font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .09em;
+    margin: 0 0 10px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .row { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
+  .row label, .row-name {
+    flex: 0 0 38%; font-size: 14px; color: var(--text);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .pct { font-size: 12px; color: var(--muted); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { flex: 1; accent-color: var(--signal); height: 24px; }
+  input[type=text] {
+    width: 100%; font: inherit; font-size: 14px; color: var(--text);
+    background: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
+  }
+  button {
+    font: inherit; font-size: 13px; font-weight: 600; padding: 9px 12px; border-radius: 8px;
+    border: 1px solid var(--line); background: var(--raised); color: var(--text); cursor: pointer;
+    touch-action: manipulation;
+  }
+  button.primary { background: var(--signal); color: var(--ink); border-color: var(--signal); }
+  button.live, button.on { background: var(--live); color: var(--ink); border-color: var(--live); }
+  button.lit { background: rgba(215, 255, 63, .16); color: var(--signal); border-color: var(--signal); }
+  button.chip { padding: 7px 10px; font-size: 12px; border-radius: 7px; }
+  button.vis { min-width: 44px; padding: 6px 8px; font-size: 11px; }
+  button.vis.off { color: var(--muted); background: var(--ink); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .swatch { width: 32px; height: 26px; padding: 0; border-radius: 6px; border: 1px solid var(--line); }
+  .cue {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 8px 6px; border-bottom: 1px solid var(--line); border-radius: 6px;
+  }
+  .cue:last-child { border-bottom: none; }
+  .cue.current { background: rgba(215, 255, 63, .08); }
+  .cue-meta { display: flex; align-items: baseline; gap: 6px; min-width: 0; flex: 1; }
+  .cue-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cue.current .cue-title { color: var(--signal); font-weight: 600; }
+  .cue-fade { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+  .pad {
+    position: relative; width: 100%; aspect-ratio: 16 / 9; background: var(--ink);
+    border: 1px solid var(--line); border-radius: 8px; overflow: hidden; touch-action: none;
+    margin-top: 6px; cursor: crosshair;
+  }
+  .pad-zone { position: absolute; border: 1px dashed var(--live); background: rgba(255, 119, 77, .14); pointer-events: none; }
+  .pad-dot {
+    position: absolute; width: 14px; height: 14px; border-radius: 50%;
+    background: var(--signal); border: 2px solid var(--ink);
+    transform: translate(-50%, -50%); pointer-events: none;
+  }
+  .pad-dot.target { background: transparent; border: 2px solid var(--info); }
+  .view-img { width: 100%; border-radius: 8px; border: 1px solid var(--line); margin-top: 8px; display: block; background: var(--ink); }
+  .game-steer { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .game-steer button { padding: 14px 8px; touch-action: none; user-select: none; }
+  .hud { font-size: 13px; color: var(--signal); margin-bottom: 8px; font-variant-numeric: tabular-nums; }
+  .empty { font-size: 12px; color: var(--muted); padding: 4px 0; }
+  .transport {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    background: rgba(17, 21, 18, .96); border-top: 1px solid var(--line);
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+    display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; z-index: 20;
+  }
+  .transport button { padding: 13px 10px; font-size: 15px; }
 </style>
 </head>
 <body>
-<h1>lumap <small id="status">connecting…</small></h1>
-<section>
-  <button id="blackout" class="blackout">Blackout</button>
-  <button id="record">Record the show</button>
-  <button id="ambient" hidden>Ambient</button>
-  <button id="ambient-sound" hidden>Ambient sound</button>
-  <div class="row" id="ambient-sound-level-row" hidden><label>Ambient sound level</label><input type="range" id="ambient-sound-level" min="0" max="1" step="0.01"></div>
-  <div class="row"><label>Master</label><input type="range" id="master" min="0" max="1" step="0.01"></div>
-</section>
-<section id="gamepad" hidden>
-  <h2>Gamepad</h2>
-  <div id="game-hud" style="font-size:13px;color:#9ad;margin-bottom:8px;"></div>
-  <div class="row"><label>Paddle</label><input type="range" id="game-pad" min="0" max="1" step="0.01" value="0.5"></div>
-  <div class="row" style="gap:8px;">
-    <button id="game-left" style="flex:1">◀ Left</button>
-    <button id="game-launch" class="lit" style="flex:1">Launch</button>
-    <button id="game-right" style="flex:1">Right ▶</button>
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-row">
+      <span class="wordmark">lumap</span>
+      <span class="rex-tag">REX</span>
+    </div>
+    <small id="status">connecting…</small>
   </div>
-  <div class="row"><button id="game-restart" style="width:100%">Restart game</button></div>
-</section>
-<section><h2>Cues</h2><div id="cues"></div><button class="go" id="go">GO</button></section>
-<section><h2>Outputs</h2><div id="outputs"></div></section>
-<section><h2>Surfaces</h2><div id="surfaces"></div></section>
+  <button id="record">Record</button>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="show" role="tab" aria-selected="true">Show</button>
+  <button class="tab" data-tab="room" role="tab" aria-selected="false">Room</button>
+  <button class="tab" data-tab="companion" role="tab" aria-selected="false">Companion</button>
+  <button class="tab" data-tab="game" role="tab" aria-selected="false">
+    <span>Game</span><span id="game-dot" class="tab-dot" hidden></span>
+  </button>
+</nav>
+
+<main>
+  <section id="tab-show" class="tab-panel">
+    <div class="card">
+      <h2>Master level</h2>
+      <div class="row">
+        <label for="master">Master</label>
+        <input type="range" id="master" min="0" max="1" step="0.01" value="1">
+        <span id="master-pct" class="pct">100%</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Cues <span id="cue-count"></span></h2>
+      <div id="cues"></div>
+      <div id="cues-empty" class="empty">No cues stored in this show yet.</div>
+    </div>
+    <div class="card">
+      <h2>Outputs</h2>
+      <div id="outputs"></div>
+      <div id="outputs-empty" class="empty">No projector outputs configured.</div>
+    </div>
+    <div class="card">
+      <h2>Surfaces</h2>
+      <div id="surfaces"></div>
+      <div id="surfaces-empty" class="empty">No mapped surfaces yet.</div>
+    </div>
+  </section>
+
+  <section id="tab-room" class="tab-panel" hidden>
+    <div class="card" id="ambient-card">
+      <h2>Ambient between shows <span id="ambient-state"></span></h2>
+      <div class="chips">
+        <button id="ambient" hidden>Ambient</button>
+        <button id="ambient-hold" class="chip" hidden>Hold on wall</button>
+        <button id="ambient-enabled" class="chip" hidden>Auto between shows</button>
+      </div>
+      <div class="row" id="ambient-level-row" hidden>
+        <label for="ambient-level">Ambient level</label>
+        <input type="range" id="ambient-level" min="0" max="1" step="0.01" value="1">
+        <span id="ambient-level-pct" class="pct">100%</span>
+      </div>
+      <div class="row">
+        <button id="ambient-sound" class="chip" hidden>Ambient sound</button>
+      </div>
+      <div class="row" id="ambient-sound-level-row" hidden>
+        <label for="ambient-sound-level">Sound volume</label>
+        <input type="range" id="ambient-sound-level" min="0" max="1" step="0.01" value="0.8">
+      </div>
+      <div id="ambient-empty" class="empty">No ambient pieces in this show yet.</div>
+    </div>
+    <div class="card" id="lamp-card">
+      <h2>Room lamp</h2>
+      <div class="chips" id="lamp-modes">
+        <button class="chip" data-mode-wire="follow_show" data-mode-label="Follow show">Follow show</button>
+        <button class="chip" data-mode-wire="ambient" data-mode-label="Ambient lamp">Ambient</button>
+        <button class="chip" data-mode-wire="manual" data-mode-label="Manual lamp">Manual</button>
+        <button class="chip" data-mode-wire="off" data-mode-label="Lamp off">Off</button>
+      </div>
+      <div class="row">
+        <label for="lamp-brightness">Lamp level</label>
+        <input type="range" id="lamp-brightness" min="0" max="1" step="0.01" value="1">
+        <span id="lamp-brightness-pct" class="pct">100%</span>
+      </div>
+      <div class="swatches" id="lamp-swatches">
+        <button class="swatch" data-rgb="255,188,110" aria-label="Warm candle" style="background:#ffbc6e"></button>
+        <button class="swatch" data-rgb="215,255,63" aria-label="Signal lime" style="background:#d7ff3f"></button>
+        <button class="swatch" data-rgb="205,232,255" aria-label="Daylight" style="background:#cde8ff"></button>
+        <button class="swatch" data-rgb="255,119,77" aria-label="Ember" style="background:#ff774d"></button>
+        <button class="swatch" data-rgb="96,178,255" aria-label="Azure" style="background:#60b2ff"></button>
+      </div>
+    </div>
+    <div class="card" id="notify-card">
+      <h2>Automations · Quick notice</h2>
+      <div class="row"><input type="text" id="notify-topic" value="alert" placeholder="Topic (alert, doorbell…)" aria-label="Notice topic"></div>
+      <div class="row"><input type="text" id="notify-title" placeholder="Title" aria-label="Notice title"></div>
+      <div class="row"><input type="text" id="notify-body" placeholder="Optional message…" aria-label="Notice message"></div>
+      <div class="row"><button id="notify-send" class="primary" style="width:100%">Trigger notice</button></div>
+    </div>
+  </section>
+
+  <section id="tab-companion" class="tab-panel" hidden>
+    <div class="card">
+      <h2>AI Companion <span id="companion-placement"></span></h2>
+      <div class="chips">
+        <button id="companion-enable" class="chip">Companion: Off</button>
+        <button id="companion-view-toggle" class="chip">Live view: Off</button>
+      </div>
+      <div class="chips" id="companion-moods">
+        <button class="chip" data-mood="neutral">Neutral</button>
+        <button class="chip" data-mood="happy">Happy</button>
+        <button class="chip" data-mood="thinking">Thinking</button>
+        <button class="chip" data-mood="listening">Listening</button>
+        <button class="chip" data-mood="speaking">Speaking</button>
+        <button class="chip" data-mood="alert">Alert</button>
+        <button class="chip" data-mood="sleepy">Sleepy</button>
+      </div>
+      <div class="row">
+        <input type="text" id="companion-say-text" placeholder="Say something in speech bubble…" aria-label="Companion speech">
+        <button id="companion-say-send" class="primary">Say</button>
+      </div>
+      <div class="row">
+        <input type="text" id="companion-card-title" placeholder="Card title" aria-label="Companion card title">
+        <button id="companion-card-send">Pin</button>
+        <button id="companion-card-clear">Clear</button>
+      </div>
+      <div class="row">
+        <input type="text" id="companion-card-body" placeholder="Card body text…" aria-label="Companion card body">
+      </div>
+      <h2>Tap wall to move</h2>
+      <div id="companion-pad" class="pad" aria-label="Move companion on wall">
+        <div id="companion-pad-zones"></div>
+        <div id="companion-target-dot" class="pad-dot target" hidden></div>
+        <div id="companion-pos-dot" class="pad-dot" hidden></div>
+      </div>
+      <img id="companion-view-img" class="view-img" alt="What your AI sees" hidden>
+    </div>
+  </section>
+
+  <section id="tab-game" class="tab-panel" hidden>
+    <div class="card">
+      <h2>Room Breaker · Gamepad</h2>
+      <div id="game-hud" class="hud">Start Game Mode in lumap to steer from your phone.</div>
+      <div class="row">
+        <label for="game-pad">Paddle</label>
+        <input type="range" id="game-pad" min="0" max="1" step="0.01" value="0.5">
+      </div>
+      <div class="game-steer">
+        <button id="game-left">◀ Left</button>
+        <button id="game-launch" class="lit">Launch</button>
+        <button id="game-right">Right ▶</button>
+      </div>
+      <div class="row" style="margin-top:10px;">
+        <button id="game-restart" style="width:100%">Restart game</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="transport">
+  <button id="go" class="primary">GO</button>
+  <button id="stop-fade">Stop fade</button>
+  <button id="blackout">Blackout</button>
+</footer>
+
 <script>
-const state = { params: {}, cues: [], current: null };
+const state = { params: {}, cues: [], current: null, ambient: null, companion: null, game: null, recording: false };
 let dragging = null;
+let activeTab = 'show';
+let showCompanionView = false;
+let lastViewStamp = 0;
+let steerTimer = null;
+
 async function post(url, body) {
-  try { await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); }
-  catch (e) { document.getElementById('status').textContent = 'offline'; }
-}
-function setParam(address, value) { post('/api/param', { address, value }); }
-function slider(container, label, address, value) {
-  let row = container.querySelector(`[data-address="${address}"]`);
-  if (!row) {
-    row = document.createElement('div'); row.className = 'row'; row.dataset.address = address;
-    // Built with textContent, never parsed as markup: names come from the show file.
-    const name = document.createElement('label'); name.textContent = label;
-    const input = document.createElement('input');
-    input.type = 'range'; input.min = '0'; input.max = '1'; input.step = '0.01';
-    row.append(name, input);
-    input.addEventListener('input', () => { dragging = address; setParam(address, parseFloat(input.value)); });
-    input.addEventListener('change', () => { dragging = null; });
-    container.appendChild(row);
+  try {
+    await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body ?? {})
+    });
+  } catch (e) {
+    document.getElementById('status').textContent = 'offline';
   }
-  if (dragging !== address) row.querySelector('input').value = value;
 }
+
+function setParam(address, value) {
+  post('/api/param', { address, value });
+}
+
+function formatPct(value) {
+  const n = Number.isFinite(value) ? value : 1;
+  return `${Math.round(n * 100)}%`;
+}
+
+function switchTab(tab) {
+  activeTab = tab;
+  document.querySelectorAll('.tab').forEach(btn => {
+    const on = btn.dataset.tab === tab;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  document.querySelectorAll('.tab-panel').forEach(panel => {
+    panel.hidden = panel.id !== `tab-${tab}`;
+  });
+  refreshCompanionView(true);
+}
+
+function syncControlsList(container, entries) {
+  const wanted = new Set(entries.map(e => e.address));
+  Array.from(container.children).forEach(child => {
+    if (!wanted.has(child.dataset.address)) child.remove();
+  });
+  entries.forEach(({ address, label, value, toggleAddress, visible }) => {
+    let row = Array.from(container.children).find(el => el.dataset.address === address);
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'row';
+      row.dataset.address = address;
+      const visBtn = document.createElement('button');
+      visBtn.className = 'vis';
+      visBtn.addEventListener('click', () => {
+        const cur = state.params[toggleAddress];
+        const next = !(cur !== false);
+        setParam(toggleAddress, next);
+      });
+      const name = document.createElement('span');
+      name.className = 'row-name';
+      name.textContent = label;
+      const input = document.createElement('input');
+      input.type = 'range';
+      input.min = '0';
+      input.max = '1';
+      input.step = '0.01';
+      const pct = document.createElement('span');
+      pct.className = 'pct';
+      input.addEventListener('input', () => {
+        dragging = address;
+        const v = parseFloat(input.value);
+        pct.textContent = formatPct(v);
+        setParam(address, v);
+      });
+      input.addEventListener('change', () => { dragging = null; });
+      row.append(visBtn, name, input, pct);
+      container.appendChild(row);
+    }
+    const visBtn = row.children[0];
+    const input = row.children[2];
+    const pct = row.children[3];
+    const isOn = visible !== false;
+    visBtn.textContent = isOn ? 'On' : 'Off';
+    visBtn.classList.toggle('off', !isOn);
+    visBtn.classList.toggle('lit', isOn);
+    if (dragging !== address) {
+      input.value = String(value);
+      pct.textContent = formatPct(value);
+    }
+  });
+}
+
+function syncCueList(container, cues, currentIndex) {
+  const byId = new Map();
+  Array.from(container.children).forEach(el => {
+    const id = el.dataset.cueId;
+    if (id) byId.set(id, el);
+  });
+  const wanted = new Set(cues.map(c => c.id));
+  byId.forEach((el, id) => {
+    if (!wanted.has(id)) {
+      el.remove();
+      byId.delete(id);
+    }
+  });
+  cues.forEach((c, i) => {
+    let row = byId.get(c.id);
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'cue';
+      row.dataset.cueId = c.id;
+      const meta = document.createElement('div');
+      meta.className = 'cue-meta';
+      const title = document.createElement('span');
+      title.className = 'cue-title';
+      const fade = document.createElement('small');
+      fade.className = 'cue-fade';
+      meta.append(title, fade);
+      const goBtn = document.createElement('button');
+      goBtn.textContent = 'GO';
+      goBtn.className = 'chip';
+      goBtn.addEventListener('click', () => post('/api/cue/go', { id: c.id }));
+      row.append(meta, goBtn);
+      byId.set(c.id, row);
+    }
+    const isCurrent = i === currentIndex;
+    row.classList.toggle('current', isCurrent);
+    if (isCurrent) row.setAttribute('aria-current', 'step');
+    else row.removeAttribute('aria-current');
+    const titleEl = row.children[0].children[0];
+    const fadeEl = row.children[0].children[1];
+    const nextTitle = `${i + 1}. ${c.name || c.id}`;
+    const nextFade = `${c.fade}s`;
+    if (titleEl.textContent !== nextTitle) titleEl.textContent = nextTitle;
+    if (fadeEl.textContent !== nextFade) fadeEl.textContent = nextFade;
+    const expectedAt = container.children[i];
+    if (expectedAt !== row) {
+      container.insertBefore(row, expectedAt || null);
+    }
+  });
+}
+
+function refreshCompanionView(force) {
+  const img = document.getElementById('companion-view-img');
+  const toggle = document.getElementById('companion-view-toggle');
+  const on = showCompanionView && activeTab === 'companion' && !!(state.companion && state.companion.enabled);
+  toggle.classList.toggle('lit', showCompanionView);
+  toggle.textContent = showCompanionView ? 'Live view: On' : 'Live view: Off';
+  img.hidden = !on;
+  if (on) {
+    const now = Date.now();
+    if (force || now - lastViewStamp > 800) {
+      lastViewStamp = now;
+      img.src = `/api/companion/view.png?t=${now}`;
+    }
+  }
+}
+
 function render() {
-  const p = state.params;
+  const p = state.params || {};
+  const boOn = !!p['/show/blackout'];
   const bo = document.getElementById('blackout');
-  bo.classList.toggle('on', !!p['/show/blackout']);
-  bo.textContent = p['/show/blackout'] ? 'BLACKOUT (tap to clear)' : 'Blackout';
+  bo.classList.toggle('live', boOn);
+  bo.textContent = boOn ? 'BLACKOUT ON' : 'Blackout';
+
   const rec = document.getElementById('record');
-  rec.classList.toggle('on', !!state.recording);
-  rec.textContent = state.recording ? 'REC (tap to stop)' : 'Record the show';
-  const amb = document.getElementById('ambient'), a = state.ambient;
-  const ambMute = document.getElementById('ambient-sound'), ambRow = document.getElementById('ambient-sound-level-row');
-  amb.hidden = !a;
+  rec.classList.toggle('live', !!state.recording);
+  rec.textContent = state.recording ? 'REC · Stop' : 'Record';
+
+  const masterVal = p['/show/master'] ?? 1;
+  if (dragging !== '/show/master') {
+    document.getElementById('master').value = String(masterVal);
+    document.getElementById('master-pct').textContent = formatPct(masterVal);
+  }
+
+  const outputEntries = [];
+  const surfaceEntries = [];
+  for (const [address, value] of Object.entries(p)) {
+    if (address.startsWith('/output/') && address.endsWith('/brightness')) {
+      const id = address.split('/')[2];
+      outputEntries.push({
+        address,
+        label: id,
+        value,
+        toggleAddress: `/output/${id}/enabled`,
+        visible: p[`/output/${id}/enabled`]
+      });
+    } else if (address.startsWith('/surface/') && address.endsWith('/opacity')) {
+      const id = address.split('/')[2];
+      surfaceEntries.push({
+        address,
+        label: id,
+        value,
+        toggleAddress: `/surface/${id}/visible`,
+        visible: p[`/surface/${id}/visible`]
+      });
+    }
+  }
+  syncControlsList(document.getElementById('outputs'), outputEntries);
+  document.getElementById('outputs-empty').hidden = outputEntries.length > 0;
+  syncControlsList(document.getElementById('surfaces'), surfaceEntries);
+  document.getElementById('surfaces-empty').hidden = surfaceEntries.length > 0;
+
+  const cueCount = state.cues ? state.cues.length : 0;
+  document.getElementById('cue-count').textContent = cueCount ? String(cueCount) : '';
+  document.getElementById('cues-empty').hidden = cueCount > 0;
+  syncCueList(document.getElementById('cues'), state.cues || [], state.current);
+
+  const a = state.ambient;
+  const ambBtn = document.getElementById('ambient');
+  const ambHold = document.getElementById('ambient-hold');
+  const ambEn = document.getElementById('ambient-enabled');
+  const ambLvlRow = document.getElementById('ambient-level-row');
+  const ambMute = document.getElementById('ambient-sound');
+  const ambSndRow = document.getElementById('ambient-sound-level-row');
+  const ambEmpty = document.getElementById('ambient-empty');
+  ambBtn.hidden = !a;
+  ambHold.hidden = !a;
+  ambEn.hidden = !a;
+  ambLvlRow.hidden = !a;
   ambMute.hidden = !(a && a.has_sound);
-  ambRow.hidden = !(a && a.has_sound);
+  ambSndRow.hidden = !(a && a.has_sound);
+  ambEmpty.hidden = !!a;
   if (a) {
-    amb.classList.toggle('lit', a.showing);
-    amb.textContent = a.showing ? 'Ambient is on (tap to send away)'
-      : a.next_in != null ? `Ambient back in ${Math.ceil(a.next_in)} s (tap for now)` : 'Ambient (tap to show)';
+    ambBtn.classList.toggle('lit', !!a.showing);
+    ambBtn.textContent = a.showing ? 'Ambient: On (dismiss)' : a.next_in != null ? `Back in ${Math.ceil(a.next_in)}s` : 'Show ambient';
+    ambHold.classList.toggle('lit', !!a.held);
+    ambEn.classList.toggle('lit', !!a.enabled);
+    document.getElementById('ambient-state').textContent = a.showing ? 'live' : 'idle';
+    const lvl = a.level ?? p['/ambient/level'] ?? 1;
+    if (dragging !== '/ambient/level') {
+      document.getElementById('ambient-level').value = String(lvl);
+      document.getElementById('ambient-level-pct').textContent = formatPct(lvl);
+    }
     if (a.has_sound) {
       ambMute.classList.toggle('lit', !!a.sound);
       ambMute.textContent = a.sound ? 'Ambient sound: On' : 'Ambient sound: Muted';
-      if (dragging !== '/ambient/sound_level') document.getElementById('ambient-sound-level').value = a.sound_level ?? 0.8;
+      if (dragging !== '/ambient/sound_level') {
+        document.getElementById('ambient-sound-level').value = String(a.sound_level ?? 0.8);
+      }
     }
+  } else {
+    document.getElementById('ambient-state').textContent = '';
   }
-  const gp = document.getElementById('gamepad'), g = state.game;
-  gp.hidden = !(g && g.active);
-  if (g && g.active) {
-    document.getElementById('game-hud').textContent = g.builtin
-      ? `Score ${g.score} · Lives ${g.lives} · Wave ${g.wave}` + (g.game_over ? ' · Game Over' : g.waiting_launch ? ' · Ready to launch' : '')
-      : 'External game (OSC gamepad active)';
-  }
-  if (dragging !== '/show/master') document.getElementById('master').value = p['/show/master'] ?? 1;
-  const outputs = document.getElementById('outputs'), surfaces = document.getElementById('surfaces');
-  for (const [address, value] of Object.entries(p)) {
-    if (address.startsWith('/output/') && address.endsWith('/brightness')) slider(outputs, address.split('/')[2], address, value);
-    if (address.startsWith('/surface/') && address.endsWith('/opacity')) slider(surfaces, address.split('/')[2], address, value);
-  }
-  const cues = document.getElementById('cues'); cues.replaceChildren();
-  state.cues.forEach((c, i) => {
-    const div = document.createElement('div'); div.className = 'cue' + (i === state.current ? ' current' : '');
-    const text = document.createElement('span'); text.textContent = `${i + 1}. ${c.name || c.id} `;
-    const fade = document.createElement('small'); fade.textContent = `${c.fade}s`;
-    text.appendChild(fade); div.appendChild(text);
-    const b = document.createElement('button'); b.textContent = 'GO'; b.onclick = () => post('/api/cue/go', { id: c.id });
-    div.appendChild(b); cues.appendChild(div);
+
+  const lampMode = String(p['/lightbar/mode'] || '');
+  document.querySelectorAll('#lamp-modes button').forEach(btn => {
+    const match = btn.dataset.modeLabel === lampMode || btn.dataset.modeWire === lampMode;
+    btn.classList.toggle('lit', match);
   });
+  const lampB = p['/lightbar/brightness'] ?? 1;
+  if (dragging !== '/lightbar/brightness') {
+    document.getElementById('lamp-brightness').value = String(lampB);
+    document.getElementById('lamp-brightness-pct').textContent = formatPct(lampB);
+  }
+
+  const c = state.companion || {};
+  const cEnabled = !!c.enabled;
+  const cBtn = document.getElementById('companion-enable');
+  cBtn.classList.toggle('lit', cEnabled);
+  cBtn.textContent = cEnabled ? 'Companion: On' : 'Companion: Off';
+  document.getElementById('companion-placement').textContent = c.placement || '';
+  document.querySelectorAll('#companion-moods button').forEach(btn => {
+    btn.classList.toggle('lit', btn.dataset.mood === c.mood);
+  });
+  const zonesEl = document.getElementById('companion-pad-zones');
+  zonesEl.replaceChildren();
+  (c.dead_zones || []).forEach(z => {
+    if (!Array.isArray(z.rect) || z.rect.length < 4) return;
+    const d = document.createElement('div');
+    d.className = 'pad-zone';
+    d.style.left = `${z.rect[0] * 100}%`;
+    d.style.top = `${z.rect[1] * 100}%`;
+    d.style.width = `${z.rect[2] * 100}%`;
+    d.style.height = `${z.rect[3] * 100}%`;
+    zonesEl.appendChild(d);
+  });
+  const posDot = document.getElementById('companion-pos-dot');
+  const tgtDot = document.getElementById('companion-target-dot');
+  if (Array.isArray(c.position)) {
+    posDot.hidden = false;
+    posDot.style.left = `${c.position[0] * 100}%`;
+    posDot.style.top = `${c.position[1] * 100}%`;
+  } else {
+    posDot.hidden = true;
+  }
+  if (Array.isArray(c.target)) {
+    tgtDot.hidden = false;
+    tgtDot.style.left = `${c.target[0] * 100}%`;
+    tgtDot.style.top = `${c.target[1] * 100}%`;
+  } else {
+    tgtDot.hidden = true;
+  }
+  refreshCompanionView(false);
+
+  const g = state.game;
+  document.getElementById('game-dot').hidden = !(g && g.active);
+  document.getElementById('game-hud').textContent = g && g.active
+    ? (g.builtin
+      ? `Score ${g.score} · Lives ${g.lives} · Wave ${g.wave}` + (g.game_over ? ' · Game Over' : g.waiting_launch ? ' · Ready to launch' : '')
+      : 'External game (OSC gamepad active)')
+    : 'Start Game Mode in lumap to steer from your phone.';
 }
+
 async function poll() {
   try {
-    const r = await fetch('/api/state'); const s = await r.json();
-    state.params = s.params; state.cues = s.cues; state.current = s.current; state.recording = !!s.recording; state.ambient = s.ambient || null; state.game = s.game || null;
+    const r = await fetch('/api/state');
+    const s = await r.json();
+    state.params = s.params || {};
+    state.cues = s.cues || [];
+    state.current = s.current ?? null;
+    state.recording = !!s.recording;
+    state.ambient = s.ambient || null;
+    state.companion = s.companion || null;
+    state.game = s.game || null;
     document.getElementById('status').textContent = s.name || 'connected';
     render();
-  } catch (e) { document.getElementById('status').textContent = 'offline'; }
+  } catch (e) {
+    document.getElementById('status').textContent = 'offline';
+  }
   setTimeout(poll, 500);
 }
-document.getElementById('blackout').onclick = () => setParam('/show/blackout', !state.params['/show/blackout']);
-document.getElementById('record').onclick = () => {
+
+function bindSlider(id, address, pctId) {
+  const el = document.getElementById(id);
+  el.addEventListener('input', e => {
+    dragging = address;
+    const v = parseFloat(e.target.value);
+    if (pctId) document.getElementById(pctId).textContent = formatPct(v);
+    setParam(address, v);
+  });
+  el.addEventListener('change', () => { dragging = null; });
+}
+
+function stopSteer() {
+  if (steerTimer !== null) {
+    clearInterval(steerTimer);
+    steerTimer = null;
+    post('/api/game/input', { steer: 0 });
+  }
+}
+
+function bindSteer(id, dir) {
+  const el = document.getElementById(id);
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    stopSteer();
+    post('/api/game/input', { steer: dir });
+    steerTimer = setInterval(() => post('/api/game/input', { steer: dir }), 70);
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => {
+    el.addEventListener(ev, () => stopSteer());
+  });
+}
+
+document.querySelectorAll('.tab').forEach(btn => {
+  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+});
+document.getElementById('blackout').addEventListener('click', () => {
+  setParam('/show/blackout', !state.params['/show/blackout']);
+});
+document.getElementById('go').addEventListener('click', () => post('/api/cue/go', {}));
+document.getElementById('stop-fade').addEventListener('click', () => post('/api/cue/stop', {}));
+document.getElementById('record').addEventListener('click', () => {
   if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording);
-};
-document.getElementById('ambient').onclick = () => setParam('/ambient/on', !(state.ambient && state.ambient.showing));
-document.getElementById('ambient-sound').onclick = () => setParam('/ambient/sound', !(state.ambient && state.ambient.sound));
-document.getElementById('ambient-sound-level').addEventListener('input', e => { dragging = '/ambient/sound_level'; setParam('/ambient/sound_level', parseFloat(e.target.value)); });
-document.getElementById('ambient-sound-level').addEventListener('change', () => { dragging = null; });
-document.getElementById('game-pad').addEventListener('input', e => { post('/api/game/input', { pointer_x: parseFloat(e.target.value) }); });
-document.getElementById('game-left').onclick = () => post('/api/game/input', { steer: -1 });
-document.getElementById('game-right').onclick = () => post('/api/game/input', { steer: 1 });
-document.getElementById('game-launch').onclick = () => post('/api/game/input', { launch: true });
-document.getElementById('game-restart').onclick = () => post('/api/game/input', { restart: true });
-document.getElementById('master').addEventListener('input', e => { dragging = '/show/master'; setParam('/show/master', parseFloat(e.target.value)); });
-document.getElementById('master').addEventListener('change', () => { dragging = null; });
-document.getElementById('go').onclick = () => post('/api/cue/go', {});
+});
+bindSlider('master', '/show/master', 'master-pct');
+bindSlider('ambient-level', '/ambient/level', 'ambient-level-pct');
+bindSlider('ambient-sound-level', '/ambient/sound_level', null);
+bindSlider('lamp-brightness', '/lightbar/brightness', 'lamp-brightness-pct');
+
+document.getElementById('ambient').addEventListener('click', () => {
+  setParam('/ambient/on', !(state.ambient && state.ambient.showing));
+});
+document.getElementById('ambient-hold').addEventListener('click', () => {
+  setParam('/ambient/hold', !(state.ambient && state.ambient.held));
+});
+document.getElementById('ambient-enabled').addEventListener('click', () => {
+  setParam('/ambient/enabled', !(state.ambient && state.ambient.enabled));
+});
+document.getElementById('ambient-sound').addEventListener('click', () => {
+  setParam('/ambient/sound', !(state.ambient && state.ambient.sound));
+});
+
+document.querySelectorAll('#lamp-modes button').forEach(btn => {
+  btn.addEventListener('click', () => setParam('/lightbar/mode', btn.dataset.modeWire));
+});
+document.querySelectorAll('#lamp-swatches button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const [r, g, b] = btn.dataset.rgb.split(',').map(v => parseInt(v, 10) / 255);
+    setParam('/lightbar/r', r);
+    setParam('/lightbar/g', g);
+    setParam('/lightbar/b', b);
+  });
+});
+
+document.getElementById('notify-send').addEventListener('click', () => {
+  const topic = document.getElementById('notify-topic').value.trim() || 'alert';
+  const title = document.getElementById('notify-title').value.trim() || topic;
+  const body = document.getElementById('notify-body').value.trim();
+  post('/api/notify', { topic, title, body });
+});
+
+document.getElementById('companion-enable').addEventListener('click', () => {
+  setParam('/companion/enabled', !(state.companion && state.companion.enabled));
+});
+document.getElementById('companion-view-toggle').addEventListener('click', () => {
+  showCompanionView = !showCompanionView;
+  refreshCompanionView(true);
+});
+document.querySelectorAll('#companion-moods button').forEach(btn => {
+  btn.addEventListener('click', () => post('/api/companion/mood', { mood: btn.dataset.mood }));
+});
+document.getElementById('companion-say-send').addEventListener('click', () => {
+  const input = document.getElementById('companion-say-text');
+  const text = input.value.trim();
+  if (text) {
+    post('/api/companion/say', { text, speak: true });
+    input.value = '';
+  }
+});
+document.getElementById('companion-card-send').addEventListener('click', () => {
+  const title = document.getElementById('companion-card-title').value.trim();
+  const body = document.getElementById('companion-card-body').value.trim();
+  if (title || body) post('/api/companion/card', { title, body });
+});
+document.getElementById('companion-card-clear').addEventListener('click', () => {
+  post('/api/companion/card', { clear: true });
+});
+document.getElementById('companion-pad').addEventListener('pointerdown', e => {
+  const rect = e.currentTarget.getBoundingClientRect();
+  if (!rect || rect.width <= 0 || rect.height <= 0) return;
+  const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+  const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+  post('/api/companion/move', { x: Number(x.toFixed(3)), y: Number(y.toFixed(3)) });
+});
+
+document.getElementById('game-pad').addEventListener('input', e => {
+  post('/api/game/input', { pointer_x: parseFloat(e.target.value) });
+});
+bindSteer('game-left', -1);
+bindSteer('game-right', 1);
+document.getElementById('game-launch').addEventListener('click', () => post('/api/game/input', { launch: true }));
+document.getElementById('game-restart').addEventListener('click', () => post('/api/game/input', { restart: true }));
+
 poll();
 </script>
 </body>

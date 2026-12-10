@@ -124,14 +124,14 @@ pub fn top_bar(
                 &mut state.draft,
                 "show-name",
                 &current,
-                170.0,
+                130.0,
                 "Untitled show",
             );
             r.labelled_by(label.id).on_hover_text("The show's name");
             if let Some(name) = done {
                 editor.edit(|p| p.name = name.trim().to_string());
             }
-            ui.add_space(10.0);
+            ui.add_space(6.0);
             for step in Step::ALL {
                 let current = state.step == step;
                 if crate::theme::step_tab(
@@ -235,6 +235,14 @@ fn top_controls(
         {
             editor.undo();
         }
+        if ui.ctx().content_rect().width() >= 1120.0
+            && ui
+                .button("Ctrl+K")
+                .on_hover_text("Command palette: jump to any tool, card, surface, cue, or spot")
+                .clicked()
+        {
+            state.palette.open_fresh();
+        }
         menu(ui, &editor.project.name, state, settings, actions);
         ui.min_rect().width()
     });
@@ -309,6 +317,25 @@ fn menu(
         ui.separator();
         if ui.button("Settings…").clicked() {
             state.settings_open = true;
+            ui.close();
+        }
+        if ui
+            .button("Command palette…")
+            .on_hover_text("Ctrl+K")
+            .clicked()
+        {
+            state.palette.open_fresh();
+            ui.close();
+        }
+        if ui
+            .button(if state.coach_dismissed {
+                "Show coach bar"
+            } else {
+                "Hide coach bar"
+            })
+            .clicked()
+        {
+            state.coach_dismissed = !state.coach_dismissed;
             ui.close();
         }
         if ui.button("Keyboard shortcuts").on_hover_text("?").clicked() {
@@ -432,6 +459,9 @@ pub fn coach(
     monitors: usize,
     actions: &mut Actions,
 ) {
+    if state.coach_dismissed {
+        return;
+    }
     let r = editor.readiness();
     let step = state.step;
     egui::Panel::top("lumap-coach")
@@ -441,14 +471,23 @@ pub fn coach(
                 .inner_margin(egui::Margin::symmetric(12, 6)),
         )
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new(format!("Step {} of 4", step.number()))
                         .small()
                         .color(crate::theme::SIGNAL),
                 );
-                ui.label(RichText::new(step.coach(&r)).weak());
+                ui.add(egui::Label::new(RichText::new(step.coach(&r)).weak()).wrap());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let hide = ui
+                        .small_button("×")
+                        .on_hover_text("Hide tips bar (re-open via Menu ▸ Show coach bar)");
+                    hide.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, "Hide coach bar")
+                    });
+                    if hide.clicked() {
+                        state.coach_dismissed = true;
+                    }
                     if step.done(&r) {
                         if let Some(next) = step.next() {
                             if crate::theme::primary_button(ui, &format!("Next: {}", next.label()))
@@ -538,31 +577,32 @@ pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now:
     if state.toasts.is_empty() && state.error.is_none() {
         return;
     }
-    // Information toasts never take a click: whatever is under them stays usable. The error
-    // toast has a Dismiss button, so it alone is interactive.
     egui::Area::new(egui::Id::unique("lumap-toasts"))
         .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -40.0))
-        .interactable(false)
+        .interactable(state.error.is_some())
         .show(ctx, |ui| {
-            ui.set_max_width(380.0);
+            ui.set_max_width(400.0);
+            if let Some(e) = state.error.clone() {
+                crate::theme::toast_frame(true).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Live);
+                        ui.add(
+                            egui::Label::new(RichText::new(&e).color(crate::theme::LIVE)).wrap(),
+                        );
+                        if ui.small_button("Dismiss").clicked() {
+                            state.error = None;
+                        }
+                    });
+                });
+                ui.add_space(6.0);
+            }
             for t in &state.toasts {
-                crate::theme::toast_frame(false).show(ui, |ui| ui.label(&t.text));
+                crate::theme::toast_frame(false).show(ui, |ui| {
+                    ui.add(egui::Label::new(&t.text).wrap());
+                });
                 ui.add_space(6.0);
             }
         });
-    if let Some(e) = state.error.clone() {
-        egui::Area::new(egui::Id::unique("lumap-error-toast"))
-            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 96.0))
-            .show(ctx, |ui| {
-                ui.set_max_width(480.0);
-                crate::theme::toast_frame(true).show(ui, |ui| {
-                    ui.colored_label(crate::theme::LIVE, &e);
-                    if ui.button("Dismiss").clicked() {
-                        state.error = None;
-                    }
-                });
-            });
-    }
     if !state.toasts.is_empty() {
         ctx.request_repaint_after(Duration::from_millis(500));
     }

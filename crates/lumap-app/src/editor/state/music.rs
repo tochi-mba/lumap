@@ -233,6 +233,18 @@ impl Editor {
             && self.edit_soundtrack(|s| s.tracks.swap(index, to as usize))
     }
 
+    /// Moves a song directly to `to` in the playing order (drag-to-reorder).
+    pub fn move_song_to(&mut self, from: usize, to: usize) -> bool {
+        let len = self.project.soundtrack.tracks.len();
+        if from >= len || to >= len || from == to {
+            return false;
+        }
+        self.edit_soundtrack(|s| {
+            let track = s.tracks.remove(from);
+            s.tracks.insert(to, track);
+        })
+    }
+
     /// Sets how long one song fades into the next, in seconds.
     pub fn set_crossfade(&mut self, seconds: f64) -> bool {
         seconds.is_finite() && self.edit_soundtrack(|s| s.crossfade = seconds.clamp(0.0, 30.0))

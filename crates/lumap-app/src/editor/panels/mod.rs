@@ -31,6 +31,10 @@ pub trait FileDialogs {
     fn pick_sound(&mut self) -> Option<PathBuf>;
     /// Choose a JSON track file for an ambient piece's moving sound.
     fn pick_track(&mut self) -> Option<PathBuf>;
+    /// Choose an `ffmpeg` executable.
+    fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// The real dialogs.
@@ -93,6 +97,9 @@ impl FileDialogs for NativeDialogs {
         rfd::FileDialog::new()
             .add_filter("track json", &["json"])
             .pick_file()
+    }
+    fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new().pick_file()
     }
 }
 
@@ -262,6 +269,24 @@ pub struct Actions {
     pub ambient_track_pick: Option<String>,
     /// Play this ambient piece's sound once as a preview.
     pub ambient_sound_preview: Option<String>,
+    /// Toggle handle snapping from the status bar.
+    pub toggle_snap: bool,
+    /// Reset canvas zoom to fit from the status bar.
+    pub reset_zoom: bool,
+    /// Jump to Step 4 Control tab from the status bar.
+    pub open_control_tab: bool,
+    /// Clear active selection.
+    pub clear_selection: bool,
+    /// Rescan connected displays from the Welcome screen.
+    pub rescan_displays: bool,
+    /// Browse for an `ffmpeg` binary in Settings.
+    pub browse_ffmpeg: bool,
+    /// Browse for the recordings folder in Settings.
+    pub browse_recordings: bool,
+    /// Remove a path from the recent shows list.
+    pub remove_recent: Option<PathBuf>,
+    /// Open a local folder in the OS file explorer.
+    pub open_folder: Option<PathBuf>,
 }
 
 /// Transient UI state for the panels.
@@ -391,6 +416,12 @@ pub struct PanelState {
     pub return_to_surface: Option<String>,
     /// Active sub-tab in Step 4, Show.
     pub show_tab: steps::controllers::ShowTab,
+    /// Whether the top coach strip has been collapsed/dismissed.
+    pub coach_dismissed: bool,
+    /// Global `Ctrl+K` command palette state.
+    pub palette: command_palette::PaletteState,
+    /// Armed touch unlock timestamp inside Show Mode.
+    pub show_unlock_armed: Option<Instant>,
 }
 
 impl Default for PanelState {
@@ -462,6 +493,9 @@ impl Default for PanelState {
             mapping_focus_pending: false,
             return_to_surface: None,
             show_tab: steps::controllers::ShowTab::default(),
+            coach_dismissed: false,
+            palette: command_palette::PaletteState::default(),
+            show_unlock_armed: None,
         }
     }
 }
@@ -682,6 +716,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
     (
         "Everywhere",
         &[
+            ("Ctrl+K", "Command palette (jump to anything)"),
             ("1 / 2 / 3 / 4", "Setup / Map / Content / Show"),
             ("Ctrl+Z", "Undo"),
             ("Ctrl+Y / Ctrl+Shift+Z", "Redo"),
@@ -761,6 +796,7 @@ pub fn drop_overlay(ctx: &egui::Context) {
     );
 }
 
+pub mod command_palette;
 pub mod golive;
 mod inspectors;
 pub mod looks;

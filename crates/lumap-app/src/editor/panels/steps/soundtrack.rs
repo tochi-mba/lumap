@@ -5,9 +5,13 @@
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::controllers::card;
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::autoshow::{MAX_SECONDS, MIN_SECONDS};
 use lumap_core::soundtrack::{clock, Soundtrack};
+
+/// Drag-and-drop payload carrying the dragged track index.
+#[derive(Debug, Clone, Copy)]
+struct TrackDrag(usize);
 
 /// "1 song", "3 songs".
 fn songs(n: usize) -> String {
@@ -54,36 +58,150 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
             );
         }
         let base = editor.base_dir();
+        let now = editor.sources.time();
+        let playing_pos = editor
+            .jukebox
+            .playing()
+            .then(|| editor.jukebox.position(now))
+            .flatten();
+        let active_track = playing_pos.and_then(|pos| {
+            music
+                .segments()
+                .into_iter()
+                .find(|s| s.sounds_at(pos))
+                .map(|s| s.track)
+        });
+        let total_secs = whole(&music);
+        if let Some(pos) = playing_pos {
+            #[allow(clippy::cast_possible_truncation)]
+            let frac = if total_secs > 0.05 {
+                (pos / total_secs).clamp(0.0, 1.0) as f32
+            } else {
+                0.0
+            };
+            let title = active_track
+                .and_then(|idx| music.tracks.get(idx))
+                .map_or_else(|| "Music".to_string(), |t| t.label());
+            ui.add(egui::ProgressBar::new(frac).text(format!(
+                "{title}  {} / {}",
+                clock(pos),
+                clock(total_secs)
+            )));
+        }
+        let mut reorder: Option<(usize, usize)> = None;
         for (i, track) in music.tracks.iter().enumerate() {
             let missing = !lumap_sources::resolve(&track.path, &base).is_file();
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(format!("{}", i + 1))
-                        .family(crate::theme::strong_family())
-                        .color(crate::theme::MUTED),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(clock(track.seconds)).weak().small());
-                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                        let text = if missing {
-                            RichText::new(track.label()).color(crate::theme::LIVE)
-                        } else {
-                            RichText::new(track.label())
-                        };
-                        let hover = if missing {
-                            format!("This file is missing: {}", track.path)
-                        } else {
-                            track.path.clone()
-                        };
-                        let r = ui
-                            .add(egui::Button::selectable(state.song == Some(i), text).truncate())
-                            .on_hover_text(hover);
-                        if r.clicked() {
-                            state.song = (state.song != Some(i)).then_some(i);
+            let is_playing = active_track == Some(i);
+            let row = egui::Frame::new()
+                .fill(if is_playing {
+                    crate::theme::RAISED
+                } else {
+                    egui::Color32::TRANSPARENT
+                })
+                .stroke(if is_playing {
+                    Stroke::new(1.0, crate::theme::SIGNAL)
+                } else {
+                    Stroke::NONE
+                })
+                .corner_radius(egui::CornerRadius::same(4))
+                .inner_margin(egui::Margin::symmetric(4, 2))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let (grip_rect, grip_r) =
+                            ui.allocate_exact_size(egui::vec2(10.0, 18.0), Sense::drag());
+                        for (dx, dy) in [
+                            (2.5, 4.5),
+                            (7.0, 4.5),
+                            (2.5, 9.0),
+                            (7.0, 9.0),
+                            (2.5, 13.5),
+                            (7.0, 13.5),
+                        ] {
+                            ui.painter().circle_filled(
+                                grip_rect.min + egui::vec2(dx, dy),
+                                1.2,
+                                crate::theme::MUTED,
+                            );
                         }
+                        if !locked {
+                            grip_r
+                                .on_hover_text("Drag to reorder song")
+                                .on_hover_cursor(egui::CursorIcon::Grab)
+                                .dnd_set_drag_payload(TrackDrag(i));
+                        }
+                        ui.label(
+                            RichText::new(format!("{}", i + 1))
+                                .family(crate::theme::strong_family())
+                                .color(if is_playing {
+                                    crate::theme::SIGNAL
+                                } else {
+                                    crate::theme::MUTED
+                                }),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(RichText::new(clock(track.seconds)).weak().small());
+                            if is_playing {
+                                crate::theme::pill_tone(
+                                    ui,
+                                    "playing",
+                                    crate::theme::PillTone::Signal,
+                                );
+                            }
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    let text = if missing {
+                                        RichText::new(track.label()).color(crate::theme::LIVE)
+                                    } else if is_playing {
+                                        RichText::new(track.label()).color(crate::theme::SIGNAL)
+                                    } else {
+                                        RichText::new(track.label())
+                                    };
+                                    let hover = if missing {
+                                        format!("This file is missing: {}", track.path)
+                                    } else {
+                                        track.path.clone()
+                                    };
+                                    let r = ui
+                                        .add(
+                                            egui::Button::selectable(state.song == Some(i), text)
+                                                .truncate(),
+                                        )
+                                        .on_hover_text(hover);
+                                    if r.clicked() {
+                                        state.song = (state.song != Some(i)).then_some(i);
+                                    }
+                                },
+                            );
+                        });
                     });
                 });
-            });
+            if !locked {
+                let rect = row.response.rect;
+                let target = ui.interact(rect, ui.scope_id().with(("track", i)), Sense::hover());
+                if let Some(dragged) = target.dnd_hover_payload::<TrackDrag>() {
+                    if dragged.0 != i {
+                        let y = if dragged.0 < i {
+                            rect.bottom()
+                        } else {
+                            rect.top()
+                        };
+                        ui.painter().hline(
+                            rect.x_range(),
+                            y,
+                            Stroke::new(2.0, crate::theme::SIGNAL),
+                        );
+                    }
+                }
+                if let Some(dragged) = target.dnd_release_payload::<TrackDrag>() {
+                    reorder = Some((dragged.0, i));
+                }
+            }
+        }
+        if let Some((from, to)) = reorder {
+            if editor.move_song_to(from, to) {
+                state.song = Some(to);
+            }
         }
         if let Some(i) = state.song.filter(|i| *i < count && !locked) {
             ui.horizontal(|ui| {
@@ -194,7 +312,30 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             };
             let busy = editor.maker.busy();
             let can = !busy && !editor.show_mode && !editor.project.surfaces.is_empty();
-            ui.horizontal(|ui| {
+            let disabled_reason = if editor.show_mode {
+                "Exit live show mode to rebuild or remove the made show"
+            } else if busy {
+                "Listening to the music and building cues..."
+            } else {
+                "Map a surface first: after a scan, Straight screen makes one in a click"
+            };
+            if made {
+                let made_cues = editor
+                    .project
+                    .cues
+                    .iter()
+                    .filter(|c| lumap_core::autoshow::is_made(&c.id))
+                    .count();
+                ui.label(
+                    RichText::new(format!(
+                        "{made_cues} generated cues · {} runtime",
+                        clock(seconds)
+                    ))
+                    .weak()
+                    .small(),
+                );
+            }
+            ui.horizontal_wrapped(|ui| {
                 ui.add_enabled_ui(can, |ui| {
                     let text = if made {
                         "Make the show again"
@@ -203,6 +344,7 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     };
                     if crate::theme::primary_button(ui, text)
                         .on_hover_text("Replaces the last made show, in one undo step")
+                        .on_disabled_hover_text(disabled_reason)
                         .clicked()
                     {
                         editor.make_show(seconds);
@@ -212,6 +354,7 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     && ui
                         .add_enabled(can, egui::Button::new("Remove made show"))
                         .on_hover_text("Takes its layers, looks and cues out again")
+                        .on_disabled_hover_text(disabled_reason)
                         .clicked()
                 {
                     editor.clear_show();
@@ -222,14 +365,8 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     ui.spinner();
                     ui.label(RichText::new(doing).weak().small());
                 });
-            } else if editor.project.surfaces.is_empty() {
-                ui.label(
-                    RichText::new(
-                        "Map a surface first: after a scan, Straight screen makes one in a click.",
-                    )
-                    .weak()
-                    .small(),
-                );
+            } else if !can {
+                ui.label(RichText::new(disabled_reason).weak().small());
             }
         },
     );

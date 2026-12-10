@@ -80,6 +80,24 @@ pub fn arrived(
     came
 }
 
+/// Collects monitor metadata from the host OS window.
+pub(crate) fn detect_monitors(frame: &eframe::Frame) -> Vec<MonitorInfo> {
+    let Some(window) = frame.winit_window() else {
+        return Vec::new();
+    };
+    window
+        .available_monitors()
+        .map(|m| MonitorInfo {
+            name: m.name().unwrap_or_default(),
+            x: m.position().x,
+            y: m.position().y,
+            width: m.size().width,
+            height: m.size().height,
+            scale: m.scale_factor(),
+        })
+        .collect()
+}
+
 impl LumapApp {
     /// While live with a projector window whose display is missing, lists the displays again
     /// every [`LOOK_EVERY`] and moves the windows whose display has come.
@@ -96,20 +114,10 @@ impl LumapApp {
             return;
         }
         self.displays_listed = Some(now);
-        let Some(window) = frame.winit_window() else {
+        let listed = detect_monitors(frame);
+        if listed.is_empty() {
             return;
-        };
-        let listed: Vec<MonitorInfo> = window
-            .available_monitors()
-            .map(|m| MonitorInfo {
-                name: m.name().unwrap_or_default(),
-                x: m.position().x,
-                y: m.position().y,
-                width: m.size().width,
-                height: m.size().height,
-                scale: m.scale_factor(),
-            })
-            .collect();
+        }
         let came = arrived(&self.editor.project, &waiting, &listed, &mut self.wall);
         if !came.is_empty() {
             log::info!(

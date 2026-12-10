@@ -1,23 +1,25 @@
-//! The start page: what lumap shows before a show is open, or from Menu ▸ Home. It replaces the
-//! old welcome window that sat on top of a live editor.
+//! The start page: what lumap shows before a show is open, or from Menu ▸ Home.
 
 use super::super::MonitorInfo;
-use super::Actions;
+use super::{Actions, PanelState};
 use crate::settings::Settings;
 use crate::update::flow::Banner;
 use crate::update::CheckUi;
 use eframe::egui::{self, RichText};
 
 /// Draws the start page over the whole window.
+#[allow(clippy::too_many_arguments)]
 pub fn start_page(
     ui: &mut egui::Ui,
     monitors: &[MonitorInfo],
     settings: &Settings,
-    saved_mappings: &[crate::mappings::SavedMapping],
+    state: &mut PanelState,
+    current_show: Option<&str>,
     actions: &mut Actions,
     check: &CheckUi,
     banner: &Banner,
 ) {
+    let saved_mappings = state.saved_mappings.clone();
     egui::CentralPanel::default()
         .frame(
             egui::Frame::new()
@@ -31,10 +33,10 @@ pub fn start_page(
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
-                        start_card(ui, monitors, actions);
+                        start_card(ui, monitors, current_show, actions);
                         if !saved_mappings.is_empty() {
                             ui.add_space(16.0);
-                            spots_card(ui, saved_mappings, actions);
+                            spots_card(ui, &saved_mappings, actions);
                         }
                         ui.add_space(16.0);
                         recent_card(ui, settings, actions);
@@ -57,7 +59,7 @@ pub fn start_page(
                             });
                             ui.add_space(16.0);
                         }
-                        footer(ui, settings, actions, check);
+                        footer(ui, settings, state, actions, check);
                     });
                 });
             });
@@ -99,9 +101,20 @@ fn card<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
         .inner
 }
 
-fn start_card(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions) {
+fn start_card(
+    ui: &mut egui::Ui,
+    monitors: &[MonitorInfo],
+    current_show: Option<&str>,
+    actions: &mut Actions,
+) {
     card(ui, |ui| {
         crate::theme::section_header(ui, "Start a show");
+        if let Some(name) = current_show {
+            if crate::theme::primary_button(ui, &format!("Continue editing {name}")).clicked() {
+                actions.leave_home = true;
+            }
+            ui.add_space(8.0);
+        }
         let extra = monitors.len().saturating_sub(1);
         if extra > 0 {
             ui.label(format!(
@@ -110,21 +123,40 @@ fn start_card(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions
                 monitors.len()
             ));
             ui.add_space(6.0);
-            if crate::theme::primary_button(ui, &format!("Create {extra} projector(s)")).clicked() {
-                actions.create_outputs = true;
-            }
+            ui.horizontal_wrapped(|ui| {
+                let btn = if current_show.is_none() {
+                    crate::theme::primary_button(ui, &format!("Create {extra} projector(s)"))
+                } else {
+                    ui.button(format!("Create {extra} projector(s)"))
+                };
+                if btn.clicked() {
+                    actions.create_outputs = true;
+                }
+                if ui.small_button("Rescan displays").clicked() {
+                    actions.rescan_displays = true;
+                }
+            });
         } else {
-            ui.label(
-                RichText::new(
-                    "Only one display found. Plug in a projector and reopen lumap, or map on \
-                     this screen for now.",
-                )
-                .weak(),
-            );
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(
+                        "Only one display found. Plug in a projector and click Rescan, or map on \
+                         this screen for now.",
+                    )
+                    .weak(),
+                );
+                if ui.small_button("Rescan displays").clicked() {
+                    actions.rescan_displays = true;
+                }
+            });
         }
         ui.add_space(8.0);
         ui.horizontal_wrapped(|ui| {
             if ui.button("Start from the demo").clicked() {
+                actions.leave_home = true;
+            }
+            if ui.button("New blank show").clicked() {
+                actions.new = true;
                 actions.leave_home = true;
             }
             if ui.button("Open a show…").clicked() {
@@ -143,7 +175,9 @@ fn spots_card(
     saved_mappings: &[crate::mappings::SavedMapping],
     actions: &mut Actions,
 ) {
+    let all_key = ui.make_persistent_id("lumap-welcome-spots-all");
     card(ui, |ui| {
+        let mut show_all: bool = ui.data(|d| d.get_temp(all_key)).unwrap_or(false);
         crate::theme::section_header(ui, "Start from a saved spot");
         ui.label(
             RichText::new("Recall a mapped room & projector calibration into a fresh show.")
@@ -151,7 +185,8 @@ fn spots_card(
                 .small(),
         );
         ui.add_space(6.0);
-        for m in saved_mappings.iter().take(6) {
+        let limit = if show_all { saved_mappings.len() } else { 6 };
+        for m in saved_mappings.iter().take(limit) {
             ui.horizontal(|ui| {
                 let label = if m.has_scan {
                     format!("{} ({}p · {}s + scan)", m.name, m.outputs, m.surfaces)
@@ -168,7 +203,31 @@ fn spots_card(
                 if !m.note.is_empty() {
                     ui.label(RichText::new(&m.note).weak().small());
                 }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let del = ui
+                        .small_button("×")
+                        .on_hover_text(format!("Remove saved spot {}", m.name));
+                    let lbl = format!("Remove saved spot {}", m.name);
+                    del.widget_info(move || {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
+                    });
+                    if del.clicked() {
+                        actions.delete_mapping = Some(m.slug.clone());
+                    }
+                });
             });
+        }
+        if saved_mappings.len() > 6
+            && ui
+                .small_button(if show_all {
+                    "Show fewer spots".to_string()
+                } else {
+                    format!("Show all spots ({})", saved_mappings.len())
+                })
+                .clicked()
+        {
+            show_all = !show_all;
+            ui.data_mut(|d| d.insert_temp(all_key, show_all));
         }
     });
 }
@@ -178,27 +237,60 @@ fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
     if recent.is_empty() {
         return;
     }
+    let all_key = ui.make_persistent_id("lumap-welcome-recent-all");
     card(ui, |ui| {
+        let mut show_all: bool = ui.data(|d| d.get_temp(all_key)).unwrap_or(false);
         crate::theme::section_header(ui, "Recent shows");
-        for p in recent.iter().take(6) {
+        let limit = if show_all { recent.len() } else { 6 };
+        for p in recent.iter().take(limit) {
             let name = p.file_name().map_or_else(
                 || p.display().to_string(),
                 |n| n.to_string_lossy().into_owned(),
             );
             ui.horizontal(|ui| {
-                if ui.button(name).clicked() {
+                if ui.button(&name).clicked() {
                     actions.open_path = Some(p.clone());
                 }
                 if let Some(dir) = p.parent() {
                     ui.label(RichText::new(dir.display().to_string()).weak().small());
                 }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let del = ui
+                        .small_button("×")
+                        .on_hover_text(format!("Remove {name} from recent shows"));
+                    let lbl = format!("Remove recent {name}");
+                    del.widget_info(move || {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
+                    });
+                    if del.clicked() {
+                        actions.remove_recent = Some(p.clone());
+                    }
+                });
             });
+        }
+        if recent.len() > 6
+            && ui
+                .small_button(if show_all {
+                    "Show fewer recent shows".to_string()
+                } else {
+                    format!("Show all recent shows ({})", recent.len())
+                })
+                .clicked()
+        {
+            show_all = !show_all;
+            ui.data_mut(|d| d.insert_temp(all_key, show_all));
         }
     });
 }
 
-fn footer(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions, check: &CheckUi) {
-    ui.horizontal(|ui| {
+fn footer(
+    ui: &mut egui::Ui,
+    settings: &Settings,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    check: &CheckUi,
+) {
+    ui.horizontal_wrapped(|ui| {
         let mut show = !settings.skip_welcome;
         if ui
             .checkbox(&mut show, "Show this page when lumap opens")
@@ -208,6 +300,12 @@ fn footer(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions, check: 
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             super::settings::check_button(ui, check, actions, "Check for updates");
+            if ui.small_button("Settings…").clicked() {
+                state.settings_open = true;
+            }
+            if ui.small_button("Shortcuts").clicked() {
+                state.help = true;
+            }
             ui.label(
                 RichText::new(concat!("lumap ", env!("CARGO_PKG_VERSION")))
                     .weak()

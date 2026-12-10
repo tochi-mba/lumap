@@ -14,6 +14,7 @@ struct Shortcuts {
     save_as: bool,
     open: bool,
     new: bool,
+    palette: bool,
     duplicate: bool,
     show: bool,
     escape: bool,
@@ -76,12 +77,18 @@ impl LumapApp {
                 self.panels.mapping_focus_pending = false;
                 return;
             }
+            if self.panels.palette.open {
+                self.panels.palette.open = false;
+                self.panels.palette.focus_pending = false;
+                return;
+            }
         }
         let modal_open = self.editor.pending.is_some()
             || self.editor.recovery.is_some()
             || self.panels.golive
             || self.panels.save_mapping_open
-            || self.panels.settings_open;
+            || self.panels.settings_open
+            || self.panels.palette.open;
         if self.panels.home {
             if !live && !modal_open {
                 if k.open {
@@ -94,6 +101,10 @@ impl LumapApp {
             if k.help && !typing && !modal_open {
                 self.panels.help = !self.panels.help;
             }
+            return;
+        }
+        if k.palette && !self.panels.home && !live {
+            self.panels.palette.toggle();
             return;
         }
         if modal_open {
@@ -234,12 +245,14 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
     let save = !save_as && i.consume_key(Modifiers::COMMAND, Key::S);
     let open = i.consume_key(Modifiers::COMMAND, Key::O);
     let new = i.consume_key(Modifiers::COMMAND, Key::N);
+    let palette = i.consume_key(Modifiers::COMMAND, Key::K);
     if typing {
         return Shortcuts {
             save,
             save_as,
             open,
             new,
+            palette,
             ..Shortcuts::default()
         };
     }
@@ -268,6 +281,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         save_as,
         open,
         new,
+        palette,
         show,
         duplicate: i.consume_key(Modifiers::COMMAND, Key::D),
         escape: i.consume_key(Modifiers::NONE, Key::Escape),

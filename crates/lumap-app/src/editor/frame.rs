@@ -52,17 +52,36 @@ impl LumapApp {
         let mut actions = panels::Actions::default();
         let check = self.updater.check_ui(self.update_moment(now));
         let banner = self.update_banner(now);
+        let current_show = (!self.editor.project.name.trim().is_empty()
+            || self.editor.path.is_some()
+            || !self.editor.project.surfaces.is_empty())
+        .then(|| {
+            let n = self.editor.project.name.trim();
+            if n.is_empty() {
+                "current show".to_string()
+            } else {
+                n.to_string()
+            }
+        });
         panels::start_page(
             ui,
             &self.monitors,
             &self.settings,
-            &self.panels.saved_mappings,
+            &mut self.panels,
+            current_show.as_deref(),
             &mut actions,
             &check,
             &banner,
         );
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
+        panels::command_palette::palette_modal(
+            ctx,
+            &mut self.editor,
+            &mut self.canvas,
+            &mut self.panels,
+            &mut actions,
+        );
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
     }
@@ -132,7 +151,13 @@ impl LumapApp {
                 );
             }
             panels::shell::Step::Show => {
-                panels::steps::show::cue_list(ui, &mut self.editor, &mut self.panels, clock);
+                panels::steps::show::cue_list(
+                    ui,
+                    &mut self.editor,
+                    &mut self.panels,
+                    &mut actions,
+                    clock,
+                );
             }
         }
         panels::inspector(
@@ -187,6 +212,13 @@ impl LumapApp {
         self.scan_sheet(ctx, &mut actions);
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
+        panels::command_palette::palette_modal(
+            ctx,
+            &mut self.editor,
+            &mut self.canvas,
+            &mut self.panels,
+            &mut actions,
+        );
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
         self.drop_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
@@ -224,13 +256,20 @@ impl LumapApp {
         self.pace.done(pace::Part::Upkeep, Instant::now());
 
         if self.editor.show_mode {
-            panels::show_mode_screen(ui, &mut self.editor, &self.pace, &self.panels.record);
+            let mut actions = panels::Actions::default();
+            panels::show_mode_screen(
+                ui,
+                &mut self.editor,
+                &mut self.panels,
+                &self.pace,
+                &mut actions,
+                now,
+            );
             // System close confirmations and the shortcuts sheet still render during show mode.
             if self.editor.pending.is_some() || self.panels.help {
-                let mut actions = panels::Actions::default();
                 panels::dialogs(&ctx, &mut self.editor, &mut self.panels, &mut actions);
-                self.run_actions(actions, &ctx);
             }
+            self.run_actions(actions, &ctx);
         } else if self.panels.home {
             self.home_frame(ui, &ctx, now);
         } else {
@@ -568,6 +607,51 @@ impl LumapApp {
                 }
             }
         }
+        if actions.rescan_displays {
+            self.rescan_displays = true;
+            self.editor.status = "Rescanning displays…".into();
+        }
+        if actions.toggle_snap {
+            self.canvas.handles.snap = !self.canvas.handles.snap;
+        }
+        if actions.reset_zoom {
+            self.canvas.reset_view();
+        }
+        if actions.open_control_tab {
+            self.panels.step = panels::shell::Step::Show;
+            self.panels.show_tab = panels::steps::controllers::ShowTab::Control;
+            self.editor.selection = super::Selection::None;
+            self.editor.extra_selected.clear();
+        }
+        if actions.clear_selection {
+            self.editor.selection = super::Selection::None;
+            self.editor.extra_selected.clear();
+        }
+        if actions.browse_ffmpeg {
+            if let Some(p) = self.panels.dialogs.pick_ffmpeg() {
+                let s = p.to_string_lossy().into_owned();
+                self.panels.ffmpeg_path.clone_from(&s);
+                self.settings.ffmpeg_path = s.clone();
+                self.settings.save();
+                apply_ffmpeg_path(&s);
+                self.refresh_ffmpeg();
+                self.editor.reload_sources();
+            }
+        }
+        if actions.browse_recordings {
+            if let Some(dir) = self.panels.dialogs.pick_folder() {
+                let s = dir.to_string_lossy().into_owned();
+                self.panels.record_folder.clone_from(&s);
+                self.panels.record_folder_set = Some(s);
+            }
+        }
+        if let Some(path) = actions.remove_recent {
+            self.settings.recent.retain(|p| p != &path);
+            self.settings.save();
+        }
+        if let Some(dir) = actions.open_folder {
+            open_in_file_manager(&dir);
+        }
         if actions.leave_home {
             self.panels.home = false;
             self.go_to_first_open_step();
@@ -594,4 +678,13 @@ impl LumapApp {
             }
         }
     }
+}
+
+fn open_in_file_manager(dir: &std::path::Path) {
+    #[cfg(target_os = "windows")]
+    let _ = std::process::Command::new("explorer").arg(dir).spawn();
+    #[cfg(target_os = "macos")]
+    let _ = std::process::Command::new("open").arg(dir).spawn();
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let _ = std::process::Command::new("xdg-open").arg(dir).spawn();
 }

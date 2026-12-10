@@ -68,6 +68,7 @@ fn routing_is_pure() {
     assert_eq!(route("POST", "/api/cue/go", "", &state).0, 200);
     assert_eq!(route("POST", "/api/cue/go", r#"{"id":"x"}"#, &state).0, 200);
     assert_eq!(route("POST", "/api/cue/go", "[1", &state).0, 400);
+    assert_eq!(route("POST", "/api/cue/stop", "", &state).0, 200);
     assert_eq!(route("GET", "/nope", "", &state).0, 404);
     assert_eq!(
         commands(
@@ -87,6 +88,10 @@ fn routing_is_pure() {
     assert_eq!(
         commands("POST", "/api/cue/go", r#"{"id":"c1"}"#),
         vec![RemoteCommand::CueGo(Some("c1".into()))]
+    );
+    assert_eq!(
+        commands("POST", "/api/cue/stop", "{}"),
+        vec![RemoteCommand::CueStop]
     );
     assert!(commands("POST", "/api/param", "junk").is_empty());
     assert!(commands("GET", "/api/state", "").is_empty());

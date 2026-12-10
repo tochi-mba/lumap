@@ -3,7 +3,7 @@
 
 use super::super::super::record::{Ask, Phase, View};
 use super::super::super::Editor;
-use super::super::PanelState;
+use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 
 /// Free disk space for a person: `1.4 GB`, `350 MB`.
@@ -21,7 +21,7 @@ const WHAT: &str = "Films the wall through the camera into a video file beside t
                     The show's music is added when it stops.";
 
 /// The card, in the Show step's left panel.
-pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
+pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
     let view: View = state.record.clone();
     let view = &view;
     let key = ui.make_persistent_id("lumap-record-card-open");
@@ -111,7 +111,14 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     ui.label(RichText::new(last.summary()).weak().small());
     if let Some(folder) = last.files.last().and_then(|f| f.parent()) {
         let folder = folder.display().to_string();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .small_button("Open recordings folder")
+                .on_hover_text(&folder)
+                .clicked()
+            {
+                actions.open_folder = Some(std::path::PathBuf::from(&folder));
+            }
             if ui
                 .small_button("Copy recordings folder")
                 .on_hover_text(&folder)

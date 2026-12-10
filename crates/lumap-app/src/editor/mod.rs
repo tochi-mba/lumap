@@ -248,6 +248,8 @@ pub struct LumapApp {
     start_up: startup::StartUp,
     /// When the displays were last listed, looking for a projector's that was missing.
     displays_listed: Option<Instant>,
+    /// Set by UI actions to refresh `self.monitors` on the next `eframe::App` tick.
+    rescan_displays: bool,
 }
 
 impl LumapApp {
@@ -306,6 +308,7 @@ impl LumapApp {
             journal: journal::Journal::default(),
             start_up: startup::StartUp::new(lumap_sources::live_input::startup::platform()),
             displays_listed: None,
+            rescan_displays: false,
         }
         .on_first_open_step()
     }
@@ -585,6 +588,14 @@ impl LumapApp {
 
 impl eframe::App for LumapApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        if self.rescan_displays {
+            self.rescan_displays = false;
+            let detected = displays::detect_monitors(frame);
+            if !detected.is_empty() {
+                self.monitors = detected;
+                self.editor.status = format!("{} display(s) detected.", self.monitors.len());
+            }
+        }
         self.look_for_displays(frame, Instant::now());
         crate::recover::note(crate::recover::Resume {
             project: self.editor.path.clone(),

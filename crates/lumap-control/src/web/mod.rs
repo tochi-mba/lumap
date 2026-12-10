@@ -51,9 +51,19 @@ pub struct RemoteState {
 
 /// The ambient scene (what the room shows between shows) as the page sees it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct RemoteAmbient {
     /// Some of it is on the wall.
     pub showing: bool,
+    /// Held on the wall (`true`) rather than leaving on show activity.
+    #[serde(default)]
+    pub held: bool,
+    /// Automatically shows between shows when idle.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Ambient master level (`0.0..=1.0`).
+    #[serde(default)]
+    pub level: f64,
     /// Seconds until it comes back by itself, while it waits.
     pub next_in: Option<f64>,
     /// True when at least one ambient piece carries a sound.
@@ -105,6 +115,8 @@ pub enum RemoteCommand {
     Param(ParamPatch),
     /// GO a cue by id, or the next one when `None`.
     CueGo(Option<String>),
+    /// Stop the running cue fade / self-running list.
+    CueStop,
     /// Incoming notification webhook for IFTTT rules.
     Notify {
         /// Topic/category (`"alert"`, `"doorbell"`, …).
@@ -226,6 +238,7 @@ pub fn route(
                 ),
             }
         }
+        ("POST", "/api/cue/stop") => (200, "application/json", "{\"ok\":true}".into()),
         ("POST", "/api/notify") => match serde_json::from_str::<NotifyBody>(body) {
             Ok(n) if n.valid() => (200, "application/json", "{\"ok\":true}".into()),
             Ok(_) => (
@@ -340,6 +353,7 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
                 .into_iter()
                 .collect()
         }
+        ("POST", "/api/cue/stop") => vec![RemoteCommand::CueStop],
         ("POST", "/api/notify") => serde_json::from_str::<NotifyBody>(body)
             .ok()
             .filter(NotifyBody::valid)

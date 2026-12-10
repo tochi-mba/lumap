@@ -209,30 +209,18 @@ value, so a TouchOSC or Lemur layout follows the app.
 
 ### Phone remote
 
-*Start remote* on the Phone remote card in step 4, Show (or `lumap show … --remote-port 8080`)
-serves a page on
-the LAN; scan the QR code with a phone. The page has blackout, a record button, master, output levels,
-surface opacities and the cue list with GO. It is plain HTML and JavaScript, no app, no
-internet. The JSON API behind it: `GET /api/state`, `POST /api/param {address, value}`,
-`POST /api/cue/go {id?}`. When ambient pieces carry sounds, the remote also shows **Ambient sound**
-mute and **Ambient sound level** controls. When Game Mode is enabled, a **Gamepad** card appears
-with live Room Breaker score/lives/wave, a touch steer slider, `◀ Left` / `Right ▶` hold buttons,
-`Launch`, and `Restart game` (`POST /api/game/input`, also forwarded over OSC for external games). POSTs must be sent as `Content-Type: application/json`, and ones
-that a browser marks as coming from another site are refused, so a web page open on the show
-computer cannot drive the show.
+*Start remote* in Step 4 (*Control* sub-tab, or `lumap show … --remote-port 8080`) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside Show Mode). A sticky footer keeps **GO**, **Stop fade** (`POST /api/cue/stop`), and **Blackout** under one thumb across four mobile tabs:
+
+- **Show**: master level, in-place keyed cue list with per-cue **GO**, plus enable toggles and level sliders for every projector output and mapped surface.
+- **Room**: Ambient live/dismiss, **Hold on wall**, **Auto between shows**, ambient level and sound volume, **Room lamp** mode/brightness/colour presets, and a quick **Automations** notice trigger (`POST /api/notify`).
+- **Companion**: toggle Companion on/off, switch moods, send quick speech (`Say`) or pin cards, tap the normalised wall pad to move (with dead zones shown), and optionally preview `/api/companion/view.png`.
+- **Game**: live Room Breaker score/lives/wave HUD, paddle touch slider, continuous `◀ Left` / `Right ▶` hold steering (`pointerdown`/`pointerup`), `Launch`, and `Restart game` (`POST /api/game/input`, forwarded over OSC for external games).
+
+API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `POST /api/cue/go {id?}`, `POST /api/cue/stop {}`); POSTs must send `Content-Type: application/json` from the same origin, blocking cross-site tabs.
 
 ## 6. Show mode
 
-**Go live** in the top bar checks the show first: projectors on their displays, content on
-every surface, ffmpeg when there is video, the show saved (autosave and crash recovery need a
-file), cues to fade between, and the music's files and player when the show has songs. Each line ticks or offers one click that puts it right, such
-as *Place on free displays* or *Store the first cue*; *Go live anyway* is always there. `F10`
-goes live without the check, and `lumap show project.lumap.toml` starts in it. Editing is locked,
-every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are
-hidden, autosave pauses, the editor window shows status only: with a show that runs itself,
-how far in it is and the song that plays. In show mode the keyboard
-answers only `Space` (GO), `B` (blackout), `A` (ambient), `R` (record), `?` and Escape: Delete, `I`, Ctrl+Z and the editing
-keys do nothing. Escape twice leaves; `F10` does not.
+**Go live** in the top bar checks the show first ("N of M checks ready", scrollable): projectors on their displays, content on every surface, ffmpeg when there is video, the show saved, cues to fade between, and the music's files and player when the show has songs, listing heaviest sources if FPS drops. Each line ticks or offers a one-click fix; *Go live anyway* is always there. `F10` goes live without the check, and `lumap show project.lumap.toml` starts in it. Editing is locked, every enabled output opens where it is placed, OSC/MIDI/remote stay live, overlays are hidden, and autosave pauses. The Show Mode window acts as a scrollable booth operator deck (**GO**, next cue, **Stop fade**, **Blackout**, **Master**, **Record show**, **Ambient & sound**, collapsible **Phone remote** QR, live FPS/status, an Escape countdown banner on first `Escape`, and a two-tap **Unlock editor** button for touchscreens). Keyboard controls remain `Space` (GO), `B` (blackout), `A` (ambient), `R` (record), `?`, `F10`, and double-`Escape` (or two taps on **Unlock editor**) to unlock.
 
 While a projector window is open, in show mode or not, lumap holds the computer's displays on:
 a show that runs on cues, OSC, MIDI or the phone remote is not blacked out when the system's
@@ -856,6 +844,7 @@ needs the token in `%LOCALAPPDATA%\lumap\lab\session.json`. See [lab.md](lab.md)
 | `G` / `S` | Grid / snapping |
 | `L`, Ctrl+D, Delete | Lock, duplicate, delete |
 | Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo (a drag is one step) |
+| Ctrl+K | Command palette (jump to any step, card, surface, cue, overlay, or action) |
 | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S | New / open / save / save as |
 | `I` | Identify outputs |
 | `T` | Stage view |

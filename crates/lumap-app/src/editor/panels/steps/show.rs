@@ -4,7 +4,7 @@
 
 use super::super::super::state::Transport;
 use super::super::super::Editor;
-use super::super::{draft_field, PanelState};
+use super::super::{draft_field, Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::cues::start_times;
 use lumap_core::soundtrack::clock;
@@ -37,7 +37,13 @@ pub fn run_line(t: &Transport) -> String {
 }
 
 /// The left panel on Show.
-pub fn cue_list(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, now: f64) {
+pub fn cue_list(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    now: f64,
+) {
     egui::Panel::left("lumap-cues")
         .default_size(290.0)
         .show(ui, |ui| {
@@ -50,7 +56,7 @@ pub fn cue_list(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, 
             });
             go_button(ui, editor, now);
             store_row(ui, editor, state);
-            super::record::card(ui, editor, state);
+            super::record::card(ui, editor, state, actions);
             crate::theme::section_header(ui, "Running order");
             let cues = editor.project.cues.clone();
             if cues.is_empty() {
@@ -296,13 +302,43 @@ fn card(
                     editor.selected_cue = Some(i);
                 }
                 r.context_menu(|ui| menu(ui, editor, i, now));
-                if let Some(rgb) = cue_lamp_rgb(cue) {
-                    let (sw, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), Sense::hover());
-                    ui.painter().circle_filled(
-                        sw.center(),
-                        3.8,
-                        egui::Color32::from_rgb(rgb[0], rgb[1], rgb[2]),
-                    );
+                if let Some(mut rgb) = cue_lamp_rgb(cue) {
+                    let color_label = format!("Lamp colour for {name}");
+                    let sw_r = ui.color_edit_button_srgb(&mut rgb).on_hover_text(format!(
+                        "Lamp colour #{:02X}{:02X}{:02X} · click to edit",
+                        rgb[0], rgb[1], rgb[2]
+                    ));
+                    sw_r.widget_info(move || {
+                        egui::WidgetInfo::labeled(egui::Role::ColorWell, true, color_label.clone())
+                    });
+                    if sw_r.changed() {
+                        editor.edit(move |p| {
+                            if let Some(c) = p.cues.get_mut(i) {
+                                c.values.insert(
+                                    "/lightbar/r".into(),
+                                    lumap_core::params::ParamValue::Number(
+                                        f64::from(rgb[0]) / 255.0,
+                                    ),
+                                );
+                                c.values.insert(
+                                    "/lightbar/g".into(),
+                                    lumap_core::params::ParamValue::Number(
+                                        f64::from(rgb[1]) / 255.0,
+                                    ),
+                                );
+                                c.values.insert(
+                                    "/lightbar/b".into(),
+                                    lumap_core::params::ParamValue::Number(
+                                        f64::from(rgb[2]) / 255.0,
+                                    ),
+                                );
+                                c.values.insert(
+                                    "/lightbar/brightness".into(),
+                                    lumap_core::params::ParamValue::Number(1.0),
+                                );
+                            }
+                        });
+                    }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.push_id(("cue-go", i, &cue.id), |ui| {

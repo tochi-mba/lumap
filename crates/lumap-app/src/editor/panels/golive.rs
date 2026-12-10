@@ -29,10 +29,20 @@ pub fn sheet(
         .filter(|fps| *fps > 0.0 && *fps < crate::editor::pace::BUSY_FPS);
     if pace.is_busy() || busy_fps.is_some() {
         let fps = busy_fps.unwrap_or_else(|| pace.fps()).max(0.0);
+        let heavy = editor.sources.heaviest_sources(3);
+        let heavy_suffix = if heavy.is_empty() {
+            String::new()
+        } else {
+            let list: Vec<String> = heavy
+                .into_iter()
+                .map(|(id, ms)| format!("{id} {ms:.1} ms"))
+                .collect();
+            format!(" — heaviest: {}", list.join(", "))
+        };
         checks.push(Check {
             ok: false,
             text: format!(
-                "The computer is busy (running at {fps:.0} fps — close heavy apps before going live)"
+                "The computer is busy (running at {fps:.0} fps{heavy_suffix} — close heavy apps before going live)"
             ),
             fix: None,
         });
@@ -56,43 +66,49 @@ pub fn sheet(
             } else {
                 "Before you go live"
             });
+            let ok_count = checks.iter().filter(|c| c.ok).count();
             ui.label(
-                RichText::new(
-                    "Show mode locks editing and opens every projector. Press Escape twice to \
-                     leave it.",
-                )
+                RichText::new(format!(
+                    "{ok_count} of {} checks ready · Show mode locks editing and opens every projector. Press Escape twice to leave it.",
+                    checks.len()
+                ))
                 .weak()
                 .small(),
             );
             ui.add_space(10.0);
-            // Mark, sentence (wrapping in its own column), fix: the button never covers the text.
-            egui::Grid::new("lumap-golive-checks")
-                .num_columns(3)
-                .spacing(egui::vec2(8.0, 8.0))
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-golive-scroll")
+                .max_height(360.0)
                 .show(ui, |ui| {
-                    for check in &checks {
-                        mark(ui, check.ok);
-                        ui.allocate_ui(egui::vec2(330.0, 0.0), |ui| {
-                            ui.set_width(330.0);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(&check.text).color(crate::theme::TEXT),
-                                )
-                                .wrap(),
-                            );
-                        });
-                        match check.fix {
-                            Some(f) => {
-                                if ui.small_button(f.label()).clicked() {
-                                    fix = Some(f);
+                    // Mark, sentence (wrapping in its own column), fix: the button never covers the text.
+                    egui::Grid::new("lumap-golive-checks")
+                        .num_columns(3)
+                        .spacing(egui::vec2(8.0, 8.0))
+                        .show(ui, |ui| {
+                            for check in &checks {
+                                mark(ui, check.ok);
+                                ui.allocate_ui(egui::vec2(330.0, 0.0), |ui| {
+                                    ui.set_width(330.0);
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(&check.text).color(crate::theme::TEXT),
+                                        )
+                                        .wrap(),
+                                    );
+                                });
+                                match check.fix {
+                                    Some(f) => {
+                                        if ui.small_button(f.label()).clicked() {
+                                            fix = Some(f);
+                                        }
+                                    }
+                                    None => {
+                                        ui.label("");
+                                    }
                                 }
+                                ui.end_row();
                             }
-                            None => {
-                                ui.label("");
-                            }
-                        }
-                        ui.end_row();
-                    }
+                        });
                 });
             ui.add_space(12.0);
             ui.horizontal(|ui| {

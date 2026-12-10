@@ -2,7 +2,7 @@
 
 use super::super::canvas::CanvasState;
 use super::super::Editor;
-use super::{settings, Actions};
+use super::Actions;
 use eframe::egui::{self, RichText};
 use std::time::Instant;
 
@@ -15,7 +15,7 @@ pub fn status_bar(
     pace: &crate::editor::pace::Pace,
     now: Instant,
     banner: &crate::update::flow::Banner,
-    check: &crate::update::CheckUi,
+    _check: &crate::update::CheckUi,
     moved: &crate::editor::moved::Watch,
     keeping_room: bool,
     actions: &mut Actions,
@@ -53,54 +53,115 @@ pub fn status_bar(
                 .on_hover_text(tip);
                 ui.separator();
             }
-            settings::check_button(ui, check, actions, "Check updates");
             let selected = editor.selected_surfaces();
             if selected.len() > 1 {
                 ui.label(RichText::new(format!("{} surfaces selected", selected.len())).weak());
+                ui.separator();
             }
-            ui.separator();
-            crate::theme::pill_tone(
-                ui,
-                &match &editor.osc {
-                    Some(s) => format!("OSC {}", s.local_addr().port()),
-                    None => "OSC off".into(),
-                },
-                if editor.osc.is_some() {
-                    crate::theme::PillTone::Signal
-                } else {
-                    crate::theme::PillTone::Neutral
-                },
-            );
+            let osc_lbl = match &editor.osc {
+                Some(s) => format!("OSC {}", s.local_addr().port()),
+                None => "OSC off".into(),
+            };
+            if ui
+                .add(
+                    egui::Button::new(RichText::new(osc_lbl).small().color(
+                        if editor.osc.is_some() {
+                            crate::theme::SIGNAL
+                        } else {
+                            crate::theme::MUTED
+                        },
+                    ))
+                    .fill(if editor.osc.is_some() {
+                        crate::theme::SIGNAL.linear_multiply(0.14)
+                    } else {
+                        crate::theme::RAISED
+                    })
+                    .stroke(egui::Stroke::new(
+                        1.0,
+                        if editor.osc.is_some() {
+                            crate::theme::SIGNAL
+                        } else {
+                            crate::theme::LINE
+                        },
+                    ))
+                    .corner_radius(egui::CornerRadius::same(10)),
+                )
+                .on_hover_text("Click to open Step 4 Control settings")
+                .clicked()
+            {
+                actions.open_control_tab = true;
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 fps_readout(ui, editor, pace);
                 ui.separator();
-                ui.label(RichText::new(format!("{:.0}%", canvas.zoom * 100.0)).weak())
-                    .on_hover_text("Scroll to zoom, middle-drag to pan, 0 to fit");
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(format!("{:.0}%", canvas.zoom * 100.0)).weak(),
+                        )
+                        .frame(false),
+                    )
+                    .on_hover_text(
+                        "Click or press 0 to reset zoom, scroll to zoom, middle-drag to pan",
+                    )
+                    .clicked()
+                {
+                    actions.reset_zoom = true;
+                }
                 ui.separator();
-                crate::theme::pill_tone(
-                    ui,
-                    if canvas.handles.snap {
-                        "snap on"
-                    } else {
-                        "snap off"
-                    },
-                    if canvas.handles.snap {
-                        crate::theme::PillTone::Signal
-                    } else {
-                        crate::theme::PillTone::Neutral
-                    },
-                );
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(if canvas.handles.snap {
+                                "snap on"
+                            } else {
+                                "snap off"
+                            })
+                            .small()
+                            .color(if canvas.handles.snap {
+                                crate::theme::SIGNAL
+                            } else {
+                                crate::theme::MUTED
+                            }),
+                        )
+                        .fill(if canvas.handles.snap {
+                            crate::theme::SIGNAL.linear_multiply(0.14)
+                        } else {
+                            crate::theme::RAISED
+                        })
+                        .stroke(egui::Stroke::new(
+                            1.0,
+                            if canvas.handles.snap {
+                                crate::theme::SIGNAL
+                            } else {
+                                crate::theme::LINE
+                            },
+                        ))
+                        .corner_radius(egui::CornerRadius::same(10)),
+                    )
+                    .on_hover_text("Toggle corner snapping (S)")
+                    .clicked()
+                {
+                    actions.toggle_snap = true;
+                }
                 ui.separator();
                 if editor.dirty {
                     let secs = editor.autosave_due_in(now).as_secs();
-                    ui.label(
-                        RichText::new(if editor.path.is_some() {
-                            format!("unsaved · autosave in {secs}s")
-                        } else {
-                            "unsaved".into()
-                        })
-                        .color(crate::theme::SIGNAL),
-                    );
+                    let label = if editor.path.is_some() {
+                        format!("unsaved · autosave in {secs}s")
+                    } else {
+                        "unsaved".into()
+                    };
+                    if ui
+                        .add(
+                            egui::Button::new(RichText::new(label).color(crate::theme::SIGNAL))
+                                .frame(false),
+                        )
+                        .on_hover_text("Click to save now (Ctrl+S)")
+                        .clicked()
+                    {
+                        actions.save = true;
+                    }
                 } else {
                     ui.label(RichText::new("saved").weak());
                 }

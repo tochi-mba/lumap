@@ -323,6 +323,10 @@ impl Editor {
                 RemoteCommand::Param(p) => self.handle_control(&p, now),
                 RemoteCommand::CueGo(None) => self.cue_go_next(now).is_some(),
                 RemoteCommand::CueGo(Some(id)) => self.cue_go_id(&id, now),
+                RemoteCommand::CueStop => {
+                    self.cue_stop();
+                    true
+                }
                 RemoteCommand::Notify {
                     topic,
                     title,
@@ -380,9 +384,26 @@ impl Editor {
             });
             let companion_zones = Some(super::companion_view::companion_zones_json(self));
             let companion_events = Some(self.companion_events_json(0));
+            let mut params = capture(&self.project);
+            params.insert(
+                "/ambient/enabled".into(),
+                ParamValue::Bool(self.project.ambient.enabled),
+            );
+            params.insert(
+                "/ambient/level".into(),
+                ParamValue::Number(self.project.ambient.level),
+            );
+            params.insert(
+                "/lightbar/mode".into(),
+                ParamValue::Text(self.project.game.lightbar.lamp_mode.label().to_string()),
+            );
+            params.insert(
+                "/lightbar/effect".into(),
+                ParamValue::Text(self.project.game.lightbar.effect.label().to_string()),
+            );
             r.publish(RemoteState {
                 name: self.project.name.clone(),
-                params: capture(&self.project),
+                params,
                 cues: self
                     .project
                     .cues
@@ -397,6 +418,9 @@ impl Editor {
                 recording: self.recording,
                 ambient: (!self.project.ambient.pieces.is_empty()).then(|| RemoteAmbient {
                     showing: self.ambient.showing(),
+                    held: self.ambient.held(),
+                    enabled: self.project.ambient.enabled,
+                    level: self.project.ambient.level,
                     next_in: self.ambient.next_in(),
                     has_sound,
                     sound: self.project.ambient.sound,

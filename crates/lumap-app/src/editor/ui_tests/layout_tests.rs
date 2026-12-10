@@ -40,3 +40,35 @@ fn step_tabs_and_step4_subtabs_fit_1280x720_without_overflow() {
     click(&mut h, "← Back to Show");
     assert_eq!(h.state().editor.selection, Selection::None);
 }
+
+#[test]
+fn coach_bar_and_status_quick_actions_work() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    settle(&mut h);
+    assert!(!h.state().panels.coach_dismissed);
+
+    click(&mut h, "Hide coach bar");
+    assert!(h.state().panels.coach_dismissed);
+
+    click(&mut h, "Menu");
+    click(&mut h, "Show coach bar");
+    assert!(!h.state().panels.coach_dismissed);
+
+    // Clicking the snap pill toggles snapping cleanly.
+    let initial_snap = h.state().canvas.handles.snap;
+    let snap_label = if initial_snap { "snap on" } else { "snap off" };
+    click(&mut h, snap_label);
+    assert_ne!(h.state().canvas.handles.snap, initial_snap);
+
+    // Clicking OSC pill opens Step 4 Control tab.
+    click(&mut h, "OSC off");
+    assert_eq!(
+        h.state().panels.step,
+        crate::editor::panels::shell::Step::Show
+    );
+    assert_eq!(
+        h.state().panels.show_tab,
+        crate::editor::panels::steps::controllers::ShowTab::Control
+    );
+}

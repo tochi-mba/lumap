@@ -299,6 +299,11 @@ fn phone(ui: &mut egui::Ui, url: Option<&str>, state: &mut PanelState, actions: 
             .weak()
             .small(),
     );
+    qr_code(ui, url);
+}
+
+/// Paints a scannable QR code for `url` in black-on-white.
+pub(in crate::editor::panels) fn qr_code(ui: &mut egui::Ui, url: &str) {
     if let Some((n, modules)) = lumap_control::web::qr_modules(url) {
         let cell = 3.0;
         let quiet = 4.0 * cell;

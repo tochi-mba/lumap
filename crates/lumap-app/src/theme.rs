@@ -10,7 +10,7 @@
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Response, RichText,
-    Sense, Stroke, TextStyle, Ui,
+    Stroke, TextStyle, Ui,
 };
 use std::sync::Arc;
 
@@ -287,21 +287,25 @@ pub fn step_tab(ui: &mut Ui, number: usize, label: &str, current: bool, done: bo
     } else {
         (TEXT, Color32::TRANSPARENT, Stroke::new(1.0, LINE))
     };
-    let r = ui.add(
-        egui::Button::new(RichText::new(text).color(fg).family(strong_family()))
-            .fill(fill)
-            .stroke(stroke)
-            .corner_radius(CornerRadius::same(13))
-            .min_size(egui::vec2(0.0, 26.0)),
-    );
+    let r = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = egui::vec2(14.0, 4.0);
+            ui.add(
+                egui::Button::new(RichText::new(text).color(fg).family(strong_family()))
+                    .fill(fill)
+                    .stroke(stroke)
+                    .corner_radius(CornerRadius::same(13))
+                    .min_size(egui::vec2(0.0, 26.0)),
+            )
+        })
+        .inner;
     if done && !current {
-        // Beside the tab, never over its text.
-        let (space, _) = ui.allocate_exact_size(egui::vec2(10.0, 26.0), Sense::hover());
-        let c = egui::pos2(space.center().x, space.center().y - 5.0);
+        // Painted inside the pill's fixed right padding so switching steps never shifts widths.
+        let c = egui::pos2(r.rect.right() - 8.5, r.rect.center().y);
         let tick = [
-            c + egui::vec2(-3.5, 0.0),
-            c + egui::vec2(-1.0, 2.5),
-            c + egui::vec2(3.5, -2.5),
+            c + egui::vec2(-3.0, 0.0),
+            c + egui::vec2(-0.8, 2.2),
+            c + egui::vec2(3.2, -2.2),
         ];
         ui.painter().line(tick.to_vec(), Stroke::new(1.8, SIGNAL));
     }

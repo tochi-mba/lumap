@@ -107,3 +107,53 @@ fn menu_save_room_spot_prefills_project_name_and_submits_with_enter() {
     settle(&mut h);
     assert!(!h.state().panels.save_mapping_open);
 }
+
+#[test]
+fn ctrl_k_opens_command_palette_jumps_and_escape_closes() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    settle(&mut h);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    settle(&mut h);
+    assert!(h.state().panels.palette.open);
+    assert!(h.query_by_label("Command palette").is_some());
+
+    // Filtering narrows results and Enter executes the top command.
+    h.state_mut().panels.palette.query = "room".into();
+    h.state_mut().panels.palette.selected = 0;
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert!(!h.state().panels.palette.open);
+
+    // Reopen with Ctrl+K and dismiss cleanly with Escape.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    settle(&mut h);
+    assert!(h.state().panels.palette.open);
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.palette.open);
+}
+
+#[test]
+fn show_mode_escape_banner_and_two_tap_unlock_work() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    assert!(h.state().editor.show_mode);
+
+    // First Escape arms unlock and reveals the countdown banner.
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(h.state().editor.show_mode);
+    assert!(h.state().editor.escape_armed.is_some());
+
+    // Touch-friendly two-tap unlock button leaves Show Mode on second tap.
+    click(&mut h, "Unlock editor");
+    assert!(h.state().editor.show_mode);
+    assert!(h.state().panels.show_unlock_armed.is_some());
+    click(&mut h, "Tap again to unlock editor");
+    assert!(!h.state().editor.show_mode);
+}

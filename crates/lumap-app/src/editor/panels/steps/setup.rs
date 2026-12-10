@@ -103,7 +103,7 @@ fn card(
 ) {
     let selected = editor.selection == Selection::Output(output.id.clone());
     let open = editor.open_outputs.contains(&output.id);
-    egui::Frame::new()
+    let inner = egui::Frame::new()
         .fill(if selected {
             crate::theme::RAISED
         } else {
@@ -163,6 +163,22 @@ fn card(
                 }
             });
         });
+    let card_resp = ui.interact(
+        inner.response.rect,
+        ui.make_persistent_id(("proj-card", &output.id)),
+        Sense::click(),
+    );
+    card_resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            format!("Select projector {}", output.id),
+        )
+    });
+    if card_resp.clicked() {
+        editor.selection = Selection::Output(output.id.clone());
+        editor.extra_selected.clear();
+    }
 }
 
 /// The inspector for one projector.
@@ -276,7 +292,7 @@ pub fn projector_inspector(
         ("Top", "top"),
         ("Bottom", "bottom"),
     ] {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             param_slider(
                 ui,
                 editor,
@@ -342,7 +358,7 @@ pub fn projector_inspector(
     if overlay != output.overlay {
         editor.set_overlay(id, overlay);
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui
             .button("Gamma match")
             .on_hover_text("Grey steps on this projector; match them across the seam with [ and ]")
