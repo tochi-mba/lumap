@@ -412,7 +412,7 @@ impl LumapApp {
             );
         }
         if let Some(p) = closer.filter(|_| self.live.closer.manual || !self.panels.scan_sheet) {
-            scan::closer::sheet::window(ctx, &p, actions);
+            scan::closer::sheet::window(ctx, &p, &self.editor.scans, actions);
         }
         scan::align::sheet::sheet(ctx, &mut self.live.align, actions);
     }

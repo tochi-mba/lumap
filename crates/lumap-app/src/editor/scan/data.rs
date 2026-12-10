@@ -293,6 +293,84 @@ impl ScanData {
         any.then_some(out)
     }
 
+    /// Unreached shadows & occluder boundaries projected into projector coordinates as an RGBA
+    /// overlay tinted with `tint` (`[r, g, b]`). Returns `None` when the scan has no unreached
+    /// shadow map.
+    pub fn unreached_heat(&self, across: u32, tint: [u8; 3]) -> Option<Rgba> {
+        let (cw, ch) = (self.unreached.mask.width, self.unreached.mask.height);
+        if cw == 0 || ch == 0 {
+            return None;
+        }
+        let (pw, ph) = (self.map.proj_w.max(1), self.map.proj_h.max(1));
+        let width = across.clamp(1, pw);
+        let height = (u64::from(width) * u64::from(ph) / u64::from(pw)).max(1) as u32;
+        let has_shadows = self.unreached.unreached_fraction > 0.0;
+        let mut out = Rgba::new(width, height);
+        let mut any = false;
+        let mut min_x = u32::MAX;
+        let mut max_x = 0u32;
+        let mut min_y = u32::MAX;
+        let mut max_y = 0u32;
+        if has_shadows {
+            for y in (0..height).step_by(2) {
+                for x in (0..width).step_by(2) {
+                    let px = (u64::from(x) * u64::from(pw) / u64::from(width)) as u32;
+                    let py = (u64::from(y) * u64::from(ph) / u64::from(height)) as u32;
+                    if self.map.get(px, py).is_some() {
+                        min_x = min_x.min(x);
+                        max_x = max_x.max(x);
+                        min_y = min_y.min(y);
+                        max_y = max_y.max(y);
+                    }
+                }
+            }
+        }
+        for y in 0..height {
+            for x in 0..width {
+                let px = (u64::from(x) * u64::from(pw) / u64::from(width)) as u32;
+                let py = (u64::from(y) * u64::from(ph) / u64::from(height)) as u32;
+                let alpha = if let Some(cam) = self.map.get(px, py) {
+                    let cx = (cam.x.round() as i64).clamp(0, i64::from(cw) - 1);
+                    let cy = (cam.y.round() as i64).clamp(0, i64::from(ch) - 1);
+                    let mut edge = false;
+                    let mut mask = false;
+                    for dy in -1..=1i64 {
+                        for dx in -1..=1i64 {
+                            let sx = (cx + dx).clamp(0, i64::from(cw) - 1) as u32;
+                            let sy = (cy + dy).clamp(0, i64::from(ch) - 1) as u32;
+                            if self.unreached.occluder_edges.get(sx, sy) > 0 {
+                                edge = true;
+                            } else if self.unreached.mask.get(sx, sy) > 0 {
+                                mask = true;
+                            }
+                        }
+                    }
+                    if edge {
+                        185
+                    } else if mask {
+                        105
+                    } else {
+                        0
+                    }
+                } else if has_shadows
+                    && min_x < max_x
+                    && min_y < max_y
+                    && (min_x..=max_x).contains(&x)
+                    && (min_y..=max_y).contains(&y)
+                {
+                    72
+                } else {
+                    0
+                };
+                if alpha > 0 {
+                    out.set(x, y, [tint[0], tint[1], tint[2], alpha]);
+                    any = true;
+                }
+            }
+        }
+        any.then_some(out)
+    }
+
     /// Writes the scan's files into its folder.
     pub fn save(&self, color: &Rgba) -> Result<(), String> {
         std::fs::create_dir_all(&self.folder).map_err(|e| e.to_string())?;

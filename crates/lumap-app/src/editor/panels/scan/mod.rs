@@ -35,6 +35,14 @@ pub struct ScanUi {
     chosen: Option<String>,
     /// Leave what stands off the wall unshaded.
     flat: bool,
+    /// Show Focus blur heat layer on the Scan Done preview.
+    done_focus: bool,
+    /// Show Unreached shadows layer on the Scan Done preview.
+    done_unreached: bool,
+    /// Hide trouble overlay boxes on the Scan Done preview.
+    done_hide_troubles: bool,
+    /// Show detected room features on the Scan Done preview.
+    done_features: bool,
     /// When the scan was first seen running, and finished (egui time).
     began: Option<f64>,
     ended: Option<f64>,
@@ -99,7 +107,12 @@ pub fn sheet(
                 // The scan has landed and checks what it is unsure of, close up.
                 Phase::Done if closer.is_some() => {
                     if let Some(p) = closer {
-                        crate::editor::scan::closer::sheet::show(ui, p, actions);
+                        crate::editor::scan::closer::sheet::show(
+                            ui,
+                            p,
+                            Some(&editor.scans),
+                            actions,
+                        );
                     }
                 }
                 Phase::Done => done::show(ui, editor, session, skipped, state, actions),

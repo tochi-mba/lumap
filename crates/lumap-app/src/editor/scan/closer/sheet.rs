@@ -4,8 +4,9 @@
 
 use super::{Progress, Step};
 use crate::editor::panels::Actions;
+use crate::editor::scan::ScanStore;
 use crate::theme;
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 
 /// The inspector's button.
 pub const SCAN_CLOSER: &str = "Scan closer";
@@ -39,11 +40,72 @@ fn spoken(left: std::time::Duration) -> String {
 }
 
 /// What the checks are doing, and the button that skips them.
-pub fn show(ui: &mut egui::Ui, progress: &Progress, actions: &mut Actions) {
+pub fn show(
+    ui: &mut egui::Ui,
+    progress: &Progress,
+    scans: Option<&ScanStore>,
+    actions: &mut Actions,
+) {
     ui.horizontal_wrapped(|ui| {
         ui.spinner();
         ui.label(RichText::new(&progress.headline).strong());
     });
+    if let (Some(scans), Some((proj, [ax, ay, aw, ah]))) = (scans, &progress.target) {
+        if let Some(scan) = scans.get(proj) {
+            let key = ui.make_persistent_id(("closer-wall", proj));
+            let scan_ptr = std::sync::Arc::as_ptr(&scan) as usize;
+            let cached: Option<(usize, egui::TextureHandle)> = ui.data(|d| d.get_temp(key));
+            let tex = match cached {
+                Some((k, t)) if k == scan_ptr => t,
+                _ => {
+                    let f = scan.photo_frame();
+                    let ci = egui::ColorImage::from_rgba_unmultiplied(
+                        [f.width as usize, f.height as usize],
+                        &f.rgba,
+                    );
+                    let t = ui.ctx().load_texture(
+                        "closer-wall-photo",
+                        ci,
+                        egui::TextureOptions::LINEAR,
+                    );
+                    ui.data_mut(|d| d.insert_temp(key, (scan_ptr, t.clone())));
+                    t
+                }
+            };
+            let (pw, ph) = (
+                scan.photo.width.max(1) as f32,
+                scan.photo.height.max(1) as f32,
+            );
+            let w = ui.available_width().clamp(160.0, 260.0);
+            let h = (w * ph / pw).max(80.0);
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
+            let painter = ui.painter_at(rect);
+            painter.image(
+                tex.id(),
+                rect,
+                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+            let target_rect = Rect::from_min_size(
+                Pos2::new(
+                    rect.min.x + *ax as f32 / pw * rect.width(),
+                    rect.min.y + *ay as f32 / ph * rect.height(),
+                ),
+                egui::vec2(
+                    *aw as f32 / pw * rect.width(),
+                    *ah as f32 / ph * rect.height(),
+                ),
+            );
+            painter.rect_filled(target_rect, 2.0, theme::SIGNAL.linear_multiply(0.18));
+            painter.rect_stroke(
+                target_rect,
+                2.0,
+                Stroke::new(2.0, theme::SIGNAL),
+                egui::StrokeKind::Outside,
+            );
+            ui.add_space(4.0);
+        }
+    }
     ui.add_space(4.0);
     for (label, step) in &progress.items {
         ui.horizontal(|ui| {
@@ -72,12 +134,12 @@ pub fn show(ui: &mut egui::Ui, progress: &Progress, actions: &mut Actions) {
 }
 
 /// The checks in a window of their own, when they were asked for by hand.
-pub fn window(ctx: &egui::Context, progress: &Progress, actions: &mut Actions) {
+pub fn window(ctx: &egui::Context, progress: &Progress, scans: &ScanStore, actions: &mut Actions) {
     egui::Window::new(TITLE)
         .collapsible(false)
         .resizable(false)
         .default_width(420.0)
-        .show(ctx, |ui| show(ui, progress, actions));
+        .show(ctx, |ui| show(ui, progress, Some(scans), actions));
 }
 
 #[cfg(test)]

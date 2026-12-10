@@ -146,6 +146,12 @@ pub(super) fn show(
         egui::StrokeKind::Outside,
     );
     caption(&painter, right, "THROUGH THE PROJECTOR");
+    ui.add_space(4.0);
+    ui.label(
+        RichText::new("On the wall: Signal grid = mapped · Coral = unread · Dark = outside beam")
+            .weak()
+            .small(),
+    );
 
     // Where the spot under the pointer is in the other picture.
     let share = |r: Rect, p: Pos2| ((p.x - r.min.x) / r.width(), (p.y - r.min.y) / r.height());

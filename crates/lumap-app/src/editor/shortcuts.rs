@@ -128,6 +128,11 @@ impl LumapApp {
             self.editor.enter_show_mode();
         }
         if k.escape {
+            if self.canvas.tool != super::canvas::Tool::Edit {
+                self.canvas.tool = super::canvas::Tool::Edit;
+                self.canvas.picked = None;
+                return;
+            }
             if !live && game_active {
                 self.editor.stop_builtin_game();
             } else {
@@ -194,7 +199,11 @@ impl LumapApp {
             }
         }
         if k.stage {
-            self.canvas.stage = !self.canvas.stage;
+            self.canvas.view = if self.canvas.is_stage() {
+                super::canvas::CanvasView::Projector
+            } else {
+                super::canvas::CanvasView::Stage
+            };
         }
         if k.gamma_down || k.gamma_up {
             if let Some(id) = self.canvas.output.clone() {

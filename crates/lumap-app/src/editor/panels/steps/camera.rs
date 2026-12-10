@@ -124,7 +124,7 @@ pub fn card(
         }
         if scanned > 0
             && ui
-                .button("Check alignment")
+                .button("Check projector drift")
                 .on_hover_text("A two-second check per projector")
                 .clicked()
         {

@@ -346,7 +346,7 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     // Nothing placed: the stage still shows the monitors (no crash) and the hint.
     h.key_press(Key::T);
     settle(&mut h);
-    assert!(h.state().canvas.stage);
+    assert!(h.state().canvas.is_stage());
     assert!(h.state().canvas.stage_rects.is_empty());
     h.state_mut().editor.edit(|p| {
         p.outputs[0].placement = Some(Placement {
@@ -417,7 +417,7 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     );
     // Back to the output view; overlay combo and gamma keys on the shown output.
     click(&mut h, "Stage view");
-    assert!(!h.state().canvas.stage);
+    assert!(!h.state().canvas.is_stage());
     click(&mut h, "left");
     click(&mut h, "Crosshair");
     assert_eq!(
@@ -446,6 +446,6 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     h.key_press(Key::T);
     h.key_press(Key::CloseBracket);
     settle(&mut h);
-    assert!(!h.state().canvas.stage);
+    assert!(!h.state().canvas.is_stage());
     assert!((h.state().editor.project.output("left").unwrap().blend.gamma - g).abs() < 1e-9);
 }

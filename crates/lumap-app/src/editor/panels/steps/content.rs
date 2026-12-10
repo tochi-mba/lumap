@@ -800,42 +800,59 @@ fn tile_response(
 /// While a tile is dragged over the canvas, lights up the surface under the pointer; on release,
 /// puts the tile on it.
 pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasState) {
-    if canvas.stage || !egui::DragAndDrop::has_payload_of_type::<Tile>(ctx) {
+    if canvas.is_stage() || !egui::DragAndDrop::has_payload_of_type::<Tile>(ctx) {
         return;
     }
-    let (Some(rect), Some(out)) = (
-        canvas.last_rect,
-        super::map::current_projector(editor, canvas),
-    ) else {
+    let Some(rect) = canvas.last_rect else {
         return;
     };
     let Some(pos) = ctx.pointer_latest_pos() else {
         return;
     };
-    let map = Mapping { rect };
-    let p = map.to_norm(pos);
-    let target = editor
-        .project
-        .surfaces_for_output(&out)
-        .iter()
-        .rev()
-        .find(|s| contains(&s.warp, p))
-        .map(|s| (s.id.clone(), s.warp.clone()));
-    let Some((sid, warp)) = target else {
-        return;
+    let sid = if canvas.is_room() {
+        let c = lumap_core::geom::Vec2::new(
+            f64::from((pos.x - rect.min.x) / rect.width().max(1.0)),
+            f64::from((pos.y - rect.min.y) / rect.height().max(1.0)),
+        );
+        let Some(sid) = crate::editor::room_canvas::surface_at(editor, c) else {
+            return;
+        };
+        ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::unique("lumap-drop-target"),
+        ))
+        .circle_stroke(pos, 16.0, Stroke::new(3.0, crate::theme::SIGNAL));
+        sid
+    } else {
+        let Some(out) = super::map::current_projector(editor, canvas) else {
+            return;
+        };
+        let map = Mapping { rect };
+        let p = map.to_norm(pos);
+        let target = editor
+            .project
+            .surfaces_for_output(&out)
+            .iter()
+            .rev()
+            .find(|s| contains(&s.warp, p))
+            .map(|s| (s.id.clone(), s.warp.clone()));
+        let Some((sid, warp)) = target else {
+            return;
+        };
+        let outline: Vec<egui::Pos2> = handles(&warp, None)
+            .into_iter()
+            .map(|(_, q)| map.to_screen(q))
+            .collect();
+        ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::unique("lumap-drop-target"),
+        ))
+        .add(egui::Shape::closed_line(
+            outline,
+            Stroke::new(3.0, crate::theme::SIGNAL),
+        ));
+        sid
     };
-    let outline: Vec<egui::Pos2> = handles(&warp, None)
-        .into_iter()
-        .map(|(_, q)| map.to_screen(q))
-        .collect();
-    ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Foreground,
-        egui::Id::unique("lumap-drop-target"),
-    ))
-    .add(egui::Shape::closed_line(
-        outline,
-        Stroke::new(3.0, crate::theme::SIGNAL),
-    ));
     if ctx.input(|i| i.pointer.any_released()) {
         if let Some(tile) = egui::DragAndDrop::take_payload::<Tile>(ctx) {
             apply_tile(editor, &Arc::unwrap_or_clone(tile), &sid);

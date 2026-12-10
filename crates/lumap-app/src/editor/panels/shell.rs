@@ -322,6 +322,95 @@ fn menu(
     });
 }
 
+/// Shared room-spots & mapping backup actions rendered identically across Menu, Map toolbar,
+/// and Map left panel.
+pub(in crate::editor::panels) fn room_spots_menu_items(
+    ui: &mut egui::Ui,
+    project_name: &str,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    close_on_pick: bool,
+) {
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Save current spot…")
+            .on_hover_text("Remember where the projector sits and all surface shapes for later")
+            .clicked()
+        {
+            state.open_save_mapping(project_name);
+            if close_on_pick {
+                ui.close();
+            }
+        }
+        if ui
+            .button("Export mapping…")
+            .on_hover_text("Save a portable .lumap-map.toml (+ scan) bundle to a chosen file")
+            .clicked()
+        {
+            actions.export_mapping = true;
+            if close_on_pick {
+                ui.close();
+            }
+        }
+        if ui
+            .button("Import mapping…")
+            .on_hover_text("Load a .lumap-map.toml onto this show without replacing your content")
+            .clicked()
+        {
+            actions.import_mapping = true;
+            if close_on_pick {
+                ui.close();
+            }
+        }
+    });
+    if state.saved_mappings.is_empty() {
+        ui.label(
+            RichText::new("No saved spots yet. Save one before moving the projector.")
+                .small()
+                .weak(),
+        );
+        return;
+    }
+    ui.separator();
+    ui.label(RichText::new("Saved room spots").small().weak());
+    for m in &state.saved_mappings {
+        ui.horizontal(|ui| {
+            let txt = if m.has_scan {
+                format!("{} ({}p · {}s + scan)", m.name, m.outputs, m.surfaces)
+            } else {
+                format!("{} ({}p · {}s)", m.name, m.outputs, m.surfaces)
+            };
+            let mut btn = ui.button(txt);
+            if !m.note.is_empty() {
+                btn = btn.on_hover_text(&m.note);
+            }
+            if btn.clicked() {
+                actions.apply_mapping = Some(m.path.clone());
+                if close_on_pick {
+                    ui.close();
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.push_id(("rm-spot", &m.slug), |ui| {
+                    let del = ui
+                        .small_button("×")
+                        .on_hover_text(format!("Remove saved spot {}", m.name));
+                    let lbl = format!("Remove saved spot {}", m.name);
+                    del.widget_info(move || {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
+                    });
+                    if del.clicked() {
+                        actions.delete_mapping = Some(m.slug.clone());
+                        if close_on_pick {
+                            ui.close();
+                        }
+                    }
+                });
+            });
+        });
+    }
+}
+
 /// Saved room spots + portable mapping file export/import submenu.
 fn mappings_menu(
     ui: &mut egui::Ui,
@@ -330,37 +419,7 @@ fn mappings_menu(
     actions: &mut Actions,
 ) {
     ui.menu_button("Room mappings", |ui| {
-        if ui.button("Save current spot…").clicked() {
-            state.open_save_mapping(project_name);
-            ui.close();
-        }
-        if ui.button("Export mapping…").clicked() {
-            actions.export_mapping = true;
-            ui.close();
-        }
-        if ui.button("Import mapping…").clicked() {
-            actions.import_mapping = true;
-            ui.close();
-        }
-        if !state.saved_mappings.is_empty() {
-            ui.separator();
-            ui.label(RichText::new("Load saved spot").small().weak());
-            for m in &state.saved_mappings {
-                let label = if m.has_scan {
-                    format!("{} ({}s + scan)", m.name, m.surfaces)
-                } else {
-                    format!("{} ({}s)", m.name, m.surfaces)
-                };
-                let mut r = ui.button(&label);
-                if !m.note.is_empty() {
-                    r = r.on_hover_text(&m.note);
-                }
-                if r.clicked() {
-                    actions.apply_mapping = Some(m.path.clone());
-                    ui.close();
-                }
-            }
-        }
+        room_spots_menu_items(ui, project_name, state, actions, true);
     });
 }
 
@@ -432,8 +491,7 @@ pub fn coach(
         });
 }
 
-/// The toolbar above the canvas: on Setup's stage only the stage toggle applies; everywhere
-/// else, the Map toolbar (projector tabs, surface tools, canvas toggles).
+/// The toolbar above the canvas: unified projector/room/stage view bar across every step.
 pub fn canvas_toolbar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -442,14 +500,6 @@ pub fn canvas_toolbar(
     actions: &mut Actions,
     step: Step,
 ) {
-    if step == Step::Setup && canvas.stage {
-        ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            ui.toggle_value(&mut canvas.stage, "Stage view")
-                .on_hover_text("Every placed projector on your desktop (T)");
-        });
-        return;
-    }
     super::steps::map::toolbar(ui, editor, canvas, state, actions, step);
 }
 

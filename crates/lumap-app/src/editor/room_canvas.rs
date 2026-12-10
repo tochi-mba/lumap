@@ -230,21 +230,6 @@ pub fn surface_at(editor: &Editor, c: Vec2) -> Option<String> {
     best.map(|b| b.1)
 }
 
-/// The toolbar's *Whole room* toggle, shown once any projector has a scan.
-pub fn toggle(ui: &mut egui::Ui, editor: &Editor, on: &mut bool) {
-    let scanned = editor
-        .project
-        .outputs
-        .iter()
-        .any(|o| editor.scans.get(&o.id).is_some());
-    if scanned {
-        ui.toggle_value(on, "Whole room").on_hover_text(
-            "The room as the camera sees it, lit by every scanned projector; click a \
-             surface to select it",
-        );
-    }
-}
-
 /// Draws the whole-room view in `avail`. False when no projector has a scan yet, and nothing
 /// was drawn.
 pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, avail: Rect) -> bool {

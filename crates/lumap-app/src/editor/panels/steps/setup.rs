@@ -173,6 +173,7 @@ pub fn projector_inspector(
     id: &str,
     monitors: &[MonitorInfo],
     state: &mut PanelState,
+    actions: &mut Actions,
 ) {
     ui.horizontal(|ui| {
         ui.heading(format!("Projector {id}"));
@@ -252,13 +253,23 @@ pub fn projector_inspector(
     );
 
     crate::theme::section_header(ui, "Edge blending");
-    if ui
-        .button("Suggest blends")
-        .on_hover_text("Set blend widths from where placed projectors overlap")
-        .clicked()
-    {
-        editor.suggest_blends();
-    }
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Suggest blends")
+            .on_hover_text("Set blend widths from where placed projectors overlap")
+            .clicked()
+        {
+            editor.suggest_blends();
+        }
+        if editor.scans.ready().len() >= 2
+            && ui
+                .button("Use measured blends")
+                .on_hover_text("Set blend widths from where scanned projectors actually overlap")
+                .clicked()
+        {
+            actions.measured_blends = true;
+        }
+    });
     for (label, edge) in [
         ("Left", "left"),
         ("Right", "right"),

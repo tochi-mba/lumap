@@ -142,7 +142,7 @@ pub fn tools(
     if state.show_found && !scan.found.is_empty() {
         let on = state.guard_edges;
         egui::Area::new(egui::Id::unique("lumap-found-actions"))
-            .fixed_pos(map.rect.left_top() + egui::vec2(12.0, 12.0))
+            .fixed_pos(map.rect.left_top() + egui::vec2(12.0, 32.0))
             .order(egui::Order::Foreground)
             .show(ui.ctx(), |ui| {
                 crate::theme::toast_frame(false).show(ui, |ui| {

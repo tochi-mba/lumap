@@ -103,6 +103,8 @@ pub struct Progress {
     pub left: Duration,
     /// They are stopping (skipped, or a show started).
     pub stopping: bool,
+    /// Active close-up target `(projector, [x, y, w, h] in projector pixels)`.
+    pub target: Option<(String, [u32; 4])>,
 }
 
 /// The close-up checks: running, or what they did.
@@ -184,11 +186,23 @@ impl Closer {
             };
             left += p.job.seconds * part;
         }
+        let target = self
+            .run
+            .as_ref()
+            .map(|r| (r.projector.clone(), r.area()))
+            .or_else(|| {
+                self.queue.get(self.at).and_then(|p| {
+                    p.job
+                        .scan((1920, 1080))
+                        .map(|c| (p.projector.clone(), c.area))
+                })
+            });
         Some(Progress {
             headline,
             items,
             left: Duration::from_secs_f64(left.max(0.0)),
             stopping: self.stopping.is_some(),
+            target,
         })
     }
 

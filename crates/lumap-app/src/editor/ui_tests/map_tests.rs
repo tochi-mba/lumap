@@ -253,10 +253,12 @@ fn a_surface_out_of_the_projectors_focus_warns_against_text_and_thin_lines() {
 #[test]
 fn focus_map_and_preview_focus_switch_once_the_scan_measured_focus() {
     let mut h = on_map();
+    click(&mut h, "Overlays");
     assert!(
         h.query_by_label("Focus map").is_none(),
         "nothing to show before a scan"
     );
+    click(&mut h, "Overlays");
     let left = h.state().editor.project.outputs[0].id.clone();
     let mut scan = crate::editor::wall::tests::leaning_scan(&left);
     let (w, hh) = (scan.white.width, scan.white.height);
@@ -274,10 +276,13 @@ fn focus_map_and_preview_focus_switch_once_the_scan_measured_focus() {
         (false, true),
         "Room preview starts on automatically"
     );
+    click(&mut h, "Overlays");
     click(&mut h, "Focus map");
     assert_eq!(focus(&h), (true, true));
+    click(&mut h, "Overlays");
     click(&mut h, "Room preview");
     assert_eq!(focus(&h), (true, false));
+    click(&mut h, "Overlays");
     click(&mut h, "Room preview");
     assert_eq!(focus(&h), (true, true));
     // The pointer over the picture reads the blur there.
@@ -290,8 +295,88 @@ fn focus_map_and_preview_focus_switch_once_the_scan_measured_focus() {
         h.state().canvas.focus.state()["preview"],
         serde_json::json!(true)
     );
+    click(&mut h, "Overlays");
     click(&mut h, "Focus map");
+    click(&mut h, "Overlays");
     click(&mut h, "Room preview");
     assert_eq!(focus(&h), (false, false));
     assert_eq!(h.state().canvas.focus.hover, None);
+}
+
+#[test]
+fn canvas_views_are_mutually_exclusive_and_projector_tab_returns_to_projector() {
+    use crate::editor::canvas::CanvasView;
+    let mut h = on_map();
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let scan = crate::editor::wall::tests::leaning_scan(&left);
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    settle(&mut h);
+
+    assert_eq!(h.state().canvas.view, CanvasView::Projector);
+    click(&mut h, "Whole room");
+    assert_eq!(h.state().canvas.view, CanvasView::WholeRoom);
+    click(&mut h, "Stage view");
+    assert_eq!(h.state().canvas.view, CanvasView::Stage);
+    click(&mut h, &left);
+    assert_eq!(h.state().canvas.view, CanvasView::Projector);
+}
+
+#[test]
+fn overlays_menu_toggles_unreached_shadows_and_room_features() {
+    let mut h = on_map();
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let mut scan = crate::editor::wall::tests::leaning_scan(&left);
+    scan.unreached.unreached_fraction = 0.2;
+    scan.features
+        .push(lumap_vision::room_features::RoomFeature {
+            id: "ledge-1".into(),
+            kind: lumap_vision::room_features::FeatureKind::Ledge,
+            outline: vec![
+                Vec2::new(0.1, 0.2),
+                Vec2::new(0.5, 0.2),
+                Vec2::new(0.5, 0.25),
+                Vec2::new(0.1, 0.25),
+            ],
+            normal: [0.0, -1.0],
+            keep_dark: false,
+            score: 0.9,
+        });
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    settle(&mut h);
+
+    assert!(!h.state().canvas.show_unreached);
+    assert!(!h.state().canvas.show_features);
+    click(&mut h, "Overlays");
+    click(&mut h, "Unreached shadows");
+    assert!(h.state().canvas.show_unreached);
+    click(&mut h, "Overlays");
+    click(&mut h, "Room features");
+    assert!(h.state().canvas.show_features);
+}
+
+#[test]
+fn bezier_back_to_four_corners_preserves_outer_corners() {
+    let mut h = on_map();
+    let sid = "wall-left".to_string();
+    let custom_quad = lumap_core::warp::Quad {
+        corners: [
+            Vec2::new(0.15, 0.12),
+            Vec2::new(0.82, 0.18),
+            Vec2::new(0.79, 0.88),
+            Vec2::new(0.11, 0.84),
+        ],
+    };
+    let mesh = WarpKind::Quad(custom_quad).to_bezier(2, 2).unwrap();
+    h.state_mut().editor.set_warp(&sid, WarpKind::Bezier(mesh));
+    h.state_mut().editor.commit();
+    h.state_mut().editor.selection = Selection::Surface {
+        id: sid.clone(),
+        mask: None,
+    };
+    settle(&mut h);
+
+    click(&mut h, "Back to four corners");
+    assert_eq!(surface_warp(&h, &sid), WarpKind::Quad(custom_quad));
 }

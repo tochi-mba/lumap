@@ -224,6 +224,8 @@ pub struct Actions {
     pub review_found: bool,
     /// Play what the scan found on the real wall.
     pub scan_reveal: bool,
+    /// Enable the unreached-shadow overlay on the canvas.
+    pub show_unreached: bool,
     /// Shift the scans by this camera move (across, down, camera pixels).
     pub follow_camera: Option<(f64, f64)>,
     /// Start, apply, repeat or close the alignment check.

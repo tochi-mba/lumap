@@ -327,7 +327,11 @@ impl LumapApp {
     fn arrange_for_step(&mut self) {
         let step = self.panels.step;
         if self.arranged_for != Some(step) {
-            self.canvas.stage = step == panels::shell::Step::Setup;
+            self.canvas.view = if step == panels::shell::Step::Setup {
+                canvas::CanvasView::Stage
+            } else {
+                canvas::CanvasView::Projector
+            };
             self.arranged_for = Some(step);
         }
     }

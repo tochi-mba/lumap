@@ -551,9 +551,9 @@ fn empty_project_canvas_asks_for_an_output() {
         h.state().panels.step,
         crate::editor::panels::shell::Step::Setup
     );
-    assert!(h.state().canvas.stage);
+    assert!(h.state().canvas.is_stage());
     step(&mut h, "2 Map");
-    assert!(!h.state().canvas.stage);
+    assert!(!h.state().canvas.is_stage());
     assert!(h
         .query_by_label("Add a projector to start mapping (or drop an image here).")
         .is_some());

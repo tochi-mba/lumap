@@ -1,8 +1,10 @@
 //! Surface inspector panel, cut-out masks, and precise corner/mesh controls.
 
 use super::super::super::{AlignOp, Editor, Selection};
-use super::super::{param_slider, param_toggle, rename_box, PanelState};
+use super::super::shell::Step;
+use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
 use super::map::{blend_label, pins_section};
+use crate::editor::scan::align::sheet as align_sheet;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::ParamValue;
@@ -17,6 +19,7 @@ pub fn surface_panel(
     id: &str,
     mask: Option<usize>,
     state: &mut PanelState,
+    actions: &mut Actions,
 ) {
     ui.heading(format!("Surface {id}"));
     if rename_box(ui, editor, state, id) {
@@ -30,10 +33,16 @@ pub fn surface_panel(
     super::content::warn(ui, editor, id);
     if let Some(scan) = editor.scans.get(&surface.output) {
         if let Some(note) = crate::editor::scan::surface::occlusion_note(&scan, &surface) {
-            ui.label(RichText::new(note).color(crate::theme::LIVE).small())
-                .on_hover_text(
-                    "Camera pixels right beside this surface receive no projector light (see /lab/scan/<id>/unreached.png).",
-                );
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(note).color(crate::theme::LIVE).small());
+                if ui
+                    .small_button("Show shadows")
+                    .on_hover_text("Highlight unreached shadows and occluding edges on the canvas")
+                    .clicked()
+                {
+                    actions.show_unreached = true;
+                }
+            });
         }
     }
     let mut source = surface.source.clone();
@@ -163,13 +172,13 @@ pub fn surface_panel(
             );
             ui.horizontal(|ui| {
                 if ui.button("Flatten the curve").clicked() {
-                    if let Ok(flat) = BezierMesh::flat(b.cols, b.rows) {
+                    if let Ok(flat) = WarpKind::Quad(b.outer_quad()).to_bezier(b.cols, b.rows) {
                         editor.set_warp(id, WarpKind::Bezier(flat));
                         editor.commit();
                     }
                 }
                 if ui.button("Back to four corners").clicked() {
-                    editor.set_warp(id, WarpKind::default());
+                    editor.set_warp(id, WarpKind::Quad(b.outer_quad()));
                     editor.commit();
                 }
             });
@@ -182,6 +191,59 @@ pub fn surface_panel(
     {
         editor.set_warp(id, WarpKind::default());
         editor.commit();
+    }
+    let has_scan = editor.scans.get(&surface.output).is_some();
+    let shared = surface.source_quad.is_some();
+    if has_scan || shared {
+        ui.horizontal_wrapped(|ui| {
+            use crate::editor::square::picture::{lay, own, Frame};
+            if has_scan && matches!(surface.warp, WarpKind::Quad(_))
+                && ui
+                    .button("Square to the object")
+                    .on_hover_text(
+                        "Move corners so the picture is a rectangle on the object as the camera sees it",
+                    )
+                    .clicked()
+            {
+                if let Err(e) = crate::editor::square::square_surface(editor, id, false) {
+                    editor.status = e;
+                }
+            }
+            if has_scan {
+                let mut group = editor.selected_surfaces();
+                if !group.iter().any(|s| s == id) {
+                    group.push(id.to_string());
+                }
+                if group.len() > 1
+                    && ui
+                        .button(format!("Share one picture ({})", group.len()))
+                        .on_hover_text(
+                            "Lay this surface's content across all selected surfaces as one picture",
+                        )
+                        .clicked()
+                {
+                    let src = surface.source.clone();
+                    if let Err(e) = lay(editor, &group, Frame::Together, Some(&src)) {
+                        editor.status = e;
+                    }
+                }
+                if ui
+                    .button("Across the room")
+                    .on_hover_text(
+                        "Lay this surface's content across every scanned surface in the room",
+                    )
+                    .clicked()
+                {
+                    let src = surface.source.clone();
+                    if let Err(e) = lay(editor, &[], Frame::Room, Some(&src)) {
+                        editor.status = e;
+                    }
+                }
+            }
+            if shared && ui.button("A picture of its own").clicked() {
+                own(editor, &[id.to_string()]);
+            }
+        });
     }
 
     crate::theme::section_header(ui, "Arrange");
@@ -233,6 +295,14 @@ pub fn surface_panel(
     egui::CollapsingHeader::new("Precise")
         .id_salt(("precise-surface", id))
         .show(ui, |ui| precise(ui, editor, state, id, &surface));
+
+    if matches!(state.step, Step::Map | Step::Setup) {
+        crate::theme::section_header(ui, "Verify & refine");
+        ui.horizontal_wrapped(|ui| {
+            align_sheet::start_button(ui, actions, Some(id));
+            crate::editor::scan::closer::sheet::button(ui, actions, id);
+        });
+    }
 
     ui.add_space(10.0);
     if crate::theme::danger_button(ui, "Delete surface").clicked() {

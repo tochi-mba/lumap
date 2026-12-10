@@ -2,7 +2,7 @@
 //! with a tab per projector, a small action bar beside the selected surface on the canvas, and
 //! a surface panel whose numbers are folded into Precise.
 
-use super::super::super::canvas::CanvasState;
+use super::super::super::canvas::{CanvasState, CanvasView};
 use super::super::super::handles::{handles, Mapping};
 use super::super::super::{AlignOp, Editor, Selection};
 use super::super::shell::Step;
@@ -11,7 +11,7 @@ use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::ParamValue;
 use lumap_core::project::{BlendMode, Surface};
-use lumap_core::warp::{BezierMesh, WarpKind};
+use lumap_core::warp::WarpKind;
 
 /// The projector the canvas shows: the one the selection is on, else the canvas's own choice,
 /// else the first.
@@ -37,8 +37,9 @@ pub fn blend_label(mode: BlendMode) -> &'static str {
     }
 }
 
-/// The toolbar above the canvas on Map, Content and Show: a tab per projector, surface tools,
-/// and the canvas toggles.
+/// The toolbar above the canvas: projector tabs, mutually exclusive view switcher,
+/// Map tools (scoped to Step 2 in Projector view), and the unified Overlays popover.
+#[allow(clippy::too_many_lines)]
 pub fn toolbar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -56,19 +57,64 @@ pub fn toolbar(
             .iter()
             .map(|o| o.id.clone())
             .collect();
-        // One tab per projector: the canvas shows the one picked here. Setup has its cards.
-        for id in ids.iter().filter(|_| step != Step::Setup) {
-            if ui
-                .selectable_label(current.as_deref() == Some(id), id)
-                .on_hover_text("Show this projector on the canvas")
-                .clicked()
-            {
-                canvas.output = Some(id.clone());
-                editor.selection = Selection::Output(id.clone());
-                editor.extra_selected.clear();
+        let any_scan = editor
+            .project
+            .outputs
+            .iter()
+            .any(|o| editor.scans.get(&o.id).is_some());
+        if !(step == Step::Setup && canvas.is_stage()) {
+            // One tab per projector: clicking returns to Projector view and selects that projector.
+            for id in &ids {
+                let active =
+                    canvas.view == CanvasView::Projector && current.as_deref() == Some(id.as_str());
+                if ui
+                    .selectable_label(active, id)
+                    .on_hover_text("Show this projector on the canvas")
+                    .clicked()
+                {
+                    canvas.view = CanvasView::Projector;
+                    canvas.output = Some(id.clone());
+                    editor.selection = Selection::Output(id.clone());
+                    editor.extra_selected.clear();
+                }
+            }
+            if !ids.is_empty() {
+                ui.separator();
             }
         }
-        if step == Step::Map {
+        // Mutually exclusive 3-way view selector.
+        if ui
+            .selectable_label(canvas.view == CanvasView::Projector, "Projector")
+            .on_hover_text("View the selected projector's output")
+            .clicked()
+        {
+            canvas.view = CanvasView::Projector;
+        }
+        if any_scan
+            && ui
+                .selectable_label(canvas.view == CanvasView::WholeRoom, "Whole room")
+                .on_hover_text(
+                    "The room as the camera sees it, lit by every scanned projector; click a \
+                     surface to select it",
+                )
+                .clicked()
+        {
+            canvas.view = CanvasView::WholeRoom;
+        }
+        if ui
+            .selectable_label(canvas.view == CanvasView::Stage, "Stage view")
+            .on_hover_text("Every placed projector on your desktop (T)")
+            .clicked()
+        {
+            canvas.view = if canvas.view == CanvasView::Stage {
+                CanvasView::Projector
+            } else {
+                CanvasView::Stage
+            };
+        }
+
+        let scan = current.as_deref().and_then(|o| editor.scans.get(o));
+        if step == Step::Map && canvas.view == CanvasView::Projector {
             ui.separator();
             if let Some(out) = current.clone() {
                 if ui.button("Add surface").clicked() {
@@ -89,100 +135,169 @@ pub fn toolbar(
                 }
             }
             mappings_toolbar_menu(ui, editor, state, actions);
-            ui.separator();
-        }
-        crate::editor::room_canvas::toggle(ui, editor, &mut canvas.room);
-        if let Some(scan) = current.as_deref().and_then(|o| editor.scans.get(o)) {
-            ui.toggle_value(&mut canvas.wall_photo, "Wall photo")
-                .on_hover_text("What this projector sees, from the camera scan");
-            if canvas.wall_photo {
-                ui.add(
-                    egui::Slider::new(&mut canvas.wall_opacity, 0.1..=1.0)
-                        .show_value(false)
-                        .text("Photo"),
-                );
-            }
-            ui.toggle_value(
-                &mut canvas.show_found,
-                format!("Find surfaces ({})", scan.found.len()),
-            )
-            .on_hover_text("Surfaces the scan found; click one to use it");
-            crate::editor::focus_view::toggles(ui, &mut canvas.focus, &scan);
-            if ui
-                .button("Balance levels")
-                .on_hover_text(
-                    "Bring pale surfaces down so they do not glare beside dark ones, from how much light each sent back in the scan",
+            if let Some(scan) = &scan {
+                ui.separator();
+                ui.toggle_value(
+                    &mut canvas.show_found,
+                    format!("Find surfaces ({})", scan.found.len()),
                 )
-                .clicked()
-            {
-                if let Err(e) = super::super::super::levels::balance(editor) {
-                    editor.status = e;
-                }
-            }
-            ui.menu_button("Straight screen", |ui| {
-                ui.label(
-                    RichText::new("Upright and rectangular from where the camera stood")
-                        .small()
-                        .weak(),
-                );
-                for (label, clear) in [("Whole picture", false), ("Clear wall only", true)] {
-                    if ui.button(label).clicked() {
-                        if let Some(o) = current.as_deref() {
-                            let add = super::super::super::wall::add_straight_screen;
-                            editor.status = match add(editor, o, clear) {
-                                Ok(_) => {
-                                    "Added a straight screen. Drag its corners to fine-tune.".into()
-                                }
-                                Err(e) => e,
-                            };
-                        }
-                        ui.close();
+                .on_hover_text("Surfaces the scan found; click one to use it");
+                if ui
+                    .button("Balance levels")
+                    .on_hover_text(
+                        "Bring pale surfaces down so they do not glare beside dark ones, from \
+                         how much light each sent back in the scan",
+                    )
+                    .clicked()
+                {
+                    if let Err(e) = super::super::super::levels::balance(editor) {
+                        editor.status = e;
                     }
                 }
-            });
-            let picking = canvas.tool == super::super::super::canvas::Tool::Pick;
-            if ui
-                .selectable_label(picking, "Pick an object")
-                .on_hover_text("Click an object on the wall photo to outline it")
-                .clicked()
-            {
-                canvas.tool = if picking {
-                    super::super::super::canvas::Tool::Edit
-                } else {
-                    super::super::super::canvas::Tool::Pick
-                };
-                canvas.picked = None;
+                ui.menu_button("Straight screen", |ui| {
+                    ui.label(
+                        RichText::new("Upright and rectangular from where the camera stood")
+                            .small()
+                            .weak(),
+                    );
+                    for (label, clear) in [("Whole picture", false), ("Clear wall only", true)] {
+                        if ui.button(label).clicked() {
+                            if let Some(o) = current.as_deref() {
+                                let add = super::super::super::wall::add_straight_screen;
+                                editor.status = match add(editor, o, clear) {
+                                    Ok(_) => {
+                                        "Added a straight screen. Drag its corners to fine-tune."
+                                            .into()
+                                    }
+                                    Err(e) => e,
+                                };
+                            }
+                            ui.close();
+                        }
+                    }
+                });
+                let picking = canvas.tool == super::super::super::canvas::Tool::Pick;
+                if ui
+                    .selectable_label(picking, "Pick an object")
+                    .on_hover_text("Click an object on the wall photo to outline it")
+                    .clicked()
+                {
+                    canvas.tool = if picking {
+                        super::super::super::canvas::Tool::Edit
+                    } else {
+                        super::super::super::canvas::Tool::Pick
+                    };
+                    canvas.picked = None;
+                }
+                let pinning = canvas.tool == super::super::super::canvas::Tool::Pin;
+                if ui
+                    .selectable_label(pinning, "Pin a point")
+                    .on_hover_text(
+                        "Click the wall photo to put a named pin on the selected surface",
+                    )
+                    .clicked()
+                {
+                    canvas.tool = if pinning {
+                        super::super::super::canvas::Tool::Edit
+                    } else {
+                        super::super::super::canvas::Tool::Pin
+                    };
+                }
+                ui.toggle_value(&mut canvas.hands_map, "Hands")
+                    .on_hover_text(
+                        "Pinch near a corner on the wall to grab it (needs Edit on the wall)",
+                    );
             }
-            let pinning = canvas.tool == super::super::super::canvas::Tool::Pin;
-            if ui
-                .selectable_label(pinning, "Pin a point")
-                .on_hover_text("Click the wall photo to put a named pin on the selected surface")
-                .clicked()
-            {
-                canvas.tool = if pinning {
-                    super::super::super::canvas::Tool::Edit
-                } else {
-                    super::super::super::canvas::Tool::Pin
-                };
-            }
-            ui.toggle_value(&mut canvas.hands_map, "Hands")
-                .on_hover_text(
-                    "Pinch near a corner on the wall to grab it (needs Edit on the wall)",
-                );
-            ui.separator();
         }
-        ui.toggle_value(&mut canvas.show_grid, "Grid")
-            .on_hover_text("An alignment grid on the canvas (G)");
-        ui.toggle_value(&mut canvas.handles.snap, "Snap")
-            .on_hover_text("Snap corners to the grid, edges and centre (S)");
-        ui.toggle_value(&mut editor.edit_on_wall, "Edit on the wall")
-            .on_hover_text("Show the handles on the projectors too, and drag them there");
-        ui.toggle_value(&mut canvas.stage, "Stage view")
-            .on_hover_text("Every placed projector on your desktop (T)");
-        if ui.button("Fit view").on_hover_text("0").clicked() {
-            canvas.reset_view();
+        if canvas.view != CanvasView::Stage {
+            ui.separator();
+            overlays_menu(ui, editor, canvas, scan.as_ref());
+            ui.toggle_value(&mut canvas.handles.snap, "Snap")
+                .on_hover_text("Snap corners to the grid, edges and centre (S)");
+            ui.toggle_value(&mut editor.edit_on_wall, "Edit on the wall")
+                .on_hover_text("Show the handles on the projectors too, and drag them there");
+            if canvas.view == CanvasView::Projector
+                && ui.button("Fit view").on_hover_text("0").clicked()
+            {
+                canvas.reset_view();
+            }
         }
     });
+}
+
+fn overlays_menu(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &mut CanvasState,
+    scan: Option<&std::sync::Arc<crate::editor::scan::ScanData>>,
+) {
+    let has_scan = scan.is_some();
+    let has_focus = scan.is_some_and(|s| s.sharp.width > 0);
+    let has_features = scan.is_some_and(|s| !s.features.is_empty());
+    let has_unreached = scan.is_some_and(|s| s.unreached.mask.width > 0);
+    let comp_on = editor.project.companion.enabled;
+    let active_count = [
+        has_scan && canvas.wall_photo,
+        has_scan && canvas.focus.preview,
+        has_focus && canvas.focus.map,
+        has_unreached && canvas.show_unreached,
+        has_features && canvas.show_features,
+        has_scan && canvas.show_found,
+        comp_on && editor.companion.show_dead_zones,
+        canvas.show_grid,
+    ]
+    .into_iter()
+    .filter(|&b| b)
+    .count();
+    let title = if active_count > 0 {
+        format!("Overlays ({active_count})")
+    } else {
+        "Overlays".to_string()
+    };
+    let menu_resp = ui.menu_button(title, |ui| {
+        if has_scan {
+            ui.checkbox(&mut canvas.wall_photo, "Wall photo")
+                .on_hover_text("What this projector sees, from the camera scan");
+            if canvas.wall_photo {
+                ui.horizontal(|ui| {
+                    let lbl = ui.label("Photo opacity");
+                    ui.add(
+                        egui::Slider::new(&mut canvas.wall_opacity, 0.1..=1.0).show_value(false),
+                    )
+                    .labelled_by(lbl.id);
+                });
+            }
+            ui.checkbox(&mut canvas.focus.preview, "Room preview")
+                .on_hover_text(
+                    "Simulates the room's blur, cast shadows, and ambient washout from the scan. \
+                     Projector windows stay sharp",
+                );
+            ui.add_enabled_ui(has_focus, |ui| {
+                ui.checkbox(&mut canvas.focus.map, "Focus map")
+                    .on_hover_text("How sharp this projector's picture is across the room");
+            });
+            ui.add_enabled_ui(has_unreached, |ui| {
+                ui.checkbox(&mut canvas.show_unreached, "Unreached shadows")
+                    .on_hover_text("Camera areas blocked by nearer objects in the projector beam");
+            });
+            ui.add_enabled_ui(has_features, |ui| {
+                ui.checkbox(&mut canvas.show_features, "Room features")
+                    .on_hover_text("Physical ledges, lips, corners, and clutter found in the scan");
+            });
+            ui.checkbox(&mut canvas.show_found, "Found surfaces")
+                .on_hover_text("Surfaces detected by the scan");
+            ui.separator();
+        }
+        if comp_on {
+            ui.checkbox(&mut editor.companion.show_dead_zones, "AI dead zones")
+                .on_hover_text("Blurry, shadowed, clutter, and manual dead zones avoided by AI");
+        }
+        ui.checkbox(&mut canvas.show_grid, "Grid")
+            .on_hover_text("Alignment grid on the canvas (G)");
+    });
+    menu_resp
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Overlays"));
 }
 
 /// Mappings menu inside the Map toolbar: save the current spot, recall one, or export/import.
@@ -193,59 +308,7 @@ fn mappings_toolbar_menu(
     actions: &mut Actions,
 ) {
     ui.menu_button("Mappings", |ui| {
-        if ui
-            .button("Save current spot…")
-            .on_hover_text("Remember where the projector sits and all surface shapes for later")
-            .clicked()
-        {
-            state.open_save_mapping(&editor.project.name);
-            ui.close();
-        }
-        if ui
-            .button("Export mapping…")
-            .on_hover_text("Save a portable .lumap-map.toml (+ scan) bundle to a chosen file")
-            .clicked()
-        {
-            actions.export_mapping = true;
-            ui.close();
-        }
-        if ui
-            .button("Import mapping…")
-            .on_hover_text("Load a .lumap-map.toml onto this show without replacing your content")
-            .clicked()
-        {
-            actions.import_mapping = true;
-            ui.close();
-        }
-        if !state.saved_mappings.is_empty() {
-            ui.separator();
-            ui.label(RichText::new("Saved room spots").small().weak());
-            for m in &state.saved_mappings {
-                ui.horizontal(|ui| {
-                    let txt = if m.has_scan {
-                        format!("{} ({}p · {}s + scan)", m.name, m.outputs, m.surfaces)
-                    } else {
-                        format!("{} ({}p · {}s)", m.name, m.outputs, m.surfaces)
-                    };
-                    let mut btn = ui.button(txt);
-                    if !m.note.is_empty() {
-                        btn = btn.on_hover_text(&m.note);
-                    }
-                    if btn.clicked() {
-                        actions.apply_mapping = Some(m.path.clone());
-                        ui.close();
-                    }
-                    if ui
-                        .small_button("×")
-                        .on_hover_text("Remove saved spot")
-                        .clicked()
-                    {
-                        actions.delete_mapping = Some(m.slug.clone());
-                        ui.close();
-                    }
-                });
-            }
-        }
+        super::super::shell::room_spots_menu_items(ui, &editor.project.name, state, actions, true);
     });
 }
 
@@ -322,57 +385,16 @@ fn room_spots_section(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    egui::CollapsingHeader::new("Room spots & backups")
-        .default_open(true)
+    egui::CollapsingHeader::new("Saved room spots")
+        .default_open(false)
         .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .small_button("Save spot…")
-                    .on_hover_text("Save this projector position & surface layout")
-                    .clicked()
-                {
-                    state.open_save_mapping(&editor.project.name);
-                }
-                if ui.small_button("Export…").clicked() {
-                    actions.export_mapping = true;
-                }
-                if ui.small_button("Import…").clicked() {
-                    actions.import_mapping = true;
-                }
-            });
-            if state.saved_mappings.is_empty() {
-                ui.label(
-                    RichText::new("No saved spots yet. Save one before moving the projector.")
-                        .small()
-                        .weak(),
-                );
-            } else {
-                for m in &state.saved_mappings {
-                    ui.horizontal(|ui| {
-                        let txt = if m.has_scan {
-                            format!("{} ({}s + scan)", m.name, m.surfaces)
-                        } else {
-                            format!("{} ({}s)", m.name, m.surfaces)
-                        };
-                        let mut b = ui.button(txt);
-                        if !m.note.is_empty() {
-                            b = b.on_hover_text(&m.note);
-                        }
-                        if b.clicked() {
-                            actions.apply_mapping = Some(m.path.clone());
-                        }
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui
-                                .small_button("×")
-                                .on_hover_text("Remove saved spot")
-                                .clicked()
-                            {
-                                actions.delete_mapping = Some(m.slug.clone());
-                            }
-                        });
-                    });
-                }
-            }
+            super::super::shell::room_spots_menu_items(
+                ui,
+                &editor.project.name,
+                state,
+                actions,
+                false,
+            );
         });
 }
 
@@ -633,11 +655,19 @@ fn surface_context_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, locke
 }
 
 /// The small action bar beside the selected surface on the canvas.
-pub fn action_bar(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasState) {
+pub fn action_bar(
+    ctx: &egui::Context,
+    editor: &mut Editor,
+    canvas: &CanvasState,
+    state: &PanelState,
+) {
     let Selection::Surface { id, .. } = editor.selection.clone() else {
         return;
     };
-    let (Some(rect), false) = (canvas.last_rect, canvas.stage) else {
+    if canvas.view != CanvasView::Projector {
+        return;
+    }
+    let Some(rect) = canvas.last_rect else {
         return;
     };
     let Some(surface) = editor.project.surface(&id).cloned() else {
@@ -667,12 +697,18 @@ pub fn action_bar(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasState
                 .corner_radius(egui::CornerRadius::same(10))
                 .inner_margin(egui::Margin::symmetric(8, 4))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| actions(ui, editor, &id, &surface));
+                    ui.horizontal(|ui| actions(ui, editor, state, &id, &surface));
                 });
         });
 }
 
-fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) {
+fn actions(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &PanelState,
+    id: &str,
+    surface: &Surface,
+) {
     if ui
         .button(if surface.locked { "Unlock" } else { "Lock" })
         .on_hover_text("No handles, no accidental drags (L)")
@@ -714,10 +750,12 @@ fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) 
         })
         .clicked()
     {
-        let warp = if curved {
-            Ok(WarpKind::default())
-        } else {
-            surface.warp.to_bezier(2, 2).map(WarpKind::Bezier)
+        let warp = match &surface.warp {
+            WarpKind::Bezier(b) => Ok(WarpKind::Quad(b.outer_quad())),
+            WarpKind::Quad(_) => surface
+                .warp
+                .to_bezier(state.mesh_cols.max(1), state.mesh_rows.max(1))
+                .map(WarpKind::Bezier),
         };
         if let Ok(w) = warp {
             editor.set_warp(id, w);

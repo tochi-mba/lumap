@@ -25,16 +25,14 @@ pub fn inspector(
                 Selection::None => step_inspector(ui, editor, state, actions),
                 Selection::Output(id) => {
                     state.return_to_surface = None;
-                    super::steps::setup::projector_inspector(ui, editor, &id, monitors, state);
+                    super::steps::setup::projector_inspector(
+                        ui, editor, &id, monitors, state, actions,
+                    );
                 }
                 Selection::Surface { id, mask } => {
                     state.return_to_surface = None;
-                    super::steps::map::surface_panel(ui, editor, &id, mask, state);
-                    if matches!(state.step, Step::Map | Step::Setup) {
-                        ui.separator();
-                        align_sheet::start_button(ui, actions, Some(&id));
-                        crate::editor::scan::closer::sheet::button(ui, actions, &id);
-                    } else if state.step == Step::Content {
+                    super::steps::map::surface_panel(ui, editor, &id, mask, state, actions);
+                    if state.step == Step::Content {
                         if let Some(source_id) =
                             editor.project.surface(&id).map(|s| s.source.clone())
                         {
@@ -86,6 +84,16 @@ fn step_inspector(
                     .clicked()
                 {
                     editor.suggest_blends();
+                }
+                if editor.scans.ready().len() >= 2
+                    && ui
+                        .button("Use measured blends")
+                        .on_hover_text(
+                            "Set blend widths from where scanned projectors actually overlap",
+                        )
+                        .clicked()
+                {
+                    actions.measured_blends = true;
                 }
             });
             if !editor.project.surfaces.is_empty() {

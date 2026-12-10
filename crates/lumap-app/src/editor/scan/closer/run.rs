@@ -100,6 +100,11 @@ impl Run {
         &self.scan
     }
 
+    /// Projector pixel box `[left, top, width, height]` of this close-up area.
+    pub fn area(&self) -> [u32; 4] {
+        self.scan.area
+    }
+
     /// Moves the job on. `None` while it runs; what it read, or why it stopped, when it ends.
     /// The projector is given back either way.
     pub fn tick(&mut self, app: &mut LumapApp, now: Instant) -> Option<Result<Read, String>> {

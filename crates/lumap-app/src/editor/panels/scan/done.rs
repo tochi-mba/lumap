@@ -7,7 +7,7 @@ use super::super::super::scan::{reveal, Kind, ScanData, ScanSession, CAMERA_MOVE
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::{caption, fit, inked, pane, spoken, texture, uv, ScanUi};
-use crate::theme::{LIVE, SIGNAL};
+use crate::theme::{INFO, LIVE, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL, WARNING};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 use std::sync::Arc;
 use std::time::Instant;
@@ -27,6 +27,10 @@ pub(super) struct Results {
     photo: egui::TextureHandle,
     edges: egui::TextureHandle,
     relief: Option<egui::TextureHandle>,
+    focus: Option<egui::TextureHandle>,
+    /// Share of pixels `(sharp%, soft%, blurred%)` across measured projector space.
+    focus_stats: Option<(f64, f64, f64)>,
+    unreached: Option<egui::TextureHandle>,
     /// When they were first shown (egui time): the found surfaces draw in from then.
     shown: f64,
 }
@@ -205,6 +209,47 @@ fn result(
     if ui_state.results.as_ref().is_none_or(|r| r.key != key) {
         let ctx = ui.ctx();
         let soft = egui::TextureOptions::LINEAR;
+        let (focus_tex, focus_stats) = if scan.sharp.width > 0 {
+            let field = lumap_vision::focus::field(&scan.sharp, &scan.map, 160);
+            if field.any() {
+                let mut total = 0usize;
+                let (mut s, mut sf, mut bl) = (0usize, 0usize, 0usize);
+                let mut rgba = Vec::with_capacity(field.px.len() * 4);
+                for &p in &field.px {
+                    rgba.extend_from_slice(&crate::editor::focus_view::heat(p));
+                    if let Some(px) = p {
+                        total += 1;
+                        match lumap_vision::focus::Band::of(f64::from(px)) {
+                            lumap_vision::focus::Band::Sharp => s += 1,
+                            lumap_vision::focus::Band::Soft => sf += 1,
+                            lumap_vision::focus::Band::Blurred => bl += 1,
+                        }
+                    }
+                }
+                let ci = egui::ColorImage::from_rgba_unmultiplied(
+                    [field.width as usize, field.height as usize],
+                    &rgba,
+                );
+                let tex = ctx.load_texture("scan-done-focus", ci, soft);
+                let denom = total.max(1) as f64;
+                let stats = (
+                    s as f64 / denom * 100.0,
+                    sf as f64 / denom * 100.0,
+                    bl as f64 / denom * 100.0,
+                );
+                (Some(tex), Some(stats))
+            } else {
+                (None, None)
+            }
+        } else {
+            (None, None)
+        };
+        let unreached_tex = scan
+            .unreached_heat(
+                240,
+                [OVERLAY_SHADOW.r(), OVERLAY_SHADOW.g(), OVERLAY_SHADOW.b()],
+            )
+            .map(|u| texture(ctx, "scan-done-unreached", &u, soft));
         ui_state.results = Some(Results {
             key,
             photo: texture(ctx, "scan-photo", &scan.photo, soft),
@@ -212,6 +257,9 @@ fn result(
             relief: scan
                 .relief(480)
                 .map(|relief| texture(ctx, "scan-relief", &relief, soft)),
+            focus: focus_tex,
+            focus_stats,
+            unreached: unreached_tex,
             shown: t,
         });
     }
@@ -223,6 +271,37 @@ fn result(
     let Some(results) = &ui_state.results else {
         return;
     };
+    let mut show_focus = ui_state.done_focus;
+    let mut show_unreached = ui_state.done_unreached;
+    let mut show_troubles = !ui_state.done_hide_troubles;
+    let mut show_features = ui_state.done_features;
+
+    ui.horizontal_wrapped(|ui| {
+        if results.relief.is_some() {
+            let mut shade = !flat;
+            ui.toggle_value(&mut shade, "Relief")
+                .on_hover_text("Shade everything standing off the main wall");
+            flat = !shade;
+        }
+        if results.focus.is_some() {
+            ui.toggle_value(&mut show_focus, "Focus blur")
+                .on_hover_text("Overlay measured projector blur (yellow = soft, coral = blurred)");
+        }
+        if results.unreached.is_some() {
+            ui.toggle_value(&mut show_unreached, "Unreached shadows")
+                .on_hover_text("Overlay shadowed camera pixels blocked from projector light");
+        }
+        if !scan.stats.troubles.is_empty() {
+            ui.toggle_value(&mut show_troubles, "Troubles")
+                .on_hover_text("Highlight clipped, washed-out, or blurred trouble regions");
+        }
+        if !scan.features.is_empty() {
+            ui.toggle_value(&mut show_features, "Room features")
+                .on_hover_text("Outline detected ledges, lips, corners, and clutter");
+        }
+    });
+    ui.add_space(4.0);
+
     let width = (ui.available_width() * 0.62).floor();
     let size = egui::vec2(width, (width * 9.0 / 16.0).round());
     ui.horizontal_top(|ui| {
@@ -233,6 +312,16 @@ fn result(
         painter.image(results.photo.id(), picture, uv(), Color32::WHITE);
         if let (false, Some(relief)) = (flat, &results.relief) {
             painter.image(relief.id(), picture, uv(), SIGNAL.gamma_multiply(0.4));
+        }
+        if show_focus {
+            if let Some(focus_tex) = &results.focus {
+                painter.image(focus_tex.id(), picture, uv(), Color32::WHITE);
+            }
+        }
+        if show_unreached {
+            if let Some(unreached_tex) = &results.unreached {
+                painter.image(unreached_tex.id(), picture, uv(), Color32::WHITE);
+            }
         }
         let playing = editor
             .reveal
@@ -260,6 +349,32 @@ fn result(
                 ui.ctx().request_repaint();
             }
         }
+        if show_features {
+            for feat in &scan.features {
+                if feat.outline.len() < 3 {
+                    continue;
+                }
+                let col = if feat.keep_dark {
+                    OVERLAY_CLUTTER
+                } else {
+                    INFO
+                };
+                let pts: Vec<Pos2> = feat
+                    .outline
+                    .iter()
+                    .map(|p| {
+                        egui::pos2(
+                            picture.min.x + p.x as f32 * picture.width(),
+                            picture.min.y + p.y as f32 * picture.height(),
+                        )
+                    })
+                    .collect();
+                painter.add(egui::Shape::closed_line(pts, Stroke::new(1.5, col)));
+            }
+        }
+        if show_troubles {
+            paint_trouble_boxes(&painter, picture, scan);
+        }
         caption(&painter, rect, "THROUGH THE PROJECTOR");
         if let Some(at) = response.hover_pos().filter(|p| picture.contains(*p)) {
             let px = ((at.x - picture.min.x) / picture.width() * pw as f32) as u32;
@@ -268,24 +383,63 @@ fn result(
         }
         ui.add_space(8.0);
         ui.vertical(|ui| {
-            facts(ui, session, scan, took);
-            if results.relief.is_some() {
-                let mut shade = !flat;
-                ui.add_space(4.0);
-                if ui
-                    .checkbox(&mut shade, "Shade what stands off the wall")
-                    .on_hover_text(
-                        "Everything the scan found in front of the wall, or on another wall: \
-                         the stronger the shade, the further off it stands.",
-                    )
-                    .changed()
-                {
-                    flat = !shade;
-                }
-            }
+            facts(ui, session, scan, results.focus_stats, took);
         });
     });
     ui_state.flat = flat;
+    ui_state.done_focus = show_focus;
+    ui_state.done_unreached = show_unreached;
+    ui_state.done_hide_troubles = !show_troubles;
+    ui_state.done_features = show_features;
+}
+
+fn paint_trouble_boxes(painter: &egui::Painter, picture: Rect, scan: &ScanData) {
+    let pw = scan.photo.width.max(1) as f32;
+    let ph = scan.photo.height.max(1) as f32;
+    for trouble in &scan.stats.troubles {
+        let [cx0, cy0, cw, ch] = trouble.area;
+        let cx1 = (cx0 + cw).min(scan.corr.cam_w);
+        let cy1 = (cy0 + ch).min(scan.corr.cam_h);
+        let (mut min_x, mut min_y) = (f32::INFINITY, f32::INFINITY);
+        let (mut max_x, mut max_y) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+        for cy in (cy0..cy1).step_by(4) {
+            for cx in (cx0..cx1).step_by(4) {
+                if let Some(p) = scan.corr.get(cx, cy) {
+                    min_x = min_x.min(p.x as f32);
+                    min_y = min_y.min(p.y as f32);
+                    max_x = max_x.max(p.x as f32);
+                    max_y = max_y.max(p.y as f32);
+                }
+            }
+        }
+        if !min_x.is_finite() || max_x <= min_x || max_y <= min_y {
+            continue;
+        }
+        let r = Rect::from_min_max(
+            egui::pos2(
+                picture.min.x + (min_x / pw).clamp(0.0, 1.0) * picture.width(),
+                picture.min.y + (min_y / ph).clamp(0.0, 1.0) * picture.height(),
+            ),
+            egui::pos2(
+                picture.min.x + (max_x / pw).clamp(0.0, 1.0) * picture.width(),
+                picture.min.y + (max_y / ph).clamp(0.0, 1.0) * picture.height(),
+            ),
+        );
+        let (tag, col) = match trouble.kind.as_str() {
+            "clipped" => ("Bright", LIVE),
+            "washed" => ("Washed", LIVE),
+            _ => ("Blurred", WARNING),
+        };
+        painter.rect_stroke(r, 2.0, Stroke::new(1.5, col), egui::StrokeKind::Inside);
+        inked(
+            painter,
+            r.min + egui::vec2(3.0, 2.0),
+            egui::Align2::LEFT_TOP,
+            tag,
+            10.0,
+            col,
+        );
+    }
 }
 
 /// What stands at a projector pixel: the wall, something off it, or nothing the camera saw.
@@ -344,7 +498,13 @@ fn found(painter: &egui::Painter, picture: Rect, scan: &ScanData, age: f32) -> b
 }
 
 /// The facts of one projector's scan.
-fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option<f64>) {
+fn facts(
+    ui: &mut egui::Ui,
+    session: &ScanSession,
+    scan: &ScanData,
+    focus_stats: Option<(f64, f64, f64)>,
+    took: Option<f64>,
+) {
     ui.label(
         RichText::new(&scan.projector)
             .family(crate::theme::strong_family())
@@ -352,6 +512,15 @@ fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option
     );
     ui.label(format!("{:.0}% seen", scan.stats.coverage * 100.0))
         .on_hover_text("The share of this projector's pixels the camera saw.");
+    if let Some((sharp, soft, blurred)) = focus_stats {
+        ui.label(
+            RichText::new(format!(
+                "Focus: {sharp:.0}% sharp · {soft:.0}% soft · {blurred:.0}% blurred"
+            ))
+            .weak()
+            .small(),
+        );
+    }
     if scan.stats.careful {
         let how = if scan.stats.merged {
             "Scanned carefully for daylight, over the earlier scan"
@@ -365,9 +534,14 @@ fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option
     }
     let cut = scan.map.cut_off_edges(scan.corr.cam_w, scan.corr.cam_h);
     if let Some(edge) = cut.first() {
+        let edge_name = match edge {
+            lumap_vision::correspondence::Edge::Left => "left edge",
+            lumap_vision::correspondence::Edge::Right => "right edge",
+            lumap_vision::correspondence::Edge::Top => "top edge",
+            lumap_vision::correspondence::Edge::Bottom => "bottom edge",
+        };
         ui.label(
-            RichText::new(format!("cut off at the {edge:?}: aim the camera wider").to_lowercase())
-                .color(LIVE),
+            RichText::new(format!("Cut off at the {edge_name}: aim the camera wider")).color(LIVE),
         );
     }
     ui.label(format!("{} surface(s) found", scan.found.len()));
@@ -376,6 +550,16 @@ fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option
             RichText::new(format!("{}. {}", i + 1, surface.label))
                 .weak()
                 .small(),
+        );
+    }
+    if scan.found.len() > MOST {
+        ui.label(
+            RichText::new(format!(
+                "+ {} more found — see all in Map",
+                scan.found.len() - MOST
+            ))
+            .weak()
+            .small(),
         );
     }
     if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
@@ -389,17 +573,17 @@ fn facts(ui: &mut egui::Ui, session: &ScanSession, scan: &ScanData, took: Option
     }
     for trouble in &scan.stats.troubles {
         let what = match trouble.kind.as_str() {
-            "clipped" => "Too bright to read",
-            "washed" => "Washed out by room light",
-            _ => "Blurred",
+            "clipped" => "Too bright to read (box shown)",
+            "washed" => "Washed out by room light (box shown)",
+            _ => "Blurred area (box shown)",
         };
-        let [x, y, w, h] = trouble.area;
-        ui.label(
-            RichText::new(format!("{what} near ({}, {})", x + w / 2, y + h / 2))
-                .color(LIVE)
-                .small(),
-        )
-        .on_hover_text(&trouble.text);
+        let col = if trouble.kind == "blurred" {
+            WARNING
+        } else {
+            LIVE
+        };
+        ui.label(RichText::new(what).color(col).small())
+            .on_hover_text(&trouble.text);
     }
     ui.add_space(4.0);
     let (cw, ch) = scan.stats.camera_size;

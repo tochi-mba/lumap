@@ -98,21 +98,6 @@ impl FocusView {
     }
 }
 
-/// The toolbar's two toggles, for a projector with a scan.
-pub fn toggles(ui: &mut egui::Ui, view: &mut FocusView, scan: &ScanData) {
-    let measured = scan.sharp.width > 0;
-    ui.add_enabled_ui(measured, |ui| {
-        ui.toggle_value(&mut view.map, "Focus map")
-            .on_hover_text("How sharp this projector's picture is across the room, from the scan")
-            .on_disabled_hover_text("This scan did not measure focus: scan again to see it");
-    });
-    ui.toggle_value(&mut view.preview, "Room preview")
-        .on_hover_text(
-            "Simulates the room's blur, cast shadows, and ambient washout from the scan. \
-             Projector windows stay sharp",
-        );
-}
-
 /// Draws `scene` into `rect` like [`super::outputs::paint_scene`], simulating the scan's blur,
 /// cast shadows, and ambient washout when Room preview is on. Only for previews in the editor.
 pub fn paint_scene(

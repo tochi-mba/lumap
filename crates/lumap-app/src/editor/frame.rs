@@ -153,7 +153,7 @@ impl LumapApp {
                     &mut actions,
                     step,
                 );
-                if self.canvas.stage {
+                if self.canvas.is_stage() {
                     stage::show(
                         ui,
                         &mut self.editor,
@@ -166,7 +166,7 @@ impl LumapApp {
                 }
             });
         if step == panels::shell::Step::Map {
-            panels::steps::map::action_bar(ctx, &mut self.editor, &self.canvas);
+            panels::steps::map::action_bar(ctx, &mut self.editor, &self.canvas, &self.panels);
         }
         if matches!(
             step,
@@ -327,6 +327,10 @@ impl LumapApp {
         }
         if actions.review_found {
             self.review_found();
+        }
+        if actions.show_unreached {
+            self.canvas.view = canvas::CanvasView::Projector;
+            self.canvas.show_unreached = true;
         }
     }
 
