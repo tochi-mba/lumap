@@ -72,6 +72,9 @@ pub struct GameConfig {
     /// Draw live semantic surface alignment outlines and safe-margin labels over the projector wall.
     #[serde(default)]
     pub show_surface_guides: bool,
+    /// Optional linked folder where Stage Kit assets auto-sync whenever mapped surfaces change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage_sync_dir: Option<String>,
 }
 
 impl Default for GameConfig {
@@ -93,6 +96,7 @@ impl Default for GameConfig {
             controller_locations: Vec::new(),
             clip_to_surfaces: false,
             show_surface_guides: false,
+            stage_sync_dir: None,
         }
     }
 }
@@ -250,6 +254,176 @@ impl StageKit {
     /// Serialises this stage kit as pretty JSON.
     pub fn to_json_pretty(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string_pretty(self)
+    }
+}
+
+/// Live incoming Spout/built-in game frame health metrics displayed in the Game Mode card.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct FrameDiagnostics {
+    /// Received frame width in pixels.
+    pub width: u32,
+    /// Received frame height in pixels.
+    pub height: u32,
+    /// Stage Kit canvas width expected by mapped surfaces.
+    pub expected_width: u32,
+    /// Stage Kit canvas height expected by mapped surfaces.
+    pub expected_height: u32,
+    /// True when the incoming resolution matches `stage.json`.
+    pub resolution_matches: bool,
+    /// Percentage of sampled edge pixels brighter than near-black (`> 12` per channel).
+    pub non_black_border_pct: f32,
+    /// True when more than 25% of sampled border pixels are non-black (skybox/clear-color bleed).
+    pub edge_bleed_warning: bool,
+    /// Smoothed live frame rate measured from distinct arrived frames.
+    pub fps: f32,
+}
+
+/// Computes which calibrated surface on `output_id` contains normalised projector coordinate
+/// `norm_xy` and returns `(surface_id, [u, v])` in that surface's local `0..=1` coordinates.
+/// Architectural surfaces are tested by descending `z`, falling back to backdrop surfaces only
+/// if no foreground surface hits.
+#[must_use]
+pub fn hit_surface_uv(
+    project: &Project,
+    output_id: &str,
+    norm_xy: Vec2,
+) -> Option<(String, [f32; 2])> {
+    let kit = build_stage_kit(project);
+    let backdrop_ids: std::collections::HashSet<&str> = kit
+        .surfaces
+        .iter()
+        .filter(|s| s.is_backdrop)
+        .map(|s| s.id.as_str())
+        .collect();
+    let mut candidates: Vec<&Surface> = project
+        .surfaces
+        .iter()
+        .filter(|s| s.output == output_id && s.visible && s.opacity > 0.0)
+        .collect();
+    candidates.sort_by_key(|s| {
+        (
+            std::cmp::Reverse(!backdrop_ids.contains(s.id.as_str())),
+            std::cmp::Reverse(s.z),
+        )
+    });
+
+    for s in candidates {
+        match &s.warp {
+            WarpKind::Quad(q) => {
+                if let Ok(h) = q.homography() {
+                    if let Some(uv) = h.inverse_matrix().apply(norm_xy) {
+                        if (0.0..=1.0).contains(&uv.x) && (0.0..=1.0).contains(&uv.y) {
+                            return Some((s.id.clone(), [uv.x as f32, uv.y as f32]));
+                        }
+                    }
+                }
+            }
+            WarpKind::Bezier(b) => {
+                let c = [
+                    b.evaluate(0.0, 0.0),
+                    b.evaluate(1.0, 0.0),
+                    b.evaluate(1.0, 1.0),
+                    b.evaluate(0.0, 1.0),
+                ];
+                let min_x = c.iter().map(|p| p.x).fold(f64::INFINITY, f64::min);
+                let max_x = c.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max);
+                let min_y = c.iter().map(|p| p.y).fold(f64::INFINITY, f64::min);
+                let max_y = c.iter().map(|p| p.y).fold(f64::NEG_INFINITY, f64::max);
+                let w = (max_x - min_x).max(1e-6);
+                let h = (max_y - min_y).max(1e-6);
+                let u = (norm_xy.x - min_x) / w;
+                let v = (norm_xy.y - min_y) / h;
+                if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
+                    return Some((s.id.clone(), [u as f32, v as f32]));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Deterministic FNV-1a layout fingerprint of `kit` so live auto-sync re-exports only when
+/// canvas size, Spout/OSC settings, or calibrated surface geometry actually change.
+#[must_use]
+pub fn stage_layout_fingerprint(kit: &StageKit) -> u64 {
+    const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0100_0000_01b3;
+    let mut hash = OFFSET;
+    let mix_bytes = |h: &mut u64, bytes: &[u8]| {
+        for &b in bytes {
+            *h ^= u64::from(b);
+            *h = h.wrapping_mul(PRIME);
+        }
+    };
+    mix_bytes(&mut hash, &kit.canvas_width.to_le_bytes());
+    mix_bytes(&mut hash, &kit.canvas_height.to_le_bytes());
+    mix_bytes(&mut hash, kit.spout_sender.as_bytes());
+    mix_bytes(&mut hash, &kit.osc_port.to_le_bytes());
+    mix_bytes(&mut hash, &(kit.surfaces.len() as u64).to_le_bytes());
+    for s in &kit.surfaces {
+        mix_bytes(&mut hash, s.id.as_bytes());
+        mix_bytes(&mut hash, s.output_id.as_bytes());
+        mix_bytes(&mut hash, s.role.as_bytes());
+        mix_bytes(&mut hash, &[u8::from(s.is_backdrop)]);
+        mix_bytes(&mut hash, &s.z.to_le_bytes());
+        for c in s.corners_flat {
+            mix_bytes(&mut hash, &c.to_bits().to_le_bytes());
+        }
+    }
+    hash
+}
+
+/// Samples border pixels and resolution of an incoming RGBA8 game frame for live alignment and
+/// edge-bleed warnings (`O(1)` per frame, bounded to <= 260 pixel lookups).
+#[must_use]
+pub fn analyze_game_frame(
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+    expected: (u32, u32),
+    fps: f32,
+) -> FrameDiagnostics {
+    let mut non_black = 0u32;
+    let mut total = 0u32;
+    if width > 0 && height > 0 && rgba.len() >= (width as usize * height as usize * 4) {
+        let step_x = (width / 64).max(1);
+        let step_y = (height / 64).max(1);
+        let mut check = |x: u32, y: u32| {
+            let idx = ((y * width + x) * 4) as usize;
+            if let Some(px) = rgba.get(idx..idx + 3) {
+                total += 1;
+                if px[0].max(px[1]).max(px[2]) > 12 {
+                    non_black += 1;
+                }
+            }
+        };
+        for x in (0..width).step_by(step_x as usize) {
+            check(x, 0);
+            if height > 1 {
+                check(x, height - 1);
+            }
+        }
+        for y in (0..height).step_by(step_y as usize) {
+            check(0, y);
+            if width > 1 {
+                check(width - 1, y);
+            }
+        }
+    }
+    let non_black_border_pct = if total > 0 {
+        (non_black as f32 / total as f32) * 100.0
+    } else {
+        0.0
+    };
+    FrameDiagnostics {
+        width,
+        height,
+        expected_width: expected.0,
+        expected_height: expected.1,
+        resolution_matches: (width, height) == expected,
+        non_black_border_pct,
+        edge_bleed_warning: non_black_border_pct > 25.0,
+        fps,
     }
 }
 
@@ -1086,5 +1260,50 @@ mod tests {
         let clipped = p.with_game(GAME_SOURCE_ID);
         assert!(!clipped.surfaces.iter().any(|s| s.id == "room"));
         assert!(clipped.surfaces.iter().any(|s| s.id == "status_door"));
+    }
+
+    #[test]
+    fn hit_surface_uv_prioritizes_foreground_architectural_quads() {
+        let text = include_str!("../../../examples/atelier-room-game.lumap.toml");
+        let p = Project::from_toml(text).unwrap();
+        let door = p.surface("status_door").unwrap();
+        let center = match &door.warp {
+            WarpKind::Quad(q) => q.centroid(),
+            WarpKind::Bezier(_) => panic!(),
+        };
+        let (sid, uv) = hit_surface_uv(&p, "wall", center).unwrap();
+        assert_eq!(sid, "status_door");
+        assert!((uv[0] - 0.5).abs() < 0.05 && (uv[1] - 0.5).abs() < 0.05);
+
+        // Outside foreground quads on the open wall falls back to "room" backdrop.
+        let (fallback, _) = hit_surface_uv(&p, "wall", Vec2::new(0.5, 0.92)).unwrap();
+        assert_eq!(fallback, "room");
+    }
+
+    #[test]
+    fn stage_layout_fingerprint_and_frame_diagnostics_work() {
+        let text = include_str!("../../../examples/atelier-room-game.lumap.toml");
+        let mut p = Project::from_toml(text).unwrap();
+        let kit_a = build_stage_kit(&p);
+        let fp_a = stage_layout_fingerprint(&kit_a);
+        assert_eq!(fp_a, stage_layout_fingerprint(&kit_a));
+
+        if let Some(s) = p.surface_mut("pulse_wall") {
+            if let WarpKind::Quad(ref mut q) = s.warp {
+                q.corners[0].x += 0.02;
+            }
+        }
+        let fp_b = stage_layout_fingerprint(&build_stage_kit(&p));
+        assert_ne!(fp_a, fp_b);
+
+        let black = vec![0u8; 64 * 64 * 4];
+        let ok_diag = analyze_game_frame(64, 64, &black, (64, 64), 60.0);
+        assert!(ok_diag.resolution_matches);
+        assert!(!ok_diag.edge_bleed_warning);
+
+        let skybox = vec![90u8; 64 * 64 * 4];
+        let bad_diag = analyze_game_frame(64, 64, &skybox, (1920, 1080), 59.5);
+        assert!(!bad_diag.resolution_matches);
+        assert!(bad_diag.edge_bleed_warning);
     }
 }

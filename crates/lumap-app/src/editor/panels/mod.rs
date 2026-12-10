@@ -174,8 +174,10 @@ pub struct Actions {
     pub scan_reveal: bool,
     /// Shift the scans by this camera move (across, down, camera pixels).
     pub follow_camera: Option<(f64, f64)>,
-    /// Export the Game Mode Stage Kit (`stage.json` + `stage_template.png`).
+    /// Export the Game Mode Stage Kit (`stage.json` + `stage_template.png` + `stage_mask.png`).
     pub export_stage_kit: bool,
+    /// Pick and link an auto-sync folder for live Stage Kit reloads.
+    pub link_stage_sync: bool,
     /// Start (`Some(true)`) or cancel (`Some(false)`) controller lightbar location scan.
     pub locate_controller: Option<bool>,
 }

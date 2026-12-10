@@ -23,6 +23,7 @@ pub fn act(app: &mut LumapApp, action: &Action) -> Result<Option<Value>, String>
             rumble,
             clip_to_surfaces,
             show_surface_guides,
+            stage_sync_dir,
         } => {
             if let Some(sender) = sender {
                 let name = sender.clone();
@@ -33,6 +34,14 @@ pub fn act(app: &mut LumapApp, action: &Action) -> Result<Option<Value>, String>
             }
             if let Some(guides) = *show_surface_guides {
                 e.game_settings(|g| g.show_surface_guides = guides);
+            }
+            if let Some(sync_dir) = stage_sync_dir {
+                let trimmed = sync_dir.trim();
+                if trimmed.is_empty() {
+                    e.set_stage_sync_dir(None);
+                } else {
+                    e.set_stage_sync_dir(Some(Path::new(trimmed).to_path_buf()));
+                }
             }
             match builtin {
                 Some(true) => e.start_builtin_game(),
@@ -285,6 +294,17 @@ pub fn state(app: &LumapApp) -> Value {
         "builtin": standing.builtin_active,
         "clip_to_surfaces": e.project.game.clip_to_surfaces,
         "show_surface_guides": e.project.game.show_surface_guides,
+        "stage_sync_dir": e.project.game.stage_sync_dir,
+        "diagnostics": e.game.diagnostics.map(|d| json!({
+            "width": d.width,
+            "height": d.height,
+            "expected_width": d.expected_width,
+            "expected_height": d.expected_height,
+            "resolution_matches": d.resolution_matches,
+            "non_black_border_pct": d.non_black_border_pct,
+            "edge_bleed_warning": d.edge_bleed_warning,
+            "fps": d.fps,
+        })),
         "hud": hud,
         "last_export": standing.last_export.map(|p| p.display().to_string()),
         "controller": {
@@ -342,6 +362,7 @@ mod tests {
                 rumble: Some("portal".into()),
                 clip_to_surfaces: Some(true),
                 show_surface_guides: Some(true),
+                stage_sync_dir: Some(dir.path().display().to_string()),
             },
         )
         .unwrap()
@@ -352,6 +373,7 @@ mod tests {
         assert_eq!(started["phase"], "live");
         assert_eq!(started["clip_to_surfaces"], true);
         assert_eq!(started["show_surface_guides"], true);
+        assert!(started["stage_sync_dir"].is_string());
         assert!(started["hud"]["waiting_launch"].as_bool().unwrap());
         assert!(dir.path().join("stage.json").is_file());
         assert!(dir.path().join("stage_mask.png").is_file());
@@ -368,6 +390,7 @@ mod tests {
                 rumble: None,
                 clip_to_surfaces: None,
                 show_surface_guides: None,
+                stage_sync_dir: None,
             },
         )
         .unwrap()
@@ -385,6 +408,7 @@ mod tests {
                 rumble: None,
                 clip_to_surfaces: Some(false),
                 show_surface_guides: Some(false),
+                stage_sync_dir: Some(String::new()),
             },
         )
         .unwrap()
@@ -393,6 +417,7 @@ mod tests {
         assert_eq!(stopped["builtin"], false);
         assert_eq!(stopped["clip_to_surfaces"], false);
         assert_eq!(stopped["show_surface_guides"], false);
+        assert!(stopped["stage_sync_dir"].is_null());
         assert_eq!(stopped["sender"], "unity-stage");
     }
 

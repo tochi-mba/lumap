@@ -580,6 +580,10 @@ impl LumapApp {
         if self.editor.tick_show(clock) > 0 || self.editor.show_busy() {
             ctx.request_repaint();
         }
+        self.editor.sample_game_diagnostics(now);
+        if self.editor.sync_stage_kit_if_needed(now) {
+            self.notify_game_stage_reload();
+        }
         clock
     }
 
@@ -892,6 +896,9 @@ impl LumapApp {
         }
         if actions.export_stage_kit {
             self.export_stage_kit_dialog();
+        }
+        if actions.link_stage_sync {
+            self.link_stage_sync_dialog();
         }
         if let Some(path) = actions.ffmpeg_path {
             if path != self.settings.ffmpeg_path {

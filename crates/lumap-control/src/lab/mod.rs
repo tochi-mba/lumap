@@ -574,6 +574,9 @@ pub enum Action {
         /// Draw live semantic surface alignment outlines and safe margins on the projector wall.
         #[serde(default)]
         show_surface_guides: Option<bool>,
+        /// Link a Stage Kit auto-sync folder (pass empty string `""` to unlink).
+        #[serde(default)]
+        stage_sync_dir: Option<String>,
     },
     /// Controller Room Lamp controls: priority mode, animated effect, ambient behaviour,
     /// brightness, RGB colour, and game reactivity.

@@ -110,6 +110,47 @@ namespace Lumap.GameMode
         /// <summary>Turns off the DualShock 4 lightbar LED.</summary>
         public static void LightbarOff() => SendLightbarSpec("off");
 
+        /// <summary>Advances lumap's show cue list cleanly when a game event hits.</summary>
+        public static void NextCue() => SendOscFloat("/cue/go", 1f);
+
+        /// <summary>Triggers a specific cue id in lumap's show.</summary>
+        public static void TriggerCue(string cueId)
+        {
+            if (!string.IsNullOrEmpty(cueId))
+            {
+                SendOscFloat($"/cue/{cueId}/go", 1f);
+            }
+        }
+
+        /// <summary>Stops active cue playback in lumap.</summary>
+        public static void StopCue() => SendOscFloat("/cue/stop", 1f);
+
+        /// <summary>Dispatches a lumap notification banner / IFTTT automation trigger.</summary>
+        public static void Notify(string topic, string message)
+        {
+            if (_instance != null && !string.IsNullOrEmpty(topic))
+            {
+                _instance.SendOsc($"/notify/{topic}", message ?? string.Empty);
+            }
+        }
+
+        /// <summary>Toggles room blackout in lumap.</summary>
+        public static void SetBlackout(bool on)
+        {
+            if (_instance != null)
+            {
+                _instance.SendOscBool("/show/blackout", on);
+            }
+        }
+
+        static void SendOscFloat(string address, float value)
+        {
+            if (_instance != null)
+            {
+                _instance.SendOscFloatPacket(address, value);
+            }
+        }
+
         static void SendPreset(string spec)
         {
             if (_instance != null)
@@ -138,19 +179,59 @@ namespace Lumap.GameMode
 
         void SendOsc(string address, string spec)
         {
+            SendRaw(EncodeOscString(address, spec));
+        }
+
+        void SendOscFloatPacket(string address, float value)
+        {
+            SendRaw(EncodeOscFloat(address, value));
+        }
+
+        void SendOscBool(string address, bool value)
+        {
+            SendRaw(EncodeOscBool(address, value));
+        }
+
+        void SendRaw(byte[] pkt)
+        {
             if (_udp == null || string.IsNullOrEmpty(host) || port <= 0)
             {
                 return;
             }
             try
             {
-                byte[] pkt = EncodeOscString(address, spec);
                 _udp.Send(pkt, pkt.Length, host, port);
             }
             catch
             {
                 // Non-blocking best-effort UDP; never stall Unity's frame loop.
             }
+        }
+
+        static byte[] EncodeOscFloat(string address, float value)
+        {
+            int addrLen = PaddedLen(address);
+            int tagLen = PaddedLen(",f");
+            byte[] buf = new byte[addrLen + tagLen + 4];
+            WritePadded(buf, 0, address);
+            WritePadded(buf, addrLen, ",f");
+            byte[] le = BitConverter.GetBytes(value);
+            buf[addrLen + tagLen] = le[3];
+            buf[addrLen + tagLen + 1] = le[2];
+            buf[addrLen + tagLen + 2] = le[1];
+            buf[addrLen + tagLen + 3] = le[0];
+            return buf;
+        }
+
+        static byte[] EncodeOscBool(string address, bool value)
+        {
+            int addrLen = PaddedLen(address);
+            string tag = value ? ",T" : ",F";
+            int tagLen = PaddedLen(tag);
+            byte[] buf = new byte[addrLen + tagLen];
+            WritePadded(buf, 0, address);
+            WritePadded(buf, addrLen, tag);
+            return buf;
         }
 
         static byte[] EncodeOscString(string address, string arg)

@@ -17,6 +17,8 @@ Play games live across your calibrated projection-mapped surfaces on the same Wi
    Inside lumap (**4 Show → Game Mode → Surface adherence**), you can also toggle:
    - **Clip to calibrated surfaces only** (`clip_to_surfaces`): hides full-room backdrop surfaces while playing so external games adhere strictly to mapped walls, doors, and portals (just like Ambient Mode).
    - **Show surface alignment guides on wall** (`show_surface_guides`): overlays live calibrated surface borders, 8% safe margins, and role badges right on the projector wall while you tune your game.
+   - **Link auto-sync folder…** (`stage_sync_dir`): keeps `stage.json`, `stage_template.png`, and `stage_mask.png` synced live to your `Assets/StreamingAssets` folder and broadcasts `/lumap/stage/reload` over OSC (`LumapStage` automatically reloads in Play Mode without restarting!).
+   - **Live Spout & bleed diagnostics:** while Live, the Game Mode card reports incoming FPS, resolution match against `stage.json`, and non-black border bleed warnings (`> 25%` lit border pixels).
 
 ## 2. Set up your Unity scene (includes playable `LumapRoomBreaker.cs`)
 
@@ -37,12 +39,23 @@ Play games live across your calibrated projection-mapped surfaces on the same Wi
 2. Press **Play** in Unity (or launch your built `.exe`).
 3. lumap switches immediately from `Waiting` / `Fallback` to `Live` and maps your game across every calibrated surface.
 
-## 4. Optional: React to the room camera (OSC)
+## 4. Optional: React to the room camera & trigger cues (OSC)
 
 With **Stream camera events over OSC** enabled in lumap (default port `9001`), `LumapVisionOsc` fires UnityEvents for:
 - `/lumap/zone/<id>` (`float` `0..1`): motion/presence inside a camera zone.
 - `/lumap/point/0` (`x, y, strength`): tracked flashlight or laser dot in normalized camera coordinates.
 - `/lumap/hand/0` (`x, y, pinching`): tracked hand pinch point when hand tracking is active.
+- `/lumap/surface/<id>/hit` (`u, v, strength`): tracked spot projected into that calibrated surface's `0..1` coordinates.
+- `/lumap/surface/<id>/hover` (`u, v, pinching`): tracked hand projected into that calibrated surface's `0..1` coordinates.
+- `/lumap/stage/reload`: emitted whenever a linked Stage Kit auto-sync folder updates on disk (`LumapStage.ReloadStageKit()` reloads it live).
+
+And with `LumapHaptics` (sending to lumap's OSC port `9000`), your game can drive the whole room show:
+```csharp
+LumapHaptics.NextCue();
+LumapHaptics.TriggerCue("boss_defeat");
+LumapHaptics.Notify("victory", "Wave Cleared!");
+LumapHaptics.SetBlackout(false);
+```
 
 ## 5. DS4Windows 3.9.9 Controller & Easy Vibration (`LumapHaptics.cs`)
 

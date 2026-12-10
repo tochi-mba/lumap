@@ -15,7 +15,8 @@ physical wall using `source_quad` perspective warps.
 - Full-wall backdrop surfaces (`is_backdrop: true` — covering `>= 85%` of the stage, enclosing 2+ architectural surfaces over `>= 55%` area, or named `room`/`backdrop`/`background`/`canvas`/`full` over `>= 45%` area) are excluded from brick spawning in Room Breaker and can be hidden automatically during external Spout play with **Clip to calibrated surfaces only** (`[game].clip_to_surfaces = true`).
 - Unused enabled outputs with zero mapped surfaces do not inflate `canvas_width`/`canvas_height`, keeping single-active-projector layouts aligned 1:1.
 - Every surface includes `bounds` (`[x, y, w, h]` normalised 0..1), `corners` (4 normalised quad points), `corners_flat` (8-float array for Unity `JsonUtility`), `is_backdrop`, `z`, and `aspect_ratio` (rectified physical ratio so sprites/UI never stretch).
-- `lumap export-stage` writes `stage.json`, role-coded `stage_template.png` (with 3x3 perspective sub-grids and 8% safe margins), and `stage_mask.png` (white stencil over `#000000` black). Toggle `[game].show_surface_guides` to draw those alignment outlines directly on the projector wall over any running game.
+- `lumap export-stage` writes `stage.json`, role-coded `stage_template.png` (with 3x3 perspective sub-grids and 8% safe margins), and `stage_mask.png` (white stencil over `#000000` black). Toggle `[game].show_surface_guides` to draw those alignment outlines directly on the projector wall over any running game, or set `[game].stage_sync_dir` (**Link auto-sync folder…**) to auto-write updates + emit `/lumap/stage/reload` whenever surfaces change (`stage_layout_fingerprint`).
+- Live Spout frame health (`analyze_game_frame` / `FrameDiagnostics`) samples borders and dimensions to warn on resolution mismatches vs `stage.json` or non-black skybox/edge bleed (`> 25%` lit border pixels) and tracks FPS in the Game Mode card and `GET /lab/state` (`game.diagnostics`).
 
 ## 2. Pure Black & No Edge Bleed
 
@@ -49,6 +50,11 @@ non-blocking UDP OSC to `osc_host:osc_port`:
 - `/lumap/zone/<id>` (`float` `0..1`): motion/presence in a calibrated camera zone.
 - `/lumap/point/0` (`x, y, strength` normalised `0..1`): brightest moving torch/laser spot.
 - `/lumap/hand/0` (`x, y, pinching` normalised `0..1`): tracked hand tip + pinch state (`0`/`1`).
+- `/lumap/surface/<id>/hit` (`u, v, strength`): tracked spot projected into surface `<id>` local `0..1` coordinates (`hit_surface_uv`, prioritizing non-backdrop surfaces by descending `z`).
+- `/lumap/surface/<id>/hover` (`u, v, pinching`): tracked hand projected into surface `<id>` local `0..1` coordinates.
+- `/lumap/stage/reload` (`1.0`): emitted when `[game].stage_sync_dir` finishes an automatic re-export after layout edits.
+
+External games can also trigger show events back on lumap's OSC port (`9000`) via `LumapHaptics` (`NextCue()`, `TriggerCue(id)`, `StopCue()`, `Notify(topic, msg)`, `SetBlackout(on)`).
 
 ## 5. DS4Windows 3.9.9 Controller, Granular Haptics & Direct HID Lightbar
 

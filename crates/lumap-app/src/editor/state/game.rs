@@ -4,7 +4,8 @@
 use super::Editor;
 use lumap_core::arcade::{ArcadeHud, ArcadeInput, RoomBreaker};
 use lumap_core::game::{
-    build_stage_kit, resolve_lamp, GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID,
+    analyze_game_frame, build_stage_kit, resolve_lamp, stage_layout_fingerprint, FrameDiagnostics,
+    GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID,
 };
 use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
 use lumap_core::params::ParamValue;
@@ -136,6 +137,16 @@ pub struct GameRuntime {
     pub beacon_summary: Option<crate::editor::scan::beacon::BeaconSummary>,
     /// Short manual white-LED identify flash `(hid_index, expiry)` triggered from the UI.
     pub identify_flash: Option<(u8, Instant)>,
+    /// Live incoming game frame health metrics (resolution match, border bleed, FPS).
+    pub diagnostics: Option<FrameDiagnostics>,
+    /// Raw `Arc<Frame>` pointer observed on the previous diagnostics sample to count unique frames.
+    pub last_frame_ptr: usize,
+    /// Arrival timestamps of recent distinct game frames within a 1-second rolling window.
+    pub frame_times: std::collections::VecDeque<Instant>,
+    /// Layout fingerprint last written to `project.game.stage_sync_dir`.
+    pub last_synced_fingerprint: Option<u64>,
+    /// Timestamp of the last Stage Kit auto-sync attempt (used to debounce drags).
+    pub last_sync_at: Option<Instant>,
 }
 
 impl Default for GameRuntime {
@@ -167,6 +178,11 @@ impl Default for GameRuntime {
             beacon_view: None,
             beacon_summary: None,
             identify_flash: None,
+            diagnostics: None,
+            last_frame_ptr: 0,
+            frame_times: std::collections::VecDeque::new(),
+            last_synced_fingerprint: None,
+            last_sync_at: None,
         }
     }
 }
@@ -589,6 +605,115 @@ impl Editor {
         );
         Ok(out)
     }
+
+    /// Measures incoming Spout/built-in game resolution, border bleed, and live FPS.
+    pub fn sample_game_diagnostics(&mut self, now: Instant) {
+        if !self.project.game.enabled {
+            self.game.diagnostics = None;
+            self.game.last_frame_ptr = 0;
+            self.game.frame_times.clear();
+            return;
+        }
+        let Some(frame) = self
+            .sources
+            .frame(GAME_SOURCE_ID)
+            .filter(|_| self.sources.standby(GAME_SOURCE_ID).is_none())
+        else {
+            self.game.diagnostics = None;
+            return;
+        };
+        let ptr = Arc::as_ptr(&frame) as usize;
+        if ptr != self.game.last_frame_ptr {
+            self.game.last_frame_ptr = ptr;
+            self.game.frame_times.push_back(now);
+        }
+        while self
+            .game
+            .frame_times
+            .front()
+            .is_some_and(|&t| now.saturating_duration_since(t) > Duration::from_secs(1))
+        {
+            self.game.frame_times.pop_front();
+        }
+        let fps = self.game.frame_times.len() as f32;
+        let kit = build_stage_kit(&self.project);
+        let expected = if self.builtin_game_active() {
+            (ARCADE_WIDTH, ARCADE_HEIGHT)
+        } else {
+            (kit.canvas_width, kit.canvas_height)
+        };
+        self.game.diagnostics = Some(analyze_game_frame(
+            frame.width,
+            frame.height,
+            &frame.rgba,
+            expected,
+            fps,
+        ));
+    }
+
+    /// Links (or clears) an external Stage Kit sync folder so layout edits auto-export live.
+    pub fn set_stage_sync_dir(&mut self, dir: Option<PathBuf>) {
+        let next = dir
+            .as_deref()
+            .map(|p| p.display().to_string())
+            .filter(|s| !s.trim().is_empty());
+        self.game_settings(|g| g.stage_sync_dir = next);
+        self.game.last_synced_fingerprint = None;
+        self.game.last_sync_at = None;
+        if let Some(path) = dir {
+            if let Err(e) = self.export_stage_kit(&path) {
+                log::warn!("initial stage sync export failed: {e}");
+                self.status = format!("Stage auto-sync failed: {e}");
+            } else {
+                let kit = build_stage_kit(&self.project);
+                self.game.last_synced_fingerprint = Some(stage_layout_fingerprint(&kit));
+                self.game.last_sync_at = Some(Instant::now());
+            }
+        } else {
+            self.status = "Stage Kit auto-sync folder unlinked".to_string();
+        }
+    }
+
+    /// Re-exports `stage.json`, `stage_template.png`, and `stage_mask.png` to
+    /// `project.game.stage_sync_dir` whenever calibrated surfaces change (debounced to 350 ms).
+    /// Returns `true` when an updated Stage Kit was written.
+    pub fn sync_stage_kit_if_needed(&mut self, now: Instant) -> bool {
+        let Some(dir) = self
+            .project
+            .game
+            .stage_sync_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(PathBuf::from)
+        else {
+            return false;
+        };
+        let kit = build_stage_kit(&self.project);
+        let fp = stage_layout_fingerprint(&kit);
+        if self.game.last_synced_fingerprint == Some(fp) {
+            return false;
+        }
+        if self
+            .game
+            .last_sync_at
+            .is_some_and(|at| now.saturating_duration_since(at) < Duration::from_millis(350))
+        {
+            return false;
+        }
+        self.game.last_sync_at = Some(now);
+        match crate::cli::write_stage_kit(&self.project, &dir) {
+            Ok(_) => {
+                self.game.last_synced_fingerprint = Some(fp);
+                self.game.last_export = Some(dir);
+                true
+            }
+            Err(e) => {
+                log::warn!("stage kit auto-sync failed: {e}");
+                false
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -714,5 +839,37 @@ mod tests {
         assert!(e.game_lightbar_control(&ParamValue::Text("10, 20, 30, 15, 20".into())));
         assert_eq!(e.project.game.lightbar.flash_on, 15);
         assert_eq!(e.project.game.lightbar.flash_off, 20);
+    }
+
+    #[test]
+    fn sample_game_diagnostics_and_stage_sync_track_live_changes() {
+        let mut e = Editor::new(demo_project(), None);
+        e.toggle_game_mode(true);
+        // Simulate external Spout frame with wrong size and bright skybox border.
+        let sky = Arc::new(Frame::solid(640, 360, [80, 120, 200, 255]));
+        e.sources
+            .insert(GAME_SOURCE_ID.to_string(), Box::new(StaticSource(sky)));
+        e.sources.poll();
+        let t0 = Instant::now();
+        e.sample_game_diagnostics(t0);
+        let diag = e.game.diagnostics.unwrap();
+        assert!(!diag.resolution_matches);
+        assert!(diag.edge_bleed_warning);
+
+        let dir = tempfile::tempdir().unwrap();
+        e.set_stage_sync_dir(Some(dir.path().to_path_buf()));
+        let after_link = Instant::now();
+        assert!(!e.sync_stage_kit_if_needed(after_link + Duration::from_secs(1)));
+
+        // Moving a surface invalidates the fingerprint and triggers a fresh sync.
+        let sid = e.project.surfaces[0].id.clone();
+        let mut w = e.project.surfaces[0].warp.clone();
+        if let lumap_core::warp::WarpKind::Quad(ref mut q) = w {
+            q.corners[0].x += 0.05;
+        }
+        e.set_warp(&sid, w);
+        assert!(e.sync_stage_kit_if_needed(after_link + Duration::from_secs(2)));
+        assert!(dir.path().join("stage.json").is_file());
+        assert!(dir.path().join("stage_mask.png").is_file());
     }
 }

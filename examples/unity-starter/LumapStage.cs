@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
+using UnityEngine.Events;
 
 namespace Lumap.GameMode
 {
@@ -31,6 +32,11 @@ namespace Lumap.GameMode
         [Header("Scene Gizmos")]
         public bool drawSurfaceGizmos = true;
         public float gizmoWorldWidth = 16f;
+
+        [Header("Live Reload")]
+        public UnityEvent onStageReloaded = new UnityEvent();
+
+        LumapVisionOsc _osc;
 
         public StageKitData Kit { get; private set; }
 
@@ -72,6 +78,31 @@ namespace Lumap.GameMode
 
             LoadStageKit();
             EnsureRenderTexture();
+        }
+
+        void OnEnable()
+        {
+            _osc = GetComponent<LumapVisionOsc>();
+            if (_osc != null)
+            {
+                _osc.onStageReload.AddListener(ReloadStageKit);
+            }
+        }
+
+        void OnDisable()
+        {
+            if (_osc != null)
+            {
+                _osc.onStageReload.RemoveListener(ReloadStageKit);
+            }
+        }
+
+        /// <summary>Re-reads stage.json on disk and resizes stageTexture if needed when lumap reloads the layout.</summary>
+        public void ReloadStageKit()
+        {
+            LoadStageKit();
+            EnsureRenderTexture();
+            onStageReloaded?.Invoke();
         }
 
         public void LoadStageKit()

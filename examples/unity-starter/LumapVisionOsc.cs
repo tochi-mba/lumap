@@ -27,9 +27,15 @@ namespace Lumap.GameMode
         [Serializable]
         public class PointEvent : UnityEvent<Vector2, float> { }
 
+        [Serializable]
+        public class SurfaceEvent : UnityEvent<string, Vector2, float> { }
+
         public ZoneEvent onZoneChanged = new ZoneEvent();
         public PointEvent onPointMoved = new PointEvent();
         public PointEvent onHandMoved = new PointEvent();
+        public SurfaceEvent onSurfaceHit = new SurfaceEvent();
+        public SurfaceEvent onSurfaceHover = new SurfaceEvent();
+        public UnityEvent onStageReload = new UnityEvent();
 
         readonly ConcurrentQueue<(string addr, float[] args)> _queue = new ConcurrentQueue<(string, float[])>();
         UdpClient _client;
@@ -74,6 +80,29 @@ namespace Lumap.GameMode
                 else if (msg.addr == "/lumap/hand/0" && msg.args.Length >= 3)
                 {
                     onHandMoved?.Invoke(new Vector2(msg.args[0], msg.args[1]), msg.args[2]);
+                }
+                else if (msg.addr == "/lumap/stage/reload")
+                {
+                    onStageReload?.Invoke();
+                }
+                else if (msg.addr.StartsWith("/lumap/surface/", StringComparison.Ordinal) && msg.args.Length >= 3)
+                {
+                    string rest = msg.addr.Substring("/lumap/surface/".Length);
+                    int slash = rest.LastIndexOf('/');
+                    if (slash > 0)
+                    {
+                        string surfaceId = rest.Substring(0, slash);
+                        string verb = rest.Substring(slash + 1);
+                        Vector2 uv = new Vector2(msg.args[0], msg.args[1]);
+                        if (verb == "hit")
+                        {
+                            onSurfaceHit?.Invoke(surfaceId, uv, msg.args[2]);
+                        }
+                        else if (verb == "hover")
+                        {
+                            onSurfaceHover?.Invoke(surfaceId, uv, msg.args[2]);
+                        }
+                    }
                 }
             }
         }

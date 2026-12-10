@@ -521,21 +521,12 @@ impl LumapApp {
         self.stream_game_vision(&seen);
     }
 
-    /// Streams camera zones, light spots, and hand tips over UDP OSC to the active game,
-    /// and feeds pointer X to the built-in Room Breaker game when active.
-    fn stream_game_vision(&mut self, seen: &vision::Seen) {
-        let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
-        if self.editor.builtin_game_active() && w > 0.0 {
-            self.editor.game.pointer_x = seen
-                .hands
-                .first()
-                .map(|hand| (lumap_vision::gestures::pinch_point(hand).x / w) as f32)
-                .or_else(|| seen.spot.map(|(pos, _)| (pos.x / w) as f32));
-        }
+    /// Ensures a UDP Vision OSC sender exists while Game Mode Vision streaming is enabled.
+    fn ensure_game_osc(&mut self) -> Option<&lumap_control::feedback::OscFeedback> {
         let game = &self.editor.project.game;
         if !(game.enabled && game.stream_vision) || game.osc_port == 0 {
             self.live.game_osc = None;
-            return;
+            return None;
         }
         let host = game.osc_host.clone();
         let port = game.osc_port;
@@ -550,24 +541,85 @@ impl LumapApp {
                 Err(e) => {
                     log::debug!("game vision OSC {host}:{port}: {e}");
                     self.live.game_osc = None;
-                    return;
+                    return None;
                 }
             }
         }
-        let Some((_, _, sender)) = &self.live.game_osc else {
-            return;
-        };
-        for (id, value) in &seen.zones {
-            sender.send_floats(&format!("/lumap/zone/{id}"), &[*value as f32]);
+        self.live.game_osc.as_ref().map(|(_, _, sender)| sender)
+    }
+
+    /// Notifies a live external game over OSC that the linked Stage Kit files reloaded on disk.
+    pub(crate) fn notify_game_stage_reload(&mut self) {
+        if let Some(sender) = self.ensure_game_osc() {
+            sender.send_floats("/lumap/stage/reload", &[1.0]);
             self.editor.game.osc_sent += 1;
         }
+    }
+
+    /// Sends surface-local `[u, v, value]` OSC hit or hover events for a camera-space point.
+    fn send_surface_osc_hits(&mut self, verb: &str, cam_pt: Vec2, value: f32) {
+        let hits: Vec<(String, [f32; 2])> = self
+            .editor
+            .scans
+            .ready()
+            .into_iter()
+            .filter_map(|scan| {
+                let p = scan.corr.sample(cam_pt)?;
+                let norm = Vec2::new(
+                    p.x / f64::from(scan.corr.proj_w.max(1)),
+                    p.y / f64::from(scan.corr.proj_h.max(1)),
+                );
+                lumap_core::game::hit_surface_uv(&self.editor.project, &scan.projector, norm)
+            })
+            .collect();
+        let sent = if let Some(sender) = self.ensure_game_osc() {
+            for (sid, uv) in &hits {
+                sender.send_floats(
+                    &format!("/lumap/surface/{sid}/{verb}"),
+                    &[uv[0], uv[1], value],
+                );
+            }
+            hits.len() as u64
+        } else {
+            0
+        };
+        self.editor.game.osc_sent += sent;
+    }
+
+    /// Streams camera zones, light spots, hand tips, and surface-local hits over UDP OSC to the
+    /// active game, and feeds pointer X to the built-in Room Breaker game when active.
+    fn stream_game_vision(&mut self, seen: &vision::Seen) {
+        let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
+        if self.editor.builtin_game_active() && w > 0.0 {
+            self.editor.game.pointer_x = seen
+                .hands
+                .first()
+                .map(|hand| (lumap_vision::gestures::pinch_point(hand).x / w) as f32)
+                .or_else(|| seen.spot.map(|(pos, _)| (pos.x / w) as f32));
+        }
+        let mut sent = 0u64;
+        {
+            let Some(sender) = self.ensure_game_osc() else {
+                return;
+            };
+            for (id, value) in &seen.zones {
+                sender.send_floats(&format!("/lumap/zone/{id}"), &[*value as f32]);
+                sent += 1;
+            }
+            if w > 0.0 && h > 0.0 {
+                if let Some((pos, strength)) = seen.spot {
+                    sender.send_floats(
+                        "/lumap/point/0",
+                        &[(pos.x / w) as f32, (pos.y / h) as f32, strength as f32],
+                    );
+                    sent += 1;
+                }
+            }
+        }
+        self.editor.game.osc_sent += sent;
         if w > 0.0 && h > 0.0 {
             if let Some((pos, strength)) = seen.spot {
-                sender.send_floats(
-                    "/lumap/point/0",
-                    &[(pos.x / w) as f32, (pos.y / h) as f32, strength as f32],
-                );
-                self.editor.game.osc_sent += 1;
+                self.send_surface_osc_hits("hit", pos, strength as f32);
             }
             if let Some(hand) = seen.hands.first() {
                 let tip = lumap_vision::gestures::pinch_point(hand);
@@ -575,15 +627,18 @@ impl LumapApp {
                     .gestures
                     .iter()
                     .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
-                sender.send_floats(
-                    "/lumap/hand/0",
-                    &[
-                        (tip.x / w) as f32,
-                        (tip.y / h) as f32,
-                        if pinching { 1.0 } else { 0.0 },
-                    ],
-                );
-                self.editor.game.osc_sent += 1;
+                let pinch_val = if pinching { 1.0 } else { 0.0 };
+                let sent_hand = if let Some(sender) = self.ensure_game_osc() {
+                    sender.send_floats(
+                        "/lumap/hand/0",
+                        &[(tip.x / w) as f32, (tip.y / h) as f32, pinch_val],
+                    );
+                    1
+                } else {
+                    0
+                };
+                self.editor.game.osc_sent += sent_hand;
+                self.send_surface_osc_hits("hover", tip, pinch_val);
             }
         }
     }
@@ -875,6 +930,14 @@ impl LumapApp {
             if let Err(e) = self.editor.export_stage_kit(&dir) {
                 self.panels.error = Some(e.to_string());
             }
+        }
+    }
+
+    /// Prompts for a folder to keep synced with live Stage Kit exports + `/lumap/stage/reload`.
+    pub(crate) fn link_stage_sync_dialog(&mut self) {
+        if let Some(dir) = self.panels.dialogs.pick_folder() {
+            self.editor.set_stage_sync_dir(Some(dir));
+            self.notify_game_stage_reload();
         }
     }
 

@@ -240,6 +240,80 @@ fn external_section(
         );
     }
 
+    // Live Spout & bleed diagnostics banner when frames are arriving.
+    if standing.phase == GamePhase::Live {
+        if let Some(diag) = editor.game.diagnostics {
+            ui.horizontal_wrapped(|ui| {
+                let res_text = if standing.builtin_active || diag.resolution_matches {
+                    format!(
+                        "{}x{} · {:.0} fps · Stage match",
+                        diag.width, diag.height, diag.fps
+                    )
+                } else {
+                    format!(
+                        "{}x{} · {:.0} fps · Expected {}x{}",
+                        diag.width,
+                        diag.height,
+                        diag.fps,
+                        diag.expected_width,
+                        diag.expected_height
+                    )
+                };
+                let col = if standing.builtin_active || diag.resolution_matches {
+                    crate::theme::SIGNAL
+                } else {
+                    egui::Color32::from_rgb(250, 204, 21)
+                };
+                ui.label(RichText::new(res_text).small().color(col));
+            });
+            if !standing.builtin_active && diag.edge_bleed_warning {
+                ui.label(
+                    RichText::new(format!(
+                        "Non-black frame edges ({:.0}%) — set camera clear color to #000000 or enable Clip to calibrated surfaces",
+                        diag.non_black_border_pct
+                    ))
+                    .small()
+                    .color(egui::Color32::from_rgb(250, 204, 21)),
+                );
+            }
+        }
+    }
+
+    // One-click Stage Kit auto-sync folder link for hot-reloading Unity / Godot builds.
+    let sync_dir = cfg.stage_sync_dir.clone();
+    ui.horizontal_wrapped(|ui| {
+        let sync_label = if sync_dir.is_some() {
+            "Change sync folder…"
+        } else {
+            "Link auto-sync folder…"
+        };
+        if ui
+            .button(sync_label)
+            .on_hover_text(
+                "Auto-updates stage.json, stage_template.png, stage_mask.png and sends \
+                 /lumap/stage/reload whenever mapped surfaces change",
+            )
+            .clicked()
+        {
+            actions.link_stage_sync = true;
+        }
+        if sync_dir.is_some()
+            && ui
+                .button("Unlink")
+                .on_hover_text("Stop auto-writing Stage Kit updates on surface edits")
+                .clicked()
+        {
+            editor.set_stage_sync_dir(None);
+        }
+    });
+    if let Some(path) = &sync_dir {
+        ui.label(
+            RichText::new(format!("Auto-syncing live to {path}"))
+                .weak()
+                .small(),
+        );
+    }
+
     ui.add_space(4.0);
     egui::Grid::new("lumap-game-settings")
         .num_columns(2)
