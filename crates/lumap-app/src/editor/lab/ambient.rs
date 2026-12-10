@@ -68,7 +68,7 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
                 e.ambient.hold(*hold, now);
             }
             if let Some(on) = on {
-                if *on && !e.project.ambient_drawable_at(e.ambient_time) {
+                if *on && !e.current_ambient_drawable() {
                     return Err(
                         "The ambient scene has nothing to show: put a piece on a surface first."
                             .into(),
@@ -211,8 +211,7 @@ pub fn state(e: &Editor) -> Value {
     let a = &e.project.ambient;
     let s = e.ambient_standing();
     let drawable: Vec<&str> = e
-        .project
-        .ambient_pieces_at(e.ambient_time)
+        .current_ambient_pieces()
         .into_iter()
         .map(|(p, _)| p.id.as_str())
         .collect();

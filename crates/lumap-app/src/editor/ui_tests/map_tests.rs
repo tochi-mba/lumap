@@ -269,10 +269,16 @@ fn focus_map_and_preview_focus_switch_once_the_scan_measured_focus() {
         let f = &h.state().canvas.focus;
         (f.map, f.preview)
     };
-    assert_eq!(focus(&h), (false, false));
+    assert_eq!(
+        focus(&h),
+        (false, true),
+        "Room preview starts on automatically"
+    );
     click(&mut h, "Focus map");
+    assert_eq!(focus(&h), (true, true));
+    click(&mut h, "Room preview");
     assert_eq!(focus(&h), (true, false));
-    click(&mut h, "Preview focus");
+    click(&mut h, "Room preview");
     assert_eq!(focus(&h), (true, true));
     // The pointer over the picture reads the blur there.
     let mid = h.state().canvas.last_rect.unwrap().center();
@@ -285,7 +291,7 @@ fn focus_map_and_preview_focus_switch_once_the_scan_measured_focus() {
         serde_json::json!(true)
     );
     click(&mut h, "Focus map");
-    click(&mut h, "Preview focus");
+    click(&mut h, "Room preview");
     assert_eq!(focus(&h), (false, false));
     assert_eq!(h.state().canvas.focus.hover, None);
 }

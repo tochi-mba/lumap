@@ -156,6 +156,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         "ambient": super::ambient::state(e),
         "game": super::game::state(app),
         "automations": super::game::automations_state(app),
+        "companion": e.companion_api_json(),
         "run": run.map(|t| json!({ "elapsed": t.elapsed, "total": t.total, "song": t.song, "next_in": t.next_in })),
         "camera": camera_info(app),
         "camera_busy": app.live.camera_busy,
@@ -183,7 +184,8 @@ pub fn state(app: &mut LumapApp) -> Value {
             "path": m.path.display().to_string(),
         })).collect::<Vec<_>>(),
         "fps": app.fps(),
-        "pace": app.pace.costs().map(pace_story),
+        "busy": app.pace.is_busy(),
+        "pace": app.pace.costs().map(|c| pace_story(c, &app.editor.sources)),
     })
 }
 
@@ -237,8 +239,14 @@ fn camera_moved(app: &LumapApp) -> Value {
     })
 }
 
-fn pace_story(costs: crate::editor::pace::Costs) -> Value {
+fn pace_story(costs: crate::editor::pace::Costs, sources: &lumap_sources::SourceSet) -> Value {
     use crate::editor::pace::Part;
+    let (bottleneck, bottleneck_ms) = costs.bottleneck();
+    let heaviest_sources: Vec<Value> = sources
+        .heaviest_sources(3)
+        .into_iter()
+        .map(|(id, ms)| json!({ "id": id, "ms": ms }))
+        .collect();
     json!({
         "fps": costs.fps,
         "frame_ms": costs.frame_ms,
@@ -249,6 +257,9 @@ fn pace_story(costs: crate::editor::pace::Costs) -> Value {
         "windows_ms": costs.part_ms(Part::Windows),
         "waiting_ms": costs.waiting_ms(),
         "worst_ms": costs.worst_ms,
+        "slowest_part": bottleneck,
+        "slowest_ms": bottleneck_ms,
+        "heaviest_sources": heaviest_sources,
     })
 }
 

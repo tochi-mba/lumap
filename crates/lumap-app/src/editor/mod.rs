@@ -663,7 +663,7 @@ impl LumapApp {
             ui,
             &self.editor,
             &self.canvas,
-            self.fps(),
+            &self.pace,
             now,
             &banner,
             &check,
@@ -749,6 +749,7 @@ impl LumapApp {
             &mut self.panels,
             &self.monitors,
             self.live.drift.as_deref(),
+            &self.pace,
             &mut actions,
         );
         self.scan_sheet(ctx, &mut actions);
@@ -791,8 +792,7 @@ impl LumapApp {
         self.pace.done(pace::Part::Upkeep, Instant::now());
 
         if self.editor.show_mode {
-            let fps = self.fps();
-            panels::show_mode_screen(ui, &mut self.editor, fps, &self.panels.record);
+            panels::show_mode_screen(ui, &mut self.editor, &self.pace, &self.panels.record);
             // A system close request needs its confirmation even during show mode.
             if self.editor.pending.is_some() {
                 let mut actions = panels::Actions::default();
@@ -933,6 +933,12 @@ impl LumapApp {
         }
         if actions.export_stage_kit {
             self.export_stage_kit_dialog();
+        }
+        if actions.pick_companion_avatar {
+            self.pick_companion_avatar_dialog();
+        }
+        if actions.export_companion_sdk {
+            self.export_companion_sdk_dialog();
         }
         if let Some(path) = actions.ffmpeg_path {
             if path != self.settings.ffmpeg_path {

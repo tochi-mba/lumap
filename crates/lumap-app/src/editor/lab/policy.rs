@@ -49,8 +49,7 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
         Action::Open { .. } | Action::Demo | Action::New { .. } => {
             Some("Leave show mode to open or start another show.")
         }
-        Action::AddSurface { .. }
-        | Action::StraightScreen { .. }
+        Action::StraightScreen { .. }
         | Action::OutlineSurface { .. }
         | Action::BalanceLevels
         | Action::SquareSurface { .. }
@@ -61,6 +60,10 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
         | Action::Unpin { .. }
         | Action::SetCorners { .. }
         | Action::ApplyLook { .. } => Some("Leave show mode to change the surfaces."),
+        Action::AddSurface { .. } | Action::RenameSurface { .. } if wall_free => None,
+        Action::AddSurface { .. } | Action::RenameSurface { .. } => Some(
+            "A show is running: wait for it to end, or leave show mode, to change the surfaces.",
+        ),
         // It takes the projectors' pictures, and may move the surfaces.
         Action::AlignCheck { .. } => Some("Leave show mode to check the alignment."),
         // It takes the projectors' pictures, as a scan does.
@@ -77,10 +80,11 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
             "A show is running: wait for it to end, or leave show mode, to put up a pattern.",
         ),
         Action::Undo | Action::Redo => Some("Leave show mode to undo or redo."),
-        // Game Mode, Room Lamp, and IFTTT rules work while live too.
+        // Game Mode, Room Lamp, IFTTT rules, and AI Companion work while live too.
         Action::Game { .. }
         | Action::Lamp { .. }
         | Action::Notify { .. }
-        | Action::Rule { .. } => None,
+        | Action::Rule { .. }
+        | Action::Companion { .. } => None,
     }
 }

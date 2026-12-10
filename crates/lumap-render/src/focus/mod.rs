@@ -14,7 +14,7 @@
 pub mod gpu;
 
 use image::RgbaImage;
-use lumap_vision::focus::BlurField;
+use lumap_vision::focus::{BlurField, RoomOptics};
 
 /// The largest blur radius kept in the radius texture, projector pixels.
 pub const MAX_RADIUS: f32 = 64.0;
@@ -44,6 +44,63 @@ pub fn radius_bytes(field: &BlurField) -> Vec<u8> {
         .iter()
         .map(|p| (p.unwrap_or(0.0).clamp(0.0, MAX_RADIUS) / MAX_RADIUS * 255.0).round() as u8)
         .collect()
+}
+
+/// RGBA8 optics texture bytes: `R = radius / MAX_RADIUS`, `G = light transmission`, `B = ambient washout`.
+#[must_use]
+pub fn optics_bytes(optics: &RoomOptics) -> Vec<u8> {
+    let len = optics.blur.px.len();
+    let mut out = Vec::with_capacity(len * 4);
+    for i in 0..len {
+        let r = (optics.blur.px[i].unwrap_or(0.0).clamp(0.0, MAX_RADIUS) / MAX_RADIUS * 255.0)
+            .round() as u8;
+        let g = (optics.light.get(i).copied().unwrap_or(1.0).clamp(0.0, 1.0) * 255.0).round() as u8;
+        let b = (optics
+            .ambient
+            .get(i)
+            .copied()
+            .unwrap_or(0.0)
+            .clamp(0.0, 1.0)
+            * 255.0)
+            .round() as u8;
+        out.extend_from_slice(&[r, g, b, 255]);
+    }
+    out
+}
+
+/// Bilinear `(blur_radius, light, ambient)` from `optics_bytes` at `(u, v)`.
+#[must_use]
+pub fn optics_at(optics: &RoomOptics, bytes: &[u8], u: f32, v: f32) -> (f32, f32, f32) {
+    let w = optics.blur.width;
+    let h = optics.blur.height;
+    if w == 0 || h == 0 {
+        return (0.0, 1.0, 0.0);
+    }
+    let at = |x: i64, y: i64| -> [f32; 3] {
+        let x = x.clamp(0, i64::from(w) - 1) as usize;
+        let y = y.clamp(0, i64::from(h) - 1) as usize;
+        let off = (y * w as usize + x) * 4;
+        [
+            f32::from(bytes.get(off).copied().unwrap_or(0)) / 255.0,
+            f32::from(bytes.get(off + 1).copied().unwrap_or(255)) / 255.0,
+            f32::from(bytes.get(off + 2).copied().unwrap_or(0)) / 255.0,
+        ]
+    };
+    let fx = u * w as f32 - 0.5;
+    let fy = v * h as f32 - 0.5;
+    let (x0, y0) = (fx.floor(), fy.floor());
+    let (tx, ty) = (fx - x0, fy - y0);
+    let (x0, y0) = (x0 as i64, y0 as i64);
+    let a = at(x0, y0);
+    let b = at(x0 + 1, y0);
+    let c = at(x0, y0 + 1);
+    let d = at(x0 + 1, y0 + 1);
+    let interp = |k: usize| {
+        let top = a[k] * (1.0 - tx) + b[k] * tx;
+        let bottom = c[k] * (1.0 - tx) + d[k] * tx;
+        top * (1.0 - ty) + bottom * ty
+    };
+    (interp(0) * MAX_RADIUS, interp(1), interp(2))
 }
 
 /// The blur radius, projector pixels, the radius texture gives at normalised `(u, v)`, sampled
@@ -149,30 +206,44 @@ impl Pyramid {
 /// Blurs `img` by `field`, the CPU reference for [`gpu::FocusBlur`]. `scale` is picture pixels
 /// per projector pixel (a preview 960 wide of a 1920 projector: 0.5).
 pub fn blur(img: &RgbaImage, field: &BlurField, scale: f32) -> RgbaImage {
+    simulate(img, &RoomOptics::from_blur(field.clone()), scale)
+}
+
+/// Applies focus blur, cast-shadow attenuation, and ambient washout from `optics` to `img`.
+#[must_use]
+pub fn simulate(img: &RgbaImage, optics: &RoomOptics, scale: f32) -> RgbaImage {
     let (w, h) = img.dimensions();
-    let bytes = radius_bytes(field);
+    let bytes = optics_bytes(optics);
     let pyramid = Pyramid::new(img);
     let top = (pyramid.levels.len() - 1) as f32;
     RgbaImage::from_fn(w, h, |x, y| {
         let u = (x as f32 + 0.5) / w as f32;
         let v = (y as f32 + 0.5) / h as f32;
-        let r = radius_at(field, &bytes, u, v) * scale;
-        if r < 0.5 {
-            return *img.get_pixel(x, y);
-        }
-        let l = lod(r).min(top);
-        let (du, dv) = (0.5 * r / w as f32, 0.5 * r / h as f32);
-        let mut sum = [0.0f32; 4];
-        for (ox, oy) in [(0.0, 0.0), (du, dv), (-du, dv), (du, -dv), (-du, -dv)] {
-            let s = pyramid.sample(u + ox, v + oy, l);
-            for k in 0..4 {
-                sum[k] += s[k] / 5.0;
+        let (rad, light, ambient) = optics_at(optics, &bytes, u, v);
+        let r = rad * scale;
+        let rgb = if r < 0.5 {
+            let p = img.get_pixel(x, y).0;
+            [
+                f32::from(p[0]) / 255.0,
+                f32::from(p[1]) / 255.0,
+                f32::from(p[2]) / 255.0,
+            ]
+        } else {
+            let l = lod(r).min(top);
+            let (du, dv) = (0.5 * r / w as f32, 0.5 * r / h as f32);
+            let mut sum = [0.0f32; 3];
+            for (ox, oy) in [(0.0, 0.0), (du, dv), (-du, dv), (du, -dv), (-du, -dv)] {
+                let s = pyramid.sample(u + ox, v + oy, l);
+                for k in 0..3 {
+                    sum[k] += s[k] / 5.0;
+                }
             }
-        }
+            sum
+        };
         image::Rgba([
-            (sum[0] * 255.0).round().clamp(0.0, 255.0) as u8,
-            (sum[1] * 255.0).round().clamp(0.0, 255.0) as u8,
-            (sum[2] * 255.0).round().clamp(0.0, 255.0) as u8,
+            ((rgb[0] * light + ambient).clamp(0.0, 1.0) * 255.0).round() as u8,
+            ((rgb[1] * light + ambient).clamp(0.0, 1.0) * 255.0).round() as u8,
+            ((rgb[2] * light + ambient).clamp(0.0, 1.0) * 255.0).round() as u8,
             255,
         ])
     })
@@ -258,5 +329,26 @@ mod tests {
         // A smaller preview of the same projector blurs by fewer of its own pixels.
         let small = blur(&img, &half(12.0), 0.01);
         assert_eq!(small, img);
+    }
+
+    #[test]
+    fn optics_simulation_dims_shadows_and_lifts_ambient() {
+        let white = RgbaImage::from_pixel(4, 4, image::Rgba([255, 255, 255, 255]));
+        let black = RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 0, 255]));
+        let optics = RoomOptics {
+            blur: BlurField {
+                width: 1,
+                height: 1,
+                px: vec![Some(0.0)],
+            },
+            light: vec![0.1],
+            ambient: vec![0.2],
+        };
+        let shadowed = simulate(&white, &optics, 1.0);
+        // 1.0 * 0.1 + 0.2 = 0.30 (~77)
+        assert!(shadowed.get_pixel(1, 1).0[0] < 90);
+        let washed = simulate(&black, &optics, 1.0);
+        // 0.0 * 0.1 + 0.2 = 0.20 (~51)
+        assert!(washed.get_pixel(1, 1).0[0] > 40);
     }
 }

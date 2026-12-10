@@ -224,6 +224,10 @@ pub struct Actions {
     pub import_mapping: bool,
     /// Export the Game Mode Stage Kit (`stage.json` + `stage_template.png`).
     pub export_stage_kit: bool,
+    /// Pick an uploaded face image for the AI Companion.
+    pub pick_companion_avatar: bool,
+    /// Export the standardized `lumap.companion.v1` SDK bundle.
+    pub export_companion_sdk: bool,
     /// Start (`Some(true)`) or cancel (`Some(false)`) controller lightbar location scan.
     pub locate_controller: Option<bool>,
 }
@@ -492,7 +496,7 @@ pub fn status_bar(
     ui: &mut egui::Ui,
     editor: &Editor,
     canvas: &CanvasState,
-    fps: f32,
+    pace: &crate::editor::pace::Pace,
     now: Instant,
     banner: &crate::update::flow::Banner,
     check: &crate::update::CheckUi,
@@ -503,6 +507,14 @@ pub fn status_bar(
         ui.horizontal(|ui| {
             update_banner(ui, banner, actions);
             camera_moved(ui, moved, actions);
+            if let Some(msg) = pace.busy_message() {
+                ui.label(
+                    RichText::new(msg)
+                        .color(crate::theme::LIVE)
+                        .family(crate::theme::strong_family()),
+                );
+                ui.separator();
+            }
             settings::check_button(ui, check, actions, "Check updates");
             let selected = editor.selected_surfaces();
             if selected.len() > 1 {
@@ -518,7 +530,7 @@ pub fn status_bar(
                 false,
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(format!("{fps:.0} fps")).weak());
+                fps_readout(ui, editor, pace);
                 ui.separator();
                 ui.label(RichText::new(format!("{:.0}%", canvas.zoom * 100.0)).weak())
                     .on_hover_text("Scroll to zoom, middle-drag to pan, 0 to fit");
@@ -549,6 +561,51 @@ pub fn status_bar(
             });
         });
     });
+}
+
+/// Frame-rate status readout: warns under 30 fps and shows slowest part + heavy sources on hover.
+fn fps_readout(ui: &mut egui::Ui, editor: &Editor, pace: &crate::editor::pace::Pace) {
+    let fps = pace.fps();
+    let label = if let Some(costs) = pace.costs() {
+        let (part, ms) = costs.bottleneck();
+        format!("{fps:.0} fps · {part} {ms:.0} ms")
+    } else {
+        format!("{fps:.0} fps")
+    };
+    let text = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
+        RichText::new(label).color(crate::theme::LIVE)
+    } else if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
+        RichText::new(label).color(crate::theme::SIGNAL)
+    } else {
+        RichText::new(label).weak()
+    };
+    let resp = ui.label(text);
+    let mut tip = if let Some(c) = pace.costs() {
+        use crate::editor::pace::Part;
+        format!(
+            "Frame {:.1} ms (worst {:.1} ms)\nShow {:.1} · Camera {:.1} · Upkeep {:.1} · Panels {:.1} · Windows {:.1} · Waiting {:.1} ms",
+            c.frame_ms,
+            c.worst_ms,
+            c.part_ms(Part::Show),
+            c.part_ms(Part::Camera),
+            c.part_ms(Part::Upkeep),
+            c.part_ms(Part::Panels),
+            c.part_ms(Part::Windows),
+            c.waiting_ms(),
+        )
+    } else {
+        "Measuring frame timing...".to_string()
+    };
+    let heavy = editor.sources.heaviest_sources(3);
+    if !heavy.is_empty() {
+        let list: Vec<String> = heavy
+            .into_iter()
+            .map(|(id, ms)| format!("{id} {ms:.1} ms"))
+            .collect();
+        tip.push_str("\nHeaviest sources: ");
+        tip.push_str(&list.join(", "));
+    }
+    resp.on_hover_text(tip);
 }
 
 /// "Camera moved N px since the scan", with the two ways out. Quiet when it has not.
@@ -804,9 +861,10 @@ pub fn drop_overlay(ctx: &egui::Context) {
 pub fn show_mode_screen(
     ui: &mut egui::Ui,
     editor: &mut Editor,
-    fps: f32,
+    pace: &crate::editor::pace::Pace,
     record: &crate::editor::record::View,
 ) {
+    let fps = pace.fps();
     egui::CentralPanel::default()
         .frame(egui::Frame::NONE.fill(crate::theme::INK))
         .show(ui, |ui| {
@@ -830,13 +888,41 @@ pub fn show_mode_screen(
                         .color(crate::theme::MUTED),
                 );
                 ui.add_space(12.0);
-                ui.label(
-                    RichText::new(format!(
-                        "{} projector window(s) · {fps:.0} fps",
-                        editor.open_outputs.len()
-                    ))
-                    .color(crate::theme::MUTED),
+                let mut fps_line = format!(
+                    "{} projector window(s) · {fps:.0} fps",
+                    editor.open_outputs.len()
                 );
+                if let Some(c) = pace.costs() {
+                    if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
+                        let (part, ms) = c.bottleneck();
+                        fps_line.push_str(&format!(" ({part} {ms:.0} ms)"));
+                    }
+                }
+                let fps_color =
+                    if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
+                        crate::theme::LIVE
+                    } else if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
+                        crate::theme::SIGNAL
+                    } else {
+                        crate::theme::MUTED
+                    };
+                ui.label(RichText::new(fps_line).color(fps_color));
+                if let Some(msg) = pace.busy_message() {
+                    ui.add_space(6.0);
+                    crate::theme::pill(ui, &msg, true);
+                    let heavy = editor.sources.heaviest_sources(3);
+                    if !heavy.is_empty() {
+                        let list: Vec<String> = heavy
+                            .into_iter()
+                            .map(|(id, ms)| format!("{id} {ms:.1} ms"))
+                            .collect();
+                        ui.label(
+                            RichText::new(format!("Heaviest sources: {}", list.join(", ")))
+                                .small()
+                                .color(crate::theme::LIVE),
+                        );
+                    }
+                }
                 ui.label(
                     RichText::new(match &editor.osc {
                         Some(s) => format!("OSC on {}", s.local_addr()),

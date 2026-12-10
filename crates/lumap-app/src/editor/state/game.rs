@@ -181,8 +181,7 @@ impl Editor {
                 && self.sources.standby(GAME_SOURCE_ID).is_none();
             if live {
                 GamePhase::Live
-            } else if cfg.fallback_to_ambient && self.project.ambient_drawable_at(self.ambient_time)
-            {
+            } else if cfg.fallback_to_ambient && self.current_ambient_drawable() {
                 GamePhase::Fallback
             } else {
                 GamePhase::Waiting

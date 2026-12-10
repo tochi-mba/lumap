@@ -524,6 +524,8 @@ fn the_wire_format_of_every_action() {
         },
         Action::AddSurface {
             projector: "left".into(),
+            name: None,
+            corners: None,
         },
         Action::StraightScreen {
             projector: "left".into(),
@@ -981,4 +983,62 @@ fn the_wire_format_of_game_and_lamp_actions() {
     let parsed_ifttt: Vec<Action> = serde_json::from_value(ifttt).unwrap();
     assert_eq!(parsed_ifttt.len(), 3);
     assert!(check(&parsed_ifttt).is_ok());
+}
+
+#[test]
+fn add_surface_with_name_corners_and_rename_wire_format() {
+    let ok = json!([
+        {
+            "do": "add_surface",
+            "projector": "left",
+            "name": "wall-clock",
+            "corners": [[0.1, 0.2], [0.4, 0.2], [0.4, 0.5], [0.1, 0.5]]
+        },
+        {
+            "do": "rename_surface",
+            "surface": "wall-clock",
+            "name": "hall-clock"
+        }
+    ]);
+    let parsed: Vec<Action> = serde_json::from_value(ok).unwrap();
+    assert_eq!(parsed.len(), 2);
+    assert!(check(&parsed).is_ok());
+
+    for bad in [
+        json!([{"do": "add_surface", "projector": "left", "name": "bad name"}]),
+        json!([{"do": "rename_surface", "surface": "wall-clock", "name": ""}]),
+        json!([{"do": "rename_surface", "surface": "wall-clock", "name": "two words"}]),
+    ] {
+        let parsed: Vec<Action> = serde_json::from_value(bad.clone()).unwrap();
+        assert!(check(&parsed).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn companion_action_wire_format_and_validation() {
+    let ok = json!([
+        {
+            "do": "companion",
+            "enabled": true,
+            "name": "Aria",
+            "x": 0.45,
+            "y": 0.5,
+            "say": "Hey there!",
+            "mood": "happy",
+            "follow_camera": "beside_user",
+            "add_dead_zone": {"label": "TV", "rect": [0.0, 0.0, 0.25, 0.3], "reason": "window"}
+        }
+    ]);
+    let parsed: Vec<Action> = serde_json::from_value(ok).unwrap();
+    assert!(check(&parsed).is_ok());
+
+    for bad in [
+        json!([{"do": "companion", "mood": "angry"}]),
+        json!([{"do": "companion", "follow_camera": "orbit"}]),
+        json!([{"do": "companion", "max_blur_px": 0.0}]),
+        json!([{"do": "companion", "add_dead_zone": {"label": "bad", "rect": [0.0, 0.0, 0.0, 0.2]}}]),
+    ] {
+        let parsed: Vec<Action> = serde_json::from_value(bad.clone()).unwrap();
+        assert!(check(&parsed).is_err(), "{bad}");
+    }
 }

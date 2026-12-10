@@ -265,6 +265,8 @@ pub struct Editor {
     pub game: game::GameRuntime,
     /// IFTTT rules & incoming notification runtime state.
     pub rules: rules::RuleRuntime,
+    /// Spatial AI Companion runtime (`lumap.companion.v1`).
+    pub companion: companion::CompanionRuntime,
 }
 
 /// Something the user asked for that would lose unsaved changes.
@@ -374,6 +376,7 @@ impl Editor {
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
             rules: rules::RuleRuntime::default(),
+            companion: companion::CompanionRuntime::default(),
         }
         .with_sources(sources)
     }
@@ -381,6 +384,7 @@ impl Editor {
     fn with_sources(mut self, sources: SourceSet) -> Self {
         self.sources = sources;
         self.sync_game_source();
+        self.sync_companion_source();
         self
     }
 
@@ -437,6 +441,7 @@ impl Editor {
             self.sources.poll();
             return;
         }
+        let sun = self.today_sun();
         let mut shown: std::collections::HashSet<&str> = self
             .project
             .surfaces
@@ -445,8 +450,13 @@ impl Editor {
             .map(|s| s.source.as_str())
             .collect();
         if self.ambient.showing() {
-            let pieces = self.project.ambient_pieces_at(self.ambient_time);
+            let pieces = self
+                .project
+                .ambient_pieces_at_with_sun(self.ambient_time, sun);
             shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+        }
+        if self.project.companion.enabled {
+            shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
         }
         match &self.selection {
             Selection::Source(id) => {
@@ -476,6 +486,7 @@ impl Editor {
         self.cues.is_fading()
             || self.show_running()
             || self.maker.busy()
+            || self.project.companion.enabled
             || matches!(self.ambient.phase(), Phase::FadingIn | Phase::FadingOut)
     }
 
@@ -528,8 +539,9 @@ impl Editor {
                 value: value.clone(),
             });
         }
-        self.history.push(
+        self.history.push_named(
             &mut self.project,
+            format!("Change {address}"),
             Box::new(SetValue {
                 key: address.to_string(),
                 before,
@@ -558,8 +570,9 @@ impl Editor {
         if before == warp {
             return true;
         }
-        self.history.push(
+        self.history.push_named(
             &mut self.project,
+            format!("Move corners of {surface}"),
             Box::new(SetGeometry {
                 surface: surface.into(),
                 what: GeometryKind::Warp,
@@ -582,8 +595,9 @@ impl Editor {
         if before == crop {
             return true;
         }
-        self.history.push(
+        self.history.push_named(
             &mut self.project,
+            format!("Crop {surface}"),
             Box::new(SetGeometry {
                 surface: surface.into(),
                 what: GeometryKind::Crop,
@@ -636,8 +650,9 @@ impl Editor {
         if before == masks {
             return true;
         }
-        self.history.push(
+        self.history.push_named(
             &mut self.project,
+            format!("Edit masks on {surface}"),
             Box::new(SetGeometry {
                 surface: surface.into(),
                 what: GeometryKind::Masks,
@@ -651,7 +666,27 @@ impl Editor {
 
     /// Applies a structural edit as one undo step.
     pub fn edit(&mut self, f: impl FnOnce(&mut Project)) -> bool {
-        if self.show_mode {
+        self.edit_even_live(false, f)
+    }
+
+    /// Applies a structural edit as one named undo step.
+    pub fn edit_named(&mut self, label: impl Into<String>, f: impl FnOnce(&mut Project)) -> bool {
+        let label = label.into();
+        let before = self.history.undo_len();
+        let ok = self.edit_even_live(false, f);
+        if ok && self.history.undo_len() > before {
+            self.history.name_top(label);
+        }
+        ok
+    }
+
+    /// Applies a structural edit as one undo step, optionally while live when no show is running.
+    pub(super) fn edit_even_live(
+        &mut self,
+        allow_live: bool,
+        f: impl FnOnce(&mut Project),
+    ) -> bool {
+        if self.show_mode && (!allow_live || !self.wall_can_be_borrowed()) {
             return false;
         }
         let before = self.project.clone();
@@ -667,6 +702,10 @@ impl Editor {
             .push(&mut self.project, Box::new(Snapshot { before, after }));
         self.history.commit();
         self.dirty = true;
+        if self.show_mode {
+            self.autosave_now();
+            self.keep_ambient_live();
+        }
         true
     }
 
@@ -706,6 +745,7 @@ impl Editor {
 }
 
 pub mod ambient;
+pub mod companion;
 mod control;
 pub mod game;
 pub mod keep;
@@ -716,7 +756,7 @@ pub mod rules;
 mod session;
 
 pub use music::{Transport, CROSSFADE};
-pub use readiness::{Fix, Readiness};
+pub use readiness::{Check, Fix, Readiness};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

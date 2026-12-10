@@ -17,7 +17,7 @@ use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor
 use lumap_render::focus::gpu::FocusBlur;
 use lumap_render::gpu::{GpuRenderer, COMPOSITE_FORMAT};
 use lumap_render::Scene;
-use lumap_vision::focus::{self, Band, BlurField};
+use lumap_vision::focus::{self, Band, BlurField, RoomOptics};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -26,11 +26,10 @@ use std::sync::Arc;
 const CELLS: u32 = 160;
 
 /// The two toggles and what they keep.
-#[derive(Default)]
 pub struct FocusView {
     /// Lay the measured focus over the canvas.
     pub map: bool,
-    /// Draw the previews blurred the way the room will show them.
+    /// Automatically simulate the room's blur, cast shadows, and ambient light in previews.
     pub preview: bool,
     /// The blur reading under the pointer last frame ("12 px blur: soft: no fine text"), for
     /// the lab and the tests.
@@ -38,11 +37,46 @@ pub struct FocusView {
     /// Each projector's blur field, keyed by the scan it came from; `None` for a scan that did
     /// not measure focus.
     fields: HashMap<String, (usize, Option<Arc<BlurField>>)>,
+    /// Measured room optics per projector (blur, shadow attenuation, ambient washout).
+    optics: HashMap<String, (usize, Arc<RoomOptics>)>,
     /// The heat layer's texture, keyed by the field it shows.
     heat: Option<(usize, egui::TextureHandle)>,
 }
 
+impl Default for FocusView {
+    fn default() -> Self {
+        Self {
+            map: false,
+            preview: true,
+            hover: None,
+            fields: HashMap::new(),
+            optics: HashMap::new(),
+            heat: None,
+        }
+    }
+}
+
 impl FocusView {
+    /// Measured room optics for `scan`, cached per scan instance.
+    pub fn optics(&mut self, scan: &Arc<ScanData>) -> Arc<RoomOptics> {
+        let key = Arc::as_ptr(scan) as usize;
+        if let Some((k, o)) = self.optics.get(&scan.projector) {
+            if *k == key {
+                return Arc::clone(o);
+            }
+        }
+        let o = Arc::new(focus::room_optics(
+            &scan.sharp,
+            &scan.map,
+            &scan.white,
+            &scan.black,
+            CELLS,
+        ));
+        self.optics
+            .insert(scan.projector.clone(), (key, Arc::clone(&o)));
+        o
+    }
+
     /// The blur field of `scan`'s projector, made once per scan; `None` when the scan did not
     /// measure focus.
     pub fn field(&mut self, scan: &Arc<ScanData>) -> Option<Arc<BlurField>> {
@@ -52,10 +86,8 @@ impl FocusView {
                 return f.clone();
             }
         }
-        let f = (scan.sharp.width > 0)
-            .then(|| focus::field(&scan.sharp, &scan.map, CELLS))
-            .filter(BlurField::any)
-            .map(Arc::new);
+        let optics = self.optics(scan);
+        let f = (scan.sharp.width > 0 && optics.blur.any()).then(|| Arc::new(optics.blur.clone()));
         self.fields.insert(scan.projector.clone(), (key, f.clone()));
         f
     }
@@ -73,16 +105,16 @@ pub fn toggles(ui: &mut egui::Ui, view: &mut FocusView, scan: &ScanData) {
         ui.toggle_value(&mut view.map, "Focus map")
             .on_hover_text("How sharp this projector's picture is across the room, from the scan")
             .on_disabled_hover_text("This scan did not measure focus: scan again to see it");
-        ui.toggle_value(&mut view.preview, "Preview focus")
-            .on_hover_text(
-                "The preview blurred the way the room will show it. The projectors stay sharp",
-            )
-            .on_disabled_hover_text("This scan did not measure focus: scan again to see it");
     });
+    ui.toggle_value(&mut view.preview, "Room preview")
+        .on_hover_text(
+            "Simulates the room's blur, cast shadows, and ambient washout from the scan. \
+             Projector windows stay sharp",
+        );
 }
 
-/// Draws `scene` into `rect` like [`super::outputs::paint_scene`], blurred by the scan's
-/// focus when Preview focus is on and the scan measured it. Only for previews in the editor.
+/// Draws `scene` into `rect` like [`super::outputs::paint_scene`], simulating the scan's blur,
+/// cast shadows, and ambient washout when Room preview is on. Only for previews in the editor.
 pub fn paint_scene(
     ui: &egui::Ui,
     rect: Rect,
@@ -92,8 +124,11 @@ pub fn paint_scene(
     view: &mut FocusView,
     scan: Option<&Arc<ScanData>>,
 ) {
-    let blurred = if view.preview { scan } else { None };
-    let Some((scan, field)) = blurred.and_then(|s| view.field(s).map(|f| (s, f))) else {
+    let simulated = if view.preview { scan } else { None };
+    let Some((scan, optics)) = simulated.and_then(|s| {
+        let o = view.optics(s);
+        o.has_effect().then_some((s, o))
+    }) else {
         super::outputs::paint_scene(ui, rect, key, scene, format);
         return;
     };
@@ -108,7 +143,7 @@ pub fn paint_scene(
         FocusPaint {
             key: format!("focus:{key}"),
             scene,
-            field,
+            optics,
             size,
             scale,
             format,
@@ -116,12 +151,11 @@ pub fn paint_scene(
     ));
 }
 
-/// Paints a scene blurred by a blur field: the scene's post pass into the blur's picture, its
-/// mip levels, then the blur into the editor's pass.
+/// Paints a scene through [`RoomOptics`]: blur, shadow transmission, and ambient washout.
 struct FocusPaint {
     key: String,
     scene: Arc<Scene>,
-    field: Arc<BlurField>,
+    optics: Arc<RoomOptics>,
     size: [u32; 2],
     scale: f32,
     format: wgpu::TextureFormat,
@@ -145,7 +179,7 @@ impl CallbackTrait for FocusPaint {
         let [w, h] = self.size;
         let Some(target) = resources
             .get_mut::<FocusBlur>()
-            .map(|b| b.prepare(&self.key, w, h, &self.field, self.scale, self.format))
+            .map(|b| b.prepare_optics(&self.key, w, h, &self.optics, self.scale, self.format))
         else {
             return Vec::new();
         };
@@ -348,7 +382,7 @@ mod tests {
         assert_eq!(reading(None), "not read by the scan");
         assert_eq!(
             FocusView::default().state(),
-            serde_json::json!({ "map": false, "preview": false, "hover": null })
+            serde_json::json!({ "map": false, "preview": true, "hover": null })
         );
     }
 }

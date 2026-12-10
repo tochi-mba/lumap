@@ -43,6 +43,13 @@ const OSC_ADDRESSES: &[(&str, &str)] = &[
     ("/lightbar/effect", "solid, breathe, candle, or pulse"),
     ("/notify", "Send notification to IFTTT rules"),
     ("/notify/<topic>", "Topic notification (e.g. /notify/alert)"),
+    ("/companion/enabled", "Turn AI Companion on or off, 0 or 1"),
+    ("/companion/x", "AI Companion desired X (also /y, /surface)"),
+    ("/companion/say", "Show speech bubble (and TTS) from text"),
+    (
+        "/companion/mood",
+        "Set mood: happy, thinking, listening, ...",
+    ),
     ("/surface/<id>/opacity", "0 to 1"),
     ("/surface/<id>/visible", "0 or 1"),
     ("/surface/<id>/z", "Order"),
@@ -89,6 +96,10 @@ pub fn controllers(
     let (rules_pill, rules_on) = super::rules_ui::pill(editor);
     card(ui, "Automations (IFTTT)", &rules_pill, rules_on, |ui| {
         super::rules_ui::card(ui, editor, state, actions);
+    });
+    let (comp_pill, comp_on) = super::companion_ui::pill(editor);
+    card(ui, "AI Companion", &comp_pill, comp_on, |ui| {
+        super::companion_ui::card(ui, editor, state, actions);
     });
     ui.heading("Control");
     ui.label(

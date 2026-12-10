@@ -26,6 +26,7 @@ pub mod autoshow;
 pub mod blend;
 pub mod cammap;
 pub mod camview;
+pub mod companion;
 pub mod cues;
 pub mod game;
 pub mod geom;
@@ -41,6 +42,7 @@ pub mod params;
 pub mod project;
 pub mod rules;
 pub mod soundtrack;
+pub mod sun;
 pub mod undo;
 pub mod warp;
 

@@ -35,6 +35,9 @@ pub struct RemoteState {
     /// The ambient scene, when the show has one.
     #[serde(default)]
     pub ambient: Option<RemoteAmbient>,
+    /// Live AI Companion snapshot (`lumap.companion.v1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<serde_json::Value>,
 }
 
 /// The ambient scene (what the room shows between shows) as the page sees it.
@@ -75,6 +78,8 @@ pub enum RemoteCommand {
         /// Optional RGB colour accent.
         color: Option<[u8; 3]>,
     },
+    /// AI Companion control command (`lumap.companion.v1`).
+    Companion(lumap_core::companion::CompanionCommand),
 }
 
 #[derive(Debug, Deserialize)]
@@ -103,6 +108,151 @@ impl NotifyBody {
         !(self.topic.trim().is_empty()
             && self.title.trim().is_empty()
             && self.body.trim().is_empty())
+    }
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionMoveBody {
+    x: Option<f32>,
+    y: Option<f32>,
+    surface: Option<String>,
+    size: Option<[f32; 2]>,
+    instant: bool,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionSayBody {
+    text: String,
+    mood: Option<String>,
+    duration: Option<f64>,
+    speak: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionCardBody {
+    title: String,
+    body: String,
+    bullets: Vec<String>,
+    progress: Option<f32>,
+    clear: bool,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionMoodBody {
+    mood: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionAvatarBody {
+    path: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionDeadZoneBody {
+    label: Option<String>,
+    rect: Option<[f32; 4]>,
+    reason: Option<String>,
+    remove: Option<String>,
+    clear: bool,
+}
+
+fn parse_companion_command(
+    path: &str,
+    body: &str,
+) -> Result<lumap_core::companion::CompanionCommand, String> {
+    use lumap_core::companion::{CompanionCommand, CompanionMood, DeadZoneReason};
+    match path {
+        "/api/companion/move" => {
+            let b: CompanionMoveBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            if let Some(s) = b.size {
+                if !s[0].is_finite() || !s[1].is_finite() {
+                    return Err("size must be finite".into());
+                }
+            }
+            if b.x.is_some_and(|v| !v.is_finite()) || b.y.is_some_and(|v| !v.is_finite()) {
+                return Err("coordinates must be finite".into());
+            }
+            if b.x.is_none() && b.y.is_none() && b.surface.is_none() && b.size.is_none() {
+                return Err("give x/y, surface, or size".into());
+            }
+            Ok(CompanionCommand::Move {
+                x: b.x,
+                y: b.y,
+                surface: b.surface,
+                size: b.size,
+                instant: b.instant,
+            })
+        }
+        "/api/companion/say" => {
+            let b: CompanionSayBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            let mood = match b.mood {
+                Some(ref m) => {
+                    Some(CompanionMood::parse(m).ok_or_else(|| format!("unknown mood {m:?}"))?)
+                }
+                None => None,
+            };
+            if b.duration.is_some_and(|d| !d.is_finite() || d <= 0.0) {
+                return Err("duration must be positive".into());
+            }
+            Ok(CompanionCommand::Say {
+                text: b.text,
+                mood,
+                duration: b.duration,
+                speak: b.speak,
+            })
+        }
+        "/api/companion/card" => {
+            let b: CompanionCardBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            Ok(CompanionCommand::Card {
+                title: b.title,
+                body: b.body,
+                bullets: b.bullets,
+                progress: b.progress.filter(|p| p.is_finite()),
+                clear: b.clear,
+            })
+        }
+        "/api/companion/mood" => {
+            let b: CompanionMoodBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            let mood = CompanionMood::parse(&b.mood)
+                .ok_or_else(|| format!("unknown mood {:?}", b.mood))?;
+            Ok(CompanionCommand::SetMood(mood))
+        }
+        "/api/companion/avatar" => {
+            let b: CompanionAvatarBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            Ok(CompanionCommand::SetAvatar(b.path))
+        }
+        "/api/companion/dead_zones" => {
+            let b: CompanionDeadZoneBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            if b.clear {
+                return Ok(CompanionCommand::ClearDeadZones);
+            }
+            if let Some(id) = b.remove {
+                return Ok(CompanionCommand::RemoveDeadZone(id));
+            }
+            let rect = b
+                .rect
+                .ok_or_else(|| "give rect [x, y, w, h], remove, or clear".to_string())?;
+            if rect.iter().any(|v| !v.is_finite()) || rect[2] <= 0.0 || rect[3] <= 0.0 {
+                return Err("rect [x, y, w, h] must be finite with positive width/height".into());
+            }
+            let reason = match b.reason {
+                Some(ref r) => DeadZoneReason::parse(r)
+                    .ok_or_else(|| format!("unknown dead zone reason {r:?}"))?,
+                None => DeadZoneReason::UserBlocked,
+            };
+            Ok(CompanionCommand::AddDeadZone {
+                label: b.label.unwrap_or_else(|| "Dead zone".into()),
+                rect,
+                reason,
+            })
+        }
+        _ => Err("unknown companion route".into()),
     }
 }
 
@@ -159,6 +309,31 @@ pub fn route(
                 "application/json",
                 format!("{{\"error\":{:?}}}", e.to_string()),
             ),
+        },
+        ("GET", "/api/companion") => {
+            let v = state.companion.clone().unwrap_or_else(|| {
+                serde_json::json!({
+                    "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                    "enabled": false
+                })
+            });
+            (
+                200,
+                "application/json",
+                serde_json::to_string(&v).unwrap_or_else(|_| "{}".into()),
+            )
+        }
+        (
+            "POST",
+            p @ ("/api/companion/move"
+            | "/api/companion/say"
+            | "/api/companion/card"
+            | "/api/companion/mood"
+            | "/api/companion/avatar"
+            | "/api/companion/dead_zones"),
+        ) => match parse_companion_command(p, body) {
+            Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
+            Err(e) => (400, "application/json", format!("{{\"error\":{e:?}}}")),
         },
         _ => (404, "text/plain", "not found".into()),
     }
@@ -225,6 +400,19 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
                 body: n.body,
                 color: n.color,
             })
+            .into_iter()
+            .collect(),
+        (
+            "POST",
+            p @ ("/api/companion/move"
+            | "/api/companion/say"
+            | "/api/companion/card"
+            | "/api/companion/mood"
+            | "/api/companion/avatar"
+            | "/api/companion/dead_zones"),
+        ) => parse_companion_command(p, body)
+            .ok()
+            .map(RemoteCommand::Companion)
             .into_iter()
             .collect(),
         _ => Vec::new(),
@@ -612,5 +800,65 @@ mod tests {
             "too long for any QR version"
         );
         let _ = lan_ip();
+    }
+
+    #[test]
+    fn companion_endpoints_parse_and_validate() {
+        let state = RemoteState {
+            companion: Some(serde_json::json!({
+                "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                "enabled": true
+            })),
+            ..Default::default()
+        };
+        let (code, _, body) = route("GET", "/api/companion", "", &state);
+        assert_eq!(code, 200);
+        assert!(body.contains(lumap_core::companion::PROTOCOL_VERSION));
+
+        let mv = route(
+            "POST",
+            "/api/companion/move",
+            r#"{"x":0.4,"y":0.5,"instant":true}"#,
+            &state,
+        );
+        assert_eq!(mv.0, 200);
+        assert_eq!(
+            commands(
+                "POST",
+                "/api/companion/move",
+                r#"{"x":0.4,"y":0.5,"instant":true}"#
+            )
+            .len(),
+            1
+        );
+        assert_eq!(route("POST", "/api/companion/move", "{}", &state).0, 400);
+
+        let say = route(
+            "POST",
+            "/api/companion/say",
+            r#"{"text":"Hello wall","mood":"happy","speak":true}"#,
+            &state,
+        );
+        assert_eq!(say.0, 200);
+        assert_eq!(
+            route(
+                "POST",
+                "/api/companion/mood",
+                r#"{"mood":"bad_mood"}"#,
+                &state
+            )
+            .0,
+            400
+        );
+        assert_eq!(
+            route(
+                "POST",
+                "/api/companion/dead_zones",
+                r#"{"label":"Window","rect":[0.1,0.1,0.2,0.2],"reason":"window"}"#,
+                &state
+            )
+            .0,
+            200
+        );
     }
 }

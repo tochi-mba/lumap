@@ -197,3 +197,31 @@ fn the_displays_are_held_on_only_while_a_projector_window_is_open() {
     settle(&mut h);
     assert_eq!(h.state().displays_held(), can);
 }
+
+#[test]
+fn busy_computer_warns_on_show_screen_and_go_live_sheet() {
+    use std::time::{Duration, Instant};
+    let mut h = harness(Editor::new(demo_project(), None));
+    let mut at = Instant::now();
+    // Feed two 2s windows at ~10 fps while live so Pace marks the computer busy.
+    for _ in 0..45 {
+        h.state_mut().pace.begin(at, true);
+        at += Duration::from_millis(100);
+    }
+    assert!(h.state().pace.is_busy());
+    // Go-live sheet warns before entering show mode.
+    click(&mut h, "Go live");
+    assert!(h.query_by_label_contains("The computer is busy").is_some());
+    click(&mut h, "Not yet");
+
+    // In show mode, feeding slow frames keeps Pace busy and shows the banner.
+    h.state_mut().editor.show_mode = true;
+    for _ in 0..45 {
+        h.state_mut().pace.begin(at, true);
+        at += Duration::from_millis(100);
+    }
+    settle(&mut h);
+    assert!(h
+        .query_by_label_contains("The computer is busy: playing at")
+        .is_some());
+}

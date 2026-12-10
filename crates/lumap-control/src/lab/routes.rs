@@ -360,6 +360,20 @@ pub(super) fn check(actions: &[Action]) -> Result<(), Refusal> {
 
 fn check_one(action: &Action) -> Option<String> {
     match action {
+        Action::AddSurface { name, corners, .. } => {
+            if name.as_deref().is_some_and(|n| !is_valid_id(n.trim())) {
+                Some("a surface name is letters, digits, - and _ only".into())
+            } else if corners
+                .is_some_and(|c| c.iter().flatten().any(|v| !v.is_finite()))
+            {
+                Some("corners must be finite numbers".into())
+            } else {
+                None
+            }
+        }
+        Action::RenameSurface { name, .. } if !is_valid_id(name.trim()) => {
+            Some("a surface name is letters, digits, - and _ only".into())
+        }
         Action::Step { step } if !(1..=4).contains(step) => {
             Some(format!("step must be 1 to 4, not {step}"))
         }
@@ -381,20 +395,7 @@ fn check_one(action: &Action) -> Option<String> {
             hour,
             sound_level,
             ..
-        } => [
-            ("after", after),
-            ("fade", fade),
-            ("level", level),
-            ("sound_level", sound_level),
-        ]
-            .into_iter()
-            .find(|(_, v)| v.is_some_and(|v| !v.is_finite() || v < 0.0))
-            .map(|(name, _)| format!("{name} must be a number, not negative"))
-            .or_else(|| {
-                hour.flatten()
-                    .is_some_and(|h| !(0.0..=24.0).contains(&h))
-                    .then(|| "hour must be 0 to 24, or null for the clock's".to_string())
-            }),
+        } => check_ambient(*after, *fade, *level, hour.flatten(), *sound_level),
         Action::AmbientPut {
             source,
             look,
@@ -436,8 +437,48 @@ fn check_one(action: &Action) -> Option<String> {
         } if lumap_core::rules::Rule::preset(p).is_none() => {
             Some(format!("unknown rule preset {p:?}"))
         }
+        Action::Companion {
+            mood,
+            follow_camera,
+            x,
+            y,
+            size,
+            add_dead_zone,
+            max_blur_px,
+            ..
+        } => check_companion(
+            mood.as_deref(),
+            follow_camera.as_deref(),
+            *x,
+            *y,
+            *size,
+            add_dead_zone.as_ref(),
+            *max_blur_px,
+        ),
         _ => None,
     }
+}
+
+fn check_ambient(
+    after: Option<f64>,
+    fade: Option<f64>,
+    level: Option<f64>,
+    hour: Option<f64>,
+    sound_level: Option<f64>,
+) -> Option<String> {
+    [
+        ("after", after),
+        ("fade", fade),
+        ("level", level),
+        ("sound_level", sound_level),
+    ]
+    .into_iter()
+    .find(|(_, v)| v.is_some_and(|v| !v.is_finite() || v < 0.0))
+    .map(|(name, _)| format!("{name} must be a number, not negative"))
+    .or_else(|| {
+        hour.is_some_and(|h| !(0.0..=24.0).contains(&h))
+            .then(|| "hour must be 0 to 24, or null for the clock's".to_string())
+    })
 }
 
 fn check_ambient_put(
@@ -491,6 +532,46 @@ fn check_lamp(
     } else {
         None
     }
+}
+
+fn check_companion(
+    mood: Option<&str>,
+    follow: Option<&str>,
+    x: Option<f32>,
+    y: Option<f32>,
+    size: Option<[f32; 2]>,
+    zone: Option<&crate::lab::DeadZoneInput>,
+    max_blur_px: Option<f32>,
+) -> Option<String> {
+    if mood.is_some_and(|m| lumap_core::companion::CompanionMood::parse(m).is_none()) {
+        return Some(
+            "mood must be neutral, happy, thinking, listening, speaking, alert, or sleepy".into(),
+        );
+    }
+    if follow.is_some_and(|f| lumap_core::companion::FollowCameraMode::parse(f).is_none()) {
+        return Some("follow_camera must be off, beside_user, or toward_user".into());
+    }
+    if x.is_some_and(|v| !v.is_finite()) || y.is_some_and(|v| !v.is_finite()) {
+        return Some("companion coordinates must be finite".into());
+    }
+    if size.is_some_and(|s| !s[0].is_finite() || !s[1].is_finite() || s[0] <= 0.0 || s[1] <= 0.0) {
+        return Some("companion size must be positive finite numbers".into());
+    }
+    if let Some(z) = zone {
+        if z.rect.iter().any(|v| !v.is_finite()) || z.rect[2] <= 0.0 || z.rect[3] <= 0.0 {
+            return Some("dead zone rect [x, y, w, h] must be finite with positive size".into());
+        }
+        if z.reason
+            .as_deref()
+            .is_some_and(|r| lumap_core::companion::DeadZoneReason::parse(r).is_none())
+        {
+            return Some("unknown dead zone reason".into());
+        }
+    }
+    if max_blur_px.is_some_and(|b| !b.is_finite() || !(1.0..=64.0).contains(&b)) {
+        return Some("max_blur_px must be 1 to 64".into());
+    }
+    None
 }
 
 fn record(body: &[u8]) -> Result<LabRequest, Refusal> {

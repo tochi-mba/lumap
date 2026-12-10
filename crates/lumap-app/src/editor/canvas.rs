@@ -233,6 +233,7 @@ pub fn show(
         super::wall::backdrop(ui, rect, scan, state);
         super::focus_view::overlay(ui, rect, avail, &mut state.focus, scan);
     }
+    super::panels::steps::companion_ui::canvas_overlay(ui, rect, avail, editor);
     state.handles.wall.clone_from(&scan);
     painter.rect_stroke(
         rect,

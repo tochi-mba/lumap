@@ -33,6 +33,7 @@ impl Editor {
             }
             ["game", "rumble"] => self.game_rumble_control(&patch.value),
             ["game", "lightbar"] => self.game_lightbar_control(&patch.value),
+            ["companion", rest @ ..] => self.companion_osc_control(rest, &patch.value),
             ["notify"] | ["notify", _] => {
                 let topic = segs.get(1).copied().unwrap_or("notice");
                 let text = match &patch.value {
@@ -331,6 +332,7 @@ impl Editor {
                     self.dispatch_notification(n, now);
                     true
                 }
+                RemoteCommand::Companion(cmd) => self.apply_companion_command(cmd),
             };
             if ok {
                 n += 1;
@@ -356,6 +358,7 @@ impl Editor {
                     showing: self.ambient.showing(),
                     next_in: self.ambient.next_in(),
                 }),
+                companion: Some(self.companion_api_json()),
             });
         }
         n

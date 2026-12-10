@@ -15,8 +15,8 @@ use crate::live_input::notices::Notice;
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont};
 use lumap_core::project::BannerStyle;
 
-static BOLD: &[u8] = include_bytes!("../../../../assets/fonts/Inter-SemiBold.ttf");
-static REGULAR: &[u8] = include_bytes!("../../../../assets/fonts/Inter-Regular.ttf");
+pub(crate) static BOLD: &[u8] = include_bytes!("../../../../assets/fonts/Inter-SemiBold.ttf");
+pub(crate) static REGULAR: &[u8] = include_bytes!("../../../../assets/fonts/Inter-Regular.ttf");
 
 /// The letters' height, as a share of the band's.
 pub(super) const LETTERS: f32 = 0.58;

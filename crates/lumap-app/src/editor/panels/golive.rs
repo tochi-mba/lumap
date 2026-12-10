@@ -1,7 +1,7 @@
 //! The check before going live: one line per thing a show needs, each ticked or offering the
 //! one click that puts it right, and Go live (or Go live anyway) at the bottom.
 
-use super::super::state::Fix;
+use super::super::state::{Check, Fix};
 use super::super::{Editor, MonitorInfo};
 use super::shell::Step;
 use super::{Actions, PanelState};
@@ -14,6 +14,7 @@ pub fn sheet(
     state: &mut PanelState,
     monitors: &[MonitorInfo],
     drift: Option<&[super::super::scan::DriftReport]>,
+    pace: &crate::editor::pace::Pace,
     actions: &mut Actions,
 ) {
     if !state.golive {
@@ -22,6 +23,20 @@ pub fn sheet(
     let mut checks = editor.preflight(monitors, state.ffmpeg_ok);
     checks.extend(editor.preflight_camera(drift));
     checks.extend(Editor::preflight_recording(&state.record));
+    let busy_fps = pace
+        .costs()
+        .map(|c| c.fps)
+        .filter(|fps| *fps > 0.0 && *fps < crate::editor::pace::BUSY_FPS);
+    if pace.is_busy() || busy_fps.is_some() {
+        let fps = busy_fps.unwrap_or_else(|| pace.fps()).max(0.0);
+        checks.push(Check {
+            ok: false,
+            text: format!(
+                "The computer is busy (running at {fps:.0} fps — close heavy apps before going live)"
+            ),
+            fix: None,
+        });
+    }
     let ready = checks.iter().all(|c| c.ok);
     let mut fix = None;
     let mut go = false;

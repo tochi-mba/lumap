@@ -14,6 +14,12 @@ const FRAMES: usize = 60;
 const WINDOW: Duration = Duration::from_secs(2);
 /// A show under this many frames a second runs slow.
 const SLOW: f32 = 24.0;
+/// Sustained frames under this rate while live triggers the busy-computer warning.
+pub const BUSY_FPS: f32 = 20.0;
+/// Number of consecutive 2-second windows under [`BUSY_FPS`] before flagging busy (~4 seconds).
+const BUSY_REPORTS: u32 = 2;
+/// Window frame-rate readout shifts to a warning colour below this FPS.
+pub const WARN_FPS: f32 = 30.0;
 /// How often a show that stays slow is said to be.
 const SAY_EVERY: Duration = Duration::from_secs(10);
 
@@ -83,6 +89,36 @@ impl Costs {
         (self.frame_ms - self.working_ms()).max(0.0)
     }
 
+    /// The slowest of lumap's own frame parts.
+    #[must_use]
+    pub fn slowest_part(&self) -> (Part, f32) {
+        Part::ALL
+            .into_iter()
+            .map(|p| (p, self.part_ms(p)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap_or((Part::Show, 0.0))
+    }
+
+    /// Short bottleneck label (`"show"`, `"camera"`, `"upkeep"`, `"panels"`, `"windows"`, or
+    /// `"waiting"`) and its average milliseconds per frame.
+    #[must_use]
+    pub fn bottleneck(&self) -> (&'static str, f32) {
+        let (part, ms) = self.slowest_part();
+        let wait = self.waiting_ms();
+        if wait > ms {
+            ("waiting", wait)
+        } else {
+            let short = match part {
+                Part::Show => "show",
+                Part::Camera => "camera",
+                Part::Upkeep => "upkeep",
+                Part::Panels => "panels",
+                Part::Windows => "windows",
+            };
+            (short, ms)
+        }
+    }
+
     /// The report in a sentence.
     fn story(&self) -> String {
         let parts: Vec<String> = Part::ALL
@@ -119,6 +155,8 @@ pub struct Pace {
     costs: Option<Costs>,
     said: Option<Instant>,
     slow: bool,
+    busy_streak: u32,
+    busy: bool,
 }
 
 impl Pace {
@@ -146,11 +184,25 @@ impl Pace {
                 worst_ms: self.worst.as_secs_f32() * 1000.0,
             };
             self.costs = Some(costs);
-            say = self.judge(&costs, now, self.aired && on_air);
+            let report_on_air = self.aired && on_air;
+            if report_on_air && costs.fps < BUSY_FPS {
+                self.busy_streak = self.busy_streak.saturating_add(1);
+                if self.busy_streak >= BUSY_REPORTS {
+                    self.busy = true;
+                }
+            } else {
+                self.busy_streak = 0;
+                self.busy = false;
+            }
+            say = self.judge(&costs, now, report_on_air);
             self.opened = Some(now);
             self.frames = 0;
             self.spent = [Duration::ZERO; 5];
             self.worst = Duration::ZERO;
+        }
+        if !on_air {
+            self.busy_streak = 0;
+            self.busy = false;
         }
         self.aired = (self.frames == 0 || self.aired) && on_air;
         self.frames += 1;
@@ -181,6 +233,21 @@ impl Pace {
     /// The last finished report.
     pub fn costs(&self) -> Option<Costs> {
         self.costs
+    }
+
+    /// True when the show has been playing under [`BUSY_FPS`] (20 fps) for several seconds while live.
+    #[must_use]
+    pub fn is_busy(&self) -> bool {
+        self.busy
+    }
+
+    /// User-facing warning when [`Self::is_busy`] is true.
+    #[must_use]
+    pub fn busy_message(&self) -> Option<String> {
+        self.busy.then(|| {
+            let fps = self.costs.map_or_else(|| self.fps(), |c| c.fps).max(0.0);
+            format!("The computer is busy: playing at {fps:.0} fps")
+        })
     }
 
     fn judge(&mut self, costs: &Costs, now: Instant, on_air: bool) -> Option<(log::Level, String)> {
@@ -304,5 +371,43 @@ mod tests {
         assert_eq!(pace.fps(), 0.0);
         assert!(pace.begin(at + Duration::from_millis(9), true).is_none());
         assert_eq!(pace.fps(), 0.0, "one frame is no rate");
+    }
+
+    #[test]
+    fn busy_computer_flags_sustained_sub_20_fps_while_live_and_clears_on_recovery() {
+        let mut pace = Pace::default();
+        let mut at = Instant::now();
+        // Smooth 50 fps: not busy.
+        run(&mut pace, &mut at, 3.0, 20, 2, true);
+        assert!(!pace.is_busy());
+        assert_eq!(pace.busy_message(), None);
+
+        // One single slow window (~2.2 s at 10 fps) is not yet sustained.
+        run(&mut pace, &mut at, 2.2, 100, 10, true);
+        assert!(!pace.is_busy(), "a single 2s dip should not warn yet");
+
+        // Second consecutive slow window triggers the busy warning with exact text.
+        run(&mut pace, &mut at, 2.2, 100, 10, true);
+        assert!(pace.is_busy());
+        let msg = pace.busy_message().unwrap();
+        assert!(
+            msg.starts_with("The computer is busy: playing at "),
+            "unexpected message: {msg}"
+        );
+        assert_eq!(pace.costs().unwrap().bottleneck().0, "waiting");
+
+        // Leaving show mode clears the busy state immediately.
+        pace.begin(at + Duration::from_millis(20), false);
+        assert!(!pace.is_busy());
+
+        // Slow frames while offline in editor never flag busy.
+        run(&mut pace, &mut at, 5.0, 100, 10, false);
+        assert!(!pace.is_busy());
+
+        // Recovering back above 20 fps while live clears busy as well.
+        run(&mut pace, &mut at, 5.0, 100, 10, true);
+        assert!(pace.is_busy());
+        run(&mut pace, &mut at, 2.5, 20, 2, true);
+        assert!(!pace.is_busy());
     }
 }

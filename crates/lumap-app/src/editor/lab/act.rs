@@ -73,13 +73,16 @@ fn apply(
             app.panels.step = s;
         }
         Action::Select { what, id } => select(e, what, id.as_deref())?,
-        Action::AddSurface { projector } => {
-            if e.project.output(projector).is_none() {
-                return Err(format!("No projector {projector}."));
-            }
-            let id = e
-                .add_surface(projector)
-                .ok_or("The surface could not be added.")?;
+        Action::AddSurface {
+            projector,
+            name,
+            corners,
+        } => {
+            let id = e.add_surface_named(projector, name.as_deref(), *corners, true)?;
+            return Ok(Some(json!({ "surface": id })));
+        }
+        Action::RenameSurface { surface, name } => {
+            let id = e.rename_surface_live(surface, name, true)?;
             return Ok(Some(json!({ "surface": id })));
         }
         Action::StraightScreen { projector, clear } => {
@@ -442,6 +445,137 @@ fn apply(
                 crate::mappings::mappings_dir().ok_or_else(|| "No mappings folder.".to_string())?;
             crate::mappings::delete_in(&dir, spot)?;
             app.panels.refresh_mappings();
+        }
+        Action::Companion {
+            enabled,
+            name,
+            avatar,
+            x,
+            y,
+            surface,
+            size,
+            say,
+            mood,
+            card_title,
+            card_body,
+            clear_card,
+            speak,
+            follow_camera,
+            add_dead_zone,
+            remove_dead_zone,
+            max_blur_px,
+            auto_avoid_blur,
+            auto_avoid_shadows,
+            export_sdk,
+        } => {
+            use lumap_core::companion::{
+                CompanionCommand, CompanionMood, DeadZoneReason, FollowCameraMode,
+            };
+            if let Some(on) = enabled {
+                e.apply_companion_command(CompanionCommand::SetEnabled(*on));
+            }
+            if name.is_some()
+                || follow_camera.is_some()
+                || max_blur_px.is_some()
+                || auto_avoid_blur.is_some()
+                || auto_avoid_shadows.is_some()
+            {
+                let fc = follow_camera
+                    .as_deref()
+                    .map(|s| {
+                        FollowCameraMode::parse(s)
+                            .ok_or_else(|| format!("Unknown follow_camera mode {s:?}."))
+                    })
+                    .transpose()?;
+                e.companion_settings(|c| {
+                    if let Some(n) = name {
+                        c.name.clone_from(n);
+                    }
+                    if let Some(m) = fc {
+                        c.follow_camera = m;
+                    }
+                    if let Some(b) = *max_blur_px {
+                        c.max_blur_px = b;
+                    }
+                    if let Some(ab) = *auto_avoid_blur {
+                        c.auto_avoid_blur = ab;
+                    }
+                    if let Some(asw) = *auto_avoid_shadows {
+                        c.auto_avoid_shadows = asw;
+                    }
+                });
+            }
+            if let Some(path) = avatar {
+                e.apply_companion_command(CompanionCommand::SetAvatar(path.clone()));
+            }
+            if let Some(z) = add_dead_zone {
+                let reason = z
+                    .reason
+                    .as_deref()
+                    .map(|r| {
+                        DeadZoneReason::parse(r)
+                            .ok_or_else(|| format!("Unknown dead zone reason {r:?}."))
+                    })
+                    .transpose()?
+                    .unwrap_or(DeadZoneReason::UserBlocked);
+                e.apply_companion_command(CompanionCommand::AddDeadZone {
+                    label: z.label.clone(),
+                    rect: z.rect,
+                    reason,
+                });
+            }
+            if let Some(id) = remove_dead_zone {
+                e.apply_companion_command(CompanionCommand::RemoveDeadZone(id.clone()));
+            }
+            if (x.is_some() || y.is_some() || surface.is_some() || size.is_some())
+                && !e.apply_companion_command(CompanionCommand::Move {
+                    x: *x,
+                    y: *y,
+                    surface: surface.clone(),
+                    size: *size,
+                    instant: true,
+                })
+            {
+                return Err("Companion move target is invalid or unknown surface.".into());
+            }
+            if let Some(text) = say {
+                let parsed_mood = mood
+                    .as_deref()
+                    .map(|m| CompanionMood::parse(m).ok_or_else(|| format!("Unknown mood {m:?}.")))
+                    .transpose()?;
+                e.apply_companion_command(CompanionCommand::Say {
+                    text: text.clone(),
+                    mood: parsed_mood,
+                    duration: None,
+                    speak: *speak,
+                });
+            } else if let Some(m) = mood {
+                let parsed =
+                    CompanionMood::parse(m).ok_or_else(|| format!("Unknown mood {m:?}."))?;
+                e.apply_companion_command(CompanionCommand::SetMood(parsed));
+            }
+            if *clear_card == Some(true) {
+                e.apply_companion_command(CompanionCommand::Card {
+                    title: String::new(),
+                    body: String::new(),
+                    bullets: Vec::new(),
+                    progress: None,
+                    clear: true,
+                });
+            } else if card_title.is_some() || card_body.is_some() {
+                e.apply_companion_command(CompanionCommand::Card {
+                    title: card_title.clone().unwrap_or_default(),
+                    body: card_body.clone().unwrap_or_default(),
+                    bullets: Vec::new(),
+                    progress: None,
+                    clear: false,
+                });
+            }
+            if let Some(dir) = export_sdk {
+                e.export_companion_sdk(std::path::Path::new(dir))
+                    .map_err(|err| err.to_string())?;
+            }
+            return Ok(Some(e.companion_api_json()));
         }
     }
     ctx.request_repaint();

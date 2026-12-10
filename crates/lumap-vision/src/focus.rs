@@ -8,7 +8,8 @@
 //! projector), so a phone's exposure, which moves between photos, cancels out; white over black
 //! would not (in daylight the exposure shifts between them).
 
-use crate::Rgba;
+use crate::correspondence::ProjectorMap;
+use crate::{Gray, Rgba};
 
 /// The stripe widths measured, projector pixels, finest first: one channel each.
 pub const WIDTHS: [u32; 4] = [4, 8, 16, 32];
@@ -234,7 +235,7 @@ impl BlurField {
 /// projector-to-camera map, on cells of about `cells` across. Each cell pools the readings of
 /// a few of its projector pixels, as [`of`] pools a surface's; pixels the map only guessed are
 /// left out.
-pub fn field(sharp: &Rgba, map: &crate::correspondence::ProjectorMap, cells: u32) -> BlurField {
+pub fn field(sharp: &Rgba, map: &ProjectorMap, cells: u32) -> BlurField {
     let (pw, ph) = (map.proj_w.max(1), map.proj_h.max(1));
     let width = cells.clamp(1, pw);
     let height = ((f64::from(ph) * f64::from(width) / f64::from(pw)).round() as u32).clamp(1, ph);
@@ -259,6 +260,152 @@ pub fn field(sharp: &Rgba, map: &crate::correspondence::ProjectorMap, cells: u32
         }
     }
     BlurField { width, height, px }
+}
+
+/// Measured optics across a projector's picture: blur radius (`blur`), effective projector light
+/// transmission / cast-shadow attenuation (`light`, `0..=1`), and ambient room light floor
+/// (`ambient`, `0..=0.35`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct RoomOptics {
+    /// Blur radius in projector pixels, on the shared cell grid.
+    pub blur: BlurField,
+    /// How much of the projector's light survives here (`0.08` in deep shadows/occlusions, `1.0` cleanly lit).
+    pub light: Vec<f32>,
+    /// Ambient room-light washout lifted above pure black (`0.0` dark room .. `0.30` bright wash).
+    pub ambient: Vec<f32>,
+}
+
+impl RoomOptics {
+    /// Wraps a bare [`BlurField`] with full light transmission and zero ambient washout.
+    #[must_use]
+    pub fn from_blur(blur: BlurField) -> Self {
+        let len = blur.px.len();
+        Self {
+            blur,
+            light: vec![1.0; len],
+            ambient: vec![0.0; len],
+        }
+    }
+
+    /// True if any blur, shadow attenuation, or ambient washout would visibly change the preview.
+    #[must_use]
+    pub fn has_effect(&self) -> bool {
+        self.blur.any()
+            || self.light.iter().any(|&l| l < 0.98)
+            || self.ambient.iter().any(|&a| a > 0.01)
+    }
+}
+
+/// Computes the 90th-percentile projector white-minus-black difference on directly read pixels.
+#[must_use]
+pub fn reference_contrast(map: &ProjectorMap, white: &Gray, black: &Gray) -> f32 {
+    if white.width == 0 || white.height == 0 || black.width == 0 || black.height == 0 {
+        return 32.0;
+    }
+    let (pw, ph) = (map.proj_w.max(1), map.proj_h.max(1));
+    let step_x = (pw / 48).max(1);
+    let step_y = (ph / 32).max(1);
+    let mut diffs = Vec::new();
+    for y in (0..ph).step_by(step_y as usize) {
+        for x in (0..pw).step_by(step_x as usize) {
+            if map.is_guessed(x, y) {
+                continue;
+            }
+            let Some(c) = map.get(x, y) else {
+                continue;
+            };
+            let cx = (c.x.round().max(0.0) as u32)
+                .min(white.width - 1)
+                .min(black.width - 1);
+            let cy = (c.y.round().max(0.0) as u32)
+                .min(white.height - 1)
+                .min(black.height - 1);
+            diffs.push(white.get(cx, cy).saturating_sub(black.get(cx, cy)));
+        }
+    }
+    if diffs.is_empty() {
+        return 32.0;
+    }
+    diffs.sort_unstable();
+    let idx = (diffs.len() * 9) / 10;
+    f32::from(diffs[idx.min(diffs.len() - 1)]).max(32.0)
+}
+
+/// Computes focus blur, cast-shadow attenuation, and ambient washout across a projector's picture
+/// from a scan's sharpness map, projector-to-camera map, and white/black reference photos.
+#[must_use]
+pub fn room_optics(
+    sharp: &Rgba,
+    map: &ProjectorMap,
+    white: &Gray,
+    black: &Gray,
+    cells: u32,
+) -> RoomOptics {
+    let (pw, ph) = (map.proj_w.max(1), map.proj_h.max(1));
+    let width = cells.clamp(1, pw);
+    let height = ((f64::from(ph) * f64::from(width) / f64::from(pw)).round() as u32).clamp(1, ph);
+    let blur = if sharp.width > 0 && sharp.height > 0 {
+        field(sharp, map, cells)
+    } else {
+        BlurField {
+            width,
+            height,
+            px: vec![None; width as usize * height as usize],
+        }
+    };
+    let has_photos = white.width > 0 && white.height > 0 && black.width > 0 && black.height > 0;
+    let ref_diff = reference_contrast(map, white, black);
+    let (cw, ch) = (
+        f64::from(pw) / f64::from(width),
+        f64::from(ph) / f64::from(height),
+    );
+    let len = blur.width as usize * blur.height as usize;
+    let mut light = Vec::with_capacity(len);
+    let mut ambient = Vec::with_capacity(len);
+    for j in 0..blur.height {
+        for i in 0..blur.width {
+            let mut l_sum = 0.0f32;
+            let mut a_sum = 0.0f32;
+            for b in 0..3u32 {
+                for a in 0..3u32 {
+                    let x = (f64::from(i) + f64::from(2 * a + 1) / 6.0) * cw;
+                    let y = (f64::from(j) + f64::from(2 * b + 1) / 6.0) * ch;
+                    let (px, py) = ((x as u32).min(pw - 1), (y as u32).min(ph - 1));
+                    let Some(c) = map.get(px, py) else {
+                        l_sum += 0.08;
+                        continue;
+                    };
+                    if !has_photos {
+                        l_sum += if map.is_guessed(px, py) { 0.45 } else { 1.0 };
+                        continue;
+                    }
+                    let cx = (c.x.round().max(0.0) as u32)
+                        .min(white.width - 1)
+                        .min(black.width - 1);
+                    let cy = (c.y.round().max(0.0) as u32)
+                        .min(white.height - 1)
+                        .min(black.height - 1);
+                    let blk = black.get(cx, cy);
+                    let diff = f32::from(white.get(cx, cy).saturating_sub(blk));
+                    let norm = (diff / ref_diff).clamp(0.0, 1.0);
+                    let mut l = (0.08 + 0.92 * norm.powf(0.55)).clamp(0.08, 1.0);
+                    if map.is_guessed(px, py) {
+                        l = (l * if norm < 0.25 { 0.45 } else { 0.72 }).max(0.08);
+                    }
+                    let amb = ((f32::from(blk) / 255.0 - 0.14).max(0.0) * 0.40).clamp(0.0, 0.30);
+                    l_sum += l;
+                    a_sum += amb;
+                }
+            }
+            light.push(l_sum / 9.0);
+            ambient.push(a_sum / 9.0);
+        }
+    }
+    RoomOptics {
+        blur,
+        light,
+        ambient,
+    }
 }
 
 #[cfg(test)]
@@ -363,7 +510,7 @@ mod tests {
                 [3, 8, 24, 56]
             }
         });
-        let map = crate::correspondence::ProjectorMap {
+        let map = ProjectorMap {
             proj_w: w,
             proj_h: h,
             cam: (0..h)
@@ -384,5 +531,36 @@ mod tests {
         assert!(f.any());
         let empty = field(&Rgba::new(0, 0), &map, 10);
         assert!(!empty.any());
+    }
+
+    #[test]
+    fn room_optics_attenuates_shadows_and_lifts_ambient_washout() {
+        let (w, h) = (20u32, 10u32);
+        let mut cam: Vec<[f32; 2]> = (0..h)
+            .flat_map(|y| (0..w).map(move |x| [x as f32, y as f32]))
+            .collect();
+        // Right quarter is occluded / unmapped.
+        for y in 0..h {
+            for x in 15..w {
+                cam[(y * w + x) as usize] = [-1.0, -1.0];
+            }
+        }
+        let map = ProjectorMap {
+            proj_w: w,
+            proj_h: h,
+            cam,
+            filled: Vec::new(),
+            guessed: Vec::new(),
+        };
+        // Daylit black frame on the left, shadowed middle column with low white-minus-black.
+        let white = Gray::from_fn(w, h, |x, _| if x < 10 { 220 } else { 40 });
+        let black = Gray::from_fn(w, h, |x, _| if x < 10 { 100 } else { 38 });
+        let optics = room_optics(&Rgba::new(0, 0), &map, &white, &black, 20);
+        assert!(optics.has_effect());
+        // Cleanly lit left cell: high transmission, non-zero ambient lift.
+        assert!(optics.light[2] > 0.9, "{}", optics.light[2]);
+        assert!(optics.ambient[2] > 0.05, "{}", optics.ambient[2]);
+        // Occluded right cell: dark shadow floor.
+        assert!(optics.light[18] < 0.15, "{}", optics.light[18]);
     }
 }

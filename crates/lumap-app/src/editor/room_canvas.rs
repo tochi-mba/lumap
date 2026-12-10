@@ -32,6 +32,7 @@ const ALONG: usize = 12;
 pub struct RoomCanvas {
     tex: Option<egui::TextureHandle>,
     drawn: Option<Instant>,
+    preview: bool,
 }
 
 /// One projector's light: its scan's camera-to-projector map and its output, rendered.
@@ -39,6 +40,20 @@ pub struct Light<'a> {
     /// Camera pixel to projector pixel.
     pub corr: &'a Correspondence,
     /// The output, any size: sampled at the projector pixel's share of it.
+    pub output: &'a image::RgbaImage,
+}
+
+/// One projector's light together with its white/black scan photos so shadows and washout show.
+pub struct RealisticLight<'a> {
+    /// Camera pixel to projector pixel.
+    pub corr: &'a Correspondence,
+    /// Inverse scan map used to compute reference contrast on directly decoded pixels.
+    pub map: &'a lumap_vision::correspondence::ProjectorMap,
+    /// Camera view with this projector white.
+    pub white: &'a Gray,
+    /// Camera view with this projector dark.
+    pub black: &'a Gray,
+    /// Rendered projector image (already focus-blurred if measured).
     pub output: &'a image::RgbaImage,
 }
 
@@ -75,6 +90,73 @@ pub fn compose(white: &Gray, lights: &[Light<'_>], width: u32) -> Rgba {
             }
         }
         let shade = |c: f64| ((r * 0.22 + c.min(1.0) * (0.3 + 0.7 * r)) * 255.0).min(255.0) as u8;
+        [shade(light[0]), shade(light[1]), shade(light[2]), 255]
+    })
+}
+
+/// Realistic room composition: combines ambient room brightness (`black`) with projector light
+/// attenuated by actual cast shadows (`corr` and `(white - black)`).
+#[must_use]
+pub fn compose_realistic(
+    white: &Gray,
+    black: &Gray,
+    lights: &[RealisticLight<'_>],
+    width: u32,
+) -> Rgba {
+    let (cw, ch) = (white.width.max(1), white.height.max(1));
+    let w = width.clamp(1, cw);
+    let h = (u64::from(w) * u64::from(ch) / u64::from(cw)).max(1) as u32;
+    let refs: Vec<f64> = lights
+        .iter()
+        .map(|l| {
+            f64::from(lumap_vision::focus::reference_contrast(
+                l.map, l.white, l.black,
+            ))
+        })
+        .collect();
+    Rgba::from_fn(w, h, |x, y| {
+        let cx = (u64::from(x) * u64::from(cw) / u64::from(w)) as u32;
+        let cy = (u64::from(y) * u64::from(ch) / u64::from(h)) as u32;
+        let r = f64::from(white.get(cx, cy)) / 255.0;
+        let blk = if cx < black.width && cy < black.height {
+            black.get(cx, cy)
+        } else {
+            0
+        };
+        let room_base = (f64::from(blk) / 255.0 * 0.65).max(r * 0.14);
+        let mut light = [0.0f64; 3];
+        for (l, &ref_diff) in lights.iter().zip(&refs) {
+            let Some(p) = l.corr.get(cx, cy) else {
+                continue;
+            };
+            let (ow, oh) = l.output.dimensions();
+            let (u, v) = (
+                p.x / f64::from(l.corr.proj_w.max(1)),
+                p.y / f64::from(l.corr.proj_h.max(1)),
+            );
+            if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+                continue;
+            }
+            let reaches = if cx < l.white.width
+                && cy < l.white.height
+                && cx < l.black.width
+                && cy < l.black.height
+            {
+                let diff = f64::from(l.white.get(cx, cy).saturating_sub(l.black.get(cx, cy)));
+                (0.08 + 0.92 * (diff / ref_diff).clamp(0.0, 1.0).powf(0.55)).clamp(0.08, 1.0)
+            } else {
+                1.0
+            };
+            let px = l.output.get_pixel(
+                ((u * f64::from(ow)) as u32).min(ow.saturating_sub(1)),
+                ((v * f64::from(oh)) as u32).min(oh.saturating_sub(1)),
+            );
+            for (k, c) in light.iter_mut().enumerate() {
+                *c += f64::from(px.0[k]) / 255.0 * reaches;
+            }
+        }
+        let shade =
+            |c: f64| ((room_base + c.min(1.0) * (0.25 + 0.75 * r)) * 255.0).min(255.0) as u8;
         [shade(light[0]), shade(light[1]), shade(light[2]), 255]
     })
 }
@@ -180,7 +262,8 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
         .room_canvas
         .drawn
         .is_none_or(|t| now.duration_since(t) >= EVERY);
-    if due || state.room_canvas.tex.is_none() {
+    let realistic = state.focus.preview;
+    if due || state.room_canvas.tex.is_none() || state.room_canvas.preview != realistic {
         let mut rendered = Vec::new();
         for (id, scan) in &scans {
             let Some(scene) = scene_for(editor, id) else {
@@ -188,19 +271,38 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
             };
             let h = (u64::from(OUTPUT_W) * u64::from(scene.height) / u64::from(scene.width.max(1)))
                 .max(1) as u32;
-            rendered.push((
-                Arc::clone(scan),
-                lumap_render::software::render_at(&scene, OUTPUT_W, h),
-            ));
+            let mut img = lumap_render::software::render_at(&scene, OUTPUT_W, h);
+            if realistic {
+                let optics = state.focus.optics(scan);
+                if optics.blur.any() {
+                    let scale = OUTPUT_W as f32 / scan.map.proj_w.max(1) as f32;
+                    img = lumap_render::focus::blur(&img, &optics.blur, scale);
+                }
+            }
+            rendered.push((Arc::clone(scan), img));
         }
-        let lights: Vec<Light<'_>> = rendered
-            .iter()
-            .map(|(s, img)| Light {
-                corr: &s.corr,
-                output: img,
-            })
-            .collect();
-        let picture = compose(&first.white, &lights, PICTURE_W);
+        let picture = if realistic {
+            let lights: Vec<RealisticLight<'_>> = rendered
+                .iter()
+                .map(|(s, img)| RealisticLight {
+                    corr: &s.corr,
+                    map: &s.map,
+                    white: &s.white,
+                    black: &s.black,
+                    output: img,
+                })
+                .collect();
+            compose_realistic(&first.white, &first.black, &lights, PICTURE_W)
+        } else {
+            let lights: Vec<Light<'_>> = rendered
+                .iter()
+                .map(|(s, img)| Light {
+                    corr: &s.corr,
+                    output: img,
+                })
+                .collect();
+            compose(&first.white, &lights, PICTURE_W)
+        };
         let image = egui::ColorImage::from_rgba_unmultiplied(
             [picture.width as usize, picture.height as usize],
             &picture.data,
@@ -216,6 +318,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
             }
         }
         state.room_canvas.drawn = Some(now);
+        state.room_canvas.preview = realistic;
     }
     ui.ctx().request_repaint_after(EVERY);
     let (cw, ch) = (first.corr.cam_w.max(1), first.corr.cam_h.max(1));
@@ -381,5 +484,36 @@ mod tests {
             .map(|k| corners[k].distance(corners[(k + 1) % 4]))
             .sum();
         assert!((length - around).abs() < 1e-6, "{length} vs {around}");
+    }
+
+    #[test]
+    fn realistic_composition_preserves_cast_shadows() {
+        let corr = corr();
+        let map = corr.invert();
+        // Left half sees projector white cleanly; right half stays in cast shadow (white == black).
+        let white = Gray::from_fn(8, 4, |x, _| if x < 4 { 240 } else { 20 });
+        let black = Gray::from_fn(8, 4, |_, _| 20);
+        let mut output = image::RgbaImage::new(4, 2);
+        for y in 0..2 {
+            for x in 0..4 {
+                output.put_pixel(x, y, image::Rgba([255, 0, 0, 255]));
+            }
+        }
+        let lit = compose_realistic(
+            &white,
+            &black,
+            &[RealisticLight {
+                corr: &corr,
+                map: &map,
+                white: &white,
+                black: &black,
+                output: &output,
+            }],
+            8,
+        );
+        let bright = lit.data[0];
+        let shadowed = lit.data[7 * 4];
+        assert!(bright > 200, "lit region should glow brightly: {bright}");
+        assert!(shadowed < 60, "cast shadow should remain dark: {shadowed}");
     }
 }

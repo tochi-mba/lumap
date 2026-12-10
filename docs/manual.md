@@ -246,7 +246,20 @@ running is not resumed: press GO.
 `--restart-on-stall 5` relaunches the process if the render loop stops beating for five
 seconds. Autosaves go next to the project; on the next open lumap offers to recover one.
 
+- **Live frame rate & busy warning.** The status bar and show-mode screen show the live
+  frame rate and slowest frame part (turning warning colour under 30 fps; hovering shows per-part
+  milliseconds and the heaviest sources). If a live show stays below 20 fps for several seconds,
+  the screen and go-live check warn `"The computer is busy: playing at N fps"`.
+- **AI Companion (`lumap.companion.v1`).** Step 4, Show includes *AI Companion* for plugging any
+  assistant (HTTP/OSC/Lab or Python/Node SDK) into mapped room surfaces with an uploaded face or
+  expressive avatar, speech bubbles + TTS, camera user tracking, and automatic blurry/shadowed/user
+  dead-zone avoidance (see [the Companion guide](companion.md)).
+
 ### Ambient: between shows
+
+- **Solar day parts.** Under *Ambient*, *Day parts* can stay on *Fixed hours* or switch to
+  *Follow real sun* (NOAA calculation from latitude/longitude or a timezone guess) so Dawn,
+  Golden hour, Dusk and Night move with today's real sunrise and sunset.
 
 A room that is always on needs something on the wall when no show runs. That is the ambient
 scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its card,
@@ -668,20 +681,19 @@ every side is within the tolerance, three rounds at most. Outlines that share an
 photographed separately. It needs the projectors' windows open, a room scan and the camera, and
 waits while a show is running.
 
-**See the focus** (steps 2 to 4, the canvas toolbar). A projector is sharp at one distance:
+**See the focus & room realism** (steps 2 to 4, the canvas toolbar). A projector is sharp at one distance:
 a box close to the lens, or a lamp well in front of the wall, gets a softer picture than the
 wall, and the scan measures how soft. *Focus map* lays that over the canvas: clear where the
 picture is sharp, tinted in signal where it is soft (no fine text or thin lines), in the live
 colour where it is blurred (broad looks only: colour, light, big shapes), and grey where the
 scan read nothing (unknown, not sharp). A key in the corner gives the bands in projector
 pixels of blur (sharp under about 5 px, soft to about 24, blurred beyond), and the pointer
-reads the blur under it ("12 px blur: soft: no fine text"). *Preview focus* draws the canvas,
-and the projectors on the stage view, the way the room will really show them: every pixel
-blurred by the blur the scan measured there, so a clock or a line of text can be tried where
-it is going before the show. It is a preview only: the projectors stay sharp, and with it off
-the preview costs nothing extra. A scan made before lumap kept its focus has the toggles
-greyed out; scan again to see it. The blur comes from the scan's stripes: the stripe width at
-which the picture keeps half its contrast, less what the camera itself blurs, gives the radius.
+reads the blur under it ("12 px blur: soft: no fine text"). *Room preview* is on automatically
+whenever a scan exists and draws the canvas, stage view, and *Whole room* view the way the room
+really shows them: blurred by the scan's focus, dimmed where objects cast shadows or block the
+beam, and lifted slightly by room light washout so you see shadows and readability gaps before
+going live. It is a preview only: the projectors themselves always stay sharp, and toggling it
+off shows the clean unshaded scene.
 
 **Room content** (step 3, Library ▸ Room). Trace the room, Letters, Shadow fill, Shadow
 monsters, Snow that settles, Bouncing light, Marble run; Paint with light (a phone torch, laser

@@ -249,10 +249,24 @@ pub enum Action {
         /// Its id.
         id: Option<String>,
     },
-    /// Add a surface to a projector.
+    /// Add a surface to a projector, optionally named and placed at `corners`.
     AddSurface {
         /// Projector id.
         projector: String,
+        /// Starting name for the surface (`surface` when `None`).
+        #[serde(default)]
+        name: Option<String>,
+        /// Optional four quad corners `[x, y]` (top-left, top-right, bottom-right, bottom-left)
+        /// in normalised output coordinates (0..1).
+        #[serde(default)]
+        corners: Option<[[f64; 2]; 4]>,
+    },
+    /// Rename a surface (keeps ambient pieces, cues, and selection attached).
+    RenameSurface {
+        /// Existing surface id.
+        surface: String,
+        /// New surface id (letters, digits, `-`, `_`).
+        name: String,
     },
     /// Add the biggest straight screen a projector's scan allows: a surface that looks upright
     /// and rectangular from where the camera stood.
@@ -753,6 +767,83 @@ pub enum Action {
         #[serde(default)]
         test: Option<String>,
     },
+    /// Configure or drive the spatial AI Companion (`lumap.companion.v1`). Every field is
+    /// optional; only supplied fields are applied. Works both offline and while live.
+    Companion {
+        /// Turn the AI Companion on or off.
+        #[serde(default)]
+        enabled: Option<bool>,
+        /// Display name on speech bubbles.
+        #[serde(default)]
+        name: Option<String>,
+        /// Uploaded face image path (empty restores procedural face).
+        #[serde(default)]
+        avatar: Option<String>,
+        /// Move X (`0..=1` in projector space).
+        #[serde(default)]
+        x: Option<f32>,
+        /// Move Y (`0..=1` in projector space).
+        #[serde(default)]
+        y: Option<f32>,
+        /// Move onto a named mapped surface's cleanest legible spot.
+        #[serde(default)]
+        surface: Option<String>,
+        /// Floating screen `[width, height]` (`0.08..=0.65`).
+        #[serde(default)]
+        size: Option<[f32; 2]>,
+        /// Speak text in a bubble (and OS TTS if `speak` / `speak_audio` is enabled).
+        #[serde(default)]
+        say: Option<String>,
+        /// Expression mood (`neutral`, `happy`, `thinking`, `listening`, `speaking`, `alert`, `sleepy`).
+        #[serde(default)]
+        mood: Option<String>,
+        /// Structured info card title.
+        #[serde(default)]
+        card_title: Option<String>,
+        /// Structured info card body.
+        #[serde(default)]
+        card_body: Option<String>,
+        /// Clear the structured card.
+        #[serde(default)]
+        clear_card: Option<bool>,
+        /// Override audio TTS on `say`.
+        #[serde(default)]
+        speak: Option<bool>,
+        /// Camera follow mode (`off`, `beside_user`, `toward_user`).
+        #[serde(default)]
+        follow_camera: Option<String>,
+        /// Add a dead zone `{ label, rect: [x, y, w, h], reason? }`.
+        #[serde(default)]
+        add_dead_zone: Option<DeadZoneInput>,
+        /// Remove a dead zone by id.
+        #[serde(default)]
+        remove_dead_zone: Option<String>,
+        /// Maximum blur radius (px) before auto-blocking an area as unreadable.
+        #[serde(default)]
+        max_blur_px: Option<f32>,
+        /// Enable or disable automatic blurry-zone avoidance.
+        #[serde(default)]
+        auto_avoid_blur: Option<bool>,
+        /// Enable or disable automatic shadow-zone avoidance.
+        #[serde(default)]
+        auto_avoid_shadows: Option<bool>,
+        /// Directory path to export the drop-in Companion SDK bundle into.
+        #[serde(default)]
+        export_sdk: Option<String>,
+    },
+}
+
+/// Input payload for adding a dead zone via [`Action::Companion`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeadZoneInput {
+    /// Human label shown on the canvas.
+    pub label: String,
+    /// Normalised `[x, y, width, height]` (`0..1`).
+    pub rect: [f32; 4],
+    /// Optional reason slug (`user_blocked`, `window`, `private`, ...).
+    #[serde(default)]
+    pub reason: Option<String>,
 }
 
 fn default_true_bool() -> bool {

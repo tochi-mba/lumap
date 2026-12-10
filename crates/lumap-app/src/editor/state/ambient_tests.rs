@@ -396,3 +396,43 @@ fn the_wall_can_be_borrowed_while_only_the_ambient_scene_is_live() {
         "out of show mode the user is mapping"
     );
 }
+
+#[test]
+fn solar_schedule_shifts_day_parts_with_sun_times() {
+    use lumap_core::sun::{sun_times, SunLocation, SunSchedule};
+    let mut e = Editor::new(demo_project(), None);
+    let surface = e.project.surfaces[0].id.clone();
+    let source = e.project.sources[0].id.clone();
+    let golden = day_part("golden").unwrap().hours;
+    let dusk = day_part("dusk").unwrap().hours;
+    e.ambient_put(Put {
+        id: "gold".into(),
+        hours: Some(Some(golden)),
+        ..put(&surface, Content::Source(source.clone()))
+    })
+    .unwrap();
+    e.ambient_put(Put {
+        id: "dusk".into(),
+        hours: Some(Some(dusk)),
+        ..put(&surface, Content::Source(source))
+    })
+    .unwrap();
+    // Winter solstice in London: sunset around 15:53, so 16:15 is already dusk under Solar,
+    // whereas fixed clock hours still treat 16:15 as Golden hour.
+    let loc = SunLocation::default();
+    let winter_sun = sun_times(loc.latitude, loc.longitude, 2026, 12, 21, 0.0).unwrap();
+    assert!(winter_sun.sunset < 16.0);
+    e.ambient_settings(|a| {
+        a.sun_schedule = SunSchedule::Solar;
+        a.location = Some(SunLocation::default());
+    });
+    let names = |hour: f64, sun| -> Vec<String> {
+        e.project
+            .ambient_pieces_at_with_sun(Some(hour), sun)
+            .into_iter()
+            .map(|(p, _)| p.id.clone())
+            .collect()
+    };
+    assert_eq!(names(16.25, None), vec!["gold"]);
+    assert_eq!(names(16.25, Some(winter_sun)), vec!["dusk"]);
+}

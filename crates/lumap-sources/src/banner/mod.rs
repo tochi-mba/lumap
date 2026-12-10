@@ -18,7 +18,7 @@
 //! family. It fades in and out with the words. `images` off shows the words alone.
 
 mod accent;
-mod layout;
+pub(crate) mod layout;
 mod paint;
 
 pub use accent::{app_colour, app_hue, SLOTS};

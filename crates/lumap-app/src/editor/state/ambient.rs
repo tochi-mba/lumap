@@ -122,8 +122,41 @@ impl Editor {
         moved + usize::from((after - before).abs() > 0.0)
     }
 
+    /// Today's local sunrise and sunset when the ambient schedule is set to follow the sun.
+    #[must_use]
+    pub fn today_sun(&self) -> Option<lumap_core::sun::SunTimes> {
+        if self.project.ambient.sun_schedule != lumap_core::sun::SunSchedule::Solar {
+            return None;
+        }
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+        let off = lumap_sources::live_input::localtime::utc_offset();
+        let loc = self
+            .project
+            .ambient
+            .location
+            .unwrap_or_else(|| lumap_core::sun::SunLocation::from_utc_offset(off));
+        lumap_core::sun::sun_times_unix(loc, secs, off)
+    }
+
+    /// Ambient pieces currently visible at `self.ambient_time` (accounting for solar times).
+    #[must_use]
+    pub fn current_ambient_pieces(&self) -> Vec<(&Piece, &lumap_core::project::Surface)> {
+        self.project
+            .ambient_pieces_at_with_sun(self.ambient_time, self.today_sun())
+    }
+
+    /// Whether the ambient scene can draw anything right now (accounting for solar times).
+    #[must_use]
+    pub fn current_ambient_drawable(&self) -> bool {
+        self.project
+            .ambient_drawable_at_with_sun(self.ambient_time, self.today_sun())
+    }
+
     /// Moves the ambient scene to `now` and returns how much of it is on the wall.
     pub fn tick_ambient(&mut self, now: f64) -> f64 {
+        let sun = self.today_sun();
         let a = &self.project.ambient;
         // The hour only matters to a scene whose pieces have hours; the swap is at once.
         self.ambient_time = a.follows_the_clock().then(|| {
@@ -136,7 +169,9 @@ impl Editor {
             live: self.show_mode,
             running: self.show_has_the_room(),
             busy: self.wall_is_needed(),
-            drawable: self.project.ambient_drawable_at(self.ambient_time),
+            drawable: self
+                .project
+                .ambient_drawable_at_with_sun(self.ambient_time, sun),
             after: a.after_seconds,
             fade_in: a.fade_seconds,
             fade_out: a.leave_seconds(),
@@ -155,7 +190,7 @@ impl Editor {
         let heard = matches!(self.ambient.phase(), Phase::FadingIn | Phase::On);
         let base = self.base_dir();
         self.ambient_sound
-            .tick(&self.project, &base, heard, self.ambient_time);
+            .tick_with_sun(&self.project, &base, heard, self.ambient_time, sun);
         if let Some(why) = self.ambient_sound.trouble.take() {
             self.status = why;
         }
@@ -229,8 +264,11 @@ impl Editor {
             return false;
         }
         self.history.commit();
-        self.history
-            .push(&mut self.project, Box::new(Snapshot { before, after }));
+        self.history.push_named(
+            &mut self.project,
+            "Edit ambient scene",
+            Box::new(Snapshot { before, after }),
+        );
         self.history.commit();
         self.dirty = true;
         self.ambient_on_since = None;
@@ -268,7 +306,7 @@ impl Editor {
     }
 
     /// Writes the autosave file now, live or not. Quietly does nothing for a show never saved.
-    fn autosave_now(&mut self) {
+    pub(super) fn autosave_now(&mut self) {
         let Some(path) = &self.path else { return };
         let auto = crate::autosave::autosave_path(path);
         match self.project.save(&auto) {
@@ -419,6 +457,10 @@ impl Editor {
             p.ambient.fade_seconds = clean(p.ambient.fade_seconds, 0.0, 600.0, 3.0);
             p.ambient.level = clean(p.ambient.level, 0.0, 1.0, 1.0);
             p.ambient.sound_level = clean(p.ambient.sound_level, 0.0, 1.0, 0.8);
+            if let Some(loc) = &mut p.ambient.location {
+                loc.latitude = clean(loc.latitude, -90.0, 90.0, 51.5);
+                loc.longitude = clean(loc.longitude, -180.0, 180.0, 0.0);
+            }
         })
     }
 
@@ -428,8 +470,7 @@ impl Editor {
         if !self.ambient.showing() {
             return Vec::new();
         }
-        self.project
-            .ambient_pieces_at(self.ambient_time)
+        self.current_ambient_pieces()
             .into_iter()
             .map(|(piece, _)| piece.source.as_str())
             .collect()

@@ -114,12 +114,7 @@ impl LumapApp {
             }
             return;
         }
-        if k.ambient
-            && self
-                .editor
-                .project
-                .ambient_drawable_at(self.editor.ambient_time)
-        {
+        if k.ambient && self.editor.current_ambient_drawable() {
             self.editor.ambient_toggle();
         }
         if k.mute {

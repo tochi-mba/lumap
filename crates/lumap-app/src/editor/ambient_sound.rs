@@ -144,12 +144,24 @@ impl AmbientSound {
     /// Plays what should be heard: every drawn piece's sound while `heard` (the scene is up)
     /// and the room is not muted, nothing otherwise. `base` is the show file's folder.
     pub fn tick(&mut self, project: &Project, base: &Path, heard: bool, hour: Option<f64>) {
+        self.tick_with_sun(project, base, heard, hour, None);
+    }
+
+    /// Like [`Self::tick`], resolving solar day parts against `today`.
+    pub fn tick_with_sun(
+        &mut self,
+        project: &Project,
+        base: &Path,
+        heard: bool,
+        hour: Option<f64>,
+        today: Option<lumap_core::sun::SunTimes>,
+    ) {
         let a = &project.ambient;
         if !heard || !a.sound || a.sound_level <= 0.0 {
             self.stop();
             return;
         }
-        let pieces = project.ambient_pieces_at(hour);
+        let pieces = project.ambient_pieces_at_with_sun(hour, today);
         let scene = scene_key(project, &pieces, base);
         if self.wants.as_ref().is_none_or(|(k, _)| *k != scene) {
             let mut trouble = None;

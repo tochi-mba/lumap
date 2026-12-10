@@ -11,6 +11,7 @@ use lumap_core::project::{
     BannerEntrance, BannerLook, BannerStyle, ClockFace, FrameHarmony, Hours, PictureFrame,
     SourceKind, DAY_PARTS, NOTICE_IMAGE_PEAK, OWN_SOURCE, PICTURE_SCALE_RANGE,
 };
+use lumap_core::sun::{format_hour, part_hours, SunLocation, SunSchedule};
 
 /// What the pill on the card says, and whether it is lit.
 pub fn pill(editor: &Editor) -> (String, bool) {
@@ -242,6 +243,10 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     {
         editor.ambient_settings(|a| a.sound = sound);
     }
+    let today_sun = editor.today_sun();
+    let effective_parts = a.effective_day_parts(today_sun);
+    ui.add_space(6.0);
+    sun_schedule_row(ui, editor, &a, today_sun);
     ui.add_space(6.0);
     if a.pieces.is_empty() {
         crate::theme::empty_state(
@@ -268,13 +273,42 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             }
             // The part of the day: a daylit room wants bolder pictures than the same room after dark.
             let mut when = piece.hours;
+            let selected_text = match (when, a.sun_schedule) {
+                (None, _) => ALL_DAY.to_string(),
+                (Some(h), SunSchedule::Solar) => match h.part() {
+                    Some(p) => {
+                        let eff = effective_parts
+                            .iter()
+                            .find(|e| e.name == p.name)
+                            .map_or(h, |e| e.hours);
+                        format!(
+                            "{} ({}-{})",
+                            p.label,
+                            format_hour(eff.from),
+                            format_hour(eff.until)
+                        )
+                    }
+                    None => h.label(),
+                },
+                (Some(h), SunSchedule::Fixed) => h.label(),
+            };
             egui::ComboBox::from_id_salt(("ambient-when", &piece.id))
-                .selected_text(when.map_or_else(|| ALL_DAY.to_string(), Hours::label))
-                .width(110.0)
+                .selected_text(selected_text)
+                .width(130.0)
                 .show_ui(ui, |ui| {
                     ui.selectable_value(&mut when, None, ALL_DAY);
-                    for part in &DAY_PARTS {
-                        ui.selectable_value(&mut when, Some(part.hours), part.label);
+                    for (part, eff) in DAY_PARTS.iter().zip(effective_parts.iter()) {
+                        let text = if a.sun_schedule == SunSchedule::Solar {
+                            format!(
+                                "{} ({}-{})",
+                                part.label,
+                                format_hour(eff.hours.from),
+                                format_hour(eff.hours.until)
+                            )
+                        } else {
+                            part.label.to_string()
+                        };
+                        ui.selectable_value(&mut when, Some(part.hours), text);
                     }
                 })
                 .response
@@ -336,7 +370,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             editor.ambient_keep_wall();
         }
         let showing = editor.ambient.asked_for() || editor.ambient.showing();
-        let drawable = editor.project.ambient_drawable_at(editor.ambient_time);
+        let drawable = editor.current_ambient_drawable();
         let text = if showing {
             "Send ambient away"
         } else {
@@ -353,6 +387,117 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     });
     ui.add_space(6.0);
     ambient_lamp_row(ui, editor, actions);
+}
+
+fn sun_schedule_row(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    a: &lumap_core::project::Ambient,
+    today_sun: Option<lumap_core::sun::SunTimes>,
+) {
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Day parts");
+        let mut schedule = a.sun_schedule;
+        egui::ComboBox::from_id_salt("lumap-ambient-sun-schedule")
+            .selected_text(schedule.label())
+            .width(130.0)
+            .show_ui(ui, |ui| {
+                ui.selectable_value(
+                    &mut schedule,
+                    SunSchedule::Fixed,
+                    SunSchedule::Fixed.label(),
+                );
+                ui.selectable_value(
+                    &mut schedule,
+                    SunSchedule::Solar,
+                    SunSchedule::Solar.label(),
+                );
+            })
+            .response
+            .on_hover_text(
+                "Fixed hours always switch at 5:00/18:00/20:00. Follow real sun moves Dawn, \
+                 Golden hour, Dusk, and Night with today's local sunrise and sunset.",
+            );
+        if schedule != a.sun_schedule {
+            editor.ambient_settings(|amb| {
+                amb.sun_schedule = schedule;
+                if schedule == SunSchedule::Solar && amb.location.is_none() {
+                    let off = lumap_sources::live_input::localtime::utc_offset();
+                    amb.location = Some(SunLocation::from_utc_offset(off));
+                }
+            });
+        }
+    });
+    if a.sun_schedule != SunSchedule::Solar {
+        return;
+    }
+    let off = lumap_sources::live_input::localtime::utc_offset();
+    let mut loc = a
+        .location
+        .unwrap_or_else(|| SunLocation::from_utc_offset(off));
+    let mut changed = false;
+    ui.horizontal_wrapped(|ui| {
+        let lat_lbl = ui.label("Lat");
+        changed |= ui
+            .add(
+                egui::DragValue::new(&mut loc.latitude)
+                    .range(-90.0..=90.0)
+                    .speed(0.1)
+                    .fixed_decimals(2)
+                    .suffix("°"),
+            )
+            .labelled_by(lat_lbl.id)
+            .changed();
+        let lon_lbl = ui.label("Lon");
+        changed |= ui
+            .add(
+                egui::DragValue::new(&mut loc.longitude)
+                    .range(-180.0..=180.0)
+                    .speed(0.1)
+                    .fixed_decimals(2)
+                    .suffix("°"),
+            )
+            .labelled_by(lon_lbl.id)
+            .changed();
+        if ui
+            .small_button("Guess from timezone")
+            .on_hover_text(
+                "Sets a mid-latitude longitude estimate from this computer's UTC offset.",
+            )
+            .clicked()
+        {
+            loc = SunLocation::from_utc_offset(off);
+            changed = true;
+        }
+    });
+    if changed {
+        editor.ambient_settings(|amb| amb.location = Some(loc));
+    }
+    if let Some(sun) = today_sun {
+        let parts = a.effective_day_parts(Some(sun));
+        if let (Some(golden), Some(dusk)) =
+            (part_hours(&parts, "golden"), part_hours(&parts, "dusk"))
+        {
+            ui.label(
+                RichText::new(format!(
+                    "Today's sun: sunrise {} · golden {}-{} · sunset {} (dusk until {})",
+                    format_hour(sun.sunrise),
+                    format_hour(golden.from),
+                    format_hour(golden.until),
+                    format_hour(sun.sunset),
+                    format_hour(dusk.until),
+                ))
+                .weak()
+                .small(),
+            );
+        }
+    } else {
+        ui.label(
+            RichText::new("Midnight sun or polar night today — falling back to fixed clock hours.")
+                .weak()
+                .small(),
+        );
+    }
 }
 
 fn ambient_lamp_row(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {

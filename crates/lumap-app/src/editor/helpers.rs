@@ -45,8 +45,21 @@ pub fn scene_for(editor: &mut Editor, output: &str) -> Option<lumap_render::Scen
     } else {
         editor.ambient_mix()
     };
-    let mixed = (mix > 0.0).then(|| editor.project.with_ambient_at(mix, editor.ambient_time));
-    let project: &Project = mixed.as_ref().unwrap_or(&editor.project);
+    let sun = editor.today_sun();
+    let mixed = (mix > 0.0).then(|| {
+        editor
+            .project
+            .with_ambient_at_with_sun(mix, editor.ambient_time, sun)
+    });
+    let base: &Project = mixed.as_ref().unwrap_or(&editor.project);
+    let with_comp = editor.companion_active_on(output).then(|| {
+        base.with_companion(
+            output,
+            editor.companion.position,
+            editor.companion.screen_size,
+        )
+    });
+    let project: &Project = with_comp.as_ref().unwrap_or(base);
     lumap_render::Scene::build_with(
         project,
         output,

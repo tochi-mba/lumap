@@ -259,7 +259,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 |---|---|
 | `open`, `demo`, `new`, `save` | Menu: Open, the start page's demo, New show, Save |
 | `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
-| `add_surface`, `straight_screen`, `outline_surface` | "+ surface"; Map's "Straight screen"; Pick an object |
+| `add_surface`, `rename_surface`, `straight_screen`, `outline_surface` | "+ surface" (accepts optional `"name"` and `"corners"`); Rename surface (both also work live when idle); Map's "Straight screen"; Pick an object |
 | `set_corners`, `square_surface`, `pin`, `unpin` | dragging corners; "Square to the object"; "Pin a point" |
 | `align_check` | "Check alignment of all surfaces"; "Check this surface's alignment"; the sheet's "Apply corrections" |
 | `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |
@@ -272,6 +272,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Map: "Mappings" menu & "Room spots & backups" (save/export/import/delete projector spots) |
 | `game`, `lamp` | Show's Game Mode, Stage Kit export, rumble; Room Lamp & Light Bridge |
 | `rule`, `notify` | Show's Automations (IFTTT) rules & "Send test notification" |
+| `companion` | Show's AI Companion (`lumap.companion.v1`): face, speech bubble/TTS, safe move, dead zones, SDK |
 
 Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
 nothing to undo, or something the show cannot do now. While the show is live the lab may do
@@ -289,11 +290,12 @@ doing and is `null` when it is done. `{"do": "go"}` starts a made show and its m
 `/lab/state` says where it is (`elapsed`, `total`, `song`, `next_in`), `{"do": "stop_show"}` stops
 it, and `{"do": "clear_show"}` takes a made show out again.
 
-`pace` in `/lab/state` says where the frames of the last two seconds went, in milliseconds a
+`busy` in `/lab/state` becomes `true` if the show stays below 20 fps for several seconds while live, and `pace` says where the frames of the last two seconds went, in milliseconds a
 frame: `frame_ms` from one frame to the next, lumap's own work by part (`show_ms`, `camera_ms`,
 `upkeep_ms`, `panels_ms`, `windows_ms`), `waiting_ms` for the rest (the graphics card showing
-the frame, a display's refresh) and `worst_ms`, the longest frame. A show that runs slow with
-little work and much waiting is not short of processor.
+the frame, a display's refresh), `worst_ms`, `slowest_part` (`slowest_ms`), and
+`heaviest_sources` (`[{id, ms}]`). A show that runs slow with little work and much waiting is not
+short of processor.
 
 Each entry of `content` says how late its picture is (`behind`, in seconds): a film whose decoder
 does not keep up with the show's clock falls behind, and anything over a frame or two is seen.

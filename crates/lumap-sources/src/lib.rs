@@ -10,6 +10,7 @@
 pub mod audio;
 pub mod banner;
 pub mod clock;
+pub mod companion;
 pub mod generator;
 pub mod instep;
 pub mod live_input;
@@ -388,6 +389,8 @@ pub struct SourceSet {
     /// Each scanned projector's share of the room view, by output id (see
     /// [`SourceSet::set_room_mesh`]).
     room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
+    /// Smoothed frame-render time in milliseconds per source id.
+    source_ms: HashMap<String, f32>,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -456,6 +459,7 @@ impl SourceSet {
                 cameras: shown,
                 backend: Arc::clone(cameras),
                 room_meshes: HashMap::new(),
+                source_ms: HashMap::new(),
             },
             errors,
         )
@@ -530,12 +534,33 @@ impl SourceSet {
         for (id, src) in &mut self.sources {
             if src.rests() && self.cache.contains_key(id) && !shown(id) {
                 src.rest(self.time);
+                self.source_ms.remove(id);
                 continue;
             }
+            let started = std::time::Instant::now();
             if let Some(f) = src.frame(self.time) {
+                let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
+                self.source_ms
+                    .entry(id.clone())
+                    .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
+                    .or_insert(elapsed_ms);
                 self.cache.insert(id.clone(), f);
             }
         }
+    }
+
+    /// Returns the heaviest polled sources `(id, ms_per_frame)` sorted slowest-first (minimum
+    /// `0.5 ms` so trivial static/resting sources stay quiet).
+    #[must_use]
+    pub fn heaviest_sources(&self, limit: usize) -> Vec<(&str, f32)> {
+        let mut ranked: Vec<(&str, f32)> = self
+            .source_ms
+            .iter()
+            .filter_map(|(id, &ms)| (ms >= 0.5).then_some((id.as_str(), ms)))
+            .collect();
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        ranked.truncate(limit);
+        ranked
     }
 
     /// Advances the clock to `t` and polls.
@@ -614,6 +639,7 @@ impl SourceSet {
     pub fn insert(&mut self, id: String, source: Box<dyn FrameSource>) {
         self.cache.remove(&id);
         self.cameras.remove(&id);
+        self.source_ms.remove(&id);
         self.sources.insert(id, source);
     }
 }

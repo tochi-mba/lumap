@@ -35,16 +35,21 @@ fn fs_down(in: VsOut) -> @location(0) vec4<f32> {
 
 @fragment
 fn fs_blur(in: VsOut) -> @location(0) vec4<f32> {
-    let r = textureSampleLevel(radius, samp, in.uv, 0.0).r * u.info.z * u.info.x;
+    let opt = textureSampleLevel(radius, samp, in.uv, 0.0);
+    let r = opt.r * u.info.z * u.info.x;
+    var rgb: vec3<f32>;
     if r < 0.5 {
-        return vec4<f32>(textureSampleLevel(img, samp, in.uv, 0.0).rgb, 1.0);
+        rgb = textureSampleLevel(img, samp, in.uv, 0.0).rgb;
+    } else {
+        let lod = min(max(log2(2.0 * r), 0.0), u.info.y);
+        let d = 0.5 * r / vec2<f32>(textureDimensions(img, 0));
+        var c = textureSampleLevel(img, samp, in.uv, lod).rgb;
+        c += textureSampleLevel(img, samp, in.uv + vec2<f32>(d.x, d.y), lod).rgb;
+        c += textureSampleLevel(img, samp, in.uv + vec2<f32>(-d.x, d.y), lod).rgb;
+        c += textureSampleLevel(img, samp, in.uv + vec2<f32>(d.x, -d.y), lod).rgb;
+        c += textureSampleLevel(img, samp, in.uv + vec2<f32>(-d.x, -d.y), lod).rgb;
+        rgb = c / 5.0;
     }
-    let lod = min(max(log2(2.0 * r), 0.0), u.info.y);
-    let d = 0.5 * r / vec2<f32>(textureDimensions(img, 0));
-    var c = textureSampleLevel(img, samp, in.uv, lod).rgb;
-    c += textureSampleLevel(img, samp, in.uv + vec2<f32>(d.x, d.y), lod).rgb;
-    c += textureSampleLevel(img, samp, in.uv + vec2<f32>(-d.x, d.y), lod).rgb;
-    c += textureSampleLevel(img, samp, in.uv + vec2<f32>(d.x, -d.y), lod).rgb;
-    c += textureSampleLevel(img, samp, in.uv + vec2<f32>(-d.x, -d.y), lod).rgb;
-    return vec4<f32>(c / 5.0, 1.0);
+    let shaded = clamp(rgb * opt.g + vec3<f32>(opt.b), vec3<f32>(0.0), vec3<f32>(1.0));
+    return vec4<f32>(shaded, 1.0);
 }

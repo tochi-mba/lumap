@@ -791,6 +791,7 @@ mod a11y_tests;
 mod align_tests;
 mod ambient_tests;
 mod camera_tests;
+mod companion_tests;
 mod content_tests;
 mod control_tests;
 mod game_tests;

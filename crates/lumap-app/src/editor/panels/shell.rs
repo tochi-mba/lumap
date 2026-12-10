@@ -213,16 +213,24 @@ fn top_controls(
         {
             editor.identify(Instant::now());
         }
+        let redo_hover = editor.history.redo_label().map_or_else(
+            || "Ctrl+Y or Ctrl+Shift+Z".to_string(),
+            |label| format!("Redo: {label} (Ctrl+Y or Ctrl+Shift+Z)"),
+        );
         if ui
             .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
-            .on_hover_text("Ctrl+Y or Ctrl+Shift+Z")
+            .on_hover_text(redo_hover)
             .clicked()
         {
             editor.redo();
         }
+        let undo_hover = editor.history.undo_label().map_or_else(
+            || "Ctrl+Z".to_string(),
+            |label| format!("Undo: {label} (Ctrl+Z)"),
+        );
         if ui
             .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
-            .on_hover_text("Ctrl+Z")
+            .on_hover_text(undo_hover)
             .clicked()
         {
             editor.undo();

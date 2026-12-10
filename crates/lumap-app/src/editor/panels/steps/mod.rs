@@ -3,6 +3,7 @@
 
 pub mod ambient;
 pub mod camera;
+pub mod companion_ui;
 pub mod content;
 mod content_widgets;
 pub mod controllers;

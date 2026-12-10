@@ -10,10 +10,10 @@
 //! Nothing here runs unless the preview is asked for, and it never touches the composite or
 //! post passes the projectors are drawn with.
 
-use super::{levels, radius_bytes, MAX_RADIUS};
+use super::{levels, optics_bytes, MAX_RADIUS};
 use crate::gpu::{GpuError, COMPOSITE_FORMAT};
 use image::RgbaImage;
-use lumap_vision::focus::BlurField;
+use lumap_vision::focus::{BlurField, RoomOptics};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -36,7 +36,7 @@ struct Target {
     /// The bind group that reads every level and the radius texture.
     blur: wgpu::BindGroup,
     uniforms: wgpu::Buffer,
-    field: Arc<BlurField>,
+    optics: Arc<RoomOptics>,
     width: u32,
     height: u32,
 }
@@ -136,6 +136,20 @@ impl FocusBlur {
         scale: f32,
         format: wgpu::TextureFormat,
     ) -> wgpu::TextureView {
+        let optics = Arc::new(RoomOptics::from_blur((**field).clone()));
+        self.prepare_optics(key, width, height, &optics, scale, format)
+    }
+
+    /// Readies `key` using full [`RoomOptics`] (blur + cast shadows + ambient washout).
+    pub fn prepare_optics(
+        &mut self,
+        key: &str,
+        width: u32,
+        height: u32,
+        optics: &Arc<RoomOptics>,
+        scale: f32,
+        format: wgpu::TextureFormat,
+    ) -> wgpu::TextureView {
         let (width, height) = (width.max(1), height.max(1));
         if !self.blur.contains_key(&format) {
             let p = pipeline(
@@ -148,10 +162,12 @@ impl FocusBlur {
             self.blur.insert(format, p);
         }
         let fresh = self.targets.get(key).is_some_and(|t| {
-            t.width == width && t.height == height && Arc::ptr_eq(&t.field, field)
+            t.width == width
+                && t.height == height
+                && (Arc::ptr_eq(&t.optics, optics) || *t.optics == **optics)
         });
         if !fresh {
-            let target = self.target(width, height, field);
+            let target = self.target(width, height, optics);
             self.targets.insert(key.to_string(), target);
         }
         let target = &self.targets[key];
@@ -295,7 +311,7 @@ impl FocusBlur {
         read(&self.device, &buffer, width, height, row)
     }
 
-    fn target(&self, width: u32, height: u32, field: &Arc<BlurField>) -> Target {
+    fn target(&self, width: u32, height: u32, optics: &Arc<RoomOptics>) -> Target {
         let count = levels(width, height);
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("lumap focus picture"),
@@ -320,16 +336,16 @@ impl FocusBlur {
             })
             .collect();
         let all = texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let (fw, fh) = (field.width.max(1), field.height.max(1));
-        let mut bytes = radius_bytes(field);
-        bytes.resize((fw * fh) as usize, 0);
+        let (fw, fh) = (optics.blur.width.max(1), optics.blur.height.max(1));
+        let mut bytes = optics_bytes(optics);
+        bytes.resize((fw * fh * 4) as usize, 0);
         let radius = self.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("lumap focus radius"),
+            label: Some("lumap focus optics"),
             size: extent(fw, fh),
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::R8Unorm,
+            format: wgpu::TextureFormat::Rgba8Unorm,
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
@@ -343,7 +359,7 @@ impl FocusBlur {
             &bytes,
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(fw),
+                bytes_per_row: Some(fw * 4),
                 rows_per_image: Some(fh),
             },
             extent(fw, fh),
@@ -390,7 +406,7 @@ impl FocusBlur {
             down,
             blur,
             uniforms,
-            field: Arc::clone(field),
+            optics: Arc::clone(optics),
             width,
             height,
         }

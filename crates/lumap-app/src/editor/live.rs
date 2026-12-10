@@ -438,6 +438,9 @@ impl LumapApp {
         let shared = self.vision.as_ref().map(vision::Vision::shared);
         self.room.sync(&mut self.editor, shared.as_ref());
         self.panels.seen = self.vision.as_ref().map(vision::Vision::seen);
+        let now_secs = self.editor.sources.time();
+        self.editor
+            .tick_companion(now, now_secs, self.panels.seen.as_ref());
         // A picture nothing shows any more is let go with its camera.
         self.panels.camera_frame = if std::mem::take(&mut self.panels.want_camera) {
             self.camera_device()
@@ -478,17 +481,22 @@ impl LumapApp {
         let game_vision = (self.editor.project.game.enabled
             && self.editor.project.game.stream_vision)
             || self.editor.builtin_game_active();
-        let spot = spot || game_vision;
+        let companion_vision = self.editor.project.companion.enabled
+            && self.editor.project.companion.follow_camera
+                != lumap_core::companion::FollowCameraMode::Off;
+        let spot = spot || game_vision || companion_vision;
         let wanted = spot
             || hands
             || shadows
             || game_vision
+            || companion_vision
             || (!zones.is_empty() && (!setup.map.mappings.is_empty() || learning || meters));
         if !wanted || self.editor.scan_pattern.is_some() {
             self.vision = None;
             self.editor.hand_cursor.clear();
             return;
         }
+        let hands = hands || companion_vision;
         let Some(device) = self.camera.resolve(&vision_device) else {
             self.vision = None;
             return;
@@ -884,6 +892,24 @@ impl LumapApp {
             if let Err(e) = self.editor.export_stage_kit(&dir) {
                 self.panels.error = Some(e.to_string());
             }
+        }
+    }
+
+    /// Prompts for a folder and exports the `lumap.companion.v1` SDK bundle there.
+    pub(crate) fn export_companion_sdk_dialog(&mut self) {
+        if let Some(dir) = self.panels.dialogs.pick_folder() {
+            if let Err(e) = self.editor.export_companion_sdk(&dir) {
+                self.panels.error = Some(e.to_string());
+            }
+        }
+    }
+
+    /// Prompts for an image file and sets it as the AI Companion's uploaded face.
+    pub(crate) fn pick_companion_avatar_dialog(&mut self) {
+        if let Some(path) = self.panels.dialogs.pick_media().into_iter().next() {
+            self.editor.apply_companion_command(
+                lumap_core::companion::CompanionCommand::SetAvatar(path.display().to_string()),
+            );
         }
     }
 

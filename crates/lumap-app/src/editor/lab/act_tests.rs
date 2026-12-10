@@ -24,6 +24,8 @@ fn samples() -> Vec<Action> {
         s(json!({"do": "select", "what": "surface", "id": "logo"})),
         Action::AddSurface {
             projector: "left".into(),
+            name: None,
+            corners: None,
         },
         s(json!({"do": "straight_screen", "projector": "left"})),
         s(json!({"do": "outline_surface", "projector": "left",
@@ -419,4 +421,90 @@ fn opening_from_home_yields_a_frame_before_opening_a_window() {
         }
         other => panic!("unexpected reply: {other:?}"),
     }
+}
+
+#[test]
+fn add_surface_takes_name_and_corners_and_renames_while_idle_live() {
+    use lumap_core::geom::Vec2;
+    use lumap_core::warp::WarpKind;
+    let mut app = app(demo_project());
+    let ctx = egui::Context::default();
+    let now = Instant::now();
+    // Adding a named surface with corners while live & idle succeeds.
+    app.editor.enter_show_mode();
+    assert!(app.editor.wall_can_be_borrowed());
+    let corners = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4], [0.1, 0.4]];
+    let added = act::run(
+        &mut app,
+        &ctx,
+        &Action::AddSurface {
+            projector: "left".into(),
+            name: Some("clock-spot".into()),
+            corners: Some(corners),
+        },
+        now,
+    );
+    assert_eq!(added["ok"], true, "{added}");
+    assert_eq!(added["result"]["surface"], "clock-spot");
+    let surf = app.editor.project.surface("clock-spot").unwrap();
+    assert_eq!(
+        surf.warp,
+        WarpKind::Quad(lumap_core::warp::Quad {
+            corners: corners.map(|[x, y]| Vec2::new(x, y))
+        })
+    );
+
+    // Put an ambient piece on it, then rename the surface while still live & idle.
+    app.editor
+        .ambient_put(crate::editor::state::ambient::Put {
+            id: "clock-piece".into(),
+            surface: "clock-spot".into(),
+            content: crate::editor::state::ambient::Content::Source("bars".into()),
+            opacity: None,
+            blend: None,
+            hours: None,
+            sound: None,
+        })
+        .unwrap();
+    let renamed = act::run(
+        &mut app,
+        &ctx,
+        &Action::RenameSurface {
+            surface: "clock-spot".into(),
+            name: "bed-clock".into(),
+        },
+        now,
+    );
+    assert_eq!(renamed["ok"], true, "{renamed}");
+    assert_eq!(renamed["result"]["surface"], "bed-clock");
+    assert!(app.editor.project.surface("clock-spot").is_none());
+    assert!(app.editor.project.surface("bed-clock").is_some());
+    assert_eq!(
+        app.editor
+            .project
+            .ambient
+            .piece("clock-piece")
+            .unwrap()
+            .surface,
+        "bed-clock"
+    );
+
+    // Once a cue show is actually running, live surface edits are refused.
+    app.editor.exit_show_mode();
+    app.editor.store_cue("Opening", 0.0);
+    app.editor.store_cue("Closing", 0.0);
+    app.editor.enter_show_mode();
+    assert!(app.editor.cue_go(0, 0.0));
+    app.editor.tick_ambient(0.1);
+    assert!(!app.editor.wall_can_be_borrowed());
+    let blocked = act::run(
+        &mut app,
+        &ctx,
+        &Action::RenameSurface {
+            surface: "bed-clock".into(),
+            name: "denied".into(),
+        },
+        now,
+    );
+    assert_eq!(blocked["ok"], false, "{blocked}");
 }

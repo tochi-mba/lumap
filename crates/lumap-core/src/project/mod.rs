@@ -469,6 +469,12 @@ pub struct Project {
     /// User IFTTT (`When -> Then`) automation rules for notifications, haptics, lamp, and cues.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<crate::rules::Rule>,
+    /// Spatial AI Companion configuration (avatar, safe zones, camera following, SDK).
+    #[serde(
+        default,
+        skip_serializing_if = "crate::companion::CompanionConfig::is_empty"
+    )]
+    pub companion: crate::companion::CompanionConfig,
 }
 
 impl Default for Project {
@@ -488,6 +494,7 @@ impl Default for Project {
             ambient: Ambient::default(),
             game: crate::game::GameConfig::default(),
             rules: Vec::new(),
+            companion: crate::companion::CompanionConfig::default(),
         }
     }
 }
@@ -757,6 +764,47 @@ impl Project {
         v.sort_by_key(|s| s.z);
         v
     }
+
+    /// Returns a display copy with the floating AI Companion overlay injected on `output`.
+    #[must_use]
+    pub fn with_companion(&self, output: &str, center: [f32; 2], size: [f32; 2]) -> Self {
+        let mut out = self.clone();
+        let hw = f64::from(size[0].clamp(0.06, 0.8)) * 0.5;
+        let hh = f64::from(size[1].clamp(0.06, 0.8)) * 0.5;
+        let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
+        let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
+        let z = out
+            .surfaces
+            .iter()
+            .map(|s| s.z)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(50);
+        out.surfaces.push(Surface {
+            id: crate::companion::COMPANION_SURFACE_ID.into(),
+            output: output.into(),
+            source: crate::companion::COMPANION_SOURCE_ID.into(),
+            z,
+            visible: true,
+            opacity: 1.0,
+            level: 1.0,
+            source_quad: None,
+            blend_mode: BlendMode::Normal,
+            crop: Crop::default(),
+            warp: WarpKind::Quad(crate::warp::Quad {
+                corners: [
+                    Vec2::new(cx - hw, cy - hh),
+                    Vec2::new(cx + hw, cy - hh),
+                    Vec2::new(cx + hw, cy + hh),
+                    Vec2::new(cx - hw, cy + hh),
+                ],
+            }),
+            masks: Vec::new(),
+            locked: true,
+            pins: Vec::new(),
+        });
+        out
+    }
 }
 
 /// True for ids that are safe in parameter addresses and file names.
@@ -800,7 +848,9 @@ mod params;
 mod source_types;
 mod validate;
 
-pub use ambient::{day_part, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_LEAVE, OWN_SOURCE};
+pub use ambient::{
+    day_part, day_part_at, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_LEAVE, OWN_SOURCE,
+};
 pub use camera::{Brush, CameraSetup, PaintInput, RoomEffect, Zone};
 pub use clockface::ClockFace;
 pub use demo::demo_project;

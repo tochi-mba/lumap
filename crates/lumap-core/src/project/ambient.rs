@@ -30,6 +30,12 @@ pub struct Ambient {
     pub sound: bool,
     /// How loud its sounds are, 0 to 1.
     pub sound_level: f64,
+    /// Whether day-part brackets follow fixed clock hours or today's real sunrise and sunset.
+    #[serde(default)]
+    pub sun_schedule: crate::sun::SunSchedule,
+    /// Geographic coordinates used when `sun_schedule` is [`crate::sun::SunSchedule::Solar`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub location: Option<crate::sun::SunLocation>,
 }
 
 /// The hours of the local day a piece is shown in, each 0 to 24. A room in daylight needs
@@ -123,6 +129,12 @@ pub const DAY_PARTS: [DayPart; 8] = [
     part("night", "Night", 23.0, 5.0),
 ];
 
+/// The part of the day called `name` within a custom slice of eight parts.
+#[must_use]
+pub fn day_part_at<'a>(parts: &'a [DayPart; 8], name: &str) -> Option<&'a DayPart> {
+    parts.iter().find(|p| p.name == name)
+}
+
 /// The part of the day called `name`.
 #[must_use]
 pub fn day_part(name: &str) -> Option<&'static DayPart> {
@@ -139,6 +151,8 @@ impl Default for Ambient {
             pieces: Vec::new(),
             sound: true,
             sound_level: 0.8,
+            sun_schedule: crate::sun::SunSchedule::default(),
+            location: None,
         }
     }
 }
@@ -203,14 +217,30 @@ impl Piece {
     /// and then every piece counts.
     #[must_use]
     pub fn shows_at(&self, hour: Option<f64>) -> bool {
+        self.shows_at_with_sun(hour, None)
+    }
+
+    /// Like [`Self::shows_at`], resolving named day-part brackets against `solar_parts` when
+    /// supplied (fixed hours otherwise).
+    #[must_use]
+    pub fn shows_at_with_sun(&self, hour: Option<f64>, solar_parts: Option<&[DayPart; 8]>) -> bool {
         match (self.hours, hour) {
-            (Some(hours), Some(hour)) => hours.holds(hour),
+            (Some(hours), Some(hour)) => crate::sun::resolve_hours(hours, solar_parts).holds(hour),
             _ => true,
         }
     }
 }
 
 impl Ambient {
+    /// Returns the eight effective day parts for today: solar brackets when `sun_schedule` is
+    /// [`crate::sun::SunSchedule::Solar`] and `today` is `Some`, otherwise [`DAY_PARTS`].
+    #[must_use]
+    pub fn effective_day_parts(&self, today: Option<crate::sun::SunTimes>) -> [DayPart; 8] {
+        match (self.sun_schedule, today) {
+            (crate::sun::SunSchedule::Solar, Some(sun)) => crate::sun::day_parts_for_sun(sun),
+            _ => DAY_PARTS,
+        }
+    }
     /// Nothing set up: left out of saved project files.
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
@@ -334,10 +364,24 @@ impl Project {
     /// [`Self::ambient_pieces`] at one hour of the day (0 to 24), or `None` for every piece
     /// whatever its hours.
     pub fn ambient_pieces_at(&self, hour: Option<f64>) -> Vec<(&Piece, &Surface)> {
+        self.ambient_pieces_at_with_sun(hour, None)
+    }
+
+    /// Like [`Self::ambient_pieces_at`], resolving named day-part brackets against `today` when
+    /// `self.ambient.sun_schedule` is [`crate::sun::SunSchedule::Solar`].
+    pub fn ambient_pieces_at_with_sun(
+        &self,
+        hour: Option<f64>,
+        today: Option<crate::sun::SunTimes>,
+    ) -> Vec<(&Piece, &Surface)> {
+        let parts = match (self.ambient.sun_schedule, today) {
+            (crate::sun::SunSchedule::Solar, Some(sun)) => Some(crate::sun::day_parts_for_sun(sun)),
+            _ => None,
+        };
         self.ambient
             .pieces
             .iter()
-            .filter(|p| p.visible && p.opacity > 0.0 && p.shows_at(hour))
+            .filter(|p| p.visible && p.opacity > 0.0 && p.shows_at_with_sun(hour, parts.as_ref()))
             .filter_map(|p| Some((p, self.surface(&p.surface)?)))
             .filter(|(p, s)| {
                 self.source(&p.source).is_some()
@@ -355,7 +399,16 @@ impl Project {
 
     /// [`Self::ambient_drawable`] at one hour of the day.
     pub fn ambient_drawable_at(&self, hour: Option<f64>) -> bool {
-        self.ambient.level > 0.0 && !self.ambient_pieces_at(hour).is_empty()
+        self.ambient_drawable_at_with_sun(hour, None)
+    }
+
+    /// [`Self::ambient_drawable_at`] resolving named day parts against `today`.
+    pub fn ambient_drawable_at_with_sun(
+        &self,
+        hour: Option<f64>,
+        today: Option<crate::sun::SunTimes>,
+    ) -> bool {
+        self.ambient.level > 0.0 && !self.ambient_pieces_at_with_sun(hour, today).is_empty()
     }
 
     /// The show as it is drawn with the ambient scene mixed in by `mix` (0 = the show alone,
@@ -373,6 +426,17 @@ impl Project {
     /// [`Self::with_ambient`] with only the pieces shown at one hour of the day.
     #[must_use]
     pub fn with_ambient_at(&self, mix: f64, hour: Option<f64>) -> Self {
+        self.with_ambient_at_with_sun(mix, hour, None)
+    }
+
+    /// [`Self::with_ambient_at`] resolving named day-part brackets against `today` when supplied.
+    #[must_use]
+    pub fn with_ambient_at_with_sun(
+        &self,
+        mix: f64,
+        hour: Option<f64>,
+        today: Option<crate::sun::SunTimes>,
+    ) -> Self {
         let mix = if mix.is_finite() {
             mix.clamp(0.0, 1.0)
         } else {
@@ -387,7 +451,11 @@ impl Project {
             })
             .collect();
         let top = self.surfaces.iter().map(|s| s.z).max().unwrap_or(0);
-        for (i, (piece, on)) in self.ambient_pieces_at(hour).into_iter().enumerate() {
+        for (i, (piece, on)) in self
+            .ambient_pieces_at_with_sun(hour, today)
+            .into_iter()
+            .enumerate()
+        {
             surfaces.push(Surface {
                 id: format!("ambient-piece-{}", piece.id),
                 source: piece.source.clone(),
