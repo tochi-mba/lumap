@@ -171,6 +171,15 @@ pub fn state(app: &mut LumapApp) -> Value {
             _ => String::new(),
         }),
         "scan_story": app.scan.as_ref().map(scan_story),
+        "mappings": app.panels.saved_mappings.iter().map(|m| json!({
+            "slug": m.slug,
+            "name": m.name,
+            "note": m.note,
+            "outputs": m.outputs,
+            "surfaces": m.surfaces,
+            "has_scan": m.has_scan,
+            "path": m.path.display().to_string(),
+        })).collect::<Vec<_>>(),
         "fps": app.fps(),
         "pace": app.pace.costs().map(pace_story),
     })

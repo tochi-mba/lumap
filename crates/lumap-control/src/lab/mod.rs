@@ -621,6 +621,52 @@ pub enum Action {
         /// Source id.
         source: String,
     },
+    /// Save the show's current projector calibration, surface geometry and camera scans as a
+    /// reusable named room spot (`mappings/<slug>.lumap-map.toml`).
+    SaveMapping {
+        /// Human name for this projector spot (e.g. `"Desk shelf"`).
+        name: String,
+        /// Optional placement reminder note.
+        #[serde(default)]
+        note: String,
+        /// Copy projector camera scans into the bundle (defaults to `true`).
+        #[serde(default = "default_true_bool")]
+        include_scans: bool,
+    },
+    /// Apply a saved room spot (by name, slug, or file path) onto the current show, keeping
+    /// existing content assignments where surface ids match.
+    ApplyMapping {
+        /// Saved spot name/slug or path to `.lumap-map.toml`.
+        spot: String,
+    },
+    /// Export the show's projector & surface calibration (with companion scans) to a chosen path.
+    ExportMapping {
+        /// Destination path (`.lumap-map.toml` is appended if missing).
+        path: String,
+        /// Optional spot name written inside the file.
+        #[serde(default)]
+        name: String,
+        /// Optional placement note.
+        #[serde(default)]
+        note: String,
+        /// Copy projector camera scans into `<stem>.scan/` (defaults to `true`).
+        #[serde(default = "default_true_bool")]
+        include_scans: bool,
+    },
+    /// Import a `.lumap-map.toml` mapping file onto the current show.
+    ImportMapping {
+        /// Source `.lumap-map.toml` path.
+        path: String,
+    },
+    /// Remove a saved room spot from the user library by name or slug.
+    DeleteMapping {
+        /// Saved spot name or slug.
+        spot: String,
+    },
+}
+
+fn default_true_bool() -> bool {
+    true
 }
 
 /// What [`Action::New`] keeps of the show it replaces.

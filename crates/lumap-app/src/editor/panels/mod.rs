@@ -23,6 +23,10 @@ pub trait FileDialogs {
     fn pick_folder(&mut self) -> Option<PathBuf>;
     /// Choose songs for the show's music.
     fn pick_songs(&mut self) -> Vec<PathBuf>;
+    /// Choose a `.lumap-map.toml` room mapping to import.
+    fn pick_mapping(&mut self) -> Option<PathBuf>;
+    /// Choose where to export a `.lumap-map.toml` room mapping.
+    fn save_mapping(&mut self, suggested_name: &str) -> Option<PathBuf>;
 }
 
 /// The real dialogs.
@@ -64,6 +68,18 @@ impl FileDialogs for NativeDialogs {
             .pick_files()
             .unwrap_or_default()
     }
+    fn pick_mapping(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("lumap mapping", &["toml"])
+            .pick_file()
+    }
+    fn save_mapping(&mut self, suggested_name: &str) -> Option<PathBuf> {
+        let slug = crate::mappings::slugify(suggested_name);
+        rfd::FileDialog::new()
+            .add_filter("lumap mapping", &["toml"])
+            .set_file_name(format!("{slug}.lumap-map.toml"))
+            .save_file()
+    }
 }
 
 /// Scripted dialogs for tests.
@@ -80,6 +96,10 @@ pub struct FakeDialogs {
     pub folder: Option<PathBuf>,
     /// Returned by the next `pick_songs`.
     pub songs: Vec<PathBuf>,
+    /// Returned by the next `pick_mapping`.
+    pub mapping_open: Option<PathBuf>,
+    /// Returned by the next `save_mapping`.
+    pub mapping_save: Option<PathBuf>,
 }
 
 #[cfg(test)]
@@ -98,6 +118,12 @@ impl FileDialogs for FakeDialogs {
     }
     fn pick_songs(&mut self) -> Vec<PathBuf> {
         std::mem::take(&mut self.songs)
+    }
+    fn pick_mapping(&mut self) -> Option<PathBuf> {
+        self.mapping_open.take()
+    }
+    fn save_mapping(&mut self, _suggested_name: &str) -> Option<PathBuf> {
+        self.mapping_save.take()
     }
 }
 
@@ -184,6 +210,18 @@ pub struct Actions {
     pub closer_skip: bool,
     /// Check unsure places close up after each scan, or not (the setting).
     pub scan_closeups: Option<bool>,
+    /// Save current projector/surface calibration as a named room spot `(name, note, include_scans)`.
+    pub save_mapping: Option<(String, String, bool)>,
+    /// Apply a saved or imported `.lumap-map.toml` onto the current show.
+    pub apply_mapping: Option<PathBuf>,
+    /// Start a new show pre-mapped from a saved `.lumap-map.toml` spot.
+    pub start_from_mapping: Option<PathBuf>,
+    /// Delete a saved spot from the user library by slug.
+    pub delete_mapping: Option<String>,
+    /// Export current mapping via a file dialog.
+    pub export_mapping: bool,
+    /// Import a mapping file via a file dialog onto the current show.
+    pub import_mapping: bool,
 }
 
 /// Transient UI state for the panels.
@@ -293,11 +331,24 @@ pub struct PanelState {
     pub start_up: crate::editor::startup::View,
     /// "Start this show with the computer" was just switched on or off.
     pub start_up_set: Option<bool>,
+    /// Saved room mappings in the user library (`mappings/`).
+    pub saved_mappings: Vec<crate::mappings::SavedMapping>,
+    /// The "Save room mapping" modal is open.
+    pub save_mapping_open: bool,
+    /// Spot name typed in the Save room mapping modal.
+    pub mapping_name: String,
+    /// Placement reminder note typed in the Save room mapping modal.
+    pub mapping_note: String,
+    /// Whether saving/exporting a mapping bundles companion camera scans.
+    pub mapping_include_scans: bool,
 }
 
 impl Default for PanelState {
     fn default() -> Self {
         let (ffmpeg_tools, ffmpeg_origin) = lumap_sources::video::Tools::discover();
+        let saved_mappings = crate::mappings::mappings_dir()
+            .map(|d| crate::mappings::list_in(&d))
+            .unwrap_or_default();
         Self {
             dialogs: Box::new(NativeDialogs),
             home: false,
@@ -351,7 +402,34 @@ impl Default for PanelState {
             record_folder_set: None,
             start_up: crate::editor::startup::View::default(),
             start_up_set: None,
+            saved_mappings,
+            save_mapping_open: false,
+            mapping_name: String::new(),
+            mapping_note: String::new(),
+            mapping_include_scans: true,
         }
+    }
+}
+
+impl PanelState {
+    /// Reloads the saved room mappings list from disk.
+    pub fn refresh_mappings(&mut self) {
+        self.saved_mappings = crate::mappings::mappings_dir()
+            .map(|d| crate::mappings::list_in(&d))
+            .unwrap_or_default();
+    }
+
+    /// Opens the "Save room spot" dialog pre-filled from the current show name.
+    pub fn open_save_mapping(&mut self, suggested_name: &str) {
+        if self.mapping_name.trim().is_empty() {
+            self.mapping_name = if suggested_name.trim().is_empty() {
+                "Living room".into()
+            } else {
+                suggested_name.trim().to_string()
+            };
+        }
+        self.mapping_include_scans = true;
+        self.save_mapping_open = true;
     }
 }
 

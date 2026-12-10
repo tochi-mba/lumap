@@ -266,6 +266,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration; (no control yet); "Open window" / "Close window" |
 | `go_live`, `leave_live`, `undo`, `redo`, `wait` | "Go live"; Escape twice; Undo; Redo; (pacing only) |
 | `camera`, `recording` | Setup's "Camera"; "Record the show" |
+| `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Map: "Mappings" menu & "Room spots & backups" (save/export/import/delete projector spots) |
 
 Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
 nothing to undo, or something the show cannot do now. While the show is live the lab may do

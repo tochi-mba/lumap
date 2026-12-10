@@ -1,0 +1,417 @@
+//! Per-user saved room spots (`mappings/`) and portable `.lumap-map.toml` bundle export/import.
+//!
+//! Each saved spot lives under `<config>/lumap/mappings/` as `<slug>.lumap-map.toml` alongside an
+//! optional `<slug>.scan/<projector>/` folder holding that spot's camera scan (`scan.toml`,
+//! `photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `sharp.png`). Moving a
+//! projector to another room or desk, mapping there, and returning later is then a single click.
+
+use lumap_core::mapping::{ApplyReport, Mapping, MAPPING_EXTENSION};
+use lumap_core::Project;
+use std::path::{Path, PathBuf};
+
+/// Summary entry shown in UI menus, the start page, CLI lists, and `/lab/state`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedMapping {
+    /// Filename stem inside the mappings folder (e.g. `"desk-shelf"`).
+    pub slug: String,
+    /// Full path to `<slug>.lumap-map.toml`.
+    pub path: PathBuf,
+    /// Human display name.
+    pub name: String,
+    /// Optional projector placement reminder.
+    pub note: String,
+    /// Unix seconds when saved.
+    pub saved_at: u64,
+    /// Number of projectors in the mapping.
+    pub outputs: usize,
+    /// Number of surfaces in the mapping.
+    pub surfaces: usize,
+    /// True if at least one projector inside the mapping includes a camera scan folder.
+    pub has_scan: bool,
+}
+
+const SCAN_FILES: &[&str] = &[
+    "scan.toml",
+    "photo.png",
+    "camera.png",
+    "white.png",
+    "black.png",
+    "cam2proj.png",
+    "sharp.png",
+];
+
+/// Current wall-clock time as Unix seconds.
+#[must_use]
+pub fn now_unix() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Directory holding the user's saved room spots (`LUMAP_CONFIG_DIR` when set, else platform config).
+#[must_use]
+pub fn mappings_dir() -> Option<PathBuf> {
+    mappings_dir_in(std::env::var_os("LUMAP_CONFIG_DIR"))
+}
+
+/// [`mappings_dir`] with an explicit config override directory (used in tests).
+#[must_use]
+pub fn mappings_dir_in(override_dir: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let base = match override_dir {
+        Some(d) => PathBuf::from(d),
+        None => dirs::config_dir()?.join("lumap"),
+    };
+    Some(base.join("mappings"))
+}
+
+/// Normalises a human spot name into a safe filesystem slug (`"Living Room"` -> `"living-room"`).
+#[must_use]
+pub fn slugify(name: &str) -> String {
+    let mut out = String::new();
+    let mut last_dash = false;
+    for ch in name.trim().chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+            last_dash = false;
+        } else if !last_dash && !out.is_empty() {
+            out.push('-');
+            last_dash = true;
+        }
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    if out.is_empty() {
+        "room-spot".into()
+    } else {
+        out
+    }
+}
+
+/// True when `path` uses the `.lumap-map.toml` extension (case-insensitive).
+#[must_use]
+pub fn is_mapping_file(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .map(|s| s.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    name.ends_with(".lumap-map.toml")
+}
+
+/// Ensures an export destination ends in `.lumap-map.toml` when no `.toml` extension was supplied.
+#[must_use]
+pub fn ensure_mapping_extension(path: &Path) -> PathBuf {
+    let s = path.to_string_lossy();
+    if s.to_ascii_lowercase().ends_with(".toml") {
+        path.to_path_buf()
+    } else {
+        PathBuf::from(format!("{s}.{MAPPING_EXTENSION}"))
+    }
+}
+
+/// Strips `.lumap-map.toml` or `.toml` to produce a companion `.scan` stem.
+fn bundle_stem(map_path: &Path) -> String {
+    let name = map_path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "mapping".into());
+    for suffix in [".lumap-map.toml", ".toml"] {
+        if let Some(prefix) = name
+            .to_ascii_lowercase()
+            .strip_suffix(suffix)
+            .and_then(|_| name.get(..name.len() - suffix.len()))
+        {
+            if !prefix.is_empty() {
+                return prefix.to_string();
+            }
+        }
+    }
+    name
+}
+
+/// Resolves an output's configured scan directory against `project_base`.
+#[must_use]
+pub fn resolve_scan_dir(project_base: &Path, scan_ref: &str) -> PathBuf {
+    let p = Path::new(scan_ref);
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        project_base.join(p)
+    }
+}
+
+/// Copies a scan folder (`scan.toml` + raster maps) cleanly into `dst`.
+pub fn copy_scan_dir(src: &Path, dst: &Path) -> Result<bool, String> {
+    if !src.join("scan.toml").is_file() {
+        return Ok(false);
+    }
+    if src == dst {
+        return Ok(true);
+    }
+    std::fs::create_dir_all(dst).map_err(|e| format!("{}: {e}", dst.display()))?;
+    for file in SCAN_FILES {
+        let from = src.join(file);
+        if from.is_file() {
+            let to = dst.join(file);
+            std::fs::copy(&from, &to).map_err(|e| format!("copy {}: {e}", from.display()))?;
+        }
+    }
+    Ok(true)
+}
+
+/// Lists all saved mappings in `dir`, most recently saved first.
+#[must_use]
+pub fn list_in(dir: &Path) -> Vec<SavedMapping> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_file() || !is_mapping_file(&path) {
+            continue;
+        }
+        let Ok(m) = Mapping::load(&path) else {
+            continue;
+        };
+        let slug = bundle_stem(&path);
+        let map_dir = path.parent().unwrap_or(dir);
+        let has_scan = m.outputs.iter().any(|o| {
+            o.scan
+                .as_deref()
+                .is_some_and(|s| resolve_scan_dir(map_dir, s).join("scan.toml").is_file())
+        });
+        out.push(SavedMapping {
+            slug,
+            path,
+            name: if m.name.trim().is_empty() {
+                bundle_stem(&entry.path())
+            } else {
+                m.name
+            },
+            note: m.note,
+            saved_at: m.saved_at,
+            outputs: m.outputs.len(),
+            surfaces: m.surfaces.len(),
+            has_scan,
+        });
+    }
+    out.sort_by(|a, b| {
+        b.saved_at
+            .cmp(&a.saved_at)
+            .then_with(|| a.name.cmp(&b.name))
+    });
+    out
+}
+
+/// Saves or exports `project`'s room mapping to `dest_toml`, optionally bundling scans beside it.
+pub fn export_to(
+    project: &Project,
+    project_path: Option<&Path>,
+    dest_toml: &Path,
+    name: &str,
+    note: &str,
+    include_scans: bool,
+) -> Result<SavedMapping, String> {
+    let target = ensure_mapping_extension(dest_toml);
+    let stem = bundle_stem(&target);
+    let clean_name = if name.trim().is_empty() {
+        stem.clone()
+    } else {
+        name.trim().to_string()
+    };
+    let saved_at = now_unix();
+    let mut mapping = Mapping::from_project(project, &clean_name, note.trim(), saved_at);
+
+    let project_base = project_path
+        .and_then(Path::parent)
+        .unwrap_or(Path::new("."));
+    let target_dir = target
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let scan_root_rel = format!("{stem}.scan");
+    let scan_root_abs = target_dir.join(&scan_root_rel);
+    if scan_root_abs.exists() {
+        let _ = std::fs::remove_dir_all(&scan_root_abs);
+    }
+
+    let mut any_scan = false;
+    for out in &mut mapping.outputs {
+        let Some(src_rel) = out.scan.clone() else {
+            continue;
+        };
+        if !include_scans {
+            out.scan = None;
+            continue;
+        }
+        let src_dir = resolve_scan_dir(project_base, &src_rel);
+        let safe_id = slugify(&out.id);
+        let dst_dir = scan_root_abs.join(&safe_id);
+        if copy_scan_dir(&src_dir, &dst_dir)? {
+            out.scan = Some(format!("{scan_root_rel}/{safe_id}"));
+            any_scan = true;
+        } else {
+            out.scan = None;
+        }
+    }
+
+    mapping.save(&target).map_err(|e| e.to_string())?;
+    Ok(SavedMapping {
+        slug: stem,
+        path: target,
+        name: clean_name,
+        note: mapping.note,
+        saved_at,
+        outputs: mapping.outputs.len(),
+        surfaces: mapping.surfaces.len(),
+        has_scan: any_scan,
+    })
+}
+
+/// Saves a named spot into `dir` (`<dir>/<slug>.lumap-map.toml`).
+pub fn save_in(
+    dir: &Path,
+    project: &Project,
+    project_path: Option<&Path>,
+    name: &str,
+    note: &str,
+    include_scans: bool,
+) -> Result<SavedMapping, String> {
+    let slug = slugify(name);
+    let dest = dir.join(format!("{slug}.{MAPPING_EXTENSION}"));
+    export_to(project, project_path, &dest, name, note, include_scans)
+}
+
+/// Removes a saved spot (and any bundled companion scan folder) from `dir`.
+pub fn delete_in(dir: &Path, slug: &str) -> Result<(), String> {
+    let clean = slugify(slug);
+    let file = dir.join(format!("{clean}.{MAPPING_EXTENSION}"));
+    if file.is_file() {
+        std::fs::remove_file(&file).map_err(|e| e.to_string())?;
+    }
+    let scan = dir.join(format!("{clean}.scan"));
+    if scan.is_dir() {
+        std::fs::remove_dir_all(&scan).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// Loads a mapping file and resolves any valid companion scan directories to absolute paths.
+pub fn load_for_apply(map_path: &Path) -> Result<(Mapping, Vec<(String, PathBuf)>), String> {
+    let mapping = Mapping::load(map_path).map_err(|e| e.to_string())?;
+    let issues = mapping.validate();
+    if !issues.is_empty() {
+        return Err(issues.join("; "));
+    }
+    let map_dir = map_path.parent().unwrap_or(Path::new("."));
+    let mut scans = Vec::new();
+    for out in &mapping.outputs {
+        if let Some(scan_rel) = &out.scan {
+            let resolved = resolve_scan_dir(map_dir, scan_rel);
+            if resolved.join("scan.toml").is_file() {
+                scans.push((out.id.clone(), resolved));
+            }
+        }
+    }
+    Ok((mapping, scans))
+}
+
+/// Applies `map_path` onto `project`, resolving/copying companion scans relative to `project_path`.
+pub fn apply_to_project(
+    project: &mut Project,
+    project_path: Option<&Path>,
+    map_path: &Path,
+) -> Result<(Mapping, ApplyReport), String> {
+    let (mapping, resolved_scans) = load_for_apply(map_path)?;
+    let mut report = mapping.apply_to(project);
+
+    let project_base = project_path
+        .and_then(Path::parent)
+        .unwrap_or(Path::new("."));
+    let mut restored_scans = 0usize;
+    for out in &mut project.outputs {
+        if let Some((_, src_scan)) = resolved_scans.iter().find(|(id, _)| id == &out.id) {
+            if project_path.is_some() {
+                let rel = format!("{}.scan", slugify(&out.id));
+                let dst = project_base.join(&rel);
+                if copy_scan_dir(src_scan, &dst)? {
+                    out.scan = Some(rel);
+                    restored_scans += 1;
+                } else {
+                    out.scan = None;
+                }
+            } else {
+                out.scan = Some(src_scan.to_string_lossy().into_owned());
+                restored_scans += 1;
+            }
+        } else {
+            out.scan = None;
+        }
+    }
+    report.scans = restored_scans;
+    Ok((mapping, report))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn save_list_export_apply_and_delete_with_scans() {
+        let tmp = tempfile::tempdir().unwrap();
+        let lib = tmp.path().join("mappings");
+        let show_dir = tmp.path().join("showA");
+        std::fs::create_dir_all(&show_dir).unwrap();
+        let show_path = show_dir.join("a.lumap.toml");
+
+        let mut p = demo_project();
+        p.outputs[0].scan = Some("wall.scan".into());
+        let scan_dir = show_dir.join("wall.scan");
+        std::fs::create_dir_all(&scan_dir).unwrap();
+        std::fs::write(scan_dir.join("scan.toml"), "camera = \"cam\"\n").unwrap();
+        std::fs::write(scan_dir.join("photo.png"), b"png").unwrap();
+
+        let saved = save_in(
+            &lib,
+            &p,
+            Some(&show_path),
+            "Main Wall",
+            "Tripod near closet",
+            true,
+        )
+        .unwrap();
+        assert_eq!(saved.slug, "main-wall");
+        assert!(saved.has_scan);
+
+        let listed = list_in(&lib);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].note, "Tripod near closet");
+
+        // Export to a standalone path and apply into a completely different show folder.
+        let export_file = tmp.path().join("shared").join("desk-spot");
+        let exported =
+            export_to(&p, Some(&show_path), &export_file, "Desk Spot", "", true).unwrap();
+        assert!(exported.path.ends_with("desk-spot.lumap-map.toml"));
+        assert!(exported.has_scan);
+
+        let mut other = Project::default();
+        let other_show = tmp.path().join("showB").join("b.lumap.toml");
+        std::fs::create_dir_all(other_show.parent().unwrap()).unwrap();
+        let (_, rep) = apply_to_project(&mut other, Some(&other_show), &exported.path).unwrap();
+        assert_eq!(rep.outputs, p.outputs.len());
+        assert_eq!(rep.surfaces, p.surfaces.len());
+        assert_eq!(rep.scans, 1);
+        assert!(tmp
+            .path()
+            .join("showB")
+            .join("wall.scan")
+            .join("scan.toml")
+            .is_file());
+
+        delete_in(&lib, &saved.slug).unwrap();
+        assert!(list_in(&lib).is_empty());
+    }
+}

@@ -328,6 +328,90 @@ pub fn crop_recording(video: &Path, show: &Path, force: bool) -> anyhow::Result<
     Ok(ExitCode::SUCCESS)
 }
 
+/// `lumap export-mapping`: exports projector calibration, surfaces and companion scans from a show.
+pub fn export_mapping(
+    project: &Path,
+    out: &Path,
+    name: Option<&str>,
+    note: Option<&str>,
+    no_scans: bool,
+) -> anyhow::Result<ExitCode> {
+    let p = load(project)?;
+    let label = name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .unwrap_or_else(|| p.name.clone());
+    let saved = crate::mappings::export_to(
+        &p,
+        Some(project),
+        out,
+        &label,
+        note.unwrap_or(""),
+        !no_scans,
+    )
+    .map_err(anyhow::Error::msg)?;
+    println!(
+        "exported {} ({} projector(s), {} surface(s){})",
+        saved.path.display(),
+        saved.outputs,
+        saved.surfaces,
+        if saved.has_scan { " + scan" } else { "" }
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `lumap import-mapping`: applies a `.lumap-map.toml` room mapping onto a show file while
+/// preserving existing content assignments by surface id.
+pub fn import_mapping(
+    project: &Path,
+    mapping: &Path,
+    out: Option<&Path>,
+) -> anyhow::Result<ExitCode> {
+    let mut p = load(project)?;
+    let target = out.unwrap_or(project);
+    let (m, rep) = crate::mappings::apply_to_project(&mut p, Some(target), mapping)
+        .map_err(anyhow::Error::msg)?;
+    p.save(target)
+        .with_context(|| format!("writing {}", target.display()))?;
+    println!(
+        "applied \"{}\" to {} ({} projector(s), {} surface(s), {} preserved, {} scan(s))",
+        m.name,
+        target.display(),
+        rep.outputs,
+        rep.surfaces,
+        rep.preserved_sources,
+        rep.scans
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `lumap mappings`: lists saved room spots in the user library.
+pub fn list_mappings() -> anyhow::Result<ExitCode> {
+    let Some(dir) = crate::mappings::mappings_dir() else {
+        println!("no mappings directory available");
+        return Ok(ExitCode::SUCCESS);
+    };
+    let list = crate::mappings::list_in(&dir);
+    if list.is_empty() {
+        println!("no saved room spots in {}", dir.display());
+    } else {
+        for m in list {
+            let scan_tag = if m.has_scan { " + scan" } else { "" };
+            let note_tag = if m.note.is_empty() {
+                String::new()
+            } else {
+                format!(" — {}", m.note)
+            };
+            println!(
+                "{}  {} ({}p · {}s{scan_tag}){note_tag}",
+                m.slug, m.name, m.outputs, m.surfaces
+            );
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

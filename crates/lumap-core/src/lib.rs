@@ -14,6 +14,7 @@
 //! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
 //! - [`camview`]: the camera's picture cropped, turned and flipped upright.
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
+//! - [`mapping`]: reusable projector placements, surface warps, masks and scans ("room spots").
 //! - [`project`]: the versioned, plain-text project file.
 //! - [`undo`]: command history with drag coalescing.
 
@@ -29,6 +30,7 @@ pub mod geom;
 pub mod inset;
 pub mod levels;
 pub mod looks;
+pub mod mapping;
 pub mod mask;
 pub mod midimap;
 pub mod params;
@@ -38,4 +40,5 @@ pub mod undo;
 pub mod warp;
 
 pub use geom::{Homography, Mat3, Vec2};
+pub use mapping::Mapping;
 pub use project::Project;

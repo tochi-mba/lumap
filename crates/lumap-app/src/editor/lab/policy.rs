@@ -39,7 +39,13 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
         | Action::Notice { .. }
         | Action::AmbientKeepWall
         | Action::AddSource { .. }
-        | Action::SetContent { .. } => None,
+        | Action::SetContent { .. }
+        | Action::SaveMapping { .. }
+        | Action::ExportMapping { .. }
+        | Action::DeleteMapping { .. } => None,
+        Action::ApplyMapping { .. } | Action::ImportMapping { .. } => {
+            Some("Leave show mode to change the room mapping.")
+        }
         Action::Open { .. } | Action::Demo | Action::New { .. } => {
             Some("Leave show mode to open or start another show.")
         }

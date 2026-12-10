@@ -11,6 +11,7 @@ mod autosave;
 mod cli;
 mod editor;
 mod logging;
+pub mod mappings;
 mod recover;
 mod settings;
 mod theme;
@@ -136,6 +137,35 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Export a show's projector & surface calibration (plus optional scans) as `.lumap-map.toml`.
+    ExportMapping {
+        /// Source show `.lumap.toml`.
+        project: PathBuf,
+        /// Destination `.lumap-map.toml` path.
+        #[arg(long, short = 'o')]
+        out: PathBuf,
+        /// Spot name stored inside the exported mapping.
+        #[arg(long)]
+        name: Option<String>,
+        /// Placement note stored inside the exported mapping.
+        #[arg(long)]
+        note: Option<String>,
+        /// Omit camera scans when exporting.
+        #[arg(long)]
+        no_scans: bool,
+    },
+    /// Import a `.lumap-map.toml` room mapping onto a show file while keeping existing content.
+    ImportMapping {
+        /// Target show `.lumap.toml`.
+        project: PathBuf,
+        /// `.lumap-map.toml` mapping to apply.
+        mapping: PathBuf,
+        /// Write to this show path instead of updating `project` in place.
+        #[arg(long, short = 'o')]
+        out: Option<PathBuf>,
+    },
+    /// List saved room spots in the user library.
+    Mappings,
 }
 
 fn main() -> ExitCode {
@@ -201,6 +231,19 @@ fn main() -> ExitCode {
         Some(Command::CropRecording { video, show, force }) => {
             cli::crop_recording(&video, &show, force)
         }
+        Some(Command::ExportMapping {
+            project,
+            out,
+            name,
+            note,
+            no_scans,
+        }) => cli::export_mapping(&project, &out, name.as_deref(), note.as_deref(), no_scans),
+        Some(Command::ImportMapping {
+            project,
+            mapping,
+            out,
+        }) => cli::import_mapping(&project, &mapping, out.as_deref()),
+        Some(Command::Mappings) => cli::list_mappings(),
     };
     match result {
         Ok(code) => code,

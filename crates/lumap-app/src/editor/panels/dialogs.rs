@@ -94,4 +94,61 @@ pub fn dialogs(
                 }
             });
     }
+    if state.save_mapping_open {
+        let mut close = false;
+        egui::Modal::new(egui::Id::unique("lumap-save-mapping")).show(ctx, |ui| {
+            ui.heading("Save room spot");
+            ui.label(
+                RichText::new(
+                    "Remember your projectors, surface shapes, masks and camera scans so you can \
+                     move the projector elsewhere and restore this exact mapping later.",
+                )
+                .weak(),
+            );
+            ui.add_space(8.0);
+            ui.label("Spot name");
+            ui.add(
+                egui::TextEdit::singleline(&mut state.mapping_name)
+                    .desired_width(280.0)
+                    .hint_text("Desk shelf"),
+            );
+            ui.add_space(4.0);
+            ui.label("Placement reminder (optional)");
+            ui.add(
+                egui::TextEdit::singleline(&mut state.mapping_note)
+                    .desired_width(280.0)
+                    .hint_text("Right bookshelf, aimed at hallway door"),
+            );
+            ui.add_space(4.0);
+            let has_scan = !editor.project.outputs.iter().all(|o| o.scan.is_none());
+            ui.add_enabled(
+                has_scan,
+                egui::Checkbox::new(
+                    &mut state.mapping_include_scans,
+                    "Include camera scans (wall photos & optical alignment maps)",
+                ),
+            );
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let valid = !state.mapping_name.trim().is_empty();
+                if ui
+                    .add_enabled(valid, egui::Button::new("Save spot"))
+                    .clicked()
+                {
+                    actions.save_mapping = Some((
+                        state.mapping_name.trim().to_string(),
+                        state.mapping_note.trim().to_string(),
+                        state.mapping_include_scans && has_scan,
+                    ));
+                    close = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    close = true;
+                }
+            });
+        });
+        if close {
+            state.save_mapping_open = false;
+        }
+    }
 }

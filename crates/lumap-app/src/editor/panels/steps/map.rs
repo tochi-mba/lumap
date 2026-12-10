@@ -6,7 +6,7 @@ use super::super::super::canvas::CanvasState;
 use super::super::super::handles::{handles, Mapping};
 use super::super::super::{AlignOp, Editor, Selection};
 use super::super::shell::Step;
-use super::super::{param_slider, param_toggle, rename_box, PanelState};
+use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::ParamValue;
@@ -39,7 +39,14 @@ pub fn blend_label(mode: BlendMode) -> &'static str {
 
 /// The toolbar above the canvas on Map, Content and Show: a tab per projector, surface tools,
 /// and the canvas toggles.
-pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState, step: Step) {
+pub fn toolbar(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &mut CanvasState,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    step: Step,
+) {
     ui.horizontal_wrapped(|ui| {
         ui.add_space(8.0);
         let current = current_projector(editor, canvas);
@@ -81,6 +88,7 @@ pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState,
                     editor.add_mask(&id);
                 }
             }
+            mappings_toolbar_menu(ui, editor, state, actions);
             ui.separator();
         }
         crate::editor::room_canvas::toggle(ui, editor, &mut canvas.room);
@@ -177,9 +185,79 @@ pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState,
     });
 }
 
+/// Mappings menu inside the Map toolbar: save the current spot, recall one, or export/import.
+fn mappings_toolbar_menu(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    ui.menu_button("Mappings", |ui| {
+        if ui
+            .button("Save current spot…")
+            .on_hover_text("Remember where the projector sits and all surface shapes for later")
+            .clicked()
+        {
+            state.open_save_mapping(&editor.project.name);
+            ui.close();
+        }
+        if ui
+            .button("Export mapping…")
+            .on_hover_text("Save a portable .lumap-map.toml (+ scan) bundle to a chosen file")
+            .clicked()
+        {
+            actions.export_mapping = true;
+            ui.close();
+        }
+        if ui
+            .button("Import mapping…")
+            .on_hover_text("Load a .lumap-map.toml onto this show without replacing your content")
+            .clicked()
+        {
+            actions.import_mapping = true;
+            ui.close();
+        }
+        if !state.saved_mappings.is_empty() {
+            ui.separator();
+            ui.label(RichText::new("Saved room spots").small().weak());
+            for m in &state.saved_mappings {
+                ui.horizontal(|ui| {
+                    let txt = if m.has_scan {
+                        format!("{} ({}p · {}s + scan)", m.name, m.outputs, m.surfaces)
+                    } else {
+                        format!("{} ({}p · {}s)", m.name, m.outputs, m.surfaces)
+                    };
+                    let mut btn = ui.button(txt);
+                    if !m.note.is_empty() {
+                        btn = btn.on_hover_text(&m.note);
+                    }
+                    if btn.clicked() {
+                        actions.apply_mapping = Some(m.path.clone());
+                        ui.close();
+                    }
+                    if ui
+                        .small_button("×")
+                        .on_hover_text("Remove saved spot")
+                        .clicked()
+                    {
+                        actions.delete_mapping = Some(m.slug.clone());
+                        ui.close();
+                    }
+                });
+            }
+        }
+    });
+}
+
 /// The left panel on Map: the current projector's surfaces, top first, with drag handles to
 /// reorder them.
-pub fn layers_panel(ui: &mut egui::Ui, editor: &mut Editor, canvas: &CanvasState) {
+pub fn layers_panel(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &CanvasState,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     egui::Panel::left("lumap-left")
         .default_size(250.0)
         .show(ui, |ui| {
@@ -190,6 +268,7 @@ pub fn layers_panel(ui: &mut egui::Ui, editor: &mut Editor, canvas: &CanvasState
                     "No projector yet",
                     "Add one in step 1, Setup, then come back to draw its surfaces.",
                 );
+                room_spots_section(ui, editor, state, actions);
                 return;
             };
             ui.horizontal(|ui| {
@@ -218,17 +297,82 @@ pub fn layers_panel(ui: &mut egui::Ui, editor: &mut Editor, canvas: &CanvasState
                     "Add one for each thing you want to light, then drag its corners onto it.",
                 );
             }
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                for (pos, (sid, visible, locked, source)) in ordered.iter().enumerate().rev() {
-                    layer_row(ui, editor, &ordered, pos, sid, *visible, *locked, source);
-                }
-            });
-            ui.add_space(8.0);
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-layers-scroll")
+                .max_height((ui.available_height() - 180.0).max(120.0))
+                .show(ui, |ui| {
+                    for (pos, (sid, visible, locked, source)) in ordered.iter().enumerate().rev() {
+                        layer_row(ui, editor, &ordered, pos, sid, *visible, *locked, source);
+                    }
+                });
+            ui.add_space(6.0);
             ui.label(
                 RichText::new("Drag the dots to reorder. Right-click a layer for more.")
                     .weak()
                     .small(),
             );
+            ui.separator();
+            room_spots_section(ui, editor, state, actions);
+        });
+}
+
+fn room_spots_section(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    egui::CollapsingHeader::new("Room spots & backups")
+        .default_open(true)
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .small_button("Save spot…")
+                    .on_hover_text("Save this projector position & surface layout")
+                    .clicked()
+                {
+                    state.open_save_mapping(&editor.project.name);
+                }
+                if ui.small_button("Export…").clicked() {
+                    actions.export_mapping = true;
+                }
+                if ui.small_button("Import…").clicked() {
+                    actions.import_mapping = true;
+                }
+            });
+            if state.saved_mappings.is_empty() {
+                ui.label(
+                    RichText::new("No saved spots yet. Save one before moving the projector.")
+                        .small()
+                        .weak(),
+                );
+            } else {
+                for m in &state.saved_mappings {
+                    ui.horizontal(|ui| {
+                        let txt = if m.has_scan {
+                            format!("{} ({}s + scan)", m.name, m.surfaces)
+                        } else {
+                            format!("{} ({}s)", m.name, m.surfaces)
+                        };
+                        let mut b = ui.button(txt);
+                        if !m.note.is_empty() {
+                            b = b.on_hover_text(&m.note);
+                        }
+                        if b.clicked() {
+                            actions.apply_mapping = Some(m.path.clone());
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui
+                                .small_button("×")
+                                .on_hover_text("Remove saved spot")
+                                .clicked()
+                            {
+                                actions.delete_mapping = Some(m.slug.clone());
+                            }
+                        });
+                    });
+                }
+            }
         });
 }
 

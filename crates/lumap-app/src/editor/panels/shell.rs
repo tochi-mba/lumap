@@ -286,6 +286,8 @@ fn menu(ui: &mut egui::Ui, state: &mut PanelState, settings: &Settings, actions:
             ui.close();
         }
         ui.separator();
+        mappings_menu(ui, state, actions);
+        ui.separator();
         if ui.button("Add media…").clicked() {
             actions.add_media = true;
             ui.close();
@@ -302,6 +304,43 @@ fn menu(ui: &mut egui::Ui, state: &mut PanelState, settings: &Settings, actions:
         if ui.button("Check for updates").clicked() {
             actions.update = Some(crate::update::Request::CheckNow);
             ui.close();
+        }
+    });
+}
+
+/// Saved room spots + portable mapping file export/import submenu.
+fn mappings_menu(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
+    ui.menu_button("Room mappings", |ui| {
+        if ui.button("Save current spot…").clicked() {
+            state.open_save_mapping("");
+            ui.close();
+        }
+        if ui.button("Export mapping…").clicked() {
+            actions.export_mapping = true;
+            ui.close();
+        }
+        if ui.button("Import mapping…").clicked() {
+            actions.import_mapping = true;
+            ui.close();
+        }
+        if !state.saved_mappings.is_empty() {
+            ui.separator();
+            ui.label(RichText::new("Load saved spot").small().weak());
+            for m in &state.saved_mappings {
+                let label = if m.has_scan {
+                    format!("{} ({}s + scan)", m.name, m.surfaces)
+                } else {
+                    format!("{} ({}s)", m.name, m.surfaces)
+                };
+                let mut r = ui.button(&label);
+                if !m.note.is_empty() {
+                    r = r.on_hover_text(&m.note);
+                }
+                if r.clicked() {
+                    actions.apply_mapping = Some(m.path.clone());
+                    ui.close();
+                }
+            }
         }
     });
 }
@@ -380,6 +419,8 @@ pub fn canvas_toolbar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     canvas: &mut CanvasState,
+    state: &mut PanelState,
+    actions: &mut Actions,
     step: Step,
 ) {
     if step == Step::Setup && canvas.stage {
@@ -390,7 +431,7 @@ pub fn canvas_toolbar(
         });
         return;
     }
-    super::steps::map::toolbar(ui, editor, canvas, step);
+    super::steps::map::toolbar(ui, editor, canvas, state, actions, step);
 }
 
 /// A message in the corner.

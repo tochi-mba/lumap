@@ -13,6 +13,7 @@ pub fn start_page(
     ui: &mut egui::Ui,
     monitors: &[MonitorInfo],
     settings: &Settings,
+    saved_mappings: &[crate::mappings::SavedMapping],
     actions: &mut Actions,
     check: &CheckUi,
     banner: &Banner,
@@ -31,6 +32,10 @@ pub fn start_page(
                         header(ui);
                         ui.add_space(20.0);
                         start_card(ui, monitors, actions);
+                        if !saved_mappings.is_empty() {
+                            ui.add_space(16.0);
+                            spots_card(ui, saved_mappings, actions);
+                        }
                         ui.add_space(16.0);
                         recent_card(ui, settings, actions);
                         ui.add_space(16.0);
@@ -130,6 +135,41 @@ fn start_card(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions
                 actions.leave_home = true;
             }
         });
+    });
+}
+
+fn spots_card(
+    ui: &mut egui::Ui,
+    saved_mappings: &[crate::mappings::SavedMapping],
+    actions: &mut Actions,
+) {
+    card(ui, |ui| {
+        crate::theme::section_header(ui, "Start from a saved spot");
+        ui.label(
+            RichText::new("Recall a mapped room & projector calibration into a fresh show.")
+                .weak()
+                .small(),
+        );
+        ui.add_space(6.0);
+        for m in saved_mappings.iter().take(6) {
+            ui.horizontal(|ui| {
+                let label = if m.has_scan {
+                    format!("{} ({}p · {}s + scan)", m.name, m.outputs, m.surfaces)
+                } else {
+                    format!("{} ({}p · {}s)", m.name, m.outputs, m.surfaces)
+                };
+                let mut b = ui.button(label);
+                if !m.note.is_empty() {
+                    b = b.on_hover_text(&m.note);
+                }
+                if b.clicked() {
+                    actions.start_from_mapping = Some(m.path.clone());
+                }
+                if !m.note.is_empty() {
+                    ui.label(RichText::new(&m.note).weak().small());
+                }
+            });
+        }
     });
 }
 

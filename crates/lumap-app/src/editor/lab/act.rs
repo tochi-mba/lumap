@@ -345,6 +345,98 @@ fn apply(
                 rig::name_recording(app, name.as_deref());
             }
         }
+        Action::SaveMapping {
+            name,
+            note,
+            include_scans,
+        } => {
+            let dir = crate::mappings::mappings_dir()
+                .ok_or_else(|| "No config directory available for saved mappings.".to_string())?;
+            let saved = crate::mappings::save_in(
+                &dir,
+                &app.editor.project,
+                app.editor.path.as_deref(),
+                name,
+                note,
+                *include_scans,
+            )?;
+            app.panels.refresh_mappings();
+            return Ok(Some(json!({
+                "slug": saved.slug,
+                "name": saved.name,
+                "path": saved.path.display().to_string(),
+                "outputs": saved.outputs,
+                "surfaces": saved.surfaces,
+                "has_scan": saved.has_scan,
+            })));
+        }
+        Action::ExportMapping {
+            path,
+            name,
+            note,
+            include_scans,
+        } => {
+            let label = if name.trim().is_empty() {
+                app.editor.project.name.clone()
+            } else {
+                name.clone()
+            };
+            let saved = crate::mappings::export_to(
+                &app.editor.project,
+                app.editor.path.as_deref(),
+                std::path::Path::new(path),
+                &label,
+                note,
+                *include_scans,
+            )?;
+            return Ok(Some(json!({
+                "name": saved.name,
+                "path": saved.path.display().to_string(),
+                "outputs": saved.outputs,
+                "surfaces": saved.surfaces,
+                "has_scan": saved.has_scan,
+            })));
+        }
+        Action::ApplyMapping { spot } => {
+            let p = PathBuf::from(spot);
+            let target = if p.is_file() {
+                p
+            } else {
+                let dir = crate::mappings::mappings_dir()
+                    .ok_or_else(|| "No mappings folder.".to_string())?;
+                crate::mappings::list_in(&dir)
+                    .into_iter()
+                    .find(|m| m.slug == *spot || m.name.eq_ignore_ascii_case(spot))
+                    .map(|m| m.path)
+                    .ok_or_else(|| format!("No saved mapping called {spot:?}."))?
+            };
+            let rep = app.editor.apply_mapping_file(&target)?;
+            app.panels.home = false;
+            return Ok(Some(json!({
+                "outputs": rep.outputs,
+                "surfaces": rep.surfaces,
+                "preserved_sources": rep.preserved_sources,
+                "assigned_default": rep.assigned_default,
+                "scans": rep.scans,
+            })));
+        }
+        Action::ImportMapping { path } => {
+            let rep = app.editor.apply_mapping_file(std::path::Path::new(path))?;
+            app.panels.home = false;
+            return Ok(Some(json!({
+                "outputs": rep.outputs,
+                "surfaces": rep.surfaces,
+                "preserved_sources": rep.preserved_sources,
+                "assigned_default": rep.assigned_default,
+                "scans": rep.scans,
+            })));
+        }
+        Action::DeleteMapping { spot } => {
+            let dir =
+                crate::mappings::mappings_dir().ok_or_else(|| "No mappings folder.".to_string())?;
+            crate::mappings::delete_in(&dir, spot)?;
+            app.panels.refresh_mappings();
+        }
     }
     ctx.request_repaint();
     Ok(None)

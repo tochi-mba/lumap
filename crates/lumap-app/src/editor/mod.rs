@@ -500,7 +500,8 @@ impl LumapApp {
         }
     }
 
-    /// Files dropped onto any lumap window become sources.
+    /// Files dropped onto any lumap window become sources, or apply a room mapping when dropped
+    /// as a `.lumap-map.toml`.
     fn handle_dropped_files(&mut self, ctx: &egui::Context) {
         let dropped: Vec<PathBuf> = ctx.input(|i| {
             i.raw
@@ -509,8 +510,25 @@ impl LumapApp {
                 .map(|f| f.path().to_path_buf())
                 .collect()
         });
-        if !dropped.is_empty() {
-            self.editor.add_files(&dropped);
+        if dropped.is_empty() {
+            return;
+        }
+        let mut media = Vec::new();
+        for path in dropped {
+            if crate::mappings::is_mapping_file(&path) {
+                match self.editor.apply_mapping_file(&path) {
+                    Ok(_) => {
+                        self.panels.home = false;
+                        self.panels.step = panels::shell::Step::Map;
+                    }
+                    Err(e) => self.panels.error = Some(e),
+                }
+            } else {
+                media.push(path);
+            }
+        }
+        if !media.is_empty() {
+            self.editor.add_files(&media);
             self.panels.home = false;
         }
     }
@@ -608,6 +626,7 @@ impl LumapApp {
             ui,
             &self.monitors,
             &self.settings,
+            &self.panels.saved_mappings,
             &mut actions,
             &check,
             &banner,
@@ -662,7 +681,13 @@ impl LumapApp {
                 );
             }
             panels::shell::Step::Map => {
-                panels::steps::map::layers_panel(ui, &mut self.editor, &self.canvas);
+                panels::steps::map::layers_panel(
+                    ui,
+                    &mut self.editor,
+                    &self.canvas,
+                    &mut self.panels,
+                    &mut actions,
+                );
             }
             panels::shell::Step::Content => {
                 panels::steps::content::library(
@@ -688,7 +713,14 @@ impl LumapApp {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(crate::theme::CANVAS_BG))
             .show(ui, |ui| {
-                panels::shell::canvas_toolbar(ui, &mut self.editor, &mut self.canvas, step);
+                panels::shell::canvas_toolbar(
+                    ui,
+                    &mut self.editor,
+                    &mut self.canvas,
+                    &mut self.panels,
+                    &mut actions,
+                    step,
+                );
                 if self.canvas.stage {
                     stage::show(
                         ui,
@@ -957,6 +989,101 @@ impl LumapApp {
                 .create_outputs_for_monitors(&self.monitors, true);
             self.panels.home = false;
             self.panels.step = panels::shell::Step::Setup;
+        }
+        if let Some((name, note, include_scans)) = actions.save_mapping {
+            if let Some(dir) = crate::mappings::mappings_dir() {
+                match crate::mappings::save_in(
+                    &dir,
+                    &self.editor.project,
+                    self.editor.path.as_deref(),
+                    &name,
+                    &note,
+                    include_scans,
+                ) {
+                    Ok(saved) => {
+                        self.panels.error = None;
+                        self.panels.refresh_mappings();
+                        self.editor.status = format!(
+                            "Saved spot \"{}\" ({} projector(s), {} surface(s){}).",
+                            saved.name,
+                            saved.outputs,
+                            saved.surfaces,
+                            if saved.has_scan { " + scan" } else { "" }
+                        );
+                    }
+                    Err(e) => self.panels.error = Some(e),
+                }
+            }
+        }
+        if actions.export_mapping {
+            let suggested = if self.editor.project.name.trim().is_empty() {
+                "room-spot".to_string()
+            } else {
+                self.editor.project.name.clone()
+            };
+            if let Some(dest) = self.panels.dialogs.save_mapping(&suggested) {
+                match crate::mappings::export_to(
+                    &self.editor.project,
+                    self.editor.path.as_deref(),
+                    &dest,
+                    &suggested,
+                    "",
+                    true,
+                ) {
+                    Ok(saved) => {
+                        self.panels.error = None;
+                        self.editor.status =
+                            format!("Exported mapping to {}.", saved.path.display());
+                    }
+                    Err(e) => self.panels.error = Some(e),
+                }
+            }
+        }
+        if actions.import_mapping {
+            if let Some(src) = self.panels.dialogs.pick_mapping() {
+                match self.editor.apply_mapping_file(&src) {
+                    Ok(_) => {
+                        self.panels.error = None;
+                        self.panels.step = panels::shell::Step::Map;
+                    }
+                    Err(e) => self.panels.error = Some(e),
+                }
+            }
+        }
+        if let Some(map_path) = actions.apply_mapping {
+            match self.editor.apply_mapping_file(&map_path) {
+                Ok(_) => {
+                    self.panels.error = None;
+                    self.panels.step = panels::shell::Step::Map;
+                }
+                Err(e) => self.panels.error = Some(e),
+            }
+        }
+        if let Some(map_path) = actions.start_from_mapping {
+            let cameras = self.editor.cameras.clone();
+            let mut fresh = Editor::with_cameras(Project::default(), None, cameras);
+            fresh.adopt_services(&mut self.editor);
+            match fresh.apply_mapping_file(&map_path) {
+                Ok(_) => {
+                    self.record_ends_with_its_show();
+                    self.editor = fresh;
+                    self.canvas.reset_view();
+                    self.panels.home = false;
+                    self.panels.error = None;
+                    self.panels.step = panels::shell::Step::Content;
+                }
+                Err(e) => self.panels.error = Some(e),
+            }
+        }
+        if let Some(slug) = actions.delete_mapping {
+            if let Some(dir) = crate::mappings::mappings_dir() {
+                if let Err(e) = crate::mappings::delete_in(&dir, &slug) {
+                    self.panels.error = Some(e);
+                } else {
+                    self.panels.refresh_mappings();
+                    self.editor.status = format!("Removed saved spot \"{slug}\".");
+                }
+            }
         }
         if actions.leave_home {
             self.panels.home = false;
