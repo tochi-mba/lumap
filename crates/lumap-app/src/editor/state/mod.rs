@@ -877,6 +877,69 @@ impl Editor {
     pub fn fresh_id(&self, prefix: &str) -> String {
         self.project.fresh_id(prefix)
     }
+
+    /// Measures white-balance channel gains from `id`'s latest scan photo and applies them in
+    /// one undoable edit so a tinted projector+camera wall reads neutral white.
+    pub fn measure_output_color_gain(&mut self, id: &str) -> Result<[f64; 3], String> {
+        let Some(scan) = self.scans.get(id) else {
+            return Err(format!(
+                "Scan projector {id} first to measure a white photo."
+            ));
+        };
+        let gain = measure_white_balance_gain(&scan.photo).ok_or_else(|| {
+            format!("Projector {id}'s scan photo has no bright unclipped pixels to measure.")
+        })?;
+        self.edit(move |p| {
+            if let Some(out) = p.output_mut(id) {
+                out.color.gain = gain;
+            }
+        });
+        self.history.name_top(format!("Measure colour of {id}"));
+        self.status = format!(
+            "Measured white balance for {id}: R {:.2} · G {:.2} · B {:.2}",
+            gain[0], gain[1], gain[2]
+        );
+        Ok(gain)
+    }
+}
+
+/// Computes normalised `[R, G, B]` output channel gains (`0.2..=1.0`, strongest channel = lowest
+/// needed scale, neutral `[1, 1, 1]` on grey/white) from a white-lit wall photo. Uses bright,
+/// non-clipped pixels (`>= 25%` of max luminance, channels `< 252`) when available.
+#[must_use]
+pub fn measure_white_balance_gain(photo: &lumap_vision::Rgba) -> Option<[f64; 3]> {
+    let pixels: Vec<[u8; 4]> = photo
+        .data
+        .chunks_exact(4)
+        .filter_map(|c| {
+            let max_c = c[0].max(c[1]).max(c[2]);
+            (c[3] >= 128 && (48..252).contains(&max_c)).then_some([c[0], c[1], c[2], max_c])
+        })
+        .collect();
+    if pixels.is_empty() {
+        return None;
+    }
+    let peak = pixels.iter().map(|p| p[3]).max().unwrap_or(0);
+    let floor = (u16::from(peak) / 3).max(48) as u8;
+    let (mut sr, mut sg, mut sb, mut n) = (0.0_f64, 0.0_f64, 0.0_f64, 0u64);
+    for p in &pixels {
+        if p[3] >= floor {
+            sr += f64::from(p[0]);
+            sg += f64::from(p[1]);
+            sb += f64::from(p[2]);
+            n += 1;
+        }
+    }
+    if n == 0 {
+        return None;
+    }
+    let (mr, mg, mb) = (sr / n as f64, sg / n as f64, sb / n as f64);
+    let min_c = mr.min(mg).min(mb);
+    if min_c <= 1.0 {
+        return None;
+    }
+    let round2 = |v: f64| ((v.clamp(0.2, 1.0)) * 100.0).round() / 100.0;
+    Some([round2(min_c / mr), round2(min_c / mg), round2(min_c / mb)])
 }
 
 pub mod ambient;

@@ -182,6 +182,26 @@ pub enum LabRequest {
         /// Debug image name.
         name: String,
     },
+    /// `POST /lab/vision/to_projector`: maps camera points onto a scanned projector.
+    VisionToProjector {
+        /// Scanned projector id.
+        projector: String,
+        /// Camera `(x, y)` points (pixels unless `normalized` is true).
+        points: Vec<[f64; 2]>,
+        /// True when `points` are normalised `0..=1` instead of camera pixels.
+        normalized: bool,
+    },
+    /// `POST /lab/vision/snap`: snaps a rough projector-pixel outline to room edges in the scan.
+    VisionSnap {
+        /// Scanned projector id.
+        projector: String,
+        /// Rough projector-pixel outline `[[x, y], ...]` (at least 3 points).
+        points: Vec<[f64; 2]>,
+        /// Edge search reach in pixels (defaults to `8.0`).
+        reach: Option<f64>,
+        /// Edge polarity: `"either"`, `"darker"`, or `"brighter"`.
+        step: String,
+    },
     /// `GET /lab/companion/view.png`: simulated wall / masked visual feed for the AI companion.
     CompanionView {
         /// Optional per-request overrides applied when `allow_ai_vision_override` is true.

@@ -140,6 +140,19 @@ impl<M> History<M> {
         true
     }
 
+    /// Reverts steps until [`Self::undo_len`] is at most `target_len`. Returns the number of
+    /// reverted steps (`0` when `target_len >= self.undo_len()`).
+    pub fn undo_to(&mut self, model: &mut M, target_len: usize) -> usize {
+        let mut undone = 0;
+        while self.undo.len() > target_len {
+            if !self.undo(model) {
+                break;
+            }
+            undone += 1;
+        }
+        undone
+    }
+
     /// Number of undoable steps.
     pub fn undo_len(&self) -> usize {
         self.undo.len()
@@ -379,5 +392,27 @@ mod tests {
         assert!(h.redo(&mut m));
         assert_eq!(h.undo_label(), Some("Change opacity"));
         assert_eq!(h.redo_label(), None);
+    }
+
+    #[test]
+    fn undo_to_reverts_back_to_checkpoint_and_ignores_higher_target() {
+        let mut m = Model::default();
+        let mut h = History::default();
+        h.push(&mut m, set("x", 0.0, 1.0));
+        h.commit();
+        let checkpoint = h.undo_len();
+        assert_eq!(checkpoint, 1);
+
+        h.push(&mut m, set("x", 1.0, 2.0));
+        h.commit();
+        h.push(&mut m, set("y", 0.0, 9.0));
+        assert_eq!(h.undo_len(), 3);
+
+        assert_eq!(h.undo_to(&mut m, 5), 0);
+        assert_eq!(h.undo_to(&mut m, checkpoint), 2);
+        assert_eq!(h.undo_len(), 1);
+        assert_eq!(m.0["x"], 1.0);
+        assert_eq!(m.0["y"], 0.0);
+        assert_eq!(h.redo_len(), 2);
     }
 }

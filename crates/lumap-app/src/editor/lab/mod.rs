@@ -7,6 +7,7 @@ mod act;
 #[cfg(test)]
 mod act_tests;
 mod ambient;
+mod batch;
 mod check;
 mod closeup;
 mod drawn;
@@ -20,6 +21,7 @@ mod rig;
 mod warm;
 
 use super::LumapApp;
+use batch::{advance_act, drift, ActBatch};
 use eframe::egui;
 use lumap_control::lab::{LabRequest, LabServer, Pending, Reply};
 use lumap_sources::Frame;
@@ -111,10 +113,13 @@ enum Wait {
 /// Why a scan, a check or a pattern waits while a check has the wall.
 const CHECKING: &str = "A wall check is running: wait for it to finish.";
 
-/// The running lab.
-pub struct LabRuntime {
-    server: LabServer,
+/// In-process automation runner used both directly by the app and by the optional HTTP
+/// [`LabServer`] (`--lab`).
+pub struct LabCore {
+    server: Option<LabServer>,
     plugin: Arc<Mutex<plugin::Shared>>,
+    plugin_installed: bool,
+    inbox: Vec<Pending>,
     waits: Vec<Wait>,
     dir: PathBuf,
     /// The cameras whose names lab answers hide, as last told to the server.
@@ -129,33 +134,65 @@ pub fn lab_dir() -> PathBuf {
         .join("lab")
 }
 
-impl LabRuntime {
-    /// Starts the server on `port` (0 = any free port), registers the input plugin and writes
-    /// the session file a client reads.
-    pub fn start(ctx: &egui::Context, port: u16) -> Result<Self, String> {
+impl Default for LabCore {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LabCore {
+    /// Creates an in-process lab core with no HTTP server bound.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            server: None,
+            plugin: Arc::new(Mutex::new(plugin::Shared::default())),
+            plugin_installed: false,
+            inbox: Vec::new(),
+            waits: Vec::new(),
+            dir: lab_dir(),
+            cameras: Vec::new(),
+        }
+    }
+
+    /// Binds an HTTP [`LabServer`] on `port` (`0` = any free port), attaches the input plugin,
+    /// and writes the session file.
+    pub fn attach_server(&mut self, ctx: &egui::Context, port: u16) -> Result<String, String> {
         let server = LabServer::bind(port)?;
-        // An idle editor runs no frames; without this a request would wait out its timeout.
         let waker = ctx.clone();
         server.set_waker(move || waker.request_repaint());
         let dir = lab_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let session = server.write_session(&dir).map_err(|e| e.to_string())?;
+        let url = format!("http://{}", server.addr());
         // The token stays in the session file; logs get shared in bug reports.
-        log::info!(
-            "lab: http://{} (token in {})",
-            server.addr(),
-            session.display()
-        );
-        let plugin = Arc::new(Mutex::new(plugin::Shared::default()));
-        ctx.add_plugin(plugin::LabPlugin::new(Arc::clone(&plugin)));
-        ctx.enable_accesskit();
-        Ok(Self {
-            server,
-            plugin,
-            waits: Vec::new(),
-            dir,
-            cameras: Vec::new(),
-        })
+        log::info!("lab: {url} (token in {})", session.display());
+        self.dir = dir;
+        self.server = Some(server);
+        self.ensure_plugin(ctx);
+        Ok(url)
+    }
+
+    /// True when the local HTTP lab server is attached (`--lab`).
+    #[must_use]
+    pub fn has_server(&self) -> bool {
+        self.server.is_some()
+    }
+
+    /// Installs the UI-inspection plugin onto `ctx` on first use.
+    fn ensure_plugin(&mut self, ctx: &egui::Context) {
+        if !self.plugin_installed {
+            ctx.add_plugin(plugin::LabPlugin::new(Arc::clone(&self.plugin)));
+            ctx.enable_accesskit();
+            self.plugin_installed = true;
+        }
+    }
+
+    /// Submits a [`LabRequest`] directly in-process, returning the channel receiving its [`Reply`].
+    pub fn submit(&mut self, request: LabRequest) -> Receiver<Reply> {
+        let (pending, rx) = Pending::new(request);
+        self.inbox.push(pending);
+        rx
     }
 
     /// A close-up, projector check or outline check has the wall: its pictures are on a
@@ -169,13 +206,12 @@ impl LabRuntime {
         })
     }
 
-    /// Where the lab listens.
-    pub fn url(&self) -> String {
-        format!("http://{}", self.server.addr())
-    }
-
     /// Answers new requests and finishes waiting ones; call once per frame.
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
+        let has_http = self.server.is_some();
+        if !has_http && self.inbox.is_empty() && self.waits.is_empty() {
+            return;
+        }
         // The cameras are listed on a thread of their own. With the lab on, ask from the first
         // frame, so a script's first request finds "the first camera" already known.
         let mut cameras: Vec<(String, String)> = app
@@ -195,7 +231,11 @@ impl LabRuntime {
             );
             self.cameras = cameras;
         }
-        for pending in self.server.drain() {
+        let mut pending_reqs: Vec<Pending> = std::mem::take(&mut self.inbox);
+        if let Some(server) = &self.server {
+            pending_reqs.extend(server.drain());
+        }
+        for pending in pending_reqs {
             self.handle(app, ctx, pending, now);
         }
         // Read before the waits are taken out to be moved on: an action list run below must
@@ -308,13 +348,17 @@ impl LabRuntime {
                 });
             }
             LabRequest::UiTree => {
+                self.ensure_plugin(ctx);
                 let after = self.plugin_state(|s| s.tree_frames);
                 self.waits.push(Wait::Tree { pending, after });
             }
-            LabRequest::UiInput(event) => match self.queue_input(&event) {
-                Ok(()) => self.waits.push(Wait::Input { pending }),
-                Err(e) => pending.reply(Reply::Error(404, e)),
-            },
+            LabRequest::UiInput(event) => {
+                self.ensure_plugin(ctx);
+                match self.queue_input(&event) {
+                    Ok(()) => self.waits.push(Wait::Input { pending }),
+                    Err(e) => pending.reply(Reply::Error(404, e)),
+                }
+            }
             LabRequest::Record { seconds } => {
                 let Some(device) = app.camera_device() else {
                     pending.reply(Reply::Error(409, app.no_camera()));
@@ -441,6 +485,19 @@ impl LabRuntime {
                 );
             }
             LabRequest::Vision { name } => pending.reply(images::vision(app, &name, now)),
+            LabRequest::VisionToProjector {
+                projector,
+                points,
+                normalized,
+            } => pending.reply(images::vision_to_projector(
+                app, &projector, &points, normalized,
+            )),
+            LabRequest::VisionSnap {
+                projector,
+                points,
+                reach,
+                step,
+            } => pending.reply(images::vision_snap(app, &projector, &points, reach, &step)),
             LabRequest::CompanionView { patch } => {
                 pending.reply(images::companion_view(app, &patch, now));
             }
@@ -665,7 +722,7 @@ impl LabRuntime {
                 app.hold_camera(now, AFTER_PHOTO);
                 let scans = app.editor.scans.ready();
                 // The median, the framing and the PNG take a moment: not on the frame.
-                std::thread::spawn(move || pending.reply(photo_reply(&got, &scans)));
+                std::thread::spawn(move || pending.reply(images::photo_reply(&got, &scans)));
                 None
             }
             Wait::Shot {
@@ -827,151 +884,4 @@ impl LabRuntime {
             }
         }
     }
-}
-
-/// A lab photo: the median of `got` as a PNG, with how far its framing is from each scan's
-/// photo of the room (camera pixels) in the `X-Lumap-Framing` header.
-fn photo_reply(got: &[Arc<Frame>], scans: &[Arc<super::scan::ScanData>]) -> Reply {
-    let Some(img) = super::camera::median(got) else {
-        return Reply::Error(500, "No camera frame.".into());
-    };
-    let frame = super::camera::to_frame(img);
-    let framing: serde_json::Map<String, serde_json::Value> = super::moved::compare(scans, &frame)
-        .into_iter()
-        .map(|s| {
-            let v = serde_json::json!({
-                "dx": s.dx, "dy": s.dy, "moved": s.moved, "score": s.score, "sure": s.sure,
-            });
-            (s.projector, v)
-        })
-        .collect();
-    match images::png_reply(frame.width, frame.height, frame.rgba) {
-        Reply::Png(png) => Reply::Photo {
-            png,
-            framing: serde_json::Value::Object(framing),
-        },
-        other => other,
-    }
-}
-
-struct ActBatch {
-    pending: Pending,
-    rest: Vec<lumap_control::lab::Action>,
-    resume: Instant,
-    done: Vec<serde_json::Value>,
-}
-
-/// Advances a queued batch of `/lab/act` actions. Yields one frame whenever an action
-/// transitions out of the Home screen before running any remaining actions (such as
-/// `open_window`), so egui creates new viewports only on a normal editor frame.
-fn advance_act(
-    app: &mut LumapApp,
-    ctx: &egui::Context,
-    batch: ActBatch,
-    now: Instant,
-    checking: bool,
-) -> Option<Wait> {
-    let ActBatch {
-        pending,
-        mut rest,
-        resume,
-        mut done,
-    } = batch;
-    if now < resume || act::waiting(app, &mut done) {
-        return Some(Wait::Act {
-            pending,
-            rest,
-            resume,
-            done,
-        });
-    }
-    while !rest.is_empty() {
-        let action = rest.remove(0);
-        if let lumap_control::lab::Action::Wait { ms } = action {
-            done.push(serde_json::json!({ "do": "wait", "ok": true }));
-            return Some(Wait::Act {
-                pending,
-                rest,
-                resume: now + Duration::from_millis(ms),
-                done,
-            });
-        }
-        if checking && matches!(action, lumap_control::lab::Action::ShowPattern { .. }) {
-            done.push(serde_json::json!({
-                "do": "show_pattern", "ok": false, "error": CHECKING
-            }));
-            continue;
-        }
-        let was_home = app.panels.home;
-        done.push(act::run(app, ctx, &action, now));
-        if act::waiting(app, &mut done) || (was_home && !app.panels.home && !rest.is_empty()) {
-            ctx.request_repaint();
-            return Some(Wait::Act {
-                pending,
-                rest,
-                resume: now,
-                done,
-            });
-        }
-    }
-    pending.reply(Reply::Json(serde_json::json!({ "results": done })));
-    None
-}
-
-/// `GET /lab/camera/drift`: waits for a few fresh pictures of the room, then compares the
-/// newest with each scan's photo.
-fn drift(
-    app: &mut LumapApp,
-    pending: Pending,
-    until: Instant,
-    seen: Option<u64>,
-    now: Instant,
-) -> Option<Wait> {
-    /// Fresh frames to let pass, so the picture is of the camera as it stands now.
-    const FRESH: u64 = 3;
-    let Some(device) = app.camera_device() else {
-        pending.reply(Reply::Error(409, app.no_camera()));
-        return None;
-    };
-    if app.editor.scans.ready().is_empty() {
-        pending.reply(Reply::Error(409, "No projector has a scan.".into()));
-        return None;
-    }
-    let stream = app.camera.ensure(&device, now);
-    let picture = stream.as_ref().and_then(|s| s.latest());
-    let warm = !warm::cold(picture.as_deref());
-    let frames = stream.as_ref().map(|s| s.frames_seen());
-    let seen = match (seen, frames) {
-        (None, Some(f)) if warm => Some(f),
-        (s, _) => s,
-    };
-    let ready = matches!((seen, frames), (Some(s), Some(f)) if f >= s + FRESH);
-    if !ready {
-        if now >= until {
-            pending.reply(Reply::Error(503, warm::NO_PICTURE.into()));
-            return None;
-        }
-        return Some(Wait::Drift {
-            pending,
-            until,
-            seen,
-        });
-    }
-    let frame = picture?;
-    let scans = app.editor.scans.ready();
-    let found = super::moved::compare(&scans, &frame);
-    let left_out: Vec<&str> = scans
-        .iter()
-        .filter(|s| !found.iter().any(|f| f.projector == s.projector))
-        .map(|s| s.projector.as_str())
-        .collect();
-    pending.reply(Reply::Json(serde_json::json!({
-        "camera_size": [frame.width, frame.height],
-        "scans": found,
-        // Scans taken at another camera size, or with nothing to match on.
-        "not_compared": left_out,
-        "moved": super::moved::MOVED,
-        "notice": app.live.moved.notice(),
-    })));
-    None
 }

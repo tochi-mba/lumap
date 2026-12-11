@@ -46,6 +46,7 @@ struct PostUniforms {
     curves: [u32; 4],
     params: [f32; 4],
     params2: [f32; 4],
+    gain: [f32; 4],
 }
 
 impl PostUniforms {
@@ -55,6 +56,13 @@ impl PostUniforms {
             BlendCurve::Linear => 0,
             BlendCurve::Smooth => 1,
             BlendCurve::Cosine => 2,
+        };
+        let chan = |v: f64| {
+            if v.is_finite() {
+                v.clamp(0.0, 2.0) as f32
+            } else {
+                1.0
+            }
         };
         Self {
             widths: [
@@ -80,6 +88,12 @@ impl PostUniforms {
                 if post.blackout { 1.0 } else { 0.0 },
                 post.color.sharpen.clamp(0.0, 2.0) as f32,
                 0.0,
+            ],
+            gain: [
+                chan(post.color.gain[0]),
+                chan(post.color.gain[1]),
+                chan(post.color.gain[2]),
+                1.0,
             ],
         }
     }

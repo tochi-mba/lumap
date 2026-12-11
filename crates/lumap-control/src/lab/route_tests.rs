@@ -248,6 +248,39 @@ fn every_post_route() {
     );
     assert_eq!(status("GET", "/lab/locate_controller", ""), 405);
     assert_eq!(
+        ok(
+            "POST",
+            "/lab/vision/to_projector",
+            r#"{"projector":"left","points":[[10.0,20.0]]}"#
+        ),
+        LabRequest::VisionToProjector {
+            projector: "left".into(),
+            points: vec![[10.0, 20.0]],
+            normalized: false,
+        }
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/vision/snap",
+            r#"{"projector":"left","points":[[0,0],[10,0],[10,10]],"reach":6.0,"step":"darker"}"#
+        ),
+        LabRequest::VisionSnap {
+            projector: "left".into(),
+            points: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]],
+            reach: Some(6.0),
+            step: "darker".into(),
+        }
+    );
+    assert_eq!(
+        status(
+            "POST",
+            "/lab/vision/snap",
+            r#"{"projector":"left","points":[[0,0],[10,0]]}"#
+        ),
+        400
+    );
+    assert_eq!(
         status("POST", "/lab/locate_controller", r#"{"bogus":1}"#),
         400
     );

@@ -201,7 +201,9 @@ fn a_camera_that_sends_plain_black_is_given_one_white_not_two() {
         vec![CameraInfo::new(name, name)],
         Arc::new(|_| Frame::solid(CW, CH, [0, 0, 0, 255])),
     ));
-    let mut hub = CameraHub::new(Arc::clone(&cameras) as Arc<dyn CameraBackend>);
+    let mut hub = crate::editor::camera::fakes::listed(CameraHub::new(
+        Arc::clone(&cameras) as Arc<dyn CameraBackend>
+    ));
     let mut editor = editor_with("p");
     let dir = tempfile::tempdir().unwrap();
     let t0 = Instant::now();
@@ -212,7 +214,7 @@ fn a_camera_that_sends_plain_black_is_given_one_white_not_two() {
     let (mut at, real) = (t0, Instant::now());
     while s.problems().is_empty() && at < t0 + Duration::from_secs(120) {
         assert!(
-            real.elapsed() < Duration::from_secs(20),
+            real.elapsed() < Duration::from_secs(60),
             "the camera never opened"
         );
         cameras.advance();

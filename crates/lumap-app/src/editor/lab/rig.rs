@@ -381,13 +381,13 @@ mod tests {
             4,
             [9, 9, 9, 255],
         ))];
-        let Reply::Photo { png, framing } = super::super::photo_reply(&frames, &[]) else {
+        let Reply::Photo { png, framing } = super::super::images::photo_reply(&frames, &[]) else {
             panic!("a photo")
         };
         assert!(!png.is_empty());
         assert_eq!(framing, json!({}), "no scan to compare with");
         assert!(matches!(
-            super::super::photo_reply(&[], &[]),
+            super::super::images::photo_reply(&[], &[]),
             Reply::Error(500, _)
         ));
     }

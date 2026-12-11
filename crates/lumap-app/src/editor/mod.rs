@@ -234,8 +234,8 @@ pub struct LumapApp {
     vision: Option<vision::Vision>,
     /// Live room and paint content.
     room: room::Runtime,
-    /// The lab's automation API, once started.
-    lab: Option<lab::LabRuntime>,
+    /// In-process lab automation runner, with optional local HTTP server attached (`--lab`).
+    pub(crate) lab: lab::LabCore,
     /// Start the lab on this port on the first frame.
     lab_port: Option<u16>,
     /// Camera state between frames.
@@ -311,7 +311,7 @@ impl LumapApp {
             scan: None,
             vision: None,
             room: room::Runtime::default(),
-            lab: None,
+            lab: lab::LabCore::new(),
             lab_port: launch.lab,
             live: live::LiveState::default(),
             record: record::Recorder::platform(),

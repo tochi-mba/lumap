@@ -267,23 +267,19 @@ impl LumapApp {
         }
     }
 
-    /// Answers the lab and starts it on the first frame when asked for.
+    /// Attaches the HTTP lab server if requested by `--lab` and ticks `LabCore` each frame.
     pub(crate) fn tick_lab(&mut self, ctx: &egui::Context, now: Instant) {
-        if self.lab.is_none() {
+        if !self.lab.has_server() {
             if let Some(port) = self.lab_port.take() {
-                match super::lab::LabRuntime::start(ctx, port) {
-                    Ok(lab) => {
-                        self.editor.status = format!("Lab on {}", lab.url());
-                        self.lab = Some(lab);
-                    }
+                match self.lab.attach_server(ctx, port) {
+                    Ok(url) => self.editor.status = format!("Lab on {url}"),
                     Err(e) => self.panels.error = Some(format!("The lab could not start: {e}")),
                 }
             }
         }
-        if let Some(mut lab) = self.lab.take() {
-            lab.tick(self, ctx, now);
-            self.lab = Some(lab);
-        }
+        let mut lab = std::mem::take(&mut self.lab);
+        lab.tick(self, ctx, now);
+        self.lab = lab;
     }
 
     /// Carries out what the panels asked of the scan: start one, or play its reveal again.
@@ -544,7 +540,7 @@ impl LumapApp {
                 || self.panels.step == panels::shell::Step::Show
                 || self.panels.step == panels::shell::Step::Setup
                 || optical_or_reveal
-                || self.lab.is_some()
+                || self.lab.has_server()
                 || self.editor.rules_need_gamepad()
                 || lamp_active);
         if !want {

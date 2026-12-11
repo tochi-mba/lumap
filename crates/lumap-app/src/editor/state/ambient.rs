@@ -472,6 +472,7 @@ impl Editor {
                 .or(old.map(|o| o.blend_mode))
                 .unwrap_or(BlendMode::Normal),
             visible: old.is_none_or(|o| o.visible),
+            backdrop: old.is_some_and(|o| o.backdrop),
             hours: put.hours.unwrap_or(old.and_then(|o| o.hours)),
             sound: put
                 .sound

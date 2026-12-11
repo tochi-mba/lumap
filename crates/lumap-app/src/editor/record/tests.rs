@@ -82,6 +82,7 @@ struct Rig {
     shared: Arc<Shared>,
     writer: Writer,
     t0: Instant,
+    clock_now: Arc<Mutex<Instant>>,
     /// The time of the last round, in milliseconds.
     now: u64,
     free: Arc<AtomicU64>,
@@ -92,16 +93,21 @@ impl Rig {
         let fake = FakeEncoders::default();
         let shared = Arc::new(Shared::default());
         let free = Arc::new(AtomicU64::new(ROOMY));
-        let writer = Writer::new(
+        let t0 = Instant::now();
+        let clock_now = Arc::new(Mutex::new(t0));
+        let clock_ref = Arc::clone(&clock_now);
+        let writer = Writer::with_clock(
             Arc::new(fake.clone()),
             plan(folders, &free),
             Arc::clone(&shared),
+            Arc::new(move || *lock(&clock_ref)),
         );
         Self {
             fake,
             shared,
             writer,
-            t0: Instant::now(),
+            t0,
+            clock_now,
             now: 0,
             free,
         }
@@ -120,8 +126,10 @@ impl Rig {
     /// recording is over.
     fn run(&mut self, ms: u64) -> bool {
         self.now = ms;
+        let now = self.at(ms);
+        *lock(&self.clock_now) = now;
         loop {
-            match self.writer.step(self.at(ms)) {
+            match self.writer.step(now) {
                 None => return false,
                 Some(wait) if !wait.is_zero() => return true,
                 Some(_) => {}

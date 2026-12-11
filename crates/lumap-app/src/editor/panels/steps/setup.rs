@@ -262,9 +262,35 @@ pub fn projector_inspector(
         ("Contrast", "contrast", 0.0..=2.0),
         ("Gamma", "gamma", 0.5..=2.5),
         ("Sharpness", "sharpen", 0.0..=1.0),
+        ("Red gain", "gain/r", 0.0..=2.0),
+        ("Green gain", "gain/g", 0.0..=2.0),
+        ("Blue gain", "gain/b", 0.0..=2.0),
     ] {
         param_slider(ui, editor, label, &format!("/output/{id}/{key}"), range);
     }
+    let scanned = editor.scans.get(id).is_some();
+    let unit_gain = output.color.gain.iter().all(|v| (*v - 1.0).abs() < 1e-4);
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(scanned, egui::Button::new("Measure from white photo"))
+            .on_hover_text(
+                "Sample the scan's white-lit wall photo and balance R/G/B gain to remove cast",
+            )
+            .on_disabled_hover_text("Scan this projector first to measure a white photo")
+            .clicked()
+        {
+            if let Err(err) = editor.measure_output_color_gain(id) {
+                state.error = Some(err);
+            }
+        }
+        if !unit_gain && ui.button("Reset colour").clicked() {
+            editor.edit(move |p| {
+                if let Some(o) = p.output_mut(id) {
+                    o.color.gain = [1.0, 1.0, 1.0];
+                }
+            });
+        }
+    });
     ui.label(
         egui::RichText::new(
             "Sharpness crisps up a projector a little out of focus. Focus the lens first.",

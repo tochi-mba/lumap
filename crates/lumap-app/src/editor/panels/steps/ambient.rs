@@ -260,6 +260,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let mut inspect_source: Option<String> = None;
     let mut dim: Option<(String, f64)> = None;
     let mut commit_dim = false;
+    let mut toggle_backdrop: Option<(String, bool)> = None;
     let mut hours: Option<(String, Option<Hours>)> = None;
     let mut sound_update: Option<(
         String,
@@ -370,6 +371,18 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                         ui.data_mut(|d| d.insert_temp(sound_open_id, sound_open));
                     }
                     ui.push_id(&piece.id, |ui| {
+                        let back_btn = ui
+                            .selectable_label(piece.backdrop, "Backdrop")
+                            .on_hover_text(
+                                "Dim this piece automatically behind clocks, banners, and panels",
+                            );
+                        let back_label = format!("Backdrop {}", piece.id);
+                        back_btn.widget_info(move || {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, back_label.clone())
+                        });
+                        if back_btn.clicked() {
+                            toggle_backdrop = Some((piece.id.clone(), !piece.backdrop));
+                        }
                         let settings_btn = ui
                             .small_button("Settings")
                             .on_hover_text("Adjust this piece's style and options");
@@ -429,6 +442,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         editor.edit_ambient(|p| {
             if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
                 piece.hours = when;
+            }
+        });
+    }
+    if let Some((id, backdrop)) = toggle_backdrop {
+        editor.edit_ambient(|p| {
+            if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
+                piece.backdrop = backdrop;
             }
         });
     }

@@ -297,6 +297,19 @@ impl SourceKind {
             Self::NowPlaying(_) => "now-playing",
         }
     }
+
+    /// True when this source renders text or crisp panel UI that a full-wall backdrop must stay
+    /// dim underneath (`Clock`, `Notifications`, `DeviceStatus`, `NowPlaying`).
+    #[must_use]
+    pub const fn is_text_bearing(&self) -> bool {
+        matches!(
+            self,
+            Self::Clock { .. }
+                | Self::Notifications { .. }
+                | Self::DeviceStatus(_)
+                | Self::NowPlaying(_)
+        )
+    }
 }
 
 /// A named pixel source.

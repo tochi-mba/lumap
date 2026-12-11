@@ -114,6 +114,9 @@ impl Project {
                     ["contrast"] => Some(Number(o.color.contrast)),
                     ["gamma"] => Some(Number(o.color.gamma)),
                     ["sharpen"] => Some(Number(o.color.sharpen)),
+                    ["gain", "r"] => Some(Number(o.color.gain[0])),
+                    ["gain", "g"] => Some(Number(o.color.gain[1])),
+                    ["gain", "b"] => Some(Number(o.color.gain[2])),
                     ["blend", "gamma"] => Some(Number(o.blend.gamma)),
                     ["blend", edge, "width"] => {
                         let e = match *edge {
@@ -296,6 +299,9 @@ impl Project {
                     ["contrast"] => o.color.contrast = num()?.clamp(0.0, 4.0),
                     ["gamma"] => o.color.gamma = num()?.clamp(0.2, 5.0),
                     ["sharpen"] => o.color.sharpen = num()?.clamp(0.0, 2.0),
+                    ["gain", "r"] => o.color.gain[0] = num()?.clamp(0.0, 2.0),
+                    ["gain", "g"] => o.color.gain[1] = num()?.clamp(0.0, 2.0),
+                    ["gain", "b"] => o.color.gain[2] = num()?.clamp(0.0, 2.0),
                     ["blend", "gamma"] => o.blend.gamma = num()?.clamp(0.5, 4.0),
                     ["blend", edge, "width"] => {
                         let v = num()?.clamp(0.0, 1.0);

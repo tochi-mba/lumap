@@ -248,7 +248,7 @@ impl LumapApp {
         if self.live.align.busy() {
             return Err("An alignment check is already running.".into());
         }
-        if self.lab.as_ref().is_some_and(|l| l.checking_the_wall()) {
+        if self.lab.checking_the_wall() {
             return Err("A wall check is running: wait for it to finish.".into());
         }
         let settings = align::Settings {

@@ -181,6 +181,11 @@ pub struct Piece {
     /// The sound it makes while it is up, heard from where it is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<super::ambient_sound::PieceSound>,
+    /// True when this piece acts as an ambient backdrop that automatically dims behind
+    /// text-bearing pieces (`Clock`, `Notifications`, `DeviceStatus`, `NowPlaying`) on the same
+    /// output, regardless of draw order.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub backdrop: bool,
 }
 
 fn one() -> f64 {
@@ -189,6 +194,11 @@ fn one() -> f64 {
 
 fn yes() -> bool {
     true
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// The start of the id of a source made for one piece (a clock put on the lamp). Such a source
@@ -210,6 +220,7 @@ impl Piece {
             visible: true,
             hours: None,
             sound: None,
+            backdrop: false,
         }
     }
 
@@ -310,6 +321,7 @@ impl Ambient {
             ["sound_level"] => Some(Number(self.sound_level)),
             ["piece", id, "opacity"] => self.piece(id).map(|p| Number(p.opacity)),
             ["piece", id, "visible"] => self.piece(id).map(|p| Bool(p.visible)),
+            ["piece", id, "backdrop"] => self.piece(id).map(|p| Bool(p.backdrop)),
             _ => None,
         }
     }
@@ -332,6 +344,7 @@ impl Ambient {
                 match *what {
                     "opacity" => Some(num().map(|v| p.opacity = v.clamp(0.0, 1.0)).is_some()),
                     "visible" => Some(value.as_bool().map(|v| p.visible = v).is_some()),
+                    "backdrop" => Some(value.as_bool().map(|v| p.backdrop = v).is_some()),
                     _ => None,
                 }
             }
@@ -451,11 +464,12 @@ impl Project {
             })
             .collect();
         let top = self.surfaces.iter().map(|s| s.z).max().unwrap_or(0);
-        for (i, (piece, on)) in self
-            .ambient_pieces_at_with_sun(hour, today)
-            .into_iter()
-            .enumerate()
-        {
+        let active = self.ambient_pieces_at_with_sun(hour, today);
+        for (i, &(piece, on)) in active.iter().enumerate() {
+            let mut masks = on.masks.clone();
+            if piece.backdrop {
+                masks.extend(backdrop_clear_masks(self, &active, piece, on));
+            }
             surfaces.push(Surface {
                 id: format!("ambient-piece-{}", piece.id),
                 source: piece.source.clone(),
@@ -467,6 +481,7 @@ impl Project {
                 level: (on.level * self.ambient.level).clamp(0.0, 1.0),
                 blend_mode: piece.blend_mode,
                 locked: true,
+                masks,
                 ..on.clone()
             });
         }
@@ -565,6 +580,91 @@ impl Project {
             ));
         }
     }
+}
+
+/// Feathered margin subtracted around every text-bearing piece's footprint when drawing a
+/// backdrop piece, so overlays, banners, and clocks stay readable regardless of piece order.
+const BACKDROP_CLEAR_PAD: f64 = 0.025;
+const BACKDROP_CLEAR_FEATHER: f64 = 0.03;
+
+fn warp_outer_quad(warp: &crate::warp::WarpKind) -> crate::warp::Quad {
+    match warp {
+        crate::warp::WarpKind::Quad(q) => *q,
+        crate::warp::WarpKind::Bezier(m) => m.outer_quad(),
+    }
+}
+
+fn backdrop_clear_masks(
+    project: &Project,
+    active: &[(&Piece, &Surface)],
+    bg_piece: &Piece,
+    bg_surface: &Surface,
+) -> Vec<crate::mask::Mask> {
+    let Ok(bg_h) = warp_outer_quad(&bg_surface.warp).homography() else {
+        return Vec::new();
+    };
+    let mut masks = Vec::new();
+    for &(other_piece, other_surface) in active {
+        if other_piece.id == bg_piece.id || other_surface.output != bg_surface.output {
+            continue;
+        }
+        let is_text = project
+            .source(&other_piece.source)
+            .is_some_and(|s| s.kind.is_text_bearing());
+        if !is_text {
+            continue;
+        }
+        let corners = warp_outer_quad(&other_surface.warp).corners;
+        let mut u = [crate::geom::Vec2::ZERO; 4];
+        let mut ok = true;
+        for (idx, c) in corners.into_iter().enumerate() {
+            match bg_h.unmap(c) {
+                Some(mapped) if mapped.is_finite() => u[idx] = mapped,
+                _ => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if !ok {
+            continue;
+        }
+        let hx = ((u[1] - u[0]) + (u[2] - u[3])).scale(0.5);
+        let ux = if hx.length() > 1e-9 {
+            hx.scale(1.0 / hx.length())
+        } else {
+            crate::geom::Vec2::new(1.0, 0.0)
+        };
+        let vy = ((u[3] - u[0]) + (u[2] - u[1])).scale(0.5);
+        let uy = if vy.length() > 1e-9 {
+            vy.scale(1.0 / vy.length())
+        } else {
+            crate::geom::Vec2::new(0.0, 1.0)
+        };
+        let pad_x = ux.scale(BACKDROP_CLEAR_PAD);
+        let pad_y = uy.scale(BACKDROP_CLEAR_PAD);
+        let points = vec![
+            u[0] - pad_x - pad_y,
+            u[1] + pad_x - pad_y,
+            u[2] + pad_x + pad_y,
+            u[3] - pad_x + pad_y,
+        ];
+        let lo = -BACKDROP_CLEAR_FEATHER;
+        let hi = 1.0 + BACKDROP_CLEAR_FEATHER;
+        let all_left = points.iter().all(|p| p.x < lo);
+        let all_right = points.iter().all(|p| p.x > hi);
+        let all_above = points.iter().all(|p| p.y < lo);
+        let all_below = points.iter().all(|p| p.y > hi);
+        if all_left || all_right || all_above || all_below {
+            continue;
+        }
+        masks.push(crate::mask::Mask {
+            points,
+            feather: BACKDROP_CLEAR_FEATHER,
+            subtract: true,
+        });
+    }
+    masks
 }
 
 #[cfg(test)]
