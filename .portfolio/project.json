@@ -3,7 +3,7 @@
   "slug": "lumap",
   "name": "lumap",
   "tagline": "Projection mapping you can trust on show day, from camera-scanned rooms to interactive games and AI companions.",
-  "description": "lumap maps video, images, loops, shaders, games and room-aware AI companions onto physical surfaces through one or many projectors. Plug in projectors, click Create outputs, or point a webcam at the wall to Scan the room: lumap maps every pixel, reveals the wall under the canvas, avoids soft-focus regions, measures blends in linear light and re-aligns bumped projectors in one click.\n\nCorner-pin warps use true homographies with perspective-correct sampling, curved surfaces use bicubic Bezier meshes, and every GPU frame is verified against a CPU reference renderer on every push. Forty-five built-in looks (architectural scenes, optical illusions, and live widgets), an always-on Ambient Mode, and a beat-synced Show Maker turn blank walls into living spaces with no media required.\n\nDevelopers can export a Stage Kit (stage.json + stage_template.png) to build projection-mapped Unity and Spout games with camera-tracked Vision OSC and granular DualShock 4 haptics/lightbar control, or plug any local LLM or script into lumap's AI Companion SDK with spatial legibility and focus/shadow simulation. Everything saves in plain git-friendly .lumap.toml files alongside locked Show Mode, Start with Windows, Power & Energy Saver, IFTTT automations and a 4-tab phone remote.",
+  "description": "lumap maps video, images, loops, shaders, games, and room-aware AI companions onto physical surfaces through one or many projectors. Plug in projectors or point a webcam to Scan the room: lumap maps every pixel, reveals the wall under the canvas, flags soft-focus areas, sets linear-light overlaps, and re-aligns bumped projectors in one click.\n\nCorner-pin warps use true homographies, curved surfaces use bicubic Bezier meshes, and every GPU frame is verified against a CPU reference renderer on every push. Forty-five built-in looks (scenes, optical illusions, and live widgets), always-on Ambient Mode, and a beat-synced Show Maker turn blank walls into living rooms with zero media.\n\nDevelopers can export a Stage Kit (stage.json + stage_template.png) for Unity/Spout games with Vision OSC and DualShock 4 haptics + Room Lamp cues, or plug any LLM into the AI Companion SDK with SafeMap placement. Everything saves in plain .lumap.toml files with locked Show Mode, IFTTT rules, and a 4-tab phone remote.",
   "highlights": [
     "Camera room scan: auto-maps surfaces, whole-room canvas, Design on the room, and one-click drift re-alignment",
     "45 built-in looks, optical illusions, and live widgets with always-on Ambient Mode and Start with Windows",
@@ -19,8 +19,10 @@
   "featured": true,
   "order": 36,
   "display": true,
+  "year": 2026,
   "links": {
     "site": "https://tochi-mba.github.io/lumap/",
+    "source": "https://github.com/tochi-mba/lumap",
     "download": "https://github.com/tochi-mba/lumap/releases/latest"
   }
 }

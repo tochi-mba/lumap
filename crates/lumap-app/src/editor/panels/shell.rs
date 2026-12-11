@@ -212,6 +212,28 @@ fn top_controls(
         {
             editor.identify(Instant::now());
         }
+        let projecting = !editor.open_outputs.is_empty();
+        let proj_btn = egui::Button::new(if projecting {
+            RichText::new("Projector on").color(crate::theme::SIGNAL)
+        } else {
+            RichText::new("Show on wall")
+        })
+        .fill(if projecting {
+            crate::theme::SIGNAL.linear_multiply(0.16)
+        } else {
+            Color32::TRANSPARENT
+        });
+        if ui
+            .add(proj_btn)
+            .on_hover_text(if projecting {
+                "Your workspace preview is live on the projector(s). Click to close projector window(s)."
+            } else {
+                "Show your live workspace preview on the projector while editing (without locking Show mode)."
+            })
+            .clicked()
+        {
+            actions.toggle_projectors = true;
+        }
         let redo_hover = editor.history.redo_label().map_or_else(
             || "Ctrl+Y or Ctrl+Shift+Z".to_string(),
             |label| format!("Redo: {label} (Ctrl+Y or Ctrl+Shift+Z)"),

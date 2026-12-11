@@ -141,6 +141,45 @@ pub fn surface_panel(
             }
         });
     }
+    let layer_count = editor.project.surfaces_for_output(&surface.output).len();
+    if layer_count > 1 {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Layer order");
+            for (btn_lbl, a11y_lbl, tip, op) in [
+                (
+                    "Front",
+                    "Bring layer to front",
+                    "Bring in front of all layers",
+                    (true, 0),
+                ),
+                ("Up", "Move layer up", "Move one layer forward", (false, 1)),
+                (
+                    "Down",
+                    "Move layer down",
+                    "Move one layer behind",
+                    (false, -1),
+                ),
+                (
+                    "Back",
+                    "Send layer to back",
+                    "Send behind all layers",
+                    (false, 0),
+                ),
+            ] {
+                let r = ui.small_button(btn_lbl).on_hover_text(tip);
+                r.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_lbl)
+                });
+                if r.clicked() {
+                    if op.1 == 0 {
+                        editor.send_surface(id, op.0);
+                    } else {
+                        editor.move_surface(id, op.1);
+                    }
+                }
+            }
+        });
+    }
     pins_section(ui, editor, id);
 
     crate::theme::section_header(ui, "Shape");

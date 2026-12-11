@@ -585,7 +585,20 @@ impl Editor {
                 self.status = format!("OSC on port {}", s.local_addr().port());
                 self.osc = Some(s);
             }
-            Err(e) => self.status = e.to_string(),
+            Err(e) => {
+                let in_use = matches!(
+                    e,
+                    lumap_control::ControlError::Bind(_, ref io)
+                        if io.kind() == std::io::ErrorKind::AddrInUse
+                );
+                self.status = if in_use {
+                    format!(
+                        "OSC port {port} is already in use by another app. Change it in Step 4 → Control."
+                    )
+                } else {
+                    e.to_string()
+                };
+            }
         }
     }
 

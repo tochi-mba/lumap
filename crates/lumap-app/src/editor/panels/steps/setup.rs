@@ -217,6 +217,8 @@ pub fn projector_inspector(
     let current = placement_label(&output, monitors);
     let mut choice: Option<Option<&MonitorInfo>> = None;
     egui::ComboBox::from_label("Display")
+        .width((ui.available_width() - 68.0).clamp(100.0, 210.0))
+        .truncate()
         .selected_text(&current)
         .show_ui(ui, |ui| {
             if ui

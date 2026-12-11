@@ -461,7 +461,7 @@ fn inline_rename_through_the_inspector() {
     // An invalid id is reported and nothing changes.
     let field = h.get_by_role_and_label(Role::TextInput, "Name");
     field.focus();
-    field.type_text(" bad");
+    field.type_text("?bad");
     settle(&mut h);
     h.key_press(Key::Enter);
     settle(&mut h);

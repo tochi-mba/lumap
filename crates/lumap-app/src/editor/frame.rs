@@ -21,7 +21,9 @@ impl LumapApp {
         if poll_all {
             self.last_library_poll = Some(now);
         }
-        self.editor.poll_sources(poll_all);
+        if !self.scan_running() {
+            self.editor.poll_sources(poll_all);
+        }
         let sources = &self.editor.project.sources;
         self.panels
             .thumbs
@@ -211,7 +213,13 @@ impl LumapApp {
                     &mut actions,
                     step,
                 );
-                if self.canvas.is_stage() {
+                if self.scan_running() {
+                    let avail = ui.available_rect_before_wrap();
+                    self.canvas.last_rect = Some(avail);
+                    ui.allocate_rect(avail, egui::Sense::hover());
+                    ui.painter()
+                        .rect_filled(avail, 0.0, crate::theme::CANVAS_BG);
+                } else if self.canvas.is_stage() {
                     stage::show(
                         ui,
                         &mut self.editor,
@@ -343,6 +351,8 @@ impl LumapApp {
             || self.editor.show_mode
             || self.editor.identify_until.is_some()
             || self.scan.is_some()
+            || self.editor.reveal.is_some()
+            || self.live.beacon.is_some()
             || self.vision.is_some()
             || self.record.active()
             || (self.live.gamepad.is_some() && self.editor.game.gamepad_state.connected)
@@ -610,6 +620,7 @@ impl LumapApp {
                     Ok(_) => {
                         self.panels.error = None;
                         self.panels.step = panels::shell::Step::Map;
+                        open_placed_outputs(&mut self.editor, &self.monitors);
                     }
                     Err(e) => self.panels.error = Some(e),
                 }
@@ -620,6 +631,7 @@ impl LumapApp {
                 Ok(_) => {
                     self.panels.error = None;
                     self.panels.step = panels::shell::Step::Map;
+                    open_placed_outputs(&mut self.editor, &self.monitors);
                 }
                 Err(e) => self.panels.error = Some(e),
             }
@@ -636,6 +648,7 @@ impl LumapApp {
                     self.panels.home = false;
                     self.panels.error = None;
                     self.panels.step = panels::shell::Step::Content;
+                    open_placed_outputs(&mut self.editor, &self.monitors);
                 }
                 Err(e) => self.panels.error = Some(e),
             }
@@ -698,6 +711,74 @@ impl LumapApp {
         if actions.open_settings {
             self.panels.settings_open = true;
         }
+        if let Some(proj) = actions.open_output {
+            if self.editor.project.output(&proj).is_some()
+                && !self.editor.open_outputs.iter().any(|o| o == &proj)
+            {
+                self.editor.toggle_output_window(&proj);
+            }
+        }
+        if actions.toggle_projectors {
+            if !self.editor.open_outputs.is_empty() {
+                self.editor.open_outputs.clear();
+                self.editor.status = "Projector preview closed.".into();
+            } else {
+                if self.editor.project.outputs.is_empty() {
+                    if self.monitors.len() > 1 {
+                        self.editor
+                            .create_outputs_for_monitors(&self.monitors, true);
+                    } else {
+                        self.editor.add_output();
+                    }
+                } else if !self
+                    .editor
+                    .project
+                    .outputs
+                    .iter()
+                    .any(|o| o.placement.is_some())
+                    && self.monitors.len() > 1
+                {
+                    self.editor.place_on_free_displays(&self.monitors);
+                }
+                let placed = open_placed_outputs(&mut self.editor, &self.monitors);
+                if placed == 0 {
+                    let ids: Vec<String> = self
+                        .editor
+                        .project
+                        .outputs
+                        .iter()
+                        .filter(|o| o.enabled)
+                        .map(|o| o.id.clone())
+                        .collect();
+                    for id in ids {
+                        if !self.editor.open_outputs.contains(&id) {
+                            self.editor.open_outputs.push(id);
+                        }
+                    }
+                }
+                let n = self.editor.open_outputs.len();
+                self.editor.status = if n == 0 {
+                    "No enabled projector to show.".into()
+                } else {
+                    format!("Showing live preview on {n} projector(s).")
+                };
+            }
+        }
+        if let Some(effect) = actions.quick_room_effect {
+            let preferred = self.panels.scan_ui.chosen.clone();
+            self.close_scan();
+            if let Some(proj) =
+                panels::steps::room::target_projector(&self.editor, preferred.as_deref())
+            {
+                match panels::steps::room::apply_room_effect(&mut self.editor, &proj, effect) {
+                    Ok(_) => {
+                        self.panels.step = panels::shell::Step::Content;
+                        self.panels.library.filter = panels::steps::content::Filter::RoomEffects;
+                    }
+                    Err(e) => self.panels.error = Some(e),
+                }
+            }
+        }
         if let Some(power) = actions.power_settings {
             self.settings.power = power;
             self.settings.save();
@@ -729,6 +810,22 @@ impl LumapApp {
             }
         }
     }
+}
+
+fn open_placed_outputs(editor: &mut Editor, monitors: &[super::MonitorInfo]) -> usize {
+    let ids: Vec<String> = editor
+        .project
+        .outputs
+        .iter()
+        .filter(|o| o.enabled && super::displays::placed_on(o, monitors).is_some())
+        .map(|o| o.id.clone())
+        .collect();
+    for id in &ids {
+        if !editor.open_outputs.contains(id) {
+            editor.open_outputs.push(id.clone());
+        }
+    }
+    ids.len()
 }
 
 fn open_in_file_manager(dir: &std::path::Path) {

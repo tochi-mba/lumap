@@ -67,6 +67,11 @@ impl Reveal {
         self.projectors.iter().any(|p| p == projector)
     }
 
+    /// The projectors it plays on.
+    pub fn projectors(&self) -> &[String] {
+        &self.projectors
+    }
+
     /// The projector windows opened for it.
     pub fn opened(&self) -> &[String] {
         &self.opened
@@ -134,10 +139,102 @@ pub fn glow(edges: &Gray, across: u32) -> Rgba {
     })
 }
 
+/// Controller lightbar spatial brightness (`0.0..=1.0`) at horizontal projector coordinate `cx`
+/// (`0.0` = left, `1.0` = right) during `moment`: stays dark before the sweep reaches `cx`, flares
+/// to full brightness as the scan line crosses `cx`, settles to match the wall edges behind it,
+/// and dims out with `moment.cover`.
+#[must_use]
+pub fn controller_intensity(moment: Moment, cx: f32) -> f32 {
+    const LEAD: f32 = 0.055;
+    const TAIL: f32 = 0.14;
+    const EDGE_LEVEL: f32 = 0.72;
+    if moment.cover <= 0.0 || moment.sweep <= 0.0 {
+        return 0.0;
+    }
+    let cx = cx.clamp(0.0, 1.0);
+    let d = moment.sweep - cx;
+    if d <= -LEAD {
+        return 0.0;
+    }
+    let gate = ease(moment.sweep / 0.03);
+    let arrival = ease((d + LEAD) / LEAD);
+    let flare = if d <= 0.0 { 1.0 } else { 1.0 - ease(d / TAIL) } * (1.0 - moment.outlines);
+    let edge_floor = EDGE_LEVEL * moment.edges;
+    let level = edge_floor + (1.0 - edge_floor) * flare;
+    (gate * arrival * level * moment.cover).clamp(0.0, 1.0)
+}
+
+/// Controller lightbar RGB in `SIGNAL` lime-yellow at `cx` for the given reveal `moment`.
+#[must_use]
+pub fn controller_lightbar(moment: Moment, cx: f32) -> [u8; 3] {
+    let raw = controller_intensity(moment, cx);
+    if raw <= 0.002 {
+        return [0, 0, 0];
+    }
+    let lit = raw.powf(1.5);
+    let s = crate::theme::SIGNAL;
+    [
+        (f32::from(s.r()) * lit).round().clamp(0.0, 255.0) as u8,
+        (f32::from(s.g()) * lit).round().clamp(0.0, 255.0) as u8,
+        (f32::from(s.b()) * lit).round().clamp(0.0, 255.0) as u8,
+    ]
+}
+
+/// Normalised projector coordinates `[0..=1, 0..=1]` if `loc` sits inside `projector`'s beam.
+#[must_use]
+pub fn controller_on_projector(
+    loc: &lumap_core::game::ControllerLocation,
+    projector: &str,
+) -> Option<[f32; 2]> {
+    if loc.projector.as_deref() != Some(projector) {
+        return None;
+    }
+    let [px, py] = loc.projector_pos?;
+    Some([(px as f32).clamp(0.0, 1.0), (py as f32).clamp(0.0, 1.0)])
+}
+
+/// Normalised horizontal sweep coordinate `0.0..=1.0` for `loc` across a playing `reveal`, falling
+/// back to the scanned footprint in camera coordinates if the controller sits just outside the
+/// decoded projector mask.
+#[must_use]
+pub fn controller_reveal_x(
+    loc: &lumap_core::game::ControllerLocation,
+    reveal: &Reveal,
+    scans: &super::ScanStore,
+) -> Option<f32> {
+    if let (Some(proj), Some([px, _])) = (&loc.projector, loc.projector_pos) {
+        if reveal.covers(proj) {
+            return Some((px as f32).clamp(0.0, 1.0));
+        }
+    }
+    if reveal.projectors().is_empty() {
+        return None;
+    }
+    let cam_x = loc.camera_pos[0].clamp(0.0, 1.0);
+    for proj in reveal.projectors() {
+        if let Some(scan) = scans.get(proj) {
+            let cw = f64::from(scan.corr.cam_w.max(1));
+            let mut min_x = f64::INFINITY;
+            let mut max_x = f64::NEG_INFINITY;
+            for p in scan.map.footprint() {
+                let nx = p.x / cw;
+                min_x = min_x.min(nx);
+                max_x = max_x.max(nx);
+            }
+            if min_x.is_finite() && max_x > min_x + 0.01 {
+                return Some(((cam_x - min_x) / (max_x - min_x)).clamp(0.0, 1.0) as f32);
+            }
+        }
+    }
+    Some(cam_x as f32)
+}
+
 /// Paints one moment of a reveal over `rect`: the dark, the room's edges (`edges`, a texture
-/// of [`glow`]) behind the line of light, the line, and the found outlines as far as they are
-/// drawn. `size` is the projector's, the space `found` is in; `dark` is how black the dark
-/// goes (all the way on the wall, less over a photo that should stay readable).
+/// of [`glow`]) behind the line of light, the line, the found outlines as far as they are
+/// drawn, and an optional spatial lock ring where the detected controller sits. `size` is the
+/// projector's, the space `found` is in; `dark` is how black the dark goes (all the way on the
+/// wall, less over a photo that should stay readable).
+#[allow(clippy::too_many_arguments)]
 pub fn paint(
     painter: &egui::Painter,
     rect: Rect,
@@ -146,6 +243,7 @@ pub fn paint(
     found: &[Suggestion],
     size: (u32, u32),
     dark: f32,
+    controller: Option<[f32; 2]>,
 ) {
     let signal = crate::theme::SIGNAL;
     let painter = painter.with_clip_rect(rect);
@@ -170,6 +268,31 @@ pub fn paint(
                 rect.y_range(),
                 Stroke::new(thick * wide, signal.gamma_multiply(alpha * moment.cover)),
             );
+        }
+    }
+    if let Some([px, py]) = controller {
+        let intensity = controller_intensity(moment, px);
+        if intensity > 0.01 {
+            let center = egui::pos2(
+                rect.min.x + px.clamp(0.0, 1.0) * rect.width(),
+                rect.min.y + py.clamp(0.0, 1.0) * rect.height(),
+            );
+            let r = (rect.height() * 0.022).max(6.0);
+            let d = moment.sweep - px.clamp(0.0, 1.0);
+            if d > 0.0 && d < 0.14 && moment.outlines < 1.0 {
+                let p = ease(d / 0.14);
+                let wave = (1.0 - p) * (1.0 - moment.outlines) * moment.cover;
+                if wave > 0.01 {
+                    painter.circle_stroke(
+                        center,
+                        r * (1.1 + 1.5 * p),
+                        Stroke::new(thick * 1.4, signal.gamma_multiply(wave * 0.8)),
+                    );
+                }
+            }
+            let ring_col = signal.gamma_multiply(intensity);
+            painter.circle_stroke(center, r, Stroke::new(thick * 1.6, ring_col));
+            painter.circle_filled(center, (r * 0.28).max(2.0), ring_col);
         }
     }
     if moment.outlines > 0.0 {
@@ -252,5 +375,96 @@ mod tests {
         // Points on top of each other draw nothing odd.
         let dot = [Pos2::new(3.0, 3.0), Pos2::new(3.0, 3.0)];
         assert_eq!(drawn(&dot, 0.5).len(), 3);
+    }
+
+    #[test]
+    fn controller_lightbar_sweeps_dims_and_fades_with_the_reveal() {
+        let cx = 0.6;
+        // Dark during fade-in and before the line arrives.
+        let fade_in = moment(0.2);
+        assert_eq!(controller_lightbar(fade_in, cx), [0, 0, 0]);
+        let before = Moment {
+            cover: 1.0,
+            sweep: 0.3,
+            edges: 1.0,
+            outlines: 0.0,
+        };
+        assert_eq!(controller_lightbar(before, cx), [0, 0, 0]);
+
+        // Full SIGNAL brightness right as the horizontal sweep crosses cx.
+        let at_hit = Moment {
+            cover: 1.0,
+            sweep: cx,
+            edges: 1.0,
+            outlines: 0.0,
+        };
+        assert_eq!(controller_intensity(at_hit, cx), 1.0);
+        assert_eq!(controller_lightbar(at_hit, cx), [215, 255, 63]);
+
+        // Settles to strong edge glow behind the sweep, then dims further as edges dim.
+        let after = Moment {
+            cover: 1.0,
+            sweep: 0.95,
+            edges: 1.0,
+            outlines: 0.0,
+        };
+        let dim_edges = Moment {
+            cover: 1.0,
+            sweep: 1.0,
+            edges: EDGES_AFTER,
+            outlines: 1.0,
+        };
+        let fading = Moment {
+            cover: 0.3,
+            sweep: 1.0,
+            edges: EDGES_AFTER,
+            outlines: 1.0,
+        };
+        let i_after = controller_intensity(after, cx);
+        let i_dim = controller_intensity(dim_edges, cx);
+        let i_fade = controller_intensity(fading, cx);
+        assert!(i_after < 1.0 && i_after > 0.6);
+        assert!(i_dim < i_after && i_dim > 0.2);
+        assert!(i_fade < i_dim && i_fade > 0.0);
+        assert_eq!(controller_lightbar(moment(3.6), cx), [0, 0, 0]);
+
+        // Edge positions x=0 and x=1 remain dark at start/end.
+        assert_eq!(controller_lightbar(moment(0.0), 0.0), [0, 0, 0]);
+        assert!(controller_intensity(at_hit, 0.0) > 0.6);
+        let end_hit = Moment {
+            cover: 1.0,
+            sweep: 1.0,
+            edges: 1.0,
+            outlines: 0.0,
+        };
+        assert_eq!(controller_lightbar(end_hit, 1.0), [215, 255, 63]);
+    }
+
+    #[test]
+    fn controller_reveal_x_resolves_projector_and_camera_fallback() {
+        let t0 = Instant::now();
+        let rev = Reveal::new(vec!["main".into()], Vec::new(), t0);
+        let scans = super::super::ScanStore::default();
+        let mapped = lumap_core::game::ControllerLocation {
+            camera_pos: [0.2, 0.5],
+            projector: Some("main".into()),
+            projector_pos: Some([0.72, 0.44]),
+            stage_pos: [0.72, 0.44],
+            surface_id: None,
+            confidence: 0.9,
+        };
+        assert_eq!(controller_on_projector(&mapped, "main"), Some([0.72, 0.44]));
+        assert_eq!(controller_on_projector(&mapped, "other"), None);
+        assert!((controller_reveal_x(&mapped, &rev, &scans).unwrap() - 0.72).abs() < 1e-4);
+
+        let cam_only = lumap_core::game::ControllerLocation {
+            camera_pos: [0.35, 0.6],
+            projector: None,
+            projector_pos: None,
+            stage_pos: [0.35, 0.6],
+            surface_id: None,
+            confidence: 0.85,
+        };
+        assert!((controller_reveal_x(&cam_only, &rev, &scans).unwrap() - 0.35).abs() < 1e-4);
     }
 }

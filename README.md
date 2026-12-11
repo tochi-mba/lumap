@@ -2,7 +2,12 @@
 
 **A REX Technologies product.** Projection mapping that you can trust on show day, and
 that a first-timer can run in two minutes.
-Website & Docs: <https://tochi-mba.github.io/lumap/> · [Full Docs Hub](https://tochi-mba.github.io/lumap/docs.html)
+
+[Website](https://tochi-mba.github.io/lumap/) ·
+[Docs Hub](https://tochi-mba.github.io/lumap/docs.html) ·
+[Game Dev Guide](https://tochi-mba.github.io/lumap/docs.html#games) ·
+[AI Companion SDK](docs/companion.md) ·
+[Latest Release](https://github.com/tochi-mba/lumap/releases/latest)
 
 lumap maps video, images, loops, shaders, games, and room-aware AI companions onto physical
 surfaces through one or many projectors. It is a native Rust application (`egui` editor,

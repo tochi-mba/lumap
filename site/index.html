@@ -20,7 +20,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&amp;display=swap">
   <link rel="stylesheet" href="styles.css">
   <script>document.documentElement.classList.replace("no-js","js");</script>
-  <noscript><style>@media(max-width:760px){.site-nav{display:flex!important;position:static!important;flex-direction:column}.menu-button{display:none!important}}</style></noscript>
+  <noscript><style>@media(max-width:920px){.site-nav{display:flex!important;position:static!important;flex-direction:column}.menu-button{display:none!important}}</style></noscript>
   <title>lumap - projection mapping you can trust on show day - REX Technologies</title>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"lumap","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 10, Windows 11","description":"Projection mapping you can trust on show day, from camera-scanned rooms and 45 built-in looks to interactive games and AI companions.","url":"https://tochi-mba.github.io/lumap/","downloadUrl":"https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe","author":{"@type":"Organization","name":"REX Technologies"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head>
@@ -44,7 +44,6 @@
         <a href="#looks">Looks</a>
         <a href="#build">Build</a>
         <a href="#control">Control</a>
-        <a href="#install">Download</a>
         <a href="docs.html">Docs</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
       </nav>
@@ -90,26 +89,26 @@
         <article class="step">
           <span class="step-number">01 · SETUP</span>
           <h3>Create outputs &amp; scan</h3>
-          <p>Click <strong>Create projector(s)</strong> to open borderless full-screen windows on every display, press <kbd>I</kbd> to flash ids, or point a webcam and hit <strong>Scan the room</strong>.</p>
-          <img src="images/steps/setup.png" width="1280" height="720" alt="Step 1 Setup screen showing projector discovery and camera room scanning controls." loading="lazy">
+          <p>Click <strong>One projector per display</strong> to launch borderless full-screen windows on every monitor, or press <kbd>I</kbd> to flash each projector id on the wall. Adjust picture gamma, Suggest blends, and calibration overlays from the inspector.</p>
+          <div class="step-media"><img src="images/steps/setup.png" width="1400" height="860" alt="Step 1 Setup editor: left Projector list with One projector per display, Stage view canvas in center, and right Projector inspector showing Display placement, Picture sliders, Edge blending, and Calibration overlays." loading="lazy"></div>
         </article>
         <article class="step">
           <span class="step-number">02 · MAP</span>
           <h3>Warp on wall or room</h3>
-          <p>Drag homography corners or Bezier handles on the canvas or wall. Toggle <strong>Whole room</strong>, inspect focus &amp; shadow maps, and auto-blend overlaps.</p>
-          <img src="images/steps/map.png" width="1280" height="720" alt="Step 2 Map workspace with corner-pin handles, layers, and alignment overlays." loading="lazy">
+          <p>Drag corner-pin homography handles or bicubic Bezier points on the canvas or wall. Reorder stacked layers, inspect alignment overlays, and convert any surface between quad and curve in one click.</p>
+          <div class="step-media"><img src="images/steps/map.png" width="1400" height="860" alt="Step 2 Map editor: Layers list on the left, yellow quad corner handles and floating surface toolbar in the center, and right Surface inspector with Blend, Shape, Arrange, Crop, and Cut-outs." loading="lazy"></div>
         </article>
         <article class="step">
           <span class="step-number">03 · CONTENT</span>
           <h3>Looks, media &amp; widgets</h3>
-          <p>Drop videos, sequences, Spout feeds, or any of 45 built-in scenes, illusions, and live widgets. Soft walls are flagged automatically before text goes on them.</p>
-          <img src="images/steps/content.png" width="1280" height="720" alt="Step 3 Content library showing categorized built-in scenes, optical illusions, and media cards." loading="lazy">
+          <p>Drop videos, sequences, Spout feeds, or built-in scenes, optical illusions, and generators onto any surface. Soft-focus surfaces are flagged before text goes on them.</p>
+          <div class="step-media"><img src="images/steps/content.png" width="1400" height="860" alt="Step 3 Content editor: left visual Library of built-in looks (Edge chase, Neon outline, Scanner, Campfire, Northern lights, Disco floor) and media thumbnails, center surface preview, and right Surface content inspector." loading="lazy"></div>
         </article>
         <article class="step">
           <span class="step-number">04 · SHOW</span>
           <h3>Cues, ambient &amp; interactive</h3>
-          <p>Run beat-synced cues from <em>Make the show</em>, always-on Ambient Mode, Games, AI Companion, Automations, and <strong>Go live</strong> (<kbd>F10</kbd>) booth lock.</p>
-          <img src="images/steps/show.png" width="1280" height="720" alt="Step 4 Show panel with cues, Ambient Mode, Room Lamp, Companion, and Phone Remote." loading="lazy">
+          <p>Store looks as cues and fade cleanly with <kbd>Space</kbd> <strong>GO</strong>. Wire Keyboard, Phone Remote QR, OSC, MIDI Learn, Ambient Mode, AI Companion, Automations, and <strong>Go live</strong> (<kbd>F10</kbd>) booth lock.</p>
+          <div class="step-media"><img src="images/steps/show.png" width="1400" height="860" alt="Step 4 Show editor: left Cues running order with prominent GO button, center canvas, and right Control cards for Keyboard shortcuts, Phone remote, OSC listen/feedback, and MIDI Learn." loading="lazy"></div>
         </article>
       </div>
     </section>
@@ -191,10 +190,10 @@
         <p>Every picture here comes from the CPU/wgpu renderer pipeline that powers every frame.</p>
       </div>
       <div class="gallery">
-        <figure class="wide"><img src="images/right.png" width="1920" height="1080" alt="The right output of the demo: the overlap with the left projector, a logo in screen blend mode and a feathered mask." loading="lazy"><figcaption>Right output: linear-light overlap blend, screen-mode logo and feathered mask.</figcaption></figure>
-        <figure><img src="images/bezier.png" width="1920" height="1080" alt="A test pattern warped by a bicubic Bezier mesh onto a curved surface." loading="lazy"><figcaption>Bicubic Bezier mesh on a curve.</figcaption></figure>
-        <figure><img src="images/generators.png" width="1920" height="1080" alt="Six animated generators, plasma, noise, colour cycle, strobe, radar and grid pulse, at one instant." loading="lazy"><figcaption>Six animated generators.</figcaption></figure>
-        <figure class="wide"><img src="images/overlay-grid.png" width="1920" height="1080" alt="A calibration grid drawn over a checker pattern." loading="lazy"><figcaption>Calibration overlay on checker. Overlays never show in Show Mode.</figcaption></figure>
+        <figure class="wide"><img src="images/right.png" width="640" height="360" alt="The right output of the demo: the overlap with the left projector, a logo in screen blend mode and a feathered mask." loading="lazy"><figcaption>Right output: linear-light overlap blend, screen-mode logo and feathered mask.</figcaption></figure>
+        <figure><img src="images/bezier.png" width="640" height="360" alt="A test pattern warped by a bicubic Bezier mesh onto a curved surface." loading="lazy"><figcaption>Bicubic Bezier mesh on a curve.</figcaption></figure>
+        <figure><img src="images/generators.png" width="640" height="360" alt="Six animated generators, plasma, noise, colour cycle, strobe, radar and grid pulse, at one instant." loading="lazy"><figcaption>Six animated generators.</figcaption></figure>
+        <figure class="wide"><img src="images/overlay-grid.png" width="640" height="360" alt="A calibration grid drawn over a checker pattern." loading="lazy"><figcaption>Calibration overlay on checker. Overlays never show in Show Mode.</figcaption></figure>
       </div>
     </section>
 

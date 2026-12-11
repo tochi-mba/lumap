@@ -397,6 +397,12 @@ impl ScanSession {
         }
     }
 
+    /// Forces the scan into `Phase::Adjust` for headless UI layout regression tests.
+    #[cfg(test)]
+    pub(crate) fn set_adjust_for_test(&mut self, advice: Vec<String>) {
+        self.phase = Phase::Adjust(advice);
+    }
+
     /// Scans with the camera as it is, problems and all.
     pub fn accept(&mut self) {
         if matches!(self.phase, Phase::Adjust(_)) {

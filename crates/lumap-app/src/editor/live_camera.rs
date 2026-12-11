@@ -312,10 +312,20 @@ impl LumapApp {
         }
         if let Some(start) = actions.locate_controller {
             if start {
-                self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+                if self.optical_scan_active() {
+                    self.live.pending_controller_scan = true;
+                    self.editor.status =
+                        "Will locate controller right after the scan finishes.".into();
+                } else {
+                    self.live.beacon_dark_hold = false;
+                    self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+                }
             } else {
                 self.live.beacon = None;
+                self.live.reveal_after_beacon = false;
                 self.editor.game.beacon_view = None;
+                self.live.beacon_dark_hold = true;
+                self.extinguish_controller_lightbar();
             }
         }
         let Some((kind, projector)) = actions.scan.clone() else {
@@ -423,9 +433,100 @@ impl LumapApp {
         }
     }
 
+    /// True whenever an optical camera/projector scan is actively projecting stripes or checking
+    /// alignment.
+    pub(crate) fn optical_scan_active(&self) -> bool {
+        self.scan_running() || self.live.align.busy() || self.editor.scan_pattern.is_some()
+    }
+
+    /// Immediately extinguishes the controller lightbar so no controller glow can pollute a scan.
+    pub(crate) fn extinguish_controller_lightbar(&mut self) {
+        self.editor.game.active_lightbar = [0, 0, 0];
+        self.editor.game.active_flash = (0, 0);
+        self.editor.game.lamp_owner = "Scan dark";
+        self.editor.game.pending_lightbar = None;
+        if let Some(hub) = &self.live.gamepad {
+            if self.editor.game.last_sent_lightbar != Some(([0, 0, 0], 0, 0)) {
+                hub.set_lightbar([0, 0, 0], 0, 0);
+                self.editor.game.last_sent_lightbar = Some(([0, 0, 0], 0, 0));
+                self.editor.game.last_lightbar_sent_at = Some(Instant::now());
+            }
+        }
+    }
+
+    /// Resolves `(target_rgb, flash_on, flash_off)` and whether to push immediately over HID,
+    /// enforcing the optical-scan dark lock, post-beacon dark hold, and scan reveal sweep sync.
+    pub(crate) fn resolve_lightbar_target(&mut self, now: Instant) -> (([u8; 3], u8, u8), bool) {
+        if let Some(over) = self
+            .live
+            .beacon
+            .as_ref()
+            .and_then(scan::beacon::BeaconScan::lightbar_override)
+        {
+            self.editor.game.active_lightbar = over.0;
+            self.editor.game.active_flash = (over.1, over.2);
+            self.editor.game.lamp_owner = "Locating controller";
+            self.editor.game.pending_lightbar = None;
+            return (over, true);
+        }
+        if self.editor.project.blackout {
+            self.editor.game.active_lightbar = [0, 0, 0];
+            self.editor.game.active_flash = (0, 0);
+            self.editor.game.lamp_owner = "Blackout";
+            self.editor.game.pending_lightbar = None;
+            return (([0, 0, 0], 0, 0), true);
+        }
+        if self.optical_scan_active() {
+            self.editor.game.active_lightbar = [0, 0, 0];
+            self.editor.game.active_flash = (0, 0);
+            self.editor.game.lamp_owner = "Scan dark";
+            self.editor.game.pending_lightbar = None;
+            return (([0, 0, 0], 0, 0), true);
+        }
+        let reveal_rgb = self.editor.reveal.as_ref().and_then(|r| {
+            let moment = r.at(now)?;
+            let cx = self
+                .editor
+                .project
+                .game
+                .controller_location
+                .as_ref()
+                .and_then(|loc| scan::reveal::controller_reveal_x(loc, r, &self.editor.scans))?;
+            Some(scan::reveal::controller_lightbar(moment, cx))
+        });
+        if let Some(rgb) = reveal_rgb {
+            self.editor.game.active_lightbar = rgb;
+            self.editor.game.active_flash = (0, 0);
+            self.editor.game.lamp_owner = "Scan reveal";
+            self.editor.game.pending_lightbar = None;
+            let was_dark =
+                self.editor.game.last_sent_lightbar.map(|(c, _, _)| c) == Some([0, 0, 0]);
+            let is_dark = rgb == [0, 0, 0];
+            return ((rgb, 0, 0), was_dark != is_dark);
+        }
+        if self.live.beacon_dark_hold {
+            if self.editor.show_mode
+                || self.editor.project.game.enabled
+                || self.editor.builtin_game_active()
+                || self.editor.game.pending_lightbar.is_some()
+                || (self.panels.step != Step::Setup && !self.panels.scan_sheet)
+            {
+                self.live.beacon_dark_hold = false;
+            } else {
+                self.editor.game.active_lightbar = [0, 0, 0];
+                self.editor.game.active_flash = (0, 0);
+                self.editor.game.lamp_owner = "Scan dark";
+                return (([0, 0, 0], 0, 0), true);
+            }
+        }
+        let explicit = self.editor.game.pending_lightbar.take().is_some();
+        let target = self.editor.eval_lamp(self.editor.sources.time());
+        (target, explicit)
+    }
+
     /// Keeps the `DS4Windows` / `XInput` controller hub running whenever Game Mode, Step 4 (Show),
-    /// or the Room Lamp is active, flushes rumble + 20 Hz throttled lightbar updates, and returns
-    /// live controller state.
+    /// optical scan/reveal sync, or the Room Lamp is active, flushes rumble + 20 Hz throttled
+    /// lightbar updates, and returns live controller state.
     pub(crate) fn sync_gamepad(&mut self) -> lumap_sources::live_input::gamepad::GamepadState {
         let cfg = &self.editor.project.game;
         let lamp_active = cfg.lightbar.lamp_mode != lumap_core::game::LampMode::Off
@@ -433,12 +534,16 @@ impl LumapApp {
                 || cfg.lightbar.ambient_lamp != lumap_core::game::AmbientLampMode::Off
                 || cfg.lightbar.effect != lumap_core::game::LampEffect::Solid
                 || self.editor.show_mode);
+        let optical_or_reveal = self.optical_scan_active()
+            || self.live.beacon.is_some()
+            || self.live.beacon_dark_hold
+            || self.editor.reveal.is_some();
         let want = self.live.keep_awake
-            && (!self.panels.home || cfg.enabled || lamp_active)
+            && (!self.panels.home || cfg.enabled || lamp_active || optical_or_reveal)
             && (cfg.enabled
                 || self.panels.step == panels::shell::Step::Show
                 || self.panels.step == panels::shell::Step::Setup
-                || self.live.beacon.is_some()
+                || optical_or_reveal
                 || self.lab.is_some()
                 || self.editor.rules_need_gamepad()
                 || lamp_active);
@@ -476,51 +581,41 @@ impl LumapApp {
 
     /// Sends pending rumble pulses immediately and throttles Room Lamp HID writes to 20 Hz.
     pub(crate) fn flush_gamepad_rumble(&mut self) {
+        self.flush_gamepad_rumble_at(Instant::now());
+    }
+
+    /// Sends pending rumble pulses immediately and throttles Room Lamp HID writes to 20 Hz at `now`.
+    pub(crate) fn flush_gamepad_rumble_at(&mut self, now: Instant) {
         if self.live.gamepad.is_none() {
             return;
         }
-        let beacon_override = self
-            .live
-            .beacon
-            .as_ref()
-            .and_then(scan::beacon::BeaconScan::lightbar_override);
-        let target =
-            beacon_override.unwrap_or_else(|| self.editor.eval_lamp(self.editor.sources.time()));
+        let suppressing_rumble = (self.editor.project.blackout || self.optical_scan_active())
+            && self.live.beacon.is_none();
+        let (target, immediate) = self.resolve_lightbar_target(now);
         let Some(hub) = &self.live.gamepad else {
             return;
         };
-        if self.editor.project.blackout && beacon_override.is_none() {
+        if suppressing_rumble {
             hub.stop_rumble();
-            if self.editor.game.last_sent_lightbar != Some(([0, 0, 0], 0, 0)) {
-                hub.set_lightbar([0, 0, 0], 0, 0);
-                self.editor.game.last_sent_lightbar = Some(([0, 0, 0], 0, 0));
-                self.editor.game.last_lightbar_sent_at = Some(Instant::now());
-            }
             self.editor.game.pending_rumble = None;
-            self.editor.game.pending_lightbar = None;
             self.editor.game.rumble_flash_until = None;
             self.editor.game.active_rumble_motors = (0.0, 0.0);
-        } else {
-            if let Some(pulse) = self.editor.game.pending_rumble.take() {
-                if pulse.is_stop() {
-                    hub.stop_rumble();
-                } else {
-                    hub.rumble_modulated(pulse.left, pulse.right, pulse.duration_ms, pulse.rate_hz);
-                }
+        } else if let Some(pulse) = self.editor.game.pending_rumble.take() {
+            if pulse.is_stop() {
+                hub.stop_rumble();
+            } else {
+                hub.rumble_modulated(pulse.left, pulse.right, pulse.duration_ms, pulse.rate_hz);
             }
-            let explicit =
-                self.editor.game.pending_lightbar.take().is_some() || beacon_override.is_some();
-            if self.editor.game.last_sent_lightbar != Some(target) {
-                let due = self
-                    .editor
-                    .game
-                    .last_lightbar_sent_at
-                    .is_none_or(|at| at.elapsed() >= Duration::from_millis(50));
-                if explicit || due {
-                    hub.set_lightbar(target.0, target.1, target.2);
-                    self.editor.game.last_sent_lightbar = Some(target);
-                    self.editor.game.last_lightbar_sent_at = Some(Instant::now());
-                }
+        }
+        if self.editor.game.last_sent_lightbar != Some(target) {
+            let due =
+                self.editor.game.last_lightbar_sent_at.is_none_or(|at| {
+                    now.saturating_duration_since(at) >= Duration::from_millis(50)
+                });
+            if immediate || due {
+                hub.set_lightbar(target.0, target.1, target.2);
+                self.editor.game.last_sent_lightbar = Some(target);
+                self.editor.game.last_lightbar_sent_at = Some(now);
             }
         }
     }
@@ -558,4 +653,81 @@ fn in_camera(corr: &lumap_vision::correspondence::Correspondence, projected: &Gr
             .clamp(0.0, 255.0) as u8,
         None => 0,
     })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::editor::Editor;
+    use lumap_core::game::{ControllerLocation, LampMode};
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn resolve_lightbar_enforces_scan_dark_hold_and_sweep_synced_reveal() {
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        let t0 = Instant::now();
+        app.panels.step = Step::Setup;
+        app.editor.project.game.lightbar.lamp_mode = LampMode::Manual;
+        app.editor.project.game.lightbar.rgb = [10, 20, 30];
+        app.editor.project.game.controller_location = Some(ControllerLocation {
+            camera_pos: [0.5, 0.5],
+            projector: Some("left".into()),
+            projector_pos: Some([0.6, 0.5]),
+            stage_pos: [0.6, 0.5],
+            surface_id: None,
+            confidence: 0.95,
+        });
+
+        // 1. Projector scan active -> forces controller completely dark even in Manual lamp mode.
+        let frame = Arc::new(lumap_sources::Frame {
+            width: 8,
+            height: 8,
+            rgba: vec![0; 8 * 8 * 4],
+        });
+        app.editor.scan_pattern = Some(("left".into(), frame));
+        let ((rgb, ..), imm) = app.resolve_lightbar_target(t0);
+        assert_eq!(rgb, [0, 0, 0]);
+        assert!(imm);
+        assert_eq!(app.editor.game.lamp_owner, "Scan dark");
+        app.editor.scan_pattern = None;
+
+        // 2. Post-beacon dark hold stays off on Setup until user leaves Setup or edits lamp.
+        app.live.beacon_dark_hold = true;
+        let ((rgb, ..), _) = app.resolve_lightbar_target(t0);
+        assert_eq!(rgb, [0, 0, 0]);
+
+        // 3. Active reveal overrides dark hold & sweeps SIGNAL colour + dims cleanly.
+        app.editor.reveal = Some(scan::reveal::Reveal::new(
+            vec!["left".into()],
+            Vec::new(),
+            t0,
+        ));
+        let ((before_hit, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_millis(200));
+        assert_eq!(before_hit, [0, 0, 0]);
+        let ((at_hit, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_millis(1210));
+        assert!(at_hit[0] > 150 && at_hit[1] > 180, "got {at_hit:?}");
+        assert_eq!(app.editor.game.lamp_owner, "Scan reveal");
+        let ((fading, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_millis(3200));
+        assert!(fading[1] < at_hit[1] && fading[1] > 0);
+        app.editor.reveal = None;
+
+        // 4. Leaving Setup (with scan sheet closed) clears dark hold back to configured lamp.
+        app.panels.step = Step::Show;
+        app.panels.scan_sheet = false;
+        let ((resumed, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_secs(4));
+        assert_eq!(resumed, [10, 20, 30]);
+        assert!(!app.live.beacon_dark_hold);
+    }
+
+    #[test]
+    fn finish_scan_pipeline_defers_reveal_until_post_scan_beacon_finishes() {
+        let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+        app.editor.game.gamepad_state.connected = true;
+        app.live.pending_controller_scan = true;
+        app.finish_scan_pipeline(Instant::now());
+        assert!(app.live.beacon.is_some());
+        assert!(app.live.reveal_after_beacon);
+        assert!(app.editor.reveal.is_none());
+    }
 }

@@ -289,6 +289,12 @@ pub struct Actions {
     pub open_folder: Option<PathBuf>,
     /// Open the Settings window (from status bar or Room Lamp panel).
     pub open_settings: bool,
+    /// Open a projector window if currently closed.
+    pub open_output: Option<String>,
+    /// Open all projector windows (placing on free displays if needed), or close them if open.
+    pub toggle_projectors: bool,
+    /// Close the scan sheet (if open) and put a full-wall room effect live immediately.
+    pub quick_room_effect: Option<lumap_core::project::RoomEffect>,
     /// Updated power & energy-saver preferences from Settings.
     pub power_settings: Option<crate::settings::PowerSettings>,
 }
@@ -706,12 +712,15 @@ fn rename_box(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, id
         }
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if (enter || (r.lost_focus() && editing)) && text != id {
-            match editor.rename(id, &text) {
-                Ok(()) => {
-                    state.error = None;
-                    renamed = true;
+            let clean: String = text.split_whitespace().collect::<Vec<_>>().join("-");
+            if clean != id {
+                match editor.rename(id, &clean) {
+                    Ok(()) => {
+                        state.error = None;
+                        renamed = true;
+                    }
+                    Err(e) => state.error = Some(e),
                 }
-                Err(e) => state.error = Some(e),
             }
             state.rename = None;
         }

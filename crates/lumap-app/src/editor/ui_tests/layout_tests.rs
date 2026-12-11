@@ -134,3 +134,147 @@ fn responsive_steps_and_dialogs_fit_800x500_900x640_1024x680() {
         }
     }
 }
+
+#[test]
+fn scan_adjust_modal_shows_full_camera_pane_and_controls_without_crushing() {
+    let _settings = settings_guard();
+    for (w, h_px) in [(1280.0, 720.0), (900.0, 600.0)] {
+        let mut h = harness_sized(Editor::new(demo_project(), None), w, h_px);
+        let actions = crate::editor::panels::Actions {
+            scan: Some((crate::editor::scan::Kind::Full, Some("left".into()))),
+            ..Default::default()
+        };
+        h.state_mut()
+            .run_scan_action(&actions, std::time::Instant::now());
+        h.run_steps(2);
+        h.state_mut()
+            .scan
+            .as_mut()
+            .unwrap()
+            .set_adjust_for_test(vec![
+                "Cut off at the right: aim the camera slightly wider.".into()
+            ]);
+        h.run_steps(3);
+
+        let pane = h.get_by_label("What the camera sees").rect();
+        assert!(
+            pane.height() >= 160.0 && pane.max.y <= h_px + 1.0,
+            "{w}x{h_px}: scan camera pane crushed or clipped ({pane:?})"
+        );
+        for label in [
+            "Fix the camera first",
+            "Check again",
+            "Scan anyway",
+            "Stop scanning",
+        ] {
+            let r = h.get_by_label(label).rect();
+            assert!(
+                r.min.x >= 0.0 && r.max.x <= w + 1.0 && r.max.y <= h_px + 1.0,
+                "{w}x{h_px}: {label:?} out of bounds ({r:?})"
+            );
+        }
+    }
+}
+
+#[test]
+fn clicking_snow_that_settles_creates_full_frame_room_layer_and_low_fps_scan_starts() {
+    let _settings = settings_guard();
+    let mut project = demo_project();
+    project.surfaces.clear();
+    let mut h = harness(Editor::new(project, None));
+    step(&mut h, "3 Content");
+    click(&mut h, "Snow that settles");
+
+    let e = &h.state().editor;
+    assert_eq!(e.project.surfaces.len(), 1);
+    let surf = &e.project.surfaces[0];
+    assert_eq!(
+        surf.warp,
+        lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad::full_frame())
+    );
+    let src = e.project.source(&surf.source).unwrap();
+    assert!(matches!(
+        src.kind,
+        lumap_core::project::SourceKind::Room {
+            effect: lumap_core::project::RoomEffect::Snow,
+            ..
+        }
+    ));
+
+    // Low editor FPS (e.g. 8 fps) should warn & pause previews rather than blocking Scan.
+    let mut at = std::time::Instant::now();
+    for _ in 0..25 {
+        h.state_mut().pace.begin(at, false);
+        at += std::time::Duration::from_millis(125);
+        h.state_mut()
+            .pace
+            .done(crate::editor::pace::Part::Panels, at);
+    }
+    assert!(h
+        .state()
+        .pace
+        .slow_for_scan(&h.state().editor.sources)
+        .is_some());
+    assert!(h
+        .state_mut()
+        .start_scan(crate::editor::scan::Kind::Full, Some("left"), at)
+        .is_ok());
+}
+
+#[test]
+fn top_bar_projector_toggle_and_layer_order_buttons_work() {
+    let _settings = settings_guard();
+    // Single-display check: toggle Projector preview open & closed without a full-size deferred
+    // DISPLAY2 viewport covering the top bar inside kittest.
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().monitors.truncate(1);
+    settle(&mut h);
+
+    assert!(h.state().editor.open_outputs.is_empty());
+    click(&mut h, "Show on wall");
+    assert!(!h.state().editor.open_outputs.is_empty());
+    assert!(h.query_by_label("Projector on").is_some());
+
+    click(&mut h, "Projector on");
+    assert!(h.state().editor.open_outputs.is_empty());
+    assert!(h.query_by_label("Show on wall").is_some());
+
+    // Two-display check: unplaced outputs automatically place onto free displays when opened.
+    let mut project = demo_project();
+    project.outputs[0].placement = None;
+    project.outputs[1].placement = None;
+    let mut placed_h = harness(Editor::new(project, None));
+    click(&mut placed_h, "Show on wall");
+    assert!(!placed_h.state().editor.open_outputs.is_empty());
+    assert!(placed_h
+        .state()
+        .editor
+        .project
+        .outputs
+        .iter()
+        .any(|o| o.placement.is_some()));
+
+    step(&mut h, "2 Map");
+    click(&mut h, "right");
+    let top_before = h
+        .state()
+        .editor
+        .project
+        .surfaces_for_output("right")
+        .last()
+        .unwrap()
+        .id
+        .clone();
+    click(&mut h, &top_before);
+    click(&mut h, "Send layer to back");
+    let back_after = h
+        .state()
+        .editor
+        .project
+        .surfaces_for_output("right")
+        .first()
+        .unwrap()
+        .id
+        .clone();
+    assert_eq!(back_after, top_before);
+}

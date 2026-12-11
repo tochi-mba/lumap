@@ -10,6 +10,7 @@ import {
 class FakeElement {
   constructor(attributes = {}) {
     this.attributes = { ...attributes };
+    this.id = attributes.id ?? '';
     this.listeners = {};
     this.textContent = attributes.text ?? '';
     this.value = attributes.value ?? '';
@@ -257,36 +258,41 @@ test('without a clipboard a copy reports failure', async () => {
   assert.equal(button.textContent, 'Copy failed');
 });
 
-test('the docs TOC drawer toggles on button click and closes on topic click', async () => {
+test('the docs TOC drawer toggles on click, closes on Escape or link click, and skips missing panels', async () => {
   wireDocsToc(new FakeDocument());
 
   const doc = new FakeDocument();
   const toggle = new FakeElement({ 'aria-expanded': 'false' });
-  const sidebar = new FakeElement();
+  const toc = new FakeElement();
   const link = new FakeElement();
-  sidebar.children = [link];
+  toc.children = [link];
   doc.bySelector['.docs-toc-toggle'] = [toggle];
-  doc.bySelector['.docs-sidebar'] = [sidebar];
+  doc.byId['docs-toc'] = toc;
   wireDocsToc(doc);
 
+  await doc.fire('keydown', { key: 'Escape' });
+  assert.equal(toggle.focused, false);
   await toggle.fire('click');
-  assert.ok(sidebar.classes.has('open'));
+  assert.ok(toc.classes.has('open'));
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-  await toggle.fire('click');
-  assert.ok(!sidebar.classes.has('open'));
+  await doc.fire('keydown', { key: 'Enter' });
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  await doc.fire('keydown', { key: 'Escape' });
+  assert.ok(!toc.classes.has('open'));
   assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(toggle.focused, true);
   await toggle.fire('click');
   await link.fire('click');
-  assert.ok(!sidebar.classes.has('open'));
+  assert.ok(!toc.classes.has('open'));
 });
 
-test('docs search filters guide sections and handles optional status/empty elements', async () => {
+test('docs search filters guides and TOC links, and clears cleanly', async () => {
   wireDocsSearch(new FakeDocument());
 
   const minimal = new FakeDocument();
   const minInput = new FakeElement();
-  const secA = new FakeElement({ text: 'Unity Stage Kit Spout' });
-  const secB = new FakeElement({ text: 'AI Companion SafeMap' });
+  const secA = new FakeElement({ id: 'games', text: 'Unity Stage Kit Spout' });
+  const secB = new FakeElement({ id: 'companion', text: 'AI Companion SafeMap' });
   minimal.byId['docs-search'] = minInput;
   minimal.bySelector['[data-doc-section]'] = [secA, secB];
   wireDocsSearch(minimal);
@@ -299,27 +305,45 @@ test('docs search filters guide sections and handles optional status/empty eleme
   const input = new FakeElement();
   const empty = new FakeElement({ hidden: true });
   const status = new FakeElement();
-  const s1 = new FakeElement({ text: 'Unity Spout Guide' });
-  const s2 = new FakeElement({ text: 'DS4Windows Haptics' });
+  const clearBtn = new FakeElement({ hidden: true });
+  const resetBtn = new FakeElement();
+  const s1 = new FakeElement({ id: 'games', text: 'Unity Spout Guide' });
+  const s2 = new FakeElement({ id: 'controllers', text: 'DS4Windows Haptics' });
+  const l1 = new FakeElement({ href: '#games' });
+  const l2 = new FakeElement({});
   full.byId['docs-search'] = input;
   full.byId['docs-empty'] = empty;
   full.byId['docs-search-status'] = status;
+  full.byId['docs-search-clear'] = clearBtn;
+  full.byId['docs-reset'] = resetBtn;
   full.bySelector['[data-doc-section]'] = [s1, s2];
+  full.bySelector['.docs-toc a[data-doc-link]'] = [l1, l2];
   wireDocsSearch(full);
 
   input.value = 'unity';
   await input.fire('input');
   assert.equal(status.textContent, '1 guide');
   assert.equal(empty.hidden, true);
+  assert.equal(l1.hidden, false);
+  assert.equal(l2.hidden, true);
+  assert.equal(clearBtn.hidden, false);
+
+  await clearBtn.fire('click');
+  assert.equal(input.value, '');
+  assert.equal(input.focused, true);
+  assert.equal(status.textContent, '2 guides');
+  assert.equal(l2.hidden, false);
+  assert.equal(clearBtn.hidden, true);
 
   input.value = 'nomatch';
   await input.fire('input');
   assert.equal(status.textContent, '0 guides');
   assert.equal(empty.hidden, false);
 
-  input.value = '   ';
-  await input.fire('input');
+  await resetBtn.fire('click');
+  assert.equal(input.value, '');
   assert.equal(status.textContent, '2 guides');
+  assert.equal(empty.hidden, true);
   assert.equal(s1.hidden, false);
   assert.equal(s2.hidden, false);
 });

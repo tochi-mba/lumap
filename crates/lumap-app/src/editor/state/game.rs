@@ -100,13 +100,18 @@ impl ArcadeFrameSource {
 
 impl FrameSource for ArcadeFrameSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+        let needed = (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize;
         let guard = self.game.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(arc) = self.frame.as_mut().and_then(Arc::get_mut) {
-            if (arc.width, arc.height) == (ARCADE_WIDTH, ARCADE_HEIGHT) {
+            if (arc.width, arc.height) == (ARCADE_WIDTH, ARCADE_HEIGHT) && arc.rgba.len() == needed
+            {
                 guard.render_rgba(ARCADE_WIDTH, ARCADE_HEIGHT, &mut arc.rgba);
                 drop(guard);
                 return self.frame.clone();
             }
+        }
+        if self.rgba.len() != needed {
+            self.rgba.resize(needed, 0);
         }
         guard.render_rgba(ARCADE_WIDTH, ARCADE_HEIGHT, &mut self.rgba);
         drop(guard);
@@ -858,5 +863,22 @@ mod tests {
             .pending_game_osc
             .iter()
             .any(|(addr, _)| addr == "/lumap/gamepad/restart"));
+    }
+
+    #[test]
+    fn arcade_frame_source_never_emits_empty_buffer_while_previous_frame_held() {
+        let mut e = Editor::new(demo_project(), None);
+        e.start_builtin_game();
+        let arcade = Arc::clone(e.game.arcade.as_ref().unwrap());
+        let mut src = ArcadeFrameSource::new(arcade);
+
+        let f1 = src.frame(0.0).unwrap();
+        let f2 = src.frame(0.016).unwrap();
+        assert_eq!(f1.width, ARCADE_WIDTH);
+        assert_eq!(f1.height, ARCADE_HEIGHT);
+        assert_eq!(f1.rgba.len(), (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize);
+        assert_eq!(f2.width, ARCADE_WIDTH);
+        assert_eq!(f2.height, ARCADE_HEIGHT);
+        assert_eq!(f2.rgba.len(), (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize);
     }
 }

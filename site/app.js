@@ -128,33 +128,58 @@ export function wireCopyButtons(doc, clipboard, schedule) {
 
 export function wireDocsToc(doc) {
   const button = doc.querySelector('.docs-toc-toggle');
-  const sidebar = doc.querySelector('.docs-sidebar');
-  if (!button || !sidebar) return;
-  const setOpen = (open) => {
-    sidebar.classList.toggle('open', open);
+  const toc = doc.getElementById('docs-toc');
+  if (!button || !toc) return;
+  const isOpen = () => button.getAttribute('aria-expanded') === 'true';
+  const setOpen = (open, returnFocus = false) => {
+    toc.classList.toggle('open', open);
     button.setAttribute('aria-expanded', String(open));
+    if (!open && returnFocus) button.focus();
   };
-  button.addEventListener('click', () => setOpen(button.getAttribute('aria-expanded') !== 'true'));
-  sidebar.querySelectorAll('a').forEach(link => link.addEventListener('click', () => setOpen(false)));
+  button.addEventListener('click', () => setOpen(!isOpen()));
+  toc.querySelectorAll('a').forEach(link => link.addEventListener('click', () => setOpen(false)));
+  doc.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && isOpen()) setOpen(false, true);
+  });
 }
 
 export function wireDocsSearch(doc) {
   const input = doc.getElementById('docs-search');
   if (!input) return;
   const sections = doc.querySelectorAll('[data-doc-section]');
+  const links = doc.querySelectorAll('.docs-toc a[data-doc-link]');
   const empty = doc.getElementById('docs-empty');
   const status = doc.getElementById('docs-search-status');
-  input.addEventListener('input', () => {
+  const clearBtn = doc.getElementById('docs-search-clear');
+  const resetBtn = doc.getElementById('docs-reset');
+  const filter = () => {
     const query = input.value.trim().toLowerCase();
+    const matchedIds = new Set();
     let shown = 0;
     sections.forEach(sec => {
       const hit = !query || sec.textContent.toLowerCase().includes(query);
       sec.hidden = !hit;
-      if (hit) shown += 1;
+      if (hit) {
+        shown += 1;
+        matchedIds.add(sec.id);
+      }
+    });
+    links.forEach(link => {
+      const href = link.getAttribute('href') || '';
+      link.hidden = Boolean(query) && !matchedIds.has(href.replace(/^#/, ''));
     });
     if (empty) empty.hidden = shown > 0;
     if (status) status.textContent = `${shown} ${shown === 1 ? 'guide' : 'guides'}`;
-  });
+    if (clearBtn) clearBtn.hidden = !query;
+  };
+  const clearAndFocus = () => {
+    input.value = '';
+    filter();
+    input.focus();
+  };
+  input.addEventListener('input', filter);
+  if (clearBtn) clearBtn.addEventListener('click', clearAndFocus);
+  if (resetBtn) resetBtn.addEventListener('click', clearAndFocus);
 }
 
 export function start(doc = globalThis.document, win = globalThis) {

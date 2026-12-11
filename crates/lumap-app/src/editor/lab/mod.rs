@@ -409,7 +409,7 @@ impl LabRuntime {
                 Err(e) => pending.reply(Reply::Error(409, e)),
             },
             LabRequest::LocateController => {
-                if app.scan_running() {
+                if app.optical_scan_active() {
                     pending.reply(Reply::Error(
                         409,
                         "Wait for the room scan to finish.".into(),

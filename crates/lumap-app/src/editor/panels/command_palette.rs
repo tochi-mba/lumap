@@ -63,6 +63,7 @@ enum CommandOp {
     GoLive,
     Blackout,
     Identify,
+    ToggleProjectors,
     Save,
     ScanAll,
     AlignCheck,
@@ -172,6 +173,10 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ("Go live (Show Mode)", CommandOp::GoLive),
         ("Toggle Blackout", CommandOp::Blackout),
         ("Identify projectors", CommandOp::Identify),
+        (
+            "Show / hide projector preview windows",
+            CommandOp::ToggleProjectors,
+        ),
         ("Save show", CommandOp::Save),
         ("Save room spot…", CommandOp::OpenSaveSpot),
         ("Settings…", CommandOp::OpenSettings),
@@ -265,6 +270,7 @@ fn execute(
             editor.toggle_blackout(now);
         }
         CommandOp::Identify => editor.identify(Instant::now()),
+        CommandOp::ToggleProjectors => actions.toggle_projectors = true,
         CommandOp::Save => actions.save = true,
         CommandOp::ScanAll => actions.scan = Some((crate::editor::scan::Kind::Full, None)),
         CommandOp::AlignCheck => {
@@ -371,6 +377,8 @@ pub fn palette_modal(
             } else {
                 egui::ScrollArea::vertical()
                     .id_salt("lumap-palette-results")
+                    .auto_shrink([false, true])
+                    .min_scrolled_height(results_h.min(ranked.len() as f32 * 28.0 + 16.0))
                     .max_height(results_h)
                     .show(ui, |ui| {
                         for (idx, (_, item)) in ranked.iter().enumerate() {

@@ -513,7 +513,7 @@ impl LumapApp {
             }
         }
         if landed {
-            self.start_reveal(now);
+            self.finish_scan_pipeline(now);
         }
     }
 
@@ -658,7 +658,7 @@ impl LumapApp {
             }
             self.live.outcome = Some(Ok(outcome));
             if after.reveal && !self.editor.show_mode {
-                self.start_reveal(now);
+                self.finish_scan_pipeline(now);
             }
         }
     }

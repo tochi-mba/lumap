@@ -650,6 +650,16 @@ impl GpuRenderer {
         bytes_per_pixel: u32,
         data: &[u8],
     ) {
+        let expected = (width as usize)
+            .saturating_mul(height as usize)
+            .saturating_mul(bytes_per_pixel as usize);
+        if width == 0 || height == 0 || data.len() < expected {
+            log::error!(
+                "skipping malformed GPU texture upload: {width}x{height}x{bytes_per_pixel} with {} bytes",
+                data.len()
+            );
+            return;
+        }
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture,
@@ -657,7 +667,7 @@ impl GpuRenderer {
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
-            data,
+            &data[..expected],
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(width * bytes_per_pixel),
@@ -679,6 +689,22 @@ impl GpuRenderer {
 
     fn source_view(&mut self, draw: &SurfaceDraw) -> (wgpu::TextureView, u64) {
         let f = &draw.frame;
+        let expected = (f.width as usize)
+            .saturating_mul(f.height as usize)
+            .saturating_mul(4);
+        if f.width == 0 || f.height == 0 || f.rgba.len() < expected {
+            log::error!(
+                "ignoring malformed frame on source {}: {}x{} with {} bytes",
+                draw.source_id,
+                f.width,
+                f.height,
+                f.rgba.len()
+            );
+            if let Some(c) = self.textures.get(&draw.source_id) {
+                return (c.view.clone(), c.gen);
+            }
+            return (self.white_mask_view.clone(), 0);
+        }
         let action = match self.textures.get(&draw.source_id) {
             Some(c) if Arc::ptr_eq(&c.frame, f) => TextureUpdate::Reuse,
             Some(c) if c.width == f.width && c.height == f.height => TextureUpdate::WriteInPlace,

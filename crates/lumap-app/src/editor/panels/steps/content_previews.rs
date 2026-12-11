@@ -346,17 +346,20 @@ fn draw_media_placeholder(painter: &egui::Painter, img: Rect) {
     );
 }
 
-/// A look's preview texture, moved on at most every `PREVIEW_EVERY` seconds.
+/// A look's preview texture, moved on at most every `PREVIEW_EVERY` seconds. Returns `None` on
+/// first miss once the per-frame render budget is exhausted so opening Content never stalls.
 pub fn look_preview(
     ctx: &egui::Context,
     lib: &mut LibraryState,
     i: usize,
     now: f64,
-) -> egui::TextureHandle {
+) -> Option<egui::TextureHandle> {
     if let Some((at, tex)) = lib.previews.get(&i) {
         if now - at < PREVIEW_EVERY || lib.budget == 0 {
-            return tex.clone();
+            return Some(tex.clone());
         }
+    } else if lib.budget == 0 {
+        return None;
     }
     lib.budget = lib.budget.saturating_sub(1);
     let look = LOOKS[i];
@@ -370,7 +373,7 @@ pub fn look_preview(
     if let Some((at, tex)) = lib.previews.get_mut(&i) {
         tex.set(image, egui::TextureOptions::LINEAR);
         *at = now;
-        return tex.clone();
+        return Some(tex.clone());
     }
     let tex = ctx.load_texture(
         format!("look-preview-{i}"),
@@ -378,7 +381,7 @@ pub fn look_preview(
         egui::TextureOptions::LINEAR,
     );
     lib.previews.insert(i, (now, tex.clone()));
-    tex
+    Some(tex)
 }
 
 /// A test pattern's cached static preview texture.

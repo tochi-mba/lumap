@@ -229,11 +229,12 @@ fn transport(ui: &mut egui::Ui, editor: &mut Editor, t: &Transport) {
 /// Name and fade for the next cue, and the button that stores the live look.
 fn store_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     crate::theme::section_header(ui, "New cue");
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let label = ui.label("Cue name");
+        let w = (ui.available_width() - 120.0).clamp(72.0, 120.0);
         ui.add(
             egui::TextEdit::singleline(&mut state.cue_name)
-                .desired_width(110.0)
+                .desired_width(w)
                 .hint_text("optional"),
         )
         .labelled_by(label.id);
