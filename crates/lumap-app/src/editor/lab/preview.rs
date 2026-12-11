@@ -56,6 +56,16 @@ impl Run {
         })
     }
 
+    /// Live progress snapshot for the floating progress card.
+    #[must_use]
+    pub(crate) fn progress(&self) -> super::progress::TaskProgress {
+        super::progress::TaskProgress {
+            title: format!("Lab: previewing on {}", self.projector),
+            step_label: "taking settled photo".into(),
+            eta_seconds: Some(2),
+        }
+    }
+
     /// Advances the preview by one frame. Always clears `app.editor.scan_pattern` when finished.
     pub(crate) fn tick(
         &mut self,

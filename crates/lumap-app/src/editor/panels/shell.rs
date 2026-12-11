@@ -294,6 +294,14 @@ fn menu(
             actions.new = true;
             ui.close();
         }
+        if ui
+            .button("New show, keep the projectors")
+            .on_hover_text("Start an empty show while keeping your projectors, scans, and camera")
+            .clicked()
+        {
+            actions.new_keep_outputs = true;
+            ui.close();
+        }
         if ui.button("Open…").on_hover_text("Ctrl+O").clicked() {
             actions.open = true;
             ui.close();

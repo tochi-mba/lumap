@@ -390,3 +390,18 @@ fn gamepad_endpoints_parse_and_validate() {
         }]
     );
 }
+
+#[test]
+fn room_light_sensor_endpoint_validates_and_parses() {
+    let state = RemoteState::default();
+    assert_eq!(route("POST", "/api/light", r#"{"lux":600}"#, &state).0, 200);
+    assert_eq!(route("POST", "/api/light", r#"{"lux":-5}"#, &state).0, 400);
+    assert_eq!(
+        route("POST", "/api/light", r#"{"lux":"bright"}"#, &state).0,
+        400
+    );
+    assert_eq!(
+        commands("POST", "/api/light", r#"{"lux":600}"#),
+        vec![RemoteCommand::RoomLightLux(600.0)]
+    );
+}

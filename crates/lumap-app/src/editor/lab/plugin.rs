@@ -22,6 +22,9 @@ pub struct Widget {
     pub rect: [f32; 4],
     /// False when greyed out.
     pub enabled: bool,
+    /// Internal AccessKit node id (used for zero-pointer `Click` / `ScrollIntoView`).
+    #[serde(skip)]
+    pub node_id: Option<accesskit::NodeId>,
 }
 
 impl Widget {
@@ -43,6 +46,12 @@ pub struct Shared {
     pub tree: Vec<Widget>,
     /// Frames the tree has been seen (to wait for a fresh one).
     pub tree_frames: u64,
+    /// Last frame instant when real platform user input arrived (before synthetic queue events).
+    pub person_at: Option<std::time::Instant>,
+    /// True while a platform primary/secondary/middle pointer button is currently held down.
+    pub pointer_down: bool,
+    /// True when egui reported a focused text field wanting keyboard input on the last frame.
+    pub wants_keyboard: bool,
 }
 
 /// The egui plugin.
@@ -67,6 +76,26 @@ impl egui::Plugin for LabPlugin {
             return;
         }
         let mut s = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        // Inspect real human platform input BEFORE appending any synthetic lab events.
+        let now = std::time::Instant::now();
+        for ev in &input.events {
+            match ev {
+                Event::PointerButton { pressed, .. } => {
+                    s.pointer_down = *pressed;
+                    s.person_at = Some(now);
+                }
+                Event::PointerMoved(_)
+                | Event::Key { .. }
+                | Event::Text(_)
+                | Event::MouseWheel { .. } => {
+                    s.person_at = Some(now);
+                }
+                Event::PointerGone => {
+                    s.pointer_down = false;
+                }
+                _ => {}
+            }
+        }
         if let Some(batch) = s.queue.pop_front() {
             input.events.extend(batch);
         }
@@ -76,11 +105,16 @@ impl egui::Plugin for LabPlugin {
         if ctx.viewport_id() != ViewportId::ROOT {
             return;
         }
+        let wants_kb = ctx.egui_wants_keyboard_input();
         if let Some(update) = &output.platform_output.accesskit_update {
             let tree = widgets(update);
             let mut s = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
             s.tree = tree;
             s.tree_frames += 1;
+            s.wants_keyboard = wants_kb;
+        } else {
+            let mut s = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+            s.wants_keyboard = wants_kb;
         }
     }
 }
@@ -90,7 +124,7 @@ pub fn widgets(update: &accesskit::TreeUpdate) -> Vec<Widget> {
     update
         .nodes
         .iter()
-        .filter_map(|(_, node)| {
+        .filter_map(|(id, node)| {
             let label = node.label().map(str::to_string).unwrap_or_default();
             let value = node.value().map(str::to_string);
             if label.is_empty() && value.is_none() {
@@ -103,6 +137,7 @@ pub fn widgets(update: &accesskit::TreeUpdate) -> Vec<Widget> {
                 value,
                 rect: [b.x0 as f32, b.y0 as f32, b.x1 as f32, b.y1 as f32],
                 enabled: !node.is_disabled(),
+                node_id: Some(*id),
             })
         })
         .collect()
@@ -124,6 +159,37 @@ pub fn click(pos: Pos2) -> Vec<Vec<Event>> {
         vec![button(pos, true)],
         vec![button(pos, false)],
     ]
+}
+
+/// AccessKit `ScrollIntoView` action request for `node_id` (moves scroll area without moving
+/// the person's mouse).
+pub fn scroll_into_view(node_id: accesskit::NodeId) -> Vec<Vec<Event>> {
+    vec![vec![Event::AccessKitActionRequest(
+        accesskit::ActionRequest {
+            action: accesskit::Action::ScrollIntoView,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node: node_id,
+            data: None,
+        },
+    )]]
+}
+
+/// AccessKit `ScrollIntoView` followed by `Click` for `node_id`, leaving the pointer free.
+pub fn accesskit_click(node_id: accesskit::NodeId) -> Vec<Vec<Event>> {
+    vec![vec![
+        Event::AccessKitActionRequest(accesskit::ActionRequest {
+            action: accesskit::Action::ScrollIntoView,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node: node_id,
+            data: None,
+        }),
+        Event::AccessKitActionRequest(accesskit::ActionRequest {
+            action: accesskit::Action::Click,
+            target_tree: accesskit::TreeId::ROOT,
+            target_node: node_id,
+            data: None,
+        }),
+    ]]
 }
 
 /// The frames of a drag from `from` to `to`, in small steps.
@@ -204,6 +270,7 @@ mod tests {
             value: None,
             rect: [x, 0.0, x + 10.0, 10.0],
             enabled: true,
+            node_id: None,
         }
     }
 

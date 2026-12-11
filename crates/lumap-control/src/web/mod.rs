@@ -75,6 +75,9 @@ pub struct RemoteAmbient {
     /// Room-wide ambient sound volume (`0.0..=1.0`).
     #[serde(default)]
     pub sound_level: f64,
+    /// Latest measured room luminance (`0.0..=1.0`), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_light_luma: Option<f32>,
 }
 
 /// Live Game Mode state published to the phone remote for touch gamepad control.
@@ -141,6 +144,13 @@ pub enum RemoteCommand {
         /// Restart wave / game button press.
         restart: bool,
     },
+    /// Ambient room illuminance reading from the phone remote light sensor (lux).
+    RoomLightLux(f32),
+}
+
+#[derive(Debug, Deserialize)]
+struct LightBody {
+    lux: f32,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -198,6 +208,7 @@ use companion::{
     companion_events_reply, companion_json_reply, companion_view_response, parse_companion_command,
 };
 /// Parses a request into a command. Pure, so the routing is unit-tested.
+#[allow(clippy::too_many_lines)]
 pub fn route(
     method: &str,
     url: &str,
@@ -297,6 +308,21 @@ pub fn route(
                 format!("{{\"error\":{:?}}}", e.to_string()),
             ),
         },
+        ("POST", "/api/light") => match serde_json::from_str::<LightBody>(body) {
+            Ok(b) if b.lux.is_finite() && b.lux >= 0.0 => {
+                (200, "application/json", "{\"ok\":true}".into())
+            }
+            Ok(_) => (
+                400,
+                "application/json",
+                r#"{"error":"lux must be a finite number >= 0"}"#.into(),
+            ),
+            Err(e) => (
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
         _ => (404, "text/plain", "not found".into()),
     }
 }
@@ -389,6 +415,12 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
                 launch: g.launch,
                 restart: g.restart,
             })
+            .into_iter()
+            .collect(),
+        ("POST", "/api/light") => serde_json::from_str::<LightBody>(body)
+            .ok()
+            .filter(|b| b.lux.is_finite() && b.lux >= 0.0)
+            .map(|b| RemoteCommand::RoomLightLux(b.lux))
             .into_iter()
             .collect(),
         _ => Vec::new(),

@@ -62,6 +62,21 @@ impl Run {
         &self.projector
     }
 
+    /// Live progress snapshot for the floating progress card.
+    #[must_use]
+    pub fn progress(&self) -> super::progress::TaskProgress {
+        let step = if self.white.is_none() {
+            "1 of 2 (white)"
+        } else {
+            "2 of 2 (black)"
+        };
+        super::progress::TaskProgress {
+            title: format!("Lab: checking {}'s position", self.projector),
+            step_label: format!("photo {step}"),
+            eta_seconds: Some(if self.white.is_none() { 2 } else { 1 }),
+        }
+    }
+
     /// Moves the check on. `None` while it runs; the answer, or why it stopped, when it ends.
     /// The projector is given back either way.
     pub fn tick(&mut self, app: &mut LumapApp, now: Instant) -> Option<Result<Value, String>> {

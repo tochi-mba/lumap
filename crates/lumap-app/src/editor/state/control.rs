@@ -358,6 +358,11 @@ impl Editor {
                     restart,
                     std::time::Instant::now(),
                 ),
+                RemoteCommand::RoomLightLux(lux) => {
+                    self.room_light =
+                        Some(lumap_sources::room_light::RoomLightReading::from_lux(lux));
+                    true
+                }
             };
             if ok {
                 n += 1;
@@ -449,6 +454,7 @@ impl Editor {
                         has_sound,
                         sound: self.project.ambient.sound,
                         sound_level: self.project.ambient.sound_level,
+                        room_light_luma: self.room_light.map(|rl| rl.luma),
                     }),
                     companion,
                     companion_zones,

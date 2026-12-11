@@ -3,7 +3,7 @@
 //! either answers at once (state, actions, scan images) or keeps them waiting for something to
 //! happen: a settled camera photo, a screenshot, a fresh widget tree, input to finish, a scan.
 
-mod act;
+pub(crate) mod act;
 #[cfg(test)]
 mod act_tests;
 pub(crate) mod activity;
@@ -13,13 +13,16 @@ mod check;
 mod closeup;
 mod drawn;
 mod game;
+pub(crate) mod guard;
 mod images;
 pub(crate) mod photo;
 pub(crate) mod placed;
 pub mod plugin;
 mod policy;
+pub(crate) mod presenter;
 mod preview;
-mod rig;
+pub(crate) mod progress;
+pub(crate) mod rig;
 pub(crate) mod warm;
 
 use super::LumapApp;
@@ -102,6 +105,12 @@ enum Wait {
         rest: Vec<lumap_control::lab::Action>,
         resume: Instant,
         done: Vec<serde_json::Value>,
+        announced: bool,
+    },
+    Busy {
+        pending: Pending,
+        since: Instant,
+        reason: String,
     },
     Record {
         pending: Pending,
@@ -133,6 +142,8 @@ pub struct LabCore {
     dir: PathBuf,
     /// The cameras whose names lab answers hide, as last told to the server.
     cameras: Vec<(String, String)>,
+    /// Wait window before returning `409` while the person at the editor is busy.
+    pub(crate) busy_timeout: Duration,
 }
 
 /// The lab's folder: `%LOCALAPPDATA%\lumap\lab` (or the platform's data folder).
@@ -162,7 +173,14 @@ impl LabCore {
             preview_queue: VecDeque::new(),
             dir: lab_dir(),
             cameras: Vec::new(),
+            busy_timeout: guard::BUSY_WAIT,
         }
+    }
+
+    /// Shared AccessKit/input plugin handle used by the presenter to draw root rings.
+    #[must_use]
+    pub fn plugin_handle(&self) -> Arc<Mutex<plugin::Shared>> {
+        Arc::clone(&self.plugin)
     }
 
     /// Binds an HTTP [`LabServer`] on `port` (`0` = any free port), attaches the input plugin,
@@ -233,6 +251,7 @@ impl LabCore {
             app.panels.lab.busy = false;
             return;
         }
+        self.ensure_plugin(ctx);
         // The cameras are listed on a thread of their own. With the lab on, ask from the first
         // frame, so a script's first request finds "the first camera" already known.
         let mut cameras: Vec<(String, String)> = app
@@ -282,6 +301,10 @@ impl LabCore {
                 }
             }
         }
+        progress::sync_and_maybe_stop(&mut self.waits, app, now);
+        if let Some(server) = &self.server {
+            server.set_pace(app.panels.lab.pace);
+        }
         app.panels.lab.busy = !self.waits.is_empty() || !self.preview_queue.is_empty();
         if app.panels.lab.busy {
             ctx.request_repaint_after(Duration::from_millis(16));
@@ -289,6 +312,22 @@ impl LabCore {
     }
 
     fn handle(&mut self, app: &mut LumapApp, ctx: &egui::Context, pending: Pending, now: Instant) {
+        if app.panels.lab.paused && pending.request.is_mutating() {
+            let _ = activity::before_handle(app, &pending, now);
+            pending.reply(Reply::Error(423, "Paused at the editor".into()));
+            return;
+        }
+        if pending.request.is_mutating() {
+            let reason = self.plugin_state(|s| guard::person_busy_reason(app, s));
+            if let Some(why) = reason {
+                self.waits.push(Wait::Busy {
+                    pending,
+                    since: now,
+                    reason: why.into(),
+                });
+                return;
+            }
+        }
         if !activity::before_handle(app, &pending, now) {
             pending.reply(Reply::Error(423, "Paused at the editor".into()));
             return;
@@ -300,6 +339,7 @@ impl LabCore {
                 rest: actions,
                 resume: now,
                 done: Vec::new(),
+                announced: false,
             }),
             LabRequest::Camera { settle_ms, frames } => {
                 let Some(device) = app.camera_device() else {
@@ -575,17 +615,22 @@ impl LabCore {
     fn queue_input(&self, event: &lumap_control::lab::UiEvent) -> Result<(), String> {
         use lumap_control::lab::UiEvent;
         let frames = self.plugin_state(|s| -> Result<Vec<Vec<egui::Event>>, String> {
-            let at = |label: &str, nth: Option<usize>| {
+            let find_w = |label: &str, nth: Option<usize>| {
                 plugin::find(&s.tree, label, nth.unwrap_or(0))
-                    .map(plugin::Widget::centre)
                     .ok_or_else(|| format!("No widget labelled {label:?} on screen."))
             };
             Ok(match event {
-                UiEvent::Click { label, nth } => plugin::click(at(label, *nth)?),
+                UiEvent::Click { label, nth } => {
+                    let w = find_w(label, *nth)?;
+                    match w.node_id {
+                        Some(node) => plugin::accesskit_click(node),
+                        None => plugin::click(w.centre()),
+                    }
+                }
                 UiEvent::ClickAt { x, y } => plugin::click(egui::pos2(*x, *y)),
                 UiEvent::Type { label, text } => {
                     let mut frames = match label {
-                        Some(l) => plugin::click(at(l, None)?),
+                        Some(l) => plugin::click(find_w(l, None)?.centre()),
                         None => Vec::new(),
                     };
                     frames.push(vec![egui::Event::Text(text.clone())]);
@@ -622,18 +667,46 @@ impl LabCore {
                 rest,
                 resume,
                 done,
+                announced,
             } => advance_act(
                 app,
                 ctx,
+                &self.plugin,
                 ActBatch {
                     pending,
                     rest,
                     resume,
                     done,
+                    announced,
                 },
                 now,
                 checking,
             ),
+            Wait::Busy {
+                pending,
+                since,
+                reason,
+            } => {
+                if let Some(why) = self.plugin_state(|s| guard::person_busy_reason(app, s)) {
+                    if now.saturating_duration_since(since) >= self.busy_timeout {
+                        pending.reply(Reply::Error(
+                            409,
+                            format!("The person at the editor is {why}: try again."),
+                        ));
+                        None
+                    } else {
+                        Some(Wait::Busy {
+                            pending,
+                            since,
+                            reason: why.into(),
+                        })
+                    }
+                } else {
+                    self.inbox.push(pending);
+                    let _ = reason;
+                    None
+                }
+            }
             Wait::Drift {
                 pending,
                 until,
@@ -913,41 +986,9 @@ impl LabCore {
                 pending,
                 until,
                 dir,
-                mut seen,
-                mut count,
-            } => {
-                let stream = app.camera_device().and_then(|d| app.camera.ensure(&d, now));
-                if let Some(s) = stream {
-                    if s.frames_seen() > seen {
-                        seen = s.frames_seen();
-                        if let Some(f) = s.latest() {
-                            count += 1;
-                            let path = dir.join(format!("frame-{count:05}.png"));
-                            std::thread::spawn(move || {
-                                if let Some(img) =
-                                    image::RgbaImage::from_raw(f.width, f.height, f.rgba.clone())
-                                {
-                                    let _ = img.save(path);
-                                }
-                            });
-                        }
-                    }
-                }
-                if now < until {
-                    return Some(Wait::Record {
-                        pending,
-                        until,
-                        dir,
-                        seen,
-                        count,
-                    });
-                }
-                pending.reply(Reply::Json(serde_json::json!({
-                    "dir": dir.display().to_string(),
-                    "frames": count,
-                })));
-                None
-            }
+                seen,
+                count,
+            } => progress::step_record(app, pending, until, dir, seen, count, now),
         }
     }
 }

@@ -49,6 +49,9 @@ impl Command<Project> for SetCompanion {
 
 /// Non-blocking OS speech synthesis (Windows SAPI, macOS `say`, Linux `spd-say`/`espeak`).
 pub(super) fn speak_text_async(text: &str) {
+    if cfg!(test) {
+        return;
+    }
     let clean: String = text
         .chars()
         .map(|c| {

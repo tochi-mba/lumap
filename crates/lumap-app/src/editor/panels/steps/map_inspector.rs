@@ -316,6 +316,26 @@ pub fn surface_panel(
             }
         });
     }
+    if has_scan {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button("Look closer")
+                .on_hover_text("Re-scan just this surface's area in fine detail")
+                .clicked()
+            {
+                actions.closeup_surface = Some((id.to_string(), state.closeup_slow));
+            }
+            ui.checkbox(&mut state.closeup_slow, "Slowly, for daylight")
+                .on_hover_text("Median 7 settled frames at full brightness for washed-out rooms");
+            if ui
+                .button("Check the outline")
+                .on_hover_text("Project a thin outline on the wall and measure edge alignment")
+                .clicked()
+            {
+                actions.outline_check_surface = Some(id.to_string());
+            }
+        });
+    }
 
     crate::theme::section_header(ui, "Arrange");
     ui.horizontal_wrapped(|ui| {

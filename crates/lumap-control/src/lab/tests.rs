@@ -477,3 +477,27 @@ fn client_header_is_forwarded_and_423_locked_status_is_preserved() {
     assert_eq!(ans.status, 423);
     assert_eq!(ans.error(), "Paused at the editor");
 }
+
+#[test]
+fn pace_scales_act_timeout_up_to_five_minutes() {
+    use crate::lab::{Action, Pace};
+    let config = Config::DEFAULT;
+    let one = LabRequest::Act(vec![Action::Undo]);
+    assert_eq!(
+        config.timeout_with_pace(&one, Pace::Instant),
+        Duration::from_secs(30)
+    );
+    assert_eq!(
+        config.timeout_with_pace(&one, Pace::Watch),
+        Duration::from_millis(30_800)
+    );
+    assert_eq!(
+        config.timeout_with_pace(&one, Pace::Slow),
+        Duration::from_millis(32_000)
+    );
+    let many = LabRequest::Act(vec![Action::Undo; 1000]);
+    assert_eq!(
+        config.timeout_with_pace(&many, Pace::Slow),
+        Duration::from_secs(330)
+    );
+}

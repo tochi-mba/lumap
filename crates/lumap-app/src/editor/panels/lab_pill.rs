@@ -90,6 +90,29 @@ pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant)
                         .color(crate::theme::LIVE),
                     );
                 }
+                if let Some(upcoming) = &state.lab.upcoming {
+                    ui.label(
+                        RichText::new(upcoming)
+                            .small()
+                            .strong()
+                            .color(crate::theme::SIGNAL),
+                    );
+                }
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Pace").weak().small());
+                    for pace in [
+                        lumap_control::lab::Pace::Instant,
+                        lumap_control::lab::Pace::Watch,
+                        lumap_control::lab::Pace::Slow,
+                    ] {
+                        if ui
+                            .selectable_label(state.lab.pace == pace, pace.label())
+                            .clicked()
+                        {
+                            state.lab.pace = pace;
+                        }
+                    }
+                });
                 ui.add_space(6.0);
                 ui.separator();
                 ui.add_space(4.0);

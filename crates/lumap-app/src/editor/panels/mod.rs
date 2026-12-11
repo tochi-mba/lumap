@@ -183,6 +183,24 @@ pub struct Actions {
     pub open_path: Option<PathBuf>,
     /// New project.
     pub new: bool,
+    /// New project while keeping current projectors, scans, and windows.
+    pub new_keep_outputs: bool,
+    /// Check position on a single scanned projector.
+    pub check_placed_one: Option<String>,
+    /// Show or clear a full-screen test pattern on a projector.
+    pub test_pattern: Option<(String, Option<lumap_control::lab::Pattern>)>,
+    /// Toggle keeping the camera open between photos.
+    pub camera_hold_toggle: bool,
+    /// Toggle marking the camera busy / held off.
+    pub camera_busy_toggle: bool,
+    /// Release camera hold from the floating camera pill (`Let it go`).
+    pub camera_release_hold: bool,
+    /// Release camera busy from the floating camera pill (`Release`).
+    pub camera_release_busy: bool,
+    /// Trigger a close-up scan covering this surface `(surface_id, slow)`.
+    pub closeup_surface: Option<(String, bool)>,
+    /// Trigger an outline check covering this surface.
+    pub outline_check_surface: Option<String>,
     /// Add media through the dialog.
     pub add_media: bool,
     /// Add an image-sequence folder through the dialog.
@@ -440,6 +458,14 @@ pub struct PanelState {
     pub lab: crate::editor::lab::activity::LabUiState,
     /// Multi-show playlist configuration and live playback state.
     pub playlist: lumap_core::playlist::PlaylistRunner,
+    /// Mirror of `live.camera_hold` for toolbar / floating pill / camera card.
+    pub camera_hold: Option<Instant>,
+    /// Mirror of `live.camera_busy` for floating pill / camera card.
+    pub camera_busy: bool,
+    /// Daylight slow close-up checkbox toggle next to `"Look closer"`.
+    pub closeup_slow: bool,
+    /// Mirror of `editor.room_light` for Ambient room-light status display.
+    pub room_light: Option<lumap_sources::room_light::RoomLightReading>,
 }
 
 impl Default for PanelState {
@@ -516,6 +542,10 @@ impl Default for PanelState {
             show_unlock_armed: None,
             lab: crate::editor::lab::activity::LabUiState::default(),
             playlist: lumap_core::playlist::PlaylistRunner::default(),
+            camera_hold: None,
+            camera_busy: false,
+            closeup_slow: false,
+            room_light: None,
         }
     }
 }
@@ -827,6 +857,7 @@ pub mod command_palette;
 pub mod golive;
 mod inspectors;
 mod lab_pill;
+pub mod lab_progress;
 pub mod looks;
 pub mod scan;
 mod settings;

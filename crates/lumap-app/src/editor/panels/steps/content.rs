@@ -391,6 +391,27 @@ pub fn library(
                         super::super::looks::generator_menu(ui, editor);
                     });
                     if ui
+                        .small_button("+ clock")
+                        .on_hover_text("Add a live vector/digital clock source")
+                        .clicked()
+                    {
+                        let cid = editor.fresh_id("clock");
+                        let source = lumap_core::project::Source {
+                            id: cid.clone(),
+                            kind: SourceKind::Clock {
+                                face: lumap_core::project::ClockFace::Analog,
+                                seconds: true,
+                                hours24: true,
+                                color: [1.0; 4],
+                                glow: 0.0,
+                                wide: false,
+                            },
+                        };
+                        editor.edit(|p| p.sources.push(source));
+                        editor.open_new_sources();
+                        editor.selection = Selection::Source(cid);
+                    }
+                    if ui
                         .small_button("+ media")
                         .on_hover_text("Video, images, GIFs")
                         .clicked()

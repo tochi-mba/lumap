@@ -488,6 +488,10 @@ impl LumapApp {
                 self.canvas.reset_view();
                 self.panels.home = true;
             }
+            Pending::NewKeepOutputs => {
+                self.reset_placed_check();
+                let _ = lab::rig::new(self, Some(lumap_control::lab::Keep::Outputs));
+            }
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     self.record_ends_with_its_show();

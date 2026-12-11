@@ -10,7 +10,9 @@ use lumap_control::lab::Action;
 pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
     match action {
         // Looking around, and pacing, change nothing on the wall.
-        Action::Step { .. } | Action::Select { .. } | Action::Wait { .. } => None,
+        Action::Step { .. } | Action::Select { .. } | Action::Wait { .. } | Action::Pace { .. } => {
+            None
+        }
         // Transport and live control, as the keys, OSC and the phone remote do it.
         Action::Go { .. }
         | Action::StopShow

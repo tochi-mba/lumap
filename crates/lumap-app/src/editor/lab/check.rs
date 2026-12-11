@@ -110,6 +110,27 @@ impl Run {
         })
     }
 
+    /// Live progress snapshot for the floating progress card.
+    #[must_use]
+    pub fn progress(&self) -> super::progress::TaskProgress {
+        let step_label = if self.plain.is_none() {
+            "plain grey reference photo".into()
+        } else {
+            format!(
+                "set {} of {}",
+                (self.set + 1).min(self.sets.len().max(1)),
+                self.sets.len().max(1)
+            )
+        };
+        let left =
+            self.sets.len().saturating_sub(self.set) as u32 + u32::from(self.plain.is_none());
+        super::progress::TaskProgress {
+            title: format!("Lab: checking outlines on {}", self.projector),
+            step_label,
+            eta_seconds: Some(left),
+        }
+    }
+
     /// Moves the check on. `None` while it runs; its result, or why it stopped, when it ends.
     /// The projector is given back either way.
     pub fn tick(&mut self, app: &mut LumapApp, now: Instant) -> Option<Result<Value, String>> {

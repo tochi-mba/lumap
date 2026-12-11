@@ -302,7 +302,64 @@ impl LogLevel {
     }
 }
 
+/// How long `{"do": "camera", ...}` keeps the camera open.
 pub use actions::*;
+
+/// Visible execution pace for lab actions: `instant` (default, scripts & tests), `watch`
+/// (about 0.8 s per visible action), or `slow` (announces upcoming action for 1.2 s first).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pace {
+    /// No artificial pacing delay (default).
+    #[default]
+    Instant,
+    /// ~0.8 s per visible action so a watcher can follow along.
+    Watch,
+    /// Announces `"Lab is about to: ..."` in the pill for 1.2 s, then runs with watch pacing.
+    Slow,
+}
+
+impl Pace {
+    /// Encodes to a compact `u8` for atomic sharing with server worker threads.
+    #[must_use]
+    pub const fn to_u8(self) -> u8 {
+        match self {
+            Self::Instant => 0,
+            Self::Watch => 1,
+            Self::Slow => 2,
+        }
+    }
+
+    /// Decodes from a compact `u8` (defaults to [`Self::Instant`] for out-of-range values).
+    #[must_use]
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Watch,
+            2 => Self::Slow,
+            _ => Self::Instant,
+        }
+    }
+
+    /// Extra server HTTP wait allowance per action in a batch (milliseconds).
+    #[must_use]
+    pub const fn per_action_ms(self) -> u64 {
+        match self {
+            Self::Instant => 0,
+            Self::Watch => 800,
+            Self::Slow => 2000,
+        }
+    }
+
+    /// Human label shown in the Lab pill popover.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Instant => "Instant",
+            Self::Watch => "Watch",
+            Self::Slow => "Slow",
+        }
+    }
+}
 
 /// What [`Action::New`] keeps of the show it replaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

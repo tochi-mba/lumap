@@ -316,8 +316,10 @@ pub struct Editor {
     pub(super) remote_dirty: bool,
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
     pub(super) fixed_clock_secs: Option<f64>,
-    /// Cached solar ephemeris keyed by local day, UTC offset, and location bits.
+    /// Cache of last solar ephemeris lookup.
     pub(super) sun_cache: std::sync::Mutex<Option<SunCacheEntry>>,
+    /// Measured room luminance from scan black frame, dark camera frame, or phone light sensor.
+    pub room_light: Option<lumap_sources::room_light::RoomLightReading>,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -340,6 +342,8 @@ pub enum Pending {
     InstallUpdate,
     /// Start a new project.
     New,
+    /// Start a new project while keeping the existing outputs, scans, and open windows.
+    NewKeepOutputs,
     /// Open this project.
     Open(PathBuf),
 }
@@ -449,6 +453,7 @@ impl Editor {
                 .as_deref()
                 .and_then(lumap_sources::timepiece::parse_time),
             sun_cache: std::sync::Mutex::new(None),
+            room_light: None,
         }
         .with_sources(sources)
     }

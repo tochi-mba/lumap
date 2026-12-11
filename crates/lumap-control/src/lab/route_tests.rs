@@ -920,4 +920,17 @@ fn activity_route_and_is_mutating_classification() {
         seconds: 1.0,
     }
     .is_mutating());
+
+    assert_eq!(
+        ok("POST", "/lab/act", r#"[{"do":"pace","pace":"watch"}]"#),
+        LabRequest::Act(vec![Action::Pace {
+            pace: crate::lab::Pace::Watch
+        }])
+    );
+    assert_eq!(
+        ok("POST", "/lab/act", r#"[{"do":"pace","pace":"slow"}]"#),
+        LabRequest::Act(vec![Action::Pace {
+            pace: crate::lab::Pace::Slow
+        }])
+    );
 }

@@ -244,6 +244,60 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     {
         editor.ambient_settings(|a| a.sound = sound);
     }
+    let mut adapt_light = a.adapt_to_room_light;
+    if ui
+        .checkbox(&mut adapt_light, "Adapt to room light")
+        .on_hover_text(
+            "Boost contrast & stroke thickness in bright rooms; soften and warm glare after dark",
+        )
+        .changed()
+    {
+        editor.ambient_settings(|a| a.adapt_to_room_light = adapt_light);
+    }
+    if let Some(reading) = editor.room_light {
+        ui.label(
+            RichText::new(format!(
+                "Room light: {:.0}% ({})",
+                reading.luma * 100.0,
+                reading.source.label()
+            ))
+            .weak()
+            .small(),
+        );
+    }
+    ui.horizontal_wrapped(|ui| {
+        let mut held = editor.ambient.held();
+        if ui
+            .toggle_value(&mut held, "Hold it off")
+            .on_hover_text("Keep the ambient scene off even when the room is quiet")
+            .changed()
+        {
+            let t = editor.sources.time();
+            editor.ambient.hold(held, t);
+        }
+        let mut preview = editor.ambient_hour.is_some();
+        if ui
+            .checkbox(&mut preview, "Preview an hour")
+            .on_hover_text("Test how day-part ambient pieces switch at any hour of the day")
+            .changed()
+        {
+            editor.ambient_hour = if preview { Some(12.0) } else { None };
+        }
+        if let Some(mut hour) = editor.ambient_hour {
+            let lbl = ui.label("Hour");
+            if ui
+                .add(
+                    egui::Slider::new(&mut hour, 0.0..=24.0)
+                        .fixed_decimals(1)
+                        .suffix(" h"),
+                )
+                .labelled_by(lbl.id)
+                .changed()
+            {
+                editor.ambient_hour = Some(hour);
+            }
+        }
+    });
     let today_sun = editor.today_sun();
     let effective_parts = a.effective_day_parts(today_sun);
     ui.add_space(6.0);
@@ -488,6 +542,14 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             .clicked()
         {
             editor.ambient_toggle();
+        }
+        if !a.pieces.is_empty()
+            && ui
+                .button("Clear ambient")
+                .on_hover_text("Remove every piece from the ambient scene")
+                .clicked()
+        {
+            editor.ambient_clear();
         }
     });
 }

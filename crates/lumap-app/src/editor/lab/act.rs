@@ -349,6 +349,11 @@ fn apply(
             }
         }
         Action::Wait { .. } => {}
+        Action::Pace { pace } => {
+            app.panels.lab.pace = *pace;
+            app.panels.lab.upcoming = None;
+            return Ok(Some(json!({ "pace": pace })));
+        }
         Action::Camera { device, hold, busy } => {
             return rig::camera(app, device.as_deref(), *hold, *busy, now).map(Some);
         }
@@ -690,7 +695,7 @@ fn select(e: &mut super::super::Editor, what: &str, id: Option<&str>) -> Result<
 }
 
 /// A full-screen test image for a projector.
-fn pattern_frame(p: &Pattern, w: u32, h: u32) -> Result<Frame, String> {
+pub(crate) fn pattern_frame(p: &Pattern, w: u32, h: u32) -> Result<Frame, String> {
     Ok(match p {
         Pattern::Solid { rgb } => Frame::solid(w, h, [rgb[0], rgb[1], rgb[2], 255]),
         Pattern::Grid => {

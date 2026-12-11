@@ -24,6 +24,7 @@ pub mod roomview;
 mod rules_pickers;
 pub mod rules_ui;
 pub mod setup;
+mod setup_checks;
 pub mod show;
 pub mod soundtrack;
 pub mod status;

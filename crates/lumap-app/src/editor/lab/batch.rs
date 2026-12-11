@@ -1,9 +1,10 @@
 //! Batched `/lab/act` runner and `/lab/camera/drift` check shared by [`super::LabCore`].
 
 use super::super::LumapApp;
-use super::{act, warm, Wait, CHECKING};
+use super::{act, plugin, presenter, warm, Wait, CHECKING};
 use eframe::egui;
-use lumap_control::lab::{Action, Pending, Reply};
+use lumap_control::lab::{Action, Pace, Pending, Reply};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub(super) struct ActBatch {
@@ -11,14 +12,19 @@ pub(super) struct ActBatch {
     pub(super) rest: Vec<Action>,
     pub(super) resume: Instant,
     pub(super) done: Vec<serde_json::Value>,
+    pub(super) announced: bool,
 }
+
+const WATCH_STEP: Duration = Duration::from_millis(800);
+const SLOW_ANNOUNCE: Duration = Duration::from_millis(1200);
 
 /// Advances a queued batch of `/lab/act` actions. Yields one frame whenever an action
 /// transitions out of the Home screen before running any remaining actions (such as
-/// `open_window`), so egui creates new viewports only on a normal editor frame.
+/// `open_window`), and applies `presenter` + `watch`/`slow` pacing outside Show Mode.
 pub(super) fn advance_act(
     app: &mut LumapApp,
     ctx: &egui::Context,
+    plugin: &Arc<Mutex<plugin::Shared>>,
     batch: ActBatch,
     now: Instant,
     checking: bool,
@@ -28,16 +34,39 @@ pub(super) fn advance_act(
         mut rest,
         resume,
         mut done,
+        mut announced,
     } = batch;
     if now < resume || act::waiting(app, &mut done) {
+        if app.panels.lab.upcoming.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(50));
+        }
         return Some(Wait::Act {
             pending,
             rest,
             resume,
             done,
+            announced,
         });
     }
-    while !rest.is_empty() {
+    while let Some(next_ref) = rest.first() {
+        let live = app.editor.show_mode;
+        let pace = app.panels.lab.pace;
+        let has_place = presenter::place_for_action(next_ref, &app.editor.project).is_some();
+        if !live && pace == Pace::Slow && has_place && !announced {
+            let desc = super::activity::describe_action_text(next_ref);
+            app.panels.lab.upcoming = Some(format!("Lab is about to: {desc}"));
+            ctx.request_repaint_after(Duration::from_millis(50));
+            return Some(Wait::Act {
+                pending,
+                rest,
+                resume: now + SLOW_ANNOUNCE,
+                done,
+                announced: true,
+            });
+        }
+        app.panels.lab.upcoming = None;
+        announced = false;
+
         let action = rest.remove(0);
         if let Action::Wait { ms } = action {
             done.push(serde_json::json!({ "do": "wait", "ok": true }));
@@ -46,6 +75,7 @@ pub(super) fn advance_act(
                 rest,
                 resume: now + Duration::from_millis(ms),
                 done,
+                announced: false,
             });
         }
         if checking && matches!(action, Action::ShowPattern { .. }) {
@@ -54,18 +84,29 @@ pub(super) fn advance_act(
             }));
             continue;
         }
+        presenter::present(app, plugin, &action, now);
         let was_home = app.panels.home;
         done.push(act::run(app, ctx, &action, now));
-        if act::waiting(app, &mut done) || (was_home && !app.panels.home && !rest.is_empty()) {
+        let pace_delay = if !live && has_place && pace != Pace::Instant {
+            WATCH_STEP
+        } else {
+            Duration::ZERO
+        };
+        if act::waiting(app, &mut done)
+            || (was_home && !app.panels.home && !rest.is_empty())
+            || (!rest.is_empty() && !pace_delay.is_zero())
+        {
             ctx.request_repaint();
             return Some(Wait::Act {
                 pending,
                 rest,
-                resume: now,
+                resume: now + pace_delay,
                 done,
+                announced: false,
             });
         }
     }
+    app.panels.lab.upcoming = None;
     pending.reply(Reply::Json(serde_json::json!({ "results": done })));
     None
 }

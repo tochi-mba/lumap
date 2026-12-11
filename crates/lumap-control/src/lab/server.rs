@@ -4,7 +4,7 @@
 
 use super::alias::hide;
 use super::routes::{dispatch, Dispatch, Refusal};
-use super::{LabRequest, Pending, Reply};
+use super::{LabRequest, Pace, Pending, Reply};
 use serde_json::json;
 use std::collections::hash_map::RandomState;
 use std::ffi::OsString;
@@ -12,7 +12,7 @@ use std::hash::{BuildHasher, Hasher};
 use std::io::Read;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
@@ -52,8 +52,14 @@ impl Config {
         spawn: os_thread,
     };
 
-    /// How long a client waits for the app's answer to `request`.
+    /// How long a client waits for the app's answer to `request`, at instant pace.
+    #[cfg(test)]
     pub(crate) fn timeout(&self, request: &LabRequest) -> Duration {
+        self.timeout_with_pace(request, Pace::Instant)
+    }
+
+    /// Like [`Self::timeout`], adding up to 5 minutes for paced `Act` batches.
+    pub(crate) fn timeout_with_pace(&self, request: &LabRequest, pace: Pace) -> Duration {
         match request {
             LabRequest::Scan { .. }
             | LabRequest::Closeup { .. }
@@ -72,6 +78,13 @@ impl Config {
                 }) =>
             {
                 self.long_reply
+            }
+            LabRequest::Act(actions) => {
+                let extra_ms = pace
+                    .per_action_ms()
+                    .saturating_mul(actions.len() as u64)
+                    .min(300_000);
+                self.reply + Duration::from_millis(extra_ms)
             }
             // A photo may first wait for a camera it had to start.
             LabRequest::Camera { .. } | LabRequest::CameraDrift | LabRequest::Preview { .. } => {
@@ -98,6 +111,8 @@ struct Shared {
     waker: Mutex<Option<Box<dyn Fn() + Send>>>,
     /// When the app last took requests.
     drained: Mutex<Option<Instant>>,
+    /// Current pace encoded via [`Pace::to_u8`].
+    pace: AtomicU8,
 }
 
 impl Shared {
@@ -202,6 +217,11 @@ impl LabServer {
         if let Ok(mut slot) = self.shared.waker.lock() {
             *slot = Some(Box::new(wake));
         }
+    }
+
+    /// Updates the server's visible pace so [`Config::timeout_with_pace`] scales `Act` waits.
+    pub fn set_pace(&self, pace: Pace) {
+        self.shared.pace.store(pace.to_u8(), Ordering::Relaxed);
     }
 
     /// Requests waiting for the app; call once per frame. Answer each with [`Pending::reply`],
@@ -324,7 +344,8 @@ impl Worker {
     }
 
     fn ask(&self, request: LabRequest, client: Option<String>) -> Reply {
-        let timeout = self.config.timeout(&request);
+        let pace = Pace::from_u8(self.shared.pace.load(Ordering::Relaxed));
+        let timeout = self.config.timeout_with_pace(&request, pace);
         let (pending, answer) = Pending::with_client(request, client);
         // This only fails once the server is gone, and then `wait` sees the closed channel.
         let _ = self.queue.send(pending);

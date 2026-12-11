@@ -404,6 +404,8 @@ pub fn projector_inspector(
         );
     });
 
+    super::setup_checks::section(ui, editor, id, scanned, actions);
+
     ui.add_space(6.0);
     egui::CollapsingHeader::new("Precise")
         .id_salt(("precise-projector", id))

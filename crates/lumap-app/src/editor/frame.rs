@@ -13,6 +13,7 @@ impl LumapApp {
             .sources
             .set_time(now.duration_since(self.started).as_secs_f64());
         self.editor.sources.sync(&self.editor.project);
+        self.sync_ambient_room_light(now);
         let library = self.panels.step == panels::shell::Step::Content && !self.editor.show_mode;
         let poll_all = library
             && self
@@ -109,6 +110,9 @@ impl LumapApp {
             &mut self.panels,
             &mut actions,
         );
+        let plugin = self.lab.plugin_handle();
+        super::lab::presenter::paint_ring(ctx, &mut self.panels.lab.presenter, &plugin, now);
+        panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
         self.editor.invalidate_frame_scenes();
@@ -261,6 +265,9 @@ impl LumapApp {
             &mut self.panels,
             &mut actions,
         );
+        let plugin = self.lab.plugin_handle();
+        super::lab::presenter::paint_ring(ctx, &mut self.panels.lab.presenter, &plugin, now);
+        panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
         self.editor.invalidate_frame_scenes();
@@ -283,6 +290,9 @@ impl LumapApp {
         self.pace.done(pace::Part::Show, Instant::now());
         self.update_tick(now);
         self.tick_camera(&ctx, now);
+        self.panels.camera_hold = self.live.camera_hold;
+        self.panels.camera_busy = self.live.camera_busy;
+        self.panels.room_light = self.editor.room_light;
         self.tick_playlist(now);
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();
@@ -435,6 +445,7 @@ impl LumapApp {
         let _ = ctx;
         self.run_preference_actions(&actions);
         self.run_camera_actions(&actions);
+        self.run_lab_check_actions(&actions, Instant::now());
         if actions.save {
             self.save();
         }
@@ -446,6 +457,9 @@ impl LumapApp {
         }
         if actions.new {
             self.request(Pending::New);
+        }
+        if actions.new_keep_outputs {
+            self.request(Pending::NewKeepOutputs);
         }
         if let Some(path) = actions.open_path {
             self.request(Pending::Open(path));

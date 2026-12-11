@@ -94,6 +94,31 @@ pub fn card(
             CameraStatus::Off => {}
         }
     });
+    ui.horizontal_wrapped(|ui| {
+        let mut hold = state.camera_hold.is_some();
+        let hold_resp = ui
+            .checkbox(&mut hold, "Keep the camera open")
+            .on_hover_text("Hold the camera open for up to 30 minutes between scans and photos");
+        if hold_resp.changed() {
+            actions.camera_hold_toggle = true;
+        }
+        if let Some(until) = state.camera_hold {
+            if let Some(rem) = until.checked_duration_since(Instant::now()) {
+                let mins = (rem.as_secs_f64() / 60.0).ceil().max(1.0) as u64;
+                ui.label(RichText::new(format!("{mins} min left")).weak().small());
+            }
+        }
+        let mut busy = state.camera_busy;
+        if ui
+            .checkbox(&mut busy, "Camera busy")
+            .on_hover_text(
+                "Release the camera for another app while leaving the projector show alone",
+            )
+            .changed()
+        {
+            actions.camera_busy_toggle = true;
+        }
+    });
     super::turn::row(ui, editor, hub, &device);
     if state.camera_preview && !state.scan_sheet {
         preview(ui, editor, hub, state, &device);

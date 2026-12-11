@@ -36,6 +36,10 @@ pub struct Ambient {
     /// Geographic coordinates used when `sun_schedule` is [`crate::sun::SunSchedule::Solar`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub location: Option<crate::sun::SunLocation>,
+    /// Adapt ambient contrast, stroke thickness, floor, peak brightness, and warmth to the
+    /// measured room light (`camera black` photo or phone remote light sensor).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub adapt_to_room_light: bool,
 }
 
 /// The hours of the local day a piece is shown in, each 0 to 24. A room in daylight needs
@@ -153,6 +157,7 @@ impl Default for Ambient {
             sound_level: 0.8,
             sun_schedule: crate::sun::SunSchedule::default(),
             location: None,
+            adapt_to_room_light: false,
         }
     }
 }

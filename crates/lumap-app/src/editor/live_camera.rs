@@ -621,6 +621,175 @@ impl LumapApp {
             }
         }
     }
+
+    /// Updates `editor.room_light` from dark camera photos or scan black frames and syncs
+    /// [`lumap_sources::SourceSet::set_room_light`] for Ambient room-light adaptation.
+    pub(crate) fn sync_ambient_room_light(&mut self, _now: Instant) {
+        use lumap_sources::room_light::{LightAdaptation, LightSource, RoomLightReading};
+        if self.editor.scan_pattern.is_none()
+            && !self.live.camera_busy
+            && (self.editor.project.blackout || self.editor.open_outputs.is_empty())
+        {
+            if let Some(f) = self.camera.current().and_then(|s| s.latest()) {
+                if !super::lab::warm::cold(Some(&f)) {
+                    self.editor.room_light = Some(RoomLightReading::from_black_frame(&f));
+                }
+            }
+        }
+        if self.editor.room_light.is_none() {
+            if let Some(scan) = self.editor.scans.ready().into_iter().next() {
+                let mut sum = 0u64;
+                let step = (scan.black.data.len() / 256).max(1);
+                let mut n = 0u64;
+                for &v in scan.black.data.iter().step_by(step) {
+                    sum += u64::from(v);
+                    n += 1;
+                }
+                if n > 0 {
+                    #[allow(clippy::cast_precision_loss)]
+                    let luma = ((sum as f32 / n as f32) / 255.0).clamp(0.0, 1.0);
+                    self.editor.room_light = Some(RoomLightReading {
+                        luma,
+                        source: LightSource::CameraBlack,
+                    });
+                }
+            }
+        }
+        let adapt = self
+            .editor
+            .project
+            .ambient
+            .adapt_to_room_light
+            .then_some(self.editor.room_light)
+            .flatten()
+            .map(|r| LightAdaptation::for_luma(r.luma));
+        self.editor.sources.set_room_light(adapt);
+    }
+
+    /// Runs GUI lab-check / test-pattern / camera-hold / closeup / outline actions.
+    pub(crate) fn run_lab_check_actions(&mut self, actions: &panels::Actions, now: Instant) {
+        use lumap_control::lab::LabRequest;
+        if let Some(proj) = &actions.check_placed_one {
+            if !self.live.auto_placed_queue.contains(proj) {
+                self.live.auto_placed_queue.push_back(proj.clone());
+            }
+        }
+        if let Some((proj, maybe_pat)) = &actions.test_pattern {
+            if !self.editor.wall_can_be_borrowed() {
+                self.panels.error = Some(
+                    "A show is running: wait for it to end, or leave show mode, to put up a pattern."
+                        .into(),
+                );
+            } else if let Some(out) = self.editor.project.output(proj).cloned() {
+                if !self.editor.open_outputs.contains(proj) {
+                    self.editor.open_outputs.push(proj.clone());
+                }
+                self.editor.scan_pattern = match maybe_pat {
+                    Some(lumap_control::lab::Pattern::Clear) | None => None,
+                    Some(pat) => super::lab::act::pattern_frame(pat, out.width, out.height)
+                        .ok()
+                        .map(|f| (proj.clone(), Arc::new(f))),
+                };
+            }
+        }
+        if actions.camera_release_hold {
+            self.live.camera_hold = None;
+        } else if actions.camera_hold_toggle {
+            if self.live.camera_hold.is_some() {
+                self.live.camera_hold = None;
+            } else if self.live.camera_busy {
+                self.editor.status = "The camera is busy until it is released.".into();
+            } else {
+                self.hold_camera(now, super::lab::rig::LONGEST_HOLD);
+            }
+        }
+        if actions.camera_release_busy {
+            self.live.camera_busy = false;
+        } else if actions.camera_busy_toggle {
+            self.live.camera_busy = !self.live.camera_busy;
+            if self.live.camera_busy {
+                self.live.camera_hold = None;
+                self.camera.close();
+            }
+        }
+        if let Some((sid, slow)) = &actions.closeup_surface {
+            if let Some((proj, area)) = surface_projector_box(&self.editor, sid) {
+                let _ = self.lab.submit(LabRequest::Closeup {
+                    projector: proj,
+                    area,
+                    levels: None,
+                    finest: None,
+                    slow: *slow,
+                });
+            }
+        }
+        if let Some(sid) = &actions.outline_check_surface {
+            if let Some((proj, points)) = surface_projector_outline(&self.editor, sid) {
+                let _ = self.lab.submit(LabRequest::OutlineCheck {
+                    projector: proj,
+                    outlines: vec![points],
+                    many: false,
+                    step: "either".into(),
+                    reach: None,
+                });
+            }
+        }
+    }
+}
+
+fn surface_projector_box(editor: &super::Editor, sid: &str) -> Option<(String, [u32; 4])> {
+    let s = editor.project.surface(sid)?;
+    let out = editor.project.output(&s.output)?;
+    let pts: Vec<Vec2> = match &s.warp {
+        WarpKind::Quad(q) => q.corners.to_vec(),
+        WarpKind::Bezier(b) => b.control_points.clone(),
+    };
+    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, 0.0_f64, 0.0_f64);
+    for p in pts {
+        let px = (p.x * f64::from(out.width)).clamp(0.0, f64::from(out.width));
+        let py = (p.y * f64::from(out.height)).clamp(0.0, f64::from(out.height));
+        x0 = x0.min(px);
+        y0 = y0.min(py);
+        x1 = x1.max(px);
+        y1 = y1.max(py);
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let left = (x0.floor() as u32).min(out.width.saturating_sub(16));
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let top = (y0.floor() as u32).min(out.height.saturating_sub(16));
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let right = x1.ceil() as u32;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let bottom = y1.ceil() as u32;
+    Some((
+        s.output.clone(),
+        [
+            left,
+            top,
+            right
+                .saturating_sub(left)
+                .max(16)
+                .min(out.width.saturating_sub(left)),
+            bottom
+                .saturating_sub(top)
+                .max(16)
+                .min(out.height.saturating_sub(top)),
+        ],
+    ))
+}
+
+fn surface_projector_outline(editor: &super::Editor, sid: &str) -> Option<(String, Vec<[f64; 2]>)> {
+    let s = editor.project.surface(sid)?;
+    let out = editor.project.output(&s.output)?;
+    let corners = match &s.warp {
+        WarpKind::Quad(q) => q.corners.to_vec(),
+        WarpKind::Bezier(b) => b.outer_quad().corners.to_vec(),
+    };
+    let pts = corners
+        .into_iter()
+        .map(|p| [p.x * f64::from(out.width), p.y * f64::from(out.height)])
+        .collect();
+    Some((s.output.clone(), pts))
 }
 
 /// The nearest quad corner of a surface on `projector` to `n` (normalised), within reach.

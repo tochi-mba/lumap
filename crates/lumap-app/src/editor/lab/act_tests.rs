@@ -134,6 +134,7 @@ fn samples(save_path: &std::path::Path) -> Vec<Action> {
         ),
         s(json!({"do": "snap_edges", "surface": "wall-left", "reach": 8.0})),
         s(json!({"do": "make_level", "surface": "wall-left"})),
+        s(json!({"do": "pace", "pace": "instant"})),
     ]
 }
 
@@ -406,15 +407,18 @@ fn opening_from_home_yields_a_frame_before_opening_a_window() {
     ];
     let (pending, rx) = Pending::new(LabRequest::Act(actions.clone()));
     let now = Instant::now();
+    let plugin = app.lab.plugin_handle();
     // First frame: `open` leaves Home, then yields before `open_window` runs.
     let wait = super::advance_act(
         &mut app,
         &ctx,
+        &plugin,
         super::ActBatch {
             pending,
             rest: actions,
             resume: now,
             done: Vec::new(),
+            announced: false,
         },
         now,
         false,
@@ -429,6 +433,7 @@ fn opening_from_home_yields_a_frame_before_opening_a_window() {
         rest,
         resume,
         done,
+        announced,
     }) = wait
     else {
         panic!("expected Wait::Act to yield for one frame");
@@ -439,11 +444,13 @@ fn opening_from_home_yields_a_frame_before_opening_a_window() {
     let after = super::advance_act(
         &mut app,
         &ctx,
+        &plugin,
         super::ActBatch {
             pending,
             rest,
             resume,
             done,
+            announced,
         },
         now,
         false,

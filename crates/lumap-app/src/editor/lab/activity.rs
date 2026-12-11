@@ -1,6 +1,6 @@
 //! Visible lab activity log, pause/resume gate, and top-bar pill / toast summaries.
 
-use lumap_control::lab::{Action, LabRequest};
+use lumap_control::lab::{Action, LabRequest, Pace};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -49,6 +49,16 @@ pub struct LabUiState {
     pub next_seq: u64,
     /// True while the pill's activity popover is open.
     pub popover_open: bool,
+    /// Active long-task progress card (closeup, check, placed, preview, /lab/record).
+    pub progress: Option<super::progress::TaskProgress>,
+    /// Set by the floating progress card's `"Stop"` button to cancel active long tasks.
+    pub stop_requested: bool,
+    /// Current visible pace (`instant`, `watch`, `slow`).
+    pub pace: Pace,
+    /// Upcoming action preview sentence in `slow` pace (`"Lab is about to: ..."`).
+    pub upcoming: Option<String>,
+    /// Presenter navigation & foreground highlight ring state.
+    pub presenter: super::presenter::PresenterState,
 }
 
 impl LabUiState {
@@ -171,6 +181,11 @@ fn describe_action(action: &Action) -> String {
         .ok()
         .and_then(|v| v.get("do")?.as_str().map(|s| s.replace('_', " ")))
         .unwrap_or_else(|| "act".into())
+}
+
+/// Action label shared with the slow-pace `"Lab is about to: ..."` preview.
+pub(super) fn describe_action_text(action: &Action) -> String {
+    describe_action(action)
 }
 
 /// Records incoming lab activity onto `app.panels.lab` and pushes `'Lab: ...'` toasts outside

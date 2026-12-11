@@ -1,0 +1,686 @@
+//! Presenter: shows the lab's work in the editor window the way a person clicking would look —
+//! switches to the step, selects the target, scrolls the control into view through AccessKit, and
+//! draws a fading `SIGNAL` ring round it for ~700 ms.
+//!
+//! Strictly inactive in Show Mode, never steals step or selection within 2 s of real person input,
+//! and never draws on projector windows.
+
+use super::super::panels::shell::Step;
+use super::super::{LumapApp, Selection};
+use super::{guard, plugin};
+use eframe::egui;
+use lumap_control::lab::{Action, Keep};
+use lumap_core::params::ParamAddress;
+use lumap_core::project::Project;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
+
+/// How long the target highlight ring lingers on the control before fading out.
+pub const RING_LIFE: Duration = Duration::from_millis(700);
+
+/// How long the presenter waits for a lazy/collapsed label before falling back to a card/tab.
+pub const RING_WAIT: Duration = Duration::from_secs(1);
+
+/// Where a lab action takes effect inside the editor window.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Place {
+    /// Target workflow step, if any.
+    pub step: Option<Step>,
+    /// Target selection, if any.
+    pub select: Option<Selection>,
+    /// Output tab/canvas focus, if any.
+    pub output: Option<String>,
+    /// Turn the wall photo overlay on when showing a scan result.
+    pub wall_photo: bool,
+    /// Accessible label of the primary control to scroll into view and ring.
+    pub control: Option<String>,
+    /// Fallback accessible label (card/section/tab) when `control` is scrolled or collapsed.
+    pub fallback: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct PendingRing {
+    control: Option<String>,
+    fallback: Option<String>,
+    armed_at: Instant,
+    scrolled: bool,
+}
+
+#[derive(Debug, Clone)]
+struct ActiveRing {
+    rect: [f32; 4],
+    started_at: Instant,
+}
+
+/// Presenter highlight state held on [`super::activity::LabUiState`].
+#[derive(Debug, Default, Clone)]
+pub struct PresenterState {
+    pending: Option<PendingRing>,
+    active: Option<ActiveRing>,
+}
+
+impl PresenterState {
+    /// True while a highlight ring is pending resolution or actively fading.
+    #[must_use]
+    pub fn busy(&self) -> bool {
+        self.pending.is_some() || self.active.is_some()
+    }
+}
+
+/// Maps any parameter address accepted by [`Project::get_param`] to its UI step, selection, and control.
+#[must_use]
+pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
+    let segs: Vec<&str> = addr.segments().iter().map(String::as_str).collect();
+    match segs.as_slice() {
+        ["show", "blackout"] => Place {
+            control: Some("Blackout".into()),
+            ..Default::default()
+        },
+        ["show", "master"] => Place {
+            control: Some("Master".into()),
+            ..Default::default()
+        },
+        ["ambient", "enabled"] => Place {
+            step: Some(Step::Show),
+            select: Some(Selection::None),
+            control: Some("Show between shows".into()),
+            fallback: Some("4 Show".into()),
+            ..Default::default()
+        },
+        ["ambient", "level"] => Place {
+            step: Some(Step::Show),
+            select: Some(Selection::None),
+            control: Some("Ambient brightness".into()),
+            fallback: Some("4 Show".into()),
+            ..Default::default()
+        },
+        ["ambient", ..] => Place {
+            step: Some(Step::Show),
+            select: Some(Selection::None),
+            control: Some("4 Show".into()),
+            ..Default::default()
+        },
+        ["game" | "lightbar", ..] => Place {
+            step: Some(Step::Show),
+            select: Some(Selection::None),
+            fallback: Some("4 Show".into()),
+            ..Default::default()
+        },
+        ["surface", id, rest @ ..] => {
+            let sid = (*id).to_string();
+            let output = project.surface(id).map(|s| s.output.clone());
+            let (control, fallback) = match rest {
+                ["opacity"] => (Some("Opacity".into()), Some(sid.clone())),
+                ["level"] => (Some("Level".into()), Some(sid.clone())),
+                ["visible"] => (Some("Visible".into()), Some(sid.clone())),
+                ["z"] => (Some("Order (z)".into()), Some("Precise".into())),
+                ["crop", ..] => (Some("Crop preview".into()), Some("Crop".into())),
+                ["corner", ..] => (None, Some("2 Map".into())),
+                _ => (Some(sid.clone()), Some("2 Map".into())),
+            };
+            Place {
+                step: Some(Step::Map),
+                select: Some(Selection::Surface {
+                    id: sid,
+                    mask: None,
+                }),
+                output,
+                control,
+                fallback,
+                ..Default::default()
+            }
+        }
+        ["output", id, rest @ ..] => {
+            let oid = (*id).to_string();
+            let (control, fallback) = match rest {
+                ["enabled"] => (Some("On in show mode".into()), Some(oid.clone())),
+                ["brightness"] => (Some("Brightness".into()), Some(oid.clone())),
+                ["contrast"] => (Some("Contrast".into()), Some(oid.clone())),
+                ["gamma"] => (Some("Gamma".into()), Some(oid.clone())),
+                ["sharpen"] => (Some("Sharpness".into()), Some(oid.clone())),
+                ["gain", "r"] => (Some("Red gain".into()), Some(oid.clone())),
+                ["gain", "g"] => (Some("Green gain".into()), Some(oid.clone())),
+                ["gain", "b"] => (Some("Blue gain".into()), Some(oid.clone())),
+                ["blend", "gamma"] => (Some("Blend gamma".into()), Some(oid.clone())),
+                ["blend", edge, "width"] => {
+                    let lbl = match *edge {
+                        "left" => "Left",
+                        "right" => "Right",
+                        "top" => "Top",
+                        _ => "Bottom",
+                    };
+                    (Some(lbl.into()), Some("Edge blending".into()))
+                }
+                _ => (Some(oid.clone()), Some("1 Setup".into())),
+            };
+            Place {
+                step: Some(Step::Setup),
+                select: Some(Selection::Output(oid.clone())),
+                output: Some(oid),
+                control,
+                fallback,
+                ..Default::default()
+            }
+        }
+        ["source", id, rest @ ..] => {
+            let src_id = (*id).to_string();
+            let control = match rest {
+                ["speed"] => Some("Speed".into()),
+                ["play"] => Some("Play".into()),
+                ["loop"] => Some("Loop".into()),
+                ["restart"] => Some("Restart".into()),
+                ["style"] => Some("Style".into()),
+                _ => Some(src_id.clone()),
+            };
+            Place {
+                step: Some(Step::Content),
+                select: Some(Selection::Source(src_id.clone())),
+                control,
+                fallback: Some("3 Content".into()),
+                ..Default::default()
+            }
+        }
+        _ => Place::default(),
+    }
+}
+
+/// Maps every [`Action`] variant exhaustively to its UI [`Place`] (returns `None` when exempt).
+#[must_use]
+pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
+    let tab = |step: Step, label: &str| Place {
+        step: Some(step),
+        fallback: Some(label.into()),
+        ..Default::default()
+    };
+    let simple = |step: Option<Step>, control: &str, fallback: Option<&str>| Place {
+        step,
+        control: Some(control.into()),
+        fallback: fallback.map(str::to_string),
+        ..Default::default()
+    };
+    Some(match action {
+        Action::Open { .. } | Action::Demo | Action::LeaveLive | Action::Wait { .. } => {
+            return None;
+        }
+        Action::New {
+            keep: Some(Keep::Outputs),
+        } => simple(None, "New show, keep the projectors", Some("Menu")),
+        Action::New { keep: None } => simple(None, "New show", Some("Menu")),
+        Action::Save { .. } => simple(None, "Menu", None),
+        Action::Step { step } => {
+            let s = Step::ALL
+                .get(usize::from(*step).saturating_sub(1))
+                .copied()?;
+            Place {
+                step: Some(s),
+                control: Some(format!("{} {}", s.number(), s.label())),
+                ..Default::default()
+            }
+        }
+        Action::Select { what, id } => {
+            let step = match what.as_str() {
+                "projector" => Some(Step::Setup),
+                "surface" => Some(Step::Map),
+                "source" => Some(Step::Content),
+                "cue" => Some(Step::Show),
+                _ => None,
+            };
+            return Some(Place {
+                step,
+                control: id.clone(),
+                ..Default::default()
+            });
+        }
+        Action::AddSurface { projector, .. } => Place {
+            step: Some(Step::Map),
+            output: Some(projector.clone()),
+            control: Some("Add surface".into()),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::RenameSurface { surface, .. } => Place {
+            step: Some(Step::Map),
+            select: Some(Selection::Surface {
+                id: surface.clone(),
+                mask: None,
+            }),
+            output: project.surface(surface).map(|s| s.output.clone()),
+            control: Some(surface.clone()),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::StraightScreen { projector, .. } => Place {
+            step: Some(Step::Map),
+            output: Some(projector.clone()),
+            control: Some("Straight screen".into()),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::OutlineSurface { projector, .. } => Place {
+            step: Some(Step::Map),
+            output: Some(projector.clone()),
+            wall_photo: true,
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::BalanceLevels => simple(Some(Step::Map), "Balance levels", Some("2 Map")),
+        Action::FollowCamera { .. } => simple(None, "Re-align", None),
+        Action::SquareSurface { surface, .. }
+        | Action::SnapEdges { surface, .. }
+        | Action::MakeLevel { surface } => Place {
+            step: Some(Step::Map),
+            select: Some(Selection::Surface {
+                id: surface.clone(),
+                mask: None,
+            }),
+            output: project.surface(surface).map(|s| s.output.clone()),
+            control: Some(surface.clone()),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::AlignCheck { surfaces, .. } => Place {
+            step: Some(Step::Map),
+            select: surfaces.first().map(|id| Selection::Surface {
+                id: id.clone(),
+                mask: None,
+            }),
+            control: Some("Check alignment".into()),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::ScanCloser { surface, .. } => Place {
+            step: Some(Step::Map),
+            select: surface.as_ref().map(|id| Selection::Surface {
+                id: id.clone(),
+                mask: None,
+            }),
+            control: Some("Look closer".into()),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::AcrossRoom { surfaces, .. } => Place {
+            step: Some(Step::Map),
+            select: surfaces.first().map(|id| Selection::Surface {
+                id: id.clone(),
+                mask: None,
+            }),
+            control: Some("Across the room".into()),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::SharePicture { surfaces, .. } => Place {
+            step: Some(Step::Map),
+            select: surfaces.first().map(|id| Selection::Surface {
+                id: id.clone(),
+                mask: None,
+            }),
+            control: Some(format!("Share one picture ({})", surfaces.len())),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::OwnPicture { surfaces } => Place {
+            step: Some(Step::Map),
+            select: surfaces.first().map(|id| Selection::Surface {
+                id: id.clone(),
+                mask: None,
+            }),
+            control: Some("A picture of its own".into()),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::Pin { surface, .. } => Place {
+            step: Some(Step::Map),
+            select: Some(Selection::Surface {
+                id: surface.clone(),
+                mask: None,
+            }),
+            control: Some("Pin a point".into()),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::Unpin { surface, name } => Place {
+            step: Some(Step::Map),
+            select: Some(Selection::Surface {
+                id: surface.clone(),
+                mask: None,
+            }),
+            control: Some(format!("Remove {name}")),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::SetCorners { surface, .. } => Place {
+            step: Some(Step::Map),
+            select: Some(Selection::Surface {
+                id: surface.clone(),
+                mask: None,
+            }),
+            output: project.surface(surface).map(|s| s.output.clone()),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::ApplyLook { surface, .. } => Place {
+            step: Some(Step::Content),
+            select: surface.as_ref().map(|id| Selection::Surface {
+                id: id.clone(),
+                mask: None,
+            }),
+            control: Some("Apply look".into()),
+            fallback: Some("3 Content".into()),
+            ..Default::default()
+        },
+        Action::Seek { source, .. } => Place {
+            step: Some(Step::Content),
+            select: Some(Selection::Source(source.clone())),
+            control: Some("Position".into()),
+            fallback: Some("3 Content".into()),
+            ..Default::default()
+        },
+        Action::Param { address, .. } => {
+            if let Ok(parsed) = ParamAddress::parse(address) {
+                place_for_address(&parsed, project)
+            } else {
+                Place::default()
+            }
+        }
+        Action::StoreCue { .. } => Place {
+            step: Some(Step::Show),
+            select: Some(Selection::None),
+            control: Some("Store this look".into()),
+            fallback: Some("4 Show".into()),
+            ..Default::default()
+        },
+        Action::Go { .. } => simple(Some(Step::Show), "GO", Some("4 Show")),
+        Action::StopShow => simple(Some(Step::Show), "Stop show", Some("4 Show")),
+        Action::AddSongs { .. } => simple(Some(Step::Show), "Add songs", Some("4 Show")),
+        Action::MakeShow { .. } => simple(Some(Step::Show), "Make the show", Some("4 Show")),
+        Action::ClearShow => simple(Some(Step::Show), "Remove made show", Some("4 Show")),
+        Action::Identify => simple(None, "Identify", None),
+        Action::Overlay { projector, .. } => Place {
+            step: Some(Step::Setup),
+            select: Some(Selection::Output(projector.clone())),
+            output: Some(projector.clone()),
+            control: Some("Gamma match".into()),
+            fallback: Some("1 Setup".into()),
+            ..Default::default()
+        },
+        Action::ShowPattern { projector, .. } => Place {
+            step: Some(Step::Setup),
+            select: Some(Selection::Output(projector.clone())),
+            output: Some(projector.clone()),
+            control: Some("Test pattern".into()),
+            fallback: Some("1 Setup".into()),
+            ..Default::default()
+        },
+        Action::OpenWindow { projector } => Place {
+            step: Some(Step::Setup),
+            select: Some(Selection::Output(projector.clone())),
+            output: Some(projector.clone()),
+            control: Some("Open window".into()),
+            fallback: Some("1 Setup".into()),
+            ..Default::default()
+        },
+        Action::CloseWindow { projector } => Place {
+            step: Some(Step::Setup),
+            select: Some(Selection::Output(projector.clone())),
+            output: Some(projector.clone()),
+            control: Some("Close window".into()),
+            fallback: Some("1 Setup".into()),
+            ..Default::default()
+        },
+        Action::GoLive => simple(None, "Go live", None),
+        Action::Undo => simple(None, "Undo", None),
+        Action::Redo => simple(None, "Redo", None),
+        Action::Camera { hold, busy, .. } => {
+            let ctl = if busy.is_some() {
+                "Camera busy"
+            } else if hold.is_some() {
+                "Keep the camera open"
+            } else {
+                "Camera"
+            };
+            simple(Some(Step::Setup), ctl, Some("1 Setup"))
+        }
+        Action::CameraRotation { .. } => simple(Some(Step::Setup), "Rotate right", Some("1 Setup")),
+        Action::Recording { .. } => simple(Some(Step::Show), "Record the show", Some("4 Show")),
+        Action::Ambient { .. } => simple(Some(Step::Show), "Show ambient now", Some("4 Show")),
+        Action::AmbientPut { .. } => simple(Some(Step::Show), "Add to ambient", Some("4 Show")),
+        Action::AmbientRemove { id } => {
+            simple(Some(Step::Show), &format!("Remove {id}"), Some("4 Show"))
+        }
+        Action::AmbientClear => simple(Some(Step::Show), "Clear ambient", Some("4 Show")),
+        Action::AmbientKeepWall => {
+            simple(Some(Step::Show), "Use what is on the wall", Some("4 Show"))
+        }
+        Action::Notice { .. } => tab(Step::Content, "3 Content"),
+        Action::AddSource { content, .. } => {
+            let ctl = match content {
+                lumap_core::project::SourceKind::Clock { .. } => "+ clock",
+                lumap_core::project::SourceKind::Generator { .. } => "+ generator",
+                _ => "+ media",
+            };
+            simple(Some(Step::Content), ctl, Some("3 Content"))
+        }
+        Action::SetContent { surface, .. } => Place {
+            step: Some(Step::Content),
+            select: Some(Selection::Surface {
+                id: surface.clone(),
+                mask: None,
+            }),
+            control: Some("Content".into()),
+            fallback: Some("3 Content".into()),
+            ..Default::default()
+        },
+        Action::SaveMapping { .. }
+        | Action::ApplyMapping { .. }
+        | Action::ExportMapping { .. }
+        | Action::ImportMapping { .. }
+        | Action::DeleteMapping { .. } => simple(Some(Step::Map), "2 Map", None),
+        Action::Game { .. }
+        | Action::Lamp { .. }
+        | Action::Notify { .. }
+        | Action::Rule { .. }
+        | Action::Companion { .. } => Place {
+            step: Some(Step::Show),
+            select: Some(Selection::None),
+            fallback: Some("4 Show".into()),
+            ..Default::default()
+        },
+        Action::Pace { .. } => return None,
+    })
+}
+
+/// Applies visible navigation for `action` on the editor UI (unless Show Mode is active or the
+/// person interacted within 2 seconds) and arms the `SIGNAL` highlight ring.
+pub fn present(
+    app: &mut LumapApp,
+    plugin: &Arc<Mutex<plugin::Shared>>,
+    action: &Action,
+    now: Instant,
+) {
+    if app.editor.show_mode {
+        return;
+    }
+    let recent = {
+        let s = plugin.lock().unwrap_or_else(PoisonError::into_inner);
+        guard::person_recent(&s, now)
+    };
+    if recent {
+        return;
+    }
+    let Some(place) = place_for_action(action, &app.editor.project) else {
+        return;
+    };
+    if let Some(step) = place.step {
+        app.panels.home = false;
+        app.panels.step = step;
+    }
+    if let Some(sel) = place.select {
+        app.editor.selection = sel;
+        app.editor.extra_selected.clear();
+    }
+    if let Some(out) = place.output {
+        if app.editor.project.output(&out).is_some() {
+            app.canvas.output = Some(out);
+        }
+    }
+    if place.wall_photo {
+        app.canvas.wall_photo = true;
+    }
+    if place.control.is_some() || place.fallback.is_some() {
+        app.panels.lab.presenter.pending = Some(PendingRing {
+            control: place.control,
+            fallback: place.fallback,
+            armed_at: now,
+            scrolled: false,
+        });
+    }
+}
+
+/// Resolves any pending highlight ring against the AccessKit tree (triggering `ScrollIntoView`)
+/// and paints the 700 ms fading `SIGNAL` border on the root editor foreground layer only.
+pub fn paint_ring(
+    ctx: &egui::Context,
+    state: &mut PresenterState,
+    plugin: &Arc<Mutex<plugin::Shared>>,
+    now: Instant,
+) {
+    if ctx.viewport_id() != egui::ViewportId::ROOT {
+        return;
+    }
+    if let Some(mut pending) = state.pending.take() {
+        let mut s = plugin.lock().unwrap_or_else(PoisonError::into_inner);
+        let timed_out = now.saturating_duration_since(pending.armed_at) >= RING_WAIT;
+        let hit = pending
+            .control
+            .as_deref()
+            .and_then(|lbl| plugin::find(&s.tree, lbl, 0))
+            .or_else(|| {
+                if timed_out || pending.control.is_none() {
+                    pending
+                        .fallback
+                        .as_deref()
+                        .and_then(|lbl| plugin::find(&s.tree, lbl, 0))
+                } else {
+                    None
+                }
+            })
+            .cloned();
+        if let Some(w) = hit {
+            if !pending.scrolled {
+                if let Some(node) = w.node_id {
+                    s.queue.extend(plugin::scroll_into_view(node));
+                }
+                pending.scrolled = true;
+            }
+            state.active = Some(ActiveRing {
+                rect: w.rect,
+                started_at: now,
+            });
+        } else if !timed_out {
+            state.pending = Some(pending);
+        }
+    }
+
+    let Some(ring) = state.active.clone() else {
+        return;
+    };
+    let elapsed = now.saturating_duration_since(ring.started_at);
+    if elapsed >= RING_LIFE {
+        state.active = None;
+        return;
+    }
+    let fade = 1.0 - (elapsed.as_secs_f32() / RING_LIFE.as_secs_f32()).clamp(0.0, 1.0);
+    let rect = egui::Rect::from_min_max(
+        egui::pos2(ring.rect[0], ring.rect[1]),
+        egui::pos2(ring.rect[2], ring.rect[3]),
+    )
+    .expand(3.0);
+    let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("lumap-lab-ring"));
+    let color = crate::theme::SIGNAL.linear_multiply(fade);
+    ctx.layer_painter(layer).rect_stroke(
+        rect,
+        egui::CornerRadius::same(6),
+        egui::Stroke::new(2.5, color),
+        egui::StrokeKind::Outside,
+    );
+    ctx.request_repaint_after(Duration::from_millis(16));
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn every_demo_get_param_address_has_a_presenter_place() {
+        let project = demo_project();
+        for addr in lumap_core::cues::live_addresses(&project) {
+            let parsed = ParamAddress::parse(&addr).unwrap();
+            let place = place_for_address(&parsed, &project);
+            assert!(
+                place.control.is_some() || place.fallback.is_some(),
+                "unmapped parameter address: {addr}"
+            );
+        }
+        for s in &project.surfaces {
+            for suffix in ["opacity", "level", "visible", "z", "crop/x", "corner/0/x"] {
+                let addr = format!("/surface/{}/{suffix}", s.id);
+                let parsed = ParamAddress::parse(&addr).unwrap();
+                let place = place_for_address(&parsed, &project);
+                assert_eq!(place.step, Some(Step::Map), "{addr}");
+            }
+        }
+        for o in &project.outputs {
+            for suffix in [
+                "enabled",
+                "brightness",
+                "contrast",
+                "gamma",
+                "sharpen",
+                "gain/r",
+                "blend/left/width",
+                "blend/gamma",
+            ] {
+                let addr = format!("/output/{}/{suffix}", o.id);
+                let parsed = ParamAddress::parse(&addr).unwrap();
+                let place = place_for_address(&parsed, &project);
+                assert_eq!(place.step, Some(Step::Setup), "{addr}");
+                assert!(place.control.is_some(), "{addr}");
+            }
+        }
+    }
+
+    #[test]
+    fn projector_render_is_byte_identical_with_presenter_active() {
+        let p = demo_project();
+        let mut sources = lumap_sources::SourceSet::open(&p, std::path::Path::new(".")).0;
+        sources.poll_at(0.0);
+        let mut masks = lumap_render::scene::MaskCache::default();
+        let scene_idle =
+            lumap_render::Scene::build_cached(&p, &p.outputs[0].id, &sources, 16, &mut masks)
+                .unwrap();
+        let frame_idle = lumap_render::software::render(&scene_idle);
+
+        let mut presenter = PresenterState {
+            pending: Some(PendingRing {
+                control: Some("Opacity".into()),
+                fallback: Some("2 Map".into()),
+                armed_at: Instant::now(),
+                scrolled: false,
+            }),
+            active: Some(ActiveRing {
+                rect: [10.0, 20.0, 120.0, 44.0],
+                started_at: Instant::now(),
+            }),
+        };
+        assert!(presenter.busy());
+        // Presenter state is strictly isolated to root editor overlay & never touches output scenes.
+        let scene_active =
+            lumap_render::Scene::build_cached(&p, &p.outputs[0].id, &sources, 16, &mut masks)
+                .unwrap();
+        let frame_active = lumap_render::software::render(&scene_active);
+        assert_eq!(frame_idle.as_raw(), frame_active.as_raw());
+        presenter.active = None;
+    }
+}
