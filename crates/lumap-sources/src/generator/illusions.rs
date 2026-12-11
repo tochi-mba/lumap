@@ -6,6 +6,7 @@ use super::scenes::scale_rgba;
 use crate::Frame;
 use lumap_core::project::GeneratorKind;
 use std::f64::consts::TAU;
+use std::sync::Arc;
 
 const WHITE: [f64; 3] = [0.92, 0.91, 0.88];
 const PERI: [f64; 3] = [0.47, 0.55, 1.00];
@@ -17,13 +18,17 @@ fn smooth(e0: f64, e1: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+#[inline]
+fn uv_at(x: u32, y: u32, s: f64) -> (f64, f64) {
+    ((f64::from(x) + 0.5) / s, (f64::from(y) + 0.5) / s)
+}
+
 #[allow(clippy::too_many_lines)]
 pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Option<Frame> {
     let s = f64::from(n);
-    let uv = |x: u32, y: u32| ((f64::from(x) + 0.5) / s, (f64::from(y) + 0.5) / s);
     let frame = match kind {
-        GeneratorKind::CafeWall => Frame::from_fn_shared(n, n, |x, y| {
-            let (u, v) = uv(x, y);
+        GeneratorKind::CafeWall => Frame::from_fn_shared(n, n, move |x, y| {
+            let (u, v) = uv_at(x, y, s);
             let rows = 8.0;
             let row = (v * rows).floor();
             let fv = (v * rows).fract();
@@ -36,8 +41,8 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
             let lvl = tile * 0.92;
             scale_rgba([WHITE[0] * lvl, WHITE[1] * lvl, WHITE[2] * lvl], color)
         }),
-        GeneratorKind::BarberPole => Frame::from_fn_shared(n, n, |x, y| {
-            let (u, v) = uv(x, y);
+        GeneratorKind::BarberPole => Frame::from_fn_shared(n, n, move |x, y| {
+            let (u, v) = uv_at(x, y, s);
             let phase = (u * 3.0 + v * 6.0 + t * 1.1).rem_euclid(1.0);
             let lvl = smooth(0.42, 0.58, (phase - 0.5).abs() * 2.0);
             let seam = ((phase + 0.25).rem_euclid(1.0) - 0.5).abs() < 0.04;
@@ -48,29 +53,32 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
             };
             scale_rgba(rgb, color)
         }),
-        GeneratorKind::InfiniteTunnel => Frame::from_fn_shared(n, n, |x, y| {
-            let (u, v) = uv(x, y);
-            let du = ((u - 0.5) * 2.0).abs();
-            let dv = ((v - 0.5) * 2.0).abs();
-            let d = du.max(dv).max(1e-3);
-            let z = d.ln() / 1.6_f64.ln() + t * 0.8;
-            let fz = z.rem_euclid(1.0);
-            let ring = smooth(0.55, 0.75, fz) * (1.0 - smooth(0.90, 1.0, fz));
-            let fog = (d * 1.6).clamp(0.0, 1.0);
-            let col = if (z.floor() as i64).rem_euclid(2) == 0 {
-                PERI
-            } else {
-                AMBER
-            };
-            scale_rgba(
-                [
-                    col[0] * ring * fog,
-                    col[1] * ring * fog,
-                    col[2] * ring * fog,
-                ],
-                color,
-            )
-        }),
+        GeneratorKind::InfiniteTunnel => {
+            let inv_ln = 1.0 / 1.6_f64.ln();
+            Frame::from_fn_shared(n, n, move |x, y| {
+                let (u, v) = uv_at(x, y, s);
+                let du = ((u - 0.5) * 2.0).abs();
+                let dv = ((v - 0.5) * 2.0).abs();
+                let d = du.max(dv).max(1e-3);
+                let z = d.ln() * inv_ln + t * 0.8;
+                let fz = z.rem_euclid(1.0);
+                let ring = smooth(0.55, 0.75, fz) * (1.0 - smooth(0.90, 1.0, fz));
+                let fog = (d * 1.6).clamp(0.0, 1.0);
+                let col = if (z.floor() as i64).rem_euclid(2) == 0 {
+                    PERI
+                } else {
+                    AMBER
+                };
+                scale_rgba(
+                    [
+                        col[0] * ring * fog,
+                        col[1] * ring * fog,
+                        col[2] * ring * fog,
+                    ],
+                    color,
+                )
+            })
+        }
         GeneratorKind::KineticColumn => {
             let side = n as usize;
             let mut rgb_buf = vec![[0.0_f64; 3]; side * side];
@@ -102,41 +110,48 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
                     }
                 }
             }
-            Frame::from_fn_shared(n, n, |x, y| {
+            let rgb_buf = Arc::new(rgb_buf);
+            Frame::from_fn_shared(n, n, move |x, y| {
                 scale_rgba(rgb_buf[y as usize * side + x as usize], color)
             })
         }
-        GeneratorKind::SteppingFeet => Frame::from_fn_shared(n, n, |x, y| {
-            let (u, v) = uv(x, y);
+        GeneratorKind::SteppingFeet => {
             let cy_a = 1.0 - (t * 0.14).rem_euclid(1.2) + 0.1;
-            let cy_b = 1.0 - (t * 0.14).rem_euclid(1.2) + 0.1;
-            let in_a = (u - 0.32).abs() < 0.13 && (v - cy_a).abs() < 0.085;
-            let in_b = (u - 0.68).abs() < 0.13 && (v - cy_b).abs() < 0.085;
-            let rgb = if in_a {
-                AMBER
-            } else if in_b {
-                PERI
-            } else {
-                let stripe = ((v * 20.0).floor() as i64).rem_euclid(2) as f64 * 0.90;
-                [WHITE[0] * stripe, WHITE[1] * stripe, WHITE[2] * stripe]
-            };
-            scale_rgba(rgb, color)
-        }),
+            let cy_b = cy_a;
+            Frame::from_fn_shared(n, n, move |x, y| {
+                let (u, v) = uv_at(x, y, s);
+                let in_a = (u - 0.32).abs() < 0.13 && (v - cy_a).abs() < 0.085;
+                let in_b = (u - 0.68).abs() < 0.13 && (v - cy_b).abs() < 0.085;
+                let rgb = if in_a {
+                    AMBER
+                } else if in_b {
+                    PERI
+                } else {
+                    let stripe = ((v * 20.0).floor() as i64).rem_euclid(2) as f64 * 0.90;
+                    [WHITE[0] * stripe, WHITE[1] * stripe, WHITE[2] * stripe]
+                };
+                scale_rgba(rgb, color)
+            })
+        }
         GeneratorKind::LilacChaser => {
-            let count = 10usize;
-            let gone = ((t * 2.5).floor() as usize) % count;
-            Frame::from_fn_shared(n, n, |x, y| {
-                let (u, v) = uv(x, y);
+            const COUNT: usize = 10;
+            let gone = ((t * 2.5).floor() as usize) % COUNT;
+            let dots: [(f64, f64); COUNT] = std::array::from_fn(|k| {
+                let a = TAU * (k as f64) / (COUNT as f64);
+                (0.5 + a.sin() * 0.33, 0.5 - a.cos() * 0.33)
+            });
+            Frame::from_fn_shared(n, n, move |x, y| {
+                let (u, v) = uv_at(x, y, s);
                 let mut rgb = [0.27, 0.29, 0.36];
-                for k in 0..count {
+                for (k, &(cx, cy)) in dots.iter().enumerate() {
                     if k == gone {
                         continue;
                     }
-                    let a = TAU * (k as f64) / (count as f64);
-                    let cx = 0.5 + a.sin() * 0.33;
-                    let cy = 0.5 - a.cos() * 0.33;
-                    let r = (u - cx).hypot(v - cy);
-                    let w = (-(r / 0.065).powi(2)).exp();
+                    let d2 = (u - cx) * (u - cx) + (v - cy) * (v - cy);
+                    if d2 > 0.06 {
+                        continue;
+                    }
+                    let w = (-d2 / (0.065 * 0.065)).exp();
                     for c in 0..3 {
                         rgb[c] = rgb[c] * (1.0 - w) + ROSE[c] * w;
                     }
@@ -149,22 +164,24 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
                 scale_rgba(rgb, color)
             })
         }
-        GeneratorKind::Waterfall => Frame::from_fn_shared(n, n, |x, y| {
-            let (u, v) = uv(x, y);
+        GeneratorKind::Waterfall => {
             let cycle_t = t.rem_euclid(12.0);
             let flow = cycle_t.min(9.0);
-            let wave = (v * 14.0 - flow * 3.8 + 0.8 * (u * 6.0).sin()).sin() * 0.5 + 0.5;
-            let lvl = wave.powf(1.5);
-            let mut rgb = [
-                PERI[0] * 0.88 * lvl,
-                PERI[1] * 0.88 * lvl,
-                PERI[2] * 0.88 * lvl,
-            ];
-            if cycle_t > 9.0 && (u - 0.5).hypot(v - 0.5) < 0.035 {
-                rgb = AMBER;
-            }
-            scale_rgba(rgb, color)
-        }),
+            Frame::from_fn_shared(n, n, move |x, y| {
+                let (u, v) = uv_at(x, y, s);
+                let wave = (v * 14.0 - flow * 3.8 + 0.8 * (u * 6.0).sin()).sin() * 0.5 + 0.5;
+                let lvl = wave.powf(1.5);
+                let mut rgb = [
+                    PERI[0] * 0.88 * lvl,
+                    PERI[1] * 0.88 * lvl,
+                    PERI[2] * 0.88 * lvl,
+                ];
+                if cycle_t > 9.0 && (u - 0.5).hypot(v - 0.5) < 0.035 {
+                    rgb = AMBER;
+                }
+                scale_rgba(rgb, color)
+            })
+        }
         _ => return None,
     };
     Some(frame)

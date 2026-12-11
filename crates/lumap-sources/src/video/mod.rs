@@ -14,7 +14,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::mpsc::{sync_channel, Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Frames wider than this are decoded at reduced size.
 pub const MAX_WIDTH: u32 = 1920;
@@ -256,6 +256,30 @@ fn seek_seconds(first: i64, fps: f64) -> Option<f64> {
     (first > 0 && fps > 0.0).then(|| (first as f64 - 0.5) / fps)
 }
 
+fn take_video_buf(free: &Arc<Mutex<Vec<Vec<u8>>>>, bytes: usize) -> Vec<u8> {
+    if let Ok(mut pool) = free.lock() {
+        while let Some(mut v) = pool.pop() {
+            if v.len() == bytes || v.capacity() >= bytes {
+                v.resize(bytes, 0);
+                return v;
+            }
+        }
+    }
+    vec![0u8; bytes]
+}
+
+fn recycle_video_frame(free: &Arc<Mutex<Vec<Vec<u8>>>>, frame: Arc<Frame>, expected_bytes: usize) {
+    if let Ok(raw) = Arc::try_unwrap(frame) {
+        if raw.rgba.len() == expected_bytes {
+            if let Ok(mut pool) = free.lock() {
+                if pool.len() < QUEUE_DEPTH + 2 {
+                    pool.push(raw.rgba);
+                }
+            }
+        }
+    }
+}
+
 impl Decoder {
     /// Starts decoding at the film's frame `first`.
     fn spawn(
@@ -264,6 +288,7 @@ impl Decoder {
         size: (u32, u32),
         first: i64,
         fps: f64,
+        free_bufs: &Arc<Mutex<Vec<Vec<u8>>>>,
     ) -> Result<Self, SourceError> {
         let mut command = crate::live_input::background(&tools.ffmpeg);
         command.args(["-v", "error", "-nostdin"]);
@@ -300,12 +325,13 @@ impl Decoder {
             .ok_or_else(|| SourceError::Video(path.to_path_buf(), "no stdout".into()))?;
         let (tx, rx) = sync_channel(QUEUE_DEPTH);
         let (w, h) = size;
+        let free = Arc::clone(free_bufs);
         std::thread::Builder::new()
             .name("lumap-video".into())
             .spawn(move || {
                 let bytes = (w as usize) * (h as usize) * 4;
                 loop {
-                    let mut buf = vec![0u8; bytes];
+                    let mut buf = take_video_buf(&free, bytes);
                     if stdout.read_exact(&mut buf).is_err() {
                         break;
                     }
@@ -392,6 +418,8 @@ pub struct VideoSource {
     started: Option<f64>,
     /// When nothing began to show it, while nothing shows it.
     resting: Option<f64>,
+    /// Shared recycled frame buffer pool returned to the decoder thread.
+    free_bufs: Arc<Mutex<Vec<Vec<u8>>>>,
     /// Set when the decoder could not be (re)started; shown to the user.
     pub error: Option<String>,
 }
@@ -414,6 +442,7 @@ impl VideoSource {
             now: 0.0,
             started: None,
             resting: None,
+            free_bufs: Arc::new(Mutex::new(Vec::new())),
             error: None,
         };
         v.restart();
@@ -441,6 +470,7 @@ impl VideoSource {
             now: 0.0,
             started: Some(0.0),
             resting: None,
+            free_bufs: Arc::new(Mutex::new(Vec::new())),
             error: None,
         }
     }
@@ -471,7 +501,14 @@ impl VideoSource {
         // The old one goes first: two decoders at once is what a slow computer least needs.
         self.decoder = None;
         self.started = Some(self.now);
-        match Decoder::spawn(&self.tools, &self.path, self.size, first, self.info.fps) {
+        match Decoder::spawn(
+            &self.tools,
+            &self.path,
+            self.size,
+            first,
+            self.info.fps,
+            &self.free_bufs,
+        ) {
             Ok(d) => {
                 self.decoder = Some(d);
                 self.error = None;
@@ -543,11 +580,14 @@ impl FrameSource for VideoSource {
         let target = (self.transport.position * self.info.fps).floor() as i64;
         let mut needs_restart = false;
         let mut jump = None;
+        let expected_bytes = (self.size.0 as usize) * (self.size.1 as usize) * 4;
         if let Some(d) = &mut self.decoder {
             while d.index < target {
                 match d.next() {
                     Some(f) => {
-                        self.current = Some(Arc::new(f));
+                        if let Some(prev) = self.current.replace(Arc::new(f)) {
+                            recycle_video_frame(&self.free_bufs, prev, expected_bytes);
+                        }
                         self.shown_index = Some(d.index);
                     }
                     None => break,

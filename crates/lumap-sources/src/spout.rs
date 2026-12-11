@@ -10,6 +10,8 @@
 
 use crate::{Frame, FrameSource};
 use std::sync::Arc;
+#[cfg(windows)]
+use std::sync::Mutex;
 
 /// Receives frames from a named Spout sender.
 pub struct SpoutReceiver {
@@ -17,18 +19,24 @@ pub struct SpoutReceiver {
     connected: bool,
     last: Option<Arc<Frame>>,
     #[cfg(windows)]
+    free_bufs: Arc<Mutex<Vec<Vec<u8>>>>,
+    #[cfg(windows)]
     native: Option<native::Native>,
 }
 
 impl SpoutReceiver {
     /// Creates a receiver for `sender`; empty means "the active sender".
     pub fn new(sender: &str) -> Self {
+        #[cfg(windows)]
+        let free_bufs = Arc::new(Mutex::new(Vec::new()));
         Self {
             sender: sender.to_string(),
             connected: false,
             last: None,
             #[cfg(windows)]
-            native: native::Native::open(sender),
+            native: native::Native::open(sender, Arc::clone(&free_bufs)),
+            #[cfg(windows)]
+            free_bufs,
         }
     }
 
@@ -46,7 +54,20 @@ impl SpoutReceiver {
     /// receiver's copy path.
     pub fn push_frame(&mut self, frame: Frame) {
         self.connected = true;
-        self.last = Some(Arc::new(frame));
+        #[cfg(windows)]
+        if let Some(prev) = self.last.replace(Arc::new(frame)) {
+            if let Ok(raw) = Arc::try_unwrap(prev) {
+                if let Ok(mut pool) = self.free_bufs.lock() {
+                    if pool.len() < 3 {
+                        pool.push(raw.rgba);
+                    }
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            self.last = Some(Arc::new(frame));
+        }
     }
 
     /// Polls the native receiver.
@@ -119,7 +140,7 @@ mod native {
     use super::{to_rgba, Frame};
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{channel, Receiver, TryRecvError};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
     use std::thread::JoinHandle;
     use std::time::Duration;
 
@@ -144,8 +165,28 @@ mod native {
         Gone,
     }
 
+    fn take_rgba(free: &Arc<Mutex<Vec<Vec<u8>>>>, bytes: usize) -> Vec<u8> {
+        if let Ok(mut pool) = free.lock() {
+            while let Some(mut v) = pool.pop() {
+                if v.len() == bytes || v.capacity() >= bytes {
+                    v.resize(bytes, 0);
+                    return v;
+                }
+            }
+        }
+        vec![0u8; bytes]
+    }
+
+    fn return_rgba(free: &Arc<Mutex<Vec<Vec<u8>>>>, v: Vec<u8>) {
+        if let Ok(mut pool) = free.lock() {
+            if pool.len() < 3 {
+                pool.push(v);
+            }
+        }
+    }
+
     impl Native {
-        pub fn open(sender: &str) -> Option<Self> {
+        pub fn open(sender: &str, free_bufs: Arc<Mutex<Vec<Vec<u8>>>>) -> Option<Self> {
             let name = sender.trim().to_string();
             let (tx, rx) = channel();
             let stop = Arc::new(AtomicBool::new(false));
@@ -163,21 +204,23 @@ mod native {
                         }
                     };
                     let (mut width, mut height) = (64u32, 64u32);
-                    let mut pixels = vec![0u8; (width * height * 4) as usize];
                     let mut was_connected = false;
                     while !stop_in_thread.load(Ordering::Relaxed) {
+                        let bytes = (width as usize) * (height as usize) * 4;
+                        let mut rgba = take_rgba(&free_bufs, bytes);
                         let connected = receiver
-                            .receive_image(&mut pixels, width, height, false, false)
+                            .receive_image(&mut rgba, width, height, false, false)
                             .unwrap_or(false);
                         if receiver.is_updated() {
                             let (w, h) = receiver.sender_size();
                             width = w.max(1);
                             height = h.max(1);
-                            pixels = vec![0; (width * height * 4) as usize];
+                            if let Ok(mut pool) = free_bufs.lock() {
+                                pool.clear();
+                            }
                             continue;
                         }
                         if connected && receiver.is_frame_new() {
-                            let mut rgba = pixels.clone();
                             to_rgba(&mut rgba, receiver.sender_format());
                             if tx
                                 .send(Msg::Frame(Frame {
@@ -189,9 +232,11 @@ mod native {
                             {
                                 return;
                             }
-                        } else if was_connected && !connected && tx.send(Msg::Disconnected).is_err()
-                        {
-                            return;
+                        } else {
+                            return_rgba(&free_bufs, rgba);
+                            if was_connected && !connected && tx.send(Msg::Disconnected).is_err() {
+                                return;
+                            }
                         }
                         was_connected = connected;
                         std::thread::sleep(Duration::from_millis(if connected { 4 } else { 100 }));

@@ -167,6 +167,8 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
     let mut count = 0u32;
     let mut window = Instant::now();
     let mut fps = 0.0f32;
+    let mut rgba = Rgba::default();
+    let mut grey = Gray::default();
     while !shared.stop.load(Ordering::Relaxed) {
         let seen = stream.frames_seen();
         let Some(frame) = (seen != last).then(|| stream.latest()).flatten() else {
@@ -180,12 +182,11 @@ fn run(shared: &Shared, stream: &Arc<dyn CameraStream>, models: Option<std::path
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
         let t = started.elapsed().as_secs_f64();
-        let rgba = Rgba {
-            width: frame.width,
-            height: frame.height,
-            data: frame.rgba.clone(),
-        };
-        let grey = Gray::from_rgba(&rgba);
+        rgba.width = frame.width;
+        rgba.height = frame.height;
+        rgba.data.clear();
+        rgba.data.extend_from_slice(&frame.rgba);
+        grey.fill_from_rgba_slice(frame.width, frame.height, &frame.rgba);
         let mut report = Seen {
             size: (frame.width, frame.height),
             ..Seen::default()

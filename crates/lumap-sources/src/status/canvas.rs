@@ -96,6 +96,24 @@ pub fn segment(x: f32, y: f32, a: (f32, f32), b: (f32, f32)) -> f32 {
 /// (radians, clockwise from the right on screen) through `sweep`, with round ends.
 #[must_use]
 pub fn arc(x: f32, y: f32, cx: f32, cy: f32, r: f32, from: f32, sweep: f32) -> f32 {
+    if sweep >= std::f32::consts::TAU {
+        return (x - cx).hypot(y - cy).sub_abs(r);
+    }
+    let end = |a: f32| (cx + r * a.cos(), cy + r * a.sin());
+    arc_with_ends(x, y, cx, cy, r, from, sweep, [end(from), end(from + sweep)])
+}
+
+#[inline]
+fn arc_with_ends(
+    x: f32,
+    y: f32,
+    cx: f32,
+    cy: f32,
+    r: f32,
+    from: f32,
+    sweep: f32,
+    ends: [(f32, f32); 2],
+) -> f32 {
     let (dx, dy) = (x - cx, y - cy);
     if sweep >= std::f32::consts::TAU {
         return (dx.hypot(dy) - r).abs();
@@ -104,9 +122,19 @@ pub fn arc(x: f32, y: f32, cx: f32, cy: f32, r: f32, from: f32, sweep: f32) -> f
     if rel <= sweep {
         return (dx.hypot(dy) - r).abs();
     }
-    let end = |a: f32| (cx + r * a.cos(), cy + r * a.sin());
-    let (a, b) = (end(from), end(from + sweep));
+    let (a, b) = (ends[0], ends[1]);
     (x - a.0).hypot(y - a.1).min((x - b.0).hypot(y - b.1))
+}
+
+trait SubAbs {
+    fn sub_abs(self, r: f32) -> f32;
+}
+
+impl SubAbs for f32 {
+    #[inline]
+    fn sub_abs(self, r: f32) -> f32 {
+        (self - r).abs()
+    }
 }
 
 /// The distance from `(x, y)` to a closed polygon's edge (negative inside).
@@ -160,6 +188,33 @@ impl Canvas {
         }
     }
 
+    /// Clears and (if needed) resizes this canvas for reuse without reallocating `light`.
+    pub fn reset(&mut self, width: u32, height: u32) {
+        let (w, h) = (width.max(1), height.max(1));
+        self.width = w;
+        self.height = h;
+        let needed = (w * h) as usize;
+        self.light.fill([0.0; 3]);
+        self.light.resize(needed, [0.0; 3]);
+    }
+
+    #[inline]
+    fn shade_pixel(&mut self, idx: usize, d: f32, ink: Ink) {
+        let mut k = (0.5 - d).clamp(0.0, 1.0);
+        if ink.glow > 0.0 && d > -0.5 && ink.reach > 0.0 {
+            let f = (1.0 - d.max(0.0) / ink.reach).max(0.0);
+            k += (1.0 - k) * ink.glow * f * f;
+        }
+        if k <= 0.0 {
+            return;
+        }
+        let a = k * ink.alpha;
+        let p = &mut self.light[idx];
+        for (v, c) in p.iter_mut().zip(ink.color) {
+            *v += c * a;
+        }
+    }
+
     /// Lights the shape whose distance `sdf` gives, inside the box `(x0, y0, x1, y1)` (its
     /// halo is let out past the box by the ink's reach).
     pub fn shape(&mut self, bounds: [f32; 4], ink: Ink, sdf: impl Fn(f32, f32) -> f32) {
@@ -181,19 +236,7 @@ impl Canvas {
             let py = y as f32 + 0.5;
             for x in x0..x1 {
                 let d = sdf(x as f32 + 0.5, py);
-                let mut k = (0.5 - d).clamp(0.0, 1.0);
-                if ink.glow > 0.0 && d > -0.5 && ink.reach > 0.0 {
-                    let f = (1.0 - d.max(0.0) / ink.reach).max(0.0);
-                    k += (1.0 - k) * ink.glow * f * f;
-                }
-                if k <= 0.0 {
-                    continue;
-                }
-                let a = k * ink.alpha;
-                let p = &mut self.light[row + x as usize];
-                for (v, c) in p.iter_mut().zip(ink.color) {
-                    *v += c * a;
-                }
+                self.shade_pixel(row + x as usize, d, ink);
             }
         }
     }
@@ -216,13 +259,41 @@ impl Canvas {
     /// An arc `width` thick with round ends (see [`arc`]).
     #[allow(clippy::too_many_arguments)]
     pub fn arc(&mut self, cx: f32, cy: f32, r: f32, width: f32, from: f32, sweep: f32, ink: Ink) {
-        if sweep <= 0.0 {
+        if sweep <= 0.0 || ink.alpha <= 0.0 {
             return;
         }
-        let e = r + width;
-        self.shape([cx - e, cy - e, cx + e, cy + e], ink, |x, y| {
-            arc(x, y, cx, cy, r, from, sweep) - width / 2.0
-        });
+        if sweep >= std::f32::consts::TAU {
+            self.ring(cx, cy, r, width, ink);
+            return;
+        }
+        let ends = [
+            (cx + r * from.cos(), cy + r * from.sin()),
+            (cx + r * (from + sweep).cos(), cy + r * (from + sweep).sin()),
+        ];
+        let mut bx0 = ends[0].0.min(ends[1].0);
+        let mut by0 = ends[0].1.min(ends[1].1);
+        let mut bx1 = ends[0].0.max(ends[1].0);
+        let mut by1 = ends[0].1.max(ends[1].1);
+        let cardinals = [
+            (0.0_f32, cx + r, cy),
+            (std::f32::consts::FRAC_PI_2, cx, cy + r),
+            (std::f32::consts::PI, cx - r, cy),
+            (3.0 * std::f32::consts::FRAC_PI_2, cx, cy - r),
+        ];
+        for (ang, px, py) in cardinals {
+            if (ang - from).rem_euclid(std::f32::consts::TAU) <= sweep {
+                bx0 = bx0.min(px);
+                by0 = by0.min(py);
+                bx1 = bx1.max(px);
+                by1 = by1.max(py);
+            }
+        }
+        let half = width * 0.5 + 1.0;
+        self.shape(
+            [bx0 - half, by0 - half, bx1 + half, by1 + half],
+            ink,
+            |x, y| arc_with_ends(x, y, cx, cy, r, from, sweep, ends) - width / 2.0,
+        );
     }
 
     /// A line `width` thick with round ends.
@@ -256,12 +327,61 @@ impl Canvas {
         width: f32,
         ink: Ink,
     ) {
+        if ink.alpha <= 0.0 {
+            return;
+        }
+        let rc = r.min(hw).min(hh).max(0.0);
+        let pad = if ink.glow > 0.0 { ink.reach } else { 0.0 } + 1.5;
         let e = width;
-        self.shape(
-            [cx - hw - e, cy - hh - e, cx + hw + e, cy + hh + e],
-            ink,
-            |x, y| rounded_box(x, y, cx, cy, hw, hh, r).abs() - width / 2.0,
+        let clip = |v: f32, hi: u32| (v.floor().max(0.0) as u32).min(hi);
+        let (x0, x1) = (
+            clip(cx - hw - e - pad, self.width),
+            clip(cx + hw + e + pad + 1.0, self.width),
         );
+        let (y0, y1) = (
+            clip(cy - hh - e - pad, self.height),
+            clip(cy + hh + e + pad + 1.0, self.height),
+        );
+        let margin = width * 0.5 + pad;
+        for y in y0..y1 {
+            let row = (y * self.width) as usize;
+            let py = y as f32 + 0.5;
+            let dy = (py - cy).abs();
+            let skip_hx = if dy < hh - margin {
+                let qy = dy - (hh - rc);
+                if qy <= 0.0 {
+                    hw - margin
+                } else {
+                    let ri = (rc - margin).max(0.0);
+                    (hw - rc) + (ri * ri - qy * qy).max(0.0).sqrt()
+                }
+            } else {
+                0.0
+            };
+            let (s0, s1) = if skip_hx > 1.0 {
+                (
+                    clip(cx - skip_hx + 1.0, x1).max(x0),
+                    clip(cx + skip_hx, x1).max(x0),
+                )
+            } else {
+                (x1, x1)
+            };
+            if s0 < s1 {
+                for x in x0..s0 {
+                    let d = rounded_box(x as f32 + 0.5, py, cx, cy, hw, hh, rc).abs() - width / 2.0;
+                    self.shade_pixel(row + x as usize, d, ink);
+                }
+                for x in s1..x1 {
+                    let d = rounded_box(x as f32 + 0.5, py, cx, cy, hw, hh, rc).abs() - width / 2.0;
+                    self.shade_pixel(row + x as usize, d, ink);
+                }
+            } else {
+                for x in x0..x1 {
+                    let d = rounded_box(x as f32 + 0.5, py, cx, cy, hw, hh, rc).abs() - width / 2.0;
+                    self.shade_pixel(row + x as usize, d, ink);
+                }
+            }
+        }
     }
 
     /// A filled polygon.
@@ -407,7 +527,12 @@ impl Canvas {
         }
         let halo = if ink.glow > 0.0 && ink.reach >= 1.0 {
             let r = (ink.reach / 2.5).ceil().max(1.0) as usize;
-            Some(blur(&blur(&mask, mw, mh, r), mw, mh, r))
+            let mut scratch = vec![0.0_f32; mask.len()];
+            let mut pass1 = vec![0.0_f32; mask.len()];
+            let mut pass2 = vec![0.0_f32; mask.len()];
+            blur_into(&mask, mw, mh, r, &mut scratch, &mut pass1);
+            blur_into(&pass1, mw, mh, r, &mut scratch, &mut pass2);
+            Some(pass2)
         } else {
             None
         };
@@ -455,13 +580,11 @@ impl Canvas {
         pen
     }
 
-    /// The finished picture: the light softly squeezed under `peak` (0 to 1), clear where
-    /// there is none. Straight alpha: the colour is the light's hue, the alpha how much there
-    /// is, so it adds over whatever is beneath it.
-    #[must_use]
-    pub fn into_frame(self, peak: f32) -> Frame {
+    /// Writes the finished picture into `rgba` (resized/cleared to `width * height * 4`).
+    pub fn write_frame_into(&self, peak: f32, rgba: &mut Vec<u8>) {
         let peak = peak.clamp(0.0, 1.0);
-        let mut rgba = vec![0u8; self.light.len() * 4];
+        rgba.fill(0);
+        rgba.resize(self.light.len() * 4, 0);
         for (p, out) in self.light.iter().zip(rgba.chunks_exact_mut(4)) {
             let v = p.map(|c| squeeze(c) * peak);
             let a = v[0].max(v[1]).max(v[2]);
@@ -473,6 +596,15 @@ impl Canvas {
             }
             out[3] = (a * 255.0).round().clamp(0.0, 255.0) as u8;
         }
+    }
+
+    /// The finished picture: the light softly squeezed under `peak` (0 to 1), clear where
+    /// there is none. Straight alpha: the colour is the light's hue, the alpha how much there
+    /// is, so it adds over whatever is beneath it.
+    #[must_use]
+    pub fn into_frame(self, peak: f32) -> Frame {
+        let mut rgba = Vec::new();
+        self.write_frame_into(peak, &mut rgba);
         Frame {
             width: self.width,
             height: self.height,
@@ -493,25 +625,59 @@ fn squeeze(v: f32) -> f32 {
     }
 }
 
-/// A box blur of `r` pixels each way.
-fn blur(src: &[f32], w: usize, h: usize, r: usize) -> Vec<f32> {
-    let n = (2 * r + 1) as f32;
-    let mut across = vec![0.0; src.len()];
+/// Separable `O(w * h)` box blur of `r` pixels each way with row-major sliding-window passes.
+fn blur_into(
+    src: &[f32],
+    w: usize,
+    h: usize,
+    r: usize,
+    scratch: &mut Vec<f32>,
+    out: &mut Vec<f32>,
+) {
+    let n = (2 * r + 1) as f64;
+    let inv_n = 1.0 / n;
+    scratch.resize(src.len(), 0.0);
+    out.resize(src.len(), 0.0);
     for y in 0..h {
-        let row = &src[y * w..(y + 1) * w];
+        let base = y * w;
+        let row = &src[base..base + w];
+        let dst = &mut scratch[base..base + w];
+        let mut sum: f64 = row[..w.min(r + 1)].iter().map(|&v| f64::from(v)).sum();
         for x in 0..w {
-            let (a, b) = (x.saturating_sub(r), (x + r + 1).min(w));
-            across[y * w + x] = row[a..b].iter().sum::<f32>() / n;
+            dst[x] = (sum * inv_n).max(0.0) as f32;
+            if x + r + 1 < w {
+                sum += f64::from(row[x + r + 1]);
+            }
+            if x >= r {
+                sum -= f64::from(row[x - r]);
+            }
         }
     }
-    let mut out = vec![0.0; src.len()];
-    for x in 0..w {
-        for y in 0..h {
-            let (a, b) = (y.saturating_sub(r), (y + r + 1).min(h));
-            out[y * w + x] = (a..b).map(|yy| across[yy * w + x]).sum::<f32>() / n;
+    let mut col_sum = vec![0.0_f64; w];
+    for yy in 0..h.min(r + 1) {
+        let row = &scratch[yy * w..(yy + 1) * w];
+        for x in 0..w {
+            col_sum[x] += f64::from(row[x]);
         }
     }
-    out
+    for y in 0..h {
+        let dst = &mut out[y * w..(y + 1) * w];
+        for x in 0..w {
+            dst[x] = (col_sum[x] * inv_n).max(0.0) as f32;
+        }
+        if y + r + 1 < h {
+            let add_row = &scratch[(y + r + 1) * w..(y + r + 2) * w];
+            for x in 0..w {
+                col_sum[x] += f64::from(add_row[x]);
+            }
+        }
+        if y >= r {
+            let sub_row = &scratch[(y - r) * w..(y - r + 1) * w];
+            for x in 0..w {
+                col_sum[x] -= f64::from(sub_row[x]);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

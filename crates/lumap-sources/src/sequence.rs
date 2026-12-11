@@ -197,6 +197,9 @@ impl FrameSource for SequenceSource {
     fn is_live(&self) -> bool {
         self.clip.frames.len() > 1
     }
+    fn rests(&self) -> bool {
+        true
+    }
     fn set_playback(&mut self, playback: &Playback) {
         self.transport.set_playback(*playback);
     }

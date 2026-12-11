@@ -215,6 +215,17 @@ pub(super) fn paint(strip: &Strip, width: u32, m: &Moment, look: &Look) -> Frame
     }
 }
 
+fn across_sin_table() -> &'static [f32; HEIGHT as usize] {
+    static TABLE: std::sync::OnceLock<[f32; HEIGHT as usize]> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        std::array::from_fn(|y| {
+            #[allow(clippy::cast_precision_loss)]
+            let v = std::f32::consts::PI * (y as f32 + 0.5) / HEIGHT as f32;
+            v.sin()
+        })
+    })
+}
+
 /// The plate: the accent at [`PLATE`] at most, brightest along the middle of the band and
 /// feathered at both ends, behind the words.
 pub(super) fn plate(rgba: &mut [u8], width: u32, strip: &Strip, x0: i64, fade: f32, e: &Entrance) {
@@ -226,6 +237,7 @@ pub(super) fn plate(rgba: &mut [u8], width: u32, strip: &Strip, x0: i64, fade: f
     #[allow(clippy::cast_precision_loss)]
     let to = (x0 + i64::from(strip.text_x) + i64::from(strip.text_w)) as f32;
     let (w, h) = (width as usize, HEIGHT as usize);
+    let across_lut = across_sin_table();
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let (a0, a1) = (from.max(0.0).floor() as usize, to.max(0.0).ceil() as usize);
     for bx in a0..a1.min(w) {
@@ -237,9 +249,7 @@ pub(super) fn plate(rgba: &mut [u8], width: u32, strip: &Strip, x0: i64, fade: f
         if along <= 0.0 {
             continue;
         }
-        for y in 0..h {
-            #[allow(clippy::cast_precision_loss)]
-            let across = (std::f32::consts::PI * (y as f32 + 0.5) / HEIGHT as f32).sin();
+        for (y, &across) in across_lut.iter().enumerate().take(h) {
             let i = (y * w + bx) * 4;
             for k in 0..3 {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -312,8 +322,12 @@ fn letters(rgba: &mut [u8], width: u32, s: &Strip, x0: i64, m: &Moment, look: &L
             let c = if s.rich {
                 #[allow(clippy::cast_precision_loss)]
                 let d = (sx as f32 - glint_x + (y as f32 - h as f32 / 2.0) * GLINT_SLANT) / GLINT_W;
-                let g = GLINT * (-d * d).exp();
-                base.map(|v| v + (top - v).max(0.0) * g)
+                if d.abs() < 4.5 {
+                    let g = GLINT * (-d * d).exp();
+                    base.map(|v| v + (top - v).max(0.0) * g)
+                } else {
+                    base
+                }
             } else {
                 base
             };
@@ -418,23 +432,40 @@ fn head(rgba: &mut [u8], width: u32, s: &Strip, x0: i64, m: &Moment, look: &Look
         (cy - 24.0).max(0.0) as usize,
         ((cy + 24.0) as usize).min(HEIGHT as usize),
     );
+    let row_count = r1.saturating_sub(r0);
+    let y_pre: Vec<(f32, f32, f32, f32)> = (r0..r1)
+        .map(|y| {
+            #[allow(clippy::cast_precision_loss)]
+            let yy = y as f32 + 0.5;
+            let ddy = yy - cy;
+            let dy2 = ddy * ddy;
+            (
+                yy,
+                (-dy2 / (2.0 * 3.5 * 3.5)).exp(),
+                (-dy2 / (2.0 * 9.0 * 9.0)).exp(),
+                (-dy2 / (2.0 * 2.0 * 2.0)).exp(),
+            )
+        })
+        .collect();
     for bx in c0..c1 {
         #[allow(clippy::cast_precision_loss)]
         let x = bx as f32 + 0.5;
         let reveal = e.reveal(f64::from(x)) * m.fade;
-        for y in r0..r1 {
-            #[allow(clippy::cast_precision_loss)]
-            let yy = y as f32 + 0.5;
+        let ddx = x - sx;
+        let dx2 = ddx * ddx;
+        let ex1 = (-dx2 / (2.0 * 3.5 * 3.5)).exp();
+        let ex2 = 0.35 * (-dx2 / (2.0 * 9.0 * 9.0)).exp();
+        let tail_x = if (0.0..22.0).contains(&ddx) {
+            0.5 * (1.0 - ddx / 22.0).powi(2)
+        } else {
+            0.0
+        };
+        for (ry, &(yy, ey1, ey2, ety)) in y_pre.iter().enumerate().take(row_count) {
+            let y = r0 + ry;
             let i = (y * w + bx) * 4;
             // The spark: a bright core, a soft glow, and a tail trailing behind its travel.
-            let (ddx, ddy) = (x - sx, yy - cy);
-            let r2 = ddx * ddx + ddy * ddy;
-            let core = (-r2 / (2.0 * 3.5 * 3.5)).exp() + 0.35 * (-r2 / (2.0 * 9.0 * 9.0)).exp();
-            let tail = if (0.0..22.0).contains(&ddx) {
-                0.5 * (1.0 - ddx / 22.0).powi(2) * (-ddy * ddy / (2.0 * 2.0 * 2.0)).exp()
-            } else {
-                0.0
-            };
+            let core = ex1 * ey1 + ex2 * ey2;
+            let tail = tail_x * ety;
             let k = ((core + tail) * twinkle).min(1.0) * reveal;
             if k > 0.002 {
                 over(rgba, i, spark, k, look.color[3]);
@@ -460,6 +491,7 @@ fn sweep(rgba: &mut [u8], width: u32, at: f64, tau: f64, s: &Strip, look: &Look)
     let env = smoothstep(tau / 0.12) * smoothstep((SWEEP_TIME - tau) / 0.12);
     let c = light(s, look, 0.5);
     let (w, h) = (width as usize, HEIGHT as usize);
+    let across_lut = across_sin_table();
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let (c0, c1) = (
         (at - 200.0).max(0.0) as usize,
@@ -479,9 +511,7 @@ fn sweep(rgba: &mut [u8], width: u32, at: f64, tau: f64, s: &Strip, look: &Look)
         if k <= 0.002 {
             continue;
         }
-        for y in 0..h {
-            #[allow(clippy::cast_precision_loss)]
-            let across = (std::f32::consts::PI * (y as f32 + 0.5) / HEIGHT as f32).sin();
+        for (y, &across) in across_lut.iter().enumerate().take(h) {
             over(rgba, (y * w + bx) * 4, c, k * across, look.color[3]);
         }
     }

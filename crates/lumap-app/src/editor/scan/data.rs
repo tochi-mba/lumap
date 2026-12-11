@@ -633,17 +633,35 @@ fn stretches(
 }
 
 fn save_rgba(path: &Path, img: &Rgba) -> Result<(), String> {
-    image::RgbaImage::from_raw(img.width, img.height, img.data.clone())
-        .ok_or("image has the wrong size")?
-        .save(path)
-        .map_err(|e| e.to_string())
+    let expected = (img.width as usize)
+        .saturating_mul(img.height as usize)
+        .saturating_mul(4);
+    if img.data.len() != expected {
+        return Err("image has the wrong size".to_string());
+    }
+    image::save_buffer(
+        path,
+        &img.data,
+        img.width,
+        img.height,
+        image::ExtendedColorType::Rgba8,
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn save_gray(path: &Path, img: &Gray) -> Result<(), String> {
-    image::GrayImage::from_raw(img.width, img.height, img.data.clone())
-        .ok_or("image has the wrong size")?
-        .save(path)
-        .map_err(|e| e.to_string())
+    let expected = (img.width as usize).saturating_mul(img.height as usize);
+    if img.data.len() != expected {
+        return Err("image has the wrong size".to_string());
+    }
+    image::save_buffer(
+        path,
+        &img.data,
+        img.width,
+        img.height,
+        image::ExtendedColorType::L8,
+    )
+    .map_err(|e| e.to_string())
 }
 
 fn load_gray(path: &Path) -> Result<Gray, String> {

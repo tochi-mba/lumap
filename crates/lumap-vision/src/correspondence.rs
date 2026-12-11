@@ -62,8 +62,9 @@ impl Correspondence {
     /// pixels (scaled by how many projector pixels one camera pixel spans). Pixels with too few
     /// readings around them are kept.
     pub fn agrees(&self, x: u32, y: u32, p: Vec2) -> bool {
-        let mut xs = Vec::with_capacity(24);
-        let mut ys = Vec::with_capacity(24);
+        let mut xs = [0.0_f64; 24];
+        let mut ys = [0.0_f64; 24];
+        let mut count = 0usize;
         for dy in -2i64..=2 {
             for dx in -2i64..=2 {
                 if dx == 0 && dy == 0 {
@@ -74,23 +75,23 @@ impl Correspondence {
                     continue;
                 }
                 if let Some(q) = self.get(nx as u32, ny as u32) {
-                    xs.push(q.x);
-                    ys.push(q.y);
+                    xs[count] = q.x;
+                    ys[count] = q.y;
+                    count += 1;
                 }
             }
         }
-        if xs.len() < 6 {
+        if count < 6 {
             return true;
         }
-        let median = |v: &mut Vec<f64>| {
-            v.sort_by(f64::total_cmp);
-            v[v.len() / 2]
-        };
+        let mid = count / 2;
+        let (_, &mut mx, _) = xs[..count].select_nth_unstable_by(mid, f64::total_cmp);
+        let (_, &mut my, _) = ys[..count].select_nth_unstable_by(mid, f64::total_cmp);
         let scale = (f64::from(self.proj_w) / f64::from(self.cam_w))
             .max(f64::from(self.proj_h) / f64::from(self.cam_h))
             .max(1.0);
         let limit = OUTLIER * scale;
-        (p.x - median(&mut xs)).abs() <= limit && (p.y - median(&mut ys)).abs() <= limit
+        (p.x - mx).abs() <= limit && (p.y - my).abs() <= limit
     }
 
     /// Builds the inverse map by splatting camera samples and filling holes. The camera's gaps
@@ -266,25 +267,28 @@ impl Correspondence {
                 if !old[i][0].is_finite() {
                     continue;
                 }
-                let mut xs = Vec::with_capacity(9);
-                let mut ys = Vec::with_capacity(9);
+                let mut xs = [0.0_f32; 9];
+                let mut ys = [0.0_f32; 9];
+                let mut count = 0usize;
                 for yy in y - 1..=y + 1 {
                     for xx in x - 1..=x + 1 {
                         let p = old[yy as usize * self.cam_w as usize + xx as usize];
                         if p[0].is_finite() {
-                            xs.push(p[0]);
-                            ys.push(p[1]);
+                            xs[count] = p[0];
+                            ys[count] = p[1];
+                            count += 1;
                         }
                     }
                 }
-                if xs.len() < 5 {
+                if count < 5 {
                     self.proj[i] = [f32::NAN; 2];
                     self.confidence[i] = 0;
                     continue;
                 }
-                xs.sort_by(f32::total_cmp);
-                ys.sort_by(f32::total_cmp);
-                let m = [xs[xs.len() / 2], ys[ys.len() / 2]];
+                let mid = count / 2;
+                let (_, &mut mx, _) = xs[..count].select_nth_unstable_by(mid, f32::total_cmp);
+                let (_, &mut my, _) = ys[..count].select_nth_unstable_by(mid, f32::total_cmp);
+                let m = [mx, my];
                 let dx = old[i][0] - m[0];
                 let dy = old[i][1] - m[1];
                 if dx * dx + dy * dy > 16.0 {

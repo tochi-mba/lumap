@@ -57,15 +57,44 @@ pub fn live_addresses(project: &Project) -> Vec<String> {
     out
 }
 
-/// Snapshot of every live parameter.
+/// Snapshot of every live parameter built directly without parsing temporary addresses.
 pub fn capture(project: &Project) -> BTreeMap<String, ParamValue> {
-    live_addresses(project)
-        .into_iter()
-        .filter_map(|a| {
-            let addr = ParamAddress::parse(&a).ok()?;
-            project.get_param(&addr).map(|v| (a, v))
-        })
-        .collect()
+    use ParamValue::{Bool, Number};
+    let mut out = BTreeMap::new();
+    out.insert("/show/blackout".into(), Bool(project.blackout));
+    out.insert("/show/master".into(), Number(project.master));
+    for s in &project.surfaces {
+        out.insert(format!("/surface/{}/opacity", s.id), Number(s.opacity));
+        out.insert(format!("/surface/{}/visible", s.id), Bool(s.visible));
+    }
+    for o in &project.outputs {
+        out.insert(format!("/output/{}/enabled", o.id), Bool(o.enabled));
+        out.insert(
+            format!("/output/{}/brightness", o.id),
+            Number(o.color.brightness),
+        );
+        out.insert(
+            format!("/output/{}/contrast", o.id),
+            Number(o.color.contrast),
+        );
+        out.insert(format!("/output/{}/gamma", o.id), Number(o.color.gamma));
+    }
+    for s in &project.sources {
+        if let Some(pb) = s.kind.playback() {
+            out.insert(format!("/source/{}/play", s.id), Bool(!pb.paused));
+            out.insert(format!("/source/{}/loop", s.id), Bool(pb.looping));
+            out.insert(format!("/source/{}/speed", s.id), Number(pb.speed));
+        }
+    }
+    let lb = &project.game.lightbar;
+    out.insert("/lightbar/r".into(), Number(f64::from(lb.rgb[0]) / 255.0));
+    out.insert("/lightbar/g".into(), Number(f64::from(lb.rgb[1]) / 255.0));
+    out.insert("/lightbar/b".into(), Number(f64::from(lb.rgb[2]) / 255.0));
+    out.insert(
+        "/lightbar/brightness".into(),
+        Number(f64::from(lb.brightness) / 100.0),
+    );
+    out
 }
 
 /// Interpolates between two values at `t ∈ [0,1]`.
@@ -156,23 +185,32 @@ pub struct CueRunner {
     /// Clock time of the last GO, while that cue's follow-on is armed. `None` once the list is
     /// held or stopped: nothing follows on until the next GO.
     pub since: Option<f64>,
+    /// Pre-parsed parameter addresses and endpoint values for the running fade.
+    fade_entries: Vec<(ParamAddress, Option<ParamValue>, ParamValue)>,
 }
 
 impl CueRunner {
     /// Starts fading to `cue` from the project's live values.
     pub fn go(&mut self, project: &Project, cue: &Cue, index: usize, now: f64) {
         let live = capture(project);
-        let from = cue
-            .values
-            .keys()
-            .filter_map(|k| live.get(k).map(|v| (k.clone(), v.clone())))
-            .collect();
+        let mut from = BTreeMap::new();
+        let mut entries = Vec::with_capacity(cue.values.len());
+        for (k, v) in &cue.values {
+            let start = live.get(k).cloned();
+            if let Some(ref sv) = start {
+                from.insert(k.clone(), sv.clone());
+            }
+            if let Ok(addr) = ParamAddress::parse(k) {
+                entries.push((addr, start, v.clone()));
+            }
+        }
         self.fade = Some(Fade {
             from,
             to: cue.values.clone(),
             start: now,
             duration: cue.fade_seconds.max(0.0),
         });
+        self.fade_entries = entries;
         self.current = Some(index);
         self.since = Some(now);
     }
@@ -275,21 +313,36 @@ impl CueRunner {
         };
         let t = fade.progress(now);
         let mut patches = Vec::new();
-        for (address, to) in &fade.to {
-            let Ok(addr) = ParamAddress::parse(address) else {
-                continue;
-            };
-            let value = match fade.from.get(address) {
-                Some(from) => blend_value(from, to, t),
-                None => to.clone(),
-            };
-            patches.push(ParamPatch {
-                address: addr,
-                value,
-            });
+        if !self.fade_entries.is_empty() || fade.to.is_empty() {
+            patches.reserve(self.fade_entries.len());
+            for (addr, from, to) in &self.fade_entries {
+                let value = match from {
+                    Some(start) => blend_value(start, to, t),
+                    None => to.clone(),
+                };
+                patches.push(ParamPatch {
+                    address: addr.clone(),
+                    value,
+                });
+            }
+        } else {
+            for (address, to) in &fade.to {
+                let Ok(addr) = ParamAddress::parse(address) else {
+                    continue;
+                };
+                let value = match fade.from.get(address) {
+                    Some(from) => blend_value(from, to, t),
+                    None => to.clone(),
+                };
+                patches.push(ParamPatch {
+                    address: addr,
+                    value,
+                });
+            }
         }
         if t >= 1.0 {
             self.fade = None;
+            self.fade_entries.clear();
         }
         patches
     }
@@ -297,6 +350,7 @@ impl CueRunner {
     /// Cancels any running fade (values stay where they are) and holds the list.
     pub fn stop(&mut self) {
         self.fade = None;
+        self.fade_entries.clear();
         self.since = None;
     }
 

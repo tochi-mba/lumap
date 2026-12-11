@@ -280,8 +280,9 @@ fn a_decoder_started_part_way_begins_at_the_very_frame() {
         .status()
         .unwrap();
     assert!(status.success());
+    let free = Arc::new(Mutex::new(Vec::new()));
     let first_of = |first: i64| {
-        let mut d = Decoder::spawn(&tools, &clip, (64, 36), first, 10.0).unwrap();
+        let mut d = Decoder::spawn(&tools, &clip, (64, 36), first, 10.0, &free).unwrap();
         assert!(!d.delivering());
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
         loop {
@@ -297,7 +298,7 @@ fn a_decoder_started_part_way_begins_at_the_very_frame() {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
     };
-    let mut d = Decoder::spawn(&tools, &clip, (64, 36), 0, 10.0).unwrap();
+    let mut d = Decoder::spawn(&tools, &clip, (64, 36), 0, 10.0, &free).unwrap();
     let mut all = Vec::new();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
     while all.len() < 30 && std::time::Instant::now() < deadline {

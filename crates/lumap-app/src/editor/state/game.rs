@@ -85,6 +85,7 @@ pub struct GameStanding {
 struct ArcadeFrameSource {
     game: Arc<Mutex<RoomBreaker>>,
     rgba: Vec<u8>,
+    frame: Option<Arc<Frame>>,
 }
 
 impl ArcadeFrameSource {
@@ -92,6 +93,7 @@ impl ArcadeFrameSource {
         Self {
             game,
             rgba: vec![0u8; (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize],
+            frame: None,
         }
     }
 }
@@ -99,16 +101,29 @@ impl ArcadeFrameSource {
 impl FrameSource for ArcadeFrameSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
         let guard = self.game.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(arc) = self.frame.as_mut().and_then(Arc::get_mut) {
+            if (arc.width, arc.height) == (ARCADE_WIDTH, ARCADE_HEIGHT) {
+                guard.render_rgba(ARCADE_WIDTH, ARCADE_HEIGHT, &mut arc.rgba);
+                drop(guard);
+                return self.frame.clone();
+            }
+        }
         guard.render_rgba(ARCADE_WIDTH, ARCADE_HEIGHT, &mut self.rgba);
         drop(guard);
-        Some(Arc::new(Frame {
+        let built = Arc::new(Frame {
             width: ARCADE_WIDTH,
             height: ARCADE_HEIGHT,
-            rgba: self.rgba.clone(),
-        }))
+            rgba: std::mem::take(&mut self.rgba),
+        });
+        self.frame = Some(Arc::clone(&built));
+        Some(built)
     }
 
     fn is_live(&self) -> bool {
+        true
+    }
+
+    fn rests(&self) -> bool {
         true
     }
 }

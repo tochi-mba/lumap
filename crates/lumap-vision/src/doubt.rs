@@ -226,18 +226,26 @@ pub struct Input<'a> {
 }
 
 /// The middle of some levels.
-fn middle(v: Vec<u8>) -> u8 {
+fn middle(v: &mut [u8]) -> u8 {
     rank(v, 0.5)
 }
 
 /// The level `share` of the way up some levels.
-fn rank(mut v: Vec<u8>, share: f64) -> u8 {
+fn rank(v: &mut [u8], share: f64) -> u8 {
     if v.is_empty() {
         return 0;
     }
     v.sort_unstable();
     let at = ((v.len() - 1) as f64 * share).round() as usize;
     v[at.min(v.len() - 1)]
+}
+
+fn sorted_at(sorted: &[u8], share: f64) -> u8 {
+    if sorted.is_empty() {
+        return 0;
+    }
+    let at = ((sorted.len() - 1) as f64 * share).round() as usize;
+    sorted[at.min(sorted.len() - 1)]
 }
 
 /// The camera pixel index nearest a camera position, inside the picture.
@@ -322,6 +330,8 @@ impl Input<'_> {
         if seen < LEAST_SEEN {
             return None;
         }
+        whites.sort_unstable();
+        blacks.sort_unstable();
         let of = |n: usize, all: usize| n as f64 / all.max(1) as f64;
         Some(Stats {
             shares: Shares {
@@ -333,9 +343,9 @@ impl Input<'_> {
                 coarse: of(count[5], read),
                 edge: of(count[6], seen),
             },
-            bright: rank(whites.clone(), 0.9),
-            white: middle(whites),
-            black: middle(blacks),
+            bright: sorted_at(&whites, 0.9),
+            white: sorted_at(&whites, 0.5),
+            black: sorted_at(&blacks, 0.5),
             seen,
         })
     }
@@ -697,6 +707,10 @@ pub fn job_for(input: &Input<'_>, area: [u32; 4]) -> Option<Job> {
 /// Every close-up worth running on one projector, most worth first.
 pub fn candidates(input: &Input<'_>) -> Vec<Job> {
     let tiles = input.tiles();
+    candidates_for(input, &tiles)
+}
+
+fn candidates_for(input: &Input<'_>, tiles: &Tiles) -> Vec<Job> {
     let size = tiles.size;
     let mut jobs: Vec<Job> = tiles
         .groups()
@@ -711,6 +725,8 @@ pub fn candidates(input: &Input<'_>) -> Vec<Job> {
                     .sum::<f64>()
                     / seen.max(1) as f64
             };
+            let mut whites: Vec<u8> = stats.iter().map(|s| s.white).collect();
+            let mut blacks: Vec<u8> = stats.iter().map(|s| s.black).collect();
             let pooled = Stats {
                 shares: Shares {
                     unread: weighted(|s| s.unread),
@@ -721,15 +737,15 @@ pub fn candidates(input: &Input<'_>) -> Vec<Job> {
                     dark: weighted(|s| s.dark),
                     edge: weighted(|s| s.edge),
                 },
-                white: middle(stats.iter().map(|s| s.white).collect()),
+                white: middle(&mut whites),
                 bright: stats.iter().map(|s| s.bright).max().unwrap_or(0),
-                black: middle(stats.iter().map(|s| s.black).collect()),
+                black: middle(&mut blacks),
                 seen,
             };
             let area = box_of(&group, size);
             Closeup::new(size, area)?;
             let settings = choose(reason, &pooled);
-            let (surfaces, on_outline) = crossing(input, &tiles, area);
+            let (surfaces, on_outline) = crossing(input, tiles, area);
             let doubt: f64 = stats.iter().map(|s| s.doubt()).sum();
             Some(Job {
                 area,
@@ -807,7 +823,7 @@ pub fn plan(input: &Input<'_>, limits: &Limits) -> Plan {
         .iter()
         .map(|(id, outline)| (id.clone(), tiles.outline_share(outline)))
         .collect();
-    let (jobs, left_out) = limit(candidates(input), |j| j, limits);
+    let (jobs, left_out) = limit(candidates_for(input, &tiles), |j| j, limits);
     Plan {
         jobs,
         left_out,

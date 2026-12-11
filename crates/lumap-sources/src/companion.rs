@@ -10,7 +10,22 @@ use crate::{Frame, FrameSource};
 use ab_glyph::FontRef;
 use lumap_core::companion::{AvatarStyle, CompanionCard, CompanionMood};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+
+fn bold_font() -> Option<&'static FontRef<'static>> {
+    static FONT: OnceLock<Option<FontRef<'static>>> = OnceLock::new();
+    FONT.get_or_init(|| FontRef::try_from_slice(BOLD).ok())
+        .as_ref()
+}
+
+fn regular_font() -> Option<&'static FontRef<'static>> {
+    static FONT: OnceLock<Option<FontRef<'static>>> = OnceLock::new();
+    FONT.get_or_init(|| FontRef::try_from_slice(REGULAR).ok())
+        .as_ref()
+}
+
+/// Companion overlay frame-rate cap (smooth eyes/speech animation at low CPU).
+const FPS: f64 = 24.0;
 
 /// Render resolution of the companion tile (square, sharp across sizes).
 pub const RENDER_SIZE: u32 = 640;
@@ -72,6 +87,8 @@ pub struct CompanionFrameSource {
     shared: Arc<Mutex<CompanionRenderState>>,
     avatar: Option<CachedAvatar>,
     failed_path: Option<String>,
+    canvas: Canvas,
+    drawn: Option<(i64, CompanionRenderState, Arc<Frame>)>,
 }
 
 impl CompanionFrameSource {
@@ -82,31 +99,32 @@ impl CompanionFrameSource {
             shared,
             avatar: None,
             failed_path: None,
+            canvas: Canvas::new(1, 1),
+            drawn: None,
         }
     }
 
-    fn load_avatar(&mut self, path: &str) -> Option<(u32, u32, &[u8])> {
+    fn sync_avatar(&mut self, path: &str) {
         let trimmed = path.trim();
         if trimmed.is_empty() {
             self.avatar = None;
             self.failed_path = None;
-            return None;
+            return;
         }
         if self.avatar.as_ref().is_some_and(|a| a.path == *trimmed) {
-            return self
-                .avatar
-                .as_ref()
-                .map(|a| (a.width, a.height, a.rgba.as_slice()));
+            return;
         }
         if self.failed_path.as_deref() == Some(trimmed) {
-            return None;
+            self.avatar = None;
+            return;
         }
         let img = match image::open(trimmed) {
             Ok(i) => i.into_rgba8(),
             Err(e) => {
                 log::warn!("companion avatar {trimmed:?}: {e}");
                 self.failed_path = Some(trimmed.to_string());
-                return None;
+                self.avatar = None;
+                return;
             }
         };
         // Downscale oversized portraits once so per-frame blitting stays sub-millisecond.
@@ -124,9 +142,6 @@ impl CompanionFrameSource {
             height: rh,
             rgba: resized.into_raw(),
         });
-        self.avatar
-            .as_ref()
-            .map(|a| (a.width, a.height, a.rgba.as_slice()))
     }
 }
 
@@ -137,18 +152,35 @@ impl FrameSource for CompanionFrameSource {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
-        let avatar_buf = if state.avatar_path.trim().is_empty() {
-            self.avatar = None;
-            None
-        } else {
-            self.load_avatar(&state.avatar_path)
-                .map(|(w, h, r)| (w, h, r.to_vec()))
+        self.sync_avatar(&state.avatar_path);
+        let tick = (t * FPS).floor() as i64;
+        if let Some((at, prev_state, frame)) = &self.drawn {
+            if *at == tick && *prev_state == state {
+                return Some(Arc::clone(frame));
+            }
+        }
+        let av_ref = self
+            .avatar
+            .as_ref()
+            .map(|a| (a.width, a.height, a.rgba.as_slice()));
+        let mut rgba = Vec::new();
+        let plates = render_into(&state, av_ref, t, &mut self.canvas, &mut rgba);
+        let mut built = Frame {
+            width: self.canvas.width,
+            height: self.canvas.height,
+            rgba,
         };
-        let av_ref = avatar_buf.as_ref().map(|(w, h, r)| (*w, *h, r.as_slice()));
-        Some(Arc::new(render(&state, av_ref, t)))
+        apply_dark_plates(&mut built, &plates);
+        let frame = Arc::new(built);
+        self.drawn = Some((tick, state, Arc::clone(&frame)));
+        Some(frame)
     }
 
     fn is_live(&self) -> bool {
+        true
+    }
+
+    fn rests(&self) -> bool {
         true
     }
 }
@@ -156,12 +188,31 @@ impl FrameSource for CompanionFrameSource {
 /// Renders one `640x640` companion frame purely from `state`, optional decoded avatar `(w, h, rgba)`,
 /// and monotonic time `t` seconds.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn render(state: &CompanionRenderState, avatar: Option<(u32, u32, &[u8])>, t: f64) -> Frame {
+    let mut canvas = Canvas::new(RENDER_SIZE, RENDER_SIZE);
+    let mut rgba = Vec::new();
+    let plates = render_into(state, avatar, t, &mut canvas, &mut rgba);
+    let mut frame = Frame {
+        width: canvas.width,
+        height: canvas.height,
+        rgba,
+    };
+    apply_dark_plates(&mut frame, &plates);
+    frame
+}
+
+#[allow(clippy::too_many_lines)]
+fn render_into(
+    state: &CompanionRenderState,
+    avatar: Option<(u32, u32, &[u8])>,
+    t: f64,
+    canvas: &mut Canvas,
+    rgba: &mut Vec<u8>,
+) -> Vec<[f32; 5]> {
     let sz = RENDER_SIZE;
-    let mut canvas = Canvas::new(sz, sz);
-    let bold = FontRef::try_from_slice(BOLD).ok();
-    let regular = FontRef::try_from_slice(REGULAR).ok();
+    canvas.reset(sz, sz);
+    let bold = bold_font();
+    let regular = regular_font();
 
     let accent: Rgb = [
         state.accent[0].clamp(0.05, 1.0),
@@ -244,7 +295,7 @@ pub fn render(state: &CompanionRenderState, avatar: Option<(u32, u32, &[u8])>, t
             Ink::new(mood_color, 0.90).glow(0.45, 12.0),
         );
     } else {
-        draw_procedural_avatar(&mut canvas, state, mood_color, cx, cy, head_r, tf);
+        draw_procedural_avatar(canvas, state, mood_color, cx, cy, head_r, tf);
     }
 
     // Name tag pill right below the head when no card replaces it.
@@ -401,9 +452,8 @@ pub fn render(state: &CompanionRenderState, avatar: Option<(u32, u32, &[u8])>, t
         }
     }
 
-    let mut frame = canvas.into_frame(0.95);
-    apply_dark_plates(&mut frame, &plates);
-    frame
+    canvas.write_frame_into(0.95, rgba);
+    plates
 }
 
 fn draw_procedural_avatar(

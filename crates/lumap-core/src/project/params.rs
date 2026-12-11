@@ -16,8 +16,16 @@ impl Project {
     #[allow(clippy::too_many_lines)]
     pub fn get_param(&self, address: &ParamAddress) -> Option<ParamValue> {
         use ParamValue::{Bool, Number};
-        let segs: Vec<&str> = address.segments().iter().map(String::as_str).collect();
-        match segs.as_slice() {
+        let raw = address.segments();
+        let mut buf = [""; 8];
+        if raw.len() > buf.len() {
+            return None;
+        }
+        for (slot, seg) in buf.iter_mut().zip(raw.iter()) {
+            *slot = seg.as_str();
+        }
+        let segs = &buf[..raw.len()];
+        match segs {
             ["show", "blackout"] => Some(Bool(self.blackout)),
             ["show", "master"] => Some(Number(self.master)),
             ["ambient", rest @ ..] => self.ambient.param(rest),
@@ -128,9 +136,8 @@ impl Project {
     // One arm per address, the same shape as `get_param`: longer, not harder to read.
     #[allow(clippy::too_many_lines)]
     pub fn apply_patch(&mut self, patch: &ParamPatch) -> Result<(), ProjectError> {
-        let addr = patch.address.to_string();
-        let unknown = || ProjectError::UnknownParam(addr.clone());
-        let bad = || ProjectError::BadValue(addr.clone(), patch.value.clone());
+        let unknown = || ProjectError::UnknownParam(patch.address.to_string());
+        let bad = || ProjectError::BadValue(patch.address.to_string(), patch.value.clone());
         // NaN and infinities are refused: `clamp` lets NaN through, and one NaN master blacks
         // out the whole show while every control still shows the old value.
         let num = || {
@@ -141,13 +148,16 @@ impl Project {
                 .ok_or_else(bad)
         };
         let boolean = || patch.value.as_bool().ok_or_else(bad);
-        let segs: Vec<&str> = patch
-            .address
-            .segments()
-            .iter()
-            .map(String::as_str)
-            .collect();
-        match segs.as_slice() {
+        let raw = patch.address.segments();
+        let mut buf = [""; 8];
+        if raw.len() > buf.len() {
+            return Err(unknown());
+        }
+        for (slot, seg) in buf.iter_mut().zip(raw.iter()) {
+            *slot = seg.as_str();
+        }
+        let segs = &buf[..raw.len()];
+        match segs {
             ["show", "blackout"] => self.blackout = boolean()?,
             ["show", "master"] => self.master = num()?.clamp(0.0, 1.0),
             ["ambient", rest @ ..] => match self.ambient.apply(rest, &patch.value) {

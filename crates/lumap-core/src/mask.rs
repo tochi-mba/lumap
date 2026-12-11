@@ -90,12 +90,6 @@ impl Mask {
         }
         let inside = self.contains(p);
         let feather = self.feather.max(0.0);
-        // Signed distance: positive inside, negative outside.
-        let signed = if inside {
-            self.edge_distance(p)
-        } else {
-            -self.edge_distance(p)
-        };
         let inside_amount = if feather <= 0.0 {
             if inside {
                 1.0
@@ -103,6 +97,12 @@ impl Mask {
                 0.0
             }
         } else {
+            // Signed distance: positive inside, negative outside.
+            let signed = if inside {
+                self.edge_distance(p)
+            } else {
+                -self.edge_distance(p)
+            };
             // Feather straddles the edge: fully "inside" at +feather/2, fully outside at -feather/2.
             ((signed / feather) + 0.5).clamp(0.0, 1.0)
         };
@@ -127,7 +127,14 @@ fn segment_distance(p: Vec2, a: Vec2, b: Vec2) -> f64 {
 
 /// Combined coverage of several masks (product of individual coverages).
 pub fn combined_coverage(masks: &[Mask], p: Vec2) -> f64 {
-    masks.iter().map(|m| m.coverage(p)).product()
+    let mut total = 1.0;
+    for m in masks {
+        total *= m.coverage(p);
+        if total <= 0.0 {
+            return 0.0;
+        }
+    }
+    total
 }
 
 #[cfg(test)]

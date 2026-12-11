@@ -258,6 +258,8 @@ pub struct LumapApp {
     last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
     /// Last `(sources_epoch, surfaces.len(), open_outputs.len())` used to prune GPU caches.
     last_prune_key: (u64, usize, usize),
+    /// Last timestamp Content-step library thumbnails were all polled (~5 Hz throttle).
+    last_library_poll: Option<Instant>,
 }
 
 impl LumapApp {
@@ -321,6 +323,7 @@ impl LumapApp {
             last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
             last_resume: None,
             last_prune_key: (0, 0, 0),
+            last_library_poll: None,
         }
         .on_first_open_step()
     }

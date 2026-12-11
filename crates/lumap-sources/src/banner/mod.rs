@@ -262,6 +262,9 @@ impl FrameSource for BannerSource {
     fn is_live(&self) -> bool {
         true
     }
+    fn rests(&self) -> bool {
+        true
+    }
     fn configure(&mut self, kind: &SourceKind) {
         if let Some(look) = Look::of(kind) {
             if look.width() != self.look.width() {

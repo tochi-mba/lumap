@@ -349,7 +349,16 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
     } else {
         (WIDE_FILL, 0.5 - f64::from(height) / f64::from(width) / 2.0)
     };
-    let strokes: Vec<(Stroke, f64)> = strokes
+    let glow = f64::from(if look.glow.is_finite() {
+        look.glow
+    } else {
+        0.0
+    })
+    .clamp(0.0, 1.0);
+    let reach = GLOW_REACH * scale;
+    let px = 1.0 / f64::from(width.max(1));
+    let margin = if glow > 0.0 { reach } else { 0.5 * px };
+    let strokes: Vec<(Stroke, f64, [f64; 4])> = strokes
         .into_iter()
         .map(|(s, lum)| {
             let place =
@@ -359,18 +368,17 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
                 b: place(s.b),
                 r: s.r * scale,
             };
-            (s, lum.clamp(0.0, 1.0))
+            let pad = s.r + margin;
+            let bounds = [
+                s.a.0.min(s.b.0) - pad,
+                s.a.0.max(s.b.0) + pad,
+                s.a.1.min(s.b.1) - pad,
+                s.a.1.max(s.b.1) + pad,
+            ];
+            (s, lum.clamp(0.0, 1.0), bounds)
         })
         .collect();
     let rim = (look.face == ClockFace::Analog).then_some(RIM);
-    let glow = f64::from(if look.glow.is_finite() {
-        look.glow
-    } else {
-        0.0
-    })
-    .clamp(0.0, 1.0);
-    let reach = GLOW_REACH * scale;
-    let px = 1.0 / f64::from(width.max(1));
     let channel = |v: f32| (f64::from(v.clamp(0.0, 1.0)) * 255.0).round();
     let (r, g, b) = (
         channel(look.color[0]),
@@ -392,10 +400,16 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
             }
             cover
         };
-        let mut cover = strokes
-            .iter()
-            .map(|(s, lum)| lum * shade(s.distance(p)))
-            .fold(0.0, f64::max);
+        let mut cover = 0.0_f64;
+        for (s, lum, bounds) in &strokes {
+            if p.0 < bounds[0] || p.0 > bounds[1] || p.1 < bounds[2] || p.1 > bounds[3] {
+                continue;
+            }
+            let contribution = lum * shade(s.distance(p));
+            if contribution > cover {
+                cover = contribution;
+            }
+        }
         if let Some((radius, half)) = rim {
             cover = cover.max(shade(((p.0 - 0.5).hypot(p.1 - 0.5) - radius).abs() - half));
         }
@@ -433,11 +447,18 @@ impl FrameSource for ClockSource {
         let s = self.clock.seconds_of_day();
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let second = s.floor() as u32;
+        let key = if !self.look.seconds
+            && matches!(self.look.face, ClockFace::Digital | ClockFace::Pulse)
+        {
+            (second / 60) * 60
+        } else {
+            second
+        };
         match &self.drawn {
-            Some((at, frame)) if *at == second => Some(frame.clone()),
+            Some((at, frame)) if *at == key => Some(frame.clone()),
             _ => {
-                let frame = Arc::new(draw(self.look, f64::from(second), self.look.size()));
-                self.drawn = Some((second, frame.clone()));
+                let frame = Arc::new(draw(self.look, f64::from(key), self.look.size()));
+                self.drawn = Some((key, frame.clone()));
                 Some(frame)
             }
         }

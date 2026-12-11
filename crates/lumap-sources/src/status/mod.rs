@@ -255,8 +255,27 @@ pub fn draw(
     font: Option<&FontRef<'_>>,
     short: u32,
 ) -> Frame {
+    let mut c = Canvas::new(1, 1);
+    let mut rgba = Vec::new();
+    draw_into(&mut c, &mut rgba, look, items, t, font, short);
+    Frame {
+        width: c.width,
+        height: c.height,
+        rgba,
+    }
+}
+
+fn draw_into(
+    c: &mut Canvas,
+    rgba: &mut Vec<u8>,
+    look: &DeviceStatus,
+    items: &[Item],
+    t: f64,
+    font: Option<&FontRef<'_>>,
+    short: u32,
+) {
     let (w, h) = size(look.shape(), short);
-    let mut c = Canvas::new(w, h);
+    c.reset(w, h);
     let palette = Palette::of(look.style, look.color);
     let row = look.layout.is_row(look.shape());
     let labels = look.show_labels && font.is_some();
@@ -268,8 +287,8 @@ pub fn draw(
         if look.style == StatusStyle::Neon {
             m.gain = m.changing().map_or(1.0, motion::flicker);
         }
-        motion::change(&mut c, &palette, &m, place.icon);
-        icon(&mut c, look.style, &palette, item, &m, place.icon);
+        motion::change(c, &palette, &m, place.icon);
+        icon(c, look.style, &palette, item, &m, place.icon);
         let tone = palette.tone(item.state);
         let lit = if item.state.is_dark() { 0.6 } else { 0.95 };
         let number_tone = if matches!(item.state, State::Low | State::Critical) {
@@ -295,7 +314,7 @@ pub fn draw(
                 let ink =
                     motion::text_ink(StatusStyle::Retro, number_tone, strength, place.number_size);
                 retro::lcd(
-                    &mut c,
+                    c,
                     &item.number(),
                     place.number,
                     place.number_size,
@@ -317,7 +336,7 @@ pub fn draw(
             );
         }
     }
-    c.into_frame(look.peak)
+    c.write_frame_into(look.peak, rgba);
 }
 
 /// A device status panel as a frame source.
@@ -328,6 +347,7 @@ pub struct DeviceStatusSource {
     seen: Option<u64>,
     tracker: Tracker,
     font: Option<FontRef<'static>>,
+    canvas: Canvas,
     drawn: Option<(i64, Arc<Frame>)>,
 }
 
@@ -348,6 +368,7 @@ impl DeviceStatusSource {
             seen: None,
             tracker: Tracker::default(),
             font: crate::banner::font(),
+            canvas: Canvas::new(1, 1),
             drawn: None,
         }
     }
@@ -355,7 +376,7 @@ impl DeviceStatusSource {
 
 impl FrameSource for DeviceStatusSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
-        if let Some((n, r)) = self.feed.latest(self.look.show_ssid) {
+        if let Some((n, r)) = self.feed.latest_since(self.look.show_ssid, self.seen) {
             if self.seen != Some(n) {
                 self.seen = Some(n);
                 self.reading = r;
@@ -369,8 +390,40 @@ impl FrameSource for DeviceStatusSource {
             }
         }
         let shown = items(&self.look, &self.tracker, &self.reading);
-        let frame = Arc::new(draw(&self.look, &shown, t, self.font.as_ref(), SHORT_SIDE));
-        self.drawn = Some((tick, frame.clone()));
+        let (w, h) = size(self.look.shape(), SHORT_SIDE);
+        if let Some((at, arc)) = &mut self.drawn {
+            if let Some(frame) = Arc::get_mut(arc) {
+                if (frame.width, frame.height) == (w, h) {
+                    draw_into(
+                        &mut self.canvas,
+                        &mut frame.rgba,
+                        &self.look,
+                        &shown,
+                        t,
+                        self.font.as_ref(),
+                        SHORT_SIDE,
+                    );
+                    *at = tick;
+                    return Some(Arc::clone(arc));
+                }
+            }
+        }
+        let mut rgba = Vec::new();
+        draw_into(
+            &mut self.canvas,
+            &mut rgba,
+            &self.look,
+            &shown,
+            t,
+            self.font.as_ref(),
+            SHORT_SIDE,
+        );
+        let frame = Arc::new(Frame {
+            width: self.canvas.width,
+            height: self.canvas.height,
+            rgba,
+        });
+        self.drawn = Some((tick, Arc::clone(&frame)));
         Some(frame)
     }
 

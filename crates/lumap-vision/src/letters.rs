@@ -102,7 +102,7 @@ impl LetterRain {
     }
     /// Renders all glyph particles.
     pub fn render(&self, out: &mut Rgba, color: [f32; 4], scale: f32) {
-        *out = Rgba::new(self.w, self.h);
+        out.clear_resize(self.w, self.h);
         let rgba = color.map(|v| (v.clamp(0.0, 1.0) * 255.0) as u8);
         let s = scale.max(1.0).round() as i64;
         for d in &self.drops {

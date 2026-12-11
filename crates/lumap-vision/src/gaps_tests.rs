@@ -205,9 +205,11 @@ fn a_line_of_readings_fills_along_it_and_a_lone_one_fills_nothing() {
         w: 1.0 / (x * x),
         tol: 6.0,
     };
-    let mut rays: [Vec<Sample>; 8] = Default::default();
-    rays[0] = vec![sample(4.0, 18.0), sample(5.0, 20.0)];
-    rays[4] = vec![sample(-6.0, -2.0), sample(-7.0, -4.0)];
+    let mut rays = [RaySamples::default(); 8];
+    rays[0].push(sample(4.0, 18.0));
+    rays[0].push(sample(5.0, 20.0));
+    rays[4].push(sample(-6.0, -2.0));
+    rays[4].push(sample(-7.0, -4.0));
     let v = fill_one(&rays).expect("between two readings");
     assert!(v.distance(Vec2::new(10.0, 7.0)) < 1e-6, "{v:?}");
     // One side only is not between readings.

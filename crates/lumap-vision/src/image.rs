@@ -88,19 +88,21 @@ impl Gray {
 
     /// Luma (Rec. 709 weights) of an RGBA image, alpha ignored.
     pub fn from_rgba(image: &Rgba) -> Self {
-        let data = image
-            .data
-            .chunks_exact(4)
-            .map(|p| {
-                let l =
-                    0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2]);
-                l.round().clamp(0.0, 255.0) as u8
-            })
-            .collect();
-        Self {
-            width: image.width,
-            height: image.height,
-            data,
+        let mut out = Self::default();
+        out.fill_from_rgba_slice(image.width, image.height, &image.data);
+        out
+    }
+
+    /// Reuses this buffer to compute Rec. 709 luma from `rgba` (`width * height * 4` bytes).
+    pub fn fill_from_rgba_slice(&mut self, width: u32, height: u32, rgba: &[u8]) {
+        self.width = width;
+        self.height = height;
+        self.data.clear();
+        self.data
+            .reserve((width as usize).saturating_mul(height as usize));
+        for p in rgba.chunks_exact(4) {
+            let l = 0.2126 * f64::from(p[0]) + 0.7152 * f64::from(p[1]) + 0.0722 * f64::from(p[2]);
+            self.data.push(l.round().clamp(0.0, 255.0) as u8);
         }
     }
 
@@ -118,6 +120,17 @@ impl Rgba {
             height,
             data: vec![0; width as usize * height as usize * 4],
         }
+    }
+
+    /// Resizes and zeroes this buffer in place without reallocating when capacity suffices.
+    pub fn clear_resize(&mut self, width: u32, height: u32) {
+        self.width = width;
+        self.height = height;
+        let needed = (width as usize)
+            .saturating_mul(height as usize)
+            .saturating_mul(4);
+        self.data.fill(0);
+        self.data.resize(needed, 0);
     }
 
     /// An image whose every pixel is `f(x, y)`.

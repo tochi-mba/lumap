@@ -247,10 +247,58 @@ fn mean(samples: &[Sample]) -> Affine {
     (p.scale(1.0 / w.max(1e-12)), [Vec2::new(0.0, 0.0); 2])
 }
 
+/// Stack-allocated fixed-capacity samples along one ray (`DEPTH = 3`).
+#[derive(Clone, Copy)]
+struct RaySamples {
+    items: [Sample; DEPTH],
+    len: usize,
+}
+
+impl Default for RaySamples {
+    fn default() -> Self {
+        let zero = Sample {
+            at: Vec2::ZERO,
+            p: Vec2::ZERO,
+            w: 0.0,
+            tol: 0.0,
+        };
+        Self {
+            items: [zero; DEPTH],
+            len: 0,
+        }
+    }
+}
+
+impl RaySamples {
+    fn push(&mut self, s: Sample) {
+        if self.len < DEPTH {
+            self.items[self.len] = s;
+            self.len += 1;
+        }
+    }
+
+    fn as_slice(&self) -> &[Sample] {
+        &self.items[..self.len]
+    }
+
+    fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+
+    fn first(&self) -> Option<&Sample> {
+        (self.len > 0).then(|| &self.items[0])
+    }
+
+    #[cfg(test)]
+    fn clear(&mut self) {
+        self.len = 0;
+    }
+}
+
 /// The readings camera pixel `(x, y)` sees in each of the eight directions: the first met
 /// within [`REACH`] and up to [`DEPTH`] in a row from it, while they run on smoothly.
-fn look(corr: &Correspondence, x: u32, y: u32, tol: f64) -> [Vec<Sample>; 8] {
-    let mut rays: [Vec<Sample>; 8] = Default::default();
+fn look(corr: &Correspondence, x: u32, y: u32, tol: f64) -> [RaySamples; 8] {
+    let mut rays = [RaySamples::default(); 8];
     for (ray, (dx, dy)) in rays.iter_mut().zip(DIRS) {
         let at = |k: i64| -> Option<(Vec2, usize)> {
             let (cx, cy) = (i64::from(x) + dx * k, i64::from(y) + dy * k);
@@ -297,39 +345,86 @@ fn look(corr: &Correspondence, x: u32, y: u32, tol: f64) -> [Vec<Sample>; 8] {
 }
 
 /// The directions round a gap pixel split into two surfaces, with the fit of each.
+#[derive(Clone, Copy)]
 struct Split {
     /// How plain the split is (the fits' ranks) and how well they fit: lower is better.
     score: (u8, f64),
-    side: Vec<usize>,
+    side: [usize; 8],
+    side_len: usize,
     a: Fit,
-    rest: Vec<usize>,
+    rest: [usize; 8],
+    rest_len: usize,
     b: Fit,
 }
 
+fn gather_into<'a>(
+    dirs: &[usize],
+    rays: &[RaySamples; 8],
+    buf: &'a mut [Sample; 8 * DEPTH],
+) -> &'a [Sample] {
+    let mut len = 0usize;
+    for &d in dirs {
+        for &s in rays[d].as_slice() {
+            buf[len] = s;
+            len += 1;
+        }
+    }
+    &buf[..len]
+}
+
 /// The value of one gap pixel from the readings round it, or `None` to leave it empty.
-fn fill_one(rays: &[Vec<Sample>; 8]) -> Option<Vec2> {
+fn fill_one(rays: &[RaySamples; 8]) -> Option<Vec2> {
     let opposite = (0..4).any(|i| !rays[i].is_empty() && !rays[i + 4].is_empty());
     if !opposite {
         return None;
     }
-    let all: Vec<Sample> = rays.iter().flatten().copied().collect();
-    let whole = fit(&all)?;
+    let zero = Sample {
+        at: Vec2::ZERO,
+        p: Vec2::ZERO,
+        w: 0.0,
+        tol: 0.0,
+    };
+    let mut all_buf = [zero; 8 * DEPTH];
+    let mut all_len = 0usize;
+    for ray in rays {
+        for &s in ray.as_slice() {
+            all_buf[all_len] = s;
+            all_len += 1;
+        }
+    }
+    let whole = fit(&all_buf[..all_len])?;
     if whole.ok {
         return Some(whole.value);
     }
     // Two surfaces: split the directions into the two runs round the circle that each lie on
     // one, the plainest such split first.
-    let present: Vec<usize> = (0..8).filter(|&i| !rays[i].is_empty()).collect();
-    let n = present.len();
-    let gather = |dirs: &[usize]| -> Vec<Sample> {
-        dirs.iter().flat_map(|&d| rays[d].iter().copied()).collect()
-    };
+    let mut present = [0usize; 8];
+    let mut n = 0usize;
+    for (i, r) in rays.iter().enumerate() {
+        if !r.is_empty() {
+            present[n] = i;
+            n += 1;
+        }
+    }
+    let mut scratch_a = [zero; 8 * DEPTH];
+    let mut scratch_b = [zero; 8 * DEPTH];
     let mut best: Option<Split> = None;
     for start in 0..n {
         for len in 1..n {
-            let side: Vec<usize> = (0..len).map(|k| present[(start + k) % n]).collect();
-            let rest: Vec<usize> = (len..n).map(|k| present[(start + k) % n]).collect();
-            let (Some(a), Some(b)) = (fit(&gather(&side)), fit(&gather(&rest))) else {
+            let mut side = [0usize; 8];
+            let mut rest = [0usize; 8];
+            for k in 0..len {
+                side[k] = present[(start + k) % n];
+            }
+            for k in len..n {
+                rest[k - len] = present[(start + k) % n];
+            }
+            let side_len = len;
+            let rest_len = n - len;
+            let (Some(a), Some(b)) = (
+                fit(gather_into(&side[..side_len], rays, &mut scratch_a)),
+                fit(gather_into(&rest[..rest_len], rays, &mut scratch_b)),
+            ) else {
                 continue;
             };
             if !(a.ok && b.ok) {
@@ -342,15 +437,23 @@ fn fill_one(rays: &[Vec<Sample>; 8]) -> Option<Vec2> {
                 best = Some(Split {
                     score,
                     side,
+                    side_len,
                     a,
                     rest,
+                    rest_len,
                     b,
                 });
             }
         }
     }
     let Split {
-        side, a, rest, b, ..
+        side,
+        side_len,
+        a,
+        rest,
+        rest_len,
+        b,
+        ..
     } = best?;
     // The side of the nearest reading.
     let nearest = |dirs: &[usize]| {
@@ -359,10 +462,10 @@ fn fill_one(rays: &[Vec<Sample>; 8]) -> Option<Vec2> {
             .map(|s| s.at.length())
             .fold(f64::INFINITY, f64::min)
     };
-    let (dirs, f) = if nearest(&side) <= nearest(&rest) {
-        (side, a)
+    let (dirs, f) = if nearest(&side[..side_len]) <= nearest(&rest[..rest_len]) {
+        (&side[..side_len], a)
     } else {
-        (rest, b)
+        (&rest[..rest_len], b)
     };
     // One direction alone is too little to say which surface the pixel is on.
     (dirs.len() >= 2).then_some(f.value)

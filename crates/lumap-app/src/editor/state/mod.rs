@@ -486,15 +486,13 @@ impl Editor {
             .to_path_buf()
     }
 
-    /// Re-opens every source (after sources were added, removed or edited). Camera content
-    /// that is unchanged keeps its running camera, so its picture does not drop out while the
-    /// camera is opened again.
+    /// Incrementally updates opened sources (after sources were added, removed or edited).
+    /// Unchanged sources (including running cameras, videos, generators, and widgets) keep running.
     pub fn reload_sources(&mut self) {
-        let (mut sources, errors) =
-            SourceSet::open_with(&self.project, &self.base_dir(), &self.cameras);
-        sources.keep_cameras(&mut self.sources);
-        sources.poll();
-        self.sources = sources;
+        let errors = self
+            .sources
+            .reload_diff(&self.project, &self.base_dir(), &self.cameras);
+        self.poll_sources(false);
         self.sources_epoch += 1;
         self.invalidate_frame_scenes();
         self.game.bound_sender = None;

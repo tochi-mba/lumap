@@ -43,7 +43,22 @@ pub fn apply(view: &CameraView, frame: &Frame) -> Frame {
     let raw = (frame.width, frame.height);
     let (w, h) = view.size(raw);
     let stride = frame.width as usize;
-    Frame::from_fn_shared(w, h, |x, y| {
+    Frame::from_fn_scoped(w, h, |x, y| {
+        let (sx, sy) = view.to_raw(raw, x, y);
+        let i = (sy as usize * stride + sx as usize) * 4;
+        frame
+            .rgba
+            .get(i..i + 4)
+            .and_then(|p| p.try_into().ok())
+            .unwrap_or([0, 0, 0, 255])
+    })
+}
+
+fn apply_arc(view: CameraView, frame: Arc<Frame>) -> Frame {
+    let raw = (frame.width, frame.height);
+    let (w, h) = view.size(raw);
+    let stride = frame.width as usize;
+    Frame::from_fn_shared(w, h, move |x, y| {
         let (sx, sy) = view.to_raw(raw, x, y);
         let i = (sy as usize * stride + sx as usize) * 4;
         frame
@@ -163,7 +178,7 @@ impl CameraStream for Viewed {
         {
             return Some(Arc::clone(&t.out));
         }
-        let out = Arc::new(apply(&view, &raw));
+        let out = Arc::new(apply_arc(view, Arc::clone(&raw)));
         *last = Some(Turned {
             raw,
             view,

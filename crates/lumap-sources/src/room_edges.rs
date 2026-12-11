@@ -78,7 +78,11 @@ impl RoomEdgesSource {
 
 impl FrameSource for RoomEdgesSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
-        let due = self.last_t.is_none_or(|last| (t - last).abs() >= 1.0 / FPS);
+        let due = match self.last_t {
+            None => true,
+            Some(_) if self.speed == 0.0 => false,
+            Some(last) => (t - last).abs() >= 1.0 / FPS,
+        };
         if due {
             self.draw(t);
             self.last_t = Some(t);

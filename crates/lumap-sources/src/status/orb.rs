@@ -43,17 +43,27 @@ fn orb(c: &mut Canvas, p: &Palette, item: &Item, m: &Moment, (cx, cy, s): (f32, 
         let level = item.level();
         let top = cy + inner - 2.0 * inner * level;
         let amp = s * slosh(m.state, m);
-        let surface = move |x: f32| {
-            let u = (x - cx) / s;
-            top + amp
-                * (0.6 * (u * 9.0 + TAU * t / 3.0).sin() + 0.4 * (u * 17.0 - TAU * t / 2.0).sin())
-        };
-        let liquid = move |x: f32, y: f32| circle(x, y, cx, cy, inner).max(surface(x) - y);
         let bounds = [cx - inner, top - amp * 2.0, cx + inner, cy + inner];
+        let x0 = ((cx - inner - s * 0.08).floor().max(0.0)) as i32;
+        let x1 = ((cx + inner + s * 0.08).ceil()) as i32;
+        let cols = (x1 - x0).max(1) as usize;
+        let surface_y: Vec<f32> = (0..cols)
+            .map(|i| {
+                let u = ((x0 + i as i32) as f32 + 0.5 - cx) / s;
+                top + amp
+                    * (0.6 * (u * 9.0 + TAU * t / 3.0).sin()
+                        + 0.4 * (u * 17.0 - TAU * t / 2.0).sin())
+            })
+            .collect();
+        let surface = |x: f32| -> f32 {
+            let idx = ((x - x0 as f32 - 0.5).round() as isize).clamp(0, cols as isize - 1) as usize;
+            surface_y[idx]
+        };
+        let liquid = |x: f32, y: f32| circle(x, y, cx, cy, inner).max(surface(x) - y);
         c.shape(bounds, Ink::new(tone, 0.3 * k), liquid);
         // The meniscus: a bright line on the surface.
         let line = Ink::new(mix(tone, [1.0; 3], 0.25), 0.85 * k).glow(0.45, s * 0.05);
-        c.shape(bounds, line, move |x, y| {
+        c.shape(bounds, line, |x, y| {
             circle(x, y, cx, cy, inner - s * 0.01).max((y - surface(x)).abs() - s * 0.007)
         });
         if m.state == State::Charging {
@@ -70,7 +80,7 @@ fn orb(c: &mut Canvas, p: &Palette, item: &Item, m: &Moment, (cx, cy, s): (f32, 
             let ph = phase(t, 1.5);
             let band = cy + inner - ph * (cy + inner - top);
             let ink = Ink::new(p.accent, 0.35 * (PI * ph).sin() * k).glow(0.5, s * 0.04);
-            c.shape(bounds, ink, move |x, y| {
+            c.shape(bounds, ink, |x, y| {
                 liquid(x, y).max((y - band).abs() - s * 0.012)
             });
         }

@@ -7,6 +7,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ## [Unreleased]
 
 ### Added
+- **Power & Energy Saver mode & automatic controller lightbar dimming**:
+  - Added *Power & Energy Saver* settings (`Auto`, `Always on`, `Off`, configurable laptop and controller battery thresholds, controller lightbar dimming toggle, and idle editor preview throttling) in *Settings*.
+  - Automatically dims connected DualShock / DualSense lightbars (to 35 %, or 15 % under 10 % battery) when OS Energy Saver is active or laptop/controller batteries drop below threshold; never dims projector walls or live Show Mode playback.
 - **Unified REX UI/UX polish, Command Palette, Show Mode Operator Deck & Phone Remote parity**:
   - **Command Palette (`Ctrl+K`) & global chrome**: added fuzzy `Ctrl+K` modal jumping directly to any step, Step 4 sub-tab, surface, cue, canvas overlay, saved spot, or action; stabilised top step tab widths so checkmarks never shift labels; added collapsible top coach bar (`×` / *Menu ▸ Show coach bar*), unified bottom-right toast stack, clickable status-bar pills (*OSC*, zoom `%`, *snap*, *unsaved*), scrollable *Settings* (with *Browse…* buttons) & *Go live* checklist (with heaviest-source FPS attribution), clickable projector cards in Setup, and expanded Welcome *Start from a saved spot* / *Recent shows* with per-row removal.
   - **Focused Canvas, Content Library & Scan Diagnostics**: split Step 2–3 toolbar actions into *View* (`Edit on the wall`, `Stage view`, `Fit view`) and compact diagnostic strips (*Scan views* & *Overlays* with *Focus map* + *Preview focus* + hover blur tooltip + *Unreached shadow areas* + *Room features*); redesigned Step 3 Content library into visual thumbnail cards grouped by *All*, *Scenes*, *Illusions*, *Generators*, *Widgets*, and *Media* with room-readiness badges; unified mapped *Room spots & backups* across Menu and Map; added interactive canvas dead-zone & Companion anchor handles plus an off-thread *What your AI sees* live preview.
@@ -43,6 +46,11 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Lab photos: a phone camera that drops to a sign part way through a photo is waited for (and restarted once) instead of answering 503 at once.
 - Ambient changes made while live (a piece, a sound, the mute) are written into the show file two seconds after the last one, like a projector's settings, so a restart brings the scene back as it was.
 - Ambient sound: a piece of the ambient scene can make a sound, heard from where it is on the wall (left or right) and as near or far as it is (farther is quieter and duller). A sound can follow a track so it moves with a character and goes muffled while it is hidden. *Ambient sound* in the top bar and the show-mode screen, the M key, `/ambient/sound` and the lab mute it; *Ambient sound level* and `/ambient/sound_level` set how loud.
+
+### Performance
+- **End-to-end runtime optimization suite**:
+  - Eliminated unnecessary idle UI repaints, throttled Content-step library polling, offloaded phone remote JPEG/RGBA encoding and companion vision previews off the UI thread, cached focus zoom previews & scene geometry, and reused GPU source textures, mask buffers, and focus-pyramid intermediate textures.
+  - Added a persistent worker pool with stripe buffer recycling for CPU frame generators (`Frame::from_fn_shared`), incremental `SourceSet::reload_diff` reloads that keep unchanged cameras/videos/widgets running, `rests()` gating on widgets and `speed == 0` sources, `O(w * h)` sliding-window `Canvas` blur and tight arc/outline bounds, pre-sampled 256×256 curated JPEG caches, and allocation-free buffer reuse across cue fades, `SafeMap` 2D summed-area tables, `EdgeBlend` LUTs, and `lumap-vision` / scan pipelines.
 
 - **Soft surfaces are known.** Each surface now gets its own share of the scan's troubles and
   its focus. A surface out of the projector's focus, or one the scan read badly over, is

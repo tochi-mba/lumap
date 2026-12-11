@@ -148,6 +148,7 @@ impl Editor {
     pub fn sync_companion_source(&mut self) {
         if !self.project.companion.enabled {
             self.companion.bound = false;
+            self.sources.remove(COMPANION_SOURCE_ID);
             return;
         }
         if !self.companion.bound || !self.sources.contains(COMPANION_SOURCE_ID) {

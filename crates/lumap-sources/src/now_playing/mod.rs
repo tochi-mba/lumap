@@ -38,6 +38,7 @@ pub struct NowPlayingSource {
     levels: [f32; 18],
     last_tick: Option<i64>,
     font: Option<FontRef<'static>>,
+    cache: render::DrawCache,
     drawn: Option<(i64, Arc<Frame>)>,
 }
 
@@ -60,6 +61,7 @@ impl NowPlayingSource {
             levels: [0.0; 18],
             last_tick: None,
             font: crate::banner::font(),
+            cache: render::DrawCache::default(),
             drawn: None,
         }
     }
@@ -109,7 +111,10 @@ impl FrameSource for NowPlayingSource {
             levels: self.levels,
         };
         let (w, h) = size(self.look.shape(), SHORT_SIDE);
-        let frame = Arc::new(render::draw(
+        let mut rgba = Vec::new();
+        render::draw_into(
+            &mut self.cache,
+            &mut rgba,
             &self.look,
             &self.reading,
             motion,
@@ -117,8 +122,13 @@ impl FrameSource for NowPlayingSource {
             self.font.as_ref(),
             w,
             h,
-        ));
-        self.drawn = Some((tick, frame.clone()));
+        );
+        let frame = Arc::new(Frame {
+            width: w.max(64),
+            height: h.max(64),
+            rgba,
+        });
+        self.drawn = Some((tick, Arc::clone(&frame)));
         Some(frame)
     }
 

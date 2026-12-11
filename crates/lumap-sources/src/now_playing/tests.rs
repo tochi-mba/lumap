@@ -14,11 +14,11 @@ fn sample_reading(playing: bool, muted: bool) -> MediaReading {
             playing,
             position_s: 64.0,
             length_s: 210.0,
-            art: Some(AlbumArt {
+            art: Some(Arc::new(AlbumArt {
                 width: 4,
                 height: 4,
                 rgba: [220, 175, 95, 255].repeat(16),
-            }),
+            })),
         }),
         volume: Some(Volume { percent: 72, muted }),
         peak: if playing { 0.45 } else { 0.0 },

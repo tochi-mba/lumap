@@ -827,6 +827,14 @@ the running time is in the top bar and on the show-mode screen.
   the first H.264 encoder that ffmpeg has and that works on this computer, and MPEG-4 when
   there is none.
 
+### Power & Energy Saver
+
+*Settings ▸ Power & Energy Saver* reduces laptop battery drain and dims controller LEDs without interrupting live projection:
+
+- **Mode**: *Auto* enables energy saving when Windows reports Battery/Energy Saver active, when the laptop is unplugged below the configured laptop threshold (default `25 %`), or when a connected DualShock/DualSense controller drops below its battery threshold (default `20 %`). *Always on* forces energy saving immediately; *Off* disables all automatic throttling and lightbar dimming.
+- **Controller lightbar dimming**: dims connected controller lightbars while power saver is active (down to 35 % below threshold, or 15 % at critical charge under 10 %), while keeping Show Mode and Room Lamp cues full strength unless overridden.
+- **Idle editor throttling**: while editing outside Show Mode, caps idle preview updates to 30 fps, lowers preview texture resolution, and pauses room focus/shadow preview simulation; Show Mode and projector outputs always run at full resolution and rate.
+
 ## 9. The lab
 
 `lumap --lab` (port 7414, or `--lab-port`) serves a local automation API for driving lumap from

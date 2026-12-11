@@ -76,6 +76,9 @@ pub struct SpotTracker {
     fx: OneEuro,
     fy: OneEuro,
     last: Option<(Spot, f64)>,
+    hot: Vec<bool>,
+    seen: Vec<bool>,
+    stack: Vec<usize>,
 }
 impl SpotTracker {
     /// Creates a tracker.
@@ -87,6 +90,9 @@ impl SpotTracker {
             fx: OneEuro::new(1.0, 0.02, 1.0),
             fy: OneEuro::new(1.0, 0.02, 1.0),
             last: None,
+            hot: Vec::new(),
+            seen: Vec::new(),
+            stack: Vec::new(),
         }
     }
     /// Clears history.
@@ -98,11 +104,15 @@ impl SpotTracker {
     pub fn update(&mut self, f: &Rgba, expected: Option<&Gray>, t: f64) -> Option<Spot> {
         if self.size != (f.width, f.height) {
             self.size = (f.width, f.height);
-            self.background = vec![0.0; f.width as usize * f.height as usize]
+            self.background = vec![0.0; f.width as usize * f.height as usize];
         }
         let n = f.width as usize * f.height as usize;
-        let mut hot = vec![false; n];
-        for (i, is_hot) in hot.iter_mut().enumerate() {
+        self.hot.fill(false);
+        self.hot.resize(n, false);
+        self.seen.fill(false);
+        self.seen.resize(n, false);
+        self.stack.clear();
+        for (i, is_hot) in self.hot.iter_mut().enumerate() {
             let p = &f.data[i * 4..i * 4 + 3];
             let bright = *p.iter().max().unwrap_or(&0);
             let base = expected.map_or(self.background[i], |g| {
@@ -122,16 +132,16 @@ impl SpotTracker {
                 self.background[i] * 0.995 + f32::from(bright) * 0.005
             };
         }
-        let mut seen = vec![false; n];
         let mut best: Option<(f64, Vec2, usize)> = None;
         for start in 0..n {
-            if !hot[start] || seen[start] {
+            if !self.hot[start] || self.seen[start] {
                 continue;
             }
-            let mut stack = vec![start];
-            seen[start] = true;
+            self.stack.clear();
+            self.stack.push(start);
+            self.seen[start] = true;
             let (mut sx, mut sy, mut weight, mut count) = (0.0, 0.0, 0.0, 0usize);
-            while let Some(i) = stack.pop() {
+            while let Some(i) = self.stack.pop() {
                 let (x, y) = (i % f.width as usize, i / f.width as usize);
                 let b = f64::from(*f.data[i * 4..i * 4 + 3].iter().max().unwrap_or(&0));
                 sx += (x as f64 + 0.5) * b;
@@ -142,9 +152,9 @@ impl SpotTracker {
                     let (xx, yy) = (x as i64 + dx, y as i64 + dy);
                     if xx >= 0 && yy >= 0 && xx < i64::from(f.width) && yy < i64::from(f.height) {
                         let j = yy as usize * f.width as usize + xx as usize;
-                        if hot[j] && !seen[j] {
-                            seen[j] = true;
-                            stack.push(j)
+                        if self.hot[j] && !self.seen[j] {
+                            self.seen[j] = true;
+                            self.stack.push(j)
                         }
                     }
                 }

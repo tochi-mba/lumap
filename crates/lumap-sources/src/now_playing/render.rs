@@ -103,7 +103,116 @@ fn fmt_time(secs: f64) -> String {
     format!("{}:{:02}", s / 60, s % 60)
 }
 
-fn draw_art(c: &mut Canvas, ctx: &DrawCtx<'_>, active: bool, center: (f32, f32), art_size: f32) {
+struct CachedResizedArt {
+    ptr: usize,
+    src_w: u32,
+    src_h: u32,
+    dst_side: u32,
+    rgba: Vec<u8>,
+}
+
+/// Reusable canvas, text-fit cache, and pre-resized album art cache for [`NowPlayingSource`].
+pub struct DrawCache {
+    pub canvas: Canvas,
+    title_raw: String,
+    title_w_bits: u32,
+    title_fit: String,
+    artist_raw: String,
+    artist_w_bits: u32,
+    artist_fit: String,
+    art: Option<CachedResizedArt>,
+}
+
+impl Default for DrawCache {
+    fn default() -> Self {
+        Self {
+            canvas: Canvas::new(1, 1),
+            title_raw: String::new(),
+            title_w_bits: 0,
+            title_fit: String::new(),
+            artist_raw: String::new(),
+            artist_w_bits: 0,
+            artist_fit: String::new(),
+            art: None,
+        }
+    }
+}
+
+impl DrawCache {
+    fn cached_title(&mut self, font: &FontRef<'_>, text: &str, max_px: f32) -> &str {
+        let bits = max_px.to_bits();
+        if self.title_raw != text
+            || self.title_w_bits != bits
+            || self.title_fit.is_empty() && !text.is_empty()
+        {
+            self.title_raw.clear();
+            self.title_raw.push_str(text);
+            self.title_w_bits = bits;
+            self.title_fit = fit_text(font, text, max_px, 17.0, 0.01);
+        }
+        &self.title_fit
+    }
+
+    fn cached_artist(&mut self, font: &FontRef<'_>, text: &str, max_px: f32) -> &str {
+        let bits = max_px.to_bits();
+        if self.artist_raw != text
+            || self.artist_w_bits != bits
+            || self.artist_fit.is_empty() && !text.is_empty()
+        {
+            self.artist_raw.clear();
+            self.artist_raw.push_str(text);
+            self.artist_w_bits = bits;
+            self.artist_fit = fit_text(font, text, max_px, 12.5, 0.01);
+        }
+        &self.artist_fit
+    }
+
+    fn resized_art<'a>(
+        &'a mut self,
+        art: &'a crate::live_input::now_playing::AlbumArt,
+        dst_side: u32,
+    ) -> (u32, u32, &'a [u8]) {
+        let ptr = std::ptr::from_ref(art) as usize;
+        let same = self.art.as_ref().is_some_and(|c| {
+            c.ptr == ptr && c.src_w == art.width && c.src_h == art.height && c.dst_side == dst_side
+        });
+        if !same {
+            if let Some(src_img) =
+                image::RgbaImage::from_raw(art.width, art.height, art.rgba.clone())
+            {
+                let scaled = image::imageops::resize(
+                    &src_img,
+                    dst_side,
+                    dst_side,
+                    image::imageops::FilterType::Triangle,
+                );
+                self.art = Some(CachedResizedArt {
+                    ptr,
+                    src_w: art.width,
+                    src_h: art.height,
+                    dst_side,
+                    rgba: scaled.into_raw(),
+                });
+            } else {
+                return (art.width, art.height, &art.rgba);
+            }
+        }
+        if let Some(c) = &self.art {
+            (c.dst_side, c.dst_side, &c.rgba)
+        } else {
+            (art.width, art.height, &art.rgba)
+        }
+    }
+}
+
+fn draw_art(
+    c: &mut Canvas,
+    ctx: &DrawCtx<'_>,
+    cache: &mut DrawCache,
+    active: bool,
+    center: (f32, f32),
+    art_size: f32,
+) {
     let (art_cx, art_cy) = center;
     let hw = art_size * 0.5;
     let track = ctx.reading.track.as_ref();
@@ -111,17 +220,9 @@ fn draw_art(c: &mut Canvas, ctx: &DrawCtx<'_>, active: bool, center: (f32, f32),
         .and_then(|tr| tr.art.as_ref())
         .filter(|a| a.width > 0 && a.height > 0);
     if let Some(art) = drawn_art {
-        c.blit_rounded_rgb(
-            art_cx,
-            art_cy,
-            hw - 2.0,
-            hw - 2.0,
-            7.0,
-            art.width,
-            art.height,
-            &art.rgba,
-            0.85,
-        );
+        let dst_side = ((hw - 2.0) * 2.0).round().max(8.0) as u32;
+        let (aw, ah, argba) = cache.resized_art(art, dst_side);
+        c.blit_rounded_rgb(art_cx, art_cy, hw - 2.0, hw - 2.0, 7.0, aw, ah, argba, 0.85);
         c.rounded_outline(
             art_cx,
             art_cy,
@@ -174,7 +275,8 @@ fn draw_art(c: &mut Canvas, ctx: &DrawCtx<'_>, active: bool, center: (f32, f32),
     }
 }
 
-fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, dims: (f32, f32)) -> f32 {
+#[allow(clippy::too_many_lines)]
+fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, cache: &mut DrawCache, dims: (f32, f32)) -> f32 {
     let (w, pad) = dims;
     let track = ctx.reading.track.as_ref();
     let art_size = (w * 0.21).clamp(44.0, 88.0);
@@ -186,6 +288,7 @@ fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, dims: (f32, f32)) -> f32 {
         draw_art(
             c,
             ctx,
+            cache,
             is_playing,
             (pad + art_size * 0.5, pad + art_size * 0.5),
             art_size,
@@ -230,21 +333,23 @@ fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, dims: (f32, f32)) -> f32 {
             },
             |tr| tr.title.as_str(),
         );
-        let title_fit = fit_text(f, title, text_w, 17.0, 0.01);
         let title_col = if has_active {
             ctx.pal.text
         } else {
             ctx.pal.muted
         };
-        c.text(
-            f,
-            &title_fit,
-            (text_x, pad + 26.0),
-            17.0,
-            0.0,
-            0.01,
-            Ink::new(title_col, 0.96).glow(0.18, 3.0),
-        );
+        {
+            let title_fit = cache.cached_title(f, title, text_w);
+            c.text(
+                f,
+                title_fit,
+                (text_x, pad + 26.0),
+                17.0,
+                0.0,
+                0.01,
+                Ink::new(title_col, 0.96).glow(0.18, 3.0),
+            );
+        }
 
         let artist = track.map_or(
             if live_audio {
@@ -260,15 +365,15 @@ fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, dims: (f32, f32)) -> f32 {
                 }
             },
         );
-        let artist_fit = fit_text(f, artist, text_w, 12.5, 0.01);
         let sub_col = if is_playing {
             ctx.pal.accent
         } else {
             ctx.pal.muted
         };
+        let artist_fit = cache.cached_artist(f, artist, text_w);
         c.text(
             f,
-            &artist_fit,
+            artist_fit,
             (text_x, pad + 47.0),
             12.5,
             0.0,
@@ -461,6 +566,7 @@ fn draw_volume(
 
 /// Renders one RGBA8 [`Frame`] of `look` for `reading` at frame-clock time `t`.
 #[must_use]
+#[allow(dead_code)]
 pub fn draw(
     look: &NowPlaying,
     reading: &MediaReading,
@@ -470,9 +576,36 @@ pub fn draw(
     width: u32,
     height: u32,
 ) -> Frame {
-    let w = width.max(64) as f32;
-    let h = height.max(64) as f32;
-    let mut c = Canvas::new(width.max(64), height.max(64));
+    let mut cache = DrawCache::default();
+    let mut rgba = Vec::new();
+    draw_into(
+        &mut cache, &mut rgba, look, reading, motion, t, font, width, height,
+    );
+    Frame {
+        width: width.max(64),
+        height: height.max(64),
+        rgba,
+    }
+}
+
+/// Renders one RGBA8 frame into `rgba` reusing `cache`.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_into(
+    cache: &mut DrawCache,
+    rgba: &mut Vec<u8>,
+    look: &NowPlaying,
+    reading: &MediaReading,
+    motion: AudioMotion,
+    t: f64,
+    font: Option<&FontRef<'_>>,
+    width: u32,
+    height: u32,
+) {
+    let pw = width.max(64);
+    let ph = height.max(64);
+    let w = pw as f32;
+    let h = ph as f32;
+    cache.canvas.reset(pw, ph);
     let pal = palette(look.style, look.color);
     let pad = 16.0;
     let ctx = DrawCtx {
@@ -485,7 +618,7 @@ pub fn draw(
     };
 
     // Subtle dark recessed architectural bezel around perimeter.
-    c.rounded_outline(
+    cache.canvas.rounded_outline(
         w * 0.5,
         h * 0.5,
         w * 0.5 - 3.0,
@@ -494,7 +627,7 @@ pub fn draw(
         1.6,
         Ink::new(pal.frame_dim, 0.85),
     );
-    c.rounded_outline(
+    cache.canvas.rounded_outline(
         w * 0.5,
         h * 0.5,
         w * 0.5 - 3.0,
@@ -505,7 +638,13 @@ pub fn draw(
     );
 
     let track = reading.track.as_ref();
-    let mut y = draw_header(&mut c, &ctx, (w, pad));
+    let mut y = {
+        let mut temp = Canvas::new(1, 1);
+        std::mem::swap(&mut temp, &mut cache.canvas);
+        let next_y = draw_header(&mut temp, &ctx, cache, (w, pad));
+        std::mem::swap(&mut temp, &mut cache.canvas);
+        next_y
+    };
 
     let vol_h = if look.show_volume { 28.0 } else { 0.0 };
     let prog_h = if look.show_progress { 26.0 } else { 0.0 };
@@ -513,7 +652,7 @@ pub fn draw(
 
     if look.show_visualizer {
         y = draw_visualizer(
-            &mut c,
+            &mut cache.canvas,
             &ctx,
             [pad, y, w - 2.0 * pad, avail.clamp(22.0, 56.0)],
         );
@@ -521,7 +660,7 @@ pub fn draw(
 
     if look.show_progress {
         y = draw_progress(
-            &mut c,
+            &mut cache.canvas,
             track,
             reading,
             pal,
@@ -534,7 +673,7 @@ pub fn draw(
 
     if look.show_volume {
         draw_volume(
-            &mut c,
+            &mut cache.canvas,
             reading.volume,
             pal,
             font,
@@ -544,5 +683,5 @@ pub fn draw(
         );
     }
 
-    c.into_frame(look.peak)
+    cache.canvas.write_frame_into(look.peak, rgba);
 }

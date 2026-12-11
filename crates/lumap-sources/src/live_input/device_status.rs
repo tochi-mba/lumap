@@ -14,7 +14,7 @@
 
 use super::awake::System;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -411,16 +411,24 @@ pub fn phone_battery(text: &str) -> Option<Power> {
 /// The app's one reader: the newest reading, and whether a panel wants the network's name.
 struct Shared {
     latest: Mutex<Option<(u64, Reading)>>,
-    asked: Mutex<Option<Instant>>,
+    generation: AtomicU64,
+    asked_ms: AtomicU64,
     ssid: AtomicBool,
     running: AtomicBool,
+}
+
+fn elapsed_ms() -> u64 {
+    static EPOCH: OnceLock<Instant> = OnceLock::new();
+    let origin = EPOCH.get_or_init(Instant::now);
+    origin.elapsed().as_millis().min(u128::from(u64::MAX)) as u64
 }
 
 fn shared() -> &'static Shared {
     static SHARED: OnceLock<Shared> = OnceLock::new();
     SHARED.get_or_init(|| Shared {
         latest: Mutex::new(None),
-        asked: Mutex::new(None),
+        generation: AtomicU64::new(0),
+        asked_ms: AtomicU64::new(0),
         ssid: AtomicBool::new(false),
         running: AtomicBool::new(false),
     })
@@ -431,23 +439,44 @@ pub trait Readings: Send {
     /// The newest reading and its number (which counts up with each new one), or `None`
     /// before the first. `ssid`: this panel would show the network's name.
     fn latest(&mut self, ssid: bool) -> Option<(u64, Reading)>;
+
+    /// Like [`Readings::latest`], but returns `None` immediately if the reading generation
+    /// still matches `seen`, avoiding mutex locks and clones on unchanged frames.
+    fn latest_since(&mut self, ssid: bool, seen: Option<u64>) -> Option<(u64, Reading)> {
+        let _ = seen;
+        self.latest(ssid)
+    }
 }
 
 /// The readings of this system, read on the app's one thread.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemReadings;
 
-impl Readings for SystemReadings {
-    fn latest(&mut self, ssid: bool) -> Option<(u64, Reading)> {
+impl SystemReadings {
+    fn touch(ssid: bool) -> &'static Shared {
         let s = shared();
         if ssid {
             s.ssid.store(true, Ordering::Relaxed);
         }
-        if let Ok(mut a) = s.asked.lock() {
-            *a = Some(Instant::now());
-        }
+        s.asked_ms.store(elapsed_ms(), Ordering::Relaxed);
         if !s.running.swap(true, Ordering::SeqCst) {
             start(system());
+        }
+        s
+    }
+}
+
+impl Readings for SystemReadings {
+    fn latest(&mut self, ssid: bool) -> Option<(u64, Reading)> {
+        let s = Self::touch(ssid);
+        s.latest.lock().ok().and_then(|l| l.clone())
+    }
+
+    fn latest_since(&mut self, ssid: bool, seen: Option<u64>) -> Option<(u64, Reading)> {
+        let s = Self::touch(ssid);
+        let gen = s.generation.load(Ordering::Acquire);
+        if gen == 0 || seen == Some(gen) {
+            return None;
         }
         s.latest.lock().ok().and_then(|l| l.clone())
     }
@@ -464,16 +493,13 @@ fn start(device: Arc<dyn DeviceStatus>) {
                 let ssid = s.ssid.swap(false, Ordering::Relaxed);
                 let reading = device.read(ssid);
                 if let Ok(mut l) = s.latest.lock() {
-                    let n = l.as_ref().map_or(0, |(n, _)| n + 1);
+                    let n = s.generation.fetch_add(1, Ordering::AcqRel) + 1;
                     *l = Some((n, reading));
                 }
                 std::thread::sleep(EVERY);
-                let idle = s
-                    .asked
-                    .lock()
-                    .ok()
-                    .and_then(|a| *a)
-                    .is_none_or(|a| a.elapsed() > IDLE);
+                let last_ms = s.asked_ms.load(Ordering::Relaxed);
+                let idle = last_ms == 0
+                    || u128::from(elapsed_ms().saturating_sub(last_ms)) > IDLE.as_millis();
                 if idle {
                     s.running.store(false, Ordering::SeqCst);
                     return;

@@ -104,8 +104,14 @@ pub struct SafeMap {
     pub blur_px: Vec<Option<f32>>,
     /// Beam transmission (`0..=1`) per cell.
     pub light: Vec<f32>,
-    /// Mapped surface id covering each cell, if any.
-    pub surface_names: Vec<Option<String>>,
+    /// Unique mapped surface names referenced by `surface_ids`.
+    surface_table: Vec<String>,
+    /// Mapped surface index into `surface_table` for each cell, if any.
+    surface_ids: Vec<Option<u16>>,
+    /// 2D prefix sums (`(width + 1) * (height + 1)`) of `legibility` for O(1) footprint scoring.
+    prefix_leg: Vec<f64>,
+    /// 2D prefix sums (`(width + 1) * (height + 1)`) of non-`Clear` cell counts.
+    prefix_blocked: Vec<u32>,
 }
 
 fn rect_contains(rect: [f32; 4], u: f32, v: f32) -> bool {
@@ -155,28 +161,28 @@ impl SafeMap {
         let mut legibility = Vec::with_capacity(len);
         let mut blur_px = Vec::with_capacity(len);
         let mut light = Vec::with_capacity(len);
-        let mut surface_names = Vec::with_capacity(len);
+        let mut surface_ids = Vec::with_capacity(len);
+        let surface_table: Vec<String> = surfaces.iter().map(|(id, _)| id.clone()).collect();
 
         for iy in 0..height {
             let v = (iy as f32 + 0.5) / height as f32;
             for ix in 0..width {
                 let u = (ix as f32 + 0.5) / width as f32;
-                let surface = surfaces
+                let surface_idx = surfaces
                     .iter()
+                    .enumerate()
                     .rev()
-                    .find(|(_, r)| rect_contains(*r, u, v))
-                    .map(|(id, _)| id.clone());
-                let b = sample_grid(blur_grid, u, v)
-                    .flatten()
-                    .filter(|px| px.is_finite());
-                let raw_blur_bad = sample_grid(blur_grid, u, v)
-                    .flatten()
-                    .is_some_and(|px| !px.is_finite());
+                    .find(|(_, (_, r))| rect_contains(*r, u, v))
+                    .and_then(|(idx, _)| u16::try_from(idx).ok());
+                let surface_str = surface_idx.map(|i| surface_table[usize::from(i)].as_str());
+                let raw_blur = sample_grid(blur_grid, u, v).flatten();
+                let b = raw_blur.filter(|px| px.is_finite());
+                let raw_blur_bad = raw_blur.is_some_and(|px| !px.is_finite());
                 let l_raw = sample_grid(light_grid, u, v).unwrap_or(1.0);
                 let l_bad = !l_raw.is_finite();
                 let l = if l_bad { 0.0 } else { l_raw };
 
-                let surface_allowed = surface.as_deref().is_none_or(|sid| {
+                let surface_allowed = surface_str.is_none_or(|sid| {
                     let in_allow = config.allowed_surfaces.is_empty()
                         || config.allowed_surfaces.iter().any(|a| a == sid);
                     let in_block = config.blocked_surfaces.iter().any(|b| b == sid);
@@ -189,7 +195,7 @@ impl SafeMap {
                     CellState::UserDeadZone
                 } else if config.stay_on_mapped_surfaces
                     && !surfaces.is_empty()
-                    && surface.is_none()
+                    && surface_idx.is_none()
                 {
                     CellState::Unmapped
                 } else if config.auto_avoid_blur
@@ -217,7 +223,27 @@ impl SafeMap {
                 legibility.push(score);
                 blur_px.push(b);
                 light.push(l);
-                surface_names.push(surface);
+                surface_ids.push(surface_idx);
+            }
+        }
+
+        let sat_w = width + 1;
+        let sat_len = sat_w * (height + 1);
+        let mut prefix_leg = vec![0.0_f64; sat_len];
+        let mut prefix_blocked = vec![0_u32; sat_len];
+        for iy in 0..height {
+            let mut row_leg = 0.0_f64;
+            let mut row_blk = 0_u32;
+            for ix in 0..width {
+                let idx = iy * width + ix;
+                row_leg += f64::from(legibility[idx]);
+                if cells[idx] != CellState::Clear {
+                    row_blk += 1;
+                }
+                let si = (iy + 1) * sat_w + (ix + 1);
+                let up = iy * sat_w + (ix + 1);
+                prefix_leg[si] = prefix_leg[up] + row_leg;
+                prefix_blocked[si] = prefix_blocked[up] + row_blk;
             }
         }
 
@@ -228,8 +254,22 @@ impl SafeMap {
             legibility,
             blur_px,
             light,
-            surface_names,
+            surface_table,
+            surface_ids,
+            prefix_leg,
+            prefix_blocked,
         }
+    }
+
+    /// Mapped surface id at cell index `idx`, if any.
+    #[must_use]
+    pub fn surface_name(&self, idx: usize) -> Option<&str> {
+        self.surface_ids
+            .get(idx)
+            .copied()
+            .flatten()
+            .and_then(|id| self.surface_table.get(usize::from(id)))
+            .map(String::as_str)
     }
 
     /// Cell counts `(auto_blur, auto_shadow, user_dead_zone)`.
@@ -255,49 +295,71 @@ impl SafeMap {
         iy * self.width + ix
     }
 
-    fn evaluate_footprint(
+    fn footprint_summary(
         &self,
         cx: f32,
         cy: f32,
         size: [f32; 2],
-    ) -> (Option<DeadZoneReason>, f32, Option<String>) {
+        need_reason: bool,
+    ) -> (Option<DeadZoneReason>, f32, Option<&str>) {
         let cx = if cx.is_finite() { cx } else { 0.5 };
         let cy = if cy.is_finite() { cy } else { 0.5 };
         let sx = if size[0].is_finite() { size[0] } else { 0.24 };
         let sy = if size[1].is_finite() { size[1] } else { 0.24 };
         let hw = sx.clamp(0.04, 0.8) * 0.5;
         let hh = sy.clamp(0.04, 0.8) * 0.5;
-        let x0 = ((cx - hw).clamp(0.0, 0.999_9) * self.width as f32) as usize;
-        let x1 = ((cx + hw).clamp(0.0, 0.999_9) * self.width as f32) as usize;
-        let y0 = ((cy - hh).clamp(0.0, 0.999_9) * self.height as f32) as usize;
-        let y1 = ((cy + hh).clamp(0.0, 0.999_9) * self.height as f32) as usize;
+        let x0 = (((cx - hw).clamp(0.0, 0.999_9) * self.width as f32) as usize).min(self.width - 1);
+        let x1 = (((cx + hw).clamp(0.0, 0.999_9) * self.width as f32) as usize).min(self.width - 1);
+        let y0 =
+            (((cy - hh).clamp(0.0, 0.999_9) * self.height as f32) as usize).min(self.height - 1);
+        let y1 =
+            (((cy + hh).clamp(0.0, 0.999_9) * self.height as f32) as usize).min(self.height - 1);
 
-        let mut blocked: Option<DeadZoneReason> = None;
-        let mut total_leg = 0.0f32;
-        let mut count = 0usize;
-        for iy in y0.min(self.height - 1)..=y1.min(self.height - 1) {
-            for ix in x0.min(self.width - 1)..=x1.min(self.width - 1) {
-                let idx = iy * self.width + ix;
-                count += 1;
-                total_leg += self.legibility[idx];
-                if blocked.is_none() && self.cells[idx] != CellState::Clear {
-                    blocked = Some(match self.cells[idx] {
-                        CellState::AutoBlur => DeadZoneReason::TooBlurry,
-                        CellState::AutoShadow => DeadZoneReason::Shadow,
-                        CellState::AutoClutter => DeadZoneReason::Clutter,
-                        CellState::Unmapped => DeadZoneReason::Unmapped,
-                        CellState::UserDeadZone | CellState::Clear => DeadZoneReason::UserBlocked,
-                    });
-                }
-            }
-        }
+        let sat_w = self.width + 1;
+        let (xa, xb) = (x0.min(x1), x0.max(x1) + 1);
+        let (ya, yb) = (y0.min(y1), y0.max(y1) + 1);
+        let count = (xb - xa) * (yb - ya);
+        let sum_leg = self.prefix_leg[yb * sat_w + xb]
+            - self.prefix_leg[ya * sat_w + xb]
+            - self.prefix_leg[yb * sat_w + xa]
+            + self.prefix_leg[ya * sat_w + xa];
+        let blocked_count = self.prefix_blocked[yb * sat_w + xb]
+            - self.prefix_blocked[ya * sat_w + xb]
+            - self.prefix_blocked[yb * sat_w + xa]
+            + self.prefix_blocked[ya * sat_w + xa];
+
         let center = self.cell_index(cx, cy);
         let mean_leg = if count > 0 {
-            total_leg / count as f32
+            (sum_leg / count as f64) as f32
         } else {
             self.legibility[center]
         };
-        (blocked, mean_leg, self.surface_names[center].clone())
+        let blocked = if blocked_count == 0 {
+            None
+        } else if !need_reason {
+            Some(DeadZoneReason::UserBlocked)
+        } else {
+            let mut found = None;
+            'scan: for iy in ya..yb {
+                for ix in xa..xb {
+                    let idx = iy * self.width + ix;
+                    if self.cells[idx] != CellState::Clear {
+                        found = Some(match self.cells[idx] {
+                            CellState::AutoBlur => DeadZoneReason::TooBlurry,
+                            CellState::AutoShadow => DeadZoneReason::Shadow,
+                            CellState::AutoClutter => DeadZoneReason::Clutter,
+                            CellState::Unmapped => DeadZoneReason::Unmapped,
+                            CellState::UserDeadZone | CellState::Clear => {
+                                DeadZoneReason::UserBlocked
+                            }
+                        });
+                        break 'scan;
+                    }
+                }
+            }
+            found
+        };
+        (blocked, mean_leg, self.surface_name(center))
     }
 
     /// Resolves `desired` `[x, y]` for a screen of `screen_size`, clamping inside bounds and moving
@@ -328,7 +390,7 @@ impl SafeMap {
         let hh = sy.clamp(0.06, 0.8) * 0.5;
         let cx = dx.clamp(hw, 1.0 - hw);
         let cy = dy.clamp(hh, 1.0 - hh);
-        let (blocked, leg, surf) = self.evaluate_footprint(cx, cy, [sx, sy]);
+        let (blocked, leg, surf) = self.footprint_summary(cx, cy, [sx, sy], true);
         if blocked.is_none() {
             return PlacementResult {
                 position: [cx, cy],
@@ -338,12 +400,12 @@ impl SafeMap {
                     || (cy - desired[1]).abs() > 1e-3,
                 blocked_by: None,
                 legibility: leg,
-                surface: surf,
+                surface: surf.map(str::to_string),
             };
         }
 
-        let mut best_full: Option<(f32, [f32; 2], f32, Option<String>)> = None;
-        let mut best_cell: Option<(f32, [f32; 2], f32, Option<String>)> = None;
+        let mut best_full: Option<(f32, [f32; 2], f32, usize)> = None;
+        let mut best_cell: Option<(f32, [f32; 2], f32, usize)> = None;
 
         for iy in 0..self.height {
             let v = ((iy as f32 + 0.5) / self.height as f32).clamp(hh, 1.0 - hh);
@@ -356,30 +418,25 @@ impl SafeMap {
                 let dist = (u - cx).hypot(v - cy);
                 let cell_cost = dist - self.legibility[idx] * 0.15;
                 if best_cell.as_ref().is_none_or(|b| cell_cost < b.0) {
-                    best_cell = Some((
-                        cell_cost,
-                        [u, v],
-                        self.legibility[idx],
-                        self.surface_names[idx].clone(),
-                    ));
+                    best_cell = Some((cell_cost, [u, v], self.legibility[idx], idx));
                 }
-                let (b, fl, fs) = self.evaluate_footprint(u, v, screen_size);
+                let (b, fl, _) = self.footprint_summary(u, v, screen_size, false);
                 if b.is_none() {
                     let full_cost = dist - fl * 0.18;
                     if best_full.as_ref().is_none_or(|b| full_cost < b.0) {
-                        best_full = Some((full_cost, [u, v], fl, fs));
+                        best_full = Some((full_cost, [u, v], fl, self.cell_index(u, v)));
                     }
                 }
             }
         }
 
-        if let Some((_, pos, leg, surf)) = best_full.or(best_cell) {
+        if let Some((_, pos, leg, surf_idx)) = best_full.or(best_cell) {
             PlacementResult {
                 position: pos,
                 clamped: true,
                 blocked_by: blocked,
                 legibility: leg,
-                surface: surf,
+                surface: self.surface_name(surf_idx).map(str::to_string),
             }
         } else {
             PlacementResult {
@@ -387,7 +444,7 @@ impl SafeMap {
                 clamped: true,
                 blocked_by: blocked,
                 legibility: leg,
-                surface: surf,
+                surface: surf.map(str::to_string),
             }
         }
     }
@@ -409,7 +466,7 @@ impl SafeMap {
                     continue;
                 }
                 let u = ((ix as f32 + 0.5) / self.width as f32).clamp(hw, 1.0 - hw);
-                let (b, fl, fs) = self.evaluate_footprint(u, v, screen_size);
+                let (b, fl, fs) = self.footprint_summary(u, v, screen_size, false);
                 let score = if b.is_none() {
                     fl + 0.5
                 } else {
@@ -420,7 +477,7 @@ impl SafeMap {
                     SafeSpot {
                         x: u,
                         y: v,
-                        surface: fs,
+                        surface: fs.map(str::to_string),
                         blur_px: self.blur_px[idx],
                         light: self.light[idx],
                         legibility: fl.max(self.legibility[idx]),
@@ -483,54 +540,72 @@ impl SafeMap {
         rects
     }
 
-    /// Computes per-surface cell counts, blur/light averages, and policy allow flags.
+    /// Computes per-surface cell counts, blur/light averages, and policy allow flags in one pass.
     #[must_use]
     pub fn surface_stats(
         &self,
         config: &CompanionConfig,
         surfaces: &[(String, [f32; 4])],
     ) -> Vec<SurfaceZoneStats> {
+        #[derive(Default, Clone, Copy)]
+        struct Acc {
+            clear: usize,
+            blur: usize,
+            shadow: usize,
+            blocked: usize,
+            blur_sum: f32,
+            blur_n: usize,
+            light_sum: f32,
+        }
+        let mut accs = vec![Acc::default(); self.surface_table.len()];
+        for (idx, sid) in self.surface_ids.iter().enumerate() {
+            let Some(si) = sid.map(usize::from) else {
+                continue;
+            };
+            let Some(acc) = accs.get_mut(si) else {
+                continue;
+            };
+            match self.cells[idx] {
+                CellState::Clear => acc.clear += 1,
+                CellState::AutoBlur => acc.blur += 1,
+                CellState::AutoShadow => acc.shadow += 1,
+                CellState::AutoClutter | CellState::UserDeadZone | CellState::Unmapped => {
+                    acc.blocked += 1;
+                }
+            }
+            if let Some(px) = self.blur_px[idx] {
+                acc.blur_sum += px;
+                acc.blur_n += 1;
+            }
+            acc.light_sum += self.light[idx];
+        }
         let mut stats = Vec::with_capacity(surfaces.len());
         for (id, _) in surfaces {
-            let (mut clear, mut blur, mut shadow, mut blocked) = (0, 0, 0, 0);
-            let (mut blur_sum, mut blur_n) = (0.0f32, 0usize);
-            let mut light_sum = 0.0f32;
-            for (idx, owner) in self.surface_names.iter().enumerate() {
-                if owner.as_deref() != Some(id.as_str()) {
-                    continue;
-                }
-                match self.cells[idx] {
-                    CellState::Clear => clear += 1,
-                    CellState::AutoBlur => blur += 1,
-                    CellState::AutoShadow => shadow += 1,
-                    CellState::AutoClutter | CellState::UserDeadZone | CellState::Unmapped => {
-                        blocked += 1;
-                    }
-                }
-                if let Some(px) = self.blur_px[idx] {
-                    blur_sum += px;
-                    blur_n += 1;
-                }
-                light_sum += self.light[idx];
-            }
-            let total = clear + blur + shadow + blocked;
+            let acc = self
+                .surface_table
+                .iter()
+                .position(|name| name == id)
+                .and_then(|si| accs.get(si))
+                .copied()
+                .unwrap_or_default();
+            let total = acc.clear + acc.blur + acc.shadow + acc.blocked;
             let in_allow = config.allowed_surfaces.is_empty()
                 || config.allowed_surfaces.iter().any(|a| a == id);
             let in_block = config.blocked_surfaces.iter().any(|b| b == id);
             stats.push(SurfaceZoneStats {
                 surface: id.clone(),
-                clear_cells: clear,
-                blur_cells: blur,
-                shadow_cells: shadow,
-                blocked_cells: blocked,
+                clear_cells: acc.clear,
+                blur_cells: acc.blur,
+                shadow_cells: acc.shadow,
+                blocked_cells: acc.blocked,
                 legible_fraction: if total > 0 {
-                    clear as f32 / total as f32
+                    acc.clear as f32 / total as f32
                 } else {
                     0.0
                 },
-                avg_blur_px: (blur_n > 0).then(|| blur_sum / blur_n as f32),
+                avg_blur_px: (acc.blur_n > 0).then(|| acc.blur_sum / acc.blur_n as f32),
                 avg_light: if total > 0 {
-                    light_sum / total as f32
+                    acc.light_sum / total as f32
                 } else {
                     1.0
                 },

@@ -150,6 +150,29 @@ pub struct NoticeGlowSource {
     empty: Arc<Frame>,
 }
 
+fn radial_map() -> &'static [(u16, f64)] {
+    static RADIAL_MAP: std::sync::OnceLock<Vec<(u16, f64)>> = std::sync::OnceLock::new();
+    RADIAL_MAP.get_or_init(|| {
+        let n = SIZE as usize;
+        let half = f64::from(SIZE) / 2.0;
+        let max_d = std::f64::consts::SQRT_2;
+        let mut m = Vec::with_capacity(n * n);
+        for y in 0..n {
+            #[allow(clippy::cast_precision_loss)]
+            let dy = (y as f64 + 0.5 - half) / half;
+            for x in 0..n {
+                #[allow(clippy::cast_precision_loss)]
+                let dx = (x as f64 + 0.5 - half) / half;
+                let pos = (dx.hypot(dy) / max_d * 256.0).clamp(0.0, 255.999_9);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let idx = pos.floor() as u16;
+                m.push((idx, pos - f64::from(idx)));
+            }
+        }
+        m
+    })
+}
+
 impl NoticeGlowSource {
     /// A glow that answers notifications from now on.
     #[must_use]
@@ -355,21 +378,21 @@ impl NoticeGlowSource {
             .color
             .map(|c| (c.clamp(0.0, 1.0) * 255.0).round() as u8);
         let n = SIZE as usize;
-        let half = f64::from(SIZE) / 2.0;
-        let mut rgba = vec![0u8; n * n * 4];
-        for y in 0..n {
+        let map = radial_map();
+        let mut lut = [0.0_f64; 257];
+        for (i, slot) in lut.iter_mut().enumerate() {
             #[allow(clippy::cast_precision_loss)]
-            let dy = (y as f64 + 0.5 - half) / half;
-            for x in 0..n {
-                #[allow(clippy::cast_precision_loss)]
-                let dx = (x as f64 + 0.5 - half) / half;
-                let v = self.level(t, dx.hypot(dy)) * peak;
-                let i = (y * n + x) * 4;
-                rgba[i..i + 3].copy_from_slice(&rgb[..3]);
-                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                {
-                    rgba[i + 3] = (v * 255.0).round() as u8;
-                }
+            let d = (i as f64 / 256.0) * std::f64::consts::SQRT_2;
+            *slot = self.level(t, d) * peak;
+        }
+        let mut rgba = vec![0u8; n * n * 4];
+        for (px, &(idx, frac)) in rgba.chunks_exact_mut(4).zip(map.iter()) {
+            let i = usize::from(idx);
+            let v = lut[i] + (lut[i + 1] - lut[i]) * frac;
+            px[0..3].copy_from_slice(&rgb[..3]);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            {
+                px[3] = (v * 255.0).round() as u8;
             }
         }
         Arc::new(Frame {

@@ -12,38 +12,39 @@ use std::sync::Arc;
 /// Side length of generated frames.
 pub const GENERATOR_SIZE: u32 = 256;
 
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[inline]
+fn tint_px(v: f64, color: [f32; 4]) -> [u8; 4] {
+    let v = v.clamp(0.0, 1.0);
+    [
+        (v * f64::from(color[0].clamp(0.0, 1.0)) * 255.0).round() as u8,
+        (v * f64::from(color[1].clamp(0.0, 1.0)) * 255.0).round() as u8,
+        (v * f64::from(color[2].clamp(0.0, 1.0)) * 255.0).round() as u8,
+        (f64::from(color[3].clamp(0.0, 1.0)) * 255.0).round() as u8,
+    ]
+}
+
 /// Renders a pattern at time `t` (seconds, already scaled by speed) tinted with `color`.
 pub fn render(kind: GeneratorKind, t: f64, color: [f32; 4], size: u32) -> Frame {
     let n = size.max(2);
-    let tint = |v: f64, x: u32, y: u32| -> [u8; 4] {
-        let _ = (x, y);
-        let v = v.clamp(0.0, 1.0);
-        [
-            (v * f64::from(color[0].clamp(0.0, 1.0)) * 255.0).round() as u8,
-            (v * f64::from(color[1].clamp(0.0, 1.0)) * 255.0).round() as u8,
-            (v * f64::from(color[2].clamp(0.0, 1.0)) * 255.0).round() as u8,
-            (f64::from(color[3].clamp(0.0, 1.0)) * 255.0).round() as u8,
-        ]
-    };
     let fsize = f64::from(n);
-    let shade = |v: f64| tint(v, 0, 0);
-    if let Some(frame) = looks::render(kind, t, n, color, &shade) {
+    if let Some(frame) = looks::render(kind, t, n, color) {
         return frame;
     }
     match kind {
-        GeneratorKind::Plasma => Frame::from_fn_shared(n, n, |x, y| {
+        GeneratorKind::Plasma => Frame::from_fn_shared(n, n, move |x, y| {
             let (u, v) = (f64::from(x) / fsize, f64::from(y) / fsize);
             let s = (u * 8.0 + t).sin()
                 + (v * 6.0 - t * 1.3).sin()
                 + ((u + v) * 5.0 + t * 0.7).sin()
                 + ((u * u + v * v).sqrt() * 9.0 - t * 2.0).sin();
-            tint(s.mul_add(0.125, 0.5), x, y)
+            tint_px(s.mul_add(0.125, 0.5), color)
         }),
-        GeneratorKind::Noise => Frame::from_fn_shared(n, n, |x, y| {
+        GeneratorKind::Noise => Frame::from_fn_shared(n, n, move |x, y| {
             let (u, v) = (f64::from(x) / fsize * 6.0, f64::from(y) / fsize * 6.0);
-            tint(value_noise(u, v, t * 0.8), x, y)
+            tint_px(value_noise(u, v, t * 0.8), color)
         }),
-        GeneratorKind::ColorCycle => Frame::from_fn_shared(n, n, |x, y| {
+        GeneratorKind::ColorCycle => Frame::from_fn_shared(n, n, move |x, y| {
             let hue = (f64::from(x) / fsize + t * 0.1).rem_euclid(1.0);
             let [r, g, b] = hsv_to_rgb(hue, 1.0, 1.0);
             let a = (f64::from(color[3].clamp(0.0, 1.0)) * 255.0).round() as u8;
@@ -57,40 +58,43 @@ pub fn render(kind: GeneratorKind, t: f64, color: [f32; 4], size: u32) -> Frame 
         }),
         GeneratorKind::Strobe => {
             let on = (t * 4.0).fract() < 0.5;
-            let px = tint(if on { 1.0 } else { 0.0 }, 0, 0);
-            Frame::solid(2, 2, px)
+            Frame::solid(2, 2, tint_px(if on { 1.0 } else { 0.0 }, color))
         }
-        GeneratorKind::Radar => Frame::from_fn_shared(n, n, |x, y| {
-            let (dx, dy) = (f64::from(x) / fsize - 0.5, f64::from(y) / fsize - 0.5);
-            let angle = dy.atan2(dx).rem_euclid(std::f64::consts::TAU);
+        GeneratorKind::Radar => {
             let sweep = (t * 1.5).rem_euclid(std::f64::consts::TAU);
-            let behind = (sweep - angle).rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU;
-            let r = (dx * dx + dy * dy).sqrt();
-            let ring = if (r * 10.0).fract() < 0.08 { 0.25 } else { 0.0 };
-            let v = if r > 0.5 {
-                0.0
-            } else {
-                (1.0 - behind).powi(3) * 0.9 + ring
-            };
-            tint(v, x, y)
-        }),
-        GeneratorKind::GridPulse => Frame::from_fn_shared(n, n, |x, y| {
-            let cell = n / 8;
-            let (cx, cy) = (x % cell.max(1), y % cell.max(1));
-            let line = cx < 2 || cy < 2;
-            let pulse = (t * 2.0).sin().mul_add(0.5, 0.5);
-            tint(
-                if line {
-                    0.6 + 0.4 * pulse
+            Frame::from_fn_shared(n, n, move |x, y| {
+                let (dx, dy) = (f64::from(x) / fsize - 0.5, f64::from(y) / fsize - 0.5);
+                let angle = dy.atan2(dx).rem_euclid(std::f64::consts::TAU);
+                let behind =
+                    (sweep - angle).rem_euclid(std::f64::consts::TAU) / std::f64::consts::TAU;
+                let r = (dx * dx + dy * dy).sqrt();
+                let ring = if (r * 10.0).fract() < 0.08 { 0.25 } else { 0.0 };
+                let v = if r > 0.5 {
+                    0.0
                 } else {
-                    0.05 * pulse
-                },
-                x,
-                y,
-            )
-        }),
+                    (1.0 - behind).powi(3) * 0.9 + ring
+                };
+                tint_px(v, color)
+            })
+        }
+        GeneratorKind::GridPulse => {
+            let cell = (n / 8).max(1);
+            let pulse = (t * 2.0).sin().mul_add(0.5, 0.5);
+            Frame::from_fn_shared(n, n, move |x, y| {
+                let (cx, cy) = (x % cell, y % cell);
+                let line = cx < 2 || cy < 2;
+                tint_px(
+                    if line {
+                        0.6 + 0.4 * pulse
+                    } else {
+                        0.05 * pulse
+                    },
+                    color,
+                )
+            })
+        }
         // Drawn by `looks::render` above.
-        _ => Frame::solid(2, 2, tint(0.0, 0, 0)),
+        _ => Frame::solid(2, 2, tint_px(0.0, color)),
     }
 }
 
@@ -256,6 +260,9 @@ impl GeneratorSource {
 
 impl FrameSource for GeneratorSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
+        if self.speed == 0.0 && self.last_t.is_some() && self.frame.is_some() {
+            return self.frame.clone();
+        }
         if self.last_t != Some(t) || self.frame.is_none() {
             self.frame = Some(Arc::new(render(
                 self.kind,

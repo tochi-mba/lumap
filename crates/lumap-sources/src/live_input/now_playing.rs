@@ -48,7 +48,7 @@ pub struct Track {
     /// Reported total track duration in seconds (`0.0` when unknown/live stream).
     pub length_s: f64,
     /// Album artwork thumbnail when available and requested.
-    pub art: Option<AlbumArt>,
+    pub art: Option<Arc<AlbumArt>>,
 }
 
 /// System master output volume and mute status.
@@ -423,11 +423,11 @@ pub fn parse_windows_line(raw: &str, prev_track: Option<&Track>) -> MediaReading
             let bytes = decode_base64(col).filter(|b| !b.is_empty())?;
             let img = image::load_from_memory(&bytes).ok()?;
             let rgba = img.thumbnail(96, 96).to_rgba8();
-            Some(AlbumArt {
+            Some(Arc::new(AlbumArt {
                 width: rgba.width(),
                 height: rgba.height(),
                 rgba: rgba.into_raw(),
-            })
+            }))
         });
         if title.is_empty() && artist.is_empty() {
             None
@@ -701,11 +701,11 @@ mod tests {
         assert!(t.art.is_none());
 
         let prev = Track {
-            art: Some(AlbumArt {
+            art: Some(Arc::new(AlbumArt {
                 width: 2,
                 height: 2,
                 rgba: vec![255; 16],
-            }),
+            })),
             ..t
         };
         let keep = parse_windows_line(
@@ -745,11 +745,11 @@ mod tests {
                 playing: true,
                 position_s: 1.0,
                 length_s: 10.0,
-                art: Some(AlbumArt {
+                art: Some(Arc::new(AlbumArt {
                     width: 1,
                     height: 1,
                     rgba: vec![255, 255, 255, 255],
-                }),
+                })),
             }),
             volume: Some(Volume {
                 percent: 50,

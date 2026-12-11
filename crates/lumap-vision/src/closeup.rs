@@ -352,7 +352,6 @@ impl Merged {
 ///
 /// Disagreeing readings are flagged and left out; when most of them disagree, none go in.
 pub fn merge_checked(corr: &mut Correspondence, readings: &[Reading]) -> Merged {
-    let before = corr.clone();
     let scale = (f64::from(corr.proj_w) / f64::from(corr.cam_w.max(1)))
         .max(f64::from(corr.proj_h) / f64::from(corr.cam_h.max(1)))
         .max(1.0);
@@ -375,12 +374,12 @@ pub fn merge_checked(corr: &mut Correspondence, readings: &[Reading]) -> Merged 
                 if nx < 0 || ny < 0 || nx >= i64::from(corr.cam_w) || ny >= i64::from(corr.cam_h) {
                     continue;
                 }
-                let Some(q) = before.get(nx as u32, ny as u32) else {
+                let Some(q) = corr.get(nx as u32, ny as u32) else {
                     continue;
                 };
                 near += 1;
                 let j = (ny as u32 * corr.cam_w + nx as u32) as usize;
-                let tol = AGREE * scale + (width(before.band(j)) + width(band)) / 2.0;
+                let tol = AGREE * scale + (width(corr.band(j)) + width(band)) / 2.0;
                 let d = (q.x - f64::from(r.proj[0]))
                     .abs()
                     .max((q.y - f64::from(r.proj[1])).abs());
@@ -392,9 +391,9 @@ pub fn merge_checked(corr: &mut Correspondence, readings: &[Reading]) -> Merged 
             (fx0, fy0, fx1, fy1) = (fx0.min(x), fy0.min(y), fx1.max(x), fy1.max(y));
             continue;
         }
-        match before.get(x, y) {
+        match corr.get(x, y) {
             None => puts.push((i, r.proj, band, true)),
-            Some(_) if band < before.band(i) => puts.push((i, r.proj, band, false)),
+            Some(_) if band < corr.band(i) => puts.push((i, r.proj, band, false)),
             Some(_) => out.kept += 1,
         }
     }

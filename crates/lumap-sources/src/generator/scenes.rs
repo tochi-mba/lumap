@@ -21,17 +21,55 @@ impl EmbeddedTex {
         );
         let width = img.width().max(1) as usize;
         let height = img.height().max(1) as usize;
+        let lut: [f32; 256] = std::array::from_fn(|i| (i as f32 / 255.0).powf(gamma));
         let rgb = img
             .pixels()
-            .map(|p| {
-                [
-                    (f32::from(p[0]) / 255.0).powf(gamma),
-                    (f32::from(p[1]) / 255.0).powf(gamma),
-                    (f32::from(p[2]) / 255.0).powf(gamma),
-                ]
-            })
+            .map(|p| [lut[p[0] as usize], lut[p[1] as usize], lut[p[2] as usize]])
             .collect();
         Self { width, height, rgb }
+    }
+
+    /// Returns a lazily-populated `256x256` presampled grid (`GENERATOR_SIZE`) for static-UV scenes.
+    pub(super) fn grid_256(
+        &self,
+        cache: &'static OnceLock<Vec<[f32; 3]>>,
+        u0: f64,
+        u_span: f64,
+        v0: f64,
+        v_span: f64,
+    ) -> &'static [[f32; 3]] {
+        cache.get_or_init(|| {
+            let n = super::GENERATOR_SIZE;
+            let s = f64::from(n);
+            let mut out = Vec::with_capacity((n * n) as usize);
+            for y in 0..n {
+                let v = v0 + v_span * ((f64::from(y) + 0.5) / s);
+                for x in 0..n {
+                    let u = u0 + u_span * ((f64::from(x) + 0.5) / s);
+                    let c = self.sample(u, v, false);
+                    out.push([c[0] as f32, c[1] as f32, c[2] as f32]);
+                }
+            }
+            out
+        })
+    }
+
+    pub(super) fn sample_static(
+        &self,
+        cache: &'static OnceLock<Vec<[f32; 3]>>,
+        bounds: [f64; 4],
+        n: u32,
+        px: (u32, u32),
+        uv: (f64, f64),
+    ) -> [f64; 3] {
+        let [u0, u_span, v0, v_span] = bounds;
+        if n == super::GENERATOR_SIZE {
+            let grid = self.grid_256(cache, u0, u_span, v0, v_span);
+            let c = grid[px.1 as usize * super::GENERATOR_SIZE as usize + px.0 as usize];
+            [f64::from(c[0]), f64::from(c[1]), f64::from(c[2])]
+        } else {
+            self.sample(u0 + u_span * uv.0, v0 + v_span * uv.1, false)
+        }
     }
 
     pub(super) fn sample(&self, u: f64, v: f64, wrap_u: bool) -> [f64; 3] {
@@ -126,33 +164,37 @@ pub(super) const GOLD_BRIGHT: [f64; 3] = [1.00, 0.85, 0.56];
 pub(super) const CYAN_GLOW: [f64; 3] = [0.36, 0.86, 1.00];
 pub(super) const SAPPHIRE: [f64; 3] = [0.11, 0.44, 0.78];
 
+#[inline]
+pub(super) fn uv_at(x: u32, y: u32, s: f64) -> (f64, f64) {
+    ((f64::from(x) + 0.5) / s, (f64::from(y) + 0.5) / s)
+}
+
 #[allow(clippy::too_many_lines)]
 pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Option<Frame> {
     let s = f64::from(n);
-    let uv = |x: u32, y: u32| ((f64::from(x) + 0.5) / s, (f64::from(y) + 0.5) / s);
     let cycle = (t / 12.0).rem_euclid(1.0);
     let phase = cycle * TAU;
     let breathe = 0.5 + 0.5 * phase.sin();
 
     let frame = match kind {
         GeneratorKind::AstrolabeVault => {
+            static GRID: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
             let tex = vault_tex();
             let spot_u = 0.5 + 0.26 * phase.sin();
             let spot_v = 0.44 + 0.14 * phase.cos();
-            let embers: Vec<(f64, f64, f64, f64)> = (0..18)
-                .map(|k| {
-                    let fk = f64::from(k);
-                    let mx = (fk * 2.399 + 0.4).sin() * 0.62;
-                    let spd = if k % 3 != 0 { 1.0 } else { 2.0 };
-                    let my = ((fk / 18.0 - spd * cycle).rem_euclid(1.0)) * 1.6 - 0.8;
-                    let tw = 0.45 + 0.55 * (phase * 2.0 + fk * 1.37).sin();
-                    let sz = 0.0012 + 0.0006 * f64::from(k % 3);
-                    (mx, my, tw, sz)
-                })
-                .collect();
-            Frame::from_fn_shared(n, n, |x, y| {
-                let (u, v) = uv(x, y);
-                let base = tex.sample(0.03 + 0.94 * u, 0.03 + 0.94 * v, false);
+            let embers: [(f64, f64, f64, f64); 18] = std::array::from_fn(|idx| {
+                let k = idx as i32;
+                let fk = f64::from(k);
+                let mx = (fk * 2.399 + 0.4).sin() * 0.62;
+                let spd = if k % 3 != 0 { 1.0 } else { 2.0 };
+                let my = ((fk / 18.0 - spd * cycle).rem_euclid(1.0)) * 1.6 - 0.8;
+                let tw = 0.45 + 0.55 * (phase * 2.0 + fk * 1.37).sin();
+                let sz = 0.0012 + 0.0006 * f64::from(k % 3);
+                (mx, my, tw, sz)
+            });
+            Frame::from_fn_shared(n, n, move |x, y| {
+                let (u, v) = uv_at(x, y, s);
+                let base = tex.sample_static(&GRID, [0.03, 0.94, 0.03, 0.94], n, (x, y), (u, v));
                 let lum = (base[0] + base[1] + base[2]) / 3.0;
                 let du = (u - spot_u) / 0.34;
                 let dv = (v - spot_v) / 0.26;
@@ -164,7 +206,7 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
                 let rad = (lu * 0.72).hypot(lv);
                 let core = (-(rad * rad) / 0.07).exp() * (0.14 + 0.10 * breathe);
                 let mut e_glow = 0.0;
-                for &(mx, my, tw, sz) in &embers {
+                for (mx, my, tw, sz) in embers {
                     let dx = (lu - mx) * 0.72;
                     let dy = lv - my;
                     let d2 = (dx * dx + dy * dy) / sz;
@@ -189,29 +231,29 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
             })
         }
         GeneratorKind::KyotoWindow => {
+            static GRID: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
             let tex = window_tex();
-            let streaks: Vec<(f64, f64, f64)> = (0..24)
-                .map(|k| {
-                    let fk = f64::from(k);
-                    let rx = 0.18 + (fk * 0.618_034).rem_euclid(0.64);
-                    let spd = if k % 3 != 0 { 2.0 } else { 3.0 };
-                    let ry = 0.16 + 0.64 * (fk / 24.0 + spd * cycle).rem_euclid(1.0);
-                    let wt = 0.45 + 0.55 * (f64::from(k % 4) / 3.0);
-                    (rx, ry, wt)
-                })
-                .collect();
+            let streaks: [(f64, f64, f64); 24] = std::array::from_fn(|idx| {
+                let k = idx as i32;
+                let fk = f64::from(k);
+                let rx = 0.18 + (fk * 0.618_034).rem_euclid(0.64);
+                let spd = if k % 3 != 0 { 2.0 } else { 3.0 };
+                let ry = 0.16 + 0.64 * (fk / 24.0 + spd * cycle).rem_euclid(1.0);
+                let wt = 0.45 + 0.55 * (f64::from(k % 4) / 3.0);
+                (rx, ry, wt)
+            });
             let bokeh_a = 0.65 + 0.35 * (phase + 0.3).sin();
             let bokeh_b = 0.65 + 0.35 * (phase + 0.9).cos();
-            Frame::from_fn_shared(n, n, |x, y| {
-                let (u, v) = uv(x, y);
-                let base = tex.sample(0.03 + 0.94 * u, 0.03 + 0.94 * v, false);
+            Frame::from_fn_shared(n, n, move |x, y| {
+                let (u, v) = uv_at(x, y, s);
+                let base = tex.sample_static(&GRID, [0.03, 0.94, 0.03, 0.94], n, (x, y), (u, v));
                 let in_glass = smoothstep(0.15, 0.20, u)
                     * smoothstep(0.85, 0.80, u)
                     * smoothstep(0.16, 0.21, v)
                     * smoothstep(0.81, 0.76, v);
                 let mut rain = 0.0;
                 if in_glass > 0.01 {
-                    for &(rx, ry, wt) in &streaks {
+                    for (rx, ry, wt) in streaks {
                         let dy = v - ry;
                         if dy.abs() < 0.12 {
                             let dx = u - rx - 0.015 * dy;
@@ -245,10 +287,11 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
             })
         }
         GeneratorKind::CathedralCorridor => {
+            static GRID: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
             let tex = corridor_tex();
-            Frame::from_fn_shared(n, n, |x, y| {
-                let (u, v) = uv(x, y);
-                let base = tex.sample(0.08 + 0.84 * u, 0.02 + 0.96 * v, false);
+            Frame::from_fn_shared(n, n, move |x, y| {
+                let (u, v) = uv_at(x, y, s);
+                let base = tex.sample_static(&GRID, [0.08, 0.84, 0.02, 0.96], n, (x, y), (u, v));
                 let lu = (u - 0.5) * 2.0;
                 let lv = (v - 0.56) * 2.0;
                 let r = lu.abs().max(lv.abs()).max(0.04);
@@ -281,8 +324,8 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
             let ly = -0.36;
             let lz = 0.64;
             let l_len = (lx * lx + ly * ly + lz * lz).sqrt();
-            Frame::from_fn_shared(n, n, |x, y| {
-                let (u, v) = uv(x, y);
+            Frame::from_fn_shared(n, n, move |x, y| {
+                let (u, v) = uv_at(x, y, s);
                 let ex = (u - 0.5) * 2.08;
                 let ey = (v - 0.5) * 2.08;
                 let er2 = ex * ex + ey * ey;
@@ -312,8 +355,8 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
                 scale_rgba(rgb, color)
             })
         }
-        GeneratorKind::MoldingGlow => Frame::from_fn_shared(n, n, |x, y| {
-            let (u, v) = uv(x, y);
+        GeneratorKind::MoldingGlow => Frame::from_fn_shared(n, n, move |x, y| {
+            let (u, v) = uv_at(x, y, s);
             let du = u.min(1.0 - u);
             let dv = v.min(1.0 - v);
             let edge = du.min(dv);
@@ -342,8 +385,8 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
             ];
             scale_rgba(rgb, color)
         }),
-        GeneratorKind::Caustics => Frame::from_fn_shared(n, n, |x, y| {
-            let (u, v) = uv(x, y);
+        GeneratorKind::Caustics => Frame::from_fn_shared(n, n, move |x, y| {
+            let (u, v) = uv_at(x, y, s);
             let c1 = (u * 18.0 + v * 9.0 + phase).sin() * (u * 13.0 - v * 11.0 - phase).cos();
             let c2 = (u * 23.0 - v * 7.0 - phase).sin() * (u * 9.0 + v * 15.0 + phase).cos();
             let caustic = (0.5 * (c1 + c2)).clamp(0.0, 1.0).powf(1.8);
@@ -362,8 +405,8 @@ pub(super) fn render(kind: GeneratorKind, t: f64, n: u32, color: [f32; 4]) -> Op
             ];
             scale_rgba(rgb, color)
         }),
-        GeneratorKind::CompassRose => Frame::from_fn_shared(n, n, |x, y| {
-            let (u, v) = uv(x, y);
+        GeneratorKind::CompassRose => Frame::from_fn_shared(n, n, move |x, y| {
+            let (u, v) = uv_at(x, y, s);
             let (dx, dy) = ((u - 0.5) * 2.0, (v - 0.5) * 2.0);
             let r = dx.hypot(dy);
             let ang = dy.atan2(dx) + phase * 0.25;

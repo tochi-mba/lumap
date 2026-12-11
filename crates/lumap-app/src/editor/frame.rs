@@ -13,8 +13,15 @@ impl LumapApp {
             .sources
             .set_time(now.duration_since(self.started).as_secs_f64());
         self.editor.sources.sync(&self.editor.project);
-        let library = self.panels.step == panels::shell::Step::Content;
-        self.editor.poll_sources(library && !self.editor.show_mode);
+        let library = self.panels.step == panels::shell::Step::Content && !self.editor.show_mode;
+        let poll_all = library
+            && self
+                .last_library_poll
+                .is_none_or(|at| now.saturating_duration_since(at) >= Duration::from_millis(200));
+        if poll_all {
+            self.last_library_poll = Some(now);
+        }
+        self.editor.poll_sources(poll_all);
         let sources = &self.editor.project.sources;
         self.panels
             .thumbs
