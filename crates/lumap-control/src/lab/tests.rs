@@ -463,3 +463,17 @@ fn timeouts_and_statuses() {
     assert_eq!(Reply::Error(42, String::new()).status(), 500);
     assert_eq!(Reply::Error(600, String::new()).status(), 500);
 }
+
+#[test]
+fn client_header_is_forwarded_and_423_locked_status_is_preserved() {
+    let (lab, woke) = lab(patient());
+    let client = Client::of(&lab);
+    let headers = format!("{}X-Lumap-Lab-Client:   Claude  \r\n", client.auth());
+    let h = client.spawn(move |c| c.call("POST", "/lab/act", &headers, r#"[{"do":"undo"}]"#));
+    let pending = next(&lab, &woke);
+    assert_eq!(pending.client.as_deref(), Some("Claude"));
+    pending.reply(Reply::Error(423, "Paused at the editor".into()));
+    let ans = h.join().unwrap();
+    assert_eq!(ans.status, 423);
+    assert_eq!(ans.error(), "Paused at the editor");
+}

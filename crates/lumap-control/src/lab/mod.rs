@@ -32,6 +32,7 @@
 
 mod actions;
 pub mod alias;
+mod preview_route;
 mod routes;
 mod server;
 
@@ -177,6 +178,16 @@ pub enum LabRequest {
     /// `POST /lab/locate_controller`: flash the controller's optical lightbar beacon to
     /// locate it in the camera view, scanned projectors, and Stage Kit.
     LocateController,
+    /// `POST /lab/preview`: shows a PNG on `projector`, waits for the camera photo, clears
+    /// it, and replies with the camera photo (queued one at a time).
+    Preview {
+        /// Projector id.
+        projector: String,
+        /// Raw PNG bytes.
+        png: Vec<u8>,
+        /// Seconds to settle before photographing.
+        seconds: f64,
+    },
     /// `GET /lab/vision/<name>.png`: a debug image from the vision code (edges, facets, ...).
     Vision {
         /// Debug image name.
@@ -225,6 +236,41 @@ pub enum LabRequest {
         /// Only lines containing this text (ignoring case).
         grep: Option<String>,
     },
+    /// `GET /lab/activity?since=N`: recent lab actions, client name, and pause state.
+    Activity {
+        /// Only entries with sequence number strictly greater than `since`.
+        since: Option<u64>,
+    },
+}
+
+impl LabRequest {
+    /// True when handling this request changes show state, takes over the wall/camera, or
+    /// injects UI input (refused with `423` while the lab is paused at the editor).
+    #[must_use]
+    pub const fn is_mutating(&self) -> bool {
+        !matches!(
+            self,
+            Self::State
+                | Self::Camera { .. }
+                | Self::CameraInfo
+                | Self::CameraDrift
+                | Self::Projector { .. }
+                | Self::Ui
+                | Self::UiTree
+                | Self::ScanImage { .. }
+                | Self::ScanFeatures { .. }
+                | Self::Found { .. }
+                | Self::Pins { .. }
+                | Self::Vision { .. }
+                | Self::VisionToProjector { .. }
+                | Self::VisionSnap { .. }
+                | Self::CompanionView { .. }
+                | Self::CompanionZones
+                | Self::CompanionEvents { .. }
+                | Self::Logs { .. }
+                | Self::Activity { .. }
+        )
+    }
 }
 
 /// A log level the lab can ask for.
@@ -431,6 +477,8 @@ impl Reply {
 pub struct Pending {
     /// What the client asked for.
     pub request: LabRequest,
+    /// Optional client label from `X-Lumap-Lab-Client` (e.g. `"Claude"`).
+    pub client: Option<String>,
     reply: Sender<Reply>,
 }
 
@@ -438,8 +486,20 @@ impl Pending {
     /// A pending request and the receiver its reply arrives on. The server makes these; tests
     /// of request handlers use it to read what a handler answered.
     pub fn new(request: LabRequest) -> (Self, Receiver<Reply>) {
+        Self::with_client(request, None)
+    }
+
+    /// Creates a pending request tagged with an optional client display name.
+    pub fn with_client(request: LabRequest, client: Option<String>) -> (Self, Receiver<Reply>) {
         let (reply, answer) = channel();
-        (Self { request, reply }, answer)
+        (
+            Self {
+                request,
+                client,
+                reply,
+            },
+            answer,
+        )
     }
 
     /// Answers the request. Nothing happens when the client already gave up waiting.

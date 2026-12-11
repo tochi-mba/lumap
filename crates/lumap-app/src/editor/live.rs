@@ -90,6 +90,16 @@ pub struct LiveState {
     pub(crate) beacon_dark_hold: bool,
     /// Defer post-scan reveal playback until the automatic controller beacon finishes.
     pub(crate) reveal_after_beacon: bool,
+    /// Running automatic projector white/black position check on open/go-live.
+    pub(crate) auto_placed: Option<super::lab::placed::Run>,
+    /// Scanned projector ids queued for the automatic position check.
+    pub(crate) auto_placed_queue: std::collections::VecDeque<String>,
+    /// Cached projector position verdicts for the go-live preflight checklist.
+    pub(crate) placed_reports: Vec<super::state::PlacedReport>,
+    /// True once the current scanned show has triggered its automatic open/go-live position check.
+    pub(crate) placed_checked_for_show: bool,
+    /// Multi-show playlist coordinator state.
+    pub(crate) playlist: super::playlist::PlaylistState,
 }
 
 impl LumapApp {
@@ -363,6 +373,8 @@ impl LumapApp {
         // If a previous controller beacon was recorded in camera view, re-project it onto the
         // newly scanned projector coordinates now.
         if landed {
+            self.reset_placed_check();
+            self.live.placed_checked_for_show = true;
             let scans = self.editor.scans.ready();
             if let Some(updated) = self
                 .editor
@@ -473,6 +485,7 @@ impl LumapApp {
         self.tick_scan(now);
         self.tick_closer(now);
         self.tick_align(now);
+        self.tick_placed_check(now);
         let cam_dev = self.camera_device();
         let beacon_done = scan::beacon::tick(
             &mut self.live.beacon,

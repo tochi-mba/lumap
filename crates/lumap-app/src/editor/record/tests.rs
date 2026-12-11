@@ -619,3 +619,25 @@ fn a_recording_stuck_in_its_encoder_is_ended_by_force_and_keeps_its_file() {
         .as_deref()
         .is_some_and(|why| why.contains("stopped answering")));
 }
+
+#[test]
+fn recording_waits_with_no_file_for_dead_frames_then_starts_on_first_real_room_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeEncoders::default();
+    let free = Arc::new(AtomicU64::new(ROOMY));
+    let cam = Cam::new("camera sleeping before record (record test)");
+    let mut rec = Recorder::new(Arc::new(fake.clone()));
+    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    rec.feed(Some(Arc::clone(&cam.stream)));
+    // Black & padlock sign frames keep recorder waiting with zero files created.
+    cam.show(Frame::solid(W, H, [0, 0, 0, 255]));
+    cam.show(sign());
+    std::thread::sleep(Duration::from_millis(80));
+    assert_eq!(rec.phase(), Phase::Waiting);
+    assert_eq!(fake.frames(), 0);
+    // Waking the phone with a real room frame transitions automatically into Recording.
+    cam.show(room(120));
+    assert!(eventually(
+        || rec.phase() == Phase::Recording && fake.frames() >= 1
+    ));
+}

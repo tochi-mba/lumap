@@ -8,6 +8,7 @@
 use super::photo::Taker;
 use crate::editor::moved::REACH;
 use crate::editor::scan::ScanData;
+use crate::editor::state::PlacedReport;
 use crate::editor::LumapApp;
 use lumap_vision::{framing, placed, shift, Gray};
 use serde_json::{json, Value};
@@ -55,15 +56,42 @@ impl Run {
         })
     }
 
+    /// Scanned projector id this check targets.
+    #[must_use]
+    pub fn projector(&self) -> &str {
+        &self.projector
+    }
+
     /// Moves the check on. `None` while it runs; the answer, or why it stopped, when it ends.
     /// The projector is given back either way.
     pub fn tick(&mut self, app: &mut LumapApp, now: Instant) -> Option<Result<Value, String>> {
+        self.tick_with(app, now).map(|res| res.map(|(_, v)| v))
+    }
+
+    /// Same check returning the typed [`PlacedReport`] for the go-live preflight UI.
+    pub fn tick_report(
+        &mut self,
+        app: &mut LumapApp,
+        now: Instant,
+    ) -> Option<Result<PlacedReport, String>> {
+        self.tick_with(app, now).map(|res| res.map(|(r, _)| r))
+    }
+
+    fn tick_with(
+        &mut self,
+        app: &mut LumapApp,
+        now: Instant,
+    ) -> Option<Result<(PlacedReport, Value), String>> {
         let ended = self.step(app, now).transpose()?;
         app.editor.scan_pattern = None;
         Some(ended)
     }
 
-    fn step(&mut self, app: &mut LumapApp, now: Instant) -> Result<Option<Value>, String> {
+    fn step(
+        &mut self,
+        app: &mut LumapApp,
+        now: Instant,
+    ) -> Result<Option<(PlacedReport, Value)>, String> {
         let output = app
             .editor
             .project
@@ -82,7 +110,7 @@ impl Run {
             self.white = Some(photo);
             return Ok(None);
         };
-        answer(
+        verdict(
             &self.projector,
             (&self.scan.white, &self.scan.black),
             &white,
@@ -92,13 +120,13 @@ impl Run {
     }
 }
 
-/// The check's answer from the scan's photos white and black and the ones now.
-fn answer(
+/// Computes both the typed [`PlacedReport`] and lab JSON from scan and live white/black photos.
+pub(crate) fn verdict(
     projector: &str,
     scan: (&Gray, &Gray),
     white: &Gray,
     black: &Gray,
-) -> Result<Value, String> {
+) -> Result<(PlacedReport, Value), String> {
     let (scan_white, scan_black) = scan;
     if white.width != scan_white.width || white.height != scan_white.height {
         return Err(format!(
@@ -129,15 +157,23 @@ fn answer(
         },
     );
     let Some(p) = placed::compare(&views.0, &views.1, camera) else {
-        return Ok(json!({
-            "projector": projector,
-            "moved": Value::Null,
-            "camera": camera_json,
-            "say": format!(
-                "The camera sees no light from {projector} now. Is it on, and its window on \
-                 the projector?"
-            ),
-        }));
+        let say = format!(
+            "The camera sees no light from {projector} now. Is it on, and its window on \
+             the projector?"
+        );
+        return Ok((
+            PlacedReport {
+                projector: projector.to_string(),
+                moved: None,
+                say: say.clone(),
+            },
+            json!({
+                "projector": projector,
+                "moved": Value::Null,
+                "camera": camera_json,
+                "say": say,
+            }),
+        ));
     };
     let pct = |v: f64| (v * 100.0).round();
     let say = match p.moved {
@@ -166,7 +202,12 @@ fn answer(
             pct(p.seen)
         ),
     };
-    Ok(json!({
+    let report = PlacedReport {
+        projector: projector.to_string(),
+        moved: p.moved,
+        say: say.clone(),
+    };
+    let value = json!({
         "projector": projector,
         "moved": p.moved,
         "overlap": (p.overlap * 1000.0).round() / 1000.0,
@@ -177,7 +218,19 @@ fn answer(
         "size": (p.size * 1000.0).round() / 1000.0,
         "camera": camera_json,
         "say": say,
-    }))
+    });
+    Ok((report, value))
+}
+
+/// Convenience wrapper returning only the JSON payload.
+#[allow(dead_code)]
+fn answer(
+    projector: &str,
+    scan: (&Gray, &Gray),
+    white: &Gray,
+    black: &Gray,
+) -> Result<Value, String> {
+    verdict(projector, scan, white, black).map(|(_, v)| v)
 }
 
 #[cfg(test)]

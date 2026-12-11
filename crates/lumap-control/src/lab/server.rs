@@ -74,7 +74,9 @@ impl Config {
                 self.long_reply
             }
             // A photo may first wait for a camera it had to start.
-            LabRequest::Camera { .. } | LabRequest::CameraDrift => self.reply * 2,
+            LabRequest::Camera { .. } | LabRequest::CameraDrift | LabRequest::Preview { .. } => {
+                self.reply * 2
+            }
             _ => self.reply,
         }
     }
@@ -298,12 +300,13 @@ impl Worker {
             .map(|h| (h.field.as_str().to_string(), h.value.to_string()))
             .collect();
         authorize(&headers, &self.token, self.port)?;
+        let client = sanitize_client(one(&headers, "X-Lumap-Lab-Client"));
         let declared = request.body_length();
         let body = read_body(request.as_reader(), declared, self.config.max_body)?;
         Ok(
             match dispatch(request.method().as_str(), request.url(), &body)? {
                 Dispatch::Ping => Reply::Json(self.ping()),
-                Dispatch::App(lab_request) => self.ask(lab_request),
+                Dispatch::App(lab_request) => self.ask(lab_request, client),
             },
         )
     }
@@ -320,9 +323,9 @@ impl Worker {
         })
     }
 
-    fn ask(&self, request: LabRequest) -> Reply {
+    fn ask(&self, request: LabRequest, client: Option<String>) -> Reply {
         let timeout = self.config.timeout(&request);
-        let (pending, answer) = Pending::new(request);
+        let (pending, answer) = Pending::with_client(request, client);
         // This only fails once the server is gone, and then `wait` sees the closed channel.
         let _ = self.queue.send(pending);
         self.shared.wake();
@@ -417,6 +420,17 @@ pub(crate) fn authorize(
         ));
     }
     Ok(())
+}
+
+/// Keeps a printable ASCII client display name from `X-Lumap-Lab-Client` (capped at 32 chars).
+fn sanitize_client(raw: Option<&str>) -> Option<String> {
+    let cleaned: String = raw?
+        .chars()
+        .filter(|c| c.is_ascii_graphic() || *c == ' ')
+        .take(32)
+        .collect();
+    let trimmed = cleaned.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_string())
 }
 
 /// The value of a header that is there exactly once.

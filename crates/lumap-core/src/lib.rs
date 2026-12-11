@@ -39,6 +39,7 @@ pub mod mapping;
 pub mod mask;
 pub mod midimap;
 pub mod params;
+pub mod playlist;
 pub mod project;
 pub mod rules;
 pub mod soundtrack;

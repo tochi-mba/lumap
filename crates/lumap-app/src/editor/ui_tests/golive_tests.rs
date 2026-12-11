@@ -93,6 +93,7 @@ fn go_live_checks_the_show_and_fixes_what_it_can() {
     );
 
     // A first cue, then save: every line ticks.
+    h.state_mut().pace = crate::editor::pace::Pace::default();
     click(&mut h, "Store the first cue");
     assert_eq!(h.state().editor.project.cues.len(), 1);
     assert!(h.query_by_label("1 cue ready for GO").is_some());

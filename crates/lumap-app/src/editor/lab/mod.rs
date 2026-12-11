@@ -6,6 +6,7 @@
 mod act;
 #[cfg(test)]
 mod act_tests;
+pub(crate) mod activity;
 mod ambient;
 mod batch;
 mod check;
@@ -14,17 +15,19 @@ mod drawn;
 mod game;
 mod images;
 pub(crate) mod photo;
-mod placed;
+pub(crate) mod placed;
 pub mod plugin;
 mod policy;
+mod preview;
 mod rig;
-mod warm;
+pub(crate) mod warm;
 
 use super::LumapApp;
 use batch::{advance_act, drift, ActBatch};
 use eframe::egui;
 use lumap_control::lab::{LabRequest, LabServer, Pending, Reply};
 use lumap_sources::Frame;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -69,6 +72,10 @@ enum Wait {
     Placed {
         pending: Pending,
         run: Box<placed::Run>,
+    },
+    Preview {
+        pending: Pending,
+        run: Box<preview::Run>,
     },
     Shot {
         pending: Pending,
@@ -121,6 +128,8 @@ pub struct LabCore {
     plugin_installed: bool,
     inbox: Vec<Pending>,
     waits: Vec<Wait>,
+    /// Queued `POST /lab/preview` requests, drained serially one at a time.
+    preview_queue: VecDeque<(Pending, String, Vec<u8>, f64)>,
     dir: PathBuf,
     /// The cameras whose names lab answers hide, as last told to the server.
     cameras: Vec<(String, String)>,
@@ -150,6 +159,7 @@ impl LabCore {
             plugin_installed: false,
             inbox: Vec::new(),
             waits: Vec::new(),
+            preview_queue: VecDeque::new(),
             dir: lab_dir(),
             cameras: Vec::new(),
         }
@@ -201,7 +211,10 @@ impl LabCore {
         self.waits.iter().any(|w| {
             matches!(
                 w,
-                Wait::Closeup { .. } | Wait::Check { .. } | Wait::Placed { .. }
+                Wait::Closeup { .. }
+                    | Wait::Check { .. }
+                    | Wait::Placed { .. }
+                    | Wait::Preview { .. }
             )
         })
     }
@@ -209,7 +222,15 @@ impl LabCore {
     /// Answers new requests and finishes waiting ones; call once per frame.
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
         let has_http = self.server.is_some();
-        if !has_http && self.inbox.is_empty() && self.waits.is_empty() {
+        if has_http {
+            app.panels.lab.active = true;
+        }
+        if !has_http
+            && self.inbox.is_empty()
+            && self.waits.is_empty()
+            && self.preview_queue.is_empty()
+        {
+            app.panels.lab.busy = false;
             return;
         }
         // The cameras are listed on a thread of their own. With the lab on, ask from the first
@@ -247,12 +268,31 @@ impl LabCore {
                 self.waits.push(w);
             }
         }
-        if !self.waits.is_empty() {
+        if !self.checking_the_wall() && !app.live.align.busy() && !app.scan_running() {
+            while let Some((pending, projector, png, seconds)) = self.preview_queue.pop_front() {
+                match preview::Run::start(app, &projector, &png, seconds) {
+                    Ok(run) => {
+                        self.waits.push(Wait::Preview {
+                            pending,
+                            run: Box::new(run),
+                        });
+                        break;
+                    }
+                    Err(e) => pending.reply(Reply::Error(409, e)),
+                }
+            }
+        }
+        app.panels.lab.busy = !self.waits.is_empty() || !self.preview_queue.is_empty();
+        if app.panels.lab.busy {
             ctx.request_repaint_after(Duration::from_millis(16));
         }
     }
 
     fn handle(&mut self, app: &mut LumapApp, ctx: &egui::Context, pending: Pending, now: Instant) {
+        if !activity::before_handle(app, &pending, now) {
+            pending.reply(Reply::Error(423, "Paused at the editor".into()));
+            return;
+        }
         match pending.request.clone() {
             LabRequest::State => pending.reply(Reply::Json(images::state(app))),
             LabRequest::Act(actions) => self.waits.push(Wait::Act {
@@ -469,6 +509,15 @@ impl LabCore {
                 self.waits.push(Wait::Beacon { pending });
                 ctx.request_repaint();
             }
+            LabRequest::Preview {
+                projector,
+                png,
+                seconds,
+            } => {
+                self.preview_queue
+                    .push_back((pending, projector, png, seconds));
+                ctx.request_repaint();
+            }
             LabRequest::ScanImage { projector, which } => {
                 pending.reply(images::scan_image(app, &projector, which));
             }
@@ -511,6 +560,9 @@ impl LabCore {
                     "file": crate::logging::current_file().map(|p| p.display().to_string()),
                     "lines": lines,
                 })));
+            }
+            LabRequest::Activity { since } => {
+                pending.reply(activity::activity_reply(&app.panels.lab, since));
             }
         }
     }
@@ -798,6 +850,20 @@ impl LabCore {
                 }
                 Some(Err(e)) => {
                     pending.reply(Reply::Error(500, e));
+                    None
+                }
+            },
+            Wait::Preview { pending, mut run } => match run.tick(app, now) {
+                None => {
+                    ctx.request_repaint();
+                    Some(Wait::Preview { pending, run })
+                }
+                Some(Ok(photo)) => {
+                    pending.reply(images::png_reply(photo.width, photo.height, photo.data));
+                    None
+                }
+                Some(Err(e)) => {
+                    pending.reply(Reply::Error(409, e));
                     None
                 }
             },

@@ -396,20 +396,15 @@ fn hint(session: &ScanSession, progress: &Progress) -> Option<String> {
     }
     if session.camera_starting() {
         return Some(match session.camera_problem() {
-            Some(why) => format!(
-                "The camera has not started ({why}). lumap keeps trying for a few seconds: if \
-                 it is a phone, unlock it and open its camera."
-            ),
+            Some(why) => format!("{} ({why}).", crate::editor::lab::warm::WAKE_PHONE),
             None => "Starting the camera. The scan begins as soon as its picture arrives.".into(),
         });
     }
-    if session.camera_blank() {
-        return Some(
-            "The camera is sending a blank picture. A phone shows a loading or paused screen \
-             while it connects: unlock it and keep its camera open. The scan carries on by \
-             itself as soon as the room is back."
-                .into(),
-        );
+    if session.waiting_for_camera() {
+        return Some(format!(
+            "{}. The scan carries on by itself as soon as the room appears.",
+            crate::editor::lab::warm::WAKE_PHONE
+        ));
     }
     if session.light_overdue(std::time::Instant::now()) {
         return Some(

@@ -28,6 +28,8 @@ mod moved;
 mod outputs;
 mod pace;
 mod panels;
+mod placed_check;
+mod playlist;
 mod record;
 mod resume;
 mod room;
@@ -478,6 +480,7 @@ impl LumapApp {
             }
             Pending::New => {
                 self.record_ends_with_its_show();
+                self.reset_placed_check();
                 let cameras = self.editor.cameras.clone();
                 let fresh = Editor::with_cameras(Project::default(), None, cameras);
                 let mut old = std::mem::replace(&mut self.editor, fresh);
@@ -488,6 +491,7 @@ impl LumapApp {
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     self.record_ends_with_its_show();
+                    self.reset_placed_check();
                     e.adopt_services(&mut self.editor);
                     if let Some(auto) = crate::autosave::recoverable(&path) {
                         e.recovery = Some(auto);

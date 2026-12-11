@@ -171,6 +171,7 @@ fn top_controls(
     width_id: egui::Id,
 ) {
     let inner = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        super::lab_pill::pill_and_popover(ui, state, Instant::now());
         if crate::theme::primary_button(ui, "Go live")
             .on_hover_text(
                 "Check the show, then lock editing and open every projector. F10 goes live \

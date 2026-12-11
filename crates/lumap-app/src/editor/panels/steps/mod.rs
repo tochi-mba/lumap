@@ -17,6 +17,7 @@ pub mod lamp_ui;
 pub mod map;
 mod map_inspector;
 pub mod now_playing;
+pub mod playlist;
 pub mod record;
 pub mod room;
 pub mod roomview;

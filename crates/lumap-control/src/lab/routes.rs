@@ -37,7 +37,11 @@ pub fn route(method: &str, path_and_query: &str, body: &[u8]) -> Result<LabReque
     let query = pairs(query)?;
     let takes_query = matches!(
         endpoint,
-        Endpoint::Camera | Endpoint::Logs | Endpoint::CompanionView | Endpoint::CompanionEvents
+        Endpoint::Camera
+            | Endpoint::Logs
+            | Endpoint::Activity
+            | Endpoint::CompanionView
+            | Endpoint::CompanionEvents
     );
     if let (Some((key, _)), false) = (query.first(), takes_query) {
         return Err((400, format!("{path} takes no query parameter `{key}`")));
@@ -89,6 +93,7 @@ enum Endpoint {
     Pins(String),
     Realign,
     LocateController,
+    Preview,
     Vision(String),
     VisionToProjector,
     VisionSnap,
@@ -96,6 +101,7 @@ enum Endpoint {
     CompanionZones,
     CompanionEvents,
     Logs,
+    Activity,
 }
 
 impl Endpoint {
@@ -131,6 +137,7 @@ impl Endpoint {
             ["", "lab", "surface", surface, "pins"] => Self::Pins(id(surface, "surface")?),
             ["", "lab", "realign"] => Self::Realign,
             ["", "lab", "locate_controller"] => Self::LocateController,
+            ["", "lab", "preview"] => Self::Preview,
             ["", "lab", "vision", "to_projector"] => Self::VisionToProjector,
             ["", "lab", "vision", "snap"] => Self::VisionSnap,
             ["", "lab", "vision", file] => Self::Vision(id(png(file, path)?, "vision image")?),
@@ -138,6 +145,7 @@ impl Endpoint {
             ["", "lab", "companion", "zones.json"] => Self::CompanionZones,
             ["", "lab", "companion", "events.json"] => Self::CompanionEvents,
             ["", "lab", "logs"] => Self::Logs,
+            ["", "lab", "activity"] => Self::Activity,
             _ => return Err(not_found(path)),
         })
     }
@@ -153,6 +161,7 @@ impl Endpoint {
             | Self::OutlineCheck
             | Self::Realign
             | Self::LocateController
+            | Self::Preview
             | Self::VisionToProjector
             | Self::VisionSnap => "POST",
             _ => "GET",
@@ -183,6 +192,7 @@ impl Endpoint {
             Self::Pins(surface) => LabRequest::Pins { surface },
             Self::Realign => LabRequest::Realign,
             Self::LocateController => empty_or_object(body, LabRequest::LocateController)?,
+            Self::Preview => super::preview_route::parse_preview(body)?,
             Self::Vision(name) => LabRequest::Vision { name },
             Self::VisionToProjector => vision_to_projector(body)?,
             Self::VisionSnap => vision_snap(body)?,
@@ -190,6 +200,7 @@ impl Endpoint {
             Self::CompanionZones => LabRequest::CompanionZones,
             Self::CompanionEvents => companion_events(query)?,
             Self::Logs => logs(query)?,
+            Self::Activity => activity(query)?,
         })
     }
 }
@@ -325,6 +336,29 @@ fn companion_events(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
         }
     }
     Ok(LabRequest::CompanionEvents { since })
+}
+
+fn activity(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
+    let mut since = None;
+    for &(key, value) in query {
+        match key {
+            "since" => {
+                since = Some(value.parse::<u64>().map_err(|_| {
+                    (
+                        400,
+                        format!("since must be an unsigned integer, not {value:?}"),
+                    )
+                })?);
+            }
+            _ => {
+                return Err((
+                    400,
+                    format!("unknown query parameter `{key}` on /lab/activity"),
+                ));
+            }
+        }
+    }
+    Ok(LabRequest::Activity { since })
 }
 
 /// Most log lines one request returns.

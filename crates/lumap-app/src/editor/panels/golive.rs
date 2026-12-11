@@ -1,19 +1,22 @@
 //! The check before going live: one line per thing a show needs, each ticked or offering the
 //! one click that puts it right, and Go live (or Go live anyway) at the bottom.
 
-use super::super::state::{Check, Fix};
+use super::super::state::{Check, Fix, PlacedReport};
 use super::super::{Editor, MonitorInfo};
 use super::shell::Step;
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 
 /// The sheet, while `state.golive` is set.
+#[allow(clippy::too_many_arguments)]
 pub fn sheet(
     ctx: &egui::Context,
     editor: &mut Editor,
     state: &mut PanelState,
     monitors: &[MonitorInfo],
     drift: Option<&[super::super::scan::DriftReport]>,
+    placed: &[PlacedReport],
+    placed_checking: bool,
     pace: &crate::editor::pace::Pace,
     actions: &mut Actions,
 ) {
@@ -22,6 +25,7 @@ pub fn sheet(
     }
     let mut checks = editor.preflight(monitors, state.ffmpeg_ok);
     checks.extend(editor.preflight_camera(drift));
+    checks.extend(editor.preflight_placed(placed, placed_checking));
     checks.extend(Editor::preflight_recording(&state.record));
     let busy_fps = pace
         .costs()
@@ -206,6 +210,9 @@ fn apply(
             };
             actions.scan = Some((kind, None));
             state.golive = false;
+        }
+        Fix::CheckPosition => {
+            actions.check_placed = true;
         }
     }
 }

@@ -6,6 +6,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Added
+- **Batch 1 & 2 automation, calibration, and show playback upgrades**:
+  - Added in-process `LabCore` with `History::undo_to`, `/lab/vision/{to_projector,snap}`, and serialized `POST /lab/preview` queuing (`{projector, png, seconds}`).
+  - Added per-output RGB `gain` calibration sliders, `"Measure from white photo"` white-balance button, and GPU/software post-pass parity.
+  - Added `backdrop` ambient masking so text-bearing pieces (clocks, banners, status, now-playing) automatically stay legible regardless of draw order.
+  - Made camera scans, checks, and recordings wait gracefully with a clear *"wake the phone and open its camera app"* prompt until a real room picture arrives, and ran an automatic white/black projector footprint check on open / Go live with a *Check position* fix and non-blocking daylight fallback.
+  - Added the top-bar Lab activity pill (`X-Lumap-Lab-Client`), activity popover (`GET /lab/activity`), *Pause the lab* / *Resume* (HTTP `423`), `'Lab: ...'` toasts, Show Mode activity line, and a multi-show *Show playlist* runner with per-entry record opt-in and return to ambient.
+
 ## [0.8.0] - 2026-12-11
 
 ### Added

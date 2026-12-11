@@ -90,6 +90,8 @@ pub enum Fix {
     Realign,
     /// Scan the room again (the camera moved).
     Rescan,
+    /// Check through the camera that a scanned projector is still where it was scanned.
+    CheckPosition,
 }
 
 impl Fix {
@@ -107,8 +109,20 @@ impl Fix {
             Self::CheckDrift => "Check with the camera",
             Self::Realign => "Re-align",
             Self::Rescan => "Scan again",
+            Self::CheckPosition => "Check position",
         }
     }
+}
+
+/// Verdict from checking whether a scanned projector's light still lands in its scanned spot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlacedReport {
+    /// Scanned projector id.
+    pub projector: String,
+    /// `Some(false)` = matching scan, `Some(true)` = moved, `None` = cannot tell (e.g. daylight).
+    pub moved: Option<bool>,
+    /// Human-readable verdict sentence.
+    pub say: String,
 }
 
 /// One line of the check before going live.
@@ -212,6 +226,44 @@ impl Editor {
         })
     }
 
+    /// Automatic white/black footprint check for scanned projectors on show open or go-live.
+    /// Returns `None` when no output has a scan; `"Cannot tell..."` (daylight) does not block.
+    pub fn preflight_placed(&self, reports: &[PlacedReport], checking: bool) -> Option<Check> {
+        let scanned = self
+            .project
+            .outputs
+            .iter()
+            .filter(|o| o.scan.is_some())
+            .count();
+        if scanned == 0 {
+            return None;
+        }
+        if checking {
+            return Some(Check {
+                ok: true,
+                text: "Checking projector position through the camera…".into(),
+                fix: None,
+            });
+        }
+        if let Some(moved) = reports.iter().find(|r| r.moved == Some(true)) {
+            return Some(Check::fix(moved.say.clone(), Fix::Realign));
+        }
+        if reports.is_empty() {
+            return Some(Check::fix(
+                "Projector position not checked since opening",
+                Fix::CheckPosition,
+            ));
+        }
+        if let Some(unclear) = reports.iter().find(|r| r.moved.is_none()) {
+            return Some(Check {
+                ok: true,
+                text: unclear.say.clone(),
+                fix: Some(Fix::CheckPosition),
+            });
+        }
+        Some(Check::ok("Projector position matches its scan"))
+    }
+
     /// The recording's line of the check, when every show is recorded: whether the camera is
     /// ready to film it. The sheet keeps the camera on while it is up, so a phone that needs
     /// half a minute to answer has had it by the time the show starts.
@@ -232,7 +284,10 @@ impl Editor {
             None if view.camera_ready => Check::ok("The camera is ready to record the show"),
             _ => Check {
                 ok: false,
-                text: "Waiting for the camera: the recording starts with its first picture".into(),
+                text: format!(
+                    "{}: the recording starts with its first picture",
+                    crate::editor::lab::warm::WAKE_PHONE
+                ),
                 fix: None,
             },
         })
@@ -593,5 +648,46 @@ mod tests {
         // A surface pointing at a source that no longer exists has no content.
         e.project.surfaces[0].source = "gone".into();
         assert!(!e.readiness().content_done());
+    }
+
+    #[test]
+    fn preflight_placed_tracks_unmoved_moved_and_daylight_non_blocking() {
+        let mut e = Editor::new(demo_project(), None);
+        assert_eq!(e.preflight_placed(&[], false), None);
+
+        e.project.outputs[0].scan = Some("show.scan/left".into());
+        assert_eq!(
+            e.preflight_placed(&[], false).unwrap().fix,
+            Some(Fix::CheckPosition)
+        );
+        assert!(e.preflight_placed(&[], true).unwrap().ok);
+
+        let still = vec![PlacedReport {
+            projector: "left".into(),
+            moved: Some(false),
+            say: "left is where it was scanned.".into(),
+        }];
+        assert!(e.preflight_placed(&still, false).unwrap().ok);
+
+        let daylight = vec![PlacedReport {
+            projector: "left".into(),
+            moved: None,
+            say: "Cannot tell whether left has moved in this light: the camera sees only 12% of its picture.".into(),
+        }];
+        let c = e.preflight_placed(&daylight, false).unwrap();
+        assert!(
+            c.ok,
+            "daylight unclear result must not block going live: {c:?}"
+        );
+        assert_eq!(c.fix, Some(Fix::CheckPosition));
+
+        let moved = vec![PlacedReport {
+            projector: "left".into(),
+            moved: Some(true),
+            say: "left has moved since its scan".into(),
+        }];
+        let c = e.preflight_placed(&moved, false).unwrap();
+        assert!(!c.ok);
+        assert_eq!(c.fix, Some(Fix::Realign));
     }
 }

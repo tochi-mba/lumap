@@ -239,3 +239,23 @@ fn a_camera_that_sends_plain_black_is_given_one_white_not_two() {
         "{took:?}"
     );
 }
+
+#[test]
+fn waiting_for_camera_tracks_sleeping_camera_then_starts_scan_on_real_frame() {
+    let feed = Feed::new("camera waiting-for-real-frame scan test");
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let mut editor = editor_with("p");
+    let mut s = session(t0);
+    s.live_since = Some(t0);
+    // Start lead-in and feed a sleeping phone sign: waiting_for_camera() stays true.
+    assert!(s.leading(&mut editor, feed.stream.as_ref(), "p", (PW, PH), at(0)));
+    feed.show(sign());
+    assert!(s.leading(&mut editor, feed.stream.as_ref(), "p", (PW, PH), at(200)));
+    assert!(s.waiting_for_camera());
+    // Real room picture arrives: waiting_for_camera() clears and scan advances cleanly.
+    feed.show(wall(220));
+    assert!(s.leading(&mut editor, feed.stream.as_ref(), "p", (PW, PH), at(500)));
+    assert!(!s.waiting_for_camera());
+    assert!(!s.leading(&mut editor, feed.stream.as_ref(), "p", (PW, PH), at(2100)));
+}

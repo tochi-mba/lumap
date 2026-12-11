@@ -22,11 +22,12 @@ impl LumapApp {
         if let Some(ask) = self.editor.record_ask.take() {
             self.record_ask(ask, By::Hand, now);
         }
-        // A recording that starts with the show ends with the show.
+        // A recording that starts with the show ends with the show (except under a playlist,
+        // where nothing is recorded unless that playlist entry opted in).
         let live = self.editor.show_mode;
         if live != self.live.was_live {
             self.live.was_live = live;
-            if live && self.settings.record_shows {
+            if live && self.settings.record_shows && !self.panels.playlist.phase.is_active() {
                 self.record_ask(Ask::Start, By::Show, now);
             } else if !live && self.record.by() == Some(By::Show) {
                 self.record_ask(Ask::Stop, By::Show, now);
@@ -123,7 +124,11 @@ impl LumapApp {
                 plan.show = name;
             }
             if self.record.start(plan, by) {
-                self.editor.status = "Recording through the camera.".into();
+                self.editor.status = if self.record.phase() == Phase::Waiting {
+                    crate::editor::lab::warm::WAKE_PHONE.into()
+                } else {
+                    "Recording through the camera.".into()
+                };
                 self.record_feedback(true);
             } else if let Some(last) = self.record.last() {
                 self.editor.status = last.summary();

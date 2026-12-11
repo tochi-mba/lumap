@@ -295,6 +295,10 @@ pub struct Actions {
     pub toggle_projectors: bool,
     /// Close the scan sheet (if open) and put a full-wall room effect live immediately.
     pub quick_room_effect: Option<lumap_core::project::RoomEffect>,
+    /// Run the white/black projector footprint check against saved scans.
+    pub check_placed: bool,
+    /// Show playlist action (add/remove/reorder/play/skip/stop).
+    pub playlist: Option<crate::editor::playlist::PlaylistAction>,
     /// Updated power & energy-saver preferences from Settings.
     pub power_settings: Option<crate::settings::PowerSettings>,
 }
@@ -432,6 +436,10 @@ pub struct PanelState {
     pub palette: command_palette::PaletteState,
     /// Armed touch unlock timestamp inside Show Mode.
     pub show_unlock_armed: Option<Instant>,
+    /// Lab activity log, top-bar pill state, and editor Pause/Resume gate.
+    pub lab: crate::editor::lab::activity::LabUiState,
+    /// Multi-show playlist configuration and live playback state.
+    pub playlist: lumap_core::playlist::PlaylistRunner,
 }
 
 impl Default for PanelState {
@@ -506,6 +514,8 @@ impl Default for PanelState {
             coach_dismissed: false,
             palette: command_palette::PaletteState::default(),
             show_unlock_armed: None,
+            lab: crate::editor::lab::activity::LabUiState::default(),
+            playlist: lumap_core::playlist::PlaylistRunner::default(),
         }
     }
 }
@@ -816,6 +826,7 @@ pub fn drop_overlay(ctx: &egui::Context) {
 pub mod command_palette;
 pub mod golive;
 mod inspectors;
+mod lab_pill;
 pub mod looks;
 pub mod scan;
 mod settings;

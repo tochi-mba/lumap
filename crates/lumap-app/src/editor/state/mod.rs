@@ -955,7 +955,7 @@ pub mod rules;
 mod session;
 
 pub use music::{Transport, CROSSFADE};
-pub use readiness::{Check, Fix, Readiness};
+pub use readiness::{Check, Fix, PlacedReport, Readiness};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

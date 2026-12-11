@@ -246,6 +246,8 @@ impl LumapApp {
             &mut self.panels,
             &self.monitors,
             self.live.drift.as_deref(),
+            &self.live.placed_reports,
+            self.live.auto_placed.is_some(),
             &self.pace,
             &mut actions,
         );
@@ -281,6 +283,7 @@ impl LumapApp {
         self.pace.done(pace::Part::Show, Instant::now());
         self.update_tick(now);
         self.tick_camera(&ctx, now);
+        self.tick_playlist(now);
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();
         self.journal_changes();
@@ -783,6 +786,9 @@ impl LumapApp {
             self.settings.power = power;
             self.settings.save();
             self.power_checked_at = None;
+        }
+        if let Some(playlist_action) = actions.playlist {
+            self.run_playlist_action(playlist_action, Instant::now());
         }
         if actions.leave_home {
             self.panels.home = false;

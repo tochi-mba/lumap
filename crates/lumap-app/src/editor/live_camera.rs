@@ -287,6 +287,9 @@ impl LumapApp {
         if actions.scan_reveal {
             self.start_reveal(now);
         }
+        if actions.check_placed {
+            self.queue_placed_check(true);
+        }
         if let Some((dx, dy)) = actions.follow_camera {
             self.follow_camera(dx, dy);
         }
@@ -432,7 +435,10 @@ impl LumapApp {
     /// True whenever an optical camera/projector scan is actively projecting stripes or checking
     /// alignment.
     pub(crate) fn optical_scan_active(&self) -> bool {
-        self.scan_running() || self.live.align.busy() || self.editor.scan_pattern.is_some()
+        self.scan_running()
+            || self.live.align.busy()
+            || self.live.auto_placed.is_some()
+            || self.editor.scan_pattern.is_some()
     }
 
     /// Immediately extinguishes the controller lightbar so no controller glow can pollute a scan.
