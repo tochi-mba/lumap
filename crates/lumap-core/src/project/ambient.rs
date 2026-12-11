@@ -40,6 +40,9 @@ pub struct Ambient {
     /// measured room light (`camera black` photo or phone remote light sensor).
     #[serde(default, skip_serializing_if = "is_false")]
     pub adapt_to_room_light: bool,
+    /// Cohesive style pack applied across all ambient widgets in this scene.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_pack: Option<crate::style_pack::StylePack>,
 }
 
 /// The hours of the local day a piece is shown in, each 0 to 24. A room in daylight needs
@@ -158,6 +161,7 @@ impl Default for Ambient {
             sun_schedule: crate::sun::SunSchedule::default(),
             location: None,
             adapt_to_room_light: false,
+            style_pack: None,
         }
     }
 }
@@ -191,6 +195,9 @@ pub struct Piece {
     /// output, regardless of draw order.
     #[serde(default, skip_serializing_if = "is_false")]
     pub backdrop: bool,
+    /// Per-piece style pack override (`None` inherits the scene style pack).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_pack: Option<crate::style_pack::StylePack>,
 }
 
 fn one() -> f64 {
@@ -226,6 +233,7 @@ impl Piece {
             hours: None,
             sound: None,
             backdrop: false,
+            style_pack: None,
         }
     }
 
@@ -324,9 +332,19 @@ impl Ambient {
             ["level"] => Some(Number(self.level)),
             ["sound"] => Some(Bool(self.sound)),
             ["sound_level"] => Some(Number(self.sound_level)),
+            ["style_pack"] => Some(ParamValue::Text(
+                self.style_pack
+                    .map_or_else(String::new, |p| p.name().to_string()),
+            )),
             ["piece", id, "opacity"] => self.piece(id).map(|p| Number(p.opacity)),
             ["piece", id, "visible"] => self.piece(id).map(|p| Bool(p.visible)),
             ["piece", id, "backdrop"] => self.piece(id).map(|p| Bool(p.backdrop)),
+            ["piece", id, "style_pack"] => self.piece(id).map(|p| {
+                ParamValue::Text(
+                    p.style_pack
+                        .map_or_else(String::new, |sp| sp.name().to_string()),
+                )
+            }),
             _ => None,
         }
     }
@@ -344,12 +362,43 @@ impl Ambient {
                     .map(|v| self.sound_level = v.clamp(0.0, 1.0))
                     .is_some(),
             ),
+            ["style_pack"] => match value {
+                ParamValue::Text(t) => {
+                    let trimmed = t.trim();
+                    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+                        self.style_pack = None;
+                        Some(true)
+                    } else if let Some(pack) = crate::style_pack::StylePack::parse(trimmed) {
+                        self.style_pack = Some(pack);
+                        Some(true)
+                    } else {
+                        Some(false)
+                    }
+                }
+                _ => Some(false),
+            },
             ["piece", id, what] => {
                 let p = self.pieces.iter_mut().find(|p| p.id == *id)?;
                 match *what {
                     "opacity" => Some(num().map(|v| p.opacity = v.clamp(0.0, 1.0)).is_some()),
                     "visible" => Some(value.as_bool().map(|v| p.visible = v).is_some()),
                     "backdrop" => Some(value.as_bool().map(|v| p.backdrop = v).is_some()),
+                    "style_pack" => match value {
+                        ParamValue::Text(t) => {
+                            let trimmed = t.trim();
+                            if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+                                p.style_pack = None;
+                                Some(true)
+                            } else if let Some(pack) = crate::style_pack::StylePack::parse(trimmed)
+                            {
+                                p.style_pack = Some(pack);
+                                Some(true)
+                            } else {
+                                Some(false)
+                            }
+                        }
+                        _ => Some(false),
+                    },
                     _ => None,
                 }
             }

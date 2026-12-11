@@ -319,6 +319,26 @@ pub struct Actions {
     pub playlist: Option<crate::editor::playlist::PlaylistAction>,
     /// Updated power & energy-saver preferences from Settings.
     pub power_settings: Option<crate::settings::PowerSettings>,
+    /// Start a camera glare / stray-light check for this projector id.
+    pub glare_check: Option<String>,
+    /// One-click glare dim for this surface id.
+    pub glare_dim: Option<String>,
+    /// One-click glare mask `(projector, optional_surface_id, proj_norm_rect)`.
+    pub glare_mask: Option<(String, Option<String>, [f64; 4])>,
+    /// Re-run ambient frame linter across all ambient pieces.
+    pub ambient_lint_all: bool,
+    /// Moved-projector actions from `follow_wizard`: re-fit anchored pieces.
+    pub follow_refit: bool,
+    /// Open Redesign wizard dialog from the moved-projector banner.
+    pub follow_open_wizard: bool,
+    /// Dismiss moved-projector alert without changing geometry.
+    pub follow_ignore: bool,
+    /// Apply ranked Redesign proposals.
+    pub follow_apply_redesign: bool,
+    /// Leave alert/wizard note for AI lab redesign.
+    pub follow_hand_to_lab: bool,
+    /// Close Redesign wizard dialog (back to banner or dismiss).
+    pub follow_close_wizard: bool,
 }
 
 /// Transient UI state for the panels.
@@ -466,6 +486,10 @@ pub struct PanelState {
     pub closeup_slow: bool,
     /// Mirror of `editor.room_light` for Ambient room-light status display.
     pub room_light: Option<lumap_sources::room_light::RoomLightReading>,
+    /// Latest glare / stray-light reports per projector id.
+    pub glare_reports: std::collections::HashMap<String, lumap_vision::glare::GlareReport>,
+    /// Mirror of `live.moved_alert` for the moved-projector banner and Redesign wizard.
+    pub moved_alert: Option<crate::editor::follow::MovedAlert>,
 }
 
 impl Default for PanelState {
@@ -546,6 +570,8 @@ impl Default for PanelState {
             camera_busy: false,
             closeup_slow: false,
             room_light: None,
+            glare_reports: std::collections::HashMap::new(),
+            moved_alert: None,
         }
     }
 }
@@ -854,6 +880,7 @@ pub fn drop_overlay(ctx: &egui::Context) {
 }
 
 pub mod command_palette;
+pub mod follow_wizard;
 pub mod golive;
 mod inspectors;
 mod lab_pill;

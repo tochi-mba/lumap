@@ -26,6 +26,7 @@ pub mod sequence;
 #[cfg(feature = "spout")]
 pub mod spout;
 pub mod status;
+pub mod style_pack;
 pub mod timepiece;
 pub mod video;
 
@@ -426,6 +427,10 @@ pub struct SourceSet {
     source_ms: HashMap<String, f32>,
     /// Active ambient room-light adaptation (`None` when disabled or unmeasured).
     room_light: Option<room_light::LightAdaptation>,
+    /// Cohesive ambient style pack across widgets (`None` disables).
+    style_pack: Option<lumap_core::style_pack::PackStyle>,
+    /// Per-source style pack overrides keyed by source id.
+    source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -499,6 +504,8 @@ impl SourceSet {
                 room_meshes: HashMap::new(),
                 source_ms: HashMap::new(),
                 room_light: None,
+                style_pack: None,
+                source_style_overrides: HashMap::new(),
             },
             errors,
         )
@@ -679,8 +686,29 @@ impl SourceSet {
                     .entry(id.clone())
                     .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
                     .or_insert(elapsed_ms);
+                let is_ambient_widget = matches!(
+                    self.opened_kinds.get(id),
+                    Some(
+                        SourceKind::Clock { .. }
+                            | SourceKind::Notifications { .. }
+                            | SourceKind::NoticeGlow { .. }
+                            | SourceKind::DeviceStatus(_)
+                            | SourceKind::NowPlaying(_)
+                    )
+                );
+                if is_ambient_widget {
+                    if let Some(pack) = self
+                        .source_style_overrides
+                        .get(id)
+                        .or(self.style_pack.as_ref())
+                    {
+                        let mut styled = (*f).clone();
+                        style_pack::apply_pack_to_frame(&mut styled, pack, self.time);
+                        f = Arc::new(styled);
+                    }
+                }
                 if let Some(adapt) = self.room_light {
-                    let is_ambient_widget = matches!(
+                    let is_post_widget = matches!(
                         self.opened_kinds.get(id),
                         Some(
                             SourceKind::Notifications { .. }
@@ -689,7 +717,7 @@ impl SourceSet {
                                 | SourceKind::NowPlaying(_)
                         )
                     );
-                    if is_ambient_widget {
+                    if is_post_widget {
                         let mut adjusted = (*f).clone();
                         adapt.apply_to_frame(&mut adjusted);
                         f = Arc::new(adjusted);
@@ -812,6 +840,37 @@ impl SourceSet {
             src.set_room_light(adapt);
         }
         self.cache.clear();
+    }
+
+    /// Sets the active ambient style pack (plus any per-source overrides) and invalidates cached widgets.
+    pub fn set_style_pack(
+        &mut self,
+        pack: Option<lumap_core::style_pack::PackStyle>,
+        overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
+    ) {
+        if self.style_pack == pack && self.source_style_overrides == overrides {
+            return;
+        }
+        self.style_pack = pack;
+        self.source_style_overrides = overrides;
+        let widget_ids: Vec<String> = self
+            .opened_kinds
+            .iter()
+            .filter(|(_, kind)| {
+                matches!(
+                    kind,
+                    SourceKind::Clock { .. }
+                        | SourceKind::Notifications { .. }
+                        | SourceKind::NoticeGlow { .. }
+                        | SourceKind::DeviceStatus(_)
+                        | SourceKind::NowPlaying(_)
+                )
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in widget_ids {
+            self.cache.remove(&id);
+        }
     }
 }
 

@@ -13,6 +13,7 @@ mod camera;
 mod canvas;
 mod displays;
 mod focus_view;
+pub mod follow;
 mod frame;
 mod handles;
 mod helpers;

@@ -230,6 +230,7 @@ pub fn lay_over_room(editor: &mut Editor, content: &str) -> Result<String, Strin
                 warp: WarpKind::default(),
                 masks: Vec::new(),
                 locked: false,
+                face_anchor: None,
             });
         }
     });

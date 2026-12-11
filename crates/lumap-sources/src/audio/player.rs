@@ -36,6 +36,14 @@ pub trait Voice: Send {
     fn position(&self) -> Option<f64>;
     /// True once it has played out or stopped.
     fn finished(&mut self) -> bool;
+    /// Updates loudness live without restarting the voice. Returns `false` if unsupported.
+    fn set_volume(&mut self, _volume: f64) -> bool {
+        false
+    }
+    /// Smoothly ramps loudness to `volume` over `fade_secs` when supported.
+    fn set_volume_over(&mut self, volume: f64, _fade_secs: f64) -> bool {
+        self.set_volume(volume)
+    }
 }
 
 /// Something that plays songs.
@@ -200,6 +208,7 @@ struct FakeState {
     now: f64,
     started: Vec<Started>,
     stopped: usize,
+    volumes: Vec<f64>,
 }
 
 /// A player for tests: it plays nothing, keeps a list of what it was asked to play, and its
@@ -265,6 +274,12 @@ impl FakeOut {
     pub fn stopped(&self) -> usize {
         self.state().stopped
     }
+
+    /// Live volume updates sent via [`Voice::set_volume`] without restarting a voice.
+    #[must_use]
+    pub fn volume_changes(&self) -> Vec<f64> {
+        self.state().volumes.clone()
+    }
 }
 
 struct FakeVoice {
@@ -306,6 +321,12 @@ impl Voice for FakeVoice {
 
     fn finished(&mut self) -> bool {
         self.out.mute || self.position().is_some_and(|p| p >= self.play.end)
+    }
+
+    fn set_volume(&mut self, volume: f64) -> bool {
+        self.play.volume = volume;
+        self.out.state().volumes.push(volume);
+        true
     }
 }
 

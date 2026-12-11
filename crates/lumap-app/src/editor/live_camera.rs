@@ -664,6 +664,30 @@ impl LumapApp {
             .flatten()
             .map(|r| LightAdaptation::for_luma(r.luma));
         self.editor.sources.set_room_light(adapt);
+
+        let room_colour = self
+            .editor
+            .scans
+            .ready()
+            .into_iter()
+            .next()
+            .and_then(|s| lumap_core::style_pack::RoomColour::from_rgba_slice(&s.photo.data));
+        let scene_pack = self
+            .editor
+            .project
+            .ambient
+            .style_pack
+            .map(|sp| lumap_core::style_pack::PackStyle::resolve(sp, room_colour));
+        let mut overrides = std::collections::HashMap::new();
+        for piece in &self.editor.project.ambient.pieces {
+            if let Some(ov) = piece.style_pack {
+                overrides.insert(
+                    piece.source.clone(),
+                    lumap_core::style_pack::PackStyle::resolve(ov, room_colour),
+                );
+            }
+        }
+        self.editor.sources.set_style_pack(scene_pack, overrides);
     }
 
     /// Runs GUI lab-check / test-pattern / camera-hold / closeup / outline actions.
@@ -732,6 +756,53 @@ impl LumapApp {
                     step: "either".into(),
                     reach: None,
                 });
+            }
+        }
+        if let Some(proj) = &actions.glare_check {
+            let _ = self.lab.submit(LabRequest::GlareCheck {
+                projector: proj.clone(),
+                white_field: false,
+            });
+        }
+        if let Some(sid) = &actions.glare_dim {
+            super::lab::glare::dim_glare_surface(&mut self.editor, sid);
+        }
+        if let Some((proj, sid, norm_rect)) = &actions.glare_mask {
+            super::lab::glare::mask_glare_spot(&mut self.editor, proj, sid.as_deref(), *norm_rect);
+        }
+        if actions.ambient_lint_all {
+            super::lab::lint::refresh_all_ambient(&mut self.editor);
+        }
+        if actions.follow_open_wizard {
+            if let Some(a) = &mut self.live.moved_alert {
+                a.wizard_open = true;
+            }
+        }
+        if actions.follow_close_wizard {
+            if let Some(a) = &mut self.live.moved_alert {
+                a.wizard_open = false;
+            }
+        }
+        if actions.follow_ignore {
+            self.live.moved_alert = None;
+        }
+        if actions.follow_refit {
+            if let Some(alert) = self.live.moved_alert.take() {
+                super::follow::refit_from_alert(&mut self.editor, &alert);
+            }
+        }
+        if actions.follow_apply_redesign {
+            if let Some(alert) = self.live.moved_alert.take() {
+                super::follow::apply_redesign(&mut self.editor, &alert);
+            }
+        }
+        if actions.follow_hand_to_lab {
+            if let Some(alert) = &mut self.live.moved_alert {
+                alert.wizard_open = false;
+                self.editor.status = format!(
+                    "Lab redesign ready for {} ({:.0} px slide)",
+                    alert.projector, alert.px
+                );
             }
         }
     }

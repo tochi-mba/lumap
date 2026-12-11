@@ -93,6 +93,7 @@ pub fn demo_project() -> Project {
                 }),
                 masks: Vec::new(),
                 locked: false,
+                face_anchor: None,
             },
             Surface {
                 id: "wall-right".into(),
@@ -114,6 +115,7 @@ pub fn demo_project() -> Project {
                 warp: WarpKind::default(),
                 masks: Vec::new(),
                 locked: false,
+                face_anchor: None,
             },
             Surface {
                 id: "logo".into(),
@@ -145,6 +147,7 @@ pub fn demo_project() -> Project {
                     subtract: true,
                 }],
                 locked: false,
+                face_anchor: None,
             },
         ],
         ..Project::default()

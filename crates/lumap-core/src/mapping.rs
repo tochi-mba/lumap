@@ -203,6 +203,7 @@ impl MappedSurface {
             masks: self.masks.clone(),
             locked: self.locked,
             pins: self.pins.clone(),
+            face_anchor: None,
         }
     }
 }

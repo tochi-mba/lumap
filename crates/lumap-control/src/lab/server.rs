@@ -87,9 +87,10 @@ impl Config {
                 self.reply + Duration::from_millis(extra_ms)
             }
             // A photo may first wait for a camera it had to start.
-            LabRequest::Camera { .. } | LabRequest::CameraDrift | LabRequest::Preview { .. } => {
-                self.reply * 2
-            }
+            LabRequest::Camera { .. }
+            | LabRequest::CameraDrift
+            | LabRequest::Preview { .. }
+            | LabRequest::GlareCheck { .. } => self.reply * 2,
             _ => self.reply,
         }
     }

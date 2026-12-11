@@ -42,6 +42,7 @@ pub fn route(method: &str, path_and_query: &str, body: &[u8]) -> Result<LabReque
             | Endpoint::Activity
             | Endpoint::CompanionView
             | Endpoint::CompanionEvents
+            | Endpoint::AmbientLint
     );
     if let (Some((key, _)), false) = (query.first(), takes_query) {
         return Err((400, format!("{path} takes no query parameter `{key}`")));
@@ -102,6 +103,8 @@ enum Endpoint {
     CompanionEvents,
     Logs,
     Activity,
+    AmbientLint,
+    GlareCheck,
 }
 
 impl Endpoint {
@@ -146,6 +149,8 @@ impl Endpoint {
             ["", "lab", "companion", "events.json"] => Self::CompanionEvents,
             ["", "lab", "logs"] => Self::Logs,
             ["", "lab", "activity"] => Self::Activity,
+            ["", "lab", "ambient", "lint"] => Self::AmbientLint,
+            ["", "lab", "glare_check"] => Self::GlareCheck,
             _ => return Err(not_found(path)),
         })
     }
@@ -163,7 +168,9 @@ impl Endpoint {
             | Self::LocateController
             | Self::Preview
             | Self::VisionToProjector
-            | Self::VisionSnap => "POST",
+            | Self::VisionSnap
+            | Self::AmbientLint
+            | Self::GlareCheck => "POST",
             _ => "GET",
         }
     }
@@ -201,6 +208,8 @@ impl Endpoint {
             Self::CompanionEvents => companion_events(query)?,
             Self::Logs => logs(query)?,
             Self::Activity => activity(query)?,
+            Self::AmbientLint => super::batch4_routes::parse_ambient_lint(query, body)?,
+            Self::GlareCheck => super::batch4_routes::parse_glare_check(body)?,
         })
     }
 }
@@ -209,7 +218,7 @@ fn not_found(path: &str) -> Refusal {
     (404, format!("no lab endpoint {path}"))
 }
 
-fn bad_json(error: &serde_json::Error) -> Refusal {
+pub(super) fn bad_json(error: &serde_json::Error) -> Refusal {
     (400, format!("bad JSON: {error}"))
 }
 
@@ -219,7 +228,7 @@ fn png<'a>(file: &'a str, path: &str) -> Result<&'a str, Refusal> {
 }
 
 /// An id that is safe in parameter addresses and file names.
-fn id(text: &str, what: &str) -> Result<String, Refusal> {
+pub(super) fn id(text: &str, what: &str) -> Result<String, Refusal> {
     if is_valid_id(text) {
         Ok(text.to_owned())
     } else {

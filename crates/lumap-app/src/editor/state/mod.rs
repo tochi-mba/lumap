@@ -320,6 +320,9 @@ pub struct Editor {
     pub(super) sun_cache: std::sync::Mutex<Option<SunCacheEntry>>,
     /// Measured room luminance from scan black frame, dark camera frame, or phone light sensor.
     pub room_light: Option<lumap_sources::room_light::RoomLightReading>,
+    /// Per-piece ambient frame lint findings from `/lab/ambient/lint` and `ambient_put`.
+    pub ambient_lint:
+        std::collections::HashMap<String, Vec<lumap_vision::ambient_lint::LintFinding>>,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -454,6 +457,7 @@ impl Editor {
                 .and_then(lumap_sources::timepiece::parse_time),
             sun_cache: std::sync::Mutex::new(None),
             room_light: None,
+            ambient_lint: std::collections::HashMap::new(),
         }
         .with_sources(sources)
     }

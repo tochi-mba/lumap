@@ -203,6 +203,18 @@
         <input type="range" id="ambient-sound-level" min="0" max="1" step="0.01" value="0.8">
         <span id="ambient-sound-level-pct" class="pct">80%</span>
       </div>
+      <div class="row" id="ambient-pack-row" hidden>
+        <label for="ambient-style-pack">Style pack</label>
+        <select id="ambient-style-pack">
+          <option value="none">Default</option>
+          <option value="minimal">Minimal</option>
+          <option value="neon">Neon</option>
+          <option value="retro_lcd">Retro LCD</option>
+          <option value="organic">Organic</option>
+          <option value="ink_on_paper">Ink on paper</option>
+          <option value="gallery">Gallery</option>
+        </select>
+      </div>
       <div id="ambient-empty" class="empty">No ambient pieces in this show yet.</div>
     </div>
     <div class="card" id="lamp-card">
@@ -516,15 +528,19 @@ function render() {
   const ambLvlRow = document.getElementById('ambient-level-row');
   const ambMute = document.getElementById('ambient-sound');
   const ambSndRow = document.getElementById('ambient-sound-level-row');
+  const ambPackRow = document.getElementById('ambient-pack-row');
+  const ambPackSel = document.getElementById('ambient-style-pack');
   const ambEmpty = document.getElementById('ambient-empty');
   ambBtn.hidden = !a;
   ambHold.hidden = !a;
   ambEn.hidden = !a;
   ambLvlRow.hidden = !a;
+  ambPackRow.hidden = !a;
   ambMute.hidden = !(a && a.has_sound);
   ambSndRow.hidden = !(a && a.has_sound);
   ambEmpty.hidden = !!a;
   if (a) {
+    ambPackSel.value = a.style_pack || 'none';
     ambBtn.classList.toggle('lit', !!a.showing);
     ambBtn.textContent = a.showing ? 'Ambient: On (dismiss)' : a.next_in != null ? `Back in ${Math.ceil(a.next_in)}s` : 'Show ambient';
     ambHold.classList.toggle('lit', !!a.held);
@@ -685,6 +701,10 @@ document.getElementById('ambient-enabled').addEventListener('click', () => {
 });
 document.getElementById('ambient-sound').addEventListener('click', () => {
   setParam('/ambient/sound', !(state.ambient && state.ambient.sound));
+});
+document.getElementById('ambient-style-pack').addEventListener('change', e => {
+  const v = e.target.value;
+  post('/api/ambient/style_pack', { pack: v === 'none' ? null : v });
 });
 
 document.querySelectorAll('#lamp-modes button').forEach(btn => {

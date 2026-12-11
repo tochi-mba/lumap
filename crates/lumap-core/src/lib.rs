@@ -43,6 +43,7 @@ pub mod playlist;
 pub mod project;
 pub mod rules;
 pub mod soundtrack;
+pub mod style_pack;
 pub mod sun;
 pub mod undo;
 pub mod warp;

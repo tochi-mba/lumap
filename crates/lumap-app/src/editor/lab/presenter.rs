@@ -94,6 +94,13 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
             fallback: Some("4 Show".into()),
             ..Default::default()
         },
+        ["ambient", "style_pack"] | ["ambient", "piece", _, "style_pack"] => Place {
+            step: Some(Step::Show),
+            select: Some(Selection::None),
+            control: Some("Style pack".into()),
+            fallback: Some("4 Show".into()),
+            ..Default::default()
+        },
         ["ambient", ..] => Place {
             step: Some(Step::Show),
             select: Some(Selection::None),

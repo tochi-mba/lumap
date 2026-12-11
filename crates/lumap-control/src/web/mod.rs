@@ -78,6 +78,9 @@ pub struct RemoteAmbient {
     /// Latest measured room luminance (`0.0..=1.0`), when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room_light_luma: Option<f32>,
+    /// Active ambient style pack across widgets (`None` = default widget colours).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_pack: Option<lumap_core::style_pack::StylePack>,
 }
 
 /// Live Game Mode state published to the phone remote for touch gamepad control.
@@ -146,11 +149,29 @@ pub enum RemoteCommand {
     },
     /// Ambient room illuminance reading from the phone remote light sensor (lux).
     RoomLightLux(f32),
+    /// Set or clear the ambient style pack from the phone remote.
+    AmbientStylePack(Option<lumap_core::style_pack::StylePack>),
 }
 
 #[derive(Debug, Deserialize)]
 struct LightBody {
     lux: f32,
+}
+
+#[derive(Debug, Deserialize)]
+struct StylePackBody {
+    pack: Option<String>,
+}
+
+impl StylePackBody {
+    fn resolve(&self) -> Result<Option<lumap_core::style_pack::StylePack>, &'static str> {
+        match self.pack.as_deref().map(str::trim) {
+            None | Some("" | "none") => Ok(None),
+            Some(name) => lumap_core::style_pack::StylePack::parse(name)
+                .map(Some)
+                .ok_or("unknown style pack"),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -323,6 +344,17 @@ pub fn route(
                 format!("{{\"error\":{:?}}}", e.to_string()),
             ),
         },
+        ("POST", "/api/ambient/style_pack") => match serde_json::from_str::<StylePackBody>(body) {
+            Ok(b) => match b.resolve() {
+                Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
+                Err(why) => (400, "application/json", format!("{{\"error\":{why:?}}}")),
+            },
+            Err(e) => (
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
         _ => (404, "text/plain", "not found".into()),
     }
 }
@@ -421,6 +453,12 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
             .ok()
             .filter(|b| b.lux.is_finite() && b.lux >= 0.0)
             .map(|b| RemoteCommand::RoomLightLux(b.lux))
+            .into_iter()
+            .collect(),
+        ("POST", "/api/ambient/style_pack") => serde_json::from_str::<StylePackBody>(body)
+            .ok()
+            .and_then(|b| b.resolve().ok())
+            .map(RemoteCommand::AmbientStylePack)
             .into_iter()
             .collect(),
         _ => Vec::new(),

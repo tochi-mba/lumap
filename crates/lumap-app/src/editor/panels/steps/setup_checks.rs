@@ -3,15 +3,16 @@
 
 use super::super::super::scan::Kind;
 use super::super::super::Editor;
-use super::super::Actions;
-use eframe::egui;
+use super::super::{Actions, PanelState};
+use eframe::egui::{self, RichText};
 use lumap_control::lab::Pattern;
 
-/// Renders `"Check its position"`, `"Scan this projector"`, and `"Test pattern"` menu inside the
-/// projector inspector's Wall checks section.
+/// Renders `"Check its position"`, `"Scan this projector"`, `"Check glare"`, `"Test pattern"`,
+/// and any detected glare/stray-light spots with one-click `"Dim"` / `"Mask"` fixes.
 pub(super) fn section(
     ui: &mut egui::Ui,
     editor: &Editor,
+    state: &PanelState,
     id: &str,
     scanned: bool,
     actions: &mut Actions,
@@ -62,5 +63,53 @@ pub(super) fn section(
         pattern_menu
             .response
             .on_hover_text("Project a full-screen test pattern on this projector");
+        if ui
+            .add_enabled(scanned, egui::Button::new("Check glare"))
+            .on_hover_text("Photograph white/dark frames to flag 80x80 glare spots and stray light")
+            .on_disabled_hover_text("Scan this projector first to map glare back to pixels")
+            .clicked()
+        {
+            actions.glare_check = Some(id.to_string());
+        }
     });
+    if let Some(report) = state.glare_reports.get(id) {
+        if report.spots.is_empty() {
+            ui.label(
+                RichText::new(format!(
+                    "Glare check clean (peak {:.0}% window, {:.1}% stray)",
+                    report.max_window_luma * 100.0,
+                    report.stray_fraction * 100.0
+                ))
+                .weak()
+                .small(),
+            );
+        } else {
+            for spot in &report.spots {
+                ui.horizontal_wrapped(|ui| {
+                    let target_lbl = spot.surface_id.as_deref().unwrap_or("outside surfaces");
+                    ui.label(
+                        RichText::new(format!(
+                            "{} on {} (peak {:.0}%)",
+                            spot.kind.name(),
+                            target_lbl,
+                            spot.peak_luma * 100.0
+                        ))
+                        .color(crate::theme::LIVE)
+                        .small(),
+                    );
+                    if let Some(sid) = &spot.surface_id {
+                        if ui.small_button("Dim").clicked() {
+                            actions.glare_dim = Some(sid.clone());
+                        }
+                    }
+                    if let Some(norm) = spot.projector_norm_rect {
+                        if ui.small_button("Mask").clicked() {
+                            actions.glare_mask =
+                                Some((id.to_string(), spot.surface_id.clone(), norm));
+                        }
+                    }
+                });
+            }
+        }
+    }
 }

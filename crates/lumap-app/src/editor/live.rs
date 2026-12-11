@@ -100,6 +100,12 @@ pub struct LiveState {
     pub(crate) placed_checked_for_show: bool,
     /// Multi-show playlist coordinator state.
     pub(crate) playlist: super::playlist::PlaylistState,
+    /// Latest camera glare / stray-light reports keyed by projector id.
+    pub(crate) glare_reports: std::collections::HashMap<String, lumap_vision::glare::GlareReport>,
+    /// Moved-projector alert and redesign proposals when an anchored piece fell off.
+    pub(crate) moved_alert: Option<super::follow::MovedAlert>,
+    /// Periodic projector-follow timer state.
+    pub(crate) follow_watch: super::follow::FollowWatch,
 }
 
 impl LumapApp {

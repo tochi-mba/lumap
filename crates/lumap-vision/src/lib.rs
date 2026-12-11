@@ -6,6 +6,7 @@
 #![allow(missing_docs, dead_code, unused_imports, clippy::pedantic)]
 
 pub mod align;
+pub mod ambient_lint;
 pub mod careful;
 pub mod closeup;
 pub mod correspondence;
@@ -16,9 +17,11 @@ pub mod features;
 pub mod feed;
 pub mod find;
 pub mod focus;
+pub mod follow;
 pub mod framing;
 pub mod gaps;
 pub mod gestures;
+pub mod glare;
 pub mod graycode;
 #[cfg(feature = "hands")]
 pub mod hands;

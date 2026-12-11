@@ -113,6 +113,7 @@ impl LumapApp {
         let plugin = self.lab.plugin_handle();
         super::lab::presenter::paint_ring(ctx, &mut self.panels.lab.presenter, &plugin, now);
         panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
+        panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
         self.editor.invalidate_frame_scenes();
@@ -268,6 +269,7 @@ impl LumapApp {
         let plugin = self.lab.plugin_handle();
         super::lab::presenter::paint_ring(ctx, &mut self.panels.lab.presenter, &plugin, now);
         panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
+        panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
         self.editor.invalidate_frame_scenes();
@@ -293,6 +295,8 @@ impl LumapApp {
         self.panels.camera_hold = self.live.camera_hold;
         self.panels.camera_busy = self.live.camera_busy;
         self.panels.room_light = self.editor.room_light;
+        self.panels.glare_reports = self.live.glare_reports.clone();
+        self.panels.moved_alert = self.live.moved_alert.clone();
         self.tick_playlist(now);
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();

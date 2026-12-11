@@ -415,6 +415,20 @@ pub struct Surface {
     /// Named points on the object ("nose", "keyhole"), in the surface's own 0..1 space.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pins: Vec<Pin>,
+    /// Physical room face anchor used by Ambient Follows Projector to re-fit after bumps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face_anchor: Option<FaceAnchor>,
+}
+
+/// Physical room face anchor captured in camera space when an ambient piece is placed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FaceAnchor {
+    /// Human/scan face identifier (e.g. `"door-panel"`, `"wall-left"`).
+    pub name: String,
+    /// Anchor quad in normalised camera space `[0, 1]^2`.
+    pub camera_quad: [Vec2; 4],
+    /// Relative normalised face area used when ranking redesign candidates.
+    pub area: f64,
 }
 
 /// A named point on a surface.
@@ -815,6 +829,7 @@ impl Project {
             masks: Vec::new(),
             locked: true,
             pins: Vec::new(),
+            face_anchor: None,
         });
         Self {
             schema_version: self.schema_version,

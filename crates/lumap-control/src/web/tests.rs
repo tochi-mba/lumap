@@ -405,3 +405,47 @@ fn room_light_sensor_endpoint_validates_and_parses() {
         vec![RemoteCommand::RoomLightLux(600.0)]
     );
 }
+
+#[test]
+fn ambient_style_pack_endpoint_validates_and_parses() {
+    use lumap_core::style_pack::StylePack;
+    let state = RemoteState::default();
+    assert_eq!(
+        route(
+            "POST",
+            "/api/ambient/style_pack",
+            r#"{"pack":"neon"}"#,
+            &state
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        route(
+            "POST",
+            "/api/ambient/style_pack",
+            r#"{"pack":null}"#,
+            &state
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        route(
+            "POST",
+            "/api/ambient/style_pack",
+            r#"{"pack":"unknown"}"#,
+            &state
+        )
+        .0,
+        400
+    );
+    assert_eq!(
+        commands("POST", "/api/ambient/style_pack", r#"{"pack":"retro_lcd"}"#),
+        vec![RemoteCommand::AmbientStylePack(Some(StylePack::RetroLcd))]
+    );
+    assert_eq!(
+        commands("POST", "/api/ambient/style_pack", r#"{"pack":null}"#),
+        vec![RemoteCommand::AmbientStylePack(None)]
+    );
+}

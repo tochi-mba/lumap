@@ -185,6 +185,7 @@ fn apply_full_frame_effect(
             warp: full_warp,
             masks: Vec::new(),
             locked: false,
+            face_anchor: None,
         });
     });
     if !ok || chosen_surface.is_empty() {

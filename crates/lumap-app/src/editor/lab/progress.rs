@@ -29,6 +29,7 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
             match w {
                 Wait::Closeup { pending, .. }
                 | Wait::Placed { pending, .. }
+                | Wait::Glare { pending, .. }
                 | Wait::Preview { pending, .. }
                 | Wait::Check { pending, .. }
                 | Wait::Record { pending, .. } => {
@@ -56,6 +57,7 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
     app.panels.lab.progress = waits.iter().find_map(|w| match w {
         Wait::Closeup { run, .. } => Some(run.progress()),
         Wait::Placed { run, .. } => Some(run.progress()),
+        Wait::Glare { run, .. } => Some(run.progress()),
         Wait::Check { run, .. } => Some(run.progress()),
         Wait::Preview { run, .. } => Some(run.progress()),
         Wait::Record { until, count, .. } => {
@@ -117,4 +119,51 @@ pub(super) fn step_record(
 pub(super) fn record_stopped(ui: &mut activity::LabUiState, now: Instant) {
     let who = ui.display_name().to_string();
     ui.record(&who, "stop".into(), true, None, now);
+}
+
+/// Starts `POST /lab/locate_controller` cleanly.
+pub(super) fn start_beacon(
+    app: &mut LumapApp,
+    ctx: &eframe::egui::Context,
+    pending: Pending,
+    now: Instant,
+) -> Option<Wait> {
+    if app.optical_scan_active() {
+        pending.reply(Reply::Error(
+            409,
+            "Wait for the room scan to finish.".into(),
+        ));
+        return None;
+    }
+    if app.camera_device().is_none() {
+        pending.reply(Reply::Error(409, app.no_camera()));
+        return None;
+    }
+    app.live.beacon = Some(crate::editor::scan::beacon::BeaconScan::start(now));
+    app.editor.game.beacon_view = None;
+    ctx.request_repaint();
+    Some(Wait::Beacon { pending })
+}
+
+/// Advances `Wait::Beacon` one frame.
+pub(super) fn advance_beacon(
+    app: &LumapApp,
+    ctx: &eframe::egui::Context,
+    pending: Pending,
+) -> Option<Wait> {
+    if app.live.beacon.is_some() {
+        ctx.request_repaint();
+        return Some(Wait::Beacon { pending });
+    }
+    if let Some(crate::editor::scan::beacon::BeaconView::Failed(err)) =
+        app.editor.game.beacon_view.clone()
+    {
+        pending.reply(Reply::Error(409, err));
+        return None;
+    }
+    let loc = &app.editor.project.game.controller_location;
+    pending.reply(Reply::Json(
+        serde_json::json!({ "ok": true, "location": loc }),
+    ));
+    None
 }

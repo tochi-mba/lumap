@@ -32,6 +32,7 @@
 
 mod actions;
 pub mod alias;
+mod batch4_routes;
 mod preview_route;
 mod routes;
 mod server;
@@ -241,6 +242,22 @@ pub enum LabRequest {
         /// Only entries with sequence number strictly greater than `since`.
         since: Option<u64>,
     },
+    /// `POST /lab/ambient/lint`: check an ambient surface (or uploaded PNG) for border bleed,
+    /// brightness caps, or ledge smear against scanned room features.
+    AmbientLint {
+        /// Target surface id.
+        surface: String,
+        /// Optional raw PNG bytes to lint before uploading to `surface`.
+        png: Option<Vec<u8>>,
+    },
+    /// `POST /lab/glare_check`: inspect a projector's output for `80x80` glare hotspots, pale
+    /// overdrive, and stray light landing outside mapped surfaces.
+    GlareCheck {
+        /// Target projector id.
+        projector: String,
+        /// Project a white test field instead of measuring the current show frames.
+        white_field: bool,
+    },
 }
 
 impl LabRequest {
@@ -269,6 +286,7 @@ impl LabRequest {
                 | Self::CompanionEvents { .. }
                 | Self::Logs { .. }
                 | Self::Activity { .. }
+                | Self::AmbientLint { .. }
         )
     }
 }

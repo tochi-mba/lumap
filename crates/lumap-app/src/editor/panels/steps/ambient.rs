@@ -235,6 +235,32 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             }
             super::super::finish_drag(editor, &snd_r);
             ui.end_row();
+            ui.label("Style pack");
+            let current_pack = a.style_pack;
+            let mut next_pack = current_pack;
+            egui::ComboBox::from_id_salt("lumap-ambient-style-pack")
+                .selected_text(current_pack.map_or("Default", |sp| sp.label()))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut next_pack, None, "Default");
+                    for sp in lumap_core::style_pack::StylePack::ALL {
+                        ui.selectable_value(&mut next_pack, Some(sp), sp.label());
+                    }
+                })
+                .response
+                .widget_info(|| {
+                    let mut info = egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::ComboBox,
+                        true,
+                        "Style pack",
+                    );
+                    info.current_text_value =
+                        Some(current_pack.map_or("Default", |sp| sp.label()).to_string());
+                    info
+                });
+            if next_pack != current_pack {
+                editor.ambient_settings(|am| am.style_pack = next_pack);
+            }
+            ui.end_row();
         });
     let mut sound = a.sound;
     if ui
@@ -320,6 +346,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         String,
         Option<lumap_core::project::ambient_sound::PieceSound>,
     )> = None;
+    let mut pack_override: Option<(String, Option<lumap_core::style_pack::StylePack>)> = None;
     for piece in &a.pieces {
         let sound_open_id = ui.make_persistent_id(("ambient-piece-sound", &piece.id));
         let mut sound_open = ui
@@ -476,6 +503,33 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                         }
                     }
                 }
+                if let Some(findings) = editor.ambient_lint.get(&piece.id) {
+                    for f in findings {
+                        ui.label(
+                            RichText::new(format!("[{}] {}", f.code, f.message))
+                                .color(crate::theme::LIVE)
+                                .small(),
+                        );
+                    }
+                }
+                ui.horizontal(|ui| {
+                    let mut ov = piece.style_pack;
+                    let lbl = ui.label(RichText::new("Piece style").weak().small());
+                    egui::ComboBox::from_id_salt(("ambient-piece-pack", &piece.id))
+                        .selected_text(ov.map_or("Scene", |sp| sp.label()))
+                        .width(96.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut ov, None, "Scene");
+                            for sp in lumap_core::style_pack::StylePack::ALL {
+                                ui.selectable_value(&mut ov, Some(sp), sp.label());
+                            }
+                        })
+                        .response
+                        .labelled_by(lbl.id);
+                    if ov != piece.style_pack {
+                        pack_override = Some((piece.id.clone(), ov));
+                    }
+                });
             });
     }
     if let Some(src) = inspect_source {
@@ -510,6 +564,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         editor.edit_ambient(|p| {
             if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
                 piece.sound = next_sound;
+            }
+        });
+    }
+    if let Some((id, ov)) = pack_override {
+        editor.edit_ambient(|p| {
+            if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
+                piece.style_pack = ov;
             }
         });
     }
@@ -550,6 +611,14 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                 .clicked()
         {
             editor.ambient_clear();
+        }
+        if !a.pieces.is_empty()
+            && ui
+                .button("Check lint")
+                .on_hover_text("Check ambient frames for border bleed, caps, and ledge smears")
+                .clicked()
+        {
+            actions.ambient_lint_all = true;
         }
     });
 }

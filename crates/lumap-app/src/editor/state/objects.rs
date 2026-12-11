@@ -171,6 +171,7 @@ impl Editor {
                 warp,
                 masks: Vec::new(),
                 locked: false,
+                face_anchor: None,
             });
         });
         if !ok {
@@ -249,6 +250,7 @@ impl Editor {
                 warp,
                 masks: Vec::new(),
                 locked: false,
+                face_anchor: None,
             });
         });
         if !ok {
@@ -341,6 +343,7 @@ impl Editor {
                 warp,
                 masks,
                 locked: false,
+                face_anchor: None,
             });
         });
         self.selection = Selection::Surface {
@@ -810,6 +813,7 @@ impl Editor {
                     warp: WarpKind::default(),
                     masks: Vec::new(),
                     locked: false,
+                    face_anchor: None,
                 });
             });
             self.open_outputs.push(id.clone());
@@ -884,6 +888,7 @@ impl Editor {
                         warp: WarpKind::default(),
                         masks: Vec::new(),
                         locked: false,
+                        face_anchor: None,
                     });
                 });
                 self.selection = Selection::Surface {

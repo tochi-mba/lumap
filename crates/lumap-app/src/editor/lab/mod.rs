@@ -13,8 +13,10 @@ mod check;
 mod closeup;
 mod drawn;
 mod game;
+pub(crate) mod glare;
 pub(crate) mod guard;
 mod images;
+pub(crate) mod lint;
 pub(crate) mod photo;
 pub(crate) mod placed;
 pub mod plugin;
@@ -75,6 +77,10 @@ enum Wait {
     Placed {
         pending: Pending,
         run: Box<placed::Run>,
+    },
+    Glare {
+        pending: Pending,
+        run: Box<glare::Run>,
     },
     Preview {
         pending: Pending,
@@ -232,6 +238,7 @@ impl LabCore {
                 Wait::Closeup { .. }
                     | Wait::Check { .. }
                     | Wait::Placed { .. }
+                    | Wait::Glare { .. }
                     | Wait::Preview { .. }
             )
         })
@@ -533,21 +540,9 @@ impl LabCore {
                 Err(e) => pending.reply(Reply::Error(409, e)),
             },
             LabRequest::LocateController => {
-                if app.optical_scan_active() {
-                    pending.reply(Reply::Error(
-                        409,
-                        "Wait for the room scan to finish.".into(),
-                    ));
-                    return;
+                if let Some(w) = progress::start_beacon(app, ctx, pending, now) {
+                    self.waits.push(w);
                 }
-                if app.camera_device().is_none() {
-                    pending.reply(Reply::Error(409, app.no_camera()));
-                    return;
-                }
-                app.live.beacon = Some(crate::editor::scan::beacon::BeaconScan::start(now));
-                app.editor.game.beacon_view = None;
-                self.waits.push(Wait::Beacon { pending });
-                ctx.request_repaint();
             }
             LabRequest::Preview {
                 projector,
@@ -603,6 +598,17 @@ impl LabCore {
             }
             LabRequest::Activity { since } => {
                 pending.reply(activity::activity_reply(&app.panels.lab, since));
+            }
+            LabRequest::AmbientLint { surface, png } => {
+                pending.reply(lint::handle_request(app, &surface, png.as_deref()));
+            }
+            LabRequest::GlareCheck {
+                projector,
+                white_field,
+            } => {
+                if let Some(w) = glare::start_wait(app, pending, &projector, white_field) {
+                    self.waits.push(w);
+                }
             }
         }
     }
@@ -926,6 +932,7 @@ impl LabCore {
                     None
                 }
             },
+            Wait::Glare { pending, run } => glare::advance_wait(app, ctx, pending, run, now),
             Wait::Preview { pending, mut run } => match run.tick(app, now) {
                 None => {
                     ctx.request_repaint();
@@ -965,23 +972,7 @@ impl LabCore {
                     None
                 }
             },
-            Wait::Beacon { pending } => {
-                if app.live.beacon.is_some() {
-                    ctx.request_repaint();
-                    Some(Wait::Beacon { pending })
-                } else if let Some(crate::editor::scan::beacon::BeaconView::Failed(err)) =
-                    app.editor.game.beacon_view.clone()
-                {
-                    pending.reply(Reply::Error(409, err));
-                    None
-                } else {
-                    pending.reply(Reply::Json(serde_json::json!({
-                        "ok": true,
-                        "location": app.editor.project.game.controller_location,
-                    })));
-                    None
-                }
-            }
+            Wait::Beacon { pending } => progress::advance_beacon(app, ctx, pending),
             Wait::Record {
                 pending,
                 until,

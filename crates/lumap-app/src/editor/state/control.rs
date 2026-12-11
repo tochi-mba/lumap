@@ -363,6 +363,10 @@ impl Editor {
                         Some(lumap_sources::room_light::RoomLightReading::from_lux(lux));
                     true
                 }
+                RemoteCommand::AmbientStylePack(pack) => {
+                    self.ambient_settings(|a| a.style_pack = pack);
+                    true
+                }
             };
             if ok {
                 n += 1;
@@ -455,6 +459,7 @@ impl Editor {
                         sound: self.project.ambient.sound,
                         sound_level: self.project.ambient.sound_level,
                         room_light_luma: self.room_light.map(|rl| rl.luma),
+                        style_pack: self.project.ambient.style_pack,
                     }),
                     companion,
                     companion_zones,
