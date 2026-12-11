@@ -224,7 +224,7 @@ pub(in crate::editor::panels) fn source_settings(
             if matches!(kind, SourceKind::Video { .. }) && !state.ffmpeg_ok {
                 ui.colored_label(
                     crate::theme::LIVE,
-                    "ffmpeg not found: this video cannot play. Set its path in Menu ▸ Settings.",
+                    "ffmpeg not found: this video cannot play. Set its path in Menu → Settings.",
                 );
             }
         }

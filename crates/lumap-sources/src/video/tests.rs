@@ -533,7 +533,7 @@ fn slowed_fake_decoder_rises_behind_against_cue_clock_and_catches_up_on_delivery
         fps: 10.0,
         duration: Some(30.0),
     };
-    let (tx, rx) = sync_channel(16);
+    let (tx, rx) = sync_channel(24);
     let mut src = VideoSource::from_channel(info, Playback::default(), rx, 0);
     let make = |idx: u8| Frame {
         width: 4,

@@ -43,6 +43,7 @@ pub fn settings_window(
         .show(ctx, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("lumap-settings-scroll")
+                .auto_shrink([false, false])
                 .max_height(520.0)
                 .show(ui, |ui| {
                     crate::theme::section_header(ui, "Start");
@@ -146,7 +147,7 @@ pub fn settings_window(
                         ui.hyperlink_to("Latest releases", crate::update::offer::RELEASES_PAGE);
                     });
                     ui.add_space(4.0);
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         check_button(ui, check, actions, "Check for updates");
                         let mut mode = state.update_mode;
                         egui::ComboBox::from_label("Updates")

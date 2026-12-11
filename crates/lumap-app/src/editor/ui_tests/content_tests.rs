@@ -116,11 +116,15 @@ fn content_in_the_show_opens_its_settings_or_is_removed_when_unused() {
     settle(&mut h);
     click(&mut h, "Generator: Plasma");
     assert!(h.state().editor.project.source("generator").is_some());
+    h.get_by_label("generator").scroll_to_me();
+    settle(&mut h);
     h.get_by_label("generator").click_secondary();
     settle(&mut h);
     click(&mut h, "Remove");
     assert!(h.state().editor.project.source("generator").is_none());
     // Content a surface shows cannot be removed; its menu opens its settings.
+    h.get_by_label("grid").scroll_to_me();
+    settle(&mut h);
     h.get_by_label("grid").click_secondary();
     settle(&mut h);
     click(&mut h, "Remove");
@@ -129,6 +133,8 @@ fn content_in_the_show_opens_its_settings_or_is_removed_when_unused() {
         "Remove is disabled while a surface shows it"
     );
     h.key_press(Key::Escape);
+    settle(&mut h);
+    h.get_by_label("grid").scroll_to_me();
     settle(&mut h);
     h.get_by_label("grid").click_secondary();
     settle(&mut h);

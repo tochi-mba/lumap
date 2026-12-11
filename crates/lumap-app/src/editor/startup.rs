@@ -164,12 +164,6 @@ impl RestorePlan {
 /// Applies `plan` to an opened [`super::Editor`], reopening its remembered outputs, restoring
 /// its ambient hour, and keeping its camera assignment ready to reconnect.
 pub fn apply_restore_plan(editor: &mut super::Editor, plan: &RestorePlan) {
-    for id in &plan.outputs {
-        let known = editor.project.outputs.iter().any(|o| o.id == *id);
-        if known && !editor.open_outputs.contains(id) {
-            editor.open_outputs.push(id.clone());
-        }
-    }
     if let Some(cam) = &plan.camera {
         if editor.project.camera.device.trim().is_empty() {
             editor.project.camera.device = cam.clone();
@@ -177,6 +171,17 @@ pub fn apply_restore_plan(editor: &mut super::Editor, plan: &RestorePlan) {
     }
     editor.ambient_hour = Some(plan.ambient_hour);
     editor.start_up();
+    if !plan.outputs.is_empty() {
+        let restored: Vec<String> = plan
+            .outputs
+            .iter()
+            .filter(|id| editor.project.outputs.iter().any(|o| o.id == **id))
+            .cloned()
+            .collect();
+        if !restored.is_empty() {
+            editor.open_outputs = restored;
+        }
+    }
 }
 
 /// The program to start: this one.

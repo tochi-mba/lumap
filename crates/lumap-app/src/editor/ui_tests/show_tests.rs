@@ -478,6 +478,7 @@ fn view_menu_toggles_and_output_windows_carry_handles() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     step(&mut h, "2 Map");
+    click(&mut h, "Overlays");
     click(&mut h, "Grid");
     assert!(h.state().canvas.show_grid);
     click(&mut h, "Edit on the wall");
@@ -647,6 +648,8 @@ fn source_inspector_transport_and_generator_controls() {
     assert!(h.state().editor.project.source("generator").is_some());
     settings_of(&mut h, "generator");
     h.get_by_value("Plasma").click();
+    settle(&mut h);
+    h.get_all_by_label("Radar").last().unwrap().scroll_to_me();
     settle(&mut h);
     h.get_all_by_label("Radar").last().unwrap().click();
     settle(&mut h);

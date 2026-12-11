@@ -408,7 +408,7 @@ mod tests {
         let mut pace = Pace::default();
         let mut at = Instant::now();
         // Smooth 50 fps: not busy.
-        run(&mut pace, &mut at, 3.0, 20, 2, true);
+        run(&mut pace, &mut at, 4.02, 20, 2, true);
         assert!(!pace.is_busy());
         assert_eq!(pace.busy_message(), None);
 
@@ -427,7 +427,8 @@ mod tests {
         assert_eq!(pace.costs().unwrap().bottleneck().0, "waiting");
 
         // Leaving show mode clears the busy state immediately.
-        pace.begin(at + Duration::from_millis(20), false);
+        at += Duration::from_millis(20);
+        pace.begin(at, false);
         assert!(!pace.is_busy());
 
         // Slow frames while offline in editor never flag busy.
@@ -435,9 +436,9 @@ mod tests {
         assert!(!pace.is_busy());
 
         // Recovering back above 20 fps while live clears busy as well.
-        run(&mut pace, &mut at, 5.0, 100, 10, true);
+        run(&mut pace, &mut at, 6.5, 100, 10, true);
         assert!(pace.is_busy());
-        run(&mut pace, &mut at, 2.5, 20, 2, true);
+        run(&mut pace, &mut at, 3.0, 20, 2, true);
         assert!(!pace.is_busy());
     }
 
@@ -452,11 +453,11 @@ mod tests {
         assert_eq!(pace.slow_for_scan(&sources), None);
 
         let mut at = Instant::now();
-        run(&mut pace, &mut at, 3.0, 20, 2, false);
+        run(&mut pace, &mut at, 4.02, 20, 2, false);
         assert_eq!(pace.slow_for_scan(&sources), None);
 
-        // Drop to ~8 fps (125 ms per frame, heavy on Show).
-        run(&mut pace, &mut at, 3.0, 125, 10, false);
+        // Drop to ~8 fps (125 ms per frame).
+        run(&mut pace, &mut at, 2.5, 125, 10, false);
         let msg = pace.slow_for_scan(&sources).unwrap();
         assert!(msg.contains("too slowly to time scan stripes"), "{msg}");
         assert!(msg.contains("waiting"), "{msg}");

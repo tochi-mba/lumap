@@ -635,7 +635,7 @@ mod tests {
         cfg.dead_zones.push(DeadZone {
             id: "window".into(),
             label: "Bedroom window".into(),
-            rect: [0.0, 0.0, 0.25, 0.5],
+            rect: [0.0, 0.0, 0.25, 1.0],
             reason: DeadZoneReason::Window,
         });
 

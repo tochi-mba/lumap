@@ -419,7 +419,7 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     // Back to the output view; overlay combo and gamma keys on the shown output.
     click(&mut h, "Stage view");
     assert!(!h.state().canvas.is_stage());
-    click(&mut h, "left");
+    click(&mut h, "Select projector left");
     click(&mut h, "Crosshair");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,

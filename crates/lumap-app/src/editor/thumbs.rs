@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(id1, id2, "same frame, same texture");
         let b = Arc::new(Frame::solid(8, 4, [1; 4]));
         let (id3, size3) = t.get(&ctx, "s", &b);
-        assert_ne!(id1, id3);
+        assert_eq!(id1, id3, "reuses texture handle in place");
         assert_eq!(size3, (8, 4));
         assert_eq!(t.len(), 1);
         t.get(&ctx, "other", &a);

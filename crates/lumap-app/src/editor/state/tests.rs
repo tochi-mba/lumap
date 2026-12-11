@@ -167,7 +167,9 @@ fn masks_add_and_delete() {
 #[test]
 fn sources_add_with_fresh_ids_and_reload() {
     let mut e = Editor::new(Project::default(), None);
-    e.add_surface("main");
+    e.add_output();
+    let out = e.project.outputs[0].id.clone();
+    e.add_surface(&out);
     assert_eq!(
         e.project.sources.len(),
         1,

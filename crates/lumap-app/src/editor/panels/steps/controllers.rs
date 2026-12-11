@@ -241,7 +241,7 @@ pub(super) fn card(
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
             let toggle = ui
-                .small_button(if open { "▾" } else { "▸" })
+                .small_button(if open { "v" } else { ">" })
                 .on_hover_text(if open { "Collapse" } else { "Expand" });
             toggle.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Toggle {name}"))

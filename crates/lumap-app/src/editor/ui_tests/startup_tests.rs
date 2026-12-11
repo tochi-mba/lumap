@@ -32,7 +32,7 @@ fn ticking_start_with_windows_puts_this_show_on_the_list_and_unticking_takes_it_
     h.state_mut().start_up = StartUp::new(list.clone());
     menu(&mut h, "Menu", "Settings…");
     answered(&mut h);
-    let label = "Start this show when Windows starts";
+    let label = "Keep the room running (start with Windows)";
     click(&mut h, label);
     answered(&mut h);
     let command = list.command.lock().unwrap().clone().unwrap();

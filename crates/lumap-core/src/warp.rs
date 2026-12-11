@@ -510,6 +510,11 @@ impl WarpKind {
                 for p in &mut mesh.control_points {
                     *p = h.map(*p).ok_or(HomographyError::Degenerate)?;
                 }
+                let (mi, mj) = (mesh.width() - 1, mesh.height() - 1);
+                mesh.set_point(0, 0, q.corners[0]);
+                mesh.set_point(mi, 0, q.corners[1]);
+                mesh.set_point(mi, mj, q.corners[2]);
+                mesh.set_point(0, mj, q.corners[3]);
                 Ok(mesh)
             }
         }

@@ -371,7 +371,7 @@ pub fn room_optics(
                     let x = (f64::from(i) + f64::from(2 * a + 1) / 6.0) * cw;
                     let y = (f64::from(j) + f64::from(2 * b + 1) / 6.0) * ch;
                     let (px, py) = ((x as u32).min(pw - 1), (y as u32).min(ph - 1));
-                    let Some(c) = map.get(px, py) else {
+                    let Some(c) = map.get(px, py).filter(|c| c.x >= 0.0 && c.y >= 0.0) else {
                         l_sum += 0.08;
                         continue;
                     };
@@ -542,7 +542,7 @@ mod tests {
         // Right quarter is occluded / unmapped.
         for y in 0..h {
             for x in 15..w {
-                cam[(y * w + x) as usize] = [-1.0, -1.0];
+                cam[(y * w + x) as usize] = [f32::NAN, f32::NAN];
             }
         }
         let map = ProjectorMap {

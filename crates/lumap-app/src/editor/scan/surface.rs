@@ -689,7 +689,7 @@ mod tests {
         // Draw a sharp bright rectangle in camera space cleanly separated from a dark surround.
         let (rx0, ry0, rx1, ry1) = (w / 4, h / 4, (w * 3) / 4, (h * 3) / 4);
         scan.white = Gray::from_fn(w, h, |x, y| {
-            if (rx0..=rx1).contains(&x) && (ry0..=ry1).contains(&y) {
+            if (rx0..rx1).contains(&x) && (ry0..ry1).contains(&y) {
                 230
             } else {
                 20

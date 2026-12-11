@@ -49,7 +49,7 @@ fn content_library_offers_widgets_scenes_and_illusions_out_of_the_box() {
     let mut h = harness(Editor::new(demo_project(), None));
     step(&mut h, "3 Content");
 
-    click(&mut h, "Scenes");
+    click(&mut h, "Looks");
     assert!(h.query_by_label("Astrolabe vault").is_some());
     assert!(h.query_by_label("Kyoto rain window").is_some());
     click(&mut h, "Astrolabe vault");
@@ -69,7 +69,6 @@ fn content_library_offers_widgets_scenes_and_illusions_out_of_the_box() {
         }
     ));
 
-    click(&mut h, "Illusions");
     assert!(h.query_by_label("Cafe wall").is_some());
     click(&mut h, "Cafe wall");
     let src_id = h

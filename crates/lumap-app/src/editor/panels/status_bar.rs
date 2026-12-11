@@ -55,7 +55,7 @@ pub fn status_bar(
                             let pct = (dim.factor * 100.0).round() as u32;
                             ui.label(format!("Controller lightbar dimmed to {pct}%"));
                         }
-                        ui.label("Click to open Settings ▸ Power & battery.");
+                        ui.label("Click to open Settings → Power & battery.");
                     })
                     .clicked()
                 {

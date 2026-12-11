@@ -35,7 +35,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let toggle = ui
-                .small_button(if details_open { "▾" } else { "▸" })
+                .small_button(if details_open { "v" } else { ">" })
                 .on_hover_text(if details_open {
                     "Collapse recording details"
                 } else {

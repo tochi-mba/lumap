@@ -515,7 +515,7 @@ pub fn coach(
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let hide = ui
                         .small_button("×")
-                        .on_hover_text("Hide tips bar (re-open via Menu ▸ Show coach bar)");
+                        .on_hover_text("Hide tips bar (re-open via Menu → Show coach bar)");
                     hide.widget_info(|| {
                         egui::WidgetInfo::labeled(egui::Role::Button, true, "Hide coach bar")
                     });

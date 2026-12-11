@@ -44,7 +44,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             let pct = (dim.factor * 100.0).round() as u32;
             crate::theme::pill_tone(ui, &format!("Eco dim {pct}%"), crate::theme::PillTone::Live)
                 .on_hover_text(format!(
-                "Lightbar dimmed and rumble trimmed ({}). Configure in Settings ▸ Power & battery.",
+                "Lightbar dimmed and rumble trimmed ({}). Configure in Settings → Power & battery.",
                 editor.power.reason
             ));
             if ui.small_button("Power settings").clicked() {

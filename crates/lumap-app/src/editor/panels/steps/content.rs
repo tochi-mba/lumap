@@ -433,6 +433,7 @@ pub fn library(
             let mut shown_any = false;
             egui::ScrollArea::vertical()
                 .id_salt("lumap-library-tiles")
+                .auto_shrink([false, false])
                 .show(ui, |ui| {
                     let filter = state.library.filter;
                     if matches!(filter, Filter::All | Filter::Looks) {
@@ -460,7 +461,8 @@ pub fn library(
                             .collect();
                         if !cats.is_empty() {
                             shown_any = true;
-                            crate::theme::section_header(ui, "Looks");
+                            let look_count: usize = cats.iter().map(|(_, v)| v.len()).sum();
+                            crate::theme::section_header(ui, &format!("Looks ({look_count})"));
                             for (category, cat_looks) in cats {
                                 egui::CollapsingHeader::new(format!(
                                     "{} ({})",
@@ -705,7 +707,10 @@ pub fn library(
                         let show_white = matches_query(&query, "White", "pattern Plain white light");
                         if !pats.is_empty() || show_white {
                             shown_any = true;
-                            crate::theme::section_header(ui, "Patterns");
+                            crate::theme::section_header(
+                                ui,
+                                &format!("Patterns ({})", pats.len() + usize::from(show_white)),
+                            );
                             grid(ui, |ui| {
                                 for (name, p) in pats {
                                     let lib = &mut state.library;

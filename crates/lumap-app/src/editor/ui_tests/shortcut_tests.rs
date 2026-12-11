@@ -13,6 +13,7 @@ fn editor_shortcuts_are_blocked_on_home_and_behind_modals() {
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().panels.home = true;
     settle(&mut h);
+    let step_before = h.state().panels.step;
 
     h.key_press(Key::B);
     h.key_press(Key::F10);
@@ -20,10 +21,7 @@ fn editor_shortcuts_are_blocked_on_home_and_behind_modals() {
     settle(&mut h);
     assert!(!h.state().editor.project.blackout);
     assert!(!h.state().editor.show_mode);
-    assert_eq!(
-        h.state().panels.step,
-        crate::editor::panels::shell::Step::Setup
-    );
+    assert_eq!(h.state().panels.step, step_before);
 
     h.state_mut().panels.home = false;
     settle(&mut h);

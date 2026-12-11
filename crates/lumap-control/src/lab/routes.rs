@@ -35,7 +35,10 @@ pub fn route(method: &str, path_and_query: &str, body: &[u8]) -> Result<LabReque
         return Err((405, format!("{path} answers {want}, not {method}")));
     }
     let query = pairs(query)?;
-    let takes_query = matches!(endpoint, Endpoint::Camera | Endpoint::Logs);
+    let takes_query = matches!(
+        endpoint,
+        Endpoint::Camera | Endpoint::Logs | Endpoint::CompanionView | Endpoint::CompanionEvents
+    );
     if let (Some((key, _)), false) = (query.first(), takes_query) {
         return Err((400, format!("{path} takes no query parameter `{key}`")));
     }

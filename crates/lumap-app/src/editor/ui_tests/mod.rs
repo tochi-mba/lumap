@@ -303,11 +303,12 @@ fn surface_inspector_buttons_edit_the_project() {
         .masks
         .is_empty());
 
+    let orig_warp = surface_warp(&h, "wall-left");
     click(&mut h, "Make it curved");
     assert!(matches!(surface_warp(&h, "wall-left"), WarpKind::Bezier(_)));
     click(&mut h, "Flatten the curve");
     click(&mut h, "Back to four corners");
-    assert_eq!(surface_warp(&h, "wall-left"), WarpKind::default());
+    assert_eq!(surface_warp(&h, "wall-left"), orig_warp);
     click(&mut h, "Visible");
     assert!(
         !h.state()

@@ -855,6 +855,7 @@ mod tests {
             let mut h = Harness::new_ui(move |ui| {
                 card(ui, ed, st, ac);
             });
+            crate::theme::apply(&h.ctx);
             h.run();
             h.get_by_label("+ Sunset -> Evening").click();
             h.run();

@@ -10,9 +10,9 @@ use egui_kittest::Harness;
 use lumap_core::project::{demo_project, GeneratorKind, NowPlaying, SourceKind, TestPattern};
 
 fn slider_rect(h: &mut Harness<'static, LumapApp>, label: &str) -> egui::Rect {
-    h.get_by_label(label).scroll_to_me();
+    h.get_by_role_and_label(Role::Slider, label).scroll_to_me();
     settle(h);
-    h.get_by_label(label).rect()
+    h.get_by_role_and_label(Role::Slider, label).rect()
 }
 
 #[test]
@@ -59,7 +59,6 @@ fn cutout_feather_slider_retains_dragged_value_with_one_undo_step() {
     };
     settle(&mut h);
     click(&mut h, "+ cut-out");
-    click(&mut h, "Cut-out 1 · 4 points");
 
     let before_undo = h.state().editor.history.undo_len();
     let r = slider_rect(&mut h, "Feather");
@@ -137,7 +136,13 @@ fn source_inspector_edits_test_pattern_and_spout_sender() {
     h.state_mut().editor.selection = Selection::Source(tp_id.clone());
     settle(&mut h);
     click(&mut h, "Test pattern");
-    click(&mut h, "Grey ramp");
+    h.get_all_by_label("Grey ramp")
+        .last()
+        .unwrap()
+        .scroll_to_me();
+    settle(&mut h);
+    h.get_all_by_label("Grey ramp").last().unwrap().click();
+    settle(&mut h);
     assert_eq!(
         h.state().editor.project.source(&tp_id).unwrap().kind,
         SourceKind::TestPattern {
