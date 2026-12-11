@@ -97,6 +97,8 @@ fn go_live_checks_the_show_and_fixes_what_it_can() {
     assert_eq!(h.state().editor.project.cues.len(), 1);
     assert!(h.query_by_label("1 cue ready for GO").is_some());
     fake(&mut h, |d| d.save = Some(path.clone()));
+    // Prevent wall-clock CI VM slowdowns from tripping the busy-computer warning.
+    h.state_mut().pace = crate::editor::pace::Pace::default();
     click(&mut h, "Save the show");
     assert!(path.exists());
     assert!(h
@@ -108,6 +110,7 @@ fn go_live_checks_the_show_and_fixes_what_it_can() {
     // Not yet closes it; Go live now goes live.
     click(&mut h, "Not yet");
     assert!(!h.state().panels.golive);
+    h.state_mut().pace = crate::editor::pace::Pace::default();
     click(&mut h, "Go live");
     click(&mut h, "Go live now");
     assert!(h.state().editor.show_mode);
@@ -164,6 +167,7 @@ fn a_first_timer_goes_from_the_start_page_to_a_live_show() {
     assert!(h.query_by_label("Every surface has content").is_some());
     assert!(h.query_by_label("1 cue ready for GO").is_some());
     fake(&mut h, |d| d.save = Some(path.clone()));
+    h.state_mut().pace = crate::editor::pace::Pace::default();
     click(&mut h, "Save the show");
     assert!(path.exists());
     assert!(h.query_by_label("Ready to go live").is_some());
