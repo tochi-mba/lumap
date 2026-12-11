@@ -87,13 +87,15 @@ fn mode_and_brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
 
     ui.horizontal_wrapped(|ui| {
         let blbl = ui.label(RichText::new("Lamp glow").weak().small());
-        if ui
+        let bri_r = ui
             .add(egui::Slider::new(&mut bri, 0..=100).suffix("%"))
             .labelled_by(blbl.id)
-            .on_hover_text("Master brightness for Show Cue, Ambient Lamp, and Manual Lamp")
-            .changed()
-        {
-            editor.game_settings(|g| g.lightbar.brightness = bri);
+            .on_hover_text("Master brightness for Show Cue, Ambient Lamp, and Manual Lamp");
+        if bri_r.changed() {
+            editor.game_settings_live(false, |g| g.lightbar.brightness = bri);
+        }
+        if bri_r.drag_stopped() || bri_r.lost_focus() {
+            editor.commit();
         }
         for eff in LampEffect::ALL {
             let active = cur_eff == eff;

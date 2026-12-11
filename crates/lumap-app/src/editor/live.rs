@@ -445,24 +445,25 @@ impl LumapApp {
         self.editor
             .tick_companion(now, now_secs, self.panels.seen.as_ref());
         let pause_view = self.editor.power.pause_previews && !self.editor.show_mode;
-        let cam_frame = (!pause_view
-            && self.editor.remote.is_some()
-            && self.editor.project.companion.enabled
-            && self.editor.project.companion.vision.enabled
-            && self.editor.project.companion.vision.mode
+        if !pause_view
+            && crate::editor::state::companion_view::should_publish_companion_view(
+                &self.editor,
+                now,
+            )
+        {
+            let cam_frame = (self.editor.project.companion.vision.mode
                 == lumap_core::companion::CompanionViewMode::LiveCamera
-            && self.editor.project.companion.allow_camera_view)
-            .then(|| {
-                self.camera_device()
-                    .and_then(|d| self.camera.latest(&d, now))
-                    .map(|f| lumap_vision::Rgba {
-                        width: f.width,
-                        height: f.height,
-                        data: f.rgba.clone(),
-                    })
-            })
-            .flatten();
-        if !pause_view {
+                && self.editor.project.companion.allow_camera_view)
+                .then(|| {
+                    self.camera_device()
+                        .and_then(|d| self.camera.latest(&d, now))
+                        .map(|f| lumap_vision::Rgba {
+                            width: f.width,
+                            height: f.height,
+                            data: f.rgba.clone(),
+                        })
+                })
+                .flatten();
             crate::editor::state::companion_view::maybe_publish_companion_view(
                 &mut self.editor,
                 cam_frame.as_ref(),

@@ -8,6 +8,8 @@ use lumap_core::game::{
 };
 use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
 use lumap_core::params::ParamValue;
+use lumap_core::project::Project;
+use lumap_core::undo::Command;
 use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadState};
 use lumap_sources::live_input::{self, Provider};
 use lumap_sources::timepiece::WallClock as _;
@@ -15,6 +17,36 @@ use lumap_sources::{Frame, FrameSource};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone)]
+struct SetGame {
+    before: GameConfig,
+    after: GameConfig,
+}
+
+impl Command<Project> for SetGame {
+    fn apply(&self, p: &mut Project) {
+        p.game.clone_from(&self.after);
+    }
+    fn revert(&self, p: &mut Project) {
+        p.game.clone_from(&self.before);
+    }
+    fn coalesce_key(&self) -> Option<String> {
+        Some(String::from("game"))
+    }
+    fn merge(&mut self, later: &dyn Command<Project>) -> bool {
+        match later.as_any().downcast_ref::<Self>() {
+            Some(l) => {
+                self.after.clone_from(&l.after);
+                true
+            }
+            _ => false,
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
 
 /// Resolution the built-in Room Breaker arcade engine renders at.
 const ARCADE_WIDTH: u32 = 960;
@@ -596,18 +628,43 @@ impl Editor {
 
     /// Updates Game Mode settings in one undoable edit and rebinds the Spout receiver if needed.
     pub fn game_settings(&mut self, f: impl FnOnce(&mut GameConfig)) -> bool {
-        let changed = self.edit(|p| {
-            f(&mut p.game);
-            p.game.spout_sender = p.game.spout_sender.trim().to_string();
-            p.game.osc_host = p.game.osc_host.trim().to_string();
-            if p.game.osc_host.is_empty() {
-                p.game.osc_host = lumap_core::game::DEFAULT_OSC_HOST.to_string();
+        self.game_settings_live(true, f)
+    }
+
+    /// Updates Game Mode settings, optionally coalescing continuous drags until `commit` or
+    /// [`Editor::commit`].
+    pub fn game_settings_live(&mut self, commit: bool, f: impl FnOnce(&mut GameConfig)) -> bool {
+        if self.show_mode {
+            return false;
+        }
+        let before = self.project.game.clone();
+        let mut after = before.clone();
+        f(&mut after);
+        after.spout_sender = after.spout_sender.trim().to_string();
+        after.osc_host = after.osc_host.trim().to_string();
+        if after.osc_host.is_empty() {
+            after.osc_host = lumap_core::game::DEFAULT_OSC_HOST.to_string();
+        }
+        if after == before {
+            if commit {
+                self.history.commit();
             }
-        });
+            return false;
+        }
+        self.history.push_named(
+            &mut self.project,
+            "Edit game settings",
+            Box::new(SetGame { before, after }),
+        );
+        if commit {
+            self.history.commit();
+        }
+        self.dirty = true;
+        self.invalidate_frame_scenes();
         if self.project.game.enabled {
             self.sync_game_source();
         }
-        changed
+        true
     }
 
     /// Ensures [`GAME_SOURCE_ID`] is opened in `self.sources` for the configured Spout sender

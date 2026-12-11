@@ -109,17 +109,20 @@ impl LumapApp {
         self.canvas.hovered_feature = None;
         let step = self.panels.step;
         let mut actions = panels::Actions::default();
+        let readiness = self.editor.readiness();
         panels::shell::top_bar(
             ui,
             &mut self.editor,
             &mut self.panels,
             &self.settings,
+            &readiness,
             &mut actions,
         );
         panels::shell::coach(
             ui,
             &mut self.editor,
             &mut self.panels,
+            &readiness,
             self.monitors.len(),
             &mut actions,
         );

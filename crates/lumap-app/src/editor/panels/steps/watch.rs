@@ -229,10 +229,18 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
             [frame.width as usize, frame.height as usize],
             &frame.rgba,
         );
-        let tex = ui
-            .ctx()
-            .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
-        state.camera_tex = Some((t, tex));
+        match &mut state.camera_tex {
+            Some((at, tex)) => {
+                tex.set(image, egui::TextureOptions::LINEAR);
+                *at = t;
+            }
+            None => {
+                let tex =
+                    ui.ctx()
+                        .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
+                state.camera_tex = Some((t, tex));
+            }
+        }
     }
     let Some((_, tex)) = &state.camera_tex else {
         return;

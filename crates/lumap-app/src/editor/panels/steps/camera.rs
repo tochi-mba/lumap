@@ -247,10 +247,20 @@ fn preview(
                 [f.width as usize, f.height as usize],
                 &f.rgba,
             );
-            let tex = ui
-                .ctx()
-                .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
-            state.camera_tex = Some((t, tex));
+            match &mut state.camera_tex {
+                Some((at, tex)) => {
+                    tex.set(image, egui::TextureOptions::LINEAR);
+                    *at = t;
+                }
+                None => {
+                    let tex = ui.ctx().load_texture(
+                        "camera-preview",
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    );
+                    state.camera_tex = Some((t, tex));
+                }
+            }
         }
     }
     ui.ctx()

@@ -122,12 +122,14 @@ fn deadzone_row(ui: &mut egui::Ui, editor: &mut Editor) {
     let mut dz = editor.project.game.stick_deadzone;
     ui.horizontal_wrapped(|ui| {
         let dz_lbl = ui.label(RichText::new("Stick deadzone").small());
-        if ui
+        let dz_r = ui
             .add(egui::Slider::new(&mut dz, 0..=MAX_DEADZONE_PERCENT).suffix("%"))
-            .labelled_by(dz_lbl.id)
-            .changed()
-        {
-            editor.game_settings(|g| g.stick_deadzone = dz);
+            .labelled_by(dz_lbl.id);
+        if dz_r.changed() {
+            editor.game_settings_live(false, |g| g.stick_deadzone = dz);
+        }
+        if dz_r.drag_stopped() || dz_r.lost_focus() {
+            editor.commit();
         }
     });
 }
@@ -208,7 +210,10 @@ fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
             .labelled_by(lbl.id)
             .on_hover_text("Scales rumble strength for Room Breaker and /game/rumble");
         if slider.changed() {
-            editor.game_settings(|g| g.vibration_percent = pct);
+            editor.game_settings_live(false, |g| g.vibration_percent = pct);
+        }
+        if slider.drag_stopped() || slider.lost_focus() {
+            editor.commit();
         }
         if ui
             .add_enabled(

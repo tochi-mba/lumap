@@ -58,6 +58,12 @@ impl Thumbnails {
         }
         let image = downscale(frame, THUMB_SIZE);
         let size = (image.width() as u32, image.height() as u32);
+        if let Some((k, tex, sz)) = self.textures.get_mut(id) {
+            tex.set(image, egui::TextureOptions::LINEAR);
+            *k = key;
+            *sz = size;
+            return (tex.id(), *sz);
+        }
         let tex = ctx.load_texture(format!("thumb:{id}"), image, egui::TextureOptions::LINEAR);
         let tid = tex.id();
         self.textures.insert(id.to_string(), (key, tex, size));

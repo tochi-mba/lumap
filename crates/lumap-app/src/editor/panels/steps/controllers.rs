@@ -302,29 +302,42 @@ fn phone(ui: &mut egui::Ui, url: Option<&str>, state: &mut PanelState, actions: 
     qr_code(ui, url);
 }
 
-/// Paints a scannable QR code for `url` in black-on-white.
+/// Paints a scannable QR code for `url` in black-on-white (cached as a texture per URL).
 pub(in crate::editor::panels) fn qr_code(ui: &mut egui::Ui, url: &str) {
-    if let Some((n, modules)) = lumap_control::web::qr_modules(url) {
-        let cell = 3.0;
-        let quiet = 4.0 * cell;
-        let size = cell * n as f32 + 2.0 * quiet;
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
-        let painter = ui.painter();
-        painter.rect_filled(rect, 4.0, Color32::WHITE);
-        for y in 0..n {
-            for x in 0..n {
-                if modules[y * n + x] {
-                    let min =
-                        rect.min + egui::vec2(quiet + x as f32 * cell, quiet + y as f32 * cell);
-                    painter.rect_filled(
-                        egui::Rect::from_min_size(min, egui::vec2(cell, cell)),
-                        0.0,
-                        Color32::BLACK,
-                    );
-                }
+    let key = ui.make_persistent_id("remote-qr-tex");
+    let cached: Option<(String, egui::TextureHandle, usize)> = ui.ctx().data(|d| d.get_temp(key));
+    let (tex, n) = match cached {
+        Some((prev, tex, n)) if prev == url => (tex, n),
+        _ => {
+            let Some((n, modules)) = lumap_control::web::qr_modules(url) else {
+                return;
+            };
+            let mut rgba = Vec::with_capacity(modules.len() * 4);
+            for dark in modules {
+                let c = if dark { 0u8 } else { 255u8 };
+                rgba.extend_from_slice(&[c, c, c, 255]);
             }
+            let image = egui::ColorImage::from_rgba_unmultiplied([n, n], &rgba);
+            let tex = ui
+                .ctx()
+                .load_texture("remote-qr", image, egui::TextureOptions::NEAREST);
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(key, (url.to_string(), tex.clone(), n)));
+            (tex, n)
         }
-    }
+    };
+    let cell = 3.0;
+    let quiet = 4.0 * cell;
+    let size = cell * n as f32 + 2.0 * quiet;
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::hover());
+    ui.painter().rect_filled(rect, 4.0, Color32::WHITE);
+    let inner = rect.shrink(quiet);
+    ui.painter().image(
+        tex.id(),
+        inner,
+        egui::Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+        Color32::WHITE,
+    );
 }
 
 /// OSC: the listening port, where changes are echoed to, and every address.

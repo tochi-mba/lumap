@@ -8,28 +8,94 @@ use super::Editor;
 use image::codecs::png::PngEncoder;
 use image::{ImageEncoder, Rgba, RgbaImage};
 use lumap_core::companion::{
-    CellState, CompanionViewMode, CompanionVisionConfig, SafeMap, ZoneMaskStyle, PROTOCOL_VERSION,
+    CellState, CompanionConfig, CompanionViewMode, CompanionVisionConfig, SafeMap, ZoneMaskStyle,
+    PROTOCOL_VERSION,
 };
+use lumap_core::project::Project;
+use lumap_core::undo::Command;
 use lumap_render::focus;
 use lumap_render::software;
-use lumap_vision::focus::room_optics;
 use serde_json::{json, Value};
 
-pub(crate) const OPTICS_CELLS: u32 = 48;
-
-/// Computes scan optical properties (focus blur, shadow attenuation, ambient washout) on
-/// [`OPTICS_CELLS`] grid cells.
-pub(crate) fn scan_room_optics(
-    scan: &crate::editor::scan::ScanData,
-) -> lumap_vision::focus::RoomOptics {
-    room_optics(
-        &scan.sharp,
-        &scan.map,
-        &scan.white,
-        &scan.black,
-        OPTICS_CELLS,
-    )
+#[derive(Debug)]
+pub(super) struct SetCompanion {
+    pub(super) before: CompanionConfig,
+    pub(super) after: CompanionConfig,
 }
+
+impl Command<Project> for SetCompanion {
+    fn apply(&self, p: &mut Project) {
+        p.companion.clone_from(&self.after);
+    }
+    fn revert(&self, p: &mut Project) {
+        p.companion.clone_from(&self.before);
+    }
+    fn coalesce_key(&self) -> Option<String> {
+        Some(String::from("companion"))
+    }
+    fn merge(&mut self, later: &dyn Command<Project>) -> bool {
+        match later.as_any().downcast_ref::<Self>() {
+            Some(l) => {
+                self.after.clone_from(&l.after);
+                true
+            }
+            _ => false,
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Non-blocking OS speech synthesis (Windows SAPI, macOS `say`, Linux `spd-say`/`espeak`).
+pub(super) fn speak_text_async(text: &str) {
+    let clean: String = text
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '\'' | '"' | '`' | '$' | ';') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .take(240)
+        .collect();
+    if clean.trim().is_empty() {
+        return;
+    }
+    std::thread::Builder::new()
+        .name("lumap-companion-tts".into())
+        .spawn(move || {
+            #[cfg(target_os = "windows")]
+            {
+                let script = format!(
+                    "Add-Type -AssemblyName System.Speech; \
+                     $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
+                     $s.Speak('{clean}');"
+                );
+                let _ = std::process::Command::new("powershell")
+                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+                    .output();
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let _ = std::process::Command::new("say").arg(&clean).output();
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            {
+                if std::process::Command::new("spd-say")
+                    .arg(&clean)
+                    .output()
+                    .is_err()
+                {
+                    let _ = std::process::Command::new("espeak").arg(&clean).output();
+                }
+            }
+        })
+        .ok();
+}
+
+pub(crate) const OPTICS_CELLS: u32 = 48;
 
 /// Owned, thread-safe snapshot for rendering what the AI Companion sees off the UI thread.
 pub struct CompanionViewSnapshot {
@@ -143,18 +209,26 @@ fn apply_room_simulation(
     let Some(scan) = scan else {
         return clean.clone();
     };
-    let mut optics = scan_room_optics(scan);
-    if !cfg.simulate_blur {
-        optics.blur.px.fill(None);
-    }
-    if !cfg.simulate_shadows {
-        optics.light.fill(1.0);
-    }
-    if !cfg.simulate_washout {
-        optics.ambient.fill(0.0);
-    }
+    let shared_optics = scan.room_optics();
+    let owned_optics;
+    let optics = if cfg.simulate_blur && cfg.simulate_shadows && cfg.simulate_washout {
+        &*shared_optics
+    } else {
+        let mut o = (*shared_optics).clone();
+        if !cfg.simulate_blur {
+            o.blur.px.fill(None);
+        }
+        if !cfg.simulate_shadows {
+            o.light.fill(1.0);
+        }
+        if !cfg.simulate_washout {
+            o.ambient.fill(0.0);
+        }
+        owned_optics = o;
+        &owned_optics
+    };
     let scale = clean.width() as f32 / out_w as f32;
-    let sim = focus::simulate(clean, &optics, scale);
+    let sim = focus::simulate(clean, optics, scale);
     if cfg.mode != CompanionViewMode::SplitCompare {
         return sim;
     }
@@ -289,10 +363,11 @@ fn set_px(img: &mut RgbaImage, x: i32, y: i32, rgba: [u8; 4]) {
     }
 }
 
-/// Encodes `img` to PNG bytes.
+/// Encodes `img` to fast-compressed PNG bytes.
 pub fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
-    let mut bytes = Vec::new();
-    PngEncoder::new(&mut bytes)
+    use image::codecs::png::{CompressionType, FilterType};
+    let mut bytes = Vec::with_capacity((img.width() as usize * img.height() as usize) + 256);
+    PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Sub)
         .write_image(
             img.as_raw(),
             img.width(),
@@ -303,7 +378,41 @@ pub fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
-/// Renders and publishes `/api/companion/view.png` at up to 2 Hz when Remote & Companion vision are enabled.
+/// True when an external client recently polled `/api/companion/view.png` and another frame
+/// should be prepared (up to 2 Hz, without overlapping background encodes).
+#[must_use]
+pub fn should_publish_companion_view(editor: &Editor, now: std::time::Instant) -> bool {
+    let Some(remote) = &editor.remote else {
+        return false;
+    };
+    if !editor.project.companion.enabled || !editor.project.companion.vision.enabled {
+        return false;
+    }
+    if editor
+        .companion
+        .view_worker_busy
+        .load(std::sync::atomic::Ordering::Acquire)
+    {
+        return false;
+    }
+    if !remote.recent_view_request(15) {
+        return false;
+    }
+    editor
+        .companion
+        .last_view_png_at
+        .is_none_or(|t| now.saturating_duration_since(t) >= std::time::Duration::from_millis(500))
+}
+
+struct BusyGuard(std::sync::Arc<std::sync::atomic::AtomicBool>);
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Renders and encodes `/api/companion/view.png` on a background worker thread at up to 2 Hz
+/// while Remote & Companion vision are actively polled.
 pub fn maybe_publish_companion_view(
     editor: &mut Editor,
     camera_rgba: Option<&lumap_vision::Rgba>,
@@ -313,8 +422,10 @@ pub fn maybe_publish_companion_view(
         return;
     }
     if !editor.project.companion.enabled || !editor.project.companion.vision.enabled {
-        if let Some(r) = &editor.remote {
-            r.publish_companion_view(None);
+        if editor.companion.cached_remote_view_png.take().is_some() {
+            if let Some(r) = &editor.remote {
+                r.publish_companion_view(None);
+            }
         }
         return;
     }
@@ -322,29 +433,59 @@ pub fn maybe_publish_companion_view(
     if mode == CompanionViewMode::LiveCamera
         && (!editor.project.companion.allow_camera_view || camera_rgba.is_none())
     {
-        if !editor.project.companion.allow_camera_view {
+        if !editor.project.companion.allow_camera_view
+            && editor.companion.cached_remote_view_png.take().is_some()
+        {
             if let Some(r) = &editor.remote {
                 r.publish_companion_view(None);
             }
         }
         return;
     }
-    if editor
-        .companion
-        .last_view_png_at
-        .is_some_and(|t| now.saturating_duration_since(t) < std::time::Duration::from_millis(500))
-    {
+    if !should_publish_companion_view(editor, now) {
         return;
     }
     let cfg = editor.project.companion.vision.clone();
-    if let Ok(img) = render_companion_view(editor, camera_rgba, &cfg) {
-        if let Ok(png) = encode_png(&img) {
-            editor.companion.last_view_png_at = Some(now);
-            editor.companion.cached_remote_view_png = Some(png.clone());
-            if let Some(r) = &editor.remote {
-                r.publish_companion_view(Some(png));
+    let Ok(snap) = snapshot_for_companion_view(editor, camera_rgba, &cfg) else {
+        return;
+    };
+    let Some(target) = editor
+        .remote
+        .as_ref()
+        .map(lumap_control::web::RemoteServer::view_png_target)
+    else {
+        return;
+    };
+    let busy = std::sync::Arc::clone(&editor.companion.view_worker_busy);
+    if busy
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Relaxed,
+        )
+        .is_err()
+    {
+        return;
+    }
+    editor.companion.last_view_png_at = Some(now);
+    let spawn = std::thread::Builder::new()
+        .name("lumap-companion-view".into())
+        .spawn(move || {
+            let _guard = BusyGuard(busy);
+            if let Ok(img) = render_snapshot(snap) {
+                if let Ok(png) = encode_png(&img) {
+                    if let Ok(mut slot) = target.lock() {
+                        *slot = Some(png);
+                    }
+                }
             }
-        }
+        });
+    if spawn.is_err() {
+        editor
+            .companion
+            .view_worker_busy
+            .store(false, std::sync::atomic::Ordering::Release);
     }
 }
 

@@ -4,7 +4,6 @@
 //! surfaces + user dead zones), smooth movement, camera person tracking, speech bubbles with
 //! optional OS text-to-speech, and Drop-in SDK export.
 
-use super::companion_view::scan_room_optics;
 use super::Editor;
 use crate::editor::vision::Seen;
 use lumap_core::companion::{
@@ -77,6 +76,12 @@ pub struct CompanionRuntime {
     pub prev_person_seen: bool,
     /// Timestamp of last user/API/camera activity for `idle_sleep_seconds`.
     pub last_activity_at: Option<Instant>,
+    /// True while a background worker thread is rendering/encoding `/api/companion/view.png`.
+    pub(super) view_worker_busy: Arc<std::sync::atomic::AtomicBool>,
+    /// Cached `/api/companion/zones` JSON value, invalidated when safe-map or config changes.
+    zones_json_cache: Option<Value>,
+    /// Cached `/api/companion/events` JSON value keyed by `next_event_seq`.
+    events_json_cache: Option<(u64, Value)>,
 }
 
 impl Default for CompanionRuntime {
@@ -108,6 +113,9 @@ impl Default for CompanionRuntime {
             next_event_seq: 1,
             prev_person_seen: false,
             last_activity_at: None,
+            view_worker_busy: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            zones_json_cache: None,
+            events_json_cache: None,
         }
     }
 }
@@ -178,7 +186,7 @@ impl Editor {
         let surfaces = self.companion_surface_rects(&out_id);
 
         let scan = self.scans.get(&out_id);
-        let optics = scan.as_ref().map(|s| scan_room_optics(s));
+        let optics = scan.as_ref().map(|s| s.room_optics());
         let clutter_rects: Vec<[f32; 4]> = scan
             .as_ref()
             .map(|s| {
@@ -222,24 +230,85 @@ impl Editor {
             surfaces.len(),
             self.project.companion.dead_zones.len(),
         ));
+        self.companion.zones_json_cache = None;
+    }
+
+    /// Cached `/api/companion/zones` JSON snapshot, rebuilt only after companion/safe-map changes.
+    pub(super) fn cached_companion_zones_json(&mut self) -> Value {
+        if let Some(cached) = &self.companion.zones_json_cache {
+            return cached.clone();
+        }
+        let v = super::companion_view::companion_zones_json(self);
+        self.companion.zones_json_cache = Some(v.clone());
+        v
+    }
+
+    /// Cached `/api/companion/events` full-feed JSON snapshot keyed by `next_event_seq`.
+    pub(super) fn cached_companion_events_json(&mut self) -> Value {
+        let seq = self.companion.next_event_seq;
+        if let Some((cached_seq, cached)) = &self.companion.events_json_cache {
+            if *cached_seq == seq {
+                return cached.clone();
+            }
+        }
+        let v = self.companion_events_json(0);
+        self.companion.events_json_cache = Some((seq, v.clone()));
+        v
     }
 
     /// Updates persisted `[companion]` settings (live-safe so both UI and API can configure dead
     /// zones and avatars without leaving Show Mode).
     pub fn companion_settings(&mut self, f: impl FnOnce(&mut CompanionConfig)) -> bool {
-        let ok = self.edit_even_live(true, |p| {
-            f(&mut p.companion);
-            p.companion.screen_size[0] = clean_f32(p.companion.screen_size[0], 0.08, 0.65, 0.24);
-            p.companion.screen_size[1] = clean_f32(p.companion.screen_size[1], 0.08, 0.65, 0.24);
-            p.companion.max_blur_px = clean_f32(p.companion.max_blur_px, 2.0, 64.0, 12.0);
-            p.companion.min_light = clean_f32(p.companion.min_light, 0.05, 0.90, 0.35);
-            p.companion.move_speed = clean_f32(p.companion.move_speed, 0.2, 6.0, 1.6);
-            p.companion.home[0] = clean_f32(p.companion.home[0], 0.05, 0.95, 0.5);
-            p.companion.home[1] = clean_f32(p.companion.home[1], 0.05, 0.95, 0.45);
-            p.companion.idle_sleep_seconds =
-                clean_f32(p.companion.idle_sleep_seconds, 0.0, 3600.0, 0.0);
-        });
+        self.companion_settings_live(true, f)
+    }
+
+    /// Updates `[companion]` settings, optionally coalescing continuous drags until `commit` or
+    /// [`Editor::commit`].
+    pub fn companion_settings_live(
+        &mut self,
+        commit: bool,
+        f: impl FnOnce(&mut CompanionConfig),
+    ) -> bool {
+        if self.show_mode && !self.wall_can_be_borrowed() {
+            return false;
+        }
+        let before = self.project.companion.clone();
+        let mut after = before.clone();
+        f(&mut after);
+        after.screen_size[0] = clean_f32(after.screen_size[0], 0.08, 0.65, 0.24);
+        after.screen_size[1] = clean_f32(after.screen_size[1], 0.08, 0.65, 0.24);
+        after.max_blur_px = clean_f32(after.max_blur_px, 2.0, 64.0, 12.0);
+        after.min_light = clean_f32(after.min_light, 0.05, 0.90, 0.35);
+        after.move_speed = clean_f32(after.move_speed, 0.2, 6.0, 1.6);
+        after.home[0] = clean_f32(after.home[0], 0.05, 0.95, 0.5);
+        after.home[1] = clean_f32(after.home[1], 0.05, 0.95, 0.45);
+        after.idle_sleep_seconds = clean_f32(after.idle_sleep_seconds, 0.0, 3600.0, 0.0);
+        if after == before {
+            if commit {
+                self.history.commit();
+            }
+            return false;
+        }
+        self.history.push_named(
+            &mut self.project,
+            "Edit companion settings",
+            Box::new(super::companion_view::SetCompanion { before, after }),
+        );
+        if commit {
+            self.history.commit();
+        }
+        self.dirty = true;
+        self.invalidate_frame_scenes();
         self.companion.map_stamp = None;
+        self.companion.zones_json_cache = None;
+        self.remote_dirty = true;
+        if (!self.project.companion.enabled || !self.project.companion.vision.enabled)
+            && self.remote.is_some()
+        {
+            if let Some(r) = &self.remote {
+                r.publish_companion_view(None);
+            }
+        }
         self.sync_companion_source();
         self.rebuild_companion_safe_map();
         if let Some(map) = &self.companion.safe_map {
@@ -248,7 +317,10 @@ impl Editor {
             self.companion.last_placement = res;
         }
         self.push_companion_render_state(self.sources.time());
-        ok
+        if self.show_mode && commit {
+            self.autosave_now();
+        }
+        true
     }
 
     /// Blocks a mapped surface's rectangle as a user dead zone.
@@ -311,6 +383,7 @@ impl Editor {
     pub fn apply_companion_command(&mut self, cmd: CompanionCommand) -> bool {
         let now_secs = self.sources.time();
         self.companion.last_activity_at = Some(Instant::now());
+        self.remote_dirty = true;
         match cmd {
             CompanionCommand::SetEnabled(on) => {
                 self.companion_settings(|c| c.enabled = on);
@@ -891,50 +964,4 @@ fn clean_f32(v: f32, lo: f32, hi: f32, fallback: f32) -> f32 {
     }
 }
 
-/// Non-blocking OS speech synthesis (Windows SAPI, macOS `say`, Linux `spd-say`/`espeak`).
-fn speak_text_async(text: &str) {
-    let clean: String = text
-        .chars()
-        .map(|c| {
-            if c.is_control() || matches!(c, '\'' | '"' | '`' | '$' | ';') {
-                ' '
-            } else {
-                c
-            }
-        })
-        .take(240)
-        .collect();
-    if clean.trim().is_empty() {
-        return;
-    }
-    std::thread::Builder::new()
-        .name("lumap-companion-tts".into())
-        .spawn(move || {
-            #[cfg(target_os = "windows")]
-            {
-                let script = format!(
-                    "Add-Type -AssemblyName System.Speech; \
-                     $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
-                     $s.Speak('{clean}');"
-                );
-                let _ = std::process::Command::new("powershell")
-                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-                    .output();
-            }
-            #[cfg(target_os = "macos")]
-            {
-                let _ = std::process::Command::new("say").arg(&clean).output();
-            }
-            #[cfg(all(unix, not(target_os = "macos")))]
-            {
-                if std::process::Command::new("spd-say")
-                    .arg(&clean)
-                    .output()
-                    .is_err()
-                {
-                    let _ = std::process::Command::new("espeak").arg(&clean).output();
-                }
-            }
-        })
-        .ok();
-}
+use super::companion_view::speak_text_async;

@@ -169,7 +169,25 @@ impl Editor {
             .ambient
             .location
             .unwrap_or_else(|| lumap_core::sun::SunLocation::from_utc_offset(off));
-        lumap_core::sun::sun_times_unix(loc, secs, off)
+        let local_day = (secs + i64::from(off)).div_euclid(86_400);
+        let key = (
+            local_day,
+            off,
+            loc.latitude.to_bits(),
+            loc.longitude.to_bits(),
+        );
+        if let Ok(guard) = self.sun_cache.lock() {
+            if let Some((cached_key, cached)) = *guard {
+                if cached_key == key {
+                    return cached;
+                }
+            }
+        }
+        let sun = lumap_core::sun::sun_times_unix(loc, secs, off);
+        if let Ok(mut guard) = self.sun_cache.lock() {
+            *guard = Some((key, sun));
+        }
+        sun
     }
 
     /// Ambient pieces currently visible at `self.ambient_time` (accounting for solar times).
@@ -192,8 +210,13 @@ impl Editor {
         let a = &self.project.ambient;
         // The hour only matters to a scene whose pieces have hours; the swap is at once.
         self.ambient_time = a.follows_the_clock().then(|| {
-            self.ambient_hour
-                .unwrap_or_else(|| lumap_sources::timepiece::wall_clock().seconds_of_day() / 3600.0)
+            use lumap_sources::timepiece::WallClock as _;
+            self.ambient_hour.unwrap_or_else(|| {
+                let secs = self
+                    .fixed_clock_secs
+                    .unwrap_or_else(|| lumap_sources::timepiece::SystemClock.seconds_of_day());
+                secs / 3600.0
+            })
         });
         let moment = Moment {
             now,
@@ -304,19 +327,57 @@ impl Editor {
         self.history.push_named(
             &mut self.project,
             "Edit ambient scene",
-            Box::new(SetAmbient { before, after }),
+            Box::new(SetAmbient {
+                before: before.clone(),
+                after,
+            }),
         );
         if commit {
             self.history.commit();
         }
         self.dirty = true;
+        self.invalidate_frame_scenes();
         self.ambient_on_since = None;
-        self.open_new_sources();
+        self.sync_ambient_sources(&before.sources);
+        self.sources.sync(&self.project);
         if self.show_mode {
-            self.autosave_now();
+            if commit {
+                self.autosave_now();
+            }
             self.keep_ambient_live();
         }
         true
+    }
+
+    /// Opens only new sources or `OWN_SOURCE`s whose kind changed relative to `previous`, leaving
+    /// unchanged running ambient sources (media decoders, shaders) open.
+    fn sync_ambient_sources(&mut self, previous: &[lumap_core::project::Source]) {
+        let base = self.base_dir();
+        let mut opened = false;
+        for source in &self.project.sources {
+            let made_for_ambient = source.id.starts_with(OWN_SOURCE);
+            let unchanged = self.sources.contains(&source.id)
+                && (!made_for_ambient
+                    || previous
+                        .iter()
+                        .find(|p| p.id == source.id)
+                        .is_some_and(|p| p.kind == source.kind));
+            if unchanged {
+                continue;
+            }
+            match lumap_sources::open_source_with(source, &base, &self.cameras) {
+                Ok(s) => self.sources.insert(source.id.clone(), s),
+                Err(e) => {
+                    log::warn!("source {:?}: {e}", source.id);
+                    self.status = format!("{} could not be opened: {e}", source.id);
+                    continue;
+                }
+            }
+            opened = true;
+        }
+        if opened {
+            self.sources_epoch += 1;
+        }
     }
 
     /// Opens the sources the project has and the running set does not, and nothing else: the

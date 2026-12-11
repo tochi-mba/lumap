@@ -240,29 +240,60 @@ pub fn seen(editor: &Editor, id: &str) -> Option<crate::editor::scan::surface::S
     crate::editor::scan::surface::seen(&scan, surface)
 }
 
+fn warning_for_cached(ctx: &egui::Context, editor: &Editor, id: &str) -> Option<(String, String)> {
+    #[derive(Clone)]
+    struct CachedWarn {
+        scan_ptr: usize,
+        output: String,
+        warp: lumap_core::warp::WarpKind,
+        value: Option<(String, String)>,
+    }
+    let surface = editor.project.surface(id)?;
+    let scan = editor.scans.get(&surface.output)?;
+    let scan_ptr = Arc::as_ptr(&scan) as usize;
+    let cache_id = egui::Id::NULL.with(("lumap-content-warn-cache", id));
+    if let Some(hit) = ctx.data(|d| d.get_temp::<CachedWarn>(cache_id)) {
+        if hit.scan_ptr == scan_ptr && hit.output == surface.output && hit.warp == surface.warp {
+            return hit.value;
+        }
+    }
+    let value = crate::editor::scan::surface::seen(&scan, surface).and_then(|seen| {
+        let text = seen.warning(id)?;
+        let more = seen
+            .say(id)
+            .or_else(|| seen.troubles.first().map(|t| t.text.clone()))
+            .unwrap_or_default();
+        Some((text, more))
+    });
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            cache_id,
+            CachedWarn {
+                scan_ptr,
+                output: surface.output.clone(),
+                warp: surface.warp.clone(),
+                value: value.clone(),
+            },
+        );
+    });
+    value
+}
+
 /// Warns, in the live colour, when the scan says surface `id` is out of focus or read badly:
 /// what not to put on it. The full story is in the hover text.
 pub fn warn(ui: &mut egui::Ui, editor: &Editor, id: &str) {
-    if let Some((text, more)) = warning_for(editor, id) {
+    if let Some((text, more)) = warning_for_cached(ui.ctx(), editor, id) {
         ui.label(RichText::new(text).color(crate::theme::LIVE).small())
             .on_hover_text(more);
     }
 }
 
-fn warning_for(editor: &Editor, id: &str) -> Option<(String, String)> {
-    let seen = seen(editor, id)?;
-    let text = seen.warning(id)?;
-    let more = seen
-        .say(id)
-        .or_else(|| seen.troubles.first().map(|t| t.text.clone()))
-        .unwrap_or_default();
-    Some((text, more))
-}
-
 fn warnings_summary(ui: &mut egui::Ui, editor: &mut Editor, ids: &[String]) {
     let warnings: Vec<(String, String, String)> = ids
         .iter()
-        .filter_map(|id| warning_for(editor, id).map(|(text, more)| (id.clone(), text, more)))
+        .filter_map(|id| {
+            warning_for_cached(ui.ctx(), editor, id).map(|(text, more)| (id.clone(), text, more))
+        })
         .collect();
     let mut select_surface: Option<String> = None;
     match warnings.as_slice() {
@@ -405,29 +436,32 @@ pub fn library(
                 .show(ui, |ui| {
                     let filter = state.library.filter;
                     if matches!(filter, Filter::All | Filter::Looks) {
-                        let any_looks = GeneratorCategory::ALL.into_iter().any(|c| {
-                            LOOKS.iter().any(|l| {
-                                l.category() == c
-                                    && matches_query(&query, l.name, &format!("{} {}", c.label(), l.blurb))
-                            })
-                        });
-                        if any_looks {
-                            shown_any = true;
-                            crate::theme::section_header(ui, "Looks");
-                            for category in GeneratorCategory::ALL {
+                        let cats: Vec<(GeneratorCategory, Vec<usize>)> = GeneratorCategory::ALL
+                            .into_iter()
+                            .filter_map(|category| {
+                                let cat_label = category.label();
                                 let cat_looks: Vec<usize> = (0..LOOKS.len())
                                     .filter(|&i| {
                                         LOOKS[i].category() == category
-                                            && matches_query(
-                                                &query,
-                                                LOOKS[i].name,
-                                                &format!("{} {}", category.label(), LOOKS[i].blurb),
-                                            )
+                                            && (query.is_empty()
+                                                || LOOKS[i]
+                                                    .name
+                                                    .to_ascii_lowercase()
+                                                    .contains(&query)
+                                                || LOOKS[i]
+                                                    .blurb
+                                                    .to_ascii_lowercase()
+                                                    .contains(&query)
+                                                || cat_label.to_ascii_lowercase().contains(&query))
                                     })
                                     .collect();
-                                if cat_looks.is_empty() {
-                                    continue;
-                                }
+                                (!cat_looks.is_empty()).then_some((category, cat_looks))
+                            })
+                            .collect();
+                        if !cats.is_empty() {
+                            shown_any = true;
+                            crate::theme::section_header(ui, "Looks");
+                            for (category, cat_looks) in cats {
                                 egui::CollapsingHeader::new(format!(
                                     "{} ({})",
                                     category.label(),

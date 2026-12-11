@@ -9,11 +9,11 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// The page served at `/`.
 pub const PAGE: &str = include_str!("../../assets/remote.html");
@@ -398,8 +398,9 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
 /// The running server.
 pub struct RemoteServer {
     addr: SocketAddr,
-    state: Arc<Mutex<RemoteState>>,
+    state: Arc<Mutex<Arc<RemoteState>>>,
     companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
+    last_view_request: Arc<AtomicU64>,
     rx: Receiver<RemoteCommand>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -424,13 +425,15 @@ impl RemoteServer {
             #[cfg(unix)]
             tiny_http::ListenAddr::Unix(_) => return Err("unix socket".into()),
         };
-        let state = Arc::new(Mutex::new(RemoteState::default()));
+        let state = Arc::new(Mutex::new(Arc::new(RemoteState::default())));
         let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
+        let last_view_request = Arc::new(AtomicU64::new(0));
         let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
         let stop = Arc::new(AtomicBool::new(false));
-        let (state_t, view_t, stop_t) = (
+        let (state_t, view_t, view_req_t, stop_t) = (
             Arc::clone(&state),
             Arc::clone(&companion_view_png),
+            Arc::clone(&last_view_request),
             Arc::clone(&stop),
         );
         let thread = std::thread::Builder::new()
@@ -449,6 +452,7 @@ impl RemoteServer {
                     let method = request.method().as_str().to_ascii_uppercase();
                     let url = request.url().to_string();
                     if method == "GET" && url.split('?').next() == Some("/api/companion/view.png") {
+                        view_req_t.store(unix_secs().max(1), Ordering::Relaxed);
                         let _ = request.respond(companion_view_response(&view_t));
                         continue;
                     }
@@ -465,7 +469,7 @@ impl RemoteServer {
                         header("Origin").as_deref(),
                         header("Host").as_deref(),
                     );
-                    let snapshot = state_t.lock().map(|s| s.clone()).unwrap_or_default();
+                    let snapshot = state_t.lock().map(|s| Arc::clone(&*s)).unwrap_or_default();
                     let (status, mime, text) = if allowed {
                         route(&method, &url, &body, &snapshot)
                     } else {
@@ -492,6 +496,7 @@ impl RemoteServer {
             addr,
             state,
             companion_view_png,
+            last_view_request,
             rx,
             stop,
             thread: Some(thread),
@@ -506,7 +511,7 @@ impl RemoteServer {
     /// Publishes a new snapshot for the page.
     pub fn publish(&self, state: RemoteState) {
         if let Ok(mut s) = self.state.lock() {
-            *s = state;
+            *s = Arc::new(state);
         }
     }
 
@@ -515,6 +520,19 @@ impl RemoteServer {
         if let Ok(mut v) = self.companion_view_png.lock() {
             *v = png;
         }
+    }
+
+    /// Returns the shared buffer storing `GET /api/companion/view.png` bytes for background workers.
+    #[must_use]
+    pub fn view_png_target(&self) -> Arc<Mutex<Option<Vec<u8>>>> {
+        Arc::clone(&self.companion_view_png)
+    }
+
+    /// True if an external client fetched `/api/companion/view.png` within `within_secs`.
+    #[must_use]
+    pub fn recent_view_request(&self, within_secs: u64) -> bool {
+        let last = self.last_view_request.load(Ordering::Relaxed);
+        last > 0 && unix_secs().saturating_sub(last) <= within_secs
     }
 
     /// Commands received since the last call.
@@ -538,8 +556,32 @@ impl Drop for RemoteServer {
     }
 }
 
-/// The LAN address other devices can reach this machine on, best effort.
+fn unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// The LAN address other devices can reach this machine on, best effort (cached 30 s).
 pub fn lan_ip() -> Option<std::net::IpAddr> {
+    static CACHE: OnceLock<Mutex<Option<(Instant, Option<std::net::IpAddr>)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(None));
+    let now = Instant::now();
+    if let Ok(guard) = cache.lock() {
+        if let Some((at, ip)) = *guard {
+            if now.saturating_duration_since(at) < Duration::from_secs(30) {
+                return ip;
+            }
+        }
+    }
+    let ip = probe_lan_ip();
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((now, ip));
+    }
+    ip
+}
+
+fn probe_lan_ip() -> Option<std::net::IpAddr> {
     let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     // Connecting a UDP socket sends nothing; it only selects the outbound interface.
     s.connect("192.0.2.1:9").ok()?;

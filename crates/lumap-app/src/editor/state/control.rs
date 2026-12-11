@@ -75,6 +75,7 @@ impl Editor {
         if ok {
             self.ambient_on_since = None;
             self.last_patch = Some(format!("{} = {:?}", patch.address, patch.value));
+            self.remote_dirty = true;
         }
         ok
     }
@@ -300,6 +301,8 @@ impl Editor {
         }
         let server = RemoteServer::bind(port)?;
         self.remote = Some(server);
+        self.remote_published_port = None;
+        self.remote_dirty = true;
         Ok(())
     }
 
@@ -313,6 +316,10 @@ impl Editor {
 
     /// Drains remote commands and publishes the current state to the page.
     pub fn poll_remote(&mut self, now: f64) -> usize {
+        let port = match &self.remote {
+            Some(r) => r.addr().port(),
+            None => return 0,
+        };
         let commands = match &self.remote {
             Some(r) => r.drain(),
             None => return 0,
@@ -356,81 +363,99 @@ impl Editor {
                 n += 1;
             }
         }
-        if let Some(r) = &self.remote {
-            let has_sound = self
-                .project
-                .ambient
-                .pieces
-                .iter()
-                .any(|p| p.sound.is_some());
-            let game = self.project.game.enabled.then(|| {
-                if let Some(hud) = self.builtin_game_hud() {
-                    RemoteGame {
-                        active: true,
-                        builtin: true,
-                        score: hud.score,
-                        lives: hud.lives.min(u32::from(u8::MAX)) as u8,
-                        wave: hud.wave,
-                        waiting_launch: hud.waiting_launch,
-                        game_over: hud.game_over,
-                    }
-                } else {
-                    RemoteGame {
-                        active: true,
-                        builtin: false,
-                        ..RemoteGame::default()
-                    }
-                }
-            });
-            let companion_zones = Some(super::companion_view::companion_zones_json(self));
-            let companion_events = Some(self.companion_events_json(0));
-            let mut params = capture(&self.project);
-            params.insert(
-                "/ambient/enabled".into(),
-                ParamValue::Bool(self.project.ambient.enabled),
-            );
-            params.insert(
-                "/ambient/level".into(),
-                ParamValue::Number(self.project.ambient.level),
-            );
-            params.insert(
-                "/lightbar/mode".into(),
-                ParamValue::Text(self.project.game.lightbar.lamp_mode.label().to_string()),
-            );
-            params.insert(
-                "/lightbar/effect".into(),
-                ParamValue::Text(self.project.game.lightbar.effect.label().to_string()),
-            );
-            r.publish(RemoteState {
-                name: self.project.name.clone(),
-                params,
-                cues: self
+        let should_publish = n > 0
+            || self.remote_dirty
+            || self.remote_published_port != Some(port)
+            || self
+                .remote_published_at
+                .is_none_or(|t| now - t >= 0.25 || now < t);
+        if should_publish {
+            self.remote_dirty = false;
+            self.remote_published_at = Some(now);
+            self.remote_published_port = Some(port);
+            let (companion, companion_zones, companion_events) = if self.project.companion.enabled {
+                (
+                    Some(self.companion_api_json()),
+                    Some(self.cached_companion_zones_json()),
+                    Some(self.cached_companion_events_json()),
+                )
+            } else {
+                (None, None, None)
+            };
+            if let Some(r) = &self.remote {
+                let has_sound = self
                     .project
-                    .cues
+                    .ambient
+                    .pieces
                     .iter()
-                    .map(|c| RemoteCue {
-                        id: c.id.clone(),
-                        name: c.name.clone(),
-                        fade: c.fade_seconds,
-                    })
-                    .collect(),
-                current: self.cues.current,
-                recording: self.recording,
-                ambient: (!self.project.ambient.pieces.is_empty()).then(|| RemoteAmbient {
-                    showing: self.ambient.showing(),
-                    held: self.ambient.held(),
-                    enabled: self.project.ambient.enabled,
-                    level: self.project.ambient.level,
-                    next_in: self.ambient.next_in(),
-                    has_sound,
-                    sound: self.project.ambient.sound,
-                    sound_level: self.project.ambient.sound_level,
-                }),
-                companion: Some(self.companion_api_json()),
-                companion_zones,
-                companion_events,
-                game,
-            });
+                    .any(|p| p.sound.is_some());
+                let game = self.project.game.enabled.then(|| {
+                    if let Some(hud) = self.builtin_game_hud() {
+                        RemoteGame {
+                            active: true,
+                            builtin: true,
+                            score: hud.score,
+                            lives: hud.lives.min(u32::from(u8::MAX)) as u8,
+                            wave: hud.wave,
+                            waiting_launch: hud.waiting_launch,
+                            game_over: hud.game_over,
+                        }
+                    } else {
+                        RemoteGame {
+                            active: true,
+                            builtin: false,
+                            ..RemoteGame::default()
+                        }
+                    }
+                });
+                let mut params = capture(&self.project);
+                params.insert(
+                    "/ambient/enabled".into(),
+                    ParamValue::Bool(self.project.ambient.enabled),
+                );
+                params.insert(
+                    "/ambient/level".into(),
+                    ParamValue::Number(self.project.ambient.level),
+                );
+                params.insert(
+                    "/lightbar/mode".into(),
+                    ParamValue::Text(self.project.game.lightbar.lamp_mode.label().to_string()),
+                );
+                params.insert(
+                    "/lightbar/effect".into(),
+                    ParamValue::Text(self.project.game.lightbar.effect.label().to_string()),
+                );
+                r.publish(RemoteState {
+                    name: self.project.name.clone(),
+                    params,
+                    cues: self
+                        .project
+                        .cues
+                        .iter()
+                        .map(|c| RemoteCue {
+                            id: c.id.clone(),
+                            name: c.name.clone(),
+                            fade: c.fade_seconds,
+                        })
+                        .collect(),
+                    current: self.cues.current,
+                    recording: self.recording,
+                    ambient: (!self.project.ambient.pieces.is_empty()).then(|| RemoteAmbient {
+                        showing: self.ambient.showing(),
+                        held: self.ambient.held(),
+                        enabled: self.project.ambient.enabled,
+                        level: self.project.ambient.level,
+                        next_in: self.ambient.next_in(),
+                        has_sound,
+                        sound: self.project.ambient.sound,
+                        sound_level: self.project.ambient.sound_level,
+                    }),
+                    companion,
+                    companion_zones,
+                    companion_events,
+                    game,
+                });
+            }
         }
         n
     }

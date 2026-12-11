@@ -657,8 +657,8 @@ fn output_window_toggle_and_misc() {
     assert_eq!(e.status, "editing");
     assert_eq!(e.title(), "untitled - lumap");
     let s = Snapshot {
-        before: Project::default(),
-        after: demo_project(),
+        before: Project::default().into(),
+        after: demo_project().into(),
     };
     assert!(Command::<Project>::coalesce_key(&s).is_none());
     let mut g = SetGeometry {

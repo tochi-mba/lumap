@@ -30,23 +30,6 @@ pub fn status_bar(
                 } else {
                     "Eco"
                 };
-                let mut tip = format!("Power saving active: {}", editor.power.reason);
-                if let Some(pct) = editor.power.laptop_percent {
-                    tip.push_str(&format!(
-                        "\nLaptop battery: {pct}% ({})",
-                        if editor.power.plugged {
-                            "plugged in"
-                        } else {
-                            "on battery"
-                        }
-                    ));
-                }
-                if let Some(dim) = editor.power.controller_dim {
-                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                    let pct = (dim.factor * 100.0).round() as u32;
-                    tip.push_str(&format!("\nController lightbar dimmed to {pct}%"));
-                }
-                tip.push_str("\nClick to open Settings ▸ Power & battery.");
                 if ui
                     .add(
                         egui::Button::new(
@@ -55,7 +38,25 @@ pub fn status_bar(
                         .fill(crate::theme::WARNING)
                         .corner_radius(egui::CornerRadius::same(10)),
                     )
-                    .on_hover_text(tip)
+                    .on_hover_ui(|ui| {
+                        ui.label(format!("Power saving active: {}", editor.power.reason));
+                        if let Some(pct) = editor.power.laptop_percent {
+                            ui.label(format!(
+                                "Laptop battery: {pct}% ({})",
+                                if editor.power.plugged {
+                                    "plugged in"
+                                } else {
+                                    "on battery"
+                                }
+                            ));
+                        }
+                        if let Some(dim) = editor.power.controller_dim {
+                            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                            let pct = (dim.factor * 100.0).round() as u32;
+                            ui.label(format!("Controller lightbar dimmed to {pct}%"));
+                        }
+                        ui.label("Click to open Settings ▸ Power & battery.");
+                    })
                     .clicked()
                 {
                     actions.open_settings = true;
@@ -225,32 +226,34 @@ fn fps_readout(ui: &mut egui::Ui, editor: &Editor, pace: &crate::editor::pace::P
         RichText::new(label).weak()
     };
     let resp = ui.label(text);
-    let mut tip = if let Some(c) = pace.costs() {
-        use crate::editor::pace::Part;
-        format!(
-            "Frame {:.1} ms (worst {:.1} ms)\nShow {:.1} · Camera {:.1} · Upkeep {:.1} · Panels {:.1} · Windows {:.1} · Waiting {:.1} ms",
-            c.frame_ms,
-            c.worst_ms,
-            c.part_ms(Part::Show),
-            c.part_ms(Part::Camera),
-            c.part_ms(Part::Upkeep),
-            c.part_ms(Part::Panels),
-            c.part_ms(Part::Windows),
-            c.waiting_ms(),
-        )
-    } else {
-        "Measuring frame timing...".to_string()
-    };
-    let heavy = editor.sources.heaviest_sources(3);
-    if !heavy.is_empty() {
-        let list: Vec<String> = heavy
-            .into_iter()
-            .map(|(id, ms)| format!("{id} {ms:.1} ms"))
-            .collect();
-        tip.push_str("\nHeaviest sources: ");
-        tip.push_str(&list.join(", "));
-    }
-    resp.on_hover_text(tip);
+    resp.on_hover_ui(|ui| {
+        let mut tip = if let Some(c) = pace.costs() {
+            use crate::editor::pace::Part;
+            format!(
+                "Frame {:.1} ms (worst {:.1} ms)\nShow {:.1} · Camera {:.1} · Upkeep {:.1} · Panels {:.1} · Windows {:.1} · Waiting {:.1} ms",
+                c.frame_ms,
+                c.worst_ms,
+                c.part_ms(Part::Show),
+                c.part_ms(Part::Camera),
+                c.part_ms(Part::Upkeep),
+                c.part_ms(Part::Panels),
+                c.part_ms(Part::Windows),
+                c.waiting_ms(),
+            )
+        } else {
+            "Measuring frame timing...".to_string()
+        };
+        let heavy = editor.sources.heaviest_sources(3);
+        if !heavy.is_empty() {
+            let list: Vec<String> = heavy
+                .into_iter()
+                .map(|(id, ms)| format!("{id} {ms:.1} ms"))
+                .collect();
+            tip.push_str("\nHeaviest sources: ");
+            tip.push_str(&list.join(", "));
+        }
+        ui.label(tip);
+    });
 }
 
 /// "Camera moved N px since the scan", with the two ways out. Quiet when it has not.

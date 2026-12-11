@@ -60,6 +60,8 @@ pub struct ScanData {
     pub features: Vec<room_features::RoomFeature>,
     /// Camera pixels inside the projector beam that received no light, plus occluding edges.
     pub unreached: unreached::UnreachedReport,
+    /// Lazily cached 48-cell room optics used by AI Companion safe-map and vision simulation.
+    optics_cache: std::sync::OnceLock<Arc<lumap_vision::focus::RoomOptics>>,
 }
 
 /// How far off the wall, as a share of the projector's longer side, [`ScanData::relief`] shades
@@ -247,7 +249,22 @@ impl ScanData {
             lit,
             features,
             unreached,
+            optics_cache: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Cached 48-cell measured room optics for companion placement and vision simulation.
+    #[must_use]
+    pub fn room_optics(&self) -> Arc<lumap_vision::focus::RoomOptics> {
+        Arc::clone(self.optics_cache.get_or_init(|| {
+            Arc::new(lumap_vision::focus::room_optics(
+                &self.sharp,
+                &self.map,
+                &self.white,
+                &self.black,
+                crate::editor::state::companion_view::OPTICS_CELLS,
+            ))
+        }))
     }
 
     /// How far what projector pixel `(x, y)` lands on stands off the wall's plane, in projector

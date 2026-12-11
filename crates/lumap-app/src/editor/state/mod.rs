@@ -113,8 +113,8 @@ impl Command<Project> for SetGeometry {
 /// Snapshot command for structural edits (add/remove things): stores whole projects.
 #[derive(Debug, Clone)]
 pub struct Snapshot {
-    before: Project,
-    after: Project,
+    before: Arc<Project>,
+    after: Arc<Project>,
 }
 
 /// Replaces one source's kind in place; coalesces slider/colour drags until [`Editor::commit`].
@@ -155,10 +155,10 @@ impl Command<Project> for SetSourceKind {
 
 impl Command<Project> for Snapshot {
     fn apply(&self, p: &mut Project) {
-        *p = self.after.clone();
+        *p = (*self.after).clone();
     }
     fn revert(&self, p: &mut Project) {
-        *p = self.before.clone();
+        *p = (*self.before).clone();
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
@@ -308,6 +308,18 @@ pub struct Editor {
     /// Per-frame rendered scene cache keyed by output id (active during UI render pass only).
     pub frame_scenes:
         Option<std::collections::HashMap<String, std::sync::Arc<lumap_render::Scene>>>,
+    /// Show time (`sources.time()`) of the last HTTP remote snapshot publish.
+    remote_published_at: Option<f64>,
+    /// Bound port of the `RemoteServer` on the last publish (resets throttle if replaced).
+    remote_published_port: Option<u16>,
+    /// Marks local edits / control changes so `poll_remote` publishes immediately.
+    pub(super) remote_dirty: bool,
+    /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
+    pub(super) fixed_clock_secs: Option<f64>,
+    /// Cached solar ephemeris keyed by `(local_day, utc_offset, lat_bits, lon_bits)`.
+    #[allow(clippy::type_complexity)]
+    pub(super) sun_cache:
+        std::sync::Mutex<Option<((i64, i32, u64, u64), Option<lumap_core::sun::SunTimes>)>>,
 }
 
 /// Something the user asked for that would lose unsaved changes.
@@ -420,6 +432,14 @@ impl Editor {
             companion: companion::CompanionRuntime::default(),
             power: crate::settings::PowerStatus::default(),
             frame_scenes: None,
+            remote_published_at: None,
+            remote_published_port: None,
+            remote_dirty: true,
+            fixed_clock_secs: std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR)
+                .ok()
+                .as_deref()
+                .and_then(lumap_sources::timepiece::parse_time),
+            sun_cache: std::sync::Mutex::new(None),
         }
         .with_sources(sources)
     }
@@ -454,6 +474,7 @@ impl Editor {
         if let Some(m) = &mut self.frame_scenes {
             m.clear();
         }
+        self.remote_dirty = true;
     }
 
     /// Folder relative paths resolve against.
@@ -779,14 +800,15 @@ impl Editor {
         if self.show_mode && (!allow_live || !self.wall_can_be_borrowed()) {
             return false;
         }
-        let before = self.project.clone();
-        let mut after = before.clone();
+        let before = Arc::new(self.project.clone());
+        let mut after = (*before).clone();
         f(&mut after);
         // A surface or source that went takes its ambient pieces with it, in the same step.
         after.tidy_ambient();
-        if after == before {
+        if after == *before {
             return true;
         }
+        let after = Arc::new(after);
         self.history.commit();
         self.history
             .push(&mut self.project, Box::new(Snapshot { before, after }));

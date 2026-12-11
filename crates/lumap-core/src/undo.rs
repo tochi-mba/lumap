@@ -1,5 +1,6 @@
 //! Command history with coalescing, so a 300-event drag undoes in one step.
 
+use std::collections::VecDeque;
 use std::fmt::Debug;
 
 /// A reversible edit applied to a model `M`.
@@ -30,7 +31,7 @@ struct Entry<M> {
 /// Undo/redo stack.
 #[derive(Debug)]
 pub struct History<M> {
-    undo: Vec<Entry<M>>,
+    undo: VecDeque<Entry<M>>,
     redo: Vec<Entry<M>>,
     limit: usize,
     /// When false, the next push never merges even if keys match (e.g. after a mouse-up).
@@ -47,7 +48,7 @@ impl<M> History<M> {
     /// Creates a history keeping at most `limit` undo steps.
     pub fn new(limit: usize) -> Self {
         Self {
-            undo: Vec::new(),
+            undo: VecDeque::new(),
             redo: Vec::new(),
             limit: limit.max(1),
             coalescing_open: false,
@@ -75,7 +76,7 @@ impl<M> History<M> {
         cmd.apply(model);
         self.redo.clear();
         if self.coalescing_open {
-            if let (Some(last), Some(key)) = (self.undo.last_mut(), cmd.coalesce_key()) {
+            if let (Some(last), Some(key)) = (self.undo.back_mut(), cmd.coalesce_key()) {
                 if last.cmd.coalesce_key().as_deref() == Some(key.as_str())
                     && last.cmd.merge(cmd.as_ref())
                 {
@@ -86,16 +87,16 @@ impl<M> History<M> {
                 }
             }
         }
-        self.undo.push(Entry { cmd, label });
+        self.undo.push_back(Entry { cmd, label });
         self.coalescing_open = true;
         if self.undo.len() > self.limit {
-            self.undo.remove(0);
+            self.undo.pop_front();
         }
     }
 
     /// Attaches or replaces the human-readable name of the most recent undo step.
     pub fn name_top(&mut self, label: impl Into<String>) {
-        if let Some(last) = self.undo.last_mut() {
+        if let Some(last) = self.undo.back_mut() {
             last.label = Some(label.into());
         }
     }
@@ -103,7 +104,7 @@ impl<M> History<M> {
     /// Name of the next step that [`Self::undo`] would revert, if it has one.
     #[must_use]
     pub fn undo_label(&self) -> Option<&str> {
-        self.undo.last().and_then(|e| e.label.as_deref())
+        self.undo.back().and_then(|e| e.label.as_deref())
     }
 
     /// Name of the next step that [`Self::redo`] would re-apply, if it has one.
@@ -120,7 +121,7 @@ impl<M> History<M> {
     /// Reverts the most recent step. Returns `false` when there is nothing to undo.
     pub fn undo(&mut self, model: &mut M) -> bool {
         self.coalescing_open = false;
-        let Some(entry) = self.undo.pop() else {
+        let Some(entry) = self.undo.pop_back() else {
             return false;
         };
         entry.cmd.revert(model);
@@ -135,7 +136,7 @@ impl<M> History<M> {
             return false;
         };
         entry.cmd.apply(model);
-        self.undo.push(entry);
+        self.undo.push_back(entry);
         true
     }
 

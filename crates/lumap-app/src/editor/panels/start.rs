@@ -233,7 +233,7 @@ fn spots_card(
 }
 
 fn recent_card(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
-    let recent = settings.existing_recent();
+    let recent = super::shell::cached_existing_recent(ui.ctx(), settings);
     if recent.is_empty() {
         return;
     }

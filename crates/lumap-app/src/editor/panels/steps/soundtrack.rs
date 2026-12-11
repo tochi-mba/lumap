@@ -20,9 +20,27 @@ fn songs(n: usize) -> String {
 
 /// How long the music lasts when nothing cuts it short.
 fn whole(music: &Soundtrack) -> f64 {
-    let mut all = music.clone();
-    all.length = None;
-    all.seconds()
+    music.total_seconds()
+}
+
+fn track_exists_cached(ctx: &egui::Context, resolved: &std::path::Path) -> bool {
+    #[derive(Clone)]
+    struct CachedFile {
+        at: std::time::Instant,
+        exists: bool,
+    }
+    let key = egui::Id::NULL.with(("lumap-track-exists", resolved));
+    let now = std::time::Instant::now();
+    if let Some(c) = ctx.data(|d| d.get_temp::<CachedFile>(key)) {
+        if now.saturating_duration_since(c.at) < std::time::Duration::from_secs(2) {
+            return c.exists;
+        }
+    }
+    let exists = resolved.is_file();
+    ctx.data_mut(|d| {
+        d.insert_temp(key, CachedFile { at: now, exists });
+    });
+    exists
 }
 
 /// The Music and Show maker cards.
@@ -38,16 +56,58 @@ pub fn cards(
 
 /// The songs, in playing order.
 fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
-    let music = editor.project.soundtrack.clone();
-    let count = music.tracks.len();
-    let pill = if music.is_empty() {
+    struct TrackRow {
+        path: String,
+        label: String,
+        seconds: f64,
+        missing: bool,
+    }
+    let base = editor.base_dir();
+    let now = editor.sources.time();
+    let playing_pos = editor
+        .jukebox
+        .playing()
+        .then(|| editor.jukebox.position(now))
+        .flatten();
+    let (count, is_empty, total_secs, crossfade, active_track, tracks) = {
+        let music = &editor.project.soundtrack;
+        let active_track = playing_pos.and_then(|pos| {
+            music
+                .segments()
+                .into_iter()
+                .find(|s| s.sounds_at(pos))
+                .map(|s| s.track)
+        });
+        let tracks: Vec<TrackRow> = music
+            .tracks
+            .iter()
+            .map(|track| TrackRow {
+                path: track.path.clone(),
+                label: track.label(),
+                seconds: track.seconds,
+                missing: !track_exists_cached(
+                    ui.ctx(),
+                    &lumap_sources::resolve(&track.path, &base),
+                ),
+            })
+            .collect();
+        (
+            music.tracks.len(),
+            music.is_empty(),
+            whole(music),
+            music.crossfade,
+            active_track,
+            tracks,
+        )
+    };
+    let pill = if is_empty {
         "None".to_string()
     } else {
-        format!("{} · {}", songs(count), clock(whole(&music)))
+        format!("{} · {}", songs(count), clock(total_secs))
     };
     let locked = editor.show_mode;
-    card(ui, "Music", &pill, !music.is_empty(), |ui| {
-        if music.is_empty() {
+    card(ui, "Music", &pill, !is_empty, |ui| {
+        if is_empty {
             ui.label(
                 RichText::new(
                     "Add songs and the show plays them in order, each fading into the next. \
@@ -57,21 +117,6 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                 .small(),
             );
         }
-        let base = editor.base_dir();
-        let now = editor.sources.time();
-        let playing_pos = editor
-            .jukebox
-            .playing()
-            .then(|| editor.jukebox.position(now))
-            .flatten();
-        let active_track = playing_pos.and_then(|pos| {
-            music
-                .segments()
-                .into_iter()
-                .find(|s| s.sounds_at(pos))
-                .map(|s| s.track)
-        });
-        let total_secs = whole(&music);
         if let Some(pos) = playing_pos {
             #[allow(clippy::cast_possible_truncation)]
             let frac = if total_secs > 0.05 {
@@ -80,8 +125,8 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                 0.0
             };
             let title = active_track
-                .and_then(|idx| music.tracks.get(idx))
-                .map_or_else(|| "Music".to_string(), |t| t.label());
+                .and_then(|idx| tracks.get(idx))
+                .map_or_else(|| "Music".to_string(), |t| t.label.clone());
             ui.add(egui::ProgressBar::new(frac).text(format!(
                 "{title}  {} / {}",
                 clock(pos),
@@ -89,8 +134,8 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
             )));
         }
         let mut reorder: Option<(usize, usize)> = None;
-        for (i, track) in music.tracks.iter().enumerate() {
-            let missing = !lumap_sources::resolve(&track.path, &base).is_file();
+        for (i, track) in tracks.iter().enumerate() {
+            let missing = track.missing;
             let is_playing = active_track == Some(i);
             let row = egui::Frame::new()
                 .fill(if is_playing {
@@ -151,11 +196,11 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                                 egui::Layout::left_to_right(egui::Align::Center),
                                 |ui| {
                                     let text = if missing {
-                                        RichText::new(track.label()).color(crate::theme::LIVE)
+                                        RichText::new(&track.label).color(crate::theme::LIVE)
                                     } else if is_playing {
-                                        RichText::new(track.label()).color(crate::theme::SIGNAL)
+                                        RichText::new(&track.label).color(crate::theme::SIGNAL)
                                     } else {
-                                        RichText::new(track.label())
+                                        RichText::new(&track.label)
                                     };
                                     let hover = if missing {
                                         format!("This file is missing: {}", track.path)
@@ -219,7 +264,7 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.add_enabled_ui(!locked, |ui| {
-                let add = if music.is_empty() {
+                let add = if is_empty {
                     crate::theme::primary_button(ui, "Add songs")
                 } else {
                     ui.button("Add songs")
@@ -231,7 +276,7 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                     actions.add_songs = true;
                 }
             });
-            if !music.is_empty() {
+            if !is_empty {
                 let playing = editor.jukebox.playing();
                 if ui
                     .button(if playing { "Stop music" } else { "Play music" })
@@ -244,9 +289,9 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                 }
             }
         });
-        if !music.is_empty() {
+        if !is_empty {
             ui.horizontal(|ui| {
-                let mut crossfade = music.crossfade;
+                let mut crossfade = crossfade;
                 let label = ui.label("Crossfade");
                 let r = ui
                     .add_enabled(
@@ -269,7 +314,8 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
 /// The show that makes itself: how long, the button, and the progress while it listens.
 fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     let made = editor.has_made_show();
-    let music = editor.project.soundtrack.clone();
+    let music_empty = editor.project.soundtrack.is_empty();
+    let music_whole = whole(&editor.project.soundtrack);
     card(
         ui,
         "Show maker",
@@ -286,13 +332,13 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 .small(),
             );
             ui.add_space(4.0);
-            if !music.is_empty() {
+            if !music_empty {
                 ui.checkbox(
                     &mut state.show_to_music,
-                    format!("As long as the music ({})", clock(whole(&music))),
+                    format!("As long as the music ({})", clock(music_whole)),
                 );
             }
-            let timed = music.is_empty() || !state.show_to_music;
+            let timed = music_empty || !state.show_to_music;
             if timed {
                 ui.horizontal(|ui| {
                     let label = ui.label("Show length");
@@ -308,7 +354,7 @@ fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             let seconds = if timed {
                 state.show_minutes * 60.0
             } else {
-                whole(&music)
+                music_whole
             };
             let busy = editor.maker.busy();
             let can = !busy && !editor.show_mode && !editor.project.surfaces.is_empty();

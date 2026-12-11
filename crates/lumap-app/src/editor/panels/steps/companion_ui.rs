@@ -269,11 +269,12 @@ fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
         if mood != editor.companion.mood {
             editor.apply_companion_command(CompanionCommand::SetMood(mood));
         }
-        if ui
-            .add(egui::Slider::new(&mut size, 0.10..=0.50).text("Screen size"))
-            .changed()
-        {
-            editor.companion_settings(|c| c.screen_size = [size, size]);
+        let r = ui.add(egui::Slider::new(&mut size, 0.10..=0.50).text("Screen size"));
+        if r.changed() {
+            editor.companion_settings_live(false, |c| c.screen_size = [size, size]);
+        }
+        if r.drag_stopped() || r.lost_focus() {
+            editor.commit();
         }
         if ui.checkbox(&mut speak_audio, "Speak aloud (TTS)").changed() {
             editor.companion_settings(|c| c.speak_audio = speak_audio);
@@ -415,17 +416,19 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
         }
         let mut idle_sleep = cfg.idle_sleep_seconds;
         let idle_lbl = ui.label("Idle sleep (s)");
-        if ui
+        let idle_resp = ui
             .add(
                 egui::DragValue::new(&mut idle_sleep)
                     .range(0.0..=3600.0)
                     .speed(1.0),
             )
             .labelled_by(idle_lbl.id)
-            .on_hover_text("Seconds of inactivity before mood switches to Sleepy (0 = off)")
-            .changed()
-        {
-            editor.companion_settings(|c| c.idle_sleep_seconds = idle_sleep);
+            .on_hover_text("Seconds of inactivity before mood switches to Sleepy (0 = off)");
+        if idle_resp.changed() {
+            editor.companion_settings_live(false, |c| c.idle_sleep_seconds = idle_sleep);
+        }
+        if idle_resp.drag_stopped() || idle_resp.lost_focus() {
+            editor.commit();
         }
     });
     ui.horizontal_wrapped(|ui| {
@@ -445,7 +448,10 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
             egui::WidgetInfo::labeled(egui::Role::Slider, true, "Maximum blur threshold")
         });
         if blur_resp.changed() {
-            editor.companion_settings(|c| c.max_blur_px = max_blur);
+            editor.companion_settings_live(false, |c| c.max_blur_px = max_blur);
+        }
+        if blur_resp.drag_stopped() || blur_resp.lost_focus() {
+            editor.commit();
         }
     });
     ui.horizontal_wrapped(|ui| {
@@ -457,14 +463,15 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.companion_settings(|c| c.auto_avoid_shadows = avoid_shadow);
         }
         let mut min_light = cfg.min_light;
-        if ui
-            .add_enabled(
-                avoid_shadow,
-                egui::Slider::new(&mut min_light, 0.05..=0.80).text("Min light"),
-            )
-            .changed()
-        {
-            editor.companion_settings(|c| c.min_light = min_light);
+        let light_resp = ui.add_enabled(
+            avoid_shadow,
+            egui::Slider::new(&mut min_light, 0.05..=0.80).text("Min light"),
+        );
+        if light_resp.changed() {
+            editor.companion_settings_live(false, |c| c.min_light = min_light);
+        }
+        if light_resp.drag_stopped() || light_resp.lost_focus() {
+            editor.commit();
         }
     });
 
@@ -808,11 +815,18 @@ fn surface_policy_section(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
+#[derive(Clone, PartialEq)]
+struct PreviewStamp {
+    cfg: lumap_core::companion::CompanionVisionConfig,
+    pos: [f32; 2],
+    allowed: Vec<String>,
+    blocked: Vec<String>,
+    dead_zones: usize,
+}
+
 #[derive(Clone)]
-struct AsyncPreviewRx {
-    rx: std::sync::Arc<
-        std::sync::Mutex<mpsc::Receiver<(Vec<u8>, Result<image::RgbaImage, String>)>>,
-    >,
+struct AsyncPreviewRx<T> {
+    rx: std::sync::Arc<std::sync::Mutex<mpsc::Receiver<(T, Result<image::RgbaImage, String>)>>>,
 }
 
 fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionConfig) {
@@ -830,12 +844,12 @@ fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionC
         let rx_key = ui.make_persistent_id("lumap-ai-view-rx");
 
         // Poll any finished background preview render without blocking egui paint.
-        let mut inflight: Option<AsyncPreviewRx> = ui.data(|d| d.get_temp(rx_key));
+        let mut inflight: Option<AsyncPreviewRx<PreviewStamp>> = ui.data(|d| d.get_temp(rx_key));
         if let Some(holder) = &inflight {
             let received = holder.rx.lock().ok().and_then(|rx| rx.try_recv().ok());
             if let Some((done_stamp, res)) = received {
                 ui.data_mut(|d| {
-                    d.remove::<AsyncPreviewRx>(rx_key);
+                    d.remove::<AsyncPreviewRx<PreviewStamp>>(rx_key);
                     d.insert_temp(stamp_key, done_stamp);
                     d.insert_temp(time_key, std::time::Instant::now());
                     match res {
@@ -844,12 +858,17 @@ fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionC
                                 [img.width() as usize, img.height() as usize],
                                 img.as_raw(),
                             );
-                            let tex = ui.ctx().load_texture(
-                                "lumap-ai-view-preview",
-                                cimg,
-                                egui::TextureOptions::LINEAR,
-                            );
-                            d.insert_temp(tex_key, tex);
+                            if let Some(mut tex) = d.get_temp::<egui::TextureHandle>(tex_key) {
+                                tex.set(cimg, egui::TextureOptions::LINEAR);
+                                d.insert_temp(tex_key, tex);
+                            } else {
+                                let tex = ui.ctx().load_texture(
+                                    "lumap-ai-view-preview",
+                                    cimg,
+                                    egui::TextureOptions::LINEAR,
+                                );
+                                d.insert_temp(tex_key, tex);
+                            }
                             d.remove::<String>(err_key);
                         }
                         Err(err) => {
@@ -864,16 +883,15 @@ fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionC
             }
         }
 
-        let stamp = (
-            cfg.clone(),
-            editor.companion.position,
-            editor.project.companion.allowed_surfaces.clone(),
-            editor.project.companion.blocked_surfaces.clone(),
-            editor.project.companion.dead_zones.len(),
-        );
+        let cur_stamp = PreviewStamp {
+            cfg: cfg.clone(),
+            pos: editor.companion.position,
+            allowed: editor.project.companion.allowed_surfaces.clone(),
+            blocked: editor.project.companion.blocked_surfaces.clone(),
+            dead_zones: editor.project.companion.dead_zones.len(),
+        };
         let prev_at: Option<std::time::Instant> = ui.data(|d| d.get_temp(time_key));
-        let prev_stamp: Option<Vec<u8>> = ui.data(|d| d.get_temp(stamp_key));
-        let cur_stamp = serde_json::to_vec(&stamp).unwrap_or_default();
+        let prev_stamp: Option<PreviewStamp> = ui.data(|d| d.get_temp(stamp_key));
         let stale = prev_at.is_none_or(|t| t.elapsed() >= std::time::Duration::from_millis(400))
             || prev_stamp.as_ref() != Some(&cur_stamp);
         if stale && inflight.is_none() {
@@ -899,7 +917,7 @@ fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionC
                     ui.data_mut(|d| {
                         d.insert_temp(
                             rx_key,
-                            AsyncPreviewRx {
+                            AsyncPreviewRx::<PreviewStamp> {
                                 rx: std::sync::Arc::new(std::sync::Mutex::new(rx)),
                             },
                         );

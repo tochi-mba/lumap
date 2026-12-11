@@ -17,16 +17,18 @@ pub fn stamp() -> String {
     format!("{secs}")
 }
 
-/// An RGBA buffer as a PNG reply.
+/// An RGBA buffer as a fast-compressed PNG reply.
 pub fn png_reply(width: u32, height: u32, rgba: Vec<u8>) -> Reply {
-    let Some(img) = image::RgbaImage::from_raw(width, height, rgba) else {
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    use image::{ExtendedColorType, ImageEncoder};
+    let expected = width as usize * height as usize * 4;
+    if rgba.len() != expected || width == 0 || height == 0 {
         return Reply::Error(500, "image has the wrong size".into());
-    };
-    let mut bytes = Vec::new();
-    match img.write_to(
-        &mut std::io::Cursor::new(&mut bytes),
-        image::ImageFormat::Png,
-    ) {
+    }
+    let mut bytes = Vec::with_capacity(expected / 4 + 128);
+    match PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Sub)
+        .write_image(&rgba, width, height, ExtendedColorType::Rgba8)
+    {
         Ok(()) => Reply::Png(bytes),
         Err(e) => Reply::Error(500, e.to_string()),
     }
@@ -484,8 +486,19 @@ pub fn vision(app: &mut LumapApp, name: &str, now: Instant) -> Reply {
 }
 
 fn gray_png(g: &Gray) -> Reply {
-    let img = Rgba::from_gray(g);
-    png_reply(img.width, img.height, img.data)
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    use image::{ExtendedColorType, ImageEncoder};
+    let expected = g.width as usize * g.height as usize;
+    if g.data.len() != expected || g.width == 0 || g.height == 0 {
+        return Reply::Error(500, "image has the wrong size".into());
+    }
+    let mut bytes = Vec::with_capacity(expected / 2 + 128);
+    match PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Sub)
+        .write_image(&g.data, g.width, g.height, ExtendedColorType::L8)
+    {
+        Ok(()) => Reply::Png(bytes),
+        Err(e) => Reply::Error(500, e.to_string()),
+    }
 }
 
 /// Draws each found surface's outline on a photo.

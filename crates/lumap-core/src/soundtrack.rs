@@ -143,6 +143,23 @@ impl Soundtrack {
         self.segments().last().map_or(0.0, |s| s.start + s.end)
     }
 
+    /// How long the music lasts when played to the end of its last song, ignoring `length`.
+    #[must_use]
+    pub fn total_seconds(&self) -> f64 {
+        let overlap = self.overlap();
+        let mut start = 0.0;
+        let mut end_total = 0.0;
+        for track in &self.tracks {
+            let seconds = length_of(track);
+            if seconds <= 0.0 {
+                break;
+            }
+            end_total = start + seconds;
+            start += seconds - overlap;
+        }
+        end_total
+    }
+
     /// The song heard at timeline time `t`: during a crossfade, the one coming in.
     #[must_use]
     pub fn track_at(&self, t: f64) -> Option<usize> {

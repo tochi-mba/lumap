@@ -14,7 +14,7 @@ pub fn canvas_overlay(ui: &mut egui::Ui, rect: Rect, clip: Rect, editor: &mut Ed
     }
     let mut consumed = false;
     let painter = ui.painter_at(clip);
-    draw_heatmap_and_spots(&painter, rect, editor);
+    draw_heatmap_and_spots(ui.ctx(), &painter, rect, editor);
 
     // Drag-to-draw a new dead zone rectangle on empty canvas space when draw mode is active.
     if editor.companion.draw_dead_zone && rect.width() > 4.0 && rect.height() > 4.0 {
@@ -148,11 +148,14 @@ pub fn canvas_overlay(ui: &mut egui::Ui, rect: Rect, clip: Rect, editor: &mut Ed
         }
     }
     if let Some((id, new_rect)) = updated_rect {
-        editor.companion_settings(|c| {
+        editor.companion_settings_live(false, |c| {
             if let Some(z) = c.dead_zones.iter_mut().find(|z| z.id == id) {
                 z.rect = new_rect;
             }
         });
+    }
+    if ui.input(|i| i.pointer.any_released()) {
+        editor.commit();
     }
 
     // Draggable companion screen & anchor dot.
@@ -197,7 +200,9 @@ pub fn canvas_overlay(ui: &mut egui::Ui, rect: Rect, clip: Rect, editor: &mut Ed
     if anchor_resp.dragged() {
         if let Some(p) = anchor_resp.interact_pointer_pos() {
             let [nx, ny] = to_norm(p, rect);
-            editor.companion_settings(|c| c.home = [nx.clamp(0.05, 0.95), ny.clamp(0.05, 0.95)]);
+            editor.companion_settings_live(false, |c| {
+                c.home = [nx.clamp(0.05, 0.95), ny.clamp(0.05, 0.95)];
+            });
             editor.apply_companion_command(CompanionCommand::Move {
                 x: Some(nx),
                 y: Some(ny),
@@ -208,31 +213,74 @@ pub fn canvas_overlay(ui: &mut egui::Ui, rect: Rect, clip: Rect, editor: &mut Ed
         }
         consumed = true;
     }
+    if anchor_resp.drag_stopped() {
+        editor.commit();
+    }
 
     consumed
 }
 
-fn draw_heatmap_and_spots(painter: &egui::Painter, rect: Rect, editor: &Editor) {
+fn draw_heatmap_and_spots(
+    ctx: &egui::Context,
+    painter: &egui::Painter,
+    rect: Rect,
+    editor: &Editor,
+) {
     if let Some(map) = &editor.companion.safe_map {
-        let cw = rect.width() / map.width.max(1) as f32;
-        let ch = rect.height() / map.height.max(1) as f32;
-        for iy in 0..map.height {
-            for ix in 0..map.width {
-                let state = map.cells[iy * map.width + ix];
-                let fill = match state {
-                    CellState::AutoBlur => crate::theme::SIGNAL.linear_multiply(0.14),
-                    CellState::AutoShadow => crate::theme::OVERLAY_SHADOW.linear_multiply(0.18),
-                    CellState::AutoClutter => crate::theme::OVERLAY_CLUTTER.linear_multiply(0.18),
-                    CellState::UserDeadZone => crate::theme::LIVE.linear_multiply(0.22),
-                    CellState::Clear | CellState::Unmapped => continue,
-                };
-                let cell = Rect::from_min_size(
-                    Pos2::new(rect.min.x + ix as f32 * cw, rect.min.y + iy as f32 * ch),
-                    Vec2::new(cw, ch),
-                );
-                painter.rect_filled(cell, 0.0, fill);
-            }
+        let tex_key = egui::Id::NULL.with("lumap-companion-heatmap-tex");
+        let hash_key = egui::Id::NULL.with("lumap-companion-heatmap-hash");
+        let mut hash = (map.width as u64) << 32 | (map.height as u64);
+        for &c in &map.cells {
+            hash = hash.rotate_left(5) ^ u64::from(c as u8).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         }
+        let cached: Option<(u64, egui::TextureHandle)> = ctx.data(|d| {
+            let prev_h: Option<u64> = d.get_temp(hash_key);
+            let prev_t: Option<egui::TextureHandle> = d.get_temp(tex_key);
+            prev_h.zip(prev_t)
+        });
+        let tex = match cached {
+            Some((h, t)) if h == hash => t,
+            prev => {
+                let (w, h) = (map.width.max(1), map.height.max(1));
+                let mut rgba = vec![0u8; w * h * 4];
+                for (i, &state) in map.cells.iter().enumerate() {
+                    let fill = match state {
+                        CellState::AutoBlur => crate::theme::SIGNAL.linear_multiply(0.14),
+                        CellState::AutoShadow => crate::theme::OVERLAY_SHADOW.linear_multiply(0.18),
+                        CellState::AutoClutter => {
+                            crate::theme::OVERLAY_CLUTTER.linear_multiply(0.18)
+                        }
+                        CellState::UserDeadZone => crate::theme::LIVE.linear_multiply(0.22),
+                        CellState::Clear | CellState::Unmapped => continue,
+                    };
+                    let off = i * 4;
+                    rgba[off..off + 4].copy_from_slice(&fill.to_array());
+                }
+                let image = egui::ColorImage::from_rgba_unmultiplied([w, h], &rgba);
+                let tex = match prev {
+                    Some((_, mut existing)) => {
+                        existing.set(image, egui::TextureOptions::NEAREST);
+                        existing
+                    }
+                    None => ctx.load_texture(
+                        "lumap-companion-heatmap",
+                        image,
+                        egui::TextureOptions::NEAREST,
+                    ),
+                };
+                ctx.data_mut(|d| {
+                    d.insert_temp(hash_key, hash);
+                    d.insert_temp(tex_key, tex.clone());
+                });
+                tex
+            }
+        };
+        painter.image(
+            tex.id(),
+            rect,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
     }
     for (idx, spot) in editor.companion.safe_spots.iter().take(4).enumerate() {
         let p = Pos2::new(

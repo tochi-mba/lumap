@@ -98,9 +98,9 @@ pub fn top_bar(
     editor: &mut Editor,
     state: &mut PanelState,
     settings: &Settings,
+    readiness: &crate::editor::state::Readiness,
     actions: &mut Actions,
 ) {
-    let readiness = editor.readiness();
     egui::Panel::top("lumap-top").show(ui, |ui| {
         let width_id = ui.scope_id().with("lumap-top-controls-width");
         let needed = ui
@@ -139,7 +139,7 @@ pub fn top_bar(
                     step.number(),
                     step.label(),
                     current,
-                    step.done(&readiness),
+                    step.done(readiness),
                 )
                 .on_hover_text(format!("Press {} to come here", step.number()))
                 .clicked()
@@ -276,7 +276,7 @@ fn menu(
             actions.open = true;
             ui.close();
         }
-        let recent = settings.existing_recent();
+        let recent = cached_existing_recent(ui.ctx(), settings);
         ui.add_enabled_ui(!recent.is_empty(), |ui| {
             ui.menu_button("Recent shows", |ui| {
                 for p in recent.iter().take(8) {
@@ -450,19 +450,53 @@ fn mappings_menu(
     });
 }
 
+/// Cached recent-shows lookup (2 s TTL) so open menus/start pages do not `stat()` every frame.
+pub(in crate::editor::panels) fn cached_existing_recent(
+    ctx: &egui::Context,
+    settings: &Settings,
+) -> Vec<std::path::PathBuf> {
+    #[derive(Clone)]
+    struct Cached {
+        at: std::time::Instant,
+        raw: Vec<std::path::PathBuf>,
+        existing: Vec<std::path::PathBuf>,
+    }
+    let key = egui::Id::NULL.with("lumap-existing-recent-cache");
+    let now = std::time::Instant::now();
+    if let Some(c) = ctx.data(|d| d.get_temp::<Cached>(key)) {
+        if c.raw == settings.recent
+            && now.saturating_duration_since(c.at) < std::time::Duration::from_secs(2)
+        {
+            return c.existing;
+        }
+    }
+    let existing = settings.existing_recent();
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            key,
+            Cached {
+                at: now,
+                raw: settings.recent.clone(),
+                existing: existing.clone(),
+            },
+        );
+    });
+    existing
+}
+
 /// The coach line under the top bar: what to do now, a shortcut for the first thing to do,
 /// and the way on to the next step once this one is done.
 pub fn coach(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
+    r: &crate::editor::state::Readiness,
     monitors: usize,
     actions: &mut Actions,
 ) {
     if state.coach_dismissed {
         return;
     }
-    let r = editor.readiness();
     let step = state.step;
     egui::Panel::top("lumap-coach")
         .frame(
@@ -477,7 +511,7 @@ pub fn coach(
                         .small()
                         .color(crate::theme::SIGNAL),
                 );
-                ui.add(egui::Label::new(RichText::new(step.coach(&r)).weak()).wrap());
+                ui.add(egui::Label::new(RichText::new(step.coach(r)).weak()).wrap());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let hide = ui
                         .small_button("×")
@@ -488,7 +522,7 @@ pub fn coach(
                     if hide.clicked() {
                         state.coach_dismissed = true;
                     }
-                    if step.done(&r) {
+                    if step.done(r) {
                         if let Some(next) = step.next() {
                             if crate::theme::primary_button(ui, &format!("Next: {}", next.label()))
                                 .clicked()

@@ -11,6 +11,38 @@ use lumap_core::params::ParamValue;
 use lumap_core::project::{BlendMode, Surface};
 use lumap_core::warp::{BezierMesh, WarpKind};
 
+fn cached_occlusion_note(
+    ctx: &egui::Context,
+    scan: &std::sync::Arc<crate::editor::scan::ScanData>,
+    surface: &Surface,
+) -> Option<String> {
+    #[derive(Clone)]
+    struct CachedOcc {
+        scan_ptr: usize,
+        warp: WarpKind,
+        note: Option<String>,
+    }
+    let scan_ptr = std::sync::Arc::as_ptr(scan) as usize;
+    let key = egui::Id::NULL.with(("lumap-occlusion-cache", &surface.id));
+    if let Some(hit) = ctx.data(|d| d.get_temp::<CachedOcc>(key)) {
+        if hit.scan_ptr == scan_ptr && hit.warp == surface.warp {
+            return hit.note;
+        }
+    }
+    let note = crate::editor::scan::surface::occlusion_note(scan, surface);
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            key,
+            CachedOcc {
+                scan_ptr,
+                warp: surface.warp.clone(),
+                note: note.clone(),
+            },
+        );
+    });
+    note
+}
+
 /// The surface panel.
 #[allow(clippy::too_many_lines)]
 pub fn surface_panel(
@@ -32,7 +64,7 @@ pub fn surface_panel(
     crate::theme::section_header(ui, "Content");
     super::content::warn(ui, editor, id);
     if let Some(scan) = editor.scans.get(&surface.output) {
-        if let Some(note) = crate::editor::scan::surface::occlusion_note(&scan, &surface) {
+        if let Some(note) = cached_occlusion_note(ui.ctx(), &scan, &surface) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(note).color(crate::theme::LIVE).small());
                 if ui
