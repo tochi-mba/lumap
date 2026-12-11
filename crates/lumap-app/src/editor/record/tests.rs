@@ -15,10 +15,10 @@ use std::sync::Mutex;
 
 const W: u32 = 64;
 const H: u32 = 36;
-const ROOMY: u64 = 100 * 1024 * 1024 * 1024;
+pub(super) const ROOMY: u64 = 100 * 1024 * 1024 * 1024;
 
 /// A lit room, `v` bright.
-fn room(v: u8) -> Frame {
+pub(super) fn room(v: u8) -> Frame {
     Frame::solid(W, H, [v, v, v, 255])
 }
 
@@ -34,15 +34,15 @@ fn sign() -> Frame {
 }
 
 /// A camera whose picture the test sets.
-struct Cam {
+pub(super) struct Cam {
     shown: Arc<Mutex<Frame>>,
     cameras: FakeCamera,
-    stream: Arc<dyn CameraStream>,
+    pub(super) stream: Arc<dyn CameraStream>,
 }
 
 impl Cam {
     /// Running cameras are shared by name across the whole process: each test names its own.
-    fn new(name: &str) -> Self {
+    pub(super) fn new(name: &str) -> Self {
         let shown = Arc::new(Mutex::new(Frame::solid(W, H, [0, 0, 0, 255])));
         let source = Arc::clone(&shown);
         let cameras = FakeCamera::stepped(
@@ -58,20 +58,21 @@ impl Cam {
     }
 
     /// The camera's next picture.
-    fn show(&self, picture: Frame) {
+    pub(super) fn show(&self, picture: Frame) {
         *self.shown.lock().unwrap() = picture;
         self.cameras.advance();
     }
 }
 
 /// A plan that records into `folders`, on a disk with `free` bytes left.
-fn plan(folders: &[&Path], free: &Arc<AtomicU64>) -> Plan {
+pub(super) fn plan(folders: &[&Path], free: &Arc<AtomicU64>) -> Plan {
     let free = Arc::clone(free);
     let space: Space = Arc::new(move |_| Some(free.load(Ordering::Acquire)));
     Plan {
         show: "Dream".into(),
         folders: folders.iter().map(|f| f.to_path_buf()).collect(),
         space,
+        crop: None,
     }
 }
 
@@ -256,6 +257,16 @@ fn falling_behind_costs_slots_that_are_counted_and_never_a_backlog() {
     assert!((outcome.missing - 149.0 / 30.0).abs() < 0.01, "{outcome:?}");
     assert!((outcome.seconds - 47.0 / 30.0).abs() < 0.01);
     assert!(outcome.summary().contains("0:05 is missing"));
+    // The film knows when it began, how long it is and what it left out: the music is laid
+    // under it by that.
+    let takes = lock(&rig.shared.report).takes.clone();
+    assert_eq!(takes.len(), 1);
+    assert_eq!(takes[0].file, dir.path().join("Dream - take 01.mp4"));
+    assert_eq!(takes[0].t0, rig.at(0));
+    assert!((takes[0].seconds - 47.0 / 30.0).abs() < 1e-9);
+    assert_eq!(takes[0].gaps.len(), 1);
+    let (at, len) = takes[0].gaps[0];
+    assert!((at - 16.0 / 30.0).abs() < 1e-9 && (len - 149.0 / 30.0).abs() < 1e-9);
 }
 
 #[test]
@@ -471,6 +482,11 @@ fn times_and_endings_read_plainly() {
         view(Phase::Finishing, 83.0).pill().as_deref(),
         Some("REC finishing")
     );
+    let adding = View {
+        sounding: true,
+        ..view(Phase::Finishing, 83.0)
+    };
+    assert_eq!(adding.pill().as_deref(), Some("REC adding the music"));
     let failed = Outcome {
         problem: Some("the disk is almost full".into()),
         ..Outcome::default()
@@ -479,10 +495,27 @@ fn times_and_endings_read_plainly() {
         failed.summary(),
         "Could not record: the disk is almost full."
     );
+    let film = |sound| Outcome {
+        files: vec!["takes/Dream - take 01.mp4".into()],
+        seconds: 83.0,
+        sound,
+        ..Outcome::default()
+    };
+    assert_eq!(
+        film(Sound::None).summary(),
+        "Recorded 1:23 to Dream - take 01.mp4."
+    );
+    assert_eq!(
+        film(Sound::Added).summary(),
+        "Recorded 1:23 to Dream - take 01.mp4. The show's music is in it."
+    );
+    let failed = film(Sound::Failed("the disk is full".into())).summary();
+    assert!(failed.starts_with("Recorded 1:23 to Dream - take 01.mp4. The music could not"));
+    assert!(failed.ends_with("be added (the disk is full), so the video is silent."));
 }
 
 /// Waits for something another thread brings about, for up to ten seconds.
-fn eventually(mut what: impl FnMut() -> bool) -> bool {
+pub(super) fn eventually(mut what: impl FnMut() -> bool) -> bool {
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
         if what() {

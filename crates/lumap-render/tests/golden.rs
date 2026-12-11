@@ -53,6 +53,10 @@ fn cases() -> Vec<(String, Project)> {
 fn scenes(project: &Project) -> Vec<Scene> {
     let (mut sources, errors) = SourceSet::open(project, &golden_dir());
     assert!(errors.is_empty(), "{errors:?}");
+    // Scans are named relative to the case file, as `lumap render` reads them.
+    let (scans, warnings) = lumap_render::room::load_scans(project, &golden_dir().join("cases"));
+    assert!(warnings.is_empty(), "{warnings:?}");
+    lumap_render::room::attach(project, &scans, &mut sources);
     sources.poll();
     project
         .outputs
@@ -80,9 +84,13 @@ fn software_matches_goldens() {
         for scene in scenes(&project) {
             let golden = golden_dir().join(format!("{name}.{}.png", scene.output_id));
             let actual = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
-            if update || !golden.exists() {
+            if update {
                 actual.save(&golden).unwrap();
                 eprintln!("wrote {}", golden.display());
+                continue;
+            }
+            if !golden.exists() {
+                failures.push(format!("missing golden PNG: {}", golden.display()));
                 continue;
             }
             let expected = image::open(&golden).unwrap().to_rgba8();
@@ -116,11 +124,12 @@ fn gpu_matches_software_oracle() {
             let d = diff(&oracle, &actual, Thresholds::GPU.tolerance).unwrap();
             eprintln!("{name}.{}: gpu vs software {d:?}", scene.output_id);
             if !Thresholds::GPU.accepts(&d) {
-                let base = golden_dir().join(format!("{name}.{}", scene.output_id));
-                actual.save(base.with_extension("gpu.actual.png")).unwrap();
+                actual
+                    .save(golden_dir().join(format!("{name}.{}.gpu.actual.png", scene.output_id)))
+                    .unwrap();
                 diff_image(&oracle, &actual, Thresholds::GPU.tolerance)
                     .unwrap()
-                    .save(base.with_extension("gpu.diff.png"))
+                    .save(golden_dir().join(format!("{name}.{}.gpu.diff.png", scene.output_id)))
                     .unwrap();
                 failures.push(format!("{name}.{}: {d:?}", scene.output_id));
             }
@@ -131,6 +140,73 @@ fn gpu_matches_software_oracle() {
         "GPU/software mismatches:\n{}",
         failures.join("\n")
     );
+}
+
+#[test]
+fn a_surfaces_level_dims_its_colour_the_same_on_the_gpu_as_in_the_oracle() {
+    let mut project = demo_project();
+    for s in &mut project.surfaces {
+        s.level = 0.35;
+    }
+    let dim = &scenes(&project)[1];
+    let full = &scenes(&demo_project())[1];
+    let (a, b) = (
+        software::render_at(dim, GOLDEN_W, GOLDEN_H),
+        software::render_at(full, GOLDEN_W, GOLDEN_H),
+    );
+    let sum = |img: &image::RgbaImage| {
+        img.pixels()
+            .map(|p| u64::from(p.0[0]) + u64::from(p.0[1]) + u64::from(p.0[2]))
+            .sum::<u64>()
+    };
+    assert!(sum(&b) > 0);
+    let ratio = sum(&a) as f64 / sum(&b) as f64;
+    assert!((0.3..0.45).contains(&ratio), "{ratio}");
+    let Some(mut gpu) = gpu() else { return };
+    let actual = gpu.render_to_image(dim, GOLDEN_W, GOLDEN_H).unwrap();
+    let d = diff(&a, &actual, Thresholds::GPU.tolerance).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+}
+
+#[test]
+fn a_source_quad_is_drawn_in_perspective_the_same_on_the_gpu_as_in_the_oracle() {
+    use lumap_core::geom::Vec2;
+    // The whole source as a quad draws exactly what no quad does.
+    let mut whole = demo_project();
+    for s in &mut whole.surfaces {
+        s.source_quad = Some([
+            Vec2::new(0.0, 0.0),
+            Vec2::new(1.0, 0.0),
+            Vec2::new(1.0, 1.0),
+            Vec2::new(0.0, 1.0),
+        ]);
+        s.crop = lumap_core::project::Crop::default();
+    }
+    let mut plain = demo_project();
+    for s in &mut plain.surfaces {
+        s.crop = lumap_core::project::Crop::default();
+    }
+    let a = software::render_at(&scenes(&whole)[1], GOLDEN_W, GOLDEN_H);
+    let b = software::render_at(&scenes(&plain)[1], GOLDEN_W, GOLDEN_H);
+    let d = diff(&a, &b, 1).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+    // A leaning part of the source: the GPU draws it as the oracle does.
+    let mut leaning = demo_project();
+    for s in &mut leaning.surfaces {
+        s.source_quad = Some([
+            Vec2::new(0.1, 0.2),
+            Vec2::new(0.7, 0.05),
+            Vec2::new(0.9, 0.95),
+            Vec2::new(0.2, 0.8),
+        ]);
+    }
+    let scene = &scenes(&leaning)[1];
+    let expected = software::render_at(scene, GOLDEN_W, GOLDEN_H);
+    assert_ne!(expected, b, "the quad changes what is drawn");
+    let Some(mut gpu) = gpu() else { return };
+    let actual = gpu.render_to_image(scene, GOLDEN_W, GOLDEN_H).unwrap();
+    let d = diff(&expected, &actual, Thresholds::GPU.tolerance).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
 }
 
 #[test]

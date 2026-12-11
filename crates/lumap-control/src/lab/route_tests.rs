@@ -27,25 +27,32 @@ fn every_get_route() {
     assert_eq!(
         ok("GET", "/lab/camera.png", ""),
         LabRequest::Camera {
-            settle_ms: 300,
-            frames: 3
+            settle_ms: None,
+            frames: None
         }
     );
     assert_eq!(
         ok("GET", "/lab/camera.png?settle_ms=0&frames=60", ""),
         LabRequest::Camera {
-            settle_ms: 0,
-            frames: 60
+            settle_ms: Some(0),
+            frames: Some(60)
         }
     );
     assert_eq!(
         ok("GET", "/lab/camera.png?&frames=1&", ""),
         LabRequest::Camera {
-            settle_ms: 300,
-            frames: 1
+            settle_ms: None,
+            frames: Some(1)
         }
     );
     assert_eq!(ok("GET", "/lab/camera.json", ""), LabRequest::CameraInfo);
+    assert_eq!(ok("GET", "/lab/camera/drift", ""), LabRequest::CameraDrift);
+    assert_eq!(
+        ok("GET", "/lab/surface/face/pins", ""),
+        LabRequest::Pins {
+            surface: "face".into()
+        }
+    );
     assert_eq!(
         ok("GET", "/lab/projector/left.png", ""),
         LabRequest::Projector { id: "left".into() }
@@ -62,6 +69,12 @@ fn every_get_route() {
         );
     }
     assert_eq!(
+        ok("GET", "/lab/scan/p_2-b/features.json", ""),
+        LabRequest::ScanFeatures {
+            projector: "p_2-b".into()
+        }
+    );
+    assert_eq!(
         ok("GET", "/lab/found/left", ""),
         LabRequest::Found {
             projector: "left".into()
@@ -71,6 +84,35 @@ fn every_get_route() {
         ok("GET", "/lab/vision/shadow_mask.png", ""),
         LabRequest::Vision {
             name: "shadow_mask".into()
+        }
+    );
+    assert_eq!(
+        ok("GET", "/lab/companion/zones.json", ""),
+        LabRequest::CompanionZones
+    );
+    assert_eq!(
+        ok("GET", "/lab/companion/events.json", ""),
+        LabRequest::CompanionEvents { since: 0 }
+    );
+    assert_eq!(
+        ok("GET", "/lab/companion/events.json?since=7", ""),
+        LabRequest::CompanionEvents { since: 7 }
+    );
+    assert_eq!(
+        ok(
+            "GET",
+            "/lab/companion/view.png?mode=split&mask_blur=1&mask_fill=transparent&w=320&h=180",
+            ""
+        ),
+        LabRequest::CompanionView {
+            patch: Box::new(lumap_core::companion::CompanionVisionPatch {
+                mode: Some(lumap_core::companion::CompanionViewMode::SplitCompare),
+                mask_blurry_zones: Some(true),
+                mask_fill: Some(lumap_core::companion::ZoneMaskStyle::Transparent),
+                width: Some(320),
+                height: Some(180),
+                ..Default::default()
+            })
         }
     );
 }
@@ -85,9 +127,63 @@ fn every_post_route() {
         ok(
             "POST",
             "/lab/act",
+            r#"[{"do":"snap_edges","surface":"box","reach":8},{"do":"make_level","surface":"box"}]"#
+        ),
+        LabRequest::Act(vec![
+            Action::SnapEdges {
+                surface: "box".into(),
+                reach: Some(8.0),
+            },
+            Action::MakeLevel {
+                surface: "box".into(),
+            },
+        ])
+    );
+    assert_eq!(
+        refused(
+            "POST",
+            "/lab/act",
+            r#"[{"do":"snap_edges","surface":"box","reach":50}]"#
+        )
+        .0,
+        400
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/act",
             " \n{\"actions\":[{\"do\":\"undo\"},{\"do\":\"redo\"}]}"
         ),
         LabRequest::Act(vec![Action::Undo, Action::Redo])
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/act",
+            r#"[{"do":"scan_closer","surface":"box"},
+                {"do":"scan_closer","box":[10,20,110,90],"projector":"left"}]"#
+        ),
+        LabRequest::Act(vec![
+            Action::ScanCloser {
+                surface: Some("box".into()),
+                area: None,
+                projector: None
+            },
+            Action::ScanCloser {
+                surface: None,
+                area: Some([10, 20, 110, 90]),
+                projector: Some("left".into())
+            },
+        ])
+    );
+    assert_eq!(
+        refused(
+            "POST",
+            "/lab/act",
+            r#"[{"do":"scan_closer","box":[1,2,3]}]"#
+        )
+        .0,
+        400
     );
     assert_eq!(
         ok("POST", "/lab/ui", r#"{"kind":"click","label":"Map"}"#),
@@ -101,23 +197,159 @@ fn every_post_route() {
         LabRequest::Record { seconds: 5.0 }
     );
     assert_eq!(
-        ok("POST", "/lab/record", r#"{"seconds":600}"#),
-        LabRequest::Record { seconds: 600.0 }
+        ok("POST", "/lab/record", r#"{"seconds":120}"#),
+        LabRequest::Record { seconds: 120.0 }
     );
     for every in ["", " \r\n", "{}"] {
         assert_eq!(
             ok("POST", "/lab/scan", every),
-            LabRequest::Scan { projector: None },
+            LabRequest::Scan {
+                projector: None,
+                careful: false,
+                closeups: true
+            },
             "{every:?}"
         );
     }
     assert_eq!(
         ok("POST", "/lab/scan", r#"{"projector":"left"}"#),
         LabRequest::Scan {
-            projector: Some("left".into())
+            projector: Some("left".into()),
+            careful: false,
+            closeups: true
         }
     );
+    assert_eq!(
+        ok("POST", "/lab/scan", r#"{"careful":true}"#),
+        LabRequest::Scan {
+            projector: None,
+            careful: true,
+            closeups: true
+        }
+    );
+    assert_eq!(
+        ok("POST", "/lab/scan", r#"{"closeups":false}"#),
+        LabRequest::Scan {
+            projector: None,
+            careful: false,
+            closeups: false
+        }
+    );
+    assert_eq!(refused("POST", "/lab/scan", r#"{"closeups":"no"}"#).0, 400);
+    assert_eq!(refused("POST", "/lab/scan", r#"{"careful":"yes"}"#).0, 400);
     assert_eq!(ok("POST", "/lab/realign", ""), LabRequest::Realign);
+    assert_eq!(
+        ok("POST", "/lab/locate_controller", ""),
+        LabRequest::LocateController
+    );
+    assert_eq!(
+        ok("POST", "/lab/locate_controller", "{}"),
+        LabRequest::LocateController
+    );
+    assert_eq!(status("GET", "/lab/locate_controller", ""), 405);
+    assert_eq!(
+        status("POST", "/lab/locate_controller", r#"{"bogus":1}"#),
+        400
+    );
+    assert_eq!(
+        ok("POST", "/lab/projector_check", r#"{"projector":"wall"}"#),
+        LabRequest::ProjectorCheck {
+            projector: "wall".into()
+        }
+    );
+    assert_eq!(refused("POST", "/lab/projector_check", "{}").0, 400);
+    assert_eq!(refused("GET", "/lab/projector_check", "").0, 405);
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/closeup",
+            r#"{"projector":"wall","box":[480,840,256,256]}"#
+        ),
+        LabRequest::Closeup {
+            projector: "wall".into(),
+            area: [480, 840, 256, 256],
+            levels: None,
+            finest: None,
+            slow: false,
+        }
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/closeup",
+            r#"{"projector":"wall","box":[0,0,64,64],"level":50,"low":12,"finest":3}"#
+        ),
+        LabRequest::Closeup {
+            projector: "wall".into(),
+            area: [0, 0, 64, 64],
+            levels: Some((50, 12)),
+            finest: Some(3),
+            slow: false,
+        }
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/closeup",
+            r#"{"projector":"wall","box":[0,0,64,64],"slow":true}"#
+        ),
+        LabRequest::Closeup {
+            projector: "wall".into(),
+            area: [0, 0, 64, 64],
+            levels: None,
+            finest: None,
+            slow: true,
+        }
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/outline_check",
+            r#"{"projector":"wall","points":[[10,10],[90,12],[50,80]],"step":"darker"}"#
+        ),
+        LabRequest::OutlineCheck {
+            projector: "wall".into(),
+            outlines: vec![vec![[10.0, 10.0], [90.0, 12.0], [50.0, 80.0]]],
+            many: false,
+            step: "darker".into(),
+            reach: None,
+        }
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/outline_check",
+            r#"{"projector":"wall","outlines":[[[1,1],[9,1],[5,8]],[[20,1],[29,1],[25,8]]]}"#
+        ),
+        LabRequest::OutlineCheck {
+            projector: "wall".into(),
+            outlines: vec![
+                vec![[1.0, 1.0], [9.0, 1.0], [5.0, 8.0]],
+                vec![[20.0, 1.0], [29.0, 1.0], [25.0, 8.0]],
+            ],
+            many: true,
+            step: "either".into(),
+            reach: None,
+        }
+    );
+    for bad in [
+        r#"{"projector":"wall","points":[[1,1],[2,2]]}"#,
+        r#"{"projector":"wall","points":[[1,1],[2,2],[3,9]],"step":"sideways"}"#,
+        r#"{"projector":"wall","points":[[1,1],[2,2],[3,9]],"reach":40}"#,
+        r#"{"projector":"wall"}"#,
+        r#"{"projector":"wall","outlines":[]}"#,
+        r#"{"projector":"wall","outlines":[[[1,1],[2,2]]]}"#,
+        r#"{"projector":"wall","points":[[1,1],[2,2],[3,9]],"outlines":[[[1,1],[2,2],[3,9]]]}"#,
+    ] {
+        assert_eq!(refused("POST", "/lab/outline_check", bad).0, 400, "{bad}");
+    }
+    for bad in [
+        r#"{"projector":"wall","box":[0,0,64,64],"level":50}"#,
+        r#"{"projector":"wall","box":[0,0,64,64],"level":10,"low":12}"#,
+        r#"{"projector":"wall","box":[0,0,64,64],"finest":9}"#,
+    ] {
+        assert_eq!(refused("POST", "/lab/closeup", bad).0, 400, "{bad}");
+    }
 }
 
 #[test]
@@ -222,7 +454,7 @@ fn bodies_are_checked() {
     }
     assert_eq!(refused("POST", "/lab/act", "[]").1, "no actions to run");
     assert_eq!(status("POST", "/lab/ui", r#"{"kind":"tickle"}"#), 400);
-    for body in ["{}", r#"{"seconds":0}"#, r#"{"seconds":600.5}"#] {
+    for body in ["{}", r#"{"seconds":0}"#, r#"{"seconds":120.5}"#] {
         assert_eq!(status("POST", "/lab/record", body), 400, "{body}");
     }
     assert_eq!(status("POST", "/lab/scan", "[1"), 400);
@@ -298,6 +530,10 @@ fn the_wire_format_of_every_action() {
         {"do": "add_surface", "projector": "left"},
         {"do": "straight_screen", "projector": "left"},
         {"do": "straight_screen", "projector": "left", "clear": true},
+        {"do": "outline_surface", "projector": "left",
+         "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
+        {"do": "outline_surface", "projector": "left", "name": "bowl", "guard": 0,
+         "points": [[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]]},
         {"do": "set_corners", "surface": "wall",
          "corners": [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]]},
         {"do": "apply_look", "look": "Aurora"},
@@ -305,6 +541,11 @@ fn the_wire_format_of_every_action() {
         {"do": "store_cue", "name": "Intro", "fade": 2.0},
         {"do": "go"},
         {"do": "go", "cue": "c2"},
+        {"do": "stop_show"},
+        {"do": "add_songs", "paths": ["a.flac", "b.mp3"]},
+        {"do": "make_show"},
+        {"do": "make_show", "minutes": 10.0},
+        {"do": "clear_show"},
         {"do": "identify"},
         {"do": "overlay", "projector": "left", "overlay": "grid"},
         {"do": "show_pattern", "projector": "left", "pattern": {"kind": "solid", "rgb": [255, 255, 255]}},
@@ -331,7 +572,7 @@ fn the_wire_format_of_every_action() {
             path: "show.lumap.toml".into(),
         },
         Action::Demo,
-        Action::New,
+        Action::New { keep: None },
         Action::Save { path: None },
         Action::Save {
             path: Some("copy.lumap.toml".into()),
@@ -343,6 +584,8 @@ fn the_wire_format_of_every_action() {
         },
         Action::AddSurface {
             projector: "left".into(),
+            name: None,
+            corners: None,
         },
         Action::StraightScreen {
             projector: "left".into(),
@@ -351,6 +594,18 @@ fn the_wire_format_of_every_action() {
         Action::StraightScreen {
             projector: "left".into(),
             clear: true,
+        },
+        Action::OutlineSurface {
+            projector: "left".into(),
+            points: vec![[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]],
+            name: None,
+            guard: None,
+        },
+        Action::OutlineSurface {
+            projector: "left".into(),
+            points: vec![[0.2, 0.2], [0.6, 0.25], [0.4, 0.7]],
+            name: Some("bowl".into()),
+            guard: Some(0.0),
         },
         Action::SetCorners {
             surface: "wall".into(),
@@ -372,6 +627,15 @@ fn the_wire_format_of_every_action() {
         Action::Go {
             cue: Some("c2".into()),
         },
+        Action::StopShow,
+        Action::AddSongs {
+            paths: vec!["a.flac".into(), "b.mp3".into()],
+        },
+        Action::MakeShow { minutes: None },
+        Action::MakeShow {
+            minutes: Some(10.0),
+        },
+        Action::ClearShow,
         Action::Identify,
         Action::Overlay {
             projector: "left".into(),
@@ -396,9 +660,14 @@ fn the_wire_format_of_every_action() {
         Action::Redo,
         Action::Wait { ms: 250 },
         Action::Camera {
-            device: "Integrated Webcam".into(),
+            device: Some("Integrated Webcam".into()),
+            hold: None,
+            busy: None,
         },
-        Action::Recording { on: true },
+        Action::Recording {
+            on: true,
+            name: None,
+        },
     ];
     let actions: Vec<Action> = serde_json::from_value(wire.clone()).unwrap();
     assert_eq!(actions, expected);
@@ -475,8 +744,8 @@ fn requests_serialise_for_logs_and_read_back() {
         LabRequest::State,
         LabRequest::Act(vec![Action::Demo]),
         LabRequest::Camera {
-            settle_ms: 300,
-            frames: 3,
+            settle_ms: Some(300),
+            frames: Some(3),
         },
         LabRequest::ScanImage {
             projector: "left".into(),

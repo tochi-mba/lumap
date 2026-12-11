@@ -14,12 +14,15 @@ struct Shortcuts {
     save_as: bool,
     open: bool,
     new: bool,
+    palette: bool,
     duplicate: bool,
     show: bool,
     escape: bool,
     go: bool,
     delete: bool,
     blackout: bool,
+    ambient: bool,
+    mute: bool,
     record: bool,
     identify: bool,
     grid: bool,
@@ -38,8 +41,75 @@ impl LumapApp {
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
         let typing = ctx.egui_wants_keyboard_input();
-        let k = ctx.input_mut(|i| read_keys(i, typing));
+        let pad = self.sync_gamepad();
+        let game_active = self.editor.builtin_game_active();
+        if game_active && !typing {
+            let mut input = ctx.input(|i| lumap_core::arcade::ArcadeInput {
+                left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
+                right: i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D),
+                axis_x: 0.0,
+                launch: i.key_pressed(egui::Key::Space),
+                restart: i.key_pressed(egui::Key::R),
+                pointer_x: None,
+            });
+            self.editor.apply_gamepad(pad, &mut input);
+            self.editor.tick_builtin_game(now, input);
+            self.flush_gamepad_rumble();
+        }
+        let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
+        if k.escape {
+            if self.panels.help || self.panels.settings_open {
+                self.panels.help = false;
+                self.panels.settings_open = false;
+                return;
+            }
+            if self.editor.pending.is_some() {
+                self.editor.pending = None;
+                return;
+            }
+            if self.panels.golive {
+                self.panels.golive = false;
+                return;
+            }
+            if self.panels.save_mapping_open {
+                self.panels.save_mapping_open = false;
+                self.panels.mapping_focus_pending = false;
+                return;
+            }
+            if self.panels.palette.open {
+                self.panels.palette.open = false;
+                self.panels.palette.focus_pending = false;
+                return;
+            }
+        }
+        let modal_open = self.editor.pending.is_some()
+            || self.editor.recovery.is_some()
+            || self.panels.golive
+            || self.panels.save_mapping_open
+            || self.panels.settings_open
+            || self.panels.palette.open;
+        if self.panels.home {
+            if !live && !modal_open {
+                if k.open {
+                    self.open_dialog();
+                }
+                if k.new {
+                    self.request(Pending::New);
+                }
+            }
+            if k.help && !typing && !modal_open {
+                self.panels.help = !self.panels.help;
+            }
+            return;
+        }
+        if k.palette && !self.panels.home && !live {
+            self.panels.palette.toggle();
+            return;
+        }
+        if modal_open {
+            return;
+        }
         if !typing && !live {
             if k.undo {
                 self.editor.undo();
@@ -64,14 +134,18 @@ impl LumapApp {
             }
         }
         // F10 only goes live; leaving show mode always takes Escape twice.
-        if k.show && !live {
+        if k.show && !live && !typing {
             self.panels.golive = false;
             self.editor.enter_show_mode();
         }
         if k.escape {
-            if self.panels.help || self.panels.settings_open {
-                self.panels.help = false;
-                self.panels.settings_open = false;
+            if self.canvas.tool != super::canvas::Tool::Edit {
+                self.canvas.tool = super::canvas::Tool::Edit;
+                self.canvas.picked = None;
+                return;
+            }
+            if !live && game_active {
+                self.editor.stop_builtin_game();
             } else {
                 self.editor.press_escape(now, Duration::from_secs(2));
             }
@@ -88,6 +162,20 @@ impl LumapApp {
         if k.blackout {
             let clock = self.editor.sources.time();
             self.editor.toggle_blackout(clock);
+        }
+        if game_active {
+            if k.help {
+                self.panels.help = !self.panels.help;
+            }
+            return;
+        }
+        if k.ambient && self.editor.current_ambient_drawable() {
+            self.editor.ambient_toggle();
+        }
+        if k.mute {
+            let on = !self.editor.project.ambient.sound;
+            self.editor.ambient_settings(|a| a.sound = on);
+            self.editor.status = format!("ambient sound {}", if on { "on" } else { "muted" });
         }
         if k.record {
             self.record_key(now);
@@ -122,7 +210,11 @@ impl LumapApp {
             }
         }
         if k.stage {
-            self.canvas.stage = !self.canvas.stage;
+            self.canvas.view = if self.canvas.is_stage() {
+                super::canvas::CanvasView::Projector
+            } else {
+                super::canvas::CanvasView::Stage
+            };
         }
         if k.gamma_down || k.gamma_up {
             if let Some(id) = self.canvas.output.clone() {
@@ -146,21 +238,37 @@ impl LumapApp {
 /// Ctrl+Z and the arrows included, is left for the field. The Shift variants are matched
 /// before the plain ones, because egui's matching ignores an extra Shift: otherwise
 /// Ctrl+Shift+Z would undo and Ctrl+Shift+S would save.
-fn read_keys(i: &mut egui::InputState, typing: bool) -> Shortcuts {
+fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Shortcuts {
     use egui::{Key, Modifiers};
     let shift_cmd = Modifiers::COMMAND | Modifiers::SHIFT;
     let save_as = i.consume_key(shift_cmd, Key::S);
     let save = !save_as && i.consume_key(Modifiers::COMMAND, Key::S);
     let open = i.consume_key(Modifiers::COMMAND, Key::O);
     let new = i.consume_key(Modifiers::COMMAND, Key::N);
-    let show = i.consume_key(Modifiers::NONE, Key::F10);
+    let palette = i.consume_key(Modifiers::COMMAND, Key::K);
     if typing {
         return Shortcuts {
             save,
             save_as,
             open,
             new,
+            palette,
+            ..Shortcuts::default()
+        };
+    }
+    let show = i.consume_key(Modifiers::NONE, Key::F10);
+    if game_active {
+        return Shortcuts {
+            save,
+            save_as,
+            open,
+            new,
             show,
+            escape: i.consume_key(Modifiers::NONE, Key::Escape),
+            blackout: i.consume_key(Modifiers::NONE, Key::B),
+            help: i.consume_key(Modifiers::NONE, Key::Questionmark)
+                || i.consume_key(Modifiers::SHIFT, Key::Slash)
+                || i.consume_key(Modifiers::NONE, Key::F1),
             ..Shortcuts::default()
         };
     }
@@ -173,6 +281,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool) -> Shortcuts {
         save_as,
         open,
         new,
+        palette,
         show,
         duplicate: i.consume_key(Modifiers::COMMAND, Key::D),
         escape: i.consume_key(Modifiers::NONE, Key::Escape),
@@ -180,6 +289,8 @@ fn read_keys(i: &mut egui::InputState, typing: bool) -> Shortcuts {
         delete: i.consume_key(Modifiers::NONE, Key::Delete)
             || i.consume_key(Modifiers::NONE, Key::Backspace),
         blackout: i.consume_key(Modifiers::NONE, Key::B),
+        ambient: i.consume_key(Modifiers::NONE, Key::A),
+        mute: i.consume_key(Modifiers::NONE, Key::M),
         record: i.consume_key(Modifiers::NONE, Key::R),
         identify: i.consume_key(Modifiers::NONE, Key::I),
         grid: i.consume_key(Modifiers::NONE, Key::G),

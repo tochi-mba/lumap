@@ -10,6 +10,7 @@ use crate::editor::camera::fakes::{eventually, Slow};
 use crate::editor::camera::CameraHub;
 use lumap_core::project::{Output, Project};
 use lumap_sources::live_input::camera::{CameraInfo, FakeCamera, FrameFn};
+use lumap_vision::graycode::DecodeSettings;
 use lumap_vision::studio::{self, CameraModel, Room};
 use std::sync::Mutex;
 

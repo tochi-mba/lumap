@@ -8,20 +8,37 @@
     clippy::unwrap_used
 )]
 
+mod ambient_sound;
 mod camera;
 mod canvas;
+mod displays;
+mod focus_view;
+mod frame;
 mod handles;
 mod helpers;
+mod idle;
 mod journal;
+mod jukebox;
 mod lab;
+mod levels;
+pub(crate) mod light_bridge;
 mod live;
+mod live_camera;
+mod moved;
 mod outputs;
+mod pace;
 mod panels;
 mod record;
+mod resume;
 mod room;
-mod scan;
+pub(crate) mod room_canvas;
+mod room_view;
+pub(crate) mod scan;
 mod shortcuts;
+mod showmaker;
+mod square;
 mod stage;
+mod startup;
 mod state;
 mod thumbs;
 #[cfg(test)]
@@ -37,7 +54,9 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+pub use displays::MonitorInfo;
 pub use helpers::{apply_ffmpeg_path, monitor_at, physical_to_points, scene_for};
+pub use resume::{resume, Resumed};
 pub use state::{AlignOp, Editor, Pending, Selection};
 
 use crate::settings::Settings;
@@ -65,34 +84,28 @@ pub struct Launch {
     pub remote_port: Option<u16>,
     /// Serve the lab's automation API on this local port (`0` = any free port).
     pub lab: Option<u16>,
-}
-
-/// A monitor the OS reported at startup.
-#[derive(Debug, Clone, PartialEq)]
-pub struct MonitorInfo {
-    /// OS name, e.g. `\\.\DISPLAY2`.
-    pub name: String,
-    /// Origin in physical pixels of the virtual desktop.
-    pub x: i32,
-    /// Origin in physical pixels of the virtual desktop.
-    pub y: i32,
-    /// Size in physical pixels.
-    pub width: u32,
-    /// Size in physical pixels.
-    pub height: u32,
-    /// DPI scale.
-    pub scale: f64,
+    /// lumap started itself again after the graphics card stopped answering.
+    pub resumed: Option<Resumed>,
+    /// Started with the computer: live at once, the ambient scene up (see `Editor::start_up`).
+    pub start_up: bool,
 }
 
 /// Runs the editor until the window closes.
 pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
     let settings = Settings::load();
-    let editor = match &launch.project {
+    // `lumap show` with no file: the show opened last.
+    let last = launch
+        .show
+        .then(|| settings.existing_recent().into_iter().next());
+    let editor = match launch.project.as_ref().or(last.flatten().as_ref()) {
         Some(path) => {
             let mut editor = Editor::open(path)?;
             if let Some(auto) = crate::autosave::recoverable(path) {
                 editor.status = format!("autosave found: {}", auto.display());
                 editor.recovery = Some(auto);
+            }
+            if let Some(resumed) = &launch.resumed {
+                resume(&mut editor, resumed);
             }
             editor
         }
@@ -100,6 +113,9 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
         None => Editor::new(demo_project(), None),
     };
     let mut launch_for_app = launch.clone();
+    // With no show to go live with, the editor opens instead of the demo going live.
+    launch_for_app.show &= editor.path.is_some();
+    launch_for_app.start_up &= editor.path.is_some();
     launch_for_app.osc_port = Some(launch.osc_port.unwrap_or(settings.osc_port));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -192,7 +208,7 @@ pub struct LumapApp {
     _watchdog: Option<Watchdog>,
     canvas: canvas::CanvasState,
     panels: panels::PanelState,
-    frame_times: std::collections::VecDeque<Instant>,
+    pace: pace::Pace,
     last_title: String,
     /// Per-output-window interaction state.
     wall: HashMap<String, outputs::OutputUiState>,
@@ -228,6 +244,22 @@ pub struct LumapApp {
     record: record::Recorder,
     /// Last user-visible and operational state written to the run journal.
     journal: journal::Journal,
+    /// What runs when the computer starts.
+    start_up: startup::StartUp,
+    /// When the displays were last listed, looking for a projector's that was missing.
+    displays_listed: Option<Instant>,
+    /// Set by UI actions to refresh `self.monitors` on the next `eframe::App` tick.
+    rescan_displays: bool,
+    /// When the OS power / Energy Saver probe was last sampled into `last_power_reading`.
+    power_checked_at: Option<Instant>,
+    /// Latest OS power / battery snapshot used by [`crate::settings::evaluate_power`].
+    last_power_reading: lumap_sources::live_input::device_status::Reading,
+    /// Last recovery signature written via `recover::note` to avoid per-frame clones/locks.
+    last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
+    /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len())` used to prune GPU caches.
+    last_prune_key: (u64, usize, usize, usize),
+    /// Last timestamp Content-step library thumbnails were all polled (~5 Hz throttle).
+    last_library_poll: Option<Instant>,
 }
 
 impl LumapApp {
@@ -243,7 +275,9 @@ impl LumapApp {
                 log::warn!("remote: {e}");
             }
         }
-        if launch.show {
+        if launch.start_up {
+            editor.start_up();
+        } else if launch.show || launch.resumed.as_ref().is_some_and(|r| r.show) {
             editor.enter_show_mode();
         }
         let heartbeat = Heartbeat::new();
@@ -263,7 +297,7 @@ impl LumapApp {
             _watchdog: watchdog,
             canvas: canvas::CanvasState::default(),
             panels: panels::PanelState::default(),
-            frame_times: std::collections::VecDeque::new(),
+            pace: pace::Pace::default(),
             last_title: String::new(),
             wall: HashMap::new(),
             settings: Settings::default(),
@@ -282,6 +316,14 @@ impl LumapApp {
             live: live::LiveState::default(),
             record: record::Recorder::platform(),
             journal: journal::Journal::default(),
+            start_up: startup::StartUp::new(lumap_sources::live_input::startup::platform()),
+            displays_listed: None,
+            rescan_displays: false,
+            power_checked_at: None,
+            last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
+            last_resume: None,
+            last_prune_key: (0, 0, 0, 0),
+            last_library_poll: None,
         }
         .on_first_open_step()
     }
@@ -303,7 +345,11 @@ impl LumapApp {
     fn arrange_for_step(&mut self) {
         let step = self.panels.step;
         if self.arranged_for != Some(step) {
-            self.canvas.stage = step == panels::shell::Step::Setup;
+            self.canvas.view = if step == panels::shell::Step::Setup {
+                canvas::CanvasView::Stage
+            } else {
+                canvas::CanvasView::Projector
+            };
             self.arranged_for = Some(step);
         }
     }
@@ -311,9 +357,7 @@ impl LumapApp {
     /// One step of the updater: never during a show or on a projector. Saves the settings
     /// when it changed them, and closes the app once an installer has been handed over.
     fn update_tick(&mut self, now: Instant) {
-        let moment = self
-            .updater
-            .moment(self.on_air(), !self.editor.open_outputs.is_empty(), now);
+        let moment = self.update_moment(now);
         let before = self.settings.update.clone();
         if let Some(message) =
             self.updater
@@ -332,9 +376,7 @@ impl LumapApp {
 
     /// The update banner for this frame.
     fn update_banner(&self, now: Instant) -> crate::update::flow::Banner {
-        let moment = self
-            .updater
-            .moment(self.on_air(), !self.editor.open_outputs.is_empty(), now);
+        let moment = self.update_moment(now);
         crate::update::Updater::banner(&self.settings.update, moment, crate::update::now_unix())
     }
 
@@ -474,6 +516,7 @@ impl LumapApp {
         if !ctx.input(|i| i.viewport().close_requested()) || self.close_confirmed {
             return;
         }
+        self.editor.write_kept(f64::INFINITY);
         if self.editor.dirty && self.editor.pending.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.editor.pending = Some(Pending::Close);
@@ -482,7 +525,8 @@ impl LumapApp {
         }
     }
 
-    /// Files dropped onto any lumap window become sources.
+    /// Files dropped onto any lumap window become sources, or apply a room mapping when dropped
+    /// as a `.lumap-map.toml`.
     fn handle_dropped_files(&mut self, ctx: &egui::Context) {
         let dropped: Vec<PathBuf> = ctx.input(|i| {
             i.raw
@@ -491,25 +535,31 @@ impl LumapApp {
                 .map(|f| f.path().to_path_buf())
                 .collect()
         });
-        if !dropped.is_empty() {
-            self.editor.add_files(&dropped);
+        if dropped.is_empty() {
+            return;
+        }
+        let mut media = Vec::new();
+        for path in dropped {
+            if crate::mappings::is_mapping_file(&path) {
+                match self.editor.apply_mapping_file(&path) {
+                    Ok(_) => {
+                        self.panels.home = false;
+                        self.panels.step = panels::shell::Step::Map;
+                    }
+                    Err(e) => self.panels.error = Some(e),
+                }
+            } else {
+                media.push(path);
+            }
+        }
+        if !media.is_empty() {
+            self.editor.add_files(&media);
             self.panels.home = false;
         }
     }
 
     fn fps(&self) -> f32 {
-        let n = self.frame_times.len();
-        if n < 2 {
-            return 0.0;
-        }
-        let span = self.frame_times[n - 1]
-            .duration_since(self.frame_times[0])
-            .as_secs_f32();
-        if span <= 0.0 {
-            0.0
-        } else {
-            (n - 1) as f32 / span
-        }
+        self.pace.fps()
     }
 
     /// Save, or Save As when the project has no file yet.
@@ -551,432 +601,81 @@ impl LumapApp {
     }
 }
 
-impl LumapApp {
-    /// Advances the clock, the sources and every controller. Returns the show clock.
-    fn tick(&mut self, ctx: &egui::Context, now: Instant) -> f64 {
-        self.frame_times.push_back(now);
-        while self.frame_times.len() > 60 {
-            self.frame_times.pop_front();
-        }
-        self.editor
-            .sources
-            .set_time(now.duration_since(self.started).as_secs_f64());
-        self.editor.sources.sync(&self.editor.project);
-        self.editor.sources.poll();
-        let project_sources: Vec<String> = self
-            .editor
-            .project
-            .sources
-            .iter()
-            .map(|s| s.id.clone())
-            .collect();
-        self.panels
-            .thumbs
-            .retain(|id| project_sources.iter().any(|s| s == id));
-        let clock = self.editor.sources.time();
-        if self.editor.poll_osc() > 0 {
-            ctx.request_repaint();
-        }
-        self.editor.poll_midi(clock);
-        self.editor.poll_remote(clock);
-        if self.editor.tick_cues(clock) > 0 || self.editor.cues.is_fading() {
-            ctx.request_repaint();
-        }
-        clock
-    }
-
-    /// Fonts and visuals before anything is laid out; idempotent, so the launcher's own call
-    /// does no harm.
-    fn ensure_themed(&mut self, ctx: &egui::Context) {
-        if !self.themed {
-            crate::theme::apply(ctx);
-            self.themed = true;
-        }
-    }
-
-    /// The start page, with the windows it can open.
-    fn home_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant) {
-        let mut actions = panels::Actions::default();
-        let check = self.updater.check_ui(self.updater.moment(
-            self.on_air(),
-            !self.editor.open_outputs.is_empty(),
-            now,
-        ));
-        let banner = self.update_banner(now);
-        panels::start_page(
-            ui,
-            &self.monitors,
-            &self.settings,
-            &mut actions,
-            &check,
-            &banner,
-        );
-        panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
-        panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
-        panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
-        self.run_actions(actions, ctx);
-    }
-
-    /// The four-step editor: top bar, coach line, status bar, the step's panels and the canvas.
-    fn editor_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant, clock: f64) {
-        self.arrange_for_step();
-        let step = self.panels.step;
-        let mut actions = panels::Actions::default();
-        panels::shell::top_bar(
-            ui,
-            &mut self.editor,
-            &mut self.panels,
-            &self.settings,
-            &mut actions,
-        );
-        panels::shell::coach(
-            ui,
-            &mut self.editor,
-            &mut self.panels,
-            self.monitors.len(),
-            &mut actions,
-        );
-        let banner = self.update_banner(now);
-        let check = self.updater.check_ui(self.updater.moment(
-            self.on_air(),
-            !self.editor.open_outputs.is_empty(),
-            now,
-        ));
-        panels::status_bar(
-            ui,
-            &self.editor,
-            &self.canvas,
-            self.fps(),
-            now,
-            &banner,
-            &check,
-            &mut actions,
-        );
-        match step {
-            panels::shell::Step::Setup => {
-                panels::steps::setup::projector_list(
-                    ui,
-                    &mut self.editor,
-                    &self.monitors,
-                    &mut self.camera,
-                    &mut self.panels,
-                    &mut actions,
-                );
-            }
-            panels::shell::Step::Map => {
-                panels::steps::map::layers_panel(ui, &mut self.editor, &self.canvas);
-            }
-            panels::shell::Step::Content => {
-                panels::steps::content::library(
-                    ui,
-                    &mut self.editor,
-                    &mut self.panels,
-                    &self.canvas,
-                    &mut actions,
-                );
-            }
-            panels::shell::Step::Show => {
-                panels::steps::show::cue_list(ui, &mut self.editor, &mut self.panels, clock);
-            }
-        }
-        panels::inspector(
-            ui,
-            &mut self.editor,
-            &self.monitors,
-            &mut self.camera,
-            &mut self.panels,
-            &mut actions,
-        );
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(crate::theme::CANVAS_BG))
-            .show(ui, |ui| {
-                panels::shell::canvas_toolbar(ui, &mut self.editor, &mut self.canvas, step);
-                if self.canvas.stage {
-                    stage::show(
-                        ui,
-                        &mut self.editor,
-                        &mut self.canvas,
-                        &self.monitors,
-                        self.surface_format,
-                    );
-                } else {
-                    canvas::show(ui, &mut self.editor, &mut self.canvas, self.surface_format);
-                }
-            });
-        if step == panels::shell::Step::Map {
-            panels::steps::map::action_bar(ctx, &mut self.editor, &self.canvas);
-        }
-        if matches!(
-            step,
-            panels::shell::Step::Map | panels::shell::Step::Content
-        ) {
-            panels::steps::content::canvas_drop(ctx, &mut self.editor, &self.canvas);
-        }
-        panels::golive::sheet(
-            ctx,
-            &mut self.editor,
-            &mut self.panels,
-            &self.monitors,
-            self.live.drift.as_deref(),
-            &mut actions,
-        );
-        self.scan_sheet(ctx, &mut actions);
-        panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
-        panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
-        panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
-        self.run_actions(actions, ctx);
-        self.drop_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
-        if self.drop_hover {
-            panels::drop_overlay(ctx);
-        }
-    }
-
-    /// One frame of the whole application: input, panels, canvas, output windows.
-    pub fn frame(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
-        self.ensure_themed(&ctx);
-        self.heartbeat.beat();
-        let now = Instant::now();
-        let clock = self.tick(&ctx, now);
-        self.update_tick(now);
-        self.tick_camera(&ctx, now);
-        self.keep_awake();
-        self.journal_changes();
-        self.editor.maybe_autosave(now);
-        self.hold_close_for_recording(&ctx, now);
-        self.handle_close_request(&ctx);
-        self.handle_dropped_files(&ctx);
-        self.handle_shortcuts(&ctx);
-        let title = self.editor.title();
-        if title != self.last_title {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
-            self.last_title = title;
-        }
-
-        if self.editor.show_mode {
-            let fps = self.fps();
-            panels::show_mode_screen(ui, &self.editor, fps, &self.panels.record);
-            // A system close request needs its confirmation even during show mode.
-            if self.editor.pending.is_some() {
-                let mut actions = panels::Actions::default();
-                panels::dialogs(&ctx, &mut self.editor, &mut self.panels, &mut actions);
-                self.run_actions(actions, &ctx);
-            }
-        } else if self.panels.home {
-            self.home_frame(ui, &ctx, now);
-        } else {
-            self.editor_frame(ui, &ctx, now, clock);
-        }
-        outputs::show_output_windows(
-            &ctx,
-            &mut self.editor,
-            &self.monitors,
-            self.surface_format,
-            &mut self.wall,
-            self.canvas.handles.snap,
-            if self.canvas.show_grid {
-                self.canvas.grid_divisions
-            } else {
-                0
-            },
-        );
-        self.persist_settings();
-        if self.close_confirmed {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-
-        // Keep live sources, identify flashes and the show-mode status fresh without
-        // spinning when idle.
-        if !self.editor.sources.live_ids().is_empty()
-            || self.editor.show_mode
-            || self.editor.identify_until.is_some()
-            || self.scan.is_some()
-            || self.vision.is_some()
-            || self.record.active()
-        {
-            ctx.request_repaint_after(Duration::from_millis(16));
-        }
-        // A camera opens, and is tried again, on a thread of its own, and the hub only hears
-        // of it when a frame asks: keep frames coming while one is wanted and not yet running.
-        if let Some(soon) = self.camera.look_again(now) {
-            ctx.request_repaint_after(soon);
-        }
-    }
-
-    /// The actions that change lumap's own preferences: updates and the start page.
-    fn run_preference_actions(&mut self, actions: &panels::Actions) {
-        if let Some(mode) = actions.update_mode {
-            self.settings.update.mode = mode;
-            self.settings.save();
-        }
-        if let Some(request) = actions.update {
-            if request == crate::update::Request::Install {
-                self.request(Pending::InstallUpdate);
-            } else {
-                if let Some(message) = self.updater.request(
-                    &mut self.settings.update,
-                    request,
-                    crate::update::now_unix(),
-                ) {
-                    self.editor.status = message;
-                }
-                self.settings.save();
-            }
-        }
-        if let Some(show) = actions.start_page {
-            self.settings.skip_welcome = !show;
-            self.settings.save();
-        }
-    }
-
-    /// The camera actions the panels asked for.
-    fn run_camera_actions(&mut self, actions: &panels::Actions) {
-        let now = Instant::now();
-        self.run_scan_action(actions, now);
-        if actions.scan_cancel {
-            self.cancel_scan();
-        }
-        if actions.scan_retry || actions.scan_accept {
-            if let Some(s) = &mut self.scan {
-                if actions.scan_retry {
-                    s.retry();
-                } else {
-                    s.accept();
-                }
-            }
-            self.live.outcome = None;
-        }
-        if actions.scan_close {
-            self.close_scan();
-        }
-        if actions.measured_blends {
-            let n = self.use_measured_blends();
-            self.editor.status = format!("Measured blends on {n} edge(s).");
-        }
-        if actions.review_found {
-            self.review_found();
-        }
-    }
-
-    /// Runs the actions the panels asked for (they cannot borrow the app themselves).
-    fn run_actions(&mut self, actions: panels::Actions, ctx: &egui::Context) {
-        let _ = ctx;
-        self.run_preference_actions(&actions);
-        self.run_camera_actions(&actions);
-        if actions.save {
-            self.save();
-        }
-        if actions.save_as {
-            self.save_as();
-        }
-        if actions.open {
-            self.open_dialog();
-        }
-        if actions.new {
-            self.request(Pending::New);
-        }
-        if let Some(path) = actions.open_path {
-            self.request(Pending::Open(path));
-        }
-        if actions.add_media {
-            self.add_media_dialog();
-        }
-        if actions.add_folder {
-            if let Some(dir) = self.panels.dialogs.pick_folder() {
-                self.editor.add_files(&[dir]);
-            }
-        }
-        if let Some(path) = actions.ffmpeg_path {
-            if path != self.settings.ffmpeg_path {
-                self.settings.ffmpeg_path.clone_from(&path);
-                self.settings.save();
-                apply_ffmpeg_path(&path);
-                self.refresh_ffmpeg();
-                self.editor.reload_sources();
-            }
-        }
-        if let Some(port) = actions.midi_port {
-            let r = self
-                .editor
-                .set_midi_port((!port.is_empty()).then_some(port.as_str()));
-            if let Err(e) = r {
-                self.panels.error = Some(e);
-            } else {
-                self.panels.error = None;
-                self.settings.midi_port = port;
-                self.settings.save();
-            }
-        }
-        if let Some(target) = actions.feedback {
-            match self.editor.set_feedback(&target) {
-                Ok(()) => {
-                    self.panels.error = None;
-                    self.settings.osc_feedback = target;
-                    self.settings.save();
-                }
-                Err(e) => self.panels.error = Some(e),
-            }
-        }
-        if let Some(port) = actions.osc_port {
-            self.editor.set_osc_port(port);
-            if port == 0 || self.editor.osc.is_some() {
-                self.settings.osc_port = port;
-                self.settings.save();
-            }
-        }
-        if let Some(port) = actions.remote_port {
-            match self.editor.set_remote_port(port) {
-                Ok(()) => {
-                    self.panels.error = None;
-                    self.settings.remote_port = port;
-                    self.settings.save();
-                }
-                Err(e) => self.panels.error = Some(e),
-            }
-        }
-        if let Some(name) = actions.look {
-            if let Some(look) = lumap_core::looks::find(&name) {
-                panels::looks::apply_look_everywhere(&mut self.editor, look);
-            }
-            self.panels.home = false;
-            self.panels.step = panels::shell::Step::Content;
-        }
-        if actions.create_outputs {
-            self.editor
-                .create_outputs_for_monitors(&self.monitors, true);
-            self.panels.home = false;
-            self.panels.step = panels::shell::Step::Setup;
-        }
-        if actions.leave_home {
-            self.panels.home = false;
-            self.go_to_first_open_step();
-        }
-        if let Some(choice) = actions.resolve_pending {
-            match choice {
-                panels::PendingChoice::Save => {
-                    self.save();
-                    // Cancelled Save As or a failed write must never drop the pending work.
-                    if !self.editor.dirty {
-                        if let Some(action) = self.editor.resolve_pending(true) {
-                            self.perform(action);
-                        }
-                    }
-                }
-                panels::PendingChoice::Discard => {
-                    if let Some(action) = self.editor.resolve_pending(true) {
-                        self.perform(action);
-                    }
-                }
-                panels::PendingChoice::Cancel => {
-                    self.editor.resolve_pending(false);
-                }
-            }
-        }
-    }
-}
-
 impl eframe::App for LumapApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        if self.rescan_displays {
+            self.rescan_displays = false;
+            let detected = displays::detect_monitors(frame);
+            if !detected.is_empty() {
+                self.monitors = detected;
+                self.editor.status = format!("{} display(s) detected.", self.monitors.len());
+            }
+        }
+        self.look_for_displays(frame, Instant::now());
+        let resume_changed = self.last_resume.as_ref().is_none_or(|prev| {
+            prev.0 != self.editor.path
+                || prev.1 != self.editor.open_outputs
+                || prev.2 != self.editor.show_mode
+        });
+        if resume_changed {
+            let resume = crate::recover::Resume {
+                project: self.editor.path.clone(),
+                windows: self.editor.open_outputs.clone(),
+                show: self.editor.show_mode,
+            };
+            self.last_resume = Some((resume.project.clone(), resume.windows.clone(), resume.show));
+            crate::recover::note(resume);
+        }
         self.frame(ui);
+        let prune_key = (
+            self.editor.sources_epoch,
+            self.editor.project.surfaces.len(),
+            self.editor.project.outputs.len(),
+            self.editor.open_outputs.len(),
+        );
+        if prune_key != self.last_prune_key {
+            self.last_prune_key = prune_key;
+            if let Some(render_state) = frame.wgpu_render_state() {
+                let mut renderer = render_state.renderer.write();
+                if let Some(gpu) = renderer.callback_resources.get_mut::<GpuRenderer>() {
+                    gpu.retain_sources(|id| {
+                        self.editor.project.sources.iter().any(|s| s.id == id)
+                            || id.starts_with(lumap_core::project::OWN_SOURCE)
+                            || id == lumap_core::game::GAME_SOURCE_ID
+                            || id == lumap_core::companion::COMPANION_SOURCE_ID
+                    });
+                    gpu.retain_surfaces(|id| {
+                        self.editor.project.surfaces.iter().any(|s| s.id == id)
+                            || id.starts_with("__")
+                    });
+                    gpu.retain_targets(|k| {
+                        if let Some(o) = k.strip_prefix("output:") {
+                            self.editor.open_outputs.iter().any(|id| id == o)
+                        } else if let Some(o) =
+                            k.strip_prefix("focus:").or(Some(k)).and_then(|rest| {
+                                rest.strip_prefix("preview:")
+                                    .or_else(|| rest.strip_prefix("stage:"))
+                            })
+                        {
+                            self.editor.project.outputs.iter().any(|out| out.id == o)
+                        } else {
+                            true
+                        }
+                    });
+                }
+                if let Some(blur) = renderer
+                    .callback_resources
+                    .get_mut::<lumap_render::focus::gpu::FocusBlur>()
+                {
+                    blur.retain_targets(|k| {
+                        self.editor
+                            .project
+                            .outputs
+                            .iter()
+                            .any(|o| k.ends_with(&format!(":{}", o.id)))
+                    });
+                }
+            }
+        }
     }
 }

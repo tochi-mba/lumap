@@ -6,23 +6,37 @@ platform for shows; everything builds and tests on Linux too, which is how this 
 CI exercise it.
 
 Cargo root is the repository root. The workflows are `.github/workflows/ci.yml` (which also
-publishes `v<version>` from main when the version is new) and `release.yml` (pre-releases on demand), the Claude skill is `.claude/skills/lumap-render/`, and the user
+publishes `v<version>` from main when the version is new) and `release.yml` (pre-releases on demand), the Claude skills are `.claude/skills/lumap-render/` (rendering and goldens) and
+`.claude/skills/lumap-show/` (making a show on the real rig through `lumap --lab`), and the user
 guide is `docs/manual.md`.
+
+## The to-do list
+
+`todo/` is the shared list of work, one file per task; `scripts/todo.py` reads and claims it
+(see `todo/README.md`). Before starting work that is on it, `python scripts/todo.py claim <id>`
+(set `LUMAP_TODO_OWNER` to your session's name); it refuses a task someone else holds. Delete
+the task's file (`todo.py done <id>`) in the change that finishes it, and `add` work you find
+and will not do now. `todo.py check` is part of `cargo xtask ci`.
 
 ## Layout
 
 - `crates/lumap-core/`: pure geometry (homographies, corner-pin quads, bicubic Bezier meshes),
   edge blending and the blend-width suggestion (`blend.rs`), masks, parameter addresses,
-  cues (`cues.rs`: snapshots and the crossfade runner), the MIDI map (`midimap.rs`), undo,
+  cues (`cues.rs`: snapshots, the crossfade runner and follow-ons that make a list run
+  itself), the soundtrack (`soundtrack.rs`: which song sounds when), the show maker
+  (`autoshow/`: looks, scenes and a cue list built from the mapped surfaces and a score of the
+  music), the MIDI map (`midimap.rs`), undo,
   and the TOML project format in `project/` (`mod.rs` types and ids, `params.rs` get/apply,
   `validate.rs`, `migrate.rs`, `demo.rs`, `tests.rs`). No GPU, no I/O beyond the project
   file. Coverage floor 95 %.
 - `crates/lumap-sources/`: RGBA frames, test patterns, calibration overlays (`overlay.rs`),
-  images, video via an `ffmpeg` subprocess (`video.rs`), image sequences and GIFs, generators,
-  the frame clock, the Spout receiver (`spout.rs`, native on Windows behind the `spout`
-  feature, stub elsewhere), `SourceSet` (every source of a project, polled per frame), and
-  `record/` (the video writer: an ffmpeg child fed raw frames, the encoder choice, the
-  fragmented file that plays however it ends, `FakeEncoders` for tests).
+  images, video via an `ffmpeg` subprocess (`video/`; a film nothing shows rests and comes back where its clock is), image sequences and GIFs, generators,
+  songs (`audio/`: `ffprobe` for length and title, `listen.rs` finds tempo, bars and loud
+  passages in decoded samples, `player.rs` plays through `ffplay` behind the `AudioOut` trait
+  with a `FakeOut` for tests), the frame clock, the Spout receiver (`spout.rs`, native on
+  Windows behind the `spout` feature, stub elsewhere), `SourceSet` (every source of a project,
+  polled per frame), and `record/` (the video writer: an ffmpeg child fed raw frames, the
+  encoder choice, the fragmented file that plays however it ends, `FakeEncoders` for tests).
 - `crates/lumap-render/`: `scene` (project output → draw list, overlays appended as a
   full-frame draw), `software` (f64 reference rasteriser, the oracle), `gpu` (wgpu two-pass
   renderer, same maths), `compare` (diff metrics). WGSL shaders in `src/shaders/`. Golden
@@ -32,8 +46,10 @@ guide is `docs/manual.md`.
 - `crates/lumap-app/`: the `lumap` binary. `cli.rs` (render/validate/migrate/new),
   `settings.rs` (preferences file), `theme.rs` (visuals and icon), `autosave.rs`,
   `watchdog.rs`, and `editor/`: `state/` (all edits, headless: `mod.rs` core and params,
-  `objects.rs` outputs/surfaces/sources, `control.rs` OSC/cues/MIDI/remote, `session.rs`
-  files and show mode), `panels/` (egui: `mod.rs` menus/tree/status, `inspectors.rs`,
+  `objects.rs` outputs/surfaces/sources, `control.rs` OSC/cues/MIDI/remote, `music.rs` the
+  cue transport, the songs and make-the-show, `session.rs` files and show mode), `jukebox.rs`
+  (plays the soundtrack along the cue clock and tells the cues to wait for late sound),
+  `showmaker.rs` (reads and listens to songs on a thread), `panels/` (egui: `mod.rs` menus/tree/status, `inspectors.rs`,
   `control.rs` cue panel and controller section, `dialogs.rs`), `canvas.rs`, `stage.rs`,
   `handles.rs`, `outputs.rs` (output windows), `thumbs.rs`, `ui_tests/` (egui_kittest drives
   the real UI).

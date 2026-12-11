@@ -1,0 +1,136 @@
+//! Layout containment, Step 4 sub-tab navigation, and `← Back to Show` breadcrumb tests.
+
+use super::*;
+use egui_kittest::kittest::Queryable;
+
+#[test]
+fn step_tabs_and_step4_subtabs_fit_1280x720_without_overflow() {
+    let _settings = settings_guard();
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1280.0, 720.0))
+        .build_ui_state(
+            |ui, app: &mut LumapApp| app.frame(ui),
+            app(Editor::new(demo_project(), None)),
+        );
+    crate::theme::apply(&h.ctx);
+    h.run_steps(3);
+
+    for tab in ["1 Setup", "2 Map", "3 Content", "4 Show"] {
+        step(&mut h, tab);
+        let r = h.get_by_label(tab).rect();
+        assert!(r.max.x <= 1280.5 && r.max.y <= 720.5, "{tab} out of bounds");
+    }
+
+    for subtab in ["Show", "Room", "Interactive", "Control"] {
+        h.get_by_role_and_label(Role::Button, subtab).scroll_to_me();
+        settle(&mut h);
+        h.get_by_role_and_label(Role::Button, subtab).click();
+        settle(&mut h);
+        let r = h.get_by_role_and_label(Role::Button, subtab).rect();
+        assert!(
+            r.min.x >= 0.0 && r.max.x <= 1280.5 && r.max.y <= 720.5,
+            "Step 4 sub-tab {subtab} overflowed 1280x720"
+        );
+    }
+
+    // Selecting a surface in Step 4 reveals the `← Back to Show` breadcrumb.
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    assert!(h.query_by_label("← Back to Show").is_some());
+    click(&mut h, "← Back to Show");
+    assert_eq!(h.state().editor.selection, Selection::None);
+}
+
+#[test]
+fn coach_bar_and_status_quick_actions_work() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    settle(&mut h);
+    assert!(!h.state().panels.coach_dismissed);
+
+    click(&mut h, "Hide coach bar");
+    assert!(h.state().panels.coach_dismissed);
+
+    click(&mut h, "Menu");
+    click(&mut h, "Show coach bar");
+    assert!(!h.state().panels.coach_dismissed);
+
+    // Clicking the snap pill toggles snapping cleanly.
+    let initial_snap = h.state().canvas.handles.snap;
+    let snap_label = if initial_snap { "snap on" } else { "snap off" };
+    click(&mut h, snap_label);
+    assert_ne!(h.state().canvas.handles.snap, initial_snap);
+
+    // Clicking OSC pill opens Step 4 Control tab.
+    click(&mut h, "OSC off");
+    assert_eq!(
+        h.state().panels.step,
+        crate::editor::panels::shell::Step::Show
+    );
+    assert_eq!(
+        h.state().panels.show_tab,
+        crate::editor::panels::steps::controllers::ShowTab::Control
+    );
+}
+
+fn harness_sized(editor: Editor, width: f32, height: f32) -> Harness<'static, LumapApp> {
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(width, height))
+        .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app(editor));
+    crate::theme::apply(&h.ctx);
+    h.run_steps(2);
+    h
+}
+
+#[test]
+fn responsive_steps_and_dialogs_fit_800x500_900x640_1024x680() {
+    let _settings = settings_guard();
+    for (w, h_px) in [(800.0, 500.0), (900.0, 640.0), (1024.0, 680.0)] {
+        let mut h = harness_sized(Editor::new(demo_project(), None), w, h_px);
+        for tab in ["1 Setup", "2 Map", "3 Content", "4 Show"] {
+            step(&mut h, tab);
+            let r = h.get_by_label(tab).rect();
+            assert!(
+                r.min.x >= 0.0 && r.max.x <= w + 1.0 && r.max.y <= h_px + 1.0,
+                "{w}x{h_px}: {tab} overflowed ({r:?})"
+            );
+            if let Some(canvas_rect) = h.state().canvas.last_rect {
+                assert!(
+                    canvas_rect.width() >= 180.0 && canvas_rect.height() >= 100.0,
+                    "{w}x{h_px}: {tab} crushed canvas to {canvas_rect:?}"
+                );
+            }
+        }
+
+        // Open Settings and verify Updates ComboBox renders within the viewport.
+        menu(&mut h, "Menu", "Settings…");
+        if let Some(updates) = h.query_by_label("Updates") {
+            let ur = updates.rect();
+            assert!(
+                ur.min.x >= 0.0 && ur.max.x <= w + 1.0 && ur.max.y <= h_px + 1.0,
+                "{w}x{h_px}: Settings Updates control out of bounds ({ur:?})"
+            );
+        }
+        h.state_mut().panels.settings_open = false;
+        settle(&mut h);
+
+        // Open Go live and verify the sheet stays inside the viewport.
+        click(&mut h, "Go live");
+        if let Some(go_btn) = h.query_by_label("Go live anyway") {
+            let gr = go_btn.rect();
+            assert!(
+                gr.min.x >= 0.0 && gr.max.x <= w + 1.0 && gr.max.y <= h_px + 1.0,
+                "{w}x{h_px}: Go live modal overflowed ({gr:?})"
+            );
+        } else if let Some(cancel) = h.query_by_label("Cancel") {
+            let cr = cancel.rect();
+            assert!(
+                cr.min.x >= 0.0 && cr.max.x <= w + 1.0 && cr.max.y <= h_px + 1.0,
+                "{w}x{h_px}: Go live cancel overflowed ({cr:?})"
+            );
+        }
+    }
+}

@@ -37,9 +37,9 @@ pub enum ControlError {
 pub fn value_from_osc(arg: &OscType) -> Option<ParamValue> {
     match arg {
         OscType::Int(i) => Some(ParamValue::Number(f64::from(*i))),
-        OscType::Float(f) => Some(ParamValue::Number(f64::from(*f))),
+        OscType::Float(f) => f.is_finite().then(|| ParamValue::Number(f64::from(*f))),
         OscType::Long(l) => Some(ParamValue::Number(*l as f64)),
-        OscType::Double(d) => Some(ParamValue::Number(*d)),
+        OscType::Double(d) => d.is_finite().then_some(ParamValue::Number(*d)),
         OscType::Bool(b) => Some(ParamValue::Bool(*b)),
         OscType::String(s) => Some(ParamValue::Text(s.clone())),
         OscType::Char(c) => Some(ParamValue::Text(c.to_string())),
@@ -56,13 +56,18 @@ pub fn value_from_osc(arg: &OscType) -> Option<ParamValue> {
 /// or whose first argument is unusable are skipped.
 pub fn translate(packet: &OscPacket) -> Vec<ParamPatch> {
     let mut out = Vec::new();
-    collect(packet, &mut out);
+    collect(packet, 0, &mut out);
     out
 }
 
-fn collect(packet: &OscPacket, out: &mut Vec<ParamPatch>) {
+const MAX_BUNDLE_DEPTH: usize = 8;
+
+fn collect(packet: &OscPacket, depth: usize, out: &mut Vec<ParamPatch>) {
+    if depth > MAX_BUNDLE_DEPTH {
+        return;
+    }
     match packet {
-        OscPacket::Bundle(b) => b.content.iter().for_each(|p| collect(p, out)),
+        OscPacket::Bundle(b) => b.content.iter().for_each(|p| collect(p, depth + 1, out)),
         OscPacket::Message(m) => {
             let Ok(address) = ParamAddress::parse(&m.addr) else {
                 log::debug!("ignoring OSC message with unusable address {:?}", m.addr);

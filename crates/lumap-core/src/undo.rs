@@ -1,5 +1,6 @@
 //! Command history with coalescing, so a 300-event drag undoes in one step.
 
+use std::collections::VecDeque;
 use std::fmt::Debug;
 
 /// A reversible edit applied to a model `M`.
@@ -21,11 +22,17 @@ pub trait Command<M>: Debug {
     fn as_any(&self) -> &dyn std::any::Any;
 }
 
+#[derive(Debug)]
+struct Entry<M> {
+    cmd: Box<dyn Command<M>>,
+    label: Option<String>,
+}
+
 /// Undo/redo stack.
 #[derive(Debug)]
 pub struct History<M> {
-    undo: Vec<Box<dyn Command<M>>>,
-    redo: Vec<Box<dyn Command<M>>>,
+    undo: VecDeque<Entry<M>>,
+    redo: Vec<Entry<M>>,
     limit: usize,
     /// When false, the next push never merges even if keys match (e.g. after a mouse-up).
     coalescing_open: bool,
@@ -41,7 +48,7 @@ impl<M> History<M> {
     /// Creates a history keeping at most `limit` undo steps.
     pub fn new(limit: usize) -> Self {
         Self {
-            undo: Vec::new(),
+            undo: VecDeque::new(),
             redo: Vec::new(),
             limit: limit.max(1),
             coalescing_open: false,
@@ -50,21 +57,60 @@ impl<M> History<M> {
 
     /// Applies `cmd` to `model` and records it.
     pub fn push(&mut self, model: &mut M, cmd: Box<dyn Command<M>>) {
+        self.push_inner(model, cmd, None);
+    }
+
+    /// Applies `cmd` to `model` and records it with a human-readable step name.
+    ///
+    /// If coalesced into an open step, that step keeps its first name.
+    pub fn push_named(
+        &mut self,
+        model: &mut M,
+        label: impl Into<String>,
+        cmd: Box<dyn Command<M>>,
+    ) {
+        self.push_inner(model, cmd, Some(label.into()));
+    }
+
+    fn push_inner(&mut self, model: &mut M, cmd: Box<dyn Command<M>>, label: Option<String>) {
         cmd.apply(model);
         self.redo.clear();
         if self.coalescing_open {
-            if let (Some(last), Some(key)) = (self.undo.last_mut(), cmd.coalesce_key()) {
-                if last.coalesce_key().as_deref() == Some(key.as_str()) && last.merge(cmd.as_ref())
+            if let (Some(last), Some(key)) = (self.undo.back_mut(), cmd.coalesce_key()) {
+                if last.cmd.coalesce_key().as_deref() == Some(key.as_str())
+                    && last.cmd.merge(cmd.as_ref())
                 {
+                    if last.label.is_none() {
+                        last.label = label;
+                    }
                     return;
                 }
             }
         }
-        self.undo.push(cmd);
+        self.undo.push_back(Entry { cmd, label });
         self.coalescing_open = true;
         if self.undo.len() > self.limit {
-            self.undo.remove(0);
+            self.undo.pop_front();
         }
+    }
+
+    /// Attaches or replaces the human-readable name of the most recent undo step.
+    pub fn name_top(&mut self, label: impl Into<String>) {
+        if let Some(last) = self.undo.back_mut() {
+            last.label = Some(label.into());
+        }
+    }
+
+    /// Name of the next step that [`Self::undo`] would revert, if it has one.
+    #[must_use]
+    pub fn undo_label(&self) -> Option<&str> {
+        self.undo.back().and_then(|e| e.label.as_deref())
+    }
+
+    /// Name of the next step that [`Self::redo`] would re-apply, if it has one.
+    #[must_use]
+    pub fn redo_label(&self) -> Option<&str> {
+        self.redo.last().and_then(|e| e.label.as_deref())
     }
 
     /// Ends the current coalescing run; the next edit starts a fresh undo step.
@@ -75,22 +121,22 @@ impl<M> History<M> {
     /// Reverts the most recent step. Returns `false` when there is nothing to undo.
     pub fn undo(&mut self, model: &mut M) -> bool {
         self.coalescing_open = false;
-        let Some(cmd) = self.undo.pop() else {
+        let Some(entry) = self.undo.pop_back() else {
             return false;
         };
-        cmd.revert(model);
-        self.redo.push(cmd);
+        entry.cmd.revert(model);
+        self.redo.push(entry);
         true
     }
 
     /// Re-applies the most recently undone step.
     pub fn redo(&mut self, model: &mut M) -> bool {
         self.coalescing_open = false;
-        let Some(cmd) = self.redo.pop() else {
+        let Some(entry) = self.redo.pop() else {
             return false;
         };
-        cmd.apply(model);
-        self.undo.push(cmd);
+        entry.cmd.apply(model);
+        self.undo.push_back(entry);
         true
     }
 
@@ -306,5 +352,32 @@ mod tests {
             after: 1.0,
         };
         assert!(!Command::<Model>::merge(&mut sv, &other));
+    }
+
+    #[test]
+    fn named_steps_follow_undo_redo_and_keep_first_coalesced_name() {
+        let mut m = Model::default();
+        let mut h = History::default();
+        assert_eq!(h.undo_label(), None);
+        assert_eq!(h.redo_label(), None);
+
+        h.push_named(&mut m, "Move corner", set("x", 0.0, 1.0));
+        h.push_named(&mut m, "Later drag name", set("x", 1.0, 2.0));
+        assert_eq!(h.undo_len(), 1);
+        assert_eq!(h.undo_label(), Some("Move corner"));
+
+        h.commit();
+        h.push(&mut m, set("y", 0.0, 5.0));
+        assert_eq!(h.undo_label(), None);
+        h.name_top("Change opacity");
+        assert_eq!(h.undo_label(), Some("Change opacity"));
+
+        assert!(h.undo(&mut m));
+        assert_eq!(h.undo_label(), Some("Move corner"));
+        assert_eq!(h.redo_label(), Some("Change opacity"));
+
+        assert!(h.redo(&mut m));
+        assert_eq!(h.undo_label(), Some("Change opacity"));
+        assert_eq!(h.redo_label(), None);
     }
 }

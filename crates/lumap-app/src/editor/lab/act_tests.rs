@@ -1,0 +1,548 @@
+//! Every lab action, run in every state a show can be in: on the demo show, on an empty show,
+//! and live. An action may fail, but it never panics, never answers `ok` for an edit it did
+//! not make, and never changes the show while it is live unless the live policy allows it.
+
+#![allow(clippy::unwrap_used, clippy::too_many_lines)]
+
+use super::{act, policy};
+use crate::editor::{Editor, LumapApp, Selection};
+use eframe::egui;
+use lumap_control::lab::{Action, Hold, Pattern};
+use lumap_core::project::{demo_project, Project};
+use serde_json::{json, Value};
+use std::time::Instant;
+
+/// One of every action, aimed at the demo show's projectors, surfaces, content and cues.
+fn samples(save_path: &std::path::Path) -> Vec<Action> {
+    let s = |v: Value| serde_json::from_value::<Action>(v).unwrap();
+    vec![
+        s(json!({"do": "open", "path": "no/such/show.lumap.toml"})),
+        Action::Demo,
+        s(json!({"do": "new"})),
+        s(json!({"do": "save", "path": save_path})),
+        Action::Step { step: 2 },
+        s(json!({"do": "select", "what": "surface", "id": "logo"})),
+        Action::AddSurface {
+            projector: "left".into(),
+            name: None,
+            corners: None,
+        },
+        s(json!({"do": "rename_surface", "surface": "wall-left", "name": "Wall Left"})),
+        s(json!({"do": "straight_screen", "projector": "left"})),
+        s(json!({"do": "outline_surface", "projector": "left",
+                 "points": [[0.1, 0.1], [0.5, 0.1], [0.3, 0.6]]})),
+        Action::BalanceLevels,
+        Action::FollowCamera { dx: 2.0, dy: 1.0 },
+        s(json!({"do": "square_surface", "surface": "wall-left"})),
+        Action::Seek {
+            source: "bars".into(),
+            seconds: 1.0,
+        },
+        s(json!({"do": "across_room", "source": "bars"})),
+        s(json!({"do": "share_picture", "surfaces": ["wall-left", "wall-right"]})),
+        s(json!({"do": "own_picture"})),
+        Action::Pin {
+            surface: "wall-left".into(),
+            name: "nose".into(),
+            at: [0.4, 0.4],
+        },
+        Action::Unpin {
+            surface: "wall-left".into(),
+            name: "nose".into(),
+        },
+        Action::SetCorners {
+            surface: "wall-left".into(),
+            corners: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+        },
+        Action::ApplyLook {
+            look: lumap_core::looks::LOOKS[0].name.into(),
+            surface: Some("logo".into()),
+        },
+        Action::Param {
+            address: "/show/master".into(),
+            value: json!(0.5),
+        },
+        Action::StoreCue {
+            name: "sweep".into(),
+            fade: 1.0,
+        },
+        Action::Go { cue: None },
+        Action::StopShow,
+        Action::AddSongs {
+            paths: vec!["no/such/song.mp3".into()],
+        },
+        Action::MakeShow { minutes: Some(1.0) },
+        Action::ClearShow,
+        Action::Identify,
+        Action::Overlay {
+            projector: "left".into(),
+            overlay: Some("grid".into()),
+        },
+        Action::ShowPattern {
+            projector: "left".into(),
+            pattern: Pattern::Checker { size: 8 },
+        },
+        Action::OpenWindow {
+            projector: "left".into(),
+        },
+        Action::CloseWindow {
+            projector: "left".into(),
+        },
+        Action::GoLive,
+        Action::LeaveLive,
+        Action::Undo,
+        Action::Redo,
+        Action::Wait { ms: 1 },
+        s(json!({"do": "camera", "device": "camera 1", "hold": true})),
+        Action::Camera {
+            device: None,
+            hold: Some(Hold::On(false)),
+            busy: None,
+        },
+        s(json!({"do": "recording", "on": true, "name": "sweep"})),
+        s(json!({"do": "camera_rotation", "degrees": 90})),
+        s(json!({"do": "ambient", "on": true})),
+        s(json!({"do": "ambient_put", "surface": "wall-left", "content": {"kind": "clock"}})),
+        s(json!({"do": "ambient_remove", "id": "no-such-piece"})),
+        Action::AmbientKeepWall,
+        Action::AmbientClear,
+        s(json!({"do": "notice", "title": "Dinner at 8", "body": "see you there"})),
+        s(json!({"do": "notice", "title": "A photo", "image": "no/such/made-up.gif"})),
+        s(json!({"do": "add_source", "content": {"kind": "clock"}})),
+        s(json!({"do": "add_source", "content": {"kind": "device_status", "style": "neon"}})),
+        s(json!({"do": "set_content", "surface": "wall-left", "source": "bars"})),
+        s(json!({"do": "align_check"})),
+        s(json!({"do": "align_check", "surfaces": ["wall-left"], "apply": true, "tolerance": 0.5})),
+        s(json!({"do": "align_check", "auto": true, "tolerance": 0})),
+        s(json!({"do": "scan_closer", "surface": "wall-left"})),
+        s(json!({"do": "scan_closer", "box": [0, 0, 100, 100]})),
+        s(json!({"do": "game", "enabled": true, "rumble": "tap"})),
+        s(json!({"do": "lamp", "mode": "ambient", "ambient": "light_bridge", "brightness": 80})),
+        s(json!({"do": "notify", "topic": "alert", "title": "Sweep notice"})),
+        s(json!({"do": "rule", "preset": "notification_rumble"})),
+        s(json!({"do": "save_mapping", "name": "sweep-spot", "include_scans": false})),
+        s(json!({"do": "apply_mapping", "spot": "no-such-spot"})),
+        s(
+            json!({"do": "export_mapping", "path": save_path.with_extension("lumap-map.toml"), "name": "sweep-spot", "include_scans": false}),
+        ),
+        s(
+            json!({"do": "import_mapping", "path": save_path.with_extension("no-such.lumap-map.toml")}),
+        ),
+        s(json!({"do": "delete_mapping", "spot": "no-such-spot"})),
+        s(
+            json!({"do": "companion", "enabled": true, "mood": "happy", "say": "Sweep", "speak": false}),
+        ),
+        s(json!({"do": "snap_edges", "surface": "wall-left", "reach": 8.0})),
+        s(json!({"do": "make_level", "surface": "wall-left"})),
+    ]
+}
+
+fn name(a: &Action) -> String {
+    serde_json::to_value(a).unwrap()["do"]
+        .as_str()
+        .unwrap()
+        .to_string()
+}
+
+/// Every `do` the lab knows, read from the `Action` enum's source, so a new action without a
+/// sample here fails the sweep rather than slipping past it.
+fn every_name() -> Vec<String> {
+    let src = include_str!("../../../../lumap-control/src/lab/actions.rs").replace("\r\n", "\n");
+    let body = src
+        .split("pub enum Action {")
+        .nth(1)
+        .and_then(|rest| rest.split("\n}\n").next())
+        .unwrap();
+    body.lines()
+        .filter_map(|l| l.strip_prefix("    "))
+        .filter(|l| l.starts_with(|c: char| c.is_ascii_uppercase()))
+        .map(|l| {
+            let ident: String = l.chars().take_while(char::is_ascii_alphanumeric).collect();
+            let mut snake = String::new();
+            for (i, c) in ident.chars().enumerate() {
+                if c.is_ascii_uppercase() && i > 0 {
+                    snake.push('_');
+                }
+                snake.push(c.to_ascii_lowercase());
+            }
+            snake
+        })
+        .collect()
+}
+
+fn app(project: Project) -> LumapApp {
+    crate::editor::ui_tests::app(Editor::new(project, None))
+}
+
+fn run(app: &mut LumapApp, a: &Action) -> Value {
+    act::run(app, &egui::Context::default(), a, Instant::now())
+}
+
+#[test]
+fn every_action_has_a_sample() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut want = every_name();
+    let mut have: Vec<String> = samples(&tmp.path().join("sweep.lumap.toml"))
+        .iter()
+        .map(name)
+        .collect();
+    want.sort();
+    want.dedup();
+    have.sort();
+    have.dedup();
+    assert!(want.len() > 30, "the enum was read: {want:?}");
+    assert_eq!(have, want, "give every lab action a sample in this sweep");
+}
+
+#[test]
+fn every_lab_action_is_documented() {
+    let docs = include_str!("../../../../../docs/lab.md");
+    let missing: Vec<String> = every_name()
+        .into_iter()
+        .filter(|n| {
+            !docs.contains(&format!("\"do\": \"{n}\"")) && !docs.contains(&format!("`{n}`"))
+        })
+        .collect();
+    assert!(missing.is_empty(), "docs/lab.md does not name: {missing:?}");
+}
+
+#[test]
+fn no_action_panics_on_an_empty_show_live_or_not() {
+    let tmp = tempfile::tempdir().unwrap();
+    let save_path = tmp.path().join("sweep.lumap.toml");
+    for live in [false, true] {
+        for a in samples(&save_path) {
+            let mut app = app(Project::default());
+            if live {
+                app.editor.enter_show_mode();
+            }
+            let reply = run(&mut app, &a);
+            assert!(reply["ok"].is_boolean(), "{a:?} live={live}: {reply}");
+        }
+    }
+}
+
+#[test]
+fn live_the_show_changes_only_as_the_live_policy_allows() {
+    let tmp = tempfile::tempdir().unwrap();
+    let save_path = tmp.path().join("sweep.lumap.toml");
+    for a in samples(&save_path) {
+        let mut app = app(demo_project());
+        app.editor.enter_show_mode();
+        let before = app.editor.project.clone();
+        let reply = run(&mut app, &a);
+        if let Some(why) = policy::refused_live(&a, app.editor.wall_can_be_borrowed()) {
+            assert_eq!(reply["ok"], false, "{a:?} must be refused live: {reply}");
+            assert_eq!(reply["error"], why, "{a:?}");
+            assert_eq!(app.editor.project, before, "{a:?} changed the live show");
+            assert!(app.editor.show_mode, "{a:?} left show mode");
+        }
+    }
+}
+
+#[test]
+fn an_edit_that_answers_ok_was_made() {
+    let tmp = tempfile::tempdir().unwrap();
+    let save_path = tmp.path().join("sweep.lumap.toml");
+    // Actions that only exist to edit the show: `ok` from one of these means the show changed.
+    // (The picture actions need a scanned projector, so the demo show answers them with an error.)
+    let edits = [
+        "add_surface",
+        "outline_surface",
+        "set_corners",
+        "apply_look",
+        "store_cue",
+        "pin",
+        "ambient_put",
+        "add_source",
+    ];
+    for a in samples(&save_path)
+        .into_iter()
+        .filter(|a| edits.contains(&name(a).as_str()))
+    {
+        let mut app = app(demo_project());
+        let before = app.editor.project.clone();
+        let reply = run(&mut app, &a);
+        assert_eq!(reply["ok"], true, "{a:?} works on the demo show: {reply}");
+        assert_ne!(
+            app.editor.project, before,
+            "{a:?} answered ok and changed nothing"
+        );
+    }
+}
+
+#[test]
+fn a_wrong_name_is_an_error_never_a_quiet_ok() {
+    let mut app = app(demo_project());
+    for (what, id) in [
+        ("surface", "nope"),
+        ("projector", "nope"),
+        ("source", "nope"),
+        ("cue", "nope"),
+        ("thing", "logo"),
+    ] {
+        let a = serde_json::from_value(json!({"do": "select", "what": what, "id": id})).unwrap();
+        assert_eq!(run(&mut app, &a)["ok"], false, "select {what} {id}");
+    }
+    let look = Action::ApplyLook {
+        look: lumap_core::looks::LOOKS[0].name.into(),
+        surface: Some("nope".into()),
+    };
+    assert_eq!(run(&mut app, &look)["ok"], false);
+    assert_eq!(run(&mut app, &Action::Undo)["ok"], false, "nothing to undo");
+    assert_eq!(run(&mut app, &Action::Redo)["ok"], false, "nothing to redo");
+    let open = serde_json::from_value(json!({"do": "open", "path": "no/such.lumap.toml"})).unwrap();
+    let reply = run(&mut app, &open);
+    assert_eq!(reply["ok"], false, "a show that is not there: {reply}");
+    assert_eq!(
+        app.editor.project.name,
+        demo_project().name,
+        "the show stays"
+    );
+}
+
+#[test]
+fn a_cue_is_selected_in_the_cue_list() {
+    let mut app = app(demo_project());
+    let id = app.editor.store_cue("one", 0.0);
+    app.editor.selection = Selection::Output("left".into());
+    let a = serde_json::from_value(json!({"do": "select", "what": "cue", "id": id})).unwrap();
+    assert_eq!(run(&mut app, &a)["ok"], true);
+    assert_eq!(app.editor.selected_cue, Some(0));
+    assert_eq!(app.editor.selection, Selection::Output("left".into()));
+}
+
+#[test]
+fn live_values_are_set_the_way_osc_sets_them() {
+    let mut app = app(demo_project());
+    app.editor.enter_show_mode();
+    let a = Action::Param {
+        address: "/show/master".into(),
+        value: json!(0.25),
+    };
+    assert_eq!(run(&mut app, &a)["ok"], true);
+    assert_eq!(app.editor.project.master, 0.25);
+    assert_eq!(
+        app.editor.history.undo_len(),
+        0,
+        "live control keeps no undo"
+    );
+}
+
+#[test]
+fn adding_a_surface_live_is_refused_not_a_panic() {
+    // Live with no content: the grid a new surface would get cannot be added either.
+    let mut e = Editor::new(Project::default(), None);
+    e.enter_show_mode();
+    assert_eq!(e.add_surface("main"), None);
+    assert!(e.project.surfaces.is_empty());
+}
+
+#[test]
+fn a_finished_scan_leaves_the_wall_free_for_checks() {
+    let mut app = app(demo_project());
+    let dir = tempfile::tempdir().unwrap();
+    let scan = crate::editor::scan::ScanSession::start(
+        crate::editor::scan::Kind::Full,
+        &app.editor,
+        &["left".to_string()],
+        "Test camera",
+        dir.path().to_path_buf(),
+        Instant::now(),
+    );
+    app.scan = Some(scan);
+    assert!(app.scan_running());
+    let busy = super::placed::Run::start(&app, "left").err().unwrap();
+    assert!(busy.contains("scan is running"), "{busy}");
+    if let Some(s) = app.scan.as_mut() {
+        s.cancel(&mut app.editor);
+    }
+    assert!(!app.scan_running(), "a cancelled scan has finished");
+    // Whatever stops the check now, it is not the finished scan.
+    if let Err(e) = super::placed::Run::start(&app, "left") {
+        assert!(!e.contains("scan is running"), "{e}");
+    }
+}
+
+#[test]
+fn live_a_pattern_borrows_the_wall_only_while_no_show_runs() {
+    let mut app = app(demo_project());
+    app.editor.store_cue("Opening", 0.0);
+    app.editor.store_cue("Closing", 0.0);
+    app.editor.enter_show_mode();
+    let identify = Action::Identify;
+    // Live with nothing running, only the ambient scene: the wall can be borrowed.
+    assert!(app.editor.wall_can_be_borrowed());
+    assert_eq!(policy::refused_live(&identify, true), None);
+    // A show part way through has the room.
+    assert!(app.editor.cue_go(0, 0.0));
+    app.editor.tick_ambient(0.1);
+    assert!(!app.editor.wall_can_be_borrowed());
+    let reply = run(&mut app, &identify);
+    assert_eq!(reply["ok"], false, "{reply}");
+    assert_eq!(
+        reply["error"],
+        policy::refused_live(&identify, false).unwrap(),
+        "{reply}"
+    );
+}
+
+#[test]
+fn opening_from_home_yields_a_frame_before_opening_a_window() {
+    use lumap_control::lab::{LabRequest, Pending, Reply};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("show.lumap.toml");
+    demo_project().save(&path).unwrap();
+    let mut app = app(Project::default());
+    app.panels.home = true;
+    let ctx = egui::Context::default();
+    let actions = vec![
+        Action::Open {
+            path: path.to_string_lossy().into_owned(),
+        },
+        Action::OpenWindow {
+            projector: "left".into(),
+        },
+    ];
+    let (pending, rx) = Pending::new(LabRequest::Act(actions.clone()));
+    let now = Instant::now();
+    // First frame: `open` leaves Home, then yields before `open_window` runs.
+    let wait = super::advance_act(
+        &mut app,
+        &ctx,
+        super::ActBatch {
+            pending,
+            rest: actions,
+            resume: now,
+            done: Vec::new(),
+        },
+        now,
+        false,
+    );
+    assert!(!app.panels.home, "open leaves the Home screen");
+    assert!(
+        app.editor.open_outputs.is_empty(),
+        "open_window waits one frame after leaving Home"
+    );
+    let Some(super::Wait::Act {
+        pending,
+        rest,
+        resume,
+        done,
+    }) = wait
+    else {
+        panic!("expected Wait::Act to yield for one frame");
+    };
+    assert_eq!(done.len(), 1);
+    assert_eq!(rest.len(), 1);
+    // Next frame: `open_window` runs on a normal editor frame and completes the batch.
+    let after = super::advance_act(
+        &mut app,
+        &ctx,
+        super::ActBatch {
+            pending,
+            rest,
+            resume,
+            done,
+        },
+        now,
+        false,
+    );
+    assert!(after.is_none());
+    assert_eq!(app.editor.open_outputs, vec!["left".to_string()]);
+    match rx.try_recv().unwrap() {
+        Reply::Json(v) => {
+            let results = v["results"].as_array().unwrap();
+            assert_eq!(results.len(), 2);
+            assert_eq!(results[0]["ok"], true);
+            assert_eq!(results[1]["ok"], true);
+        }
+        other => panic!("unexpected reply: {other:?}"),
+    }
+}
+
+#[test]
+fn add_surface_takes_name_and_corners_and_renames_while_idle_live() {
+    use lumap_core::geom::Vec2;
+    use lumap_core::warp::WarpKind;
+    let mut app = app(demo_project());
+    let ctx = egui::Context::default();
+    let now = Instant::now();
+    // Adding a named surface with corners while live & idle succeeds.
+    app.editor.enter_show_mode();
+    assert!(app.editor.wall_can_be_borrowed());
+    let corners = [[0.1, 0.1], [0.4, 0.1], [0.4, 0.4], [0.1, 0.4]];
+    let added = act::run(
+        &mut app,
+        &ctx,
+        &Action::AddSurface {
+            projector: "left".into(),
+            name: Some("clock-spot".into()),
+            corners: Some(corners),
+        },
+        now,
+    );
+    assert_eq!(added["ok"], true, "{added}");
+    assert_eq!(added["result"]["surface"], "clock-spot");
+    let surf = app.editor.project.surface("clock-spot").unwrap();
+    assert_eq!(
+        surf.warp,
+        WarpKind::Quad(lumap_core::warp::Quad {
+            corners: corners.map(|[x, y]| Vec2::new(x, y))
+        })
+    );
+
+    // Put an ambient piece on it, then rename the surface while still live & idle.
+    app.editor
+        .ambient_put(crate::editor::state::ambient::Put {
+            id: "clock-piece".into(),
+            surface: "clock-spot".into(),
+            content: crate::editor::state::ambient::Content::Source("bars".into()),
+            opacity: None,
+            blend: None,
+            hours: None,
+            sound: None,
+        })
+        .unwrap();
+    let renamed = act::run(
+        &mut app,
+        &ctx,
+        &Action::RenameSurface {
+            surface: "clock-spot".into(),
+            name: "bed-clock".into(),
+        },
+        now,
+    );
+    assert_eq!(renamed["ok"], true, "{renamed}");
+    assert_eq!(renamed["result"]["surface"], "bed-clock");
+    assert!(app.editor.project.surface("clock-spot").is_none());
+    assert!(app.editor.project.surface("bed-clock").is_some());
+    assert_eq!(
+        app.editor
+            .project
+            .ambient
+            .piece("clock-piece")
+            .unwrap()
+            .surface,
+        "bed-clock"
+    );
+
+    // Once a cue show is actually running, live surface edits are refused.
+    app.editor.exit_show_mode();
+    app.editor.store_cue("Opening", 0.0);
+    app.editor.store_cue("Closing", 0.0);
+    app.editor.enter_show_mode();
+    assert!(app.editor.cue_go(0, 0.0));
+    app.editor.tick_ambient(0.1);
+    assert!(!app.editor.wall_can_be_borrowed());
+    let blocked = act::run(
+        &mut app,
+        &ctx,
+        &Action::RenameSurface {
+            surface: "bed-clock".into(),
+            name: "denied".into(),
+        },
+        now,
+    );
+    assert_eq!(blocked["ok"], false, "{blocked}");
+}

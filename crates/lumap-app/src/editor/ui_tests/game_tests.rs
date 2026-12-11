@@ -1,0 +1,174 @@
+use super::*;
+use lumap_core::game::GAME_SOURCE_ID;
+use lumap_sources::{Frame, StaticSource};
+use std::sync::Arc;
+
+#[test]
+fn the_game_card_toggles_mode_tracks_live_spout_and_exports_stage_kit() {
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.dialogs = Box::new(FakeDialogs {
+        folder: Some(dir.path().to_path_buf()),
+        ..FakeDialogs::default()
+    });
+
+    step(&mut h, "4 Show");
+    click(&mut h, "Interactive");
+    assert!(h.query_by_label("Interactive").is_some());
+    assert!(h.query_by_label("Game Mode").is_some());
+    assert!(h.query_by_label("Enable Spout receiver").is_some());
+    assert!(!h.state().editor.project.game.enabled);
+
+    // Toggle Game Mode on -> Waiting pill appears.
+    click(&mut h, "Enable Spout receiver");
+    assert!(h.state().editor.project.game.enabled);
+    assert!(h.query_by_label("Waiting").is_some());
+
+    // Simulate incoming Spout frames -> Live pill appears.
+    h.state_mut().editor.sources.insert(
+        GAME_SOURCE_ID.to_string(),
+        Box::new(StaticSource(Arc::new(Frame::solid(4, 4, [0, 255, 0, 255])))),
+    );
+    h.state_mut().editor.sources.poll();
+    settle(&mut h);
+    assert!(h.query_by_label("Live").is_some());
+    assert!(h.query_by_label_contains("Receiving Spout").is_some());
+
+    // Export Stage Kit -> writes stage.json and stage_template.png via FakeDialogs.
+    click(&mut h, "Export Stage Kit…");
+    assert!(dir.path().join("stage.json").is_file());
+    assert!(dir.path().join("stage_template.png").is_file());
+    assert!(h.query_by_label_contains("Stage Kit saved to").is_some());
+
+    // Toggle checkboxes.
+    click(&mut h, "Keep game window focused");
+    assert!(!h.state().editor.project.game.keep_game_focus);
+    click(&mut h, "Stream camera events over OSC");
+    assert!(!h.state().editor.project.game.stream_vision);
+    click(&mut h, "Fallback to Ambient when game closes");
+    assert!(!h.state().editor.project.game.fallback_to_ambient);
+}
+
+#[test]
+fn the_game_card_plays_restarts_and_stops_room_breaker() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    step(&mut h, "4 Show");
+    click(&mut h, "Interactive");
+
+    click(&mut h, "Play Room Breaker");
+    assert!(h.state().editor.builtin_game_active());
+    assert!(h.query_by_label("Live").is_some());
+    assert!(h.query_by_label_contains("Score 0").is_some());
+
+    click(&mut h, "Restart game");
+    assert!(h.state().editor.builtin_game_active());
+
+    click(&mut h, "Stop game");
+    assert!(!h.state().editor.builtin_game_active());
+}
+
+#[test]
+fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    step(&mut h, "4 Show");
+    click(&mut h, "Interactive");
+
+    assert!(h.query_by_label("No controller detected").is_some());
+    assert!(h.query_by_label("Vibration").is_some());
+    assert!(h.query_by_label("Test rumble").is_some());
+
+    // Clicking Test rumble queues a loud MAX vibration pulse and shows the Rumble pill.
+    click(&mut h, "Test rumble");
+    let queued = h.state_mut().editor.game.pending_rumble.take();
+    assert_eq!(queued, Some(lumap_core::game::RumblePulse::MAX));
+    assert!(h.query_by_label("Rumble").is_some());
+
+    // Unified Room Lamp card lives on the Room tab.
+    click(&mut h, "Room");
+    assert!(h.query_by_label("Room Lamp").is_some());
+
+    // Quick Lightbar colour chips update project state & queue HID packet.
+    click(&mut h, "Cyan");
+    assert_eq!(h.state().editor.project.game.lightbar.rgb, [56, 189, 248]);
+    assert_eq!(
+        h.state_mut().editor.game.pending_lightbar.take(),
+        Some(([56, 189, 248], 0, 0))
+    );
+    click(&mut h, "LED Off");
+    assert_eq!(h.state().editor.project.game.lightbar.rgb, [0, 0, 0]);
+    click(&mut h, "Warm");
+    assert_eq!(h.state().editor.project.game.lightbar.rgb, [255, 188, 110]);
+
+    // Room Lamp modes & effects switch cleanly.
+    click(&mut h, "Manual lamp");
+    assert_eq!(
+        h.state().editor.project.game.lightbar.lamp_mode,
+        lumap_core::game::LampMode::Manual
+    );
+    click(&mut h, "Breathe");
+    assert_eq!(
+        h.state().editor.project.game.lightbar.effect,
+        lumap_core::game::LampEffect::Breathe
+    );
+
+    // Unified Room Lamp exposes Room lamp (ambient) schedule control.
+    assert!(h.query_by_label("Room lamp (ambient)").is_some());
+
+    // Opening the Granular lab exposes independent motors, Hz speed & flash controls.
+    click(&mut h, "Granular motor, speed & lightbar lab");
+    assert!(h.query_by_label("Fire custom").is_some());
+    assert!(h.query_by_label("Stop rumble").is_some());
+    assert!(h.query_by_label("Heartbeat").is_some());
+    assert!(h.query_all_by_label("Pulse speed").next().is_some());
+
+    // Simulate a DS4Windows controller connected over DSU/UDP with direct HID open.
+    click(&mut h, "Interactive");
+    {
+        use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadSource, GamepadState};
+        let pad = GamepadState {
+            connected: true,
+            source: GamepadSource::Ds4Udp,
+            buttons: GamepadButtons(GamepadButtons::SOUTH),
+            touch: Some((0.5, 0.5)),
+            battery: Some("High"),
+            hid_connected: true,
+            ..GamepadState::default()
+        };
+        h.state_mut().editor.game.gamepad_state = pad;
+    }
+    settle(&mut h);
+    assert!(h.query_by_label("Controller connected").is_some());
+    assert!(h.query_by_label("DS4Windows UDP").is_some());
+    assert!(h.query_by_label("HID").is_some());
+    assert!(h.query_by_label("Bat High").is_some());
+    assert!(h.query_by_label("Locate in room").is_some());
+
+    // Step 1 (Setup -> Camera) shows "Also locate controller light" when controller is connected.
+    step(&mut h, "1 Setup");
+    assert!(h.query_by_label("Also locate controller light").is_some());
+    assert!(h.query_by_label("Locate controller").is_some());
+}
+
+#[test]
+fn the_automations_card_adds_ifttt_rule_and_triggers_rumble_on_notification() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    step(&mut h, "4 Show");
+    click(&mut h, "Interactive");
+
+    click(&mut h, "+ Notify -> Rumble");
+    assert_eq!(h.state().editor.project.rules.len(), 1);
+
+    click(&mut h, "Send test notification");
+    assert!(
+        h.state().editor.game.pending_rumble.is_some(),
+        "test notification should fire the controller rumble action"
+    );
+    assert!(
+        h.state().editor.rules.notice_lightbar.is_some(),
+        "test notification should trigger notification lightbar flash"
+    );
+    assert_eq!(h.state().editor.rules.recent.len(), 1);
+}

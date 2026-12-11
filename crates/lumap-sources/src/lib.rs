@@ -7,15 +7,25 @@
 
 #![forbid(unsafe_code)]
 
+pub mod audio;
+pub mod banner;
 pub mod clock;
+pub mod companion;
 pub mod generator;
+pub mod instep;
 pub mod live_input;
+pub mod notice_glow;
+pub mod now_playing;
 pub mod overlay;
 pub mod pattern;
+mod pool;
 pub mod record;
+pub mod room_edges;
 pub mod sequence;
 #[cfg(feature = "spout")]
 pub mod spout;
+pub mod status;
+pub mod timepiece;
 pub mod video;
 
 use live_input::camera::CameraBackend;
@@ -35,6 +45,36 @@ pub struct Frame {
     pub rgba: Vec<u8>,
 }
 
+/// The fewest pixels worth sharing out between threads: under this, starting the threads costs
+/// more than they save.
+const SHARE_FROM_PIXELS: u32 = 128 * 128;
+
+/// The most threads one picture is shared between.
+const MOST_WORKERS: usize = 4;
+
+/// How many threads draw a picture of this size: one for a small picture or a computer with
+/// one processor, else as many as it has, up to [`MOST_WORKERS`].
+fn workers_for(width: u32, height: u32) -> usize {
+    static PROCESSORS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    if width.saturating_mul(height) < SHARE_FROM_PIXELS {
+        return 1;
+    }
+    let processors = *PROCESSORS.get_or_init(|| {
+        std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
+    });
+    processors.min(MOST_WORKERS).min(height as usize)
+}
+
+/// Fills whole rows of RGBA pixels, `width` wide, the first of them row `first` of the picture.
+fn fill_rows(rows: &mut [u8], width: u32, first: u32, f: &impl Fn(u32, u32) -> [u8; 4]) {
+    let row = width as usize * 4;
+    for (y, line) in (first..).zip(rows.chunks_exact_mut(row)) {
+        for (x, pixel) in (0..width).zip(line.chunks_exact_mut(4)) {
+            pixel.copy_from_slice(&f(x, y));
+        }
+    }
+}
+
 impl Frame {
     /// Creates a frame filled with one colour.
     pub fn solid(width: u32, height: u32, rgba: [u8; 4]) -> Self {
@@ -49,12 +89,66 @@ impl Frame {
     /// Builds a frame from a per-pixel function.
     pub fn from_fn(width: u32, height: u32, f: impl Fn(u32, u32) -> [u8; 4]) -> Self {
         let (w, h) = (width.max(1), height.max(1));
-        let mut rgba = Vec::with_capacity((w * h * 4) as usize);
-        for y in 0..h {
-            for x in 0..w {
-                rgba.extend_from_slice(&f(x, y));
-            }
+        let mut rgba = vec![0; (w * h * 4) as usize];
+        fill_rows(&mut rgba, w, 0, &f);
+        Self {
+            width: w,
+            height: h,
+            rgba,
         }
+    }
+
+    /// Builds a frame from a per-pixel function with its rows shared across a persistent worker
+    /// pool: the same picture as [`Frame::from_fn`], sooner.
+    pub fn from_fn_shared(
+        width: u32,
+        height: u32,
+        f: impl Fn(u32, u32) -> [u8; 4] + Send + Sync + 'static,
+    ) -> Self {
+        let (w, h) = (width.max(1), height.max(1));
+        let workers = workers_for(w, h);
+        let mut rgba = Vec::new();
+        pool::fill_shared_into(&mut rgba, w, h, workers, f);
+        Self {
+            width: w,
+            height: h,
+            rgba,
+        }
+    }
+
+    /// Reuses an existing RGBA buffer `rgba` with the persistent worker pool.
+    pub fn from_fn_shared_into(
+        rgba: &mut Vec<u8>,
+        width: u32,
+        height: u32,
+        f: impl Fn(u32, u32) -> [u8; 4] + Send + Sync + 'static,
+    ) {
+        let (w, h) = (width.max(1), height.max(1));
+        let workers = workers_for(w, h);
+        pool::fill_shared_into(rgba, w, h, workers, f);
+    }
+
+    /// Scoped parallel variant of [`Frame::from_fn`] for closures borrowing non-`'static` slices.
+    pub fn from_fn_scoped(width: u32, height: u32, f: impl Fn(u32, u32) -> [u8; 4] + Sync) -> Self {
+        let (w, h) = (width.max(1), height.max(1));
+        let workers = workers_for(w, h);
+        if workers < 2 {
+            return Self::from_fn(w, h, f);
+        }
+        let mut rgba = vec![0; (w * h * 4) as usize];
+        let rows = (h as usize).div_ceil(workers);
+        let band = rows * w as usize * 4;
+        std::thread::scope(|scope| {
+            let mut bands = rgba.chunks_mut(band).enumerate();
+            let first = bands.next();
+            for (i, part) in bands {
+                let f = &f;
+                scope.spawn(move || fill_rows(part, w, (i * rows) as u32, f));
+            }
+            if let Some((_, part)) = first {
+                fill_rows(part, w, 0, &f);
+            }
+        });
         Self {
             width: w,
             height: h,
@@ -127,6 +221,9 @@ pub enum SourceError {
     /// A video could not be probed or decoded.
     #[error("cannot play video {0}: {1}")]
     Video(PathBuf, String),
+    /// A song could not be probed or decoded.
+    #[error("cannot use the song {0}: {1}")]
+    Audio(PathBuf, String),
 }
 
 /// Anything that can produce frames over time.
@@ -146,6 +243,32 @@ pub trait FrameSource: Send {
     /// Why the source shows a stand-in instead of a picture of its own, while it does. Only
     /// sources that open in the background (cameras) ever say.
     fn standby(&self) -> Option<Standby> {
+        None
+    }
+    /// True when the source loses nothing by not being asked for a frame while nothing shows
+    /// it: its picture depends on the time alone (a generator), it makes its pictures by
+    /// itself, or it can find its place again (a film, which seeks to where its clock says
+    /// when it is shown again). A camera and a Spout sender must be kept going, so they say
+    /// no.
+    fn rests(&self) -> bool {
+        false
+    }
+    /// Told, in place of [`frame`](Self::frame), that nothing shows it at frame-clock time `t`
+    /// while it rests. A source that keeps something running can let it go here.
+    fn rest(&mut self, _t: f64) {}
+    /// How late its picture is, in seconds: how far what it shows is behind where it should
+    /// be by its own clock. Only a source that plays a file ever falls behind.
+    fn behind(&self) -> f64 {
+        0.0
+    }
+    /// Moves the playhead to `seconds` (kept inside the file) and returns where it went; the
+    /// picture there follows within a frame or two, paused or not. `None` for a source that
+    /// cannot seek.
+    fn seek(&mut self, _seconds: f64) -> Option<f64> {
+        None
+    }
+    /// The playhead and the length of the file, in seconds, for a source that can seek.
+    fn playhead(&self) -> Option<(f64, Option<f64>)> {
         None
     }
 }
@@ -194,6 +317,7 @@ pub fn open_source(source: &Source, base_dir: &Path) -> Result<Box<dyn FrameSour
 /// of its own when it is first polled (see [`live_input::camera::open_source`]). A camera
 /// source that names no camera is the first camera here, where no show is known;
 /// [`SourceSet`] gives it the show's camera.
+// One arm per kind of source: longer, not harder to read.
 pub fn open_source_with(
     source: &Source,
     base_dir: &Path,
@@ -218,9 +342,14 @@ pub fn open_source_with(
             Arc::clone(cameras),
             device,
         )),
-        SourceKind::Room { .. } | SourceKind::Paint { .. } => Ok(Box::new(StaticSource(Arc::new(
-            Frame::solid(16, 16, [0, 0, 0, 0]),
-        )))),
+        SourceKind::Room { .. }
+        | SourceKind::Paint { .. }
+        | SourceKind::RoomView { .. }
+        | SourceKind::RoomEdges { .. } => Ok(Box::new(StaticSource(Arc::new(Frame::solid(
+            16,
+            16,
+            [0, 0, 0, 0],
+        ))))),
         SourceKind::Video { path, playback } => Ok(Box::new(video::VideoSource::open(
             video::Tools::from_env(),
             &resolve(path, base_dir),
@@ -242,6 +371,36 @@ pub fn open_source_with(
         } => Ok(Box::new(generator::GeneratorSource::new(
             *pattern, *speed, *color,
         ))),
+        SourceKind::Clock {
+            face,
+            seconds,
+            hours24,
+            color,
+            glow,
+            wide,
+        } => Ok(Box::new(timepiece::ClockSource::new(
+            timepiece::Look {
+                face: *face,
+                seconds: *seconds,
+                hours24: *hours24,
+                color: *color,
+                glow: *glow,
+                wide: *wide,
+            },
+            timepiece::wall_clock(),
+        ))),
+        kind @ SourceKind::Notifications { .. } => Ok(Box::new(banner::BannerSource::new(
+            banner::Look::of(kind).unwrap_or_default(),
+        ))),
+        kind @ SourceKind::NoticeGlow { .. } => Ok(Box::new(notice_glow::NoticeGlowSource::new(
+            notice_glow::Look::of(kind).unwrap_or_default(),
+        ))),
+        SourceKind::DeviceStatus(look) => {
+            Ok(Box::new(status::DeviceStatusSource::new(look.clone())))
+        }
+        SourceKind::NowPlaying(look) => {
+            Ok(Box::new(now_playing::NowPlayingSource::new(look.clone())))
+        }
     }
 }
 
@@ -252,8 +411,15 @@ pub struct SourceSet {
     time: f64,
     /// The camera each camera source shows, by source id.
     cameras: HashMap<String, String>,
+    /// Last opened [`SourceKind`] by source id, used by [`SourceSet::reload_diff`].
+    opened_kinds: HashMap<String, SourceKind>,
     /// Where cameras are reached, for a camera source that has to change camera.
     backend: Arc<dyn CameraBackend>,
+    /// Each scanned projector's share of the room view, by output id (see
+    /// [`SourceSet::set_room_mesh`]).
+    room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
+    /// Smoothed frame-render time in milliseconds per source id.
+    source_ms: HashMap<String, f32>,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -289,7 +455,9 @@ impl SourceSet {
         let mut sources: HashMap<String, Box<dyn FrameSource>> = HashMap::new();
         let mut errors = Vec::new();
         let mut shown = HashMap::new();
+        let mut opened_kinds = HashMap::new();
         for s in &project.sources {
+            opened_kinds.insert(s.id.clone(), s.kind.clone());
             let opened = if let SourceKind::Camera { device } = &s.kind {
                 let device = camera_shown(project, device);
                 shown.insert(s.id.clone(), device.to_string());
@@ -320,10 +488,88 @@ impl SourceSet {
                 cache: HashMap::new(),
                 time: 0.0,
                 cameras: shown,
+                opened_kinds,
                 backend: Arc::clone(cameras),
+                room_meshes: HashMap::new(),
+                source_ms: HashMap::new(),
             },
             errors,
         )
+    }
+
+    /// Removes a source and its cached frame, timing stats, and camera binding.
+    pub fn remove(&mut self, id: &str) {
+        self.sources.remove(id);
+        self.cache.remove(id);
+        self.cameras.remove(id);
+        self.opened_kinds.remove(id);
+        self.source_ms.remove(id);
+    }
+
+    /// Incrementally updates this [`SourceSet`] to match `project`, keeping unchanged open sources
+    /// (preserving running video decoders, cameras, generators, and widgets) and only opening
+    /// sources whose id or [`SourceKind`] changed.
+    pub fn reload_diff(
+        &mut self,
+        project: &Project,
+        base_dir: &Path,
+        cameras: &Arc<dyn CameraBackend>,
+    ) -> Vec<SourceError> {
+        self.backend = Arc::clone(cameras);
+        let stale_ids: Vec<String> = self
+            .opened_kinds
+            .keys()
+            .filter(|id| project.sources.iter().all(|s| &s.id != *id))
+            .cloned()
+            .collect();
+        for id in stale_ids {
+            self.remove(&id);
+        }
+
+        let mut errors = Vec::new();
+        for s in &project.sources {
+            if let SourceKind::Camera { device } = &s.kind {
+                let device = camera_shown(project, device);
+                if self.opened_kinds.get(&s.id) == Some(&s.kind)
+                    && self.cameras.get(&s.id).map(String::as_str) == Some(device)
+                    && self.sources.contains_key(&s.id)
+                {
+                    continue;
+                }
+                self.cameras.insert(s.id.clone(), device.to_string());
+                self.opened_kinds.insert(s.id.clone(), s.kind.clone());
+                self.cache.remove(&s.id);
+                self.source_ms.remove(&s.id);
+                self.sources.insert(
+                    s.id.clone(),
+                    live_input::camera::open_source_with(Arc::clone(cameras), device),
+                );
+                continue;
+            }
+
+            if self.opened_kinds.get(&s.id) == Some(&s.kind) && self.sources.contains_key(&s.id) {
+                continue;
+            }
+
+            self.cameras.remove(&s.id);
+            self.cache.remove(&s.id);
+            self.source_ms.remove(&s.id);
+            self.opened_kinds.insert(s.id.clone(), s.kind.clone());
+            match open_source_with(s, base_dir, cameras) {
+                Ok(src) => {
+                    self.sources.insert(s.id.clone(), src);
+                }
+                Err(e) => {
+                    log::warn!("source {:?}: {e}", s.id);
+                    errors.push(e);
+                    self.sources.insert(
+                        s.id.clone(),
+                        Box::new(StaticSource(Arc::new(missing_frame()))),
+                    );
+                }
+            }
+        }
+        errors
     }
 
     /// Takes over from `old`, the set this one replaces, every camera source this set shows the
@@ -352,6 +598,42 @@ impl SourceSet {
         self.sources.get(id).and_then(|s| s.standby())
     }
 
+    /// How late a source's picture is, in seconds (see [`FrameSource::behind`]); zero for
+    /// unknown ids.
+    pub fn behind(&self, id: &str) -> f64 {
+        self.sources.get(id).map_or(0.0, |s| s.behind())
+    }
+
+    /// Sources whose picture is more than [`instep::LATE`] seconds behind their clock, sorted
+    /// worst-first as `(id, behind_seconds)`.
+    #[must_use]
+    pub fn lagging_videos(&self) -> Vec<(String, f64)> {
+        let mut out: Vec<(String, f64)> = self
+            .sources
+            .iter()
+            .filter_map(|(id, src)| {
+                let behind = src.behind();
+                (behind > instep::LATE).then(|| (id.clone(), behind))
+            })
+            .collect();
+        out.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        out
+    }
+
+    /// Moves a source's playhead (see [`FrameSource::seek`]); `None` for an unknown id or a
+    /// source that cannot seek.
+    pub fn seek(&mut self, id: &str, seconds: f64) -> Option<f64> {
+        if !seconds.is_finite() {
+            return None;
+        }
+        self.sources.get_mut(id)?.seek(seconds)
+    }
+
+    /// A source's playhead and length, in seconds (see [`FrameSource::playhead`]).
+    pub fn playhead(&self, id: &str) -> Option<(f64, Option<f64>)> {
+        self.sources.get(id)?.playhead()
+    }
+
     /// Sets the frame-clock time (seconds) that the next poll renders at.
     pub fn set_time(&mut self, t: f64) {
         self.time = t;
@@ -364,11 +646,48 @@ impl SourceSet {
 
     /// Polls every source once; call at the start of each rendered frame.
     pub fn poll(&mut self) {
+        self.poll_shown(|_| true);
+    }
+
+    /// Polls the sources `shown` says are on show, and every source that has to be kept going
+    /// whether it is seen or not, or has no picture yet. A source that
+    /// [rests](FrameSource::rests) while nothing shows it keeps its last picture: a show with
+    /// dozens of looks stacked dark on a surface only pays for the ones that are lit.
+    pub fn poll_shown(&mut self, shown: impl Fn(&str) -> bool) {
         for (id, src) in &mut self.sources {
+            if !src.is_live() && !src.rests() && self.cache.contains_key(id) {
+                self.source_ms.remove(id);
+                continue;
+            }
+            if src.rests() && self.cache.contains_key(id) && !shown(id) {
+                src.rest(self.time);
+                self.source_ms.remove(id);
+                continue;
+            }
+            let started = std::time::Instant::now();
             if let Some(f) = src.frame(self.time) {
+                let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
+                self.source_ms
+                    .entry(id.clone())
+                    .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
+                    .or_insert(elapsed_ms);
                 self.cache.insert(id.clone(), f);
             }
         }
+    }
+
+    /// Returns the heaviest polled sources `(id, ms_per_frame)` sorted slowest-first (minimum
+    /// `0.5 ms` so trivial static/resting sources stay quiet).
+    #[must_use]
+    pub fn heaviest_sources(&self, limit: usize) -> Vec<(&str, f32)> {
+        let mut ranked: Vec<(&str, f32)> = self
+            .source_ms
+            .iter()
+            .filter_map(|(id, &ms)| (ms >= 0.5).then_some((id.as_str(), ms)))
+            .collect();
+        ranked.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+        ranked.truncate(limit);
+        ranked
     }
 
     /// Advances the clock to `t` and polls.
@@ -419,15 +738,41 @@ impl SourceSet {
             .collect()
     }
 
+    /// Zero-allocation check for whether any open source changes over time.
+    #[must_use]
+    pub fn has_live(&self) -> bool {
+        self.sources.values().any(|s| s.is_live())
+    }
+
     /// True when the source exists in this set.
     pub fn contains(&self, id: &str) -> bool {
         self.sources.contains_key(id)
+    }
+
+    /// Sets the mesh a room view draws through on output `output`: projector positions with
+    /// camera texture coordinates, built from that projector's scan. `None` forgets it, and a
+    /// room view then shows nothing there.
+    pub fn set_room_mesh(&mut self, output: &str, mesh: Option<Arc<lumap_core::warp::WarpMesh>>) {
+        match mesh {
+            Some(m) => {
+                self.room_meshes.insert(output.to_string(), m);
+            }
+            None => {
+                self.room_meshes.remove(output);
+            }
+        }
+    }
+
+    /// The mesh a room view draws through on output `output`, once its scan is in.
+    pub fn room_mesh(&self, output: &str) -> Option<&Arc<lumap_core::warp::WarpMesh>> {
+        self.room_meshes.get(output)
     }
 
     /// Replaces or adds a source at runtime (used by the editor when a source is edited).
     pub fn insert(&mut self, id: String, source: Box<dyn FrameSource>) {
         self.cache.remove(&id);
         self.cameras.remove(&id);
+        self.source_ms.remove(&id);
         self.sources.insert(id, source);
     }
 }
@@ -445,219 +790,5 @@ pub fn missing_frame() -> Frame {
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::project::TestPattern;
-
-    #[test]
-    fn solid_and_from_fn() {
-        let f = Frame::solid(2, 2, [1, 2, 3, 4]);
-        assert!(f.is_consistent());
-        assert_eq!(f.pixel(1, 1), [1, 2, 3, 4]);
-        assert_eq!(f.pixel(-5, 99), [1, 2, 3, 4], "clamped");
-        let g = Frame::from_fn(3, 1, |x, _| [x as u8, 0, 0, 255]);
-        assert_eq!(g.pixel(2, 0), [2, 0, 0, 255]);
-        assert_eq!(Frame::solid(0, 0, [0; 4]).width, 1);
-        let mut bad = Frame::solid(2, 2, [0; 4]);
-        bad.rgba.pop();
-        assert!(!bad.is_consistent());
-    }
-
-    #[test]
-    fn bilinear_sampling_interpolates_and_clamps() {
-        let f = Frame::from_fn(2, 1, |x, _| {
-            if x == 0 {
-                [0, 0, 0, 255]
-            } else {
-                [255, 255, 255, 255]
-            }
-        });
-        let mid = f.sample_bilinear(0.5, 0.5);
-        assert!((mid[0] - 0.5).abs() < 1e-9);
-        assert_eq!(f.sample_bilinear(0.0, 0.5)[0], 0.0);
-        assert_eq!(f.sample_bilinear(1.0, 0.5)[0], 1.0);
-        assert_eq!(f.sample_bilinear(-3.0, 9.0)[0], 0.0);
-        assert_eq!(
-            f.sample_bilinear(0.25, 0.5)[0],
-            0.0,
-            "pixel centre of the first texel"
-        );
-        assert!((f.sample_bilinear(0.375, 0.5)[0] - 0.25).abs() < 1e-9);
-    }
-
-    #[test]
-    fn image_round_trip_and_errors() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("img.png");
-        let img = image::RgbaImage::from_fn(4, 3, |x, y| {
-            image::Rgba([x as u8 * 10, y as u8 * 10, 7, 255])
-        });
-        img.save(&path).unwrap();
-        let f = Frame::load(&path).unwrap();
-        assert_eq!((f.width, f.height), (4, 3));
-        assert_eq!(f.pixel(3, 2), [30, 20, 7, 255]);
-        let err = Frame::load(&dir.path().join("nope.png")).unwrap_err();
-        assert!(err.to_string().contains("cannot load image"));
-        std::fs::write(dir.path().join("junk.png"), b"not a png").unwrap();
-        assert!(Frame::load(&dir.path().join("junk.png")).is_err());
-
-        // open_source resolves relative paths against base_dir.
-        let src = Source {
-            id: "i".into(),
-            kind: SourceKind::Image {
-                path: "img.png".into(),
-            },
-        };
-        let mut s = open_source(&src, dir.path()).unwrap();
-        assert_eq!(s.frame(0.0).unwrap().width, 4);
-        assert!(!s.is_live());
-        let abs = Source {
-            id: "i".into(),
-            kind: SourceKind::Image {
-                path: path.to_string_lossy().into(),
-            },
-        };
-        assert!(open_source(&abs, Path::new("/elsewhere")).is_ok());
-    }
-
-    #[test]
-    fn open_source_kinds() {
-        let pat = Source {
-            id: "p".into(),
-            kind: SourceKind::TestPattern {
-                pattern: TestPattern::Grid,
-            },
-        };
-        let mut s = open_source(&pat, Path::new(".")).unwrap();
-        assert_eq!(s.frame(0.0).unwrap().width, PATTERN_SIZE.0);
-        let solid = Source {
-            id: "s".into(),
-            kind: SourceKind::Solid {
-                color: [1.0, 0.5, 0.0, 2.0],
-            },
-        };
-        let mut s = open_source(&solid, Path::new(".")).unwrap();
-        assert_eq!(s.frame(0.0).unwrap().pixel(0, 0), [255, 128, 0, 255]);
-        let spout = Source {
-            id: "sp".into(),
-            kind: SourceKind::Spout {
-                sender: String::new(),
-            },
-        };
-        let r = open_source(&spout, Path::new("."));
-        if cfg!(feature = "spout") {
-            assert!(r.is_ok());
-        } else {
-            let e = r.err().unwrap();
-            assert!(matches!(e, SourceError::Unavailable(_, "spout")));
-            assert!(e.to_string().contains("spout"));
-        }
-    }
-
-    #[test]
-    fn new_kinds_open_and_playback_syncs() {
-        let dir = tempfile::tempdir().unwrap();
-        let seq = dir.path().join("frames");
-        std::fs::create_dir(&seq).unwrap();
-        for i in 0..2 {
-            image::RgbaImage::from_pixel(2, 2, image::Rgba([i * 100, 0, 0, 255]))
-                .save(seq.join(format!("{i}.png")))
-                .unwrap();
-        }
-        let mut p = Project::default();
-        p.sources.push(Source {
-            id: "seq".into(),
-            kind: SourceKind::Sequence {
-                path: "frames".into(),
-                fps: 10.0,
-                playback: Playback::default(),
-            },
-        });
-        p.sources.push(Source {
-            id: "gen".into(),
-            kind: SourceKind::Generator {
-                pattern: lumap_core::project::GeneratorKind::Plasma,
-                speed: 1.0,
-                color: [1.0; 4],
-            },
-        });
-        p.sources.push(Source {
-            id: "vid".into(),
-            kind: SourceKind::Video {
-                path: "missing.mp4".into(),
-                playback: Playback::default(),
-            },
-        });
-        let (mut set, errors) = SourceSet::open(&p, dir.path());
-        assert_eq!(errors.len(), 1, "the missing video fails: {errors:?}");
-        assert!(errors[0].to_string().contains("missing.mp4"));
-        assert!(set.contains("seq") && set.contains("gen") && !set.contains("nope"));
-        set.poll_at(0.0);
-        assert_eq!(set.time(), 0.0);
-        assert_eq!(set.frame("seq").unwrap().pixel(0, 0)[0], 0);
-        set.poll_at(0.15);
-        assert_eq!(set.frame("seq").unwrap().pixel(0, 0)[0], 100);
-        let g0 = Arc::clone(set.frame("gen").unwrap());
-        set.poll_at(0.5);
-        assert!(
-            !Arc::ptr_eq(&g0, set.frame("gen").unwrap()),
-            "generators animate"
-        );
-        assert_eq!(
-            set.live_ids().len(),
-            2,
-            "sequence and generator are live, the fallback is not"
-        );
-        p.sources[0].kind.playback_mut().unwrap().paused = true;
-        set.sync(&p);
-        set.poll_at(1.0);
-        let held = set.frame("seq").unwrap().pixel(0, 0)[0];
-        set.poll_at(1.5);
-        assert_eq!(set.frame("seq").unwrap().pixel(0, 0)[0], held);
-        assert_eq!(
-            resolve("/abs/x.png", Path::new("/base")),
-            PathBuf::from("/abs/x.png")
-        );
-        assert_eq!(
-            resolve("rel.png", Path::new("/base")),
-            PathBuf::from("/base/rel.png")
-        );
-    }
-
-    #[test]
-    fn source_set_falls_back_and_polls() {
-        let mut p = Project::default();
-        p.sources.push(Source {
-            id: "ok".into(),
-            kind: SourceKind::Solid {
-                color: [0.0, 0.0, 1.0, 1.0],
-            },
-        });
-        p.sources.push(Source {
-            id: "bad".into(),
-            kind: SourceKind::Image {
-                path: "missing.png".into(),
-            },
-        });
-        let (mut set, errors) = SourceSet::open(&p, Path::new("."));
-        assert_eq!(errors.len(), 1);
-        assert!(set.frame("ok").is_none(), "nothing cached before poll");
-        set.poll();
-        assert_eq!(set.frame("ok").unwrap().pixel(0, 0), [0, 0, 255, 255]);
-        assert_eq!(
-            set.frame("bad").unwrap().pixel(0, 0),
-            [255, 0, 255, 255],
-            "magenta fallback"
-        );
-        assert!(set.frame("ghost").is_none());
-        assert!(set.live_ids().is_empty());
-        set.insert(
-            "ok".into(),
-            Box::new(StaticSource(Arc::new(Frame::solid(1, 1, [9; 4])))),
-        );
-        assert!(set.frame("ok").is_none(), "cache cleared on insert");
-        set.poll();
-        assert_eq!(set.frame("ok").unwrap().pixel(0, 0), [9; 4]);
-        assert!(missing_frame().is_consistent());
-    }
-}
+#[path = "tests.rs"]
+mod tests;

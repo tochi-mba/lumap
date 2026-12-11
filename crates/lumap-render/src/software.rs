@@ -119,18 +119,36 @@ fn draw_surface(draw: &SurfaceDraw, buf: &mut [[f64; 3]], w: u32, h: u32) {
                 let (u, v) = (uq / q, vq / q);
                 let (u, v) = (u.clamp(0.0, 1.0), v.clamp(0.0, 1.0));
                 let mask = draw.mask.sample(u, v);
-                let su = draw.crop.x + u * draw.crop.w;
-                let sv = draw.crop.y + v * draw.crop.h;
+                let (su, sv) = source_at(draw, u, v);
                 let src = draw.frame.sample_bilinear(su, sv);
                 let alpha = src[3] * draw.opacity * mask;
                 if alpha <= 0.0 {
                     continue;
                 }
-                let premul = [src[0] * alpha, src[1] * alpha, src[2] * alpha];
+                let lit = alpha * draw.level;
+                let premul = [src[0] * lit, src[1] * lit, src[2] * lit];
                 let idx = (py * w + px) as usize;
                 buf[idx] = blend_pixel(draw.blend_mode, buf[idx], premul, alpha);
             }
         }
+    }
+}
+
+/// Where in its source a point `(u, v)` of a surface comes from: through its source map, or
+/// its crop.
+fn source_at(draw: &SurfaceDraw, u: f64, v: f64) -> (f64, f64) {
+    match draw.source_map {
+        Some(m) => {
+            let w = m[6] * u + m[7] * v + m[8];
+            if w.abs() < 1e-12 {
+                return (0.0, 0.0);
+            }
+            (
+                (m[0] * u + m[1] * v + m[2]) / w,
+                (m[3] * u + m[4] * v + m[5]) / w,
+            )
+        }
+        None => (draw.crop.x + u * draw.crop.w, draw.crop.y + v * draw.crop.h),
     }
 }
 
@@ -190,13 +208,15 @@ mod tests {
     fn draw(frame: Frame, quad: Quad, mode: BlendMode, opacity: f64) -> SurfaceDraw {
         SurfaceDraw {
             id: "s".into(),
-            mesh: quad.tessellate(1).unwrap(),
+            mesh: Arc::new(quad.tessellate(1).unwrap()),
             frame: Arc::new(frame),
             source_id: "f".into(),
             opacity,
+            level: 1.0,
             blend_mode: mode,
             crop: Crop::default(),
-            mask: MaskRaster::full(4),
+            source_map: None,
+            mask: Arc::new(MaskRaster::full(4)),
         }
     }
 
@@ -367,7 +387,7 @@ mod tests {
         );
         let mut m = MaskRaster::full(2);
         m.data = vec![0, 255, 0, 255];
-        d.mask = m;
+        d.mask = Arc::new(m);
         let img = render(&scene_with(vec![d]));
         assert_eq!(img.get_pixel(0, 0).0[0], 0, "masked out on the left");
         assert!(img.get_pixel(15, 7).0[0] > 100, "visible on the right");
@@ -382,7 +402,8 @@ mod tests {
             1.0,
         );
         // Collapse the first triangle (0,1,2): its half of the output stays black.
-        d.mesh.positions[1] = d.mesh.positions[0];
+        let m = Arc::make_mut(&mut d.mesh);
+        m.positions[1] = m.positions[0];
         let img = render(&scene_with(vec![d.clone()]));
         assert_eq!(
             img.get_pixel(12, 1).0,
@@ -396,7 +417,7 @@ mod tests {
         );
         // Zero projective weight on the remaining triangle skips its pixels too.
         for i in [0, 2, 3] {
-            d.mesh.texcoords[i][2] = 0.0;
+            Arc::make_mut(&mut d.mesh).texcoords[i][2] = 0.0;
         }
         let img = render(&scene_with(vec![d]));
         assert_eq!(img.get_pixel(2, 6).0, [0, 0, 0, 255]);

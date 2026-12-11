@@ -4,6 +4,7 @@
 use super::super::super::camera::{CameraHub, CameraStatus};
 use super::super::super::scan::Kind;
 use super::super::super::Editor;
+use super::super::scan::CAREFULLY;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText, Stroke};
 use std::time::Instant;
@@ -46,7 +47,7 @@ pub fn card(
     } else {
         chosen.clone()
     };
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         egui::ComboBox::from_label("Camera")
             .selected_text(shown)
             .show_ui(ui, |ui| {
@@ -73,22 +74,24 @@ pub fn card(
     } else {
         chosen
     };
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.toggle_value(&mut state.camera_preview, "Look through it")
             .on_hover_text("Shows the camera's picture here, to aim it at the wall");
         match hub.status() {
             CameraStatus::On { .. } => {
-                crate::theme::pill(ui, "on", false);
+                crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
             }
             CameraStatus::Starting => {
-                crate::theme::pill(ui, "starting", false);
+                crate::theme::pill_tone(ui, "starting", crate::theme::PillTone::Warning);
             }
             CameraStatus::Failed(e) => {
-                crate::theme::pill(ui, "problem", true).on_hover_text(e);
+                crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live)
+                    .on_hover_text(e);
             }
             CameraStatus::Off => {}
         }
     });
+    super::turn::row(ui, editor, hub, &device);
     if state.camera_preview {
         preview(ui, editor, hub, state, &device);
     }
@@ -121,13 +124,70 @@ pub fn card(
         }
         if scanned > 0
             && ui
-                .button("Check alignment")
+                .button("Check projector drift")
                 .on_hover_text("A two-second check per projector")
                 .clicked()
         {
             actions.scan = Some((Kind::Drift, None));
         }
     });
+    ui.checkbox(&mut state.scan_careful, CAREFULLY)
+        .on_hover_text(
+        "Photographs each stripe slowly and reads fainter ones: for a room the daylight washes \
+             out. Two or three times as long. A bright room is scanned carefully by itself.",
+    );
+    controller_scan_controls(ui, editor, state, actions);
+}
+
+fn controller_scan_controls(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    use super::super::super::scan::beacon::{describe_location, BeaconView};
+    let connected = editor.game.gamepad_state.connected;
+    if !connected
+        && editor.project.game.controller_location.is_none()
+        && editor.game.beacon_view.is_none()
+    {
+        return;
+    }
+    ui.add_space(4.0);
+    if connected {
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut state.locate_after_scan, "Also locate controller light")
+                .on_hover_text(
+                    "Turns the controller lightbar off then white right after scanning to pin its \
+                     exact room location.",
+                );
+            if matches!(editor.game.beacon_view, Some(BeaconView::Running(_))) {
+                if ui.small_button("Stop locate").clicked() {
+                    actions.locate_controller = Some(false);
+                }
+            } else if ui
+                .small_button("Locate controller")
+                .on_hover_text("Run just the ~1 second optical beacon scan for the controller")
+                .clicked()
+            {
+                actions.locate_controller = Some(true);
+            }
+        });
+    }
+    match &editor.game.beacon_view {
+        Some(BeaconView::Running(msg)) => {
+            ui.ctx().request_repaint();
+            ui.label(RichText::new(*msg).color(crate::theme::SIGNAL).small());
+        }
+        Some(BeaconView::Failed(why)) => {
+            ui.label(RichText::new(why).color(crate::theme::LIVE).small());
+        }
+        None => {
+            if let Some(loc) = &editor.project.game.controller_location {
+                ui.label(RichText::new(describe_location(loc)).weak().small());
+            }
+        }
+    }
 }
 
 /// Says the cameras are being listed. The list arrives from a thread of its own, and the hub
@@ -187,10 +247,20 @@ fn preview(
                 [f.width as usize, f.height as usize],
                 &f.rgba,
             );
-            let tex = ui
-                .ctx()
-                .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
-            state.camera_tex = Some((t, tex));
+            match &mut state.camera_tex {
+                Some((at, tex)) => {
+                    tex.set(image, egui::TextureOptions::LINEAR);
+                    *at = t;
+                }
+                None => {
+                    let tex = ui.ctx().load_texture(
+                        "camera-preview",
+                        image,
+                        egui::TextureOptions::LINEAR,
+                    );
+                    state.camera_tex = Some((t, tex));
+                }
+            }
         }
     }
     ui.ctx()

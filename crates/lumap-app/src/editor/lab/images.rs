@@ -17,16 +17,18 @@ pub fn stamp() -> String {
     format!("{secs}")
 }
 
-/// An RGBA buffer as a PNG reply.
+/// An RGBA buffer as a fast-compressed PNG reply.
 pub fn png_reply(width: u32, height: u32, rgba: Vec<u8>) -> Reply {
-    let Some(img) = image::RgbaImage::from_raw(width, height, rgba) else {
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    use image::{ExtendedColorType, ImageEncoder};
+    let expected = width as usize * height as usize * 4;
+    if rgba.len() != expected || width == 0 || height == 0 {
         return Reply::Error(500, "image has the wrong size".into());
-    };
-    let mut bytes = Vec::new();
-    match img.write_to(
-        &mut std::io::Cursor::new(&mut bytes),
-        image::ImageFormat::Png,
-    ) {
+    }
+    let mut bytes = Vec::with_capacity(expected / 4 + 128);
+    match PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Sub)
+        .write_image(&rgba, width, height, ExtendedColorType::Rgba8)
+    {
         Ok(()) => Reply::Png(bytes),
         Err(e) => Reply::Error(500, e.to_string()),
     }
@@ -56,9 +58,23 @@ pub fn state(app: &mut LumapApp) -> Value {
                 json!({
                     "coverage": s.stats.coverage,
                     "valid_fraction": s.stats.valid_fraction,
+                    // The share of the seen projector pixels filled in rather than read.
+                    "filled_fraction": s.map.filled_fraction(),
                     "found": s.found.len(),
                     "taken": s.stats.taken,
+                    "troubles": s.stats.troubles.iter().map(|t| json!({
+                        "kind": t.kind, "area": t.area, "clipped": t.clipped,
+                        "unread": t.unread, "text": t.text,
+                    })).collect::<Vec<_>>(),
                 })
+            });
+            // A scan the show names and does not have says why, where it used to read as none.
+            let scan = scan.or_else(|| {
+                if e.scans.loading(&o.id) {
+                    Some(json!({ "loading": true }))
+                } else {
+                    e.scans.error(&o.id).map(|why| json!({ "error": why }))
+                }
             });
             json!({
                 "id": o.id,
@@ -82,9 +98,14 @@ pub fn state(app: &mut LumapApp) -> Value {
                 "content": s.source,
                 "visible": s.visible,
                 "opacity": s.opacity,
+                "level": s.level,
+                "blend": s.blend_mode,
                 "locked": s.locked,
                 "points": s.warp.points().iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
                 "cutouts": s.masks.len(),
+                "seen": seen_json(e, s),
+                "occlusion": occlusion_note_json(e, s),
+                "usable_area": usable_area_json(e, s),
             })
         })
         .collect();
@@ -92,15 +113,31 @@ pub fn state(app: &mut LumapApp) -> Value {
         .project
         .sources
         .iter()
-        .map(|s| json!({ "id": s.id, "kind": s.kind.label(), "live": e.sources.frame(&s.id).is_some() }))
+        .map(|s| json!({ "id": s.id, "kind": s.kind.label(), "live": e.sources.frame(&s.id).is_some(), "behind": e.sources.behind(&s.id) }))
         .collect();
     let cues: Vec<Value> = e
         .project
         .cues
         .iter()
         .enumerate()
-        .map(|(i, c)| json!({ "id": c.id, "name": c.name, "fade": c.fade_seconds, "running": e.cues.current == Some(i) }))
+        .map(|(i, c)| json!({ "id": c.id, "name": c.name, "fade": c.fade_seconds, "follow": c.follow_seconds, "running": e.cues.current == Some(i) }))
         .collect();
+    let run = e.transport(e.sources.time());
+    let songs: Vec<Value> = e
+        .project
+        .soundtrack
+        .tracks
+        .iter()
+        .map(|t| json!({ "name": t.label(), "path": t.path, "seconds": t.seconds }))
+        .collect();
+    let music = json!({
+        "songs": songs,
+        "seconds": e.project.soundtrack.seconds(),
+        "crossfade": e.project.soundtrack.crossfade,
+        "playing": e.jukebox.playing(),
+        "making": e.maker.doing,
+        "made": e.has_made_show(),
+    });
     let step = app.panels.step;
     json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -119,11 +156,140 @@ pub fn state(app: &mut LumapApp) -> Value {
         "surfaces": surfaces,
         "content": content,
         "cues": cues,
+        "music": music,
+        "ambient": super::ambient::state(e),
+        "game": super::game::state(app),
+        "automations": super::game::automations_state(app),
+        "companion": e.companion_api_json(),
+        "run": run.map(|t| json!({ "elapsed": t.elapsed, "total": t.total, "song": t.song, "next_in": t.next_in })),
         "camera": camera_info(app),
+        "camera_busy": app.live.camera_busy,
+        "camera_moved": camera_moved(app),
         "recording": app.record_state(),
+        "focus_view": app.canvas.focus.state(),
         "scan": app.scan.as_ref().map(|s| format!("{:?}", s.progress())),
+        // A scan that ended stays on the sheet until it is closed: this says whether one is
+        // still going, and how the last one ended.
+        "scan_running": app.scan_running(),
+        "scan_outcome": app.scan.as_ref().filter(|s| s.finished()).map(|s| match s.phase() {
+            crate::editor::scan::Phase::Done => "done".to_string(),
+            crate::editor::scan::Phase::Cancelled => "cancelled".to_string(),
+            crate::editor::scan::Phase::Failed(e) => format!("failed: {e}"),
+            _ => String::new(),
+        }),
         "scan_story": app.scan.as_ref().map(scan_story),
+        "mappings": app.panels.saved_mappings.iter().map(|m| json!({
+            "slug": m.slug,
+            "name": m.name,
+            "note": m.note,
+            "outputs": m.outputs,
+            "surfaces": m.surfaces,
+            "has_scan": m.has_scan,
+            "path": m.path.display().to_string(),
+        })).collect::<Vec<_>>(),
         "fps": app.fps(),
+        "busy": app.pace.is_busy(),
+        "pace": app.pace.costs().map(|c| pace_story(c, &app.editor.sources)),
+    })
+}
+
+/// Where the frames of the last two seconds went, in milliseconds a frame.
+/// Explains when a nearer object blocks projector light right beside a surface's edge, or `null`.
+fn occlusion_note_json(e: &crate::editor::Editor, s: &lumap_core::project::Surface) -> Value {
+    let note = e
+        .scans
+        .get(&s.output)
+        .and_then(|scan| crate::editor::scan::surface::occlusion_note(&scan, s));
+    json!(note)
+}
+
+/// What its projector's scan says about a surface: how sharp the picture is on it and how dark
+/// it stays with the projector black. `null` without a scan.
+fn seen_json(e: &crate::editor::Editor, s: &lumap_core::project::Surface) -> Value {
+    let Some(seen) = e
+        .scans
+        .get(&s.output)
+        .and_then(|scan| crate::editor::scan::surface::seen(&scan, s))
+    else {
+        return Value::Null;
+    };
+    let kept: serde_json::Map<String, Value> = lumap_vision::focus::WIDTHS
+        .iter()
+        .zip(seen.focus.kept)
+        .map(|(w, k)| {
+            (
+                format!("{w}px"),
+                json!(k.map(|k| (k * 100.0).round() / 100.0)),
+            )
+        })
+        .collect();
+    json!({
+        "sharpest_px": seen.focus.sharpest_px,
+        "sharp": seen.focus.sharp(),
+        "kept": kept,
+        "black": seen.black,
+        "lift": seen.lift,
+        "dark": seen.dark(),
+        "say": seen.say(&s.id),
+    })
+}
+
+fn usable_area_json(e: &crate::editor::Editor, s: &lumap_core::project::Surface) -> Value {
+    let Some(output) = e.project.output(&s.output) else {
+        return Value::Null;
+    };
+    let scan = e.scans.get(&s.output);
+    let u = crate::editor::scan::surface::usable_area(output, s, scan.as_deref());
+    json!({
+        "clear_fraction": (u.clear_fraction * 1000.0).round() / 1000.0,
+        "clear_px": u.clear_px,
+        "sharpest_px": u.sharpest_px,
+        "sharp": u.sharp,
+        "black": u.black,
+        "lift": u.lift,
+        "dark": u.dark,
+    })
+}
+
+/// The camera's agreed shift since the scans, in plain words for what it puts off.
+fn camera_moved(app: &LumapApp) -> Value {
+    let Some(m) = &app.live.moved.moved else {
+        return Value::Null;
+    };
+    json!({
+        "projector": m.projector, "dx": m.dx, "dy": m.dy, "sure": m.sure,
+        "say": format!(
+            "The camera has moved by ({}, {}) camera pixels since {}'s scan. Content drawn \
+             through the scan is unaffected (the projector has not moved); anything kept in \
+             camera pixels from before (close-up boxes, outlines found in the camera's picture, \
+             reference photos) is off by that much. Re-align the scans to the camera, or scan \
+             again.",
+            m.dx, m.dy, m.projector
+        ),
+    })
+}
+
+fn pace_story(costs: crate::editor::pace::Costs, sources: &lumap_sources::SourceSet) -> Value {
+    use crate::editor::pace::Part;
+    let (bottleneck, bottleneck_ms) = costs.bottleneck();
+    let heaviest_sources: Vec<Value> = sources
+        .heaviest_sources(3)
+        .into_iter()
+        .map(|(id, ms)| json!({ "id": id, "ms": ms }))
+        .collect();
+    json!({
+        "fps": costs.fps,
+        "frame_ms": costs.frame_ms,
+        "show_ms": costs.part_ms(Part::Show),
+        "camera_ms": costs.part_ms(Part::Camera),
+        "upkeep_ms": costs.part_ms(Part::Upkeep),
+        "panels_ms": costs.part_ms(Part::Panels),
+        "windows_ms": costs.part_ms(Part::Windows),
+        "waiting_ms": costs.waiting_ms(),
+        "worst_ms": costs.worst_ms,
+        "slowest_part": bottleneck,
+        "slowest_ms": bottleneck_ms,
+        "heaviest_sources": heaviest_sources,
     })
 }
 
@@ -176,6 +342,7 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
         "looking": app.camera.looking(),
         "status": status,
         "vision_fps": app.vision.as_ref().map(|v| v.seen().fps),
+        "lag_ms": app.live.camera_lag.map(|d| d.as_millis() as u64),
     })
 }
 
@@ -209,7 +376,35 @@ pub fn scan_image(app: &LumapApp, projector: &str, which: ScanImage) -> Reply {
             polyline(&mut img, &hull, true, [215, 255, 63, 255]);
             png_reply(img.width, img.height, img.data)
         }
+        ScanImage::Steps => gray_png(&scan.steps.picture(scan.corr.cam_w, scan.corr.cam_h)),
+        ScanImage::Unreached => {
+            let img = lumap_vision::unreached::preview_rgba(&scan.white, &scan.unreached);
+            png_reply(img.width, img.height, img.data)
+        }
     }
+}
+
+/// Physical room features (ledges, lips, corners, clutter) extracted from a projector's scan.
+pub fn features(app: &LumapApp, projector: &str) -> Reply {
+    let Some(scan) = app.editor.scans.get(projector) else {
+        return Reply::Error(404, format!("{projector} has no scan."));
+    };
+    let list: Vec<Value> = scan
+        .features
+        .iter()
+        .map(|f| {
+            json!({
+                "id": f.id,
+                "kind": f.kind.name(),
+                "label": f.kind.label(),
+                "outline": f.outline.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
+                "normal": f.normal,
+                "keep_dark": f.keep_dark,
+                "score": f.score,
+            })
+        })
+        .collect();
+    Reply::Json(json!({ "projector": projector, "features": list }))
 }
 
 /// The surfaces a scan found, as JSON.
@@ -221,11 +416,25 @@ pub fn found(app: &LumapApp, projector: &str) -> Reply {
     let list: Vec<Value> = scan
         .found
         .iter()
-        .map(|s| {
+        .enumerate()
+        .map(|(i, s)| {
+            let stretch = scan.stretch.get(i).copied().flatten();
+            // How much of its outline runs along a step back in the room: high for a thing
+            // that stands in front of what is behind it, whose shape should stop there.
+            let seen: Vec<_> = s
+                .points
+                .iter()
+                .filter_map(|p| scan.map.sample(*p))
+                .collect();
             json!({
                 "kind": format!("{:?}", s.kind),
                 "label": s.label,
                 "score": s.score,
+                "depth_step": scan.steps.along(&seen),
+                // How much more the projector's pixels stretch on it than on the wall; over
+                // the limit it is too shallow to map (the light grazes it).
+                "stretch": stretch,
+                "shallow": stretch.is_some_and(|v| v > lumap_vision::square::SHALLOW),
                 "points_px": s.points.iter().map(|p| [p.x, p.y]).collect::<Vec<_>>(),
                 "points": s.points.iter().map(|p| [p.x / w, p.y / h]).collect::<Vec<_>>(),
             })
@@ -277,8 +486,19 @@ pub fn vision(app: &mut LumapApp, name: &str, now: Instant) -> Reply {
 }
 
 fn gray_png(g: &Gray) -> Reply {
-    let img = Rgba::from_gray(g);
-    png_reply(img.width, img.height, img.data)
+    use image::codecs::png::{CompressionType, FilterType, PngEncoder};
+    use image::{ExtendedColorType, ImageEncoder};
+    let expected = g.width as usize * g.height as usize;
+    if g.data.len() != expected || g.width == 0 || g.height == 0 {
+        return Reply::Error(500, "image has the wrong size".into());
+    }
+    let mut bytes = Vec::with_capacity(expected / 2 + 128);
+    match PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Sub)
+        .write_image(&g.data, g.width, g.height, ExtendedColorType::L8)
+    {
+        Ok(()) => Reply::Png(bytes),
+        Err(e) => Reply::Error(500, e.to_string()),
+    }
 }
 
 /// Draws each found surface's outline on a photo.
@@ -308,6 +528,55 @@ fn polyline(img: &mut Rgba, points: &[Vec2], closed: bool, c: [u8; 4]) {
             }
         }
     }
+}
+
+/// Renders what the AI companion sees (clean, simulated blur/shadow/washout, or masked view)
+/// for `GET /lab/companion/view.png`.
+pub fn companion_view(
+    app: &mut LumapApp,
+    patch: &lumap_core::companion::CompanionVisionPatch,
+    now: Instant,
+) -> Reply {
+    let mut cfg = app.editor.project.companion.vision.clone();
+    if app.editor.project.companion.allow_ai_vision_override {
+        cfg.apply_patch(patch);
+    }
+    let cam_frame = (cfg.mode == lumap_core::companion::CompanionViewMode::LiveCamera
+        && app.editor.project.companion.allow_camera_view)
+        .then(|| {
+            app.camera_device()
+                .and_then(|d| app.camera.latest(&d, now))
+                .map(|f| Rgba {
+                    width: f.width,
+                    height: f.height,
+                    data: f.rgba.clone(),
+                })
+        })
+        .flatten();
+    match crate::editor::state::companion_view::render_companion_view(
+        &mut app.editor,
+        cam_frame.as_ref(),
+        &cfg,
+    ) {
+        Ok(img) => png_reply(img.width(), img.height(), img.into_raw()),
+        Err(msg) => Reply::Error(403, msg),
+    }
+}
+
+/// Returns spatial legibility stats, blurry/shadow rect clusters, and surface policy for
+/// `GET /lab/companion/zones.json`.
+pub fn companion_zones(app: &mut LumapApp) -> Reply {
+    if app.editor.companion.safe_map.is_none() {
+        app.editor.rebuild_companion_safe_map();
+    }
+    Reply::Json(crate::editor::state::companion_view::companion_zones_json(
+        &app.editor,
+    ))
+}
+
+/// Returns incremental companion room/lifecycle events for `GET /lab/companion/events.json`.
+pub fn companion_events(app: &LumapApp, since: u64) -> Reply {
+    Reply::Json(app.editor.companion_events_json(since))
 }
 
 /// A ring around a point.

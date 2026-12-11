@@ -7,14 +7,19 @@
 //! camera to see it and settle, take the median of a few frames, move on. Decoding and the
 //! analysis afterwards run on worker threads, so the editor never waits.
 
+pub mod align;
+pub mod beacon;
+pub mod closer;
 mod data;
 mod detail;
 pub mod preview;
 pub mod reveal;
 mod session;
+pub mod surface;
 mod sync;
 
-pub use data::{ScanData, ScanStore};
+pub use data::{CloseupNote, ScanData, ScanStore, Trouble, TURNED};
+pub use session::careful::Care;
 pub use session::story::{Pair, Stage, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, ScanSession, CAMERA_MOVED};
 

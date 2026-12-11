@@ -1,6 +1,6 @@
 //! Parameter addresses: reading and patching live values.
 
-use super::{Project, ProjectError, SourceKind};
+use super::{BannerStyle, FrameHarmony, Project, ProjectError, SourceKind, PICTURE_SCALE_RANGE};
 use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::undo::KeyedValues;
 use crate::warp::WarpKind;
@@ -8,21 +8,43 @@ use crate::warp::WarpKind;
 /// The largest layer order `/surface/<id>/z` accepts, either way. Far more layers than a show
 /// has, and far from `i32`'s limits, so moving a layer above or below it never overflows.
 const Z_LIMIT: f64 = 100_000.0;
+/// The smallest share of a source a crop shows, each way.
+const MIN_CROP: f64 = 0.01;
 
 impl Project {
     /// Reads the value at a parameter address, if it exists.
+    #[allow(clippy::too_many_lines)]
     pub fn get_param(&self, address: &ParamAddress) -> Option<ParamValue> {
         use ParamValue::{Bool, Number};
-        let segs: Vec<&str> = address.segments().iter().map(String::as_str).collect();
-        match segs.as_slice() {
+        let raw = address.segments();
+        let mut buf = [""; 8];
+        if raw.len() > buf.len() {
+            return None;
+        }
+        for (slot, seg) in buf.iter_mut().zip(raw.iter()) {
+            *slot = seg.as_str();
+        }
+        let segs = &buf[..raw.len()];
+        match segs {
             ["show", "blackout"] => Some(Bool(self.blackout)),
             ["show", "master"] => Some(Number(self.master)),
+            ["ambient", rest @ ..] => self.ambient.param(rest),
+            ["game", rest @ ..] => self.game.param(rest),
+            ["lightbar", rest @ ..] => self.game.lightbar.param(rest),
             ["surface", id, rest @ ..] => {
                 let s = self.surface(id)?;
                 match rest {
                     ["opacity"] => Some(Number(s.opacity)),
+                    ["level"] => Some(Number(s.level)),
                     ["visible"] => Some(Bool(s.visible)),
                     ["z"] => Some(Number(f64::from(s.z))),
+                    ["crop", axis] => Some(Number(match *axis {
+                        "x" => s.crop.x,
+                        "y" => s.crop.y,
+                        "w" => s.crop.w,
+                        "h" => s.crop.h,
+                        _ => return None,
+                    })),
                     ["corner", n, axis] => {
                         let WarpKind::Quad(q) = &s.warp else {
                             return None;
@@ -39,9 +61,43 @@ impl Project {
             }
             ["source", id, rest @ ..] => {
                 let s = self.source(id)?;
+                if let SourceKind::DeviceStatus(d) = &s.kind {
+                    return d.param(rest);
+                }
+                if let SourceKind::NowPlaying(np) = &s.kind {
+                    return np.param(rest);
+                }
                 match (rest, &s.kind) {
-                    (["speed"], SourceKind::Generator { speed, .. }) => {
-                        Some(Number(f64::from(*speed)))
+                    (
+                        ["speed"],
+                        SourceKind::Generator { speed, .. } | SourceKind::RoomEdges { speed, .. },
+                    ) => Some(Number(f64::from(*speed))),
+                    (["peak"], SourceKind::NoticeGlow { peak, .. }) => {
+                        Some(Number(f64::from(*peak)))
+                    }
+                    (["images"], SourceKind::Notifications { images, .. }) => Some(Bool(*images)),
+                    (["image_peak"], SourceKind::Notifications { image_peak, .. }) => {
+                        Some(Number(f64::from(*image_peak)))
+                    }
+                    (["picture_scale"], SourceKind::Notifications { picture, .. }) => {
+                        Some(Number(f64::from(picture.picture_scale)))
+                    }
+                    (["frame"], SourceKind::Notifications { picture, .. }) => {
+                        Some(Bool(picture.frame))
+                    }
+                    (["frame_harmony"], SourceKind::Notifications { picture, .. }) => {
+                        Some(ParamValue::Text(picture.frame_harmony.name().to_string()))
+                    }
+                    (["text_follows_frame"], SourceKind::Notifications { picture, .. }) => {
+                        Some(Bool(picture.text_follows_frame))
+                    }
+                    ([name], SourceKind::Notifications { banner, .. })
+                        if banner.param(name).is_some() =>
+                    {
+                        banner.param(name)
+                    }
+                    (["style"], SourceKind::NoticeGlow { style, .. }) => {
+                        Some(ParamValue::Text(style.name().to_string()))
                     }
                     (["play"], k) => k.playback().map(|p| Bool(!p.paused)),
                     (["loop"], k) => k.playback().map(|p| Bool(p.looping)),
@@ -77,10 +133,11 @@ impl Project {
     }
 
     /// Applies a parameter change.
+    // One arm per address, the same shape as `get_param`: longer, not harder to read.
+    #[allow(clippy::too_many_lines)]
     pub fn apply_patch(&mut self, patch: &ParamPatch) -> Result<(), ProjectError> {
-        let addr = patch.address.to_string();
-        let unknown = || ProjectError::UnknownParam(addr.clone());
-        let bad = || ProjectError::BadValue(addr.clone(), patch.value.clone());
+        let unknown = || ProjectError::UnknownParam(patch.address.to_string());
+        let bad = || ProjectError::BadValue(patch.address.to_string(), patch.value.clone());
         // NaN and infinities are refused: `clamp` lets NaN through, and one NaN master blacks
         // out the whole show while every control still shows the old value.
         let num = || {
@@ -91,21 +148,46 @@ impl Project {
                 .ok_or_else(bad)
         };
         let boolean = || patch.value.as_bool().ok_or_else(bad);
-        let segs: Vec<&str> = patch
-            .address
-            .segments()
-            .iter()
-            .map(String::as_str)
-            .collect();
-        match segs.as_slice() {
+        let raw = patch.address.segments();
+        let mut buf = [""; 8];
+        if raw.len() > buf.len() {
+            return Err(unknown());
+        }
+        for (slot, seg) in buf.iter_mut().zip(raw.iter()) {
+            *slot = seg.as_str();
+        }
+        let segs = &buf[..raw.len()];
+        match segs {
             ["show", "blackout"] => self.blackout = boolean()?,
             ["show", "master"] => self.master = num()?.clamp(0.0, 1.0),
+            ["ambient", rest @ ..] => match self.ambient.apply(rest, &patch.value) {
+                Some(true) => {}
+                Some(false) => return Err(bad()),
+                None => return Err(unknown()),
+            },
+            ["game", rest @ ..] => match self.game.apply(rest, &patch.value) {
+                Some(true) => {}
+                Some(false) => return Err(bad()),
+                None => return Err(unknown()),
+            },
+            ["lightbar", rest @ ..] => match self.game.lightbar.apply(rest, &patch.value) {
+                Some(true) => {}
+                Some(false) => return Err(bad()),
+                None => return Err(unknown()),
+            },
             ["surface", id, rest @ ..] => {
                 let s = self.surface_mut(id).ok_or_else(unknown)?;
                 match rest {
                     ["opacity"] => s.opacity = num()?.clamp(0.0, 1.0),
+                    ["level"] => s.level = num()?.clamp(0.0, 1.0),
                     ["visible"] => s.visible = boolean()?,
                     ["z"] => s.z = num()?.round().clamp(-Z_LIMIT, Z_LIMIT) as i32,
+                    ["crop", axis] => {
+                        let v = num()?;
+                        if !s.crop.set(axis, v) {
+                            return Err(unknown());
+                        }
+                    }
                     ["corner", n, axis] => {
                         let v = num()?;
                         let WarpKind::Quad(q) = &mut s.warp else {
@@ -128,9 +210,74 @@ impl Project {
                     .iter_mut()
                     .find(|s| s.id == *id)
                     .ok_or_else(unknown)?;
-                if let (["speed"], SourceKind::Generator { speed, .. }) = (rest, &mut s.kind) {
+                if let SourceKind::DeviceStatus(d) = &mut s.kind {
+                    return match d.apply(rest, &patch.value) {
+                        Some(true) => Ok(()),
+                        Some(false) => Err(bad()),
+                        None => Err(unknown()),
+                    };
+                }
+                if let SourceKind::NowPlaying(np) = &mut s.kind {
+                    return match np.apply(rest, &patch.value) {
+                        Some(true) => Ok(()),
+                        Some(false) => Err(bad()),
+                        None => Err(unknown()),
+                    };
+                }
+                if let (
+                    ["speed"],
+                    SourceKind::Generator { speed, .. } | SourceKind::RoomEdges { speed, .. },
+                ) = (rest, &mut s.kind)
+                {
                     *speed = num()?.clamp(0.0, 10.0) as f32;
                     return Ok(());
+                }
+                if let (["peak"], SourceKind::NoticeGlow { peak, .. }) = (rest, &mut s.kind) {
+                    *peak = num()?.clamp(0.0, 1.0) as f32;
+                    return Ok(());
+                }
+                match (rest, &mut s.kind) {
+                    (["images"], SourceKind::Notifications { images, .. }) => {
+                        *images = boolean()?;
+                        return Ok(());
+                    }
+                    (["image_peak"], SourceKind::Notifications { image_peak, .. }) => {
+                        *image_peak = num()?.clamp(0.0, 1.0) as f32;
+                        return Ok(());
+                    }
+                    (["picture_scale"], SourceKind::Notifications { picture, .. }) => {
+                        let (lo, hi) = PICTURE_SCALE_RANGE;
+                        picture.picture_scale = (num()? as f32).clamp(lo, hi);
+                        return Ok(());
+                    }
+                    (["frame"], SourceKind::Notifications { picture, .. }) => {
+                        picture.frame = boolean()?;
+                        return Ok(());
+                    }
+                    (["frame_harmony"], SourceKind::Notifications { picture, .. }) => {
+                        picture.frame_harmony = match &patch.value {
+                            ParamValue::Text(t) => FrameHarmony::parse(t),
+                            v => v.as_f64().and_then(FrameHarmony::from_index),
+                        }
+                        .ok_or_else(bad)?;
+                        return Ok(());
+                    }
+                    (["text_follows_frame"], SourceKind::Notifications { picture, .. }) => {
+                        picture.text_follows_frame = boolean()?;
+                        return Ok(());
+                    }
+                    ([name], SourceKind::Notifications { banner, .. }) => {
+                        match banner.apply(name, &patch.value) {
+                            Some(true) => return Ok(()),
+                            Some(false) => return Err(bad()),
+                            None => {}
+                        }
+                    }
+                    (["style"], SourceKind::NoticeGlow { style, .. }) => {
+                        *style = BannerStyle::parse(&patch.value).ok_or_else(bad)?;
+                        return Ok(());
+                    }
+                    _ => {}
                 }
                 let pb = s.kind.playback_mut().ok_or_else(unknown)?;
                 match rest {
@@ -180,5 +327,27 @@ impl KeyedValues<ParamValue> for Project {
                 value: value.clone(),
             });
         }
+    }
+}
+
+impl super::Crop {
+    /// Sets one side of the part of the source shown (0 to 1 of it), keeping it inside the
+    /// source and at least [`MIN_CROP`] of it each way: a position that would push the box
+    /// out shrinks it. False for an axis that is not `x`, `y`, `w` or `h`.
+    fn set(&mut self, axis: &str, v: f64) -> bool {
+        match axis {
+            "x" => {
+                self.x = v.clamp(0.0, 1.0 - MIN_CROP);
+                self.w = self.w.min(1.0 - self.x);
+            }
+            "y" => {
+                self.y = v.clamp(0.0, 1.0 - MIN_CROP);
+                self.h = self.h.min(1.0 - self.y);
+            }
+            "w" => self.w = v.clamp(MIN_CROP, 1.0 - self.x),
+            "h" => self.h = v.clamp(MIN_CROP, 1.0 - self.y),
+            _ => return false,
+        }
+        true
     }
 }

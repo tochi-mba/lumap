@@ -5,6 +5,7 @@ use lumap_control::feedback::OscFeedback;
 use lumap_control::midi::MidiListener;
 use lumap_control::web::RemoteServer;
 use lumap_control::OscServer;
+use lumap_core::ambient::Phase;
 use lumap_core::cues::CueRunner;
 use lumap_core::mask::Mask;
 use lumap_core::midimap::{MidiEvent, MidiMode};
@@ -112,16 +113,52 @@ impl Command<Project> for SetGeometry {
 /// Snapshot command for structural edits (add/remove things): stores whole projects.
 #[derive(Debug, Clone)]
 pub struct Snapshot {
-    before: Project,
-    after: Project,
+    before: Arc<Project>,
+    after: Arc<Project>,
+}
+
+/// Replaces one source's kind in place; coalesces slider/colour drags until [`Editor::commit`].
+#[derive(Debug, Clone)]
+struct SetSourceKind {
+    id: String,
+    before: SourceKind,
+    after: SourceKind,
+}
+
+impl Command<Project> for SetSourceKind {
+    fn apply(&self, p: &mut Project) {
+        if let Some(s) = p.sources.iter_mut().find(|s| s.id == self.id) {
+            s.kind.clone_from(&self.after);
+        }
+    }
+    fn revert(&self, p: &mut Project) {
+        if let Some(s) = p.sources.iter_mut().find(|s| s.id == self.id) {
+            s.kind.clone_from(&self.before);
+        }
+    }
+    fn coalesce_key(&self) -> Option<String> {
+        Some(format!("source:{}", self.id))
+    }
+    fn merge(&mut self, later: &dyn Command<Project>) -> bool {
+        match later.as_any().downcast_ref::<Self>() {
+            Some(l) if l.id == self.id => {
+                self.after.clone_from(&l.after);
+                true
+            }
+            _ => false,
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
 }
 
 impl Command<Project> for Snapshot {
     fn apply(&self, p: &mut Project) {
-        *p = self.after.clone();
+        *p = (*self.after).clone();
     }
     fn revert(&self, p: &mut Project) {
-        *p = self.before.clone();
+        *p = (*self.before).clone();
     }
     fn as_any(&self) -> &dyn std::any::Any {
         self
@@ -241,7 +278,58 @@ pub struct Editor {
     pub cam_learn: Option<(String, MidiMode)>,
     /// Bumped whenever every source is reopened, so the app can attach live room content.
     pub sources_epoch: u64,
+    /// What the show's room views have been handed (see [`super::room_view`]).
+    pub room_views: super::room_view::RoomViews,
+    /// The show's music, playing.
+    pub jukebox: super::jukebox::Jukebox,
+    /// The ambient scene's sounds, playing.
+    pub ambient_sound: super::ambient_sound::AmbientSound,
+    /// Reads picked songs and listens to the music for a show, in the background.
+    pub maker: super::showmaker::ShowMaker,
+    /// When the ambient scene plays (the scene itself is in the project).
+    pub ambient: lumap_core::ambient::Flow,
+    /// Since when the ambient scene has been fully on and nobody has touched anything.
+    pub ambient_on_since: Option<f64>,
+    /// The hour of the day (0 to 24) the ambient scene is at: `None` while no piece has hours
+    /// of its own.
+    pub ambient_time: Option<f64>,
+    /// An hour held in place of the clock's ("show me the night scene"), until let go.
+    pub ambient_hour: Option<f64>,
+    /// Projector settings changed while live, on their way to the show file.
+    pub kept: keep::Kept,
+    /// Game Mode runtime state.
+    pub game: game::GameRuntime,
+    /// IFTTT rules & incoming notification runtime state.
+    pub rules: rules::RuleRuntime,
+    /// Spatial AI Companion runtime (`lumap.companion.v1`).
+    pub companion: companion::CompanionRuntime,
+    /// Latest power & battery status snapshot evaluated against user settings.
+    pub power: crate::settings::PowerStatus,
+    /// Per-frame rendered scene cache keyed by output id (active during UI render pass only).
+    pub frame_scenes:
+        Option<std::collections::HashMap<String, std::sync::Arc<lumap_render::Scene>>>,
+    /// Show time (`sources.time()`) of the last HTTP remote snapshot publish.
+    remote_published_at: Option<f64>,
+    /// Bound port of the `RemoteServer` on the last publish (resets throttle if replaced).
+    remote_published_port: Option<u16>,
+    /// Marks local edits / control changes so `poll_remote` publishes immediately.
+    pub(super) remote_dirty: bool,
+    /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
+    pub(super) fixed_clock_secs: Option<f64>,
+    /// Cached solar ephemeris keyed by local day, UTC offset, and location bits.
+    pub(super) sun_cache: std::sync::Mutex<Option<SunCacheEntry>>,
 }
+
+/// Cache key for solar ephemeris lookups.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct SunCacheKey {
+    pub day: i64,
+    pub offset: i32,
+    pub lat_bits: u64,
+    pub lon_bits: u64,
+}
+
+type SunCacheEntry = (SunCacheKey, Option<lumap_core::sun::SunTimes>);
 
 /// Something the user asked for that would lose unsaved changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -339,12 +427,36 @@ impl Editor {
             hand_cursor: std::collections::HashMap::new(),
             cam_learn: None,
             sources_epoch: 0,
+            room_views: super::room_view::RoomViews::default(),
+            jukebox: super::jukebox::Jukebox::default(),
+            ambient_sound: super::ambient_sound::AmbientSound::default(),
+            maker: super::showmaker::ShowMaker::default(),
+            ambient: lumap_core::ambient::Flow::new(),
+            ambient_on_since: None,
+            ambient_time: None,
+            ambient_hour: None,
+            kept: keep::Kept::default(),
+            game: game::GameRuntime::default(),
+            rules: rules::RuleRuntime::default(),
+            companion: companion::CompanionRuntime::default(),
+            power: crate::settings::PowerStatus::default(),
+            frame_scenes: None,
+            remote_published_at: None,
+            remote_published_port: None,
+            remote_dirty: true,
+            fixed_clock_secs: std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR)
+                .ok()
+                .as_deref()
+                .and_then(lumap_sources::timepiece::parse_time),
+            sun_cache: std::sync::Mutex::new(None),
         }
         .with_sources(sources)
     }
 
     fn with_sources(mut self, sources: SourceSet) -> Self {
         self.sources = sources;
+        self.sync_game_source();
+        self.sync_companion_source();
         self
     }
 
@@ -366,6 +478,14 @@ impl Editor {
         ))
     }
 
+    /// Clears any per-frame scene cache entries after an edit or action.
+    pub fn invalidate_frame_scenes(&mut self) {
+        if let Some(m) = &mut self.frame_scenes {
+            m.clear();
+        }
+        self.remote_dirty = true;
+    }
+
     /// Folder relative paths resolve against.
     pub fn base_dir(&self) -> PathBuf {
         self.path
@@ -375,19 +495,83 @@ impl Editor {
             .to_path_buf()
     }
 
-    /// Re-opens every source (after sources were added, removed or edited). Camera content
-    /// that is unchanged keeps its running camera, so its picture does not drop out while the
-    /// camera is opened again.
+    /// Incrementally updates opened sources (after sources were added, removed or edited).
+    /// Unchanged sources (including running cameras, videos, generators, and widgets) keep running.
     pub fn reload_sources(&mut self) {
-        let (mut sources, errors) =
-            SourceSet::open_with(&self.project, &self.base_dir(), &self.cameras);
-        sources.keep_cameras(&mut self.sources);
-        sources.poll();
-        self.sources = sources;
+        let errors = self
+            .sources
+            .reload_diff(&self.project, &self.base_dir(), &self.cameras);
+        self.poll_sources(false);
         self.sources_epoch += 1;
+        self.invalidate_frame_scenes();
+        self.game.bound_sender = None;
+        self.sync_game_source();
+        self.jukebox.forget();
         if !errors.is_empty() {
             self.status = format!("{} piece(s) of content failed to open", errors.len());
         }
+    }
+
+    /// Draws the content for this frame. With `everything`, all of it (the Content step shows a
+    /// thumbnail of each); otherwise what is lit on a surface or selected, and whatever has to
+    /// be kept going: the dozens of looks a made show keeps dark are left alone.
+    pub fn poll_sources(&mut self, everything: bool) {
+        if everything {
+            self.sources.poll();
+            return;
+        }
+        let sun = self.today_sun();
+        let mut shown: std::collections::HashSet<&str> = self
+            .project
+            .surfaces
+            .iter()
+            .filter(|s| s.visible && s.opacity > 0.0)
+            .map(|s| s.source.as_str())
+            .collect();
+        if self.ambient.showing() {
+            let pieces = self
+                .project
+                .ambient_pieces_at_with_sun(self.ambient_time, sun);
+            shown.extend(pieces.into_iter().map(|(piece, _)| piece.source.as_str()));
+        }
+        if self.project.companion.enabled {
+            shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
+        }
+        match &self.selection {
+            Selection::Source(id) => {
+                shown.insert(id);
+            }
+            Selection::Surface { id, .. } => {
+                if let Some(s) = self.project.surface(id) {
+                    shown.insert(&s.source);
+                }
+            }
+            Selection::None | Selection::Output(_) => {}
+        }
+        // A room view shows its content.
+        for s in &self.project.sources {
+            if let SourceKind::RoomView { content } = &s.kind {
+                if shown.contains(s.id.as_str()) {
+                    shown.insert(content);
+                }
+            }
+        }
+        self.sources.poll_shown(|id| shown.contains(id));
+    }
+
+    /// True while something moves by itself and needs every frame: a fade, a list that runs
+    /// itself, music, or the show maker at work.
+    pub fn show_busy(&self) -> bool {
+        let companion_moving = self.project.companion.enabled
+            && ((self.companion.target[0] - self.companion.position[0]).abs() > 1e-3
+                || (self.companion.target[1] - self.companion.position[1]).abs() > 1e-3
+                || self.companion.speech.is_some()
+                || self.companion.camera_person.is_some());
+        self.cues.is_fading()
+            || self.show_running()
+            || self.maker.busy()
+            || companion_moving
+            || matches!(self.ambient.phase(), Phase::FadingIn | Phase::FadingOut)
     }
 
     /// Starts (or restarts) the OSC server on `port`; `0` disables.
@@ -439,8 +623,9 @@ impl Editor {
                 value: value.clone(),
             });
         }
-        self.history.push(
+        self.history.push_named(
             &mut self.project,
+            format!("Change {address}"),
             Box::new(SetValue {
                 key: address.to_string(),
                 before,
@@ -448,6 +633,7 @@ impl Editor {
             }),
         );
         self.dirty = true;
+        self.invalidate_frame_scenes();
         true
     }
 
@@ -469,8 +655,9 @@ impl Editor {
         if before == warp {
             return true;
         }
-        self.history.push(
+        self.history.push_named(
             &mut self.project,
+            format!("Move corners of {surface}"),
             Box::new(SetGeometry {
                 surface: surface.into(),
                 what: GeometryKind::Warp,
@@ -479,6 +666,7 @@ impl Editor {
             }),
         );
         self.dirty = true;
+        self.invalidate_frame_scenes();
         true
     }
 
@@ -493,8 +681,9 @@ impl Editor {
         if before == crop {
             return true;
         }
-        self.history.push(
+        self.history.push_named(
             &mut self.project,
+            format!("Crop {surface}"),
             Box::new(SetGeometry {
                 surface: surface.into(),
                 what: GeometryKind::Crop,
@@ -503,37 +692,68 @@ impl Editor {
             }),
         );
         self.dirty = true;
+        self.invalidate_frame_scenes();
         true
     }
 
     /// Edits a source's kind in place (transport, generator settings, paths) as one undo step
     /// and pushes the change into the live source without reopening files where possible.
     pub fn edit_source(&mut self, id: &str, f: impl FnOnce(&mut SourceKind)) -> bool {
-        if self.show_mode || self.project.source(id).is_none() {
+        self.edit_source_live(id, true, f)
+    }
+
+    /// Edits a source's kind in place, optionally coalescing continuous drags until `commit` or
+    /// [`Editor::commit`]. Ambient-owned sources (`OWN_SOURCE`) can also be restyled while live.
+    pub fn edit_source_live(
+        &mut self,
+        id: &str,
+        commit: bool,
+        f: impl FnOnce(&mut SourceKind),
+    ) -> bool {
+        let is_ambient = id.starts_with(lumap_core::project::OWN_SOURCE);
+        if self.show_mode && !(is_ambient && self.wall_can_be_borrowed()) {
             return false;
         }
-        let before = self.project.source(id).map(|s| s.kind.clone());
-        let id_owned = id.to_string();
-        let changed = self.edit(move |p| {
-            if let Some(s) = p.sources.iter_mut().find(|s| s.id == id_owned) {
-                f(&mut s.kind);
+        let Some(before) = self.project.source(id).map(|s| s.kind.clone()) else {
+            return false;
+        };
+        let mut after = before.clone();
+        f(&mut after);
+        if after == before {
+            if commit {
+                self.history.commit();
             }
-        });
-        let after = self.project.source(id).map(|s| s.kind.clone());
-        if before != after {
-            let reopen = match (&before, &after) {
-                (Some(b), Some(a)) => {
-                    b.path() != a.path() || std::mem::discriminant(b) != std::mem::discriminant(a)
-                }
-                _ => true,
-            };
-            if reopen {
-                self.reload_sources();
-            } else {
-                self.sources.sync(&self.project);
-            }
+            return true;
         }
-        changed
+        self.history.push_named(
+            &mut self.project,
+            format!("Edit {id}"),
+            Box::new(SetSourceKind {
+                id: id.to_string(),
+                before: before.clone(),
+                after: after.clone(),
+            }),
+        );
+        if commit {
+            self.history.commit();
+        }
+        self.dirty = true;
+        self.invalidate_frame_scenes();
+        if is_ambient {
+            self.ambient_on_since = None;
+        }
+        let reopen = before.path() != after.path()
+            || std::mem::discriminant(&before) != std::mem::discriminant(&after);
+        if reopen {
+            self.reload_sources();
+        } else {
+            self.sources.sync(&self.project);
+        }
+        if self.show_mode {
+            self.autosave_now();
+            self.keep_ambient_live();
+        }
+        true
     }
 
     /// Replaces a surface's masks through the history.
@@ -547,8 +767,9 @@ impl Editor {
         if before == masks {
             return true;
         }
-        self.history.push(
+        self.history.push_named(
             &mut self.project,
+            format!("Edit masks on {surface}"),
             Box::new(SetGeometry {
                 surface: surface.into(),
                 what: GeometryKind::Masks,
@@ -557,25 +778,54 @@ impl Editor {
             }),
         );
         self.dirty = true;
+        self.invalidate_frame_scenes();
         true
     }
 
     /// Applies a structural edit as one undo step.
     pub fn edit(&mut self, f: impl FnOnce(&mut Project)) -> bool {
-        if self.show_mode {
+        self.edit_even_live(false, f)
+    }
+
+    /// Applies a structural edit as one named undo step.
+    pub fn edit_named(&mut self, label: impl Into<String>, f: impl FnOnce(&mut Project)) -> bool {
+        let label = label.into();
+        let before = self.history.undo_len();
+        let ok = self.edit_even_live(false, f);
+        if ok && self.history.undo_len() > before {
+            self.history.name_top(label);
+        }
+        ok
+    }
+
+    /// Applies a structural edit as one undo step, optionally while live when no show is running.
+    pub(super) fn edit_even_live(
+        &mut self,
+        allow_live: bool,
+        f: impl FnOnce(&mut Project),
+    ) -> bool {
+        if self.show_mode && (!allow_live || !self.wall_can_be_borrowed()) {
             return false;
         }
-        let before = self.project.clone();
-        let mut after = before.clone();
+        let before = Arc::new(self.project.clone());
+        let mut after = (*before).clone();
         f(&mut after);
-        if after == before {
+        // A surface or source that went takes its ambient pieces with it, in the same step.
+        after.tidy_ambient();
+        if after == *before {
             return true;
         }
+        let after = Arc::new(after);
         self.history.commit();
         self.history
             .push(&mut self.project, Box::new(Snapshot { before, after }));
         self.history.commit();
         self.dirty = true;
+        self.invalidate_frame_scenes();
+        if self.show_mode {
+            self.autosave_now();
+            self.keep_ambient_live();
+        }
         true
     }
 
@@ -592,6 +842,7 @@ impl Editor {
         let did = self.history.undo(&mut self.project);
         if did {
             self.dirty = true;
+            self.invalidate_frame_scenes();
         }
         did
     }
@@ -604,6 +855,7 @@ impl Editor {
         let did = self.history.redo(&mut self.project);
         if did {
             self.dirty = true;
+            self.invalidate_frame_scenes();
         }
         did
     }
@@ -614,16 +866,33 @@ impl Editor {
     }
 }
 
+pub mod ambient;
+pub mod companion;
+pub mod companion_view;
 mod control;
+pub mod game;
+pub mod keep;
+mod music;
 mod objects;
 mod readiness;
+pub mod rules;
 mod session;
 
-pub use readiness::{Fix, Readiness};
+pub use music::{Transport, CROSSFADE};
+pub use readiness::{Check, Fix, Readiness};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod ambient_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod control_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod keep_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod music_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;

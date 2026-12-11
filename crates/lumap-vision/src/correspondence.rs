@@ -17,8 +17,28 @@ pub struct Correspondence {
     pub proj_h: u32,
     pub proj: Vec<[f32; 2]>,
     pub confidence: Vec<u8>,
+    /// For every camera pixel, how many of its finest stripe pairs went unread: its reading
+    /// is the middle of a band `2^band` projector pixels wide. Empty when every reading is
+    /// exact (maps made by hand, old scans).
+    pub band: Vec<u8>,
 }
 impl Correspondence {
+    /// How many finest stripe pairs camera pixel `i` did not read (0: it is exact).
+    pub fn band(&self, i: usize) -> u8 {
+        self.band.get(i).copied().unwrap_or(0)
+    }
+    /// Sets camera pixel `i`'s band.
+    pub fn set_band(&mut self, i: usize, band: u8) {
+        if self.band.len() != self.proj.len() {
+            if band == 0 {
+                return;
+            }
+            self.band = vec![0; self.proj.len()];
+        }
+        if let Some(b) = self.band.get_mut(i) {
+            *b = band;
+        }
+    }
     /// Reads a valid camera pixel.
     pub fn get(&self, x: u32, y: u32) -> Option<Vec2> {
         if x >= self.cam_w || y >= self.cam_h {
@@ -36,15 +56,15 @@ impl Correspondence {
                 .clamp(0.0, f64::from(self.cam_h.saturating_sub(1))) as u32,
         )
     }
-    /// Builds the inverse map by splatting camera samples and filling small holes.
     /// Whether a camera pixel's reading matches its neighbourhood: a stripe misread near a
     /// boundary lands far from where the pixels around it do, and would paint a stray band.
     /// Within a 5x5 window, the median of the other readings must lie within `OUTLIER` projector
     /// pixels (scaled by how many projector pixels one camera pixel spans). Pixels with too few
     /// readings around them are kept.
-    fn agrees(&self, x: u32, y: u32, p: Vec2) -> bool {
-        let mut xs = Vec::with_capacity(24);
-        let mut ys = Vec::with_capacity(24);
+    pub fn agrees(&self, x: u32, y: u32, p: Vec2) -> bool {
+        let mut xs = [0.0_f64; 24];
+        let mut ys = [0.0_f64; 24];
+        let mut count = 0usize;
         for dy in -2i64..=2 {
             for dx in -2i64..=2 {
                 if dx == 0 && dy == 0 {
@@ -55,50 +75,73 @@ impl Correspondence {
                     continue;
                 }
                 if let Some(q) = self.get(nx as u32, ny as u32) {
-                    xs.push(q.x);
-                    ys.push(q.y);
+                    xs[count] = q.x;
+                    ys[count] = q.y;
+                    count += 1;
                 }
             }
         }
-        if xs.len() < 6 {
+        if count < 6 {
             return true;
         }
-        let median = |v: &mut Vec<f64>| {
-            v.sort_by(f64::total_cmp);
-            v[v.len() / 2]
-        };
+        let mid = count / 2;
+        let (_, &mut mx, _) = xs[..count].select_nth_unstable_by(mid, f64::total_cmp);
+        let (_, &mut my, _) = ys[..count].select_nth_unstable_by(mid, f64::total_cmp);
         let scale = (f64::from(self.proj_w) / f64::from(self.cam_w))
             .max(f64::from(self.proj_h) / f64::from(self.cam_h))
             .max(1.0);
         let limit = OUTLIER * scale;
-        (p.x - median(&mut xs)).abs() <= limit && (p.y - median(&mut ys)).abs() <= limit
+        (p.x - mx).abs() <= limit && (p.y - my).abs() <= limit
     }
 
+    /// Builds the inverse map by splatting camera samples and filling holes. The camera's gaps
+    /// are filled first ([`crate::gaps`]), and a filled camera pixel counts only for projector
+    /// pixels no reading reaches; the holes left are bridged in projector pixels. What no
+    /// reading backs is marked filled in the map.
     pub fn invert(&self) -> ProjectorMap {
         let (pw, ph) = (self.proj_w as usize, self.proj_h as usize);
-        // Every readable camera pixel that agrees with its neighbours: (projector pixel, camera
-        // position).
-        let mut samples: Vec<(usize, [f64; 2])> = Vec::new();
+        let gaps = crate::gaps::fill(self);
+        // Every readable camera pixel that agrees with its neighbours, and every filled one:
+        // (projector pixel, camera position, rank). The rank is a reading's band, or `FILLED`.
+        let mut samples: Vec<(usize, [f64; 2], u8)> = Vec::new();
+        // The best rank each projector pixel has.
+        let mut finest = vec![u8::MAX; pw * ph];
         for y in 0..self.cam_h {
             for x in 0..self.cam_w {
-                let Some(p) = self.get(x, y) else { continue };
-                if !self.agrees(x, y, p) {
+                let i = y as usize * self.cam_w as usize + x as usize;
+                let (p, rank) = if let Some(p) = self.get(x, y) {
+                    if !self.agrees(x, y, p) {
+                        continue;
+                    }
+                    (p, self.band(i).min(FILLED - 1))
+                } else if let Some(p) = gaps.get(x, y) {
+                    (p, FILLED)
+                } else {
                     continue;
-                }
+                };
                 let (px, py) = (p.x.floor() as i64, p.y.floor() as i64);
                 if px >= 0 && py >= 0 && (px as usize) < pw && (py as usize) < ph {
                     let at = py as usize * pw + px as usize;
-                    samples.push((at, [f64::from(x) + 0.5, f64::from(y) + 0.5]));
+                    finest[at] = finest[at].min(rank);
+                    samples.push((at, [f64::from(x) + 0.5, f64::from(y) + 0.5], rank));
                 }
             }
         }
+        // A camera pixel that read only the coarse stripes lands on the middle of its band:
+        // thousands of them can pile onto one projector pixel. Where finer readings of that
+        // pixel exist, the coarse ones are left out; where none do, they are all it has. A
+        // filled camera pixel gives way the same way, to any reading at all.
+        let samples: Vec<(usize, [f64; 2], u8)> = samples
+            .into_iter()
+            .filter(|(at, _, rank)| *rank == finest[*at])
+            .collect();
         // Light bounced off nearby walls decodes to projector pixels too, from far across the
         // camera's picture. Within each block of projector pixels, keep only the samples close
         // to the block's median camera position.
         let (bw, bh) = (pw.div_ceil(BLOCK), ph.div_ceil(BLOCK));
         let block = |at: usize| ((at / pw) / BLOCK) * bw + (at % pw) / BLOCK;
         let mut per_block: Vec<(Vec<f64>, Vec<f64>)> = vec![(Vec::new(), Vec::new()); bw * bh];
-        for (at, c) in &samples {
+        for (at, c, _) in &samples {
             let b = &mut per_block[block(*at)];
             b.0.push(c[0]);
             b.1.push(c[1]);
@@ -120,23 +163,33 @@ impl Correspondence {
             .max(BLOCK as f64 * f64::from(self.cam_h) / f64::from(self.proj_h));
         let reach = CONSENSUS * span.max(1.0);
         let mut sum = vec![[0.0f64; 3]; pw * ph];
-        for (at, c) in samples {
+        // The projector pixels a reading lands on, and those any sample at all lands on (a
+        // camera gap filled between readings included).
+        let mut read = vec![false; pw * ph];
+        let mut sampled = vec![false; pw * ph];
+        for (at, c, rank) in samples {
             let Some(m) = medians[block(at)] else {
                 continue;
             };
             if (c[0] - m[0]).abs() > reach || (c[1] - m[1]).abs() > reach {
                 continue;
             }
+            read[at] |= rank < FILLED;
+            sampled[at] = true;
             let s = &mut sum[at];
             s[0] += c[0];
             s[1] += c[1];
             s[2] += 1.0;
         }
         let cam = push_pull(&sum, pw, ph);
+        let filled = unbacked(&cam, &read, pw, ph, span);
+        let guessed = unbacked(&cam, &sampled, pw, ph, span);
         ProjectorMap {
             proj_w: self.proj_w,
             proj_h: self.proj_h,
             cam,
+            filled,
+            guessed,
         }
     }
     /// Encodes the map for an RGBA16 PNG.
@@ -144,13 +197,16 @@ impl Correspondence {
         self.proj
             .iter()
             .zip(&self.confidence)
-            .flat_map(|(p, &c)| {
+            .enumerate()
+            .flat_map(|(i, (p, &c))| {
+                let band = self.band(i);
                 if p[0].is_finite() {
                     [
                         ((p[0] / self.proj_w as f32) * 65535.0).clamp(0.0, 65535.0) as u16,
                         ((p[1] / self.proj_h as f32) * 65535.0).clamp(0.0, 65535.0) as u16,
                         u16::from(c) * 257,
-                        65535,
+                        // The alpha keeps the band: 65535 for an exact reading.
+                        65535 - u16::from(band),
                     ]
                 } else {
                     [0, 0, 0, 0]
@@ -171,11 +227,13 @@ impl Correspondence {
         }
         let mut proj = Vec::with_capacity(data.len() / 4);
         let mut confidence = Vec::with_capacity(data.len() / 4);
-        for p in data.chunks_exact(4) {
+        let mut band = vec![0u8; data.len() / 4];
+        for (i, p) in data.chunks_exact(4).enumerate() {
             if p[3] == 0 {
                 proj.push([f32::NAN; 2]);
                 confidence.push(0)
             } else {
+                band[i] = u8::try_from(65535 - p[3]).unwrap_or(u8::MAX);
                 proj.push([
                     p[0] as f32 * proj_w as f32 / 65535.0,
                     p[1] as f32 * proj_h as f32 / 65535.0,
@@ -190,6 +248,11 @@ impl Correspondence {
             proj_h,
             proj,
             confidence,
+            band: if band.iter().any(|b| *b > 0) {
+                band
+            } else {
+                Vec::new()
+            },
         })
     }
     /// Removes isolated decode outliers.
@@ -204,25 +267,28 @@ impl Correspondence {
                 if !old[i][0].is_finite() {
                     continue;
                 }
-                let mut xs = Vec::with_capacity(9);
-                let mut ys = Vec::with_capacity(9);
+                let mut xs = [0.0_f32; 9];
+                let mut ys = [0.0_f32; 9];
+                let mut count = 0usize;
                 for yy in y - 1..=y + 1 {
                     for xx in x - 1..=x + 1 {
                         let p = old[yy as usize * self.cam_w as usize + xx as usize];
                         if p[0].is_finite() {
-                            xs.push(p[0]);
-                            ys.push(p[1]);
+                            xs[count] = p[0];
+                            ys[count] = p[1];
+                            count += 1;
                         }
                     }
                 }
-                if xs.len() < 5 {
+                if count < 5 {
                     self.proj[i] = [f32::NAN; 2];
                     self.confidence[i] = 0;
                     continue;
                 }
-                xs.sort_by(f32::total_cmp);
-                ys.sort_by(f32::total_cmp);
-                let m = [xs[xs.len() / 2], ys[ys.len() / 2]];
+                let mid = count / 2;
+                let (_, &mut mx, _) = xs[..count].select_nth_unstable_by(mid, f32::total_cmp);
+                let (_, &mut my, _) = ys[..count].select_nth_unstable_by(mid, f32::total_cmp);
+                let m = [mx, my];
                 let dx = old[i][0] - m[0];
                 let dy = old[i][1] - m[1];
                 if dx * dx + dy * dy > 16.0 {
@@ -239,8 +305,66 @@ pub struct ProjectorMap {
     pub proj_w: u32,
     pub proj_h: u32,
     pub cam: Vec<[f32; 2]>,
+    /// For every projector pixel, whether its value was filled in rather than read: no
+    /// camera reading lands on it or close by. Empty when every value is a reading.
+    pub filled: Vec<bool>,
+    /// For every projector pixel, whether its value is a guess: the camera never saw where it
+    /// lands (wall hidden behind something, the projector's own shadow), so neither a reading
+    /// nor a gap the camera saw filled between readings backs it, only the bridging of holes.
+    /// A subset of [`Self::filled`]; empty when nothing is guessed.
+    pub guessed: Vec<bool>,
 }
 impl ProjectorMap {
+    /// Whether projector pixel `(x, y)`'s value was filled in rather than read.
+    pub fn is_filled(&self, x: u32, y: u32) -> bool {
+        x < self.proj_w
+            && y < self.proj_h
+            && self
+                .filled
+                .get(y as usize * self.proj_w as usize + x as usize)
+                .copied()
+                .unwrap_or(false)
+    }
+    /// Whether projector pixel `(x, y)`'s value is a guess the camera never saw (see
+    /// [`Self::guessed`]).
+    pub fn is_guessed(&self, x: u32, y: u32) -> bool {
+        x < self.proj_w
+            && y < self.proj_h
+            && self
+                .guessed
+                .get(y as usize * self.proj_w as usize + x as usize)
+                .copied()
+                .unwrap_or(false)
+    }
+    /// Reads projector pixel `(x, y)` where the camera read it, not where it was filled in: what
+    /// a fit to the room stands on.
+    pub fn reading(&self, x: u32, y: u32) -> Option<Vec2> {
+        self.get(x, y).filter(|_| !self.is_filled(x, y))
+    }
+    /// Samples at projector coordinates, readings only (see [`Self::reading`]).
+    pub fn sample_reading(&self, p: Vec2) -> Option<Vec2> {
+        let x =
+            p.x.round()
+                .clamp(0.0, f64::from(self.proj_w.saturating_sub(1))) as u32;
+        let y =
+            p.y.round()
+                .clamp(0.0, f64::from(self.proj_h.saturating_sub(1))) as u32;
+        self.reading(x, y)
+    }
+    /// The share of the projector pixels with a value that were filled in.
+    pub fn filled_fraction(&self) -> f64 {
+        let seen = self.cam.iter().filter(|p| p[0].is_finite()).count();
+        if seen == 0 {
+            return 0.0;
+        }
+        let filled = self
+            .cam
+            .iter()
+            .zip(&self.filled)
+            .filter(|(p, f)| **f && p[0].is_finite())
+            .count();
+        filled as f64 / seen as f64
+    }
     /// Reads a valid projector pixel.
     pub fn get(&self, x: u32, y: u32) -> Option<Vec2> {
         if x >= self.proj_w || y >= self.proj_h {
@@ -321,6 +445,37 @@ impl ProjectorMap {
 
 /// The share of a projector edge the camera must miss for the edge to count as cut off.
 const CUT_OFF: f64 = 0.05;
+
+/// The rank of a filled camera pixel among the readings that land on a projector pixel: below
+/// none of them.
+const FILLED: u8 = u8::MAX - 1;
+
+/// Which projector pixels' values (`cam`) no reading backs: none lands on them (`read`) or
+/// within the spacing the readings usually have. `span` is how many camera pixels a block
+/// spans, to bound that spacing. Empty when every value is backed.
+fn unbacked(cam: &[[f32; 2]], read: &[bool], w: usize, h: usize, span: f64) -> Vec<bool> {
+    let seen = cam.iter().filter(|p| p[0].is_finite()).count();
+    let landed = read.iter().filter(|r| **r).count();
+    if landed == 0 {
+        return vec![true; cam.len()];
+    }
+    // A camera coarser than the projector leaves its readings a few projector pixels apart:
+    // the pixels between them are read, not filled.
+    let apart = (seen as f64 / landed as f64).sqrt();
+    let most = 4.0 * BLOCK as f64 / span.max(1.0) + 2.0;
+    let reach = (1.5 * apart).ceil().min(most) as u32 + 1;
+    let near = crate::gaps::steps_to(read, w, h);
+    let filled: Vec<bool> = cam
+        .iter()
+        .zip(near)
+        .map(|(p, d)| p[0].is_finite() && d > reach)
+        .collect();
+    if filled.iter().any(|f| *f) {
+        filled
+    } else {
+        Vec::new()
+    }
+}
 
 /// Side, in projector pixels, of the blocks the projection's outline is judged in: a camera that
 /// sees the projector at a third of its resolution leaves samples a few pixels apart, and stripes

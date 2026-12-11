@@ -6,7 +6,8 @@
 use super::*;
 use crate::editor::camera::fakes::{eventually, listed, Slow, SlowList};
 use crate::editor::camera::{CameraHub, CameraStatus};
-use crate::editor::scan::Kind;
+use crate::editor::panels::scan::CAREFULLY;
+use crate::editor::scan::{Care, Kind};
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use lumap_core::cammap::CamKey;
@@ -40,6 +41,7 @@ fn show_step(camera: &Arc<FakeCamera>) -> Harness<'static, LumapApp> {
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
     step(&mut h, "4 Show");
+    click(&mut h, "Control");
     h
 }
 
@@ -208,6 +210,41 @@ fn a_scan_started_before_its_camera_is_ready_waits_for_it() {
         .query_by_label("Starting the camera. The scan begins as soon as its picture arrives.")
         .is_none());
     assert!(h.state().scan_session().is_some_and(|s| !s.finished()));
+    click(&mut h, "Stop scanning");
+    click(&mut h, "Close");
+    assert!(h.state().scan_session().is_none());
+}
+
+#[test]
+fn a_careful_scan_is_chosen_beside_scan_the_room_and_goes_with_the_next_scan() {
+    let _settings = settings_guard();
+    let camera = camera("Camera for a careful scan (ui test)");
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&camera) as Arc<_>));
+    step(&mut h, "1 Setup");
+    assert!(h.query_by_label("Scan the room").is_some());
+    assert!(!h.state().panels.scan_careful, "off until chosen");
+    click(&mut h, CAREFULLY);
+    assert!(h.state().panels.scan_careful);
+
+    // The next scan is careful whatever the room.
+    let scan = |h: &mut Harness<'static, LumapApp>| {
+        let actions = crate::editor::panels::Actions {
+            scan: Some((Kind::Full, Some("left".into()))),
+            ..Default::default()
+        };
+        h.state_mut().run_scan_action(&actions, Instant::now());
+        h.run_steps(2);
+        h.state().scan_session().map(|s| s.care())
+    };
+    assert_eq!(scan(&mut h), Some(Care::Always));
+    click(&mut h, "Stop scanning");
+    click(&mut h, "Close");
+
+    // Unticked, a scan judges the room by itself.
+    click(&mut h, CAREFULLY);
+    assert!(!h.state().panels.scan_careful);
+    assert_eq!(scan(&mut h), Some(Care::Auto));
     click(&mut h, "Stop scanning");
     click(&mut h, "Close");
     assert!(h.state().scan_session().is_none());

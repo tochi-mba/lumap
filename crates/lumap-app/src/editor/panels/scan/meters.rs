@@ -364,19 +364,27 @@ fn chips(ui: &mut egui::Ui, session: &ScanSession) {
                  carefully, so a few fine details may fill in from around them.",
             ),
         };
-        crate::theme::pill(ui, light, false).on_hover_text(why);
-        crate::theme::pill(
+        let tone = if matches!(light, "bright room") {
+            crate::theme::PillTone::Warning
+        } else {
+            crate::theme::PillTone::Neutral
+        };
+        crate::theme::pill_tone(ui, light, tone).on_hover_text(why);
+        crate::theme::pill_tone(
             ui,
             &format!(
                 "fills {:.0}% of the camera's view",
                 framing.coverage * 100.0
             ),
-            false,
+            crate::theme::PillTone::Neutral,
         );
         if reshot > 0 {
-            crate::theme::pill(ui, &format!("{reshot} re-shot"), false).on_hover_text(
-                "Stripe pairs photographed twice, because a camera frame arrived late.",
-            );
+            crate::theme::pill_tone(
+                ui,
+                &format!("{reshot} re-shot"),
+                crate::theme::PillTone::Warning,
+            )
+            .on_hover_text("Stripe pairs photographed twice, because a camera frame arrived late.");
         }
     });
 }

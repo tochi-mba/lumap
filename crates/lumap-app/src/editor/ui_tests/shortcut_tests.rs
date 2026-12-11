@@ -1,0 +1,157 @@
+//! Regression tests for shortcut focus/modal guards, Show Mode help, and modal dismissal.
+
+#![allow(clippy::unwrap_used, clippy::too_many_lines)]
+
+use super::*;
+use crate::editor::{Editor, Pending};
+use egui_kittest::kittest::Queryable;
+use lumap_core::project::demo_project;
+
+#[test]
+fn editor_shortcuts_are_blocked_on_home_and_behind_modals() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.home = true;
+    settle(&mut h);
+    let step_before = h.state().panels.step;
+
+    h.key_press(Key::B);
+    h.key_press(Key::F10);
+    h.key_press(Key::Num2);
+    settle(&mut h);
+    assert!(!h.state().editor.project.blackout);
+    assert!(!h.state().editor.show_mode);
+    assert_eq!(h.state().panels.step, step_before);
+
+    h.state_mut().panels.home = false;
+    settle(&mut h);
+    h.state_mut().panels.open_save_mapping("Desk Spot");
+    settle(&mut h);
+    h.key_press(Key::B);
+    h.key_press(Key::F10);
+    settle(&mut h);
+    assert!(!h.state().editor.project.blackout);
+    assert!(!h.state().editor.show_mode);
+
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.save_mapping_open);
+}
+
+#[test]
+fn f10_does_not_enter_show_mode_while_typing_in_text_input() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    let field = h.get_by_role_and_label(Role::TextInput, "Name");
+    field.focus();
+    settle(&mut h);
+    h.key_press(Key::F10);
+    settle(&mut h);
+    assert!(!h.state().editor.show_mode);
+}
+
+#[test]
+fn show_mode_renders_help_dialog_and_escape_closes_it_cleanly() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+
+    h.key_press(Key::F1);
+    settle(&mut h);
+    assert!(h.state().panels.help);
+    assert!(h.query_by_label("Keyboard shortcuts").is_some());
+
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.help);
+    assert!(h.state().editor.show_mode);
+}
+
+#[test]
+fn escape_cancels_unsaved_changes_modal() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.dirty = true;
+    h.state_mut().request(Pending::Close);
+    settle(&mut h);
+    assert!(h.query_by_label("Unsaved changes").is_some());
+
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert_eq!(h.state().editor.pending, None);
+    assert!(!h.state().close_confirmed);
+}
+
+#[test]
+fn menu_save_room_spot_prefills_project_name_and_submits_with_enter() {
+    let _settings = settings_guard();
+    let _config = config_dir();
+    let mut project = demo_project();
+    project.name = "Hallway Studio".into();
+    let mut h = harness(Editor::new(project, None));
+
+    click(&mut h, "Menu");
+    click(&mut h, "Room mappings");
+    click(&mut h, "Save current spot…");
+    assert!(h.state().panels.save_mapping_open);
+    assert_eq!(h.state().panels.mapping_name, "Hallway Studio");
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.save_mapping_open);
+}
+
+#[test]
+fn ctrl_k_opens_command_palette_jumps_and_escape_closes() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    settle(&mut h);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    settle(&mut h);
+    assert!(h.state().panels.palette.open);
+    assert!(h.query_by_label("Command palette").is_some());
+
+    // Filtering narrows results and Enter executes the top command.
+    h.state_mut().panels.palette.query = "room".into();
+    h.state_mut().panels.palette.selected = 0;
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert!(!h.state().panels.palette.open);
+
+    // Reopen with Ctrl+K and dismiss cleanly with Escape.
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    settle(&mut h);
+    assert!(h.state().panels.palette.open);
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.palette.open);
+}
+
+#[test]
+fn show_mode_escape_banner_and_two_tap_unlock_work() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    assert!(h.state().editor.show_mode);
+
+    // First Escape arms unlock and reveals the countdown banner.
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(h.state().editor.show_mode);
+    assert!(h.state().editor.escape_armed.is_some());
+
+    // Touch-friendly two-tap unlock button leaves Show Mode on second tap.
+    click(&mut h, "Unlock editor");
+    assert!(h.state().editor.show_mode);
+    assert!(h.state().panels.show_unlock_armed.is_some());
+    click(&mut h, "Tap again to unlock editor");
+    assert!(!h.state().editor.show_mode);
+}

@@ -30,9 +30,13 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+mod actions;
+pub mod alias;
 mod routes;
 mod server;
 
+#[cfg(test)]
+mod route_action_tests;
 #[cfg(test)]
 mod route_tests;
 #[cfg(test)]
@@ -44,6 +48,19 @@ pub use server::{session_dir, LabServer, DEFAULT_PORT};
 use serde::{Deserialize, Serialize};
 use std::sync::mpsc::{channel, Receiver, Sender};
 
+/// Reads a field that may be told to be nothing: left out is `None`, `null` is `Some(None)`.
+#[allow(clippy::option_option)] // left out and `null` say different things
+fn told<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
+}
+/// The longest `POST /lab/record` the app makes, in seconds: a PNG for every frame of a
+/// camera adds up fast.
+pub const MAX_RECORD_SECONDS: f64 = 120.0;
+
 /// Something a lab client asked the app for.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -53,15 +70,19 @@ pub enum LabRequest {
     /// `POST /lab/act`: run these actions in order.
     Act(Vec<Action>),
     /// `GET /lab/camera.png`: a camera photo, the median of `frames` frames taken after waiting
-    /// `settle_ms` for the projector and the camera's exposure to settle.
+    /// `settle_ms` for the projector and the camera's exposure to settle. Omitted values default
+    /// from the measured camera lag.
     Camera {
-        /// Milliseconds to wait before the first frame.
-        settle_ms: u64,
-        /// Frames to take the per-pixel median of.
-        frames: u32,
+        /// Milliseconds to wait before the first frame, or `None` to use the camera-lag default.
+        settle_ms: Option<u64>,
+        /// Frames to take the per-pixel median of, or `None` to use the camera-lag default.
+        frames: Option<u32>,
     },
     /// `GET /lab/camera.json`: the camera's size, frame rate and brightness.
     CameraInfo,
+    /// `GET /lab/camera/drift`: how far the camera has moved since each projector's scan,
+    /// from a fresh picture compared with the scan's photo of the room.
+    CameraDrift,
     /// `GET /lab/projector/<id>.png`: the exact frame a projector shows.
     Projector {
         /// Projector (output) id.
@@ -75,13 +96,57 @@ pub enum LabRequest {
     UiInput(UiEvent),
     /// `POST /lab/record`: camera frames saved as a PNG sequence, for test fixtures.
     Record {
-        /// How long to record, more than 0 and at most 600.
+        /// How long to record, more than 0 and at most [`MAX_RECORD_SECONDS`].
         seconds: f64,
     },
     /// `POST /lab/scan`: a structured-light scan of one projector, or of every projector.
     Scan {
         /// Projector id, or `None` for all of them.
         projector: Option<String>,
+        /// Scan carefully (slower, for daylight) whatever the room.
+        careful: bool,
+        /// Read the places the scan is unsure of again close up afterwards (when the editor's
+        /// setting allows); `false` leaves them out for this scan.
+        closeups: bool,
+    },
+    /// `POST /lab/closeup`: a close-up scan of one box of a projector's picture, read into
+    /// its room scan.
+    Closeup {
+        /// Projector id.
+        projector: String,
+        /// The box in projector pixels: left, top, width, height.
+        area: [u32; 4],
+        /// Bright and dark stripe levels; measured from a grey photo when `None`.
+        levels: Option<(u8, u8)>,
+        /// The finest stripe pair shown, as a bit (2 = 4 px stripes); the default when `None`.
+        finest: Option<u32>,
+        /// Read slowly, for an area daylight washes out: full-brightness stripes, each photo
+        /// the median of many frames, and a lower floor. Several minutes.
+        #[serde(default)]
+        slow: bool,
+    },
+    /// `POST /lab/projector_check`: puts the projector white then black, and says whether its
+    /// light still lands where its scan saw it land (a knocked, re-zoomed or keystoned
+    /// projector), the camera's own move taken out.
+    ProjectorCheck {
+        /// Projector id.
+        projector: String,
+    },
+    /// `POST /lab/outline_check`: draws an outline on the wall as a thin line, photographs it
+    /// and measures it against the object's edge, all the way round.
+    OutlineCheck {
+        /// Projector id.
+        projector: String,
+        /// The outlines in projector pixels, three points at least each. Outlines that share
+        /// an edge are checked in different photos.
+        outlines: Vec<Vec<[f64; 2]>>,
+        /// Several were sent (`outlines`), so the answer is a list; one (`points`) is answered
+        /// on its own.
+        many: bool,
+        /// The way brightness steps leaving the object: `either`, `darker` or `brighter`.
+        step: String,
+        /// How far the edge is looked for round the outline, in camera pixels.
+        reach: Option<f64>,
     },
     /// `GET /lab/scan/<id>/<which>.png`: an image from a projector's last scan.
     ScanImage {
@@ -90,17 +155,45 @@ pub enum LabRequest {
         /// Which image.
         which: ScanImage,
     },
+    /// `GET /lab/scan/<id>/features.json`: detected physical room features (ledges, lips,
+    /// corners, clutter) from the projector's scan.
+    ScanFeatures {
+        /// Projector id.
+        projector: String,
+    },
     /// `GET /lab/found/<id>`: the surfaces found on a projector's part of the wall, as JSON.
     Found {
         /// Projector id.
         projector: String,
     },
+    /// `GET /lab/surface/<id>/pins`: a surface's named pins, in its own space, the output's,
+    /// the projector's pixels and the camera's.
+    Pins {
+        /// Surface id.
+        surface: String,
+    },
     /// `POST /lab/realign`: check the rig for drift and re-align the projectors.
     Realign,
+    /// `POST /lab/locate_controller`: flash the controller's optical lightbar beacon to
+    /// locate it in the camera view, scanned projectors, and Stage Kit.
+    LocateController,
     /// `GET /lab/vision/<name>.png`: a debug image from the vision code (edges, facets, ...).
     Vision {
         /// Debug image name.
         name: String,
+    },
+    /// `GET /lab/companion/view.png`: simulated wall / masked visual feed for the AI companion.
+    CompanionView {
+        /// Optional per-request overrides applied when `allow_ai_vision_override` is true.
+        patch: Box<lumap_core::companion::CompanionVisionPatch>,
+    },
+    /// `GET /lab/companion/zones.json`: spatial legibility grid summary, surface policies, and
+    /// blurry/shadow/dead-zone rects for the AI companion.
+    CompanionZones,
+    /// `GET /lab/companion/events.json?since=`: reactive AI companion event stream since `since`.
+    CompanionEvents {
+        /// Return only events with `seq > since` (`0` returns all buffered events).
+        since: u64,
     },
     /// `GET /lab/logs?lines=&level=&grep=`: the app's most recent log lines as JSON, with the
     /// path of this run's log file.
@@ -143,134 +236,24 @@ impl LogLevel {
     }
 }
 
-/// One step of `POST /lab/act`, mirroring an editor command. On the wire it is an object named
-/// by `do` in snake case, for example `{"do": "step", "step": 2}`; unknown fields are refused.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "do", rename_all = "snake_case", deny_unknown_fields)]
-pub enum Action {
-    /// Open a show file.
-    Open {
-        /// Path of the show file.
-        path: String,
-    },
-    /// Open the demo show.
-    Demo,
-    /// Start a new, empty show.
-    New,
-    /// Save the show.
-    Save {
-        /// Where to save; the show's own file when `None`.
-        path: Option<String>,
-    },
-    /// Go to a step: 1 Setup, 2 Map, 3 Content, 4 Show.
-    Step {
-        /// The step, 1 to 4.
-        step: u8,
-    },
-    /// Select something, or clear the selection.
-    Select {
-        /// `projector`, `surface`, `source`, `cue` or `none`.
-        what: String,
-        /// Its id.
-        id: Option<String>,
-    },
-    /// Add a surface to a projector.
-    AddSurface {
-        /// Projector id.
-        projector: String,
-    },
-    /// Add the biggest straight screen a projector's scan allows: a surface that looks upright
-    /// and rectangular from where the camera stood.
-    StraightScreen {
-        /// Projector id.
-        projector: String,
-        /// Keep to wall with nothing standing in front of it (default: the whole picture).
-        #[serde(default)]
-        clear: bool,
-    },
-    /// Move a surface's corner pins.
-    SetCorners {
-        /// Surface id.
-        surface: String,
-        /// Top-left, top-right, bottom-right, bottom-left, in normalised output coordinates
-        /// (0..1, origin top-left) like lumap's quad corners.
-        corners: [[f64; 2]; 4],
-    },
-    /// Apply a look from the library.
-    ApplyLook {
-        /// Look name.
-        look: String,
-        /// Surface id; the selected surface when `None`.
-        surface: Option<String>,
-    },
-    /// Set a parameter, the way OSC does.
-    Param {
-        /// Parameter address, for example `/show/master`.
-        address: String,
-        /// Number, bool or text.
-        value: serde_json::Value,
-    },
-    /// Store the current look of the show as a cue.
-    StoreCue {
-        /// Cue name.
-        name: String,
-        /// Fade time in seconds, not negative.
-        fade: f64,
-    },
-    /// GO a cue.
-    Go {
-        /// Cue id; the next cue when `None`.
-        cue: Option<String>,
-    },
-    /// Show every projector's name on its output (Identify).
-    Identify,
-    /// Set or clear a projector's calibration overlay.
-    Overlay {
-        /// Projector id.
-        projector: String,
-        /// `grid`, `crosshair`, `bars`, `grey_steps` or `blend_check`; `None` clears it.
-        overlay: Option<String>,
-    },
-    /// Show a test pattern full-screen on a projector, over the show.
-    ShowPattern {
-        /// Projector id.
-        projector: String,
-        /// What to show.
-        pattern: Pattern,
-    },
-    /// Open a projector's output window on its display (nothing when it is open already).
-    OpenWindow {
-        /// Projector id.
-        projector: String,
-    },
-    /// Close a projector's output window.
-    CloseWindow {
-        /// Projector id.
-        projector: String,
-    },
-    /// Go live (show mode).
-    GoLive,
-    /// Leave show mode.
-    LeaveLive,
-    /// Undo the last edit.
-    Undo,
-    /// Redo the last undone edit.
-    Redo,
-    /// Pause between actions; the waits of one request may add up to 20 s at most.
-    Wait {
-        /// Milliseconds.
-        ms: u64,
-    },
-    /// Use a camera.
-    Camera {
-        /// Device name, as `GET /lab/camera.json` lists them.
-        device: String,
-    },
-    /// Start or stop recording the show through the camera.
-    Recording {
-        /// True starts, false stops.
-        on: bool,
-    },
+pub use actions::*;
+
+/// What [`Action::New`] keeps of the show it replaces.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Keep {
+    /// The projectors, their windows and scans, and the camera.
+    Outputs,
+}
+
+/// How long [`Action::Camera`] keeps the camera open.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum Hold {
+    /// `true`: the longest hold; `false`: no hold.
+    On(bool),
+    /// Seconds.
+    For(f64),
 }
 
 /// A test pattern for [`Action::ShowPattern`], named by `kind`: `{"kind": "checker", "size": 64}`.
@@ -361,18 +344,32 @@ pub enum ScanImage {
     Map,
     /// Where the projector's light lands in the camera's view.
     Footprint,
+    /// Where the room steps back, in the camera's view: white along the edges of things that
+    /// stand in front of what is behind them.
+    Steps,
+    /// Camera pixels inside the lit area that received no projector light (shadowed by a nearer
+    /// object), with occluding shadow edges highlighted.
+    Unreached,
 }
 
 impl ScanImage {
     /// Every scan image, in the order the docs list them.
-    pub const ALL: [Self; 3] = [Self::Photo, Self::Map, Self::Footprint];
+    pub const ALL: [Self; 5] = [
+        Self::Photo,
+        Self::Map,
+        Self::Footprint,
+        Self::Steps,
+        Self::Unreached,
+    ];
 
-    /// The name in URLs: `photo`, `map` or `footprint`.
+    /// The name in URLs: `photo`, `map`, `footprint`, `steps` or `unreached`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Photo => "photo",
             Self::Map => "map",
             Self::Footprint => "footprint",
+            Self::Steps => "steps",
+            Self::Unreached => "unreached",
         }
     }
 }
@@ -384,6 +381,14 @@ pub enum Reply {
     Json(serde_json::Value),
     /// `200` with an encoded PNG.
     Png(Vec<u8>),
+    /// `200` with a camera photo, and how far its framing is from each scan's in an
+    /// `X-Lumap-Framing` header (compact JSON).
+    Photo {
+        /// The encoded PNG.
+        png: Vec<u8>,
+        /// Per projector: `dx`, `dy`, `moved` (camera pixels), `score` and `sure`.
+        framing: serde_json::Value,
+    },
     /// An error status and a message, sent as `{"error": message}`.
     Error(u16, String),
 }
@@ -393,7 +398,7 @@ impl Reply {
     /// when it is `400` to `599`, else `500`.
     pub fn status(&self) -> u16 {
         match self {
-            Self::Json(_) | Self::Png(_) => 200,
+            Self::Json(_) | Self::Png(_) | Self::Photo { .. } => 200,
             Self::Error(status, _) if (400..=599).contains(status) => *status,
             Self::Error(..) => 500,
         }

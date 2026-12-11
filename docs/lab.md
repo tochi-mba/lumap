@@ -14,6 +14,10 @@ python scripts/lab/lab.py get /lab/state
 python scripts/lab/lab.py experiment scan-quality
 ```
 
+To have Claude Code make a whole show through the lab, use the `lumap-show` skill
+(`.claude/skills/lumap-show/SKILL.md`): it covers the camera check, scanning, fitting surfaces to
+real objects, content, music, cues and going live.
+
 An experiment creates `lab-runs/<time>-<name>/` with the camera, editor, state, metrics and a
 report ready for observations. This folder is ignored by Git. Use `act @actions.json` for a long
 action list.
@@ -22,24 +26,305 @@ action list.
 
 - `GET /lab/ping` reports whether the server and editor are responsive.
 - `GET /lab/state` returns the editor, show, outputs, selections, readiness, scan and frame-rate
-  state. While a scan runs, `scan_story` says how it is going: what it is doing with the pattern
+  state. A projector's `scan` is `{"loading": true}` while the scan its show names is being
+  read and `{"error": "..."}` when it could not be. Each surface's `seen` is what its
+  projector's scan says about it (`null` without a scan): `sharpest_px`, the finest stripe
+  width (4, 8, 16 or 32 projector pixels; 64 for softer) that keeps half the contrast of the
+  coarse stripes there, `sharp` (8 px or finer: text and thin lines read), `kept` (that share
+  for each width), `black` (its typical brightness with the projector black, 0 to 255),
+  `lift` (how much the projector's white brightens it), `dark` (`black` 40 or under: a
+  picture keeps its contrast there by day) and `say`, plain words for a soft surface ("box is
+  out of the projector's focus: nothing thinner than about 32 px will read on it"). A box near
+  the projector is out of its depth of field. Scans made before this was kept (no
+  `sharp.png` in the scan's folder) give `sharpest_px: null`. `{"do": "outline_surface", "projector":
+  "wall", "points": [[x, y], ...]}` adds a surface for an outline of any shape (normalised
+  output coordinates): a quad over its bounding box that shows only inside the outline.
+  When the projector has a scan, the sides that run along a step back in the room (the front
+  edge of something standing before what is behind it) are pulled in by `guard` projector
+  pixels (default 4, 0 for none) so light meant for the object does not spill past it; the
+  result's `guarded` lists those sides (side i runs from point i to point i + 1).
+  `{"do": "balance_levels"}` sets each surface's level (`/surface/<id>/level`, 0 to 1, a
+  scale on its colour) from the scan: what it sent back under white less black, median over
+  its area; surfaces brighter than the darker third on their projector come down towards
+  them, never below 0.25, and unseen ones go back to full. The result lists each surface's
+  `brightness` and `level`. `{"do": "across_room", "source": "film"}` lays one picture over the
+  camera's whole view: every surface on a scanned projector (or those named in `surfaces`)
+  shows the part of it where it stands, read through its face's plane (`source_quad`), so the
+  picture runs on from one surface to the next and nothing is drawn in the gaps.
+  `{"do": "share_picture", "surfaces": ["a", "b"]}` does the same for a group, the smallest
+  box round them being the whole picture; `own_picture` undoes either. The result names the
+  surfaces laid and those `skipped` (no scan, or not seen). `{"do": "pin", "surface": "face",
+  "name": "nose", "at": [x, y]}` puts a named pin on a four-corner surface (output 0..1; the
+  same name moves it), `unpin` takes it off, and `GET /lab/surface/<id>/pins` lists them in
+  the surface's own space (`at`), the output's, the projector's pixels and the camera's. `{"do": "seek", "source": "film", "seconds": 69.2}` puts that
+  moment of a film on the wall (answering `at`, where it went, and the film's `length`);
+  pause the film first with `{"do": "param", "address": "/source/film/play", "value":
+  false}` to hold the frame while it is photographed. The ambient scene (what the room shows
+  between shows) is changed one piece at a time, live or not:
+  `{"do": "ambient_put", "surface": "lamp", "content": {"kind": "clock", "face": "analog"}}`
+  puts a piece on a surface (give exactly one of `content`, `look` and `source`; `id` names it
+  or replaces the piece of that id; `opacity`, `blend` and the part of the
+  day are optional: `when` names it (`always`, `dawn`, `morning`, `midday`, `afternoon`,
+  `golden`, `dusk`, `evening`, `night`), or `from` and `until` give its own hours, 0 to 24,
+  past midnight when `until` is the smaller) and answers
+  `piece`; every other piece stays as it is. `ambient_remove` (`id`), `ambient_clear` and
+  `ambient_keep_wall` (one piece for every lit surface) are the rest.
+  `{"do": "notice", "app": "Mail", "title": "Dinner at 8", "body": "see you there"}` shows a
+  notification on every notifications banner (`"content": {"kind": "notifications"}`), as if
+  the computer had just had one: how a banner is checked on the wall. `"image": "<path>"`
+  gives it a picture (PNG, JPEG or GIF) as a message's photo would have: the file is read in
+  the background and the notice comes once it has been (`{"image": "reading"}`; no such file
+  is an error).
+  `{"do": "ambient_put", "surface": "door", "content": {"kind": "now_playing", "style":
+  "atelier"}}` puts a live Now Playing + spectrum visualizer + master speaker volume panel there;
+  `style` is `atelier`, `minimal`, `neon` or `retro`, and `show_art`, `show_visualizer`,
+  `show_volume`, `show_progress`, `color`, `peak` and `wide` are optional and live-editable at
+  `/source/<id>/*`.
+  `{"do": "ambient_put", "surface": "panel", "content": {"kind": "device_status", "style":
+  "neon"}}` puts a live device status panel there (the laptop's battery, its Wi-Fi and the
+  phone's battery); `style` is `orb`, `minimal`, `neon` or `retro`, and `show_laptop`,
+  `show_wifi`, `show_phone`, `show_labels`, `show_ssid`, `color` (`[r, g, b, a]`), `peak`,
+  `layout` (`auto`, `row`, `stack`) and `wide` are optional. Its shape is measured from the
+  surface, and `/source/<id>/style` and the rest change it live.
+  `{"do": "ambient", "enabled": true, "after": 20, "fade": 3, "level": 0.8, "on": true}`
+  sets what is given: `on` shows it now or sends it away, `hold` keeps it off, `hour` holds an hour of the day
+  (0 to 24) in place of the clock's so the pieces of that part of the day can be looked at now
+  (`"hour": null` follows the clock again). `ambient` in
+  `/lab/state` has the settings, `state` (`off`, `waiting`, `fading_in`, `on`, `fading_out`),
+  `mix`, `next_in`, `hour` (the hour it is at; null while no piece has hours of its own), `held_hour` and every piece in full. Never rewrite the show file for content:
+  `{"do": "add_source", "id": "film", "content": {"kind": "video", "path": "a.mp4"}}` and
+  `{"do": "set_content", "surface": "box", "source": "film"}` add it without closing a window,
+  and `param` works while live (it arrives as a controller's value would). `{"do": "square_surface", "surface": "box", "checker": true}`
+  moves a four-corner surface's corners so its picture is a rectangle on the face it lies on,
+  as the camera sees it (the face's plane is fitted from the scan; `flat` says how much of the
+  surface lies on it, `moved` how far the farthest corner went); `checker` puts a
+  checkerboard on it in the same undo step. While a scan runs, `scan_story` says how it is going: what it is doing with the pattern
   that is up (`stage`), how exactly pixels are placed so far (`precision`, in projector pixels
   across and down), and how clearly each stripe pair read (`pairs`). `POST /lab/act` runs one or
   more editor actions.
+- `GET /lab/camera/drift` compares a fresh camera picture with each scan's photo of the room
+  and answers, per projector, how far the camera has moved since that scan (`dx`, `dy`,
+  `moved` in camera pixels; `score` and `sure` say how well the pictures matched). The light
+  may differ: the pictures are matched by their edges. `{"do": "follow_camera", "dx": ...,
+  "dy": ...}` shifts every scan by that move so it fits the camera where it stands now; the
+  scans reload for a few seconds. The editor checks on its own every 15 s while the camera
+  is on (never during a show or scan) and shows "Camera moved N px since the scan" with
+  Re-align and Rescan when two checks in a row agree on 2 px or more.
 - `GET /lab/camera.json` returns camera details (`looking` is true while the cameras are still
-  being listed, when an empty `devices` means "not known yet"). `GET /lab/camera.png?settle_ms=300&frames=3`
-  returns a settled per-pixel median. `POST /lab/record` accepts `{"seconds": 5}`.
+  being listed, when an empty `devices` means "not known yet", and `lag_ms` reports the last
+  measured scan lag in milliseconds). `GET /lab/camera.png` (or `?settle_ms=300&frames=3`)
+  defaults its settle wait and median frame count from `camera_lag` when query parameters are
+  omitted, and returns a settled per-pixel median. A camera that had to be started for the photo is waited
+  for (up to 15 s): the settle time counts from its first picture of the room, and a camera
+  that sends only black or a sign (a phone's loading spinner) is answered with 503 and why,
+  never with a black photo (a camera that sends none for 15 s is started afresh once before
+  that answer). A photo also leaves out frames that are a sign and frames taken
+  while the camera's exposure is still moving (it waits up to 3 s for two frames in a row that
+  agree), so one photo can be trusted without retaking it. During a show a photo is a still of
+  the moment: one frame, taken as it comes. The camera stays open for a minute after each
+  photo, and `{"do": "camera", "hold": true}` keeps it open for 30 minutes (a number holds it
+  that many seconds, `false` lets it go): a phone's camera opened afresh can frame the room up
+  to a hundred pixels differently, which a scan does not survive. The Map step keeps the camera
+  open too, once a projector has a scan. Each photo's `X-Lumap-Framing` header says, per
+  scanned projector, how far its framing is from the scan's photo of the room (`dx`, `dy`,
+  `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. `{"do": "camera",
+  "busy": true}` holds the camera off (the phone is taking a call): it closes, and every
+  photo, scan, check and recording answers 409 at once that it is busy, until `"busy":
+  false`; the state's `camera_busy` says so. The state's `camera_moved` is the camera's
+  agreed shift since the scans with a plain `say`: content drawn through the scan is
+  unaffected, anything kept in camera pixels from before is off by that much. `POST /lab/record` accepts `{"seconds": 5}`, at most 120.
 - `GET /lab/projector/<id>.png` and `GET /lab/ui.png` capture the exact output and editor.
-  `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects a click, key, typing,
-  drag or scroll event.
-- `POST /lab/scan` scans every output; `{"projector":"left"}` scans one. Read results from
-  `/lab/scan/<id>/photo.png`, `map.png`, `footprint.png`, and `/lab/found/<id>`.
+  A projector window that cannot be photographed (the editor is minimised, and then nothing
+  paints) is drawn instead by the reference renderer, without the editor's handles or hand
+  cursor. Keep the editor window up during a show: while it is minimised, eframe sleeps 10 ms
+  every frame and the projectors drop to about 45 frames a second.
+  `GET /lab/ui/tree` returns accessible widgets; `POST /lab/ui` injects ONE event, a single
+  object named by `kind` (not a list): `{"kind": "click", "label": "Scan the room"}` (with
+  `"nth": 1` for the second of that label), `{"kind": "click_at", "x": 120, "y": 40}`,
+  `{"kind": "type", "label": "Name", "text": "Dream"}` (no `label`: the focused field),
+  `{"kind": "key", "key": "Enter", "modifiers": ["ctrl"]}`, `{"kind": "drag", "from": [x, y],
+  "to": [x, y]}` or `{"kind": "scroll", "x": 600, "y": 400, "dy": -120}`, in editor points
+  from the window's top-left.
+- `POST /lab/scan` scans every output; `{"projector":"left"}` scans one; `{"careful": true}`
+  scans carefully whatever the room (slower, for daylight: each stripe photographed slowly as
+  the median of seven frames, fainter stripes read; a bright room gets it by itself). The
+  answer's `careful` lists the projectors scanned carefully. Read results from
+  `/lab/scan/<id>/photo.png`, `map.png`, `footprint.png`, `steps.png` (white where the room
+  steps back, in the camera's view: the edges of things that stand in front of what is behind
+  them), `unreached.png` (camera pixels inside the lit area that received no projector light,
+  with occluding edges highlighted), `/lab/scan/<id>/features.json` (detected ledges, lips,
+  corners and keep-dark clutter regions with `kind`, `outline`, `normal`, `keep_dark`,
+  `score`), and `/lab/found/<id>` (each surface's `depth_step` is the share of its outline
+  that runs along such a step). Each surface in `/lab/state` also includes `occlusion`
+  (a plain note when an unreached shadow sits right beside one of its edges, or `null`). A
+  projector's `scan` in the state lists `troubles`: areas of the camera's picture that were
+  camera's picture that were clipped white, whose fine stripes blurred, or that the room's
+  light washed out (`washed`: pale surfaces in daylight, which the projector brightens too
+  little for stripes to read), with what to do. The state's `scan_running` says whether a
+  scan is still going (one that ended stays on the sheet until it is closed), and
+  `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`.
+  A scan the lab starts does not stop for advice about the camera's aim unless the camera
+  sees nothing; the advice comes back as `warnings`.
+  A full scan then checks its unsure places close up (the manual's "How the scan checks
+  itself"); `{"closeups": false}` leaves that out. The outcome's `closeups` gives `checked`,
+  `planned`, `left_out`, `stopped` and `places[]`, each with its `projector`, `what`, `box`, `reason`, `surfaces`,
+  settings (`level`, `low`, `surround`, `finest`, `frames`, `settle_ms`, `min_diff`) and what it
+  changed (`read`, `improved`, `filled`, `flagged`, `moved`), or its `error` (`too bright here
+  to read` where the projector brightens the box by under 3 grey levels).
+- `{"do": "scan_closer", "surface": "box"}` checks one surface close up, as its inspector's
+  *Scan closer* does; `{"do": "scan_closer", "box": [x0, y0, x1, y1]}` (projector pixels, with
+  `"projector"`, else the first scanned one) checks a box. The action list waits for it and
+  answers the same `closeups` record. Refused during a show.
+- `closeup`, `projector_check` and `outline_check` work while live as long as no show is
+  running: a room that idles in its ambient scene is always live, and the scene steps aside for
+  the check's pictures and comes back afterwards. During a show they refuse.
+- `POST /lab/closeup` with `{"projector": "wall", "box": [x, y, w, h]}` (projector
+  pixels) scans that box again close-up and reads it into the room scan: grey everywhere
+  else so a phone's exposure holds still, stripes lit for what the object reads under that
+  grey (or `"level"` and `"low"`), 4 pixel stripes at the finest (`"finest": 2`). The
+  answer says how many camera pixels read and to what band width. About a minute.
+  `"slow": true` reads an area daylight washes out (a `washed` trouble): full-brightness
+  stripes, each photo the median of 7 frames taken 1.8 s after it goes up, and a floor of 3
+  levels between a stripe and its inverse where the usual is 6. Several minutes for a box.
+- `POST /lab/projector_check` with `{"projector": "wall"}` puts the projector white, then
+  black, and says whether its light still lands where its scan saw it land: `moved` (`null`
+  when the camera sees no light from it), `overlap` (how much of the two footprints agree, 0
+  to 1), `dx` and `dy` (how far the footprint's centre moved, camera pixels), `size` (now over
+  then), `camera` (the camera's own shift, found from the black photos and taken out),
+  `inside` (the share of the light seen now that lands inside the scan's footprint), `seen`
+  (the share of the scan's footprint seen lit now) and `say`. Moved means light landing
+  outside the scan's footprint, or, with the whole picture seen, under 85 % overlap, over
+  4 px, or over 10 % bigger or smaller: a knocked, re-zoomed or keystoned projector. By day
+  the camera sees the projector's light only on dark surfaces (pale paint brightens by a few
+  levels), so `seen` falls: that is not a move. Where it can be seen its brightening is then
+  matched with the scan's to find any shift, and when that cannot be told `moved` is `null`
+  and `say` asks for the curtains closed or after dark. Two photos, a few seconds.
+- `{"do": "align_check", "surfaces": ["box"], "apply": false}` is the editor's alignment
+  check (every visible surface when `surfaces` is empty or left out): each surface's outline
+  is projected as thin lines on grey and photographed with and without, and every side
+  measured against the object's edge. The action list waits for it (a few seconds a
+  projector). `result.surfaces[].sides[]` gives each side's `name`, `offset` (median, camera
+  pixels, + = the line landed outside the object), `ends` (a straight side's offsets at its
+  two ends), `worst`, `samples`, `within` (the `tolerance`, 1 camera pixel unless given) and
+  `move_px` (the correction, projector pixels), or `measured: false` with `why` (`on_frame`,
+  `not_in_camera`, `too_short`, `no_edge`, `no_line`, `over_exposed`) and `reason`. A surface
+  that could not be checked at all has `checked: false` and `why`. `"apply": true` moves the
+  surfaces by the corrections as one undo step after the check (`applied`); `"auto": true`
+  applies and checks again until `aligned`, three rounds at most (`worst_by_round`). Refused
+  while live.
+- `POST /lab/outline_check` with `{"projector": "wall", "points": [[x, y], ...]}`
+  (projector pixels) draws the outline on the wall as a thin line on grey, photographs it
+  with and without, finds the object's real edge in the photo (`"step"`: `darker` when the
+  object is brighter than what is behind it, `brighter`, or `either`) and measures the line
+  against it all the way round. The answer has `median` and `worst` in camera pixels, how
+  much of the line was `seen`, and `corrected`: the outline put right, in projector pixels.
+  The edge is found in the grey photo taken for the check, not in the scan's, so a camera
+  that has moved since the scan does not show up as a miss. `over_exposed` is the share of
+  the outline where the object reads white (a line blooms there and no number is given;
+  dim the room's light on it or the grey), and `on_frame` the share that is the edge of
+  the projector's own picture, not of the object. Several outlines go as `"outlines": [[[x,
+  y], ...], ...]` (up to 64): two lines side by side read as one, so outlines that share an
+  edge or run within 16 projector pixels of each other are photographed in different `sets`
+  after one shared grey photo, and the answer's `outlines` has one answer per outline (an
+  outline the camera does not see answers `ok: false` with its `error`).
+- `GET /lab/found/<projector>` lists the surfaces the scan found, each with `depth_step` (how
+  much of its outline runs along a step back in the room), `stretch` (how much more the
+  projector's pixels spread on it than on the main wall) and `shallow` (over 2.5: the light
+  grazes it and nothing drawn there reads).
 - `POST /lab/realign` performs the drift check and re-alignment.
+- `POST /lab/locate_controller` flashes the DualShock 4 lightbar off then full white, finds it in
+  the camera view, projects it onto any scanned projector & surface, and returns
+  `{"ok": true, "location": ...}` (stored in `[game].controller_location` and `stage.json`).
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
+- `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines
+  (1 to 5000, at `error`, `warn`, `info`, `debug` or `trace` and up, only those containing
+  `grep`) and the path of this run's log file.
 
-Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Actions mirror the
+Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Camera names
+never leave the lab: every answer calls each camera by its alias, `camera 1`, `camera 2` (in
+the order `GET /lab/camera.json` lists them), and `{"do": "camera", "device": "camera 2"}`
+chooses one by it. `open` keeps the camera and the open projector windows the lab chose, and
+`{"do": "new", "keep": "outputs"}` starts a new show with this one's projectors, their scans,
+their open windows and the camera (the result lists the projectors kept). Actions mirror the
 editor: open/demo/new/save, step/select, add a surface, set corners, apply a look, set a parameter,
 store or GO a cue, identify, overlay or show a pattern, open/close outputs, go live/leave, undo,
-redo, wait, choose a camera and start or stop a recording (`{"do":"recording","on":true}`; the
-state's `recording` block says how it stands and how the last one ended). Run the client with `--help` for its commands.
+redo, wait, choose a camera, set the camera's picture upright (`{"do": "camera_rotation",
+"degrees": 90}` turns it a quarter clockwise from the picture as the camera sends it, finds and
+cuts off the black bars a phone on its side sends, and takes `"mirror": true` to flip it; the
+answer says the turn, the flip and the crop; refused live, and scans taken another way are not
+used until the projectors are scanned again) and start or stop a recording (`{"do":"recording","on":true}`, with `"name": "take one"` for its
+file's name in place of the show's; the
+state's `recording` block says how it stands and how the last one ended: `adding_sound` while
+the show's music is laid under the film, and in `last`, `sound` (true when the saved video has
+the music) and `sound_problem` (why not, when music played but could not be added)). Run the
+client with `--help` for its commands.
+
+Every action, by its `do`, with the control that does the same in the editor:
+
+| `do` | In the editor |
+|---|---|
+| `open`, `demo`, `new`, `save` | Menu: Open, the start page's demo, New show, Save |
+| `step`, `select` | the step tabs; clicking a projector, surface, content or cue (`"what": "cue"` picks it in the cue list) |
+| `add_surface`, `rename_surface`, `straight_screen`, `outline_surface` | "+ surface" (accepts optional `"name"` and `"corners"`); Rename surface (both also work live when idle); Map's "Straight screen"; Pick an object |
+| `set_corners`, `square_surface`, `snap_edges`, `make_level`, `pin`, `unpin` | dragging corners; "Square to the object"; "Snap to edges"; "Make level"; "Pin a point" |
+| `align_check` | "Check alignment of all surfaces"; "Check this surface's alignment"; the sheet's "Apply corrections" |
+| `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |
+| `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Balance levels"; the surface menu; the status bar's "Re-align" |
+| `apply_look`, `seek`, `param` | "Apply look"; the content's "Position"; any slider or toggle with an address |
+| `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Store this look", "GO", "Stop show", "Add songs", "Make the show", "Remove made show" |
+| `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration; (no control yet); "Open window" / "Close window" |
+| `go_live`, `leave_live`, `undo`, `redo`, `wait` | "Go live"; Escape twice; Undo; Redo; (pacing only) |
+| `camera`, `recording` | Setup's "Camera"; "Record the show" |
+| `save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping` | Map: "Mappings" menu & "Room spots & backups" (save/export/import/delete projector spots) |
+| `game`, `lamp` | Show's Game Mode, Stage Kit export, rumble; Room Lamp & Light Bridge |
+| `rule`, `notify` | Show's Automations (IFTTT) rules & "Send test notification" |
+| `companion` | Show's AI Companion (`lumap.companion.v1`): face, speech bubble/TTS, safe move, dead zones, show pause, idle sleep, clutter avoidance, adaptive text scaling, simulated view (`GET /lab/companion/view.png`, `zones.json`, `events.json`), SDK |
+
+Every action answers `ok`, or `ok: false` with an `error` saying why: a name that is not there,
+nothing to undo, or something the show cannot do now. While the show is live the lab may do
+what a person at the show-mode screen can (step, select, `go`, `stop_show`, `param` the way OSC
+sets it, `seek`, `recording`, `save`, `open_window`, `follow_camera`, keeping the camera open or
+holding it off) and is refused the rest with the reason, never answered `ok` for an edit it did
+not make. A close-up, projector check or outline check has the wall to itself: a scan, another
+check or `show_pattern` asked for meanwhile is refused until it is done.
+
+The music and the show maker are actions too. `{"do": "add_songs", "paths": [...]}` adds audio
+files to the show's music and `{"do": "make_show"}` makes the show (`"minutes": 10` for a set
+length; as long as the music otherwise). Both do their slow part in the background: `music` in
+`/lab/state` lists the songs once they are read, and `music.making` says what the show maker is
+doing and is `null` when it is done. `{"do": "go"}` starts a made show and its music, `run` in
+`/lab/state` says where it is (`elapsed`, `total`, `song`, `next_in`), `{"do": "stop_show"}` stops
+it, and `{"do": "clear_show"}` takes a made show out again.
+
+`busy` in `/lab/state` becomes `true` if the show stays below 20 fps for several seconds while live, and `pace` says where the frames of the last two seconds went, in milliseconds a
+frame: `frame_ms` from one frame to the next, lumap's own work by part (`show_ms`, `camera_ms`,
+`upkeep_ms`, `panels_ms`, `windows_ms`), `waiting_ms` for the rest (the graphics card showing
+the frame, a display's refresh), `worst_ms`, `slowest_part` (`slowest_ms`), and
+`heaviest_sources` (`[{id, ms}]`). A show that runs slow with little work and much waiting is not
+short of processor.
+
+- `GET /lab/state` also gives each mapped surface a `usable_area` object reporting the clear,
+  un-feathered projector area (`clear_fraction`, pixel rect `clear_px`), scan focus
+  (`sharpest_px`, `sharp`), and ambient brightness (`black`, `lift`, `dark`). Each entry of `content` says how late its picture is (`behind`, in seconds): a film whose decoder
+  does not keep up with the show's clock falls behind against the live cue clock, and anything over `0.5 s`
+  shows in both `/lab/state` (`content[].behind`) and the status bar.
+
+`game` in `/lab/state` reports Game Mode (`enabled`, `phase`, `sender`, `builtin`, `hud`,
+`last_export`), connected controller status + `location`, beacon scan state, and Room Lamp /
+Ambient Light Bridge state (`lamp.mode`, `effect`, `ambient`, `brightness`, `active_rgb`, `owner`,
+`bridge`). `{"do": "game", "builtin": true, "rumble": "portal", "export": "<dir>"}` starts or
+stops Room Breaker, toggles Spout Game Mode (`enabled`), restarts (`restart`), exports Stage Kit,
+or triggers haptic rumble (`rumble`); `{"do": "lamp", "mode": "ambient", "ambient":
+"light_bridge"}` drives the Room Lamp and Ambient Light Bridge live.
+
+`automations` in `/lab/state` lists active IFTTT `When -> Then` rules (`rules`, `enabled_count`),
+recent notifications (`recent`), and starter `presets` (`sunset_evening`, `messages_hallway`,
+`battery_low_status`, `nobody_home_blackout`, `friday_night_mix`, and more). Rules support
+triggers (notifications, cues, ambient changes, sun events, weekday/time schedules, battery
+low, Wi-Fi lost, room empty, music changes, projector moved, camera/controller inputs),
+optional `IF` conditions, `run_during_show` (off by default during a running show), `Blackout` /
+`ShowSurface` / `FlashSurface` actions, and last-fired timestamps. Use `{"do": "rule", "preset":
+"sunset_evening"}` (or `rule`, `enable`, `disable`, `remove`, `test`) and
+`{"do": "notify", "topic": "alert", "title": "..."}` to trigger notification haptics, lightbar
+flashes, and projector wall toasts cleanly while live.

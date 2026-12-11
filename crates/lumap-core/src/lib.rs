@@ -9,24 +9,43 @@
 //! - [`blend`]: soft-edge blending curves for overlapping projectors.
 //! - [`mask`]: feathered polygon masks.
 //! - [`params`]: typed parameter addresses shared by the editor, OSC and tests.
-//! - [`cues`]: stored looks and the crossfade engine between them.
+//! - [`cues`]: stored looks, the crossfade engine between them and lists that run themselves.
+//! - [`soundtrack`]: the songs a show plays along its cue list, and when each one sounds.
+//! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
+//! - [`camview`]: the camera's picture cropped, turned and flipped upright.
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
+//! - [`mapping`]: reusable projector placements, surface warps, masks and scans ("room spots").
 //! - [`project`]: the versioned, plain-text project file.
 //! - [`undo`]: command history with drag coalescing.
 
 #![forbid(unsafe_code)]
 
+pub mod ambient;
+pub mod arcade;
+pub mod autoshow;
 pub mod blend;
 pub mod cammap;
+pub mod camview;
+pub mod companion;
 pub mod cues;
+pub mod game;
 pub mod geom;
+pub mod haptics;
+pub mod inset;
+pub mod levels;
+pub mod light_bridge;
 pub mod looks;
+pub mod mapping;
 pub mod mask;
 pub mod midimap;
 pub mod params;
 pub mod project;
+pub mod rules;
+pub mod soundtrack;
+pub mod sun;
 pub mod undo;
 pub mod warp;
 
 pub use geom::{Homography, Mat3, Vec2};
+pub use mapping::Mapping;
 pub use project::Project;

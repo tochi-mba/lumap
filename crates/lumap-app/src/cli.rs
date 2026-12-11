@@ -33,6 +33,10 @@ pub struct RenderArgs {
     /// Use the CPU reference renderer instead of the GPU.
     #[arg(long)]
     pub software: bool,
+    /// Render the ambient scene (what the room shows between shows) instead of the show.
+    /// Set `LUMAP_CLOCK_TIME=10:10:30` for a clock that does not move.
+    #[arg(long)]
+    pub ambient: bool,
 }
 
 /// Parses `1920x1080`.
@@ -171,18 +175,30 @@ pub fn output_path(out: Option<&Path>, output_id: &str, single: bool) -> PathBuf
 
 /// `lumap render`.
 pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
-    let project = load(&args.project)?;
+    let mut project = load(&args.project)?;
     if !project.is_valid() {
         for issue in project.validate().iter().filter(|i| i.error) {
             eprintln!("{issue}");
         }
         bail!("project has errors; run `lumap validate`");
     }
+    if args.ambient {
+        if !project.ambient_drawable() {
+            bail!("the ambient scene has nothing to show: no piece on a surface that exists");
+        }
+        project = project.with_ambient(1.0);
+    }
     let base_dir = args.project.parent().unwrap_or(Path::new("."));
     let (mut sources, errors) = SourceSet::open(&project, base_dir);
     for e in &errors {
         eprintln!("warning: {e}");
     }
+    // Room views draw through the scans beside the show.
+    let (scans, warnings) = lumap_render::room::load_scans(&project, base_dir);
+    for w in &warnings {
+        eprintln!("warning: {w}");
+    }
+    lumap_render::room::attach(&project, &scans, &mut sources);
     sources.poll();
 
     let ids: Vec<String> = if args.outputs.is_empty() {
@@ -233,6 +249,205 @@ pub fn render(args: &RenderArgs) -> anyhow::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// `lumap crop-recording VIDEO SHOW`: a copy of a recording of the show cut to where its
+/// projectors show, at the video's own shape, as recordings are made now. Written beside it
+/// as `<name> - cropped.mp4`; the recording itself is left as it is.
+pub fn crop_recording(video: &Path, show: &Path, force: bool) -> anyhow::Result<ExitCode> {
+    use lumap_sources::record::{crop, Ffmpeg};
+    let project = load(show)?;
+    let base = show.parent().unwrap_or(Path::new("."));
+    let mut lit = Vec::new();
+    for o in &project.outputs {
+        let Some(scan) = &o.scan else { continue };
+        let folder = lumap_sources::resolve(scan, base);
+        let data = crate::editor::scan::ScanData::load(&o.id, &folder)
+            .map_err(|e| anyhow::anyhow!("reading the scan in {}: {e}", folder.display()))?;
+        lit.extend(crate::editor::scan::surface::shown(
+            &data,
+            &project.surfaces,
+        ));
+    }
+    if lit.is_empty() {
+        bail!(
+            "{} has no scan that shows where its projectors light",
+            show.display()
+        );
+    }
+    let Some(area) = crop::around(&lit) else {
+        println!("the projection fills the picture already: nothing to cut");
+        return Ok(ExitCode::SUCCESS);
+    };
+    let tools = lumap_sources::video::Tools::from_env();
+    let probe = std::process::Command::new(&tools.ffprobe)
+        .args(["-v", "error", "-select_streams", "v:0", "-show_entries"])
+        .args(["stream=width,height", "-of", "csv=p=0:s=x"])
+        .arg(video)
+        .output()
+        .with_context(|| format!("running {}", tools.ffprobe.display()))?;
+    let size = parse_size(String::from_utf8_lossy(&probe.stdout).trim())
+        .map_err(|e| anyhow::anyhow!("{}: not a video ({e})", video.display()))?;
+    let (x, y, w, h) = crop::pixels(area, size);
+    let stem = video
+        .file_stem()
+        .map_or_else(String::new, |s| s.to_string_lossy().into_owned());
+    let out = video.with_file_name(format!("{stem} - cropped.mp4"));
+    if out.exists() && !force {
+        bail!(
+            "{} is there already (--force to write it again)",
+            out.display()
+        );
+    }
+    let codec = Ffmpeg::new(tools.clone())
+        .codec()
+        .map_err(anyhow::Error::msg)?;
+    let status = std::process::Command::new(&tools.ffmpeg)
+        .args(["-hide_banner", "-loglevel", "error", "-y", "-i"])
+        .arg(video)
+        .args([
+            "-vf",
+            &format!("crop={w}:{h}:{x}:{y}"),
+            "-c:v",
+            codec.name(),
+        ])
+        .args(codec.quality((w, h)))
+        .args([
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "copy",
+            "-movflags",
+            "+faststart",
+        ])
+        .arg(&out)
+        .status()
+        .with_context(|| format!("running {}", tools.ffmpeg.display()))?;
+    if !status.success() {
+        bail!("ffmpeg could not write {}", out.display());
+    }
+    println!("wrote {} ({w}x{h} of {}x{})", out.display(), size.0, size.1);
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `lumap export-mapping`: exports projector calibration, surfaces and companion scans from a show.
+pub fn export_mapping(
+    project: &Path,
+    out: &Path,
+    name: Option<&str>,
+    note: Option<&str>,
+    no_scans: bool,
+) -> anyhow::Result<ExitCode> {
+    let p = load(project)?;
+    let label = name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map_or_else(|| p.name.clone(), str::to_string);
+    let saved = crate::mappings::export_to(
+        &p,
+        Some(project),
+        out,
+        &label,
+        note.unwrap_or(""),
+        !no_scans,
+    )
+    .map_err(anyhow::Error::msg)?;
+    println!(
+        "exported {} ({} projector(s), {} surface(s){})",
+        saved.path.display(),
+        saved.outputs,
+        saved.surfaces,
+        if saved.has_scan { " + scan" } else { "" }
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `lumap import-mapping`: applies a `.lumap-map.toml` room mapping onto a show file while
+/// preserving existing content assignments by surface id.
+pub fn import_mapping(
+    project: &Path,
+    mapping: &Path,
+    out: Option<&Path>,
+) -> anyhow::Result<ExitCode> {
+    let mut p = load(project)?;
+    let target = out.unwrap_or(project);
+    let (m, rep) = crate::mappings::apply_to_project(&mut p, Some(target), mapping)
+        .map_err(anyhow::Error::msg)?;
+    p.save(target)
+        .with_context(|| format!("writing {}", target.display()))?;
+    println!(
+        "applied \"{}\" to {} ({} projector(s), {} surface(s), {} preserved, {} scan(s))",
+        m.name,
+        target.display(),
+        rep.outputs,
+        rep.surfaces,
+        rep.preserved_sources,
+        rep.scans
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// `lumap mappings`: lists saved room spots in the user library.
+pub fn list_mappings() -> ExitCode {
+    let Some(dir) = crate::mappings::mappings_dir() else {
+        println!("no mappings directory available");
+        return ExitCode::SUCCESS;
+    };
+    let list = crate::mappings::list_in(&dir);
+    if list.is_empty() {
+        println!("no saved room spots in {}", dir.display());
+    } else {
+        for m in list {
+            let scan_tag = if m.has_scan { " + scan" } else { "" };
+            let note_tag = if m.note.is_empty() {
+                String::new()
+            } else {
+                format!(" — {}", m.note)
+            };
+            println!(
+                "{}  {} ({}p · {}s{scan_tag}){note_tag}",
+                m.slug, m.name, m.outputs, m.surfaces
+            );
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+/// Writes `stage.json` and `stage_template.png` for `project` into `dir`.
+pub fn write_stage_kit(
+    project: &Project,
+    dir: &Path,
+) -> anyhow::Result<lumap_core::game::StageKit> {
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let kit = lumap_core::game::build_stage_kit(project);
+    let json = kit
+        .to_json_pretty()
+        .context("serialising stage.json for game stage kit")?;
+    let json_path = dir.join("stage.json");
+    std::fs::write(&json_path, json).with_context(|| format!("writing {}", json_path.display()))?;
+
+    let (w, h, rgba) = lumap_core::game::render_stage_template_rgba(&kit);
+    let img = image::RgbaImage::from_raw(w, h, rgba)
+        .context("building stage_template.png image buffer")?;
+    let png_path = dir.join("stage_template.png");
+    img.save(&png_path)
+        .with_context(|| format!("writing {}", png_path.display()))?;
+    Ok(kit)
+}
+
+/// `lumap export-stage`: writes `stage.json` and `stage_template.png` for a game engine.
+pub fn export_stage(project_path: &Path, out: &Path) -> anyhow::Result<ExitCode> {
+    let project = load(project_path)?;
+    let kit = write_stage_kit(&project, out)?;
+    println!(
+        "exported stage kit to {} ({}x{}, {} surface(s), spout {:?}, osc port {})",
+        out.display(),
+        kit.canvas_width,
+        kit.canvas_height,
+        kit.surfaces.len(),
+        kit.spout_sender,
+        kit.osc_port,
+    );
+    Ok(ExitCode::SUCCESS)
+}
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

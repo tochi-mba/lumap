@@ -10,6 +10,7 @@
 //! in: the tests drive it with a clock of their own, and the thread is a loop around it.
 
 use super::files::{self, Plan, FLOOR, LOW};
+use super::sound::{Sound, Take};
 use lumap_sources::live_input::camera::CameraStream;
 use lumap_sources::record::{fit, plain, Encoders, Killer, Sink, FPS};
 use lumap_sources::Frame;
@@ -61,6 +62,8 @@ pub struct Outcome {
     pub problem: Option<String>,
     /// What else happened on the way.
     pub notes: Vec<String>,
+    /// Whether it has the show's music.
+    pub sound: Sound,
 }
 
 impl Outcome {
@@ -100,6 +103,13 @@ impl Outcome {
             line.push(' ');
             line.push_str(note);
         }
+        match &self.sound {
+            Sound::None => {}
+            Sound::Added => line.push_str(" The show's music is in it."),
+            Sound::Failed(why) => line.push_str(&format!(
+                " The music could not be added ({why}), so the video is silent."
+            )),
+        }
         line
     }
 }
@@ -115,6 +125,8 @@ pub(super) struct Report {
     pub low_space: Option<u64>,
     /// How it ended, once it has.
     pub outcome: Option<Outcome>,
+    /// Every file it finished, with the times the music is laid under it by.
+    pub takes: Vec<Take>,
 }
 
 /// What the app and the writer share.
@@ -141,6 +153,8 @@ struct Roll {
     t0: Instant,
     /// Slots gone by: written or given up.
     slots: u64,
+    /// Slots given up: the slot each run of them began at, and how many.
+    gaps: Vec<(u64, u64)>,
     /// The picture the next slot gets.
     held: Arc<Frame>,
     /// The stream and the frame count `held` came from.
@@ -238,6 +252,7 @@ impl Writer {
 
     /// Takes the camera's newest picture, when there is a new one.
     fn look(&mut self, stream: Option<&Arc<dyn CameraStream>>) {
+        let area = self.plan.crop;
         let Some(roll) = &mut self.roll else {
             return;
         };
@@ -256,7 +271,7 @@ impl Writer {
         roll.seen = seen;
         if let Some(frame) = stream.latest() {
             roll.dark = lumap_vision::feed::is_dead(frame.width, frame.height, &frame.rgba);
-            roll.held = fitted(frame, roll.size);
+            roll.held = fitted(framed(frame, area), roll.size);
         }
     }
 
@@ -271,6 +286,7 @@ impl Writer {
         if due > BEHIND {
             // Too far behind to make up: the film skips to now.
             let given_up = due - 1;
+            roll.gaps.push((roll.slots, given_up));
             roll.slots += given_up;
             self.skipped += given_up;
             due = 1;
@@ -300,6 +316,7 @@ impl Writer {
     /// Starts a file for a recording whose first picture is `first`, in the first folder of
     /// the plan that takes one.
     fn open(&mut self, first: &Arc<Frame>, now: Instant) -> Result<Roll, String> {
+        let first = &framed(Arc::clone(first), self.plan.crop);
         let size = fit((first.width, first.height));
         let name = files::clean_name(&self.plan.show);
         let mut why = String::from("there is no folder to record into");
@@ -324,6 +341,7 @@ impl Writer {
                                 .filter(|d| *d >= SLOW_START)
                                 .unwrap_or_default(),
                         slots: 0,
+                        gaps: Vec::new(),
                         held: fitted(Arc::clone(first), size),
                         seen: (0, 0),
                         dark: false,
@@ -370,8 +388,22 @@ impl Writer {
         if let Err(why) = roll.sink.finish(FINISH) {
             log::warn!("the encoder of {}: {why}", roll.part.display());
         }
-        self.files
-            .extend(files::finish(&*self.encoders, &roll.part, &roll.done));
+        let Some(file) = files::finish(&*self.encoders, &roll.part, &roll.done) else {
+            return;
+        };
+        let per = f64::from(FPS);
+        let given_up: u64 = roll.gaps.iter().map(|(_, n)| n).sum();
+        lock(&self.shared.report).takes.push(Take {
+            file: file.clone(),
+            t0: roll.t0,
+            seconds: roll.slots.saturating_sub(given_up) as f64 / per,
+            gaps: roll
+                .gaps
+                .iter()
+                .map(|(at, n)| (*at as f64 / per, *n as f64 / per))
+                .collect(),
+        });
+        self.files.push(file);
     }
 
     /// The file being written cannot go on (`why`): what there is of it is kept, and the
@@ -416,6 +448,7 @@ impl Writer {
             no_picture: self.dark as f64 / per,
             problem,
             notes: std::mem::take(&mut self.notes),
+            sound: Sound::None,
         };
         log::info!("{}", outcome.summary());
         let mut report = lock(&self.shared.report);
@@ -428,6 +461,14 @@ impl Writer {
 /// When slot `n` of a file is due, counted from its first.
 fn slot_time(n: u64) -> Duration {
     Duration::from_micros(n.saturating_mul(1_000_000) / u64::from(FPS))
+}
+
+/// `frame` cut to the part of the picture recorded, when there is one.
+fn framed(frame: Arc<Frame>, area: Option<[f64; 4]>) -> Arc<Frame> {
+    match area {
+        Some(area) => Arc::new(lumap_sources::record::crop::cut(&frame, area)),
+        None => frame,
+    }
 }
 
 /// `frame` at the recording's size: itself when it has that size, cut by the odd row or

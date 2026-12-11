@@ -1,0 +1,419 @@
+//! Step 4, Show: the music the show plays and the show that makes itself. Two cards at the top
+//! of the right-hand panel: the songs in playing order, and the button that turns what is
+//! mapped (and the songs) into a whole cue list.
+
+use super::super::super::Editor;
+use super::super::{Actions, PanelState};
+use super::controllers::card;
+use eframe::egui::{self, RichText, Sense, Stroke};
+use lumap_core::autoshow::{MAX_SECONDS, MIN_SECONDS};
+use lumap_core::soundtrack::{clock, Soundtrack};
+
+/// Drag-and-drop payload carrying the dragged track index.
+#[derive(Debug, Clone, Copy)]
+struct TrackDrag(usize);
+
+/// "1 song", "3 songs".
+fn songs(n: usize) -> String {
+    format!("{n} {}", if n == 1 { "song" } else { "songs" })
+}
+
+/// How long the music lasts when nothing cuts it short.
+fn whole(music: &Soundtrack) -> f64 {
+    music.total_seconds()
+}
+
+fn track_exists_cached(ctx: &egui::Context, resolved: &std::path::Path) -> bool {
+    #[derive(Clone)]
+    struct CachedFile {
+        at: std::time::Instant,
+        exists: bool,
+    }
+    let key = egui::Id::NULL.with(("lumap-track-exists", resolved));
+    let now = std::time::Instant::now();
+    if let Some(c) = ctx.data(|d| d.get_temp::<CachedFile>(key)) {
+        if now.saturating_duration_since(c.at) < std::time::Duration::from_secs(2) {
+            return c.exists;
+        }
+    }
+    let exists = resolved.is_file();
+    ctx.data_mut(|d| {
+        d.insert_temp(key, CachedFile { at: now, exists });
+    });
+    exists
+}
+
+/// The Music and Show maker cards.
+pub fn cards(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    music(ui, editor, state, actions);
+    maker(ui, editor, state);
+}
+
+/// The songs, in playing order.
+fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
+    struct TrackRow {
+        path: String,
+        label: String,
+        seconds: f64,
+        missing: bool,
+    }
+    let base = editor.base_dir();
+    let now = editor.sources.time();
+    let playing_pos = editor
+        .jukebox
+        .playing()
+        .then(|| editor.jukebox.position(now))
+        .flatten();
+    let (count, is_empty, total_secs, crossfade, active_track, tracks) = {
+        let music = &editor.project.soundtrack;
+        let active_track = playing_pos.and_then(|pos| {
+            music
+                .segments()
+                .into_iter()
+                .find(|s| s.sounds_at(pos))
+                .map(|s| s.track)
+        });
+        let tracks: Vec<TrackRow> = music
+            .tracks
+            .iter()
+            .map(|track| TrackRow {
+                path: track.path.clone(),
+                label: track.label(),
+                seconds: track.seconds,
+                missing: !track_exists_cached(
+                    ui.ctx(),
+                    &lumap_sources::resolve(&track.path, &base),
+                ),
+            })
+            .collect();
+        (
+            music.tracks.len(),
+            music.is_empty(),
+            whole(music),
+            music.crossfade,
+            active_track,
+            tracks,
+        )
+    };
+    let pill = if is_empty {
+        "None".to_string()
+    } else {
+        format!("{} · {}", songs(count), clock(total_secs))
+    };
+    let locked = editor.show_mode;
+    card(ui, "Music", &pill, !is_empty, |ui| {
+        if is_empty {
+            ui.label(
+                RichText::new(
+                    "Add songs and the show plays them in order, each fading into the next. \
+                     GO on the first cue starts the music.",
+                )
+                .weak()
+                .small(),
+            );
+        }
+        if let Some(pos) = playing_pos {
+            #[allow(clippy::cast_possible_truncation)]
+            let frac = if total_secs > 0.05 {
+                (pos / total_secs).clamp(0.0, 1.0) as f32
+            } else {
+                0.0
+            };
+            let title = active_track
+                .and_then(|idx| tracks.get(idx))
+                .map_or_else(|| "Music".to_string(), |t| t.label.clone());
+            ui.add(egui::ProgressBar::new(frac).text(format!(
+                "{title}  {} / {}",
+                clock(pos),
+                clock(total_secs)
+            )));
+        }
+        let mut reorder: Option<(usize, usize)> = None;
+        for (i, track) in tracks.iter().enumerate() {
+            let missing = track.missing;
+            let is_playing = active_track == Some(i);
+            let row = egui::Frame::new()
+                .fill(if is_playing {
+                    crate::theme::RAISED
+                } else {
+                    egui::Color32::TRANSPARENT
+                })
+                .stroke(if is_playing {
+                    Stroke::new(1.0, crate::theme::SIGNAL)
+                } else {
+                    Stroke::NONE
+                })
+                .corner_radius(egui::CornerRadius::same(4))
+                .inner_margin(egui::Margin::symmetric(4, 2))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let (grip_rect, grip_r) =
+                            ui.allocate_exact_size(egui::vec2(10.0, 18.0), Sense::drag());
+                        for (dx, dy) in [
+                            (2.5, 4.5),
+                            (7.0, 4.5),
+                            (2.5, 9.0),
+                            (7.0, 9.0),
+                            (2.5, 13.5),
+                            (7.0, 13.5),
+                        ] {
+                            ui.painter().circle_filled(
+                                grip_rect.min + egui::vec2(dx, dy),
+                                1.2,
+                                crate::theme::MUTED,
+                            );
+                        }
+                        if !locked {
+                            grip_r
+                                .on_hover_text("Drag to reorder song")
+                                .on_hover_cursor(egui::CursorIcon::Grab)
+                                .dnd_set_drag_payload(TrackDrag(i));
+                        }
+                        ui.label(
+                            RichText::new(format!("{}", i + 1))
+                                .family(crate::theme::strong_family())
+                                .color(if is_playing {
+                                    crate::theme::SIGNAL
+                                } else {
+                                    crate::theme::MUTED
+                                }),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.label(RichText::new(clock(track.seconds)).weak().small());
+                            if is_playing {
+                                crate::theme::pill_tone(
+                                    ui,
+                                    "playing",
+                                    crate::theme::PillTone::Signal,
+                                );
+                            }
+                            ui.with_layout(
+                                egui::Layout::left_to_right(egui::Align::Center),
+                                |ui| {
+                                    let text = if missing {
+                                        RichText::new(&track.label).color(crate::theme::LIVE)
+                                    } else if is_playing {
+                                        RichText::new(&track.label).color(crate::theme::SIGNAL)
+                                    } else {
+                                        RichText::new(&track.label)
+                                    };
+                                    let hover = if missing {
+                                        format!("This file is missing: {}", track.path)
+                                    } else {
+                                        track.path.clone()
+                                    };
+                                    let r = ui
+                                        .add(
+                                            egui::Button::selectable(state.song == Some(i), text)
+                                                .truncate(),
+                                        )
+                                        .on_hover_text(hover);
+                                    if r.clicked() {
+                                        state.song = (state.song != Some(i)).then_some(i);
+                                    }
+                                },
+                            );
+                        });
+                    });
+                });
+            if !locked {
+                let rect = row.response.rect;
+                let target = ui.interact(rect, ui.scope_id().with(("track", i)), Sense::hover());
+                if let Some(dragged) = target.dnd_hover_payload::<TrackDrag>() {
+                    if dragged.0 != i {
+                        let y = if dragged.0 < i {
+                            rect.bottom()
+                        } else {
+                            rect.top()
+                        };
+                        ui.painter().hline(
+                            rect.x_range(),
+                            y,
+                            Stroke::new(2.0, crate::theme::SIGNAL),
+                        );
+                    }
+                }
+                if let Some(dragged) = target.dnd_release_payload::<TrackDrag>() {
+                    reorder = Some((dragged.0, i));
+                }
+            }
+        }
+        if let Some((from, to)) = reorder {
+            if editor.move_song_to(from, to) {
+                state.song = Some(to);
+            }
+        }
+        if let Some(i) = state.song.filter(|i| *i < count && !locked) {
+            ui.horizontal(|ui| {
+                if ui.small_button("Move song up").clicked() && editor.move_song(i, -1) {
+                    state.song = Some(i - 1);
+                }
+                if ui.small_button("Move song down").clicked() && editor.move_song(i, 1) {
+                    state.song = Some(i + 1);
+                }
+                if ui.small_button("Remove song").clicked() && editor.remove_song(i) {
+                    state.song = None;
+                }
+            });
+        }
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.add_enabled_ui(!locked, |ui| {
+                let add = if is_empty {
+                    crate::theme::primary_button(ui, "Add songs")
+                } else {
+                    ui.button("Add songs")
+                };
+                if add
+                    .on_hover_text("Choose audio files: mp3, flac, wav, m4a and more")
+                    .clicked()
+                {
+                    actions.add_songs = true;
+                }
+            });
+            if !is_empty {
+                let playing = editor.jukebox.playing();
+                if ui
+                    .button(if playing { "Stop music" } else { "Play music" })
+                    .on_hover_text(
+                        "Hear the songs and how they fade into each other, without the cues",
+                    )
+                    .clicked()
+                {
+                    editor.toggle_music(editor.sources.time());
+                }
+            }
+        });
+        if !is_empty {
+            ui.horizontal(|ui| {
+                let mut crossfade = crossfade;
+                let label = ui.label("Crossfade");
+                let r = ui
+                    .add_enabled(
+                        !locked,
+                        egui::DragValue::new(&mut crossfade)
+                            .range(0.0..=30.0)
+                            .speed(0.1)
+                            .suffix(" s"),
+                    )
+                    .labelled_by(label.id)
+                    .on_hover_text("How long one song takes to fade into the next");
+                if r.changed() {
+                    editor.set_crossfade(crossfade);
+                }
+            });
+        }
+    });
+}
+
+/// The show that makes itself: how long, the button, and the progress while it listens.
+fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
+    let made = editor.has_made_show();
+    let music_empty = editor.project.soundtrack.is_empty();
+    let music_whole = whole(&editor.project.soundtrack);
+    card(
+        ui,
+        "Show maker",
+        if made { "Made" } else { "Not made yet" },
+        made,
+        |ui| {
+            ui.label(
+                RichText::new(
+                    "A whole show from what you mapped: looks on every surface, scenes that \
+                     change with the music, and a hit of light on the bar where it is loud. It \
+                     runs by itself from GO. Your own cues stay.",
+                )
+                .weak()
+                .small(),
+            );
+            ui.add_space(4.0);
+            if !music_empty {
+                ui.checkbox(
+                    &mut state.show_to_music,
+                    format!("As long as the music ({})", clock(music_whole)),
+                );
+            }
+            let timed = music_empty || !state.show_to_music;
+            if timed {
+                ui.horizontal(|ui| {
+                    let label = ui.label("Show length");
+                    ui.add(
+                        egui::DragValue::new(&mut state.show_minutes)
+                            .range(MIN_SECONDS / 60.0..=MAX_SECONDS / 60.0)
+                            .speed(0.1)
+                            .suffix(" min"),
+                    )
+                    .labelled_by(label.id);
+                });
+            }
+            let seconds = if timed {
+                state.show_minutes * 60.0
+            } else {
+                music_whole
+            };
+            let busy = editor.maker.busy();
+            let can = !busy && !editor.show_mode && !editor.project.surfaces.is_empty();
+            let disabled_reason = if editor.show_mode {
+                "Exit live show mode to rebuild or remove the made show"
+            } else if busy {
+                "Listening to the music and building cues..."
+            } else {
+                "Map a surface first: after a scan, Straight screen makes one in a click"
+            };
+            if made {
+                let made_cues = editor
+                    .project
+                    .cues
+                    .iter()
+                    .filter(|c| lumap_core::autoshow::is_made(&c.id))
+                    .count();
+                ui.label(
+                    RichText::new(format!(
+                        "{made_cues} generated cues · {} runtime",
+                        clock(seconds)
+                    ))
+                    .weak()
+                    .small(),
+                );
+            }
+            ui.horizontal_wrapped(|ui| {
+                ui.add_enabled_ui(can, |ui| {
+                    let text = if made {
+                        "Make the show again"
+                    } else {
+                        "Make the show"
+                    };
+                    if crate::theme::primary_button(ui, text)
+                        .on_hover_text("Replaces the last made show, in one undo step")
+                        .on_disabled_hover_text(disabled_reason)
+                        .clicked()
+                    {
+                        editor.make_show(seconds);
+                    }
+                });
+                if made
+                    && ui
+                        .add_enabled(can, egui::Button::new("Remove made show"))
+                        .on_hover_text("Takes its layers, looks and cues out again")
+                        .on_disabled_hover_text(disabled_reason)
+                        .clicked()
+                {
+                    editor.clear_show();
+                }
+            });
+            if let Some(doing) = &editor.maker.doing {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label(RichText::new(doing).weak().small());
+                });
+            } else if !can {
+                ui.label(RichText::new(disabled_reason).weak().small());
+            }
+        },
+    );
+}

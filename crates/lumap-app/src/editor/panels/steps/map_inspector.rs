@@ -1,0 +1,546 @@
+//! Surface inspector panel, cut-out masks, and precise corner/mesh controls.
+
+use super::super::super::{AlignOp, Editor, Selection};
+use super::super::shell::Step;
+use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
+use super::map::{blend_label, pins_section};
+use crate::editor::scan::align::sheet as align_sheet;
+use eframe::egui::{self, RichText};
+use lumap_core::midimap::MidiMode;
+use lumap_core::params::ParamValue;
+use lumap_core::project::{BlendMode, Surface};
+use lumap_core::warp::{BezierMesh, WarpKind};
+
+fn cached_occlusion_note(
+    ctx: &egui::Context,
+    scan: &std::sync::Arc<crate::editor::scan::ScanData>,
+    surface: &Surface,
+) -> Option<String> {
+    #[derive(Clone)]
+    struct CachedOcc {
+        scan_ptr: usize,
+        warp: WarpKind,
+        note: Option<String>,
+    }
+    let scan_ptr = std::sync::Arc::as_ptr(scan) as usize;
+    let key = egui::Id::NULL.with(("lumap-occlusion-cache", &surface.id));
+    if let Some(hit) = ctx.data(|d| d.get_temp::<CachedOcc>(key)) {
+        if hit.scan_ptr == scan_ptr && hit.warp == surface.warp {
+            return hit.note;
+        }
+    }
+    let note = crate::editor::scan::surface::occlusion_note(scan, surface);
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            key,
+            CachedOcc {
+                scan_ptr,
+                warp: surface.warp.clone(),
+                note: note.clone(),
+            },
+        );
+    });
+    note
+}
+
+/// The surface panel.
+#[allow(clippy::too_many_lines)]
+pub fn surface_panel(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    mask: Option<usize>,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    ui.heading(format!("Surface {id}"));
+    if rename_box(ui, editor, state, id) {
+        return;
+    }
+    let Some(surface) = editor.project.surface(id).cloned() else {
+        return;
+    };
+
+    crate::theme::section_header(ui, "Content");
+    super::content::warn(ui, editor, id);
+    if let Some(scan) = editor.scans.get(&surface.output) {
+        if let Some(note) = cached_occlusion_note(ui.ctx(), &scan, &surface) {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new(note).color(crate::theme::LIVE).small());
+                if ui
+                    .small_button("Show shadows")
+                    .on_hover_text("Highlight unreached shadows and occluding edges on the canvas")
+                    .clicked()
+                {
+                    actions.show_unreached = true;
+                }
+            });
+        }
+    }
+    let mut source = surface.source.clone();
+    egui::ComboBox::from_label("Content")
+        .selected_text(&source)
+        .show_ui(ui, |ui| {
+            for s in &editor.project.sources {
+                ui.selectable_value(&mut source, s.id.clone(), &s.id);
+            }
+        });
+    if source != surface.source {
+        let sid = id.to_string();
+        editor.edit(move |p| {
+            if let Some(s) = p.surface_mut(&sid) {
+                s.source = source;
+            }
+        });
+    }
+    if ui
+        .small_button("Edit content settings…")
+        .on_hover_text("Open generator, media, clock, or widget settings for this content")
+        .clicked()
+    {
+        state.return_to_surface = Some(id.to_string());
+        editor.selection = Selection::Source(surface.source.clone());
+        return;
+    }
+    super::super::looks::surface_section(ui, editor, id, state);
+
+    crate::theme::section_header(ui, "Appearance");
+    param_toggle(ui, editor, "Visible", &format!("/surface/{id}/visible"));
+    param_slider(
+        ui,
+        editor,
+        "Opacity",
+        &format!("/surface/{id}/opacity"),
+        0.0..=1.0,
+    );
+    param_slider(
+        ui,
+        editor,
+        "Level",
+        &format!("/surface/{id}/level"),
+        0.0..=1.0,
+    );
+    let mut mode = surface.blend_mode;
+    egui::ComboBox::from_label("Blend")
+        .selected_text(blend_label(mode))
+        .show_ui(ui, |ui| {
+            for m in [
+                BlendMode::Normal,
+                BlendMode::Add,
+                BlendMode::Screen,
+                BlendMode::Multiply,
+            ] {
+                ui.selectable_value(&mut mode, m, blend_label(m));
+            }
+        });
+    if mode != surface.blend_mode {
+        let sid = id.to_string();
+        editor.edit(move |p| {
+            if let Some(s) = p.surface_mut(&sid) {
+                s.blend_mode = mode;
+            }
+        });
+    }
+    pins_section(ui, editor, id);
+
+    crate::theme::section_header(ui, "Shape");
+    match &surface.warp {
+        WarpKind::Quad(_) => {
+            ui.label(
+                RichText::new("Four corners: drag them onto the object. Shift-drag moves it all.")
+                    .weak()
+                    .small(),
+            );
+            if ui
+                .button("Make it curved")
+                .on_hover_text("A Bezier mesh with as many patches as set under Precise")
+                .clicked()
+            {
+                let (cols, rows) = (state.mesh_cols.max(1), state.mesh_rows.max(1));
+                match surface.warp.to_bezier(cols, rows) {
+                    Ok(b) => {
+                        editor.set_warp(id, WarpKind::Bezier(b));
+                        editor.commit();
+                    }
+                    Err(e) => state.error = Some(e.to_string()),
+                }
+            }
+            let has_scan = editor.scans.get(&surface.output).is_some();
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(has_scan, egui::Button::new("Snap to edges"))
+                    .on_hover_text(
+                        "Snap each side of this quad to the strongest edges in the room scan",
+                    )
+                    .on_disabled_hover_text("Scan the room in Setup first")
+                    .clicked()
+                {
+                    if let Err(err) = editor.snap_surface_to_edges(id, 10.0) {
+                        state.error = Some(err);
+                    }
+                }
+                if ui
+                    .add_enabled(has_scan, egui::Button::new("Make level"))
+                    .on_hover_text(
+                        "Square this quad to real horizontal and vertical on the scanned wall",
+                    )
+                    .on_disabled_hover_text("Scan the room in Setup first")
+                    .clicked()
+                {
+                    if let Err(err) = editor.make_surface_level(id) {
+                        state.error = Some(err);
+                    }
+                }
+            });
+        }
+        WarpKind::Bezier(b) => {
+            ui.label(
+                RichText::new(format!(
+                    "Curved: {}×{} patches. Drag the control points onto the curve.",
+                    b.cols, b.rows
+                ))
+                .weak()
+                .small(),
+            );
+            ui.horizontal(|ui| {
+                if ui.button("Flatten the curve").clicked() {
+                    if let Ok(flat) = WarpKind::Quad(b.outer_quad()).to_bezier(b.cols, b.rows) {
+                        editor.set_warp(id, WarpKind::Bezier(flat));
+                        editor.commit();
+                    }
+                }
+                if ui.button("Back to four corners").clicked() {
+                    editor.set_warp(id, WarpKind::Quad(b.outer_quad()));
+                    editor.commit();
+                }
+            });
+        }
+    }
+    if ui
+        .button("Reset shape")
+        .on_hover_text("Fill the projector again")
+        .clicked()
+    {
+        editor.set_warp(id, WarpKind::default());
+        editor.commit();
+    }
+    let has_scan = editor.scans.get(&surface.output).is_some();
+    let shared = surface.source_quad.is_some();
+    if has_scan || shared {
+        ui.horizontal_wrapped(|ui| {
+            use crate::editor::square::picture::{lay, own, Frame};
+            if has_scan && matches!(surface.warp, WarpKind::Quad(_))
+                && ui
+                    .button("Square to the object")
+                    .on_hover_text(
+                        "Move corners so the picture is a rectangle on the object as the camera sees it",
+                    )
+                    .clicked()
+            {
+                if let Err(e) = crate::editor::square::square_surface(editor, id, false) {
+                    editor.status = e;
+                }
+            }
+            if has_scan {
+                let mut group = editor.selected_surfaces();
+                if !group.iter().any(|s| s == id) {
+                    group.push(id.to_string());
+                }
+                if group.len() > 1
+                    && ui
+                        .button(format!("Share one picture ({})", group.len()))
+                        .on_hover_text(
+                            "Lay this surface's content across all selected surfaces as one picture",
+                        )
+                        .clicked()
+                {
+                    let src = surface.source.clone();
+                    if let Err(e) = lay(editor, &group, Frame::Together, Some(&src)) {
+                        editor.status = e;
+                    }
+                }
+                if ui
+                    .button("Across the room")
+                    .on_hover_text(
+                        "Lay this surface's content across every scanned surface in the room",
+                    )
+                    .clicked()
+                {
+                    let src = surface.source.clone();
+                    if let Err(e) = lay(editor, &[], Frame::Room, Some(&src)) {
+                        editor.status = e;
+                    }
+                }
+            }
+            if shared && ui.button("A picture of its own").clicked() {
+                own(editor, &[id.to_string()]);
+            }
+        });
+    }
+
+    crate::theme::section_header(ui, "Arrange");
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Bring forward")
+            .on_hover_text("Draw this surface above the next one")
+            .clicked()
+        {
+            editor.move_surface(id, 1);
+        }
+        if ui
+            .button("Send backward")
+            .on_hover_text("Draw this surface below the next one")
+            .clicked()
+        {
+            editor.move_surface(id, -1);
+        }
+        ui.menu_button("Align", |ui| {
+            for (label, op) in [
+                ("Flip horizontal", AlignOp::FlipHorizontal),
+                ("Flip vertical", AlignOp::FlipVertical),
+                ("Rotate 90°", AlignOp::RotateQuarter),
+                ("Fit the projector", AlignOp::FitOutput),
+                ("Centre", AlignOp::Centre),
+                ("Match the content's shape", AlignOp::MatchSourceAspect),
+            ] {
+                if ui.button(label).clicked() {
+                    editor.align(id, op);
+                    ui.close();
+                }
+            }
+        });
+    });
+
+    egui::CollapsingHeader::new("Crop")
+        .id_salt(("crop", id))
+        .show(ui, |ui| {
+            ui.label(
+                RichText::new("Drag the box corners to use part of the content.")
+                    .weak()
+                    .small(),
+            );
+            super::super::inspectors::crop_preview(ui, editor, state, id, &surface);
+        });
+
+    cut_outs(ui, editor, id, mask, &surface);
+
+    egui::CollapsingHeader::new("Precise")
+        .id_salt(("precise-surface", id))
+        .show(ui, |ui| precise(ui, editor, state, id, &surface));
+
+    if matches!(state.step, Step::Map | Step::Setup) {
+        crate::theme::section_header(ui, "Verify & refine");
+        ui.horizontal_wrapped(|ui| {
+            align_sheet::start_button(ui, actions, Some(id));
+            crate::editor::scan::closer::sheet::button(ui, actions, id);
+        });
+    }
+
+    ui.add_space(10.0);
+    if crate::theme::danger_button(ui, "Delete surface").clicked() {
+        editor.selection = Selection::Surface {
+            id: id.to_string(),
+            mask: None,
+        };
+        editor.delete_selection();
+    }
+}
+
+/// Cut-outs (masks): shapes that hide what is inside them, or show only what is inside.
+fn cut_outs(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    mask: Option<usize>,
+    surface: &Surface,
+) {
+    crate::theme::section_header(ui, "Cut-outs");
+    if surface.masks.is_empty() {
+        ui.label(
+            RichText::new(
+                "None. Add a cut-out to hide part of the surface, or a window to show only part.",
+            )
+            .weak()
+            .small(),
+        );
+    }
+    if ui.small_button("+ cut-out").clicked() {
+        editor.add_mask(id);
+    }
+    for (i, m) in surface.masks.iter().enumerate() {
+        let selected = mask == Some(i);
+        let kind = if m.subtract { "Cut-out" } else { "Window" };
+        if ui
+            .selectable_label(
+                selected,
+                format!("{kind} {} · {} points", i + 1, m.points.len()),
+            )
+            .clicked()
+        {
+            editor.selection = Selection::Surface {
+                id: id.to_string(),
+                mask: if selected { None } else { Some(i) },
+            };
+        }
+        if selected {
+            let mut edited = m.clone();
+            let mut live_changed = false;
+            let mut commit_now = false;
+            let rf = ui.add(egui::Slider::new(&mut edited.feather, 0.0..=0.3).text("Feather"));
+            live_changed |= rf.changed();
+            let cb_changed = ui
+                .checkbox(
+                    &mut edited.subtract,
+                    "Hide what is inside (off: show only inside)",
+                )
+                .changed();
+            live_changed |= cb_changed;
+            commit_now |= cb_changed;
+            ui.horizontal(|ui| {
+                if ui.button("Add point").clicked() {
+                    let last = edited.points.last().copied().unwrap_or_default();
+                    let first = edited.points.first().copied().unwrap_or_default();
+                    edited.points.push(last.lerp(first, 0.5));
+                    live_changed = true;
+                    commit_now = true;
+                }
+                if crate::theme::danger_button(ui, "Delete cut-out").clicked() {
+                    editor.selection = Selection::Surface {
+                        id: id.to_string(),
+                        mask: Some(i),
+                    };
+                    editor.delete_selection();
+                }
+            });
+            if live_changed && edited != *m {
+                let mut masks = surface.masks.clone();
+                masks[i] = edited;
+                editor.set_masks(id, masks);
+            }
+            if commit_now {
+                editor.commit();
+            } else {
+                super::super::finish_drag(editor, &rf);
+            }
+        }
+    }
+}
+
+/// Corner positions in pixels, draw order, mesh size and MIDI learn.
+fn precise(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    id: &str,
+    surface: &Surface,
+) {
+    let (w, h) = editor
+        .project
+        .output(&surface.output)
+        .map_or((1.0, 1.0), |o| (f64::from(o.width), f64::from(o.height)));
+    if let WarpKind::Quad(q) = &surface.warp {
+        for (i, c) in q.corners.iter().enumerate() {
+            ui.horizontal(|ui| {
+                ui.label(format!("Corner {}", i + 1));
+                let (mut x, mut y) = (c.x * w, c.y * h);
+                let rx = ui.add(
+                    egui::DragValue::new(&mut x)
+                        .speed(0.5)
+                        .fixed_decimals(1)
+                        .suffix(" px"),
+                );
+                let ry = ui.add(
+                    egui::DragValue::new(&mut y)
+                        .speed(0.5)
+                        .fixed_decimals(1)
+                        .suffix(" px"),
+                );
+                // One label for two fields: each is named for its own direction.
+                let n = i + 1;
+                rx.widget_info(|| {
+                    let mut info = egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::SpinButton,
+                        true,
+                        format!("Corner {n} across"),
+                    );
+                    info.value = Some(x);
+                    info
+                });
+                ry.widget_info(|| {
+                    let mut info = egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::SpinButton,
+                        true,
+                        format!("Corner {n} down"),
+                    );
+                    info.value = Some(y);
+                    info
+                });
+                if rx.changed() {
+                    editor.set_param(
+                        &format!("/surface/{id}/corner/{i}/x"),
+                        ParamValue::Number(x / w),
+                    );
+                }
+                if ry.changed() {
+                    editor.set_param(
+                        &format!("/surface/{id}/corner/{i}/y"),
+                        ParamValue::Number(y / h),
+                    );
+                }
+                if rx.drag_stopped() || ry.drag_stopped() || rx.lost_focus() || ry.lost_focus() {
+                    editor.commit();
+                }
+            });
+        }
+    }
+    param_slider(
+        ui,
+        editor,
+        "Order (z)",
+        &format!("/surface/{id}/z"),
+        -10.0..=10.0,
+    );
+    if state.mesh_cols == 0 {
+        state.mesh_cols = 2;
+        state.mesh_rows = 2;
+    }
+    ui.horizontal(|ui| {
+        ui.label("Curve patches");
+        let (cols, rows) = (state.mesh_cols, state.mesh_rows);
+        ui.add(
+            egui::DragValue::new(&mut state.mesh_cols)
+                .range(1..=BezierMesh::MAX_PATCHES)
+                .prefix("cols "),
+        )
+        .widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(
+                egui::accesskit::Role::SpinButton,
+                true,
+                "Curve patches across",
+            );
+            info.value = Some(f64::from(cols));
+            info
+        });
+        ui.add(
+            egui::DragValue::new(&mut state.mesh_rows)
+                .range(1..=BezierMesh::MAX_PATCHES)
+                .prefix("rows "),
+        )
+        .widget_info(|| {
+            let mut info = egui::WidgetInfo::labeled(
+                egui::accesskit::Role::SpinButton,
+                true,
+                "Curve patches down",
+            );
+            info.value = Some(f64::from(rows));
+            info
+        });
+    });
+    if ui
+        .button("MIDI learn opacity")
+        .on_hover_text("Move a fader to map it to this surface's opacity")
+        .clicked()
+    {
+        editor.arm_midi_learn(&format!("/surface/{id}/opacity"), MidiMode::Fader);
+    }
+}

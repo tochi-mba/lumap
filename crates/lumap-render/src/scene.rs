@@ -3,10 +3,10 @@
 use lumap_core::blend::EdgeBlend;
 use lumap_core::geom::Vec2;
 use lumap_core::mask::combined_coverage;
-use lumap_core::project::{BlendMode, ColorAdjust, Crop, Overlay, Project};
-use lumap_core::warp::{Quad, Warp, WarpError, WarpMesh};
+use lumap_core::project::{BlendMode, ColorAdjust, Crop, Overlay, Project, SourceKind};
+use lumap_core::warp::{Quad, Warp, WarpError, WarpKind, WarpMesh};
 use lumap_sources::{Frame, SourceSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Side length of the rasterised mask texture, in texels.
 pub const MASK_RESOLUTION: u32 = 256;
@@ -83,6 +83,13 @@ impl MaskRaster {
     pub fn is_full(&self) -> bool {
         self.data.iter().all(|&v| v == 255)
     }
+
+    /// Shared 1×1 fully visible raster used by unmasked surfaces and overlays.
+    #[must_use]
+    pub fn shared_unit_full() -> Arc<Self> {
+        static UNIT: OnceLock<Arc<MaskRaster>> = OnceLock::new();
+        Arc::clone(UNIT.get_or_init(|| Arc::new(Self::full(1))))
+    }
 }
 
 /// One surface, ready to draw.
@@ -90,20 +97,25 @@ impl MaskRaster {
 pub struct SurfaceDraw {
     /// Surface id, for diagnostics.
     pub id: String,
-    /// Tessellated warp.
-    pub mesh: WarpMesh,
+    /// Tessellated warp; for a room view, the projector's share of the camera's picture.
+    pub mesh: Arc<WarpMesh>,
     /// Source pixels.
     pub frame: Arc<Frame>,
     /// Source id, so a renderer can cache textures per source.
     pub source_id: String,
     /// Opacity in `[0,1]`.
     pub opacity: f64,
+    /// Colour scale in `[0,1]`: the surface's level.
+    pub level: f64,
     /// Compositing mode.
     pub blend_mode: BlendMode,
     /// Source crop.
     pub crop: Crop,
+    /// In place of `crop`: the surface's (u, v, 1) to its source's (x w, y w, w), row by row,
+    /// so a source quad is drawn in perspective.
+    pub source_map: Option<[f64; 9]>,
     /// Mask coverage.
-    pub mask: MaskRaster,
+    pub mask: Arc<MaskRaster>,
 }
 
 /// Post-processing applied to the composited output.
@@ -143,11 +155,13 @@ impl Post {
     }
 }
 
-/// Remembers rasterised masks per surface (and generated overlays per size) so an unchanged
-/// mask or overlay costs nothing per frame.
+/// Remembers rasterised masks, tessellated warps, `source_quad` homographies, and generated
+/// overlays per surface/size so unchanged geometry costs nothing per frame.
 #[derive(Debug, Default)]
 pub struct MaskCache {
-    entries: std::collections::HashMap<String, (Vec<lumap_core::mask::Mask>, MaskRaster)>,
+    entries: std::collections::HashMap<String, (Vec<lumap_core::mask::Mask>, Arc<MaskRaster>)>,
+    warps: std::collections::HashMap<String, (WarpKind, u32, Arc<WarpMesh>)>,
+    source_maps: std::collections::HashMap<String, ([Vec2; 4], [f64; 9])>,
     overlays: std::collections::HashMap<(Overlay, u32, u32), Arc<Frame>>,
 }
 
@@ -162,16 +176,85 @@ impl MaskCache {
     }
 
     /// Returns the raster for `masks`, rasterising only when they changed since last time.
-    pub fn get(&mut self, surface_id: &str, masks: &[lumap_core::mask::Mask]) -> MaskRaster {
+    pub fn get(&mut self, surface_id: &str, masks: &[lumap_core::mask::Mask]) -> Arc<MaskRaster> {
+        if masks.is_empty() {
+            self.entries.remove(surface_id);
+            return MaskRaster::shared_unit_full();
+        }
         if let Some((cached_masks, raster)) = self.entries.get(surface_id) {
             if cached_masks.as_slice() == masks {
-                return raster.clone();
+                return Arc::clone(raster);
             }
         }
-        let raster = MaskRaster::from_masks(masks, MASK_RESOLUTION);
-        self.entries
-            .insert(surface_id.to_string(), (masks.to_vec(), raster.clone()));
+        let raster = Arc::new(MaskRaster::from_masks(masks, MASK_RESOLUTION));
+        self.entries.insert(
+            surface_id.to_string(),
+            (masks.to_vec(), Arc::clone(&raster)),
+        );
         raster
+    }
+
+    /// Returns the tessellated mesh for `warp` at `density`, caching by surface id.
+    pub fn warp(
+        &mut self,
+        surface_id: &str,
+        warp: &WarpKind,
+        density: u32,
+    ) -> Result<Arc<WarpMesh>, WarpError> {
+        if let Some((cached_warp, cached_density, mesh)) = self.warps.get(surface_id) {
+            if cached_density == &density && cached_warp == warp {
+                return Ok(Arc::clone(mesh));
+            }
+        }
+        let mesh = Arc::new(warp.tessellate(density)?);
+        self.warps.insert(
+            surface_id.to_string(),
+            (warp.clone(), density, Arc::clone(&mesh)),
+        );
+        Ok(mesh)
+    }
+
+    /// Returns the cached `unit_square_to(quad)` matrix for `surface_id`.
+    pub fn source_map(&mut self, surface_id: &str, quad: [Vec2; 4]) -> Option<[f64; 9]> {
+        if let Some((cached_quad, matrix)) = self.source_maps.get(surface_id) {
+            if cached_quad == &quad {
+                return Some(*matrix);
+            }
+        }
+        let m = lumap_core::geom::Homography::unit_square_to(quad)
+            .ok()?
+            .matrix()
+            .0;
+        self.source_maps.insert(surface_id.to_string(), (quad, m));
+        Some(m)
+    }
+
+    /// Shared unit-quad full-frame mesh used by overlays.
+    pub fn full_frame_mesh(&self) -> Result<Arc<WarpMesh>, WarpError> {
+        static FULL: OnceLock<Option<Arc<WarpMesh>>> = OnceLock::new();
+        FULL.get_or_init(|| Quad::full_frame().tessellate(1).ok().map(Arc::new))
+            .as_ref()
+            .map(Arc::clone)
+            .ok_or_else(|| {
+                Quad::full_frame().tessellate(1).err().unwrap_or_else(|| {
+                    WarpError::from(lumap_core::geom::HomographyError::Degenerate)
+                })
+            })
+    }
+
+    /// Prunes cached surface entries no longer matched by `keep`.
+    pub fn retain_surfaces(&mut self, keep: impl Fn(&str) -> bool) {
+        self.entries.retain(|id, _| keep(id));
+        self.warps.retain(|id, _| keep(id));
+        self.source_maps.retain(|id, _| keep(id));
+    }
+
+    /// Clears all cached masks, warps, homographies, and overlays.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        self.warps.clear();
+        self.source_maps.clear();
+        self.overlays.clear();
     }
 
     /// Number of surfaces remembered.
@@ -247,21 +330,37 @@ impl Scene {
             if !s.visible || s.opacity <= 0.0 {
                 continue;
             }
-            let Some(frame) = sources.frame(&s.source) else {
+            // A room view shows its content through the projector's scan, not the surface's
+            // corners: nothing until the scan is in.
+            let room = match project.source(&s.source).map(|x| &x.kind) {
+                Some(SourceKind::RoomView { content }) => match sources.room_mesh(output_id) {
+                    Some(mesh) => Some((content.as_str(), Arc::clone(mesh))),
+                    None => continue,
+                },
+                _ => None,
+            };
+            let Some(frame) = sources.frame(room.as_ref().map_or(s.source.as_str(), |r| r.0))
+            else {
                 continue;
             };
-            let mesh = s
-                .warp
-                .tessellate(mesh_density)
-                .map_err(|e| SceneError::Warp(s.id.clone(), e))?;
+            let mesh = match &room {
+                Some((_, mesh)) => Arc::clone(mesh),
+                None => cache
+                    .warp(&s.id, &s.warp, mesh_density)
+                    .map_err(|e| SceneError::Warp(s.id.clone(), e))?,
+            };
             draws.push(SurfaceDraw {
                 id: s.id.clone(),
                 mesh,
                 frame: Arc::clone(frame),
-                source_id: s.source.clone(),
+                source_id: room
+                    .as_ref()
+                    .map_or_else(|| s.source.clone(), |r| r.0.to_string()),
                 opacity: s.opacity.clamp(0.0, 1.0),
+                level: s.level.clamp(0.0, 1.0),
                 blend_mode: s.blend_mode,
                 crop: s.crop,
+                source_map: s.source_quad.and_then(|q| cache.source_map(&s.id, q)),
                 mask: cache.get(&s.id, &s.masks),
             });
         }
@@ -269,15 +368,17 @@ impl Scene {
         if let Some(kind) = output.overlay.filter(|_| overlays) {
             draws.push(SurfaceDraw {
                 id: format!("overlay:{kind:?}"),
-                mesh: Quad::full_frame()
-                    .tessellate(1)
+                mesh: cache
+                    .full_frame_mesh()
                     .map_err(|e| SceneError::Warp("overlay".into(), e))?,
                 frame: cache.overlay(kind, width, height),
                 source_id: format!("overlay:{kind:?}:{width}x{height}"),
                 opacity: 1.0,
+                level: 1.0,
                 blend_mode: BlendMode::Normal,
                 crop: Crop::default(),
-                mask: MaskRaster::full(1),
+                source_map: None,
+                mask: MaskRaster::shared_unit_full(),
             });
         }
         Ok(Self {
@@ -368,13 +469,13 @@ mod tests {
         p.surfaces[1].visible = true;
         p.surfaces[1].opacity = 0.0;
         assert!(Scene::build(&p, "right", &s, 4).unwrap().draws.is_empty());
-        if let lumap_core::warp::WarpKind::Quad(q) = &mut p.surfaces[0].warp {
+        if let WarpKind::Quad(q) = &mut p.surfaces[0].warp {
             q.corners[1] = q.corners[0];
         }
         let err = Scene::build(&p, "left", &s, 4).unwrap_err();
         assert!(err.to_string().starts_with("surface \"wall-left\""));
         p.outputs[0].width = 0;
-        p.surfaces[0].warp = lumap_core::warp::WarpKind::default();
+        p.surfaces[0].warp = WarpKind::default();
         assert_eq!(Scene::build(&p, "left", &s, 4).unwrap().width, 1);
     }
 
@@ -393,7 +494,7 @@ mod tests {
         assert_eq!(cache.len(), 1);
         let c = cache.get("s", &[]);
         assert!(c.is_full());
-        assert_eq!(cache.len(), 1, "same surface id replaces the entry");
+        assert!(cache.is_empty());
         let p = demo_project();
         let s = demo_sources(&p);
         let one = Scene::build(&p, "right", &s, 2).unwrap();

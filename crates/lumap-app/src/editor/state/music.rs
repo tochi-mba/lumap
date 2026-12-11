@@ -1,0 +1,368 @@
+//! The show's music and the show that makes itself: the soundtrack's songs, the made show, and
+//! the transport that keeps a self-running cue list and its music together.
+
+use super::super::showmaker::{Picked, Report};
+use super::Editor;
+use lumap_core::autoshow::{self, Score};
+use lumap_core::cues::{run_seconds, start_times, CueRunner};
+use lumap_core::soundtrack::clock;
+use std::path::PathBuf;
+
+/// The most cues that follow on in one frame: a list of zero-second follow-ons that loops must
+/// not hold the frame for ever.
+const MOST_FOLLOWS: usize = 64;
+/// The crossfade a soundtrack starts with, in seconds.
+pub const CROSSFADE: f64 = 4.0;
+
+/// Where a running show is, for the transport line.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Transport {
+    /// Seconds into the show.
+    pub elapsed: f64,
+    /// How long the show lasts, when it ends by itself.
+    pub total: Option<f64>,
+    /// The song sounding.
+    pub song: Option<String>,
+    /// Seconds until the next cue goes by itself.
+    pub next_in: Option<f64>,
+}
+
+impl Editor {
+    /// GO a cue by index. The first cue starts the music; a cue on the show's timeline moves
+    /// the music to its place.
+    pub fn cue_go(&mut self, index: usize, now: f64) -> bool {
+        let Some(cue) = self.project.cues.get(index).cloned() else {
+            return false;
+        };
+        self.cues.go(&self.project, &cue, index, now);
+        self.ambient.activity(now, true);
+        self.selected_cue = Some(index);
+        self.start_music(index, now);
+        self.dispatch_rule_event(
+            lumap_core::rules::RuleEvent::CueGo {
+                id: cue.id,
+                name: cue.name,
+            },
+            now,
+        );
+        true
+    }
+
+    /// GO a cue by id.
+    pub fn cue_go_id(&mut self, id: &str, now: f64) -> bool {
+        match self.project.cues.iter().position(|c| c.id == id) {
+            Some(i) => self.cue_go(i, now),
+            None => false,
+        }
+    }
+
+    /// GO the next cue (Space).
+    pub fn cue_go_next(&mut self, now: f64) -> Option<usize> {
+        let index = self.cues.next_index(self.project.cues.len())?;
+        self.cue_go(index, now).then_some(index)
+    }
+
+    /// Stops the show where it is: the fade, the cues that would follow on and the music. The
+    /// look stays as it is; GO carries on with the next cue.
+    pub fn cue_stop(&mut self) {
+        self.cues.stop();
+        self.jukebox.stop();
+        let now = self.sources.time();
+        self.ambient.activity(now, false);
+    }
+
+    /// Plays the music from its beginning, without the cues, to hear it (and stops it when it
+    /// plays).
+    pub fn toggle_music(&mut self, now: f64) -> bool {
+        if self.jukebox.playing() {
+            self.jukebox.stop();
+        } else if !self.project.soundtrack.is_empty() {
+            self.jukebox.play(0.0, now);
+        }
+        self.jukebox.playing()
+    }
+
+    /// Puts the music where cue `index` is on the show's timeline. The first cue always starts
+    /// it; a cue the list does not run itself up to leaves it playing as it is.
+    fn start_music(&mut self, index: usize, now: f64) {
+        if self.project.soundtrack.is_empty() {
+            return;
+        }
+        let at = match start_times(&self.project.cues).get(index) {
+            Some(at) => *at,
+            None if index == 0 => 0.0,
+            None => return,
+        };
+        if at < self.project.soundtrack.seconds() {
+            self.jukebox.play(at, now);
+        } else {
+            self.jukebox.stop();
+        }
+    }
+
+    /// Applies the running fade at `at`. Returns how many parameters moved.
+    fn apply_fade(&mut self, at: f64) -> usize {
+        let patches = self.cues.tick(at);
+        let mut n = 0;
+        for patch in &patches {
+            if self.project.apply_patch(patch).is_ok() {
+                n += 1;
+                if let Some(fb) = &self.feedback {
+                    fb.send(patch);
+                }
+            }
+        }
+        n
+    }
+
+    /// Advances the show: the music, the cues that follow on by themselves and the running
+    /// fade (and picks up what the show maker has finished). Returns how many parameters moved.
+    ///
+    /// A cue that follows on goes at the time it was due, not at the frame that noticed, so a
+    /// long list never drifts from its music; and when a song turns out to be heard later than
+    /// it was asked for, the cues wait for it.
+    pub fn tick_cues(&mut self, now: f64) -> usize {
+        self.poll_maker();
+        let base = self.base_dir();
+        if let Some(wait) = self.jukebox.tick(&self.project.soundtrack, &base, now) {
+            self.cues.delay(wait);
+        }
+        if let Some(why) = self.jukebox.trouble.take() {
+            self.status = why;
+        }
+        let mut moved = 0;
+        for _ in 0..MOST_FOLLOWS {
+            let Some(index) = self.cues.follow_due(&self.project.cues, now) else {
+                break;
+            };
+            let at = self.cues.follow_at(&self.project.cues).unwrap_or(now);
+            let Some(cue) = self.project.cues.get(index).cloned() else {
+                break;
+            };
+            moved += self.apply_fade(at);
+            self.cues.go(&self.project, &cue, index, at);
+            if index == 0 {
+                // The list came round again: so does the music.
+                self.start_music(0, at);
+            }
+        }
+        moved + self.apply_fade(now)
+    }
+
+    /// True while the list runs itself or the music plays.
+    pub fn show_running(&self) -> bool {
+        self.cues.is_running(&self.project.cues) || self.jukebox.playing()
+    }
+
+    /// Where the running show is at `now`; `None` when nothing runs by itself.
+    pub fn transport(&self, now: f64) -> Option<Transport> {
+        let cues = &self.project.cues;
+        let music = self.jukebox.position(now);
+        if !self.cues.is_running(cues) && music.is_none() {
+            return None;
+        }
+        let on_list = self
+            .cues
+            .current
+            .and_then(|i| start_times(cues).get(i).copied())
+            .zip(self.cues.since)
+            .map(|(at, since)| at + (now - since).max(0.0));
+        let soundtrack = &self.project.soundtrack;
+        let total = match (run_seconds(cues), soundtrack.is_empty()) {
+            (Some(list), false) => Some(list.max(soundtrack.seconds())),
+            (Some(list), true) => Some(list),
+            (None, false) => Some(soundtrack.seconds()),
+            (None, true) => None,
+        };
+        Some(Transport {
+            elapsed: music.or(on_list).unwrap_or(0.0),
+            total,
+            song: music
+                .and_then(|t| soundtrack.track_at(t))
+                .and_then(|i| soundtrack.tracks.get(i))
+                .map(lumap_core::soundtrack::Track::label),
+            next_in: self.cues.follow_in(cues, now),
+        })
+    }
+
+    /// Adds picked files to the soundtrack. They are read in the background (how long, what
+    /// they are called) and join the list when that is done. Returns how many were sent off.
+    pub fn add_songs(&mut self, files: &[PathBuf]) -> usize {
+        if self.show_mode || files.is_empty() {
+            return 0;
+        }
+        let picked = files
+            .iter()
+            .map(|file| Picked {
+                file: file.clone(),
+                stored: self.relative_path(file),
+            })
+            .collect();
+        self.maker.read(picked);
+        files.len()
+    }
+
+    /// Changes the soundtrack as one undo step. The music stops (its plan changed) and a cut
+    /// made for an earlier show no longer applies.
+    fn edit_soundtrack(&mut self, f: impl FnOnce(&mut lumap_core::soundtrack::Soundtrack)) -> bool {
+        if self.show_mode {
+            return false;
+        }
+        self.jukebox.stop();
+        self.edit(|p| {
+            f(&mut p.soundtrack);
+            p.soundtrack.length = None;
+        })
+    }
+
+    /// Takes a song off the soundtrack.
+    pub fn remove_song(&mut self, index: usize) -> bool {
+        index < self.project.soundtrack.tracks.len()
+            && self.edit_soundtrack(|s| {
+                s.tracks.remove(index);
+            })
+    }
+
+    /// Moves a song up (`-1`) or down (`+1`) the playing order.
+    pub fn move_song(&mut self, index: usize, delta: i32) -> bool {
+        let to = index as i64 + i64::from(delta);
+        if to < 0 || to as usize >= self.project.soundtrack.tracks.len() || delta == 0 {
+            return false;
+        }
+        index < self.project.soundtrack.tracks.len()
+            && self.edit_soundtrack(|s| s.tracks.swap(index, to as usize))
+    }
+
+    /// Moves a song directly to `to` in the playing order (drag-to-reorder).
+    pub fn move_song_to(&mut self, from: usize, to: usize) -> bool {
+        let len = self.project.soundtrack.tracks.len();
+        if from >= len || to >= len || from == to {
+            return false;
+        }
+        self.edit_soundtrack(|s| {
+            let track = s.tracks.remove(from);
+            s.tracks.insert(to, track);
+        })
+    }
+
+    /// Sets how long one song fades into the next, in seconds.
+    pub fn set_crossfade(&mut self, seconds: f64) -> bool {
+        seconds.is_finite() && self.edit_soundtrack(|s| s.crossfade = seconds.clamp(0.0, 30.0))
+    }
+
+    /// True when the project holds a show that was made (not stored by hand).
+    pub fn has_made_show(&self) -> bool {
+        self.project.cues.iter().any(|c| autoshow::is_made(&c.id))
+    }
+
+    /// Makes the show: `seconds` long, to the soundtrack when there is one. With music the
+    /// songs are listened to first, in the background, and the show appears when that is done.
+    pub fn make_show(&mut self, seconds: f64) {
+        if self.show_mode {
+            return;
+        }
+        if self.project.soundtrack.is_empty() {
+            self.finish_show(seconds, None);
+        } else {
+            let base = self.base_dir();
+            self.maker.listen(&self.project.soundtrack, &base, seconds);
+        }
+    }
+
+    /// Takes the made show out again: its layers, looks and cues. Yours stay.
+    pub fn clear_show(&mut self) -> bool {
+        if self.show_mode || !self.has_made_show() {
+            return false;
+        }
+        self.cue_stop();
+        self.edit(|p| {
+            autoshow::clear(p);
+            p.soundtrack.length = None;
+        });
+        self.reload_sources();
+        self.cues = CueRunner::default();
+        self.selected_cue = None;
+        self.status = "The made show is gone. Your own surfaces and cues are as they were.".into();
+        true
+    }
+
+    /// Builds the show into the project as one undo step.
+    fn finish_show(&mut self, seconds: f64, score: Option<&Score>) -> bool {
+        let mut draft = self.project.clone();
+        draft.soundtrack.length = None;
+        // Thin looks blur away on a surface out of the projector's focus.
+        let soft: Vec<String> = self
+            .project
+            .surfaces
+            .iter()
+            .filter(|s| {
+                self.scans
+                    .get(&s.output)
+                    .and_then(|scan| crate::editor::scan::surface::seen(&scan, s))
+                    .is_some_and(|seen| seen.soft())
+            })
+            .map(|s| s.id.clone())
+            .collect();
+        let made = match autoshow::build_with(&mut draft, seconds, score, &soft) {
+            Ok(made) => made,
+            Err(why) => {
+                self.status = why;
+                return false;
+            }
+        };
+        // A show shorter than its music fades the music out where the show ends.
+        if !draft.soundtrack.is_empty() && made.seconds < draft.soundtrack.seconds() - 0.5 {
+            draft.soundtrack.length = Some(made.seconds);
+        }
+        self.cue_stop();
+        if !self.edit(move |p| *p = draft) {
+            return false;
+        }
+        self.reload_sources();
+        self.cues = CueRunner::default();
+        self.selected_cue = Some(0);
+        self.status = format!(
+            "The show is made: {} long, {} scenes, {} cues. Press GO.",
+            clock(made.seconds),
+            made.scenes,
+            made.cues
+        );
+        true
+    }
+
+    /// Picks up what the show maker has finished: songs that were read join the soundtrack,
+    /// and music that was listened to becomes the show.
+    pub fn poll_maker(&mut self) {
+        for report in self.maker.poll() {
+            match report {
+                Report::Songs { tracks, failed } => {
+                    let count = tracks.len();
+                    if count > 0 {
+                        self.edit_soundtrack(move |s| {
+                            if s.tracks.is_empty() && s.crossfade == 0.0 {
+                                s.crossfade = CROSSFADE;
+                            }
+                            s.tracks.extend(tracks);
+                        });
+                    }
+                    self.status = match (failed.first(), count) {
+                        (Some(why), _) => why.clone(),
+                        (None, 1) => "Added 1 song to the music.".into(),
+                        (None, n) => format!("Added {n} songs to the music."),
+                    };
+                }
+                Report::Score {
+                    score,
+                    seconds,
+                    failed,
+                } => {
+                    if self.finish_show(seconds, Some(&score)) {
+                        if let Some(why) = failed.first() {
+                            self.status = format!("{} But {why}", self.status);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -357,6 +357,7 @@ mod tests {
             proj_w: PW,
             proj_h: PH,
             confidence: vec![255; proj.len()],
+            band: Vec::new(),
             proj,
         }
     }
@@ -477,6 +478,7 @@ mod tests {
             proj_h: PH,
             proj: Vec::new(),
             confidence: Vec::new(),
+            band: Vec::new(),
         }
     }
 }

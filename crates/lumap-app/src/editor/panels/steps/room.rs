@@ -86,30 +86,33 @@ pub fn controls(
             }
             let mut c = *color;
             ui.horizontal(|ui| {
-                ui.label("Colour");
-                if ui.color_edit_button_rgba_unmultiplied(&mut c).changed() && c != *color {
-                    editor.edit_source(id, |k| {
+                let label = ui.label("Colour");
+                let cr = ui
+                    .color_edit_button_rgba_unmultiplied(&mut c)
+                    .labelled_by(label.id);
+                if cr.changed() && c != *color {
+                    editor.edit_source_live(id, false, |k| {
                         if let SourceKind::Paint { color, .. } = k {
                             *color = c;
                         }
                     });
                 }
+                super::super::finish_drag(editor, &cr);
             });
             let mut s = *size;
             let r = ui.add(egui::Slider::new(&mut s, 2.0..=80.0).text("Width (px)"));
+            super::super::apply_source_drag(editor, id, &r, |k| {
+                if let SourceKind::Paint { size, .. } = k {
+                    *size = s;
+                }
+            });
             let mut f = *fade_seconds;
             let r2 = ui.add(egui::Slider::new(&mut f, 0.0..=30.0).text("Fade after (s, 0 keeps)"));
-            if r.drag_stopped() || r.lost_focus() || r2.drag_stopped() || r2.lost_focus() {
-                editor.edit_source(id, |k| {
-                    if let SourceKind::Paint {
-                        size, fade_seconds, ..
-                    } = k
-                    {
-                        *size = s;
-                        *fade_seconds = f;
-                    }
-                });
-            }
+            super::super::apply_source_drag(editor, id, &r2, |k| {
+                if let SourceKind::Paint { fade_seconds, .. } = k {
+                    *fade_seconds = f;
+                }
+            });
             if ui
                 .button("Clear the paint")
                 .on_hover_text(format!("Also /paint/{id}/clear, or make a fist"))
@@ -241,12 +244,17 @@ fn drawing_camera(
                 [frame.width as usize, frame.height as usize],
                 &frame.rgba,
             );
-            let texture = ui.ctx().load_texture(
-                "drawing-camera-preview",
-                image,
-                egui::TextureOptions::LINEAR,
-            );
-            state.camera_tex = Some((t, texture));
+            if let Some((at, texture)) = &mut state.camera_tex {
+                texture.set(image, egui::TextureOptions::LINEAR);
+                *at = t;
+            } else {
+                let texture = ui.ctx().load_texture(
+                    "drawing-camera-preview",
+                    image,
+                    egui::TextureOptions::LINEAR,
+                );
+                state.camera_tex = Some((t, texture));
+            }
         }
     }
     ui.ctx()
@@ -301,22 +309,24 @@ fn scan_note(ui: &mut egui::Ui, editor: &Editor, projector: &str) {
 fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32; 4], speed: f32) {
     let mut c = color;
     ui.horizontal(|ui| {
-        ui.label("Tint");
-        if ui.color_edit_button_rgba_unmultiplied(&mut c).changed() && c != color {
-            editor.edit_source(id, |k| {
+        let label = ui.label("Tint");
+        let cr = ui
+            .color_edit_button_rgba_unmultiplied(&mut c)
+            .labelled_by(label.id);
+        if cr.changed() && c != color {
+            editor.edit_source_live(id, false, |k| {
                 if let SourceKind::Room { color, .. } = k {
                     *color = c;
                 }
             });
         }
+        super::super::finish_drag(editor, &cr);
     });
     let mut sp = speed;
     let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Speed"));
-    if r.drag_stopped() || r.lost_focus() {
-        editor.edit_source(id, |k| {
-            if let SourceKind::Room { speed, .. } = k {
-                *speed = sp;
-            }
-        });
-    }
+    super::super::apply_source_drag(editor, id, &r, |k| {
+        if let SourceKind::Room { speed, .. } = k {
+            *speed = sp;
+        }
+    });
 }

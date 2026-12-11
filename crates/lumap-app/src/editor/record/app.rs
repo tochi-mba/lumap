@@ -1,13 +1,16 @@
 //! The recorder's place in the app: who may start and stop it, what keeps its camera on, and
 //! what closing lumap does to a recording under way.
 
-use super::{files, tail, Ask, Blocked, By, Phase};
+use super::{files, tail, Ask, Blocked, By, Music, Phase, Sound};
 use crate::editor::LumapApp;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use std::time::{Duration, Instant};
 
 /// How long closing lumap waits for a recording's file to be finished.
 const CLOSE_WAIT: Duration = Duration::from_secs(15);
+/// How long it waits when the show's music is being laid under the film: that reads every
+/// song that was heard, which a long show needs longer for.
+const CLOSE_WAIT_SOUND: Duration = Duration::from_secs(120);
 /// In show mode the recording stops on the second press of its key within this long.
 const TWICE: Duration = Duration::from_secs(2);
 
@@ -43,10 +46,20 @@ impl LumapApp {
                 .is_some_and(|f| !lumap_vision::feed::is_dead(f.width, f.height, &f.rgba));
             self.record.feed(stream);
         }
-        if let Some(outcome) = self.record.poll(now) {
+        // The film has no sound of its own: what the jukebox played while it was filmed is
+        // laid under it when it is written, as late in the film as the camera's pictures are.
+        let (jukebox, clock) = (&self.editor.jukebox, self.editor.sources.time());
+        let lag = self.live.camera_lag.unwrap_or_default();
+        let music = || Music {
+            heard: jukebox.heard(clock),
+            clock,
+            lag,
+        };
+        if let Some(outcome) = self.record.poll_with(now, music) {
             self.editor.status = outcome.summary();
             self.record_feedback(false);
         }
+        self.editor.jukebox.note(self.record.wants_camera());
         self.record_preferences();
         let mut view = self.record.view();
         view.every_show = self.settings.record_shows;
@@ -105,13 +118,18 @@ impl LumapApp {
                 self.editor.status = format!("Cannot record: {}", why.text());
                 return;
             }
-            let plan = self.record_plan();
+            let mut plan = self.record_plan();
+            if let Some(name) = self.live.record_name.take() {
+                plan.show = name;
+            }
             if self.record.start(plan, by) {
                 self.editor.status = "Recording through the camera.".into();
                 self.record_feedback(true);
             } else if let Some(last) = self.record.last() {
                 self.editor.status = last.summary();
             }
+        } else if stop && self.record.sounding() {
+            self.editor.status = "Adding the show's music to the recording.".into();
         } else if stop && self.record.phase() != Phase::Finishing {
             self.record.stop(tail(self.live.camera_lag), now);
             self.editor.status = "Finishing the recording.".into();
@@ -157,7 +175,35 @@ impl LumapApp {
             show: self.editor.project.name.clone(),
             folders,
             space: files::disk(),
+            crop: self.record_crop(),
         }
+    }
+
+    /// Where the projectors show in the camera's picture, as the scans saw it (moved with the
+    /// camera when it has moved since): the part a recording keeps.
+    fn record_crop(&self) -> Option<[f64; 4]> {
+        let shift = self
+            .live
+            .moved
+            .moved
+            .as_ref()
+            .map_or((0.0, 0.0), |m| (m.dx, m.dy));
+        let surfaces = &self.editor.project.surfaces;
+        let lit: Vec<[f64; 4]> = self
+            .editor
+            .scans
+            .ready()
+            .iter()
+            .filter_map(|s| {
+                let [x0, y0, x1, y1] = crate::editor::scan::surface::shown(s, surfaces)?;
+                let (dx, dy) = (
+                    shift.0 / f64::from(s.white.width),
+                    shift.1 / f64::from(s.white.height),
+                );
+                Some([x0 + dx, y0 + dy, x1 + dx, y1 + dy])
+            })
+            .collect();
+        lumap_sources::record::crop::around(&lit)
     }
 
     /// Tells an OSC controller whether a recording is on (`/record/active`), for its light.
@@ -183,7 +229,9 @@ impl LumapApp {
 
     /// Closing lumap while it records: the close is held until the file is finished, for up
     /// to [`CLOSE_WAIT`]. After that lumap closes anyway; the file then plays up to its last
-    /// two seconds and is finished the next time a recording starts in its folder.
+    /// two seconds and is finished the next time a recording starts in its folder. While the
+    /// show's music is being laid under the film the close is held for up to
+    /// [`CLOSE_WAIT_SOUND`]; after that the film stays silent.
     pub(crate) fn hold_close_for_recording(&mut self, ctx: &egui::Context, now: Instant) {
         let asked = ctx.input(|i| i.viewport().close_requested());
         match self.live.closing {
@@ -195,7 +243,14 @@ impl LumapApp {
             }
             Some(since) => {
                 let waited = now.saturating_duration_since(since);
-                if !self.record.active() || waited >= CLOSE_WAIT {
+                let patience = if self.record.sounding() {
+                    self.editor.status = "Adding the music to the recording, then closing.".into();
+                    CLOSE_WAIT_SOUND
+                } else {
+                    CLOSE_WAIT
+                };
+                if !self.record.active() || waited >= patience {
+                    self.record.give_up_sound();
                     self.live.closing = None;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 } else if asked {
@@ -223,7 +278,13 @@ impl LumapApp {
             "blocked": view.blocked.map(Blocked::text),
             "camera_ready": view.camera_ready,
             "every_show": view.every_show,
+            "adding_sound": view.sounding,
             "last": view.last.as_ref().map(|last| serde_json::json!({
+                "sound": last.sound == Sound::Added,
+                "sound_problem": match &last.sound {
+                    Sound::Failed(why) => Some(why.as_str()),
+                    _ => None,
+                },
                 "files": last.files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>(),
                 "seconds": last.seconds,
                 "missing": last.missing,

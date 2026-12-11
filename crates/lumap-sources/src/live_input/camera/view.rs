@@ -1,0 +1,369 @@
+//! The show's camera set upright, for everyone who watches it.
+//!
+//! A phone mounted on its side sends the room on its side, often between black bars. The show
+//! says how to set it upright (a [`CameraView`]: crop, turn, flip) and [`set_view`] hands that
+//! here; every stream [`super::shared`] gives out is wrapped so its pictures come out upright.
+//! That is the one place a camera picture enters lumap, so the Camera step, the room view, the
+//! scan, the checks, the lab and the recorder all see the same upright room.
+//!
+//! A turned picture is made once per camera picture, when somebody first asks for it.
+
+use super::{lock, CameraStream};
+use crate::Frame;
+use lumap_core::camview::CameraView;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// How each camera is set upright, by name. The editor sets only the show's camera, so a desk
+/// webcam used for painting stays as it comes.
+fn table() -> &'static Mutex<HashMap<String, CameraView>> {
+    static VIEWS: OnceLock<Mutex<HashMap<String, CameraView>>> = OnceLock::new();
+    VIEWS.get_or_init(Mutex::default)
+}
+
+/// Sets how `device` (its name as the camera list gives it) is set upright; a plain view
+/// forgets it. Takes effect on the next picture anyone asks for: streams need not be opened
+/// again.
+pub fn set_view(device: &str, view: CameraView) {
+    let mut table = lock(table());
+    if view.is_plain() {
+        table.remove(device);
+    } else if table.get(device) != Some(&view) {
+        table.insert(device.to_string(), view);
+    }
+}
+
+/// How `device`'s pictures are set upright: plain unless [`set_view`] said otherwise.
+pub fn view_of(device: &str) -> CameraView {
+    lock(table()).get(device).copied().unwrap_or_default()
+}
+
+/// `frame` set upright by `view`.
+pub fn apply(view: &CameraView, frame: &Frame) -> Frame {
+    let raw = (frame.width, frame.height);
+    let (w, h) = view.size(raw);
+    let stride = frame.width as usize;
+    Frame::from_fn_scoped(w, h, |x, y| {
+        let (sx, sy) = view.to_raw(raw, x, y);
+        let i = (sy as usize * stride + sx as usize) * 4;
+        frame
+            .rgba
+            .get(i..i + 4)
+            .and_then(|p| p.try_into().ok())
+            .unwrap_or([0, 0, 0, 255])
+    })
+}
+
+fn apply_arc(view: CameraView, frame: Arc<Frame>) -> Frame {
+    let raw = (frame.width, frame.height);
+    let (w, h) = view.size(raw);
+    let stride = frame.width as usize;
+    Frame::from_fn_shared(w, h, move |x, y| {
+        let (sx, sy) = view.to_raw(raw, x, y);
+        let i = (sy as usize * stride + sx as usize) * 4;
+        frame
+            .rgba
+            .get(i..i + 4)
+            .and_then(|p| p.try_into().ok())
+            .unwrap_or([0, 0, 0, 255])
+    })
+}
+
+/// What a picture says about black bars around the room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bars {
+    /// Too dark to tell where the room ends.
+    Unknown,
+    /// No bars: the room fills the picture.
+    None,
+    /// The room is inside this box (left, top, right, bottom; right and bottom not included).
+    Room([u32; 4]),
+}
+
+/// Brightest a pixel of a bar may be (0 to 255).
+const BAR_DARK: u32 = 20;
+/// The room must be at least this bright on average for its edges to be told.
+const ROOM_LIT: u32 = 24;
+
+/// Finds the black bars a phone streamed on its side sends on either side of the room (or above
+/// and below). A bar must be nearly pure black from end to end, at least a fiftieth of the
+/// picture across, and matched by one about as wide on the other side, so a dark corner of the
+/// room is never mistaken for one.
+pub fn bars(frame: &Frame) -> Bars {
+    let (w, h) = (frame.width as usize, frame.height as usize);
+    if w == 0 || h == 0 || frame.rgba.len() < w * h * 4 {
+        return Bars::Unknown;
+    }
+    let luma = |x: usize, y: usize| {
+        let i = (y * w + x) * 4;
+        let p = &frame.rgba[i..i + 3];
+        (u32::from(p[0]) * 77 + u32::from(p[1]) * 150 + u32::from(p[2]) * 29) >> 8
+    };
+    // A line is dark when no more than one in fifty of its pixels is lit.
+    let dark = |lit: usize, of: usize| lit * 50 <= of;
+    let column = |x: usize| dark((0..h).filter(|&y| luma(x, y) > BAR_DARK).count(), h);
+    let row = |y: usize| dark((0..w).filter(|&x| luma(x, y) > BAR_DARK).count(), w);
+    let left = (0..w).take_while(|&x| column(x)).count();
+    if left == w {
+        return Bars::Unknown;
+    }
+    let right = (0..w).rev().take_while(|&x| column(x)).count();
+    let top = (0..h).take_while(|&y| row(y)).count();
+    let bottom = (0..h).rev().take_while(|&y| row(y)).count();
+    let pair = |a: usize, b: usize, of: usize| {
+        let least = (of / 50).max(1);
+        a.min(b) >= least && a.abs_diff(b) <= least + 4 && of - a - b >= of / 5
+    };
+    let (l, r) = if pair(left, right, w) {
+        (left, w - right)
+    } else {
+        (0, w)
+    };
+    let (t, b) = if pair(top, bottom, h) {
+        (top, h - bottom)
+    } else {
+        (0, h)
+    };
+    let room = (r - l) * (b - t);
+    let lit: u64 = (t..b)
+        .flat_map(|y| (l..r).map(move |x| (x, y)))
+        .map(|(x, y)| u64::from(luma(x, y)))
+        .sum();
+    if lit < u64::from(ROOM_LIT) * room as u64 {
+        return Bars::Unknown;
+    }
+    if (l, t, r, b) == (0, 0, w, h) {
+        Bars::None
+    } else {
+        Bars::Room([l as u32, t as u32, r as u32, b as u32])
+    }
+}
+
+/// The last picture set upright, kept for everyone who asks before the camera sends another.
+struct Turned {
+    raw: Arc<Frame>,
+    view: CameraView,
+    out: Arc<Frame>,
+}
+
+/// A camera stream whose pictures come out set upright by the show's view of its camera.
+pub(super) struct Viewed {
+    inner: Arc<dyn CameraStream>,
+    device: String,
+    last: Mutex<Option<Turned>>,
+}
+
+impl Viewed {
+    /// `inner`, the stream of `device`, set upright.
+    pub(super) fn wrap(inner: Arc<dyn CameraStream>, device: &str) -> Arc<dyn CameraStream> {
+        Arc::new(Self {
+            inner,
+            device: device.to_string(),
+            last: Mutex::new(None),
+        })
+    }
+}
+
+impl CameraStream for Viewed {
+    fn latest(&self) -> Option<Arc<Frame>> {
+        let raw = self.inner.latest()?;
+        let view = view_of(&self.device);
+        if view.is_plain() {
+            return Some(raw);
+        }
+        let mut last = lock(&self.last);
+        if let Some(t) = last
+            .as_ref()
+            .filter(|t| t.view == view && Arc::ptr_eq(&t.raw, &raw))
+        {
+            return Some(Arc::clone(&t.out));
+        }
+        let out = Arc::new(apply_arc(view, Arc::clone(&raw)));
+        *last = Some(Turned {
+            raw,
+            view,
+            out: Arc::clone(&out),
+        });
+        Some(out)
+    }
+
+    fn raw(&self) -> Option<Arc<Frame>> {
+        self.inner.latest()
+    }
+
+    fn frames_seen(&self) -> u64 {
+        self.inner.frames_seen()
+    }
+
+    fn size(&self) -> (u32, u32) {
+        view_of(&self.device).size(self.inner.size())
+    }
+
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn error(&self) -> Option<String> {
+        self.inner.error()
+    }
+
+    fn stop(&self, why: &str) {
+        self.inner.stop(why);
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
+mod tests {
+    use super::super::{shared, CaptureSettings, FakeCamera};
+    use super::*;
+
+    /// A picture whose every pixel says where it is.
+    fn numbered(w: u32, h: u32) -> Frame {
+        Frame::from_fn(w, h, |x, y| [x as u8, y as u8, 7, 255])
+    }
+
+    fn at(f: &Frame, x: u32, y: u32) -> [u8; 4] {
+        let i = ((y * f.width + x) * 4) as usize;
+        f.rgba[i..i + 4].try_into().unwrap()
+    }
+
+    #[test]
+    fn all_four_turns_and_the_flip_move_every_pixel_where_the_view_says() {
+        let raw = numbered(5, 3);
+        for turn in [0, 90, 180, 270] {
+            for mirror in [false, true] {
+                for crop in [None, Some([1, 0, 4, 3])] {
+                    let view = CameraView { turn, mirror, crop };
+                    let out = apply(&view, &raw);
+                    assert_eq!((out.width, out.height), view.size((5, 3)));
+                    for y in 0..out.height {
+                        for x in 0..out.width {
+                            let (sx, sy) = view.to_raw((5, 3), x, y);
+                            assert_eq!(at(&out, x, y), [sx as u8, sy as u8, 7, 255]);
+                        }
+                    }
+                }
+            }
+        }
+        // A quarter turn clockwise: the raw picture's left column becomes the top row, its
+        // bottom-left corner at the top left.
+        let q = apply(
+            &CameraView {
+                turn: 90,
+                ..CameraView::default()
+            },
+            &raw,
+        );
+        assert_eq!((q.width, q.height), (3, 5));
+        assert_eq!(at(&q, 0, 0), [0, 2, 7, 255]);
+        assert_eq!(at(&q, 2, 0), [0, 0, 7, 255]);
+        assert_eq!(at(&q, 2, 4), [4, 0, 7, 255]);
+    }
+
+    /// The rig's phone, small: the room between dark bars on the left and right.
+    fn pillarboxed(w: u32, h: u32, from: u32, to: u32) -> Frame {
+        Frame::from_fn(w, h, |x, _| {
+            if (from..to).contains(&x) {
+                [120, 110, 100, 255]
+            } else {
+                [3, 3, 3, 255]
+            }
+        })
+    }
+
+    #[test]
+    fn bars_on_either_side_are_found_and_cut() {
+        // 1280 by 720 with the room in 388..893, at a tenth of the size.
+        let f = pillarboxed(128, 72, 39, 89);
+        assert_eq!(bars(&f), Bars::Room([39, 0, 89, 72]));
+        let view = CameraView {
+            turn: 90,
+            mirror: false,
+            crop: Some([39, 0, 89, 72]),
+        };
+        let up = apply(&view, &f);
+        assert_eq!((up.width, up.height), (72, 50));
+        assert!(up.rgba.chunks(4).all(|p| p[0] == 120), "no bar left");
+        // Letterboxed above and below too.
+        let boxed = Frame::from_fn(100, 60, |x, y| {
+            if (10..90).contains(&x) && (6..54).contains(&y) {
+                [200, 200, 200, 255]
+            } else {
+                [0, 0, 0, 255]
+            }
+        });
+        assert_eq!(bars(&boxed), Bars::Room([10, 6, 90, 54]));
+    }
+
+    #[test]
+    fn a_dark_corner_or_a_dark_room_is_not_a_bar() {
+        // The room fills the picture.
+        assert_eq!(bars(&Frame::solid(64, 36, [90, 90, 90, 255])), Bars::None);
+        // A dark strip down one side only: part of the room, not a bar.
+        assert_eq!(bars(&pillarboxed(128, 72, 20, 128)), Bars::None);
+        // Bars of very different widths are not a phone's.
+        assert_eq!(bars(&pillarboxed(128, 72, 10, 100)), Bars::None);
+        // All dark, or the room too dark to see where it ends.
+        assert_eq!(bars(&Frame::solid(64, 36, [0, 0, 0, 255])), Bars::Unknown);
+        assert_eq!(
+            bars(&Frame::from_fn(64, 36, |x, _| if x > 20 && x < 44 {
+                [22, 22, 22, 255]
+            } else {
+                [0, 0, 0, 255]
+            })),
+            Bars::Unknown
+        );
+        let empty = Frame {
+            width: 0,
+            height: 0,
+            rgba: Vec::new(),
+        };
+        assert_eq!(bars(&empty), Bars::Unknown);
+    }
+
+    #[test]
+    fn the_shows_camera_comes_out_upright_from_every_shared_stream() {
+        let name = "phone on its side (view test)";
+        let cameras = FakeCamera::stepped(
+            vec![super::super::CameraInfo::new(name, name)],
+            Arc::new(|_| numbered(6, 4)),
+        );
+        let stream = shared(&cameras, name, &CaptureSettings::default()).expect("opens");
+        assert_eq!(cameras.advance(), 1);
+        // Nothing set: the picture as it comes, not even copied.
+        assert_eq!(stream.size(), (6, 4));
+        let plain = stream.latest().unwrap();
+        assert_eq!(plain.width, 6);
+        assert!(Arc::ptr_eq(&plain, &stream.raw().unwrap()));
+        // The show turns its camera: the same stream turns at once.
+        let view = CameraView {
+            turn: 90,
+            ..CameraView::default()
+        };
+        set_view(name, view);
+        assert_eq!(view_of(name), view);
+        assert_eq!(view_of("another camera (view test)"), CameraView::default());
+        assert_eq!(stream.size(), (4, 6));
+        let up = stream.latest().unwrap();
+        assert_eq!((up.width, up.height), (4, 6));
+        assert_eq!(
+            stream.raw().unwrap().width,
+            6,
+            "the raw picture is still there"
+        );
+        // Asked again for the same picture: the same turned one, not made twice.
+        assert!(Arc::ptr_eq(&up, &stream.latest().unwrap()));
+        // A new picture is turned afresh.
+        assert_eq!(cameras.advance(), 1);
+        assert!(!Arc::ptr_eq(&up, &stream.latest().unwrap()));
+        // Set back to plain, the table forgets it.
+        set_view(name, CameraView::default());
+        assert_eq!(stream.latest().unwrap().width, 6);
+        assert!(stream.error().is_none());
+        assert_eq!(stream.name(), name);
+        assert!(stream.frames_seen() >= 1);
+        stream.stop("done");
+        assert!(stream.error().is_some());
+    }
+}

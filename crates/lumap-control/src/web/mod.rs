@@ -1,0 +1,607 @@
+//! The phone remote: a tiny HTTP server with one static page and a JSON API.
+//!
+//! The app publishes a [`RemoteState`] snapshot each frame; the server answers `GET
+//! /api/state` from it and turns `POST /api/param` and `POST /api/cue/go` into
+//! [`RemoteCommand`]s the app drains. Vanilla JS, no CDN, works on any phone browser.
+
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::io::Read;
+use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+/// The page served at `/`.
+pub const PAGE: &str = include_str!("../../assets/remote.html");
+
+/// What the page shows.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct RemoteState {
+    /// Show name.
+    pub name: String,
+    /// Live parameters.
+    pub params: BTreeMap<String, ParamValue>,
+    /// Cues in order.
+    pub cues: Vec<RemoteCue>,
+    /// Index of the current cue.
+    pub current: Option<usize>,
+    /// The show is being recorded through the camera.
+    #[serde(default)]
+    pub recording: bool,
+    /// The ambient scene, when the show has one.
+    #[serde(default)]
+    pub ambient: Option<RemoteAmbient>,
+    /// Live AI Companion snapshot (`lumap.companion.v1`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<serde_json::Value>,
+    /// Live AI Companion spatial legibility / dead-zone report (`/api/companion/zones`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_zones: Option<serde_json::Value>,
+    /// Live AI Companion incremental events feed (`/api/companion/events`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_events: Option<serde_json::Value>,
+    /// Live Game Mode snapshot for the phone gamepad view.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game: Option<RemoteGame>,
+}
+
+/// The ambient scene (what the room shows between shows) as the page sees it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct RemoteAmbient {
+    /// Some of it is on the wall.
+    pub showing: bool,
+    /// Held on the wall (`true`) rather than leaving on show activity.
+    #[serde(default)]
+    pub held: bool,
+    /// Automatically shows between shows when idle.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Ambient master level (`0.0..=1.0`).
+    #[serde(default)]
+    pub level: f64,
+    /// Seconds until it comes back by itself, while it waits.
+    pub next_in: Option<f64>,
+    /// True when at least one ambient piece carries a sound.
+    #[serde(default)]
+    pub has_sound: bool,
+    /// Room-wide ambient sound enable flag (`true` = audible, `false` = muted).
+    #[serde(default)]
+    pub sound: bool,
+    /// Room-wide ambient sound volume (`0.0..=1.0`).
+    #[serde(default)]
+    pub sound_level: f64,
+}
+
+/// Live Game Mode state published to the phone remote for touch gamepad control.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct RemoteGame {
+    /// True while Game Mode is active.
+    pub active: bool,
+    /// True when running the built-in Room Breaker game (false = external Spout game over OSC).
+    pub builtin: bool,
+    /// Built-in Room Breaker score.
+    pub score: u32,
+    /// Built-in Room Breaker lives left.
+    pub lives: u8,
+    /// Current wave.
+    pub wave: u32,
+    /// Waiting to launch the ball.
+    pub waiting_launch: bool,
+    /// True once all lives are exhausted.
+    pub game_over: bool,
+}
+
+/// A cue as the page sees it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RemoteCue {
+    /// Id.
+    pub id: String,
+    /// Name.
+    pub name: String,
+    /// Fade seconds.
+    pub fade: f64,
+}
+
+/// Something the page asked for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RemoteCommand {
+    /// Set a parameter.
+    Param(ParamPatch),
+    /// GO a cue by id, or the next one when `None`.
+    CueGo(Option<String>),
+    /// Stop the running cue fade / self-running list.
+    CueStop,
+    /// Incoming notification webhook for IFTTT rules.
+    Notify {
+        /// Topic/category (`"alert"`, `"doorbell"`, …).
+        topic: String,
+        /// Short headline.
+        title: String,
+        /// Optional message detail.
+        body: String,
+        /// Optional RGB colour accent.
+        color: Option<[u8; 3]>,
+    },
+    /// AI Companion control command (`lumap.companion.v1`).
+    Companion(lumap_core::companion::CompanionCommand),
+    /// Phone Remote Gamepad touch controller input.
+    GameInput {
+        /// Horizontal paddle velocity steer (`-1.0..=1.0`).
+        steer: Option<f32>,
+        /// Normalised horizontal touch position (`0.0..=1.0`).
+        pointer_x: Option<f32>,
+        /// Fire / launch button press.
+        launch: bool,
+        /// Restart wave / game button press.
+        restart: bool,
+    },
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct GameInputBody {
+    steer: Option<f32>,
+    pointer_x: Option<f32>,
+    launch: bool,
+    restart: bool,
+}
+
+impl GameInputBody {
+    fn validate(&self) -> Result<(), String> {
+        if self.steer.is_some_and(|s| !s.is_finite()) {
+            return Err("steer must be a finite number".into());
+        }
+        if self.pointer_x.is_some_and(|p| !p.is_finite()) {
+            return Err("pointer_x must be a finite number".into());
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct ParamBody {
+    address: String,
+    value: ParamValue,
+}
+
+#[derive(Debug, Deserialize, Default)]
+struct CueBody {
+    #[serde(default)]
+    id: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct NotifyBody {
+    topic: String,
+    title: String,
+    body: String,
+    color: Option<[u8; 3]>,
+}
+
+impl NotifyBody {
+    fn valid(&self) -> bool {
+        !(self.topic.trim().is_empty()
+            && self.title.trim().is_empty()
+            && self.body.trim().is_empty())
+    }
+}
+
+mod companion;
+use companion::{
+    companion_events_reply, companion_json_reply, companion_view_response, parse_companion_command,
+};
+/// Parses a request into a command. Pure, so the routing is unit-tested.
+pub fn route(
+    method: &str,
+    url: &str,
+    body: &str,
+    state: &RemoteState,
+) -> (u16, &'static str, String) {
+    let path = url.split('?').next().unwrap_or("");
+    match (method, path) {
+        ("GET", "/" | "/index.html") => (200, "text/html; charset=utf-8", PAGE.to_string()),
+        ("GET", "/api/state") => (
+            200,
+            "application/json",
+            serde_json::to_string(state).unwrap_or_else(|_| "{}".into()),
+        ),
+        ("POST", "/api/param") => match serde_json::from_str::<ParamBody>(body) {
+            Ok(b) => match ParamAddress::parse(&b.address) {
+                Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
+                Err(e) => (
+                    400,
+                    "application/json",
+                    format!("{{\"error\":{:?}}}", e.to_string()),
+                ),
+            },
+            Err(e) => (
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("POST", "/api/cue/go") => {
+            match serde_json::from_str::<CueBody>(if body.trim().is_empty() { "{}" } else { body })
+            {
+                Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
+                Err(e) => (
+                    400,
+                    "application/json",
+                    format!("{{\"error\":{:?}}}", e.to_string()),
+                ),
+            }
+        }
+        ("POST", "/api/cue/stop") => (200, "application/json", "{\"ok\":true}".into()),
+        ("POST", "/api/notify") => match serde_json::from_str::<NotifyBody>(body) {
+            Ok(n) if n.valid() => (200, "application/json", "{\"ok\":true}".into()),
+            Ok(_) => (
+                400,
+                "application/json",
+                r#"{"error":"give at least topic, title, or body"}"#.into(),
+            ),
+            Err(e) => (
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("GET", "/api/companion") => companion_json_reply(
+            state.companion.as_ref(),
+            &serde_json::json!({
+                "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                "enabled": false
+            }),
+        ),
+        ("GET", "/api/companion/zones") => companion_json_reply(
+            state.companion_zones.as_ref(),
+            &serde_json::json!({
+                "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                "surfaces": [],
+                "dead_zones": [],
+                "safe_spots": []
+            }),
+        ),
+        ("GET", "/api/companion/events") => companion_events_reply(
+            state.companion_events.as_ref(),
+            url.split_once('?').map(|(_, q)| q),
+        ),
+        (
+            "POST",
+            p @ ("/api/companion/move"
+            | "/api/companion/say"
+            | "/api/companion/card"
+            | "/api/companion/mood"
+            | "/api/companion/avatar"
+            | "/api/companion/dead_zones"
+            | "/api/companion/vision"
+            | "/api/companion/surfaces"),
+        ) => match parse_companion_command(p, body) {
+            Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
+            Err(e) => (400, "application/json", format!("{{\"error\":{e:?}}}")),
+        },
+        ("POST", "/api/game/input") => match serde_json::from_str::<GameInputBody>(body) {
+            Ok(g) => match g.validate() {
+                Ok(()) => (200, "application/json", "{\"ok\":true}".into()),
+                Err(e) => (400, "application/json", format!("{{\"error\":{e:?}}}")),
+            },
+            Err(e) => (
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        _ => (404, "text/plain", "not found".into()),
+    }
+}
+
+/// Whether a POST may change the show. It must be JSON and, when the browser names where it
+/// came from, come from this page. A web page on another site can send a "simple"
+/// cross-origin POST (`text/plain`, no preflight); requiring `application/json` makes the
+/// browser ask first, and this server never says yes, while the Origin check catches the rest.
+/// GETs only read and pass.
+pub fn post_allowed(
+    method: &str,
+    content_type: Option<&str>,
+    origin: Option<&str>,
+    host: Option<&str>,
+) -> bool {
+    if method != "POST" {
+        return true;
+    }
+    let json = content_type.is_some_and(|c| {
+        c.split(';')
+            .next()
+            .is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json"))
+    });
+    let same_origin = match origin {
+        None => true,
+        Some(o) => {
+            let o_host = o.split_once("://").map_or(o, |(_, rest)| rest);
+            host.is_some_and(|h| o_host.trim_end_matches('/').eq_ignore_ascii_case(h.trim()))
+        }
+    };
+    json && same_origin
+}
+
+/// Commands a request produces (only for accepted POSTs).
+pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
+    let path = url.split('?').next().unwrap_or("");
+    match (method, path) {
+        ("POST", "/api/param") => serde_json::from_str::<ParamBody>(body)
+            .ok()
+            .and_then(|b| {
+                ParamAddress::parse(&b.address).ok().map(|a| {
+                    RemoteCommand::Param(ParamPatch {
+                        address: a,
+                        value: b.value,
+                    })
+                })
+            })
+            .into_iter()
+            .collect(),
+        ("POST", "/api/cue/go") => {
+            serde_json::from_str::<CueBody>(if body.trim().is_empty() { "{}" } else { body })
+                .ok()
+                .map(|b| RemoteCommand::CueGo(b.id))
+                .into_iter()
+                .collect()
+        }
+        ("POST", "/api/cue/stop") => vec![RemoteCommand::CueStop],
+        ("POST", "/api/notify") => serde_json::from_str::<NotifyBody>(body)
+            .ok()
+            .filter(NotifyBody::valid)
+            .map(|n| RemoteCommand::Notify {
+                topic: n.topic,
+                title: n.title,
+                body: n.body,
+                color: n.color,
+            })
+            .into_iter()
+            .collect(),
+        (
+            "POST",
+            p @ ("/api/companion/move"
+            | "/api/companion/say"
+            | "/api/companion/card"
+            | "/api/companion/mood"
+            | "/api/companion/avatar"
+            | "/api/companion/dead_zones"
+            | "/api/companion/vision"
+            | "/api/companion/surfaces"),
+        ) => parse_companion_command(p, body)
+            .ok()
+            .map(RemoteCommand::Companion)
+            .into_iter()
+            .collect(),
+        ("POST", "/api/game/input") => serde_json::from_str::<GameInputBody>(body)
+            .ok()
+            .filter(|g| g.validate().is_ok())
+            .map(|g| RemoteCommand::GameInput {
+                steer: g.steer.map(|s| s.clamp(-1.0, 1.0)),
+                pointer_x: g.pointer_x.map(|p| p.clamp(0.0, 1.0)),
+                launch: g.launch,
+                restart: g.restart,
+            })
+            .into_iter()
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// The running server.
+pub struct RemoteServer {
+    addr: SocketAddr,
+    state: Arc<Mutex<Arc<RemoteState>>>,
+    companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
+    last_view_request: Arc<AtomicU64>,
+    rx: Receiver<RemoteCommand>,
+    stop: Arc<AtomicBool>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl std::fmt::Debug for RemoteServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RemoteServer")
+            .field("addr", &self.addr)
+            .finish_non_exhaustive()
+    }
+}
+
+impl RemoteServer {
+    /// Binds `0.0.0.0:port` (`0` picks a free port) and serves on a background thread.
+    pub fn bind(port: u16) -> Result<Self, String> {
+        let server = tiny_http::Server::http(("0.0.0.0", port)).map_err(|e| e.to_string())?;
+        // On Windows the IP arm is the only one, which clippy would rather see as a `let`.
+        #[cfg_attr(not(unix), allow(clippy::infallible_destructuring_match))]
+        let addr = match server.server_addr() {
+            tiny_http::ListenAddr::IP(a) => a,
+            #[cfg(unix)]
+            tiny_http::ListenAddr::Unix(_) => return Err("unix socket".into()),
+        };
+        let state = Arc::new(Mutex::new(Arc::new(RemoteState::default())));
+        let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
+        let last_view_request = Arc::new(AtomicU64::new(0));
+        let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let (state_t, view_t, view_req_t, stop_t) = (
+            Arc::clone(&state),
+            Arc::clone(&companion_view_png),
+            Arc::clone(&last_view_request),
+            Arc::clone(&stop),
+        );
+        let thread = std::thread::Builder::new()
+            .name("lumap-remote".into())
+            .spawn(move || {
+                while !stop_t.load(Ordering::Relaxed) {
+                    let Ok(Some(mut request)) = server.recv_timeout(Duration::from_millis(100))
+                    else {
+                        continue;
+                    };
+                    let mut body = String::new();
+                    let _ = request
+                        .as_reader()
+                        .take(64 * 1024)
+                        .read_to_string(&mut body);
+                    let method = request.method().as_str().to_ascii_uppercase();
+                    let url = request.url().to_string();
+                    if method == "GET" && url.split('?').next() == Some("/api/companion/view.png") {
+                        view_req_t.store(unix_secs().max(1), Ordering::Relaxed);
+                        let _ = request.respond(companion_view_response(&view_t));
+                        continue;
+                    }
+                    let header = |name: &str| {
+                        request
+                            .headers()
+                            .iter()
+                            .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
+                            .map(|h| h.value.as_str().to_string())
+                    };
+                    let allowed = post_allowed(
+                        &method,
+                        header("Content-Type").as_deref(),
+                        header("Origin").as_deref(),
+                        header("Host").as_deref(),
+                    );
+                    let snapshot = state_t.lock().map(|s| Arc::clone(&*s)).unwrap_or_default();
+                    let (status, mime, text) = if allowed {
+                        route(&method, &url, &body, &snapshot)
+                    } else {
+                        log::warn!("phone remote: refused a {method} {url} from another page");
+                        (403, "text/plain", "forbidden".into())
+                    };
+                    if status == 200 {
+                        for c in commands(&method, &url, &body) {
+                            let _ = tx.send(c);
+                        }
+                    }
+                    let header = tiny_http::Header::from_bytes("Content-Type", mime).ok();
+                    let mut response =
+                        tiny_http::Response::from_string(text).with_status_code(status);
+                    if let Some(h) = header {
+                        response = response.with_header(h);
+                    }
+                    let _ = request.respond(response);
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        log::info!("phone remote on http://{addr}");
+        Ok(Self {
+            addr,
+            state,
+            companion_view_png,
+            last_view_request,
+            rx,
+            stop,
+            thread: Some(thread),
+        })
+    }
+
+    /// Bound address.
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+
+    /// Publishes a new snapshot for the page.
+    pub fn publish(&self, state: RemoteState) {
+        if let Ok(mut s) = self.state.lock() {
+            *s = Arc::new(state);
+        }
+    }
+
+    /// Publishes the latest PNG frame served on `GET /api/companion/view.png`.
+    pub fn publish_companion_view(&self, png: Option<Vec<u8>>) {
+        if let Ok(mut v) = self.companion_view_png.lock() {
+            *v = png;
+        }
+    }
+
+    /// Returns the shared buffer storing `GET /api/companion/view.png` bytes for background workers.
+    #[must_use]
+    pub fn view_png_target(&self) -> Arc<Mutex<Option<Vec<u8>>>> {
+        Arc::clone(&self.companion_view_png)
+    }
+
+    /// True if an external client fetched `/api/companion/view.png` within `within_secs`.
+    #[must_use]
+    pub fn recent_view_request(&self, within_secs: u64) -> bool {
+        let last = self.last_view_request.load(Ordering::Relaxed);
+        last > 0 && unix_secs().saturating_sub(last) <= within_secs
+    }
+
+    /// Commands received since the last call.
+    pub fn drain(&self) -> Vec<RemoteCommand> {
+        let mut out = Vec::new();
+        loop {
+            match self.rx.try_recv() {
+                Ok(c) => out.push(c),
+                Err(TryRecvError::Empty | TryRecvError::Disconnected) => return out,
+            }
+        }
+    }
+}
+
+impl Drop for RemoteServer {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
+    }
+}
+
+fn unix_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// The LAN address other devices can reach this machine on, best effort (cached 30 s).
+pub fn lan_ip() -> Option<std::net::IpAddr> {
+    static CACHE: OnceLock<Mutex<Option<(Instant, Option<std::net::IpAddr>)>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(|| Mutex::new(None));
+    let now = Instant::now();
+    if let Ok(guard) = cache.lock() {
+        if let Some((at, ip)) = *guard {
+            if now.saturating_duration_since(at) < Duration::from_secs(30) {
+                return ip;
+            }
+        }
+    }
+    let ip = probe_lan_ip();
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some((now, ip));
+    }
+    ip
+}
+
+fn probe_lan_ip() -> Option<std::net::IpAddr> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    // Connecting a UDP socket sends nothing; it only selects the outbound interface.
+    s.connect("192.0.2.1:9").ok()?;
+    let ip = s.local_addr().ok()?.ip();
+    (!ip.is_unspecified()).then_some(ip)
+}
+
+/// QR code modules for a URL (true = dark), row-major with its width.
+pub fn qr_modules(text: &str) -> Option<(usize, Vec<bool>)> {
+    let code = qrcode::QrCode::new(text.as_bytes()).ok()?;
+    let w = code.width();
+    Some((
+        w,
+        code.to_colors()
+            .into_iter()
+            .map(|c| c == qrcode::Color::Dark)
+            .collect(),
+    ))
+}
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

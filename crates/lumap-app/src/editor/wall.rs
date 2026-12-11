@@ -65,6 +65,24 @@ pub fn tools(
         for (i, s) in scan.found.iter().enumerate() {
             let pts: Vec<Pos2> = s.points.iter().map(|p| to_screen(*p)).collect();
             let chosen = state.found_pick == Some(i);
+            let shallow = scan
+                .stretch
+                .get(i)
+                .copied()
+                .flatten()
+                .is_some_and(|v| v > lumap_vision::square::SHALLOW);
+            if shallow {
+                hatch(&painter, &pts);
+                if let Some(first) = pts.first() {
+                    painter.text(
+                        *first + egui::vec2(4.0, -14.0),
+                        egui::Align2::LEFT_TOP,
+                        "too shallow to map",
+                        egui::FontId::proportional(11.0),
+                        crate::theme::MUTED,
+                    );
+                }
+            }
             dashed(
                 &painter,
                 &pts,
@@ -91,12 +109,21 @@ pub fn tools(
         let pts: Vec<Pos2> = o.points.iter().map(|p| to_screen(*p)).collect();
         dashed(&painter, &pts, crate::theme::SIGNAL);
     }
+    draw_pins(&painter, editor, map);
+    if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, output) {
+        super::light_bridge::paint(&painter, map.rect, &bridge, mix);
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(16));
+    }
+    draw_controller_pin(&painter, editor, map, output);
     let mut consumed = false;
     if response.clicked() {
         if let Some(pos) = response.interact_pointer_pos() {
             let n = map.to_norm(pos);
             let px = Vec2::new(n.x * size.0, n.y * size.1);
-            if state.tool == Tool::Pick {
+            if state.tool == Tool::Pin {
+                consumed = put_pin(editor, n);
+            } else if state.tool == Tool::Pick {
                 state.picked = lumap_vision::wand::pick(&scan.photo, px, 24.0);
                 if state.picked.is_none() {
                     editor.status = "Nothing to pick there: click inside an object.".into();
@@ -114,12 +141,19 @@ pub fn tools(
         }
     }
     if state.show_found && !scan.found.is_empty() {
+        let on = state.guard_edges;
         egui::Area::new(egui::Id::unique("lumap-found-actions"))
-            .fixed_pos(map.rect.left_top() + egui::vec2(12.0, 12.0))
+            .fixed_pos(map.rect.left_top() + egui::vec2(12.0, 32.0))
             .order(egui::Order::Foreground)
             .show(ui.ctx(), |ui| {
                 crate::theme::toast_frame(false).show(ui, |ui| {
                     ui.label(format!("{} areas found", scan.found.len()));
+                    ui.checkbox(&mut state.guard_edges, "Keep light off depth edges")
+                        .on_hover_text(format!(
+                            "Pull in by {GUARD:.0} px the sides that run along a step back in \
+                             the room, so light meant for an object does not spill past its \
+                             front edge onto what is behind"
+                        ));
                     ui.horizontal(|ui| {
                         if crate::theme::primary_button(ui, "Combine into one surface").clicked() {
                             add_all_as_one(editor, output, &scan.found, size);
@@ -128,7 +162,7 @@ pub fn tools(
                         }
                         if ui.button("Add as separate surfaces").clicked() {
                             for suggestion in &scan.found {
-                                add_suggestion(editor, output, suggestion, size);
+                                add_suggestion(editor, output, suggestion, Guard { scan, on });
                             }
                             state.show_found = false;
                             state.found_pick = None;
@@ -150,6 +184,73 @@ pub fn tools(
     consumed
 }
 
+/// Puts a pin where the wall photo was clicked, on the selected surface. True when it did.
+fn put_pin(editor: &mut Editor, at: Vec2) -> bool {
+    let Selection::Surface { id, .. } = &editor.selection else {
+        editor.status = "Select a surface to pin a point of it.".into();
+        return false;
+    };
+    let id = id.clone();
+    let name = super::square::pins::next_name(editor, &id);
+    match super::square::pins::pin(editor, &id, &name, at) {
+        Ok(_) => {
+            editor.status = format!("Pinned {name} on {id}: rename it in the inspector.");
+            true
+        }
+        Err(e) => {
+            editor.status = e;
+            false
+        }
+    }
+}
+
+/// The pins of the selected surface, as dots with their names.
+fn draw_controller_pin(painter: &egui::Painter, editor: &Editor, map: &Mapping, output: &str) {
+    let Some(loc) = &editor.project.game.controller_location else {
+        return;
+    };
+    if loc.projector.as_deref() != Some(output) {
+        return;
+    }
+    let Some(pos) = loc.projector_pos else {
+        return;
+    };
+    let screen = map.to_screen(Vec2::new(pos[0], pos[1]));
+    let col = crate::theme::INFO;
+    painter.circle_stroke(screen, 9.0, Stroke::new(1.8, col));
+    painter.circle_filled(screen, 3.0, col);
+    painter.text(
+        screen + egui::vec2(11.0, -7.0),
+        egui::Align2::LEFT_TOP,
+        "DS4",
+        egui::FontId::proportional(11.0),
+        col,
+    );
+}
+
+fn draw_pins(painter: &egui::Painter, editor: &Editor, map: &Mapping) {
+    let Selection::Surface { id, .. } = &editor.selection else {
+        return;
+    };
+    let Some(s) = editor.project.surface(id) else {
+        return;
+    };
+    let WarpKind::Quad(q) = &s.warp else { return };
+    let Ok(h) = q.homography() else { return };
+    for p in &s.pins {
+        let Some(at) = h.map(p.at) else { continue };
+        let pos = map.to_screen(at);
+        painter.circle_stroke(pos, 4.0, Stroke::new(2.0, crate::theme::SIGNAL));
+        painter.text(
+            pos + egui::vec2(6.0, -6.0),
+            egui::Align2::LEFT_BOTTOM,
+            &p.name,
+            egui::FontId::proportional(11.0),
+            crate::theme::SIGNAL,
+        );
+    }
+}
+
 /// The little menus beside a chosen suggestion or a picked outline.
 fn popups(
     ui: &egui::Ui,
@@ -161,6 +262,7 @@ fn popups(
     size: (f64, f64),
 ) {
     let norm = |p: Vec2| Vec2::new(p.x / size.0, p.y / size.1);
+    let on = state.guard_edges;
     if let Some(i) = state.found_pick {
         let Some(s) = scan.found.get(i).cloned() else {
             state.found_pick = None;
@@ -180,7 +282,7 @@ fn popups(
                             close = true;
                         }
                         if ui.button("Use only this").clicked() {
-                            add_suggestion(editor, output, &s, size);
+                            add_suggestion(editor, output, &s, Guard { scan, on });
                             close = true;
                         }
                         if ui
@@ -188,7 +290,7 @@ fn popups(
                             .clicked()
                         {
                             for suggestion in &scan.found {
-                                add_suggestion(editor, output, suggestion, size);
+                                add_suggestion(editor, output, suggestion, Guard { scan, on });
                             }
                             close = true;
                         }
@@ -216,7 +318,7 @@ fn popups(
                 crate::theme::toast_frame(false).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         if crate::theme::primary_button(ui, "Make a surface").clicked() {
-                            add_outline(editor, output, &o, size);
+                            add_outline(editor, output, &o, Guard { scan, on });
                             close = true;
                         }
                         if let Some(sid) = &selected {
@@ -241,14 +343,65 @@ fn popups(
     }
 }
 
+/// How far in, in projector pixels, the sides of a new surface that run along a step back in the
+/// room are pulled: about the scan map's error right at such an edge.
+pub const GUARD: f64 = 4.0;
+
+/// Whether, and against which scan, a new surface's sides are kept off depth edges.
+pub struct Guard<'a> {
+    /// The scan whose steps and size are used.
+    pub scan: &'a ScanData,
+    /// False leaves the outline as found.
+    pub on: bool,
+}
+
+impl Guard<'_> {
+    /// An outline in projector pixels, guarded when on, as normalised output coordinates.
+    fn apply(&self, px: &[Vec2]) -> Vec<Vec2> {
+        let size = (
+            f64::from(self.scan.photo.width),
+            f64::from(self.scan.photo.height),
+        );
+        let pts = if self.on {
+            guard(self.scan, px, GUARD).0
+        } else {
+            px.to_vec()
+        };
+        pts.iter()
+            .map(|p| Vec2::new(p.x / size.0, p.y / size.1))
+            .collect()
+    }
+}
+
+/// An outline in projector pixels with the sides that run along a step back in the room pulled
+/// in by `by` pixels, and which sides those were. A side is on a step when most of it, seen by
+/// the camera, is.
+pub fn guard(scan: &ScanData, px: &[Vec2], by: f64) -> (Vec<Vec2>, Vec<usize>) {
+    let n = px.len();
+    if n < 3 || by <= 0.0 {
+        return (px.to_vec(), Vec::new());
+    }
+    let on_step: Vec<usize> = (0..n)
+        .filter(|&i| {
+            let (a, b) = (px[i], px[(i + 1) % n]);
+            let parts = (a.distance(b) / 4.0).ceil().max(1.0) as usize;
+            let seen: Vec<Vec2> = (0..=parts)
+                .filter_map(|k| scan.map.sample(a + (b - a) * (k as f64 / parts as f64)))
+                .collect();
+            seen.len() * 2 > parts && scan.steps.along(&seen) >= 0.5
+        })
+        .collect();
+    let mut sides = vec![0.0; n];
+    for i in &on_step {
+        sides[*i] = by;
+    }
+    (lumap_core::inset::inset(px, &sides), on_step)
+}
+
 /// Adds a surface shaped like a suggestion: a quad pinned to its corners, a polygon or circle as
 /// a surface over its bounds with a window cut-out of its outline.
-pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, size: (f64, f64)) {
-    let pts: Vec<Vec2> = s
-        .points
-        .iter()
-        .map(|p| Vec2::new(p.x / size.0, p.y / size.1))
-        .collect();
+pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, guard: Guard<'_>) {
+    let pts = guard.apply(&s.points);
     let name = s.label.to_lowercase().replace(' ', "-");
     match s.kind {
         SuggestionKind::Quad if pts.len() == 4 => {
@@ -257,7 +410,9 @@ pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, size: (
             };
             editor.add_surface_shaped(output, &name, WarpKind::Quad(q), Vec::new());
         }
-        _ => add_bounded(editor, output, &name, &pts, true),
+        _ => {
+            let _ = add_bounded(editor, output, &name, &pts, true);
+        }
     }
 }
 
@@ -291,7 +446,9 @@ pub fn add_straight_screen(
     let quad = Quad {
         corners: screen.corners.map(|p| Vec2::new(p.x / w, p.y / h)),
     };
-    Ok(editor.add_surface_shaped(output, "screen", WarpKind::Quad(quad), Vec::new()))
+    editor
+        .add_surface_shaped(output, "screen", WarpKind::Quad(quad), Vec::new())
+        .ok_or_else(|| "Leave show mode to add a surface.".into())
 }
 
 /// Turns every detected area into one connected surface. Detection often fragments a wall at
@@ -303,31 +460,37 @@ fn add_all_as_one(editor: &mut Editor, output: &str, suggestions: &[Suggestion],
         .flat_map(|s| &s.points)
         .map(|p| Vec2::new(p.x / size.0, p.y / size.1))
         .collect();
-    add_bounded(editor, output, "scanned-wall", &points, false);
+    let _ = add_bounded(editor, output, "scanned-wall", &points, false);
 }
 
 /// Adds a surface for a picked outline (a quad when it has four clear corners).
-pub fn add_outline(editor: &mut Editor, output: &str, o: &Outline, size: (f64, f64)) {
-    let n = |p: &Vec2| Vec2::new(p.x / size.0, p.y / size.1);
+pub fn add_outline(editor: &mut Editor, output: &str, o: &Outline, guard: Guard<'_>) {
     match &o.quad {
         Some(q) => {
+            let c = guard.apply(q);
             let quad = Quad {
-                corners: [n(&q[0]), n(&q[1]), n(&q[2]), n(&q[3])],
+                corners: [c[0], c[1], c[2], c[3]],
             };
             editor.add_surface_shaped(output, "object", WarpKind::Quad(quad), Vec::new());
         }
         None => {
-            let pts: Vec<Vec2> = o.points.iter().map(n).collect();
-            add_bounded(editor, output, "object", &pts, true);
+            let pts = guard.apply(&o.points);
+            let _ = add_bounded(editor, output, "object", &pts, true);
         }
     }
 }
 
 /// A surface covering the outline's bounding box, with a window cut-out of the outline (in the
 /// surface's own 0..1 space, which over an axis-aligned box is the box-relative position).
-fn add_bounded(editor: &mut Editor, output: &str, name: &str, pts: &[Vec2], mask: bool) {
+fn add_bounded(
+    editor: &mut Editor,
+    output: &str,
+    name: &str,
+    pts: &[Vec2],
+    mask: bool,
+) -> Option<String> {
     if pts.len() < 3 {
-        return;
+        return None;
     }
     let (mut lo, mut hi) = (pts[0], pts[0]);
     for p in pts {
@@ -347,7 +510,65 @@ fn add_bounded(editor: &mut Editor, output: &str, name: &str, pts: &[Vec2], mask
     } else {
         Vec::new()
     };
-    editor.add_surface_shaped(output, name, WarpKind::Quad(quad), masks);
+    editor.add_surface_shaped(output, name, WarpKind::Quad(quad), masks)
+}
+
+/// Adds a surface for an outline of any shape, given in the output's 0..1 space: a surface
+/// over its bounding box that shows only inside the outline. When the projector has a scan,
+/// the sides that run along a step back in the room are first pulled in by `guard` projector
+/// pixels (0: not at all). One undo step. Returns its id and the sides pulled in.
+pub fn add_guarded_outline_surface(
+    editor: &mut Editor,
+    output: &str,
+    name: &str,
+    points: &[[f64; 2]],
+    guard_px: f64,
+) -> Result<(String, Vec<usize>), String> {
+    let Some(scan) = editor.scans.get(output).filter(|_| guard_px > 0.0) else {
+        return add_outline_surface(editor, output, name, points).map(|id| (id, Vec::new()));
+    };
+    let (w, h) = (f64::from(scan.corr.proj_w), f64::from(scan.corr.proj_h));
+    let px: Vec<Vec2> = points
+        .iter()
+        .map(|[x, y]| Vec2::new(x * w, y * h))
+        .collect();
+    let (moved, sides) = guard(&scan, &px, guard_px);
+    let back: Vec<[f64; 2]> = moved.iter().map(|p| [p.x / w, p.y / h]).collect();
+    add_outline_surface(editor, output, name, &back).map(|id| (id, sides))
+}
+
+/// Adds a surface for an outline of any shape, given in the output's 0..1 space: a surface
+/// over its bounding box that shows only inside the outline. One undo step. Returns its id.
+pub fn add_outline_surface(
+    editor: &mut Editor,
+    output: &str,
+    name: &str,
+    points: &[[f64; 2]],
+) -> Result<String, String> {
+    if editor.project.output(output).is_none() {
+        return Err(format!("No projector {output}."));
+    }
+    if editor.show_mode {
+        return Err("Leave show mode to add a surface.".into());
+    }
+    if points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("An outline's corners are numbers from 0 to 1.".into());
+    }
+    let pts: Vec<Vec2> = points.iter().map(|[x, y]| Vec2::new(*x, *y)).collect();
+    let (lo, hi) = pts.iter().fold(
+        (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN)),
+        |(lo, hi), p| {
+            (
+                Vec2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Vec2::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        },
+    );
+    if pts.len() < 3 || hi.x - lo.x < 1e-4 || hi.y - lo.y < 1e-4 {
+        return Err("An outline needs three corners at least, and some area.".into());
+    }
+    add_bounded(editor, output, name, &pts, true)
+        .ok_or_else(|| "An outline needs three corners at least.".into())
 }
 
 /// Cuts an outline out of a surface (a hole where the object is).
@@ -374,6 +595,50 @@ fn cut_out(editor: &mut Editor, surface: &str, o: &Outline, size: (f64, f64)) {
             s.masks.push(Mask::hole(local));
         }
     });
+}
+
+/// Hatches the inside of an outline on screen: what the projector's light only grazes.
+fn hatch(painter: &egui::Painter, pts: &[Pos2]) {
+    if pts.len() < 3 {
+        return;
+    }
+    let poly: Vec<Vec2> = pts
+        .iter()
+        .map(|p| Vec2::new(f64::from(p.x), f64::from(p.y)))
+        .collect();
+    let (lo, hi) = poly.iter().fold(
+        (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN)),
+        |(lo, hi), p| {
+            (
+                Vec2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Vec2::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        },
+    );
+    let stroke = Stroke::new(1.0, crate::theme::MUTED);
+    // Diagonals eight points apart, drawn in short pieces where they are inside.
+    let (step, piece) = (8.0, 3.0);
+    let span = (hi.x - lo.x) + (hi.y - lo.y);
+    let mut k = 0.0;
+    while k < span {
+        let mut t = 0.0;
+        while t < hi.y - lo.y {
+            let a = Vec2::new(lo.x + k - t, lo.y + t);
+            let b = Vec2::new(a.x - piece, a.y + piece);
+            let near = a.x <= hi.x && b.x >= lo.x;
+            if near && contains(&poly, a) && contains(&poly, b) {
+                painter.line_segment(
+                    [
+                        Pos2::new(a.x as f32, a.y as f32),
+                        Pos2::new(b.x as f32, b.y as f32),
+                    ],
+                    stroke,
+                );
+            }
+            t += piece;
+        }
+        k += step;
+    }
 }
 
 /// Point in polygon (even-odd).
@@ -442,6 +707,7 @@ pub(crate) mod tests {
             proj_w: pw as u32,
             proj_h: ph as u32,
             confidence: vec![255; proj.len()],
+            band: Vec::new(),
             proj,
         };
         let grey = lumap_vision::Gray::from_fn(cw, ch, |_, _| 120);
@@ -455,6 +721,47 @@ pub(crate) mod tests {
             &lumap_vision::Rgba::from_gray(&grey),
             &lumap_vision::graycode::ScanStats::default(),
         )
+    }
+
+    #[test]
+    fn an_outline_becomes_a_surface_over_its_box_that_shows_only_inside_it() {
+        let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+        let output = editor.project.outputs[0].id.clone();
+        let before = editor.project.surfaces.len();
+        let tri = [[0.2, 0.2], [0.6, 0.3], [0.4, 0.7]];
+        let id = add_outline_surface(&mut editor, &output, "bowl", &tri).unwrap();
+        assert!(id.starts_with("bowl"), "{id}");
+        let surface = editor.project.surface(&id).unwrap();
+        let WarpKind::Quad(q) = &surface.warp else {
+            panic!("an outline's surface is a quad over its box");
+        };
+        assert_eq!(q.corners[0], Vec2::new(0.2, 0.2));
+        assert_eq!(q.corners[2], Vec2::new(0.6, 0.7));
+        // The outline in the box's own space, as a window.
+        assert_eq!(surface.masks.len(), 1);
+        assert!(!surface.masks[0].subtract);
+        let m = &surface.masks[0].points;
+        assert!(
+            (m[1].x - 1.0).abs() < 1e-9 && (m[1].y - 0.2).abs() < 1e-9,
+            "{m:?}"
+        );
+        assert!(
+            (m[2].x - 0.5).abs() < 1e-9 && (m[2].y - 1.0).abs() < 1e-9,
+            "{m:?}"
+        );
+        // One undo step, and the bad ones say why.
+        editor.undo();
+        assert_eq!(editor.project.surfaces.len(), before);
+        for (points, why) in [
+            (&[[0.1, 0.1], [0.5, 0.5]][..], "three corners"),
+            (&[[0.1, 0.1], [0.5, 0.1], [0.9, 0.1]][..], "some area"),
+            (&[[0.1, f64::NAN], [0.5, 0.1], [0.9, 0.5]][..], "numbers"),
+        ] {
+            let said = add_outline_surface(&mut editor, &output, "x", points).unwrap_err();
+            assert!(said.contains(why), "{said}");
+        }
+        let said = add_outline_surface(&mut editor, "nowhere", "x", &tri).unwrap_err();
+        assert!(said.contains("No projector"), "{said}");
     }
 
     #[test]
@@ -498,5 +805,48 @@ pub(crate) mod tests {
         ];
         assert!(contains(&square, Vec2::new(5.0, 5.0)));
         assert!(!contains(&square, Vec2::new(15.0, 5.0)));
+    }
+
+    #[test]
+    fn only_the_sides_on_a_step_back_in_the_room_are_pulled_in() {
+        let mut scan = leaning_scan("p");
+        // The room steps back right of camera column 100.
+        let (cols, rows) = (160usize.div_ceil(6), 90usize.div_ceil(6));
+        scan.steps = lumap_vision::depth::Steps {
+            spacing: 6,
+            size: (cols, rows),
+            jump: (0..rows)
+                .flat_map(|_| (0..cols).map(|x| Some(if x * 6 > 100 { 20.0 } else { 0.0 })))
+                .collect(),
+        };
+        let rect = [
+            Vec2::new(100.0, 40.0),
+            Vec2::new(224.0, 40.0),
+            Vec2::new(224.0, 140.0),
+            Vec2::new(100.0, 140.0),
+        ];
+        let (moved, sides) = guard(&scan, &rect, GUARD);
+        assert_eq!(sides, [1], "{moved:?}");
+        assert!((moved[1].x - 220.0).abs() < 1e-6 && (moved[2].x - 220.0).abs() < 1e-6);
+        assert_eq!(moved[0], rect[0]);
+        // Asked for nothing, nothing moves.
+        assert_eq!(guard(&scan, &rect, 0.0), (rect.to_vec(), Vec::new()));
+        // Through the lab: the outline comes back narrower on its right, and says which side.
+        let mut editor = Editor::new(lumap_core::project::demo_project(), None);
+        let output = editor.project.outputs[0].id.clone();
+        scan.projector.clone_from(&output);
+        editor.scans.put(scan);
+        let n = |p: Vec2| [p.x / 320.0, p.y / 180.0];
+        let points: Vec<[f64; 2]> = rect.iter().map(|p| n(*p)).collect();
+        let (id, sides) =
+            add_guarded_outline_surface(&mut editor, &output, "box", &points, GUARD).unwrap();
+        assert_eq!(sides, [1]);
+        let WarpKind::Quad(q) = &editor.project.surface(&id).unwrap().warp else {
+            panic!("an outline's surface is a quad over its box");
+        };
+        assert!((q.corners[1].x - 220.0 / 320.0).abs() < 1e-6, "{q:?}");
+        let (_, none) =
+            add_guarded_outline_surface(&mut editor, &output, "box", &points, 0.0).unwrap();
+        assert!(none.is_empty());
     }
 }

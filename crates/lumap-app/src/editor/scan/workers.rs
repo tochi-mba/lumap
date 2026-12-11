@@ -1,0 +1,114 @@
+//! A scan's worker threads: each projector's photos are decoded, analysed and saved on a thread
+//! of its own while the next projector is photographed. A careful scan is decoded with the
+//! careful thresholds and laid over the projector's earlier scan (see `careful`).
+
+use super::{DriftReport, Finished, Kind, Phase, ScanSession};
+use crate::editor::scan::ScanData;
+use crate::editor::Editor;
+use lumap_vision::graycode::DecodeSettings;
+use lumap_vision::realign;
+use std::sync::mpsc::channel;
+
+impl ScanSession {
+    /// Sends the finished projector's photos to a worker.
+    pub(super) fn dispatch(&mut self, editor: &Editor, id: &str) {
+        let (Some(decoder), Some(color)) = (self.decoder.take(), self.white_color.take()) else {
+            return;
+        };
+        let (tx, rx) = channel();
+        self.workers.push(rx);
+        let kind = self.kind;
+        let careful = self.careful && kind != Kind::Drift;
+        if careful {
+            self.carefully.push(id.to_string());
+        }
+        let camera = self.camera.clone();
+        let folder = self.root.join(id);
+        let id = id.to_string();
+        let old = editor.scans.get(&id);
+        std::thread::spawn(move || {
+            let settings = if careful {
+                lumap_vision::careful::settings()
+            } else {
+                DecodeSettings::default()
+            };
+            let mut scan = decoder.finish(&settings);
+            let result = match (kind, old) {
+                (Kind::Drift, Some(old)) => {
+                    let drift = realign::drift(&old.map, &scan.correspondence);
+                    Ok(Finished::Drift(DriftReport {
+                        projector: id,
+                        mean: drift.mean,
+                        max: drift.max,
+                        camera_moved: realign::camera_moved(&old.white, &scan.white),
+                    }))
+                }
+                (Kind::Drift, None) => Err(format!("{id} has no scan to compare with.")),
+                (Kind::Full | Kind::Realign, old) => {
+                    // A re-align is for a projector that moved: its old readings are wrong now.
+                    let merged = careful
+                        && kind == Kind::Full
+                        && old.is_some_and(|old| super::careful::lay_over(&old, &mut scan, &id));
+                    if scan.stats.valid_fraction < 0.02 {
+                        Err(format!(
+                            "The camera could not see {id}'s stripes. Point it at the wall where \
+                             {id} shines, and check the camera is in focus."
+                        ))
+                    } else {
+                        let troubles =
+                            lumap_vision::trouble::troubles(&scan.white, &scan.black, &scan.unread);
+                        let mut data = ScanData::build(
+                            &id,
+                            folder,
+                            &camera,
+                            scan.correspondence,
+                            scan.white,
+                            scan.black,
+                            &color,
+                            &scan.stats,
+                        );
+                        data.stats.troubles = troubles.iter().map(Into::into).collect();
+                        data.stats.careful = careful;
+                        data.stats.merged = merged;
+                        data.sharp = scan.sharp;
+                        for t in &data.stats.troubles {
+                            log::warn!("{id}'s scan: {}", t.text);
+                        }
+                        data.save(&color).map(|()| Finished::Scan(Box::new(data)))
+                    }
+                }
+            };
+            let _ = tx.send(result);
+        });
+    }
+
+    pub(super) fn collect_workers(&mut self, editor: &mut Editor) {
+        let mut pending = Vec::new();
+        for rx in std::mem::take(&mut self.workers) {
+            match rx.try_recv() {
+                Ok(Ok(Finished::Scan(d))) => self.scans.push(*d),
+                Ok(Ok(Finished::Drift(r))) => self.drifts.push(r),
+                Ok(Err(e)) => self.problems.push(e),
+                Err(std::sync::mpsc::TryRecvError::Empty) => pending.push(rx),
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    self.problems.push("Decoding a scan failed.".into());
+                }
+            }
+        }
+        self.workers = pending;
+        if self.workers.is_empty() {
+            // One projector the camera cannot see does not cost the others their scans.
+            if self.kind == Kind::Full
+                && self.scans.is_empty()
+                && self.drifts.is_empty()
+                && !self.problems.is_empty()
+            {
+                let why = self.problems.join(" ");
+                self.fail(editor, &why);
+            } else {
+                self.phase = Phase::Done;
+                self.restore(editor);
+            }
+        }
+    }
+}

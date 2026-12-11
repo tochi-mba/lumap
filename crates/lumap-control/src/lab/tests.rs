@@ -150,8 +150,8 @@ fn the_app_answers_with_json_png_and_errors() {
     assert_eq!(
         pending.request,
         LabRequest::Camera {
-            settle_ms: 300,
-            frames: 5
+            settle_ms: None,
+            frames: Some(5)
         }
     );
     pending.reply(Reply::Png(PNG.to_vec()));
@@ -434,10 +434,24 @@ fn waiting_for_the_app() {
 fn timeouts_and_statuses() {
     let config = Config::DEFAULT;
     assert_eq!(config.timeout(&LabRequest::State), Duration::from_secs(30));
+    let photo = LabRequest::Camera {
+        settle_ms: Some(0),
+        frames: Some(1),
+    };
+    assert_eq!(config.timeout(&photo), Duration::from_secs(60));
     for long in [
-        LabRequest::Scan { projector: None },
+        LabRequest::Scan {
+            projector: None,
+            careful: false,
+            closeups: true,
+        },
         LabRequest::Record { seconds: 5.0 },
         LabRequest::Realign,
+        LabRequest::Act(vec![crate::lab::Action::ScanCloser {
+            surface: Some("box".into()),
+            area: None,
+            projector: None,
+        }]),
     ] {
         assert_eq!(config.timeout(&long), Duration::from_secs(900));
     }

@@ -1,0 +1,314 @@
+use super::*;
+use lumap_core::project::TestPattern;
+
+#[test]
+fn solid_and_from_fn() {
+    let f = Frame::solid(2, 2, [1, 2, 3, 4]);
+    assert!(f.is_consistent());
+    assert_eq!(f.pixel(1, 1), [1, 2, 3, 4]);
+    assert_eq!(f.pixel(-5, 99), [1, 2, 3, 4], "clamped");
+    let g = Frame::from_fn(3, 1, |x, _| [x as u8, 0, 0, 255]);
+    assert_eq!(g.pixel(2, 0), [2, 0, 0, 255]);
+    assert_eq!(Frame::solid(0, 0, [0; 4]).width, 1);
+    let mut bad = Frame::solid(2, 2, [0; 4]);
+    bad.rgba.pop();
+    assert!(!bad.is_consistent());
+}
+
+#[test]
+fn rows_shared_between_threads_make_the_same_picture() {
+    let pixel = |x: u32, y: u32| [x as u8, y as u8, (x ^ y) as u8, 255];
+    // Too small to share, a size the looks use, and rows that do not divide evenly.
+    for (w, h) in [(0, 0), (3, 1), (5, 7), (256, 256), (300, 131), (128, 129)] {
+        let shared = Frame::from_fn_shared(w, h, pixel);
+        assert_eq!(shared, Frame::from_fn(w, h, pixel), "{w}x{h}");
+        assert!(shared.is_consistent());
+    }
+    assert_eq!(
+        workers_for(64, 64),
+        1,
+        "a small picture is not worth the threads"
+    );
+    assert!((1..=MOST_WORKERS).contains(&workers_for(256, 256)));
+    assert_eq!(workers_for(40_000, 1), 1, "never more threads than rows");
+}
+
+#[test]
+fn bilinear_sampling_interpolates_and_clamps() {
+    let f = Frame::from_fn(2, 1, |x, _| {
+        if x == 0 {
+            [0, 0, 0, 255]
+        } else {
+            [255, 255, 255, 255]
+        }
+    });
+    let mid = f.sample_bilinear(0.5, 0.5);
+    assert!((mid[0] - 0.5).abs() < 1e-9);
+    assert_eq!(f.sample_bilinear(0.0, 0.5)[0], 0.0);
+    assert_eq!(f.sample_bilinear(1.0, 0.5)[0], 1.0);
+    assert_eq!(f.sample_bilinear(-3.0, 9.0)[0], 0.0);
+    assert_eq!(
+        f.sample_bilinear(0.25, 0.5)[0],
+        0.0,
+        "pixel centre of the first texel"
+    );
+    assert!((f.sample_bilinear(0.375, 0.5)[0] - 0.25).abs() < 1e-9);
+}
+
+#[test]
+fn image_round_trip_and_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("img.png");
+    let img = image::RgbaImage::from_fn(4, 3, |x, y| {
+        image::Rgba([x as u8 * 10, y as u8 * 10, 7, 255])
+    });
+    img.save(&path).unwrap();
+    let f = Frame::load(&path).unwrap();
+    assert_eq!((f.width, f.height), (4, 3));
+    assert_eq!(f.pixel(3, 2), [30, 20, 7, 255]);
+    let err = Frame::load(&dir.path().join("nope.png")).unwrap_err();
+    assert!(err.to_string().contains("cannot load image"));
+    std::fs::write(dir.path().join("junk.png"), b"not a png").unwrap();
+    assert!(Frame::load(&dir.path().join("junk.png")).is_err());
+
+    // open_source resolves relative paths against base_dir.
+    let src = Source {
+        id: "i".into(),
+        kind: SourceKind::Image {
+            path: "img.png".into(),
+        },
+    };
+    let mut s = open_source(&src, dir.path()).unwrap();
+    assert_eq!(s.frame(0.0).unwrap().width, 4);
+    assert!(!s.is_live());
+    let abs = Source {
+        id: "i".into(),
+        kind: SourceKind::Image {
+            path: path.to_string_lossy().into(),
+        },
+    };
+    assert!(open_source(&abs, Path::new("/elsewhere")).is_ok());
+}
+
+#[test]
+fn open_source_kinds() {
+    let pat = Source {
+        id: "p".into(),
+        kind: SourceKind::TestPattern {
+            pattern: TestPattern::Grid,
+        },
+    };
+    let mut s = open_source(&pat, Path::new(".")).unwrap();
+    assert_eq!(s.frame(0.0).unwrap().width, PATTERN_SIZE.0);
+    let solid = Source {
+        id: "s".into(),
+        kind: SourceKind::Solid {
+            color: [1.0, 0.5, 0.0, 2.0],
+        },
+    };
+    let mut s = open_source(&solid, Path::new(".")).unwrap();
+    assert_eq!(s.frame(0.0).unwrap().pixel(0, 0), [255, 128, 0, 255]);
+    let spout = Source {
+        id: "sp".into(),
+        kind: SourceKind::Spout {
+            sender: String::new(),
+        },
+    };
+    let r = open_source(&spout, Path::new("."));
+    if cfg!(feature = "spout") {
+        assert!(r.is_ok());
+    } else {
+        let e = r.err().unwrap();
+        assert!(matches!(e, SourceError::Unavailable(_, "spout")));
+        assert!(e.to_string().contains("spout"));
+    }
+}
+
+#[test]
+fn new_kinds_open_and_playback_syncs() {
+    let dir = tempfile::tempdir().unwrap();
+    let seq = dir.path().join("frames");
+    std::fs::create_dir(&seq).unwrap();
+    for i in 0..2 {
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([i * 100, 0, 0, 255]))
+            .save(seq.join(format!("{i}.png")))
+            .unwrap();
+    }
+    let mut p = Project::default();
+    p.sources.push(Source {
+        id: "seq".into(),
+        kind: SourceKind::Sequence {
+            path: "frames".into(),
+            fps: 10.0,
+            playback: Playback::default(),
+        },
+    });
+    p.sources.push(Source {
+        id: "gen".into(),
+        kind: SourceKind::Generator {
+            pattern: lumap_core::project::GeneratorKind::Plasma,
+            speed: 1.0,
+            color: [1.0; 4],
+        },
+    });
+    p.sources.push(Source {
+        id: "vid".into(),
+        kind: SourceKind::Video {
+            path: "missing.mp4".into(),
+            playback: Playback::default(),
+        },
+    });
+    let (mut set, errors) = SourceSet::open(&p, dir.path());
+    assert_eq!(errors.len(), 1, "the missing video fails: {errors:?}");
+    assert!(errors[0].to_string().contains("missing.mp4"));
+    assert!(set.contains("seq") && set.contains("gen") && !set.contains("nope"));
+    set.poll_at(0.0);
+    assert_eq!(set.time(), 0.0);
+    assert_eq!(set.frame("seq").unwrap().pixel(0, 0)[0], 0);
+    set.poll_at(0.15);
+    assert_eq!(set.frame("seq").unwrap().pixel(0, 0)[0], 100);
+    let g0 = Arc::clone(set.frame("gen").unwrap());
+    set.poll_at(0.5);
+    assert!(
+        !Arc::ptr_eq(&g0, set.frame("gen").unwrap()),
+        "generators animate"
+    );
+    assert_eq!(
+        set.live_ids().len(),
+        2,
+        "sequence and generator are live, the fallback is not"
+    );
+    p.sources[0].kind.playback_mut().unwrap().paused = true;
+    set.sync(&p);
+    set.poll_at(1.0);
+    let held = set.frame("seq").unwrap().pixel(0, 0)[0];
+    set.poll_at(1.5);
+    assert_eq!(set.frame("seq").unwrap().pixel(0, 0)[0], held);
+    assert_eq!(
+        resolve("/abs/x.png", Path::new("/base")),
+        PathBuf::from("/abs/x.png")
+    );
+    assert_eq!(
+        resolve("rel.png", Path::new("/base")),
+        PathBuf::from("/base/rel.png")
+    );
+}
+
+#[test]
+fn source_set_falls_back_and_polls() {
+    let mut p = Project::default();
+    p.sources.push(Source {
+        id: "ok".into(),
+        kind: SourceKind::Solid {
+            color: [0.0, 0.0, 1.0, 1.0],
+        },
+    });
+    p.sources.push(Source {
+        id: "bad".into(),
+        kind: SourceKind::Image {
+            path: "missing.png".into(),
+        },
+    });
+    let (mut set, errors) = SourceSet::open(&p, Path::new("."));
+    assert_eq!(errors.len(), 1);
+    assert!(set.frame("ok").is_none(), "nothing cached before poll");
+    set.poll();
+    assert_eq!(set.frame("ok").unwrap().pixel(0, 0), [0, 0, 255, 255]);
+    assert_eq!(
+        set.frame("bad").unwrap().pixel(0, 0),
+        [255, 0, 255, 255],
+        "magenta fallback"
+    );
+    assert!(set.frame("ghost").is_none());
+    assert!(set.live_ids().is_empty());
+    set.insert(
+        "ok".into(),
+        Box::new(StaticSource(Arc::new(Frame::solid(1, 1, [9; 4])))),
+    );
+    assert!(set.frame("ok").is_none(), "cache cleared on insert");
+    set.poll();
+    assert_eq!(set.frame("ok").unwrap().pixel(0, 0), [9; 4]);
+    assert!(missing_frame().is_consistent());
+}
+
+/// Counts what it is asked: a picture, or to rest.
+struct Counted(Arc<std::sync::Mutex<(u32, Vec<f64>)>>);
+
+impl FrameSource for Counted {
+    fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
+        self.0.lock().unwrap().0 += 1;
+        Some(Arc::new(Frame::solid(1, 1, [1; 4])))
+    }
+    fn rests(&self) -> bool {
+        true
+    }
+    fn rest(&mut self, t: f64) {
+        self.0.lock().unwrap().1.push(t);
+    }
+}
+
+#[test]
+fn a_resting_source_is_told_so_instead_of_asked_for_a_picture() {
+    let (mut set, _) = SourceSet::open(&Project::default(), Path::new("."));
+    let asked = Arc::new(std::sync::Mutex::new((0, Vec::new())));
+    set.insert("film".into(), Box::new(Counted(Arc::clone(&asked))));
+    set.set_time(1.0);
+    set.poll_shown(|_| false);
+    assert_eq!(
+        asked.lock().unwrap().0,
+        1,
+        "polled once for a first picture"
+    );
+    for t in [2.0, 3.0] {
+        set.set_time(t);
+        set.poll_shown(|_| false);
+    }
+    assert_eq!(*asked.lock().unwrap(), (1, vec![2.0, 3.0]));
+    set.poll_shown(|id| id == "film");
+    assert_eq!(asked.lock().unwrap().0, 2, "shown again, asked again");
+}
+
+#[test]
+fn a_look_nobody_shows_rests_and_one_with_no_picture_is_polled_once() {
+    use lumap_core::project::GeneratorKind;
+    let mut p = Project::default();
+    for id in ["lit", "dark"] {
+        p.sources.push(Source {
+            id: id.into(),
+            kind: SourceKind::Generator {
+                pattern: GeneratorKind::Plasma,
+                speed: 1.0,
+                color: [1.0; 4],
+            },
+        });
+    }
+    p.sources.push(Source {
+        id: "flat".into(),
+        kind: SourceKind::Solid { color: [1.0; 4] },
+    });
+    let (mut set, _) = SourceSet::open(&p, Path::new("."));
+    let lit = |id: &str| id == "lit";
+    set.set_time(1.0);
+    set.poll_shown(lit);
+    let first: Vec<Arc<Frame>> = ["lit", "dark", "flat"]
+        .iter()
+        .map(|id| Arc::clone(set.frame(id).unwrap()))
+        .collect();
+    set.set_time(2.0);
+    set.poll_shown(lit);
+    assert!(
+        !Arc::ptr_eq(set.frame("lit").unwrap(), &first[0]),
+        "drawn again"
+    );
+    assert!(Arc::ptr_eq(set.frame("dark").unwrap(), &first[1]), "rested");
+    assert!(
+        set.frame("flat").is_some(),
+        "a source that cannot rest is polled"
+    );
+    set.set_time(3.0);
+    set.poll();
+    assert!(
+        !Arc::ptr_eq(set.frame("dark").unwrap(), &first[1]),
+        "poll is everything"
+    );
+}

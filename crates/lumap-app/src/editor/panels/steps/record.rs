@@ -3,7 +3,7 @@
 
 use super::super::super::record::{Ask, Phase, View};
 use super::super::super::Editor;
-use super::super::PanelState;
+use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 
 /// Free disk space for a person: `1.4 GB`, `350 MB`.
@@ -18,39 +18,66 @@ pub fn megabytes(bytes: u64) -> String {
 
 /// What the card says under its button while nothing is recording and nothing has been.
 const WHAT: &str = "Films the wall through the camera into a video file beside the show. \
-                    No sound.";
+                    The show's music is added when it stops.";
 
 /// The card, in the Show step's left panel.
-pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
-    crate::theme::section_header(ui, "Recording");
+pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
     let view: View = state.record.clone();
     let view = &view;
-    ui.horizontal_wrapped(|ui| {
-        match view.phase {
-            Phase::Off => {
-                let button = ui
-                    .add_enabled(view.blocked.is_none(), egui::Button::new("Record the show"))
-                    .on_hover_text("Films the wall through the camera (R)");
-                if button.clicked() {
-                    editor.record_ask = Some(Ask::Start);
-                }
+    let key = ui.make_persistent_id("lumap-record-card-open");
+    let mut details_open =
+        view.active() || ui.data_mut(|d| d.get_temp::<bool>(key).unwrap_or(true));
+    ui.horizontal(|ui| {
+        ui.label(
+            RichText::new("Recording")
+                .family(crate::theme::strong_family())
+                .color(crate::theme::TEXT),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let toggle = ui
+                .small_button(if details_open { "v" } else { ">" })
+                .on_hover_text(if details_open {
+                    "Collapse recording details"
+                } else {
+                    "Expand recording details"
+                });
+            toggle.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::Button, true, "Toggle recording details")
+            });
+            if toggle.clicked() {
+                details_open = !details_open;
+                ui.data_mut(|d| d.insert_temp(key, details_open));
             }
-            Phase::Waiting | Phase::Recording => {
-                if crate::theme::danger_button(ui, "Stop recording")
-                    .on_hover_text("Finishes the video file (R)")
-                    .clicked()
-                {
-                    editor.record_ask = Some(Ask::Stop);
-                }
+            if let Some(pill) = view.pill() {
+                crate::theme::pill(ui, &pill, true);
             }
-            Phase::Finishing => {
-                ui.add_enabled(false, egui::Button::new("Finishing the recording"));
+        });
+    });
+    ui.horizontal_wrapped(|ui| match view.phase {
+        Phase::Off => {
+            let button = ui
+                .add_enabled(view.blocked.is_none(), egui::Button::new("Record the show"))
+                .on_hover_text("Films the wall through the camera (R)");
+            if button.clicked() {
+                editor.record_ask = Some(Ask::Start);
             }
         }
-        if let Some(pill) = view.pill() {
-            crate::theme::pill(ui, &pill, true);
+        Phase::Waiting | Phase::Recording => {
+            if crate::theme::danger_button(ui, "Stop recording")
+                .on_hover_text("Finishes the video file (R)")
+                .clicked()
+            {
+                editor.record_ask = Some(Ask::Stop);
+            }
+        }
+        Phase::Finishing => {
+            ui.spinner();
+            ui.add_enabled(false, egui::Button::new("Finishing the recording"));
         }
     });
+    if !details_open {
+        return;
+    }
     if let Some(free) = view.low_space {
         ui.colored_label(
             crate::theme::LIVE,
@@ -84,7 +111,14 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     ui.label(RichText::new(last.summary()).weak().small());
     if let Some(folder) = last.files.last().and_then(|f| f.parent()) {
         let folder = folder.display().to_string();
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .small_button("Open recordings folder")
+                .on_hover_text(&folder)
+                .clicked()
+            {
+                actions.open_folder = Some(std::path::PathBuf::from(&folder));
+            }
             if ui
                 .small_button("Copy recordings folder")
                 .on_hover_text(&folder)

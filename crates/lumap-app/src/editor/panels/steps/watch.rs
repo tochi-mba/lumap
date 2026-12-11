@@ -47,10 +47,12 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
             );
             let mut sens = z.sensitivity;
             let label = ui.label("Sensitivity");
-            if ui
+            let sens_resp = ui
                 .add(egui::DragValue::new(&mut sens).range(0.2..=5.0).speed(0.05))
-                .labelled_by(label.id)
-                .drag_stopped()
+                .labelled_by(label.id);
+            if sens_resp.drag_stopped()
+                || sens_resp.lost_focus()
+                || (sens_resp.changed() && !sens_resp.dragged())
             {
                 let id = z.id.clone();
                 editor.edit(move |p| {
@@ -59,13 +61,22 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                     }
                 });
             }
-            if ui.small_button(format!("Delete zone {}", z.id)).clicked() {
-                let id = z.id.clone();
-                editor.edit(move |p| {
-                    p.camera.zones.retain(|q| q.id != id);
-                    p.camera.map.forget_zone(&id);
+            ui.push_id(("zone-del", &z.id), |ui| {
+                let del_btn = ui
+                    .small_button("Delete zone")
+                    .on_hover_text(format!("Delete camera zone {}", z.id));
+                let del_label = format!("Delete zone {}", z.id);
+                del_btn.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, del_label.clone())
                 });
-            }
+                if del_btn.clicked() {
+                    let id = z.id.clone();
+                    editor.edit(move |p| {
+                        p.camera.zones.retain(|q| q.id != id);
+                        p.camera.map.forget_zone(&id);
+                    });
+                }
+            });
         });
         // A meter someone can see is worth watching its zone for.
         if ui.is_rect_visible(row.response.rect) {
@@ -95,6 +106,29 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         }
     }
     crate::theme::section_header(ui, "Camera learn");
+    ui.horizontal_wrapped(|ui| {
+        let tgt_lbl = ui.label("Target");
+        egui::ComboBox::from_id_salt("lumap-cam-learn-target")
+            .selected_text(state.cam_address.as_str())
+            .width(135.0)
+            .show_ui(ui, |ui| {
+                for addr in [
+                    "/show/master",
+                    "/cue/go",
+                    "/show/blackout",
+                    "/ambient/on",
+                    "/record/toggle",
+                    "/lightbar/brightness",
+                ] {
+                    ui.selectable_value(&mut state.cam_address, addr.to_string(), addr);
+                }
+            })
+            .response
+            .labelled_by(tgt_lbl.id);
+        let addr_lbl = ui.label("Address");
+        ui.add(egui::TextEdit::singleline(&mut state.cam_address).desired_width(130.0))
+            .labelled_by(addr_lbl.id);
+    });
     ui.horizontal(|ui| {
         for (what, mode) in [
             ("Learn as fader", MidiMode::Fader),
@@ -103,10 +137,10 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
         ] {
             if ui
                 .button(what)
-                .on_hover_text("Drives the address in the MIDI card's Learn address box")
+                .on_hover_text("Drives the Camera learn target address above")
                 .clicked()
             {
-                editor.cam_learn = Some((state.midi_address.trim().to_string(), mode));
+                editor.cam_learn = Some((state.cam_address.trim().to_string(), mode));
             }
         }
     });
@@ -127,19 +161,25 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
                 CamKey::Zone { zone } => zone.clone(),
                 CamKey::Gesture { gesture } => gesture.label().to_string(),
             };
-            if ui
-                .small_button(format!("Forget {what} {}", m.address))
-                .clicked()
-            {
-                let key = m.key.clone();
-                let address = m.address.clone();
-                editor.edit(move |p| {
-                    p.camera
-                        .map
-                        .mappings
-                        .retain(|x| !(x.key == key && x.address == address));
+            ui.push_id(("cam-forget", &m.key, &m.address), |ui| {
+                let forget_btn = ui
+                    .small_button("Forget")
+                    .on_hover_text(format!("Forget {what} {}", m.address));
+                let forget_label = format!("Forget {what} {}", m.address);
+                forget_btn.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, forget_label.clone())
                 });
-            }
+                if forget_btn.clicked() {
+                    let key = m.key.clone();
+                    let address = m.address.clone();
+                    editor.edit(move |p| {
+                        p.camera
+                            .map
+                            .mappings
+                            .retain(|x| !(x.key == key && x.address == address));
+                    });
+                }
+            });
         });
     }
 }
@@ -189,10 +229,18 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
             [frame.width as usize, frame.height as usize],
             &frame.rgba,
         );
-        let tex = ui
-            .ctx()
-            .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
-        state.camera_tex = Some((t, tex));
+        match &mut state.camera_tex {
+            Some((at, tex)) => {
+                tex.set(image, egui::TextureOptions::LINEAR);
+                *at = t;
+            }
+            None => {
+                let tex =
+                    ui.ctx()
+                        .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
+                state.camera_tex = Some((t, tex));
+            }
+        }
     }
     let Some((_, tex)) = &state.camera_tex else {
         return;

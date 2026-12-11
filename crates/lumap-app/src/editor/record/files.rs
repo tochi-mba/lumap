@@ -22,6 +22,16 @@ pub const LOW: u64 = 2 * 1024 * 1024 * 1024;
 const LEFTOVER_AGE: Duration = Duration::from_secs(60);
 /// The longest show name a file name carries.
 const NAME_CHARS: usize = 60;
+/// What a film ends in while the music is laid under it, beside the silent one.
+const SOUND_SUFFIX: &str = ".sound.tmp";
+
+/// Where the film `file` is written with its music before it takes the silent one's place.
+pub fn sound_temp(file: &Path) -> PathBuf {
+    let stem = file.file_stem().unwrap_or(file.as_os_str());
+    let mut name = stem.to_os_string();
+    name.push(SOUND_SUFFIX);
+    file.with_file_name(name)
+}
 
 /// What a recording needs to know about where it goes.
 #[derive(Clone)]
@@ -32,6 +42,10 @@ pub struct Plan {
     pub folders: Vec<PathBuf>,
     /// Reads the free disk space.
     pub space: Space,
+    /// The part of the camera's picture recorded (left, top, right, bottom, as shares of it):
+    /// where the projectors show, at the picture's shape (see [`lumap_sources::record::crop`]). `None` records
+    /// the whole picture.
+    pub crop: Option<[f64; 4]>,
 }
 
 /// The real disk: the free space of the nearest folder that exists.
@@ -162,7 +176,8 @@ pub fn finish(encoders: &dyn Encoders, part: &Path, done: &Path) -> Option<PathB
 
 /// Finishes the part files that recordings left in `dir` when lumap or the computer stopped
 /// under them. A part file touched in the last minute may be another lumap's recording and is
-/// left alone, as is one that cannot be read. Returns how many were finished.
+/// left alone, as is one that cannot be read. Returns how many were finished. A film with sound
+/// that was never completed is removed: its silent film is there.
 pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> usize {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
@@ -171,9 +186,11 @@ pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> usize 
     for entry in entries.flatten() {
         let part = entry.path();
         let file = entry.file_name().to_string_lossy().into_owned();
-        let Some(stem) = file.strip_suffix(PART_SUFFIX) else {
+        let half_made = file.ends_with(SOUND_SUFFIX);
+        let stem = file.strip_suffix(PART_SUFFIX);
+        if stem.is_none() && !half_made {
             continue;
-        };
+        }
         let Ok(meta) = entry.metadata() else {
             continue;
         };
@@ -184,6 +201,11 @@ pub fn leftovers(encoders: &dyn Encoders, dir: &Path, now: SystemTime) -> usize 
         if age.is_none_or(|age| age < LEFTOVER_AGE) {
             continue;
         }
+        let Some(stem) = stem else {
+            // A film with sound that was never completed.
+            let _ = std::fs::remove_file(&part);
+            continue;
+        };
         if meta.len() == 0 {
             let _ = std::fs::remove_file(&part);
             continue;
@@ -323,6 +345,16 @@ mod tests {
         for n in 1..=3 {
             assert!(!part(&format!("Dream - take 0{n}")).exists());
         }
+        // A film with sound that was never completed goes, once it is nobody's; its silent
+        // film stays.
+        let half = sound_temp(&dir.path().join("Dream - take 01.mp4"));
+        assert_eq!(half, dir.path().join("Dream - take 01.sound.tmp"));
+        assert_eq!(sound_temp(Path::new("a.b.mp4")), Path::new("a.b.sound.tmp"));
+        std::fs::write(&half, b"half").unwrap();
+        assert_eq!(leftovers(&fake, dir.path(), SystemTime::now()), 0);
+        assert!(half.exists());
+        assert_eq!(leftovers(&fake, dir.path(), later), 0);
+        assert!(!half.exists() && read("Dream - take 01.mp4") == b"one");
         // One that cannot be read is left where it is.
         std::fs::write(part("Dream - take 04"), b"broken").unwrap();
         fake.tidy_fails(true);

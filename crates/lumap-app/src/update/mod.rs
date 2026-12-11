@@ -44,8 +44,13 @@ pub struct CheckUi {
     pub detail: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CheckKind {
+    Auto,
+    Manual,
+}
+
 /// The updater as the editor sees it.
-#[allow(clippy::struct_excessive_bools)]
 pub struct Updater {
     worker: Worker,
     dir: PathBuf,
@@ -54,8 +59,7 @@ pub struct Updater {
     /// Set when the installer has been started: the app should close.
     pub closing: bool,
     check_requested: bool,
-    check_in_flight: bool,
-    manual_in_flight: bool,
+    in_flight: Option<CheckKind>,
     check_feedback: Option<String>,
 }
 
@@ -112,8 +116,7 @@ impl Updater {
             running,
             closing: false,
             check_requested: false,
-            check_in_flight: false,
-            manual_in_flight: false,
+            in_flight: None,
             check_feedback: None,
         }
     }
@@ -172,8 +175,7 @@ impl Updater {
             }
             if !moment.show_mode && !moment.outputs_open {
                 self.check_requested = false;
-                self.manual_in_flight = true;
-                self.check_in_flight = true;
+                self.in_flight = Some(CheckKind::Manual);
                 if let Some(current) = self.running {
                     self.worker.start_check(current);
                 }
@@ -189,7 +191,7 @@ impl Updater {
         );
         if let Some(current) = self.running {
             if flow::should_check(settings, moment, due, false) {
-                self.check_in_flight = true;
+                self.in_flight = Some(CheckKind::Auto);
                 self.worker.start_check(current);
                 return message;
             }
@@ -210,8 +212,7 @@ impl Updater {
     ) -> Option<String> {
         match event {
             Event::Checked(Ok(offer)) => {
-                self.check_in_flight = false;
-                let manual = std::mem::take(&mut self.manual_in_flight);
+                let manual = self.in_flight.take() == Some(CheckKind::Manual);
                 settings.last_check = Some(now_unix);
                 let news = flow::after_check(settings, offer.as_ref());
                 if settings.pending.is_none() {
@@ -225,8 +226,7 @@ impl Updater {
                 news.or_else(|| manual.then_some(result))
             }
             Event::Checked(Err(why)) => {
-                self.check_in_flight = false;
-                let manual = std::mem::take(&mut self.manual_in_flight);
+                let manual = self.in_flight.take() == Some(CheckKind::Manual);
                 log::info!("update check failed: {why}");
                 let result = format!("Couldn't check for updates: {why}");
                 self.check_feedback = Some(result.clone());
@@ -296,7 +296,7 @@ impl Updater {
     /// The live state of the one-click update controls.
     pub fn check_ui(&self, moment: Moment) -> CheckUi {
         let safe = !moment.show_mode && !moment.outputs_open;
-        let checking = self.check_requested || self.check_in_flight;
+        let checking = self.check_requested || self.in_flight.is_some();
         let enabled = safe && !checking && !self.worker.busy() && !self.closing;
         let detail = if !safe {
             "Close projector windows and leave show mode to check for updates.".to_string()

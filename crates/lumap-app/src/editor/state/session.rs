@@ -87,14 +87,78 @@ impl Editor {
             .filter(|o| o.enabled)
             .map(|o| o.id.clone())
             .collect();
+        self.ambient
+            .arrive(self.sources.time(), self.project.ambient.after_seconds);
         self.status = "show mode: press Escape twice to leave".into();
     }
 
     /// Leaves show mode.
     pub fn exit_show_mode(&mut self) {
+        self.write_kept(f64::INFINITY);
         self.show_mode = false;
         self.escape_armed = None;
         self.status = "editing".into();
+    }
+
+    /// Applies a saved or imported `.lumap-map.toml` room mapping to the current show as a
+    /// single undoable step (preserving existing surface content by id) and reloads companion
+    /// camera scans.
+    pub fn apply_mapping_file(
+        &mut self,
+        map_path: &Path,
+    ) -> Result<lumap_core::mapping::ApplyReport, String> {
+        if self.show_mode {
+            return Err("Leave show mode to apply a mapping.".into());
+        }
+        let mut applied_name = String::new();
+        let mut out_report = lumap_core::mapping::ApplyReport::default();
+        let mut err_msg: Option<String> = None;
+        let show_path = self.path.clone();
+
+        self.edit(
+            |p| match crate::mappings::apply_to_project(p, show_path.as_deref(), map_path) {
+                Ok((m, rep)) => {
+                    applied_name = m.name;
+                    out_report = rep;
+                }
+                Err(e) => err_msg = Some(e),
+            },
+        );
+        if let Some(e) = err_msg {
+            return Err(e);
+        }
+
+        self.extra_selected.clear();
+        self.selection = self
+            .project
+            .outputs
+            .first()
+            .map(|o| Selection::Output(o.id.clone()))
+            .unwrap_or(Selection::None);
+        let base = self.base_dir();
+        self.scans.sync(&self.project, &base);
+        self.reload_sources();
+
+        let label = if applied_name.trim().is_empty() {
+            map_path
+                .file_stem()
+                .map_or_else(|| "mapping".into(), |s| s.to_string_lossy().into_owned())
+        } else {
+            applied_name
+        };
+        self.status = if out_report.scans > 0 {
+            format!(
+                "Loaded spot \"{label}\" ({} projector(s), {} surface(s) + scan). \
+                 Moved the projector slightly? Run Check alignment.",
+                out_report.outputs, out_report.surfaces
+            )
+        } else {
+            format!(
+                "Loaded spot \"{label}\" ({} projector(s), {} surface(s)).",
+                out_report.outputs, out_report.surfaces
+            )
+        };
+        Ok(out_report)
     }
 
     /// Handles an Escape press; in show mode two presses within `window` exit. Returns true

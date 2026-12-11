@@ -1,0 +1,702 @@
+//! Simulated room view, granular zone masking, and zone analytics for the AI Companion.
+//!
+//! Renders what an external AI agent sees on the target projector — either clean, blurred/shadowed
+//! through scanned room optics, split side-by-side, or raw live camera (when permitted) — with
+//! optional exclusion masks for blurry zones, shadows, user dead zones, and unmapped areas.
+
+use super::Editor;
+use image::codecs::png::PngEncoder;
+use image::{ImageEncoder, Rgba, RgbaImage};
+use lumap_core::companion::{
+    CellState, CompanionConfig, CompanionViewMode, CompanionVisionConfig, SafeMap, ZoneMaskStyle,
+    PROTOCOL_VERSION,
+};
+use lumap_core::project::Project;
+use lumap_core::undo::Command;
+use lumap_render::focus;
+use lumap_render::software;
+use serde_json::{json, Value};
+
+#[derive(Debug)]
+pub(super) struct SetCompanion {
+    pub(super) before: CompanionConfig,
+    pub(super) after: CompanionConfig,
+}
+
+impl Command<Project> for SetCompanion {
+    fn apply(&self, p: &mut Project) {
+        p.companion.clone_from(&self.after);
+    }
+    fn revert(&self, p: &mut Project) {
+        p.companion.clone_from(&self.before);
+    }
+    fn coalesce_key(&self) -> Option<String> {
+        Some(String::from("companion"))
+    }
+    fn merge(&mut self, later: &dyn Command<Project>) -> bool {
+        match later.as_any().downcast_ref::<Self>() {
+            Some(l) => {
+                self.after.clone_from(&l.after);
+                true
+            }
+            _ => false,
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Non-blocking OS speech synthesis (Windows SAPI, macOS `say`, Linux `spd-say`/`espeak`).
+pub(super) fn speak_text_async(text: &str) {
+    let clean: String = text
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '\'' | '"' | '`' | '$' | ';') {
+                ' '
+            } else {
+                c
+            }
+        })
+        .take(240)
+        .collect();
+    if clean.trim().is_empty() {
+        return;
+    }
+    std::thread::Builder::new()
+        .name("lumap-companion-tts".into())
+        .spawn(move || {
+            #[cfg(target_os = "windows")]
+            {
+                let script = format!(
+                    "Add-Type -AssemblyName System.Speech; \
+                     $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
+                     $s.Speak('{clean}');"
+                );
+                let _ = std::process::Command::new("powershell")
+                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+                    .output();
+            }
+            #[cfg(target_os = "macos")]
+            {
+                let _ = std::process::Command::new("say").arg(&clean).output();
+            }
+            #[cfg(all(unix, not(target_os = "macos")))]
+            {
+                if std::process::Command::new("spd-say")
+                    .arg(&clean)
+                    .output()
+                    .is_err()
+                {
+                    let _ = std::process::Command::new("espeak").arg(&clean).output();
+                }
+            }
+        })
+        .ok();
+}
+
+pub(crate) const OPTICS_CELLS: u32 = 48;
+
+/// Owned, thread-safe snapshot for rendering what the AI Companion sees off the UI thread.
+pub struct CompanionViewSnapshot {
+    cfg: CompanionVisionConfig,
+    out_w: u32,
+    scene: Option<lumap_render::Scene>,
+    scan: Option<std::sync::Arc<crate::editor::scan::ScanData>>,
+    safe_map: Option<SafeMap>,
+    safe_spots: Vec<lumap_core::companion::SafeSpot>,
+    dead_zones: Vec<lumap_core::companion::DeadZone>,
+    surface_rects: Vec<(String, [f32; 4])>,
+    camera_rgba: Option<lumap_vision::Rgba>,
+}
+
+/// Captures a lightweight, thread-safe snapshot of everything needed to render the Companion's
+/// view on a background worker thread.
+pub fn snapshot_for_companion_view(
+    editor: &mut Editor,
+    camera_rgba: Option<&lumap_vision::Rgba>,
+    cfg: &CompanionVisionConfig,
+) -> Result<CompanionViewSnapshot, String> {
+    let cfg = cfg.clone().sanitised();
+    if !cfg.enabled {
+        return Err("AI companion vision feed is disabled.".into());
+    }
+    if cfg.mode == CompanionViewMode::LiveCamera && !editor.project.companion.allow_camera_view {
+        return Err(
+            "Live camera view for AI companion is disabled by user privacy setting.".into(),
+        );
+    }
+    let out_id = editor
+        .companion_projector()
+        .ok_or_else(|| "No projector configured for AI companion.".to_string())?;
+    if editor.companion.safe_map.is_none() {
+        editor.rebuild_companion_safe_map();
+    }
+    if cfg.mode == CompanionViewMode::LiveCamera && camera_rgba.is_none() {
+        return Err("No live camera frame available right now.".into());
+    }
+    let scene = if cfg.mode == CompanionViewMode::LiveCamera {
+        None
+    } else {
+        crate::editor::helpers::scene_for_companion(editor, &out_id, cfg.include_self)
+    };
+    let out_w = editor
+        .project
+        .output(&out_id)
+        .map_or(1920, |o| o.width)
+        .max(1);
+    Ok(CompanionViewSnapshot {
+        surface_rects: editor.companion_surface_rects(&out_id),
+        scan: editor.scans.get(&out_id),
+        safe_map: editor.companion.safe_map.clone(),
+        safe_spots: editor.companion.safe_spots.clone(),
+        dead_zones: editor.project.companion.dead_zones.clone(),
+        camera_rgba: camera_rgba.cloned(),
+        cfg,
+        out_w,
+        scene,
+    })
+}
+
+/// Renders a previously captured [`CompanionViewSnapshot`] into an RGBA image.
+pub fn render_snapshot(snap: CompanionViewSnapshot) -> Result<RgbaImage, String> {
+    let cfg = &snap.cfg;
+    let (w, h) = (cfg.width, cfg.height);
+    let mut img = if cfg.mode == CompanionViewMode::LiveCamera {
+        let cam = snap
+            .camera_rgba
+            .as_ref()
+            .ok_or_else(|| "No live camera frame available right now.".to_string())?;
+        resample_vision_rgba(cam, w, h)
+    } else {
+        let clean = match snap.scene {
+            Some(ref scene) => software::render_at(scene, w, h),
+            None => RgbaImage::from_pixel(w, h, Rgba([0, 0, 0, 255])),
+        };
+        if matches!(
+            cfg.mode,
+            CompanionViewMode::SimulatedWall | CompanionViewMode::SplitCompare
+        ) {
+            apply_room_simulation(snap.scan.as_deref(), snap.out_w, &clean, cfg)
+        } else {
+            clean
+        }
+    };
+
+    if let Some(map) = &snap.safe_map {
+        apply_zone_mask(&mut img, map, cfg);
+    }
+    draw_annotations(&snap, &mut img, cfg);
+    Ok(img)
+}
+
+/// Renders what the AI companion sees into an RGBA image according to `cfg`.
+pub fn render_companion_view(
+    editor: &mut Editor,
+    camera_rgba: Option<&lumap_vision::Rgba>,
+    cfg: &CompanionVisionConfig,
+) -> Result<RgbaImage, String> {
+    let snap = snapshot_for_companion_view(editor, camera_rgba, cfg)?;
+    render_snapshot(snap)
+}
+
+fn apply_room_simulation(
+    scan: Option<&crate::editor::scan::ScanData>,
+    out_w: u32,
+    clean: &RgbaImage,
+    cfg: &CompanionVisionConfig,
+) -> RgbaImage {
+    let Some(scan) = scan else {
+        return clean.clone();
+    };
+    let shared_optics = scan.room_optics();
+    let owned_optics;
+    let optics = if cfg.simulate_blur && cfg.simulate_shadows && cfg.simulate_washout {
+        &*shared_optics
+    } else {
+        let mut o = (*shared_optics).clone();
+        if !cfg.simulate_blur {
+            o.clear_blur();
+        }
+        if !cfg.simulate_shadows {
+            o.light.fill(1.0);
+        }
+        if !cfg.simulate_washout {
+            o.ambient.fill(0.0);
+        }
+        owned_optics = o;
+        &owned_optics
+    };
+    let scale = clean.width() as f32 / out_w as f32;
+    let sim = focus::simulate(clean, optics, scale);
+    if cfg.mode != CompanionViewMode::SplitCompare {
+        return sim;
+    }
+    let (w, h) = (clean.width(), clean.height());
+    let mid = w / 2;
+    RgbaImage::from_fn(w, h, |x, y| {
+        if x.abs_diff(mid) <= 1 {
+            Rgba([215, 255, 63, 255])
+        } else if x < mid {
+            *clean.get_pixel(x, y)
+        } else {
+            *sim.get_pixel(x, y)
+        }
+    })
+}
+
+fn resample_vision_rgba(src: &lumap_vision::Rgba, w: u32, h: u32) -> RgbaImage {
+    if src.width == 0 || src.height == 0 {
+        return RgbaImage::from_pixel(w, h, Rgba([0, 0, 0, 255]));
+    }
+    RgbaImage::from_fn(w, h, |x, y| {
+        let sx = ((f64::from(x) + 0.5) / f64::from(w) * f64::from(src.width))
+            .floor()
+            .clamp(0.0, f64::from(src.width - 1)) as u32;
+        let sy = ((f64::from(y) + 0.5) / f64::from(h) * f64::from(src.height))
+            .floor()
+            .clamp(0.0, f64::from(src.height - 1)) as u32;
+        Rgba(src.get(sx, sy))
+    })
+}
+
+fn apply_zone_mask(img: &mut RgbaImage, map: &SafeMap, cfg: &CompanionVisionConfig) {
+    if !(cfg.mask_blurry_zones
+        || cfg.mask_shadow_zones
+        || cfg.mask_user_dead_zones
+        || cfg.mask_unmapped_areas)
+    {
+        return;
+    }
+    let (w, h) = (img.width().max(1), img.height().max(1));
+    for y in 0..h {
+        let iy = ((y as usize * map.height) / h as usize).min(map.height.saturating_sub(1));
+        for x in 0..w {
+            let ix = ((x as usize * map.width) / w as usize).min(map.width.saturating_sub(1));
+            let cell = map.cells[iy * map.width + ix];
+            let excluded = match cell {
+                CellState::AutoBlur => cfg.mask_blurry_zones,
+                CellState::AutoShadow => cfg.mask_shadow_zones,
+                CellState::UserDeadZone => cfg.mask_user_dead_zones,
+                CellState::AutoClutter => cfg.mask_user_dead_zones || cfg.mask_blurry_zones,
+                CellState::Unmapped => cfg.mask_unmapped_areas,
+                CellState::Clear => false,
+            };
+            if !excluded {
+                continue;
+            }
+            let px = img.get_pixel_mut(x, y);
+            match cfg.mask_fill {
+                ZoneMaskStyle::Black => *px = Rgba([0, 0, 0, 255]),
+                ZoneMaskStyle::Transparent => *px = Rgba([0, 0, 0, 0]),
+                ZoneMaskStyle::DimHatched => {
+                    let stripe = (x + y) % 8 == 0;
+                    if stripe {
+                        *px = match cell {
+                            CellState::AutoBlur => Rgba([245, 158, 11, 255]),
+                            CellState::AutoShadow => Rgba([139, 92, 246, 255]),
+                            CellState::UserDeadZone => Rgba([239, 68, 68, 255]),
+                            CellState::AutoClutter => Rgba([251, 146, 60, 255]),
+                            _ => Rgba([148, 163, 184, 255]),
+                        };
+                    } else {
+                        px.0[0] = (u16::from(px.0[0]) / 6) as u8;
+                        px.0[1] = (u16::from(px.0[1]) / 6) as u8;
+                        px.0[2] = (u16::from(px.0[2]) / 6) as u8;
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn draw_annotations(
+    snap: &CompanionViewSnapshot,
+    img: &mut RgbaImage,
+    cfg: &CompanionVisionConfig,
+) {
+    if cfg.annotate_surfaces {
+        for (_, rect) in &snap.surface_rects {
+            draw_rect_outline(img, *rect, [56, 189, 248, 255]);
+        }
+    }
+    if cfg.annotate_dead_zones {
+        for z in &snap.dead_zones {
+            draw_rect_outline(img, z.rect, [239, 68, 68, 255]);
+        }
+    }
+    if cfg.annotate_safe_spots {
+        let (w, h) = (img.width() as i32, img.height() as i32);
+        for spot in snap.safe_spots.iter().take(4) {
+            let cx = (spot.x * w as f32).round() as i32;
+            let cy = (spot.y * h as f32).round() as i32;
+            for d in -4..=4 {
+                set_px(img, cx + d, cy, [215, 255, 63, 255]);
+                set_px(img, cx, cy + d, [215, 255, 63, 255]);
+            }
+        }
+    }
+}
+
+fn draw_rect_outline(img: &mut RgbaImage, rect: [f32; 4], rgba: [u8; 4]) {
+    let (w, h) = (img.width() as i32, img.height() as i32);
+    if w <= 0 || h <= 0 {
+        return;
+    }
+    let x0 = (rect[0].clamp(0.0, 1.0) * (w - 1) as f32).round() as i32;
+    let y0 = (rect[1].clamp(0.0, 1.0) * (h - 1) as f32).round() as i32;
+    let x1 = ((rect[0] + rect[2]).clamp(0.0, 1.0) * (w - 1) as f32).round() as i32;
+    let y1 = ((rect[1] + rect[3]).clamp(0.0, 1.0) * (h - 1) as f32).round() as i32;
+    for x in x0..=x1 {
+        set_px(img, x, y0, rgba);
+        set_px(img, x, y1, rgba);
+    }
+    for y in y0..=y1 {
+        set_px(img, x0, y, rgba);
+        set_px(img, x1, y, rgba);
+    }
+}
+
+fn set_px(img: &mut RgbaImage, x: i32, y: i32, rgba: [u8; 4]) {
+    if x >= 0 && y >= 0 && (x as u32) < img.width() && (y as u32) < img.height() {
+        img.put_pixel(x as u32, y as u32, Rgba(rgba));
+    }
+}
+
+/// Encodes `img` to fast-compressed PNG bytes.
+pub fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
+    use image::codecs::png::{CompressionType, FilterType};
+    let mut bytes = Vec::with_capacity((img.width() as usize * img.height() as usize) + 256);
+    PngEncoder::new_with_quality(&mut bytes, CompressionType::Fast, FilterType::Sub)
+        .write_image(
+            img.as_raw(),
+            img.width(),
+            img.height(),
+            image::ExtendedColorType::Rgba8,
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
+}
+
+/// True when an external client recently polled `/api/companion/view.png` and another frame
+/// should be prepared (up to 2 Hz, without overlapping background encodes).
+#[must_use]
+pub fn should_publish_companion_view(editor: &Editor, now: std::time::Instant) -> bool {
+    if editor.power.pause_previews && !editor.show_mode {
+        return false;
+    }
+    let Some(remote) = &editor.remote else {
+        return false;
+    };
+    if !editor.project.companion.enabled || !editor.project.companion.vision.enabled {
+        return false;
+    }
+    if editor
+        .companion
+        .view_worker_busy
+        .load(std::sync::atomic::Ordering::Acquire)
+    {
+        return false;
+    }
+    if !remote.recent_view_request(15) {
+        return false;
+    }
+    editor
+        .companion
+        .last_view_png_at
+        .is_none_or(|t| now.saturating_duration_since(t) >= std::time::Duration::from_millis(500))
+}
+
+struct BusyGuard(std::sync::Arc<std::sync::atomic::AtomicBool>);
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Renders and encodes `/api/companion/view.png` on a background worker thread at up to 2 Hz
+/// while Remote & Companion vision are actively polled.
+pub fn maybe_publish_companion_view(
+    editor: &mut Editor,
+    camera_rgba: Option<&lumap_vision::Rgba>,
+    now: std::time::Instant,
+) {
+    if editor.remote.is_none() {
+        return;
+    }
+    if !editor.project.companion.enabled || !editor.project.companion.vision.enabled {
+        if editor.companion.cached_remote_view_png.take().is_some() {
+            if let Some(r) = &editor.remote {
+                r.publish_companion_view(None);
+            }
+        }
+        return;
+    }
+    let mode = editor.project.companion.vision.mode;
+    if mode == CompanionViewMode::LiveCamera
+        && (!editor.project.companion.allow_camera_view || camera_rgba.is_none())
+    {
+        if !editor.project.companion.allow_camera_view
+            && editor.companion.cached_remote_view_png.take().is_some()
+        {
+            if let Some(r) = &editor.remote {
+                r.publish_companion_view(None);
+            }
+        }
+        return;
+    }
+    if !should_publish_companion_view(editor, now) {
+        return;
+    }
+    let cfg = editor.project.companion.vision.clone();
+    let Ok(snap) = snapshot_for_companion_view(editor, camera_rgba, &cfg) else {
+        return;
+    };
+    let Some(target) = editor
+        .remote
+        .as_ref()
+        .map(lumap_control::web::RemoteServer::view_png_target)
+    else {
+        return;
+    };
+    let busy = std::sync::Arc::clone(&editor.companion.view_worker_busy);
+    if busy
+        .compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Relaxed,
+        )
+        .is_err()
+    {
+        return;
+    }
+    editor.companion.last_view_png_at = Some(now);
+    let spawn = std::thread::Builder::new()
+        .name("lumap-companion-view".into())
+        .spawn(move || {
+            let _guard = BusyGuard(busy);
+            if let Ok(img) = render_snapshot(snap) {
+                if let Ok(png) = encode_png(&img) {
+                    if let Ok(mut slot) = target.lock() {
+                        *slot = Some(png);
+                    }
+                }
+            }
+        });
+    if spawn.is_err() {
+        editor
+            .companion
+            .view_worker_busy
+            .store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Structured spatial legibility report returned by `GET /api/companion/zones` and
+/// `GET /lab/companion/zones.json`.
+#[must_use]
+pub fn companion_zones_json(editor: &Editor) -> Value {
+    let cfg = &editor.project.companion;
+    let out_id = editor.companion_projector();
+    let surfaces = out_id
+        .as_deref()
+        .map(|id| editor.companion_surface_rects(id))
+        .unwrap_or_default();
+    let (counts, stats, blurry_rects, shadow_rects, clutter_rects, unmapped_rects) =
+        match &editor.companion.safe_map {
+            Some(map) => (
+                map.dead_zone_counts(),
+                map.surface_stats(cfg, &surfaces),
+                map.excluded_rects(CellState::AutoBlur),
+                map.excluded_rects(CellState::AutoShadow),
+                map.excluded_rects(CellState::AutoClutter),
+                map.excluded_rects(CellState::Unmapped),
+            ),
+            None => (
+                (0, 0, 0),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+            ),
+        };
+    let room_features: Vec<Value> = out_id
+        .as_deref()
+        .and_then(|id| editor.scans.get(id))
+        .map(|scan| {
+            scan.features
+                .iter()
+                .map(|f| {
+                    let rect = super::companion::norm_outline_rect(&f.outline)
+                        .unwrap_or([0.0, 0.0, 0.0, 0.0]);
+                    json!({
+                        "id": f.id,
+                        "kind": f.kind.name(),
+                        "keep_dark": f.keep_dark,
+                        "score": f.score,
+                        "rect": rect,
+                    })
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    json!({
+        "protocol": PROTOCOL_VERSION,
+        "projector": out_id,
+        "vision": cfg.vision,
+        "permissions": {
+            "allow_camera_view": cfg.allow_camera_view,
+            "allow_ai_vision_override": cfg.allow_ai_vision_override,
+        },
+        "surface_policy": {
+            "allowed_surfaces": cfg.allowed_surfaces,
+            "blocked_surfaces": cfg.blocked_surfaces,
+        },
+        "dead_zone_cells": {
+            "too_blurry": counts.0,
+            "shadow": counts.1,
+            "user": counts.2,
+        },
+        "surfaces": stats,
+        "blurry_rects": blurry_rects,
+        "shadow_rects": shadow_rects,
+        "clutter_rects": clutter_rects,
+        "unmapped_rects": unmapped_rects,
+        "room_features": room_features,
+        "dead_zones": cfg.dead_zones,
+        "safe_spots": editor.companion.safe_spots,
+    })
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+    use lumap_vision::{Gray, Rgba as VisionRgba};
+
+    #[test]
+    fn simulated_wall_toggles_blur_and_shadows_independently() {
+        let mut editor = Editor::new(demo_project(), None);
+        editor.companion_settings(|c| c.enabled = true);
+        let mut scan = crate::editor::wall::tests::leaning_scan("wall");
+        let (w, h) = (scan.white.width, scan.white.height);
+        scan.sharp = VisionRgba::from_fn(w, h, |_, _| [10, 20, 40, 80]);
+        scan.black = Gray::from_fn(w, h, |_, _| 5);
+        scan.white = Gray::from_fn(w, h, |_, _| 25);
+        let out_id = editor.companion_projector().unwrap();
+        scan.projector = out_id;
+        editor.scans.put(scan);
+
+        let clean = render_companion_view(
+            &mut editor,
+            None,
+            &CompanionVisionConfig {
+                mode: CompanionViewMode::CleanProjector,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let shadowed = render_companion_view(
+            &mut editor,
+            None,
+            &CompanionVisionConfig {
+                mode: CompanionViewMode::SimulatedWall,
+                simulate_blur: false,
+                simulate_shadows: true,
+                simulate_washout: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let clear = render_companion_view(
+            &mut editor,
+            None,
+            &CompanionVisionConfig {
+                mode: CompanionViewMode::SimulatedWall,
+                simulate_blur: false,
+                simulate_shadows: false,
+                simulate_washout: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_ne!(clean, shadowed);
+        assert_eq!(clean, clear);
+    }
+
+    #[test]
+    fn mask_blurry_zones_removes_blurry_cells_in_black_and_transparent_modes() {
+        let mut editor = Editor::new(demo_project(), None);
+        editor.companion_settings(|c| c.enabled = true);
+        let map = SafeMap::build(
+            &editor.project.companion,
+            &[("wall".into(), [0.0, 0.0, 1.0, 1.0])],
+            Some((2, 1, &[Some(30.0), Some(1.0)])),
+            Some((2, 1, &[1.0, 1.0])),
+        );
+        editor.companion.safe_map = Some(map);
+
+        let black = render_companion_view(
+            &mut editor,
+            None,
+            &CompanionVisionConfig {
+                mode: CompanionViewMode::CleanProjector,
+                mask_blurry_zones: true,
+                mask_fill: ZoneMaskStyle::Black,
+                width: 160,
+                height: 90,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(black.get_pixel(10, 45).0, [0, 0, 0, 255]);
+
+        let alpha = render_companion_view(
+            &mut editor,
+            None,
+            &CompanionVisionConfig {
+                mode: CompanionViewMode::CleanProjector,
+                mask_blurry_zones: true,
+                mask_fill: ZoneMaskStyle::Transparent,
+                width: 160,
+                height: 90,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(alpha.get_pixel(10, 45).0, [0, 0, 0, 0]);
+        assert_eq!(alpha.get_pixel(140, 45).0[3], 255);
+    }
+
+    #[test]
+    fn camera_view_is_refused_unless_privacy_flag_enabled() {
+        let mut editor = Editor::new(demo_project(), None);
+        let err = render_companion_view(
+            &mut editor,
+            None,
+            &CompanionVisionConfig {
+                mode: CompanionViewMode::LiveCamera,
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+        assert!(err.contains("privacy"));
+
+        editor.companion_settings(|c| c.allow_camera_view = true);
+        let cam = VisionRgba::from_fn(32, 18, |_, _| [10, 200, 30, 255]);
+        let img = render_companion_view(
+            &mut editor,
+            Some(&cam),
+            &CompanionVisionConfig {
+                mode: CompanionViewMode::LiveCamera,
+                width: 160,
+                height: 90,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(img.get_pixel(80, 45).0, [10, 200, 30, 255]);
+    }
+}

@@ -92,15 +92,14 @@ impl Step {
 
 /// The top bar: brand, show name, step tabs, the menu, undo, identify, blackout, master and Go
 /// live.
-#[allow(clippy::too_many_lines)]
 pub fn top_bar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
     settings: &Settings,
+    readiness: &crate::editor::state::Readiness,
     actions: &mut Actions,
 ) {
-    let readiness = editor.readiness();
     egui::Panel::top("lumap-top").show(ui, |ui| {
         let width_id = ui.scope_id().with("lumap-top-controls-width");
         let needed = ui
@@ -124,14 +123,14 @@ pub fn top_bar(
                 &mut state.draft,
                 "show-name",
                 &current,
-                170.0,
+                130.0,
                 "Untitled show",
             );
             r.labelled_by(label.id).on_hover_text("The show's name");
             if let Some(name) = done {
                 editor.edit(|p| p.name = name.trim().to_string());
             }
-            ui.add_space(10.0);
+            ui.add_space(6.0);
             for step in Step::ALL {
                 let current = state.step == step;
                 if crate::theme::step_tab(
@@ -139,7 +138,7 @@ pub fn top_bar(
                     step.number(),
                     step.label(),
                     current,
-                    step.done(&readiness),
+                    step.done(readiness),
                 )
                 .on_hover_text(format!("Press {} to come here", step.number()))
                 .clicked()
@@ -185,6 +184,7 @@ fn top_controls(
         if let Some(pill) = state.record.pill() {
             crate::theme::pill(ui, &pill, true);
         }
+        super::steps::ambient::sound_toggle(ui, editor);
         let blackout = editor.project.blackout;
         if ui
             .add(
@@ -212,21 +212,37 @@ fn top_controls(
         {
             editor.identify(Instant::now());
         }
+        let redo_hover = editor.history.redo_label().map_or_else(
+            || "Ctrl+Y or Ctrl+Shift+Z".to_string(),
+            |label| format!("Redo: {label} (Ctrl+Y or Ctrl+Shift+Z)"),
+        );
         if ui
             .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
-            .on_hover_text("Ctrl+Y or Ctrl+Shift+Z")
+            .on_hover_text(redo_hover)
             .clicked()
         {
             editor.redo();
         }
+        let undo_hover = editor.history.undo_label().map_or_else(
+            || "Ctrl+Z".to_string(),
+            |label| format!("Undo: {label} (Ctrl+Z)"),
+        );
         if ui
             .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
-            .on_hover_text("Ctrl+Z")
+            .on_hover_text(undo_hover)
             .clicked()
         {
             editor.undo();
         }
-        menu(ui, state, settings, actions);
+        if ui.ctx().content_rect().width() >= 1120.0
+            && ui
+                .button("Ctrl+K")
+                .on_hover_text("Command palette: jump to any tool, card, surface, cue, or spot")
+                .clicked()
+        {
+            state.palette.open_fresh();
+        }
+        menu(ui, &editor.project.name, state, settings, actions);
         ui.min_rect().width()
     });
     let width = inner.inner;
@@ -238,7 +254,13 @@ fn top_controls(
 }
 
 /// The one menu: home, files, settings, shortcuts, updates.
-fn menu(ui: &mut egui::Ui, state: &mut PanelState, settings: &Settings, actions: &mut Actions) {
+fn menu(
+    ui: &mut egui::Ui,
+    project_name: &str,
+    state: &mut PanelState,
+    settings: &Settings,
+    actions: &mut Actions,
+) {
     ui.menu_button("Menu", |ui| {
         if ui.button("Home").clicked() {
             state.home = true;
@@ -253,7 +275,7 @@ fn menu(ui: &mut egui::Ui, state: &mut PanelState, settings: &Settings, actions:
             actions.open = true;
             ui.close();
         }
-        let recent = settings.existing_recent();
+        let recent = cached_existing_recent(ui.ctx(), settings);
         ui.add_enabled_ui(!recent.is_empty(), |ui| {
             ui.menu_button("Recent shows", |ui| {
                 for p in recent.iter().take(8) {
@@ -285,6 +307,8 @@ fn menu(ui: &mut egui::Ui, state: &mut PanelState, settings: &Settings, actions:
             ui.close();
         }
         ui.separator();
+        mappings_menu(ui, project_name, state, actions);
+        ui.separator();
         if ui.button("Add media…").clicked() {
             actions.add_media = true;
             ui.close();
@@ -292,6 +316,25 @@ fn menu(ui: &mut egui::Ui, state: &mut PanelState, settings: &Settings, actions:
         ui.separator();
         if ui.button("Settings…").clicked() {
             state.settings_open = true;
+            ui.close();
+        }
+        if ui
+            .button("Command palette…")
+            .on_hover_text("Ctrl+K")
+            .clicked()
+        {
+            state.palette.open_fresh();
+            ui.close();
+        }
+        if ui
+            .button(if state.coach_dismissed {
+                "Show coach bar"
+            } else {
+                "Hide coach bar"
+            })
+            .clicked()
+        {
+            state.coach_dismissed = !state.coach_dismissed;
             ui.close();
         }
         if ui.button("Keyboard shortcuts").on_hover_text("?").clicked() {
@@ -305,16 +348,154 @@ fn menu(ui: &mut egui::Ui, state: &mut PanelState, settings: &Settings, actions:
     });
 }
 
+/// Shared room-spots & mapping backup actions rendered identically across Menu, Map toolbar,
+/// and Map left panel.
+pub(in crate::editor::panels) fn room_spots_menu_items(
+    ui: &mut egui::Ui,
+    project_name: &str,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    close_on_pick: bool,
+) {
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Save current spot…")
+            .on_hover_text("Remember where the projector sits and all surface shapes for later")
+            .clicked()
+        {
+            state.open_save_mapping(project_name);
+            if close_on_pick {
+                ui.close();
+            }
+        }
+        if ui
+            .button("Export mapping…")
+            .on_hover_text("Save a portable .lumap-map.toml (+ scan) bundle to a chosen file")
+            .clicked()
+        {
+            actions.export_mapping = true;
+            if close_on_pick {
+                ui.close();
+            }
+        }
+        if ui
+            .button("Import mapping…")
+            .on_hover_text("Load a .lumap-map.toml onto this show without replacing your content")
+            .clicked()
+        {
+            actions.import_mapping = true;
+            if close_on_pick {
+                ui.close();
+            }
+        }
+    });
+    if state.saved_mappings.is_empty() {
+        ui.label(
+            RichText::new("No saved spots yet. Save one before moving the projector.")
+                .small()
+                .weak(),
+        );
+        return;
+    }
+    ui.separator();
+    ui.label(RichText::new("Saved room spots").small().weak());
+    for m in &state.saved_mappings {
+        ui.horizontal(|ui| {
+            let txt = if m.has_scan {
+                format!("{} ({}p · {}s + scan)", m.name, m.outputs, m.surfaces)
+            } else {
+                format!("{} ({}p · {}s)", m.name, m.outputs, m.surfaces)
+            };
+            let mut btn = ui.button(txt);
+            if !m.note.is_empty() {
+                btn = btn.on_hover_text(&m.note);
+            }
+            if btn.clicked() {
+                actions.apply_mapping = Some(m.path.clone());
+                if close_on_pick {
+                    ui.close();
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.push_id(("rm-spot", &m.slug), |ui| {
+                    let del = ui
+                        .small_button("×")
+                        .on_hover_text(format!("Remove saved spot {}", m.name));
+                    let lbl = format!("Remove saved spot {}", m.name);
+                    del.widget_info(move || {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, lbl.clone())
+                    });
+                    if del.clicked() {
+                        actions.delete_mapping = Some(m.slug.clone());
+                        if close_on_pick {
+                            ui.close();
+                        }
+                    }
+                });
+            });
+        });
+    }
+}
+
+/// Saved room spots + portable mapping file export/import submenu.
+fn mappings_menu(
+    ui: &mut egui::Ui,
+    project_name: &str,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    ui.menu_button("Room mappings", |ui| {
+        room_spots_menu_items(ui, project_name, state, actions, true);
+    });
+}
+
+/// Cached recent-shows lookup (2 s TTL) so open menus/start pages do not `stat()` every frame.
+pub(in crate::editor::panels) fn cached_existing_recent(
+    ctx: &egui::Context,
+    settings: &Settings,
+) -> Vec<std::path::PathBuf> {
+    #[derive(Clone)]
+    struct Cached {
+        at: std::time::Instant,
+        raw: Vec<std::path::PathBuf>,
+        existing: Vec<std::path::PathBuf>,
+    }
+    let key = egui::Id::NULL.with("lumap-existing-recent-cache");
+    let now = std::time::Instant::now();
+    if let Some(c) = ctx.data(|d| d.get_temp::<Cached>(key)) {
+        if c.raw == settings.recent
+            && now.saturating_duration_since(c.at) < std::time::Duration::from_secs(2)
+        {
+            return c.existing;
+        }
+    }
+    let existing = settings.existing_recent();
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            key,
+            Cached {
+                at: now,
+                raw: settings.recent.clone(),
+                existing: existing.clone(),
+            },
+        );
+    });
+    existing
+}
+
 /// The coach line under the top bar: what to do now, a shortcut for the first thing to do,
 /// and the way on to the next step once this one is done.
 pub fn coach(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
+    r: &crate::editor::state::Readiness,
     monitors: usize,
     actions: &mut Actions,
 ) {
-    let r = editor.readiness();
+    if state.coach_dismissed {
+        return;
+    }
     let step = state.step;
     egui::Panel::top("lumap-coach")
         .frame(
@@ -323,15 +504,24 @@ pub fn coach(
                 .inner_margin(egui::Margin::symmetric(12, 6)),
         )
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(
                     RichText::new(format!("Step {} of 4", step.number()))
                         .small()
                         .color(crate::theme::SIGNAL),
                 );
-                ui.label(RichText::new(step.coach(&r)).weak());
+                ui.add(egui::Label::new(RichText::new(step.coach(r)).weak()).wrap());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if step.done(&r) {
+                    let hide = ui
+                        .small_button("×")
+                        .on_hover_text("Hide tips bar (re-open via Menu → Show coach bar)");
+                    hide.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, "Hide coach bar")
+                    });
+                    if hide.clicked() {
+                        state.coach_dismissed = true;
+                    }
+                    if step.done(r) {
                         if let Some(next) = step.next() {
                             if crate::theme::primary_button(ui, &format!("Next: {}", next.label()))
                                 .clicked()
@@ -373,23 +563,16 @@ pub fn coach(
         });
 }
 
-/// The toolbar above the canvas: on Setup's stage only the stage toggle applies; everywhere
-/// else, the Map toolbar (projector tabs, surface tools, canvas toggles).
+/// The toolbar above the canvas: unified projector/room/stage view bar across every step.
 pub fn canvas_toolbar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     canvas: &mut CanvasState,
+    state: &mut PanelState,
+    actions: &mut Actions,
     step: Step,
 ) {
-    if step == Step::Setup && canvas.stage {
-        ui.horizontal(|ui| {
-            ui.add_space(8.0);
-            ui.toggle_value(&mut canvas.stage, "Stage view")
-                .on_hover_text("Every placed projector on your desktop (T)");
-        });
-        return;
-    }
-    super::steps::map::toolbar(ui, editor, canvas, step);
+    super::steps::map::toolbar(ui, editor, canvas, state, actions, step);
 }
 
 /// A message in the corner.
@@ -427,31 +610,31 @@ pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now:
     if state.toasts.is_empty() && state.error.is_none() {
         return;
     }
-    // Information toasts never take a click: whatever is under them stays usable. The error
-    // toast has a Dismiss button, so it alone is interactive.
+    let max_toast_w = (ctx.content_rect().width() - 32.0).clamp(220.0, 400.0);
     egui::Area::new(egui::Id::unique("lumap-toasts"))
-        .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -40.0))
-        .interactable(false)
+        .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -40.0))
+        .interactable(state.error.is_some())
         .show(ctx, |ui| {
-            ui.set_max_width(380.0);
+            ui.set_max_width(max_toast_w);
+            if let Some(e) = state.error.clone() {
+                crate::theme::toast_frame(true).show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Live);
+                        if ui.small_button("Dismiss").clicked() {
+                            state.error = None;
+                        }
+                    });
+                    ui.add(egui::Label::new(RichText::new(&e).color(crate::theme::LIVE)).wrap());
+                });
+                ui.add_space(6.0);
+            }
             for t in &state.toasts {
-                crate::theme::toast_frame(false).show(ui, |ui| ui.label(&t.text));
+                crate::theme::toast_frame(false).show(ui, |ui| {
+                    ui.add(egui::Label::new(&t.text).wrap());
+                });
                 ui.add_space(6.0);
             }
         });
-    if let Some(e) = state.error.clone() {
-        egui::Area::new(egui::Id::unique("lumap-error-toast"))
-            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 96.0))
-            .show(ctx, |ui| {
-                ui.set_max_width(480.0);
-                crate::theme::toast_frame(true).show(ui, |ui| {
-                    ui.colored_label(crate::theme::LIVE, &e);
-                    if ui.button("Dismiss").clicked() {
-                        state.error = None;
-                    }
-                });
-            });
-    }
     if !state.toasts.is_empty() {
         ctx.request_repaint_after(Duration::from_millis(500));
     }

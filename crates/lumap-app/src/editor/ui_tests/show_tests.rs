@@ -478,6 +478,7 @@ fn view_menu_toggles_and_output_windows_carry_handles() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     step(&mut h, "2 Map");
+    click(&mut h, "Overlays");
     click(&mut h, "Grid");
     assert!(h.state().canvas.show_grid);
     click(&mut h, "Edit on the wall");
@@ -524,6 +525,8 @@ fn starting_in_show_mode_and_osc_port_zero() {
         restart_on_stall: Some(60.0),
         remote_port: None,
         lab: None,
+        resumed: None,
+        start_up: false,
     };
     let app = LumapApp::new(
         Editor::new(demo_project(), None),
@@ -549,9 +552,9 @@ fn empty_project_canvas_asks_for_an_output() {
         h.state().panels.step,
         crate::editor::panels::shell::Step::Setup
     );
-    assert!(h.state().canvas.stage);
+    assert!(h.state().canvas.is_stage());
     step(&mut h, "2 Map");
-    assert!(!h.state().canvas.stage);
+    assert!(!h.state().canvas.is_stage());
     assert!(h
         .query_by_label("Add a projector to start mapping (or drop an image here).")
         .is_some());
@@ -645,6 +648,8 @@ fn source_inspector_transport_and_generator_controls() {
     assert!(h.state().editor.project.source("generator").is_some());
     settings_of(&mut h, "generator");
     h.get_by_value("Plasma").click();
+    settle(&mut h);
+    h.get_all_by_label("Radar").last().unwrap().scroll_to_me();
     settle(&mut h);
     h.get_all_by_label("Radar").last().unwrap().click();
     settle(&mut h);

@@ -66,9 +66,23 @@ pub fn paint_scene(
     format: wgpu::TextureFormat,
 ) {
     let ppp = ui.ctx().pixels_per_point();
+    let max_w = scene.width.max(1);
+    let max_h = scene.height.max(1);
+    let bucket = |px: f32, max_v: u32| -> u32 {
+        let v = (px.round().max(1.0) as u32).min(max_v);
+        if key.starts_with("output:") {
+            v
+        } else {
+            v.saturating_add(63)
+                .checked_div(64)
+                .unwrap_or(1)
+                .saturating_mul(64)
+                .clamp(1, max_v)
+        }
+    };
     let size = [
-        (rect.width() * ppp).round().max(1.0) as u32,
-        (rect.height() * ppp).round().max(1.0) as u32,
+        bucket(rect.width() * ppp, max_w),
+        bucket(rect.height() * ppp, max_h),
     ];
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(
         rect,
@@ -98,13 +112,21 @@ pub struct WindowSpec {
 
 /// Decides the window for an output: placed outputs open borderless at full size on their
 /// monitor; unplaced ones open as a small decorated preview the user can drag to a projector.
+/// True on the frames a projector window that has gone fullscreen is told again that it has no
+/// frame. A window made without one gets a drop shadow from the windowing library, which
+/// makes room for it by moving the picture down one pixel: on a projector that is the top row
+/// of the desktop showing as a thin bright line over the show, and the bottom row lost.
+/// Saying "no frame" once the window is fullscreen takes the shadow, and the pixel, back. It
+/// is said for a few frames because fullscreen takes a moment to arrive.
+pub fn fills_the_display(fullscreen: bool, this_frame: bool, frames_since: u32) -> bool {
+    fullscreen && !this_frame && (1..=FILL_FRAMES).contains(&frames_since)
+}
+
+/// How many frames after going fullscreen a window is told it has no frame.
+pub const FILL_FRAMES: u32 = 10;
+
 pub fn window_spec(output: &lumap_core::project::Output, monitors: &[MonitorInfo]) -> WindowSpec {
-    if let Some(m) = output
-        .placement
-        .as_ref()
-        .filter(|p| !p.monitor.is_empty())
-        .and_then(|p| monitors.iter().find(|m| m.name == p.monitor))
-    {
+    if let Some(m) = super::displays::placed_on(output, monitors) {
         // Open well inside the display, so fullscreen takes the right one.
         let inset = |origin: i32, extent: u32| origin + (extent / 4) as i32;
         return WindowSpec {
@@ -164,6 +186,8 @@ pub struct OutputUiState {
     pub frames: u32,
     /// Fullscreen has been asked for.
     pub fullscreen: bool,
+    /// The frame it was asked for on.
+    pub fullscreen_at: u32,
 }
 
 impl Default for OutputUiState {
@@ -176,6 +200,7 @@ impl Default for OutputUiState {
             reveal: None,
             frames: 0,
             fullscreen: false,
+            fullscreen_at: 0,
         }
     }
 }
@@ -309,26 +334,35 @@ pub fn show_output_windows(
         if spec.locked {
             builder = builder.with_window_level(egui::WindowLevel::AlwaysOnTop);
         }
+        if editor.project.game.enabled && editor.project.game.keep_game_focus {
+            builder = builder.with_active(false);
+        }
         // Fullscreen comes after the window has drawn a few frames: asked for while the window
         // is created, DirectX 12 refuses the swapchain and the app stops.
-        let go_fullscreen = {
+        let (go_fullscreen, fill) = {
             let state = ui_state.entry(id.clone()).or_default();
             state.frames = state.frames.saturating_add(1);
             let due = spec.fullscreen && !state.fullscreen && state.frames > 2;
             if due {
                 state.fullscreen = true;
+                state.fullscreen_at = state.frames;
             }
-            due
+            let after = state.frames.saturating_sub(state.fullscreen_at);
+            (due, fills_the_display(state.fullscreen, due, after))
         };
-        // While a scan runs, its projector shows the pattern and every other one stays black.
+        // While a scan or optical controller beacon runs, projectors stay black / pattern-only.
+        let beacon_running = matches!(
+            editor.game.beacon_view,
+            Some(super::scan::beacon::BeaconView::Running(_))
+        );
         let scan = editor
             .scan_pattern
             .as_ref()
             .map(|(pid, f)| (*pid == id, Arc::clone(f)));
-        let scene = if scan.is_some() {
+        let scene = if scan.is_some() || beacon_running {
             None
         } else {
-            scene_for(editor, &id).map(Arc::new)
+            scene_for(editor, &id)
         };
         // After a scan lands, its projectors draw what it found over the show for a moment.
         let revealed = editor
@@ -394,10 +428,25 @@ pub fn show_output_windows(
             }
             if let Some((moment, found)) = &revealed {
                 paint_reveal(ui, rect, &id, *moment, found, &mut state.reveal);
-                ui.ctx().request_repaint();
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_millis(16));
             }
             if let Some(p) = hand {
                 draw_hand_cursor(ui.painter(), rect, p);
+            }
+            if scan.is_none() && !beacon_running {
+                if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, &id) {
+                    super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(16));
+                }
+                if !editor.project.blackout {
+                    if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
+                        draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
+                        ui.ctx()
+                            .request_repaint_after(std::time::Duration::from_millis(16));
+                    }
+                }
             }
             if editing {
                 let response = ui.allocate_rect(rect, Sense::click_and_drag());
@@ -431,6 +480,9 @@ pub fn show_output_windows(
         if go_fullscreen {
             ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Fullscreen(true));
         }
+        if fill {
+            ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Decorations(false));
+        }
         if let Some(r) = outer {
             editor
                 .window_positions
@@ -440,6 +492,60 @@ pub fn show_output_windows(
             editor.open_outputs.retain(|o| *o != id);
         }
     }
+}
+
+/// Renders a dark-glass notification banner along the top edge of an active projector window.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn draw_wall_toast(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    text: &str,
+    accent: [u8; 3],
+    alpha: f32,
+) {
+    let a = (alpha.clamp(0.0, 1.0) * 235.0).round() as u8;
+    if a == 0 || rect.width() < 80.0 {
+        return;
+    }
+    let font = egui::FontId::proportional((rect.height() * 0.026).clamp(14.0, 26.0));
+    let pad = egui::vec2(18.0, 10.0);
+    let max_text_w = (rect.width() * 0.72 - pad.x * 2.0)
+        .max(rect.width() - 60.0)
+        .max(80.0);
+    let galley = painter.layout(
+        text.to_string(),
+        font,
+        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
+        max_text_w,
+    );
+    let box_size = galley.size() + pad * 2.0;
+    let max_w = (rect.width() - 24.0).max(box_size.x.min(rect.width() * 0.78));
+    let pill = egui::Rect::from_center_size(
+        egui::pos2(
+            rect.center().x,
+            rect.min.y + rect.height() * 0.08 + box_size.y * 0.5,
+        ),
+        egui::vec2(box_size.x.min(max_w), box_size.y),
+    );
+    painter.rect_filled(
+        pill,
+        egui::CornerRadius::same(12),
+        egui::Color32::from_rgba_unmultiplied(12, 12, 16, a),
+    );
+    painter.rect_stroke(
+        pill,
+        egui::CornerRadius::same(12),
+        egui::Stroke::new(
+            2.0,
+            egui::Color32::from_rgba_unmultiplied(accent[0], accent[1], accent[2], a),
+        ),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(
+        pill.min + pad,
+        galley,
+        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
+    );
 }
 
 #[cfg(test)]
@@ -460,6 +566,21 @@ mod tests {
             overlay: None,
             scan: None,
         }
+    }
+
+    #[test]
+    fn a_fullscreen_window_is_told_it_has_no_frame_for_a_few_frames_after() {
+        assert!(!fills_the_display(false, false, 5), "not fullscreen");
+        assert!(
+            !fills_the_display(true, true, 0),
+            "the frame it is asked for"
+        );
+        assert!(fills_the_display(true, false, 1));
+        assert!(fills_the_display(true, false, FILL_FRAMES));
+        assert!(
+            !fills_the_display(true, false, FILL_FRAMES + 1),
+            "then left alone"
+        );
     }
 
     #[test]
@@ -511,17 +632,28 @@ mod tests {
                 fullscreen: true,
             }
         );
-        // A display that is not connected: the window keeps the saved place and size.
-        let spec = window_spec(
+        // Windows renumbered the display: the one that starts where it started is it.
+        let renamed = window_spec(
             &output(Some(Placement {
-                monitor: "gone".into(),
+                monitor: "renumbered".into(),
                 x: 1920,
                 y: 0,
             })),
             &monitors,
         );
+        assert!(renamed.fullscreen, "{renamed:?}");
+        // A display that is not connected: the window keeps the saved place and size.
+        let spec = window_spec(
+            &output(Some(Placement {
+                monitor: "gone".into(),
+                x: 3840,
+                y: 0,
+            })),
+            &monitors,
+        );
         assert!(spec.locked && !spec.fullscreen);
-        assert_eq!(spec.pos, Some([960.0, 0.0]));
+        // Placed by the first display's scale (2.0), as no display holds the point.
+        assert_eq!(spec.pos, Some([1920.0, 0.0]));
         let spec = window_spec(
             &output(Some(Placement {
                 monitor: String::new(),

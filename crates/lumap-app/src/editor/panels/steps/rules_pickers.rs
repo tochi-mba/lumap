@@ -1,0 +1,310 @@
+//! Project-aware ComboBox pickers and relative time formatting for Step 4 Automations.
+
+use eframe::egui;
+use lumap_core::cammap::Gesture;
+use lumap_core::project::Project;
+use std::time::Instant;
+
+/// Known weekday names matching `RuleTrigger::Schedule::weekday`.
+pub const WEEKDAYS: &[&str] = &[
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+];
+
+/// Snapshot of project IDs used to populate Automation pickers without holding `&Project`.
+pub struct RulePickContext {
+    pub cues: Vec<(String, String)>,
+    pub surfaces: Vec<String>,
+    pub zones: Vec<String>,
+    pub songs: Vec<String>,
+    pub params: Vec<String>,
+}
+
+impl RulePickContext {
+    /// Collects cues, surfaces, camera zones, songs, and common numeric OSC params from `project`.
+    #[must_use]
+    pub fn from_project(project: &Project) -> Self {
+        let cues = project
+            .cues
+            .iter()
+            .map(|c| {
+                let label = if c.name.trim().is_empty() {
+                    c.id.clone()
+                } else {
+                    format!("{} ({})", c.name, c.id)
+                };
+                (c.id.clone(), label)
+            })
+            .collect();
+        let surfaces: Vec<String> = project.surfaces.iter().map(|s| s.id.clone()).collect();
+        let zones = project.camera.zones.iter().map(|z| z.id.clone()).collect();
+        let songs = project
+            .soundtrack
+            .tracks
+            .iter()
+            .map(lumap_core::soundtrack::Track::label)
+            .collect();
+        let mut params = vec![
+            "/show/master".to_string(),
+            "/ambient/level".to_string(),
+            "/ambient/sound_level".to_string(),
+            "/lightbar/brightness".to_string(),
+        ];
+        for s in &surfaces {
+            params.push(format!("/surface/{s}/opacity"));
+        }
+        for o in &project.outputs {
+            params.push(format!("/output/{}/brightness", o.id));
+        }
+        Self {
+            cues,
+            surfaces,
+            zones,
+            songs,
+            params,
+        }
+    }
+
+    #[must_use]
+    pub fn default_surface(&self) -> String {
+        self.surfaces
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "surface".into())
+    }
+
+    #[must_use]
+    pub fn default_zone(&self) -> String {
+        self.zones.first().cloned().unwrap_or_else(|| "zone".into())
+    }
+}
+
+/// Formats `last_fired` relative to now (`just now`, `5s ago`, `2m ago`, `1h ago`).
+#[must_use]
+pub fn format_relative_fired(
+    now: Instant,
+    fired_ui: Option<Instant>,
+    uptime_now: f64,
+    engine_t: Option<f64>,
+) -> String {
+    let secs = if let Some(at) = fired_ui {
+        Some(now.saturating_duration_since(at).as_secs_f64())
+    } else {
+        engine_t.map(|t| (uptime_now - t).max(0.0))
+    };
+    let Some(s) = secs else {
+        return "never fired".to_string();
+    };
+    if s < 2.0 {
+        "fired just now".to_string()
+    } else if s < 60.0 {
+        format!("fired {:.0}s ago", s)
+    } else if s < 3600.0 {
+        format!("fired {:.0}m ago", (s / 60.0).floor())
+    } else {
+        format!("fired {:.0}h ago", (s / 3600.0).floor())
+    }
+}
+
+pub fn cue_picker(
+    ui: &mut egui::Ui,
+    id_salt: (&str, &str),
+    cue: &mut String,
+    ctx: &RulePickContext,
+    empty_label: &str,
+) {
+    let selected = if cue.trim().is_empty() {
+        empty_label.to_string()
+    } else {
+        ctx.cues
+            .iter()
+            .find(|(id, _)| id == cue)
+            .map_or_else(|| cue.clone(), |(_, label)| label.clone())
+    };
+    egui::ComboBox::from_id_salt(id_salt)
+        .selected_text(selected)
+        .width(120.0)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(cue, String::new(), empty_label);
+            for (cid, label) in &ctx.cues {
+                ui.selectable_value(cue, cid.clone(), label);
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Cue"));
+}
+
+pub fn surface_picker(
+    ui: &mut egui::Ui,
+    id_salt: (&str, &str, usize),
+    surface: &mut String,
+    ctx: &RulePickContext,
+) {
+    let selected = if surface.trim().is_empty() {
+        "Choose surface".to_string()
+    } else {
+        surface.clone()
+    };
+    egui::ComboBox::from_id_salt(id_salt)
+        .selected_text(selected)
+        .width(110.0)
+        .show_ui(ui, |ui| {
+            for sid in &ctx.surfaces {
+                ui.selectable_value(surface, sid.clone(), sid.as_str());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Surface"));
+}
+
+pub fn zone_picker(ui: &mut egui::Ui, rule_id: &str, zone: &mut String, ctx: &RulePickContext) {
+    let selected = if zone.trim().is_empty() {
+        "zone".to_string()
+    } else {
+        zone.clone()
+    };
+    egui::ComboBox::from_id_salt(("rule-cam-zone", rule_id))
+        .selected_text(selected)
+        .width(105.0)
+        .show_ui(ui, |ui| {
+            if ctx.zones.is_empty() {
+                ui.selectable_value(zone, "zone".to_string(), "zone");
+            }
+            for zid in &ctx.zones {
+                ui.selectable_value(zone, zid.clone(), zid.as_str());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Camera zone"));
+}
+
+pub fn gesture_picker(ui: &mut egui::Ui, rule_id: &str, gesture: &mut String) {
+    let mut current_label = if gesture.trim().is_empty() || gesture.trim() == "*" {
+        "Any gesture"
+    } else {
+        gesture.as_str()
+    };
+    for g in Gesture::ALL {
+        if format!("{g:?}").eq_ignore_ascii_case(gesture.trim()) {
+            current_label = g.label();
+            break;
+        }
+    }
+    egui::ComboBox::from_id_salt(("rule-gesture", rule_id))
+        .selected_text(current_label)
+        .width(115.0)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(gesture, "*".to_string(), "Any gesture");
+            for g in Gesture::ALL {
+                let key = format!("{g:?}").to_ascii_lowercase();
+                ui.selectable_value(gesture, key, g.label());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Hand gesture"));
+}
+
+pub fn weekday_picker(ui: &mut egui::Ui, rule_id: &str, weekday: &mut Option<String>) {
+    let selected = weekday
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Every day");
+    egui::ComboBox::from_id_salt(("rule-weekday", rule_id))
+        .selected_text(selected)
+        .width(100.0)
+        .show_ui(ui, |ui| {
+            if ui
+                .selectable_label(weekday.is_none(), "Every day")
+                .clicked()
+            {
+                *weekday = None;
+            }
+            for &day in WEEKDAYS {
+                if ui
+                    .selectable_label(weekday.as_deref() == Some(day), day)
+                    .clicked()
+                {
+                    *weekday = Some(day.to_string());
+                }
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Weekday"));
+}
+
+pub fn song_picker(ui: &mut egui::Ui, rule_id: &str, song: &mut String, ctx: &RulePickContext) {
+    let selected = if song.trim().is_empty() {
+        "Any track"
+    } else {
+        song.as_str()
+    };
+    egui::ComboBox::from_id_salt(("rule-song", rule_id))
+        .selected_text(selected)
+        .width(115.0)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(song, String::new(), "Any track");
+            for tr in &ctx.songs {
+                ui.selectable_value(song, tr.clone(), tr.as_str());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Song"));
+}
+
+pub fn param_picker(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    i: usize,
+    address: &mut String,
+    ctx: &RulePickContext,
+) {
+    let selected = if address.trim().is_empty() {
+        "Choose param"
+    } else {
+        address.as_str()
+    };
+    egui::ComboBox::from_id_salt(("rule-param-addr", rule_id, i))
+        .selected_text(selected)
+        .width(135.0)
+        .show_ui(ui, |ui| {
+            for p in &ctx.params {
+                ui.selectable_value(address, p.clone(), p.as_str());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "OSC param"));
+}
+
+pub fn rumble_picker(ui: &mut egui::Ui, rule_id: &str, i: usize, spec: &mut String) {
+    let extra = [
+        ("Doorbell / Double", "door"),
+        ("Loud Buzz (12 Hz)", "1.0,1.0,900,12"),
+    ];
+    let chosen = super::lamp_ui::RUMBLE_CHOICES
+        .iter()
+        .find(|(_, k, _)| *k == spec)
+        .map(|(l, _, _)| *l)
+        .or_else(|| extra.iter().find(|(_, k)| *k == spec).map(|(l, _)| *l))
+        .unwrap_or("Custom");
+    egui::ComboBox::from_id_salt(("rule-rumble", rule_id, i))
+        .selected_text(chosen)
+        .show_ui(ui, |ui| {
+            for &(lbl, key, _) in super::lamp_ui::RUMBLE_CHOICES {
+                if ui.selectable_label(spec == key, lbl).clicked() {
+                    *spec = key.to_string();
+                }
+            }
+            for &(lbl, key) in &extra {
+                if ui.selectable_label(spec == key, lbl).clicked() {
+                    *spec = key.to_string();
+                }
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Rumble preset"));
+}

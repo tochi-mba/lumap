@@ -1,0 +1,418 @@
+//! Global `Ctrl+K` fuzzy command palette to jump to any step, Step 4 tab/card, canvas overlay,
+//! surface, cue, saved room spot, or action from anywhere in the editor.
+
+use super::super::canvas::CanvasState;
+use super::super::{Editor, Selection};
+use super::shell::Step;
+use super::steps::controllers::ShowTab;
+use super::{Actions, PanelState};
+use eframe::egui::{self, RichText};
+use std::path::PathBuf;
+use std::time::Instant;
+
+/// State of the `Ctrl+K` command palette modal.
+#[derive(Debug, Default, Clone)]
+pub struct PaletteState {
+    /// Whether the palette modal is currently open.
+    pub open: bool,
+    /// Current fuzzy search query.
+    pub query: String,
+    /// Highlighted row index inside the filtered results.
+    pub selected: usize,
+    /// Request focus on the search input on the next frame.
+    pub focus_pending: bool,
+}
+
+impl PaletteState {
+    /// Opens (or resets) the palette cleanly ready for typing.
+    pub fn open_fresh(&mut self) {
+        self.open = true;
+        self.query.clear();
+        self.selected = 0;
+        self.focus_pending = true;
+    }
+
+    /// Toggles the palette open/closed.
+    pub fn toggle(&mut self) {
+        if self.open {
+            self.open = false;
+            self.focus_pending = false;
+        } else {
+            self.open_fresh();
+        }
+    }
+}
+
+enum CommandOp {
+    GoStep(Step),
+    GoShowTab(ShowTab),
+    ToggleGrid,
+    ToggleWallPhoto,
+    ToggleFound,
+    ToggleUnreached,
+    ToggleFeatures,
+    ToggleFocusMap,
+    ToggleFocusPreview,
+    ToggleDeadZones,
+    SelectSurface(String),
+    GoCue(String),
+    ApplySpot(PathBuf),
+    OpenSettings,
+    OpenHelp,
+    OpenSaveSpot,
+    GoLive,
+    Blackout,
+    Identify,
+    Save,
+    ScanAll,
+    AlignCheck,
+    ToggleCoach,
+}
+
+struct CommandItem {
+    category: &'static str,
+    label: String,
+    keywords: String,
+    op: CommandOp,
+}
+
+/// Fuzzy subsequence + substring score: `None` if `query` does not match.
+#[must_use]
+fn fuzzy_score(query: &str, haystack: &str) -> Option<i32> {
+    let q = query.trim().to_ascii_lowercase();
+    if q.is_empty() {
+        return Some(0);
+    }
+    let h = haystack.to_ascii_lowercase();
+    if let Some(pos) = h.find(&q) {
+        return Some(200 - (pos as i32).min(150));
+    }
+    let mut score = 0i32;
+    let mut h_chars = h.char_indices();
+    let mut prev_idx: Option<usize> = None;
+    for qc in q.chars() {
+        if qc.is_whitespace() {
+            continue;
+        }
+        let mut found = None;
+        for (idx, hc) in h_chars.by_ref() {
+            if hc == qc {
+                found = Some(idx);
+                break;
+            }
+        }
+        let idx = found?;
+        score += if prev_idx.is_some_and(|p| idx == p + 1) {
+            10
+        } else {
+            2
+        };
+        prev_idx = Some(idx);
+    }
+    Some(score)
+}
+
+fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
+    let mut items = Vec::new();
+    for s in Step::ALL {
+        items.push(CommandItem {
+            category: "Step",
+            label: format!("{} {}", s.number(), s.label()),
+            keywords: format!("step {} {}", s.number(), s.label()),
+            op: CommandOp::GoStep(s),
+        });
+    }
+    for (label, tab, extra) in [
+        ("Music & Soundtrack", ShowTab::Show, "songs audio playlist"),
+        ("Show Maker", ShowTab::Show, "auto cues generate"),
+        ("Ambient scene", ShowTab::Room, "between shows widgets"),
+        ("Room Lamp", ShowTab::Room, "lightbar shade controller glow"),
+        (
+            "AI Companion",
+            ShowTab::Interactive,
+            "avatar assistant speech dead zones",
+        ),
+        (
+            "Automations (IFTTT)",
+            ShowTab::Interactive,
+            "rules triggers notify rumble",
+        ),
+        (
+            "Game Mode & Room Breaker",
+            ShowTab::Interactive,
+            "spout gamepad unity arcade",
+        ),
+        (
+            "Keyboard & Phone Remote & OSC & MIDI & Camera",
+            ShowTab::Control,
+            "controllers",
+        ),
+    ] {
+        items.push(CommandItem {
+            category: "Show card",
+            label: label.to_string(),
+            keywords: format!("{} {} {extra}", tab.label(), label),
+            op: CommandOp::GoShowTab(tab),
+        });
+    }
+    for (label, op) in [
+        ("Toggle grid overlay", CommandOp::ToggleGrid),
+        ("Toggle wall photo overlay", CommandOp::ToggleWallPhoto),
+        ("Toggle room preview overlay", CommandOp::ToggleFocusPreview),
+        ("Toggle focus blur map", CommandOp::ToggleFocusMap),
+        (
+            "Toggle unreached shadows overlay",
+            CommandOp::ToggleUnreached,
+        ),
+        ("Toggle room features overlay", CommandOp::ToggleFeatures),
+        ("Toggle found surfaces overlay", CommandOp::ToggleFound),
+        ("Toggle AI dead zones overlay", CommandOp::ToggleDeadZones),
+        ("Scan the room (every projector)", CommandOp::ScanAll),
+        ("Check projector drift / alignment", CommandOp::AlignCheck),
+        ("Go live (Show Mode)", CommandOp::GoLive),
+        ("Toggle Blackout", CommandOp::Blackout),
+        ("Identify projectors", CommandOp::Identify),
+        ("Save show", CommandOp::Save),
+        ("Save room spot…", CommandOp::OpenSaveSpot),
+        ("Settings…", CommandOp::OpenSettings),
+        ("Keyboard shortcuts", CommandOp::OpenHelp),
+        ("Show / hide coach tips bar", CommandOp::ToggleCoach),
+    ] {
+        items.push(CommandItem {
+            category: "Action",
+            label: label.to_string(),
+            keywords: label.to_string(),
+            op,
+        });
+    }
+    for s in &editor.project.surfaces {
+        items.push(CommandItem {
+            category: "Surface",
+            label: format!("Select surface {}", s.id),
+            keywords: format!("surface {} {} {}", s.id, s.output, s.source),
+            op: CommandOp::SelectSurface(s.id.clone()),
+        });
+    }
+    for c in &editor.project.cues {
+        let title = if c.name.trim().is_empty() {
+            c.id.clone()
+        } else {
+            format!("{} ({})", c.name, c.id)
+        };
+        items.push(CommandItem {
+            category: "Cue",
+            label: format!("GO cue {title}"),
+            keywords: format!("cue go {} {}", c.id, c.name),
+            op: CommandOp::GoCue(c.id.clone()),
+        });
+    }
+    for m in &state.saved_mappings {
+        items.push(CommandItem {
+            category: "Saved spot",
+            label: format!("Load room spot {}", m.name),
+            keywords: format!("spot mapping {} {}", m.name, m.note),
+            op: CommandOp::ApplySpot(m.path.clone()),
+        });
+    }
+    items
+}
+
+fn execute(
+    op: CommandOp,
+    editor: &mut Editor,
+    canvas: &mut CanvasState,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    match op {
+        CommandOp::GoStep(step) => state.step = step,
+        CommandOp::GoShowTab(tab) => {
+            state.step = Step::Show;
+            state.show_tab = tab;
+            editor.selection = Selection::None;
+            editor.extra_selected.clear();
+        }
+        CommandOp::ToggleGrid => canvas.show_grid = !canvas.show_grid,
+        CommandOp::ToggleWallPhoto => canvas.wall_photo = !canvas.wall_photo,
+        CommandOp::ToggleFound => canvas.show_found = !canvas.show_found,
+        CommandOp::ToggleUnreached => canvas.show_unreached = !canvas.show_unreached,
+        CommandOp::ToggleFeatures => canvas.show_features = !canvas.show_features,
+        CommandOp::ToggleFocusMap => canvas.focus.map = !canvas.focus.map,
+        CommandOp::ToggleFocusPreview => canvas.focus.preview = !canvas.focus.preview,
+        CommandOp::ToggleDeadZones => {
+            editor.companion.show_dead_zones = !editor.companion.show_dead_zones;
+        }
+        CommandOp::SelectSurface(id) => {
+            editor.selection = Selection::Surface { id, mask: None };
+            editor.extra_selected.clear();
+            if !matches!(state.step, Step::Map | Step::Content) {
+                state.step = Step::Map;
+            }
+        }
+        CommandOp::GoCue(id) => {
+            state.step = Step::Show;
+            state.show_tab = ShowTab::Show;
+            let now = editor.sources.time();
+            editor.cue_go_id(&id, now);
+        }
+        CommandOp::ApplySpot(path) => actions.apply_mapping = Some(path),
+        CommandOp::OpenSettings => state.settings_open = true,
+        CommandOp::OpenHelp => state.help = true,
+        CommandOp::OpenSaveSpot => state.open_save_mapping(&editor.project.name),
+        CommandOp::GoLive => state.golive = true,
+        CommandOp::Blackout => {
+            let now = editor.sources.time();
+            editor.toggle_blackout(now);
+        }
+        CommandOp::Identify => editor.identify(Instant::now()),
+        CommandOp::Save => actions.save = true,
+        CommandOp::ScanAll => actions.scan = Some((crate::editor::scan::Kind::Full, None)),
+        CommandOp::AlignCheck => {
+            let surfaces = editor
+                .project
+                .surfaces
+                .iter()
+                .map(|s| s.id.clone())
+                .collect();
+            actions.align = Some(crate::editor::scan::align::Ask::Start {
+                surfaces,
+                auto: false,
+            });
+        }
+        CommandOp::ToggleCoach => state.coach_dismissed = !state.coach_dismissed,
+    }
+    state.palette.open = false;
+    state.palette.focus_pending = false;
+}
+
+/// Renders the global `Ctrl+K` command palette modal when open.
+pub fn palette_modal(
+    ctx: &egui::Context,
+    editor: &mut Editor,
+    canvas: &mut CanvasState,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    if !state.palette.open {
+        return;
+    }
+    let items = collect_items(editor, state);
+    let mut ranked: Vec<(i32, CommandItem)> = items
+        .into_iter()
+        .filter_map(|item| {
+            let combined = format!("{} {} {}", item.category, item.label, item.keywords);
+            fuzzy_score(&state.palette.query, &combined).map(|score| (score, item))
+        })
+        .collect();
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
+    ranked.truncate(40);
+    if !ranked.is_empty() && state.palette.selected >= ranked.len() {
+        state.palette.selected = ranked.len() - 1;
+    }
+
+    let (up, down, enter, esc) = ctx.input(|i| {
+        (
+            i.key_pressed(egui::Key::ArrowUp),
+            i.key_pressed(egui::Key::ArrowDown),
+            i.key_pressed(egui::Key::Enter),
+            i.key_pressed(egui::Key::Escape),
+        )
+    });
+    if esc {
+        state.palette.open = false;
+        state.palette.focus_pending = false;
+        return;
+    }
+    let nav_moved = (up || down) && !ranked.is_empty();
+    if up && !ranked.is_empty() {
+        state.palette.selected = state.palette.selected.saturating_sub(1);
+    }
+    if down && !ranked.is_empty() {
+        state.palette.selected = (state.palette.selected + 1).min(ranked.len() - 1);
+    }
+
+    let mut chosen_idx: Option<usize> = enter.then_some(state.palette.selected);
+    let mut close = false;
+    let vp = ctx.content_rect();
+    let modal_w = (vp.width() - 48.0).clamp(280.0, 480.0);
+    let results_h = (vp.height() - 180.0).clamp(160.0, 320.0);
+    let modal = egui::Modal::new(egui::Id::unique("lumap-command-palette"))
+        .frame(crate::theme::modal_frame())
+        .show(ctx, |ui| {
+            ui.set_width(modal_w);
+            ui.horizontal(|ui| {
+                ui.heading("Command palette");
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.small_button("Close").clicked() {
+                        close = true;
+                    }
+                    ui.label(RichText::new("Ctrl+K · Esc").weak().small());
+                });
+            });
+            ui.add_space(4.0);
+            let search = ui.add(
+                egui::TextEdit::singleline(&mut state.palette.query)
+                    .desired_width(f32::INFINITY)
+                    .hint_text("Jump to any step, card, surface, cue, overlay, or action…"),
+            );
+            search.widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search commands")
+            });
+            if state.palette.focus_pending {
+                search.request_focus();
+                state.palette.focus_pending = false;
+            }
+            if search.changed() {
+                state.palette.selected = 0;
+            }
+            ui.add_space(6.0);
+            if ranked.is_empty() {
+                ui.label(RichText::new("No matching commands").weak());
+            } else {
+                egui::ScrollArea::vertical()
+                    .id_salt("lumap-palette-results")
+                    .max_height(results_h)
+                    .show(ui, |ui| {
+                        for (idx, (_, item)) in ranked.iter().enumerate() {
+                            let selected = idx == state.palette.selected;
+                            ui.push_id(("palette-row", idx), |ui| {
+                                let row = ui
+                                    .horizontal(|ui| {
+                                        crate::theme::pill_tone(
+                                            ui,
+                                            item.category,
+                                            if selected {
+                                                crate::theme::PillTone::Signal
+                                            } else {
+                                                crate::theme::PillTone::Neutral
+                                            },
+                                        );
+                                        ui.add(
+                                            egui::Button::selectable(selected, &item.label)
+                                                .min_size(egui::vec2(ui.available_width(), 0.0)),
+                                        )
+                                    })
+                                    .inner;
+                                if selected && nav_moved {
+                                    row.scroll_to_me(Some(egui::Align::Center));
+                                }
+                                if row.clicked() {
+                                    chosen_idx = Some(idx);
+                                }
+                            });
+                        }
+                    });
+            }
+        });
+    if close || modal.should_close() {
+        state.palette.open = false;
+        state.palette.focus_pending = false;
+        return;
+    }
+    if let Some(idx) = chosen_idx {
+        if idx < ranked.len() {
+            let (_, item) = ranked.remove(idx);
+            execute(item.op, editor, canvas, state, actions);
+        }
+    }
+}

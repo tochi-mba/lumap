@@ -25,8 +25,60 @@ pub fn monitor_at(monitors: &[MonitorInfo], x: i32, y: i32) -> Option<&MonitorIn
 }
 
 /// Builds a project scene for display, ignoring errors (a broken warp just draws nothing).
-pub fn scene_for(editor: &mut Editor, output: &str) -> Option<lumap_render::Scene> {
-    let project: &Project = &editor.project;
+/// When an active per-frame cache is installed, reuses the built `Arc<Scene>` across canvas,
+/// stage, and output windows within that frame.
+pub fn scene_for(editor: &mut Editor, output: &str) -> Option<std::sync::Arc<lumap_render::Scene>> {
+    if let Some(cached) = editor.frame_scenes.as_ref().and_then(|m| m.get(output)) {
+        return Some(std::sync::Arc::clone(cached));
+    }
+    let built = scene_for_companion(editor, output, true).map(std::sync::Arc::new)?;
+    if let Some(cache) = &mut editor.frame_scenes {
+        cache.insert(output.to_string(), std::sync::Arc::clone(&built));
+    }
+    Some(built)
+}
+
+/// Builds a project scene for display or AI Companion inspection, optionally hiding the
+/// companion's own overlay surface (`include_self = false`) so an AI only inspects the room.
+pub fn scene_for_companion(
+    editor: &mut Editor,
+    output: &str,
+    include_self: bool,
+) -> Option<lumap_render::Scene> {
+    let game = editor.game_standing();
+    if game.phase == super::state::game::GamePhase::Live {
+        let game_proj = editor.project.with_game(lumap_core::game::GAME_SOURCE_ID);
+        return lumap_render::Scene::build_with(
+            &game_proj,
+            output,
+            &editor.sources,
+            lumap_render::scene::DEFAULT_MESH_DENSITY,
+            &mut editor.mask_cache,
+            !editor.show_mode,
+        )
+        .ok();
+    }
+    // The ambient scene is mixed in on a copy; the show itself is never changed by it.
+    let mix = if game.phase == super::state::game::GamePhase::Fallback {
+        1.0
+    } else {
+        editor.ambient_mix()
+    };
+    let sun = editor.today_sun();
+    let mixed = (mix > 0.0).then(|| {
+        editor
+            .project
+            .with_ambient_at_with_sun(mix, editor.ambient_time, sun)
+    });
+    let base: &Project = mixed.as_ref().unwrap_or(&editor.project);
+    let with_comp = (include_self && editor.companion_active_on(output)).then(|| {
+        base.with_companion(
+            output,
+            editor.companion.position,
+            editor.companion.screen_size,
+        )
+    });
+    let project: &Project = with_comp.as_ref().unwrap_or(base);
     lumap_render::Scene::build_with(
         project,
         output,

@@ -76,8 +76,15 @@ fn a_reading_knows_its_band_and_the_pixels_it_covers() {
     assert_eq!(r.span(11, 1920), (1024, 1536));
     // A band beyond the projector covers nothing: 1080 rows stop short of the code's 2048.
     assert_eq!(r.span(11, 1080), (1024, 1080));
+    // Gray code 1, 1, 0 is binary 100: the fifth of eight bands, cut short by the last row.
     r.read(false);
-    assert_eq!((r.band(), r.span(11, 1080)), (7, (1080, 1080)));
+    assert_eq!((r.band(), r.span(11, 1080)), (4, (1024, 1080)));
+    // Gray code 1, 0, 0 is binary 111: the last band, wholly beyond it.
+    let mut last = Reading::default();
+    for bit in [true, false, false] {
+        last.read(bit);
+    }
+    assert_eq!((last.band(), last.span(11, 1080)), (7, (1080, 1080)));
 }
 
 #[test]
@@ -226,9 +233,15 @@ fn the_picture_develops_from_bars_into_the_wall() {
             let Some(p) = studio::truth(&room, &cam, cx, cy) else {
                 continue;
             };
-            // Away from the faces' edges, where neighbouring cells share a shade.
-            let flat = [(-3, 0), (3, 0), (0, -3), (0, 3)].iter().all(|&(dx, dy)| {
-                colour.get((cx as i32 + dx) as u32, (cy as i32 + dy) as u32) == colour.get(cx, cy)
+            // Away from the faces' edges, where neighbouring cells share a shade: a cell on
+            // a stripe's edge may be placed a projector pixel to either side.
+            let flat = [(-7, 0), (7, 0), (0, -7), (0, 7)].iter().all(|&(dx, dy)| {
+                let (nx, ny) = (cx as i32 + dx, cy as i32 + dy);
+                nx >= 0
+                    && ny >= 0
+                    && (nx as u32) < CW
+                    && (ny as u32) < CH
+                    && colour.get(nx as u32, ny as u32) == colour.get(cx, cy)
             });
             if !flat {
                 continue;

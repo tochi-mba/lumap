@@ -41,8 +41,7 @@ pub fn apply_look_everywhere(editor: &mut Editor, look: &Look) {
 
 /// The "Try a look" row on the welcome screen.
 pub fn welcome_row(ui: &mut egui::Ui, actions: &mut Actions) {
-    ui.add_space(6.0);
-    ui.label(RichText::new("Try a look").family(crate::theme::strong_family()));
+    crate::theme::section_header(ui, "Try a look");
     ui.horizontal_wrapped(|ui| {
         for name in FEATURED {
             if ui

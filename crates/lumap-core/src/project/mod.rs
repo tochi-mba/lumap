@@ -5,13 +5,15 @@
 //! source onto an output). Files carry a `schema_version`; [`Project::load`] migrates older
 //! versions forward so a show saved years ago still opens.
 
-use crate::blend::EdgeBlend;
+use crate::geom::Vec2;
 use crate::mask::Mask;
 use crate::params::ParamValue;
 use crate::warp::WarpKind;
 use serde::{Deserialize, Serialize};
 use std::io::Write;
 use std::path::Path;
+
+pub use generators::GeneratorCategory;
 
 /// The schema version written by this build.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -124,6 +126,27 @@ pub enum SourceKind {
         #[serde(default)]
         fade_seconds: f32,
     },
+    /// Content laid out on the room as the camera sees it. Its content source is stretched
+    /// over the camera's whole picture of the room; every projector whose output has a scan
+    /// shows its own share, warped through the scan's camera-to-projector map. A surface that
+    /// shows a room view draws through that map instead of its own corners.
+    RoomView {
+        /// The source shown, in camera space (any kind but another room view).
+        content: String,
+    },
+    /// The edges of the room, found in a projector's scan photo of the room with the projector
+    /// dark (`black.png`), in camera space: content for a room view. A soft light runs along
+    /// them.
+    RoomEdges {
+        /// The projector whose scan photo the edges are found in.
+        projector: String,
+        /// Line colour, RGBA in `[0,1]`.
+        #[serde(default = "default_white")]
+        color: [f32; 4],
+        /// How fast the light runs along the edges; `0` holds them still.
+        #[serde(default = "default_one_f32")]
+        speed: f32,
+    },
     /// A procedural animated pattern.
     Generator {
         /// Which pattern.
@@ -135,206 +158,94 @@ pub enum SourceKind {
         #[serde(default = "default_white")]
         color: [f32; 4],
     },
-}
-
-fn default_fps() -> f64 {
-    25.0
-}
-
-fn default_one_f32() -> f32 {
-    1.0
-}
-
-fn default_brush_size() -> f32 {
-    12.0
-}
-
-fn default_white() -> [f32; 4] {
-    [1.0, 1.0, 1.0, 1.0]
-}
-
-/// Transport state of a playable source. Every field is optional in a project file.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Playback {
-    /// Start again at the end.
-    pub looping: bool,
-    /// Rate multiplier, `1` is normal speed.
-    pub speed: f64,
-    /// Frozen on the current frame.
-    pub paused: bool,
-    /// Bumped by a restart request; never saved.
-    #[serde(skip)]
-    pub restart_token: u32,
-}
-
-impl Default for Playback {
-    fn default() -> Self {
-        Self {
-            looping: true,
-            speed: 1.0,
-            paused: false,
-            restart_token: 0,
-        }
-    }
-}
-
-/// Procedural patterns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum GeneratorKind {
-    /// Classic sine plasma.
-    Plasma,
-    /// Smooth value noise.
-    Noise,
-    /// Hue sweep across the frame.
-    ColorCycle,
-    /// Full-frame flashes.
-    Strobe,
-    /// Rotating radar sweep.
-    Radar,
-    /// Grid whose lines pulse.
-    GridPulse,
-    /// A bright segment running around the frame's border.
-    EdgeChase,
-    /// The border pulsing in and out.
-    Outline,
-    /// A light bar sweeping across, then down.
-    Scan,
-    /// A brick wall whose bricks breathe in waves.
-    Bricks,
-    /// A grid of windows lighting up and going dark.
-    Windows,
-    /// Blocks falling and stacking.
-    Blocks,
-    /// A rotating wireframe cube.
-    Wireframe,
-    /// Ripples spreading from drifting drops.
-    Water,
-    /// Flames rising.
-    Fire,
-    /// Slow curtains of light.
-    Aurora,
-    /// Twinkling stars drifting.
-    Stars,
-    /// Tiles flashing on the beat.
-    Disco,
-    /// Plasma folded into six mirrored wedges.
-    Kaleidoscope,
-    /// Soft glowing hearts drifting upwards, with a gentle heartbeat.
-    Hearts,
-}
-
-/// How generators are grouped in menus.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum GeneratorCategory {
-    /// The original six: plasma, noise, colour cycle, strobe, radar, grid pulse.
-    Classic,
-    /// For mapped boxes, frames and windows.
-    Edges,
-    /// For walls and buildings.
-    Facade,
-    /// Water, fire, sky.
-    Nature,
-    /// For a dance floor.
-    Party,
-    /// For an anniversary, a proposal, a first dance.
-    Romance,
-}
-
-impl GeneratorCategory {
-    /// Every category, in menu order.
-    pub const ALL: [Self; 6] = [
-        Self::Edges,
-        Self::Facade,
-        Self::Nature,
-        Self::Party,
-        Self::Romance,
-        Self::Classic,
-    ];
-
-    /// The menu label.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Classic => "Classic",
-            Self::Edges => "Edges",
-            Self::Facade => "Facade",
-            Self::Nature => "Nature",
-            Self::Party => "Party",
-            Self::Romance => "Romance",
-        }
-    }
-}
-
-impl GeneratorKind {
-    /// Every kind, for menus.
-    pub const ALL: [Self; 20] = [
-        Self::Plasma,
-        Self::Noise,
-        Self::ColorCycle,
-        Self::Strobe,
-        Self::Radar,
-        Self::GridPulse,
-        Self::EdgeChase,
-        Self::Outline,
-        Self::Scan,
-        Self::Bricks,
-        Self::Windows,
-        Self::Blocks,
-        Self::Wireframe,
-        Self::Water,
-        Self::Fire,
-        Self::Aurora,
-        Self::Stars,
-        Self::Disco,
-        Self::Kaleidoscope,
-        Self::Hearts,
-    ];
-
-    /// Which menu group the kind belongs to.
-    pub fn category(self) -> GeneratorCategory {
-        match self {
-            Self::Plasma
-            | Self::Noise
-            | Self::ColorCycle
-            | Self::Strobe
-            | Self::Radar
-            | Self::GridPulse => GeneratorCategory::Classic,
-            Self::EdgeChase | Self::Outline | Self::Scan => GeneratorCategory::Edges,
-            Self::Bricks | Self::Windows | Self::Blocks | Self::Wireframe => {
-                GeneratorCategory::Facade
-            }
-            Self::Water | Self::Fire | Self::Aurora | Self::Stars => GeneratorCategory::Nature,
-            Self::Disco | Self::Kaleidoscope => GeneratorCategory::Party,
-            Self::Hearts => GeneratorCategory::Romance,
-        }
-    }
-
-    /// A readable name for menus.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Plasma => "Plasma",
-            Self::Noise => "Noise",
-            Self::ColorCycle => "Colour cycle",
-            Self::Strobe => "Strobe",
-            Self::Radar => "Radar",
-            Self::GridPulse => "Grid pulse",
-            Self::EdgeChase => "Edge chase",
-            Self::Outline => "Outline",
-            Self::Scan => "Scan",
-            Self::Bricks => "Bricks",
-            Self::Windows => "Windows",
-            Self::Blocks => "Blocks",
-            Self::Wireframe => "Wireframe",
-            Self::Water => "Water",
-            Self::Fire => "Fire",
-            Self::Aurora => "Aurora",
-            Self::Stars => "Stars",
-            Self::Disco => "Disco",
-            Self::Kaleidoscope => "Kaleidoscope",
-            Self::Hearts => "Hearts",
-        }
-    }
+    /// The time of day, drawn as a clock. Clear where nothing is drawn.
+    Clock {
+        /// Hands or digits.
+        #[serde(default)]
+        face: ClockFace,
+        /// Whether seconds are shown.
+        #[serde(default = "default_true")]
+        seconds: bool,
+        /// Twenty-four hour digits; otherwise 1 to 12.
+        #[serde(default = "default_true")]
+        hours24: bool,
+        /// Colour, RGBA in `[0,1]`.
+        #[serde(default = "default_white")]
+        color: [f32; 4],
+        /// A soft halo of the same colour round every stroke, 0 (none) to 1: a lit sign
+        /// rather than a printed one.
+        #[serde(default, skip_serializing_if = "clockface::no_glow")]
+        glow: f32,
+        /// Digits drawn three times as wide as tall, filling a wide place (a shelf, the
+        /// space under a counter) instead of a square; hands ignore it.
+        #[serde(default, skip_serializing_if = "clockface::not")]
+        wide: bool,
+    },
+    /// The computer's own notifications as they arrive, scrolling across in large letters on
+    /// a dark band. Clear while there is nothing new to show.
+    Notifications {
+        /// How fast the words go by, in band heights a second.
+        #[serde(default = "notice::default_notice_speed")]
+        speed: f32,
+        /// The letters' colour, RGBA in `[0,1]`.
+        #[serde(default = "default_white")]
+        color: [f32; 4],
+        /// How many times each notification goes across.
+        #[serde(default = "notice::default_notice_passes")]
+        passes: u32,
+        /// How many times as wide as tall the band is: the shape of the place it sits (a door's
+        /// top rail is long and thin), so the letters keep their own shape.
+        #[serde(default = "notice::default_notice_wide")]
+        wide: f32,
+        /// Show the picture a notification carries (a message's photo or GIF) as a rounded
+        /// thumbnail ahead of its words. Off keeps pictures off the wall, for privacy.
+        #[serde(default = "default_true", skip_serializing_if = "notice::is_true")]
+        images: bool,
+        /// The brightest a picture gets, 0 to 1 of the letters' colour, so a white photo cannot
+        /// flood the room.
+        #[serde(
+            default = "notice::default_notice_image_peak",
+            skip_serializing_if = "notice::is_notice_image_peak"
+        )]
+        image_peak: f32,
+        /// The picture's size, frame, frame colour rule and whether the words take the frame's
+        /// colour: `picture_scale`, `frame`, `frame_harmony`, `text_follows_frame`.
+        #[serde(flatten)]
+        picture: PictureFrame,
+        /// How the words are drawn: `style`, `entrance`, `plate`, `app_colours`.
+        #[serde(flatten)]
+        banner: BannerLook,
+    },
+    /// No words, only light, for a far-off or out-of-focus place: each notification swells from
+    /// the centre in rings, breathes while the banner scrolls it, then fades. Clear while idle.
+    /// `speed`, `passes` and `wide` are the banner's, so the two keep time.
+    NoticeGlow {
+        /// The light's colour, RGBA in `[0,1]`; the banner's warm amber when not given.
+        #[serde(default = "notice::default_notice_amber")]
+        color: [f32; 4],
+        /// The brightest it gets, 0 to 1, so it never floods the room.
+        #[serde(default = "notice::default_notice_peak")]
+        peak: f32,
+        /// The banner's speed, in band heights a second.
+        #[serde(default = "notice::default_notice_speed")]
+        speed: f32,
+        /// The banner's passes.
+        #[serde(default = "notice::default_notice_passes")]
+        passes: u32,
+        /// The banner's width over its height.
+        #[serde(default = "notice::default_notice_wide")]
+        wide: f32,
+        /// Whether the banner shows pictures (they make its words take longer to cross).
+        #[serde(default = "default_true", skip_serializing_if = "notice::is_true")]
+        images: bool,
+        /// The banner's style (a plain line is wider or narrower than a rich one).
+        #[serde(default, skip_serializing_if = "BannerStyle::is_rich")]
+        style: BannerStyle,
+    },
+    /// The laptop's battery, its Wi-Fi and the phone's battery, drawn live as icons.
+    DeviceStatus(DeviceStatus),
+    /// Currently playing track, spectrum visualizer, and system speaker volume.
+    NowPlaying(NowPlaying),
 }
 
 impl SourceKind {
@@ -374,25 +285,18 @@ impl SourceKind {
             Self::Camera { .. } => "camera",
             Self::Room { .. } => "room",
             Self::Paint { .. } => "paint",
+            Self::RoomView { .. } => "room-view",
+            Self::RoomEdges { .. } => "room-edges",
             Self::Video { .. } => "video",
             Self::Sequence { .. } => "sequence",
             Self::Generator { .. } => "generator",
+            Self::Clock { .. } => "clock",
+            Self::Notifications { .. } => "notifications",
+            Self::NoticeGlow { .. } => "notice-glow",
+            Self::DeviceStatus(_) => "device-status",
+            Self::NowPlaying(_) => "now-playing",
         }
     }
-}
-
-/// Built-in test patterns.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TestPattern {
-    /// Alignment grid with a centre crosshair.
-    Grid,
-    /// SMPTE-style colour bars.
-    Bars,
-    /// Checkerboard.
-    Checker,
-    /// Linear grey ramp, left to right.
-    Ramp,
 }
 
 /// A named pixel source.
@@ -405,118 +309,8 @@ pub struct Source {
     pub kind: SourceKind,
 }
 
-/// Per-output colour adjustments applied after blending.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-pub struct ColorAdjust {
-    /// Multiplier, `1` is neutral.
-    pub brightness: f64,
-    /// Contrast around mid-grey, `1` is neutral.
-    pub contrast: f64,
-    /// Output gamma correction, `1` is neutral.
-    pub gamma: f64,
-    /// Sharpening, `0` off and `1` strong: an unsharp mask that crisps up a projector a little
-    /// out of focus (focusing the lens comes first).
-    #[serde(default, skip_serializing_if = "is_zero")]
-    pub sharpen: f64,
-}
-
-#[allow(clippy::trivially_copy_pass_by_ref)] // serde hands `skip_serializing_if` a reference.
-fn is_zero(v: &f64) -> bool {
-    *v == 0.0
-}
-
-impl Default for ColorAdjust {
-    fn default() -> Self {
-        Self {
-            brightness: 1.0,
-            contrast: 1.0,
-            gamma: 1.0,
-            sharpen: 0.0,
-        }
-    }
-}
-
-/// Where an output window should live.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Placement {
-    /// Monitor name as reported by the OS, e.g. `\\.\DISPLAY2`.
-    #[serde(default)]
-    pub monitor: String,
-    /// Window origin in virtual-desktop pixels.
-    #[serde(default)]
-    pub x: i32,
-    /// Window origin in virtual-desktop pixels.
-    #[serde(default)]
-    pub y: i32,
-}
-
-/// A physical projector.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Output {
-    /// Unique id.
-    pub id: String,
-    /// Pixel width.
-    pub width: u32,
-    /// Pixel height.
-    pub height: u32,
-    /// Enabled outputs open a window in show mode.
-    #[serde(default = "default_true")]
-    pub enabled: bool,
-    /// Edge blend.
-    #[serde(default = "EdgeBlend::none")]
-    pub blend: EdgeBlend,
-    /// Colour adjustments.
-    #[serde(default)]
-    pub color: ColorAdjust,
-    /// Window placement; `None` means "ask at first run".
-    #[serde(default)]
-    pub placement: Option<Placement>,
-    /// Calibration overlay drawn on top of the content (never in show mode).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub overlay: Option<Overlay>,
-    /// Folder holding this projector's camera scan, relative to the project file when not
-    /// absolute.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub scan: Option<String>,
-}
-
-/// A calibration pattern drawn over an output while aligning projectors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Overlay {
-    /// Fine alignment grid with a centre cross; content shows through the cells.
-    Grid,
-    /// Centre crosshair with diagonals, for aiming two projectors at one point.
-    Crosshair,
-    /// Colour bars, for colour matching.
-    Bars,
-    /// Eleven grey steps, for gamma matching across a seam.
-    GreySteps,
-    /// Flat white, so any visible seam is the blend's fault.
-    BlendCheck,
-}
-
-impl Overlay {
-    /// Every overlay, in menu order.
-    pub const ALL: [Self; 5] = [
-        Self::Grid,
-        Self::Crosshair,
-        Self::Bars,
-        Self::GreySteps,
-        Self::BlendCheck,
-    ];
-
-    /// Menu label.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Grid => "Grid",
-            Self::Crosshair => "Crosshair",
-            Self::Bars => "Colour bars",
-            Self::GreySteps => "Grey steps",
-            Self::BlendCheck => "Blend check (white)",
-        }
-    }
-}
+mod output;
+pub use output::{ColorAdjust, Output, Overlay, Placement};
 
 fn default_true() -> bool {
     true
@@ -579,6 +373,17 @@ pub struct Surface {
     /// Opacity in `[0,1]`.
     #[serde(default = "default_one")]
     pub opacity: f64,
+    /// How bright its content is drawn, 0 to 1: its colour is scaled by this. A pale object
+    /// reflects far more of the projector's light than dark furniture beside it and glares
+    /// flat white at the same level; "Balance levels" sets this from the scan.
+    #[serde(default = "default_one", skip_serializing_if = "is_one")]
+    pub level: f64,
+    /// Where its corners (top-left, top-right, bottom-right, bottom-left) fall in its source,
+    /// 0 to 1, in place of `crop`: the picture between them is drawn in perspective. Set by
+    /// "Across the room" and "Share one picture", so one picture runs on across surfaces the
+    /// way the camera sees the room.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_quad: Option<[Vec2; 4]>,
     /// Compositing mode.
     #[serde(default)]
     pub blend_mode: BlendMode,
@@ -594,10 +399,27 @@ pub struct Surface {
     /// Locked surfaces show no handles and ignore drags, so a finished calibration stays put.
     #[serde(default)]
     pub locked: bool,
+    /// Named points on the object ("nose", "keyhole"), in the surface's own 0..1 space.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pins: Vec<Pin>,
+}
+
+/// A named point on a surface.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Pin {
+    /// Its name, one to a name on a surface.
+    pub name: String,
+    /// Where, in the surface's own 0..1 space (so it moves with the surface).
+    pub at: Vec2,
 }
 
 fn default_one() -> f64 {
     1.0
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_one(v: &f64) -> bool {
+    (*v - 1.0).abs() < 1e-12
 }
 
 /// A complete show.
@@ -632,6 +454,27 @@ pub struct Project {
     /// The camera, its zones and what they drive.
     #[serde(default, skip_serializing_if = "CameraSetup::is_empty")]
     pub camera: CameraSetup,
+    /// The music the show plays along its cue list.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::soundtrack::Soundtrack::is_empty"
+    )]
+    pub soundtrack: crate::soundtrack::Soundtrack,
+    /// What the room shows when no show is running.
+    #[serde(default, skip_serializing_if = "Ambient::is_empty")]
+    pub ambient: Ambient,
+    /// Game Mode settings (live Spout mapping, focus guard, and vision OSC bridge).
+    #[serde(default, skip_serializing_if = "crate::game::GameConfig::is_empty")]
+    pub game: crate::game::GameConfig,
+    /// User IFTTT (`When -> Then`) automation rules for notifications, haptics, lamp, and cues.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<crate::rules::Rule>,
+    /// Spatial AI Companion configuration (avatar, safe zones, camera following, SDK).
+    #[serde(
+        default,
+        skip_serializing_if = "crate::companion::CompanionConfig::is_empty"
+    )]
+    pub companion: crate::companion::CompanionConfig,
 }
 
 impl Default for Project {
@@ -647,6 +490,11 @@ impl Default for Project {
             cues: Vec::new(),
             midi: crate::midimap::MidiMap::default(),
             camera: CameraSetup::default(),
+            soundtrack: crate::soundtrack::Soundtrack::default(),
+            ambient: Ambient::default(),
+            game: crate::game::GameConfig::default(),
+            rules: Vec::new(),
+            companion: crate::companion::CompanionConfig::default(),
         }
     }
 }
@@ -742,6 +590,16 @@ impl Project {
         self.sources.iter().find(|s| s.id == id)
     }
 
+    /// True when a surface shows source `id`, or a room view shows it as its content: removing
+    /// it would leave them nothing to show.
+    pub fn source_in_use(&self, id: &str) -> bool {
+        self.surfaces.iter().any(|s| s.source == id)
+            || self
+                .sources
+                .iter()
+                .any(|s| matches!(&s.kind, SourceKind::RoomView { content } if content == id))
+    }
+
     /// Finds an output by id.
     pub fn output(&self, id: &str) -> Option<&Output> {
         self.outputs.iter().find(|o| o.id == id)
@@ -754,6 +612,10 @@ impl Project {
             .surface_mut(old)
             .ok_or_else(|| ProjectError::UnknownParam(old.to_string()))?;
         s.id = new.to_string();
+        self.ambient.surface_renamed(old, new);
+        if self.game.surface_id.as_deref() == Some(old) {
+            self.game.surface_id = Some(new.to_string());
+        }
         Ok(())
     }
 
@@ -786,6 +648,7 @@ impl Project {
                 s.source = new.to_string();
             }
         }
+        self.ambient.source_renamed(old, new);
         Ok(())
     }
 
@@ -901,6 +764,56 @@ impl Project {
         v.sort_by_key(|s| s.z);
         v
     }
+
+    /// Returns a display copy with the floating AI Companion overlay injected on `output`.
+    #[must_use]
+    pub fn with_companion(&self, output: &str, center: [f32; 2], size: [f32; 2]) -> Self {
+        let mut surfaces = Vec::with_capacity(self.surfaces.len() + 1);
+        surfaces.extend(self.surfaces.iter().cloned());
+        let hw = f64::from(size[0].clamp(0.06, 0.8)) * 0.5;
+        let hh = f64::from(size[1].clamp(0.06, 0.8)) * 0.5;
+        let cx = f64::from(center[0]).clamp(hw, 1.0 - hw);
+        let cy = f64::from(center[1]).clamp(hh, 1.0 - hh);
+        let z = surfaces
+            .iter()
+            .map(|s| s.z)
+            .max()
+            .unwrap_or(0)
+            .saturating_add(50);
+        surfaces.push(Surface {
+            id: crate::companion::COMPANION_SURFACE_ID.into(),
+            output: output.into(),
+            source: crate::companion::COMPANION_SOURCE_ID.into(),
+            z,
+            visible: true,
+            opacity: 1.0,
+            level: 1.0,
+            source_quad: None,
+            blend_mode: BlendMode::Normal,
+            crop: Crop::default(),
+            warp: WarpKind::Quad(crate::warp::Quad {
+                corners: [
+                    Vec2::new(cx - hw, cy - hh),
+                    Vec2::new(cx + hw, cy - hh),
+                    Vec2::new(cx + hw, cy + hh),
+                    Vec2::new(cx - hw, cy + hh),
+                ],
+            }),
+            masks: Vec::new(),
+            locked: true,
+            pins: Vec::new(),
+        });
+        Self {
+            schema_version: self.schema_version,
+            name: self.name.clone(),
+            outputs: self.outputs.clone(),
+            surfaces,
+            sources: self.sources.clone(),
+            blackout: self.blackout,
+            master: self.master,
+            ..Self::default()
+        }
+    }
 }
 
 /// True for ids that are safe in parameter addresses and file names.
@@ -914,15 +827,52 @@ pub fn is_valid_id(id: &str) -> bool {
 /// Brings a raw TOML document up to [`SCHEMA_VERSION`] in place.
 ///
 /// Each step is a pure function on the table; add a new arm when the schema changes and leave
+fn default_fps() -> f64 {
+    25.0
+}
+
+fn default_one_f32() -> f32 {
+    1.0
+}
+
+fn default_brush_size() -> f32 {
+    12.0
+}
+
+fn default_white() -> [f32; 4] {
+    [1.0, 1.0, 1.0, 1.0]
+}
+
+mod ambient;
+pub mod ambient_sound;
 mod camera;
+mod clockface;
 mod demo;
+mod device;
+mod generators;
 mod migrate;
+mod notice;
+mod now_playing;
 mod params;
+mod source_types;
 mod validate;
 
+pub use ambient::{
+    day_part, day_part_at, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_LEAVE, OWN_SOURCE,
+};
 pub use camera::{Brush, CameraSetup, PaintInput, RoomEffect, Zone};
+pub use clockface::ClockFace;
 pub use demo::demo_project;
+pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
 pub use migrate::migrate;
+pub use notice::{
+    BannerEntrance, BannerLook, BannerStyle, FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK,
+    PICTURE_SCALE, PICTURE_SCALE_RANGE,
+};
+pub use now_playing::{
+    NowPlaying, NowPlayingStyle, NOW_PLAYING_PEAK, NOW_PLAYING_WIDE, NOW_PLAYING_WIDE_RANGE,
+};
+pub use source_types::{GeneratorKind, Playback, TestPattern};
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]

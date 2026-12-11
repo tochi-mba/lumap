@@ -1,0 +1,207 @@
+//! How generators are grouped and named in menus.
+
+use super::GeneratorKind;
+
+/// How generators are grouped in menus.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GeneratorCategory {
+    /// Photorealistic architectural portals, moons, caustics, and moldings.
+    Scenes,
+    /// View-independent optical illusions that hold from anywhere in the room.
+    Illusions,
+    /// For mapped boxes, frames and windows.
+    Edges,
+    /// For walls and buildings.
+    Facade,
+    /// Water, fire, sky.
+    Nature,
+    /// For a dance floor.
+    Party,
+    /// For an anniversary, a proposal, a first dance.
+    Romance,
+    /// The original six: plasma, noise, colour cycle, strobe, radar, grid pulse.
+    Classic,
+}
+
+impl GeneratorCategory {
+    /// Every category, in menu order.
+    pub const ALL: [Self; 8] = [
+        Self::Scenes,
+        Self::Illusions,
+        Self::Edges,
+        Self::Facade,
+        Self::Nature,
+        Self::Party,
+        Self::Romance,
+        Self::Classic,
+    ];
+
+    /// The menu label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Scenes => "Scenes",
+            Self::Illusions => "Illusions",
+            Self::Classic => "Classic",
+            Self::Edges => "Edges",
+            Self::Facade => "Facade",
+            Self::Nature => "Nature",
+            Self::Party => "Party",
+            Self::Romance => "Romance",
+        }
+    }
+}
+
+impl GeneratorKind {
+    /// Every kind, for menus.
+    pub const ALL: [Self; 48] = [
+        Self::AstrolabeVault,
+        Self::KyotoWindow,
+        Self::CathedralCorridor,
+        Self::KintsugiMoon,
+        Self::MoldingGlow,
+        Self::Caustics,
+        Self::CompassRose,
+        Self::AbyssalHallway,
+        Self::OrbitalAirlock,
+        Self::EscherStairwell,
+        Self::BiolumJellyfish,
+        Self::MonolithRift,
+        Self::FloatingSaturn,
+        Self::NocturnalAlley,
+        Self::TesseractPrism,
+        Self::GhibliWorkshop,
+        Self::NeonSubway,
+        Self::PaperForest,
+        Self::UkiyoeStorm,
+        Self::StainedGlassWaltz,
+        Self::StopmotionVillage,
+        Self::CafeWall,
+        Self::BarberPole,
+        Self::InfiniteTunnel,
+        Self::KineticColumn,
+        Self::SteppingFeet,
+        Self::LilacChaser,
+        Self::Waterfall,
+        Self::Plasma,
+        Self::Noise,
+        Self::ColorCycle,
+        Self::Strobe,
+        Self::Radar,
+        Self::GridPulse,
+        Self::EdgeChase,
+        Self::Outline,
+        Self::Scan,
+        Self::Bricks,
+        Self::Windows,
+        Self::Blocks,
+        Self::Wireframe,
+        Self::Water,
+        Self::Fire,
+        Self::Aurora,
+        Self::Stars,
+        Self::Disco,
+        Self::Kaleidoscope,
+        Self::Hearts,
+    ];
+
+    /// Which menu group the kind belongs to.
+    pub fn category(self) -> GeneratorCategory {
+        match self {
+            Self::AstrolabeVault
+            | Self::KyotoWindow
+            | Self::CathedralCorridor
+            | Self::KintsugiMoon
+            | Self::MoldingGlow
+            | Self::Caustics
+            | Self::CompassRose
+            | Self::AbyssalHallway
+            | Self::OrbitalAirlock
+            | Self::EscherStairwell
+            | Self::BiolumJellyfish
+            | Self::MonolithRift
+            | Self::FloatingSaturn
+            | Self::NocturnalAlley
+            | Self::TesseractPrism
+            | Self::GhibliWorkshop
+            | Self::NeonSubway
+            | Self::PaperForest
+            | Self::UkiyoeStorm
+            | Self::StainedGlassWaltz
+            | Self::StopmotionVillage => GeneratorCategory::Scenes,
+            Self::CafeWall
+            | Self::BarberPole
+            | Self::InfiniteTunnel
+            | Self::KineticColumn
+            | Self::SteppingFeet
+            | Self::LilacChaser
+            | Self::Waterfall => GeneratorCategory::Illusions,
+            Self::Plasma
+            | Self::Noise
+            | Self::ColorCycle
+            | Self::Strobe
+            | Self::Radar
+            | Self::GridPulse => GeneratorCategory::Classic,
+            Self::EdgeChase | Self::Outline | Self::Scan => GeneratorCategory::Edges,
+            Self::Bricks | Self::Windows | Self::Blocks | Self::Wireframe => {
+                GeneratorCategory::Facade
+            }
+            Self::Water | Self::Fire | Self::Aurora | Self::Stars => GeneratorCategory::Nature,
+            Self::Disco | Self::Kaleidoscope => GeneratorCategory::Party,
+            Self::Hearts => GeneratorCategory::Romance,
+        }
+    }
+
+    /// A readable name for menus.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::AstrolabeVault => "Astrolabe vault",
+            Self::KyotoWindow => "Kyoto rain window",
+            Self::CathedralCorridor => "Cathedral corridor",
+            Self::KintsugiMoon => "Kintsugi moon",
+            Self::MoldingGlow => "Cove molding",
+            Self::Caustics => "Water caustics",
+            Self::CompassRose => "Cartographer compass",
+            Self::AbyssalHallway => "Abyssal hallway",
+            Self::OrbitalAirlock => "Orbital airlock",
+            Self::EscherStairwell => "Escher stairwell",
+            Self::BiolumJellyfish => "Bioluminescent jelly",
+            Self::MonolithRift => "Monolith rift",
+            Self::FloatingSaturn => "Floating Saturn",
+            Self::NocturnalAlley => "Nocturnal alley",
+            Self::TesseractPrism => "Tesseract prism",
+            Self::GhibliWorkshop => "Clockmaker workshop",
+            Self::NeonSubway => "Neon subway portal",
+            Self::PaperForest => "Paper-cut forest",
+            Self::UkiyoeStorm => "Ukiyo-e torii storm",
+            Self::StainedGlassWaltz => "Cathedral stained glass",
+            Self::StopmotionVillage => "Lantern attic village",
+            Self::CafeWall => "Cafe wall",
+            Self::BarberPole => "Barber pole",
+            Self::InfiniteTunnel => "Infinite shaft",
+            Self::KineticColumn => "Spinning column",
+            Self::SteppingFeet => "Stepping feet",
+            Self::LilacChaser => "Lilac chaser",
+            Self::Waterfall => "Waterfall drift",
+            Self::Plasma => "Plasma",
+            Self::Noise => "Noise",
+            Self::ColorCycle => "Colour cycle",
+            Self::Strobe => "Strobe",
+            Self::Radar => "Radar",
+            Self::GridPulse => "Grid pulse",
+            Self::EdgeChase => "Edge chase",
+            Self::Outline => "Outline",
+            Self::Scan => "Scan",
+            Self::Bricks => "Bricks",
+            Self::Windows => "Windows",
+            Self::Blocks => "Blocks",
+            Self::Wireframe => "Wireframe",
+            Self::Water => "Water",
+            Self::Fire => "Fire",
+            Self::Aurora => "Aurora",
+            Self::Stars => "Stars",
+            Self::Disco => "Disco",
+            Self::Kaleidoscope => "Kaleidoscope",
+            Self::Hearts => "Hearts",
+        }
+    }
+}

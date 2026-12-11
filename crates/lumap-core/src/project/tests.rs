@@ -1,6 +1,7 @@
 use super::*;
+use crate::blend::EdgeBlend;
 use crate::geom::Vec2;
-use crate::params::{ParamAddress, ParamPatch};
+use crate::params::{ParamAddress, ParamPatch, ParamValue};
 use crate::undo::KeyedValues;
 use proptest::prelude::*;
 
@@ -311,6 +312,7 @@ fn validate_flags_non_finite_values() {
         id: "bad".into(),
         name: "Bad".into(),
         fade_seconds: 0.0,
+        follow_seconds: None,
         values: std::collections::BTreeMap::new(),
     };
     cue.values
@@ -450,10 +452,10 @@ fn source_transport_params() {
             color: [1.0; 4]
         }
     );
-    assert_eq!(GeneratorKind::ALL.len(), 20);
+    assert_eq!(GeneratorKind::ALL.len(), 48);
     let names: std::collections::HashSet<_> =
         GeneratorKind::ALL.iter().map(|g| g.label()).collect();
-    assert_eq!(names.len(), 20, "labels are unique");
+    assert_eq!(names.len(), GeneratorKind::ALL.len(), "labels are unique");
 }
 
 #[test]
@@ -671,4 +673,290 @@ proptest! {
         let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
         prop_assert_eq!(back, p);
     }
+}
+
+#[test]
+fn room_views_and_room_edges_validate_round_trip_and_take_a_live_speed() {
+    let mut p = demo_project();
+    p.sources.push(Source {
+        id: "edges".into(),
+        kind: SourceKind::RoomEdges {
+            projector: "left".into(),
+            color: [1.0; 4],
+            speed: 1.0,
+        },
+    });
+    p.sources.push(Source {
+        id: "room".into(),
+        kind: SourceKind::RoomView {
+            content: "edges".into(),
+        },
+    });
+    assert!(p.is_valid(), "{:?}", p.validate());
+    assert_eq!(Project::from_toml(&p.to_toml().unwrap()).unwrap(), p);
+    assert!(p.source_in_use("edges"), "the room view shows it");
+    assert!(!p.source_in_use("room"), "nothing shows the room view yet");
+    assert_eq!(p.source("room").map(|s| s.kind.label()), Some("room-view"));
+    assert_eq!(
+        p.source("edges").map(|s| s.kind.label()),
+        Some("room-edges")
+    );
+    // A minimal file: colour and speed take their defaults.
+    let text =
+        "schema_version = 1\n[[sources]]\nid = \"e\"\nkind = \"room_edges\"\nprojector = \"p\"\n";
+    let e = Project::from_toml(text).unwrap();
+    assert_eq!(
+        e.sources[0].kind,
+        SourceKind::RoomEdges {
+            projector: "p".into(),
+            color: [1.0; 4],
+            speed: 1.0
+        }
+    );
+    // The light's speed is live.
+    let address = ParamAddress::parse("/source/edges/speed").unwrap();
+    p.apply_patch(&ParamPatch {
+        address: address.clone(),
+        value: ParamValue::Number(2.5),
+    })
+    .unwrap();
+    assert_eq!(p.get_param(&address), Some(ParamValue::Number(2.5)));
+    assert!(p
+        .get_param(&ParamAddress::parse("/source/room/speed").unwrap())
+        .is_none());
+    // What a room view or room edges may not name.
+    let errors = |p: &Project| {
+        p.validate()
+            .into_iter()
+            .filter(|i| i.error)
+            .map(|i| i.to_string())
+            .collect::<Vec<_>>()
+    };
+    let mut bad = p.clone();
+    if let SourceKind::RoomView { content } = &mut bad.sources.last_mut().unwrap().kind {
+        *content = "ghost".into();
+    }
+    assert!(
+        errors(&bad)
+            .iter()
+            .any(|e| e.contains("unknown source \"ghost\"")),
+        "{:?}",
+        errors(&bad)
+    );
+    bad.sources.push(Source {
+        id: "loop".into(),
+        kind: SourceKind::RoomView {
+            content: "room".into(),
+        },
+    });
+    assert!(
+        errors(&bad).iter().any(|e| e.contains("another room view")),
+        "{:?}",
+        errors(&bad)
+    );
+    let mut far = p.clone();
+    let edges = far.sources.len() - 2;
+    if let SourceKind::RoomEdges { projector, .. } = &mut far.sources[edges].kind {
+        *projector = "nowhere".into();
+    }
+    assert!(
+        errors(&far)
+            .iter()
+            .any(|e| e.contains("unknown output \"nowhere\"")),
+        "{:?}",
+        errors(&far)
+    );
+}
+
+#[test]
+fn a_surface_can_be_cropped_live_and_the_crop_stays_inside_its_source() {
+    let mut p = demo_project();
+    let set = |p: &mut Project, a: &str, v: f64| {
+        p.apply_patch(&ParamPatch {
+            address: ParamAddress::parse(a).unwrap(),
+            value: ParamValue::Number(v),
+        })
+    };
+    let get = |p: &Project, a: &str| p.get_param(&ParamAddress::parse(a).unwrap());
+    let id = p.surfaces[0].id.clone();
+    let at = |axis: &str| format!("/surface/{id}/crop/{axis}");
+    set(&mut p, &at("w"), 0.5).unwrap();
+    set(&mut p, &at("x"), 0.25).unwrap();
+    assert_eq!(get(&p, &at("x")), Some(ParamValue::Number(0.25)));
+    assert_eq!(get(&p, &at("w")), Some(ParamValue::Number(0.5)));
+    // Pushed past the source's edge, the box shrinks rather than leaving it.
+    set(&mut p, &at("x"), 0.8).unwrap();
+    let c = p.surfaces[0].crop;
+    assert!(
+        (c.x - 0.8).abs() < 1e-9 && (c.w - 0.2).abs() < 1e-9,
+        "{c:?}"
+    );
+    set(&mut p, &at("w"), 5.0).unwrap();
+    assert!((p.surfaces[0].crop.w - 0.2).abs() < 1e-9);
+    set(&mut p, &at("h"), 0.0).unwrap();
+    assert!((p.surfaces[0].crop.h - 0.01).abs() < 1e-9, "never empty");
+    set(&mut p, &at("y"), -1.0).unwrap();
+    assert_eq!(get(&p, &at("y")), Some(ParamValue::Number(0.0)));
+    assert!(set(&mut p, &at("q"), 0.5).is_err());
+    assert_eq!(get(&p, &at("q")), None);
+    assert!(set(&mut p, &at("x"), f64::NAN).is_err());
+    assert!(p.validate().iter().all(|i| !i.error));
+}
+
+#[test]
+fn a_notice_glow_has_the_banner_defaults_and_a_live_peak() {
+    let mut p = Project::default();
+    let glow: Source = toml::from_str("id = \"hall\"\nkind = \"notice_glow\"\n").unwrap();
+    assert_eq!(
+        glow.kind,
+        SourceKind::NoticeGlow {
+            color: [1.0, 0.82, 0.55, 1.0],
+            peak: 0.6,
+            speed: 2.5,
+            passes: 2,
+            wide: 4.0,
+            images: true,
+            style: BannerStyle::Rich,
+        }
+    );
+    assert_eq!(glow.kind.label(), "notice-glow");
+    p.sources.push(glow);
+    let at = ParamAddress::parse("/source/hall/peak").unwrap();
+    let set = |p: &mut Project, v: f64| {
+        p.apply_patch(&ParamPatch {
+            address: at.clone(),
+            value: ParamValue::Number(v),
+        })
+    };
+    set(&mut p, 0.25).unwrap();
+    assert_eq!(p.get_param(&at), Some(ParamValue::Number(0.25)));
+    set(&mut p, 3.0).unwrap();
+    assert_eq!(
+        p.get_param(&at),
+        Some(ParamValue::Number(1.0)),
+        "kept to 0..1"
+    );
+    let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
+    assert_eq!(back.sources, p.sources);
+}
+
+#[test]
+fn a_banner_shows_pictures_unless_told_not_to() {
+    let mut p = Project::default();
+    let banner: Source = toml::from_str(
+        "id = \"top\"
+kind = \"notifications\"
+",
+    )
+    .unwrap();
+    let SourceKind::Notifications {
+        images, image_peak, ..
+    } = banner.kind
+    else {
+        panic!("a banner")
+    };
+    assert!(images);
+    assert!((image_peak - NOTICE_IMAGE_PEAK).abs() < f32::EPSILON);
+    p.sources.push(banner);
+    // The defaults are not written, so an old file saves as it was.
+    assert!(!p.to_toml().unwrap().contains("images"));
+    let images = ParamAddress::parse("/source/top/images").unwrap();
+    p.apply_patch(&ParamPatch {
+        address: images.clone(),
+        value: ParamValue::Bool(false),
+    })
+    .unwrap();
+    assert_eq!(p.get_param(&images), Some(ParamValue::Bool(false)));
+    let peak = ParamAddress::parse("/source/top/image_peak").unwrap();
+    p.apply_patch(&ParamPatch {
+        address: peak.clone(),
+        value: ParamValue::Number(2.0),
+    })
+    .unwrap();
+    assert_eq!(p.get_param(&peak), Some(ParamValue::Number(1.0)));
+    let back = Project::from_toml(&p.to_toml().unwrap()).unwrap();
+    assert_eq!(back.sources, p.sources);
+}
+
+#[test]
+fn a_banner_frames_its_pictures_and_each_setting_is_live() {
+    let mut p = Project::default();
+    let banner: Source = toml::from_str("id = \"top\"\nkind = \"notifications\"\n").unwrap();
+    let SourceKind::Notifications { picture, .. } = banner.kind else {
+        panic!("a banner")
+    };
+    assert_eq!(picture, PictureFrame::default());
+    assert!((picture.picture_scale - PICTURE_SCALE).abs() < f32::EPSILON);
+    assert!(picture.frame && picture.text_follows_frame);
+    assert_eq!(picture.frame_harmony, FrameHarmony::Auto);
+    p.sources.push(banner);
+    let saved = p.to_toml().unwrap();
+    for name in ["picture_scale", "frame", "text_follows_frame"] {
+        assert!(!saved.contains(name), "a default is not written: {name}");
+    }
+    let set = |p: &mut Project, name: &str, value: ParamValue| {
+        let address = ParamAddress::parse(&format!("/source/top/{name}")).unwrap();
+        p.apply_patch(&ParamPatch {
+            address: address.clone(),
+            value,
+        })
+        .unwrap();
+        p.get_param(&address).unwrap()
+    };
+    assert_eq!(
+        set(&mut p, "picture_scale", ParamValue::Number(5.0)),
+        ParamValue::Number(f64::from(PICTURE_SCALE_RANGE.1))
+    );
+    assert_eq!(
+        set(&mut p, "picture_scale", ParamValue::Number(0.75)),
+        ParamValue::Number(0.75)
+    );
+    assert_eq!(
+        set(&mut p, "frame", ParamValue::Bool(false)),
+        ParamValue::Bool(false)
+    );
+    assert_eq!(
+        set(&mut p, "text_follows_frame", ParamValue::Bool(false)),
+        ParamValue::Bool(false)
+    );
+    assert_eq!(
+        set(&mut p, "frame_harmony", ParamValue::Text("Split".into())),
+        ParamValue::Text("split".into())
+    );
+    assert_eq!(
+        set(&mut p, "frame_harmony", ParamValue::Number(2.0)),
+        ParamValue::Text("complementary".into())
+    );
+    let harmony = ParamAddress::parse("/source/top/frame_harmony").unwrap();
+    assert!(p
+        .apply_patch(&ParamPatch {
+            address: harmony,
+            value: ParamValue::Text("clashing".into()),
+        })
+        .is_err());
+    // Written beside the banner's other settings, and read back the same.
+    let saved = p.to_toml().unwrap();
+    assert!(
+        saved.contains("frame_harmony = \"complementary\""),
+        "{saved}"
+    );
+    assert!(saved.contains("picture_scale = 0.75"), "{saved}");
+    let back = Project::from_toml(&saved).unwrap();
+    assert_eq!(back.sources, p.sources);
+    // A file written by hand reads the same way.
+    let hand: Source = toml::from_str(
+        "id = \"top\"
+kind = \"notifications\"
+frame = false
+frame_harmony = \"analogous\"
+picture_scale = 1
+",
+    )
+    .unwrap();
+    let SourceKind::Notifications { picture, .. } = hand.kind else {
+        panic!("a banner")
+    };
+    assert!(!picture.frame);
+    assert_eq!(picture.frame_harmony, FrameHarmony::Analogous);
+    assert!((picture.picture_scale - 1.0).abs() < f32::EPSILON);
 }

@@ -1,7 +1,6 @@
 //! The preview canvas: the selected output rendered live, with zoom, pan, grid and handles.
 
 use super::handles::{self, HandleState, Mapping};
-use super::outputs::paint_scene;
 use super::{scene_for, Editor, Selection};
 use eframe::egui::{self, Color32, Rect, Sense, Stroke, Vec2 as EVec2};
 use std::sync::Arc;
@@ -10,6 +9,18 @@ use std::sync::Arc;
 pub const MIN_ZOOM: f32 = 0.25;
 /// Zoom limits.
 pub const MAX_ZOOM: f32 = 16.0;
+
+/// Which view fills the central canvas area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CanvasView {
+    /// One projector's output with surface handles, photos, and overlays.
+    #[default]
+    Projector,
+    /// Whole room as the camera sees it, lit by every scanned projector.
+    WholeRoom,
+    /// Virtual desktop stage view with every placed projector window.
+    Stage,
+}
 
 /// Canvas state.
 pub struct CanvasState {
@@ -29,8 +40,8 @@ pub struct CanvasState {
     pub grid_divisions: u32,
     /// Readout from the last frame (handle and output-pixel position).
     pub readout: Option<(handles::Handle, lumap_core::geom::Vec2)>,
-    /// Stage view (every placed output on the virtual desktop) instead of one output.
-    pub stage: bool,
+    /// Which mutually exclusive view the canvas shows.
+    pub view: CanvasView,
     /// Screen rects of the outputs drawn by the stage view last frame; tests aim here.
     pub stage_rects: Vec<(String, Rect)>,
     /// Output being dragged on the stage and the desktop offset accumulated so far.
@@ -41,6 +52,14 @@ pub struct CanvasState {
     pub wall_opacity: f32,
     /// Show the surfaces the scan found.
     pub show_found: bool,
+    /// Show the unreached-shadow overlay from the scan.
+    pub show_unreached: bool,
+    /// Show detected physical room features (ledges, lips, corners, clutter).
+    pub show_features: bool,
+    /// Room feature id currently hovered in the Content library, highlighted on the canvas.
+    pub hovered_feature: Option<String>,
+    /// Cached unreached-shadow overlay texture, keyed by scan instance pointer.
+    pub unreached_tex: Option<(usize, egui::TextureHandle)>,
     /// What a click on the canvas does.
     pub tool: Tool,
     /// The outline Pick an object grew, waiting for a choice.
@@ -51,6 +70,13 @@ pub struct CanvasState {
     pub wall_tex: Option<(usize, egui::TextureHandle)>,
     /// Track hands so a pinch on the wall can grab a corner.
     pub hands_map: bool,
+    /// Pull the sides of a new surface that run along a step back in the room in by
+    /// [`super::wall::GUARD`] pixels, so its light does not spill past the object's front edge.
+    pub guard_edges: bool,
+    /// The whole-room view's picture.
+    pub room_canvas: super::room_canvas::RoomCanvas,
+    /// The Focus map and Preview focus toggles.
+    pub focus: super::focus_view::FocusView,
 }
 
 /// What a click on the canvas does.
@@ -61,6 +87,8 @@ pub enum Tool {
     Edit,
     /// Grow an object's outline from the wall photo.
     Pick,
+    /// Put a named pin on the selected surface.
+    Pin,
 }
 
 impl Default for CanvasState {
@@ -79,22 +107,41 @@ impl Default for CanvasState {
             show_grid: false,
             grid_divisions: 10,
             readout: None,
-            stage: false,
+            view: CanvasView::Projector,
             stage_rects: Vec::new(),
             stage_drag: None,
             wall_photo: true,
             wall_opacity: 0.6,
             show_found: false,
+            show_unreached: false,
+            show_features: false,
+            hovered_feature: None,
+            unreached_tex: None,
             tool: Tool::Edit,
             picked: None,
             found_pick: None,
             wall_tex: None,
             hands_map: false,
+            guard_edges: true,
+            room_canvas: super::room_canvas::RoomCanvas::default(),
+            focus: super::focus_view::FocusView::default(),
         }
     }
 }
 
 impl CanvasState {
+    /// True when the Stage view is active.
+    #[must_use]
+    pub fn is_stage(&self) -> bool {
+        self.view == CanvasView::Stage
+    }
+
+    /// True when the Whole-room view is active.
+    #[must_use]
+    pub fn is_room(&self) -> bool {
+        self.view == CanvasView::WholeRoom
+    }
+
     /// Fit the output in the view again.
     pub fn reset_view(&mut self) {
         self.zoom = 1.0;
@@ -170,6 +217,13 @@ pub fn show(
     {
         state.output = editor.project.outputs.first().map(|o| o.id.clone());
     }
+    if state.view == CanvasView::WholeRoom {
+        let avail = ui.available_rect_before_wrap();
+        if super::room_canvas::show(ui, editor, state, avail) {
+            return;
+        }
+        state.view = CanvasView::Projector;
+    }
     let Some(output_id) = state.output.clone() else {
         state.last_rect = None;
         ui.centered_and_justified(|ui| {
@@ -195,20 +249,27 @@ pub fn show(
     let response = ui.allocate_rect(avail, Sense::click_and_drag());
     let painter = ui.painter_at(avail);
     painter.rect_filled(rect, 0.0, Color32::BLACK);
+    let scan = editor.scans.get(&output_id);
     if let Some(scene) = scene_for(editor, &output_id) {
         ui.set_clip_rect(avail);
-        paint_scene(
+        super::focus_view::paint_scene(
             ui,
             rect,
             format!("preview:{output_id}"),
-            Arc::new(scene),
+            Arc::clone(&scene),
             format,
+            &mut state.focus,
+            scan.as_ref(),
         );
     }
-    let scan = editor.scans.get(&output_id);
     if let Some(scan) = &scan {
         super::wall::backdrop(ui, rect, scan, state);
+        super::focus_view::overlay(ui, rect, avail, &mut state.focus, scan);
+        draw_unreached(ui, rect, avail, scan, state);
+        draw_features(&painter, rect, scan, state);
     }
+    let companion_consumed =
+        super::panels::steps::companion_ui::canvas_overlay(ui, rect, avail, editor);
     state.handles.wall.clone_from(&scan);
     painter.rect_stroke(
         rect,
@@ -244,7 +305,7 @@ pub fn show(
     }
     if response.dragged() && (middle_down || ctrl) {
         state.pan += response.drag_delta();
-    } else {
+    } else if !companion_consumed {
         let map = Mapping { rect };
         let consumed = super::wall::tools(
             ui,
@@ -314,6 +375,147 @@ pub fn show(
             );
         }
     }
+    draw_status_legend(&painter, avail, editor, state, scan.as_ref());
+}
+
+fn draw_unreached(
+    ui: &egui::Ui,
+    rect: Rect,
+    clip: Rect,
+    scan: &Arc<super::scan::ScanData>,
+    state: &mut CanvasState,
+) {
+    if !state.show_unreached {
+        return;
+    }
+    let key = Arc::as_ptr(scan) as usize;
+    if state.unreached_tex.as_ref().is_none_or(|(k, _)| *k != key) {
+        let c = crate::theme::OVERLAY_SHADOW;
+        let tex = scan.unreached_heat(240, [c.r(), c.g(), c.b()]).map(|img| {
+            let ci = egui::ColorImage::from_rgba_unmultiplied(
+                [img.width as usize, img.height as usize],
+                &img.data,
+            );
+            ui.ctx()
+                .load_texture("canvas-unreached", ci, egui::TextureOptions::LINEAR)
+        });
+        if let Some(t) = tex {
+            state.unreached_tex = Some((key, t));
+        }
+    }
+    if let Some((k, tex)) = &state.unreached_tex {
+        if *k == key {
+            ui.painter_at(clip).image(
+                tex.id(),
+                rect,
+                Rect::from_min_max(egui::Pos2::ZERO, egui::Pos2::new(1.0, 1.0)),
+                Color32::WHITE,
+            );
+        }
+    }
+}
+
+fn draw_features(
+    painter: &egui::Painter,
+    rect: Rect,
+    scan: &Arc<super::scan::ScanData>,
+    state: &CanvasState,
+) {
+    for feat in &scan.features {
+        if feat.outline.len() < 3 {
+            continue;
+        }
+        let hovered = state.hovered_feature.as_deref() == Some(feat.id.as_str());
+        if !state.show_features && !hovered {
+            continue;
+        }
+        let col = if hovered {
+            crate::theme::SIGNAL
+        } else if feat.keep_dark {
+            crate::theme::OVERLAY_CLUTTER
+        } else {
+            crate::theme::INFO
+        };
+        let pts: Vec<egui::Pos2> = feat
+            .outline
+            .iter()
+            .map(|p| {
+                egui::Pos2::new(
+                    rect.min.x + p.x as f32 * rect.width(),
+                    rect.min.y + p.y as f32 * rect.height(),
+                )
+            })
+            .collect();
+        painter.add(egui::Shape::closed_line(
+            pts.clone(),
+            Stroke::new(if hovered { 2.5 } else { 1.5 }, col),
+        ));
+        if let Some(first) = pts.first() {
+            painter.text(
+                *first + EVec2::new(3.0, 2.0),
+                egui::Align2::LEFT_TOP,
+                &feat.id,
+                egui::FontId::proportional(if hovered { 11.5 } else { 10.0 }),
+                col,
+            );
+        }
+    }
+}
+
+fn draw_status_legend(
+    painter: &egui::Painter,
+    avail: Rect,
+    editor: &Editor,
+    state: &CanvasState,
+    scan: Option<&Arc<super::scan::ScanData>>,
+) {
+    // Keep top-right clear when Focus map draws its own heat key in that corner.
+    let focus_legend = scan.is_some() && state.focus.map;
+    let mut tags: Vec<(&str, Color32)> = Vec::new();
+    match state.tool {
+        Tool::Edit => {}
+        Tool::Pick => tags.push(("Pick tool (Esc exits)", crate::theme::SIGNAL)),
+        Tool::Pin => tags.push(("Pin tool (Esc exits)", crate::theme::SIGNAL)),
+    }
+    if scan.is_some() && state.focus.preview {
+        tags.push(("Room preview", crate::theme::MUTED));
+    }
+    if scan.is_some() && state.show_unreached {
+        tags.push(("Shadows", crate::theme::OVERLAY_SHADOW));
+    }
+    if scan.is_some() && state.show_features {
+        tags.push(("Room features", crate::theme::INFO));
+    }
+    if scan.is_some() && state.show_found {
+        tags.push(("Found surfaces", crate::theme::SIGNAL));
+    }
+    if editor.project.companion.enabled && editor.companion.show_dead_zones {
+        tags.push(("AI zones", crate::theme::LIVE));
+    }
+    if tags.is_empty() || focus_legend {
+        return;
+    }
+    let summary = tags
+        .iter()
+        .map(|(label, _)| *label)
+        .collect::<Vec<_>>()
+        .join(" · ");
+    let col = tags[0].1;
+    let font = egui::FontId::proportional(11.0);
+    let max_text_w = (avail.width() - 28.0).max(80.0);
+    let galley = painter.layout(summary, font, col, max_text_w);
+    let pill_w = galley.size().x;
+    let x = (avail.right() - pill_w - 12.0).max(avail.left() + 8.0);
+    let pos = egui::Pos2::new(x, avail.top() + 8.0);
+    let pill_rect = Rect::from_min_size(pos, galley.size()).expand2(EVec2::new(6.0, 3.0));
+    painter.rect_filled(pill_rect, 6.0, crate::theme::RAISED.gamma_multiply(0.92));
+    painter.rect_stroke(
+        pill_rect,
+        6.0,
+        Stroke::new(1.0, crate::theme::LINE),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(pos, galley, col);
 }
 
 #[cfg(test)]

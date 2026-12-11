@@ -40,6 +40,7 @@ class Lab:
         )
         try:
             with urllib.request.urlopen(request, timeout=920) as response:
+                self.framing = response.headers.get("X-Lumap-Framing")
                 return response.read(), response.headers.get_content_type()
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", "replace")
@@ -60,6 +61,9 @@ def command_snap(lab, args):
     query = f"?settle_ms={args.settle_ms}&frames={args.frames}"
     body, mime = lab.request("/lab/camera.png" + query)
     save(body, mime, Path(args.output))
+    # How far the camera's framing is from each scan's, in camera pixels.
+    if getattr(lab, "framing", None):
+        print("framing:", lab.framing, file=sys.stderr)
 
 
 def command_act(lab, args):

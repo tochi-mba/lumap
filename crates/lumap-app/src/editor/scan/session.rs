@@ -6,18 +6,20 @@
 //!
 //! Three kinds share the machinery: a full scan, a quick drift check (only the coarse stripes,
 //! about two seconds a projector) and a re-align (a full scan whose result moves every surface
-//! on the projector from where the old scan saw it to where the new one does).
+//! on the projector from where the old scan saw it to where the new one does). A full scan or
+//! a re-align can be careful (see `careful`): slower, for a room the daylight washes out.
 
 use super::data::ScanData;
 use super::detail::Detail;
 use super::sync::{self, thumbnail, Watch};
 use crate::editor::camera::{self, CameraHub};
 use crate::editor::Editor;
+use careful::Care;
 use lumap_sources::Frame;
-use lumap_vision::graycode::{Axis, DecodeSettings, Decoder, GrayCode, PatternFrame};
-use lumap_vision::{realign, Gray, Rgba};
+use lumap_vision::graycode::{Axis, Decoder, GrayCode, PatternFrame};
+use lumap_vision::{Gray, Rgba};
 use std::path::PathBuf;
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::Receiver;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -119,6 +121,8 @@ pub struct Progress {
     pub frames: usize,
     /// Where the scan is.
     pub phase: Phase,
+    /// This projector is scanned carefully (slower, for daylight).
+    pub careful: bool,
 }
 
 /// How far a projector drifted since its scan.
@@ -222,6 +226,17 @@ pub struct ScanSession {
     reshot: bool,
     /// When this projector's first pattern went up, and what happened along the way.
     began: Instant,
+    /// Whether to scan carefully: when asked, or when the room turns out bright.
+    care: Care,
+    /// The projector being photographed is scanned carefully.
+    careful: bool,
+    /// What the white and black photos said of the room's light, once they did.
+    light: Option<lumap_vision::careful::Light>,
+    /// The projectors scanned carefully so far.
+    carefully: Vec<String>,
+    /// The pattern from which, and when, the time left is paced: a projector that turns
+    /// careful part-way is paced by its careful photos alone.
+    pace: Option<(usize, Instant)>,
     tally: sync::Tally,
     /// The photo of the last stripe pattern, waiting for its inverse.
     last_pattern: Option<Gray>,
@@ -304,6 +319,11 @@ impl ScanSession {
             pair_contrast: [None; 2],
             reshot: false,
             began: now,
+            care: Care::Auto,
+            careful: false,
+            light: None,
+            carefully: Vec::new(),
+            pace: None,
             tally: sync::Tally::default(),
             last_pattern: None,
             preview: None,
@@ -346,6 +366,7 @@ impl ScanSession {
             frame: self.frame,
             frames,
             phase: self.phase.clone(),
+            careful: self.careful,
         }
     }
 
@@ -427,6 +448,7 @@ impl ScanSession {
     fn code_for(&self, w: u32, h: u32) -> GrayCode {
         match self.kind {
             Kind::Drift => GrayCode::coarse(w, h, DRIFT_BITS),
+            Kind::Full | Kind::Realign if self.careful => lumap_vision::careful::code(w, h),
             Kind::Full | Kind::Realign => GrayCode::new(w, h),
         }
     }
@@ -475,6 +497,8 @@ impl ScanSession {
             editor.open_outputs.push(id.clone());
         }
         if self.code.is_none() {
+            self.careful = self.care == Care::Always && self.kind != Kind::Drift;
+            (self.light, self.pace) = (None, None);
             let code = self.code_for(w, h);
             let (cw, ch) = stream.size();
             self.decoder = Some(Decoder::new(&code, cw, ch));
@@ -549,6 +573,7 @@ impl ScanSession {
         }
         match self.ready(&fresh, frames[self.frame], now) {
             Ready::Wait => return,
+            Ready::Collect if self.settling(now) => return,
             Ready::Collect => {}
             Ready::Blind => {
                 // A picture with nothing behind it will not show the next try either.
@@ -568,7 +593,7 @@ impl ScanSession {
             }
         }
         self.collected.push(fresh);
-        if self.collected.len() < FRAMES_PER_PATTERN {
+        if self.collected.len() < self.frames_per_pattern() {
             return;
         }
         let Some(photo) = camera::median(&self.collected) else {
@@ -619,7 +644,7 @@ impl ScanSession {
         }
         self.frame += 1;
         self.shown = false;
-        if self.read(editor, &id, pattern, gray) {
+        if self.read(editor, &id, pattern, gray, now) {
             return;
         }
         if self.frame >= frames.len() {
@@ -642,11 +667,20 @@ impl ScanSession {
     /// Uses each photo beyond the decoder: white and black give the framing check (and may
     /// pause the scan for the camera to be fixed); each stripe and its inverse sharpen the
     /// preview. Returns true when the scan paused.
-    fn read(&mut self, editor: &mut Editor, id: &str, pattern: PatternFrame, gray: Gray) -> bool {
+    fn read(
+        &mut self,
+        editor: &mut Editor,
+        id: &str,
+        pattern: PatternFrame,
+        gray: Gray,
+        now: Instant,
+    ) -> bool {
         match pattern {
             PatternFrame::White => self.white_gray = Some(gray),
             PatternFrame::Black => {
                 self.black_gray = Some(gray);
+                // A room so bright the stripes will be faint is scanned carefully from here on.
+                self.judge_light(now);
                 if let (Some(w), Some(b)) = (&self.white_gray, &self.black_gray) {
                     let framing = lumap_vision::framing::check(w, b);
                     self.watch = Watch::from_footprint(&framing.footprint);
@@ -722,7 +756,21 @@ impl ScanSession {
             let too_soon = self.lag.is_some_and(|lag| waited < lag / 2);
             let sharp = matches!(pattern, PatternFrame::Bit { .. })
                 && self.detail.as_mut().is_some_and(|d| d.arrived(fresh));
-            let mut moved = !too_soon && (sharp || sync::arrived(reference, &small, watch));
+            // White and black can also be told by their light: in daylight the room's own
+            // shape can hide them from the shape test. Black only once what the white photo
+            // had brightest has dimmed against the rest, as well: a lens losing focus dims the
+            // bright detail too.
+            let light = match pattern {
+                PatternFrame::White => sync::light_arrived(true, reference, &small),
+                PatternFrame::Black => {
+                    let white = self.white_gray.as_ref().map(sync::thumbnail_of);
+                    sync::light_arrived(false, reference, &small)
+                        && white.and_then(|w| sync::darkened(&w, &small)) == Some(true)
+                }
+                PatternFrame::Bit { .. } => false,
+            };
+            let mut moved =
+                !too_soon && (sharp || light || sync::arrived(reference, &small, watch));
             // White follows black, so it arrives as light coming on. Any other change is that
             // black, or what was on the wall before the scan, still on its way: white is looked
             // for from there.
@@ -839,86 +887,6 @@ impl ScanSession {
         self.detail = None;
         editor.scan_pattern = None;
     }
-
-    /// Sends the finished projector's photos to a worker.
-    fn dispatch(&mut self, editor: &Editor, id: &str) {
-        let (Some(decoder), Some(color)) = (self.decoder.take(), self.white_color.take()) else {
-            return;
-        };
-        let (tx, rx) = channel();
-        self.workers.push(rx);
-        let kind = self.kind;
-        let camera = self.camera.clone();
-        let folder = self.root.join(id);
-        let id = id.to_string();
-        let old = editor.scans.get(&id);
-        std::thread::spawn(move || {
-            let scan = decoder.finish(&DecodeSettings::default());
-            let result = match (kind, old) {
-                (Kind::Drift, Some(old)) => {
-                    let drift = realign::drift(&old.map, &scan.correspondence);
-                    Ok(Finished::Drift(DriftReport {
-                        projector: id,
-                        mean: drift.mean,
-                        max: drift.max,
-                        camera_moved: realign::camera_moved(&old.white, &scan.white),
-                    }))
-                }
-                (Kind::Drift, None) => Err(format!("{id} has no scan to compare with.")),
-                (Kind::Full | Kind::Realign, _) => {
-                    if scan.stats.valid_fraction < 0.02 {
-                        Err(format!(
-                            "The camera could not see {id}'s stripes. Point it at the wall where \
-                             {id} shines, and check the camera is in focus."
-                        ))
-                    } else {
-                        let data = ScanData::build(
-                            &id,
-                            folder,
-                            &camera,
-                            scan.correspondence,
-                            scan.white,
-                            scan.black,
-                            &color,
-                            &scan.stats,
-                        );
-                        data.save(&color).map(|()| Finished::Scan(Box::new(data)))
-                    }
-                }
-            };
-            let _ = tx.send(result);
-        });
-    }
-
-    fn collect_workers(&mut self, editor: &mut Editor) {
-        let mut pending = Vec::new();
-        for rx in std::mem::take(&mut self.workers) {
-            match rx.try_recv() {
-                Ok(Ok(Finished::Scan(d))) => self.scans.push(*d),
-                Ok(Ok(Finished::Drift(r))) => self.drifts.push(r),
-                Ok(Err(e)) => self.problems.push(e),
-                Err(std::sync::mpsc::TryRecvError::Empty) => pending.push(rx),
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    self.problems.push("Decoding a scan failed.".into());
-                }
-            }
-        }
-        self.workers = pending;
-        if self.workers.is_empty() {
-            // One projector the camera cannot see does not cost the others their scans.
-            if self.kind == Kind::Full
-                && self.scans.is_empty()
-                && self.drifts.is_empty()
-                && !self.problems.is_empty()
-            {
-                let why = self.problems.join(" ");
-                self.fail(editor, &why);
-            } else {
-                self.phase = Phase::Done;
-                self.restore(editor);
-            }
-        }
-    }
 }
 
 /// A grey pattern as an opaque frame for a projector window.
@@ -932,10 +900,14 @@ fn gray_frame(g: &Gray) -> Frame {
 
 #[path = "adopt.rs"]
 mod adopt;
+#[path = "careful.rs"]
+pub mod careful;
 #[path = "checks.rs"]
 mod checks;
 #[path = "story.rs"]
 pub mod story;
+#[path = "workers.rs"]
+mod workers;
 
 #[cfg(test)]
 #[path = "session_tests.rs"]

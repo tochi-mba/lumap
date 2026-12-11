@@ -11,6 +11,8 @@ mod autosave;
 mod cli;
 mod editor;
 mod logging;
+pub mod mappings;
+mod recover;
 mod settings;
 mod theme;
 mod update;
@@ -52,6 +54,22 @@ struct Args {
     #[arg(long, default_value_t = 7414)]
     lab_port: u16,
 
+    /// Set by lumap when it starts itself again after the graphics card stopped answering.
+    #[arg(long, hide = true, global = true)]
+    resumed_at: Option<u64>,
+
+    /// The show that was open then.
+    #[arg(long, hide = true, global = true)]
+    resume_project: Option<PathBuf>,
+
+    /// A projector window that was open then.
+    #[arg(long, hide = true, global = true)]
+    resume_window: Vec<String>,
+
+    /// Show mode was on then.
+    #[arg(long, hide = true, global = true)]
+    resume_show: bool,
+
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -60,8 +78,12 @@ struct Args {
 enum Command {
     /// Open a project straight into locked show mode with every output window up.
     Show {
-        /// Project file.
-        project: PathBuf,
+        /// Project file; omit it for the show opened last.
+        project: Option<PathBuf>,
+        /// Started with the computer: the ambient scene goes up at once (see Settings, Start
+        /// with Windows, which writes this command).
+        #[arg(long)]
+        start_up: bool,
         /// UDP port for OSC control (0 disables; omit to use the saved setting, 9000 by default).
         #[arg(long)]
         osc_port: Option<u16>,
@@ -105,6 +127,53 @@ enum Command {
         /// Destination `.ico`.
         out: PathBuf,
     },
+    /// Copy a recording of a show cut to where its projectors show, at the video's own shape.
+    CropRecording {
+        /// The recording.
+        video: PathBuf,
+        /// The show it is a recording of (its scans say where the projectors show).
+        show: PathBuf,
+        /// Write the cropped copy again when it is there already.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Export a show's projector & surface calibration (plus optional scans) as `.lumap-map.toml`.
+    ExportMapping {
+        /// Source show `.lumap.toml`.
+        project: PathBuf,
+        /// Destination `.lumap-map.toml` path.
+        #[arg(long, short = 'o')]
+        out: PathBuf,
+        /// Spot name stored inside the exported mapping.
+        #[arg(long)]
+        name: Option<String>,
+        /// Placement note stored inside the exported mapping.
+        #[arg(long)]
+        note: Option<String>,
+        /// Omit camera scans when exporting.
+        #[arg(long)]
+        no_scans: bool,
+    },
+    /// Import a `.lumap-map.toml` room mapping onto a show file while keeping existing content.
+    ImportMapping {
+        /// Target show `.lumap.toml`.
+        project: PathBuf,
+        /// `.lumap-map.toml` mapping to apply.
+        mapping: PathBuf,
+        /// Write to this show path instead of updating `project` in place.
+        #[arg(long, short = 'o')]
+        out: Option<PathBuf>,
+    },
+    /// List saved room spots in the user library.
+    Mappings,
+    /// Export a Game Mode Stage Kit (`stage.json` and `stage_template.png`) for Unity or other engines.
+    ExportStage {
+        /// Project file.
+        project: PathBuf,
+        /// Output directory for `stage.json` and `stage_template.png`.
+        #[arg(long, default_value = "stage-kit")]
+        out: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
@@ -123,25 +192,33 @@ fn main() -> ExitCode {
         "arguments: {:?}",
         std::env::args().skip(1).collect::<Vec<_>>()
     );
+    let resumed = args.resumed_at.map(|_| editor::Resumed {
+        windows: args.resume_window.clone(),
+        show: args.resume_show,
+    });
+    let came_back = resumed.is_some();
     let result = match args.command {
         None => editor::run(&editor::Launch {
-            project: args.project,
-            new_show: args.new_show,
-            open_show: args.open_show,
+            project: args.resume_project.clone().or(args.project),
+            new_show: args.new_show && !came_back,
+            open_show: args.open_show && !came_back,
             check_updates: args.check_updates,
             osc_port: args.osc_port,
             show: false,
             restart_on_stall: None,
             remote_port: None,
             lab: args.lab.then_some(args.lab_port),
+            resumed,
+            start_up: false,
         }),
         Some(Command::Show {
             project,
+            start_up,
             osc_port,
             restart_on_stall,
             remote_port,
         }) => editor::run(&editor::Launch {
-            project: Some(project),
+            project,
             new_show: false,
             open_show: false,
             check_updates: false,
@@ -150,6 +227,8 @@ fn main() -> ExitCode {
             restart_on_stall,
             remote_port,
             lab: args.lab.then_some(args.lab_port),
+            start_up: start_up && !came_back,
+            resumed,
         }),
         Some(Command::Render(render)) => cli::render(&render),
         Some(Command::Validate { project }) => cli::validate(&project),
@@ -157,6 +236,23 @@ fn main() -> ExitCode {
         Some(Command::New { path, force, look }) => cli::new_project(&path, force, look.as_deref()),
         Some(Command::Looks) => cli::list_looks(),
         Some(Command::Icon { out }) => cli::icon(&out),
+        Some(Command::CropRecording { video, show, force }) => {
+            cli::crop_recording(&video, &show, force)
+        }
+        Some(Command::ExportMapping {
+            project,
+            out,
+            name,
+            note,
+            no_scans,
+        }) => cli::export_mapping(&project, &out, name.as_deref(), note.as_deref(), no_scans),
+        Some(Command::ImportMapping {
+            project,
+            mapping,
+            out,
+        }) => cli::import_mapping(&project, &mapping, out.as_deref()),
+        Some(Command::Mappings) => Ok(cli::list_mappings()),
+        Some(Command::ExportStage { project, out }) => cli::export_stage(&project, &out),
     };
     match result {
         Ok(code) => code,
@@ -184,5 +280,62 @@ mod launch_tests {
         let updates = Args::try_parse_from(["lumap", "--check-updates"]).unwrap();
         assert!(updates.check_updates && !updates.new_show);
         assert!(Args::try_parse_from(["lumap", "example.toml", "--new-show"]).is_err());
+    }
+
+    #[test]
+    fn a_restart_after_the_graphics_card_went_parses_wherever_it_lands() {
+        let again = [
+            recover::AT,
+            "50",
+            recover::PROJECT,
+            "room.toml",
+            recover::WINDOW,
+            "wall",
+            recover::WINDOW,
+            "floor",
+            recover::SHOW,
+        ];
+        let editor =
+            Args::try_parse_from(["lumap", "--new-show"].into_iter().chain(again)).unwrap();
+        assert_eq!(editor.resumed_at, Some(50));
+        assert_eq!(editor.resume_project, Some(PathBuf::from("room.toml")));
+        assert_eq!(editor.resume_window, ["wall", "floor"]);
+        assert!(editor.resume_show);
+        let show =
+            Args::try_parse_from(["lumap", "show", "room.toml"].into_iter().chain(again)).unwrap();
+        assert_eq!(show.resumed_at, Some(50));
+        assert_eq!(show.resume_window, ["wall", "floor"]);
+    }
+
+    #[test]
+    fn the_command_that_starts_with_the_computer_parses() {
+        let line = lumap_sources::live_input::startup::show_command(
+            std::path::Path::new("lumap"),
+            std::path::Path::new("room.lumap.toml"),
+        );
+        let words: Vec<&str> = line.split(' ').map(|w| w.trim_matches('"')).collect();
+        let args = Args::try_parse_from(words).unwrap();
+        let Some(Command::Show {
+            project,
+            start_up,
+            restart_on_stall,
+            ..
+        }) = args.command
+        else {
+            panic!("not a show: {line}")
+        };
+        assert_eq!(project, Some(PathBuf::from("room.lumap.toml")));
+        assert!(start_up);
+        assert!(restart_on_stall.is_some_and(|s| (s - 30.0).abs() < 1e-9));
+        // what the installer writes: the show opened last
+        let bare = Args::try_parse_from(["lumap", "show", "--start-up"]).unwrap();
+        assert!(matches!(
+            bare.command,
+            Some(Command::Show {
+                project: None,
+                start_up: true,
+                ..
+            })
+        ));
     }
 }

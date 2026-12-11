@@ -1,0 +1,387 @@
+//! Tests of the show maker.
+
+use super::looks::*;
+use super::*;
+use crate::cues::{run_seconds, start_times, CueRunner};
+use crate::project::{demo_project, GeneratorKind};
+
+/// A song with a quiet start, a middle, a loud stretch and a quiet end.
+fn song(start: f64, bpm: f64, bars: usize) -> Song {
+    let bar = 4.0 * 60.0 / bpm;
+    let times: Vec<f64> = (0..bars).map(|i| start + 0.4 + i as f64 * bar).collect();
+    let energy = (0..bars)
+        .map(|i| match i * 4 / bars {
+            0 => 0.2,
+            1 => 0.6,
+            2 => 1.0,
+            _ => 0.3,
+        })
+        .collect();
+    Song {
+        start,
+        end: start + 0.4 + bars as f64 * bar,
+        bpm,
+        bars: times,
+        energy,
+    }
+}
+
+fn scanned_demo() -> Project {
+    let mut p = demo_project();
+    p.outputs[0].scan = Some("demo.scan/left".into());
+    p
+}
+
+#[test]
+fn a_show_is_layers_on_every_surface_and_a_list_that_runs_itself() {
+    let mut p = scanned_demo();
+    let before = p.clone();
+    let made = build(&mut p, 120.0, None).unwrap();
+    assert_eq!(made.seconds, 120.0);
+    assert_eq!(made.cues, p.cues.len());
+    assert!(made.scenes >= 6, "{made:?}");
+    assert!(made.layers > 6);
+    assert!(p.validate().iter().all(|i| !i.error), "{:?}", p.validate());
+    // The list runs for exactly the length asked for, then stops in the dark.
+    let total = run_seconds(&p.cues).unwrap();
+    assert!((total - 120.0).abs() < 1e-6, "{total}");
+    let dark = p.cues.last().unwrap();
+    assert_eq!(dark.name, "Dark");
+    assert_eq!(dark.follow_seconds, None);
+    assert!(dark.values.iter().all(|(a, v)| match v {
+        ParamValue::Number(n) => *n == 0.0 || a == "/show/master",
+        ParamValue::Bool(b) => !*b,
+        ParamValue::Text(_) => false,
+    }));
+    assert_eq!(p.cues[0].name, "First light");
+    // Layers start dark and locked, above everything that was there, on their surface's
+    // projector and in its shape.
+    let top = before.surfaces.iter().map(|s| s.z).max().unwrap();
+    for s in p.surfaces.iter().filter(|s| is_made(&s.id)) {
+        assert_eq!(s.opacity, 0.0);
+        assert!(s.locked && s.visible && s.z > top);
+        assert!(p.source(&s.source).is_some(), "{} has content", s.id);
+    }
+    assert_eq!(
+        p.surfaces.iter().filter(|s| !is_made(&s.id)).count(),
+        before.surfaces.len(),
+        "the surfaces that were there stay"
+    );
+    // Every scene turns the user's own surfaces off and names every layer.
+    let scene = &p.cues[0];
+    for s in &before.surfaces {
+        assert_eq!(
+            scene.values[&opacity(&s.id)],
+            ParamValue::Number(0.0),
+            "{}",
+            s.id
+        );
+    }
+    assert!(scene.values.values().any(|v| *v == ParamValue::Number(1.0)));
+    // The scanned projector gets room effects over its whole picture; the other none.
+    let rooms: Vec<&Surface> = p
+        .surfaces
+        .iter()
+        .filter(|s| s.id.contains("-room-"))
+        .collect();
+    assert!(!rooms.is_empty());
+    assert!(rooms.iter().all(|s| s.output == "left"));
+    assert!(rooms
+        .iter()
+        .all(|s| s.warp == WarpKind::Quad(Quad::full_frame())));
+}
+
+#[test]
+fn making_the_show_again_replaces_it_and_keeps_what_was_yours() {
+    let mut p = scanned_demo();
+    p.cues.push(Cue {
+        id: "mine".into(),
+        name: "Mine".into(),
+        fade_seconds: 1.0,
+        follow_seconds: None,
+        values: BTreeMap::new(),
+    });
+    let before = p.clone();
+    build(&mut p, 90.0, None).unwrap();
+    let once = p.clone();
+    build(&mut p, 90.0, None).unwrap();
+    assert_eq!(p, once, "the same show again");
+    assert_eq!(
+        p.cues.last().unwrap().id,
+        "mine",
+        "your cues stay, after the show"
+    );
+    let cleared = clear(&mut p);
+    assert!(cleared > 10);
+    assert_eq!(p, before, "clearing leaves the project as it was");
+    assert_eq!(clear(&mut p), 0);
+}
+
+#[test]
+fn with_music_scenes_land_on_bars_and_loud_stretches_get_hits() {
+    let mut p = scanned_demo();
+    let first = song(0.0, 100.0, 32);
+    let second = song(first.end - 2.0, 120.0, 32);
+    let score = Score {
+        songs: vec![first.clone(), second.clone()],
+    };
+    let made = build(&mut p, 600.0, Some(&score)).unwrap();
+    assert!(
+        (made.seconds - second.end).abs() < 1e-9,
+        "a show is never longer than its music"
+    );
+    let starts = start_times(&p.cues);
+    assert_eq!(starts.len(), made.cues, "every cue is on the timeline");
+    let bars: Vec<f64> = first.bars.iter().chain(&second.bars).copied().collect();
+    let on_bar = |t: f64| bars.iter().any(|b| (b - t).abs() < 1e-6);
+    let mut hits = 0;
+    for (cue, at) in p.cues.iter().zip(&starts) {
+        match cue.name.as_str() {
+            "Hit" => {
+                hits += 1;
+                assert!(on_bar(*at), "a hit at {at} is on a bar");
+                assert_eq!(cue.fade_seconds, 0.0);
+                assert_eq!(cue.follow_seconds, Some(0.0));
+                assert!(cue.values.keys().all(|a| a.contains("-flash/")));
+            }
+            "Fall" => assert!(cue.values.values().all(|v| *v == ParamValue::Number(0.0))),
+            "Dark" => {}
+            _ => assert!(
+                on_bar(*at) || *at == 0.0 || (*at - second.start).abs() < 1e-6,
+                "{} at {at} is on a bar or starts a song",
+                cue.name
+            ),
+        }
+    }
+    assert!(hits >= 12, "{hits} hits");
+    // Loud bars cut fast, quiet ones fade slowly.
+    let fade_of = |name: &str| {
+        p.cues
+            .iter()
+            .find(|c| c.name == name)
+            .map(|c| c.fade_seconds)
+    };
+    assert!(fade_of("Disco floor").unwrap() < 0.5);
+    assert!(fade_of("Night sky").unwrap() > 2.0);
+    // Looks with a pulse run at each song's tempo: one content per tempo.
+    let disco: Vec<&Source> = p
+        .sources
+        .iter()
+        .filter(|s| s.id.starts_with("show-disco-"))
+        .collect();
+    assert_eq!(disco.len(), 2);
+    let speed = |id: &str| match &p.source(id).unwrap().kind {
+        SourceKind::Generator { speed, .. } => *speed,
+        other => panic!("{other:?}"),
+    };
+    assert!((speed("show-disco-100") - 100.0 / 120.0).abs() < 1e-4);
+    assert!((speed("show-disco-120") - 1.0).abs() < 1e-4);
+    assert!(p.validate().iter().all(|i| !i.error), "{:?}", p.validate());
+}
+
+#[test]
+fn the_made_list_plays_through_the_runner_to_the_dark() {
+    let mut p = scanned_demo();
+    build(&mut p, 60.0, None).unwrap();
+    let mut r = CueRunner::default();
+    let mut now = 0.0;
+    assert_eq!(r.go_next(&p, now), Some(0));
+    let mut gone = 1;
+    while now < 100.0 {
+        for patch in r.tick(now) {
+            p.apply_patch(&patch).unwrap();
+        }
+        while let Some(i) = r.follow_due(&p.cues, now) {
+            let at = r.follow_at(&p.cues).unwrap();
+            let cue = p.cues[i].clone();
+            r.go(&p, &cue, i, at);
+            for patch in r.tick(at) {
+                p.apply_patch(&patch).unwrap();
+            }
+            gone += 1;
+        }
+        now += 0.05;
+    }
+    assert_eq!(gone, p.cues.len(), "every cue went");
+    assert_eq!(r.current, Some(p.cues.len() - 1));
+    assert!(
+        p.surfaces.iter().all(|s| s.opacity == 0.0),
+        "dark at the end"
+    );
+    assert!(!p.blackout);
+}
+
+#[test]
+fn one_surface_carries_the_accents_too_and_unscanned_projectors_get_no_room() {
+    let mut p = demo_project();
+    p.surfaces.retain(|s| s.id == "wall-left");
+    build(&mut p, 120.0, None).unwrap();
+    assert!(!p.surfaces.iter().any(|s| s.id.contains("-room-")));
+    assert!(
+        p.surfaces.iter().all(|s| s.output == "left"),
+        "a projector without surfaces gets nothing"
+    );
+    // The opening lights the outline on the only surface.
+    let lit: Vec<(&String, &ParamValue)> = p.cues[0]
+        .values
+        .iter()
+        .filter(|(_, v)| matches!(v, ParamValue::Number(n) if *n > 0.0))
+        .filter(|(a, _)| a.starts_with("/surface/"))
+        .collect();
+    assert_eq!(lit.len(), 1, "{lit:?}");
+    assert!(lit[0].0.contains("outline-soft"));
+}
+
+#[test]
+fn a_show_needs_a_surface_and_a_sensible_length() {
+    let mut empty = Project::default();
+    let before = empty.clone();
+    let err = build(&mut empty, 600.0, None).unwrap_err();
+    assert!(err.contains("Straight screen"), "{err}");
+    assert_eq!(empty, before, "nothing changed");
+    let mut hidden = demo_project();
+    for s in &mut hidden.surfaces {
+        s.visible = false;
+    }
+    assert!(build(&mut hidden, 600.0, None).is_err());
+    let mut p = demo_project();
+    assert_eq!(build(&mut p, 1.0, None).unwrap().seconds, MIN_SECONDS);
+    assert_eq!(build(&mut p, 1e9, None).unwrap().seconds, MAX_SECONDS);
+    assert_eq!(build(&mut p, f64::NAN, None).unwrap().seconds, MIN_SECONDS);
+    let none = Score::default();
+    assert_eq!(
+        build(&mut p, 45.0, Some(&none)).unwrap().seconds,
+        MIN_SECONDS
+    );
+}
+
+#[test]
+fn songs_without_bars_or_with_odd_numbers_still_make_a_show() {
+    let mut p = demo_project();
+    let score = Score {
+        songs: vec![
+            Song {
+                start: 0.0,
+                end: 50.0,
+                bpm: f64::NAN,
+                bars: Vec::new(),
+                energy: Vec::new(),
+            },
+            Song {
+                start: 50.0,
+                end: 120.0,
+                bpm: 0.0,
+                bars: (0..24).map(|i| 50.5 + f64::from(i) * 2.4).collect(),
+                energy: vec![f64::NAN; 3],
+            },
+        ],
+    };
+    let made = build(&mut p, 120.0, Some(&score)).unwrap();
+    assert!(made.scenes >= 3);
+    assert!((run_seconds(&p.cues).unwrap() - 120.0).abs() < 1e-6);
+    assert!(p.validate().iter().all(|i| !i.error), "{:?}", p.validate());
+    // A song that starts late leaves no hole at the top of the show.
+    let late = Score {
+        songs: vec![song(20.0, 100.0, 16)],
+    };
+    build(&mut p, 55.0, Some(&late)).unwrap();
+    assert_eq!(start_times(&p.cues)[0], 0.0);
+    assert_eq!(p.cues[0].name, "First light");
+}
+
+#[test]
+fn an_evenly_loud_song_is_all_middle_and_islands_are_smoothed() {
+    let flat = Song {
+        start: 0.0,
+        end: 80.0,
+        bpm: 100.0,
+        bars: (0..32).map(|i| f64::from(i) * 2.4).collect(),
+        energy: vec![0.9; 32],
+    };
+    assert!(tiers(&flat).iter().all(|t| *t == Tier::Mid));
+    let mut wavering = flat.clone();
+    wavering.energy = (0..32)
+        .map(|i| match i / 4 {
+            0 | 1 | 3 | 4 => 0.2,
+            _ => 1.0,
+        })
+        .collect();
+    let t = tiers(&wavering);
+    assert_eq!(
+        t[2],
+        Tier::Calm,
+        "one loud group between quiet ones is noise"
+    );
+    assert_eq!(t[7], Tier::High);
+    assert!(tiers(&Song::default()).is_empty());
+}
+
+#[test]
+fn looks_keep_time_and_every_room_effect_has_a_name() {
+    assert!((DISCO.speed_at(120.0) - 1.0).abs() < 1e-6);
+    assert!((CHASE.speed_at(100.0) - (LAP / 2.4) as f32).abs() < 1e-5);
+    assert_eq!(DISCO.speed_at(f64::NAN), 1.0);
+    assert_eq!(DISCO.speed_at(1e6), 5.0, "never absurdly fast");
+    assert_eq!(STARS.speed_at(140.0), 1.0, "no pulse, no tempo");
+    assert_eq!(STARS.source_id(140.0), "show-stars");
+    assert_eq!(DISCO.source_id(103.6), "show-disco-104");
+    assert_eq!(DISCO.source_id(0.0), "show-disco");
+    assert!(matches!(FLASH.source(0.0).kind, SourceKind::Solid { .. }));
+    let mut slugs: Vec<&str> = RoomEffect::ALL.into_iter().map(room_slug).collect();
+    slugs.sort_unstable();
+    slugs.dedup();
+    assert_eq!(slugs.len(), RoomEffect::ALL.len());
+    assert_eq!(room_color(RoomEffect::Snow), WHITE);
+    assert_eq!(room_color(RoomEffect::Trace), SIGNAL);
+    assert_eq!(room_color(RoomEffect::MarbleRun), CYAN);
+    assert!(is_made("show-wall-stars") && !is_made("wall"));
+    let silent = Score::silent(100.0);
+    assert_eq!(silent.seconds(), 100.0);
+    assert_eq!(silent.songs[0].bars.len(), silent.songs[0].energy.len());
+    assert!(silent.songs[0]
+        .energy
+        .iter()
+        .all(|e| (0.0..=1.0).contains(e)));
+    assert_eq!(Score::default().seconds(), 0.0);
+}
+
+#[test]
+fn a_soft_surface_gets_broad_looks_and_no_thin_lines() {
+    let mut sharp = scanned_demo();
+    build(&mut sharp, 120.0, None).unwrap();
+    let soft_id = sharp.surfaces[0].id.clone();
+    let thin = |p: &Project, on: &str| {
+        p.surfaces
+            .iter()
+            .filter(|s| is_made(&s.id) && s.id.starts_with(&format!("{PREFIX}{on}-")))
+            .filter(|s| {
+                p.sources.iter().any(|src| {
+                    src.id == s.source
+                        && matches!(
+                            src.kind,
+                            SourceKind::Generator {
+                                pattern: GeneratorKind::EdgeChase
+                                    | GeneratorKind::Outline
+                                    | GeneratorKind::Scan
+                                    | GeneratorKind::Wireframe
+                                    | GeneratorKind::Windows
+                                    | GeneratorKind::Bricks
+                                    | GeneratorKind::Stars
+                                    | GeneratorKind::Radar,
+                                ..
+                            }
+                        )
+                })
+            })
+            .count()
+    };
+    assert!(thin(&sharp, &soft_id) > 0, "a sharp surface gets lines");
+    let mut soft = scanned_demo();
+    let made = build_with(&mut soft, 120.0, None, std::slice::from_ref(&soft_id)).unwrap();
+    assert_eq!(thin(&soft, &soft_id), 0);
+    assert!(made.layers > 0);
+    assert!(soft.validate().iter().all(|i| !i.error));
+    // The others are as they were.
+    let other = soft.surfaces[1].id.clone();
+    assert_eq!(thin(&soft, &other), thin(&sharp, &other));
+}

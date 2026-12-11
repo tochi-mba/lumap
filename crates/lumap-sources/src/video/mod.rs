@@ -6,6 +6,7 @@
 //! the one the installer ships next to the executable, or the one on the PATH, in that order.
 
 use crate::clock::Transport;
+use crate::instep::InStep;
 use crate::{Frame, FrameSource, SourceError};
 use lumap_core::project::Playback;
 use std::ffi::OsString;
@@ -13,12 +14,15 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::mpsc::{sync_channel, Receiver, TryRecvError};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// Frames wider than this are decoded at reduced size.
 pub const MAX_WIDTH: u32 = 1920;
 /// Decoded frames buffered ahead of the playhead.
 pub const QUEUE_DEPTH: usize = 6;
+/// A film nothing has shown for this long (seconds) lets its decoder go. A shorter rest keeps
+/// it, waiting on the pictures nobody takes, so a surface that blinks off and on goes on at once.
+pub const LET_GO: f64 = 2.0;
 
 /// Where the ffmpeg binaries are.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -236,16 +240,63 @@ pub fn probe(tools: &Tools, path: &Path) -> Result<VideoInfo, SourceError> {
 }
 
 struct Decoder {
-    child: Child,
+    child: Option<Child>,
     frames: Receiver<Frame>,
     ended: bool,
+    /// The film's frame the last delivered picture is; one before `first` until one arrives.
     index: i64,
+    /// The film's frame it starts at.
+    first: i64,
+}
+
+/// Where ffmpeg is asked to seek so that the first picture it delivers is frame `first` of a
+/// film at `fps`: half a frame before it, since it starts at the first frame at or after the
+/// time it is given.
+fn seek_seconds(first: i64, fps: f64) -> Option<f64> {
+    (first > 0 && fps > 0.0).then(|| (first as f64 - 0.5) / fps)
+}
+
+fn take_video_buf(free: &Arc<Mutex<Vec<Vec<u8>>>>, bytes: usize) -> Vec<u8> {
+    if let Ok(mut pool) = free.lock() {
+        while let Some(mut v) = pool.pop() {
+            if v.len() == bytes || v.capacity() >= bytes {
+                v.resize(bytes, 0);
+                return v;
+            }
+        }
+    }
+    vec![0u8; bytes]
+}
+
+fn recycle_video_frame(free: &Arc<Mutex<Vec<Vec<u8>>>>, frame: Arc<Frame>, expected_bytes: usize) {
+    if let Ok(raw) = Arc::try_unwrap(frame) {
+        if raw.rgba.len() == expected_bytes {
+            if let Ok(mut pool) = free.lock() {
+                if pool.len() < QUEUE_DEPTH + 2 {
+                    pool.push(raw.rgba);
+                }
+            }
+        }
+    }
 }
 
 impl Decoder {
-    fn spawn(tools: &Tools, path: &Path, size: (u32, u32)) -> Result<Self, SourceError> {
-        let mut child = crate::live_input::background(&tools.ffmpeg)
-            .args(["-v", "error", "-nostdin", "-i"])
+    /// Starts decoding at the film's frame `first`.
+    fn spawn(
+        tools: &Tools,
+        path: &Path,
+        size: (u32, u32),
+        first: i64,
+        fps: f64,
+        free_bufs: &Arc<Mutex<Vec<Vec<u8>>>>,
+    ) -> Result<Self, SourceError> {
+        let mut command = crate::live_input::background(&tools.ffmpeg);
+        command.args(["-v", "error", "-nostdin"]);
+        if let Some(at) = seek_seconds(first, fps) {
+            command.args(["-ss", &format!("{at:.6}")]);
+        }
+        let mut child = command
+            .arg("-i")
             .arg(path)
             .args([
                 "-an",
@@ -274,12 +325,13 @@ impl Decoder {
             .ok_or_else(|| SourceError::Video(path.to_path_buf(), "no stdout".into()))?;
         let (tx, rx) = sync_channel(QUEUE_DEPTH);
         let (w, h) = size;
+        let free = Arc::clone(free_bufs);
         std::thread::Builder::new()
             .name("lumap-video".into())
             .spawn(move || {
                 let bytes = (w as usize) * (h as usize) * 4;
                 loop {
-                    let mut buf = vec![0u8; bytes];
+                    let mut buf = take_video_buf(&free, bytes);
                     if stdout.read_exact(&mut buf).is_err() {
                         break;
                     }
@@ -297,11 +349,28 @@ impl Decoder {
             })
             .map_err(|e| SourceError::Video(path.to_path_buf(), e.to_string()))?;
         Ok(Self {
-            child,
+            child: Some(child),
             frames: rx,
             ended: false,
-            index: -1,
+            index: first - 1,
+            first,
         })
+    }
+
+    #[cfg(test)]
+    fn from_channel(frames: Receiver<Frame>, first: i64) -> Self {
+        Self {
+            child: None,
+            frames,
+            ended: false,
+            index: first - 1,
+            first,
+        }
+    }
+
+    /// True once it has delivered a picture.
+    fn delivering(&self) -> bool {
+        self.index >= self.first
     }
 
     /// Next decoded frame without blocking; `None` at end of stream or when none is ready.
@@ -322,8 +391,10 @@ impl Decoder {
 
 impl Drop for Decoder {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        if let Some(child) = &mut self.child {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
     }
 }
 
@@ -336,6 +407,19 @@ pub struct VideoSource {
     transport: Transport,
     decoder: Option<Decoder>,
     current: Option<Arc<Frame>>,
+    /// Film frame index of [`Self::current`], tracked independently of decoder seeks so
+    /// [`Self::behind`] keeps measuring wall-clock lag even while seeking/restarting.
+    shown_index: Option<i64>,
+    /// Keeps the picture in step with the playhead when the decoder falls behind.
+    instep: InStep,
+    /// Frame-clock time of the last call, and of the decoder's start while its first picture
+    /// is awaited.
+    now: f64,
+    started: Option<f64>,
+    /// When nothing began to show it, while nothing shows it.
+    resting: Option<f64>,
+    /// Shared recycled frame buffer pool returned to the decoder thread.
+    free_bufs: Arc<Mutex<Vec<Vec<u8>>>>,
     /// Set when the decoder could not be (re)started; shown to the user.
     pub error: Option<String>,
 }
@@ -353,10 +437,42 @@ impl VideoSource {
             transport: Transport::new(playback),
             decoder: None,
             current: None,
+            shown_index: None,
+            instep: InStep::default(),
+            now: 0.0,
+            started: None,
+            resting: None,
+            free_bufs: Arc::new(Mutex::new(Vec::new())),
             error: None,
         };
         v.restart();
         Ok(v)
+    }
+
+    /// Channel-backed video source for deterministic load/lag unit tests across platforms.
+    #[cfg(test)]
+    pub(crate) fn from_channel(
+        info: VideoInfo,
+        playback: Playback,
+        frames: Receiver<Frame>,
+        first: i64,
+    ) -> Self {
+        Self {
+            tools: Tools::from_env(),
+            path: PathBuf::from("test.mp4"),
+            size: info.decoded_size(),
+            info,
+            transport: Transport::new(playback),
+            decoder: Some(Decoder::from_channel(frames, first)),
+            current: None,
+            shown_index: None,
+            instep: InStep::default(),
+            now: 0.0,
+            started: Some(0.0),
+            resting: None,
+            free_bufs: Arc::new(Mutex::new(Vec::new())),
+            error: None,
+        }
     }
 
     /// Stream information.
@@ -369,9 +485,30 @@ impl VideoSource {
         self.transport.position
     }
 
+    /// How many times the film has jumped ahead to get back in step with its clock.
+    pub fn jumps(&self) -> u32 {
+        self.instep.jumps()
+    }
+
     fn restart(&mut self) {
         self.transport.rewind();
-        match Decoder::spawn(&self.tools, &self.path, self.size) {
+        self.shown_index = Some(0);
+        self.start_at(0);
+    }
+
+    /// Starts a decoder at the film's frame `first`, in place of the one running.
+    fn start_at(&mut self, first: i64) {
+        // The old one goes first: two decoders at once is what a slow computer least needs.
+        self.decoder = None;
+        self.started = Some(self.now);
+        match Decoder::spawn(
+            &self.tools,
+            &self.path,
+            self.size,
+            first,
+            self.info.fps,
+            &self.free_bufs,
+        ) {
             Ok(d) => {
                 self.decoder = Some(d);
                 self.error = None;
@@ -384,16 +521,86 @@ impl VideoSource {
     }
 }
 
+impl VideoSource {
+    /// Restarts the decoder where the playhead will be in `lead` seconds: the picture holds
+    /// for about that long and is then in step again. Too near the end, it plays on as it is.
+    fn jump(&mut self, lead: f64, behind: f64) {
+        let speed = self.transport.playback.speed.max(0.0);
+        let at = self.transport.position + lead * speed;
+        if self.info.duration.is_some_and(|d| at > d - 1.0) {
+            return;
+        }
+        let first = (at * self.info.fps).ceil() as i64;
+        log::warn!(
+            "{}: the picture was {behind:.1} s behind and not catching up; jumping to {at:.1} s",
+            self.path.display()
+        );
+        self.start_at(first);
+    }
+}
+
+impl VideoSource {
+    /// Back on show after a rest, with the playhead where its clock says: a looping film is
+    /// wrapped into its loop and one that does not loop held at its last picture. The decoder
+    /// that waited goes on when where it stopped is a queue's length or less behind; otherwise
+    /// one starts at the playhead, so the time away is never decoded through.
+    fn wake(&mut self) {
+        let fps = self.info.fps;
+        let looping = self.transport.playback.looping;
+        if let Some(d) = self.info.duration {
+            if looping {
+                self.transport.wrap(d);
+            } else {
+                self.transport.position = self.transport.position.min((d - 1.0 / fps).max(0.0));
+            }
+        }
+        // A new watch: how late it was before the rest says nothing about now.
+        self.instep.forget();
+        let target = (self.transport.position * fps).floor() as i64;
+        let keep = self.decoder.as_ref().is_some_and(|d| {
+            if d.ended {
+                !looping
+            } else {
+                (d.index..=d.index + QUEUE_DEPTH as i64).contains(&target)
+            }
+        });
+        if !keep {
+            self.start_at(target.max(0));
+        }
+    }
+}
+
 impl FrameSource for VideoSource {
     fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
         self.transport.advance(t);
+        self.now = t;
+        if self.resting.take().is_some() {
+            self.wake();
+        }
         let target = (self.transport.position * self.info.fps).floor() as i64;
         let mut needs_restart = false;
+        let mut jump = None;
+        let expected_bytes = (self.size.0 as usize) * (self.size.1 as usize) * 4;
         if let Some(d) = &mut self.decoder {
             while d.index < target {
                 match d.next() {
-                    Some(f) => self.current = Some(Arc::new(f)),
+                    Some(f) => {
+                        if let Some(prev) = self.current.replace(Arc::new(f)) {
+                            recycle_video_frame(&self.free_bufs, prev, expected_bytes);
+                        }
+                        self.shown_index = Some(d.index);
+                    }
                     None => break,
+                }
+            }
+            if d.delivering() {
+                if let Some(from) = self.started.take() {
+                    self.instep.started_in(t - from);
+                }
+                if !d.ended {
+                    let behind = (target - self.shown_index.unwrap_or(d.index)).max(0) as f64
+                        / self.info.fps;
+                    jump = self.instep.judge(t, behind).map(|lead| (lead, behind));
                 }
             }
             if d.ended && d.index <= target {
@@ -407,273 +614,66 @@ impl FrameSource for VideoSource {
         }
         if needs_restart {
             self.restart();
+        } else if let Some((lead, behind)) = jump {
+            self.jump(lead, behind);
         }
         self.current.clone()
     }
     fn is_live(&self) -> bool {
         true
     }
+    /// A film rests once it has the picture of its last start or seek: nothing is decoded
+    /// while nothing shows it, and it comes back where its clock says. One still waiting for
+    /// that picture is kept going until it arrives. Its pictures have no sound to keep in step
+    /// with (the decoder drops the sound), so nothing else follows its playhead.
+    fn rests(&self) -> bool {
+        self.started.is_none()
+    }
+    /// Its clock goes on (paused, it stays put) and nothing is decoded; after [`LET_GO`] the
+    /// decoder is let go, ending its ffmpeg.
+    fn rest(&mut self, t: f64) {
+        self.transport.advance(t);
+        self.now = t;
+        let since = *self.resting.get_or_insert(t);
+        if t < since {
+            // The clock went back (a new show): the rest starts again.
+            self.resting = Some(t);
+        } else if t - since >= LET_GO && self.decoder.as_ref().is_some_and(|d| !d.ended) {
+            self.decoder = None;
+        }
+    }
+    /// A frame or two is the ordinary state of things; more means the decoder is not keeping
+    /// up with the clock.
+    fn behind(&self) -> f64 {
+        if self.resting.is_some() || self.transport.playback.paused || self.decoder.is_none() {
+            return 0.0;
+        }
+        let target = (self.transport.position * self.info.fps).floor() as i64;
+        let shown = self.shown_index.unwrap_or(0).max(0);
+        (target - shown).max(0) as f64 / self.info.fps
+    }
     fn set_playback(&mut self, playback: &Playback) {
         if self.transport.set_playback(*playback) {
             self.restart();
         }
     }
+    fn seek(&mut self, seconds: f64) -> Option<f64> {
+        let fps = self.info.fps.max(1.0);
+        let last = self
+            .info
+            .duration
+            .map_or(f64::MAX, |d| (d - 1.0 / fps).max(0.0));
+        let at = seconds.clamp(0.0, last);
+        let first = (at * fps).floor() as i64;
+        self.transport.position = first as f64 / fps;
+        // The picture already shown stays until the one asked for arrives.
+        self.start_at(first);
+        Some(self.transport.position)
+    }
+    fn playhead(&self) -> Option<(f64, Option<f64>)> {
+        Some((self.transport.position, self.info.duration))
+    }
 }
 
 #[cfg(test)]
-#[allow(
-    clippy::unwrap_used,
-    clippy::float_cmp,
-    clippy::field_reassign_with_default,
-    clippy::expect_used,
-    clippy::print_stderr
-)]
-mod tests {
-    use super::*;
-    use std::process::Command;
-
-    #[test]
-    fn info_parsing_and_sizes() {
-        let i = VideoInfo::parse("1280,720,30000/1001,12.5\n").unwrap();
-        assert_eq!((i.width, i.height), (1280, 720));
-        assert!((i.fps - 29.97).abs() < 0.01);
-        assert_eq!(i.duration, Some(12.5));
-        assert_eq!(i.decoded_size(), (1280, 720));
-        let big = VideoInfo::parse("3840,2160,25,N/A").unwrap();
-        assert_eq!(big.duration, None);
-        assert_eq!(big.decoded_size(), (1920, 1080));
-        let odd = VideoInfo::parse("1921,1081,25").unwrap();
-        assert_eq!(odd.decoded_size(), (1920, 1080));
-        assert_eq!(VideoInfo::parse("1,1,25").unwrap().decoded_size(), (0, 2));
-        for bad in [
-            "",
-            "a,b,c",
-            "0,10,25",
-            "10,10,0/0",
-            "10,10,-5",
-            "10,10,abc",
-            "10",
-        ] {
-            assert!(VideoInfo::parse(bad).is_err(), "{bad:?}");
-        }
-        assert_eq!(parse_rate("50"), Some(50.0));
-        assert_eq!(parse_rate("5000"), None);
-        assert_eq!(
-            sibling(Path::new("/opt/ff/ffmpeg.exe"), "ffprobe"),
-            PathBuf::from("/opt/ff/ffprobe.exe")
-        );
-        assert_eq!(
-            sibling(Path::new("ffmpeg"), "ffprobe"),
-            PathBuf::from("ffprobe")
-        );
-        let tools = Tools {
-            ffmpeg: PathBuf::from("/definitely/missing/ffmpeg"),
-            ffprobe: PathBuf::from("/definitely/missing/ffprobe"),
-        };
-        assert!(!tools.available());
-        let (discovered, _) = Tools::discover();
-        assert_eq!(discovered, Tools::from_env());
-        assert!(probe(&tools, Path::new("x.mp4"))
-            .unwrap_err()
-            .to_string()
-            .contains("cannot run"));
-        assert!(VideoSource::open(tools, Path::new("x.mp4"), Playback::default()).is_err());
-    }
-
-    #[test]
-    fn ffmpeg_is_found_in_the_setting_then_beside_the_exe_then_on_the_path() {
-        let suffix = std::env::consts::EXE_SUFFIX;
-        let exe_dir = Path::new("/apps/lumap");
-        let in_folder = exe_dir.join("ffmpeg").join(format!("ffmpeg{suffix}"));
-        let beside = exe_dir.join(format!("ffmpeg{suffix}"));
-        let none = |_: &str| None;
-
-        let (tools, origin) = Tools::locate(Some(exe_dir), none, |_| false);
-        assert_eq!(origin, Origin::Path);
-        assert_eq!(tools.ffmpeg, PathBuf::from("ffmpeg"));
-        assert_eq!(tools.ffprobe, PathBuf::from("ffprobe"));
-
-        let (tools, origin) = Tools::locate(Some(exe_dir), none, |p| p == beside);
-        assert_eq!(origin, Origin::Bundled);
-        assert_eq!(tools.ffmpeg, beside);
-        assert_eq!(tools.ffprobe, sibling(&beside, "ffprobe"));
-
-        let (tools, origin) = Tools::locate(Some(exe_dir), none, |_| true);
-        assert_eq!((origin, tools.ffmpeg), (Origin::Bundled, in_folder.clone()));
-        assert_eq!(tools.ffprobe, sibling(&in_folder, "ffprobe"));
-
-        let (tools, origin) = Tools::locate(None, none, |_| true);
-        assert_eq!(
-            (origin, tools.ffmpeg),
-            (Origin::Path, PathBuf::from("ffmpeg"))
-        );
-
-        let env = |key: &str| match key {
-            "LUMAP_FFMPEG" => Some(OsString::from("/custom/ffmpeg")),
-            "LUMAP_FFPROBE" => Some(OsString::from("/elsewhere/ffprobe")),
-            _ => None,
-        };
-        let (tools, origin) = Tools::locate(Some(exe_dir), env, |_| true);
-        assert_eq!(origin, Origin::Setting);
-        assert_eq!(tools.ffmpeg, PathBuf::from("/custom/ffmpeg"));
-        assert_eq!(tools.ffprobe, PathBuf::from("/elsewhere/ffprobe"));
-
-        assert_eq!(Origin::Setting.describe(), "from the ffmpeg path setting");
-        assert_eq!(Origin::Bundled.describe(), "bundled with lumap");
-        assert_eq!(Origin::Path.describe(), "from the PATH");
-    }
-
-    /// A stand-in for ffmpeg/ffprobe written in shell: probe prints a fixed stream, decode
-    /// writes `N` solid 4×2 RGBA frames whose red channel is the frame index.
-    #[cfg(unix)]
-    fn fake_tools(dir: &Path, frames: u32) -> Tools {
-        use std::os::unix::fs::PermissionsExt;
-        let probe = dir.join("ffprobe");
-        std::fs::write(&probe, "#!/bin/sh\necho '4,2,10/1'\necho '0.3'\n").unwrap();
-        let decode = dir.join("ffmpeg");
-        let script = format!(
-            "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then echo fake; exit 0; fi\ni=0\nwhile [ $i -lt {frames} ]; do\n  printf \"\\\\$(printf '%03o' $i)\\\\000\\\\000\\\\377\" > /tmp/px.$$\n  for p in 1 2 3 4 5 6 7 8; do cat /tmp/px.$$; done\n  i=$((i+1))\ndone\nrm -f /tmp/px.$$\n"
-        );
-        std::fs::write(&decode, script).unwrap();
-        for p in [&probe, &decode] {
-            std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        Tools {
-            ffmpeg: decode,
-            ffprobe: probe,
-        }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn fake_decoder_paces_loops_and_restarts() {
-        let dir = tempfile::tempdir().unwrap();
-        let tools = fake_tools(dir.path(), 3);
-        assert!(tools.available());
-        let mut v = VideoSource::open(tools, Path::new("clip.mp4"), Playback::default()).unwrap();
-        assert_eq!(v.info().fps, 10.0);
-        assert_eq!(v.info().duration, Some(0.3));
-        assert!(v.is_live());
-        // Let the reader thread deliver.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        let mut first = None;
-        while std::time::Instant::now() < deadline {
-            if let Some(f) = v.frame(0.0) {
-                first = Some(f);
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let first = first.expect("first frame arrives");
-        assert_eq!(first.pixel(0, 0), [0, 0, 0, 255]);
-        // Advance 0.25 s at 10 fps: frame index 2.
-        let mut f = v.frame(0.25).unwrap();
-        for _ in 0..200 {
-            if f.pixel(0, 0)[0] == 2 {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            f = v.frame(0.25).unwrap();
-        }
-        assert_eq!(f.pixel(0, 0)[0], 2);
-        // Past the end with looping: the decoder restarts and the position rewinds.
-        for _ in 0..200 {
-            v.frame(0.45);
-            if v.position() < 0.1 {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        assert!(v.position() < 0.1, "looped: {}", v.position());
-        // A restart token also rewinds.
-        let mut pb = Playback::default();
-        pb.restart_token = 7;
-        v.frame(0.5);
-        v.set_playback(&pb);
-        assert_eq!(v.position(), 0.0);
-        // Non-looping: parks at the end.
-        pb.looping = false;
-        pb.restart_token = 8;
-        v.set_playback(&pb);
-        for _ in 0..200 {
-            v.frame(2.0);
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            if v.position() < 1.0 {
-                break;
-            }
-        }
-        assert!(v.position() <= 0.31, "{}", v.position());
-        assert!(v.error.is_none());
-        // Paused: nothing moves.
-        pb.paused = true;
-        pb.restart_token = 9;
-        v.set_playback(&pb);
-        v.frame(10.0);
-        v.frame(20.0);
-        assert_eq!(v.position(), 0.0);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn decoder_failure_is_reported() {
-        let dir = tempfile::tempdir().unwrap();
-        let tools = fake_tools(dir.path(), 1);
-        let mut v =
-            VideoSource::open(tools.clone(), Path::new("clip.mp4"), Playback::default()).unwrap();
-        std::fs::remove_file(&tools.ffmpeg).unwrap();
-        let mut pb = Playback::default();
-        pb.restart_token = 1;
-        v.set_playback(&pb);
-        assert!(v.error.as_deref().is_some_and(|e| e.contains("cannot run")));
-        assert!(v.frame(1.0).is_none() || v.frame(1.0).is_some());
-    }
-
-    #[test]
-    fn real_ffmpeg_decodes_a_generated_clip() {
-        let tools = Tools::from_env();
-        if !tools.available() {
-            assert!(
-                std::env::var_os("LUMAP_REQUIRE_FFMPEG").is_none_or(|v| v.is_empty()),
-                "LUMAP_REQUIRE_FFMPEG set but ffmpeg is missing"
-            );
-            eprintln!("skipping: ffmpeg not available");
-            return;
-        }
-        let dir = tempfile::tempdir().unwrap();
-        let clip = dir.path().join("test.mp4");
-        let status = Command::new(&tools.ffmpeg)
-            .args([
-                "-v",
-                "error",
-                "-y",
-                "-f",
-                "lavfi",
-                "-i",
-                "testsrc=size=64x36:rate=10:duration=1",
-                "-pix_fmt",
-                "yuv420p",
-            ])
-            .arg(&clip)
-            .status()
-            .unwrap();
-        assert!(status.success());
-        let info = probe(&tools, &clip).unwrap();
-        assert_eq!((info.width, info.height), (64, 36));
-        assert_eq!(info.fps, 10.0);
-        assert!(info.duration.is_some_and(|d| (d - 1.0).abs() < 0.2));
-        let mut v = VideoSource::open(tools, &clip, Playback::default()).unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        let mut got = None;
-        while std::time::Instant::now() < deadline {
-            if let Some(f) = v.frame(0.0) {
-                got = Some(f);
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        let f = got.expect("ffmpeg delivered a frame");
-        assert_eq!((f.width, f.height), (64, 36));
-        assert!(f.is_consistent());
-        assert!(probe(&v.tools, &dir.path().join("missing.mp4")).is_err());
-    }
-}
+mod tests;

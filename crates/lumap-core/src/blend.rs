@@ -167,13 +167,32 @@ impl EdgeBlend {
     /// Samples the encoded factor into a `width × height` lookup table, row-major, for GPU
     /// upload. Samples are taken at pixel centres.
     pub fn lut(&self, width: u32, height: u32) -> Vec<f32> {
-        let (w, h) = (width.max(1), height.max(1));
-        let mut out = Vec::with_capacity((w * h) as usize);
-        for j in 0..h {
-            let y = (f64::from(j) + 0.5) / f64::from(h);
-            for i in 0..w {
-                let x = (f64::from(i) + 0.5) / f64::from(w);
-                out.push(self.encoded_factor(x, y) as f32);
+        let s = self.sanitised();
+        let inv_gamma = 1.0 / s.gamma;
+        let edge = |e: BlendEdge, d: f64| {
+            if e.width <= 0.0 {
+                1.0
+            } else {
+                e.curve.eval(d / e.width)
+            }
+        };
+        let (w, h) = (width.max(1) as usize, height.max(1) as usize);
+        let cols: Vec<f64> = (0..w)
+            .map(|i| {
+                let x = (i as f64 + 0.5) / w as f64;
+                (edge(s.left, x) * edge(s.right, 1.0 - x)).powf(inv_gamma)
+            })
+            .collect();
+        let rows: Vec<f64> = (0..h)
+            .map(|j| {
+                let y = (j as f64 + 0.5) / h as f64;
+                (edge(s.top, y) * edge(s.bottom, 1.0 - y)).powf(inv_gamma)
+            })
+            .collect();
+        let mut out = Vec::with_capacity(w * h);
+        for ry in rows {
+            for &cx in &cols {
+                out.push((cx * ry) as f32);
             }
         }
         out

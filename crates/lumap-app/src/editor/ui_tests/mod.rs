@@ -50,12 +50,15 @@ fn settings_guard() -> std::sync::MutexGuard<'static, ()> {
 
 fn config_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
-    let dir = DIR.get_or_init(|| tempfile::tempdir().unwrap());
-    std::env::set_var("LUMAP_CONFIG_DIR", dir.path());
+    let dir = DIR.get_or_init(|| {
+        let d = tempfile::tempdir().unwrap();
+        std::env::set_var("LUMAP_CONFIG_DIR", d.path());
+        d
+    });
     dir.path().to_path_buf()
 }
 
-fn app(editor: Editor) -> LumapApp {
+pub(crate) fn app(editor: Editor) -> LumapApp {
     config_dir();
     let launch = Launch {
         project: None,
@@ -67,8 +70,11 @@ fn app(editor: Editor) -> LumapApp {
         restart_on_stall: None,
         remote_port: None,
         lab: None,
+        resumed: None,
+        start_up: false,
     };
     let mut app = LumapApp::new(editor, &launch, monitors(), wgpu::TextureFormat::Rgba8Unorm);
+    app.editor.autosave = crate::autosave::Autosave::new(std::time::Duration::from_secs(3600));
     app.panels.dialogs = Box::new(FakeDialogs::default());
     // A fake camera, so no test touches a real webcam or lists the machine's devices: for the
     // editor's own camera use and for camera content alike.
@@ -87,6 +93,9 @@ fn app(editor: Editor) -> LumapApp {
         lumap_sources::record::FakeEncoders::default(),
     ));
     app.settings.record_folder = config_dir().join("recordings").display().to_string();
+    // A start-up list in memory: no test reads or writes the machine's own.
+    app.start_up =
+        super::startup::StartUp::new(std::sync::Arc::new(super::startup::FakeList::default()));
     app
 }
 
@@ -294,11 +303,12 @@ fn surface_inspector_buttons_edit_the_project() {
         .masks
         .is_empty());
 
+    let orig_warp = surface_warp(&h, "wall-left");
     click(&mut h, "Make it curved");
     assert!(matches!(surface_warp(&h, "wall-left"), WarpKind::Bezier(_)));
     click(&mut h, "Flatten the curve");
     click(&mut h, "Back to four corners");
-    assert_eq!(surface_warp(&h, "wall-left"), WarpKind::default());
+    assert_eq!(surface_warp(&h, "wall-left"), orig_warp);
     click(&mut h, "Visible");
     assert!(
         !h.state()
@@ -782,14 +792,27 @@ fn snapping_locking_and_click_to_select_on_the_canvas() {
     assert!(!h.state().canvas.handles.snap);
 }
 
+mod a11y_tests;
+mod align_tests;
+mod ambient_tests;
 mod camera_tests;
+mod companion_tests;
 mod content_tests;
 mod control_tests;
+mod game_tests;
 mod golive_tests;
+mod layout_tests;
 mod looks_tests;
 mod map_tests;
+mod music_tests;
+mod now_playing_tests;
 mod record_tests;
+mod shortcut_tests;
 mod show_tests;
+mod slider_tests;
+mod startup_tests;
+mod status_tests;
+mod turn_tests;
 mod update_tests;
 
 /// Renders the welcome screen and the editor on the demo project to `docs/images/`, through

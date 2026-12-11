@@ -50,11 +50,14 @@ pub fn projector_list(
     state: &mut super::super::PanelState,
     actions: &mut Actions,
 ) {
+    let vp_w = ui.ctx().content_rect().width();
     egui::Panel::left("lumap-left")
-        .default_size(260.0)
+        .default_size((vp_w * 0.22).clamp(200.0, 260.0))
+        .size_range(185.0..=(vp_w * 0.38).max(220.0))
         .show(ui, |ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.heading("Projectors");
                     if ui
                         .small_button("+ projector")
@@ -103,7 +106,7 @@ fn card(
 ) {
     let selected = editor.selection == Selection::Output(output.id.clone());
     let open = editor.open_outputs.contains(&output.id);
-    egui::Frame::new()
+    let inner = egui::Frame::new()
         .fill(if selected {
             crate::theme::RAISED
         } else {
@@ -153,16 +156,32 @@ fn card(
             );
             ui.horizontal_wrapped(|ui| {
                 if open {
-                    crate::theme::pill(ui, "window open", false);
+                    crate::theme::pill_tone(ui, "window open", crate::theme::PillTone::Signal);
                 }
                 if let Some(o) = output.overlay {
-                    crate::theme::pill(ui, o.label(), false);
+                    crate::theme::pill_tone(ui, o.label(), crate::theme::PillTone::Neutral);
                 }
                 if !output.enabled {
-                    crate::theme::pill(ui, "off in show", true);
+                    crate::theme::pill_tone(ui, "off in show", crate::theme::PillTone::Warning);
                 }
             });
         });
+    let card_resp = ui.interact(
+        inner.response.rect,
+        ui.make_persistent_id(("proj-card", &output.id)),
+        Sense::click(),
+    );
+    card_resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Button,
+            true,
+            format!("Select projector {}", output.id),
+        )
+    });
+    if card_resp.clicked() {
+        editor.selection = Selection::Output(output.id.clone());
+        editor.extra_selected.clear();
+    }
 }
 
 /// The inspector for one projector.
@@ -173,6 +192,7 @@ pub fn projector_inspector(
     id: &str,
     monitors: &[MonitorInfo],
     state: &mut PanelState,
+    actions: &mut Actions,
 ) {
     ui.horizontal(|ui| {
         ui.heading(format!("Projector {id}"));
@@ -252,20 +272,30 @@ pub fn projector_inspector(
     );
 
     crate::theme::section_header(ui, "Edge blending");
-    if ui
-        .button("Suggest blends")
-        .on_hover_text("Set blend widths from where placed projectors overlap")
-        .clicked()
-    {
-        editor.suggest_blends();
-    }
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Suggest blends")
+            .on_hover_text("Set blend widths from where placed projectors overlap")
+            .clicked()
+        {
+            editor.suggest_blends();
+        }
+        if editor.scans.ready().len() >= 2
+            && ui
+                .button("Use measured blends")
+                .on_hover_text("Set blend widths from where scanned projectors actually overlap")
+                .clicked()
+        {
+            actions.measured_blends = true;
+        }
+    });
     for (label, edge) in [
         ("Left", "left"),
         ("Right", "right"),
         ("Top", "top"),
         ("Bottom", "bottom"),
     ] {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             param_slider(
                 ui,
                 editor,
@@ -286,6 +316,16 @@ pub fn projector_inspector(
                     for c in BlendCurve::ALL {
                         ui.selectable_value(&mut curve, c, c.label());
                     }
+                })
+                .response
+                .widget_info(|| {
+                    let mut info = egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::ComboBox,
+                        true,
+                        format!("Blend curve {edge}"),
+                    );
+                    info.current_text_value = Some(now.label().to_string());
+                    info
                 });
             if curve != now {
                 let id = id.to_string();
@@ -321,7 +361,7 @@ pub fn projector_inspector(
     if overlay != output.overlay {
         editor.set_overlay(id, overlay);
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui
             .button("Gamma match")
             .on_hover_text("Grey steps on this projector; match them across the seam with [ and ]")

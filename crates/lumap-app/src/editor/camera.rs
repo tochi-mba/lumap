@@ -29,6 +29,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod dark;
+pub mod upright;
 use dark::{Dark, WENT_DARK};
 
 /// A camera something asked for.
@@ -92,6 +93,21 @@ pub struct CameraHub {
     /// Every camera asked for since the tick before last. Usually one; a show that draws with
     /// a desk webcam while another camera watches the wall has two.
     wanted: Vec<Wanted>,
+    /// The camera a show last chose, kept for a show that names none.
+    kept: Option<String>,
+    /// The camera last set upright by [`CameraHub::show_view`].
+    viewed: Option<String>,
+}
+
+/// The camera for a show that names none: the one the last show chose when the computer still
+/// has it, or else the first.
+fn kept_or_first<'a>(
+    kept: Option<&str>,
+    mut names: impl Iterator<Item = &'a str> + Clone,
+) -> Option<String> {
+    kept.filter(|k| names.clone().any(|n| n == *k))
+        .or_else(|| names.next())
+        .map(str::to_string)
 }
 
 impl CameraHub {
@@ -103,6 +119,8 @@ impl CameraHub {
             listing: None,
             listed: false,
             wanted: Vec::new(),
+            kept: None,
+            viewed: None,
         }
     }
 
@@ -167,6 +185,59 @@ impl CameraHub {
     /// The camera a show means: its own choice, or the first camera when it has none. `None`
     /// when there is no camera, and while the cameras are still being listed for the first
     /// time ([`CameraHub::looking`]).
+    ///
+    /// Like [`CameraHub::resolve`], and it remembers a show's choice: opening a show that
+    /// names no camera (one made by hand, an old one) keeps the camera in use, where it used
+    /// to fall to the first in the list, on a laptop the one in its lid.
+    pub fn resolve_kept(&mut self, chosen: &str) -> Option<String> {
+        if !chosen.is_empty() {
+            if self.kept.as_deref() != Some(chosen) {
+                self.kept = Some(chosen.to_string());
+            }
+            return Some(chosen.to_string());
+        }
+        let kept = self.kept.clone();
+        let names = self.devices().iter().map(|d| d.name.as_str());
+        let found = kept_or_first(kept.as_deref(), names);
+        if kept.is_some() && found != kept {
+            log::warn!("the camera in use is gone; using the first camera");
+        }
+        found
+    }
+
+    /// Remembers `device` as the camera in use, for a show opened next that names none.
+    pub fn keep(&mut self, device: &str) {
+        if !device.is_empty() {
+            self.kept = Some(device.to_string());
+        }
+    }
+
+    /// Sets the show's camera upright everywhere it is watched (see
+    /// [`camera::set_view`]): `chosen` is the show's choice, empty for the one
+    /// [`CameraHub::resolve_kept`] would give, as far as it is known without listing the
+    /// cameras. A camera the show no longer uses goes back to plain. Call it every frame.
+    pub fn show_view(&mut self, chosen: &str, view: upright::CameraView) {
+        let device = if chosen.is_empty() {
+            self.kept
+                .clone()
+                .or_else(|| self.devices.first().map(|d| d.name.clone()))
+        } else {
+            Some(chosen.to_string())
+        };
+        if self.viewed != device {
+            if let Some(old) = self.viewed.take() {
+                camera::set_view(&old, upright::CameraView::default());
+            }
+        }
+        if let Some(device) = device {
+            camera::set_view(&device, view);
+            self.viewed = Some(device);
+        }
+    }
+
+    /// The camera a show means: its own choice, or the first camera when it has none. `None`
+    /// when there is no camera, and while the cameras are still being listed for the first
+    /// time ([`CameraHub::looking`]).
     pub fn resolve(&mut self, chosen: &str) -> Option<String> {
         if !chosen.is_empty() {
             return Some(chosen.to_string());
@@ -208,6 +279,19 @@ impl CameraHub {
         }
         wanted.camera.poll(&self.backend, now);
         wanted.camera.stream().cloned()
+    }
+
+    /// Stops `device`'s stream so it is opened afresh: a phone that sends only black or a sign
+    /// often shows the room again once it is.
+    pub fn restart(&mut self, device: &str) {
+        if let Some(stream) = self
+            .wanted
+            .iter()
+            .find(|w| w.camera.device() == device)
+            .and_then(|w| w.camera.stream())
+        {
+            stream.stop(WENT_DARK);
+        }
     }
 
     /// [`CameraHub::ensure`] for a scan, which turns its projector black on purpose: in a dark
@@ -506,6 +590,21 @@ mod tests {
         assert_eq!(h.devices().len(), 1);
         assert_eq!(h.resolve("").as_deref(), Some(name));
         assert_eq!(h.resolve("Other").as_deref(), Some("Other"));
+        // A show that names no camera keeps the one the last show chose, while it is there.
+        assert_eq!(h.resolve_kept("").as_deref(), Some(name));
+        assert_eq!(h.resolve_kept("Phone").as_deref(), Some("Phone"));
+        assert_eq!(
+            h.resolve_kept("").as_deref(),
+            Some(name),
+            "the phone is gone"
+        );
+        let two = ["Lid", "Phone"];
+        assert_eq!(
+            kept_or_first(Some("Phone"), two.into_iter()).as_deref(),
+            Some("Phone")
+        );
+        assert_eq!(kept_or_first(None, two.into_iter()).as_deref(), Some("Lid"));
+        assert_eq!(kept_or_first(Some("Phone"), [].into_iter()), None);
         assert_eq!(h.status(), CameraStatus::Off);
         let now = Instant::now();
         frames(&mut h, name, now, |h| h.current().is_some());
@@ -792,6 +891,12 @@ mod tests {
         h.tick();
         assert!(h.wanted.is_empty());
         assert_eq!(h.status(), CameraStatus::Off);
+        // The search for cameras `refresh` started may still be running on a busy computer:
+        // that is a reason to look again, not a pause. Once it is in, there is none.
+        assert!(eventually(|| {
+            h.take_list();
+            !h.looking()
+        }));
         assert_eq!(h.look_again(start), None);
         // Asked for again after being let go, the first is tried at once: its pause went
         // with it.

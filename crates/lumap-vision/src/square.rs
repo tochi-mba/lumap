@@ -1,0 +1,303 @@
+//! Squaring a surface to the object it is on.
+//!
+//! Four corners dragged onto an object by eye rarely make a rectangle on it: a picture drawn
+//! in them leans and narrows. The scan knows, for the projector pixels under the surface, where
+//! the camera sees them; on a flat face those pairs fit one projective map, the face's plane.
+//! Through that map the surface's corners are seen by the camera, made into a rectangle there
+//! (keeping the surface's own tilt, width, height and middle) and carried back to the
+//! projector. Put the camera where the audience sits and the picture is square to them.
+
+use crate::correspondence::ProjectorMap;
+use crate::homography::{self, RansacSettings};
+use lumap_core::geom::{Homography, Vec2};
+
+/// Points across and down the surface its plane is fitted to.
+const GRID: u32 = 16;
+/// The fewest seen points a plane is fitted to.
+const LEAST: usize = 12;
+/// How far, as a share of the projector's longer side, a point may sit off the plane.
+const ON_PLANE: f64 = 0.006;
+
+/// A surface squared up.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Squared {
+    /// Its new corners in projector pixels: top-left, top-right, bottom-right, bottom-left.
+    pub corners: [Vec2; 4],
+    /// The rectangle the camera sees, in camera pixels, in the same order.
+    pub in_camera: [Vec2; 4],
+    /// The share of the surface's seen points on the plane, 0 to 1: low when the surface
+    /// spans more than one face and squaring it means little.
+    pub flat: f64,
+}
+
+/// A surface's face as the camera sees it: the plane fitted to what the camera saw under the
+/// surface with `corners` (projector pixels, in order round it), the corners seen through it
+/// (camera pixels, even where the camera did not read them), and the share of seen points on
+/// that plane. `None` when the camera saw too little of it, or the corners make no quad.
+pub fn seen(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<(Homography, [Vec2; 4], f64)> {
+    let quad = Homography::unit_square_to(corners).ok()?;
+    let mut pairs = Vec::new();
+    for j in 0..GRID {
+        for i in 0..GRID {
+            let uv = Vec2::new(
+                (f64::from(i) + 0.5) / f64::from(GRID),
+                (f64::from(j) + 0.5) / f64::from(GRID),
+            );
+            let Some(p) = quad.map(uv) else { continue };
+            // Fitted to what the camera read, never to what the scan filled in.
+            if let Some(c) = map.sample_reading(p).filter(|c| c.is_finite()) {
+                pairs.push((c, p));
+            }
+        }
+    }
+    if pairs.len() < LEAST {
+        return None;
+    }
+    let settings = RansacSettings {
+        threshold: f64::from(map.proj_w.max(map.proj_h)) * ON_PLANE,
+        iterations: 300,
+        seed: 11,
+    };
+    let (plane, inliers) = homography::ransac(&pairs, &settings)?;
+    let flat = inliers.iter().filter(|i| **i).count() as f64 / pairs.len() as f64;
+    // The surface as the camera sees it on that plane.
+    let seen: Vec<Vec2> = corners
+        .iter()
+        .map(|p| plane.unmap(*p).filter(|c| c.is_finite()))
+        .collect::<Option<_>>()?;
+    Some((plane, [seen[0], seen[1], seen[2], seen[3]], flat))
+}
+
+/// Squares the surface with `corners` (projector pixels, in order round it). `None` when the
+/// camera saw too little of it, or the corners do not make a quad.
+pub fn square(map: &ProjectorMap, corners: [Vec2; 4]) -> Option<Squared> {
+    let (plane, seen, flat) = seen(map, corners)?;
+    let (top, bottom) = (seen[1] - seen[0], seen[2] - seen[3]);
+    let along =
+        top.scale(1.0 / top.length().max(1e-9)) + bottom.scale(1.0 / bottom.length().max(1e-9));
+    if along.length() < 1e-9 {
+        return None;
+    }
+    let u = along.scale(1.0 / along.length());
+    let v = Vec2::new(-u.y, u.x);
+    let width = 0.5 * (top.dot(u).abs() + bottom.dot(u).abs());
+    let height = 0.5 * ((seen[3] - seen[0]).dot(v).abs() + (seen[2] - seen[1]).dot(v).abs());
+    // v points down the surface when its corners go round the usual way.
+    let v = if (seen[3] - seen[0]).dot(v) < 0.0 {
+        v.scale(-1.0)
+    } else {
+        v
+    };
+    let middle = (seen[0] + seen[1] + seen[2] + seen[3]).scale(0.25);
+    let (hu, hv) = (u.scale(width / 2.0), v.scale(height / 2.0));
+    let in_camera = [
+        middle - hu - hv,
+        middle + hu - hv,
+        middle + hu + hv,
+        middle - hu + hv,
+    ];
+    let back: Vec<Vec2> = in_camera
+        .iter()
+        .map(|c| plane.map(*c).filter(|p| p.is_finite()))
+        .collect::<Option<_>>()?;
+    Some(Squared {
+        corners: [back[0], back[1], back[2], back[3]],
+        in_camera,
+        flat,
+    })
+}
+
+/// A face's stretch beyond the main wall's this many times is too shallow to map: the
+/// projector's light grazes it, every pixel smears into a long streak, and a picture on it
+/// reads as smudges. (On a test rig the side of a box seen nearly edge-on by the projector
+/// was found as a surface; nothing drawn on it was legible.)
+pub const SHALLOW: f64 = 2.5;
+
+/// The plane of the face inside `outline` (projector pixels, any shape): camera pixels to
+/// projector pixels, fitted to what the camera saw there, with the share of points on it.
+pub fn face(map: &ProjectorMap, outline: &[Vec2]) -> Option<(Homography, f64)> {
+    if outline.len() < 3 {
+        return None;
+    }
+    let (lo, hi) = outline.iter().fold(
+        (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN)),
+        |(lo, hi), p| {
+            (
+                Vec2::new(lo.x.min(p.x), lo.y.min(p.y)),
+                Vec2::new(hi.x.max(p.x), hi.y.max(p.y)),
+            )
+        },
+    );
+    let mut pairs = Vec::new();
+    for j in 0..GRID {
+        for i in 0..GRID {
+            let p = Vec2::new(
+                lo.x + (hi.x - lo.x) * (f64::from(i) + 0.5) / f64::from(GRID),
+                lo.y + (hi.y - lo.y) * (f64::from(j) + 0.5) / f64::from(GRID),
+            );
+            if !inside(outline, p) {
+                continue;
+            }
+            if let Some(c) = map.sample_reading(p).filter(|c| c.is_finite()) {
+                pairs.push((c, p));
+            }
+        }
+    }
+    if pairs.len() < LEAST {
+        return None;
+    }
+    let settings = RansacSettings {
+        threshold: f64::from(map.proj_w.max(map.proj_h)) * ON_PLANE,
+        iterations: 300,
+        seed: 13,
+    };
+    let (plane, inliers) = homography::ransac(&pairs, &settings)?;
+    let flat = inliers.iter().filter(|i| **i).count() as f64 / pairs.len() as f64;
+    Some((plane, flat))
+}
+
+/// How unevenly a plane (camera pixels to projector pixels) spreads a projector pixel at `at`
+/// as the camera sees it: the longer axis of its footprint over the shorter, 1 for a face the
+/// projector and camera see alike. Large where the projector's light grazes the face.
+pub fn stretch(plane: &Homography, at: Vec2) -> Option<f64> {
+    let c = plane.unmap(at)?;
+    let dx = plane.unmap(at + Vec2::new(1.0, 0.0))? - c;
+    let dy = plane.unmap(at + Vec2::new(0.0, 1.0))? - c;
+    // Singular values of the 2x2 [dx dy]: the square roots of J^T J's eigenvalues.
+    let (a, b, d) = (dx.dot(dx), dx.dot(dy), dy.dot(dy));
+    let mean = (a + d) / 2.0;
+    let spread = (((a - d) / 2.0).powi(2) + b * b).sqrt();
+    let (big, small) = (mean + spread, (mean - spread).max(0.0));
+    (small > 1e-12 && big.is_finite()).then(|| (big / small).sqrt())
+}
+
+/// Point in polygon (even-odd).
+fn inside(poly: &[Vec2], p: Vec2) -> bool {
+    let mut odd = false;
+    let n = poly.len();
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
+            odd = !odd;
+        }
+    }
+    odd
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::correspondence::Correspondence;
+
+    /// A flat wall the camera sees from the side: camera 320x180, projector 320x180.
+    fn leaning() -> (ProjectorMap, Homography) {
+        let in_camera = [
+            Vec2::new(30.0, 20.0),
+            Vec2::new(290.0, 5.0),
+            Vec2::new(300.0, 175.0),
+            Vec2::new(20.0, 150.0),
+        ];
+        let frame = [
+            Vec2::new(0.0, 0.0),
+            Vec2::new(320.0, 0.0),
+            Vec2::new(320.0, 180.0),
+            Vec2::new(0.0, 180.0),
+        ];
+        let to_projector = Homography::from_points(in_camera, frame).unwrap();
+        let (cw, ch) = (320u32, 180u32);
+        let proj: Vec<[f32; 2]> = (0..ch)
+            .flat_map(|y| (0..cw).map(move |x| Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5)))
+            .map(|c| match to_projector.map(c) {
+                Some(p) if (0.0..320.0).contains(&p.x) && (0.0..180.0).contains(&p.y) => {
+                    [p.x as f32, p.y as f32]
+                }
+                _ => [f32::NAN, f32::NAN],
+            })
+            .collect();
+        let corr = Correspondence {
+            cam_w: cw,
+            cam_h: ch,
+            proj_w: 320,
+            proj_h: 180,
+            confidence: vec![255; proj.len()],
+            band: Vec::new(),
+            proj,
+        };
+        (corr.invert(), to_projector)
+    }
+
+    #[test]
+    fn a_leaning_surface_becomes_a_rectangle_to_the_camera() {
+        let (map, to_projector) = leaning();
+        // A projector-space rectangle: on the leaning wall, a trapezoid to the camera.
+        let corners = [
+            Vec2::new(100.0, 50.0),
+            Vec2::new(220.0, 50.0),
+            Vec2::new(220.0, 130.0),
+            Vec2::new(100.0, 130.0),
+        ];
+        let s = square(&map, corners).unwrap();
+        assert!(s.flat > 0.95, "{}", s.flat);
+        // Seen by the camera it is now a rectangle: square corners, opposite sides equal.
+        let c = s.in_camera;
+        let (top, left) = (c[1] - c[0], c[3] - c[0]);
+        assert!(top.dot(left).abs() < 1e-6 * top.length() * left.length() + 1e-6);
+        assert!(((c[2] - c[3]).length() - top.length()).abs() < 1e-6);
+        // And the projector corners are where the camera's rectangle lands.
+        for (p, cam) in s.corners.iter().zip(&c) {
+            let q = to_projector.map(*cam).unwrap();
+            assert!(q.distance(*p) < 1.5, "{p:?} vs {q:?}");
+        }
+        // About the same place and size as before.
+        let middle = |q: &[Vec2; 4]| (q[0] + q[1] + q[2] + q[3]).scale(0.25);
+        assert!(middle(&s.corners).distance(Vec2::new(160.0, 90.0)) < 12.0);
+        // Squaring a squared surface changes nothing.
+        let again = square(&map, s.corners).unwrap();
+        for (a, b) in again.corners.iter().zip(&s.corners) {
+            assert!(a.distance(*b) < 1.0, "{a:?} {b:?}");
+        }
+    }
+
+    #[test]
+    fn a_grazed_face_stretches_far_more_than_a_square_one() {
+        let (map, _) = leaning();
+        let tri = [
+            Vec2::new(60.0, 40.0),
+            Vec2::new(260.0, 40.0),
+            Vec2::new(160.0, 150.0),
+        ];
+        let (plane, flat) = face(&map, &tri).unwrap();
+        assert!(flat > 0.95);
+        let wall = stretch(&plane, Vec2::new(160.0, 90.0)).unwrap();
+        assert!((1.0..2.0).contains(&wall), "{wall}");
+        // A face the projector's light grazes: its pixels spread six times wider one way.
+        let grazed = Homography::from_matrix(lumap_core::geom::Mat3([
+            6.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0,
+        ]))
+        .unwrap();
+        let s = stretch(&grazed, Vec2::new(10.0, 10.0)).unwrap();
+        assert!((s / wall) > SHALLOW, "{s} vs {wall}");
+        // Too little seen, or no shape.
+        assert!(face(&map, &tri[..2]).is_none());
+        let off = [
+            Vec2::new(400.0, 300.0),
+            Vec2::new(500.0, 300.0),
+            Vec2::new(450.0, 400.0),
+        ];
+        assert!(face(&map, &off).is_none());
+    }
+
+    #[test]
+    fn a_surface_the_camera_did_not_see_is_left_alone() {
+        let (map, _) = leaning();
+        let off = [
+            Vec2::new(400.0, 300.0),
+            Vec2::new(500.0, 300.0),
+            Vec2::new(500.0, 400.0),
+            Vec2::new(400.0, 400.0),
+        ];
+        assert_eq!(square(&map, off), None);
+        assert_eq!(square(&map, [Vec2::new(10.0, 10.0); 4]), None);
+    }
+}

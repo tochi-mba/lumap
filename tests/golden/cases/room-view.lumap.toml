@@ -1,0 +1,48 @@
+schema_version = 1
+name = "Designed on the room: a checker and the room's edges, laid over the camera's picture"
+
+# Content in camera space: the checker covers the camera's whole picture of the room, and the
+# edges are found in the scan's photo with the projector dark.
+[[sources]]
+id = "checker"
+kind = "test_pattern"
+pattern = "checker"
+
+[[sources]]
+id = "edges"
+kind = "room_edges"
+projector = "main"
+color = [0.84, 1.0, 0.25, 1.0]
+
+# The room views: each projector shows its share through its scan.
+[[sources]]
+id = "room-checker"
+kind = "room_view"
+content = "checker"
+
+[[sources]]
+id = "room-edges"
+kind = "room_view"
+content = "edges"
+
+# The made-up scan in tests/golden/room-scan, relative to this file (see crates/lumap-render/tests/room.rs): a wall
+# seen a little askew with a box in front of it. Cells across the box's sides are left out.
+[[outputs]]
+id = "main"
+width = 256
+height = 144
+scan = "../room-scan"
+
+# A room view draws through the scan, so the surfaces' own corners do not matter.
+[[surfaces]]
+id = "checker-on-room"
+output = "main"
+source = "room-checker"
+opacity = 0.6
+
+[[surfaces]]
+id = "edges-on-room"
+output = "main"
+source = "room-edges"
+z = 1
+blend_mode = "add"

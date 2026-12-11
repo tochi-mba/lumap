@@ -42,6 +42,9 @@ pub enum Problem {
     Dim,
     /// Part of the projection is hidden, mostly around this area of it.
     Blocked(&'static str),
+    /// The room's light washes out this share of what the projector lights: pale surfaces
+    /// in daylight, which the projector brightens too little for stripes to read.
+    Washed(f64),
 }
 
 impl Problem {
@@ -70,8 +73,13 @@ impl Problem {
                           turn the projector's brightness up."
                 .into(),
             Self::Blocked(area) => format!(
-                "Something is blocking the {area} of the projection. Move it, or step out of \
-                 the light."
+                "The {area} of the projection sends no light back to the camera. If something \
+                 is in the way, move it or step out of the light. If something dark stands \
+                 there (black furniture, an open doorway), carry on: the scan reads round it."
+            ),
+            Self::Washed(share) => format!(
+                "Daylight washes out about {:.0}% of what the projector lights: the pale surfaces there will not read. Close the curtains or scan after dark, or scan anyway: darker and shaded surfaces will read.",
+                share * 100.0
             ),
         }
     }
@@ -272,6 +280,22 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
     if coverage < SMALL {
         problems.push(Problem::Small(coverage));
     }
+    // Washed out: pixels the projector brightens a little over strong room light, against
+    // those it lights clearly. They lie wherever pale paint is, the projection's edges too
+    // (its bounds are set by what it lights clearly), and the projector's own small gain
+    // tells them from the room outside its light.
+    let (mut washed, mut clear) = (0usize, 0usize);
+    for (i, f) in footprint.data.iter().enumerate() {
+        if *f > 0 {
+            clear += 1;
+        } else if crate::trouble::washed(white.data[i], black.data[i]) {
+            washed += 1;
+        }
+    }
+    let washed_share = washed as f64 / (washed + clear).max(1) as f64;
+    if washed_share >= WASHED_WARN {
+        problems.push(Problem::Washed(washed_share));
+    }
     // Dim: the typical brightening inside the footprint.
     let mut inside_diff: Vec<u8> = diff
         .iter()
@@ -305,6 +329,9 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
         room_light,
     }
 }
+
+/// The share of the projection that room light may wash out before the check says so.
+const WASHED_WARN: f64 = 0.15;
 
 /// A lit patch smaller than this share of the largest one is not the projection: a television
 /// or a window that changed between the two photos, or a glint of bounced light.
@@ -503,5 +530,48 @@ mod tests {
             check(&Gray::new(100, 60), &Gray::new(100, 60)).room_light,
             0.0
         );
+    }
+
+    #[test]
+    fn daylight_on_pale_paint_is_said_before_the_stripes() {
+        // A daylit room at 150 with the projector black. The projector lights x 30..130:
+        // the dark half of it (x < 80) gains 80, the pale half gains 8.
+        let white = Gray::from_fn(160, 90, |x, y| {
+            let lit = (30..130).contains(&x) && (15..75).contains(&y);
+            match (lit, x < 80) {
+                (true, true) => 60 + 80,
+                (true, false) => 150 + 8,
+                (false, _) => 150,
+            }
+        });
+        let black = Gray::from_fn(160, 90, |x, y| {
+            if (30..80).contains(&x) && (15..75).contains(&y) {
+                60
+            } else {
+                150
+            }
+        });
+        let f = check(&white, &black);
+        let share = f
+            .problems
+            .iter()
+            .find_map(|p| match p {
+                Problem::Washed(share) => Some(*share),
+                _ => None,
+            })
+            .unwrap_or_default();
+        assert!((0.4..0.6).contains(&share), "{share}");
+        let advice = Problem::Washed(share).advice();
+        assert!(
+            advice.contains("curtains") && advice.contains("50%"),
+            "{advice}"
+        );
+        assert!(!Problem::Washed(share).is_blocking());
+        // A dark room is never washed out.
+        let (w, b) = scene([30, 15, 130, 75], None, 150);
+        assert!(!check(&w, &b)
+            .problems
+            .iter()
+            .any(|p| matches!(p, Problem::Washed(_))));
     }
 }

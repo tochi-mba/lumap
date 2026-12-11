@@ -1,0 +1,344 @@
+schema_version = 1
+name = "Atelier Room (Game Mode)"
+blackout = false
+master = 1.0
+cues = []
+
+[[sources]]
+id = "stage_grid"
+kind = "test_pattern"
+pattern = "grid"
+
+[[sources]]
+id = "ambient_wash"
+kind = "generator"
+pattern = "plasma"
+speed = 0.18
+color = [0.16, 0.34, 0.62, 1.0]
+
+[[sources]]
+id = "ambient_clock"
+kind = "clock"
+face = "digital"
+seconds = true
+hours24 = false
+color = [1.0, 0.93, 0.78, 0.95]
+glow = 0.3
+
+[[outputs]]
+id = "wall"
+width = 1920
+height = 1080
+enabled = true
+
+[outputs.blend]
+gamma = 2.2
+
+[outputs.blend.left]
+width = 0.0
+curve = "smooth"
+
+[outputs.blend.right]
+width = 0.0
+curve = "smooth"
+
+[outputs.blend.top]
+width = 0.0
+curve = "smooth"
+
+[outputs.blend.bottom]
+width = 0.0
+curve = "smooth"
+
+[outputs.color]
+brightness = 1.0
+contrast = 1.0
+gamma = 1.0
+
+[outputs.placement]
+monitor = '\\.\DISPLAY2'
+x = 1920
+y = 0
+
+[[surfaces]]
+id = "room"
+output = "wall"
+source = "stage_grid"
+z = 0
+visible = true
+opacity = 1.0
+blend_mode = "normal"
+masks = []
+locked = false
+
+[surfaces.crop]
+x = 0.0
+y = 0.0
+w = 1.0
+h = 1.0
+
+[surfaces.warp]
+kind = "quad"
+
+[[surfaces.warp.corners]]
+x = 0.0
+y = 0.0
+
+[[surfaces.warp.corners]]
+x = 1.0
+y = 0.0
+
+[[surfaces.warp.corners]]
+x = 1.0
+y = 1.0
+
+[[surfaces.warp.corners]]
+x = 0.0
+y = 1.0
+
+[[surfaces]]
+id = "pulse_wall"
+output = "wall"
+source = "stage_grid"
+z = 10
+visible = true
+opacity = 1.0
+blend_mode = "normal"
+masks = []
+locked = false
+
+[surfaces.crop]
+x = 0.0
+y = 0.0
+w = 1.0
+h = 1.0
+
+[surfaces.warp]
+kind = "quad"
+
+[[surfaces.warp.corners]]
+x = 0.064379
+y = 0.080531
+
+[[surfaces.warp.corners]]
+x = 0.208319
+y = 0.089926
+
+[[surfaces.warp.corners]]
+x = 0.206673
+y = 0.275589
+
+[[surfaces.warp.corners]]
+x = 0.064528
+y = 0.266336
+
+[[surfaces]]
+id = "orbit_strip"
+output = "wall"
+source = "stage_grid"
+z = 10
+visible = true
+opacity = 1.0
+blend_mode = "normal"
+masks = []
+locked = false
+
+[surfaces.crop]
+x = 0.0
+y = 0.0
+w = 1.0
+h = 1.0
+
+[surfaces.warp]
+kind = "quad"
+
+[[surfaces.warp.corners]]
+x = 0.829479
+y = 0.10787
+
+[[surfaces.warp.corners]]
+x = 0.922187
+y = 0.123981
+
+[[surfaces.warp.corners]]
+x = 0.904583
+y = 0.311389
+
+[[surfaces.warp.corners]]
+x = 0.82125
+y = 0.293426
+
+[[surfaces]]
+id = "status_door"
+output = "wall"
+source = "stage_grid"
+z = 10
+visible = true
+opacity = 1.0
+blend_mode = "normal"
+masks = []
+locked = false
+
+[surfaces.crop]
+x = 0.0
+y = 0.0
+w = 1.0
+h = 1.0
+
+[surfaces.warp]
+kind = "quad"
+
+[[surfaces.warp.corners]]
+x = 0.335977
+y = 0.513325
+
+[[surfaces.warp.corners]]
+x = 0.453587
+y = 0.530746
+
+[[surfaces.warp.corners]]
+x = 0.450714
+y = 0.751493
+
+[[surfaces.warp.corners]]
+x = 0.335081
+y = 0.756028
+
+[[surfaces]]
+id = "farA_portal"
+output = "wall"
+source = "stage_grid"
+z = 15
+visible = true
+opacity = 1.0
+blend_mode = "normal"
+masks = []
+locked = false
+
+[surfaces.crop]
+x = 0.0
+y = 0.0
+w = 1.0
+h = 1.0
+
+[surfaces.warp]
+kind = "quad"
+
+[[surfaces.warp.corners]]
+x = 0.514531
+y = 0.280556
+
+[[surfaces.warp.corners]]
+x = 0.556094
+y = 0.301759
+
+[[surfaces.warp.corners]]
+x = 0.551198
+y = 0.700833
+
+[[surfaces.warp.corners]]
+x = 0.505729
+y = 0.699537
+
+[[surfaces]]
+id = "farB_portal"
+output = "wall"
+source = "stage_grid"
+z = 15
+visible = true
+opacity = 1.0
+blend_mode = "normal"
+masks = []
+locked = false
+
+[surfaces.crop]
+x = 0.0
+y = 0.0
+w = 1.0
+h = 1.0
+
+[surfaces.warp]
+kind = "quad"
+
+[[surfaces.warp.corners]]
+x = 0.650052
+y = 0.344907
+
+[[surfaces.warp.corners]]
+x = 0.698229
+y = 0.370556
+
+[[surfaces.warp.corners]]
+x = 0.688229
+y = 0.75963
+
+[[surfaces.warp.corners]]
+x = 0.63474
+y = 0.768056
+
+[[surfaces]]
+id = "notices_wall"
+output = "wall"
+source = "stage_grid"
+z = 20
+visible = true
+opacity = 1.0
+blend_mode = "normal"
+masks = []
+locked = false
+
+[surfaces.crop]
+x = 0.0
+y = 0.0
+w = 1.0
+h = 1.0
+
+[surfaces.warp]
+kind = "quad"
+
+[[surfaces.warp.corners]]
+x = 0.059908
+y = 0.288864
+
+[[surfaces.warp.corners]]
+x = 0.231049
+y = 0.300002
+
+[[surfaces.warp.corners]]
+x = 0.230131
+y = 0.387053
+
+[[surfaces.warp.corners]]
+x = 0.060005
+y = 0.375995
+
+[ambient]
+enabled = true
+after_seconds = 5.0
+fade_seconds = 2.0
+level = 1.0
+
+[[ambient.pieces]]
+id = "room-wash"
+surface = "room"
+source = "ambient_wash"
+opacity = 0.35
+blend_mode = "normal"
+visible = true
+
+[[ambient.pieces]]
+id = "door-clock"
+surface = "status_door"
+source = "ambient_clock"
+opacity = 1.0
+blend_mode = "normal"
+visible = true
+
+[game]
+enabled = true
+spout_sender = "lumap-game"
+osc_host = "127.0.0.1"
+osc_port = 9001
+stream_vision = true
+fallback_to_ambient = true
+keep_game_focus = true

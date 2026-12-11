@@ -3,7 +3,9 @@
 use super::Editor;
 use lumap_control::feedback::OscFeedback;
 use lumap_control::midi::MidiListener;
-use lumap_control::web::{RemoteCommand, RemoteCue, RemoteServer, RemoteState};
+use lumap_control::web::{
+    RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState,
+};
 use lumap_core::cues::{capture, Cue};
 use lumap_core::midimap::{MidiEvent, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
@@ -22,18 +24,46 @@ impl Editor {
         let ok = match segs.as_slice() {
             ["cue", "go"] => self.cue_go_next(now).is_some(),
             ["cue", "stop"] => {
-                self.cues.stop();
+                self.cue_stop();
                 true
             }
             ["cue", id, "go"] => self.cue_go_id(id, now),
             ["paint", id, "clear"] => super::super::room::clear_paint(id),
             ["record", verb] => self.record_control(verb, &patch.value),
+            ["ambient", verb @ ("on" | "toggle" | "hold")] => {
+                self.ambient_control(verb, &patch.value, now)
+            }
+            ["game", "rumble"] => self.game_rumble_control(&patch.value),
+            ["game", "lightbar"] => self.game_lightbar_control(&patch.value),
+            ["companion", rest @ ..] => self.companion_osc_control(rest, &patch.value),
+            ["notify"] | ["notify", _] => {
+                let topic = segs.get(1).copied().unwrap_or("notice");
+                let text = match &patch.value {
+                    ParamValue::Text(s) => s.clone(),
+                    ParamValue::Bool(true) => topic.to_string(),
+                    ParamValue::Bool(false) => String::new(),
+                    ParamValue::Number(v) => format!("{v}"),
+                };
+                if !text.is_empty() || segs.len() > 1 {
+                    let notice = lumap_core::rules::Notification::new(topic, &text, "");
+                    self.dispatch_notification(notice, now);
+                }
+                true
+            }
             _ => match self.project.apply_patch(patch) {
                 Ok(()) => {
                     self.dirty = true;
+                    if self.project.blackout {
+                        self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
+                    }
+                    // A hand on a fader keeps the ambient scene waiting; its own values do not.
+                    if segs.first() != Some(&"ambient") && !self.ambient.showing() {
+                        self.ambient.activity(now, false);
+                    }
                     if let Some(fb) = &self.feedback {
                         fb.send(patch);
                     }
+                    self.keep_live(patch, now);
                     true
                 }
                 Err(e) => {
@@ -43,7 +73,9 @@ impl Editor {
             },
         };
         if ok {
+            self.ambient_on_since = None;
             self.last_patch = Some(format!("{} = {:?}", patch.address, patch.value));
+            self.remote_dirty = true;
         }
         ok
     }
@@ -92,6 +124,9 @@ impl Editor {
             return self.handle_control(&ParamPatch { address, value }, now);
         }
         let ok = self.set_param("/show/blackout", value);
+        if self.project.blackout {
+            self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
+        }
         self.commit();
         ok
     }
@@ -107,6 +142,7 @@ impl Editor {
             id: id.clone(),
             name: name.trim().to_string(),
             fade_seconds: fade_seconds.max(0.0),
+            follow_seconds: None,
             values: capture(&self.project),
         };
         let at = self.selected_cue.map_or(self.project.cues.len(), |i| {
@@ -195,46 +231,6 @@ impl Editor {
         })
     }
 
-    /// GO a cue by index.
-    pub fn cue_go(&mut self, index: usize, now: f64) -> bool {
-        let Some(cue) = self.project.cues.get(index).cloned() else {
-            return false;
-        };
-        self.cues.go(&self.project, &cue, index, now);
-        self.selected_cue = Some(index);
-        true
-    }
-
-    /// GO a cue by id.
-    pub fn cue_go_id(&mut self, id: &str, now: f64) -> bool {
-        match self.project.cues.iter().position(|c| c.id == id) {
-            Some(i) => self.cue_go(i, now),
-            None => false,
-        }
-    }
-
-    /// GO the next cue (Space).
-    pub fn cue_go_next(&mut self, now: f64) -> Option<usize> {
-        let i = self.cues.go_next(&self.project, now)?;
-        self.selected_cue = Some(i);
-        Some(i)
-    }
-
-    /// Advances running fades, applying their values. Returns how many parameters moved.
-    pub fn tick_cues(&mut self, now: f64) -> usize {
-        let patches = self.cues.tick(now);
-        let mut n = 0;
-        for patch in &patches {
-            if self.project.apply_patch(patch).is_ok() {
-                n += 1;
-                if let Some(fb) = &self.feedback {
-                    fb.send(patch);
-                }
-            }
-        }
-        n
-    }
-
     /// Opens (or closes, with an empty name) the MIDI input port.
     pub fn set_midi_port(&mut self, name: Option<&str>) -> Result<(), String> {
         self.midi = None;
@@ -305,6 +301,8 @@ impl Editor {
         }
         let server = RemoteServer::bind(port)?;
         self.remote = Some(server);
+        self.remote_published_port = None;
+        self.remote_dirty = true;
         Ok(())
     }
 
@@ -318,6 +316,10 @@ impl Editor {
 
     /// Drains remote commands and publishes the current state to the page.
     pub fn poll_remote(&mut self, now: f64) -> usize {
+        let port = match &self.remote {
+            Some(r) => r.addr().port(),
+            None => return 0,
+        };
         let commands = match &self.remote {
             Some(r) => r.drain(),
             None => return 0,
@@ -328,28 +330,132 @@ impl Editor {
                 RemoteCommand::Param(p) => self.handle_control(&p, now),
                 RemoteCommand::CueGo(None) => self.cue_go_next(now).is_some(),
                 RemoteCommand::CueGo(Some(id)) => self.cue_go_id(&id, now),
+                RemoteCommand::CueStop => {
+                    self.cue_stop();
+                    true
+                }
+                RemoteCommand::Notify {
+                    topic,
+                    title,
+                    body,
+                    color,
+                } => {
+                    let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
+                    n.color = color;
+                    self.dispatch_notification(n, now);
+                    true
+                }
+                RemoteCommand::Companion(cmd) => self.apply_companion_command(cmd),
+                RemoteCommand::GameInput {
+                    steer,
+                    pointer_x,
+                    launch,
+                    restart,
+                } => self.apply_phone_gamepad(
+                    steer,
+                    pointer_x,
+                    launch,
+                    restart,
+                    std::time::Instant::now(),
+                ),
             };
             if ok {
                 n += 1;
             }
         }
-        if let Some(r) = &self.remote {
-            r.publish(RemoteState {
-                name: self.project.name.clone(),
-                params: capture(&self.project),
-                cues: self
+        let should_publish = n > 0
+            || self.remote_dirty
+            || self.remote_published_port != Some(port)
+            || self
+                .remote_published_at
+                .is_none_or(|t| now - t >= 0.25 || now < t);
+        if should_publish {
+            self.remote_dirty = false;
+            self.remote_published_at = Some(now);
+            self.remote_published_port = Some(port);
+            let (companion, companion_zones, companion_events) = if self.project.companion.enabled {
+                (
+                    Some(self.companion_api_json()),
+                    Some(self.cached_companion_zones_json()),
+                    Some(self.cached_companion_events_json()),
+                )
+            } else {
+                (None, None, None)
+            };
+            if let Some(r) = &self.remote {
+                let has_sound = self
                     .project
-                    .cues
+                    .ambient
+                    .pieces
                     .iter()
-                    .map(|c| RemoteCue {
-                        id: c.id.clone(),
-                        name: c.name.clone(),
-                        fade: c.fade_seconds,
-                    })
-                    .collect(),
-                current: self.cues.current,
-                recording: self.recording,
-            });
+                    .any(|p| p.sound.is_some());
+                let game = self.project.game.enabled.then(|| {
+                    if let Some(hud) = self.builtin_game_hud() {
+                        RemoteGame {
+                            active: true,
+                            builtin: true,
+                            score: hud.score,
+                            lives: hud.lives.min(u32::from(u8::MAX)) as u8,
+                            wave: hud.wave,
+                            waiting_launch: hud.waiting_launch,
+                            game_over: hud.game_over,
+                        }
+                    } else {
+                        RemoteGame {
+                            active: true,
+                            builtin: false,
+                            ..RemoteGame::default()
+                        }
+                    }
+                });
+                let mut params = capture(&self.project);
+                params.insert(
+                    "/ambient/enabled".into(),
+                    ParamValue::Bool(self.project.ambient.enabled),
+                );
+                params.insert(
+                    "/ambient/level".into(),
+                    ParamValue::Number(self.project.ambient.level),
+                );
+                params.insert(
+                    "/lightbar/mode".into(),
+                    ParamValue::Text(self.project.game.lightbar.lamp_mode.label().to_string()),
+                );
+                params.insert(
+                    "/lightbar/effect".into(),
+                    ParamValue::Text(self.project.game.lightbar.effect.label().to_string()),
+                );
+                r.publish(RemoteState {
+                    name: self.project.name.clone(),
+                    params,
+                    cues: self
+                        .project
+                        .cues
+                        .iter()
+                        .map(|c| RemoteCue {
+                            id: c.id.clone(),
+                            name: c.name.clone(),
+                            fade: c.fade_seconds,
+                        })
+                        .collect(),
+                    current: self.cues.current,
+                    recording: self.recording,
+                    ambient: (!self.project.ambient.pieces.is_empty()).then(|| RemoteAmbient {
+                        showing: self.ambient.showing(),
+                        held: self.ambient.held(),
+                        enabled: self.project.ambient.enabled,
+                        level: self.project.ambient.level,
+                        next_in: self.ambient.next_in(),
+                        has_sound,
+                        sound: self.project.ambient.sound,
+                        sound_level: self.project.ambient.sound_level,
+                    }),
+                    companion,
+                    companion_zones,
+                    companion_events,
+                    game,
+                });
+            }
         }
         n
     }

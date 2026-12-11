@@ -20,6 +20,10 @@ differences from the usual tools:
   generators, Spout senders on Windows; cues with crossfades; GO from the keyboard, OSC, a
   MIDI controller (learn any fader or button) or a phone on the Wi-Fi; OSC feedback so your
   TouchOSC layout follows the app.
+- **A show that makes itself.** Add songs, press *Make the show*: lumap listens to the music
+  for its tempo, bars and loud passages and builds a cue list that runs itself from GO, with
+  looks on every mapped surface, scene changes on the first beat of a phrase and a hit of
+  light on the bar where it is loud. The music plays with it and the cues stay on the beat.
 - **Show-day reliability.** Locked show mode (double-Escape to leave), autosave with crash
   recovery, atomic project writes, a render-loop watchdog that can relaunch the show, and a
   startup self-check that opens every enabled output where the project says it belongs.
@@ -67,12 +71,7 @@ The full guide is [docs/manual.md](docs/manual.md).
 
 ## Looks
 
-Built-in animated content that needs no media: pick one on the welcome screen (*Try a look*),
-in a surface's inspector (*Looks*, then *Apply look*), or from the command line with
-`lumap new show.lumap.toml --look "Anniversary"`. `lumap looks` lists them all. Every look is a
-generator with a colour, a speed and a blend mode you can change afterwards, and each one is
-drawn by the same CPU reference renderer the GPU is tested against. Also: *Candlelight*
-(slow warm fire), *Plasma* and *Radar*.
+Built-in animated content, photorealistic scenes, and optical illusions that need no media: pick one on the welcome screen (*Try a look*), from Step 3's *Content Library* (*Scenes*, *Illusions*, *Widgets*, ...), in a surface's inspector (*Looks*, then *Apply look*), or from the command line with `lumap new show.lumap.toml --look "Astrolabe vault"`. Forty-five built-in looks (`lumap looks` lists them all) include architectural and spatial scenes (*Astrolabe vault*, *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*, *Cartographer compass*, *Abyssal hallway*, *Orbital airlock*, *Escher stairwell*, *Bioluminescent jelly*, *Monolith rift*, *Floating Saturn*, *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*, *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, *Lantern attic village*), seven view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*), and live ambient widgets (*Now playing*, *Device status*, clocks, and notifications). Also: *Candlelight* (slow warm fire), *Plasma* and *Radar*.
 
 | Look | What it does | Preview |
 |---|---|---|
@@ -117,7 +116,8 @@ lumap new my-show.lumap.toml       write the two-projector demo
   grid pulse) and Spout senders. Video, sequences and generators share a transport (play,
   loop, speed, restart).
 - **Cues** snapshot every live parameter with a fade time. GO fades numbers and switches
-  booleans half way.
+  booleans half way. A cue can send the next one by itself, so a list runs as a show on a
+  timeline, with a soundtrack of songs that crossfade and stay in step with it.
 
 ### Control
 
@@ -172,8 +172,8 @@ See `examples/two-projector-demo.lumap.toml` for the full demo.
 cargo xtask ci          # file lengths, fmt, clippy -D warnings, docs, cargo-deny, tests, coverage floors
 ```
 
-Crates: `lumap-core` (geometry, blending, project format, cues, MIDI map, undo),
-`lumap-sources` (patterns, images, video, sequences, generators, Spout), `lumap-render`
+Crates: `lumap-core` (geometry, blending, project format, cues, the show maker, MIDI map, undo),
+`lumap-sources` (patterns, images, video, sequences, generators, songs, Spout), `lumap-render`
 (software oracle + wgpu), `lumap-control` (OSC in and out, MIDI, the phone remote),
 `lumap-app` (editor, show player, CLI). `CLAUDE.md` describes the layout and conventions;
 `CONTRIBUTING.md` the workflow.

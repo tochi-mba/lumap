@@ -2,16 +2,16 @@
 //! with a tab per projector, a small action bar beside the selected surface on the canvas, and
 //! a surface panel whose numbers are folded into Precise.
 
-use super::super::super::canvas::CanvasState;
+use super::super::super::canvas::{CanvasState, CanvasView};
 use super::super::super::handles::{handles, Mapping};
 use super::super::super::{AlignOp, Editor, Selection};
 use super::super::shell::Step;
-use super::super::{param_slider, param_toggle, rename_box, PanelState};
+use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::midimap::MidiMode;
 use lumap_core::params::ParamValue;
 use lumap_core::project::{BlendMode, Surface};
-use lumap_core::warp::{BezierMesh, WarpKind};
+use lumap_core::warp::WarpKind;
 
 /// The projector the canvas shows: the one the selection is on, else the canvas's own choice,
 /// else the first.
@@ -37,9 +37,17 @@ pub fn blend_label(mode: BlendMode) -> &'static str {
     }
 }
 
-/// The toolbar above the canvas on Map, Content and Show: a tab per projector, surface tools,
-/// and the canvas toggles.
-pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState, step: Step) {
+/// The toolbar above the canvas: projector tabs, mutually exclusive view switcher,
+/// Map tools (scoped to Step 2 in Projector view), and the unified Overlays popover.
+#[allow(clippy::too_many_lines)]
+pub fn toolbar(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &mut CanvasState,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    step: Step,
+) {
     ui.horizontal_wrapped(|ui| {
         ui.add_space(8.0);
         let current = current_projector(editor, canvas);
@@ -49,19 +57,64 @@ pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState,
             .iter()
             .map(|o| o.id.clone())
             .collect();
-        // One tab per projector: the canvas shows the one picked here. Setup has its cards.
-        for id in ids.iter().filter(|_| step != Step::Setup) {
-            if ui
-                .selectable_label(current.as_deref() == Some(id), id)
-                .on_hover_text("Show this projector on the canvas")
-                .clicked()
-            {
-                canvas.output = Some(id.clone());
-                editor.selection = Selection::Output(id.clone());
-                editor.extra_selected.clear();
+        let any_scan = editor
+            .project
+            .outputs
+            .iter()
+            .any(|o| editor.scans.get(&o.id).is_some());
+        if !(step == Step::Setup && canvas.is_stage()) {
+            // One tab per projector: clicking returns to Projector view and selects that projector.
+            for id in &ids {
+                let active =
+                    canvas.view == CanvasView::Projector && current.as_deref() == Some(id.as_str());
+                if ui
+                    .selectable_label(active, id)
+                    .on_hover_text("Show this projector on the canvas")
+                    .clicked()
+                {
+                    canvas.view = CanvasView::Projector;
+                    canvas.output = Some(id.clone());
+                    editor.selection = Selection::Output(id.clone());
+                    editor.extra_selected.clear();
+                }
+            }
+            if !ids.is_empty() {
+                ui.separator();
             }
         }
-        if step == Step::Map {
+        // Mutually exclusive 3-way view selector.
+        if ui
+            .selectable_label(canvas.view == CanvasView::Projector, "Projector")
+            .on_hover_text("View the selected projector's output")
+            .clicked()
+        {
+            canvas.view = CanvasView::Projector;
+        }
+        if any_scan
+            && ui
+                .selectable_label(canvas.view == CanvasView::WholeRoom, "Whole room")
+                .on_hover_text(
+                    "The room as the camera sees it, lit by every scanned projector; click a \
+                     surface to select it",
+                )
+                .clicked()
+        {
+            canvas.view = CanvasView::WholeRoom;
+        }
+        if ui
+            .selectable_label(canvas.view == CanvasView::Stage, "Stage view")
+            .on_hover_text("Every placed projector on your desktop (T)")
+            .clicked()
+        {
+            canvas.view = if canvas.view == CanvasView::Stage {
+                CanvasView::Projector
+            } else {
+                CanvasView::Stage
+            };
+        }
+
+        let scan = current.as_deref().and_then(|o| editor.scans.get(o));
+        if step == Step::Map && canvas.view == CanvasView::Projector {
             ui.separator();
             if let Some(out) = current.clone() {
                 if ui.button("Add surface").clicked() {
@@ -81,83 +134,199 @@ pub fn toolbar(ui: &mut egui::Ui, editor: &mut Editor, canvas: &mut CanvasState,
                     editor.add_mask(&id);
                 }
             }
-            ui.separator();
-        }
-        if let Some(scan) = current.as_deref().and_then(|o| editor.scans.get(o)) {
-            ui.toggle_value(&mut canvas.wall_photo, "Wall photo")
-                .on_hover_text("What this projector sees, from the camera scan");
-            if canvas.wall_photo {
-                ui.add(
-                    egui::Slider::new(&mut canvas.wall_opacity, 0.1..=1.0)
-                        .show_value(false)
-                        .text("Photo"),
-                );
-            }
-            ui.toggle_value(
-                &mut canvas.show_found,
-                format!("Find surfaces ({})", scan.found.len()),
-            )
-            .on_hover_text("Surfaces the scan found; click one to use it");
-            ui.menu_button("Straight screen", |ui| {
-                ui.label(
-                    RichText::new("Upright and rectangular from where the camera stood")
-                        .small()
-                        .weak(),
-                );
-                for (label, clear) in [("Whole picture", false), ("Clear wall only", true)] {
-                    if ui.button(label).clicked() {
-                        if let Some(o) = current.as_deref() {
-                            let add = super::super::super::wall::add_straight_screen;
-                            editor.status = match add(editor, o, clear) {
-                                Ok(_) => {
-                                    "Added a straight screen. Drag its corners to fine-tune.".into()
-                                }
-                                Err(e) => e,
-                            };
-                        }
-                        ui.close();
+            mappings_toolbar_menu(ui, editor, state, actions);
+            if let Some(scan) = &scan {
+                ui.separator();
+                ui.toggle_value(
+                    &mut canvas.show_found,
+                    format!("Find surfaces ({})", scan.found.len()),
+                )
+                .on_hover_text("Surfaces the scan found; click one to use it");
+                if ui
+                    .button("Balance levels")
+                    .on_hover_text(
+                        "Bring pale surfaces down so they do not glare beside dark ones, from \
+                         how much light each sent back in the scan",
+                    )
+                    .clicked()
+                {
+                    if let Err(e) = super::super::super::levels::balance(editor) {
+                        editor.status = e;
                     }
                 }
-            });
-            let picking = canvas.tool == super::super::super::canvas::Tool::Pick;
-            if ui
-                .selectable_label(picking, "Pick an object")
-                .on_hover_text("Click an object on the wall photo to outline it")
-                .clicked()
-            {
-                canvas.tool = if picking {
-                    super::super::super::canvas::Tool::Edit
-                } else {
-                    super::super::super::canvas::Tool::Pick
-                };
-                canvas.picked = None;
+                ui.menu_button("Straight screen", |ui| {
+                    ui.label(
+                        RichText::new("Upright and rectangular from where the camera stood")
+                            .small()
+                            .weak(),
+                    );
+                    for (label, clear) in [("Whole picture", false), ("Clear wall only", true)] {
+                        if ui.button(label).clicked() {
+                            if let Some(o) = current.as_deref() {
+                                let add = super::super::super::wall::add_straight_screen;
+                                editor.status = match add(editor, o, clear) {
+                                    Ok(_) => {
+                                        "Added a straight screen. Drag its corners to fine-tune."
+                                            .into()
+                                    }
+                                    Err(e) => e,
+                                };
+                            }
+                            ui.close();
+                        }
+                    }
+                });
+                let picking = canvas.tool == super::super::super::canvas::Tool::Pick;
+                if ui
+                    .selectable_label(picking, "Pick an object")
+                    .on_hover_text("Click an object on the wall photo to outline it")
+                    .clicked()
+                {
+                    canvas.tool = if picking {
+                        super::super::super::canvas::Tool::Edit
+                    } else {
+                        super::super::super::canvas::Tool::Pick
+                    };
+                    canvas.picked = None;
+                }
+                let pinning = canvas.tool == super::super::super::canvas::Tool::Pin;
+                if ui
+                    .selectable_label(pinning, "Pin a point")
+                    .on_hover_text(
+                        "Click the wall photo to put a named pin on the selected surface",
+                    )
+                    .clicked()
+                {
+                    canvas.tool = if pinning {
+                        super::super::super::canvas::Tool::Edit
+                    } else {
+                        super::super::super::canvas::Tool::Pin
+                    };
+                }
+                ui.toggle_value(&mut canvas.hands_map, "Hands")
+                    .on_hover_text(
+                        "Pinch near a corner on the wall to grab it (needs Edit on the wall)",
+                    );
             }
-            ui.toggle_value(&mut canvas.hands_map, "Hands")
+        }
+        if canvas.view != CanvasView::Stage {
+            ui.separator();
+            overlays_menu(ui, editor, canvas, scan.as_ref());
+            ui.toggle_value(&mut canvas.handles.snap, "Snap")
+                .on_hover_text("Snap corners to the grid, edges and centre (S)");
+            ui.toggle_value(&mut editor.edit_on_wall, "Edit on the wall")
+                .on_hover_text("Show the handles on the projectors too, and drag them there");
+            if canvas.view == CanvasView::Projector
+                && ui.button("Fit view").on_hover_text("0").clicked()
+            {
+                canvas.reset_view();
+            }
+        }
+    });
+}
+
+fn overlays_menu(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &mut CanvasState,
+    scan: Option<&std::sync::Arc<crate::editor::scan::ScanData>>,
+) {
+    let has_scan = scan.is_some();
+    let has_focus = scan.is_some_and(|s| s.sharp.width > 0);
+    let has_features = scan.is_some_and(|s| !s.features.is_empty());
+    let has_unreached = scan.is_some_and(|s| s.unreached.mask.width > 0);
+    let comp_on = editor.project.companion.enabled;
+    let active_count = [
+        has_scan && canvas.wall_photo,
+        has_scan && canvas.focus.preview,
+        has_focus && canvas.focus.map,
+        has_unreached && canvas.show_unreached,
+        has_features && canvas.show_features,
+        has_scan && canvas.show_found,
+        comp_on && editor.companion.show_dead_zones,
+        canvas.show_grid,
+    ]
+    .into_iter()
+    .filter(|&b| b)
+    .count();
+    let title = if active_count > 0 {
+        format!("Overlays ({active_count})")
+    } else {
+        "Overlays".to_string()
+    };
+    let menu_resp = ui.menu_button(title, |ui| {
+        if has_scan {
+            ui.checkbox(&mut canvas.wall_photo, "Wall photo")
+                .on_hover_text("What this projector sees, from the camera scan");
+            if canvas.wall_photo {
+                ui.horizontal(|ui| {
+                    let lbl = ui.label("Photo opacity");
+                    ui.add(
+                        egui::Slider::new(&mut canvas.wall_opacity, 0.1..=1.0).show_value(false),
+                    )
+                    .labelled_by(lbl.id);
+                });
+            }
+            ui.checkbox(&mut canvas.focus.preview, "Room preview")
                 .on_hover_text(
-                    "Pinch near a corner on the wall to grab it (needs Edit on the wall)",
+                    "Simulates the room's blur, cast shadows, and ambient washout from the scan. \
+                     Projector windows stay sharp",
                 );
+            ui.add_enabled_ui(has_focus, |ui| {
+                ui.checkbox(&mut canvas.focus.map, "Focus map")
+                    .on_hover_text("How sharp this projector's picture is across the room");
+            });
+            ui.add_enabled_ui(has_unreached, |ui| {
+                ui.checkbox(&mut canvas.show_unreached, "Unreached shadows")
+                    .on_hover_text("Camera areas blocked by nearer objects in the projector beam");
+            });
+            ui.add_enabled_ui(has_features, |ui| {
+                ui.checkbox(&mut canvas.show_features, "Room features")
+                    .on_hover_text("Physical ledges, lips, corners, and clutter found in the scan");
+            });
+            ui.checkbox(&mut canvas.show_found, "Found surfaces")
+                .on_hover_text("Surfaces detected by the scan");
             ui.separator();
         }
-        ui.toggle_value(&mut canvas.show_grid, "Grid")
-            .on_hover_text("An alignment grid on the canvas (G)");
-        ui.toggle_value(&mut canvas.handles.snap, "Snap")
-            .on_hover_text("Snap corners to the grid, edges and centre (S)");
-        ui.toggle_value(&mut editor.edit_on_wall, "Edit on the wall")
-            .on_hover_text("Show the handles on the projectors too, and drag them there");
-        ui.toggle_value(&mut canvas.stage, "Stage view")
-            .on_hover_text("Every placed projector on your desktop (T)");
-        if ui.button("Fit view").on_hover_text("0").clicked() {
-            canvas.reset_view();
+        if comp_on {
+            ui.checkbox(&mut editor.companion.show_dead_zones, "AI dead zones")
+                .on_hover_text("Blurry, shadowed, clutter, and manual dead zones avoided by AI");
         }
+        ui.checkbox(&mut canvas.show_grid, "Grid")
+            .on_hover_text("Alignment grid on the canvas (G)");
+    });
+    menu_resp
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Overlays"));
+}
+
+/// Mappings menu inside the Map toolbar: save the current spot, recall one, or export/import.
+fn mappings_toolbar_menu(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    ui.menu_button("Mappings", |ui| {
+        super::super::shell::room_spots_menu_items(ui, &editor.project.name, state, actions, true);
     });
 }
 
 /// The left panel on Map: the current projector's surfaces, top first, with drag handles to
 /// reorder them.
-pub fn layers_panel(ui: &mut egui::Ui, editor: &mut Editor, canvas: &CanvasState) {
+pub fn layers_panel(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &CanvasState,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    let vp_w = ui.ctx().content_rect().width();
     egui::Panel::left("lumap-left")
-        .default_size(250.0)
+        .default_size((vp_w * 0.22).clamp(200.0, 260.0))
+        .size_range(185.0..=(vp_w * 0.38).max(220.0))
         .show(ui, |ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             let Some(out) = current_projector(editor, canvas) else {
                 ui.heading("Layers");
                 crate::theme::empty_state(
@@ -165,9 +334,10 @@ pub fn layers_panel(ui: &mut egui::Ui, editor: &mut Editor, canvas: &CanvasState
                     "No projector yet",
                     "Add one in step 1, Setup, then come back to draw its surfaces.",
                 );
+                room_spots_section(ui, editor, state, actions);
                 return;
             };
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.heading("Layers");
                 if ui
                     .small_button("+ surface")
@@ -193,32 +363,58 @@ pub fn layers_panel(ui: &mut egui::Ui, editor: &mut Editor, canvas: &CanvasState
                     "Add one for each thing you want to light, then drag its corners onto it.",
                 );
             }
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                for (pos, (sid, visible, locked, source)) in ordered.iter().enumerate().rev() {
-                    layer_row(ui, editor, &ordered, pos, sid, *visible, *locked, source);
-                }
-            });
-            ui.add_space(8.0);
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-layers-scroll")
+                .max_height((ui.available_height() - 180.0).max(120.0))
+                .show(ui, |ui| {
+                    for pos in (0..ordered.len()).rev() {
+                        layer_row(ui, editor, &ordered, pos);
+                    }
+                });
+            ui.add_space(6.0);
             ui.label(
                 RichText::new("Drag the dots to reorder. Right-click a layer for more.")
                     .weak()
                     .small(),
             );
+            ui.separator();
+            room_spots_section(ui, editor, state, actions);
+        });
+}
+
+fn room_spots_section(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    egui::CollapsingHeader::new("Saved room spots")
+        .default_open(false)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-room-spots-scroll")
+                .max_height(180.0)
+                .show(ui, |ui| {
+                    super::super::shell::room_spots_menu_items(
+                        ui,
+                        &editor.project.name,
+                        state,
+                        actions,
+                        false,
+                    );
+                });
         });
 }
 
 /// One layer: drag handle, eye, name, content, lock.
-#[allow(clippy::too_many_arguments)]
 fn layer_row(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     ordered: &[(String, bool, bool, String)],
     pos: usize,
-    sid: &str,
-    visible: bool,
-    locked: bool,
-    source: &str,
 ) {
+    let (sid, visible, locked, source) = &ordered[pos];
+    let (sid, visible, locked, source) = (sid.as_str(), *visible, *locked, source.as_str());
     let selected = matches!(&editor.selection, Selection::Surface { id, .. } if id == sid)
         || editor.extra_selected.iter().any(|e| e == sid);
     let row = ui.horizontal(|ui| {
@@ -239,11 +435,17 @@ fn layer_row(
             .on_hover_cursor(egui::CursorIcon::Grab)
             .dnd_set_drag_payload(sid.to_string());
         let mut v = visible;
-        if ui
-            .checkbox(&mut v, "")
-            .on_hover_text("Show or hide")
-            .changed()
-        {
+        let shown = ui.checkbox(&mut v, "").on_hover_text("Show or hide");
+        // No text beside it, so it is named for the surface it shows or hides.
+        shown.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::accesskit::Role::CheckBox,
+                true,
+                v,
+                format!("Show or hide {sid}"),
+            )
+        });
+        if shown.changed() {
             editor.set_param(&format!("/surface/{sid}/visible"), ParamValue::Bool(v));
             editor.commit();
         }
@@ -257,6 +459,14 @@ fn layer_row(
             crate::theme::pill(ui, "locked", false);
         }
         ui.label(RichText::new(source).weak().small());
+        if let Some(level) = editor
+            .project
+            .surface(sid)
+            .map(|s| s.level)
+            .filter(|l| *l < 1.0)
+        {
+            level_bar(ui, level);
+        }
     });
     // Dropping a layer here moves it to this layer's place.
     let target = ui.interact(
@@ -280,8 +490,140 @@ fn layer_row(
     }
 }
 
+/// A small bar on a layer that is drawn below full level: how far up it is.
+fn level_bar(ui: &mut egui::Ui, level: f64) {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(24.0, 6.0), Sense::hover());
+    let painter = ui.painter();
+    painter.rect_filled(rect, 2.0, crate::theme::LINE);
+    let mut lit = rect;
+    #[allow(clippy::cast_possible_truncation)]
+    lit.set_width(rect.width() * level.clamp(0.0, 1.0) as f32);
+    painter.rect_filled(lit, 2.0, crate::theme::MUTED);
+    response.on_hover_text(format!("Level {:.0} %", level * 100.0));
+}
+
+/// The surface's named pins: rename or remove each.
+pub(super) fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+    let names: Vec<String> = editor
+        .project
+        .surface(id)
+        .map(|s| s.pins.iter().map(|p| p.name.clone()).collect())
+        .unwrap_or_default();
+    if names.is_empty() {
+        return;
+    }
+    crate::theme::section_header(ui, "Pins");
+    for name in names {
+        ui.horizontal(|ui| {
+            let key = ui.scope_id().with(("pin", id, &name));
+            let mut text = ui
+                .data_mut(|d| d.get_temp::<String>(key))
+                .unwrap_or_else(|| name.clone());
+            let label = ui.label("Pin");
+            let r = ui
+                .add(egui::TextEdit::singleline(&mut text).desired_width(120.0))
+                .labelled_by(label.id);
+            if r.lost_focus() && text != name {
+                if let Err(e) = crate::editor::square::pins::rename(editor, id, &name, &text) {
+                    editor.status = e;
+                }
+                ui.data_mut(|d| d.remove::<String>(key));
+            } else if r.changed() {
+                ui.data_mut(|d| d.insert_temp(key, text));
+            }
+            ui.push_id(("pin-rm", id, &name), |ui| {
+                let rm_btn = ui.button("Remove");
+                let rm_label = format!("Remove {name}");
+                rm_btn.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, rm_label.clone())
+                });
+                if rm_btn.clicked() {
+                    crate::editor::square::pins::unpin(editor, id, &name);
+                }
+            });
+        });
+    }
+}
+
+/// One picture across surfaces: the selected ones, or the whole room.
+fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool) {
+    use crate::editor::square::picture::{lay, own, Frame};
+    let mut group = editor.selected_surfaces();
+    if !group.iter().any(|s| s == sid) {
+        group.push(sid.to_string());
+    }
+    let shared = editor
+        .project
+        .surface(sid)
+        .is_some_and(|s| s.source_quad.is_some());
+    if scanned {
+        let source = editor.project.surface(sid).map(|s| s.source.clone());
+        if group.len() > 1
+            && ui
+                .button(format!("Share one picture ({} surfaces)", group.len()))
+                .on_hover_text(
+                    "This surface's content, laid across all of them as the camera sees them",
+                )
+                .clicked()
+        {
+            if let Err(e) = lay(editor, &group, Frame::Together, source.as_deref()) {
+                editor.status = e;
+            }
+            ui.close();
+        }
+        if ui
+            .button("Across the room")
+            .on_hover_text(
+                "This surface's content laid over the camera's whole view, every surface showing the part where it stands",
+            )
+            .clicked()
+        {
+            if let Err(e) = lay(editor, &[], Frame::Room, source.as_deref()) {
+                editor.status = e;
+            }
+            ui.close();
+        }
+    }
+    if shared && ui.button("A picture of its own").clicked() {
+        own(editor, &[sid.to_string()]);
+        ui.close();
+    }
+    if scanned || shared {
+        ui.separator();
+    }
+}
+
 /// Right-click on a layer.
 fn surface_context_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, locked: bool) {
+    let quad = editor
+        .project
+        .surface(sid)
+        .is_some_and(|s| matches!(s.warp, lumap_core::warp::WarpKind::Quad(_)));
+    let scanned = editor
+        .project
+        .surface(sid)
+        .is_some_and(|s| editor.scans.get(&s.output).is_some());
+    if quad && scanned {
+        for (label, checker) in [
+            ("Square to the object", false),
+            ("Square, with a checkerboard", true),
+        ] {
+            if ui
+                .button(label)
+                .on_hover_text(
+                    "Move the corners so the picture is a rectangle on the face it lies on, as the camera sees it",
+                )
+                .clicked()
+            {
+                if let Err(e) = crate::editor::square::square_surface(editor, sid, checker) {
+                    editor.status = e;
+                }
+                ui.close();
+            }
+        }
+        ui.separator();
+    }
+    picture_menu(ui, editor, sid, scanned);
     if ui.button("Duplicate  (Ctrl+D)").clicked() {
         editor.duplicate_surface(sid);
         ui.close();
@@ -318,11 +660,19 @@ fn surface_context_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, locke
 }
 
 /// The small action bar beside the selected surface on the canvas.
-pub fn action_bar(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasState) {
+pub fn action_bar(
+    ctx: &egui::Context,
+    editor: &mut Editor,
+    canvas: &CanvasState,
+    state: &PanelState,
+) {
     let Selection::Surface { id, .. } = editor.selection.clone() else {
         return;
     };
-    let (Some(rect), false) = (canvas.last_rect, canvas.stage) else {
+    if canvas.view != CanvasView::Projector {
+        return;
+    }
+    let Some(rect) = canvas.last_rect else {
         return;
     };
     let Some(surface) = editor.project.surface(&id).cloned() else {
@@ -337,14 +687,24 @@ pub fn action_bar(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasState
         .map(|(_, p)| map.to_screen(p))
         .collect();
     let bbox = egui::Rect::from_points(&points);
+    let vp = ctx.content_rect();
     let above = bbox.top() - 40.0 > rect.top().min(bbox.top());
-    let anchor = if above {
+    let raw_anchor = if above {
         egui::pos2(bbox.left(), bbox.top() - 40.0)
     } else {
         egui::pos2(bbox.left(), bbox.bottom() + 8.0)
     };
+    let anchor = egui::pos2(
+        raw_anchor
+            .x
+            .clamp(vp.left() + 8.0, (vp.right() - 280.0).max(vp.left() + 8.0)),
+        raw_anchor
+            .y
+            .clamp(vp.top() + 8.0, (vp.bottom() - 44.0).max(vp.top() + 8.0)),
+    );
     egui::Area::new(egui::Id::unique("lumap-surface-actions"))
         .fixed_pos(anchor)
+        .constrain_to(vp.shrink(8.0))
         .show(ctx, |ui| {
             egui::Frame::new()
                 .fill(crate::theme::RAISED)
@@ -352,12 +712,18 @@ pub fn action_bar(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasState
                 .corner_radius(egui::CornerRadius::same(10))
                 .inner_margin(egui::Margin::symmetric(8, 4))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| actions(ui, editor, &id, &surface));
+                    ui.horizontal_wrapped(|ui| actions(ui, editor, state, &id, &surface));
                 });
         });
 }
 
-fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) {
+fn actions(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &PanelState,
+    id: &str,
+    surface: &Surface,
+) {
     if ui
         .button(if surface.locked { "Unlock" } else { "Lock" })
         .on_hover_text("No handles, no accidental drags (L)")
@@ -399,10 +765,12 @@ fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) 
         })
         .clicked()
     {
-        let warp = if curved {
-            Ok(WarpKind::default())
-        } else {
-            surface.warp.to_bezier(2, 2).map(WarpKind::Bezier)
+        let warp = match &surface.warp {
+            WarpKind::Bezier(b) => Ok(WarpKind::Quad(b.outer_quad())),
+            WarpKind::Quad(_) => surface
+                .warp
+                .to_bezier(state.mesh_cols.max(1), state.mesh_rows.max(1))
+                .map(WarpKind::Bezier),
         };
         if let Ok(w) = warp {
             editor.set_warp(id, w);
@@ -419,342 +787,7 @@ fn actions(ui: &mut egui::Ui, editor: &mut Editor, id: &str, surface: &Surface) 
     }
 }
 
-/// The surface panel.
-#[allow(clippy::too_many_lines)]
-pub fn surface_panel(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    id: &str,
-    mask: Option<usize>,
-    state: &mut PanelState,
-) {
-    ui.heading(format!("Surface {id}"));
-    if rename_box(ui, editor, state, id) {
-        return;
-    }
-    let Some(surface) = editor.project.surface(id).cloned() else {
-        return;
-    };
-
-    crate::theme::section_header(ui, "Content");
-    let mut source = surface.source.clone();
-    egui::ComboBox::from_label("Content")
-        .selected_text(&source)
-        .show_ui(ui, |ui| {
-            for s in &editor.project.sources {
-                ui.selectable_value(&mut source, s.id.clone(), &s.id);
-            }
-        });
-    if source != surface.source {
-        let sid = id.to_string();
-        editor.edit(move |p| {
-            if let Some(s) = p.surface_mut(&sid) {
-                s.source = source;
-            }
-        });
-    }
-    super::super::looks::surface_section(ui, editor, id, state);
-
-    crate::theme::section_header(ui, "Appearance");
-    param_toggle(ui, editor, "Visible", &format!("/surface/{id}/visible"));
-    param_slider(
-        ui,
-        editor,
-        "Opacity",
-        &format!("/surface/{id}/opacity"),
-        0.0..=1.0,
-    );
-    let mut mode = surface.blend_mode;
-    egui::ComboBox::from_label("Blend")
-        .selected_text(blend_label(mode))
-        .show_ui(ui, |ui| {
-            for m in [
-                BlendMode::Normal,
-                BlendMode::Add,
-                BlendMode::Screen,
-                BlendMode::Multiply,
-            ] {
-                ui.selectable_value(&mut mode, m, blend_label(m));
-            }
-        });
-    if mode != surface.blend_mode {
-        let sid = id.to_string();
-        editor.edit(move |p| {
-            if let Some(s) = p.surface_mut(&sid) {
-                s.blend_mode = mode;
-            }
-        });
-    }
-
-    crate::theme::section_header(ui, "Shape");
-    match &surface.warp {
-        WarpKind::Quad(_) => {
-            ui.label(
-                RichText::new("Four corners: drag them onto the object. Shift-drag moves it all.")
-                    .weak()
-                    .small(),
-            );
-            if ui
-                .button("Make it curved")
-                .on_hover_text("A Bezier mesh with as many patches as set under Precise")
-                .clicked()
-            {
-                let (cols, rows) = (state.mesh_cols.max(1), state.mesh_rows.max(1));
-                match surface.warp.to_bezier(cols, rows) {
-                    Ok(b) => {
-                        editor.set_warp(id, WarpKind::Bezier(b));
-                        editor.commit();
-                    }
-                    Err(e) => state.error = Some(e.to_string()),
-                }
-            }
-        }
-        WarpKind::Bezier(b) => {
-            ui.label(
-                RichText::new(format!(
-                    "Curved: {}×{} patches. Drag the control points onto the curve.",
-                    b.cols, b.rows
-                ))
-                .weak()
-                .small(),
-            );
-            ui.horizontal(|ui| {
-                if ui.button("Flatten the curve").clicked() {
-                    if let Ok(flat) = BezierMesh::flat(b.cols, b.rows) {
-                        editor.set_warp(id, WarpKind::Bezier(flat));
-                        editor.commit();
-                    }
-                }
-                if ui.button("Back to four corners").clicked() {
-                    editor.set_warp(id, WarpKind::default());
-                    editor.commit();
-                }
-            });
-        }
-    }
-    if ui
-        .button("Reset shape")
-        .on_hover_text("Fill the projector again")
-        .clicked()
-    {
-        editor.set_warp(id, WarpKind::default());
-        editor.commit();
-    }
-
-    crate::theme::section_header(ui, "Arrange");
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Bring forward")
-            .on_hover_text("Draw this surface above the next one")
-            .clicked()
-        {
-            editor.move_surface(id, 1);
-        }
-        if ui
-            .button("Send backward")
-            .on_hover_text("Draw this surface below the next one")
-            .clicked()
-        {
-            editor.move_surface(id, -1);
-        }
-        ui.menu_button("Align", |ui| {
-            for (label, op) in [
-                ("Flip horizontal", AlignOp::FlipHorizontal),
-                ("Flip vertical", AlignOp::FlipVertical),
-                ("Rotate 90°", AlignOp::RotateQuarter),
-                ("Fit the projector", AlignOp::FitOutput),
-                ("Centre", AlignOp::Centre),
-                ("Match the content's shape", AlignOp::MatchSourceAspect),
-            ] {
-                if ui.button(label).clicked() {
-                    editor.align(id, op);
-                    ui.close();
-                }
-            }
-        });
-    });
-
-    egui::CollapsingHeader::new("Crop")
-        .id_salt(("crop", id))
-        .show(ui, |ui| {
-            ui.label(
-                RichText::new("Drag the box corners to use part of the content.")
-                    .weak()
-                    .small(),
-            );
-            super::super::inspectors::crop_preview(ui, editor, state, id, &surface);
-        });
-
-    cut_outs(ui, editor, id, mask, &surface);
-
-    egui::CollapsingHeader::new("Precise")
-        .id_salt(("precise-surface", id))
-        .show(ui, |ui| precise(ui, editor, state, id, &surface));
-
-    ui.add_space(10.0);
-    if crate::theme::danger_button(ui, "Delete surface").clicked() {
-        editor.selection = Selection::Surface {
-            id: id.to_string(),
-            mask: None,
-        };
-        editor.delete_selection();
-    }
-    if let Some(e) = &state.error {
-        ui.colored_label(crate::theme::LIVE, e);
-    }
-}
-
-/// Cut-outs (masks): shapes that hide what is inside them, or show only what is inside.
-fn cut_outs(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    id: &str,
-    mask: Option<usize>,
-    surface: &Surface,
-) {
-    crate::theme::section_header(ui, "Cut-outs");
-    if surface.masks.is_empty() {
-        ui.label(
-            RichText::new(
-                "None. Add a cut-out to hide part of the surface, or a window to show only part.",
-            )
-            .weak()
-            .small(),
-        );
-    }
-    if ui.small_button("+ cut-out").clicked() {
-        editor.add_mask(id);
-    }
-    for (i, m) in surface.masks.iter().enumerate() {
-        let selected = mask == Some(i);
-        let kind = if m.subtract { "Cut-out" } else { "Window" };
-        if ui
-            .selectable_label(
-                selected,
-                format!("{kind} {} · {} points", i + 1, m.points.len()),
-            )
-            .clicked()
-        {
-            editor.selection = Selection::Surface {
-                id: id.to_string(),
-                mask: if selected { None } else { Some(i) },
-            };
-        }
-        if selected {
-            let mut edited = m.clone();
-            let mut changed = false;
-            let r = ui.add(egui::Slider::new(&mut edited.feather, 0.0..=0.3).text("Feather"));
-            changed |= r.drag_stopped() || r.lost_focus();
-            changed |= ui
-                .checkbox(
-                    &mut edited.subtract,
-                    "Hide what is inside (off: show only inside)",
-                )
-                .changed();
-            ui.horizontal(|ui| {
-                if ui.button("Add point").clicked() {
-                    let last = edited.points.last().copied().unwrap_or_default();
-                    let first = edited.points.first().copied().unwrap_or_default();
-                    edited.points.push(last.lerp(first, 0.5));
-                    changed = true;
-                }
-                if crate::theme::danger_button(ui, "Delete cut-out").clicked() {
-                    editor.selection = Selection::Surface {
-                        id: id.to_string(),
-                        mask: Some(i),
-                    };
-                    editor.delete_selection();
-                }
-            });
-            if changed && edited != *m {
-                let mut masks = surface.masks.clone();
-                masks[i] = edited;
-                editor.set_masks(id, masks);
-                editor.commit();
-            }
-        }
-    }
-}
-
-/// Corner positions in pixels, draw order, mesh size and MIDI learn.
-fn precise(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut PanelState,
-    id: &str,
-    surface: &Surface,
-) {
-    let (w, h) = editor
-        .project
-        .output(&surface.output)
-        .map_or((1.0, 1.0), |o| (f64::from(o.width), f64::from(o.height)));
-    if let WarpKind::Quad(q) = &surface.warp {
-        for (i, c) in q.corners.iter().enumerate() {
-            ui.horizontal(|ui| {
-                ui.label(format!("Corner {}", i + 1));
-                let (mut x, mut y) = (c.x * w, c.y * h);
-                let rx = ui.add(
-                    egui::DragValue::new(&mut x)
-                        .speed(0.5)
-                        .fixed_decimals(1)
-                        .suffix(" px"),
-                );
-                let ry = ui.add(
-                    egui::DragValue::new(&mut y)
-                        .speed(0.5)
-                        .fixed_decimals(1)
-                        .suffix(" px"),
-                );
-                if rx.changed() {
-                    editor.set_param(
-                        &format!("/surface/{id}/corner/{i}/x"),
-                        ParamValue::Number(x / w),
-                    );
-                }
-                if ry.changed() {
-                    editor.set_param(
-                        &format!("/surface/{id}/corner/{i}/y"),
-                        ParamValue::Number(y / h),
-                    );
-                }
-                if rx.drag_stopped() || ry.drag_stopped() || rx.lost_focus() || ry.lost_focus() {
-                    editor.commit();
-                }
-            });
-        }
-    }
-    param_slider(
-        ui,
-        editor,
-        "Order (z)",
-        &format!("/surface/{id}/z"),
-        -10.0..=10.0,
-    );
-    if state.mesh_cols == 0 {
-        state.mesh_cols = 2;
-        state.mesh_rows = 2;
-    }
-    ui.horizontal(|ui| {
-        ui.label("Curve patches");
-        ui.add(
-            egui::DragValue::new(&mut state.mesh_cols)
-                .range(1..=BezierMesh::MAX_PATCHES)
-                .prefix("cols "),
-        );
-        ui.add(
-            egui::DragValue::new(&mut state.mesh_rows)
-                .range(1..=BezierMesh::MAX_PATCHES)
-                .prefix("rows "),
-        );
-    });
-    if ui
-        .button("MIDI learn opacity")
-        .on_hover_text("Move a fader to map it to this surface's opacity")
-        .clicked()
-    {
-        editor.arm_midi_learn(&format!("/surface/{id}/opacity"), MidiMode::Fader);
-    }
-}
+pub use super::map_inspector::surface_panel;
 
 #[cfg(test)]
 mod tests {

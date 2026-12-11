@@ -5,7 +5,7 @@
 //! two passes as the software renderer: composite every surface with premultiplied alpha, then
 //! post-process (colour, edge blend, master, blackout).
 
-use crate::scene::{Post, Scene, SurfaceDraw};
+use crate::scene::{MaskRaster, Post, Scene, SurfaceDraw};
 use image::RgbaImage;
 use lumap_core::blend::BlendCurve;
 use lumap_core::project::BlendMode;
@@ -14,110 +14,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
-/// Errors from GPU setup and readback.
-#[derive(Debug, thiserror::Error)]
-pub enum GpuError {
-    /// No adapter satisfies the request (no GPU and no software fallback installed).
-    #[error("no compatible GPU adapter: {0}")]
-    NoAdapter(String),
-    /// The adapter refused to create a device.
-    #[error("cannot create GPU device: {0}")]
-    Device(String),
-    /// Reading the rendered image back failed.
-    #[error("GPU readback failed: {0}")]
-    Readback(String),
-}
-
-/// Texture format of the composite buffer.
-pub const COMPOSITE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
-
-/// Instance, adapter, device and queue.
-pub struct GpuContext {
-    /// wgpu instance; the app uses it to create window surfaces.
-    pub instance: wgpu::Instance,
-    /// Chosen adapter.
-    pub adapter: wgpu::Adapter,
-    /// Logical device.
-    pub device: wgpu::Device,
-    /// Command queue.
-    pub queue: wgpu::Queue,
-}
-
-/// The backends lumap lets wgpu choose from: `WGPU_BACKEND` when set, otherwise DirectX 12
-/// alone on Windows and wgpu's primary backends elsewhere.
-///
-/// wgpu lists Vulkan before DirectX 12 on Windows, and some Intel Vulkan drivers crash the
-/// process (an access violation, no message) when the device is created, which took the
-/// 0.3.0 installer down on first launch. DirectX 12 is present on every Windows 10 and 11
-/// and renders the same pixels (the golden tests prove it), so it is the one to trust.
-#[must_use]
-pub fn preferred_backends() -> wgpu::Backends {
-    preferred_backends_for(std::env::var("WGPU_BACKEND").ok().as_deref(), cfg!(windows))
-}
-
-/// [`preferred_backends`] with its inputs passed in.
-#[must_use]
-pub fn preferred_backends_for(env: Option<&str>, windows: bool) -> wgpu::Backends {
-    if let Some(names) = env.filter(|s| !s.trim().is_empty()) {
-        let backends = wgpu::Backends::from_comma_list(names);
-        if !backends.is_empty() {
-            return backends;
-        }
-    }
-    if windows {
-        wgpu::Backends::DX12
-    } else {
-        wgpu::Backends::PRIMARY
-    }
-}
-
-/// The instance descriptor every lumap instance is created from: [`preferred_backends`] and
-/// wgpu's other environment overrides.
-#[must_use]
-pub fn instance_descriptor() -> wgpu::InstanceDescriptor {
-    wgpu::InstanceDescriptor {
-        backends: preferred_backends(),
-        ..wgpu::InstanceDescriptor::new_without_display_handle_from_env()
-    }
-}
-
-impl GpuContext {
-    /// Creates a context with no surface, suitable for headless rendering. Honours the
-    /// `WGPU_BACKEND` and `WGPU_ADAPTER_NAME` environment variables like wgpu's own examples,
-    /// and prefers DirectX 12 on Windows (see [`preferred_backends`]).
-    pub fn headless() -> Result<Self, GpuError> {
-        let instance = wgpu::Instance::new(instance_descriptor());
-        Self::with_instance(instance, None)
-    }
-
-    /// Creates a context on an existing instance, optionally compatible with a surface.
-    pub fn with_instance(
-        instance: wgpu::Instance,
-        surface: Option<&wgpu::Surface<'_>>,
-    ) -> Result<Self, GpuError> {
-        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            force_fallback_adapter: false,
-            compatible_surface: surface,
-            ..Default::default()
-        }))
-        .map_err(|e| GpuError::NoAdapter(e.to_string()))?;
-        log::info!("GPU adapter: {:?}", adapter.get_info());
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("lumap"),
-            required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
-            ..Default::default()
-        }))
-        .map_err(|e| GpuError::Device(e.to_string()))?;
-        Ok(Self {
-            instance,
-            adapter,
-            device,
-            queue,
-        })
-    }
-}
+pub use crate::gpu_context::{
+    instance_descriptor, preferred_backends, preferred_backends_for, GpuContext, GpuError,
+    COMPOSITE_FORMAT,
+};
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -127,11 +27,16 @@ struct Vertex {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 struct SurfaceUniforms {
     crop: [f32; 4],
     opacity: f32,
-    _pad: [f32; 3],
+    level: f32,
+    /// 1 when the source map below is used in place of the crop.
+    mapped: f32,
+    _pad: f32,
+    /// The source map's rows, each padded to four.
+    map: [[f32; 4]; 3],
 }
 
 #[repr(C)]
@@ -183,7 +88,26 @@ impl PostUniforms {
 struct CachedTexture {
     texture: wgpu::Texture,
     view: wgpu::TextureView,
+    width: u32,
+    height: u32,
+    gen: u64,
     frame: Arc<Frame>,
+}
+
+struct CachedMask {
+    texture: wgpu::Texture,
+    view: wgpu::TextureView,
+    size: u32,
+    gen: u64,
+    mask: Arc<MaskRaster>,
+}
+
+struct CachedDraw {
+    uniforms: wgpu::Buffer,
+    last: SurfaceUniforms,
+    bind_group: wgpu::BindGroup,
+    src_gen: u64,
+    mask_gen: u64,
 }
 
 struct Composite {
@@ -206,8 +130,29 @@ pub struct GpuRenderer {
     post_pipeline_layout: wgpu::PipelineLayout,
     post_pipelines: HashMap<wgpu::TextureFormat, wgpu::RenderPipeline>,
     textures: HashMap<String, CachedTexture>,
-    masks: HashMap<String, (wgpu::TextureView, Vec<u8>)>,
+    masks: HashMap<String, CachedMask>,
+    white_mask_view: wgpu::TextureView,
+    next_gen: u64,
+    /// Each draw's last mesh and its vertex and index buffers: a mesh that has not changed
+    /// (a room view's, a still surface's) is not uploaded or checked again.
+    meshes: HashMap<String, CachedMesh>,
+    /// Cached per-target, per-surface uniform buffers & bind groups so concurrent targets in one
+    /// `CommandEncoder` never overwrite each other's uniform buffer before submit.
+    draws: HashMap<String, HashMap<String, CachedDraw>>,
     composites: HashMap<String, Composite>,
+}
+
+enum TextureUpdate {
+    Reuse,
+    WriteInPlace,
+    Recreate,
+}
+
+/// A mesh on the GPU.
+struct CachedMesh {
+    mesh: Arc<lumap_core::warp::WarpMesh>,
+    vertices: wgpu::Buffer,
+    indices: wgpu::Buffer,
 }
 
 impl GpuRenderer {
@@ -324,6 +269,16 @@ impl GpuRenderer {
             bind_group_layouts: &[Some(&post_layout)],
             ..Default::default()
         });
+        let white_tex = Self::create_and_write_texture(
+            &device,
+            &queue,
+            "lumap white mask",
+            (1, 1),
+            wgpu::TextureFormat::R8Unorm,
+            1,
+            &[255],
+        );
+        let white_mask_view = white_tex.create_view(&wgpu::TextureViewDescriptor::default());
         Self {
             device,
             queue,
@@ -336,6 +291,10 @@ impl GpuRenderer {
             post_pipelines: HashMap::new(),
             textures: HashMap::new(),
             masks: HashMap::new(),
+            white_mask_view,
+            next_gen: 1,
+            meshes: HashMap::new(),
+            draws: HashMap::new(),
             composites: HashMap::new(),
         }
     }
@@ -365,7 +324,7 @@ impl GpuRenderer {
         let draws: Vec<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> = scene
             .draws
             .iter()
-            .filter_map(|d| self.prepare_draw(d))
+            .filter_map(|d| self.prepare_draw(key, d))
             .collect();
         let Some(composite) = self.composites.get(key) else {
             return;
@@ -464,7 +423,8 @@ impl GpuRenderer {
         width: u32,
         height: u32,
     ) -> Result<RgbaImage, GpuError> {
-        let (width, height) = (width.max(1), height.max(1));
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
+        let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("lumap readback target"),
             size: wgpu::Extent3d {
@@ -547,12 +507,24 @@ impl GpuRenderer {
         self.textures.retain(|id, _| keep(id));
     }
 
-    /// Drops composite buffers and mask textures whose keys are no longer in use.
+    /// Drops cached surface masks, meshes, and draw bind groups whose ids are no longer in use.
+    pub fn retain_surfaces(&mut self, keep: impl Fn(&str) -> bool) {
+        self.masks.retain(|id, _| keep(id));
+        self.meshes.retain(|id, _| keep(id));
+        for m in self.draws.values_mut() {
+            m.retain(|id, _| keep(id));
+        }
+    }
+
+    /// Drops composite buffers whose keys are no longer in use.
     pub fn retain_targets(&mut self, keep: impl Fn(&str) -> bool) {
         self.composites.retain(|k, _| keep(k));
+        self.draws.retain(|k, _| keep(k));
     }
 
     fn ensure_composite(&mut self, key: &str, width: u32, height: u32) {
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
+        let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
         if let Some(c) = self.composites.get(key) {
             if c.width == width && c.height == height {
                 return;
@@ -643,16 +615,16 @@ impl GpuRenderer {
         self.post_pipelines.insert(format, pipeline);
     }
 
-    fn upload_rgba(
-        &self,
+    fn create_and_write_texture(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
         label: &str,
-        width: u32,
-        height: u32,
+        (width, height): (u32, u32),
         format: wgpu::TextureFormat,
         bytes_per_pixel: u32,
         data: &[u8],
     ) -> wgpu::Texture {
-        let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {
                 width,
@@ -666,9 +638,21 @@ impl GpuRenderer {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        self.queue.write_texture(
+        Self::write_texture_bytes(queue, &texture, width, height, bytes_per_pixel, data);
+        texture
+    }
+
+    fn write_texture_bytes(
+        queue: &wgpu::Queue,
+        texture: &wgpu::Texture,
+        width: u32,
+        height: u32,
+        bytes_per_pixel: u32,
+        data: &[u8],
+    ) {
+        queue.write_texture(
             wgpu::TexelCopyTextureInfo {
-                texture: &texture,
+                texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
@@ -685,65 +669,121 @@ impl GpuRenderer {
                 depth_or_array_layers: 1,
             },
         );
-        texture
     }
 
-    fn source_view(&mut self, draw: &SurfaceDraw) -> wgpu::TextureView {
-        let fresh = self
-            .textures
-            .get(&draw.source_id)
-            .is_some_and(|c| Arc::ptr_eq(&c.frame, &draw.frame));
-        if !fresh {
-            let f = &draw.frame;
-            let texture = self.upload_rgba(
-                "lumap source",
-                f.width,
-                f.height,
-                wgpu::TextureFormat::Rgba8Unorm,
-                4,
-                &f.rgba,
-            );
-            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-            self.textures.insert(
-                draw.source_id.clone(),
-                CachedTexture {
-                    texture,
-                    view,
-                    frame: Arc::clone(f),
-                },
-            );
+    fn alloc_gen(&mut self) -> u64 {
+        let g = self.next_gen;
+        self.next_gen = self.next_gen.saturating_add(1).max(1);
+        g
+    }
+
+    fn source_view(&mut self, draw: &SurfaceDraw) -> (wgpu::TextureView, u64) {
+        let f = &draw.frame;
+        let action = match self.textures.get(&draw.source_id) {
+            Some(c) if Arc::ptr_eq(&c.frame, f) => TextureUpdate::Reuse,
+            Some(c) if c.width == f.width && c.height == f.height => TextureUpdate::WriteInPlace,
+            _ => TextureUpdate::Recreate,
+        };
+        match action {
+            TextureUpdate::Reuse => {}
+            TextureUpdate::WriteInPlace => {
+                if let Some(c) = self.textures.get_mut(&draw.source_id) {
+                    Self::write_texture_bytes(
+                        &self.queue,
+                        &c.texture,
+                        f.width,
+                        f.height,
+                        4,
+                        &f.rgba,
+                    );
+                    c.frame = Arc::clone(f);
+                }
+            }
+            TextureUpdate::Recreate => {
+                let gen = self.alloc_gen();
+                let texture = Self::create_and_write_texture(
+                    &self.device,
+                    &self.queue,
+                    "lumap source",
+                    (f.width, f.height),
+                    wgpu::TextureFormat::Rgba8Unorm,
+                    4,
+                    &f.rgba,
+                );
+                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+                self.textures.insert(
+                    draw.source_id.clone(),
+                    CachedTexture {
+                        texture,
+                        view,
+                        width: f.width,
+                        height: f.height,
+                        gen,
+                        frame: Arc::clone(f),
+                    },
+                );
+            }
         }
         let cached = &self.textures[&draw.source_id];
-        let _ = &cached.texture;
-        cached.view.clone()
+        (cached.view.clone(), cached.gen)
     }
 
-    fn mask_view(&mut self, draw: &SurfaceDraw) -> wgpu::TextureView {
-        let fresh = self
-            .masks
-            .get(&draw.id)
-            .is_some_and(|(_, data)| *data == draw.mask.data);
-        if !fresh {
-            let m = &draw.mask;
-            let texture = self.upload_rgba(
-                "lumap mask",
-                m.size,
-                m.size,
-                wgpu::TextureFormat::R8Unorm,
-                1,
-                &m.data,
-            );
-            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
-            self.masks.insert(draw.id.clone(), (view, m.data.clone()));
+    fn mask_view(&mut self, draw: &SurfaceDraw) -> (wgpu::TextureView, u64) {
+        let m = &draw.mask;
+        if m.size == 1 && m.data.as_slice() == [255] {
+            return (self.white_mask_view.clone(), 0);
         }
-        self.masks[&draw.id].0.clone()
+        let action = match self.masks.get(&draw.id) {
+            Some(c) if Arc::ptr_eq(&c.mask, m) => TextureUpdate::Reuse,
+            Some(c) if c.size == m.size => TextureUpdate::WriteInPlace,
+            _ => TextureUpdate::Recreate,
+        };
+        match action {
+            TextureUpdate::Reuse => {}
+            TextureUpdate::WriteInPlace => {
+                if let Some(c) = self.masks.get_mut(&draw.id) {
+                    Self::write_texture_bytes(&self.queue, &c.texture, m.size, m.size, 1, &m.data);
+                    c.mask = Arc::clone(m);
+                }
+            }
+            TextureUpdate::Recreate => {
+                let gen = self.alloc_gen();
+                let texture = Self::create_and_write_texture(
+                    &self.device,
+                    &self.queue,
+                    "lumap mask",
+                    (m.size, m.size),
+                    wgpu::TextureFormat::R8Unorm,
+                    1,
+                    &m.data,
+                );
+                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+                self.masks.insert(
+                    draw.id.clone(),
+                    CachedMask {
+                        texture,
+                        view,
+                        size: m.size,
+                        gen,
+                        mask: Arc::clone(m),
+                    },
+                );
+            }
+        }
+        let cached = &self.masks[&draw.id];
+        (cached.view.clone(), cached.gen)
     }
 
-    fn prepare_draw(
-        &mut self,
-        draw: &SurfaceDraw,
-    ) -> Option<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> {
+    /// The vertex and index buffers of a draw's mesh, uploaded only when it changed. `None`
+    /// for a mesh with nothing to draw, or one that folds over itself.
+    fn mesh_buffers(&mut self, draw: &SurfaceDraw) -> Option<(wgpu::Buffer, wgpu::Buffer)> {
+        if let Some(c) = self.meshes.get(&draw.id) {
+            if Arc::ptr_eq(&c.mesh, &draw.mesh) || *c.mesh == *draw.mesh {
+                return Some((c.vertices.clone(), c.indices.clone()));
+            }
+        }
         if draw.mesh.indices.is_empty() || !draw.mesh.is_well_formed() {
+            self.meshes.remove(&draw.id);
             return None;
         }
         let vertices: Vec<Vertex> = draw
@@ -770,6 +810,23 @@ impl GpuRenderer {
                 contents: bytemuck::cast_slice(&draw.mesh.indices),
                 usage: wgpu::BufferUsages::INDEX,
             });
+        self.meshes.insert(
+            draw.id.clone(),
+            CachedMesh {
+                mesh: Arc::clone(&draw.mesh),
+                vertices: vb.clone(),
+                indices: ib.clone(),
+            },
+        );
+        Some((vb, ib))
+    }
+
+    fn prepare_draw(
+        &mut self,
+        key: &str,
+        draw: &SurfaceDraw,
+    ) -> Option<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> {
+        let (vb, ib) = self.mesh_buffers(draw)?;
         let uniforms = SurfaceUniforms {
             crop: [
                 draw.crop.x as f32,
@@ -778,17 +835,45 @@ impl GpuRenderer {
                 draw.crop.h as f32,
             ],
             opacity: draw.opacity as f32,
-            _pad: [0.0; 3],
+            level: draw.level as f32,
+            mapped: if draw.source_map.is_some() { 1.0 } else { 0.0 },
+            _pad: 0.0,
+            map: {
+                let m = draw
+                    .source_map
+                    .unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+                [
+                    [m[0] as f32, m[1] as f32, m[2] as f32, 0.0],
+                    [m[3] as f32, m[4] as f32, m[5] as f32, 0.0],
+                    [m[6] as f32, m[7] as f32, m[8] as f32, 0.0],
+                ]
+            },
         };
+        let (src_view, src_gen) = self.source_view(draw);
+        let (mask_view, mask_gen) = self.mask_view(draw);
+        if let Some(cached) = self.draws.get_mut(key).and_then(|m| m.get_mut(&draw.id)) {
+            if cached.src_gen == src_gen && cached.mask_gen == mask_gen {
+                if cached.last != uniforms {
+                    self.queue
+                        .write_buffer(&cached.uniforms, 0, bytemuck::bytes_of(&uniforms));
+                    cached.last = uniforms;
+                }
+                return Some((
+                    vb,
+                    ib,
+                    draw.mesh.indices.len() as u32,
+                    cached.bind_group.clone(),
+                    draw.blend_mode,
+                ));
+            }
+        }
         let ub = self
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
                 label: Some("lumap surface uniforms"),
                 contents: bytemuck::bytes_of(&uniforms),
-                usage: wgpu::BufferUsages::UNIFORM,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             });
-        let src_view = self.source_view(draw);
-        let mask_view = self.mask_view(draw);
         let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("lumap surface"),
             layout: &self.surface_layout,
@@ -811,6 +896,20 @@ impl GpuRenderer {
                 },
             ],
         });
+        let cached = CachedDraw {
+            uniforms: ub,
+            last: uniforms,
+            bind_group: bind_group.clone(),
+            src_gen,
+            mask_gen,
+        };
+        if let Some(target_draws) = self.draws.get_mut(key) {
+            target_draws.insert(draw.id.clone(), cached);
+        } else {
+            let mut target_draws = HashMap::new();
+            target_draws.insert(draw.id.clone(), cached);
+            self.draws.insert(key.to_string(), target_draws);
+        }
         Some((
             vb,
             ib,
@@ -852,72 +951,5 @@ fn blend_state(mode: BlendMode) -> wgpu::BlendState {
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn post_uniforms_mirror_post() {
-        let mut post = Post {
-            blend: lumap_core::blend::EdgeBlend::none(),
-            color: lumap_core::project::ColorAdjust {
-                brightness: 1.5,
-                contrast: 0.5,
-                gamma: 2.0,
-                sharpen: 0.5,
-            },
-            master: 0.7,
-            blackout: true,
-        };
-        post.blend.right.width = 0.3;
-        post.blend.right.curve = BlendCurve::Cosine;
-        post.blend.top.curve = BlendCurve::Linear;
-        post.blend.gamma = 99.0;
-        let u = PostUniforms::from_post(&post);
-        assert_eq!(u.widths, [0.0, 0.3, 0.0, 0.0]);
-        assert_eq!(u.curves, [1, 2, 0, 1]);
-        assert_eq!(
-            u.params,
-            [4.0, 1.5, 0.5, 2.0],
-            "gamma sanitised to the 4.0 ceiling"
-        );
-        assert_eq!(u.params2, [0.7, 1.0, 0.5, 0.0]);
-    }
-
-    #[test]
-    fn blend_states_are_distinct() {
-        let states: Vec<_> = [
-            BlendMode::Normal,
-            BlendMode::Add,
-            BlendMode::Multiply,
-            BlendMode::Screen,
-        ]
-        .into_iter()
-        .map(blend_state)
-        .collect();
-        for i in 0..4 {
-            for j in (i + 1)..4 {
-                assert_ne!(states[i], states[j]);
-            }
-        }
-    }
-
-    #[test]
-    fn windows_prefers_dx12_unless_the_environment_says_otherwise() {
-        assert_eq!(preferred_backends_for(None, true), wgpu::Backends::DX12);
-        assert_eq!(preferred_backends_for(Some(""), true), wgpu::Backends::DX12);
-        assert_eq!(
-            preferred_backends_for(Some("nonsense"), true),
-            wgpu::Backends::DX12
-        );
-        assert_eq!(
-            preferred_backends_for(Some("vulkan"), true),
-            wgpu::Backends::VULKAN
-        );
-        assert_eq!(
-            preferred_backends_for(Some("vulkan,dx12"), false),
-            wgpu::Backends::VULKAN | wgpu::Backends::DX12
-        );
-        assert_eq!(preferred_backends_for(None, false), wgpu::Backends::PRIMARY);
-        assert!(!instance_descriptor().backends.is_empty());
-    }
-}
+#[path = "gpu_tests.rs"]
+mod tests;

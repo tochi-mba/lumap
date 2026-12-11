@@ -4,8 +4,20 @@
 //! happen: a settled camera photo, a screenshot, a fresh widget tree, input to finish, a scan.
 
 mod act;
+#[cfg(test)]
+mod act_tests;
+mod ambient;
+mod check;
+mod closeup;
+mod drawn;
+mod game;
 mod images;
+pub(crate) mod photo;
+mod placed;
 pub mod plugin;
+mod policy;
+mod rig;
+mod warm;
 
 use super::LumapApp;
 use eframe::egui;
@@ -18,6 +30,11 @@ use std::time::{Duration, Instant};
 
 /// How long a screenshot may take to arrive.
 const SHOT_TIMEOUT: Duration = Duration::from_secs(5);
+/// A projector's screenshot that has not come this long before its deadline is drawn
+/// instead (2 s after it was asked for).
+const SHOT_FALLBACK: Duration = Duration::from_secs(3);
+/// How long the camera stays open after a lab photo, for the next one.
+const AFTER_PHOTO: Duration = Duration::from_secs(60);
 
 /// Something a request is waiting for.
 enum Wait {
@@ -27,11 +44,36 @@ enum Wait {
         need: usize,
         got: Vec<Arc<Frame>>,
         seen: u64,
+        /// How long the photo settles for, counted from the camera's first picture of the
+        /// room when the camera had to be started for it.
+        settle: Duration,
+        /// Set while a camera that had no picture of the room is waited for: until when.
+        warming: Option<Instant>,
+        /// The brightness of the frame before, to tell when the exposure stands still.
+        level: Option<f64>,
+        /// Until when the photo waits for a steady picture, once frames come.
+        unsteady: Option<Instant>,
+        /// The camera was already started afresh once for sending no picture.
+        retried: bool,
+    },
+    Closeup {
+        pending: Pending,
+        run: Box<closeup::Run>,
+    },
+    Check {
+        pending: Pending,
+        run: Box<check::Run>,
+    },
+    Placed {
+        pending: Pending,
+        run: Box<placed::Run>,
     },
     Shot {
         pending: Pending,
         rx: Receiver<Arc<egui::ColorImage>>,
         deadline: Instant,
+        /// A projector's window: drawn by the reference renderer if no screenshot comes.
+        projector: Option<String>,
     },
     Tree {
         pending: Pending,
@@ -41,6 +83,9 @@ enum Wait {
         pending: Pending,
     },
     Scan {
+        pending: Pending,
+    },
+    Beacon {
         pending: Pending,
     },
     Act {
@@ -56,7 +101,15 @@ enum Wait {
         seen: u64,
         count: u32,
     },
+    Drift {
+        pending: Pending,
+        until: Instant,
+        seen: Option<u64>,
+    },
 }
+
+/// Why a scan, a check or a pattern waits while a check has the wall.
+const CHECKING: &str = "A wall check is running: wait for it to finish.";
 
 /// The running lab.
 pub struct LabRuntime {
@@ -64,6 +117,8 @@ pub struct LabRuntime {
     plugin: Arc<Mutex<plugin::Shared>>,
     waits: Vec<Wait>,
     dir: PathBuf,
+    /// The cameras whose names lab answers hide, as last told to the server.
+    cameras: Vec<(String, String)>,
 }
 
 /// The lab's folder: `%LOCALAPPDATA%\lumap\lab` (or the platform's data folder).
@@ -99,6 +154,18 @@ impl LabRuntime {
             plugin,
             waits: Vec::new(),
             dir,
+            cameras: Vec::new(),
+        })
+    }
+
+    /// A close-up, projector check or outline check has the wall: its pictures are on a
+    /// projector, and another scan, check or pattern would spoil its photos.
+    pub(crate) fn checking_the_wall(&self) -> bool {
+        self.waits.iter().any(|w| {
+            matches!(
+                w,
+                Wait::Closeup { .. } | Wait::Check { .. } | Wait::Placed { .. }
+            )
         })
     }
 
@@ -111,13 +178,32 @@ impl LabRuntime {
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
         // The cameras are listed on a thread of their own. With the lab on, ask from the first
         // frame, so a script's first request finds "the first camera" already known.
-        app.camera.devices();
+        let mut cameras: Vec<(String, String)> = app
+            .camera
+            .devices()
+            .iter()
+            .map(|d| (d.name.clone(), d.id.clone()))
+            .collect();
+        let chosen = app.editor.project.camera.device.clone();
+        if !chosen.is_empty() && !cameras.iter().any(|(name, _)| *name == chosen) {
+            cameras.push((chosen.clone(), chosen));
+        }
+        if cameras != self.cameras {
+            // Lab answers name cameras by alias: a phone is often named after its owner.
+            lumap_control::lab::alias::set_cameras(
+                cameras.iter().map(|(n, i)| (n.as_str(), i.as_str())),
+            );
+            self.cameras = cameras;
+        }
         for pending in self.server.drain() {
             self.handle(app, ctx, pending, now);
         }
+        // Read before the waits are taken out to be moved on: an action list run below must
+        // not put a pattern over a check's.
+        let checking = self.checking_the_wall() || app.live.align.busy();
         let waits = std::mem::take(&mut self.waits);
         for w in waits {
-            if let Some(w) = self.advance(app, ctx, w, now) {
+            if let Some(w) = self.advance(app, ctx, w, now, checking) {
                 self.waits.push(w);
             }
         }
@@ -140,25 +226,58 @@ impl LabRuntime {
                     pending.reply(Reply::Error(409, app.no_camera()));
                     return;
                 };
-                let seen = app
-                    .camera
-                    .ensure(&device, now)
-                    .map_or(0, |s| s.frames_seen());
+                let stream = app.camera.ensure(&device, now);
+                let seen = stream.as_ref().map_or(0, |s| s.frames_seen());
+                let picture = stream.as_ref().and_then(|s| s.latest());
+                // During a show the picture moves on purpose: a still of the moment, one frame
+                // taken as it comes, with no wait for it to settle.
+                let live = app.editor.show_mode;
+                let settle = if live {
+                    Duration::ZERO
+                } else {
+                    settle_ms.map_or_else(
+                        || photo::settle_for(photo::DEFAULT_CAMERA_SETTLE, app.live.camera_lag),
+                        Duration::from_millis,
+                    )
+                };
+                let need = if live {
+                    1
+                } else {
+                    frames.map_or_else(
+                        || photo::frames_for(photo::DEFAULT_CAMERA_FRAMES, app.live.camera_lag),
+                        |f| f.max(1) as usize,
+                    )
+                };
                 self.waits.push(Wait::Camera {
                     pending,
-                    until: now + Duration::from_millis(settle_ms),
-                    need: frames.max(1) as usize,
+                    until: now + settle,
+                    need,
                     got: Vec::new(),
                     seen,
+                    settle,
+                    warming: warm::cold(picture.as_deref()).then(|| now + warm::LONGEST),
+                    level: None,
+                    unsteady: None,
+                    retried: false,
                 });
             }
             LabRequest::CameraInfo => pending.reply(Reply::Json(images::camera_info(app))),
+            LabRequest::CameraDrift => self.waits.push(Wait::Drift {
+                pending,
+                until: now + warm::LONGEST,
+                seen: None,
+            }),
             LabRequest::Projector { id } => {
                 if !app.editor.open_outputs.contains(&id) {
                     pending.reply(Reply::Error(
                         409,
                         format!("Projector {id}'s window is not open."),
                     ));
+                    return;
+                }
+                // A minimised editor paints no window: the picture is drawn instead.
+                if ctx.input(|i| i.viewport().minimized == Some(true)) {
+                    drawn::answer(app, &id, pending);
                     return;
                 }
                 let viewport = egui::ViewportId::from_hash_of(("lumap-output", &id));
@@ -173,6 +292,7 @@ impl LabRuntime {
                     pending,
                     rx,
                     deadline: now + SHOT_TIMEOUT,
+                    projector: Some(id),
                 });
             }
             LabRequest::Ui => {
@@ -184,6 +304,7 @@ impl LabRuntime {
                     pending,
                     rx,
                     deadline: now + SHOT_TIMEOUT,
+                    projector: None,
                 });
             }
             LabRequest::UiTree => {
@@ -211,28 +332,122 @@ impl LabRuntime {
                     .map_or(0, |s| s.frames_seen());
                 self.waits.push(Wait::Record {
                     pending,
-                    until: now + Duration::from_secs_f64(seconds.clamp(0.1, 120.0)),
+                    until: now
+                        + Duration::from_secs_f64(
+                            seconds.clamp(0.1, lumap_control::lab::MAX_RECORD_SECONDS),
+                        ),
                     dir,
                     seen,
                     count: 0,
                 });
             }
-            LabRequest::Scan { projector } => {
+            LabRequest::Scan { .. }
+            | LabRequest::Realign
+            | LabRequest::LocateController
+            | LabRequest::Closeup { .. }
+            | LabRequest::ProjectorCheck { .. }
+            | LabRequest::OutlineCheck { .. }
+                if self.checking_the_wall() || app.live.align.busy() =>
+            {
+                pending.reply(Reply::Error(409, CHECKING.into()));
+            }
+            LabRequest::Scan {
+                projector,
+                careful,
+                closeups,
+            } => {
                 let kind = super::scan::Kind::Full;
+                app.live.careful = careful;
+                app.live.closer.off_next = !closeups;
                 match app.start_scan(kind, projector.as_deref(), now) {
-                    Ok(()) => self.waits.push(Wait::Scan { pending }),
+                    Ok(()) => {
+                        app.live.lab_scan = true;
+                        self.waits.push(Wait::Scan { pending });
+                    }
                     Err(e) => pending.reply(Reply::Error(409, e)),
                 }
             }
-            LabRequest::Realign => match app.start_scan(super::scan::Kind::Realign, None, now) {
-                Ok(()) => self.waits.push(Wait::Scan { pending }),
+            LabRequest::Closeup {
+                projector,
+                area,
+                levels,
+                finest,
+                slow,
+            } => match closeup::Run::start(app, &projector, area, levels, finest, slow) {
+                Ok(run) => self.waits.push(Wait::Closeup {
+                    pending,
+                    run: Box::new(run),
+                }),
                 Err(e) => pending.reply(Reply::Error(409, e)),
             },
+            LabRequest::ProjectorCheck { projector } => match placed::Run::start(app, &projector) {
+                Ok(run) => self.waits.push(Wait::Placed {
+                    pending,
+                    run: Box::new(run),
+                }),
+                Err(e) => pending.reply(Reply::Error(409, e)),
+            },
+            LabRequest::OutlineCheck {
+                projector,
+                outlines,
+                many,
+                step,
+                reach,
+            } => match check::Run::start(app, &projector, &outlines, many, &step, reach) {
+                Ok(run) => self.waits.push(Wait::Check {
+                    pending,
+                    run: Box::new(run),
+                }),
+                Err(e) => pending.reply(Reply::Error(409, e)),
+            },
+            LabRequest::Realign => match app.start_scan(super::scan::Kind::Realign, None, now) {
+                Ok(()) => {
+                    // Nobody is at the screen to press "Scan anyway" for a re-align either.
+                    app.live.lab_scan = true;
+                    self.waits.push(Wait::Scan { pending });
+                }
+                Err(e) => pending.reply(Reply::Error(409, e)),
+            },
+            LabRequest::LocateController => {
+                if app.scan_running() {
+                    pending.reply(Reply::Error(
+                        409,
+                        "Wait for the room scan to finish.".into(),
+                    ));
+                    return;
+                }
+                if app.camera_device().is_none() {
+                    pending.reply(Reply::Error(409, app.no_camera()));
+                    return;
+                }
+                app.live.beacon = Some(crate::editor::scan::beacon::BeaconScan::start(now));
+                app.editor.game.beacon_view = None;
+                self.waits.push(Wait::Beacon { pending });
+                ctx.request_repaint();
+            }
             LabRequest::ScanImage { projector, which } => {
                 pending.reply(images::scan_image(app, &projector, which));
             }
+            LabRequest::ScanFeatures { projector } => {
+                pending.reply(images::features(app, &projector));
+            }
             LabRequest::Found { projector } => pending.reply(images::found(app, &projector)),
+            LabRequest::Pins { surface } => {
+                pending.reply(
+                    match crate::editor::square::pins::list(&app.editor, &surface) {
+                        Ok(v) => Reply::Json(v),
+                        Err(e) => Reply::Error(404, e),
+                    },
+                );
+            }
             LabRequest::Vision { name } => pending.reply(images::vision(app, &name, now)),
+            LabRequest::CompanionView { patch } => {
+                pending.reply(images::companion_view(app, &patch, now));
+            }
+            LabRequest::CompanionZones => pending.reply(images::companion_zones(app)),
+            LabRequest::CompanionEvents { since } => {
+                pending.reply(images::companion_events(app, since));
+            }
             LabRequest::Logs { lines, level, grep } => {
                 let lines = crate::logging::recent(lines as usize, level.to_log(), grep.as_deref());
                 pending.reply(Reply::Json(serde_json::json!({
@@ -290,44 +505,42 @@ impl LabRuntime {
         ctx: &egui::Context,
         wait: Wait,
         now: Instant,
+        checking: bool,
     ) -> Option<Wait> {
         match wait {
             Wait::Act {
                 pending,
-                mut rest,
+                rest,
                 resume,
-                mut done,
-            } => {
-                if now < resume {
-                    return Some(Wait::Act {
-                        pending,
-                        rest,
-                        resume,
-                        done,
-                    });
-                }
-                while !rest.is_empty() {
-                    let action = rest.remove(0);
-                    if let lumap_control::lab::Action::Wait { ms } = action {
-                        done.push(serde_json::json!({ "do": "wait", "ok": true }));
-                        return Some(Wait::Act {
-                            pending,
-                            rest,
-                            resume: now + Duration::from_millis(ms),
-                            done,
-                        });
-                    }
-                    done.push(act::run(app, ctx, &action, now));
-                }
-                pending.reply(Reply::Json(serde_json::json!({ "results": done })));
-                None
-            }
-            Wait::Camera {
+                done,
+            } => advance_act(
+                app,
+                ctx,
+                ActBatch {
+                    pending,
+                    rest,
+                    resume,
+                    done,
+                },
+                now,
+                checking,
+            ),
+            Wait::Drift {
                 pending,
                 until,
+                seen,
+            } => drift(app, pending, until, seen, now),
+            Wait::Camera {
+                pending,
+                mut until,
                 need,
                 mut got,
                 mut seen,
+                settle,
+                mut warming,
+                mut level,
+                mut unsteady,
+                retried,
             } => {
                 let Some(device) = app.camera_device() else {
                     pending.reply(Reply::Error(409, app.no_camera()));
@@ -342,6 +555,11 @@ impl LabRuntime {
                             need,
                             got,
                             seen,
+                            settle,
+                            warming,
+                            level,
+                            unsteady,
+                            retried,
                         });
                     }
                     let why = app.camera.problem(&device).unwrap_or_default();
@@ -349,10 +567,84 @@ impl LabRuntime {
                     pending.reply(Reply::Error(503, why.trim_end().into()));
                     return None;
                 };
+                if let Some(deadline) = warming {
+                    match warm::judge(stream.latest().as_deref(), now, deadline) {
+                        warm::Warm::Wait => {
+                            return Some(Wait::Camera {
+                                pending,
+                                until,
+                                need,
+                                got,
+                                seen,
+                                settle,
+                                warming,
+                                level,
+                                unsteady,
+                                retried,
+                            });
+                        }
+                        // A phone streamed as a webcam often shows the room again once
+                        // it is opened afresh: once, before giving up.
+                        warm::Warm::GaveUp if !retried => {
+                            log::info!("lab photo: the camera sends no picture; starting it again");
+                            app.camera.restart(&device);
+                            return Some(Wait::Camera {
+                                pending,
+                                until,
+                                need,
+                                got,
+                                seen,
+                                settle,
+                                warming: Some(now + warm::LONGEST),
+                                level,
+                                unsteady,
+                                retried: true,
+                            });
+                        }
+                        warm::Warm::GaveUp => {
+                            pending.reply(Reply::Error(503, warm::NO_PICTURE.into()));
+                            return None;
+                        }
+                        // The room is there: the photo settles from now.
+                        warm::Warm::Ready => {
+                            warming = None;
+                            until = now + settle;
+                            seen = stream.frames_seen();
+                        }
+                    }
+                }
                 if now >= until && stream.frames_seen() > seen {
                     seen = stream.frames_seen();
                     if let Some(f) = stream.latest() {
-                        got.push(f);
+                        // Signs and frames taken while the exposure moves stay out of it.
+                        let patient = now < *unsteady.get_or_insert(now + warm::UNSTEADY);
+                        let still = app.editor.show_mode && !warm::cold(Some(&f));
+                        let verdict = if still {
+                            warm::Take::Keep
+                        } else {
+                            warm::take(&f, level, patient)
+                        };
+                        match verdict {
+                            warm::Take::Keep => {
+                                level = Some(warm::level(&f));
+                                got.push(f);
+                            }
+                            warm::Take::Skip => level = Some(warm::level(&f)),
+                            // A phone that drops to a sign mid-photo often comes back: wait
+                            // for it again (and restart it once) before giving up.
+                            warm::Take::NoPicture if !retried => {
+                                log::info!(
+                                    "lab photo: the picture went cold; waiting for it again"
+                                );
+                                warming = Some(now + warm::LONGEST);
+                                unsteady = None;
+                                level = None;
+                            }
+                            warm::Take::NoPicture => {
+                                pending.reply(Reply::Error(503, warm::NO_PICTURE.into()));
+                                return None;
+                            }
+                        }
                     }
                 }
                 if got.len() < need {
@@ -362,32 +654,48 @@ impl LabRuntime {
                         need,
                         got,
                         seen,
+                        settle,
+                        warming,
+                        level,
+                        unsteady,
+                        retried,
                     });
                 }
-                let reply = super::camera::median(&got).map_or_else(
-                    || Reply::Error(500, "No camera frame.".into()),
-                    |img| images::png_reply(img.width, img.height, img.data),
-                );
-                pending.reply(reply);
+                // The next photo finds the camera framed as this one was.
+                app.hold_camera(now, AFTER_PHOTO);
+                let scans = app.editor.scans.ready();
+                // The median, the framing and the PNG take a moment: not on the frame.
+                std::thread::spawn(move || pending.reply(photo_reply(&got, &scans)));
                 None
             }
             Wait::Shot {
                 pending,
                 rx,
                 deadline,
+                projector,
             } => match rx.try_recv() {
                 Ok(img) => {
                     pending.reply(images::color_image_png(&img));
                     None
                 }
-                Err(_) if now > deadline => {
-                    pending.reply(Reply::Error(504, "The screenshot never came.".into()));
+                Err(_)
+                    if now > deadline
+                        || (projector.is_some() && now + SHOT_FALLBACK > deadline) =>
+                {
+                    match projector {
+                        // The window did not paint (minimised, hidden): draw its picture.
+                        Some(id) => drawn::answer(app, &id, pending),
+                        None => {
+                            pending.reply(Reply::Error(504, "The screenshot never came.".into()))
+                        }
+                    }
                     None
                 }
                 Err(_) => Some(Wait::Shot {
                     pending,
                     rx,
                     deadline,
+                    projector,
                 }),
             },
             Wait::Tree { pending, after } => {
@@ -408,6 +716,48 @@ impl LabRuntime {
                     Some(Wait::Input { pending })
                 }
             }
+            Wait::Closeup { pending, mut run } => match run.tick(app, now) {
+                None => {
+                    ctx.request_repaint();
+                    Some(Wait::Closeup { pending, run })
+                }
+                Some(Ok(json)) => {
+                    pending.reply(Reply::Json(json));
+                    None
+                }
+                Some(Err(e)) => {
+                    pending.reply(Reply::Error(500, e));
+                    None
+                }
+            },
+            Wait::Placed { pending, mut run } => match run.tick(app, now) {
+                None => {
+                    ctx.request_repaint();
+                    Some(Wait::Placed { pending, run })
+                }
+                Some(Ok(json)) => {
+                    pending.reply(Reply::Json(json));
+                    None
+                }
+                Some(Err(e)) => {
+                    pending.reply(Reply::Error(500, e));
+                    None
+                }
+            },
+            Wait::Check { pending, mut run } => match run.tick(app, now) {
+                None => {
+                    ctx.request_repaint();
+                    Some(Wait::Check { pending, run })
+                }
+                Some(Ok(json)) => {
+                    pending.reply(Reply::Json(json));
+                    None
+                }
+                Some(Err(e)) => {
+                    pending.reply(Reply::Error(500, e));
+                    None
+                }
+            },
             Wait::Scan { pending } => match app.scan_outcome() {
                 None => Some(Wait::Scan { pending }),
                 Some(Ok(json)) => {
@@ -419,6 +769,23 @@ impl LabRuntime {
                     None
                 }
             },
+            Wait::Beacon { pending } => {
+                if app.live.beacon.is_some() {
+                    ctx.request_repaint();
+                    Some(Wait::Beacon { pending })
+                } else if let Some(crate::editor::scan::beacon::BeaconView::Failed(err)) =
+                    app.editor.game.beacon_view.clone()
+                {
+                    pending.reply(Reply::Error(409, err));
+                    None
+                } else {
+                    pending.reply(Reply::Json(serde_json::json!({
+                        "ok": true,
+                        "location": app.editor.project.game.controller_location,
+                    })));
+                    None
+                }
+            }
             Wait::Record {
                 pending,
                 until,
@@ -460,4 +827,151 @@ impl LabRuntime {
             }
         }
     }
+}
+
+/// A lab photo: the median of `got` as a PNG, with how far its framing is from each scan's
+/// photo of the room (camera pixels) in the `X-Lumap-Framing` header.
+fn photo_reply(got: &[Arc<Frame>], scans: &[Arc<super::scan::ScanData>]) -> Reply {
+    let Some(img) = super::camera::median(got) else {
+        return Reply::Error(500, "No camera frame.".into());
+    };
+    let frame = super::camera::to_frame(img);
+    let framing: serde_json::Map<String, serde_json::Value> = super::moved::compare(scans, &frame)
+        .into_iter()
+        .map(|s| {
+            let v = serde_json::json!({
+                "dx": s.dx, "dy": s.dy, "moved": s.moved, "score": s.score, "sure": s.sure,
+            });
+            (s.projector, v)
+        })
+        .collect();
+    match images::png_reply(frame.width, frame.height, frame.rgba) {
+        Reply::Png(png) => Reply::Photo {
+            png,
+            framing: serde_json::Value::Object(framing),
+        },
+        other => other,
+    }
+}
+
+struct ActBatch {
+    pending: Pending,
+    rest: Vec<lumap_control::lab::Action>,
+    resume: Instant,
+    done: Vec<serde_json::Value>,
+}
+
+/// Advances a queued batch of `/lab/act` actions. Yields one frame whenever an action
+/// transitions out of the Home screen before running any remaining actions (such as
+/// `open_window`), so egui creates new viewports only on a normal editor frame.
+fn advance_act(
+    app: &mut LumapApp,
+    ctx: &egui::Context,
+    batch: ActBatch,
+    now: Instant,
+    checking: bool,
+) -> Option<Wait> {
+    let ActBatch {
+        pending,
+        mut rest,
+        resume,
+        mut done,
+    } = batch;
+    if now < resume || act::waiting(app, &mut done) {
+        return Some(Wait::Act {
+            pending,
+            rest,
+            resume,
+            done,
+        });
+    }
+    while !rest.is_empty() {
+        let action = rest.remove(0);
+        if let lumap_control::lab::Action::Wait { ms } = action {
+            done.push(serde_json::json!({ "do": "wait", "ok": true }));
+            return Some(Wait::Act {
+                pending,
+                rest,
+                resume: now + Duration::from_millis(ms),
+                done,
+            });
+        }
+        if checking && matches!(action, lumap_control::lab::Action::ShowPattern { .. }) {
+            done.push(serde_json::json!({
+                "do": "show_pattern", "ok": false, "error": CHECKING
+            }));
+            continue;
+        }
+        let was_home = app.panels.home;
+        done.push(act::run(app, ctx, &action, now));
+        if act::waiting(app, &mut done) || (was_home && !app.panels.home && !rest.is_empty()) {
+            ctx.request_repaint();
+            return Some(Wait::Act {
+                pending,
+                rest,
+                resume: now,
+                done,
+            });
+        }
+    }
+    pending.reply(Reply::Json(serde_json::json!({ "results": done })));
+    None
+}
+
+/// `GET /lab/camera/drift`: waits for a few fresh pictures of the room, then compares the
+/// newest with each scan's photo.
+fn drift(
+    app: &mut LumapApp,
+    pending: Pending,
+    until: Instant,
+    seen: Option<u64>,
+    now: Instant,
+) -> Option<Wait> {
+    /// Fresh frames to let pass, so the picture is of the camera as it stands now.
+    const FRESH: u64 = 3;
+    let Some(device) = app.camera_device() else {
+        pending.reply(Reply::Error(409, app.no_camera()));
+        return None;
+    };
+    if app.editor.scans.ready().is_empty() {
+        pending.reply(Reply::Error(409, "No projector has a scan.".into()));
+        return None;
+    }
+    let stream = app.camera.ensure(&device, now);
+    let picture = stream.as_ref().and_then(|s| s.latest());
+    let warm = !warm::cold(picture.as_deref());
+    let frames = stream.as_ref().map(|s| s.frames_seen());
+    let seen = match (seen, frames) {
+        (None, Some(f)) if warm => Some(f),
+        (s, _) => s,
+    };
+    let ready = matches!((seen, frames), (Some(s), Some(f)) if f >= s + FRESH);
+    if !ready {
+        if now >= until {
+            pending.reply(Reply::Error(503, warm::NO_PICTURE.into()));
+            return None;
+        }
+        return Some(Wait::Drift {
+            pending,
+            until,
+            seen,
+        });
+    }
+    let frame = picture?;
+    let scans = app.editor.scans.ready();
+    let found = super::moved::compare(&scans, &frame);
+    let left_out: Vec<&str> = scans
+        .iter()
+        .filter(|s| !found.iter().any(|f| f.projector == s.projector))
+        .map(|s| s.projector.as_str())
+        .collect();
+    pending.reply(Reply::Json(serde_json::json!({
+        "camera_size": [frame.width, frame.height],
+        "scans": found,
+        // Scans taken at another camera size, or with nothing to match on.
+        "not_compared": left_out,
+        "moved": super::moved::MOVED,
+        "notice": app.live.moved.notice(),
+    })));
+    None
 }

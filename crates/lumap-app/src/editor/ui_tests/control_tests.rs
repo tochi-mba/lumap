@@ -135,7 +135,8 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     step(&mut h, "4 Show");
-    assert!(h.query_by_label("Control").is_some());
+    click(&mut h, "Control");
+    assert!(h.query_all_by_label("Control").count() >= 1);
     assert!(h.query_by_label("Always on").is_some(), "the keyboard card");
     assert_eq!(
         h.get_all_by_label("Off").count(),
@@ -315,6 +316,8 @@ fn settings_open_controllers_and_show_launch_takes_a_remote_port() {
         restart_on_stall: None,
         remote_port: Some(fresh),
         lab: None,
+        resumed: None,
+        start_up: false,
     };
     let app = LumapApp::new(
         Editor::new(demo_project(), None),
@@ -344,7 +347,7 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     // Nothing placed: the stage still shows the monitors (no crash) and the hint.
     h.key_press(Key::T);
     settle(&mut h);
-    assert!(h.state().canvas.stage);
+    assert!(h.state().canvas.is_stage());
     assert!(h.state().canvas.stage_rects.is_empty());
     h.state_mut().editor.edit(|p| {
         p.outputs[0].placement = Some(Placement {
@@ -415,8 +418,8 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     );
     // Back to the output view; overlay combo and gamma keys on the shown output.
     click(&mut h, "Stage view");
-    assert!(!h.state().canvas.stage);
-    click(&mut h, "left");
+    assert!(!h.state().canvas.is_stage());
+    click(&mut h, "Select projector left");
     click(&mut h, "Crosshair");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,
@@ -444,6 +447,6 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     h.key_press(Key::T);
     h.key_press(Key::CloseBracket);
     settle(&mut h);
-    assert!(!h.state().canvas.stage);
+    assert!(!h.state().canvas.is_stage());
     assert!((h.state().editor.project.output("left").unwrap().blend.gamma - g).abs() < 1e-9);
 }

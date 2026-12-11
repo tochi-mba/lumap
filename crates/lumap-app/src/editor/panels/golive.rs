@@ -1,7 +1,7 @@
 //! The check before going live: one line per thing a show needs, each ticked or offering the
 //! one click that puts it right, and Go live (or Go live anyway) at the bottom.
 
-use super::super::state::Fix;
+use super::super::state::{Check, Fix};
 use super::super::{Editor, MonitorInfo};
 use super::shell::Step;
 use super::{Actions, PanelState};
@@ -14,6 +14,7 @@ pub fn sheet(
     state: &mut PanelState,
     monitors: &[MonitorInfo],
     drift: Option<&[super::super::scan::DriftReport]>,
+    pace: &crate::editor::pace::Pace,
     actions: &mut Actions,
 ) {
     if !state.golive {
@@ -22,6 +23,34 @@ pub fn sheet(
     let mut checks = editor.preflight(monitors, state.ffmpeg_ok);
     checks.extend(editor.preflight_camera(drift));
     checks.extend(Editor::preflight_recording(&state.record));
+    let busy_fps = pace
+        .costs()
+        .filter(|c| {
+            c.fps > 0.0
+                && c.fps < crate::editor::pace::BUSY_FPS
+                && c.working_ms() >= 1000.0 / crate::editor::pace::BUSY_FPS
+        })
+        .map(|c| c.fps);
+    if pace.is_busy() || busy_fps.is_some() {
+        let fps = busy_fps.unwrap_or_else(|| pace.fps()).max(0.0);
+        let heavy = editor.sources.heaviest_sources(3);
+        let heavy_suffix = if heavy.is_empty() {
+            String::new()
+        } else {
+            let list: Vec<String> = heavy
+                .into_iter()
+                .map(|(id, ms)| format!("{id} {ms:.1} ms"))
+                .collect();
+            format!(" — heaviest: {}", list.join(", "))
+        };
+        checks.push(Check {
+            ok: false,
+            text: format!(
+                "The computer is busy (running at {fps:.0} fps{heavy_suffix} — close heavy apps before going live)"
+            ),
+            fix: None,
+        });
+    }
     let ready = checks.iter().all(|c| c.ok);
     let mut fix = None;
     let mut go = false;
@@ -35,49 +64,58 @@ pub fn sheet(
                 .inner_margin(egui::Margin::same(18)),
         )
         .show(ctx, |ui| {
-            ui.set_width(500.0);
+            let vp = ctx.content_rect();
+            let modal_w = (vp.width() - 48.0).clamp(320.0, 500.0);
+            ui.set_width(modal_w);
             ui.heading(if ready {
                 "Ready to go live"
             } else {
                 "Before you go live"
             });
+            let ok_count = checks.iter().filter(|c| c.ok).count();
             ui.label(
-                RichText::new(
-                    "Show mode locks editing and opens every projector. Press Escape twice to \
-                     leave it.",
-                )
+                RichText::new(format!(
+                    "{ok_count} of {} checks ready · Show mode locks editing and opens every projector. Press Escape twice to leave it.",
+                    checks.len()
+                ))
                 .weak()
                 .small(),
             );
             ui.add_space(10.0);
-            // Mark, sentence (wrapping in its own column), fix: the button never covers the text.
-            egui::Grid::new("lumap-golive-checks")
-                .num_columns(3)
-                .spacing(egui::vec2(8.0, 8.0))
+            let text_w = (modal_w - 170.0).max(120.0);
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-golive-scroll")
+                .max_height((vp.height() - 180.0).clamp(180.0, 360.0))
                 .show(ui, |ui| {
-                    for check in &checks {
-                        mark(ui, check.ok);
-                        ui.allocate_ui(egui::vec2(330.0, 0.0), |ui| {
-                            ui.set_width(330.0);
-                            ui.add(
-                                egui::Label::new(
-                                    RichText::new(&check.text).color(crate::theme::TEXT),
-                                )
-                                .wrap(),
-                            );
-                        });
-                        match check.fix {
-                            Some(f) => {
-                                if ui.small_button(f.label()).clicked() {
-                                    fix = Some(f);
+                    // Mark, sentence (wrapping in its own column), fix: the button never covers the text.
+                    egui::Grid::new("lumap-golive-checks")
+                        .num_columns(3)
+                        .spacing(egui::vec2(8.0, 8.0))
+                        .show(ui, |ui| {
+                            for check in &checks {
+                                mark(ui, check.ok);
+                                ui.allocate_ui(egui::vec2(text_w, 0.0), |ui| {
+                                    ui.set_width(text_w);
+                                    ui.add(
+                                        egui::Label::new(
+                                            RichText::new(&check.text).color(crate::theme::TEXT),
+                                        )
+                                        .wrap(),
+                                    );
+                                });
+                                match check.fix {
+                                    Some(f) => {
+                                        if ui.small_button(f.label()).clicked() {
+                                            fix = Some(f);
+                                        }
+                                    }
+                                    None => {
+                                        ui.label("");
+                                    }
                                 }
+                                ui.end_row();
                             }
-                            None => {
-                                ui.label("");
-                            }
-                        }
-                        ui.end_row();
-                    }
+                        });
                 });
             ui.add_space(12.0);
             ui.horizontal(|ui| {
@@ -143,6 +181,7 @@ fn apply(
         Fix::Setup => go_to(Step::Setup, state),
         Fix::Map => go_to(Step::Map, state),
         Fix::Content => go_to(Step::Content, state),
+        Fix::Music => go_to(Step::Show, state),
         Fix::Settings => {
             state.settings_open = true;
             state.golive = false;

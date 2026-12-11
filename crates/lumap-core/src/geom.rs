@@ -200,13 +200,15 @@ impl Homography {
     /// `(0,0), (1,0), (1,1), (0,1)` to `dst` in the same order
     /// (top-left, top-right, bottom-right, bottom-left).
     pub fn unit_square_to(dst: [Vec2; 4]) -> Result<Self, HomographyError> {
-        let src = [
-            Vec2::new(0.0, 0.0),
-            Vec2::new(1.0, 0.0),
-            Vec2::new(1.0, 1.0),
-            Vec2::new(0.0, 1.0),
-        ];
-        Self::from_points(src, dst)
+        if !dst.iter().all(|p| p.is_finite()) {
+            return Err(HomographyError::NonFinite);
+        }
+        let forward = square_to_quad(dst)?.normalised();
+        let inverse = forward
+            .inverse()
+            .ok_or(HomographyError::Degenerate)?
+            .normalised();
+        Ok(Self { forward, inverse })
     }
 
     /// Fits the homography mapping each `src[i]` onto `dst[i]`.

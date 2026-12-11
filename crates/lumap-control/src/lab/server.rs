@@ -2,6 +2,7 @@
 //! `Origin` and the session token, and a few worker threads that hand requests to the app and
 //! wait for its answers.
 
+use super::alias::hide;
 use super::routes::{dispatch, Dispatch, Refusal};
 use super::{LabRequest, Pending, Reply};
 use serde_json::json;
@@ -42,12 +43,11 @@ pub(crate) struct Config {
     pub(crate) spawn: Spawn,
 }
 
-#[allow(clippy::duration_suboptimal_units)]
 impl Config {
     /// What `lumap --lab` uses.
     pub(crate) const DEFAULT: Self = Self {
         reply: Duration::from_secs(30),
-        long_reply: Duration::from_secs(15 * 60),
+        long_reply: Duration::from_mins(15),
         max_body: 8 << 20,
         spawn: os_thread,
     };
@@ -55,9 +55,26 @@ impl Config {
     /// How long a client waits for the app's answer to `request`.
     pub(crate) fn timeout(&self, request: &LabRequest) -> Duration {
         match request {
-            LabRequest::Scan { .. } | LabRequest::Record { .. } | LabRequest::Realign => {
+            LabRequest::Scan { .. }
+            | LabRequest::Closeup { .. }
+            | LabRequest::ProjectorCheck { .. }
+            | LabRequest::OutlineCheck { .. }
+            | LabRequest::Record { .. }
+            | LabRequest::Realign => self.long_reply,
+            // The alignment check photographs every projector, maybe for several rounds.
+            LabRequest::Act(actions)
+                if actions.iter().any(|a| {
+                    matches!(
+                        a,
+                        crate::lab::Action::AlignCheck { .. }
+                            | crate::lab::Action::ScanCloser { .. }
+                    )
+                }) =>
+            {
                 self.long_reply
             }
+            // A photo may first wait for a camera it had to start.
+            LabRequest::Camera { .. } | LabRequest::CameraDrift => self.reply * 2,
             _ => self.reply,
         }
     }
@@ -340,19 +357,27 @@ pub(crate) fn wait(answer: &Receiver<Reply>, timeout: Duration, stop: &AtomicBoo
 
 fn respond(request: tiny_http::Request, reply: Reply) {
     let status = reply.status();
+    let mut extra = Vec::new();
     let (mime, body) = match reply {
-        Reply::Json(value) => ("application/json", value.to_string().into_bytes()),
+        Reply::Json(value) => ("application/json", hide(&value.to_string()).into_bytes()),
         Reply::Png(png) => ("image/png", png),
+        Reply::Photo { png, framing } => {
+            extra.push(format!("X-Lumap-Framing: {}", hide(&framing.to_string())));
+            ("image/png", png)
+        }
         Reply::Error(_, message) => (
             "application/json",
-            json!({ "error": message }).to_string().into_bytes(),
+            hide(&json!({ "error": message }).to_string()).into_bytes(),
         ),
     };
     let mut response = tiny_http::Response::from_data(body).with_status_code(status);
     for header in [
         format!("Content-Type: {mime}"),
         "Cache-Control: no-store".into(),
-    ] {
+    ]
+    .into_iter()
+    .chain(extra)
+    {
         if let Ok(header) = header.parse::<tiny_http::Header>() {
             response.add_header(header);
         }

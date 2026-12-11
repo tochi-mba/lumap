@@ -2,7 +2,6 @@
 //! outlines and overlaps highlighted. Click selects an output, drag moves its placement.
 
 use super::canvas::CanvasState;
-use super::outputs::paint_scene;
 use super::{scene_for, Editor, MonitorInfo, Selection};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 use std::sync::Arc;
@@ -48,6 +47,7 @@ pub fn show(
     format: wgpu::TextureFormat,
 ) {
     let avail = ui.available_rect_before_wrap();
+    state.last_rect = Some(avail);
     let response = ui.allocate_rect(avail, Sense::click_and_drag());
     let painter = ui.painter_at(avail);
     painter.rect_filled(avail, 0.0, crate::theme::CANVAS_BG);
@@ -121,7 +121,16 @@ pub fn show(
         painter.rect_filled(sr, 0.0, Color32::BLACK);
         if let Some(scene) = scene_for(editor, id) {
             ui.set_clip_rect(avail);
-            paint_scene(ui, sr, format!("stage:{id}"), Arc::new(scene), format);
+            let scan = editor.scans.get(id);
+            super::focus_view::paint_scene(
+                ui,
+                sr,
+                format!("stage:{id}"),
+                Arc::clone(&scene),
+                format,
+                &mut state.focus,
+                scan.as_ref(),
+            );
         }
     }
     // Overlaps on top, so the blend region is obvious.
@@ -161,13 +170,13 @@ pub fn show(
             Some(o) => format!("{id} {}x{}", o.width, o.height),
             None => id.clone(),
         };
-        painter.text(
-            sr.min + Vec2::new(4.0, 4.0),
-            egui::Align2::LEFT_TOP,
-            label,
-            egui::FontId::proportional(12.0),
-            Color32::WHITE,
-        );
+        let label_painter = painter.with_clip_rect(*sr);
+        let galley =
+            label_painter.layout_no_wrap(label, egui::FontId::proportional(12.0), Color32::WHITE);
+        let lpos = sr.min + Vec2::new(4.0, 4.0);
+        let pill = Rect::from_min_size(lpos, galley.size()).expand2(Vec2::new(3.0, 1.0));
+        label_painter.rect_filled(pill, 3.0, Color32::from_rgba_unmultiplied(12, 12, 16, 185));
+        label_painter.galley(lpos, galley, Color32::WHITE);
     }
 
     // Interaction: click selects, drag moves the placement (committed on release).

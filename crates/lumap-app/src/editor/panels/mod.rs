@@ -7,7 +7,7 @@ use super::thumbs::Thumbnails;
 use super::Editor;
 use eframe::egui::{self, Color32, RichText};
 use lumap_core::params::ParamValue;
-use lumap_core::project::SourceKind;
+use lumap_core::project::{SourceKind, TestPattern};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -21,6 +21,20 @@ pub trait FileDialogs {
     fn pick_media(&mut self) -> Vec<PathBuf>;
     /// Choose a folder of image frames.
     fn pick_folder(&mut self) -> Option<PathBuf>;
+    /// Choose songs for the show's music.
+    fn pick_songs(&mut self) -> Vec<PathBuf>;
+    /// Choose a `.lumap-map.toml` room mapping to import.
+    fn pick_mapping(&mut self) -> Option<PathBuf>;
+    /// Choose where to export a `.lumap-map.toml` room mapping.
+    fn save_mapping(&mut self, suggested_name: &str) -> Option<PathBuf>;
+    /// Choose an audio file for an ambient piece.
+    fn pick_sound(&mut self) -> Option<PathBuf>;
+    /// Choose a JSON track file for an ambient piece's moving sound.
+    fn pick_track(&mut self) -> Option<PathBuf>;
+    /// Choose an `ffmpeg` executable.
+    fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// The real dialogs.
@@ -56,6 +70,37 @@ impl FileDialogs for NativeDialogs {
     fn pick_folder(&mut self) -> Option<PathBuf> {
         rfd::FileDialog::new().pick_folder()
     }
+    fn pick_songs(&mut self) -> Vec<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("songs", &lumap_sources::audio::EXTENSIONS)
+            .pick_files()
+            .unwrap_or_default()
+    }
+    fn pick_mapping(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("lumap mapping", &["toml"])
+            .pick_file()
+    }
+    fn save_mapping(&mut self, suggested_name: &str) -> Option<PathBuf> {
+        let slug = crate::mappings::slugify(suggested_name);
+        rfd::FileDialog::new()
+            .add_filter("lumap mapping", &["toml"])
+            .set_file_name(format!("{slug}.lumap-map.toml"))
+            .save_file()
+    }
+    fn pick_sound(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("sound", &lumap_sources::audio::EXTENSIONS)
+            .pick_file()
+    }
+    fn pick_track(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("track json", &["json"])
+            .pick_file()
+    }
+    fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new().pick_file()
+    }
 }
 
 /// Scripted dialogs for tests.
@@ -70,6 +115,16 @@ pub struct FakeDialogs {
     pub media: Vec<PathBuf>,
     /// Returned by the next `pick_folder`.
     pub folder: Option<PathBuf>,
+    /// Returned by the next `pick_songs`.
+    pub songs: Vec<PathBuf>,
+    /// Returned by the next `pick_mapping`.
+    pub mapping_open: Option<PathBuf>,
+    /// Returned by the next `save_mapping`.
+    pub mapping_save: Option<PathBuf>,
+    /// Returned by the next `pick_sound`.
+    pub sound: Option<PathBuf>,
+    /// Returned by the next `pick_track`.
+    pub track: Option<PathBuf>,
 }
 
 #[cfg(test)]
@@ -85,6 +140,21 @@ impl FileDialogs for FakeDialogs {
     }
     fn pick_folder(&mut self) -> Option<PathBuf> {
         self.folder.take()
+    }
+    fn pick_songs(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.songs)
+    }
+    fn pick_mapping(&mut self) -> Option<PathBuf> {
+        self.mapping_open.take()
+    }
+    fn save_mapping(&mut self, _suggested_name: &str) -> Option<PathBuf> {
+        self.mapping_save.take()
+    }
+    fn pick_sound(&mut self) -> Option<PathBuf> {
+        self.sound.take()
+    }
+    fn pick_track(&mut self) -> Option<PathBuf> {
+        self.track.take()
     }
 }
 
@@ -117,6 +187,8 @@ pub struct Actions {
     pub add_media: bool,
     /// Add an image-sequence folder through the dialog.
     pub add_folder: bool,
+    /// Add songs to the show's music through the dialog.
+    pub add_songs: bool,
     /// Create outputs for the detected monitors.
     pub create_outputs: bool,
     /// The unsaved-changes prompt response.
@@ -143,6 +215,8 @@ pub struct Actions {
     pub look: Option<String>,
     /// Start a scan, drift check or re-align (of one projector, or of all).
     pub scan: Option<(crate::editor::scan::Kind, Option<String>)>,
+    /// That scan is careful (slower, for daylight), whatever the checkbox says.
+    pub scan_careful: bool,
     /// Stop the running scan.
     pub scan_cancel: bool,
     /// Close the scan sheet.
@@ -157,6 +231,66 @@ pub struct Actions {
     pub review_found: bool,
     /// Play what the scan found on the real wall.
     pub scan_reveal: bool,
+    /// Enable the unreached-shadow overlay on the canvas.
+    pub show_unreached: bool,
+    /// Shift the scans by this camera move (across, down, camera pixels).
+    pub follow_camera: Option<(f64, f64)>,
+    /// Start, apply, repeat or close the alignment check.
+    pub align: Option<crate::editor::scan::align::Ask>,
+    /// Read this surface again close up.
+    pub scan_closer: Option<String>,
+    /// Skip the close-up checks that are running.
+    pub closer_skip: bool,
+    /// Check unsure places close up after each scan, or not (the setting).
+    pub scan_closeups: Option<bool>,
+    /// Save current projector/surface calibration as a named room spot `(name, note, include_scans)`.
+    pub save_mapping: Option<(String, String, bool)>,
+    /// Apply a saved or imported `.lumap-map.toml` onto the current show.
+    pub apply_mapping: Option<PathBuf>,
+    /// Start a new show pre-mapped from a saved `.lumap-map.toml` spot.
+    pub start_from_mapping: Option<PathBuf>,
+    /// Delete a saved spot from the user library by slug.
+    pub delete_mapping: Option<String>,
+    /// Export current mapping via a file dialog.
+    pub export_mapping: bool,
+    /// Import a mapping file via a file dialog onto the current show.
+    pub import_mapping: bool,
+    /// Export the Game Mode Stage Kit (`stage.json` + `stage_template.png`).
+    pub export_stage_kit: bool,
+    /// Pick an uploaded face image for the AI Companion.
+    pub pick_companion_avatar: bool,
+    /// Export the standardized `lumap.companion.v1` SDK bundle.
+    pub export_companion_sdk: bool,
+    /// Start (`Some(true)`) or cancel (`Some(false)`) controller lightbar location scan.
+    pub locate_controller: Option<bool>,
+    /// Pick an audio file for this ambient piece id.
+    pub ambient_sound_pick: Option<String>,
+    /// Pick an optional JSON track file for this ambient piece id.
+    pub ambient_track_pick: Option<String>,
+    /// Play this ambient piece's sound once as a preview.
+    pub ambient_sound_preview: Option<String>,
+    /// Toggle handle snapping from the status bar.
+    pub toggle_snap: bool,
+    /// Reset canvas zoom to fit from the status bar.
+    pub reset_zoom: bool,
+    /// Jump to Step 4 Control tab from the status bar.
+    pub open_control_tab: bool,
+    /// Clear active selection.
+    pub clear_selection: bool,
+    /// Rescan connected displays from the Welcome screen.
+    pub rescan_displays: bool,
+    /// Browse for an `ffmpeg` binary in Settings.
+    pub browse_ffmpeg: bool,
+    /// Browse for the recordings folder in Settings.
+    pub browse_recordings: bool,
+    /// Remove a path from the recent shows list.
+    pub remove_recent: Option<PathBuf>,
+    /// Open a local folder in the OS file explorer.
+    pub open_folder: Option<PathBuf>,
+    /// Open the Settings window (from status bar or Room Lamp panel).
+    pub open_settings: bool,
+    /// Updated power & energy-saver preferences from Settings.
+    pub power_settings: Option<crate::settings::PowerSettings>,
 }
 
 /// Transient UI state for the panels.
@@ -214,6 +348,8 @@ pub struct PanelState {
     pub midi_ports: Vec<String>,
     /// Address typed into the MIDI learn box.
     pub midi_address: String,
+    /// OSC address selected for Camera learn.
+    pub cam_address: String,
     /// OSC feedback field.
     pub feedback_target: String,
     /// Phone remote port field.
@@ -226,6 +362,10 @@ pub struct PanelState {
     pub library: steps::content::LibraryState,
     /// The scan sheet is up.
     pub scan_sheet: bool,
+    /// Scans are careful (slower, for daylight) whatever the room.
+    pub scan_careful: bool,
+    /// Automatically locate a connected controller's lightbar when a room scan finishes.
+    pub locate_after_scan: bool,
     /// Setup's camera card shows the live picture.
     pub camera_preview: bool,
     /// The camera picture's texture and when it was made.
@@ -242,6 +382,16 @@ pub struct PanelState {
     pub zone_drag: Option<egui::Pos2>,
     /// What the scan sheet keeps from frame to frame.
     pub scan_ui: scan::ScanUi,
+    /// The song selected in the music card.
+    pub song: Option<usize>,
+    /// How long the next made show is, in minutes, when it does not end with the music.
+    pub show_minutes: f64,
+    /// The next made show is as long as its music.
+    pub show_to_music: bool,
+    /// The running order lists the hits of a made show too, not only its scenes.
+    pub show_hits: bool,
+    /// The live cue the running order last scrolled to.
+    pub cue_scrolled: Option<usize>,
     /// The recorder, as the panels show it.
     pub record: crate::editor::record::View,
     /// "Record every show" was just switched on or off.
@@ -250,11 +400,40 @@ pub struct PanelState {
     pub record_folder: String,
     /// A new recordings folder to remember and use.
     pub record_folder_set: Option<String>,
+    /// What starts when the computer starts, as Settings shows it.
+    pub start_up: crate::editor::startup::View,
+    /// "Start this show with the computer" was just switched on or off.
+    pub start_up_set: Option<bool>,
+    /// Saved room mappings in the user library (`mappings/`).
+    pub saved_mappings: Vec<crate::mappings::SavedMapping>,
+    /// The "Save room mapping" modal is open.
+    pub save_mapping_open: bool,
+    /// Spot name typed in the Save room mapping modal.
+    pub mapping_name: String,
+    /// Placement reminder note typed in the Save room mapping modal.
+    pub mapping_note: String,
+    /// Whether saving/exporting a mapping bundles companion camera scans.
+    pub mapping_include_scans: bool,
+    /// Pending autofocus for the "Save room spot" spot name field.
+    pub mapping_focus_pending: bool,
+    /// Surface id to jump back to when viewing a content source opened from Surface Inspector.
+    pub return_to_surface: Option<String>,
+    /// Active sub-tab in Step 4, Show.
+    pub show_tab: steps::controllers::ShowTab,
+    /// Whether the top coach strip has been collapsed/dismissed.
+    pub coach_dismissed: bool,
+    /// Global `Ctrl+K` command palette state.
+    pub palette: command_palette::PaletteState,
+    /// Armed touch unlock timestamp inside Show Mode.
+    pub show_unlock_armed: Option<Instant>,
 }
 
 impl Default for PanelState {
     fn default() -> Self {
         let (ffmpeg_tools, ffmpeg_origin) = lumap_sources::video::Tools::discover();
+        let saved_mappings = crate::mappings::mappings_dir()
+            .map(|d| crate::mappings::list_in(&d))
+            .unwrap_or_default();
         Self {
             dialogs: Box::new(NativeDialogs),
             home: false,
@@ -282,12 +461,15 @@ impl Default for PanelState {
             midi_port: String::new(),
             midi_ports: Vec::new(),
             midi_address: "/show/master".into(),
+            cam_address: "/show/master".into(),
             feedback_target: String::new(),
             remote_port: 8080,
             update_mode: crate::update::flow::Mode::default(),
             look: 0,
             library: steps::content::LibraryState::default(),
             scan_sheet: false,
+            scan_careful: false,
+            locate_after_scan: true,
             camera_preview: false,
             camera_tex: None,
             want_camera: false,
@@ -296,11 +478,52 @@ impl Default for PanelState {
             camera_meters: false,
             zone_drag: None,
             scan_ui: scan::ScanUi::default(),
+            song: None,
+            show_minutes: 10.0,
+            show_to_music: true,
+            show_hits: false,
+            cue_scrolled: None,
             record: crate::editor::record::View::default(),
             record_every: None,
             record_folder: String::new(),
             record_folder_set: None,
+            start_up: crate::editor::startup::View::default(),
+            start_up_set: None,
+            saved_mappings,
+            save_mapping_open: false,
+            mapping_name: String::new(),
+            mapping_note: String::new(),
+            mapping_include_scans: true,
+            mapping_focus_pending: false,
+            return_to_surface: None,
+            show_tab: steps::controllers::ShowTab::default(),
+            coach_dismissed: false,
+            palette: command_palette::PaletteState::default(),
+            show_unlock_armed: None,
         }
+    }
+}
+
+impl PanelState {
+    /// Reloads the saved room mappings list from disk.
+    pub fn refresh_mappings(&mut self) {
+        self.saved_mappings = crate::mappings::mappings_dir()
+            .map(|d| crate::mappings::list_in(&d))
+            .unwrap_or_default();
+    }
+
+    /// Opens the "Save room spot" dialog pre-filled from the current show name.
+    pub fn open_save_mapping(&mut self, suggested_name: &str) {
+        if self.mapping_name.trim().is_empty() {
+            self.mapping_name = if suggested_name.trim().is_empty() {
+                "Living room".into()
+            } else {
+                suggested_name.trim().to_string()
+            };
+        }
+        self.mapping_include_scans = true;
+        self.mapping_focus_pending = true;
+        self.save_mapping_open = true;
     }
 }
 
@@ -321,6 +544,27 @@ fn num(editor: &mut Editor, address: &str) -> f64 {
         .unwrap_or(0.0)
 }
 
+/// Commits a coalesced drag or non-drag change to undo history once interaction settles.
+pub(in crate::editor::panels) fn finish_drag(editor: &mut Editor, r: &egui::Response) {
+    if r.drag_stopped() || r.lost_focus() || (r.changed() && !r.dragged()) {
+        editor.commit();
+    }
+}
+
+/// Renders a live-updating source edit from `r`: applies immediately without pushing extra
+/// undo steps while dragging, and commits once on release/focus-loss/click.
+pub(in crate::editor::panels) fn apply_source_drag(
+    editor: &mut Editor,
+    id: &str,
+    r: &egui::Response,
+    f: impl FnOnce(&mut SourceKind),
+) {
+    if r.changed() {
+        editor.edit_source_live(id, false, f);
+    }
+    finish_drag(editor, r);
+}
+
 /// A slider bound to a parameter address, routed through undo.
 fn param_slider(
     ui: &mut egui::Ui,
@@ -334,9 +578,7 @@ fn param_slider(
     if r.changed() {
         editor.set_param(address, ParamValue::Number(v));
     }
-    if r.drag_stopped() || r.lost_focus() {
-        editor.commit();
-    }
+    finish_drag(editor, &r);
 }
 
 fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &str) {
@@ -350,109 +592,18 @@ fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &s
     }
 }
 
-/// Bottom status strip.
-pub fn status_bar(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    canvas: &CanvasState,
-    fps: f32,
-    now: Instant,
-    banner: &crate::update::flow::Banner,
-    check: &crate::update::CheckUi,
-    actions: &mut Actions,
-) {
-    egui::Panel::bottom("lumap-status").show(ui, |ui| {
-        ui.horizontal(|ui| {
-            update_banner(ui, banner, actions);
-            settings::check_button(ui, check, actions, "Check updates");
-            let selected = editor.selected_surfaces();
-            if selected.len() > 1 {
-                ui.label(RichText::new(format!("{} surfaces selected", selected.len())).weak());
-            }
-            ui.separator();
-            crate::theme::pill(
-                ui,
-                &match &editor.osc {
-                    Some(s) => format!("OSC {}", s.local_addr().port()),
-                    None => "OSC off".into(),
-                },
-                false,
-            );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(format!("{fps:.0} fps")).weak());
-                ui.separator();
-                ui.label(RichText::new(format!("{:.0}%", canvas.zoom * 100.0)).weak())
-                    .on_hover_text("Scroll to zoom, middle-drag to pan, 0 to fit");
-                ui.separator();
-                crate::theme::pill(
-                    ui,
-                    if canvas.handles.snap {
-                        "snap on"
-                    } else {
-                        "snap off"
-                    },
-                    false,
-                );
-                ui.separator();
-                if editor.dirty {
-                    let secs = editor.autosave_due_in(now).as_secs();
-                    ui.label(
-                        RichText::new(if editor.path.is_some() {
-                            format!("unsaved · autosave in {secs}s")
-                        } else {
-                            "unsaved".into()
-                        })
-                        .color(crate::theme::SIGNAL),
-                    );
-                } else {
-                    ui.label(RichText::new("saved").weak());
-                }
-            });
-        });
-    });
-}
-
-/// The update offer in the status bar: a line and the choices it allows. Quiet when there is
-/// nothing to say.
-pub(super) fn update_banner(
-    ui: &mut egui::Ui,
-    banner: &crate::update::flow::Banner,
-    actions: &mut Actions,
-) {
-    use crate::update::flow::Banner;
-    use crate::update::Request;
-    let (text, choices): (&str, &[(&str, Request)]) = match banner {
-        Banner::None => return,
-        Banner::Available(t) => (
-            t,
-            &[
-                ("Download", Request::Download),
-                ("Later", Request::Later),
-                ("Skip", Request::Skip),
-            ],
-        ),
-        Banner::Downloading(t) => (t, &[]),
-        Banner::Ready(t) => (
-            t,
-            &[
-                ("Install and restart", Request::Install),
-                ("Later", Request::Later),
-                ("Skip", Request::Skip),
-            ],
-        ),
-    };
-    ui.label(RichText::new(text).color(crate::theme::ACCENT));
-    for (label, request) in choices {
-        if ui.small_button(*label).clicked() {
-            actions.update = Some(*request);
-        }
-    }
-    ui.separator();
-}
+pub use show_mode::show_mode_screen;
+pub(super) use status_bar::update_banner;
+pub use status_bar::{status_bar, StatusBarCtx};
 
 fn describe(kind: &SourceKind) -> String {
     match kind {
-        SourceKind::TestPattern { pattern } => format!("{pattern:?}").to_lowercase(),
+        SourceKind::TestPattern { pattern } => match pattern {
+            TestPattern::Grid => "grid test pattern".to_string(),
+            TestPattern::Bars => "colour bars test pattern".to_string(),
+            TestPattern::Checker => "checker test pattern".to_string(),
+            TestPattern::Ramp => "grey ramp test pattern".to_string(),
+        },
         SourceKind::Solid { color } => {
             format!("solid {:.2} {:.2} {:.2}", color[0], color[1], color[2])
         }
@@ -470,7 +621,7 @@ fn describe(kind: &SourceKind) -> String {
             if playback.paused { " (paused)" } else { "" }
         ),
         SourceKind::Sequence { path, .. } => format!("sequence {path}"),
-        SourceKind::Generator { pattern, .. } => format!("generator {pattern:?}").to_lowercase(),
+        SourceKind::Generator { pattern, .. } => format!("{} generator", pattern.label()),
         SourceKind::Camera { device } => format!(
             "camera {}",
             if device.is_empty() {
@@ -485,6 +636,13 @@ fn describe(kind: &SourceKind) -> String {
         SourceKind::Paint {
             projector, brush, ..
         } => format!("{} paint on {projector}", brush.label()),
+        SourceKind::Clock { face, .. } => format!("clock, {}", face.label().to_lowercase()),
+        SourceKind::Notifications { .. } => "the computer's notifications".to_string(),
+        SourceKind::NoticeGlow { .. } => "a glow at each notification".to_string(),
+        SourceKind::DeviceStatus(d) => format!("device status, {}", d.style.name()),
+        SourceKind::NowPlaying(np) => format!("now playing, {}", np.style.name()),
+        SourceKind::RoomView { content } => format!("{content} over the room"),
+        SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
     }
 }
 
@@ -505,9 +663,10 @@ fn draft_field(
         Some((_, t)) if mine => t.clone(),
         _ => current.to_string(),
     };
+    let w = width.min(ui.available_width().max(40.0));
     let r = ui.add(
         egui::TextEdit::singleline(&mut text)
-            .desired_width(width)
+            .desired_width(w)
             .hint_text(hint),
     );
     if r.changed() {
@@ -538,7 +697,10 @@ fn rename_box(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, id
         } else {
             id.to_string()
         };
-        let r = ui.text_edit_singleline(&mut text).labelled_by(label.id);
+        let w = (ui.available_width() - 8.0).clamp(80.0, 220.0);
+        let r = ui
+            .add(egui::TextEdit::singleline(&mut text).desired_width(w))
+            .labelled_by(label.id);
         if r.changed() {
             state.rename = Some((id.to_string(), text.clone()));
         }
@@ -562,12 +724,17 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
     (
         "Everywhere",
         &[
+            ("Ctrl+K", "Command palette (jump to anything)"),
             ("1 / 2 / 3 / 4", "Setup / Map / Content / Show"),
-            ("Ctrl+Z / Ctrl+Y", "Undo / redo"),
-            ("Ctrl+N / Ctrl+O / Ctrl+S", "New / open / save"),
+            ("Ctrl+Z", "Undo"),
+            ("Ctrl+Y / Ctrl+Shift+Z", "Redo"),
+            ("Ctrl+N / Ctrl+O", "New / open show"),
+            ("Ctrl+S / Ctrl+Shift+S", "Save / save as"),
             ("B", "Blackout"),
+            ("A", "Show or hide the ambient scene"),
+            ("M", "Ambient sound on and off"),
             ("R", "Record the show (twice to stop when live)"),
-            ("?", "This list"),
+            ("? / F1", "This list"),
         ],
     ),
     (
@@ -598,7 +765,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("G / S", "Grid / snapping"),
             ("L", "Lock or unlock the selected surface"),
             ("Ctrl+D", "Duplicate the selected surface"),
-            ("Delete", "Delete the selection"),
+            ("Delete / Backspace", "Delete the selection"),
         ],
     ),
     (
@@ -607,6 +774,15 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Space", "GO: fade to the next cue"),
             ("F10", "Go live without the check"),
             ("Escape twice", "Leave show mode"),
+        ],
+    ),
+    (
+        "Built-in game mode",
+        &[
+            ("Left / Right or A / D", "Move paddle / ship"),
+            ("Space", "Launch ball / fire"),
+            ("R", "Restart game"),
+            ("Escape", "Stop game"),
         ],
     ),
 ];
@@ -628,73 +804,7 @@ pub fn drop_overlay(ctx: &egui::Context) {
     );
 }
 
-pub fn show_mode_screen(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    fps: f32,
-    record: &crate::editor::record::View,
-) {
-    egui::CentralPanel::default()
-        .frame(egui::Frame::NONE.fill(crate::theme::INK))
-        .show(ui, |ui| {
-            ui.vertical_centered(|ui| {
-                ui.add_space(ui.available_height() * 0.3);
-                ui.label(
-                    RichText::new("REX TECHNOLOGIES")
-                        .size(11.0)
-                        .family(crate::theme::strong_family())
-                        .color(crate::theme::SIGNAL),
-                );
-                ui.label(
-                    RichText::new("SHOW MODE")
-                        .size(32.0)
-                        .family(crate::theme::strong_family())
-                        .color(crate::theme::TEXT),
-                );
-                ui.label(
-                    RichText::new(&editor.project.name)
-                        .size(18.0)
-                        .color(crate::theme::MUTED),
-                );
-                ui.add_space(12.0);
-                ui.label(
-                    RichText::new(format!(
-                        "{} projector window(s) · {fps:.0} fps",
-                        editor.open_outputs.len()
-                    ))
-                    .color(crate::theme::MUTED),
-                );
-                ui.label(
-                    RichText::new(match &editor.osc {
-                        Some(s) => format!("OSC on {}", s.local_addr()),
-                        None => "OSC off".into(),
-                    })
-                    .color(crate::theme::MUTED),
-                );
-                if editor.project.blackout {
-                    crate::theme::pill(ui, "BLACKOUT", true);
-                }
-                if let Some(pill) = record.pill() {
-                    crate::theme::pill(ui, &pill, true);
-                    ui.label(
-                        RichText::new("Recording · press R twice to stop")
-                            .small()
-                            .color(crate::theme::MUTED),
-                    );
-                }
-                ui.add_space(8.0);
-                ui.label(
-                    RichText::new("Locked · press Escape twice to leave")
-                        .small()
-                        .color(crate::theme::MUTED),
-                );
-                ui.add_space(12.0);
-                ui.label(RichText::new(&editor.status).color(crate::theme::MUTED));
-            });
-        });
-}
-
-mod dialogs;
+pub mod command_palette;
 pub mod golive;
 mod inspectors;
 pub mod looks;
@@ -707,4 +817,8 @@ pub mod steps;
 pub use dialogs::dialogs;
 pub use inspectors::inspector;
 pub use settings::settings_window;
-pub use start::start_page;
+pub use start::{start_page, StartPageCtx};
+
+mod dialogs;
+mod show_mode;
+mod status_bar;

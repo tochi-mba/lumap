@@ -139,6 +139,7 @@ fn install_panic_hook() {
             thread.name().unwrap_or("unnamed")
         );
         log::logger().flush();
+        crate::recover::after_panic(info.location().map(std::panic::Location::file));
         previous(info);
     }));
 }
@@ -367,15 +368,22 @@ mod tests {
     }
 
     #[test]
-    fn initialized_logger_writes_and_keeps_recent_lines() {
-        let Some(path) = init() else {
-            panic!("a run log should be available");
+    fn open_file_writes_inside_chosen_directory_without_touching_user_logs() {
+        use std::io::Write;
+        let Ok(dir) = tempfile::tempdir() else {
+            panic!("tempdir");
         };
-        log::error!(target: "lumap::logging::test", "logger smoke test");
-        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let Some((mut file, path)) = open_file(dir.path()) else {
+            panic!("open_file");
+        };
+        if let Err(err) = writeln!(file, "INFO lumap::logging::test logger smoke test") {
+            panic!("write log line: {err}");
+        }
+        drop(file);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            panic!("read log line");
+        };
+        assert!(path.starts_with(dir.path()));
         assert!(text.contains("logger smoke test"), "{text:?}");
-        assert!(recent(10, Level::Trace, Some("smoke test"))
-            .iter()
-            .any(|line| line.contains("logger smoke test")));
     }
 }

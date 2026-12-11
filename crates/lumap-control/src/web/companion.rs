@@ -1,0 +1,279 @@
+use serde::Deserialize;
+use std::sync::Mutex;
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionMoveBody {
+    x: Option<f32>,
+    y: Option<f32>,
+    surface: Option<String>,
+    size: Option<[f32; 2]>,
+    instant: bool,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionSayBody {
+    text: String,
+    mood: Option<String>,
+    duration: Option<f64>,
+    speak: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionCardBody {
+    title: String,
+    body: String,
+    bullets: Vec<String>,
+    progress: Option<f32>,
+    clear: bool,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionMoodBody {
+    mood: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionAvatarBody {
+    path: String,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionDeadZoneBody {
+    label: Option<String>,
+    rect: Option<[f32; 4]>,
+    reason: Option<String>,
+    remove: Option<String>,
+    clear: bool,
+}
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct CompanionSurfacePolicyBody {
+    allow: Option<Vec<String>>,
+    block: Option<Vec<String>>,
+    clear: bool,
+}
+
+fn parse_dead_zone_command(body: &str) -> Result<lumap_core::companion::CompanionCommand, String> {
+    use lumap_core::companion::{CompanionCommand, DeadZoneReason};
+    let b: CompanionDeadZoneBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+    if b.clear {
+        return Ok(CompanionCommand::ClearDeadZones);
+    }
+    if let Some(id) = b.remove {
+        return Ok(CompanionCommand::RemoveDeadZone(id));
+    }
+    let rect = b
+        .rect
+        .ok_or_else(|| "give rect [x, y, w, h], remove, or clear".to_string())?;
+    if rect.iter().any(|v| !v.is_finite()) || rect[2] <= 0.0 || rect[3] <= 0.0 {
+        return Err("rect [x, y, w, h] must be finite with positive width/height".into());
+    }
+    let reason = match b.reason {
+        Some(ref r) => {
+            DeadZoneReason::parse(r).ok_or_else(|| format!("unknown dead zone reason {r:?}"))?
+        }
+        None => DeadZoneReason::UserBlocked,
+    };
+    Ok(CompanionCommand::AddDeadZone {
+        label: b.label.unwrap_or_else(|| "Dead zone".into()),
+        rect,
+        reason,
+    })
+}
+
+pub(super) fn companion_json_reply(
+    value: Option<&serde_json::Value>,
+    fallback: &serde_json::Value,
+) -> (u16, &'static str, String) {
+    let text = match value {
+        Some(v) => serde_json::to_string(v).unwrap_or_else(|_| "{}".into()),
+        None => serde_json::to_string(fallback).unwrap_or_else(|_| "{}".into()),
+    };
+    (200, "application/json", text)
+}
+
+pub(super) fn companion_events_reply(
+    value: Option<&serde_json::Value>,
+    query: Option<&str>,
+) -> (u16, &'static str, String) {
+    let mut since = 0_u64;
+    if let Some(q) = query {
+        for pair in q.split('&').filter(|s| !s.is_empty()) {
+            let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+            if k == "since" {
+                since = match v.parse::<u64>() {
+                    Ok(n) => n,
+                    Err(_) => {
+                        return (
+                            400,
+                            "application/json",
+                            r#"{"error":"since must be an unsigned integer"}"#.into(),
+                        );
+                    }
+                };
+            } else {
+                return (
+                    400,
+                    "application/json",
+                    format!("{{\"error\":{:?}}}", format!("unknown parameter {k}")),
+                );
+            }
+        }
+    }
+    let Some(val) = value else {
+        return companion_json_reply(
+            None,
+            &serde_json::json!({
+                "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                "latest_seq": 0,
+                "events": []
+            }),
+        );
+    };
+    if since == 0 {
+        return companion_json_reply(Some(val), &serde_json::json!({}));
+    }
+    let filtered: Vec<serde_json::Value> = val
+        .get("events")
+        .and_then(serde_json::Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter(|ev| ev.get("seq").and_then(serde_json::Value::as_u64) > Some(since))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    let payload = serde_json::json!({
+        "protocol": val
+            .get("protocol")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(lumap_core::companion::PROTOCOL_VERSION),
+        "latest_seq": val
+            .get("latest_seq")
+            .and_then(serde_json::Value::as_u64)
+            .unwrap_or(0),
+        "events": filtered,
+    });
+    (
+        200,
+        "application/json",
+        serde_json::to_string(&payload).unwrap_or_else(|_| "{}".into()),
+    )
+}
+
+pub(super) fn parse_companion_command(
+    path: &str,
+    body: &str,
+) -> Result<lumap_core::companion::CompanionCommand, String> {
+    use lumap_core::companion::{CompanionCommand, CompanionMood};
+    match path {
+        "/api/companion/move" => {
+            let b: CompanionMoveBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            if let Some(s) = b.size {
+                if !s[0].is_finite() || !s[1].is_finite() {
+                    return Err("size must be finite".into());
+                }
+            }
+            if b.x.is_some_and(|v| !v.is_finite()) || b.y.is_some_and(|v| !v.is_finite()) {
+                return Err("coordinates must be finite".into());
+            }
+            if b.x.is_none() && b.y.is_none() && b.surface.is_none() && b.size.is_none() {
+                return Err("give x/y, surface, or size".into());
+            }
+            Ok(CompanionCommand::Move {
+                x: b.x,
+                y: b.y,
+                surface: b.surface,
+                size: b.size,
+                instant: b.instant,
+            })
+        }
+        "/api/companion/say" => {
+            let b: CompanionSayBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            let mood = match b.mood {
+                Some(ref m) => {
+                    Some(CompanionMood::parse(m).ok_or_else(|| format!("unknown mood {m:?}"))?)
+                }
+                None => None,
+            };
+            if b.duration.is_some_and(|d| !d.is_finite() || d <= 0.0) {
+                return Err("duration must be positive".into());
+            }
+            Ok(CompanionCommand::Say {
+                text: b.text,
+                mood,
+                duration: b.duration,
+                speak: b.speak,
+            })
+        }
+        "/api/companion/card" => {
+            let b: CompanionCardBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            Ok(CompanionCommand::Card {
+                title: b.title,
+                body: b.body,
+                bullets: b.bullets,
+                progress: b.progress.filter(|p| p.is_finite()),
+                clear: b.clear,
+            })
+        }
+        "/api/companion/mood" => {
+            let b: CompanionMoodBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            let mood = CompanionMood::parse(&b.mood)
+                .ok_or_else(|| format!("unknown mood {:?}", b.mood))?;
+            Ok(CompanionCommand::SetMood(mood))
+        }
+        "/api/companion/avatar" => {
+            let b: CompanionAvatarBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            Ok(CompanionCommand::SetAvatar(b.path))
+        }
+        "/api/companion/dead_zones" => parse_dead_zone_command(body),
+        "/api/companion/vision" => {
+            let patch: lumap_core::companion::CompanionVisionPatch =
+                serde_json::from_str(body).map_err(|e| e.to_string())?;
+            Ok(CompanionCommand::SetVision(Box::new(patch)))
+        }
+        "/api/companion/surfaces" => {
+            let b: CompanionSurfacePolicyBody =
+                serde_json::from_str(body).map_err(|e| e.to_string())?;
+            Ok(CompanionCommand::SetSurfacePolicy {
+                allow: b.allow,
+                block: b.block,
+                clear: b.clear,
+            })
+        }
+        _ => Err("unknown companion route".into()),
+    }
+}
+
+pub(super) fn companion_view_response(
+    view: &Mutex<Option<Vec<u8>>>,
+) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+    let png = view.lock().ok().and_then(|g| g.clone());
+    let mut response = if let Some(bytes) = png {
+        let mut r = tiny_http::Response::from_data(bytes).with_status_code(200);
+        if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", "image/png") {
+            r = r.with_header(h);
+        }
+        r
+    } else {
+        let mut r = tiny_http::Response::from_string(
+            r#"{"error":"companion vision image not ready or disabled"}"#,
+        )
+        .with_status_code(503);
+        if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", "application/json") {
+            r = r.with_header(h);
+        }
+        r
+    };
+    if let Ok(h) = tiny_http::Header::from_bytes("Cache-Control", "no-store") {
+        response = response.with_header(h);
+    }
+    response
+}

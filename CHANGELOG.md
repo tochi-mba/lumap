@@ -6,12 +6,282 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
-### Added
+## [0.8.0] - 2026-12-11
 
+### Added
+- **Responsive desktop layout, widget scaling & phone remote completeness**:
+  - Clamped side panels, floating action bars, modals (*Settings*, *Go live*, *Command palette*, *Keyboard shortcuts*, *Scan*, *Alignment*), canvas legends/tooltips, and toast stack across `800×500`–`4K` windows, plus Bezier drop-target perimeter outlines and `tex.set` live camera preview reuse.
+  - Hardened extreme widget aspect ratios (`0.2×`–`20×` and non-finite guards) across `NowPlaying`, `DeviceStatus`, and `shape_of` (including `BezierMesh` surfaces), and added an explicit `#ambient-sound-level-pct` percentage readout and responsive breakpoints (`≤ 380 px` / `≥ 720 px`) to the phone remote (`remote.html`).
+- **Power & Energy Saver mode & automatic controller lightbar dimming**:
+  - Added *Power & Energy Saver* settings (`Auto`, `Always on`, `Off`, configurable laptop and controller battery thresholds, controller lightbar dimming toggle, and idle editor preview throttling) in *Settings*.
+  - Automatically dims connected DualShock / DualSense lightbars (to 35 %, or 15 % under 10 % battery) when OS Energy Saver is active or laptop/controller batteries drop below threshold; never dims projector walls or live Show Mode playback.
+- **Unified REX UI/UX polish, Command Palette, Show Mode Operator Deck & Phone Remote parity**:
+  - **Command Palette (`Ctrl+K`) & global chrome**: added fuzzy `Ctrl+K` modal jumping directly to any step, Step 4 sub-tab, surface, cue, canvas overlay, saved spot, or action; stabilised top step tab widths so checkmarks never shift labels; added collapsible top coach bar (`×` / *Menu ▸ Show coach bar*), unified bottom-right toast stack, clickable status-bar pills (*OSC*, zoom `%`, *snap*, *unsaved*), scrollable *Settings* (with *Browse…* buttons) & *Go live* checklist (with heaviest-source FPS attribution), clickable projector cards in Setup, and expanded Welcome *Start from a saved spot* / *Recent shows* with per-row removal.
+  - **Focused Canvas, Content Library & Scan Diagnostics**: split Step 2–3 toolbar actions into *View* (`Edit on the wall`, `Stage view`, `Fit view`) and compact diagnostic strips (*Scan views* & *Overlays* with *Focus map* + *Preview focus* + hover blur tooltip + *Unreached shadow areas* + *Room features*); redesigned Step 3 Content library into visual thumbnail cards grouped by *All*, *Scenes*, *Illusions*, *Generators*, *Widgets*, and *Media* with room-readiness badges; unified mapped *Room spots & backups* across Menu and Map; added interactive canvas dead-zone & Companion anchor handles plus an off-thread *What your AI sees* live preview.
+  - **Step 4 Organisation, Ergonomics & Booth Controls**: reorganised Step 4 into *Show*, *Room*, *Interactive*, and *Control* sub-tabs with a persistent *← Back to Show* breadcrumb on surface edits, unified *Room Lamp* configuration, project-populated Automation trigger/action pickers, two-line 310 px Ambient piece cards with percent sliders, drag-to-reorder Music tracks with live Jukebox progress, disabled-reason hints & summary on *Show maker*, *Open recordings folder*, click-to-edit cue lamp swatches, and a scrollable Show Mode booth deck (*GO*, *Stop fade*, *Blackout*, *Master*, *Record*, *Ambient*, collapsible QR remote, Escape countdown banner, and two-tap touch *Unlock editor*).
+  - **REX Phone Remote (`crates/lumap-control/assets/remote.html`)**: restyled into the REX dark palette with a sticky *GO* / *Stop fade* (`POST /api/cue/stop`) / *Blackout* bar, four mobile tabs (*Show*, *Room*, *Companion*, *Game*), keyed in-place cue reconciliation (no DOM reset mid-tap), pruned/toggleable Output and Surface controls, Room *Ambient* / *Room Lamp* / quick *Automations* notice controls, *Companion* mood/say/card/tap-to-move pad & opt-in live vision preview, and continuous `pointerdown`/`pointerup` Gamepad steering.
+- **Granular AI Companion vision simulation & masking (`lumap.companion.v1`)**:
+  - Added *What your AI sees* controls in Step 4 (*AI Companion*), `[companion.vision]`, `GET /api/companion/view.png`, `GET /api/companion/zones`, `GET /api/companion/events?since=`, `POST /api/companion/{vision,surfaces}`, `GET /lab/companion/view.png`, `GET /lab/companion/zones.json`, `GET /lab/companion/events.json?since=`, and updated Python/Node SDK clients (`view_png`, `zones`, `events`, `set_vision`, `set_surface_policy`).
+  - Added automatic show-pause (`pause_during_show`), configurable inactivity sleep (`idle_sleep_seconds`), scanned high-clutter keep-dark avoidance (`auto_avoid_clutter`), adaptive speech-bubble legibility scaling (`adaptive_text_scale`), and scanned `room_features` in `zones`.
+  - Users and developers can toggle Simulated Wall (focus blur + cast shadows + room washout), Clean Projector, Split Compare, or Live Camera (privacy-gated); independently mask out blurry zones, shadowed zones, user dead zones, or unmapped areas as pure black, transparent PNG cutout, or dimmed hatch; allow or block individual mapped surfaces; overlay surfaces/dead zones/safe spots; and inspect a live *Preview what your AI sees* thumbnail right in the editor.
+- **Batch 1 room-mapping & automation upgrades**:
+  - **Room features (`room_features`)**: extracts ledges, thin horizontal lips, corners, and keep-dark clutter zones from ready projector scans (`/lab/scan/<id>/features.json`), surfaced in Step 3 (*Room features* with *Put light here* shortcuts).
+  - **Unreached shadow areas (`unreached`)**: computes per-scan unreached camera pixels and occluding edges (`/lab/scan/<id>/unreached.png`), attaches `occlusion` notes to surfaces in `/lab/state`, and warns beside occluded surfaces in Step 2 (*Map*).
+  - **Snap outlines to edges & Level text surfaces**: *Snap to edges* (`{"do": "snap_edges"}`) pulls each quad side onto the strongest edge in the scan's white photo, and *Make level* (`{"do": "make_level"}`) squares tilted surfaces to real horizontal and vertical on the scanned wall.
+  - **Automations (`When -> IF -> Then`)**: expanded IFTTT rules with sun events, weekday/time schedules, battery-low, Wi-Fi lost, room-empty, music, and projector-moved triggers; `TimeBetween` / `AmbientIs` / `ShowRunning` conditions; `run_during_show` protection (rules pause during shows unless enabled); `Blackout`, `ShowSurface`, and `FlashSurface` actions; five built-in templates (`sunset_evening`, `messages_hallway`, `battery_low_status`, `nobody_home_blackout`, `friday_night_mix`), last-fired timestamps, and *Try it* buttons.
+- **Saved room spots, Export & Import (`lumap-map.toml`)**: move a projector between locations and recall calibrated setups (projector placement, blends, colour balance, surface warps/masks/pins, plus companion camera scans) in one click from Step 2 (*Mappings* toolbar menu & *Room spots & backups*), *Menu ▸ Room mappings*, the welcome screen's *Start from a saved spot* card, drag-and-drop onto any window, `/lab/act` (`save_mapping`, `apply_mapping`, `export_mapping`, `import_mapping`, `delete_mapping`), or CLI (`lumap export-mapping`, `lumap import-mapping`, `lumap mappings`). Applying a spot onto a show preserves existing surface content assignments by id.
+- Forty-five built-in looks and out-of-the-box live widgets:
+  - **Curated Scenes (`Scenes`)**: twenty-one photorealistic architectural, deep-sea, cosmic, story-driven, and sculptural projection looks bundled directly into lumap with zero external media needed — *Astrolabe vault*, *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*, *Cartographer compass*, *Abyssal hallway*, *Orbital airlock*, *Escher stairwell*, *Bioluminescent jelly*, *Monolith rift*, *Floating Saturn*, *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*, *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, and *Lantern attic village*.
+  - **View-independent Optical Illusions (`Illusions`)**: seven comfortable, contrast-capped motion illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, and *Waterfall drift*) that hold their effect from anywhere in the room.
+  - **Now Playing widget (`now_playing`)**: native live panel reading the computer's active media session (title, artist, source app, album art thumbnail, timeline progress, and playing/paused state via WinRT SMTC) and master speaker volume/mute state via CoreAudio, rendered alongside an animated harmonic spectrum visualizer across four styles (*Atelier*, *Minimal*, *Neon*, *Retro*) with live `/source/<id>/*` parameters (`style`, `show_art`, `show_visualizer`, `show_volume`, `show_progress`, `color`, `peak`, `wide`).
+  - **Content Library Widgets & Ambient Settings shortcut**: a dedicated *Widgets* filter tab in Step 3 lets users click or drag live widgets (*Now playing*, *Device status*, clocks, notifications) onto any surface with automatic aspect measurement, and Step 4's Ambient card adds a *Settings* shortcut on every piece to customize it live in place.
+- A designed notifications banner. *Banner style* (`style`: `rich`, the default, or `plain`) draws the app's name in small capitals in a rounded outline of the app's own colour (60 % of the letters' height), the title in Inter SemiBold with an underline that draws itself, a small dot, and the body in Inter Regular, on a feathered plate of the accent at about a tenth of full light. Each app's colour comes from a stable hash of its name onto 12 OKLCh hues at one lightness and chroma (*A colour for each app*, `app_colours`); a framed picture's colours win when the words follow the frame. *Banner entrance* (`entrance`: `sweep`, `rise`, `none`) brings a new notification in on its first pass in under 0.9 s: a soft light bar that leaves the words behind it, or letters rising 6 px one after another. A slow glint crosses the letters once a pass, a spark leads the line and a pulsing new-badge dot fades after the first pass, none brighter than the words. `plate` turns the plate off. Each is a parameter address and an inspector control; no schema bump. The em dash between title and body is gone, and dashes in a notification's own text are cleaned out (a pause becomes the dot, a range a hyphen). `plain` keeps the first look with a dot for the dash.
+- The notifications glow flashes the whole surface twice to its cap (0.42 s apart, under three flashes a second) the moment a notification arrives, before its slower swell and heartbeat, so a hallway lights up unmistakably. Its `style` follows the banner's, so its timing still matches the banner's crossing exactly.
+- The scan checks itself. After a full scan lumap scores the projector's picture for doubt in 64 px tiles (unread or guessed, coarse-only, neighbours disagreeing, glare, washed out, too dark, depth edges, weighted along surface outlines), joins them into boxes and reads the worst again close up, one by one, each with settings of its own (glare dimmed to 110 or lower on black, dark and washed places at full level photographed slowly, finer stripes at edges), at most 6 places and about 4 minutes. Each box is lit and dark first and left, "too bright here to read", where the projector adds under 3 grey levels. A close-up is merged only where it agrees with the map around it (finer beats coarse, holes filled, disagreement flagged and left), the map is rebuilt and `scan.toml` records each place (`[[closeups]]`). The sheet names the places and the time left and can *Skip the close-up checks*; *Check unsure places close up after a scan* in Settings turns it off; *Scan closer* on a surface's inspector and the lab's `{"do": "scan_closer"}` check one surface or box by hand; `{"closeups": false}` on `/lab/scan` leaves them out.
+- Device status: a new piece of content, `device_status`, a live panel of the laptop's battery, its Wi-Fi and the phone's battery (through Phone Link), drawn by lumap itself in one of four styles: *Orb* (a glass orb of liquid, a beacon whose rings follow the signal, a phone filling up), *Minimal* (line icons in a thick ring gauge), *Neon* (glowing tubes that flicker when something changes) and *Retro* (pixel-art segments and LCD digits). Each state moves in its own way: charging flows and pulses upward, full glows calmly, low breathes amber, critical pulses red once a second (never a flash), weak Wi-Fi stutters, offline and an unlinked phone fade in and out crossed through; plugging in sends a spark into the icon and every change has a short animation of its own. The items show or hide one by one, labels are optional, the Wi-Fi network's name is off the wall unless *Show the network name* is ticked, and `color` and `peak` set its colour and brightness cap; the panel lays itself out in a row or a stack by the shape of the place it is put on. Every setting is a live address (`/source/<id>/style`, `show_laptop`, `show_wifi`, `show_phone`, `show_labels`, `show_ssid`, `color`, `peak`, `layout`, `wide`). The readings are taken on a thread every 20 seconds on Windows (WMI, `netsh`, and only the battery line of Phone Link's Start menu card); elsewhere every item says unknown. The lab's `{"kind": "device_status", "style": "neon"}` content puts one on the wall with `ambient_put`.
+- Framed notification pictures. A notification's picture now fills most of the banner's height (*Picture size*, `picture_scale` 0.92, `/source/<id>/picture_scale`), whole and in its own shape (wide ones fitted, not cropped), drawn at the size shown rather than blown up from a 128 px thumbnail, and in its own colours: no longer tinted by the letters, the brightness cap scales its OKLab colour evenly so hue and saturation survive, with a gentle contrast lift for a grey wall. *Frame notification pictures* (`frame`, on) sets it in a dark mat (8 % of its short side, the bottom a quarter heavier) and a thin frame (4 %) with concentric rounded corners and a soft glow. The frame's colour comes from the picture: a seeded k-means (k = 5, OKLab, vivid samples weighted up) finds its palette, the most chromatic swatch with a real share is its accent, and *Frame colour* (`frame_harmony`: `auto`, `analogous` +-30 degrees, `complementary` 180, `split` +-150; auto picks complementary for grey or one-hue pictures, analogous for busy saturated ones, split between) turns its OKLCh hue; the lightness is the one nearest 0.68 that is at least 0.12 OKLab Delta E from the picture's edge and 4.5:1 against a dark wall, with chroma lowered at fixed lightness and hue until it is in sRGB gamut. *Words follow the frame colour* (`text_follows_frame`, on) draws the app name in the frame colour and the words in a lighter tint of it. Each is a parameter address and an inspector control; no schema bump. The glow's timing counts the frame.
+- Camera rotation: a phone mounted on its side shows the room upright. *Rotate left* and *Rotate right* under the camera in Setup turn its picture a quarter at a time, *Mirror* flips it, and each turn finds the black bars a portrait phone sends either side of the room and cuts them off. Once a projector is scanned, *Rotate to match the projector* offers the turn that puts the projector's top at the top. Kept in the show as `[camera.view]` (`turn`, `mirror`, `crop`; no schema change) and applied where camera pictures enter lumap, so every view, scan, check, lab photo and recording sees the room upright. A scan keeps the view it was taken in (`scan.toml`'s `view`) and is not used while the camera is turned another way: the card says to scan again, and turning back brings it back. The lab's `{"do": "camera_rotation", "degrees": 90}` sets it.
+- Careful scan, for daylight. A scan turns careful by itself when its white and black photos show a bright room where much of what the projector lights is washed out (pale paint near the top of the camera's range, the projector adding a few levels): each stripe is photographed slowly (a 1.8 s settle after the camera shows it, the median of seven frames), stripes three levels apart are read, the finest three pairs are left out, and places that read only the coarse stripes are kept as lower-rank readings. Laid over the projector's earlier scan from the same place, it fills where that one read nothing. *Scan carefully (slower, for daylight)* under *Scan the room*, *Try again carefully* on a failed scan, and `{"careful": true}` on `/lab/scan` ask for it; the sheet shows *careful, for daylight* and the time left at the careful pace, and `scan.toml` says `careful` and `merged`.
+- Focus map and Preview focus, on the canvas toolbar once a projector is scanned. *Focus map* lays the scan's measured focus over the canvas (clear where sharp, signal where soft, live where blurred, grey where unread) with a key in projector pixels of blur, and the blur under the pointer. *Preview focus* draws the canvas and stage previews blurred place by place by that blur (a GPU mip-pyramid pass, never on the projectors), so text and fine lines can be tried where they will go. The lab's state reports both as `focus_view`.
+- Alignment check: does every side sit on its real edge? *Check alignment of all surfaces* (Setup and Map, nothing selected) or *Check this surface's alignment* (a surface's inspector) projects the outlines as thin lines on grey, photographs them with and without, and measures every side against the object's edge sample by sample in camera pixels: a straight side as offsets at its two ends (a slanted landing is straightened), a curved outline point by point. The sheet shows the photo with each side in signal (within 1 px), the live colour (off) or grey (not measured) and its offset, and says why a side was not measured (on the projector's frame, outside the scan, too short, no edge, no line, over-exposed): never counted as aligned. *Apply corrections* moves corners, mask points or a mesh's edge as one undo step, *Check again* measures afresh, *Apply and check until aligned* repeats up to three rounds. The lab's `{"do": "align_check"}` answers per-side offsets as JSON. The maths is `lumap_vision::align`, the show skill's `side_samples` / `end_offsets` / `nudge_curve` loop with tests.
+- Two modern clock faces. Orbit is a dial of hour dots and two hands, with the minute counting down round the rim as a ring of dots that a bright one eats, one a second. Pulse is hours and minutes with a colon that ticks and tocks (and swells every ten seconds), and the minute running down in a row of dots underneath. Neither shows seconds as numbers. Both are in the ambient step's menu and the lab's `"face":"orbit"` / `"pulse"`.
+- Notification pictures: a notification that carries a picture (a photo or GIF a phone message sends through Phone Link, read from the toast's hero or inline image) shows it on the banner as a rounded thumbnail at the head of its words, travelling with them on every pass, a GIF playing as it goes. Tinted by the letters' colour, held under `image_peak` (0.6, `/source/<id>/image_peak`) and faded with the words; decoded off the frame thread, no larger than 512 px and 8 MB. *Show notification pictures* (`images`, `/source/<id>/images`) turns them off for privacy. The glow keeps time with the picture's width. The lab's `notice` takes `"image": "<path>"`.
+- Notifications glow: the banner's companion for far, out-of-focus places (doors down a hallway). No words: each notification swells from the surface's centre in two or three easing rings, breathes with a heartbeat for as long as the banner scrolls it, then fades over 1.5 s; another one mid-glow swells again without a jump. Warm amber by default, capped at `peak` 0.6 (`/source/<id>/peak`). *Notifications glow* in the ambient menu, `{"kind":"notice_glow"}` in the lab.
+- Notifications banner: an ambient piece that shows the computer's own notifications as they arrive, scrolling across in large letters on a dark band (Windows; nothing is logged). The lab's `notice` action shows a test one.
+- Lab photos: a phone camera that drops to a sign part way through a photo is waited for (and restarted once) instead of answering 503 at once.
+- Ambient changes made while live (a piece, a sound, the mute) are written into the show file two seconds after the last one, like a projector's settings, so a restart brings the scene back as it was.
+- Ambient sound: a piece of the ambient scene can make a sound, heard from where it is on the wall (left or right) and as near or far as it is (farther is quieter and duller). A sound can follow a track so it moves with a character and goes muffled while it is hidden. *Ambient sound* in the top bar and the show-mode screen, the M key, `/ambient/sound` and the lab mute it; *Ambient sound level* and `/ambient/sound_level` set how loud.
+
+### Performance
+- **GPU preview target bucketing, Eco gating & off-thread whole-room compose**:
+  - Bucketed non-output preview/stage GPU targets to 64 px steps, clamped `GpuRenderer::render_to_image` and composite targets to `max_texture_dimension_2d`, and pruned stale GPU composite/focus targets when outputs change.
+  - Cached `RoomOptics::max_blur` instead of scanning `BlurField` per frame, moved `room_canvas` software composition onto a background worker thread with `tex.set` reuse and Eco cadence throttling, gated Companion remote PNG/preview renders on Eco mode, cached failed Companion avatar paths against repeated disk lookups, and hashed Companion surface/dead-zone/policy state for immediate `SafeMap` invalidation.
+- **End-to-end runtime optimization suite**:
+  - Eliminated unnecessary idle UI repaints, throttled Content-step library polling, offloaded phone remote JPEG/RGBA encoding and companion vision previews off the UI thread, cached focus zoom previews & scene geometry, and reused GPU source textures, mask buffers, and focus-pyramid intermediate textures.
+  - Added a persistent worker pool with stripe buffer recycling for CPU frame generators (`Frame::from_fn_shared`), incremental `SourceSet::reload_diff` reloads that keep unchanged cameras/videos/widgets running, `rests()` gating on widgets and `speed == 0` sources, `O(w * h)` sliding-window `Canvas` blur and tight arc/outline bounds, pre-sampled 256×256 curated JPEG caches, and allocation-free buffer reuse across cue fades, `SafeMap` 2D summed-area tables, `EdgeBlend` LUTs, and `lumap-vision` / scan pipelines.
+
+- **Soft surfaces are known.** Each surface now gets its own share of the scan's troubles and
+  its focus. A surface out of the projector's focus, or one the scan read badly over, is
+  flagged in its inspector and in the Content step's library ("box is out of focus: no text
+  or thin lines"). The show maker keeps chases, outlines and other thin looks off it.
+
+- **Whole room on the canvas.** Step 2's *Whole room* toggle shows the room as the camera sees
+  it, lit by every scanned projector's output at once, with each surface outlined where the
+  camera sees it (the selected one in signal). A click on the picture selects the surface
+  there, whichever projector throws it.
+
+- **A room comes back by itself after a restart.** *Settings ▸ Start with Windows* (and an
+  installer option) starts lumap when Windows starts, straight into
+  `lumap show <file> --start-up`: live, the ambient scene up at once, every projector window
+  on the display it was placed on (waiting for a projector that wakes late, and finding a
+  display Windows numbered afresh), and the show's camera when it answers. Nothing waits for
+  the camera. `lumap show` with no file goes live with the show opened last.
+
+- **Projector settings changed live are saved.** A soft edge, the blend gamma or a projector's
+  colour changed in show mode from the phone, OSC, MIDI or the lab is written to the show file
+  by itself two seconds after the last change, and when show mode ends or lumap closes. Nothing
+  else of the live show is.
+
+- **Design on the room.** A `room_view` source lays content over the camera's picture of the
+  whole room; every projector with a scan shows its share, warped through its scan's
+  camera-to-projector map, so one piece of content spans every surface and projector. Cells of
+  the warp that straddle a depth step of more than about 14 camera pixels are left out, so
+  content does not smear across the edge of something in front of the wall. Library ▸ *Design
+  on the room* lays content over every scanned projector in one step; `lumap render` draws room
+  views from the scans beside the show. A golden case (`room-view`) draws through a made-up
+  scan of a wall with a box in front of it.
+
+- **Edges of the room.** A `room_edges` source finds the room's edges in a scan's photo with
+  the projector dark (`black.png`) and runs a soft light along them, in camera space, as content
+  for a room view. Its light's speed is live at `/source/<id>/speed`.
+
+- **Recordings show the show, not the room.** A recording is cut to where the projectors
+  show (the mapped surfaces as the camera sees them, else all their light), with a margin, at the camera picture's own shape, so the film is the projection and
+  plays like any other video. `lumap crop-recording VIDEO SHOW` does the same to a recording
+  made before.
+
+- **A shared to-do list for everyone working on lumap.** `todo/` holds one file per task and
+  `scripts/todo.py` lists, claims and finishes them; a claim is atomic and seen from every
+  worktree at once, so several agents can work from the list without taking the same task.
+  CI checks the list.
+
+- **A projector that moved since its scan is said to have.** `POST /lab/projector_check`
+  puts a projector white then black for a photo each and compares where its light lands with
+  where it landed at the scan, the camera's own move taken out, so a knocked, re-zoomed or
+  keystoned projector is caught in seconds, before a show, without scanning again. By day,
+  when the camera sees its light only on the dark surfaces, that is not taken for a move: it
+  says so, or that it cannot tell in this light.
+
+- **A surface's crop can be set live.** `/surface/<id>/crop/x`, `y`, `w` and `h` (0 to 1 of
+  the source) are parameters like any other, for OSC, MIDI, cues, undo and the lab; the
+  crop is kept inside its source.
+
+- **The camera can be held off.** `{"do": "camera", "busy": true}` in the lab closes the
+  camera and makes everything that would use it say at once that it is busy (the phone is
+  taking a call) until it is released. The lab's state also says in plain words when the
+  camera has moved since the scans and what that puts off.
+
+- **Where the projector is out of focus is known.** A scan now measures how much contrast
+  each stripe width keeps at every camera pixel (`sharp.png` beside the scan), and the lab's
+  state gives each surface `seen`: the finest detail that reads on it, how dark it stays with
+  the projector black, and plain words for a soft one ("nothing thinner than about 32 px will
+  read on it"), so text and clocks can be kept off a box too near the projector, and put
+  where it is sharp and dark.
+
+- **The camera stays framed.** The camera is kept open for a minute after each lab photo,
+  for 30 minutes with `{"do": "camera", "hold": true}`, and while the Map step is in use on
+  a scanned rig: a phone's camera opened afresh can frame the room up to a hundred pixels
+  differently, which a scan does not survive. Each lab photo's `X-Lumap-Framing` header says
+  how far its framing is from each scan's.
+
+- **Camera names stay on the machine.** Lab answers call cameras `camera 1`, `camera 2`, and
+  actions accept the alias, so a phone named after its owner is never passed on.
+
+- **The rig survives a new show.** `{"do": "new", "keep": "outputs"}` keeps the projectors,
+  their scans, their windows and the camera; `open` keeps the camera and the projector
+  windows. A lab recording can be given a `name`.
+
+- **Too shallow to map.** A found surface whose face the projector's light only grazes (its
+  pixels stretch over 2.5 times more than on the main wall) is hatched and labelled "too
+  shallow to map" on the wall photo; `GET /lab/found/<id>` gives each surface's `stretch` and
+  `shallow`.
+
+- **Named pins.** "Pin a point" in the Map step puts a named point on the selected surface
+  where the wall photo is clicked ("nose", "keyhole"); it moves with the surface. The lab has
+  `pin`, `unpin` and `GET /lab/surface/<id>/pins`, which answers each pin in the surface's,
+  the output's, the projector's and the camera's coordinates.
+
+- **Many outlines checked at once.** `POST /lab/outline_check` takes `outlines`: those that
+  share an edge (whose lines would read as one) are split into sets photographed apart, after
+  one grey photo for all, and each outline gets its own answer.
+
+- **Ambient: what the room shows between shows.** Step 4 has an Ambient card: put a clock or
+  a look on any mapped surface, tick *Show between shows*, and while live the scene fades in
+  whenever the room has been quiet, steps aside on GO and comes back when the show is over.
+  Pieces borrow their surface's shape, so re-mapping moves them; adding one never touches the
+  others; all of it can be changed while live. A new Clock content (hands or digits, local
+  time). `A`, the phone remote, `/ambient/on`, `/ambient/hold` and `/ambient/toggle` show it
+  or send it away. The lab has `ambient`, `ambient_put`, `ambient_remove`, `ambient_clear`,
+  `ambient_keep_wall`, and `add_source` and `set_content`, which put content into a show
+  without reopening it; `param` now works while live. A piece can have hours of its own:
+  one of eight parts of the day from *Dawn* to *Night*, or any `from` and `until`, and the
+  scene swaps its pieces by the clock. A clock can glow (`glow`) and its digits can be drawn
+  `wide`, three times as wide as tall, for a shelf or the space under a counter.
+  A room that idles in Ambient is always live, and it can still be checked: while no show
+  runs, projector and outline checks, close-ups, patterns and identify borrow the wall and
+  give it back; while one runs they wait.
+
+- **One picture across surfaces.** Right-click a surface for "Share one picture" (with the
+  others selected) or "Across the room": one source is laid across them as the camera sees
+  the room, each surface showing the part where it stands, in perspective, with nothing in
+  the gaps. A surface now reads its source through a quad (`source_quad`), drawn the same by
+  the oracle and the GPU. The lab has `across_room`, `share_picture` and `own_picture`.
+
+- **Any moment of a film on the wall.** A film's inspector has a Position bar: drag it, paused
+  or playing, and that frame is on the wall within a frame or two. The lab's `seek` does the
+  same, so a frame can be photographed on the real objects without playing up to it.
+
+- **Square to the object.** Right-click a four-corner surface on a scanned projector: its
+  corners move so its picture is a rectangle on the face it lies on, as the camera sees it
+  (the face's plane comes from the scan), optionally with a checkerboard to judge it by. The
+  lab has `square_surface`.
+
+- **The camera has moved.** While the camera is on, lumap compares its picture with each
+  scan's photo of the room every 15 s (by edges, so a different light does not fool it). A
+  nudged phone used to put every outline a few pixels off with nothing to say why; now the
+  status bar says "Camera moved N px since the scan" with Re-align (shift the scans to the
+  camera, nothing projected) and Rescan. The lab has `GET /lab/camera/drift` and
+  `follow_camera`.
+
+- **Light stays off depth edges.** A surface made from a found area or a picked object pulls
+  the sides that run along a step back in the room (the front edge of a thing standing before
+  the wall) in by 4 projector pixels, so light meant for it does not spill onto what is
+  behind. "Keep light off depth edges" is ticked by default; the lab's `outline_surface`
+  takes `guard` and answers with the sides it pulled in.
+
+- **Balance levels.** Each surface has a level (`/surface/<id>/level`, a slider beside
+  Opacity, a small bar on its layer when below full) that scales how bright its content is
+  drawn. "Balance levels" in the Map step, or `{"do": "balance_levels"}` in the lab, sets them
+  from the scan: a white box beside dark furniture sends back several times the light and
+  glares flat white, so it is brought down towards the darker surfaces. One undo step.
+
+- **A close-up scan of one object.** `POST /lab/closeup` scans a box of the projector's
+  picture again and reads it into the room scan. The rest of the picture is held at a steady
+  grey so a phone's exposure does not hunt, the stripes are lit for what the object reads
+  under that grey (a white bowl that clipped at stripe level 150 read cleanly at 50), and a
+  pixel keeps the finest stripes it could read where light blurs the rest. On the rig the
+  room scan gave a small white bowl about 30 readings; a close-up gave it hundreds.
+- **A scan says where it could not read, and why.** Areas of the camera's picture that were
+  clipped to white, or whose fine stripes blurred (a hollow, a gloss), are named on the scan's
+  result, in `scan.toml`, in the log and in the lab's state, each with what to do about it.
+- **Where the room steps back.** A scan now marks the edges of things that stand in front of
+  what is behind them (`/lab/scan/<id>/steps.png`), and each found surface says how much of
+  its outline runs along such a step. Light meant for an object that falls past its front
+  edge lands somewhere else in the room; a shape should stop there.
+- **The closed loop for curves.** `POST /lab/outline_check` draws an outline on the wall as a
+  thin line on grey, photographs it with and without, finds the object's real edge and
+  measures the line against it all the way round, then answers with the outline put right.
+  It finds the edge in its own grey photo, so a camera that moved since the scan is not
+  read as a miss; it gives no number where the object is over-exposed (a line on white
+  blooms) and says which part of an outline is only the projector's own frame.
+
+- **Outlines of any shape.** `lumap_vision::outline` moves a rough outline onto an object's
+  real edge and can be told which way the brightness steps there (a white bowl's edge goes
+  from bright to dark leaving it; the cloth beside it does not), and measures a projected
+  outline against the edge it was meant for all the way round, with the nudge that puts it
+  right. The lab's `outline_surface` action adds a surface for an outline in one step: a
+  quad over its bounding box with the outline as its window.
+
+- **A Claude skill that makes shows.** `.claude/skills/lumap-show/` teaches Claude Code to make a
+  show on the real rig through `lumap --lab`: check the camera, scan, fit surfaces to the real
+  edges of objects (flat faces and round ones such as a bowl), prove the fit with projected
+  outlines, then either let the show maker build it or render a designed film in projector
+  space, time it to the music, cue it and go live. Documentation only, with tested Python
+  helpers (standard library, Pillow, ffmpeg) to copy into a run. Tried on the rig with a small
+  white bowl: it adds a close-up stripe scan of one object (dim stripes, grey around them, so a
+  bright object neither clips nor sends the phone's exposure wandering), outline snapping for
+  any shape, a curved camera-to-projector map, a point-by-point wall check for curved edges, a
+  finder for light that escapes past an object, and a whole surface written from an outline.
+  Then with a film that tells a story over thirteen surfaces of a room: it adds drawing every
+  surface flat as its own picture, squared to the object from its own edges' vanishing points
+  so words and horizons sit level and circles look round from the seats, one picture across
+  neighbouring surfaces, a layer in the audience's view for things that cross the room,
+  characters drawn from shapes, and a score synthesised to the film's own clock. The wall
+  check now measures how far the camera has drifted since the scan and straightens a side
+  that landed slanted, and the close-up scan keeps what a bright object can still read.
+- **The show maker.** *Make the show* on Show builds a whole show from what is mapped: a stack
+  of looks on every surface, effects that follow the real room on a scanned projector, and a cue
+  list that runs itself from GO and ends in the dark. With music it is a choreography: lumap
+  listens to every song for its tempo, bars and loud passages, changes scene on the first beat
+  of a phrase, fades slowly through quiet stretches, cuts fast and hits every bar with light in
+  the loud ones, and runs looks that pulse at the song's tempo. Making it again replaces it and
+  leaves your own surfaces, content and cues alone; it is one undo step.
+- **Music.** A show has a soundtrack: songs in playing order on the Music card, crossfading
+  into each other. GO on the first cue starts it, and it follows the cue list from there. The
+  cues wait when a song is heard later than it was asked for, so pictures stay on the beat.
+  Songs play through `ffplay` (beside the ffmpeg lumap uses; the installer now ships it). The
+  check before going live names a song whose file has gone and a missing player.
+- **Cues that follow on.** A cue can send the next one by itself, a set time after its own GO
+  (*Then go on by itself*). A run of them is a timeline: cards show when each cue goes, a clock
+  under GO shows where the show is, *Stop show* (and `/cue/stop`) stops cues and music together,
+  and a list whose last cue follows on loops. Follow-ons go at the time they were due, so a long
+  list does not drift from its music.
+- The lab can add songs, make the show, stop it and take it out again (`add_songs`,
+  `make_show`, `stop_show`, `clear_show`); its state gains `music` and `run`.
+- **Recordings carry the show's music.** When a recording stops, the music the show played
+  while it was filmed is laid under the pictures: the soundtrack's own files, in the order and
+  with the crossfades that were heard, silent where nothing played, placed by when the music
+  started, stopped and moved on the recording's clock and as late as the camera's pictures are,
+  so sound and picture agree. The pictures are copied, not encoded again; the sound is AAC. It
+  happens on a thread of its own while the recording finishes (the pill says *adding the
+  music*), and the file gets its sound under the same name only once the new file is complete.
+  If it fails, the silent video is kept and the result says why; a recording with no music is
+  left as it is. Closing lumap waits for it for up to two minutes. The lab's `recording` state
+  gains `adding_sound`, and `sound` and `sound_problem` in `last`.
 - **Record the show through the camera.** *Record the show* on the Show step, `R`, the phone
   remote's button and OSC (`/record/start`, `/record/stop`, `/record/toggle`, `/record/active`
   with feedback) film the wall through the show's camera into `recordings` beside the show:
-  H.264 at 30 pictures a second, no sound. *Record every show* starts with going live and ends
+  H.264 at 30 pictures a second. *Record every show* starts with going live and ends
   with the show, and adds a line to the check before going live. The recorder shares the
   camera's one picture with scans and camera content, writes on a thread of its own so a busy
   computer costs film and never the show, runs on after the stop for as long as the camera
@@ -124,7 +394,125 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **Scan numbers in the log.** Each projector's scan logs how long it took, the camera's delay,
   and how many patterns were photographed on the clock, never held still or were re-shot.
 
+### Changed
+
+- Looks nobody is looking at rest. A generator or room effect on a surface that is hidden or
+  fully transparent is no longer drawn every frame (the Content step still draws them all for
+  its thumbnails), so a show with dozens of looks stacked on a surface costs what is lit.
+- Looks draw faster. A generator's rows are shared between up to four threads, and the stars
+  look, which took a tenth of a second a frame and a whole show down to six frames a second
+  whenever it was lit, now draws the same picture star by star in two milliseconds. A test
+  holds every look to within ten times what the others cost.
+- A show that runs slow says why. Under 24 frames a second in show mode the log says how long
+  a frame takes, how much of it lumap worked and on what (the show, the camera, upkeep, the
+  panels, the projector windows) and how much it waited for the graphics card or a display,
+  and says when the show is back. The lab's state has the same figures as `pace`.
+
 ### Fixed
+
+- **A film nothing shows costs nothing.** Every video was decoded every frame, shown or not, so
+  an ambient scene with fifteen films (two to four on the wall at a time) took the editor from
+  60 frames a second to 4-8, and each unseen film kept warning that it was behind. Now a film
+  nothing shows is not decoded, keeps its last picture and never says it is behind; after two
+  seconds away its ffmpeg is ended. Shown again, it starts where its clock says it is (a
+  looping film wrapped into its loop) instead of playing through the time it was away; a
+  paused film stays where it was, and one that blinks off and on goes on from its queue.
+
+- A few scan messages (washed out by daylight, and three Map hints) had runs of spaces in the
+  middle of a sentence.
+
+- **The lab never answers `ok` for what it did not do.** While the show is live, an action
+  that would edit it (a surface, a cue, the music, undo, a pattern over the show) is refused
+  with the reason, by one rule that names every action; before, most of them answered `ok`
+  and did nothing, and `add_surface` on a live show with no content crashed lumap. A value
+  set live goes through the same path as OSC. Selecting a cue picks it in the cue list (it
+  used to clear the selection), a wrong name is an error, undo and redo say when there was
+  nothing to do, and opening a show that is not there is an error, not `ok`.
+
+- **A finished scan no longer blocks the lab's checks.** A close-up, projector check or outline
+  check waited for the scan sheet to be closed; now only a running scan holds them off. A
+  check has the wall to itself: a scan, another check or a test pattern asked for meanwhile is
+  refused until it is done. A lab re-align goes on by itself past camera advice, as a lab scan
+  does, and `POST /lab/record` refuses more than the 120 s it records.
+
+- **Every control has an accessible name.** The tint and colour pickers, the corner fields,
+  the curve patches, the blend curves and each surface's show/hide box were unnamed, which
+  breaks the lab's clicks by name and screen readers. A test now walks the editor and fails
+  on any control without one, and another runs every lab action on an empty show, the demo
+  and a live show.
+
+- A camera test no longer fails on a busy computer: it waits for the search for cameras it
+  started to finish instead of assuming it already had.
+
+- **Scanning in daylight.** A scan no longer stops at white with "The camera did not see
+  the light go on and off" in a daylit room: white is also found by the light it adds where
+  the projector lands, which the room's own detail and a phone turning its exposure down can
+  hide from the shape test.
+
+- **Washed out by daylight, said plainly.** Before the stripes start, the scan says what
+  share of the projection the room's light washes out (pale paint in a sunny room, which the
+  projector brightens by a few levels), with "close the curtains or scan after dark, or scan
+  anyway"; afterwards such areas are named `washed` among the scan's troubles, with the same
+  advice first on the result, where they used to be called blurred. The lab's state has
+  `scan_running` and `scan_outcome`. `POST /lab/closeup` with `"slow": true` reads such an area
+  after all: full-brightness stripes, each photo a median of 7 frames, and a lower floor.
+
+- **Coarse readings no longer count as fine.** A camera pixel that read only the coarse
+  stripes is kept with the width of the band it read (saved in the map's file); where a
+  projector pixel has finer readings, the coarse ones that piled onto it are left out.
+  Thousands of such pixels could pull one projector pixel's place far off.
+
+- **A projector's picture while the editor is minimised.** `GET /lab/projector/<id>.png` is
+  drawn by the reference renderer when the window cannot be photographed, instead of a 504.
+
+- **A phone that opens with no picture.** A lab photo starts the camera afresh once before
+  answering 503; during a show a photo is one frame, taken at once.
+
+- The aim check no longer says something is blocking the projection when a black wardrobe
+  or an open doorway is simply sending no light back; it says what it sees and that the
+  scan reads round dark things. A scan the lab starts does not stop for such advice (nobody
+  is at the screen to answer it) and reports it as `warnings` when it is done, where it used
+  to answer `ok: false` for a scan that went on to be stored.
+
+- The thin bright line along the top of a projection is gone. A projector window is made
+  without a frame and goes fullscreen a moment later; the windowing library gave the
+  frameless window a drop shadow and moved its picture down one pixel to make room, so the
+  top row of the projector showed the desktop and the bottom row of the show was lost. The
+  window is now told again that it has no frame once it is fullscreen.
+- Opening a show that names no camera keeps the camera in use. It used to fall to the first
+  camera in the list (on a laptop the one in its lid), so a show opened through the lab was
+  watched by the wrong camera without a word.
+- A scan that a show names and that cannot be read says so: a warning in the log, and
+  `{"error": ...}` (or `{"loading": true}`) for that projector in the lab's state, where it
+  used to read as no scan at all.
+- A lab photo leaves out frames that are a sign and frames taken while the camera's exposure
+  is still moving; on the rig two photos in twenty-four were a spinner or half-way through an
+  exposure change even after eight seconds of settling.
+
+- lumap comes back when the graphics card stops answering. A driver can take its device away
+  from a running program (a hung driver, a display that reconnects); the next picture then
+  panicked inside the graphics library and lumap vanished, projector windows and all. It
+  happened on the rig with a projector window open on the Setup step. lumap now starts
+  itself again with the same show, the same projector windows and show mode if it was on,
+  takes unsaved edits from the autosave, and says what happened. At most once a minute, so a
+  card that is truly gone does not become a loop. A running cue list is not resumed: press GO.
+
+- A lab photo waits for a camera it had to start. Outside a scan nothing holds the camera
+  open, so `GET /lab/camera.png` often opened it and photographed the black and the loading
+  spinner a phone sends while it connects: a working camera looked asleep, and an hour of rig
+  time went on waking a phone that was awake. The settle time now counts from the camera's
+  first picture of the room, and a camera that never sends one is answered with 503 and why.
+
+- A film stays in step with the show. A video only ever played its next picture, so on a
+  busy computer, where the decoder could not keep up, it ran slow for the rest of the show
+  while the music went on: seen on a real rig as a film at half speed that never reached its
+  ending. A film that is more than half a second behind and not catching up now jumps to
+  where its clock is: the picture holds for a moment and is in step again. The log says when,
+  and `behind` for each entry of `content` in `/lab/state` says how late a picture is.
+- The scan's live picture draws its grid through the cells a stripe's edge runs through. Such
+  a cell could not say which side of the edge it was on and stopped reading, which left gaps
+  in the lines and hatching along every stripe. It now takes the side it leans to and reads
+  on: with a Gray code both sides agree on every finer stripe.
 
 - **Opening a camera never freezes the editor.** The first attempt to open a camera ran where
   the editor and every projector window are drawn: most of a second to fail, up to ten for a
@@ -205,6 +593,19 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   1.0.157 (RUSTSEC-2026-0649 and RUSTSEC-2026-0650). The phone remote and the lab read JSON
   from the network, into fixed shapes that neither advisory describes; the update is what
   keeps the advisory check green.
+- **No more black squares where the scan could not read.** A room view (and the scan's photo in
+  projector pixels) showed random black squares wherever the camera missed the stripes: gloss,
+  blur, clipped highlights, shadow. The scan's camera-to-projector map now fills a gap inside
+  what the camera read from the readings around it, through the plane they lie on, and never
+  across a depth step: where the readings round a gap are two surfaces, each gap pixel takes the
+  nearer one. Gaps up to about 80 camera pixels across are filled; the dark round the projection
+  stays empty. Filled values are marked, and squaring a surface or fitting a face uses real
+  readings only.
+- **A room view no longer smears content over wall the camera never saw.** The projector map
+  now also marks the projector pixels it only guessed: those landing where the camera never
+  looked (wall behind a box, the projector's own shadow), apart from gaps the camera saw but
+  could not read. A room view leaves the guessed ones out, instead of drawing them squeezed or
+  stretched.
 
 ## [0.7.1] - 2026-10-30
 
@@ -488,7 +889,8 @@ First release under the lumap name, as a REX Technologies product, in its own re
 - CPU reference renderer, wgpu renderer, golden-image tests and GPU-versus-oracle tests.
 - CI on Linux and Windows with clippy, cargo-deny, coverage floors and a release workflow.
 
-[Unreleased]: https://github.com/tochi-mba/lumap/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/tochi-mba/lumap/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/tochi-mba/lumap/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/tochi-mba/lumap/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/tochi-mba/lumap/compare/v0.5.1...v0.7.0
 [0.5.1]: https://github.com/tochi-mba/lumap/compare/v0.5.0...v0.5.1

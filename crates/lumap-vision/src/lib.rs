@@ -5,12 +5,19 @@
 #![forbid(unsafe_code)]
 #![allow(missing_docs, dead_code, unused_imports, clippy::pedantic)]
 
+pub mod align;
+pub mod careful;
+pub mod closeup;
 pub mod correspondence;
+pub mod depth;
+pub mod doubt;
 pub mod facets;
 pub mod features;
 pub mod feed;
 pub mod find;
+pub mod focus;
 pub mod framing;
+pub mod gaps;
 pub mod gestures;
 pub mod graycode;
 #[cfg(feature = "hands")]
@@ -19,17 +26,25 @@ pub mod homography;
 pub mod image;
 pub mod letters;
 pub mod motion;
+pub mod outline;
 pub mod overlap;
 pub mod paint;
 pub mod photo;
 pub mod physics;
+pub mod placed;
 pub mod realign;
+pub mod room_features;
+pub mod room_view;
 pub mod screen;
 pub mod shadow;
+pub mod shift;
 pub mod snap;
 pub mod spots;
+pub mod square;
 pub mod studio;
 pub mod trace;
+pub mod trouble;
+pub mod unreached;
 pub mod wand;
 
 pub use image::{Gray, Rgba};

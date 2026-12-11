@@ -261,6 +261,23 @@ impl BezierMesh {
         }
     }
 
+    /// The four outer corner control points `[top_left, top_right, bottom_right, bottom_left]`,
+    /// preserving the mesh's perimeter when converting back to a four-corner [`Quad`].
+    #[must_use]
+    pub fn outer_quad(&self) -> Quad {
+        let max_i = self.width().saturating_sub(1);
+        let max_j = self.height().saturating_sub(1);
+        let fallback = Quad::default();
+        Quad {
+            corners: [
+                self.point(0, 0).unwrap_or(fallback.corners[0]),
+                self.point(max_i, 0).unwrap_or(fallback.corners[1]),
+                self.point(max_i, max_j).unwrap_or(fallback.corners[2]),
+                self.point(0, max_j).unwrap_or(fallback.corners[3]),
+            ],
+        }
+    }
+
     /// Evaluates the surface at `(u, v)` in `[0,1]²` of the whole mesh.
     pub fn evaluate(&self, u: f64, v: f64) -> Vec2 {
         let u = u.clamp(0.0, 1.0);
@@ -493,6 +510,11 @@ impl WarpKind {
                 for p in &mut mesh.control_points {
                     *p = h.map(*p).ok_or(HomographyError::Degenerate)?;
                 }
+                let (mi, mj) = (mesh.width() - 1, mesh.height() - 1);
+                mesh.set_point(0, 0, q.corners[0]);
+                mesh.set_point(mi, 0, q.corners[1]);
+                mesh.set_point(mi, mj, q.corners[2]);
+                mesh.set_point(0, mj, q.corners[3]);
                 Ok(mesh)
             }
         }

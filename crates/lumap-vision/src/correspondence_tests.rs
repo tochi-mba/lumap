@@ -16,6 +16,7 @@ fn straight(cam_w: u32, cam_h: u32) -> Correspondence {
         proj_w: cam_w * 2,
         proj_h: cam_h * 2,
         confidence: vec![255; proj.len()],
+        band: Vec::new(),
         proj,
     }
 }
@@ -88,6 +89,8 @@ fn the_edge_missing_the_most_is_named_first_and_a_stray_corner_is_not_cut_off() 
         cam: (0..h)
             .flat_map(|y| (0..w).map(move |x| [x as f32, y as f32]))
             .collect(),
+        filled: Vec::new(),
+        guessed: Vec::new(),
     };
     assert!(map.cut_off_edges(w, h).is_empty());
     // One unread pixel in the bottom-left corner cuts nothing off.
@@ -108,4 +111,102 @@ fn the_edge_missing_the_most_is_named_first_and_a_stray_corner_is_not_cut_off() 
         map.cam[(y * w + w - 1) as usize] = [w as f32 + 4.0, y as f32];
     }
     assert!(map.cut_off_edges(w, h).contains(&Edge::Right));
+}
+
+#[test]
+fn coarse_readings_give_way_to_fine_ones_and_survive_the_file() {
+    // A patch the fine stripes did not reach reads only the middle of a wide band: every
+    // camera pixel in it lands on one projector pixel, which a fine pixel also reads.
+    let mut c = straight(160, 90);
+    let (px, py) = (101.0, 81.0);
+    for y in 35..46 {
+        for x in 50..90 {
+            if (x, y) == (50, 40) {
+                continue;
+            }
+            let i = (y * 160 + x) as usize;
+            c.proj[i] = [px + 0.5, py + 0.5];
+            c.set_band(i, 5);
+        }
+    }
+    assert_eq!(c.band(40 * 160 + 51), 5);
+    assert_eq!(c.band(40 * 160 + 50), 0, "the fine pixel");
+    let map = c.invert();
+    let at = map.get(101, 81).expect("read");
+    assert!(
+        (at.x - 50.5).abs() < 1.0 && (at.y - 40.5).abs() < 1.0,
+        "the coarse pile pulled it to {at:?}"
+    );
+    // The band goes into the map's file and comes back.
+    let back = Correspondence::from_rgba16(160, 90, 320, 180, &c.to_rgba16()).expect("loads");
+    assert_eq!(back.band(40 * 160 + 51), 5);
+    assert_eq!(back.band(40 * 160 + 50), 0);
+    // A map with no coarse reading keeps no band at all.
+    let plain = straight(4, 4);
+    let back = Correspondence::from_rgba16(4, 4, 8, 8, &plain.to_rgba16()).expect("loads");
+    assert!(back.band.is_empty());
+    let mut quiet = straight(4, 4);
+    quiet.set_band(0, 0);
+    assert!(quiet.band.is_empty(), "setting nothing makes nothing");
+}
+
+#[test]
+fn a_gap_the_camera_missed_is_filled_and_marked_so() {
+    // A glossy patch the camera read nothing in: camera x 60..76, y 30..46.
+    let mut c = straight(160, 90);
+    for y in 30..46 {
+        for x in 60..76 {
+            c.proj[y * 160 + x] = [f32::NAN; 2];
+        }
+    }
+    let map = c.invert();
+    // Its middle is filled close to where it really is, and marked filled.
+    let e = error_at(&map, 135, 75).expect("filled, not black");
+    assert!(e < 1.0, "off by {e}");
+    assert!(map.is_filled(135, 75));
+    assert!(map.reading(135, 75).is_none(), "a fit never sees it");
+    assert!(map.sample_reading(Vec2::new(135.2, 74.8)).is_none());
+    // A pixel the camera read is a reading, and so is one between two readings.
+    assert!(!map.is_filled(21, 21));
+    assert!(map.reading(21, 21).is_some());
+    assert!(map.reading(22, 22).is_some());
+    let share = map.filled_fraction();
+    assert!(share > 0.0 && share < 0.05, "{share}");
+    // Out of range is neither filled nor read.
+    assert!(!map.is_filled(320, 0));
+    assert!(map.reading(0, 180).is_none());
+    // A map with no gaps marks nothing.
+    assert!(straight(40, 30).invert().filled.is_empty());
+}
+
+#[test]
+fn wall_the_camera_never_saw_is_guessed_and_a_gap_it_saw_is_not() {
+    // A glossy patch the camera saw but read nothing in: filled, not guessed.
+    let mut gloss = straight(160, 90);
+    for y in 30..46 {
+        for x in 60..76 {
+            gloss.proj[y * 160 + x] = [f32::NAN; 2];
+        }
+    }
+    let map = gloss.invert();
+    assert!(map.is_filled(135, 75));
+    assert!(!map.is_guessed(135, 75), "the camera saw that place");
+    // Something in front of the wall: from camera column 60 on, the camera sees projector
+    // columns 32 further right, so projector columns 121..153 land where it never looks.
+    let mut hidden = straight(160, 90);
+    for y in 0..90 {
+        for x in 60..160 {
+            hidden.proj[y * 160 + x][0] += 32.0;
+        }
+    }
+    let map = hidden.invert();
+    assert!(map.is_guessed(136, 75) && map.is_filled(136, 75));
+    assert!(
+        map.get(136, 75).is_some(),
+        "still bridged, for whoever wants a guess"
+    );
+    assert!(!map.is_guessed(21, 21) && !map.is_guessed(200, 75));
+    assert!(!map.is_guessed(400, 0), "out of range is not a guess");
+    // A map with no holes guesses nothing.
+    assert!(straight(40, 30).invert().guessed.is_empty());
 }
