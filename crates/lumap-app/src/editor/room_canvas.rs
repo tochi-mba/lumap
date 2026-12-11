@@ -15,7 +15,7 @@ use lumap_core::geom::Vec2;
 use lumap_core::warp::Warp;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::{Gray, Rgba};
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 /// Width the room's picture is drawn at, in pixels.
@@ -24,15 +24,18 @@ const PICTURE_W: u32 = 480;
 const OUTPUT_W: u32 = 320;
 /// How often the picture is drawn again.
 const EVERY: Duration = Duration::from_millis(200);
+/// Slower cadence when Eco pauses heavy background previews.
+const ECO_EVERY: Duration = Duration::from_millis(600);
 /// Points along each side of a surface's outline.
 const ALONG: usize = 12;
 
-/// The whole-room view's texture and when it was drawn.
+/// The whole-room view's texture and off-thread composition state.
 #[derive(Default)]
 pub struct RoomCanvas {
     tex: Option<egui::TextureHandle>,
     drawn: Option<Instant>,
     preview: bool,
+    inflight: Option<mpsc::Receiver<(bool, Rgba)>>,
 }
 
 /// One projector's light: its scan's camera-to-projector map and its output, rendered.
@@ -243,69 +246,105 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
         return false;
     };
     let now = Instant::now();
+    if let Some(rx) = state.room_canvas.inflight.take() {
+        match rx.try_recv() {
+            Ok((is_realistic, picture)) => {
+                let image = egui::ColorImage::from_rgba_unmultiplied(
+                    [picture.width as usize, picture.height as usize],
+                    &picture.data,
+                );
+                match &mut state.room_canvas.tex {
+                    Some(t) => t.set(image, egui::TextureOptions::LINEAR),
+                    None => {
+                        state.room_canvas.tex = Some(ui.ctx().load_texture(
+                            "lumap-whole-room",
+                            image,
+                            egui::TextureOptions::LINEAR,
+                        ));
+                    }
+                }
+                state.room_canvas.drawn = Some(now);
+                state.room_canvas.preview = is_realistic;
+            }
+            Err(mpsc::TryRecvError::Empty) => {
+                state.room_canvas.inflight = Some(rx);
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {}
+        }
+    }
+    let realistic = state.focus.preview && !state.focus.pause_simulation;
+    let cadence = if state.focus.pause_simulation {
+        ECO_EVERY
+    } else {
+        EVERY
+    };
     let due = state
         .room_canvas
         .drawn
-        .is_none_or(|t| now.duration_since(t) >= EVERY);
-    let realistic = state.focus.preview;
-    if due || state.room_canvas.tex.is_none() || state.room_canvas.preview != realistic {
-        let mut rendered = Vec::new();
+        .is_none_or(|t| now.duration_since(t) >= cadence);
+    if state.room_canvas.inflight.is_none()
+        && (due || state.room_canvas.tex.is_none() || state.room_canvas.preview != realistic)
+    {
+        let mut jobs = Vec::new();
         for (id, scan) in &scans {
             let Some(scene) = scene_for(editor, id) else {
                 continue;
             };
-            let h = (u64::from(OUTPUT_W) * u64::from(scene.height) / u64::from(scene.width.max(1)))
-                .max(1) as u32;
-            let mut img = lumap_render::software::render_at(&scene, OUTPUT_W, h);
-            if realistic {
-                let optics = state.focus.optics(scan);
-                if optics.blur.any() {
-                    let scale = OUTPUT_W as f32 / scan.map.proj_w.max(1) as f32;
-                    img = lumap_render::focus::blur(&img, &optics.blur, scale);
+            let optics = realistic.then(|| state.focus.optics(scan));
+            jobs.push((Arc::clone(scan), Arc::new(scene), optics));
+        }
+        let first_scan = Arc::clone(&first);
+        let (tx, rx) = mpsc::channel();
+        let ctx = ui.ctx().clone();
+        let spawned = std::thread::Builder::new()
+            .name("lumap-room-canvas".into())
+            .spawn(move || {
+                let mut rendered = Vec::with_capacity(jobs.len());
+                for (scan, scene, optics) in jobs {
+                    let h = (u64::from(OUTPUT_W) * u64::from(scene.height)
+                        / u64::from(scene.width.max(1)))
+                    .max(1) as u32;
+                    let mut img = lumap_render::software::render_at(&scene, OUTPUT_W, h);
+                    if let Some(opt) = optics {
+                        if opt.blur.any() {
+                            let scale = OUTPUT_W as f32 / scan.map.proj_w.max(1) as f32;
+                            img = lumap_render::focus::blur(&img, &opt.blur, scale);
+                        }
+                    }
+                    rendered.push((scan, img));
                 }
-            }
-            rendered.push((Arc::clone(scan), img));
+                let picture = if realistic {
+                    let lights: Vec<RealisticLight<'_>> = rendered
+                        .iter()
+                        .map(|(s, img)| RealisticLight {
+                            corr: &s.corr,
+                            map: &s.map,
+                            white: &s.white,
+                            black: &s.black,
+                            output: img,
+                        })
+                        .collect();
+                    compose_realistic(&first_scan.white, &first_scan.black, &lights, PICTURE_W)
+                } else {
+                    let lights: Vec<Light<'_>> = rendered
+                        .iter()
+                        .map(|(s, img)| Light {
+                            corr: &s.corr,
+                            output: img,
+                        })
+                        .collect();
+                    compose(&first_scan.white, &lights, PICTURE_W)
+                };
+                let _ = tx.send((realistic, picture));
+                ctx.request_repaint();
+            });
+        if spawned.is_ok() {
+            state.room_canvas.inflight = Some(rx);
+            // Prevent spawning a thread every frame if thread scheduling takes a tick.
+            state.room_canvas.drawn = Some(now);
         }
-        let picture = if realistic {
-            let lights: Vec<RealisticLight<'_>> = rendered
-                .iter()
-                .map(|(s, img)| RealisticLight {
-                    corr: &s.corr,
-                    map: &s.map,
-                    white: &s.white,
-                    black: &s.black,
-                    output: img,
-                })
-                .collect();
-            compose_realistic(&first.white, &first.black, &lights, PICTURE_W)
-        } else {
-            let lights: Vec<Light<'_>> = rendered
-                .iter()
-                .map(|(s, img)| Light {
-                    corr: &s.corr,
-                    output: img,
-                })
-                .collect();
-            compose(&first.white, &lights, PICTURE_W)
-        };
-        let image = egui::ColorImage::from_rgba_unmultiplied(
-            [picture.width as usize, picture.height as usize],
-            &picture.data,
-        );
-        match &mut state.room_canvas.tex {
-            Some(t) => t.set(image, egui::TextureOptions::LINEAR),
-            None => {
-                state.room_canvas.tex = Some(ui.ctx().load_texture(
-                    "lumap-whole-room",
-                    image,
-                    egui::TextureOptions::LINEAR,
-                ));
-            }
-        }
-        state.room_canvas.drawn = Some(now);
-        state.room_canvas.preview = realistic;
     }
-    ui.ctx().request_repaint_after(EVERY);
+    ui.ctx().request_repaint_after(cadence);
     let (cw, ch) = (first.corr.cam_w.max(1), first.corr.cam_h.max(1));
     let rect = fit_rect(avail, cw as f32 / ch as f32);
     state.last_rect = Some(rect);

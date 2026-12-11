@@ -216,6 +216,7 @@ function buildFakeDom(html) {
   make('button', 'ambient-sound', { hidden: true });
   make('div', 'ambient-sound-level-row', { hidden: true });
   make('input', 'ambient-sound-level', { type: 'range', value: '0.8' });
+  make('span', 'ambient-sound-level-pct');
   make('div', 'ambient-empty');
   const lampModes = make('div', 'lamp-modes');
   for (const [wire, lbl] of [
@@ -460,7 +461,13 @@ test('transport, room ambient/lamp/notify, companion, and continuous gamepad ste
   harness.dom.document.getElementById('stop-fade').click();
   assert.deepEqual(harness.requests.at(-1), { url: '/api/cue/stop', method: 'POST', body: {} });
 
-  // Ambient Hold toggle + Notify
+  // Ambient Hold toggle + sound-level pct readout + Notify
+  assert.equal(harness.dom.document.getElementById('ambient-sound-level-pct').textContent, '50%');
+  const ambSndSlider = harness.dom.document.getElementById('ambient-sound-level');
+  ambSndSlider.value = '0.25';
+  ambSndSlider.dispatchEvent('input');
+  assert.equal(harness.dom.document.getElementById('ambient-sound-level-pct').textContent, '25%');
+  ambSndSlider.dispatchEvent('change');
   harness.dom.document.getElementById('ambient-hold').click();
   assert.deepEqual(harness.requests.at(-1).body, { address: '/ambient/hold', value: true });
 

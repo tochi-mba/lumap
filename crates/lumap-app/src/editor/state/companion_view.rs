@@ -216,7 +216,7 @@ fn apply_room_simulation(
     } else {
         let mut o = (*shared_optics).clone();
         if !cfg.simulate_blur {
-            o.blur.px.fill(None);
+            o.clear_blur();
         }
         if !cfg.simulate_shadows {
             o.light.fill(1.0);
@@ -382,6 +382,9 @@ pub fn encode_png(img: &RgbaImage) -> Result<Vec<u8>, String> {
 /// should be prepared (up to 2 Hz, without overlapping background encodes).
 #[must_use]
 pub fn should_publish_companion_view(editor: &Editor, now: std::time::Instant) -> bool {
+    if editor.power.pause_previews && !editor.show_mode {
+        return false;
+    }
     let Some(remote) = &editor.remote else {
         return false;
     };

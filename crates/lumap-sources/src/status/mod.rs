@@ -168,11 +168,15 @@ pub fn items(look: &DeviceStatus, tracker: &Tracker, reading: &Reading) -> Vec<I
 #[must_use]
 pub fn size(wide: f32, short: u32) -> (u32, u32) {
     let s = short as f32;
-    let wide = wide.clamp(1.0 / LONGEST, LONGEST);
-    if wide >= 1.0 {
-        ((s * wide).round() as u32, short)
+    let wide = if wide.is_finite() {
+        wide.clamp(1.0 / LONGEST, LONGEST)
     } else {
-        (short, (s / wide).round() as u32)
+        1.0
+    };
+    if wide >= 1.0 {
+        (((s * wide).round() as u32).max(1), short.max(1))
+    } else {
+        (short.max(1), ((s / wide).round() as u32).max(1))
     }
 }
 
@@ -196,32 +200,41 @@ fn places(n: usize, w: f32, h: f32, row: bool, labels: bool) -> Vec<Place> {
             let i = i as f32;
             if row {
                 let (cw, x) = (w / n_f, w / n_f * i);
-                let s = (cw * 0.7).min(h * if labels { 0.5 } else { 0.56 });
-                let icon_y = h * if labels { 0.36 } else { 0.4 };
-                let number_size = (h * 0.15).min(cw * 0.2);
+                let s = (cw * 0.68)
+                    .min(h * if labels { 0.44 } else { 0.54 })
+                    .max(12.0);
+                let number_size = (h * 0.14).min(cw * 0.2).clamp(10.0, 48.0);
+                let label_size = (number_size * 0.36).min(cw * 0.06).max(8.0);
+                let icon_y = (h * if labels { 0.32 } else { 0.38 })
+                    .min(h - s * 0.5 - number_size * if labels { 2.2 } else { 1.3 })
+                    .max(s * 0.5 + 4.0);
+                let num_y = (icon_y + s * 0.5 + number_size * 0.95)
+                    .min(h - if labels { label_size * 1.8 } else { 4.0 });
+                let lbl_y = (num_y + number_size * 0.92).min(h - 4.0);
                 Place {
                     icon: (x + cw / 2.0, icon_y, s),
-                    number: (x + cw / 2.0, icon_y + s * 0.5 + number_size * 1.05),
+                    number: (x + cw / 2.0, num_y),
                     number_size,
-                    label: (x + cw / 2.0, icon_y + s * 0.5 + number_size * 2.0),
-                    label_size: (number_size * 0.36).min(cw * 0.06),
+                    label: (x + cw / 2.0, lbl_y),
+                    label_size,
                     align: 0.5,
                 }
             } else {
                 let (ch, y) = (h / n_f, h / n_f * i);
-                let s = (ch * 0.74).min(w * 0.36);
+                let s = (ch * 0.72).min(w * 0.34).max(12.0);
                 let pad = (ch * 0.12).min(w * 0.06);
                 let text_x = pad + s + s * 0.28;
                 let room = (w - text_x - pad).max(1.0);
-                let number_size = (ch * 0.36).min(room * 0.3);
+                let number_size = (ch * 0.34).min(room * 0.3).clamp(10.0, 48.0);
+                let label_size = (number_size * 0.32).min(room * 0.065).max(8.0);
                 let mid = y + ch / 2.0;
                 let lift = if labels { number_size * 0.32 } else { 0.0 };
                 Place {
                     icon: (pad + s / 2.0, mid, s),
-                    number: (text_x, mid - lift),
+                    number: (text_x, (mid - lift).max(y + 4.0)),
                     number_size,
-                    label: (text_x, mid + number_size * 0.62),
-                    label_size: (number_size * 0.32).min(room * 0.055),
+                    label: (text_x, (mid + number_size * 0.58).min(y + ch - 4.0)),
+                    label_size,
                     align: 0.0,
                 }
             }

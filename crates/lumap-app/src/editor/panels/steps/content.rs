@@ -380,8 +380,8 @@ pub fn library(
 ) {
     let vp_w = ui.ctx().content_rect().width();
     egui::Panel::left("lumap-library")
-        .default_size((vp_w * 0.28).clamp(240.0, 372.0))
-        .size_range(220.0..=(vp_w * 0.44).max(260.0))
+        .default_size((vp_w * 0.26).clamp(220.0, 340.0))
+        .size_range(200.0..=(vp_w * 0.36).max(220.0))
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             ui.horizontal(|ui| {

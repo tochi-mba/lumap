@@ -256,8 +256,8 @@ pub struct LumapApp {
     last_power_reading: lumap_sources::live_input::device_status::Reading,
     /// Last recovery signature written via `recover::note` to avoid per-frame clones/locks.
     last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
-    /// Last `(sources_epoch, surfaces.len(), open_outputs.len())` used to prune GPU caches.
-    last_prune_key: (u64, usize, usize),
+    /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len())` used to prune GPU caches.
+    last_prune_key: (u64, usize, usize, usize),
     /// Last timestamp Content-step library thumbnails were all polled (~5 Hz throttle).
     last_library_poll: Option<Instant>,
 }
@@ -322,7 +322,7 @@ impl LumapApp {
             power_checked_at: None,
             last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
             last_resume: None,
-            last_prune_key: (0, 0, 0),
+            last_prune_key: (0, 0, 0, 0),
             last_library_poll: None,
         }
         .on_first_open_step()
@@ -630,6 +630,7 @@ impl eframe::App for LumapApp {
         let prune_key = (
             self.editor.sources_epoch,
             self.editor.project.surfaces.len(),
+            self.editor.project.outputs.len(),
             self.editor.open_outputs.len(),
         );
         if prune_key != self.last_prune_key {
@@ -648,9 +649,18 @@ impl eframe::App for LumapApp {
                             || id.starts_with("__")
                     });
                     gpu.retain_targets(|k| {
-                        !k.starts_with("output:")
-                            || k.strip_prefix("output:")
-                                .is_some_and(|o| self.editor.open_outputs.iter().any(|id| id == o))
+                        if let Some(o) = k.strip_prefix("output:") {
+                            self.editor.open_outputs.iter().any(|id| id == o)
+                        } else if let Some(o) =
+                            k.strip_prefix("focus:").or(Some(k)).and_then(|rest| {
+                                rest.strip_prefix("preview:")
+                                    .or_else(|| rest.strip_prefix("stage:"))
+                            })
+                        {
+                            self.editor.project.outputs.iter().any(|out| out.id == o)
+                        } else {
+                            true
+                        }
                     });
                 }
                 if let Some(blur) = renderer

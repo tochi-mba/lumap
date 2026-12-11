@@ -285,8 +285,8 @@ fn draw_status_badge(
     c: &mut Canvas,
     ctx: &DrawCtx<'_>,
     f: &FontRef<'_>,
-    text_x: f32,
-    pad: f32,
+    pos: (f32, f32),
+    max_w: f32,
     is_playing: bool,
     live_audio: bool,
 ) {
@@ -297,6 +297,7 @@ fn draw_status_badge(
         None if live_audio => "LIVE AUDIO · PLAYING".into(),
         None => "IDLE · NO AUDIO".into(),
     };
+    let fitted = fit_text(f, &status_label, max_w, 9.5, 0.08);
     let badge_ink = Ink::new(
         if is_playing {
             ctx.pal.secondary
@@ -305,26 +306,41 @@ fn draw_status_badge(
         },
         0.88,
     );
-    c.text(
-        f,
-        &status_label,
-        (text_x, pad + 7.0),
-        9.5,
-        0.0,
-        0.08,
-        badge_ink,
-    );
+    c.text(f, &fitted, pos, 9.5, 0.0, 0.08, badge_ink);
 }
 
-fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, cache: &mut DrawCache, dims: (f32, f32)) -> f32 {
-    let (w, pad) = dims;
+fn draw_header(
+    c: &mut Canvas,
+    ctx: &DrawCtx<'_>,
+    cache: &mut DrawCache,
+    dims: (f32, f32, f32),
+) -> f32 {
+    let (w, h, pad) = dims;
     let track = ctx.reading.track.as_ref();
-    let art_size = (w * 0.21).clamp(44.0, 88.0);
+    let tall = ctx.look.show_art && (w < 210.0 || h > w * 1.15);
+    let art_size = if tall {
+        (w * 0.42).min(h * 0.28).clamp(40.0, 88.0)
+    } else if h < 150.0 {
+        (h - 2.0 * pad).min(w * 0.21).clamp(28.0, 88.0)
+    } else {
+        (w * 0.21).clamp(44.0, 88.0)
+    };
     let live_audio = ctx.motion.env > 0.025;
     let is_playing = track.is_some_and(|tr| tr.playing) || (track.is_none() && live_audio);
     let has_active = track.is_some() || live_audio;
 
-    let text_x = if ctx.look.show_art {
+    let (text_x, text_y, header_bottom) = if ctx.look.show_art && tall {
+        draw_art(
+            c,
+            ctx,
+            cache,
+            is_playing,
+            (w * 0.5, pad + art_size * 0.5),
+            art_size,
+        );
+        let ty = pad + art_size + pad * 0.65;
+        (pad, ty, ty + 58.0)
+    } else if ctx.look.show_art {
         draw_art(
             c,
             ctx,
@@ -333,72 +349,101 @@ fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, cache: &mut DrawCache, dims: (
             (pad + art_size * 0.5, pad + art_size * 0.5),
             art_size,
         );
-        pad + art_size + pad * 0.75
+        (
+            pad + art_size + pad * 0.75,
+            pad,
+            pad + art_size.max(58.0) + pad * 0.55,
+        )
     } else {
-        pad
+        (pad, pad, pad + 60.0)
     };
 
     let text_w = (w - text_x - pad).max(40.0);
     if let Some(f) = ctx.font {
-        draw_status_badge(c, ctx, f, text_x, pad, is_playing, live_audio);
-
-        let title = track.map_or(
-            if live_audio {
-                "System Audio"
-            } else {
-                "No Track Playing"
-            },
-            |tr| tr.title.as_str(),
-        );
-        let title_col = if has_active {
-            ctx.pal.text
-        } else {
-            ctx.pal.muted
-        };
-        {
-            let title_fit = cache.cached_title(f, title, text_w);
-            c.text(
-                f,
-                title_fit,
-                (text_x, pad + 26.0),
-                17.0,
-                0.0,
-                0.01,
-                Ink::new(title_col, 0.96).glow(0.18, 3.0),
-            );
-        }
-
-        let artist = track.map_or(
-            if live_audio {
-                "Playing on this device"
-            } else {
-                "Start music on this device"
-            },
-            |tr| {
-                if tr.artist.is_empty() {
-                    tr.app.as_str()
-                } else {
-                    tr.artist.as_str()
-                }
-            },
-        );
-        let sub_col = if is_playing {
-            ctx.pal.accent
-        } else {
-            ctx.pal.muted
-        };
-        let artist_fit = cache.cached_artist(f, artist, text_w);
-        c.text(
+        draw_header_titles(
+            c,
+            ctx,
+            cache,
             f,
-            artist_fit,
-            (text_x, pad + 47.0),
-            12.5,
-            0.0,
-            0.01,
-            Ink::new(sub_col, 0.90),
+            (text_x, text_y, text_w),
+            (is_playing, has_active, live_audio),
         );
     }
-    pad + art_size + pad * 0.55
+    header_bottom
+}
+
+fn draw_header_titles(
+    c: &mut Canvas,
+    ctx: &DrawCtx<'_>,
+    cache: &mut DrawCache,
+    f: &FontRef<'_>,
+    box_at: (f32, f32, f32),
+    flags: (bool, bool, bool),
+) {
+    let (text_x, text_y, text_w) = box_at;
+    let (is_playing, has_active, live_audio) = flags;
+    let track = ctx.reading.track.as_ref();
+    draw_status_badge(
+        c,
+        ctx,
+        f,
+        (text_x, text_y + 7.0),
+        text_w,
+        is_playing,
+        live_audio,
+    );
+    let title = track.map_or(
+        if live_audio {
+            "System Audio"
+        } else {
+            "No Track Playing"
+        },
+        |tr| tr.title.as_str(),
+    );
+    let title_col = if has_active {
+        ctx.pal.text
+    } else {
+        ctx.pal.muted
+    };
+    let title_fit = cache.cached_title(f, title, text_w);
+    c.text(
+        f,
+        title_fit,
+        (text_x, text_y + 26.0),
+        17.0,
+        0.0,
+        0.01,
+        Ink::new(title_col, 0.96).glow(0.18, 3.0),
+    );
+    let artist = track.map_or(
+        if live_audio {
+            "Playing on this device"
+        } else {
+            "Start music on this device"
+        },
+        |tr| {
+            if tr.artist.is_empty() {
+                tr.app.as_str()
+            } else {
+                tr.artist.as_str()
+            }
+        },
+    );
+    let sub_col = if is_playing {
+        ctx.pal.accent
+    } else {
+        ctx.pal.muted
+    };
+    let artist_fit = cache.cached_artist(f, artist, text_w);
+    c.text(
+        f,
+        artist_fit,
+        (text_x, text_y + 47.0),
+        12.5,
+        0.0,
+        0.01,
+        Ink::new(sub_col, 0.90),
+    );
 }
 
 fn draw_visualizer(c: &mut Canvas, ctx: &DrawCtx<'_>, box_rect: [f32; 4]) -> f32 {
@@ -551,8 +596,8 @@ fn draw_volume(
             Ink::new(pal.text, 0.95),
         );
     }
-    let bar_x0 = x0 + 62.0;
-    let bar_w = (width - 106.0).max(40.0);
+    let bar_x0 = x0 + 58.0;
+    let bar_w = (width - 102.0).max(24.0);
     c.rounded(
         bar_x0 + bar_w * 0.5,
         mid_y,
@@ -610,7 +655,7 @@ pub fn draw_into(cache: &mut DrawCache, rgba: &mut Vec<u8>, input: &DrawInput<'_
     let h = ph as f32;
     cache.canvas.reset(pw, ph);
     let pal = palette(look.style, look.color);
-    let pad = 16.0;
+    let pad = (h * 0.06).clamp(8.0, 16.0);
     let ctx = DrawCtx {
         look,
         reading,
@@ -643,7 +688,7 @@ pub fn draw_into(cache: &mut DrawCache, rgba: &mut Vec<u8>, input: &DrawInput<'_
     let mut y = {
         let mut temp = Canvas::new(1, 1);
         std::mem::swap(&mut temp, &mut cache.canvas);
-        let next_y = draw_header(&mut temp, &ctx, cache, (w, pad));
+        let next_y = draw_header(&mut temp, &ctx, cache, (w, h, pad));
         std::mem::swap(&mut temp, &mut cache.canvas);
         next_y
     };
@@ -652,16 +697,22 @@ pub fn draw_into(cache: &mut DrawCache, rgba: &mut Vec<u8>, input: &DrawInput<'_
     let prog_h = if look.show_progress { 26.0 } else { 0.0 };
     let avail = (h - pad - y - vol_h - prog_h - 6.0).max(16.0);
 
-    if look.show_visualizer {
+    if look.show_visualizer && y + 18.0 <= h - pad - vol_h * 0.5 {
         y = draw_visualizer(
             &mut cache.canvas,
             &ctx,
-            [pad, y, w - 2.0 * pad, avail.clamp(22.0, 56.0)],
+            [pad, y, w - 2.0 * pad, avail.clamp(18.0, 64.0)],
         );
     }
 
-    if look.show_progress {
-        y = draw_progress(&mut cache.canvas, &ctx, pad, y + 6.0, w - 2.0 * pad);
+    if look.show_progress && y + 16.0 <= h - pad {
+        y = draw_progress(
+            &mut cache.canvas,
+            &ctx,
+            pad,
+            (y + 6.0).min(h - pad - vol_h - 14.0).max(y),
+            w - 2.0 * pad,
+        );
     }
 
     if look.show_volume {
@@ -671,7 +722,7 @@ pub fn draw_into(cache: &mut DrawCache, rgba: &mut Vec<u8>, input: &DrawInput<'_
             pal,
             font,
             pad,
-            y.min(h - pad - 24.0),
+            y.min(h - pad - 24.0).max(pad),
             w - 2.0 * pad,
         );
     }

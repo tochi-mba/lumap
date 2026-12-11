@@ -95,3 +95,21 @@ fn all_styles_render_under_peak_cap_and_respond_to_configure() {
     let bare = src.frame(1.75).unwrap();
     assert_ne!(paused.rgba, bare.rgba);
 }
+
+#[test]
+fn extreme_aspect_ratios_and_nan_render_cleanly() {
+    assert_eq!(size(f32::NAN, SHORT_SIDE), size(1.5, SHORT_SIDE));
+    for wide in [0.4, 4.0] {
+        let fake = Arc::new(FakeMedia::new(sample_reading(true, false)));
+        let mut src = NowPlayingSource::with_feed(
+            NowPlaying {
+                wide,
+                ..NowPlaying::default()
+            },
+            Box::new(Direct::new(fake)),
+        );
+        let f = src.frame(1.0).unwrap();
+        assert!(f.is_consistent());
+        assert_eq!((f.width, f.height), size(wide, SHORT_SIDE));
+    }
+}

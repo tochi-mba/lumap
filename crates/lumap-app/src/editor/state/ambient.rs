@@ -579,22 +579,33 @@ impl Editor {
 
 /// `v` kept inside `lo..=hi`, or `fallback` when it is not a number.
 /// How many times as wide as tall a surface stands on its projector: the mean of its top and
-/// bottom over the mean of its sides, in the projector's pixels. `None` for a mesh, or a
-/// surface with no size.
+/// bottom over the mean of its sides, in the projector's pixels, clamped to `0.1..=20.0`.
+/// `None` for a surface with no size.
 pub(crate) fn shape_of(p: &Project, surface: &str) -> Option<f64> {
     let s = p.surface(surface)?;
     let o = p.output(&s.output)?;
-    let lumap_core::warp::WarpKind::Quad(q) = &s.warp else {
-        return None;
-    };
     let (w, h) = (f64::from(o.width), f64::from(o.height));
-    let len = |a: usize, b: usize| {
-        let (a, b) = (q.corners[a], q.corners[b]);
+    let span = |a: lumap_core::geom::Vec2, b: lumap_core::geom::Vec2| {
         ((b.x - a.x) * w).hypot((b.y - a.y) * h)
     };
-    let across = (len(0, 1) + len(3, 2)) / 2.0;
-    let down = (len(0, 3) + len(1, 2)) / 2.0;
-    (across > 0.0 && down > 0.0).then(|| across / down)
+    let (across, down) = match &s.warp {
+        lumap_core::warp::WarpKind::Quad(q) => (
+            (span(q.corners[0], q.corners[1]) + span(q.corners[3], q.corners[2])) / 2.0,
+            (span(q.corners[0], q.corners[3]) + span(q.corners[1], q.corners[2])) / 2.0,
+        ),
+        lumap_core::warp::WarpKind::Bezier(b) => (
+            (span(b.evaluate(0.0, 0.0), b.evaluate(1.0, 0.0))
+                + span(b.evaluate(0.0, 1.0), b.evaluate(1.0, 1.0)))
+                / 2.0,
+            (span(b.evaluate(0.0, 0.0), b.evaluate(0.0, 1.0))
+                + span(b.evaluate(1.0, 0.0), b.evaluate(1.0, 1.0)))
+                / 2.0,
+        ),
+    };
+    (across > 0.0 && down > 0.0)
+        .then(|| across / down)
+        .filter(|r| r.is_finite())
+        .map(|r| r.clamp(0.1, 20.0))
 }
 
 fn clean(v: f64, lo: f64, hi: f64, fallback: f64) -> f64 {

@@ -334,3 +334,27 @@ fn the_source_follows_its_readings_and_its_settings() {
     src.configure(&SourceKind::Solid { color: [1.0; 4] });
     assert!(Arc::ptr_eq(&after, &src.frame(21.0).unwrap()));
 }
+
+#[test]
+fn extreme_aspect_ratios_and_nan_size_safely() {
+    assert_eq!(size(f32::NAN, SHORT_SIDE), (SHORT_SIDE, SHORT_SIDE));
+    let all = vec![
+        Item::steady(Thing::Laptop, State::Normal, Some(80)),
+        Item::steady(Thing::Wifi, State::Normal, Some(90)),
+        Item::steady(Thing::Phone, State::Normal, Some(50)),
+    ];
+    for wide in [0.2, 5.0] {
+        let f = draw(
+            &DeviceStatus {
+                wide,
+                ..DeviceStatus::default()
+            },
+            &all,
+            0.0,
+            Some(&font()),
+            SHORT_SIDE,
+        );
+        assert!(f.is_consistent());
+        assert_eq!((f.width, f.height), size(wide, SHORT_SIDE));
+    }
+}

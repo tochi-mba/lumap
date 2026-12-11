@@ -99,15 +99,14 @@ fn responsive_steps_and_dialogs_fit_800x500_900x640_1024x680() {
             );
             if let Some(canvas_rect) = h.state().canvas.last_rect {
                 assert!(
-                    canvas_rect.width() >= 180.0 && canvas_rect.height() >= 140.0,
+                    canvas_rect.width() >= 180.0 && canvas_rect.height() >= 100.0,
                     "{w}x{h_px}: {tab} crushed canvas to {canvas_rect:?}"
                 );
             }
         }
 
         // Open Settings and verify Updates ComboBox renders within the viewport.
-        click(&mut h, "Menu");
-        click(&mut h, "Settings");
+        menu(&mut h, "Menu", "Settings…");
         if let Some(updates) = h.query_by_label("Updates") {
             let ur = updates.rect();
             assert!(

@@ -37,11 +37,13 @@ pub fn settings_window(
     let mut open = true;
     let vp = ctx.content_rect();
     let width = (vp.width() - 48.0).clamp(300.0, 440.0);
-    let scroll_max_h = (vp.height() - 160.0).clamp(220.0, 620.0);
+    let scroll_max_h = (vp.height() - 120.0).clamp(220.0, 760.0);
     egui::Window::new("Settings")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
+        .pivot(egui::Align2::CENTER_CENTER)
+        .default_pos(vp.center())
         .default_width(width)
         .max_width(width)
         .show(ctx, |ui| {
@@ -73,8 +75,9 @@ pub fn settings_window(
                     });
                     ui.horizontal(|ui| {
                         let label = ui.label("ffmpeg path");
+                        let field_w = (ui.available_width() - 72.0).clamp(110.0, 220.0);
                         let r = ui
-                            .text_edit_singleline(&mut state.ffmpeg_path)
+                            .add(egui::TextEdit::singleline(&mut state.ffmpeg_path).desired_width(field_w))
                             .labelled_by(label.id);
                         if r.lost_focus() {
                             actions.ffmpeg_path = Some(state.ffmpeg_path.trim().to_string());
@@ -103,8 +106,9 @@ pub fn settings_window(
                     }
                     ui.horizontal(|ui| {
                         let label = ui.label("Recordings folder");
+                        let field_w = (ui.available_width() - 72.0).clamp(110.0, 220.0);
                         let r = ui
-                            .text_edit_singleline(&mut state.record_folder)
+                            .add(egui::TextEdit::singleline(&mut state.record_folder).desired_width(field_w))
                             .labelled_by(label.id);
                         if r.lost_focus() {
                             state.record_folder_set = Some(state.record_folder.trim().to_string());
@@ -149,7 +153,6 @@ pub fn settings_window(
                         ui.hyperlink_to("Latest releases", crate::update::offer::RELEASES_PAGE);
                     });
                     ui.add_space(4.0);
-                    check_button(ui, check, actions, "Check for updates");
                     ui.horizontal(|ui| {
                         let mut mode = state.update_mode;
                         egui::ComboBox::from_label("Updates")
@@ -172,6 +175,8 @@ pub fn settings_window(
                             actions.update_mode = Some(mode);
                         }
                     });
+                    ui.add_space(2.0);
+                    check_button(ui, check, actions, "Check for updates");
                     ui.label(RichText::new(&check.detail).color(crate::theme::MUTED).small());
                     ui.add_space(6.0);
                     egui::CollapsingHeader::new("Power & battery")

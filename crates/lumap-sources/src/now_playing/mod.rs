@@ -20,11 +20,16 @@ const FPS: f64 = 24.0;
 /// Computes panel pixel `(width, height)` for aspect ratio `wide`.
 #[must_use]
 pub fn size(wide: f32, short: u32) -> (u32, u32) {
-    let w = wide.clamp(0.4, 4.0);
-    if w >= 1.0 {
-        (((short as f32) * w).round() as u32, short)
+    let w = if wide.is_finite() {
+        wide.clamp(0.4, 4.0)
     } else {
-        (short, ((short as f32) / w).round() as u32)
+        1.5
+    };
+    let short = short.max(64);
+    if w >= 1.0 {
+        (((short as f32) * w).round().max(64.0) as u32, short)
+    } else {
+        (short, ((short as f32) / w).round().max(64.0) as u32)
     }
 }
 

@@ -115,6 +115,7 @@
   .game-steer button { padding: 14px 8px; touch-action: none; user-select: none; }
   .hud { font-size: 13px; color: var(--signal); margin-bottom: 8px; font-variant-numeric: tabular-nums; }
   .empty { font-size: 12px; color: var(--muted); padding: 4px 0; }
+  main, .topbar, .tabs { max-width: 680px; margin-left: auto; margin-right: auto; }
   .transport {
     position: fixed; left: 0; right: 0; bottom: 0;
     background: rgba(17, 21, 18, .96); border-top: 1px solid var(--line);
@@ -122,6 +123,15 @@
     display: grid; grid-template-columns: 1.5fr 1fr 1fr; gap: 8px; z-index: 20;
   }
   .transport button { padding: 13px 10px; font-size: 15px; }
+  @media (min-width: 720px) {
+    .transport { left: 50%; right: auto; width: 680px; transform: translateX(-50%); border-radius: 12px 12px 0 0; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  }
+  @media (max-width: 380px) {
+    body { padding: 10px 10px 96px; }
+    .tab { font-size: 12px; padding: 7px 2px; }
+    .row label, .row-name { flex: 0 0 34%; font-size: 13px; }
+    .transport button { padding: 11px 6px; font-size: 14px; }
+  }
 </style>
 </head>
 <body>
@@ -191,6 +201,7 @@
       <div class="row" id="ambient-sound-level-row" hidden>
         <label for="ambient-sound-level">Sound volume</label>
         <input type="range" id="ambient-sound-level" min="0" max="1" step="0.01" value="0.8">
+        <span id="ambient-sound-level-pct" class="pct">80%</span>
       </div>
       <div id="ambient-empty" class="empty">No ambient pieces in this show yet.</div>
     </div>
@@ -528,7 +539,9 @@ function render() {
       ambMute.classList.toggle('lit', !!a.sound);
       ambMute.textContent = a.sound ? 'Ambient sound: On' : 'Ambient sound: Muted';
       if (dragging !== '/ambient/sound_level') {
-        document.getElementById('ambient-sound-level').value = String(a.sound_level ?? 0.8);
+        const sl = a.sound_level ?? 0.8;
+        document.getElementById('ambient-sound-level').value = String(sl);
+        document.getElementById('ambient-sound-level-pct').textContent = formatPct(sl);
       }
     }
   } else {
@@ -658,7 +671,7 @@ document.getElementById('record').addEventListener('click', () => {
 });
 bindSlider('master', '/show/master', 'master-pct');
 bindSlider('ambient-level', '/ambient/level', 'ambient-level-pct');
-bindSlider('ambient-sound-level', '/ambient/sound_level', null);
+bindSlider('ambient-sound-level', '/ambient/sound_level', 'ambient-sound-level-pct');
 bindSlider('lamp-brightness', '/lightbar/brightness', 'lamp-brightness-pct');
 
 document.getElementById('ambient').addEventListener('click', () => {

@@ -436,3 +436,20 @@ fn solar_schedule_shifts_day_parts_with_sun_times() {
     assert_eq!(names(16.25, None), vec!["gold"]);
     assert_eq!(names(16.25, Some(winter_sun)), vec!["dusk"]);
 }
+
+#[test]
+fn shape_of_supports_quad_bezier_and_clamps_extremes() {
+    let mut e = Editor::new(demo_project(), None);
+    let sid = e.project.surfaces[0].id.clone();
+    let Ok(mesh) = lumap_core::warp::BezierMesh::flat(1, 1) else {
+        panic!("1x1 bezier");
+    };
+    let bz = lumap_core::warp::WarpKind::Bezier(mesh);
+    e.edit(|p| {
+        if let Some(s) = p.surface_mut(&sid) {
+            s.warp = bz;
+        }
+    });
+    let aspect = crate::editor::state::ambient::shape_of(&e.project, &sid).unwrap();
+    assert!((0.1..=20.0).contains(&aspect));
+}

@@ -168,17 +168,18 @@ fn avatar_thumbnail(ui: &mut egui::Ui, cfg: &CompanionConfig) {
     let path = cfg.avatar_path.trim();
     if !path.is_empty() {
         let path_key = ui.make_persistent_id("lumap-companion-avatar-path");
-        let tex_key = ui.make_persistent_id("lumap-companion-avatar-tex");
+        let res_key = ui.make_persistent_id("lumap-companion-avatar-res");
         let prev_path: Option<String> = ui.data(|d| d.get_temp(path_key));
         if prev_path.as_deref() != Some(path) {
-            if let Ok(tex) = load_circular_avatar_texture(ui.ctx(), path) {
-                ui.data_mut(|d| {
-                    d.insert_temp(path_key, path.to_string());
-                    d.insert_temp(tex_key, tex);
-                });
-            }
+            let outcome = load_circular_avatar_texture(ui.ctx(), path);
+            ui.data_mut(|d| {
+                d.insert_temp(path_key, path.to_string());
+                d.insert_temp(res_key, outcome);
+            });
         }
-        if let Some(tex) = ui.data(|d| d.get_temp::<egui::TextureHandle>(tex_key)) {
+        if let Some(Ok(tex)) =
+            ui.data(|d| d.get_temp::<Result<egui::TextureHandle, String>>(res_key))
+        {
             ui.painter().image(
                 tex.id(),
                 rect,
@@ -846,6 +847,10 @@ fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionC
     header.show(ui, |ui| {
         if !cfg.enabled {
             ui.label(RichText::new("AI vision feed is disabled.").weak().small());
+            return;
+        }
+        if editor.power.pause_previews && !editor.show_mode {
+            ui.label(RichText::new("Preview paused in Eco mode.").weak().small());
             return;
         }
         let tex_key = ui.make_persistent_id("lumap-ai-view-tex");

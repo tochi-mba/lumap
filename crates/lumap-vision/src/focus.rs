@@ -273,6 +273,8 @@ pub struct RoomOptics {
     pub light: Vec<f32>,
     /// Ambient room-light washout lifted above pure black (`0.0` dark room .. `0.30` bright wash).
     pub ambient: Vec<f32>,
+    /// Cached maximum finite blur radius across `blur.px`.
+    max_blur: f32,
 }
 
 impl RoomOptics {
@@ -280,17 +282,44 @@ impl RoomOptics {
     #[must_use]
     pub fn from_blur(blur: BlurField) -> Self {
         let len = blur.px.len();
+        let max_blur = blur.px.iter().flatten().copied().fold(0.0f32, f32::max);
         Self {
             blur,
             light: vec![1.0; len],
             ambient: vec![0.0; len],
+            max_blur,
         }
+    }
+
+    /// Constructs [`RoomOptics`] with cached blur maximum.
+    #[must_use]
+    pub fn new(blur: BlurField, light: Vec<f32>, ambient: Vec<f32>) -> Self {
+        let max_blur = blur.px.iter().flatten().copied().fold(0.0f32, f32::max);
+        Self {
+            blur,
+            light,
+            ambient,
+            max_blur,
+        }
+    }
+
+    /// Maximum finite blur radius across [`Self::blur`], in projector pixels.
+    #[must_use]
+    pub fn max_blur(&self) -> f32 {
+        self.max_blur
+    }
+
+    /// Clears focus blur readings while preserving light transmission and ambient washout.
+    pub fn clear_blur(&mut self) {
+        self.blur.px.fill(None);
+        self.max_blur = 0.0;
     }
 
     /// True if any blur, shadow attenuation, or ambient washout would visibly change the preview.
     #[must_use]
     pub fn has_effect(&self) -> bool {
-        self.blur.any()
+        self.max_blur > 0.0
+            || self.blur.any()
             || self.light.iter().any(|&l| l < 0.98)
             || self.ambient.iter().any(|&a| a > 0.01)
     }
@@ -401,11 +430,7 @@ pub fn room_optics(
             ambient.push(a_sum / 9.0);
         }
     }
-    RoomOptics {
-        blur,
-        light,
-        ambient,
-    }
+    RoomOptics::new(blur, light, ambient)
 }
 
 #[cfg(test)]

@@ -47,6 +47,7 @@ pub fn show(
     format: wgpu::TextureFormat,
 ) {
     let avail = ui.available_rect_before_wrap();
+    state.last_rect = Some(avail);
     let response = ui.allocate_rect(avail, Sense::click_and_drag());
     let painter = ui.painter_at(avail);
     painter.rect_filled(avail, 0.0, crate::theme::CANVAS_BG);

@@ -876,7 +876,7 @@ mod tests {
         }
 
         assert_eq!(editor.project.rules.len(), 1);
-        assert!(editor.ambient.showing());
+        assert!(editor.ambient.asked_for());
         assert!(editor
             .rules
             .engine

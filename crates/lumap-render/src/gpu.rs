@@ -423,7 +423,8 @@ impl GpuRenderer {
         width: u32,
         height: u32,
     ) -> Result<RgbaImage, GpuError> {
-        let (width, height) = (width.max(1), height.max(1));
+        let max_dim = self.device.limits().max_texture_dimension_2d.max(1);
+        let (width, height) = (width.clamp(1, max_dim), height.clamp(1, max_dim));
         let texture = self.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("lumap readback target"),
             size: wgpu::Extent3d {

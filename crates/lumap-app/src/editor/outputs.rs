@@ -68,9 +68,21 @@ pub fn paint_scene(
     let ppp = ui.ctx().pixels_per_point();
     let max_w = scene.width.max(1);
     let max_h = scene.height.max(1);
+    let bucket = |px: f32, max_v: u32| -> u32 {
+        let v = (px.round().max(1.0) as u32).min(max_v);
+        if key.starts_with("output:") {
+            v
+        } else {
+            v.saturating_add(63)
+                .checked_div(64)
+                .unwrap_or(1)
+                .saturating_mul(64)
+                .clamp(1, max_v)
+        }
+    };
     let size = [
-        ((rect.width() * ppp).round().max(1.0) as u32).min(max_w),
-        ((rect.height() * ppp).round().max(1.0) as u32).min(max_h),
+        bucket(rect.width() * ppp, max_w),
+        bucket(rect.height() * ppp, max_h),
     ];
     ui.painter().add(egui_wgpu::Callback::new_paint_callback(
         rect,

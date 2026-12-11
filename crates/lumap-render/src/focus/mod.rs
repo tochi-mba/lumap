@@ -335,15 +335,15 @@ mod tests {
     fn optics_simulation_dims_shadows_and_lifts_ambient() {
         let white = RgbaImage::from_pixel(4, 4, image::Rgba([255, 255, 255, 255]));
         let black = RgbaImage::from_pixel(4, 4, image::Rgba([0, 0, 0, 255]));
-        let optics = RoomOptics {
-            blur: BlurField {
+        let optics = RoomOptics::new(
+            BlurField {
                 width: 1,
                 height: 1,
                 px: vec![Some(0.0)],
             },
-            light: vec![0.1],
-            ambient: vec![0.2],
-        };
+            vec![0.1],
+            vec![0.2],
+        );
         let shadowed = simulate(&white, &optics, 1.0);
         // 1.0 * 0.1 + 0.2 = 0.30 (~77)
         assert!(shadowed.get_pixel(1, 1).0[0] < 90);

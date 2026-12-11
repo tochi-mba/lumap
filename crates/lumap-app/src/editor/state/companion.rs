@@ -58,8 +58,8 @@ pub struct CompanionRuntime {
     pub draw_dead_zone: bool,
     /// In-progress normalized `[x, y]` start corner when drawing a dead zone on canvas.
     pub dead_zone_drag_start: Option<[f32; 2]>,
-    /// Projector + scan pointer fingerprint used to invalidate `safe_map` only when needed.
-    map_stamp: Option<(String, usize, usize, usize)>,
+    /// Projector + scan pointer + config/surface layout hash to invalidate `safe_map` only when needed.
+    map_stamp: Option<(String, usize, u64)>,
     /// Last exported SDK directory.
     pub last_sdk_export: Option<PathBuf>,
     /// Show the collapsible live AI vision preview inside the Companion card.
@@ -225,13 +225,43 @@ impl Editor {
         self.companion.screen_size = size;
         self.companion.safe_spots = map.safe_spots(size, 6);
         self.companion.safe_map = Some(map);
+        let cfg_hash = self.companion_map_hash(&surfaces);
         self.companion.map_stamp = Some((
             out_id,
             scan.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize),
-            surfaces.len(),
-            self.project.companion.dead_zones.len(),
+            cfg_hash,
         ));
         self.companion.zones_json_cache = None;
+    }
+
+    fn companion_map_hash(&self, surfaces: &[(String, [f32; 4])]) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let c = &self.project.companion;
+        for (id, r) in surfaces {
+            id.hash(&mut h);
+            for v in r {
+                v.to_bits().hash(&mut h);
+            }
+        }
+        for z in &c.dead_zones {
+            (z.id.as_str(), z.reason as u8).hash(&mut h);
+            for v in z.rect {
+                v.to_bits().hash(&mut h);
+            }
+        }
+        c.allowed_surfaces.hash(&mut h);
+        c.blocked_surfaces.hash(&mut h);
+        (
+            c.screen_size[0].to_bits(),
+            c.screen_size[1].to_bits(),
+            c.max_blur_px.to_bits(),
+            c.min_light.to_bits(),
+            c.stay_on_mapped_surfaces,
+            c.auto_avoid_clutter,
+        )
+            .hash(&mut h);
+        h.finish()
     }
 
     /// Cached `/api/companion/zones` JSON snapshot, rebuilt only after companion/safe-map changes.
@@ -635,19 +665,13 @@ impl Editor {
         self.sync_companion_source();
         let out_id = self.companion_projector();
         let scan = out_id.as_deref().and_then(|id| self.scans.get(id));
-        let surface_count = out_id.as_deref().map_or(0, |id| {
-            self.project
-                .surfaces
-                .iter()
-                .filter(|s| s.output == id && s.visible)
-                .count()
-        });
         let expected_stamp = out_id.as_ref().map(|id| {
+            let surfaces = self.companion_surface_rects(id);
+            let cfg_hash = self.companion_map_hash(&surfaces);
             (
                 id.clone(),
                 scan.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize),
-                surface_count,
-                self.project.companion.dead_zones.len(),
+                cfg_hash,
             )
         });
         if self.companion.safe_map.is_none() || self.companion.map_stamp != expected_stamp {

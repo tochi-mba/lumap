@@ -6,7 +6,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-11
+
 ### Added
+- **Responsive desktop layout, widget scaling & phone remote completeness**:
+  - Clamped side panels, floating action bars, modals (*Settings*, *Go live*, *Command palette*, *Keyboard shortcuts*, *Scan*, *Alignment*), canvas legends/tooltips, and toast stack across `800×500`–`4K` windows, plus Bezier drop-target perimeter outlines and `tex.set` live camera preview reuse.
+  - Hardened extreme widget aspect ratios (`0.2×`–`20×` and non-finite guards) across `NowPlaying`, `DeviceStatus`, and `shape_of` (including `BezierMesh` surfaces), and added an explicit `#ambient-sound-level-pct` percentage readout and responsive breakpoints (`≤ 380 px` / `≥ 720 px`) to the phone remote (`remote.html`).
 - **Power & Energy Saver mode & automatic controller lightbar dimming**:
   - Added *Power & Energy Saver* settings (`Auto`, `Always on`, `Off`, configurable laptop and controller battery thresholds, controller lightbar dimming toggle, and idle editor preview throttling) in *Settings*.
   - Automatically dims connected DualShock / DualSense lightbars (to 35 %, or 15 % under 10 % battery) when OS Energy Saver is active or laptop/controller batteries drop below threshold; never dims projector walls or live Show Mode playback.
@@ -48,6 +53,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Ambient sound: a piece of the ambient scene can make a sound, heard from where it is on the wall (left or right) and as near or far as it is (farther is quieter and duller). A sound can follow a track so it moves with a character and goes muffled while it is hidden. *Ambient sound* in the top bar and the show-mode screen, the M key, `/ambient/sound` and the lab mute it; *Ambient sound level* and `/ambient/sound_level` set how loud.
 
 ### Performance
+- **GPU preview target bucketing, Eco gating & off-thread whole-room compose**:
+  - Bucketed non-output preview/stage GPU targets to 64 px steps, clamped `GpuRenderer::render_to_image` and composite targets to `max_texture_dimension_2d`, and pruned stale GPU composite/focus targets when outputs change.
+  - Cached `RoomOptics::max_blur` instead of scanning `BlurField` per frame, moved `room_canvas` software composition onto a background worker thread with `tex.set` reuse and Eco cadence throttling, gated Companion remote PNG/preview renders on Eco mode, cached failed Companion avatar paths against repeated disk lookups, and hashed Companion surface/dead-zone/policy state for immediate `SafeMap` invalidation.
 - **End-to-end runtime optimization suite**:
   - Eliminated unnecessary idle UI repaints, throttled Content-step library polling, offloaded phone remote JPEG/RGBA encoding and companion vision previews off the UI thread, cached focus zoom previews & scene geometry, and reused GPU source textures, mask buffers, and focus-pyramid intermediate textures.
   - Added a persistent worker pool with stripe buffer recycling for CPU frame generators (`Frame::from_fn_shared`), incremental `SourceSet::reload_diff` reloads that keep unchanged cameras/videos/widgets running, `rests()` gating on widgets and `speed == 0` sources, `O(w * h)` sliding-window `Canvas` blur and tight arc/outline bounds, pre-sampled 256×256 curated JPEG caches, and allocation-free buffer reuse across cue fades, `SafeMap` 2D summed-area tables, `EdgeBlend` LUTs, and `lumap-vision` / scan pipelines.
@@ -881,7 +889,8 @@ First release under the lumap name, as a REX Technologies product, in its own re
 - CPU reference renderer, wgpu renderer, golden-image tests and GPU-versus-oracle tests.
 - CI on Linux and Windows with clippy, cargo-deny, coverage floors and a release workflow.
 
-[Unreleased]: https://github.com/tochi-mba/lumap/compare/v0.7.1...HEAD
+[Unreleased]: https://github.com/tochi-mba/lumap/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/tochi-mba/lumap/compare/v0.7.1...v0.8.0
 [0.7.1]: https://github.com/tochi-mba/lumap/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/tochi-mba/lumap/compare/v0.5.1...v0.7.0
 [0.5.1]: https://github.com/tochi-mba/lumap/compare/v0.5.0...v0.5.1

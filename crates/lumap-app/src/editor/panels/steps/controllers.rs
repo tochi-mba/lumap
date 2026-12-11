@@ -282,12 +282,7 @@ fn phone(ui: &mut egui::Ui, url: Option<&str>, state: &mut PanelState, actions: 
                 actions.remote_port = Some(0);
             }
         } else if ui.button("Start remote").clicked() {
-            let port = if state.remote_port == 0 {
-                8080
-            } else {
-                state.remote_port
-            };
-            actions.remote_port = Some(port);
+            actions.remote_port = Some(state.remote_port);
         }
     });
     let Some(url) = url else {

@@ -167,13 +167,7 @@ impl FocusBlur {
             );
             self.blur.insert(format, p);
         }
-        let max_blur = optics
-            .blur
-            .px
-            .iter()
-            .flatten()
-            .copied()
-            .fold(0.0f32, f32::max);
+        let max_blur = optics.max_blur();
         let want_levels = if max_blur * scale < 0.5 {
             1
         } else {
