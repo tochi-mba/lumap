@@ -344,17 +344,12 @@ fn extreme_aspect_ratios_and_nan_size_safely() {
         Item::steady(Thing::Phone, State::Normal, Some(50)),
     ];
     for wide in [0.2, 5.0] {
-        let f = draw(
-            &DeviceStatus {
-                wide,
-                ..DeviceStatus::default()
-            },
-            &all,
-            0.0,
-            Some(&font()),
-            SHORT_SIDE,
-        );
+        let look = DeviceStatus {
+            wide,
+            ..DeviceStatus::default()
+        };
+        let f = draw(&look, &all, 0.0, Some(&font()), SHORT_SIDE);
         assert!(f.is_consistent());
-        assert_eq!((f.width, f.height), size(wide, SHORT_SIDE));
+        assert_eq!((f.width, f.height), size(look.shape(), SHORT_SIDE));
     }
 }

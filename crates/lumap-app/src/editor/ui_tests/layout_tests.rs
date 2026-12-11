@@ -105,13 +105,13 @@ fn responsive_steps_and_dialogs_fit_800x500_900x640_1024x680() {
             }
         }
 
-        // Open Settings and verify Updates ComboBox renders within the viewport.
+        // Open Settings and verify its top control and footer button stay within the viewport.
         menu(&mut h, "Menu", "Settings…");
-        if let Some(updates) = h.query_by_label("Updates") {
-            let ur = updates.rect();
+        for label in ["Show the start page when lumap opens", "Close settings"] {
+            let r = h.get_by_label(label).rect();
             assert!(
-                ur.min.x >= 0.0 && ur.max.x <= w + 1.0 && ur.max.y <= h_px + 1.0,
-                "{w}x{h_px}: Settings Updates control out of bounds ({ur:?})"
+                r.min.x >= 0.0 && r.max.x <= w + 1.0 && r.max.y <= h_px + 1.0,
+                "{w}x{h_px}: Settings {label:?} out of bounds ({r:?})"
             );
         }
         h.state_mut().panels.settings_open = false;
