@@ -655,7 +655,7 @@ impl SourceSet {
     /// dozens of looks stacked dark on a surface only pays for the ones that are lit.
     pub fn poll_shown(&mut self, shown: impl Fn(&str) -> bool) {
         for (id, src) in &mut self.sources {
-            if !src.is_live() && self.cache.contains_key(id) {
+            if !src.is_live() && !src.rests() && self.cache.contains_key(id) {
                 self.source_ms.remove(id);
                 continue;
             }

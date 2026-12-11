@@ -163,6 +163,11 @@ pub fn show_mode_screen(
                                 if let Some(pill) = state.record.pill() {
                                     crate::theme::pill(ui, &pill, true);
                                 }
+                                ui.label(
+                                    RichText::new("press R twice to stop")
+                                        .small()
+                                        .color(crate::theme::MUTED),
+                                );
                             } else if ui.button("Record show").clicked() {
                                 editor.record_ask = Some(Ask::Start);
                             }

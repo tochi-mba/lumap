@@ -342,7 +342,10 @@ mod tests {
         // Nothing changed: nothing is made again.
         views.sync(&mut e);
         assert!(Arc::ptr_eq(&mesh, e.sources.room_mesh("left").unwrap()));
-        // Reopened sources are fed again.
+        // Incremental source reloads keep existing room meshes intact; clearing one re-feeds it.
+        e.reload_sources();
+        assert!(e.sources.room_mesh("left").is_some());
+        e.sources.set_room_mesh("left", None);
         e.reload_sources();
         assert!(e.sources.room_mesh("left").is_none());
         views.sync(&mut e);

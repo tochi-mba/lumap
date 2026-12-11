@@ -433,7 +433,7 @@ pub fn library(
             let mut shown_any = false;
             egui::ScrollArea::vertical()
                 .id_salt("lumap-library-tiles")
-                .auto_shrink([false, false])
+                .auto_shrink([false, true])
                 .show(ui, |ui| {
                     let filter = state.library.filter;
                     if matches!(filter, Filter::All | Filter::Looks) {
@@ -590,7 +590,7 @@ pub fn library(
                             });
                             crate::theme::section_header(ui, "Live input");
                             ui.horizontal(|ui| {
-                                let label = ui.label("Spout sender");
+                                let label = ui.label("New Spout sender");
                                 ui.add(
                                     egui::TextEdit::singleline(&mut state.spout_sender)
                                         .desired_width(150.0),
@@ -745,7 +745,8 @@ pub fn library(
                     }
                     if !shown_any && !query.is_empty() {
                         ui.add_space(16.0);
-                        ui.vertical_centered(|ui| {
+                        crate::theme::card_frame().show(ui, |ui| {
+                            ui.set_width(ui.available_width());
                             ui.label(
                                 RichText::new("No matches")
                                     .family(crate::theme::strong_family())
@@ -760,7 +761,7 @@ pub fn library(
                                 .small(),
                             );
                             ui.add_space(4.0);
-                            if ui.small_button("Clear search").clicked() {
+                            if ui.button("Clear search").clicked() {
                                 state.library.search.clear();
                             }
                         });

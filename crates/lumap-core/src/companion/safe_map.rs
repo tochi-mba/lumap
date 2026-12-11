@@ -319,14 +319,15 @@ impl SafeMap {
         let (xa, xb) = (x0.min(x1), x0.max(x1) + 1);
         let (ya, yb) = (y0.min(y1), y0.max(y1) + 1);
         let count = (xb - xa) * (yb - ya);
-        let sum_leg = self.prefix_leg[yb * sat_w + xb]
+        let sum_leg = (self.prefix_leg[yb * sat_w + xb] + self.prefix_leg[ya * sat_w + xa]
             - self.prefix_leg[ya * sat_w + xb]
-            - self.prefix_leg[yb * sat_w + xa]
-            + self.prefix_leg[ya * sat_w + xa];
-        let blocked_count = self.prefix_blocked[yb * sat_w + xb]
-            - self.prefix_blocked[ya * sat_w + xb]
-            - self.prefix_blocked[yb * sat_w + xa]
-            + self.prefix_blocked[ya * sat_w + xa];
+            - self.prefix_leg[yb * sat_w + xa])
+            .max(0.0);
+        let blocked_count = (self.prefix_blocked[yb * sat_w + xb]
+            + self.prefix_blocked[ya * sat_w + xa])
+            .saturating_sub(
+                self.prefix_blocked[ya * sat_w + xb] + self.prefix_blocked[yb * sat_w + xa],
+            );
 
         let center = self.cell_index(cx, cy);
         let mean_leg = if count > 0 {

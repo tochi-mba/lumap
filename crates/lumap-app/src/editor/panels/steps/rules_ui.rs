@@ -852,9 +852,11 @@ mod tests {
             let ed = &mut editor;
             let st = &mut state;
             let ac = &mut actions;
-            let mut h = Harness::new_ui(move |ui| {
-                card(ui, ed, st, ac);
-            });
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(420.0, 720.0))
+                .build_ui(move |ui| {
+                    card(ui, ed, st, ac);
+                });
             crate::theme::apply(&h.ctx);
             h.run();
             h.get_by_label("+ Sunset -> Evening").click();

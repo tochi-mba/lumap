@@ -43,7 +43,7 @@ pub fn settings_window(
         .show(ctx, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("lumap-settings-scroll")
-                .auto_shrink([false, false])
+                .auto_shrink([false, true])
                 .max_height(520.0)
                 .show(ui, |ui| {
                     crate::theme::section_header(ui, "Start");
@@ -138,7 +138,9 @@ pub fn settings_window(
                         actions.scan_closeups = Some(closeups);
                     }
 
-                    power_section(ui, settings, actions);
+                    egui::CollapsingHeader::new("Power & battery")
+                        .default_open(false)
+                        .show(ui, |ui| power_section(ui, settings, actions));
 
                     crate::theme::section_header(ui, "Keeping lumap current");
                     ui.horizontal(|ui| {
@@ -147,8 +149,8 @@ pub fn settings_window(
                         ui.hyperlink_to("Latest releases", crate::update::offer::RELEASES_PAGE);
                     });
                     ui.add_space(4.0);
-                    ui.horizontal_wrapped(|ui| {
-                        check_button(ui, check, actions, "Check for updates");
+                    check_button(ui, check, actions, "Check for updates");
+                    ui.horizontal(|ui| {
                         let mut mode = state.update_mode;
                         egui::ComboBox::from_label("Updates")
                             .selected_text(match mode {
@@ -266,7 +268,6 @@ fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
 
 /// Settings ▸ Power & battery: Energy Saver / battery dimming and frame pacing.
 fn power_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
-    crate::theme::section_header(ui, "Power & battery");
     let mut p = settings.power.clone();
     let before = p.clone();
     let mut mode = p.mode;

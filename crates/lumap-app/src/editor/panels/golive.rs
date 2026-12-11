@@ -25,8 +25,12 @@ pub fn sheet(
     checks.extend(Editor::preflight_recording(&state.record));
     let busy_fps = pace
         .costs()
-        .map(|c| c.fps)
-        .filter(|fps| *fps > 0.0 && *fps < crate::editor::pace::BUSY_FPS);
+        .filter(|c| {
+            c.fps > 0.0
+                && c.fps < crate::editor::pace::BUSY_FPS
+                && c.working_ms() >= 1000.0 / crate::editor::pace::BUSY_FPS
+        })
+        .map(|c| c.fps);
     if pace.is_busy() || busy_fps.is_some() {
         let fps = busy_fps.unwrap_or_else(|| pace.fps()).max(0.0);
         let heavy = editor.sources.heaviest_sources(3);

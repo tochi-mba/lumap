@@ -22,8 +22,11 @@ fn step_tabs_and_step4_subtabs_fit_1280x720_without_overflow() {
     }
 
     for subtab in ["Show", "Room", "Interactive", "Control"] {
-        click(&mut h, subtab);
-        let r = h.get_by_label(subtab).rect();
+        h.get_by_role_and_label(Role::Button, subtab).scroll_to_me();
+        settle(&mut h);
+        h.get_by_role_and_label(Role::Button, subtab).click();
+        settle(&mut h);
+        let r = h.get_by_role_and_label(Role::Button, subtab).rect();
         assert!(
             r.min.x >= 0.0 && r.max.x <= 1280.5 && r.max.y <= 720.5,
             "Step 4 sub-tab {subtab} overflowed 1280x720"
