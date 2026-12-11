@@ -18,9 +18,12 @@ pub fn inspector(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    let vp_w = ui.ctx().content_rect().width();
     egui::Panel::right("lumap-right")
-        .default_size(310.0)
+        .default_size((vp_w * 0.25).clamp(220.0, 320.0))
+        .size_range(200.0..=(vp_w * 0.42).max(240.0))
         .show(ui, |ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
                 if state.step == Step::Show && !matches!(editor.selection, Selection::None) {
                     if ui
@@ -284,12 +287,13 @@ pub(in crate::editor::panels) fn source_settings(
             ui.separator();
             ui.horizontal(|ui| {
                 let label = ui.label("Spout sender");
+                let w = (ui.available_width() - 12.0).clamp(80.0, 180.0);
                 let (r, done) = draft_field(
                     ui,
                     &mut state.draft,
                     &format!("spout:{id}"),
                     sender,
-                    160.0,
+                    w,
                     "Active sender (leave empty)",
                 );
                 r.labelled_by(label.id).on_hover_text(
@@ -362,8 +366,14 @@ fn source_inspector(
     ui.label(RichText::new(describe(&source.kind)).weak());
     if let Some(frame) = editor.sources.frame(id).cloned() {
         let (tex, size) = state.thumbs.get(ui.ctx(), id, &frame);
-        let w = ui.available_width().min(280.0);
-        let h = w * size.1 as f32 / size.0.max(1) as f32;
+        let max_w = ui.available_width().min(280.0);
+        let aspect = size.1 as f32 / size.0.max(1) as f32;
+        let max_h = 220.0;
+        let (w, h) = if max_w * aspect > max_h {
+            ((max_h / aspect.max(0.01)).min(max_w), max_h)
+        } else {
+            (max_w, max_w * aspect)
+        };
         ui.add(egui::Image::new((tex, egui::Vec2::new(w, h))));
         ui.label(
             RichText::new(format!("{} × {} px", frame.width, frame.height))

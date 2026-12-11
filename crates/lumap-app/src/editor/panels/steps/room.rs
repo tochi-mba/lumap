@@ -244,12 +244,17 @@ fn drawing_camera(
                 [frame.width as usize, frame.height as usize],
                 &frame.rgba,
             );
-            let texture = ui.ctx().load_texture(
-                "drawing-camera-preview",
-                image,
-                egui::TextureOptions::LINEAR,
-            );
-            state.camera_tex = Some((t, texture));
+            if let Some((at, texture)) = &mut state.camera_tex {
+                texture.set(image, egui::TextureOptions::LINEAR);
+                *at = t;
+            } else {
+                let texture = ui.ctx().load_texture(
+                    "drawing-camera-preview",
+                    image,
+                    egui::TextureOptions::LINEAR,
+                );
+                state.camera_tex = Some((t, texture));
+            }
         }
     }
     ui.ctx()

@@ -321,9 +321,12 @@ pub fn layers_panel(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    let vp_w = ui.ctx().content_rect().width();
     egui::Panel::left("lumap-left")
-        .default_size(250.0)
+        .default_size((vp_w * 0.22).clamp(200.0, 260.0))
+        .size_range(185.0..=(vp_w * 0.38).max(220.0))
         .show(ui, |ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             let Some(out) = current_projector(editor, canvas) else {
                 ui.heading("Layers");
                 crate::theme::empty_state(
@@ -334,7 +337,7 @@ pub fn layers_panel(
                 room_spots_section(ui, editor, state, actions);
                 return;
             };
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.heading("Layers");
                 if ui
                     .small_button("+ surface")
@@ -388,13 +391,18 @@ fn room_spots_section(
     egui::CollapsingHeader::new("Saved room spots")
         .default_open(false)
         .show(ui, |ui| {
-            super::super::shell::room_spots_menu_items(
-                ui,
-                &editor.project.name,
-                state,
-                actions,
-                false,
-            );
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-room-spots-scroll")
+                .max_height(180.0)
+                .show(ui, |ui| {
+                    super::super::shell::room_spots_menu_items(
+                        ui,
+                        &editor.project.name,
+                        state,
+                        actions,
+                        false,
+                    );
+                });
         });
 }
 
@@ -679,14 +687,24 @@ pub fn action_bar(
         .map(|(_, p)| map.to_screen(p))
         .collect();
     let bbox = egui::Rect::from_points(&points);
+    let vp = ctx.content_rect();
     let above = bbox.top() - 40.0 > rect.top().min(bbox.top());
-    let anchor = if above {
+    let raw_anchor = if above {
         egui::pos2(bbox.left(), bbox.top() - 40.0)
     } else {
         egui::pos2(bbox.left(), bbox.bottom() + 8.0)
     };
+    let anchor = egui::pos2(
+        raw_anchor
+            .x
+            .clamp(vp.left() + 8.0, (vp.right() - 280.0).max(vp.left() + 8.0)),
+        raw_anchor
+            .y
+            .clamp(vp.top() + 8.0, (vp.bottom() - 44.0).max(vp.top() + 8.0)),
+    );
     egui::Area::new(egui::Id::unique("lumap-surface-actions"))
         .fixed_pos(anchor)
+        .constrain_to(vp.shrink(8.0))
         .show(ctx, |ui| {
             egui::Frame::new()
                 .fill(crate::theme::RAISED)
@@ -694,7 +712,7 @@ pub fn action_bar(
                 .corner_radius(egui::CornerRadius::same(10))
                 .inner_margin(egui::Margin::symmetric(8, 4))
                 .show(ui, |ui| {
-                    ui.horizontal(|ui| actions(ui, editor, state, &id, &surface));
+                    ui.horizontal_wrapped(|ui| actions(ui, editor, state, &id, &surface));
                 });
         });
 }

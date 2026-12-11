@@ -302,7 +302,8 @@ fn edit_rule_body(ui: &mut egui::Ui, rule: &mut Rule, ctx: &RulePickContext) -> 
     ui.push_id(&rule.id, |ui| {
         ui.horizontal(|ui| {
             let lbl = ui.label("Rule name");
-            ui.add(egui::TextEdit::singleline(&mut rule.name).desired_width(180.0))
+            let w = (ui.available_width() - 8.0).clamp(90.0, 180.0);
+            ui.add(egui::TextEdit::singleline(&mut rule.name).desired_width(w))
                 .labelled_by(lbl.id);
         });
 
@@ -727,7 +728,12 @@ fn webhook_guide(
                             .small(),
                     );
                     if ui.small_button("Start remote webhook").clicked() {
-                        actions.remote_port = Some(state.remote_port.max(1));
+                        let port = if state.remote_port == 0 {
+                            8080
+                        } else {
+                            state.remote_port
+                        };
+                        actions.remote_port = Some(port);
                     }
                 });
             }
@@ -852,12 +858,16 @@ mod tests {
             let ed = &mut editor;
             let st = &mut state;
             let ac = &mut actions;
+            let mut themed = false;
             let mut h = Harness::builder()
                 .with_size(egui::Vec2::new(420.0, 720.0))
                 .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
                     card(ui, ed, st, ac);
                 });
-            crate::theme::apply(&h.ctx);
             h.run();
             h.get_by_label("+ Sunset -> Evening").click();
             h.run();

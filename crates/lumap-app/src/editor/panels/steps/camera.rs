@@ -47,7 +47,7 @@ pub fn card(
     } else {
         chosen.clone()
     };
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         egui::ComboBox::from_label("Camera")
             .selected_text(shown)
             .show_ui(ui, |ui| {
@@ -74,7 +74,7 @@ pub fn card(
     } else {
         chosen
     };
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.toggle_value(&mut state.camera_preview, "Look through it")
             .on_hover_text("Shows the camera's picture here, to aim it at the wall");
         match hub.status() {

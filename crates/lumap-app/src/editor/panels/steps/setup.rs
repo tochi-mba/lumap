@@ -50,11 +50,14 @@ pub fn projector_list(
     state: &mut super::super::PanelState,
     actions: &mut Actions,
 ) {
+    let vp_w = ui.ctx().content_rect().width();
     egui::Panel::left("lumap-left")
-        .default_size(260.0)
+        .default_size((vp_w * 0.22).clamp(200.0, 260.0))
+        .size_range(185.0..=(vp_w * 0.38).max(220.0))
         .show(ui, |ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.heading("Projectors");
                     if ui
                         .small_button("+ projector")

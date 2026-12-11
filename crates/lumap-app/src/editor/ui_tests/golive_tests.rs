@@ -206,6 +206,10 @@ fn busy_computer_warns_on_show_screen_and_go_live_sheet() {
     // Feed enough slow frames to cover any initial partial window plus two 2s windows at ~10 fps.
     for _ in 0..65 {
         h.state_mut().pace.begin(at, true);
+        h.state_mut().pace.done(
+            crate::editor::pace::Part::Show,
+            at + Duration::from_millis(60),
+        );
         at += Duration::from_millis(100);
     }
     assert!(h.state().pace.is_busy());

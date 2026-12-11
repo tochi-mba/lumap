@@ -169,13 +169,13 @@ pub fn show(
             Some(o) => format!("{id} {}x{}", o.width, o.height),
             None => id.clone(),
         };
-        painter.text(
-            sr.min + Vec2::new(4.0, 4.0),
-            egui::Align2::LEFT_TOP,
-            label,
-            egui::FontId::proportional(12.0),
-            Color32::WHITE,
-        );
+        let label_painter = painter.with_clip_rect(*sr);
+        let galley =
+            label_painter.layout_no_wrap(label, egui::FontId::proportional(12.0), Color32::WHITE);
+        let lpos = sr.min + Vec2::new(4.0, 4.0);
+        let pill = Rect::from_min_size(lpos, galley.size()).expand2(Vec2::new(3.0, 1.0));
+        label_painter.rect_filled(pill, 3.0, Color32::from_rgba_unmultiplied(12, 12, 16, 185));
+        label_painter.galley(lpos, galley, Color32::WHITE);
     }
 
     // Interaction: click selects, drag moves the placement (committed on release).

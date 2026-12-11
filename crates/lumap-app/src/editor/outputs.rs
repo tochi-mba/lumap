@@ -496,14 +496,18 @@ fn draw_wall_toast(
         return;
     }
     let font = egui::FontId::proportional((rect.height() * 0.026).clamp(14.0, 26.0));
-    let galley = painter.layout_no_wrap(
+    let pad = egui::vec2(18.0, 10.0);
+    let max_text_w = (rect.width() * 0.72 - pad.x * 2.0)
+        .max(rect.width() - 60.0)
+        .max(80.0);
+    let galley = painter.layout(
         text.to_string(),
         font,
         egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
+        max_text_w,
     );
-    let pad = egui::vec2(18.0, 10.0);
     let box_size = galley.size() + pad * 2.0;
-    let max_w = (rect.width() * 0.72).max(box_size.x.min(rect.width() - 24.0));
+    let max_w = (rect.width() - 24.0).max(box_size.x.min(rect.width() * 0.78));
     let pill = egui::Rect::from_center_size(
         egui::pos2(
             rect.center().x,

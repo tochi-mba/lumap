@@ -35,16 +35,20 @@ pub fn settings_window(
         return;
     }
     let mut open = true;
+    let vp = ctx.content_rect();
+    let width = (vp.width() - 48.0).clamp(300.0, 440.0);
+    let scroll_max_h = (vp.height() - 160.0).clamp(220.0, 620.0);
     egui::Window::new("Settings")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
-        .default_width(440.0)
+        .default_width(width)
+        .max_width(width)
         .show(ctx, |ui| {
             egui::ScrollArea::vertical()
                 .id_salt("lumap-settings-scroll")
                 .auto_shrink([false, true])
-                .max_height(520.0)
+                .max_height(scroll_max_h)
                 .show(ui, |ui| {
                     crate::theme::section_header(ui, "Start");
                     let mut show = !settings.skip_welcome;
@@ -138,10 +142,6 @@ pub fn settings_window(
                         actions.scan_closeups = Some(closeups);
                     }
 
-                    egui::CollapsingHeader::new("Power & battery")
-                        .default_open(false)
-                        .show(ui, |ui| power_section(ui, settings, actions));
-
                     crate::theme::section_header(ui, "Keeping lumap current");
                     ui.horizontal(|ui| {
                         ui.strong(format!("lumap {}", env!("CARGO_PKG_VERSION")));
@@ -173,6 +173,10 @@ pub fn settings_window(
                         }
                     });
                     ui.label(RichText::new(&check.detail).color(crate::theme::MUTED).small());
+                    ui.add_space(6.0);
+                    egui::CollapsingHeader::new("Power & battery")
+                        .default_open(false)
+                        .show(ui, |ui| power_section(ui, settings, actions));
                     if let Some(p) = &settings.update.pending {
                         ui.add_space(6.0);
                         ui.label(RichText::new(format!("lumap {} — update", p.version)).strong());

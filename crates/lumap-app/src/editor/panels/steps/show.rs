@@ -44,10 +44,13 @@ pub fn cue_list(
     actions: &mut Actions,
     now: f64,
 ) {
+    let vp = ui.ctx().content_rect();
     egui::Panel::left("lumap-cues")
-        .default_size(290.0)
+        .default_size((vp.width() * 0.26).clamp(230.0, 310.0))
+        .size_range(210.0..=(vp.width() * 0.42).max(240.0))
         .show(ui, |ui| {
-            ui.horizontal(|ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
+            ui.horizontal_wrapped(|ui| {
                 ui.heading("Cues");
                 let n = editor.project.cues.len();
                 if n > 0 {
@@ -81,26 +84,29 @@ pub fn cue_list(
                 (times, hits, live, shown)
             };
             if hits > 0 {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.checkbox(&mut state.show_hits, "List hits too")
                         .on_hover_text("A made show hits every loud bar with light: one cue each");
                     ui.label(RichText::new(format!("{hits} hidden")).weak().small())
                         .on_hover_text("They still run");
                 });
             }
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                for i in shown {
-                    let at = times.get(i).copied();
-                    card(ui, editor, state, i, now, live == Some(i), at);
-                    ui.add_space(4.0);
-                }
-                ui.add_space(6.0);
-                ui.label(
-                    RichText::new("Drag the dots to reorder. Right-click a cue for more.")
-                        .weak()
-                        .small(),
-                );
-            });
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-cues-scroll")
+                .max_height((ui.available_height() - 8.0).max(120.0))
+                .show(ui, |ui| {
+                    for i in shown {
+                        let at = times.get(i).copied();
+                        card(ui, editor, state, i, now, live == Some(i), at);
+                        ui.add_space(4.0);
+                    }
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new("Drag the dots to reorder. Right-click a cue for more.")
+                            .weak()
+                            .small(),
+                    );
+                });
         });
 }
 
@@ -114,6 +120,11 @@ fn go_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
         None => "End of the list: GO a cue below to go back".to_string(),
     };
     ui.add_space(6.0);
+    let go_h = if ui.ctx().content_rect().height() < 600.0 {
+        44.0
+    } else {
+        54.0
+    };
     let go = egui::Button::new(
         RichText::new("GO")
             .size(28.0)
@@ -123,7 +134,7 @@ fn go_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     .fill(crate::theme::SIGNAL)
     .stroke(Stroke::NONE)
     .corner_radius(egui::CornerRadius::same(10))
-    .min_size(egui::vec2(ui.available_width(), 64.0));
+    .min_size(egui::vec2(ui.available_width(), go_h));
     if ui
         .add_enabled(next.is_some(), go)
         .on_hover_text("Fade to the next cue (Space)")

@@ -293,10 +293,14 @@ pub fn overlay(ui: &egui::Ui, rect: Rect, clip: Rect, view: &mut FocusView, scan
         let u = f64::from((p.x - rect.min.x) / rect.width());
         let v = f64::from((p.y - rect.min.y) / rect.height());
         let text = reading(field.at(u, v));
-        let galley = painter.layout_no_wrap(text.clone(), FontId::proportional(12.0), theme::TEXT);
-        let at = p + Vec2::new(14.0, 14.0);
+        let max_w = (clip.width() - 24.0).clamp(120.0, 280.0);
+        let galley = painter.layout(text.clone(), FontId::proportional(12.0), theme::TEXT, max_w);
+        let tip_size = galley.size();
+        let x = (p.x + 14.0).min((clip.max.x - tip_size.x - 8.0).max(clip.min.x + 4.0));
+        let y = (p.y + 14.0).min((clip.max.y - tip_size.y - 8.0).max(clip.min.y + 4.0));
+        let at = Pos2::new(x, y);
         painter.rect_filled(
-            Rect::from_min_size(at, galley.size()).expand(4.0),
+            Rect::from_min_size(at, tip_size).expand(4.0),
             3.0,
             theme::PANEL,
         );
@@ -320,20 +324,26 @@ fn legend(painter: &egui::Painter, clip: Rect) {
         ),
         (colour(None), "not read by the scan".to_string()),
     ];
-    let (row, width) = (18.0, 250.0);
-    let top_right = clip.right_top() + Vec2::new(-8.0, 8.0);
+    let row = 18.0;
+    let width = (clip.width() - 16.0).clamp(160.0, 250.0);
+    let top_right = Pos2::new(
+        clip.right() - 8.0,
+        (clip.top() + 8.0)
+            .min((clip.bottom() - row * (rows.len() as f32 + 1.0) - 16.0).max(clip.top() + 8.0)),
+    );
     let frame = Rect::from_min_size(
-        top_right - Vec2::new(width, 0.0),
+        Pos2::new((top_right.x - width).max(clip.left() + 8.0), top_right.y),
         Vec2::new(width, row * (rows.len() as f32 + 1.0) + 8.0),
     );
-    painter.rect_filled(frame, 4.0, theme::PANEL.gamma_multiply(0.92));
-    painter.rect_stroke(
+    let leg_painter = painter.with_clip_rect(frame);
+    leg_painter.rect_filled(frame, 4.0, theme::PANEL.gamma_multiply(0.92));
+    leg_painter.rect_stroke(
         frame,
         4.0,
         Stroke::new(1.0, theme::LINE),
         egui::StrokeKind::Inside,
     );
-    painter.text(
+    leg_painter.text(
         frame.min + Vec2::new(8.0, 6.0),
         Align2::LEFT_TOP,
         "Focus: projector pixels of blur",

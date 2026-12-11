@@ -378,9 +378,12 @@ pub fn library(
     canvas: &mut CanvasState,
     actions: &mut Actions,
 ) {
+    let vp_w = ui.ctx().content_rect().width();
     egui::Panel::left("lumap-library")
-        .default_size(372.0)
+        .default_size((vp_w * 0.28).clamp(240.0, 372.0))
+        .size_range(220.0..=(vp_w * 0.44).max(260.0))
         .show(ui, |ui| {
+            ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             ui.horizontal(|ui| {
                 ui.heading("Library");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -412,7 +415,7 @@ pub fn library(
             ui.horizontal(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut state.library.search)
-                        .desired_width(ui.available_width() - 32.0)
+                        .desired_width((ui.available_width() - 32.0).max(80.0))
                         .hint_text("Search effects, looks, widgets, ledges…"),
                 )
                 .widget_info(|| {
@@ -589,11 +592,12 @@ pub fn library(
                                 }
                             });
                             crate::theme::section_header(ui, "Live input");
-                            ui.horizontal(|ui| {
+                            ui.horizontal_wrapped(|ui| {
                                 let label = ui.label("New Spout sender");
+                                let w = (ui.available_width() - 12.0).clamp(90.0, 160.0);
                                 ui.add(
                                     egui::TextEdit::singleline(&mut state.spout_sender)
-                                        .desired_width(150.0),
+                                        .desired_width(w),
                                 )
                                 .labelled_by(label.id)
                                 .on_hover_text(
@@ -864,14 +868,26 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
         let Some((sid, warp)) = target else {
             return;
         };
-        let outline: Vec<egui::Pos2> = handles(&warp, None)
-            .into_iter()
-            .map(|(_, q)| map.to_screen(q))
-            .collect();
+        let outline: Vec<egui::Pos2> = match &warp {
+            lumap_core::warp::WarpKind::Quad(_) => handles(&warp, None)
+                .into_iter()
+                .map(|(_, q)| map.to_screen(q))
+                .collect(),
+            lumap_core::warp::WarpKind::Bezier(b) => {
+                let n = 8u32;
+                let mut pts = Vec::with_capacity(n as usize * 4);
+                pts.extend((0..n).map(|k| b.evaluate(f64::from(k) / f64::from(n), 0.0)));
+                pts.extend((0..n).map(|k| b.evaluate(1.0, f64::from(k) / f64::from(n))));
+                pts.extend((0..n).map(|k| b.evaluate(1.0 - f64::from(k) / f64::from(n), 1.0)));
+                pts.extend((0..n).map(|k| b.evaluate(0.0, 1.0 - f64::from(k) / f64::from(n))));
+                pts.into_iter().map(|q| map.to_screen(q)).collect()
+            }
+        };
         ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
             egui::Id::unique("lumap-drop-target"),
         ))
+        .with_clip_rect(rect)
         .add(egui::Shape::closed_line(
             outline,
             Stroke::new(3.0, crate::theme::SIGNAL),

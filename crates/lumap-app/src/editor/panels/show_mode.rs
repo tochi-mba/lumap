@@ -52,6 +52,15 @@ pub fn show_mode_screen(
                             .size(16.0)
                             .color(crate::theme::MUTED),
                     );
+                    if editor.power.eco_active || editor.power.pad_low {
+                        let pill_label = if editor.power.pad_low && !editor.power.eco_active {
+                            "Pad low"
+                        } else {
+                            "Eco"
+                        };
+                        ui.add_space(4.0);
+                        crate::theme::pill(ui, pill_label, false);
+                    }
 
                     if let Some(rem) = escape_left {
                         let secs = rem.as_secs_f32().ceil() as u64;
@@ -105,14 +114,19 @@ pub fn show_mode_screen(
                                 editor.cue_go_next(clock);
                             }
                             ui.vertical(|ui| {
-                                ui.label(RichText::new(next_text).strong());
+                                ui.add(
+                                    egui::Label::new(RichText::new(next_text).strong()).truncate(),
+                                );
                                 if let Some(t) = editor.transport(clock) {
                                     ui.label(
                                         RichText::new(steps::show::run_line(&t))
                                             .color(crate::theme::SIGNAL),
                                     );
                                     if let Some(song) = &t.song {
-                                        ui.label(RichText::new(song).weak().small());
+                                        ui.add(
+                                            egui::Label::new(RichText::new(song).weak().small())
+                                                .truncate(),
+                                        );
                                     }
                                 }
                             });
@@ -177,9 +191,7 @@ pub fn show_mode_screen(
                     ui.add_space(10.0);
                     crate::theme::card_frame().show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.horizontal_wrapped(|ui| {
-                            crate::theme::section_header(ui, "Ambient & sound");
-                        });
+                        crate::theme::section_header(ui, "Ambient & sound");
                         ui.horizontal_wrapped(|ui| {
                             let drawable = editor.current_ambient_drawable();
                             let showing = editor.ambient.showing();
@@ -219,7 +231,11 @@ pub fn show_mode_screen(
                                 ui.horizontal(|ui| {
                                     ui.label(RichText::new("Remote server is off.").weak().small());
                                     if ui.button("Start remote").clicked() {
-                                        actions.remote_port = Some(state.remote_port.max(1));
+                                        actions.remote_port = Some(if state.remote_port == 0 {
+                                            8080
+                                        } else {
+                                            state.remote_port
+                                        });
                                     }
                                 });
                             }

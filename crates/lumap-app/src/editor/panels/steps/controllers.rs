@@ -273,7 +273,7 @@ pub(super) fn card(
 
 /// The phone remote: a port, start and stop, and the address with a QR code to scan.
 fn phone(ui: &mut egui::Ui, url: Option<&str>, state: &mut PanelState, actions: &mut Actions) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let label = ui.label("Remote port");
         ui.add(egui::DragValue::new(&mut state.remote_port).range(0..=65535))
             .labelled_by(label.id);
@@ -282,7 +282,12 @@ fn phone(ui: &mut egui::Ui, url: Option<&str>, state: &mut PanelState, actions: 
                 actions.remote_port = Some(0);
             }
         } else if ui.button("Start remote").clicked() {
-            actions.remote_port = Some(state.remote_port);
+            let port = if state.remote_port == 0 {
+                8080
+            } else {
+                state.remote_port
+            };
+            actions.remote_port = Some(port);
         }
     });
     let Some(url) = url else {
@@ -360,11 +365,12 @@ fn osc_card(
             actions.osc_port = Some(state.osc_port);
         }
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let label = ui.label("Feedback host:port");
+        let w = (ui.available_width() - 12.0).clamp(90.0, 150.0);
         ui.add(
             egui::TextEdit::singleline(&mut state.feedback_target)
-                .desired_width(130.0)
+                .desired_width(w)
                 .hint_text("192.168.1.20:9001"),
         )
         .labelled_by(label.id)
@@ -451,13 +457,14 @@ fn midi_card(
         );
     }
     crate::theme::section_header(ui, "Learn");
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let label = ui.label("Learn address");
-        ui.add(egui::TextEdit::singleline(&mut state.midi_address).desired_width(150.0))
+        let w = (ui.available_width() - 12.0).clamp(90.0, 170.0);
+        ui.add(egui::TextEdit::singleline(&mut state.midi_address).desired_width(w))
             .labelled_by(label.id)
             .on_hover_text("Any OSC address above, such as /show/master or /cue/go");
     });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (what, mode) in [
             ("Learn fader", MidiMode::Fader),
             ("Learn button", MidiMode::Button),

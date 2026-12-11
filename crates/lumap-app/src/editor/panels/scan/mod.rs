@@ -73,7 +73,9 @@ pub fn sheet(
     if !matches!(progress.phase, Phase::Adjust(_)) {
         state.scan_ui.aim = None;
     }
-    let width = (ctx.content_rect().width() - 64.0).clamp(620.0, 1180.0);
+    let vp = ctx.content_rect();
+    let width = (vp.width() - 64.0).clamp(320.0, 1180.0);
+    let max_h = (vp.height() - 100.0).max(200.0);
     let modal = egui::Modal::new(egui::Id::unique("lumap-scan"))
         .frame(
             egui::Frame::new()
@@ -84,64 +86,70 @@ pub fn sheet(
         )
         .show(ctx, |ui| {
             ui.set_width(width);
-            let t = ui.input(|i| i.time);
-            if session.finished() {
-                state.scan_ui.ended.get_or_insert(t);
-            } else {
-                state.scan_ui.began.get_or_insert(t);
-            }
-            header(ui, session, &progress);
-            ui.add_space(8.0);
-            match &progress.phase {
-                Phase::Showing | Phase::Decoding => {
-                    stage::show(ui, session, &progress, state);
-                    meters::show(ui, session, &progress);
-                    if progress.phase == Phase::Showing {
-                        ui.add_space(6.0);
-                        if ui.button("Stop scanning").clicked() {
-                            actions.scan_cancel = true;
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-scan-modal-scroll")
+                .auto_shrink([false, true])
+                .max_height(max_h)
+                .show(ui, |ui| {
+                    let t = ui.input(|i| i.time);
+                    if session.finished() {
+                        state.scan_ui.ended.get_or_insert(t);
+                    } else {
+                        state.scan_ui.began.get_or_insert(t);
+                    }
+                    header(ui, session, &progress);
+                    ui.add_space(8.0);
+                    match &progress.phase {
+                        Phase::Showing | Phase::Decoding => {
+                            stage::show(ui, session, &progress, state);
+                            meters::show(ui, session, &progress);
+                            if progress.phase == Phase::Showing {
+                                ui.add_space(6.0);
+                                if ui.button("Stop scanning").clicked() {
+                                    actions.scan_cancel = true;
+                                }
+                            }
+                        }
+                        Phase::Adjust(advice) => adjust::show(ui, session, advice, state, actions),
+                        // The scan has landed and checks what it is unsure of, close up.
+                        Phase::Done if closer.is_some() => {
+                            if let Some(p) = closer {
+                                crate::editor::scan::closer::sheet::show(
+                                    ui,
+                                    p,
+                                    Some(&editor.scans),
+                                    actions,
+                                );
+                            }
+                        }
+                        Phase::Done => done::show(ui, editor, session, skipped, state, actions),
+                        Phase::Failed(why) => {
+                            ui.label(RichText::new(why).color(crate::theme::LIVE));
+                            ui.horizontal_wrapped(|ui| {
+                                if ui.button("Try again").clicked() {
+                                    actions.scan = Some((session.kind, None));
+                                }
+                                if session.kind != Kind::Drift
+                                    && ui
+                                        .button("Try again carefully (slower, for daylight)")
+                                        .clicked()
+                                {
+                                    actions.scan_careful = true;
+                                    actions.scan = Some((session.kind, None));
+                                }
+                                if ui.button("Close").clicked() {
+                                    actions.scan_close = true;
+                                }
+                            });
+                        }
+                        Phase::Cancelled => {
+                            ui.label("Stopped.");
+                            if ui.button("Close").clicked() {
+                                actions.scan_close = true;
+                            }
                         }
                     }
-                }
-                Phase::Adjust(advice) => adjust::show(ui, session, advice, state, actions),
-                // The scan has landed and checks what it is unsure of, close up.
-                Phase::Done if closer.is_some() => {
-                    if let Some(p) = closer {
-                        crate::editor::scan::closer::sheet::show(
-                            ui,
-                            p,
-                            Some(&editor.scans),
-                            actions,
-                        );
-                    }
-                }
-                Phase::Done => done::show(ui, editor, session, skipped, state, actions),
-                Phase::Failed(why) => {
-                    ui.label(RichText::new(why).color(crate::theme::LIVE));
-                    ui.horizontal(|ui| {
-                        if ui.button("Try again").clicked() {
-                            actions.scan = Some((session.kind, None));
-                        }
-                        if session.kind != Kind::Drift
-                            && ui
-                                .button("Try again carefully (slower, for daylight)")
-                                .clicked()
-                        {
-                            actions.scan_careful = true;
-                            actions.scan = Some((session.kind, None));
-                        }
-                        if ui.button("Close").clicked() {
-                            actions.scan_close = true;
-                        }
-                    });
-                }
-                Phase::Cancelled => {
-                    ui.label("Stopped.");
-                    if ui.button("Close").clicked() {
-                        actions.scan_close = true;
-                    }
-                }
-            }
+                });
         });
     if modal.should_close() && session.finished() && closer.is_none() {
         actions.scan_close = true;
@@ -243,10 +251,15 @@ fn camera_texture(ui: &egui::Ui, state: &mut PanelState) -> f32 {
                 [frame.width as usize, frame.height as usize],
                 &frame.rgba,
             );
-            let tex = ui
-                .ctx()
-                .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
-            state.camera_tex = Some((t, tex));
+            if let Some((at, tex)) = &mut state.camera_tex {
+                tex.set(image, egui::TextureOptions::LINEAR);
+                *at = t;
+            } else {
+                let tex =
+                    ui.ctx()
+                        .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
+                state.camera_tex = Some((t, tex));
+            }
         }
     }
     state.camera_tex.as_ref().map_or(16.0 / 9.0, |(_, tex)| {

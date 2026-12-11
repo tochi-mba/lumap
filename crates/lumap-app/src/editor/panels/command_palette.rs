@@ -305,7 +305,7 @@ pub fn palette_modal(
         })
         .collect();
     ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
-    ranked.truncate(14);
+    ranked.truncate(40);
     if !ranked.is_empty() && state.palette.selected >= ranked.len() {
         state.palette.selected = ranked.len() - 1;
     }
@@ -323,6 +323,7 @@ pub fn palette_modal(
         state.palette.focus_pending = false;
         return;
     }
+    let nav_moved = (up || down) && !ranked.is_empty();
     if up && !ranked.is_empty() {
         state.palette.selected = state.palette.selected.saturating_sub(1);
     }
@@ -332,10 +333,13 @@ pub fn palette_modal(
 
     let mut chosen_idx: Option<usize> = enter.then_some(state.palette.selected);
     let mut close = false;
+    let vp = ctx.content_rect();
+    let modal_w = (vp.width() - 48.0).clamp(280.0, 480.0);
+    let results_h = (vp.height() - 180.0).clamp(160.0, 320.0);
     let modal = egui::Modal::new(egui::Id::unique("lumap-command-palette"))
         .frame(crate::theme::modal_frame())
         .show(ctx, |ui| {
-            ui.set_width(480.0);
+            ui.set_width(modal_w);
             ui.horizontal(|ui| {
                 ui.heading("Command palette");
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -367,7 +371,7 @@ pub fn palette_modal(
             } else {
                 egui::ScrollArea::vertical()
                     .id_salt("lumap-palette-results")
-                    .max_height(320.0)
+                    .max_height(results_h)
                     .show(ui, |ui| {
                         for (idx, (_, item)) in ranked.iter().enumerate() {
                             let selected = idx == state.palette.selected;
@@ -389,6 +393,9 @@ pub fn palette_modal(
                                         )
                                     })
                                     .inner;
+                                if selected && nav_moved {
+                                    row.scroll_to_me(Some(egui::Align::Center));
+                                }
                                 if row.clicked() {
                                     chosen_idx = Some(idx);
                                 }

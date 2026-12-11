@@ -75,3 +75,63 @@ fn coach_bar_and_status_quick_actions_work() {
         crate::editor::panels::steps::controllers::ShowTab::Control
     );
 }
+
+fn harness_sized(editor: Editor, width: f32, height: f32) -> Harness<'static, LumapApp> {
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(width, height))
+        .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app(editor));
+    crate::theme::apply(&h.ctx);
+    h.run_steps(2);
+    h
+}
+
+#[test]
+fn responsive_steps_and_dialogs_fit_800x500_900x640_1024x680() {
+    let _settings = settings_guard();
+    for (w, h_px) in [(800.0, 500.0), (900.0, 640.0), (1024.0, 680.0)] {
+        let mut h = harness_sized(Editor::new(demo_project(), None), w, h_px);
+        for tab in ["1 Setup", "2 Map", "3 Content", "4 Show"] {
+            step(&mut h, tab);
+            let r = h.get_by_label(tab).rect();
+            assert!(
+                r.min.x >= 0.0 && r.max.x <= w + 1.0 && r.max.y <= h_px + 1.0,
+                "{w}x{h_px}: {tab} overflowed ({r:?})"
+            );
+            if let Some(canvas_rect) = h.state().canvas.last_rect {
+                assert!(
+                    canvas_rect.width() >= 180.0 && canvas_rect.height() >= 140.0,
+                    "{w}x{h_px}: {tab} crushed canvas to {canvas_rect:?}"
+                );
+            }
+        }
+
+        // Open Settings and verify Updates ComboBox renders within the viewport.
+        click(&mut h, "Menu");
+        click(&mut h, "Settings");
+        if let Some(updates) = h.query_by_label("Updates") {
+            let ur = updates.rect();
+            assert!(
+                ur.min.x >= 0.0 && ur.max.x <= w + 1.0 && ur.max.y <= h_px + 1.0,
+                "{w}x{h_px}: Settings Updates control out of bounds ({ur:?})"
+            );
+        }
+        h.state_mut().panels.settings_open = false;
+        settle(&mut h);
+
+        // Open Go live and verify the sheet stays inside the viewport.
+        click(&mut h, "Go live");
+        if let Some(go_btn) = h.query_by_label("Go live anyway") {
+            let gr = go_btn.rect();
+            assert!(
+                gr.min.x >= 0.0 && gr.max.x <= w + 1.0 && gr.max.y <= h_px + 1.0,
+                "{w}x{h_px}: Go live modal overflowed ({gr:?})"
+            );
+        } else if let Some(cancel) = h.query_by_label("Cancel") {
+            let cr = cancel.rect();
+            assert!(
+                cr.min.x >= 0.0 && cr.max.x <= w + 1.0 && cr.max.y <= h_px + 1.0,
+                "{w}x{h_px}: Go live cancel overflowed ({cr:?})"
+            );
+        }
+    }
+}

@@ -64,7 +64,9 @@ pub fn sheet(
                 .inner_margin(egui::Margin::same(18)),
         )
         .show(ctx, |ui| {
-            ui.set_width(500.0);
+            let vp = ctx.content_rect();
+            let modal_w = (vp.width() - 48.0).clamp(320.0, 500.0);
+            ui.set_width(modal_w);
             ui.heading(if ready {
                 "Ready to go live"
             } else {
@@ -80,9 +82,10 @@ pub fn sheet(
                 .small(),
             );
             ui.add_space(10.0);
+            let text_w = (modal_w - 170.0).max(120.0);
             egui::ScrollArea::vertical()
                 .id_salt("lumap-golive-scroll")
-                .max_height(360.0)
+                .max_height((vp.height() - 180.0).clamp(180.0, 360.0))
                 .show(ui, |ui| {
                     // Mark, sentence (wrapping in its own column), fix: the button never covers the text.
                     egui::Grid::new("lumap-golive-checks")
@@ -91,8 +94,8 @@ pub fn sheet(
                         .show(ui, |ui| {
                             for check in &checks {
                                 mark(ui, check.ok);
-                                ui.allocate_ui(egui::vec2(330.0, 0.0), |ui| {
-                                    ui.set_width(330.0);
+                                ui.allocate_ui(egui::vec2(text_w, 0.0), |ui| {
+                                    ui.set_width(text_w);
                                     ui.add(
                                         egui::Label::new(
                                             RichText::new(&check.text).color(crate::theme::TEXT),

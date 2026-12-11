@@ -769,44 +769,55 @@ fn surface_policy_section(ui: &mut egui::Ui, editor: &mut Editor) {
     let mut new_block = blocked.clone();
 
     ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Surface access:").small().weak());
-        if (!allowed.is_empty() || !blocked.is_empty())
-            && ui.small_button("Reset surface filters").clicked()
-        {
-            new_allow.clear();
-            new_block.clear();
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        for sid in &surface_ids {
-            let is_allowed = allowed.iter().any(|a| a == sid);
-            let is_blocked = blocked.iter().any(|b| b == sid);
-            ui.label(RichText::new(sid).small());
-            if ui
-                .selectable_label(is_allowed, format!("Allow {sid}"))
-                .clicked()
-            {
-                if is_allowed {
-                    new_allow.retain(|a| a != sid);
-                } else {
-                    new_allow.push(sid.clone());
-                    new_block.retain(|b| b != sid);
+    egui::CollapsingHeader::new(format!("Surface policy ({} surfaces)", surface_ids.len()))
+        .id_salt("lumap-companion-surface-policy")
+        .default_open(false)
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.label(RichText::new("Surface access:").small().weak());
+                if (!allowed.is_empty() || !blocked.is_empty())
+                    && ui.small_button("Reset surface filters").clicked()
+                {
+                    new_allow.clear();
+                    new_block.clear();
                 }
-            }
-            if ui
-                .selectable_label(is_blocked, format!("Block {sid}"))
-                .clicked()
-            {
-                if is_blocked {
-                    new_block.retain(|b| b != sid);
-                } else {
-                    new_block.push(sid.clone());
-                    new_allow.retain(|a| a != sid);
-                }
-            }
-        }
-    });
+            });
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-companion-surfaces-scroll")
+                .auto_shrink([false, true])
+                .max_height(160.0)
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for sid in &surface_ids {
+                            let is_allowed = allowed.iter().any(|a| a == sid);
+                            let is_blocked = blocked.iter().any(|b| b == sid);
+                            ui.label(RichText::new(sid).small());
+                            if ui
+                                .selectable_label(is_allowed, format!("Allow {sid}"))
+                                .clicked()
+                            {
+                                if is_allowed {
+                                    new_allow.retain(|a| a != sid);
+                                } else {
+                                    new_allow.push(sid.clone());
+                                    new_block.retain(|b| b != sid);
+                                }
+                            }
+                            if ui
+                                .selectable_label(is_blocked, format!("Block {sid}"))
+                                .clicked()
+                            {
+                                if is_blocked {
+                                    new_block.retain(|b| b != sid);
+                                } else {
+                                    new_block.push(sid.clone());
+                                    new_allow.retain(|a| a != sid);
+                                }
+                            }
+                        }
+                    });
+                });
+        });
     if new_allow != allowed || new_block != blocked {
         editor.companion_settings(|c| {
             c.allowed_surfaces = new_allow;

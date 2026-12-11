@@ -663,9 +663,10 @@ fn draft_field(
         Some((_, t)) if mine => t.clone(),
         _ => current.to_string(),
     };
+    let w = width.min(ui.available_width().max(40.0));
     let r = ui.add(
         egui::TextEdit::singleline(&mut text)
-            .desired_width(width)
+            .desired_width(w)
             .hint_text(hint),
     );
     if r.changed() {
@@ -696,7 +697,10 @@ fn rename_box(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, id
         } else {
             id.to_string()
         };
-        let r = ui.text_edit_singleline(&mut text).labelled_by(label.id);
+        let w = (ui.available_width() - 8.0).clamp(80.0, 220.0);
+        let r = ui
+            .add(egui::TextEdit::singleline(&mut text).desired_width(w))
+            .labelled_by(label.id);
         if r.changed() {
             state.rename = Some((id.to_string(), text.clone()));
         }

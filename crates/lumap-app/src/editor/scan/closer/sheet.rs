@@ -135,10 +135,15 @@ pub fn show(
 
 /// The checks in a window of their own, when they were asked for by hand.
 pub fn window(ctx: &egui::Context, progress: &Progress, scans: &ScanStore, actions: &mut Actions) {
+    let vp = ctx.content_rect();
+    let w = (vp.width() - 48.0).clamp(280.0, 420.0);
+    let max_h = (vp.height() - 64.0).max(220.0);
     egui::Window::new(TITLE)
         .collapsible(false)
         .resizable(false)
-        .default_width(420.0)
+        .default_width(w)
+        .max_width(w)
+        .max_height(max_h)
         .show(ctx, |ui| show(ui, progress, Some(scans), actions));
 }
 

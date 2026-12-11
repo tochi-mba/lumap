@@ -502,8 +502,11 @@ fn draw_status_legend(
         .join(" · ");
     let col = tags[0].1;
     let font = egui::FontId::proportional(11.0);
-    let galley = painter.layout_no_wrap(summary, font, col);
-    let pos = egui::Pos2::new(avail.right() - galley.size().x - 12.0, avail.top() + 8.0);
+    let max_text_w = (avail.width() - 28.0).max(80.0);
+    let galley = painter.layout(summary, font, col, max_text_w);
+    let pill_w = galley.size().x;
+    let x = (avail.right() - pill_w - 12.0).max(avail.left() + 8.0);
+    let pos = egui::Pos2::new(x, avail.top() + 8.0);
     let pill_rect = Rect::from_min_size(pos, galley.size()).expand2(EVec2::new(6.0, 3.0));
     painter.rect_filled(pill_rect, 6.0, crate::theme::RAISED.gamma_multiply(0.92));
     painter.rect_stroke(

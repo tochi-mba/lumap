@@ -610,22 +610,23 @@ pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now:
     if state.toasts.is_empty() && state.error.is_none() {
         return;
     }
+    let max_toast_w = (ctx.content_rect().width() - 32.0).clamp(220.0, 400.0);
     egui::Area::new(egui::Id::unique("lumap-toasts"))
         .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-16.0, -40.0))
         .interactable(state.error.is_some())
         .show(ctx, |ui| {
-            ui.set_max_width(400.0);
+            ui.set_max_width(max_toast_w);
             if let Some(e) = state.error.clone() {
                 crate::theme::toast_frame(true).show(ui, |ui| {
                     ui.horizontal(|ui| {
                         crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Live);
-                        ui.add(
-                            egui::Label::new(RichText::new(&e).color(crate::theme::LIVE)).wrap(),
-                        );
-                        if ui.small_button("Dismiss").clicked() {
-                            state.error = None;
-                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.small_button("Dismiss").clicked() {
+                                state.error = None;
+                            }
+                        });
                     });
+                    ui.add(egui::Label::new(RichText::new(&e).color(crate::theme::LIVE)).wrap());
                 });
                 ui.add_space(6.0);
             }

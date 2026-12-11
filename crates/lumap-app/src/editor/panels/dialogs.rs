@@ -27,9 +27,11 @@ pub fn dialogs(
                 };
                 format!("Saved {when}\n")
             });
+        let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
         egui::Modal::new(egui::Id::unique("lumap-recover-autosave"))
             .frame(crate::theme::modal_frame())
             .show(ctx, |ui| {
+                ui.set_max_width(max_w);
                 ui.heading("Recover autosave?");
                 ui.add_space(4.0);
                 ui.label(format!(
@@ -70,9 +72,11 @@ pub fn dialogs(
                 "Open without saving",
             ),
         };
+        let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
         let modal = egui::Modal::new(egui::Id::unique("lumap-unsaved-changes"))
             .frame(crate::theme::modal_frame())
             .show(ctx, |ui| {
+                ui.set_max_width(max_w);
                 ui.heading("Unsaved changes");
                 ui.label(description);
                 ui.add_space(10.0);
@@ -93,13 +97,15 @@ pub fn dialogs(
         }
     }
     if state.help {
+        let vp = ctx.content_rect();
         egui::Window::new("Keyboard shortcuts")
             .collapsible(false)
             .resizable(false)
+            .default_width((vp.width() - 48.0).clamp(300.0, 520.0))
             .frame(crate::theme::modal_frame())
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
-                    .max_height(460.0)
+                    .max_height((vp.height() - 160.0).clamp(180.0, 460.0))
                     .show(ui, |ui| {
                         for (group, keys) in SHORTCUTS {
                             crate::theme::section_header(ui, group);
@@ -124,9 +130,11 @@ pub fn dialogs(
     }
     if state.save_mapping_open {
         let mut close = false;
+        let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 420.0);
         let modal = egui::Modal::new(egui::Id::unique("lumap-save-mapping"))
             .frame(crate::theme::modal_frame())
             .show(ctx, |ui| {
+                ui.set_width(max_w);
                 ui.heading("Save room spot");
                 ui.label(
                     RichText::new(
@@ -136,11 +144,12 @@ pub fn dialogs(
                     .weak(),
                 );
                 ui.add_space(8.0);
+                let field_w = (ui.available_width() - 8.0).clamp(160.0, 320.0);
                 let name_lbl = ui.label("Spot name");
                 let name_resp = ui
                     .add(
                         egui::TextEdit::singleline(&mut state.mapping_name)
-                            .desired_width(280.0)
+                            .desired_width(field_w)
                             .hint_text("Desk shelf"),
                     )
                     .labelled_by(name_lbl.id);
@@ -153,7 +162,7 @@ pub fn dialogs(
                 let note_resp = ui
                     .add(
                         egui::TextEdit::singleline(&mut state.mapping_note)
-                            .desired_width(280.0)
+                            .desired_width(field_w)
                             .hint_text("Right bookshelf, aimed at hallway door"),
                     )
                     .labelled_by(note_lbl.id);

@@ -42,9 +42,14 @@ pub fn sheet(ctx: &egui::Context, align: &mut Align, actions: &mut Actions) {
         return;
     }
     let mut open = true;
+    let vp = ctx.content_rect();
+    let w = (vp.width() - 48.0).clamp(300.0, PHOTO_WIDTH + 24.0);
+    let max_h = (vp.height() - 64.0).max(220.0);
     egui::Window::new("Alignment check")
         .open(&mut open)
-        .default_width(PHOTO_WIDTH + 24.0)
+        .default_width(w)
+        .max_width(w)
+        .max_height(max_h)
         .resizable(true)
         .collapsible(false)
         .show(ctx, |ui| body(ui, align, actions));

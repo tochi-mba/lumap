@@ -36,16 +36,18 @@ pub fn start_page(
         banner,
     } = *ctx;
     let saved_mappings = state.saved_mappings.clone();
+    let vp_w = ui.ctx().content_rect().width();
+    let pad = if vp_w < 700.0 { 16 } else { 32 };
     egui::CentralPanel::default()
         .frame(
             egui::Frame::new()
                 .fill(crate::theme::INK)
-                .inner_margin(egui::Margin::same(32)),
+                .inner_margin(egui::Margin::same(pad)),
         )
         .show(ui, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.vertical_centered(|ui| {
-                    ui.set_max_width(720.0);
+                    ui.set_max_width(ui.available_width().min(720.0));
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
