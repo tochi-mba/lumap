@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Complete documentation for lumap v0.8.0: 4-step workflow, camera room scans, Ambient Mode, Beat-Synced Show Maker, Unity/Spout game development, DS4 haptics, AI Companion SDK, Automations, and CLI reference. By REX Technologies.">
+  <meta name="robots" content="index,follow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#080A09">
+  <meta property="og:title" content="Documentation - lumap - REX Technologies">
+  <meta property="og:description" content="Everything needed to run shows, scan rooms, build projection-mapped Unity games, trigger DualShock 4 haptics, and integrate AI companions with lumap.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://tochi-mba.github.io/lumap/docs.html">
+  <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://tochi-mba.github.io/lumap/docs.html">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&amp;display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script>document.documentElement.classList.replace("no-js","js");</script>
+  <noscript><style>@media(max-width:760px){.site-nav{display:flex!important;position:static!important;flex-direction:column}.menu-button{display:none!important}}</style></noscript>
+  <title>Documentation - lumap - REX Technologies</title>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div class="ambient ambient-one" aria-hidden="true"></div>
+  <div class="ambient ambient-two" aria-hidden="true"></div>
+
+  <header class="site-header">
+    <div class="container nav-wrap">
+      <a class="brand" href="index.html" aria-label="lumap home, by REX Technologies">
+        <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M8 16 29 7.5v17z" fill="#D7FF3F" opacity=".92"/><circle cx="8" cy="16" r="3" fill="#F2F5EE"/></svg></span>
+        <span class="brand-lockup"><span class="brand-company">REX Technologies</span><span class="brand-name">lumap · docs</span></span>
+      </a>
+      <button class="menu-button" type="button" aria-expanded="false" aria-controls="site-nav">
+        <span class="sr-only">Toggle navigation</span><span></span><span></span>
+      </button>
+      <nav id="site-nav" class="site-nav" aria-label="Primary navigation">
+        <a href="index.html">Overview</a>
+        <a href="#quickstart">Quickstart</a>
+        <a href="#scanning">Scanning</a>
+        <a href="#games">Make Games</a>
+        <a href="#controllers">Controllers</a>
+        <a href="#companion">AI Companion</a>
+        <a href="#reference">CLI &amp; TOML</a>
+        <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" class="container">
+    <section class="docs-hero" id="top">
+      <p class="eyebrow signal">lumap v0.8.0 · Developer &amp; Operator Manual</p>
+      <h1>Documentation Hub.</h1>
+      <p class="hero-lede">Guides, protocols, and recipes for mapping projectors, building Unity &amp; Spout games on real room geometry, wiring DualShock 4 haptics &amp; Room Lamp cues, connecting AI companions, and scripting headless rigs.</p>
+    </section>
+
+    <div class="docs-controls">
+      <button class="docs-toc-toggle" type="button" aria-expanded="false" aria-controls="docs-sidebar">Browse topics</button>
+    </div>
+
+    <div class="docs-layout">
+      <aside id="docs-sidebar" class="docs-sidebar" aria-label="Documentation topics">
+        <label class="sr-only" for="docs-search">Filter documentation sections</label>
+        <input id="docs-search" class="docs-search" type="search" placeholder="Filter topics (e.g. unity, osc, ds4, scan)…" autocomplete="off">
+        <p id="docs-search-status" class="docs-search-status" aria-live="polite">8 guides</p>
+        <nav class="docs-toc" aria-label="Topics">
+          <a href="#quickstart"><strong>01 · Quickstart &amp; 4-Step Flow</strong><span>Setup, Map, Content, Show, Ctrl+K</span></a>
+          <a href="#scanning"><strong>02 · Camera Scanning &amp; Room</strong><span>Whole room, room_view, focus, drift</span></a>
+          <a href="#ambient"><strong>03 · Ambient, Looks &amp; Music</strong><span>45 looks, widgets, Show Maker</span></a>
+          <a href="#games"><strong>04 · Game Development Guide</strong><span>Stage Kit, Unity, Spout, Vision OSC</span></a>
+          <a href="#controllers"><strong>05 · Controllers &amp; Room Lamp</strong><span>DS4Windows, HID LEDs, Light Bridge</span></a>
+          <a href="#companion"><strong>06 · AI Companion SDK</strong><span>SafeMap, vision masks, Python/Node</span></a>
+          <a href="#automations"><strong>07 · Automations &amp; Control</strong><span>Rules, Phone Remote, OSC, MIDI</span></a>
+          <a href="#reference"><strong>08 · CLI, TOML &amp; Lab API</strong><span>Commands, schema, /lab endpoints</span></a>
+        </nav>
+      </aside>
+
+      <div class="docs-content">
+        <p id="docs-empty" class="docs-empty" hidden>No documentation sections match that filter. Clear the search box to show all 8 guides.</p>
+
+        <article class="docs-section" id="quickstart" data-doc-section>
+          <p class="eyebrow signal">01 · Workflow</p>
+          <h2>Quickstart &amp; the Four-Step Editor</h2>
+          <p>Install <a href="https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe">lumap-Setup.exe</a> (includes <code>ffmpeg</code> and optional <em>Start with Windows</em>) or unzip the portable release. Every project saves as one plain-text, versioned <code>.lumap.toml</code> file beside your media.</p>
+          <ol class="doc-list">
+            <li><strong>1 Setup:</strong> Secondary monitors and projectors appear automatically. Click <strong>Create projector(s)</strong> to launch borderless grids and press <kbd>I</kbd> to flash each output name on the wall.</li>
+            <li><strong>2 Map:</strong> Drag quad corners on the canvas or directly on the wall (<em>Edit on the wall</em>), toggle <strong>Stage view</strong> (<kbd>T</kbd>) or <strong>Whole room</strong>, use <kbd>G</kbd> / <kbd>S</kbd> for grid &amp; snapping, switch curved walls to <strong>Bezier</strong>, and click <strong>Suggest blends</strong> to compute linear-light edge fades.</li>
+            <li><strong>3 Content:</strong> Pick from 45 built-in <em>Scenes</em>, <em>Illusions</em>, <em>Generators</em>, and <em>Widgets</em> or drop local videos, image sequences, GIFs, and Spout feeds onto any surface. Soft-focus surfaces display automatic warnings before you drop text.</li>
+            <li><strong>4 Show:</strong> Organize cues in <em>Show</em>, configure <em>Ambient</em> / <em>Music</em> / <em>Room Lamp</em> / <em>Automations</em> under <em>Room</em>, run <em>AI Companion</em> / <em>Game Mode</em> / <em>Phone Remote</em> / <em>Record</em> under <em>Interactive</em>, and hit <strong>Go live</strong> (<kbd>F10</kbd>) to lock Show Mode (double-<kbd>Esc</kbd> or touch Booth Deck unlock to exit).</li>
+          </ol>
+          <div class="callout">
+            <strong>Power user tip:</strong> Press <kbd>Ctrl+K</kbd> anywhere to open the fuzzy Command Palette and jump straight to any step, surface, cue, overlay, or action. Configure <em>Power &amp; Energy Saver</em> in Settings to automatically dim DualShock lightbars and throttle editor thumbnails on low battery without affecting live projector shows.
+          </div>
+          <p id="copy-status" class="sr-only" aria-live="polite"></p>
+        </article>
+
+        <article class="docs-section" id="scanning" data-doc-section>
+          <p class="eyebrow signal">02 · Camera Calibration</p>
+          <h2>Room Scanning, Whole-Room Canvas &amp; Drift Recovery</h2>
+          <p>Connect any standard USB webcam aimed at your walls and click <strong>Scan the room</strong> in Step 1. lumap projects structured-light patterns and records exact projector-to-camera correspondences without leaving your computer.</p>
+          <div class="two-col">
+            <div class="panel-box">
+              <h3>Whole Room &amp; Design on the Room</h3>
+              <p>Enable <strong>Whole room</strong> in Step 2 to place surfaces directly on the camera's photo of your real space. Drop a <code>room_view</code> source (via <em>Design on the room</em>) to span one continuous generator, look, or <code>room_edges</code> room-contour light across every scanned projector — depth discontinuities (&gt; ~14 camera px) are excluded so content never smears across foreground objects.</p>
+            </div>
+            <div class="panel-box">
+              <h3>Diagnostics, Re-Align &amp; Crop</h3>
+              <p>Check <strong>Focus map</strong>, <strong>Shadow areas</strong>, and <strong>Room features</strong> right inside Step 2. If a tripod gets bumped before doors open, click <strong>Projector check</strong> / <strong>Re-align</strong> — lumap flashes white/black frames, factors out camera movement, and shifts projection warps back onto your room. Live show recordings automatically crop to the lit projector area (or run <code>lumap crop-recording video.mp4 show.lumap.toml</code>).</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="docs-section" id="ambient" data-doc-section>
+          <p class="eyebrow signal">03 · Always-On Atmosphere</p>
+          <h2>45 Looks, Live Widgets, Ambient Mode &amp; Show Maker</h2>
+          <p>Between shows — or automatically when booting with <code>--start-up</code> — <strong>Ambient Mode</strong> gently fades in curated surfaces, clocks, music, and room lighting whenever the wall has been idle.</p>
+          <div class="table-wrap">
+            <table class="api-table">
+              <thead><tr><th>Category</th><th>Highlights &amp; Behaviour</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Spatial &amp; Architectural (25+)</strong></td><td><em>Astrolabe vault</em>, <em>Kyoto rain window</em>, <em>Cathedral corridor</em>, <em>Kintsugi moon</em>, <em>Water caustics</em>, <em>Orbital airlock</em>, <em>Escher stairwell</em>, <em>Neon subway portal</em>, <em>Lantern attic village</em>, and more.</td></tr>
+                <tr><td><strong>Optical Illusions (7)</strong></td><td>View-independent perceptual pieces tuned for walls: <em>Cafe wall</em>, <em>Barber pole</em>, <em>Infinite shaft</em>, <em>Spinning column</em>, <em>Stepping feet</em>, <em>Lilac chaser</em>, <em>Waterfall drift</em>.</td></tr>
+                <tr><td><strong>Procedural Generators (13)</strong></td><td><em>Anniversary</em> (hearts), <em>Edge chase</em>, <em>Neon outline</em>, <em>Scanner</em>, <em>Breathing bricks</em>, <em>Night windows</em>, <em>Tetris</em>, <em>Wire cube</em>, <em>Rain on glass</em>, <em>Campfire</em>, <em>Candlelight</em>, <em>Northern lights</em>, <em>Starfield</em>, <em>Disco floor</em>, <em>Kaleido</em>, <em>Plasma</em>, <em>Radar</em>.</td></tr>
+                <tr><td><strong>Live Widgets &amp; Day Parts</strong></td><td><em>Now playing</em>, <em>Device status</em>, analog/digital clocks, and toast notifications — scannable or assignable by time-of-day windows (<code>dawn</code>, <code>morning</code>, <code>golden</code>, <code>night</code>, or custom hours).</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p>Need a full musical show? Drop audio files into <strong>Music</strong> and press <strong>Make the show</strong>: lumap detects tempo, phrase boundaries, and loud peaks to build a beat-locked cue list that advances automatically from <kbd>Space</kbd>.</p>
+        </article>
+
+        <article class="docs-section" id="games" data-doc-section>
+          <p class="eyebrow signal">04 · Game Development</p>
+          <h2>Building Projection-Mapped Games for lumap</h2>
+          <p>Developers never re-implement projector homographies inside Unity or their game engine. Geometry stays calibrated inside lumap while your game draws flat over pure <code>#000000</code> black onto a shared Stage Canvas — live on the same Windows PC.</p>
+
+          <div class="pipeline" role="region" aria-label="Game Mode architecture pipeline">
+            <div class="pipe-node"><strong>1. Export Stage Kit</strong><span><code>stage.json</code> + <code>stage_template.png</code></span></div>
+            <div class="pipe-arrow" aria-hidden="true">-&gt;</div>
+            <div class="pipe-node"><strong>2. Game Engine (Unity / Spout)</strong><span>Renders flat sRGB texture on <code>#000000</code></span></div>
+            <div class="pipe-arrow" aria-hidden="true">-&gt;</div>
+            <div class="pipe-node"><strong>3. lumap Game Mode</strong><span>Maps each surface with <code>source_quad</code> warps</span></div>
+            <div class="pipe-arrow" aria-hidden="true">-&gt;</div>
+            <div class="pipe-node"><strong>4. Room Hardware Loop</strong><span>Projectors + Vision OSC (9001) + DS4 Haptics (9000)</span></div>
+          </div>
+
+          <h3>Option A: Play Built-In Room Breaker Immediately</h3>
+          <p>Go to <strong>4 Show -&gt; Interactive -&gt; Game Mode</strong> and click <strong>Play Room Breaker</strong>. lumap turns calibrated wall quads into brick banks, skips full-frame <code>room</code> backdrops (keeping only real architecture), turns <code>*_portal</code> quads into warp portals, and makes <code>*_door</code> surfaces an unlockable Boss Vault Door. Steer via keyboard (<kbd>A</kbd>/<kbd>D</kbd>, arrows, <kbd>Space</kbd>), DualShock/XInput stick + Cross/A + capacitive touchpad, or camera torch/hand tracking.</p>
+
+          <h3>Option B: Build Custom Unity &amp; External Spout Games</h3>
+          <ol class="doc-list">
+            <li><strong>Export your room layout:</strong> In <strong>4 Show -&gt; Game Mode</strong>, click <strong>Export Stage Kit…</strong> (or run CLI) to write <code>stage.json</code> and blueprint overlay <code>stage_template.png</code> directly into Unity's <code>Assets/StreamingAssets</code>:
+              <div class="code-block"><pre><code>lumap export-stage examples/atelier-room-game.lumap.toml --out Assets/StreamingAssets</code></pre><button class="copy-button" type="button" data-copy="lumap export-stage examples/atelier-room-game.lumap.toml --out Assets/StreamingAssets">Copy</button></div>
+            </li>
+            <li><strong>Import Unity Starter Scripts:</strong> Copy the 4 zero-dependency scripts from <code>examples/unity-starter/</code> (<code>LumapStage.cs</code>, <code>LumapVisionOsc.cs</code>, <code>LumapHaptics.cs</code>, and sample <code>LumapRoomBreaker.cs</code>) into <code>Assets/Scripts/Lumap/</code> and install <code>jp.keijiro.klak.spout</code> via Package Manager.</li>
+            <li><strong>Surface Naming Roles:</strong> Prefix or suffix surface ids in lumap's Map step so <code>stage.json</code> tags semantic roles automatically: <code>*_portal</code> -&gt; <code>"portal"</code>, <code>*_door</code> -&gt; <code>"door"</code>, plus <code>wall</code>, <code>floor</code>, <code>ceiling</code>, <code>window</code>, <code>pillar</code>, <code>table</code>, <code>screen</code>. Use each surface's rectified <code>aspect_ratio</code> so sprites and HUD text never squash on skewed quads.</li>
+            <li><strong>Same-PC Checklist:</strong> Clear Unity's Camera to solid <code>#000000</code> black (zero skybox bleed), use an <code>sRGB</code> <code>RenderTexture</code> matching <code>canvas_width x canvas_height</code> (<code>LumapStage</code> allocates this automatically), set <code>Application.runInBackground = true</code> &amp; <code>targetFrameRate = 60</code>, keep <strong>Keep game window focused</strong> checked in lumap so projector clicks never steal Unity focus, and leave <strong>Fallback to Ambient</strong> enabled so closing Play Mode fades smoothly back into your ambient scene.</li>
+          </ol>
+
+          <h3>Camera-to-Game Vision OSC Bridge (Port 9001)</h3>
+          <p>With <strong>Stream camera events over OSC</strong> enabled, lumap forwards real-time camera tracking to Unity via <code>LumapVisionOsc</code>:</p>
+          <div class="table-wrap">
+            <table class="api-table">
+              <thead><tr><th>OSC Address</th><th>Arguments</th><th>Meaning in Game</th></tr></thead>
+              <tbody>
+                <tr><td><code>/lumap/zone/&lt;id&gt;</code></td><td><code>float</code> (<code>0.0..1.0</code>)</td><td>Motion or presence intensity inside a calibrated camera zone.</td></tr>
+                <tr><td><code>/lumap/point/0</code></td><td><code>x, y, strength</code></td><td>Brightest moving flashlight / laser pointer spot in normalised camera coordinates.</td></tr>
+                <tr><td><code>/lumap/hand/0</code></td><td><code>x, y, pinching</code></td><td>Tracked hand index tip + pinch trigger (<code>1.0</code> when pinching).</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="code-block"><pre><code>// Example: subscribe to calibrated stage geometry &amp; camera tracking in Unity
+var door = stage.FindSurface("status_door");
+Rect worldDoor = stage.SurfaceWorldRect(door);
+visionOsc.onHandMoved.AddListener((pos, pinching) =&gt; {
+    if (pinching &gt; 0.5f) Debug.Log($"Hand pinched at {pos}");
+});</code></pre><button class="copy-button" type="button" data-copy="// Example: subscribe to calibrated stage geometry &amp; camera tracking in Unity&#10;var door = stage.FindSurface(&quot;status_door&quot;);&#10;Rect worldDoor = stage.SurfaceWorldRect(door);&#10;visionOsc.onHandMoved.AddListener((pos, pinching) =&gt; {&#10;    if (pinching &gt; 0.5f) Debug.Log($&quot;Hand pinched at {pos}&quot;);&#10;});">Copy</button></div>
+        </article>
+
+        <article class="docs-section" id="controllers" data-doc-section>
+          <p class="eyebrow signal">05 · Tactile Hardware</p>
+          <h2>DS4Windows Haptics, HID Lightbars, Room Lamp &amp; Beacon</h2>
+          <p>lumap polls XInput (via DS4Windows), optional DS4Windows DSU touchpad UDP (<code>127.0.0.1:26760</code>), and opens Sony DualShock 4 HID handles (USB &amp; Bluetooth Report <code>0x11</code> with hardware CRC-32) so rumble motors and LED lightbars run independently without interfering with each other.</p>
+          <div class="two-col">
+            <div class="panel-box">
+              <h3>Unity 1-Line Haptics (<code>LumapHaptics.cs</code>)</h3>
+              <p>Enable <strong>OSC -&gt; Listen</strong> (port <code>9000</code>) and drive both rumble motors + modulated Hz rates (<code>0..30 Hz</code>, up to <code>4000 ms</code>) or DualShock lightbar colours:</p>
+              <div class="code-block"><pre><code>LumapHaptics.Brick();
+LumapHaptics.Pulse(1.0f, 0.7f, 450, 12f);
+LumapHaptics.SetLightbar(Color.cyan);
+LumapHaptics.SetLightbarRgb(232, 111, 44, 25, 25);</code></pre><button class="copy-button" type="button" data-copy="LumapHaptics.Brick();&#10;LumapHaptics.Pulse(1.0f, 0.7f, 450, 12f);&#10;LumapHaptics.SetLightbar(Color.cyan);&#10;LumapHaptics.SetLightbarRgb(232, 111, 44, 25, 25);">Copy</button></div>
+            </div>
+            <div class="panel-box">
+              <h3>OSC Formats &amp; DS4Windows Tips</h3>
+              <ul class="compact-list">
+                <li><code>/game/rumble</code> accepts presets (<code>tap</code>, <code>brick</code>, <code>portal</code>, <code>door</code>, <code>heavy</code>, <code>heartbeat</code>, <code>max</code>, <code>stop</code>), scalar <code>0..1</code>, or custom <code>"l,r,ms,hz"</code>.</li>
+                <li><code>/game/lightbar</code> accepts <code>"off"</code>, preset names, <code>"#RRGGBB"</code>, <code>"r,g,b"</code>, or <code>"r,g,b,on,off"</code>. Both zero immediately on blackout.</li>
+                <li>Set DS4Windows profile Lightbar Mode to <strong>Passthru</strong> to prevent DS4Win resetting colours, and leave DS4Windows' optional built-in OSC off ports <code>9000</code>/<code>9001</code>.</li>
+              </ul>
+            </div>
+          </div>
+          <h3>Room Lamp, Optical Beacon &amp; Light Bridge</h3>
+          <p>Any connected DualShock 4 pad can double as a calibrated prop or <strong>Room Lamp</strong> (while a second pad stays dedicated for gameplay): choose priority owner (<code>FollowShow</code>, <code>Ambient</code>, <code>Manual</code>, <code>Off</code>), effects (<code>Solid</code>, <code>Breathe</code>, <code>Candle</code>, <code>Pulse</code>), or circadian <code>DayCycle</code>. Run the 1-second <strong>Optical Beacon Scan</strong> to flash controllers dark-&gt;white in camera view, project their 3D surface position into <code>stage.json</code>, sync lightbars with the projector scan Reveal, and play <strong>Light Bridge</strong> — where an orb glides across projector surfaces into the physical pad LED and bounces back onto the wall.</p>
+        </article>
+
+        <article class="docs-section" id="companion" data-doc-section>
+          <p class="eyebrow signal">06 · Room-Aware AI</p>
+          <h2>AI Companion SDK (<code>lumap.companion.v1</code>)</h2>
+          <p>Turn a local LLM, Ollama agent, Python script, or Node bot into a projected character anchored on clean walls. lumap renders <code>640x640</code> transparent RGBA tiles, supports portrait uploads or 4 procedural styles with 7 moods + TTS speech bubbles, and enforces spatial legibility via its <code>48x27</code> <strong>SafeMap</strong> solver.</p>
+          <div class="callout">
+            <strong>What your AI sees &amp; SafeMap protection:</strong> Every move automatically clamps out of soft-focus walls, cast shadows, scanned high-clutter regions, unmapped margins, and red user dead zones. Toggle <em>What your AI sees</em> (clean, simulated wall blur/shadow/washout, or masked transparent/black cutouts) and per-surface allow/block policies under Step 4.
+          </div>
+          <div class="code-block"><pre><code># Drop-in Python client (exported from Step 4 -> Export Companion SDK…)
+from lumap_companion import CompanionClient
+
+ai = CompanionClient("localhost:8080")
+ai.move(0.62, 0.38, surface="wall-right")   # auto-clamped to sharpest nearby SafeSpot
+ai.say("All three projectors calibrated!", mood="happy", speak=True)
+ai.card(title="Show Status", bullets=["FPS: 60", "Cues ready: 12"], progress=1.0)</code></pre><button class="copy-button" type="button" data-copy="from lumap_companion import CompanionClient&#10;ai = CompanionClient(&quot;localhost:8080&quot;)&#10;ai.move(0.62, 0.38, surface=&quot;wall-right&quot;)&#10;ai.say(&quot;All three projectors calibrated!&quot;, mood=&quot;happy&quot;, speak=True)&#10;ai.card(title=&quot;Show Status&quot;, bullets=[&quot;FPS: 60&quot;, &quot;Cues ready: 12&quot;], progress=1.0)">Copy</button></div>
+          <div class="table-wrap">
+            <table class="api-table">
+              <thead><tr><th>Interface</th><th>Routes / Addresses</th></tr></thead>
+              <tbody>
+                <tr><td><strong>Phone Remote HTTP</strong></td><td><code>GET /api/companion</code>, <code>GET /api/companion/view.png</code>, <code>GET /api/companion/zones</code>, <code>GET /api/companion/events?since=</code>, <code>POST /api/companion/{move,say,card,mood,avatar,dead_zones,vision,surfaces}</code></td></tr>
+                <tr><td><strong>OSC (UDP 9000)</strong></td><td><code>/companion/enabled</code>, <code>/companion/x</code>, <code>/companion/y</code>, <code>/companion/surface</code>, <code>/companion/say</code>, <code>/companion/mood</code></td></tr>
+                <tr><td><strong>Lab Automation</strong></td><td><code>GET /lab/companion/{view.png,zones.json,events.json}</code> and <code>POST /lab/act</code> with <code>{"do":"companion", ...}</code></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="docs-section" id="automations" data-doc-section>
+          <p class="eyebrow signal">07 · Connected Rooms</p>
+          <h2>IFTTT Automations, Phone Remote, OSC &amp; MIDI</h2>
+          <p>Tie external events and room sensors to lighting, controller haptics, and cues with built-in per-rule cooldowns:</p>
+          <div class="two-col">
+            <div class="panel-box">
+              <h3>When -&gt; Then Rules</h3>
+              <p>Triggers: Webhook/notification topics (<code>POST /api/notify</code> or OSC <code>/notify/&lt;topic&gt;</code>), Cue GO, Ambient enter/exit, camera zone/gesture events, controller buttons, and time-of-day shifts.<br>Actions: Controller rumble preset, Priority lightbar notification flash, projector wall toast banner, Cue trigger, or any <code>/parameter</code> patch.</p>
+            </div>
+            <div class="panel-box">
+              <h3>4-Tab Phone Remote</h3>
+              <p>Serve on <code>--remote-port 8080</code> and scan the QR code from any phone on the Wi-Fi: sticky <strong>GO</strong> / <strong>Stop fade</strong> / <strong>Blackout</strong> header, <strong>Show</strong> (cues, outputs, surfaces), <strong>Room</strong> (Ambient, Room Lamp, notification tester), <strong>Companion</strong> (mood/say/tap-to-move), and <strong>Game</strong> touchpad.</p>
+            </div>
+          </div>
+          <div class="code-block"><pre><code>curl -X POST localhost:8080/api/notify -H "Content-Type: application/json" -d '{"topic":"doorbell","title":"Visitor","body":"Front gate"}'</code></pre><button class="copy-button" type="button" data-copy="curl -X POST localhost:8080/api/notify -H &quot;Content-Type: application/json&quot; -d '{&quot;topic&quot;:&quot;doorbell&quot;,&quot;title&quot;:&quot;Visitor&quot;,&quot;body&quot;:&quot;Front gate&quot;}'">Copy</button></div>
+        </article>
+
+        <article class="docs-section" id="reference" data-doc-section>
+          <p class="eyebrow signal">08 · Reference</p>
+          <h2>CLI Commands, <code>.lumap.toml</code> &amp; Local Lab API</h2>
+          <div class="code-block"><pre><code>lumap                                       # open editor (or welcome screen)
+lumap show my-show.lumap.toml --start-up    # locked show mode, outputs open, ambient ready
+lumap render my-show.lumap.toml --out out/  # headless PNG render (--ambient supported)
+lumap export-stage show.lumap.toml --out d/ # write stage.json + stage_template.png
+lumap crop-recording vid.mp4 show.lumap.toml# auto-crop recording to lit projector bounds
+lumap new demo.lumap.toml --look "Campfire" # scaffold demo project with built-in look
+lumap looks                                 # list all 45 built-in looks
+lumap validate show.lumap.toml              # schema + geometry check (exit 1 on error)
+lumap migrate old.lumap.toml                # upgrade project schema cleanly
+lumap --lab                                 # enable local authenticated automation API</code></pre><button class="copy-button" type="button" data-copy="lumap show my-show.lumap.toml --start-up&#10;lumap render my-show.lumap.toml --out out/&#10;lumap export-stage show.lumap.toml --out d/&#10;lumap crop-recording vid.mp4 show.lumap.toml&#10;lumap new demo.lumap.toml --look &quot;Campfire&quot;&#10;lumap validate show.lumap.toml">Copy</button></div>
+          <p>Run <code>lumap --lab</code> for scripted integration testing and camera inspection via <code>GET /lab/state</code>, <code>GET /lab/camera.png</code>, <code>POST /lab/scan</code>, <code>POST /lab/locate_controller</code>, and <code>POST /lab/act</code> (documented in <a href="https://github.com/tochi-mba/lumap/blob/main/docs/lab.md">docs/lab.md</a>).</p>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <span>© <span id="year">2026</span> REX Technologies · lumap</span>
+      <span>MIT OR Apache-2.0</span>
+      <span class="footer-links"><a href="index.html">Product Home <span aria-hidden="true">↗</span></a><a href="https://github.com/tochi-mba/lumap/releases">Releases <span aria-hidden="true">↗</span></a><a href="https://tochi-mba.github.io/">More from REX <span aria-hidden="true">↗</span></a><a href="#top">Back to top <span aria-hidden="true">↑</span></a></span>
+    </div>
+  </footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

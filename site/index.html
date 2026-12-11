@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="lumap is projection mapping you can trust on show day and that a first-timer runs in two minutes: one click to outputs, corners dragged on the wall, geometry proved against a reference renderer, cues from keyboard, OSC, MIDI or a phone. A REX Technologies product.">
+  <meta name="description" content="lumap is projection mapping you can trust on show day, from camera-scanned rooms and 45 built-in looks to Spout games, DS4 haptics, and AI companions. A REX Technologies product.">
   <meta name="robots" content="index,follow">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#080A09">
   <meta property="og:title" content="lumap - projection mapping you can trust on show day - REX Technologies">
-  <meta property="og:description" content="Plug in the projectors, click Create outputs, drag the corners on the wall. Geometry proved against a reference renderer, cues from anything, a locked show mode. By REX Technologies.">
+  <meta property="og:description" content="Plug in projectors, scan the room or drag corners on the wall, run 45 looks and always-on Ambient Mode, build Spout games with Stage Kit, and plug in AI companions. By REX Technologies.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://tochi-mba.github.io/lumap/">
   <meta property="og:image" content="https://tochi-mba.github.io/lumap/images/editor.png">
@@ -22,7 +22,7 @@
   <script>document.documentElement.classList.replace("no-js","js");</script>
   <noscript><style>@media(max-width:760px){.site-nav{display:flex!important;position:static!important;flex-direction:column}.menu-button{display:none!important}}</style></noscript>
   <title>lumap - projection mapping you can trust on show day - REX Technologies</title>
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"lumap","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 10, Windows 11","description":"Projection mapping you can trust on show day, that a first-timer runs in two minutes.","url":"https://tochi-mba.github.io/lumap/","downloadUrl":"https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe","author":{"@type":"Organization","name":"REX Technologies"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"lumap","applicationCategory":"MultimediaApplication","operatingSystem":"Windows 10, Windows 11","description":"Projection mapping you can trust on show day, from camera-scanned rooms and 45 built-in looks to interactive games and AI companions.","url":"https://tochi-mba.github.io/lumap/","downloadUrl":"https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe","author":{"@type":"Organization","name":"REX Technologies"},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -39,13 +39,13 @@
         <span class="sr-only">Toggle navigation</span><span></span><span></span>
       </button>
       <nav id="site-nav" class="site-nav" aria-label="Primary navigation">
-        <a href="#how">How it works</a>
+        <a href="#how">Workflow</a>
         <a href="#features">Features</a>
         <a href="#looks">Looks</a>
+        <a href="#build">Build</a>
         <a href="#control">Control</a>
         <a href="#install">Download</a>
-        <a href="#faq">Questions</a>
-        <a href="#docs">Docs</a>
+        <a href="docs.html">Docs</a>
         <a class="nav-github" href="https://github.com/tochi-mba/lumap">GitHub</a>
       </nav>
     </div>
@@ -54,11 +54,12 @@
   <main id="main">
     <section class="hero container" id="top">
       <div class="hero-copy">
-        <p class="eyebrow signal">Projection mapping · Windows</p>
-        <h1>Map the wall. <span>Trust the show.</span></h1>
-        <p class="hero-lede">lumap maps video, images, loops and live inputs onto physical surfaces through one or many projectors. Plug them in, click Create outputs, drag the corners on the wall. The geometry is proved against a reference renderer on every push, and the show mode is built for the night it matters.</p>
+        <p class="eyebrow signal">Projection mapping · v0.8.0 · Windows</p>
+        <h1>Map the room. <span>Bring walls alive.</span></h1>
+        <p class="hero-lede">lumap maps video, 45 built-in looks, beat-synced shows, interactive Spout games, and room-aware AI companions across one or many projectors. Drag corners on the wall or let a webcam scan the room for you. Geometry is verified against a CPU reference renderer on every push.</p>
         <div class="hero-actions">
           <a class="button button-primary" id="download" href="https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe" data-latest-installer>Download for Windows</a>
+          <a class="button button-secondary" href="docs.html">Read the Docs</a>
           <a class="button button-secondary" href="https://github.com/tochi-mba/lumap">Source on GitHub</a>
         </div>
         <p class="hero-meta" id="download-meta"><span>Windows 10 and 11, 64-bit</span><span>ffmpeg included</span><span>No account</span><span>MIT OR Apache-2.0</span></p>
@@ -66,57 +67,79 @@
       </div>
       <figure class="frame">
         <img src="images/editor.png" width="1400" height="860" alt="The lumap editor on the two-projector demo: outputs and surfaces on the left, the canvas in the middle, the show inspector on the right and the cue list along the bottom." loading="eager">
-        <figcaption>The editor on the two-projector demo: outputs, surfaces and sources on the left, the canvas, the inspector, cues along the bottom.</figcaption>
+        <figcaption>The four-step editor: Setup, Map, Content, Show — plus <kbd>Ctrl+K</kbd> command palette to jump anywhere.</figcaption>
       </figure>
     </section>
 
     <section class="trust-strip" aria-label="At a glance">
       <div class="container trust-grid">
-        <div><strong>One click to outputs</strong><span>Every display gets a full-size grid</span></div>
-        <div><strong>Geometry you can prove</strong><span>GPU checked against a CPU reference</span></div>
-        <div><strong>GO from anything</strong><span>Keyboard, OSC, MIDI or a phone</span></div>
-        <div><strong>Built for show night</strong><span>Locked mode, autosave, a watchdog</span></div>
+        <div><strong>Camera room scan</strong><span>Maps walls, focus &amp; blends automatically</span></div>
+        <div><strong>45 looks &amp; Ambient</strong><span>Scenes, illusions, clocks &amp; boot mode</span></div>
+        <div><strong>Game &amp; Companion SDK</strong><span>Unity Stage Kit, Vision OSC &amp; SafeMap AI</span></div>
+        <div><strong>Show-night reliability</strong><span>Locked Show Mode, watchdog, 4-tab remote</span></div>
       </div>
     </section>
 
     <section class="section container" id="how">
       <div class="section-heading">
-        <p class="eyebrow signal">How it works</p>
-        <h2>Two minutes from a cable to a mapped wall.</h2>
-        <p>No calibration wizard, no camera, no account. The welcome screen already knows your displays.</p>
+        <p class="eyebrow signal">Workflow</p>
+        <h2>Four steps from a cable to a living room.</h2>
+        <p>Work through Setup, Map, Content, and Show — or press <kbd>Ctrl+K</kbd> anywhere to jump to a surface, cue, overlay, or action.</p>
       </div>
-      <div class="steps">
-        <div class="step"><span class="step-number">01</span><h3>Create outputs</h3><p>Plug in the projectors and open lumap. One click gives every secondary display a borderless output showing an alignment grid. Press <kbd>I</kbd> to flash each output's name on its projector, so four of them never get mixed up.</p></div>
-        <div class="step"><span class="step-number">02</span><h3>Drag the corners</h3><p>Pull the four handles until the grid sits on the surface, on the canvas or on the wall itself. Zoom, snap, nudge with the arrows, read the numbers. Curved surface? Switch the warp to a Bezier mesh.</p></div>
-        <div class="step"><span class="step-number">03</span><h3>Store cues, press Space</h3><p>Add media, set up a look, store a cue. Change something, store another. <kbd>Space</kbd> fades between them. <kbd>F10</kbd> locks the show, and Ctrl+S keeps everything in one small TOML file.</p></div>
+      <div class="steps-showcase">
+        <article class="step">
+          <span class="step-number">01 · SETUP</span>
+          <h3>Create outputs &amp; scan</h3>
+          <p>Click <strong>Create projector(s)</strong> to open borderless full-screen windows on every display, press <kbd>I</kbd> to flash ids, or point a webcam and hit <strong>Scan the room</strong>.</p>
+          <img src="images/steps/setup.png" width="1280" height="720" alt="Step 1 Setup screen showing projector discovery and camera room scanning controls." loading="lazy">
+        </article>
+        <article class="step">
+          <span class="step-number">02 · MAP</span>
+          <h3>Warp on wall or room</h3>
+          <p>Drag homography corners or Bezier handles on the canvas or wall. Toggle <strong>Whole room</strong>, inspect focus &amp; shadow maps, and auto-blend overlaps.</p>
+          <img src="images/steps/map.png" width="1280" height="720" alt="Step 2 Map workspace with corner-pin handles, layers, and alignment overlays." loading="lazy">
+        </article>
+        <article class="step">
+          <span class="step-number">03 · CONTENT</span>
+          <h3>Looks, media &amp; widgets</h3>
+          <p>Drop videos, sequences, Spout feeds, or any of 45 built-in scenes, illusions, and live widgets. Soft walls are flagged automatically before text goes on them.</p>
+          <img src="images/steps/content.png" width="1280" height="720" alt="Step 3 Content library showing categorized built-in scenes, optical illusions, and media cards." loading="lazy">
+        </article>
+        <article class="step">
+          <span class="step-number">04 · SHOW</span>
+          <h3>Cues, ambient &amp; interactive</h3>
+          <p>Run beat-synced cues from <em>Make the show</em>, always-on Ambient Mode, Games, AI Companion, Automations, and <strong>Go live</strong> (<kbd>F10</kbd>) booth lock.</p>
+          <img src="images/steps/show.png" width="1280" height="720" alt="Step 4 Show panel with cues, Ambient Mode, Room Lamp, Companion, and Phone Remote." loading="lazy">
+        </article>
       </div>
     </section>
 
     <section class="section container" id="features">
       <div class="section-heading">
-        <p class="eyebrow signal">Features</p>
-        <h2>Everything a show needs, nothing it does not.</h2>
+        <p class="eyebrow signal">Capabilities</p>
+        <h2>Everything a show, installation, or room needs.</h2>
       </div>
       <div class="feature-grid">
-        <div class="feature-card"><h3>Outputs</h3><p>One per projector: size, colour (brightness, contrast, gamma), a four-edge blend with width, curve and blend gamma, placement on a monitor, and a calibration overlay.</p></div>
-        <div class="feature-card"><h3>Surfaces and warps</h3><p>Corner-pin quads are true homographies with perspective-correct sampling. Curved surfaces use bicubic Bezier meshes. Opacity, z-order, blend modes, crop and feathered polygon masks.</p></div>
-        <div class="feature-card"><h3>Sources</h3><p>Test patterns, solid colours, PNG and JPEG, video through ffmpeg, numbered image sequences, GIFs, six animated generators and Spout senders. One shared transport: play, loop, speed, restart.</p></div>
-        <div class="feature-card"><h3>Blending and calibration</h3><p>Overlaps blend in linear light with gamma-correct falloffs. Suggest blends sets the fades for you; overlays (grid, crosshair, colour bars, grey steps, blend check) and a gamma-match tool hide the seams.</p></div>
-        <div class="feature-card"><h3>Cues</h3><p>A cue snapshots every live parameter with a fade time. GO fades the numbers and switches the booleans half way. Cues travel in the project file.</p></div>
-        <div class="feature-card"><h3>Show mode</h3><p>Locked (double-Escape to leave), with autosave and crash recovery, atomic project writes, a render-loop watchdog that can relaunch the show, and a startup self-check that opens every output where the project says it belongs.</p></div>
-        <div class="feature-card"><h3>The stage view</h3><p>The whole wall to scale, every output in place, so you see the overlaps before you walk over to them.</p></div>
-        <div class="feature-card"><h3>The camera maps for you</h3><p>Point a webcam at the wall and scan the room: lumap learns where every projector pixel lands, shows you the wall under the canvas, finds the surfaces worth mapping and re-aligns a bumped projector in one click.</p></div>
-        <div class="feature-card"><h3>A wall that plays back</h3><p>Letters that land on your shadow, snow that settles on real shelves, light that traces the room's edges, paint drawn with a phone torch or a pinch, and zones or hand gestures that fire cues.</p></div>
-        <div class="feature-card"><h3>Plain-text projects</h3><p>A show is a small <code>.lumap.toml</code> file: diffable, versioned with migrations, happy in git. Cues and MIDI maps live inside it.</p></div>
-        <div class="feature-card"><h3>Headless and scriptable</h3><p><code>lumap render</code> draws any output to PNG without a window; <code>validate</code>, <code>migrate</code> and <code>new</code> do the rest from a terminal. The whole app, UI included, runs under headless tests.</p></div>
+        <div class="feature-card"><h3>Outputs &amp; calibration</h3><p>Full colour grading (brightness, contrast, gamma), four-edge linear-light blending, calibration overlays, live show-mode save, and bumped-projector drift check.</p></div>
+        <div class="feature-card"><h3>Homography &amp; Bezier warps</h3><p>Perspective-correct corner-pin quads and bicubic Bezier curve meshes with z-order, blend modes, crop, feathered masks, and a CPU reference oracle verified in CI.</p></div>
+        <div class="feature-card"><h3>Whole-room camera mapping</h3><p>Scan with a webcam to unlock the <em>Whole room</em> canvas, <em>Design on the room</em> (<code>room_view</code>), edge tracers (<code>room_edges</code>), focus/shadow maps, and cropped recordings.</p></div>
+        <div class="feature-card"><h3>Always-on Ambient &amp; boot</h3><p>Rooms gently fade into Ambient looks, widgets, and music between shows — and wake automatically on startup via <em>Start with Windows</em>.</p></div>
+        <div class="feature-card"><h3>Beat-synced Show Maker</h3><p>Drop a soundtrack and press <em>Make the show</em>: analyses tempo, phrases, and loudness to generate cue lists and crossfading audio tracks.</p></div>
+        <div class="feature-card"><h3>Show mode &amp; power saver</h3><p>Double-Escape booth lock, crash-safe atomic <code>.lumap.toml</code> writes, render watchdog, touch Booth Deck, and Eco battery dimming for connected controllers.</p></div>
+        <div class="feature-card"><h3>Game Mode &amp; Stage Kit</h3><p>Play built-in <strong>Room Breaker</strong> across mapped walls, portals, and doors, or export <code>stage.json</code> + <code>stage_template.png</code> for Unity/Spout games.</p></div>
+        <div class="feature-card"><h3>DS4Windows &amp; Room Lamp</h3><p>0–30 Hz modulated dual-motor controller rumble, direct Sony HID lightbar LEDs, optical controller location scan, and synchronized projector <em>Light Bridge</em>.</p></div>
+        <div class="feature-card"><h3>Room-aware AI Companion</h3><p>HTTP, OSC, Python &amp; Node SDK (<code>lumap.companion.v1</code>) with <code>SafeMap</code> legibility solving and simulated camera/blur/shadow masking.</p></div>
+        <div class="feature-card"><h3>IFTTT Automations</h3><p>Build <em>When -&gt; Then</em> rules linking phone/OSC notifications, cues, Ambient transitions, camera zones/gestures, and gamepad buttons with cooldowns.</p></div>
+        <div class="feature-card"><h3>4-tab Phone Remote</h3><p>Browser remote with live tabs for <em>Show</em> (sticky GO/Blackout bar), <em>Room</em>, <em>Companion</em> (tap-to-move &amp; vision view), and <em>Game</em> touchpad.</p></div>
+        <div class="feature-card"><h3>CLI &amp; Lab HTTP API</h3><p>Headless PNG rendering, Stage Kit export, video auto-cropping, TOML validation, and local <code>/lab</code> REST automation for CI and multi-agent workflows.</p></div>
       </div>
     </section>
 
     <section class="section container" id="looks">
       <div class="section-heading">
-        <p class="eyebrow signal">Looks</p>
-        <h2>Something worth seeing, before you own a single clip.</h2>
-        <p>Forty-five built-in looks — photorealistic architectural, multi-style story, &amp; spatial scenes, view-independent optical illusions, and procedural effects — that need no media, plus ready-to-drop live widgets. Pick one on the welcome screen or Content Library; change its colour, speed and blend later like any source.</p>
+        <p class="eyebrow signal">Looks &amp; Widgets</p>
+        <h2>Forty-five built-in looks — zero media required.</h2>
+        <p>Architectural spatial scenes, optical illusions, procedural shaders, and live ambient widgets (clocks, Now Playing, Device Status, Notifications). Drop them onto any surface or run <code>lumap new show.lumap.toml --look "Astrolabe vault"</code>.</p>
       </div>
       <div class="looks-grid">
         <figure><img src="images/looks/hearts.png" width="584" height="192" alt="Anniversary: soft hearts drifting up, beating together, shown at three moments." loading="lazy"><figcaption><strong>Anniversary</strong> · Soft hearts drifting up, beating together.</figcaption></figure>
@@ -136,17 +159,42 @@
       </div>
     </section>
 
+    <section class="section container" id="build">
+      <div class="section-heading">
+        <p class="eyebrow signal">Developer Kits</p>
+        <h2>Build projection-mapped games, AI companions &amp; smart rooms.</h2>
+        <p>Keep calibration inside lumap and build flat 2D/3D experiences in the tools you already love.</p>
+      </div>
+      <div class="feature-grid">
+        <a class="feature-card link" href="docs.html#games">
+          <span class="meta">STAGE KIT · SPOUT · OSC</span>
+          <h3>Make Games for Your Room</h3>
+          <p>Export <code>stage.json</code> and <code>stage_template.png</code> directly for Unity &amp; Spout. Render flat over pure <code>#000000</code> black while lumap handles surface warps, camera laser/hand tracking (<code>/lumap/point/0</code>), focus lock, and DualShock 4 rumble + lightbar feedback.</p>
+        </a>
+        <a class="feature-card link" href="docs.html#companion">
+          <span class="meta">PYTHON · NODE · HTTP · OSC</span>
+          <h3>Plug In an AI Companion</h3>
+          <p>Drop any LLM, agent, or voice bot onto the wall over <code>lumap.companion.v1</code>. Auto-avoids out-of-focus walls, shadowed pockets, clutter, and user dead zones using <code>SafeMap</code>, with live <em>What your AI sees</em> inspection.</p>
+        </a>
+        <a class="feature-card link" href="docs.html#controllers">
+          <span class="meta">DS4WINDOWS · HID · IFTTT</span>
+          <h3>Haptics, Room Lamp &amp; Rules</h3>
+          <p>Use DualShock 4 pads as gameplay controllers or calibrated ambient Room Lamps (<code>Solid</code>, <code>Breathe</code>, <code>Candle</code>, <code>DayCycle</code>, <code>Light Bridge</code>) and trigger rumble, wall banners, or cues from webhooks.</p>
+        </a>
+      </div>
+    </section>
+
     <section class="section container" id="gallery">
       <div class="section-heading">
         <p class="eyebrow signal">Rendered by lumap</p>
         <h2>Straight out of <code>lumap render</code>.</h2>
-        <p>Every picture here comes from the same renderer the show uses, drawn headlessly from the demo project.</p>
+        <p>Every picture here comes from the CPU/wgpu renderer pipeline that powers every frame.</p>
       </div>
       <div class="gallery">
-        <figure class="wide"><img src="images/right.png" width="1920" height="1080" alt="The right output of the demo: the overlap with the left projector, a logo in screen blend mode and a feathered mask." loading="lazy"><figcaption>Right output: the overlap, a screen-mode logo and a feathered mask.</figcaption></figure>
-        <figure><img src="images/bezier.png" width="1920" height="1080" alt="A test pattern warped by a bicubic Bezier mesh onto a curved surface." loading="lazy"><figcaption>A Bezier mesh on a curve.</figcaption></figure>
-        <figure><img src="images/generators.png" width="1920" height="1080" alt="Six animated generators, plasma, noise, colour cycle, strobe, radar and grid pulse, at one instant." loading="lazy"><figcaption>Six generators at one instant.</figcaption></figure>
-        <figure class="wide"><img src="images/overlay-grid.png" width="1920" height="1080" alt="A calibration grid drawn over a checker pattern." loading="lazy"><figcaption>Grid overlay on a checker. Overlays never show in show mode.</figcaption></figure>
+        <figure class="wide"><img src="images/right.png" width="1920" height="1080" alt="The right output of the demo: the overlap with the left projector, a logo in screen blend mode and a feathered mask." loading="lazy"><figcaption>Right output: linear-light overlap blend, screen-mode logo and feathered mask.</figcaption></figure>
+        <figure><img src="images/bezier.png" width="1920" height="1080" alt="A test pattern warped by a bicubic Bezier mesh onto a curved surface." loading="lazy"><figcaption>Bicubic Bezier mesh on a curve.</figcaption></figure>
+        <figure><img src="images/generators.png" width="1920" height="1080" alt="Six animated generators, plasma, noise, colour cycle, strobe, radar and grid pulse, at one instant." loading="lazy"><figcaption>Six animated generators.</figcaption></figure>
+        <figure class="wide"><img src="images/overlay-grid.png" width="1920" height="1080" alt="A calibration grid drawn over a checker pattern." loading="lazy"><figcaption>Calibration overlay on checker. Overlays never show in Show Mode.</figcaption></figure>
       </div>
     </section>
 
@@ -154,14 +202,15 @@
       <div class="section-heading">
         <p class="eyebrow signal">Control</p>
         <h2>GO from wherever your hands are.</h2>
-        <p>Every live parameter has an address. The keyboard, OSC, MIDI, the phone remote, cues and undo all speak it, so a fader you learn today drives the same value a cue fades tomorrow.</p>
+        <p>Every live parameter has a stable address shared by cues, undo, keyboard, OSC, MIDI, Phone Remote, Automations, and Game Mode.</p>
       </div>
       <dl class="control-list">
-        <div><dt>Keyboard</dt><dd><kbd>Space</kbd> GO, <kbd>B</kbd> blackout, <kbd>I</kbd> identify, <kbd>T</kbd> stage view, <kbd>[</kbd> and <kbd>]</kbd> blend gamma, <kbd>?</kbd> the full list.</dd></div>
-        <div><dt>OSC</dt><dd><code>/show/blackout</code>, <code>/show/master</code>, <code>/surface/&lt;id&gt;/opacity</code>, <code>/output/&lt;id&gt;/blend/&lt;edge&gt;/width</code>, <code>/source/&lt;id&gt;/play</code>, <code>/cue/go</code> and every other live parameter, on port 9000 by default. Feedback echoes every change to a host and port, so a TouchOSC layout follows the app.</dd></div>
-        <div><dt>MIDI</dt><dd>Open a port, press MIDI learn on a parameter, move a control. Fader, button and switch modes, saved in the project.</dd></div>
-        <div><dt>Phone</dt><dd>Start the remote, scan the QR code. Blackout, master, output levels, surface opacities and the cue list from any browser on the Wi-Fi.</dd></div>
-        <div><dt>Terminal</dt><dd><code>lumap show my-show.lumap.toml --remote-port 8080 --osc-port 9000 --restart-on-stall 5</code> goes straight into locked show mode with the outputs open.</dd></div>
+        <div><dt>Keyboard &amp; Palette</dt><dd><kbd>Ctrl+K</kbd> command palette, <kbd>Space</kbd> GO, <kbd>B</kbd> blackout, <kbd>I</kbd> identify, <kbd>T</kbd> stage view, <kbd>F10</kbd> show mode, <kbd>?</kbd> shortcuts.</dd></div>
+        <div><dt>OSC (port 9000)</dt><dd><code>/show/blackout</code>, <code>/show/master</code>, <code>/surface/&lt;id&gt;/opacity</code>, <code>/cue/go</code>, <code>/game/rumble</code>, <code>/game/lightbar</code>, <code>/lightbar/*</code>, <code>/companion/*</code>, <code>/notify/&lt;topic&gt;</code>, plus live echo feedback.</dd></div>
+        <div><dt>Vision OSC (9001)</dt><dd>Streams camera-tracked zones (<code>/lumap/zone/&lt;id&gt;</code>), torch/laser points (<code>/lumap/point/0</code>), and hand pinches (<code>/lumap/hand/0</code>) to Unity &amp; Spout games.</dd></div>
+        <div><dt>MIDI &amp; Gamepad</dt><dd>One-click <em>MIDI learn</em> for faders, buttons, and switches, plus DualShock 4 / XInput + direct Sony HID LED and dual-motor haptics.</dd></div>
+        <div><dt>Phone &amp; Rules</dt><dd>Scan the QR code for the 4-tab Phone Remote (<em>Show</em>, <em>Room</em>, <em>Companion</em>, <em>Game</em>) and trigger <em>When -&gt; Then</em> rules via <code>POST /api/notify</code>.</dd></div>
+        <div><dt>CLI &amp; Lab HTTP</dt><dd><code>lumap show my-show.lumap.toml --remote-port 8080 --osc-port 9000 --restart-on-stall 5</code> or scriptable <code>--lab</code> REST automation.</dd></div>
       </dl>
     </section>
 
@@ -171,16 +220,18 @@
         <h2>Install it, plug in, go.</h2>
       </div>
       <ol class="install-steps">
-        <li>Download <a href="https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe" data-latest-installer>the installer</a> (or pick a file from the <a href="https://github.com/tochi-mba/lumap/releases/latest">latest release</a>). It installs for you only, with no administrator prompt, and brings its own ffmpeg for video.</li>
-        <li>The installer is not signed yet, so Windows may say "Windows protected your PC". Choose More info, then Run anyway.</li>
-        <li>Open lumap, click <strong>Create outputs</strong>, and drag the corners. Or write the two-projector demo and open it:
-          <div class="command-row"><code>lumap new my-show.lumap.toml</code><button class="copy-button" type="button" data-copy="lumap new my-show.lumap.toml">Copy</button></div>
+        <li>Download <a href="https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe" data-latest-installer>the installer</a> (or grab the portable zip from the <a href="https://github.com/tochi-mba/lumap/releases/latest">latest release</a>). User-level install with bundled <code>ffmpeg</code> and optional <em>Start with Windows</em>.</li>
+        <li>Open lumap, click <strong>Create projector(s)</strong> (or <strong>Scan the room</strong> with a camera), or scaffold the two-projector demo from a terminal:
+          <div class="command-row"><code>lumap new my-show.lumap.toml --look "Astrolabe vault"</code><button class="copy-button" type="button" data-copy="lumap new my-show.lumap.toml --look &quot;Astrolabe vault&quot;">Copy</button></div>
         </li>
-        <li>Building it yourself? With a Rust toolchain:
+        <li>Making a Unity or Spout game? Export your room's Stage Kit straight into <code>Assets/StreamingAssets</code>:
+          <div class="command-row"><code>lumap export-stage my-show.lumap.toml --out Assets/StreamingAssets</code><button class="copy-button" type="button" data-copy="lumap export-stage my-show.lumap.toml --out Assets/StreamingAssets">Copy</button></div>
+        </li>
+        <li>Building from source with Rust? Compile with Windows Spout support:
           <div class="command-row"><code>cargo build --release -p lumap-app --features spout</code><button class="copy-button" type="button" data-copy="cargo build --release -p lumap-app --features spout">Copy</button></div>
         </li>
       </ol>
-      <p class="install-note">Prefer no installer? Each release also has a portable zip with a SHA-256 file to check it against.</p>
+      <p class="install-note">Each release includes a portable zip with SHA-256 verification. Never upload or commit camera device names inside <code>.lumap.toml</code> files if sharing shows publicly.</p>
       <p id="copy-status" class="sr-only" aria-live="polite"></p>
     </section>
 
@@ -190,25 +241,27 @@
         <h2>Fair questions.</h2>
       </div>
       <div class="faq">
-        <details open><summary>Does it need a particular graphics card?</summary><p>Anything with a Vulkan or DirectX 12 driver from the last decade. The renderer is wgpu; the same maths runs on a CPU reference renderer, and the two are compared on every change.</p></details>
-        <details><summary>Which video formats play?</summary><p>Anything ffmpeg reads. The installer bundles ffmpeg and ffprobe; if you have your own build, point lumap at it in the settings or on your PATH.</p></details>
-        <details><summary>Does it send anything anywhere?</summary><p>No telemetry, no account, no analytics. The only network traffic is the OSC, MIDI and phone-remote connections you open yourself.</p></details>
-        <details><summary>Where does my show live?</summary><p>In one <code>.lumap.toml</code> file next to your media. It is plain text, diffable, versioned with migrations, and safe to commit to git.</p></details>
-        <details><summary>Will there be a Mac version?</summary><p>lumap is built and tested for Windows today. The macOS build is on the way, and this page will offer it as soon as it ships.</p></details>
-        <details><summary>Do I need a camera?</summary><p>No. Everything works by hand. A webcam that sees the wall (a laptop's own camera sitting on the projector is enough) adds the room scan, automatic surfaces, re-alignment and the interactive effects. The camera only runs while something uses it, and its pictures never leave your computer.</p></details>
-        <details><summary>Is it free?</summary><p>Yes. MIT OR Apache-2.0, one executable, no watermark, no subscription.</p></details>
+        <details open><summary>Do I have to re-map my game inside Unity for slanted walls?</summary><p>No. Keep all calibration in lumap. Export a Stage Kit (<code>stage.json</code> + <code>stage_template.png</code>), render your game onto a flat sRGB texture over pure <code>#000000</code> black, and stream it via Spout: lumap perspective-warps every wall, portal, and door automatically using <code>source_quad</code>.</p></details>
+        <details><summary>How does AI Companion avoid blurry walls or clutter?</summary><p>From a webcam room scan, lumap builds a spatial <code>SafeMap</code> combining projector focus blur, shadows, room clutter, mapped surface boundaries, and user dead zones. Any <code>/api/companion/move</code> target is automatically placed at the nearest sharp, legible spot.</p></details>
+        <details><summary>Does it need a particular graphics card?</summary><p>Anything with a Vulkan or DirectX 12 driver. The renderer uses <code>wgpu</code> and is checked frame-for-frame against a pure CPU reference oracle on every change.</p></details>
+        <details><summary>Do I need a camera?</summary><p>No — everything maps manually with handles and grids. Adding any webcam unlocks one-click room scans, auto-focus warnings, shadow reactivity, drift re-alignment, cropped recordings, torch/hand input, and Vision OSC for games.</p></details>
+        <details><summary>Where does my show live and does it phone home?</summary><p>Zero telemetry, zero accounts. Shows live in a single diffable <code>.lumap.toml</code> file beside your media, safe for git.</p></details>
+        <details><summary>Is it free?</summary><p>Yes. Dual-licensed MIT OR Apache-2.0, single executable, no watermark, no subscription.</p></details>
       </div>
     </section>
 
     <section class="section container" id="docs">
       <div class="section-heading">
-        <p class="eyebrow signal">Docs</p>
-        <h2>Read the manual, or the code.</h2>
+        <p class="eyebrow signal">Documentation</p>
+        <h2>Go deep on every workflow.</h2>
       </div>
       <div class="feature-grid">
-        <a class="feature-card link" href="https://github.com/tochi-mba/lumap/blob/main/docs/manual.md"><span class="meta">docs/manual.md</span><h3>The manual</h3><p>Outputs, surfaces, sources, blending, cues, show mode, settings and every keyboard shortcut.</p></a>
-        <a class="feature-card link" href="https://github.com/tochi-mba/lumap/blob/main/CHANGELOG.md"><span class="meta">CHANGELOG.md</span><h3>What's new</h3><p>Every release, what it added, changed and fixed.</p></a>
-        <a class="feature-card link" href="https://github.com/tochi-mba/lumap/issues"><span class="meta">GitHub issues</span><h3>Something wrong?</h3><p>Report it with the project file and what you expected. A render from <code>lumap render</code> helps.</p></a>
+        <a class="feature-card link" href="docs.html"><span class="meta">site/docs.html</span><h3>Complete Documentation Hub</h3><p>Searchable web guide covering quickstart, camera scanning, Ambient &amp; Show Maker, game development, controllers, AI Companion, automations, and CLI.</p></a>
+        <a class="feature-card link" href="docs.html#games"><span class="meta">docs.html#games</span><h3>Game Dev &amp; Stage Kit Guide</h3><p>Surface roles (<code>wall</code>, <code>portal</code>, <code>door</code>), KlakSpout setup, pure-black rules, Vision OSC events, and DS4Windows/HID haptics.</p></a>
+        <a class="feature-card link" href="docs.html#companion"><span class="meta">docs.html#companion</span><h3>AI Companion &amp; Vision API</h3><p><code>lumap.companion.v1</code> Python &amp; Node clients, <code>SafeMap</code> legibility, simulated wall previews, and <code>/lab/companion/*</code> automation.</p></a>
+        <a class="feature-card link" href="https://github.com/tochi-mba/lumap/blob/main/docs/manual.md"><span class="meta">docs/manual.md</span><h3>Editor Reference Manual</h3><p>Outputs, warps, blending, cues, show mode, settings, and every shortcut in GitHub markdown.</p></a>
+        <a class="feature-card link" href="https://github.com/tochi-mba/lumap/blob/main/CHANGELOG.md"><span class="meta">CHANGELOG.md</span><h3>Release Notes (v0.8.0)</h3><p>Every feature, optimization, and fix across every lumap release.</p></a>
+        <a class="feature-card link" href="https://github.com/tochi-mba/lumap/issues"><span class="meta">GitHub issues</span><h3>Report &amp; Contribute</h3><p>Share a <code>.lumap.toml</code> and <code>lumap render</code> frame, or pick up open tasks from the shared repository task list.</p></a>
       </div>
     </section>
   </main>
@@ -217,7 +270,7 @@
     <div class="container footer-wrap">
       <span>© <span id="year">2026</span> REX Technologies · lumap</span>
       <span>MIT OR Apache-2.0</span>
-      <span class="footer-links"><a href="https://github.com/tochi-mba/lumap/releases">Releases <span aria-hidden="true">↗</span></a><a href="https://tochi-mba.github.io/">More from REX <span aria-hidden="true">↗</span></a><a href="#top">Back to top <span aria-hidden="true">↑</span></a></span>
+      <span class="footer-links"><a href="docs.html">Documentation <span aria-hidden="true">↗</span></a><a href="https://github.com/tochi-mba/lumap/releases">Releases <span aria-hidden="true">↗</span></a><a href="https://tochi-mba.github.io/">More from REX <span aria-hidden="true">↗</span></a><a href="#top">Back to top <span aria-hidden="true">↑</span></a></span>
     </div>
   </footer>
   <script type="module" src="app.js"></script>

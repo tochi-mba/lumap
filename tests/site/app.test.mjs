@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   RELEASE_API, RELEASES_PAGE, SUPPORTED, detectPlatform, applyPlatform, findInstaller, formatSize,
-  describeRelease, fetchRelease, decorateDownload, wireMenu, wireCopyButtons, start,
+  describeRelease, fetchRelease, decorateDownload, wireMenu, wireCopyButtons, wireDocsToc,
+  wireDocsSearch, start,
 } from '../../site/app.js';
 
 class FakeElement {
@@ -11,6 +12,8 @@ class FakeElement {
     this.attributes = { ...attributes };
     this.listeners = {};
     this.textContent = attributes.text ?? '';
+    this.value = attributes.value ?? '';
+    this.hidden = Boolean(attributes.hidden);
     this.dataset = attributes.dataset ?? {};
     this.classes = new Set();
     this.children = [];
@@ -252,4 +255,71 @@ test('without a clipboard a copy reports failure', async () => {
   start(doc, {});
   await button.fire('click');
   assert.equal(button.textContent, 'Copy failed');
+});
+
+test('the docs TOC drawer toggles on button click and closes on topic click', async () => {
+  wireDocsToc(new FakeDocument());
+
+  const doc = new FakeDocument();
+  const toggle = new FakeElement({ 'aria-expanded': 'false' });
+  const sidebar = new FakeElement();
+  const link = new FakeElement();
+  sidebar.children = [link];
+  doc.bySelector['.docs-toc-toggle'] = [toggle];
+  doc.bySelector['.docs-sidebar'] = [sidebar];
+  wireDocsToc(doc);
+
+  await toggle.fire('click');
+  assert.ok(sidebar.classes.has('open'));
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  await toggle.fire('click');
+  assert.ok(!sidebar.classes.has('open'));
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  await toggle.fire('click');
+  await link.fire('click');
+  assert.ok(!sidebar.classes.has('open'));
+});
+
+test('docs search filters guide sections and handles optional status/empty elements', async () => {
+  wireDocsSearch(new FakeDocument());
+
+  const minimal = new FakeDocument();
+  const minInput = new FakeElement();
+  const secA = new FakeElement({ text: 'Unity Stage Kit Spout' });
+  const secB = new FakeElement({ text: 'AI Companion SafeMap' });
+  minimal.byId['docs-search'] = minInput;
+  minimal.bySelector['[data-doc-section]'] = [secA, secB];
+  wireDocsSearch(minimal);
+  minInput.value = 'unity';
+  await minInput.fire('input');
+  assert.equal(secA.hidden, false);
+  assert.equal(secB.hidden, true);
+
+  const full = new FakeDocument();
+  const input = new FakeElement();
+  const empty = new FakeElement({ hidden: true });
+  const status = new FakeElement();
+  const s1 = new FakeElement({ text: 'Unity Spout Guide' });
+  const s2 = new FakeElement({ text: 'DS4Windows Haptics' });
+  full.byId['docs-search'] = input;
+  full.byId['docs-empty'] = empty;
+  full.byId['docs-search-status'] = status;
+  full.bySelector['[data-doc-section]'] = [s1, s2];
+  wireDocsSearch(full);
+
+  input.value = 'unity';
+  await input.fire('input');
+  assert.equal(status.textContent, '1 guide');
+  assert.equal(empty.hidden, true);
+
+  input.value = 'nomatch';
+  await input.fire('input');
+  assert.equal(status.textContent, '0 guides');
+  assert.equal(empty.hidden, false);
+
+  input.value = '   ';
+  await input.fire('input');
+  assert.equal(status.textContent, '2 guides');
+  assert.equal(s1.hidden, false);
+  assert.equal(s2.hidden, false);
 });
