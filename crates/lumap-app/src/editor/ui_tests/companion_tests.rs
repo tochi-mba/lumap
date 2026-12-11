@@ -65,9 +65,16 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
     assert!(h.state().editor.project.companion.vision.mask_blurry_zones);
     assert!(h.state().editor.project.companion.vision.annotate_surfaces);
 
-    // Export the standardized SDK bundle.
-    click(&mut h, "Export Companion SDK…");
-    assert!(dir.path().join("companion_protocol.json").is_file());
+    // Export the standardized SDK bundle (allow egui smooth-scroll animation to settle).
+    h.get_by_label("Export Companion SDK…").scroll_to_me();
+    h.run_steps(8);
+    h.get_by_label("Export Companion SDK…").click();
+    settle(&mut h);
+    assert!(
+        dir.path().join("companion_protocol.json").is_file(),
+        "expected companion_protocol.json (panel error: {:?})",
+        h.state().panels.error
+    );
     assert!(dir.path().join("lumap_companion.py").is_file());
     assert!(dir.path().join("lumap_companion.mjs").is_file());
 }
