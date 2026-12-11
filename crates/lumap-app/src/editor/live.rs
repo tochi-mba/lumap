@@ -106,6 +106,8 @@ pub struct LiveState {
     pub(crate) moved_alert: Option<super::follow::MovedAlert>,
     /// Periodic projector-follow timer state.
     pub(crate) follow_watch: super::follow::FollowWatch,
+    /// Dockable Claude assistant sidecar bridge state.
+    pub(crate) assistant: super::assistant::AssistantState,
 }
 
 impl LumapApp {

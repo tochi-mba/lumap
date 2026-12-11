@@ -339,6 +339,12 @@ pub struct Actions {
     pub follow_hand_to_lab: bool,
     /// Close Redesign wizard dialog (back to banner or dismiss).
     pub follow_close_wizard: bool,
+    /// Toggle the dockable Assistant panel from Menu.
+    pub assistant_toggle: bool,
+    /// Open Assistant panel to review/fix this projector's scan.
+    pub fix_scan_with_claude: Option<String>,
+    /// Updated AI Assistant settings from Settings or the panel's photo-consent toggle.
+    pub assistant_settings: Option<crate::settings::AssistantSettings>,
 }
 
 /// Transient UI state for the panels.
@@ -879,6 +885,7 @@ pub fn drop_overlay(ctx: &egui::Context) {
     );
 }
 
+pub mod assistant;
 pub mod command_palette;
 pub mod follow_wizard;
 pub mod golive;

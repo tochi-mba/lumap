@@ -5,10 +5,11 @@
 //! companion floats cleanly across any mapped wall surface.
 
 use crate::banner::layout::{BOLD, REGULAR};
+use crate::companion_rig::{render_rig_once, RigCache};
 use crate::status::canvas::{mix, Canvas, Ink, Rgb};
 use crate::{Frame, FrameSource};
 use ab_glyph::FontRef;
-use lumap_core::companion::{AvatarStyle, CompanionCard, CompanionMood};
+use lumap_core::companion::{AvatarRig, AvatarStyle, CompanionCard, CompanionMood};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -37,6 +38,8 @@ pub struct CompanionRenderState {
     pub name: String,
     /// Path to uploaded face image (PNG/JPEG); empty renders a procedural face.
     pub avatar_path: String,
+    /// Optional multi-frame sprite-sheet or layered animation rig.
+    pub avatar_rig: Option<AvatarRig>,
     /// Visual style preset.
     pub style: AvatarStyle,
     /// Primary accent RGBA (`0..=1`).
@@ -62,6 +65,7 @@ impl Default for CompanionRenderState {
         Self {
             name: "Nova".into(),
             avatar_path: String::new(),
+            avatar_rig: None,
             style: AvatarStyle::Face,
             accent: [0.35, 0.90, 1.0, 1.0],
             mood: CompanionMood::Neutral,
@@ -86,6 +90,7 @@ struct CachedAvatar {
 pub struct CompanionFrameSource {
     shared: Arc<Mutex<CompanionRenderState>>,
     avatar: Option<CachedAvatar>,
+    rig: RigCache,
     failed_path: Option<String>,
     canvas: Canvas,
     drawn: Option<(i64, CompanionRenderState, Arc<Frame>)>,
@@ -98,6 +103,7 @@ impl CompanionFrameSource {
         Self {
             shared,
             avatar: None,
+            rig: RigCache::default(),
             failed_path: None,
             canvas: Canvas::new(1, 1),
             drawn: None,
@@ -159,10 +165,18 @@ impl FrameSource for CompanionFrameSource {
                 return Some(Arc::clone(frame));
             }
         }
-        let av_ref = self
-            .avatar
+        let is_speaking = state.speaking || matches!(state.mood, CompanionMood::Speaking);
+        let rig_frame = state
+            .avatar_rig
             .as_ref()
-            .map(|a| (a.width, a.height, a.rgba.as_slice()));
+            .and_then(|r| self.rig.render_rig(r, state.mood, is_speaking, t));
+        let av_ref = if let Some((w, h, bytes, bob)) = rig_frame {
+            Some((w, h, bytes, bob))
+        } else {
+            self.avatar
+                .as_ref()
+                .map(|a| (a.width, a.height, a.rgba.as_slice(), 0.0))
+        };
         let mut rgba = Vec::new();
         let plates = render_into(&state, av_ref, t, &mut self.canvas, &mut rgba);
         let mut built = Frame {
@@ -191,7 +205,16 @@ impl FrameSource for CompanionFrameSource {
 pub fn render(state: &CompanionRenderState, avatar: Option<(u32, u32, &[u8])>, t: f64) -> Frame {
     let mut canvas = Canvas::new(RENDER_SIZE, RENDER_SIZE);
     let mut rgba = Vec::new();
-    let plates = render_into(state, avatar, t, &mut canvas, &mut rgba);
+    let is_speaking = state.speaking || matches!(state.mood, CompanionMood::Speaking);
+    let owned_rig = state
+        .avatar_rig
+        .as_ref()
+        .and_then(|r| render_rig_once(r, state.mood, is_speaking, t));
+    let av = owned_rig
+        .as_ref()
+        .map(|(w, h, bytes, bob)| (*w, *h, bytes.as_slice(), *bob))
+        .or_else(|| avatar.map(|(w, h, bytes)| (w, h, bytes, 0.0)));
+    let plates = render_into(state, av, t, &mut canvas, &mut rgba);
     let mut frame = Frame {
         width: canvas.width,
         height: canvas.height,
@@ -204,7 +227,7 @@ pub fn render(state: &CompanionRenderState, avatar: Option<(u32, u32, &[u8])>, t
 #[allow(clippy::too_many_lines)]
 fn render_into(
     state: &CompanionRenderState,
-    avatar: Option<(u32, u32, &[u8])>,
+    avatar: Option<(u32, u32, &[u8], f32)>,
     t: f64,
     canvas: &mut Canvas,
     rgba: &mut Vec<u8>,
@@ -275,9 +298,10 @@ fn render_into(
     let mut plates: Vec<[f32; 5]> = Vec::new();
     plates.push([cx, cy, head_r, head_r, head_r]);
 
-    if let Some((aw, ah, rgba)) = avatar {
+    if let Some((aw, ah, rgba, bob)) = avatar {
+        let bob_y = cy + bob * head_r;
         canvas.blit_rounded_rgb(
-            (cx, cy),
+            (cx, bob_y),
             (head_r - 5.0, head_r - 5.0),
             head_r - 5.0,
             (aw, ah),
@@ -286,7 +310,7 @@ fn render_into(
         );
         canvas.ring(
             cx,
-            cy,
+            bob_y,
             head_r,
             4.5,
             Ink::new(mood_color, 0.90).glow(0.45, 12.0),

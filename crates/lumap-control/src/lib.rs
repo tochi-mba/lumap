@@ -9,6 +9,7 @@
 
 pub mod feedback;
 pub mod lab;
+pub mod mcp;
 pub mod midi;
 pub mod web;
 

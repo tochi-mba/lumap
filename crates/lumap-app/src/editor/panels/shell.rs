@@ -349,6 +349,10 @@ fn menu(
             state.settings_open = true;
             ui.close();
         }
+        if ui.button("Assistant").clicked() {
+            actions.assistant_toggle = true;
+            ui.close();
+        }
         if ui
             .button("Command palette…")
             .on_hover_text("Ctrl+K")

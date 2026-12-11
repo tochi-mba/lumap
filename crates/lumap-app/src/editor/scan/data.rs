@@ -101,6 +101,56 @@ pub struct ScanInfo {
     /// The places read again close up after the scan, and why (see `scan::closer`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub closeups: Vec<CloseupNote>,
+    /// Fitted radial lens distortion model (`k1`, `k2`, centre, scale) per camera scan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lens: Option<LensInfo>,
+}
+
+/// Fitted radial lens distortion model stored inside `scan.toml`.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct LensInfo {
+    /// Quadratic radial distortion coefficient.
+    pub k1: f64,
+    /// Quartic radial distortion coefficient.
+    pub k2: f64,
+    /// Optical center X in camera pixels.
+    pub cx: f64,
+    /// Optical center Y in camera pixels.
+    pub cy: f64,
+    /// Radius normalisation scale in camera pixels.
+    pub scale: f64,
+    /// RMS camera residual (px) before undistortion.
+    pub rms_before: f64,
+    /// RMS camera residual (px) after undistortion.
+    pub rms_after: f64,
+}
+
+impl LensInfo {
+    /// Converts into `lumap_vision::lens::LensDistortion`.
+    #[must_use]
+    pub const fn to_lens(self) -> lumap_vision::lens::LensDistortion {
+        lumap_vision::lens::LensDistortion {
+            k1: self.k1,
+            k2: self.k2,
+            cx: self.cx,
+            cy: self.cy,
+            scale: self.scale,
+        }
+    }
+}
+
+impl From<lumap_vision::lens::LensFit> for LensInfo {
+    fn from(fit: lumap_vision::lens::LensFit) -> Self {
+        Self {
+            k1: fit.lens.k1,
+            k2: fit.lens.k2,
+            cx: fit.lens.cx,
+            cy: fit.lens.cy,
+            scale: fit.lens.scale,
+            rms_before: fit.rms_before,
+            rms_after: fit.rms_after,
+        }
+    }
 }
 
 /// One place of the picture read again close up, as `scan.toml` keeps it.
@@ -215,6 +265,9 @@ impl ScanData {
             merged: false,
             view: lumap_sources::live_input::camera::view_of(camera),
             closeups: Vec::new(),
+            lens: lumap_vision::lens::fit_from_scan(&corr)
+                .filter(|fit| !fit.lens.is_identity())
+                .map(LensInfo::from),
         };
         Self::derive(RawScan {
             projector,

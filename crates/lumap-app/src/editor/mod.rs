@@ -9,6 +9,7 @@
 )]
 
 mod ambient_sound;
+pub mod assistant;
 mod camera;
 mod canvas;
 mod displays;

@@ -197,6 +197,8 @@ fn settings_body(
     egui::CollapsingHeader::new("Power & battery")
         .default_open(false)
         .show(ui, |ui| power_section(ui, settings, actions));
+    ui.add_space(6.0);
+    assistant_section(ui, settings, actions);
     if let Some(p) = &settings.update.pending {
         ui.add_space(6.0);
         ui.label(RichText::new(format!("lumap {} — update", p.version)).strong());
@@ -334,5 +336,26 @@ fn power_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) 
     }
     if p != before {
         actions.power_settings = Some(p);
+    }
+}
+
+/// Settings ▸ AI Assistant: sidecar enable, photo-sending consent, and budget cap.
+fn assistant_section(ui: &mut egui::Ui, settings: &Settings, actions: &mut Actions) {
+    crate::theme::section_header(ui, "Assistant");
+    let mut a = settings.assistant.clone();
+    let before = a.clone();
+    ui.checkbox(&mut a.enabled, "Enable assistant");
+    ui.checkbox(&mut a.allow_photos, "Allow sending room photos to Claude");
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Assistant budget");
+        ui.add(
+            egui::Slider::new(&mut a.max_budget_usd, 0.10..=10.00)
+                .prefix("$")
+                .fixed_decimals(2),
+        )
+        .labelled_by(lbl.id);
+    });
+    if a != before {
+        actions.assistant_settings = Some(a);
     }
 }

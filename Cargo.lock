@@ -2257,6 +2257,7 @@ dependencies = [
  "log",
  "lumap-core",
  "midir",
+ "proptest",
  "qrcode",
  "rosc",
  "serde",

@@ -11,6 +11,7 @@ pub mod audio;
 pub mod banner;
 pub mod clock;
 pub mod companion;
+pub mod companion_rig;
 pub mod generator;
 pub mod instep;
 pub mod live_input;

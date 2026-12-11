@@ -128,6 +128,9 @@ pub(super) fn show(
         {
             actions.scan_reveal = true;
         }
+        if !scanned.is_empty() && ui.button("Fix it with Claude").clicked() {
+            actions.fix_scan_with_claude = chosen.or_else(|| scanned.first().cloned());
+        }
         if editor.scans.ready().len() > 1 && ui.button("Use measured blends").clicked() {
             actions.measured_blends = true;
         }

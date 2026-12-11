@@ -27,6 +27,7 @@ pub mod graycode;
 pub mod hands;
 pub mod homography;
 pub mod image;
+pub mod lens;
 pub mod letters;
 pub mod motion;
 pub mod outline;

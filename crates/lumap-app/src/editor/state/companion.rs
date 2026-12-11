@@ -427,6 +427,9 @@ impl Editor {
                 let p = path.trim().to_string();
                 self.companion_settings(|c| c.avatar_path = p);
             }
+            CompanionCommand::SetAvatarRig(rig) => {
+                self.companion_settings(|c| c.avatar_rig = rig);
+            }
             CompanionCommand::SetMood(mood) => {
                 self.companion.mood = mood;
             }
@@ -827,6 +830,7 @@ impl Editor {
         let next = CompanionRenderState {
             name: cfg.name.clone(),
             avatar_path: cfg.avatar_path.clone(),
+            avatar_rig: cfg.avatar_rig.clone(),
             style: cfg.avatar_style,
             accent: cfg.accent,
             mood: self.companion.mood,

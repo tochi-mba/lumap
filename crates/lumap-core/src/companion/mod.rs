@@ -6,9 +6,11 @@
 //! vs. clean vs. masked camera views, subscribe to room events, and automatically avoid blurry,
 //! shadowed, cluttered, unmapped, or user-blocked dead zones.
 
+pub mod rig;
 pub mod safe_map;
 pub mod sdk;
 
+pub use rig::{AvatarRig, LayeredRig, SpriteSheetRig};
 pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceZoneStats};
 pub use sdk::build_companion_sdk;
 
@@ -557,6 +559,9 @@ pub struct CompanionConfig {
     pub projector: String,
     /// Uploaded face image path (PNG/JPEG, empty uses procedural animated face).
     pub avatar_path: String,
+    /// Optional multi-frame sprite-sheet or layered animation rig.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_rig: Option<AvatarRig>,
     /// Procedural / frame style.
     pub avatar_style: AvatarStyle,
     /// Accent colour in normalised RGBA (`0..=1`).
@@ -624,6 +629,7 @@ impl Default for CompanionConfig {
             name: "Nova".into(),
             projector: String::new(),
             avatar_path: String::new(),
+            avatar_rig: None,
             avatar_style: AvatarStyle::Face,
             accent: [0.35, 0.90, 1.0, 1.0],
             screen_size: [0.24, 0.24],
@@ -792,6 +798,8 @@ pub enum CompanionCommand {
     SetMood(CompanionMood),
     /// Set uploaded face image path (empty restores procedural avatar).
     SetAvatar(String),
+    /// Set or clear an animated sprite-sheet or layered avatar rig.
+    SetAvatarRig(Option<AvatarRig>),
     /// Turn Companion Mode on or off.
     SetEnabled(bool),
     /// Add a keep-out dead zone.

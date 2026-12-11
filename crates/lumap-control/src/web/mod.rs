@@ -311,6 +311,7 @@ pub fn route(
             | "/api/companion/card"
             | "/api/companion/mood"
             | "/api/companion/avatar"
+            | "/api/companion/avatar_rig"
             | "/api/companion/dead_zones"
             | "/api/companion/vision"
             | "/api/companion/surfaces"),
@@ -430,6 +431,7 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
             | "/api/companion/card"
             | "/api/companion/mood"
             | "/api/companion/avatar"
+            | "/api/companion/avatar_rig"
             | "/api/companion/dead_zones"
             | "/api/companion/vision"
             | "/api/companion/surfaces"),
@@ -463,6 +465,34 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+fn respond_mcp(
+    allowed: bool,
+    body: &str,
+    snapshot: &RemoteState,
+    view_t: &Mutex<Option<Vec<u8>>>,
+    view_req_t: &AtomicU64,
+    tx: &Sender<RemoteCommand>,
+) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+    let (status, mime, text) = if allowed {
+        let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view_t, view_req_t);
+        for c in outcome.commands {
+            let _ = tx.send(c);
+        }
+        let text = outcome.response.map_or_else(String::new, |v| {
+            serde_json::to_string(&v).unwrap_or_else(|_| "{}".into())
+        });
+        (outcome.status, "application/json", text)
+    } else {
+        (403, "text/plain", "forbidden".into())
+    };
+    let header = tiny_http::Header::from_bytes("Content-Type", mime).ok();
+    let mut response = tiny_http::Response::from_string(text).with_status_code(status);
+    if let Some(h) = header {
+        response = response.with_header(h);
+    }
+    response
 }
 
 /// The running server.
@@ -540,6 +570,12 @@ impl RemoteServer {
                         header("Host").as_deref(),
                     );
                     let snapshot = state_t.lock().map(|s| Arc::clone(&*s)).unwrap_or_default();
+                    if method == "POST" && url.split('?').next() == Some("/api/companion/mcp") {
+                        let response =
+                            respond_mcp(allowed, &body, &snapshot, &view_t, &view_req_t, &tx);
+                        let _ = request.respond(response);
+                        continue;
+                    }
                     let (status, mime, text) = if allowed {
                         route(&method, &url, &body, &snapshot)
                     } else {

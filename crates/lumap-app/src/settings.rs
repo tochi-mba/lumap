@@ -48,6 +48,36 @@ pub struct Settings {
     pub scan_closeups: bool,
     /// Power, battery, and OS Energy Saver efficiency preferences.
     pub power: PowerSettings,
+    /// AI Assistant panel, budget, model, and photo-sending consent preferences.
+    pub assistant: AssistantSettings,
+}
+
+/// User preferences for the Claude room assistant sidecar and scan-review panel.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AssistantSettings {
+    /// Master toggle allowing the assistant sidecar to run.
+    pub enabled: bool,
+    /// Preferred Claude model identifier.
+    pub model: String,
+    /// Soft session spend limit in USD before prompting/halting.
+    pub max_budget_usd: f64,
+    /// Explicit user consent to send captured room photos or views to Claude.
+    pub allow_photos: bool,
+    /// Auto-approve read-only inspection calls when not live.
+    pub auto_approve_read_only: bool,
+}
+
+impl Default for AssistantSettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            model: "claude-sonnet-4-6".into(),
+            max_budget_usd: 1.00,
+            allow_photos: false,
+            auto_approve_read_only: true,
+        }
+    }
 }
 
 /// How lumap responds to OS Energy Saver and low laptop/controller batteries.
@@ -271,6 +301,7 @@ impl Default for Settings {
             record_folder: String::new(),
             scan_closeups: true,
             power: PowerSettings::default(),
+            assistant: AssistantSettings::default(),
         }
     }
 }

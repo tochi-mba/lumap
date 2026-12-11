@@ -207,6 +207,13 @@ impl LumapApp {
             &mut self.panels,
             &mut actions,
         );
+        panels::assistant::show(
+            ui,
+            &mut self.editor,
+            &mut self.live.assistant,
+            &mut self.settings,
+            &mut actions,
+        );
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(crate::theme::CANVAS_BG))
             .show(ui, |ui| {
@@ -297,6 +304,7 @@ impl LumapApp {
         self.panels.room_light = self.editor.room_light;
         self.panels.glare_reports = self.live.glare_reports.clone();
         self.panels.moved_alert = self.live.moved_alert.clone();
+        self.live.assistant.tick();
         self.tick_playlist(now);
         self.pace.done(pace::Part::Camera, Instant::now());
         self.keep_awake();
@@ -804,6 +812,19 @@ impl LumapApp {
             self.settings.power = power;
             self.settings.save();
             self.power_checked_at = None;
+        }
+        if actions.assistant_toggle {
+            self.live.assistant.open = !self.live.assistant.open;
+        }
+        if let Some(proj) = actions.fix_scan_with_claude {
+            self.close_scan();
+            self.live
+                .assistant
+                .start_fix_scan(&self.editor, &self.settings.assistant, &proj);
+        }
+        if let Some(asst) = actions.assistant_settings {
+            self.settings.assistant = asst;
+            self.settings.save();
         }
         if let Some(playlist_action) = actions.playlist {
             self.run_playlist_action(playlist_action, Instant::now());

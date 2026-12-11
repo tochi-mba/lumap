@@ -796,6 +796,7 @@ mod a11y_tests;
 mod align_tests;
 mod ambient_tests;
 mod batch4_tests;
+mod batch5_tests;
 mod camera_tests;
 mod companion_tests;
 mod content_tests;
