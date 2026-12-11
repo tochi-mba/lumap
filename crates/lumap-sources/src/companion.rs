@@ -277,13 +277,10 @@ fn render_into(
 
     if let Some((aw, ah, rgba)) = avatar {
         canvas.blit_rounded_rgb(
-            cx,
-            cy,
+            (cx, cy),
+            (head_r - 5.0, head_r - 5.0),
             head_r - 5.0,
-            head_r - 5.0,
-            head_r - 5.0,
-            aw,
-            ah,
+            (aw, ah),
             rgba,
             0.94,
         );

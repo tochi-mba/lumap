@@ -6,20 +6,35 @@ use super::Actions;
 use eframe::egui::{self, RichText};
 use std::time::Instant;
 
+/// Inputs for rendering the bottom status strip.
+pub struct StatusBarCtx<'a> {
+    /// Active show editor state.
+    pub editor: &'a Editor,
+    /// Live canvas state and hover telemetry.
+    pub canvas: &'a CanvasState,
+    /// Frame pace / bottleneck tracker.
+    pub pace: &'a crate::editor::pace::Pace,
+    /// Current monotonic timestamp.
+    pub now: Instant,
+    /// Update banner state.
+    pub banner: &'a crate::update::flow::Banner,
+    /// Camera drift / moved-rig watch state.
+    pub moved: &'a crate::editor::moved::Watch,
+    /// Whether start-up is keeping the existing room calibration.
+    pub keeping_room: bool,
+}
+
 /// Bottom status strip.
-#[allow(clippy::too_many_arguments)]
-pub fn status_bar(
-    ui: &mut egui::Ui,
-    editor: &Editor,
-    canvas: &CanvasState,
-    pace: &crate::editor::pace::Pace,
-    now: Instant,
-    banner: &crate::update::flow::Banner,
-    _check: &crate::update::CheckUi,
-    moved: &crate::editor::moved::Watch,
-    keeping_room: bool,
-    actions: &mut Actions,
-) {
+pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actions) {
+    let StatusBarCtx {
+        editor,
+        canvas,
+        pace,
+        now,
+        banner,
+        moved,
+        keeping_room,
+    } = *ctx;
     egui::Panel::bottom("lumap-status").show(ui, |ui| {
         ui.horizontal(|ui| {
             update_banner(ui, banner, actions);

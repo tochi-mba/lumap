@@ -318,7 +318,6 @@ pub fn open_source(source: &Source, base_dir: &Path) -> Result<Box<dyn FrameSour
 /// source that names no camera is the first camera here, where no show is known;
 /// [`SourceSet`] gives it the show's camera.
 // One arm per kind of source: longer, not harder to read.
-#[allow(clippy::too_many_lines)]
 pub fn open_source_with(
     source: &Source,
     base_dir: &Path,

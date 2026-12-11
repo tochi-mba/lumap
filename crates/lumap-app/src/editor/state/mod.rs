@@ -316,11 +316,20 @@ pub struct Editor {
     pub(super) remote_dirty: bool,
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
     pub(super) fixed_clock_secs: Option<f64>,
-    /// Cached solar ephemeris keyed by `(local_day, utc_offset, lat_bits, lon_bits)`.
-    #[allow(clippy::type_complexity)]
-    pub(super) sun_cache:
-        std::sync::Mutex<Option<((i64, i32, u64, u64), Option<lumap_core::sun::SunTimes>)>>,
+    /// Cached solar ephemeris keyed by local day, UTC offset, and location bits.
+    pub(super) sun_cache: std::sync::Mutex<Option<SunCacheEntry>>,
 }
+
+/// Cache key for solar ephemeris lookups.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct SunCacheKey {
+    pub day: i64,
+    pub offset: i32,
+    pub lat_bits: u64,
+    pub lon_bits: u64,
+}
+
+type SunCacheEntry = (SunCacheKey, Option<lumap_core::sun::SunTimes>);
 
 /// Something the user asked for that would lose unsaved changes.
 #[derive(Debug, Clone, PartialEq, Eq)]

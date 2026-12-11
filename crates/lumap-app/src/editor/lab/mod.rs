@@ -513,7 +513,18 @@ impl LabRuntime {
                 rest,
                 resume,
                 done,
-            } => advance_act(app, ctx, pending, rest, resume, done, now, checking),
+            } => advance_act(
+                app,
+                ctx,
+                ActBatch {
+                    pending,
+                    rest,
+                    resume,
+                    done,
+                },
+                now,
+                checking,
+            ),
             Wait::Drift {
                 pending,
                 until,
@@ -843,20 +854,29 @@ fn photo_reply(got: &[Arc<Frame>], scans: &[Arc<super::scan::ScanData>]) -> Repl
     }
 }
 
+struct ActBatch {
+    pending: Pending,
+    rest: Vec<lumap_control::lab::Action>,
+    resume: Instant,
+    done: Vec<serde_json::Value>,
+}
+
 /// Advances a queued batch of `/lab/act` actions. Yields one frame whenever an action
 /// transitions out of the Home screen before running any remaining actions (such as
 /// `open_window`), so egui creates new viewports only on a normal editor frame.
-#[allow(clippy::too_many_arguments)]
 fn advance_act(
     app: &mut LumapApp,
     ctx: &egui::Context,
-    pending: Pending,
-    mut rest: Vec<lumap_control::lab::Action>,
-    resume: Instant,
-    mut done: Vec<serde_json::Value>,
+    batch: ActBatch,
     now: Instant,
     checking: bool,
 ) -> Option<Wait> {
+    let ActBatch {
+        pending,
+        mut rest,
+        resume,
+        mut done,
+    } = batch;
     if now < resume || act::waiting(app, &mut done) {
         return Some(Wait::Act {
             pending,

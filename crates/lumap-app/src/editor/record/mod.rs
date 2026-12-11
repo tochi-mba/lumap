@@ -296,7 +296,7 @@ impl Recorder {
                 }),
                 None => Sound::None,
             };
-            return self.ended(outcome);
+            return Some(self.ended(outcome));
         }
         let outcome = lock(&job.shared.report).outcome.clone();
         let ended = job.thread.as_ref().is_none_or(JoinHandle::is_finished);
@@ -328,11 +328,11 @@ impl Recorder {
         let takes = std::mem::take(&mut lock(&job.shared.report).takes);
         let work = sound::plan(&takes, &music(), now);
         if work.is_empty() {
-            return self.ended(outcome);
+            return Some(self.ended(outcome));
         }
         if job.killed {
             outcome.sound = Sound::Failed("its disk stopped answering".into());
-            return self.ended(outcome);
+            return Some(self.ended(outcome));
         }
         let halt = Halt::default();
         let (encoders, theirs) = (Arc::clone(&self.encoders), halt.clone());
@@ -349,17 +349,16 @@ impl Recorder {
                 log::warn!("cannot start the thread that adds the music: {e}");
                 outcome.sound =
                     Sound::Failed(format!("lumap could not start a thread for it ({e})"));
-                self.ended(outcome)
+                Some(self.ended(outcome))
             }
         }
     }
 
     /// The recording is over.
-    #[allow(clippy::unnecessary_wraps)]
-    fn ended(&mut self, outcome: Outcome) -> Option<Outcome> {
+    fn ended(&mut self, outcome: Outcome) -> Outcome {
         self.job = None;
         self.last = Some(outcome.clone());
-        Some(outcome)
+        outcome
     }
 
     /// What the panels show.

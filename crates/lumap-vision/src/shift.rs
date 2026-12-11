@@ -64,23 +64,20 @@ pub fn estimate(scan: &Gray, now: &Gray, reach: u32) -> Option<Shift> {
     }
     let (_, cx, cy) = best?;
     if factor == 1 {
-        return refine(&a, &b, w, h, cx, cy, 0, 1);
+        return refine(&a, &b, (w, h), (cx, cy), 0, 1);
     }
     let (a, w, h) = edges(&shrink(scan, 1));
     let (b, _, _) = edges(&shrink(now, 1));
     let f = i64::from(factor);
-    refine(&a, &b, w, h, cx * f, cy * f, f + 1, 2)
+    refine(&a, &b, (w, h), (cx * f, cy * f), f + 1, 2)
 }
 
-/// The best shift within `span` of `(cx, cy)`, to a fraction of a pixel.
-#[allow(clippy::too_many_arguments)]
+/// The best shift within `span` of `center`, to a fraction of a pixel.
 fn refine(
     a: &[f32],
     b: &[f32],
-    w: u32,
-    h: u32,
-    cx: i64,
-    cy: i64,
+    (w, h): (u32, u32),
+    (cx, cy): (i64, i64),
     span: i64,
     stride: usize,
 ) -> Option<Shift> {

@@ -174,6 +174,17 @@ impl From<&lumap_vision::trouble::Trouble> for Trouble {
     }
 }
 
+struct RawScan<'a> {
+    projector: &'a str,
+    folder: PathBuf,
+    corr: Correspondence,
+    map: ProjectorMap,
+    white: Gray,
+    black: Gray,
+    color: &'a Rgba,
+    stats: ScanInfo,
+}
+
 impl ScanData {
     /// Builds everything from a decoded scan and the camera's colour photo with the projector
     /// white. Heavy (seconds at 1080p): call it on a worker thread.
@@ -205,20 +216,29 @@ impl ScanData {
             view: lumap_sources::live_input::camera::view_of(camera),
             closeups: Vec::new(),
         };
-        Self::derive(projector, folder, corr, map, white, black, color, info)
+        Self::derive(RawScan {
+            projector,
+            folder,
+            corr,
+            map,
+            white,
+            black,
+            color,
+            stats: info,
+        })
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn derive(
-        projector: &str,
-        folder: PathBuf,
-        corr: Correspondence,
-        map: ProjectorMap,
-        white: Gray,
-        black: Gray,
-        color: &Rgba,
-        stats: ScanInfo,
-    ) -> Self {
+    fn derive(raw: RawScan<'_>) -> Self {
+        let RawScan {
+            projector,
+            folder,
+            corr,
+            map,
+            white,
+            black,
+            color,
+            stats,
+        } = raw;
         let photo = photo::projector_eye(&map, color);
         let grey = Gray::from_rgba(&photo);
         let edges = features::canny(&features::blur(&grey, 1.2), 25.0, 70.0);
@@ -422,16 +442,16 @@ impl ScanData {
         let white = load_gray(&folder.join("white.png"))?;
         let black = load_gray(&folder.join("black.png"))?;
         let color = load_rgba(&folder.join("camera.png"))?;
-        let mut data = Self::derive(
+        let mut data = Self::derive(RawScan {
             projector,
-            folder.to_path_buf(),
+            folder: folder.to_path_buf(),
             corr,
             map,
             white,
             black,
-            &color,
+            color: &color,
             stats,
-        );
+        });
         // Older scans have none: their surfaces' focus is not known.
         data.sharp = load_rgba(&folder.join("sharp.png"))
             .ok()
@@ -453,16 +473,16 @@ impl ScanData {
         let color = load_rgba(&self.folder.join("camera.png"))?;
         let mut stats = self.stats.clone();
         stats.coverage = map.coverage();
-        let mut data = Self::derive(
-            &self.projector,
-            self.folder.clone(),
+        let mut data = Self::derive(RawScan {
+            projector: &self.projector,
+            folder: self.folder.clone(),
             corr,
             map,
-            self.white.clone(),
-            self.black.clone(),
-            &color,
+            white: self.white.clone(),
+            black: self.black.clone(),
+            color: &color,
             stats,
-        );
+        });
         data.sharp = self.sharp.clone();
         data.save(&color)?;
         Ok((data, put))
@@ -495,16 +515,16 @@ impl ScanData {
         } else {
             (self.corr.clone(), self.map.clone())
         };
-        let mut data = Self::derive(
-            &self.projector,
-            self.folder.clone(),
+        let mut data = Self::derive(RawScan {
+            projector: &self.projector,
+            folder: self.folder.clone(),
             corr,
             map,
-            self.white.clone(),
-            self.black.clone(),
-            &color,
+            white: self.white.clone(),
+            black: self.black.clone(),
+            color: &color,
             stats,
-        );
+        });
         data.sharp = self.sharp.clone();
         let (w, h) = (data.sharp.width, data.sharp.height);
         if !merged.moved && (w, h) == (data.corr.cam_w, data.corr.cam_h) {
@@ -567,16 +587,16 @@ impl ScanData {
         let map = corr.invert();
         let mut stats = self.stats.clone();
         stats.coverage = map.coverage();
-        let mut data = Self::derive(
-            &self.projector,
-            self.folder.clone(),
+        let mut data = Self::derive(RawScan {
+            projector: &self.projector,
+            folder: self.folder.clone(),
             corr,
             map,
-            gray(&self.white),
-            gray(&self.black),
-            &color,
+            white: gray(&self.white),
+            black: gray(&self.black),
+            color: &color,
             stats,
-        );
+        });
         if self.sharp.width == w && self.sharp.height == h {
             data.sharp = Rgba::from_fn(w, h, |x, y| {
                 from(x, y).map_or([lumap_vision::focus::UNKNOWN; 4], |j| {

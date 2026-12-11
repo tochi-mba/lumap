@@ -7,18 +7,34 @@ use crate::update::flow::Banner;
 use crate::update::CheckUi;
 use eframe::egui::{self, RichText};
 
+/// Inputs for rendering the start page.
+pub struct StartPageCtx<'a> {
+    /// Detected connected monitors / projectors.
+    pub monitors: &'a [MonitorInfo],
+    /// Persisted application settings (recent shows, etc.).
+    pub settings: &'a Settings,
+    /// Path or label of the currently open show, if any.
+    pub current_show: Option<&'a str>,
+    /// UI state of the background update check.
+    pub check: &'a CheckUi,
+    /// Banner state for available updates.
+    pub banner: &'a Banner,
+}
+
 /// Draws the start page over the whole window.
-#[allow(clippy::too_many_arguments)]
 pub fn start_page(
     ui: &mut egui::Ui,
-    monitors: &[MonitorInfo],
-    settings: &Settings,
+    ctx: &StartPageCtx<'_>,
     state: &mut PanelState,
-    current_show: Option<&str>,
     actions: &mut Actions,
-    check: &CheckUi,
-    banner: &Banner,
 ) {
+    let StartPageCtx {
+        monitors,
+        settings,
+        current_show,
+        check,
+        banner,
+    } = *ctx;
     let saved_mappings = state.saved_mappings.clone();
     egui::CentralPanel::default()
         .frame(

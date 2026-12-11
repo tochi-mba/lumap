@@ -410,10 +410,12 @@ fn opening_from_home_yields_a_frame_before_opening_a_window() {
     let wait = super::advance_act(
         &mut app,
         &ctx,
-        pending,
-        actions,
-        now,
-        Vec::new(),
+        super::ActBatch {
+            pending,
+            rest: actions,
+            resume: now,
+            done: Vec::new(),
+        },
         now,
         false,
     );
@@ -434,7 +436,18 @@ fn opening_from_home_yields_a_frame_before_opening_a_window() {
     assert_eq!(done.len(), 1);
     assert_eq!(rest.len(), 1);
     // Next frame: `open_window` runs on a normal editor frame and completes the batch.
-    let after = super::advance_act(&mut app, &ctx, pending, rest, resume, done, now, false);
+    let after = super::advance_act(
+        &mut app,
+        &ctx,
+        super::ActBatch {
+            pending,
+            rest,
+            resume,
+            done,
+        },
+        now,
+        false,
+    );
     assert!(after.is_none());
     assert_eq!(app.editor.open_outputs, vec!["left".to_string()]);
     match rx.try_recv().unwrap() {

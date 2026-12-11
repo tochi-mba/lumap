@@ -43,12 +43,11 @@ pub(crate) struct Config {
     pub(crate) spawn: Spawn,
 }
 
-#[allow(clippy::duration_suboptimal_units)]
 impl Config {
     /// What `lumap --lab` uses.
     pub(crate) const DEFAULT: Self = Self {
         reply: Duration::from_secs(30),
-        long_reply: Duration::from_secs(15 * 60),
+        long_reply: Duration::from_mins(15),
         max_body: 8 << 20,
         spawn: os_thread,
     };

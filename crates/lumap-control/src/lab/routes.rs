@@ -536,16 +536,16 @@ fn check_one(action: &Action) -> Option<String> {
             max_blur_px,
             vision,
             ..
-        } => check_companion(
-            mood.as_deref(),
-            follow_camera.as_deref(),
-            *x,
-            *y,
-            *size,
-            add_dead_zone.as_ref(),
-            *max_blur_px,
-            vision.as_deref(),
-        ),
+        } => check_companion(&CompanionCheck {
+            mood: mood.as_deref(),
+            follow: follow_camera.as_deref(),
+            x: *x,
+            y: *y,
+            size: *size,
+            zone: add_dead_zone.as_ref(),
+            max_blur_px: *max_blur_px,
+            vision: vision.as_deref(),
+        }),
         Action::SnapEdges { reach, .. } => reach
             .is_some_and(|r| !r.is_finite() || !(1.0..=24.0).contains(&r))
             .then(|| "reach is in camera pixels, 1 to 24".into()),
@@ -628,17 +628,28 @@ fn check_lamp(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn check_companion(
-    mood: Option<&str>,
-    follow: Option<&str>,
+struct CompanionCheck<'a> {
+    mood: Option<&'a str>,
+    follow: Option<&'a str>,
     x: Option<f32>,
     y: Option<f32>,
     size: Option<[f32; 2]>,
-    zone: Option<&crate::lab::DeadZoneInput>,
+    zone: Option<&'a crate::lab::DeadZoneInput>,
     max_blur_px: Option<f32>,
-    vision: Option<&lumap_core::companion::CompanionVisionPatch>,
-) -> Option<String> {
+    vision: Option<&'a lumap_core::companion::CompanionVisionPatch>,
+}
+
+fn check_companion(c: &CompanionCheck<'_>) -> Option<String> {
+    let &CompanionCheck {
+        mood,
+        follow,
+        x,
+        y,
+        size,
+        zone,
+        max_blur_px,
+        vision,
+    } = c;
     if mood.is_some_and(|m| lumap_core::companion::CompanionMood::parse(m).is_none()) {
         return Some(
             "mood must be neutral, happy, thinking, listening, speaking, alert, or sleepy".into(),

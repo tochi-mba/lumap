@@ -115,13 +115,15 @@ impl FrameSource for NowPlayingSource {
         render::draw_into(
             &mut self.cache,
             &mut rgba,
-            &self.look,
-            &self.reading,
-            motion,
-            t,
-            self.font.as_ref(),
-            w,
-            h,
+            &render::DrawInput {
+                look: &self.look,
+                reading: &self.reading,
+                motion,
+                t,
+                font: self.font.as_ref(),
+                width: w,
+                height: h,
+            },
         );
         let frame = Arc::new(Frame {
             width: w.max(64),

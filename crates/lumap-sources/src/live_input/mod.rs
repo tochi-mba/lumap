@@ -19,7 +19,7 @@ pub mod startup;
 /// a windowed app on Windows, where a console child would otherwise pop up its own black
 /// terminal, possibly over a projector.
 pub fn background(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
-    #[allow(unused_mut)]
+    #[cfg_attr(not(windows), allow(unused_mut))]
     let mut command = std::process::Command::new(program);
     #[cfg(windows)]
     {

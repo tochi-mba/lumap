@@ -593,8 +593,8 @@ fn param_toggle(ui: &mut egui::Ui, editor: &mut Editor, label: &str, address: &s
 }
 
 pub use show_mode::show_mode_screen;
-pub use status_bar::status_bar;
 pub(super) use status_bar::update_banner;
+pub use status_bar::{status_bar, StatusBarCtx};
 
 fn describe(kind: &SourceKind) -> String {
     match kind {
@@ -813,7 +813,7 @@ pub mod steps;
 pub use dialogs::dialogs;
 pub use inspectors::inspector;
 pub use settings::settings_window;
-pub use start::start_page;
+pub use start::{start_page, StartPageCtx};
 
 mod dialogs;
 mod show_mode;

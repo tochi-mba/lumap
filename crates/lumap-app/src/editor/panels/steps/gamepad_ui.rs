@@ -512,6 +512,14 @@ fn draw_controller_graphic(
 
     // Right face buttons (Triangle, Circle, Cross, Square).
     let fc = at(0.79, 0.42);
+    let pal = PadPalette {
+        ink,
+        cap: body,
+        sig,
+        text,
+        muted,
+        line,
+    };
     let fo = 11.5 * s;
     let fr = 5.2 * s;
     draw_face_btn(
@@ -520,11 +528,7 @@ fn draw_controller_graphic(
         fr,
         pad.buttons.has(GamepadButtons::NORTH),
         FaceGlyph::Triangle,
-        ink,
-        sig,
-        text,
-        muted,
-        line,
+        pal,
     );
     draw_face_btn(
         p,
@@ -532,11 +536,7 @@ fn draw_controller_graphic(
         fr,
         pad.buttons.has(GamepadButtons::EAST),
         FaceGlyph::Circle,
-        ink,
-        sig,
-        text,
-        muted,
-        line,
+        pal,
     );
     draw_face_btn(
         p,
@@ -544,11 +544,7 @@ fn draw_controller_graphic(
         fr,
         pad.buttons.has(GamepadButtons::SOUTH),
         FaceGlyph::Cross,
-        ink,
-        sig,
-        text,
-        muted,
-        line,
+        pal,
     );
     draw_face_btn(
         p,
@@ -556,11 +552,7 @@ fn draw_controller_graphic(
         fr,
         pad.buttons.has(GamepadButtons::WEST),
         FaceGlyph::Square,
-        ink,
-        sig,
-        text,
-        muted,
-        line,
+        pal,
     );
 
     // Left & Right Analog Thumbsticks.
@@ -568,25 +560,17 @@ fn draw_controller_graphic(
         p,
         at(0.36, 0.66),
         12.5 * s,
-        pad.left_x,
-        pad.left_y,
+        [pad.left_x, pad.left_y],
         pad.buttons.has(GamepadButtons::L3),
-        ink,
-        body,
-        sig,
-        line,
+        pal,
     );
     draw_stick(
         p,
         at(0.64, 0.66),
         12.5 * s,
-        pad.right_x,
-        pad.right_y,
+        [pad.right_x, pad.right_y],
         pad.buttons.has(GamepadButtons::R3),
-        ink,
-        body,
-        sig,
-        line,
+        pal,
     );
 }
 
@@ -615,7 +599,6 @@ fn draw_rumble_arcs(p: &egui::Painter, rect: Rect, sig: Color32, left: f32, righ
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_trigger_bar(
     p: &egui::Painter,
     rect: Rect,
@@ -683,19 +666,32 @@ enum FaceGlyph {
     Square,
 }
 
-#[allow(clippy::too_many_arguments)]
+#[derive(Clone, Copy)]
+struct PadPalette {
+    ink: Color32,
+    cap: Color32,
+    sig: Color32,
+    text: Color32,
+    muted: Color32,
+    line: Color32,
+}
+
 fn draw_face_btn(
     p: &egui::Painter,
     center: Pos2,
     r: f32,
     pressed: bool,
     glyph: FaceGlyph,
-    ink: Color32,
-    sig: Color32,
-    text: Color32,
-    muted: Color32,
-    line: Color32,
+    pal: PadPalette,
 ) {
+    let PadPalette {
+        ink,
+        sig,
+        text,
+        muted,
+        line,
+        ..
+    } = pal;
     p.circle(
         center,
         r,
@@ -744,19 +740,22 @@ fn draw_face_btn(
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_stick(
     p: &egui::Painter,
     center: Pos2,
     well_r: f32,
-    x: f32,
-    y: f32,
+    axes: [f32; 2],
     clicked: bool,
-    ink: Color32,
-    cap: Color32,
-    sig: Color32,
-    line: Color32,
+    pal: PadPalette,
 ) {
+    let [x, y] = axes;
+    let PadPalette {
+        ink,
+        cap,
+        sig,
+        line,
+        ..
+    } = pal;
     p.circle(center, well_r, ink, Stroke::new(1.0, line));
     let travel = well_r * 0.42;
     let pos = center + Vec2::new(x.clamp(-1.0, 1.0) * travel, -y.clamp(-1.0, 1.0) * travel);

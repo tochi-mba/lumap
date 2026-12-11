@@ -395,16 +395,12 @@ impl Canvas {
 
     /// Fills a rounded rectangle with a bilinearly sampled RGB image scaled by `gain` (`0..=1`),
     /// preserving the panel's peak squeeze so bright album art cannot glare on the wall.
-    #[allow(clippy::too_many_arguments)]
     pub fn blit_rounded_rgb(
         &mut self,
-        cx: f32,
-        cy: f32,
-        hw: f32,
-        hh: f32,
+        (cx, cy): (f32, f32),
+        (hw, hh): (f32, f32),
         r: f32,
-        img_w: u32,
-        img_h: u32,
+        (img_w, img_h): (u32, u32),
         rgba: &[u8],
         gain: f32,
     ) {

@@ -252,7 +252,6 @@ fn draw_pins(painter: &egui::Painter, editor: &Editor, map: &Mapping) {
 }
 
 /// The little menus beside a chosen suggestion or a picked outline.
-#[allow(clippy::too_many_lines)]
 fn popups(
     ui: &egui::Ui,
     editor: &mut Editor,

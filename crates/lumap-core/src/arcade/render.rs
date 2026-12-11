@@ -5,7 +5,6 @@ use super::{PowerKind, RoomBreaker, BALL_RADIUS, PADDLE_HALF_H, PADDLE_Y};
 impl RoomBreaker {
     /// Renders the full game frame into `out` (`width * height * 4` RGBA8 bytes) over pure
     /// `#000000` black so unlit projector pixels never wash out the room.
-    #[allow(clippy::too_many_lines)]
     pub fn render_rgba(&self, width: u32, height: u32, out: &mut [u8]) {
         let w = width.max(1);
         let h = height.max(1);

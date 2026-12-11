@@ -170,12 +170,12 @@ impl Editor {
             .location
             .unwrap_or_else(|| lumap_core::sun::SunLocation::from_utc_offset(off));
         let local_day = (secs + i64::from(off)).div_euclid(86_400);
-        let key = (
-            local_day,
-            off,
-            loc.latitude.to_bits(),
-            loc.longitude.to_bits(),
-        );
+        let key = super::SunCacheKey {
+            day: local_day,
+            offset: off,
+            lat_bits: loc.latitude.to_bits(),
+            lon_bits: loc.longitude.to_bits(),
+        };
         if let Ok(guard) = self.sun_cache.lock() {
             if let Some((cached_key, cached)) = *guard {
                 if cached_key == key {

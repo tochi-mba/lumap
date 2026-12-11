@@ -248,7 +248,6 @@ fn store_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
 
 /// One cue: grip, number, title, when it goes (or its fade), its own GO; the selected one
 /// opens to edit. `at` is its time on the show's timeline when the list runs itself up to it.
-#[allow(clippy::too_many_arguments)]
 fn card(
     ui: &mut egui::Ui,
     editor: &mut Editor,

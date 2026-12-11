@@ -400,9 +400,3 @@ pub fn pattern_preview(
         })
         .clone()
 }
-
-/// Returns whether a tile category renders a test pattern name cleanly.
-#[allow(dead_code)]
-pub fn pattern_count() -> usize {
-    PATTERNS.len()
-}

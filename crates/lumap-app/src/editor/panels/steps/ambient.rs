@@ -401,8 +401,12 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                     });
                 });
                 if sound_open {
-                    if let Some(next_sound) = piece_sound_drawer(ui, piece, actions) {
-                        sound_update = Some((piece.id.clone(), next_sound));
+                    match piece_sound_drawer(ui, piece, actions) {
+                        SoundEdit::Unchanged => {}
+                        SoundEdit::Cleared => sound_update = Some((piece.id.clone(), None)),
+                        SoundEdit::Set(next_sound) => {
+                            sound_update = Some((piece.id.clone(), Some(next_sound)));
+                        }
                     }
                 }
             });
@@ -468,13 +472,18 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     });
 }
 
-#[allow(clippy::option_option)]
+enum SoundEdit {
+    Unchanged,
+    Cleared,
+    Set(lumap_core::project::ambient_sound::PieceSound),
+}
+
 fn piece_sound_drawer(
     ui: &mut egui::Ui,
     piece: &lumap_core::project::Piece,
     actions: &mut Actions,
-) -> Option<Option<lumap_core::project::ambient_sound::PieceSound>> {
-    let mut updated = None;
+) -> SoundEdit {
+    let mut updated = SoundEdit::Unchanged;
     ui.indent(("ambient-sound-indent", &piece.id), |ui| {
         ui.horizontal_wrapped(|ui| {
             let file_label = piece.sound.as_ref().map_or_else(
@@ -498,7 +507,7 @@ fn piece_sound_drawer(
                     actions.ambient_sound_preview = Some(piece.id.clone());
                 }
                 if ui.small_button("Clear").clicked() {
-                    updated = Some(None);
+                    updated = SoundEdit::Cleared;
                 }
             }
         });
@@ -549,7 +558,7 @@ fn piece_sound_drawer(
                     ui.end_row();
                 });
             if changed {
-                updated = Some(Some(next));
+                updated = SoundEdit::Set(next);
             }
         }
     });

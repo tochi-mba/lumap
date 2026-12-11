@@ -273,8 +273,7 @@ impl GpuRenderer {
             &device,
             &queue,
             "lumap white mask",
-            1,
-            1,
+            (1, 1),
             wgpu::TextureFormat::R8Unorm,
             1,
             &[255],
@@ -615,13 +614,11 @@ impl GpuRenderer {
         self.post_pipelines.insert(format, pipeline);
     }
 
-    #[allow(clippy::too_many_arguments)]
     fn create_and_write_texture(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         label: &str,
-        width: u32,
-        height: u32,
+        (width, height): (u32, u32),
         format: wgpu::TextureFormat,
         bytes_per_pixel: u32,
         data: &[u8],
@@ -707,8 +704,7 @@ impl GpuRenderer {
                     &self.device,
                     &self.queue,
                     "lumap source",
-                    f.width,
-                    f.height,
+                    (f.width, f.height),
                     wgpu::TextureFormat::Rgba8Unorm,
                     4,
                     &f.rgba,
@@ -755,8 +751,7 @@ impl GpuRenderer {
                     &self.device,
                     &self.queue,
                     "lumap mask",
-                    m.size,
-                    m.size,
+                    (m.size, m.size),
                     wgpu::TextureFormat::R8Unorm,
                     1,
                     &m.data,

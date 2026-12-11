@@ -88,13 +88,15 @@ impl LumapApp {
         });
         panels::start_page(
             ui,
-            &self.monitors,
-            &self.settings,
+            &panels::StartPageCtx {
+                monitors: &self.monitors,
+                settings: &self.settings,
+                current_show: current_show.as_deref(),
+                check: &check,
+                banner: &banner,
+            },
             &mut self.panels,
-            current_show.as_deref(),
             &mut actions,
-            &check,
-            &banner,
         );
         panels::settings_window(ctx, &mut self.panels, &self.settings, &mut actions, &check);
         panels::dialogs(ctx, &mut self.editor, &mut self.panels, &mut actions);
@@ -138,14 +140,15 @@ impl LumapApp {
         let keeping_room = self.start_up.is_keeping_room(self.editor.path.as_deref());
         panels::status_bar(
             ui,
-            &self.editor,
-            &self.canvas,
-            &self.pace,
-            now,
-            &banner,
-            &check,
-            &self.live.moved,
-            keeping_room,
+            &panels::StatusBarCtx {
+                editor: &self.editor,
+                canvas: &self.canvas,
+                pace: &self.pace,
+                now,
+                banner: &banner,
+                moved: &self.live.moved,
+                keeping_room,
+            },
             &mut actions,
         );
         self.canvas.focus.pause_simulation =

@@ -92,7 +92,6 @@ impl Step {
 
 /// The top bar: brand, show name, step tabs, the menu, undo, identify, blackout, master and Go
 /// live.
-#[allow(clippy::too_many_lines)]
 pub fn top_bar(
     ui: &mut egui::Ui,
     editor: &mut Editor,

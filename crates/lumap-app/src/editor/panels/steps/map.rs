@@ -364,8 +364,8 @@ pub fn layers_panel(
                 .id_salt("lumap-layers-scroll")
                 .max_height((ui.available_height() - 180.0).max(120.0))
                 .show(ui, |ui| {
-                    for (pos, (sid, visible, locked, source)) in ordered.iter().enumerate().rev() {
-                        layer_row(ui, editor, &ordered, pos, sid, *visible, *locked, source);
+                    for pos in (0..ordered.len()).rev() {
+                        layer_row(ui, editor, &ordered, pos);
                     }
                 });
             ui.add_space(6.0);
@@ -399,17 +399,14 @@ fn room_spots_section(
 }
 
 /// One layer: drag handle, eye, name, content, lock.
-#[allow(clippy::too_many_arguments)]
 fn layer_row(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     ordered: &[(String, bool, bool, String)],
     pos: usize,
-    sid: &str,
-    visible: bool,
-    locked: bool,
-    source: &str,
 ) {
+    let (sid, visible, locked, source) = &ordered[pos];
+    let (sid, visible, locked, source) = (sid.as_str(), *visible, *locked, source.as_str());
     let selected = matches!(&editor.selection, Selection::Surface { id, .. } if id == sid)
         || editor.extra_selected.iter().any(|e| e == sid);
     let row = ui.horizontal(|ui| {

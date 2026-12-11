@@ -571,7 +571,6 @@ pub struct Rule {
     pub cooldown_seconds: f64,
 }
 
-#[allow(clippy::too_many_arguments)]
 /// Incoming runtime event checked against every enabled [`Rule`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RuleEvent {

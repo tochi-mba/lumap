@@ -252,7 +252,7 @@ impl HandRunner {
         }
     }
 
-    #[allow(clippy::unused_self)]
+    #[cfg_attr(not(feature = "hands"), allow(clippy::unused_self))]
     fn track(&mut self, frame: &Rgba) -> Vec<HandPose> {
         #[cfg(feature = "hands")]
         {

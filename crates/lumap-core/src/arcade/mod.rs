@@ -46,7 +46,6 @@ pub struct ArcadeInput {
 
 /// Read-only HUD snapshot for the editor UI card and tests.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[allow(clippy::struct_excessive_bools)]
 pub struct ArcadeHud {
     /// Current score.
     pub score: u32,
@@ -403,7 +402,6 @@ impl RoomBreaker {
         }
     }
 
-    #[allow(clippy::too_many_lines)]
     fn step_balls(&mut self, dt: f32) {
         let mut advance_via_door = false;
         let bricks_left = self.bricks.iter().filter(|b| b.alive).count();

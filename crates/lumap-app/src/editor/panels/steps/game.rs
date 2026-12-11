@@ -17,7 +17,6 @@ pub fn pill(editor: &Editor) -> (String, bool) {
 }
 
 /// The Game Mode card body.
-#[allow(clippy::too_many_lines)]
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
     ui.label(
         RichText::new(

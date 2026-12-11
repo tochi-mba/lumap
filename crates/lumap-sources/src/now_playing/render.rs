@@ -1,8 +1,7 @@
 //! Frame renderer for [`lumap_core::project::NowPlaying`] using [`crate::status::canvas`].
 
-use crate::live_input::now_playing::{MediaReading, Track, Volume};
+use crate::live_input::now_playing::{MediaReading, Volume};
 use crate::status::canvas::{mix, Canvas, Ink, Rgb};
-use crate::Frame;
 use ab_glyph::FontRef;
 use lumap_core::project::{NowPlaying, NowPlayingStyle};
 use std::f32::consts::TAU;
@@ -222,7 +221,14 @@ fn draw_art(
     if let Some(art) = drawn_art {
         let dst_side = ((hw - 2.0) * 2.0).round().max(8.0) as u32;
         let (aw, ah, argba) = cache.resized_art(art, dst_side);
-        c.blit_rounded_rgb(art_cx, art_cy, hw - 2.0, hw - 2.0, 7.0, aw, ah, argba, 0.85);
+        c.blit_rounded_rgb(
+            (art_cx, art_cy),
+            (hw - 2.0, hw - 2.0),
+            7.0,
+            (aw, ah),
+            argba,
+            0.85,
+        );
         c.rounded_outline(
             art_cx,
             art_cy,
@@ -275,7 +281,41 @@ fn draw_art(
     }
 }
 
-#[allow(clippy::too_many_lines)]
+fn draw_status_badge(
+    c: &mut Canvas,
+    ctx: &DrawCtx<'_>,
+    f: &FontRef<'_>,
+    text_x: f32,
+    pad: f32,
+    is_playing: bool,
+    live_audio: bool,
+) {
+    let status_label = match ctx.reading.track.as_ref() {
+        Some(tr) if tr.playing => format!("PLAYING · {}", tr.app.to_uppercase()),
+        Some(tr) if live_audio => format!("LIVE AUDIO · {}", tr.app.to_uppercase()),
+        Some(tr) => format!("PAUSED · {}", tr.app.to_uppercase()),
+        None if live_audio => "LIVE AUDIO · PLAYING".into(),
+        None => "IDLE · NO AUDIO".into(),
+    };
+    let badge_ink = Ink::new(
+        if is_playing {
+            ctx.pal.secondary
+        } else {
+            ctx.pal.muted
+        },
+        0.88,
+    );
+    c.text(
+        f,
+        &status_label,
+        (text_x, pad + 7.0),
+        9.5,
+        0.0,
+        0.08,
+        badge_ink,
+    );
+}
+
 fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, cache: &mut DrawCache, dims: (f32, f32)) -> f32 {
     let (w, pad) = dims;
     let track = ctx.reading.track.as_ref();
@@ -300,30 +340,7 @@ fn draw_header(c: &mut Canvas, ctx: &DrawCtx<'_>, cache: &mut DrawCache, dims: (
 
     let text_w = (w - text_x - pad).max(40.0);
     if let Some(f) = ctx.font {
-        let status_label = match track {
-            Some(tr) if tr.playing => format!("PLAYING · {}", tr.app.to_uppercase()),
-            Some(tr) if live_audio => format!("LIVE AUDIO · {}", tr.app.to_uppercase()),
-            Some(tr) => format!("PAUSED · {}", tr.app.to_uppercase()),
-            None if live_audio => "LIVE AUDIO · PLAYING".into(),
-            None => "IDLE · NO AUDIO".into(),
-        };
-        let badge_ink = Ink::new(
-            if is_playing {
-                ctx.pal.secondary
-            } else {
-                ctx.pal.muted
-            },
-            0.88,
-        );
-        c.text(
-            f,
-            &status_label,
-            (text_x, pad + 7.0),
-            9.5,
-            0.0,
-            0.08,
-            badge_ink,
-        );
+        draw_status_badge(c, ctx, f, text_x, pad, is_playing, live_audio);
 
         let title = track.map_or(
             if live_audio {
@@ -449,17 +466,11 @@ fn draw_visualizer(c: &mut Canvas, ctx: &DrawCtx<'_>, box_rect: [f32; 4]) -> f32
     y_bot + 10.0
 }
 
-#[allow(clippy::too_many_arguments)]
-fn draw_progress(
-    c: &mut Canvas,
-    track: Option<&Track>,
-    reading: &MediaReading,
-    pal: ThemePalette,
-    font: Option<&FontRef<'_>>,
-    x0: f32,
-    y_mid: f32,
-    width: f32,
-) -> f32 {
+fn draw_progress(c: &mut Canvas, ctx: &DrawCtx<'_>, x0: f32, y_mid: f32, width: f32) -> f32 {
+    let track = ctx.reading.track.as_ref();
+    let reading = ctx.reading;
+    let pal = ctx.pal;
+    let font = ctx.font;
     let cx = x0 + width * 0.5;
     c.rounded(
         cx,
@@ -564,43 +575,35 @@ fn draw_volume(
     }
 }
 
-/// Renders one RGBA8 [`Frame`] of `look` for `reading` at frame-clock time `t`.
-#[must_use]
-#[allow(dead_code)]
-pub fn draw(
-    look: &NowPlaying,
-    reading: &MediaReading,
-    motion: AudioMotion,
-    t: f64,
-    font: Option<&FontRef<'_>>,
-    width: u32,
-    height: u32,
-) -> Frame {
-    let mut cache = DrawCache::default();
-    let mut rgba = Vec::new();
-    draw_into(
-        &mut cache, &mut rgba, look, reading, motion, t, font, width, height,
-    );
-    Frame {
-        width: width.max(64),
-        height: height.max(64),
-        rgba,
-    }
+/// Inputs for rendering a [`NowPlaying`] widget frame.
+pub struct DrawInput<'a> {
+    /// Widget style, visibility, and accent configuration.
+    pub look: &'a NowPlaying,
+    /// Current media session track and volume reading.
+    pub reading: &'a MediaReading,
+    /// Smoothed audio motion envelope and band levels.
+    pub motion: AudioMotion,
+    /// Current frame-clock time in seconds.
+    pub t: f64,
+    /// Optional font used to render track metadata and volume labels.
+    pub font: Option<&'a FontRef<'a>>,
+    /// Requested output width in pixels.
+    pub width: u32,
+    /// Requested output height in pixels.
+    pub height: u32,
 }
 
 /// Renders one RGBA8 frame into `rgba` reusing `cache`.
-#[allow(clippy::too_many_arguments)]
-pub fn draw_into(
-    cache: &mut DrawCache,
-    rgba: &mut Vec<u8>,
-    look: &NowPlaying,
-    reading: &MediaReading,
-    motion: AudioMotion,
-    t: f64,
-    font: Option<&FontRef<'_>>,
-    width: u32,
-    height: u32,
-) {
+pub fn draw_into(cache: &mut DrawCache, rgba: &mut Vec<u8>, input: &DrawInput<'_>) {
+    let DrawInput {
+        look,
+        reading,
+        motion,
+        t,
+        font,
+        width,
+        height,
+    } = *input;
     let pw = width.max(64);
     let ph = height.max(64);
     let w = pw as f32;
@@ -637,7 +640,6 @@ pub fn draw_into(
         Ink::new(pal.accent, 0.30).glow(0.25, 4.0),
     );
 
-    let track = reading.track.as_ref();
     let mut y = {
         let mut temp = Canvas::new(1, 1);
         std::mem::swap(&mut temp, &mut cache.canvas);
@@ -659,16 +661,7 @@ pub fn draw_into(
     }
 
     if look.show_progress {
-        y = draw_progress(
-            &mut cache.canvas,
-            track,
-            reading,
-            pal,
-            font,
-            pad,
-            y + 6.0,
-            w - 2.0 * pad,
-        );
+        y = draw_progress(&mut cache.canvas, &ctx, pad, y + 6.0, w - 2.0 * pad);
     }
 
     if look.show_volume {
