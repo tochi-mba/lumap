@@ -38,12 +38,15 @@ pub fn settings_window(
     let vp = ctx.content_rect();
     let width = (vp.width() - 48.0).clamp(300.0, 440.0);
     let scroll_max_h = (vp.height() - 120.0).clamp(220.0, 760.0);
+    let default_pos = egui::pos2(
+        vp.left() + ((vp.width() - width) * 0.5).max(16.0),
+        vp.top() + 24.0,
+    );
     egui::Window::new("Settings")
         .open(&mut open)
         .collapsible(false)
         .resizable(false)
-        .pivot(egui::Align2::CENTER_CENTER)
-        .default_pos(vp.center())
+        .default_pos(default_pos)
         .default_width(width)
         .max_width(width)
         .show(ctx, |ui| {
