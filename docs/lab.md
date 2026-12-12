@@ -248,6 +248,7 @@ action list.
   clicked **Pause the lab** in the top-bar Lab pill (while paused, mutating calls answer HTTP
   `423` while read endpoints keep working).
 - `GET /lab/rig`: reports current rig ownership (`busy`, `holder`: `idle`, `lab`, `operator`, or `manual`, detailed `holds` flags, `hold_remaining_secs`) and camera readiness (`configured`, `frames_seen`, `fresh`, `last_frame_age_ms`) so callers can inspect or wait cleanly without guessing.
+- `POST /lab/lint` (`?projector=<id>` + raw PNG body, or `{"projector", "png_base64"}`): inspects a candidate projector PNG frame against edge blends, scanned depth steps/unseen gaps, pale overdrive caps, scanned room edges, and focus sharpness without modifying the show.
 
 Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header (when HTTP `401` is returned after a lab restart, re-read the lab session file on disk for the new token). Camera names
 never leave the lab: every answer calls each camera by its alias, `camera 1`, `camera 2` (in

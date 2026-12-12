@@ -96,7 +96,8 @@ impl Command<Project> for SetAmbient {
 impl Editor {
     /// How much of the ambient scene is on the wall, 0 to 1.
     pub fn ambient_mix(&self) -> f64 {
-        (self.ambient.mix() * self.power.ambient_scale).clamp(0.0, 1.0)
+        (self.ambient.mix() * self.power.ambient_scale * self.ambient.presence_output().level_scale)
+            .clamp(0.0, 1.0)
     }
 
     /// Seconds the ambient scene has been fully on the wall with nobody touching anything
@@ -238,11 +239,14 @@ impl Editor {
         } else {
             self.ambient_on_since = None;
         }
+        let presence_out = self.ambient.presence_output();
         if was != self.ambient.showing() {
             self.ambient_feedback();
         }
-        // Its sounds follow visual mix (including GO leave fade and blackout) without clicks.
+        // Its sounds follow visual mix (including GO leave fade, blackout, and presence) smoothly.
         let base = self.base_dir();
+        self.ambient_sound
+            .set_presence(presence_out.level_scale, self.ambient.presence_pos());
         self.ambient_sound.tick_mix(
             &self.project,
             &base,

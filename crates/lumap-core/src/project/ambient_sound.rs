@@ -111,6 +111,37 @@ pub fn hearing(x: f64, depth: f64, hidden: bool) -> Hearing {
     }
 }
 
+/// Spatial hearing adjusted by room presence state (`presence_level` in `0..=1`) and a
+/// nearby person's normalized room position `person_xy` (`0..=1`).
+#[must_use]
+pub fn hearing_with_presence(
+    base: Hearing,
+    piece_xy: [f64; 2],
+    person_xy: Option<[f64; 2]>,
+    presence_level: f64,
+) -> Hearing {
+    let level = if presence_level.is_finite() {
+        presence_level.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let mut gain = base.gain * level;
+    let mut lowpass_hz = base.lowpass_hz;
+    if let Some([px, py]) = person_xy {
+        if px.is_finite() && py.is_finite() && level > 0.01 {
+            let d = (px - piece_xy[0]).hypot(py - piece_xy[1]);
+            let near = (1.0 - d / 0.45).clamp(0.0, 1.0);
+            gain = (gain * (1.0 + 0.25 * near)).clamp(0.0, 1.0);
+            lowpass_hz += (NEAREST_HZ - lowpass_hz).max(0.0) * 0.35 * near;
+        }
+    }
+    Hearing {
+        gain,
+        pan: base.pan,
+        lowpass_hz,
+    }
+}
+
 /// How far away a character drawn at `scale` is: full size is on the near wall, [`FAR_SCALE`]
 /// is as far as the scene goes.
 #[must_use]
@@ -318,6 +349,17 @@ mod tests {
         assert!((hearing(1.0, 0.0, false).pan - WIDTH).abs() < 1e-9);
         assert_eq!(hearing(f64::NAN, f64::NAN, false), hearing(0.5, 0.0, false));
         assert_eq!(hearing(7.0, -3.0, false), hearing(1.0, 0.0, false));
+    }
+
+    #[test]
+    fn nearby_person_lifts_gain_and_brightness_and_empty_room_quiets() {
+        let base = hearing(0.5, 0.6, false);
+        let near = hearing_with_presence(base, [0.5, 0.5], Some([0.52, 0.52]), 1.0);
+        assert!(near.gain > base.gain && near.lowpass_hz > base.lowpass_hz);
+        let far = hearing_with_presence(base, [0.1, 0.1], Some([0.95, 0.95]), 1.0);
+        assert!((far.gain - base.gain).abs() < 1e-9);
+        let quiet = hearing_with_presence(base, [0.5, 0.5], Some([0.5, 0.5]), 0.0);
+        assert_eq!(quiet.gain, 0.0);
     }
 
     #[test]

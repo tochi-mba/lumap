@@ -7,7 +7,7 @@
 //! it plays through an [`AudioOut`] and makes sounds through a [`Baker`], which tests fake.
 
 use lumap_core::project::ambient_sound::{
-    along, commands, hearing, Hearing, PieceSound, TrackPoint,
+    along, commands, hearing, hearing_with_presence, Hearing, PieceSound, TrackPoint, NEAREST_HZ,
 };
 use lumap_core::project::{Piece, Project, Surface};
 use lumap_sources::audio::bake::{self, Bake};
@@ -73,6 +73,7 @@ struct Want {
     /// The made file's name, from everything that goes into it.
     key: u64,
     volume: f64,
+    center: [f64; 2],
 }
 
 enum Ready {
@@ -109,6 +110,9 @@ pub struct AmbientSound {
     preview: Option<Box<dyn Voice>>,
     /// Why a sound does not play, once, for the status line.
     pub trouble: Option<String>,
+    /// Current presence brightness scale (`0..=1`) and normalized room position `person_xy`.
+    presence_level: f64,
+    person_xy: Option<[f64; 2]>,
 }
 
 impl Default for AmbientSound {
@@ -145,7 +149,19 @@ impl AmbientSound {
             wants: None,
             preview: None,
             trouble: None,
+            presence_level: 1.0,
+            person_xy: None,
         }
+    }
+
+    /// Updates room-presence attenuation (`level` in `0..=1`) and optional nearby person coords.
+    pub fn set_presence(&mut self, level: f64, person_xy: Option<[f64; 2]>) {
+        self.presence_level = if level.is_finite() {
+            level.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        self.person_xy = person_xy;
     }
 
     /// The pieces being heard now.
@@ -257,7 +273,9 @@ impl AmbientSound {
 
         let a = &project.ambient;
         let effective_mix = if blackout { 0.0 } else { mix.clamp(0.0, 1.0) };
-        if !a.sound || a.sound_level <= 0.0 || effective_mix <= 1e-4 {
+        let pres_level = self.presence_level;
+        let pres_xy = self.person_xy;
+        if !a.sound || a.sound_level <= 0.0 || effective_mix <= 1e-4 || pres_level <= 1e-4 {
             if self.sounding.iter().any(|_| true) {
                 self.fade_out_all(leave_secs);
             }
@@ -289,7 +307,17 @@ impl AmbientSound {
                     died.push(s.piece);
                     continue;
                 }
-                let target = (w.volume * effective_mix).clamp(0.0, 1.0);
+                let adj = hearing_with_presence(
+                    Hearing {
+                        gain: w.volume,
+                        pan: 0.0,
+                        lowpass_hz: NEAREST_HZ,
+                    },
+                    w.center,
+                    pres_xy,
+                    pres_level,
+                );
+                let target = (adj.gain * effective_mix).clamp(0.0, 1.0);
                 let target_h = hundredths(target);
                 if target_h != s.volume {
                     if s.voice.set_volume(target) {
@@ -324,7 +352,17 @@ impl AmbientSound {
                 continue;
             }
             if self.made(w) {
-                let target = (w.volume * effective_mix).clamp(0.0, 1.0);
+                let adj = hearing_with_presence(
+                    Hearing {
+                        gain: w.volume,
+                        pan: 0.0,
+                        lowpass_hz: NEAREST_HZ,
+                    },
+                    w.center,
+                    pres_xy,
+                    pres_level,
+                );
+                let target = (adj.gain * effective_mix).clamp(0.0, 1.0);
                 self.start_at(
                     w,
                     target,
@@ -419,7 +457,9 @@ impl AmbientSound {
             .iter()
             .find(|o| o.id == surface.output)
             .map_or(1920.0, |o| f64::from(o.width));
-        let x = sound.at.map_or_else(|| surface.warp.centre().x, |a| a[0]);
+        let centre = surface.warp.centre();
+        let x = sound.at.map_or(centre.x, |a| a[0]);
+        let cy = sound.at.map_or(centre.y, |a| a[1]);
         let track = sound.track.as_ref().and_then(|t| {
             let path = lumap_sources::resolve(&t.to_string_lossy(), base);
             match read_track(&path) {
@@ -466,6 +506,7 @@ impl AmbientSound {
             },
             key,
             volume,
+            center: [x, cy],
         })
     }
 }
@@ -618,6 +659,59 @@ mod tests {
         mgr.tick_mix(&p, dir.path(), 0.0, false, 0.5, None, None);
         assert!(mgr.sounding().is_empty());
         assert_eq!(out.stopped(), 0);
+        assert!(out.volume_changes().contains(&0.0));
+    }
+
+    #[test]
+    fn presence_proximity_lifts_volume_live_and_empty_room_fades_out() {
+        let out = Arc::new(lumap_sources::audio::player::FakeOut::default());
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("purr.wav");
+        std::fs::write(&wav, b"RIFF").unwrap();
+        let mut mgr = AmbientSound::new(
+            out.clone(),
+            Arc::new(|j| {
+                std::fs::create_dir_all(j.output.parent().unwrap()).unwrap();
+                std::fs::write(&j.output, b"RIFF").unwrap();
+                Ok(())
+            }),
+            dir.path().join("cache"),
+        );
+        let mut p = demo_project();
+        p.ambient.sound_level = 0.6;
+        let sid = p.surfaces[0].id.clone();
+        let src = p.sources[0].id.clone();
+        let c = p.surfaces[0].warp.centre();
+        let mut piece = Piece::new("mote", &sid, &src);
+        let mut ps = PieceSound::new(wav.to_string_lossy().as_ref());
+        ps.level = 1.0;
+        piece.sound = Some(ps);
+        p.ambient.put(piece);
+
+        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        for _ in 0..50 {
+            if !out.started().is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        }
+        assert_eq!(out.started().len(), 1);
+
+        // Standing next to Mote raises its live volume above baseline 0.6 without restarting.
+        mgr.set_presence(1.0, Some([c.x, c.y]));
+        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        assert_eq!(out.started().len(), 1);
+        assert!(
+            out.volume_changes().iter().any(|v| *v > 0.7),
+            "{:?}",
+            out.volume_changes()
+        );
+
+        // Extended empty room fades audio cleanly out.
+        mgr.set_presence(0.0, None);
+        mgr.tick_mix(&p, dir.path(), 1.0, false, 0.5, None, None);
+        assert!(mgr.sounding().is_empty());
         assert!(out.volume_changes().contains(&0.0));
     }
 }

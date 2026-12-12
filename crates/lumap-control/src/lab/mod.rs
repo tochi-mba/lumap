@@ -253,6 +253,14 @@ pub enum LabRequest {
         /// Optional raw PNG bytes to lint before uploading to `surface`.
         png: Option<Vec<u8>>,
     },
+    /// `POST /lab/lint`: inspect a candidate projector PNG frame against edge blends, depth steps,
+    /// room edges, pale paint overdrive, and focus sharpness.
+    LintFrame {
+        /// Target projector id.
+        projector: String,
+        /// Candidate PNG frame bytes.
+        png: Vec<u8>,
+    },
     /// `POST /lab/glare_check`: inspect a projector's output for `80x80` glare hotspots, pale
     /// overdrive, and stray light landing outside mapped surfaces.
     GlareCheck {
@@ -291,6 +299,7 @@ impl LabRequest {
                 | Self::Logs { .. }
                 | Self::Activity { .. }
                 | Self::AmbientLint { .. }
+                | Self::LintFrame { .. }
         )
     }
 }

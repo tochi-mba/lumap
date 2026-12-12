@@ -43,6 +43,7 @@ pub fn route(method: &str, path_and_query: &str, body: &[u8]) -> Result<LabReque
             | Endpoint::CompanionView
             | Endpoint::CompanionEvents
             | Endpoint::AmbientLint
+            | Endpoint::Lint
     );
     if let (Some((key, _)), false) = (query.first(), takes_query) {
         return Err((400, format!("{path} takes no query parameter `{key}`")));
@@ -105,6 +106,7 @@ enum Endpoint {
     Logs,
     Activity,
     AmbientLint,
+    Lint,
     GlareCheck,
 }
 
@@ -152,6 +154,7 @@ impl Endpoint {
             ["", "lab", "logs"] => Self::Logs,
             ["", "lab", "activity"] => Self::Activity,
             ["", "lab", "ambient", "lint"] => Self::AmbientLint,
+            ["", "lab", "lint"] => Self::Lint,
             ["", "lab", "glare_check"] => Self::GlareCheck,
             _ => return Err(not_found(path)),
         })
@@ -172,6 +175,7 @@ impl Endpoint {
             | Self::VisionToProjector
             | Self::VisionSnap
             | Self::AmbientLint
+            | Self::Lint
             | Self::GlareCheck => "POST",
             _ => "GET",
         }
@@ -212,6 +216,7 @@ impl Endpoint {
             Self::Logs => logs(query)?,
             Self::Activity => activity(query)?,
             Self::AmbientLint => super::batch4_routes::parse_ambient_lint(query, body)?,
+            Self::Lint => super::batch4_routes::parse_wall_lint(query, body)?,
             Self::GlareCheck => super::batch4_routes::parse_glare_check(body)?,
         })
     }

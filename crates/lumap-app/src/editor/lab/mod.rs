@@ -612,6 +612,9 @@ impl LabCore {
             LabRequest::AmbientLint { surface, png } => {
                 pending.reply(lint::handle_request(app, &surface, png.as_deref()));
             }
+            LabRequest::LintFrame { projector, png } => {
+                pending.reply(lint::handle_frame_lint(app, &projector, &png))
+            }
             LabRequest::GlareCheck {
                 projector,
                 white_field,

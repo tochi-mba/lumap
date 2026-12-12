@@ -712,3 +712,37 @@ fn rig_route_reports_holder_and_lab_scan_closes_sheet_on_finish() {
     ui_scan.tick_scan(now + std::time::Duration::from_millis(16));
     assert!(ui_scan.panels.scan_sheet, "manual scan keeps sheet open");
 }
+
+#[test]
+fn lint_route_checks_projector_frame_against_scan_and_blend() {
+    use image::ImageEncoder;
+    let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    app.editor.edit(|p| p.outputs[0].blend.left.width = 0.25);
+    let out_id = app.editor.project.outputs[0].id.clone();
+
+    let mut rgba = vec![0u8; 32 * 16 * 4];
+    for y in 0..16 {
+        for x in 0..6 {
+            let k = (y * 32 + x) * 4;
+            rgba[k..k + 4].copy_from_slice(&[240, 240, 240, 255]);
+        }
+    }
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(&rgba, 32, 16, image::ExtendedColorType::Rgba8)
+        .unwrap();
+
+    match super::lint::handle_frame_lint(&mut app, &out_id, &png) {
+        lumap_control::lab::Reply::Json(v) => {
+            assert_eq!(v["projector"], out_id);
+            let codes: Vec<&str> = v["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|f| f["code"].as_str())
+                .collect();
+            assert!(codes.contains(&"feathered_border"), "{v}");
+        }
+        other => panic!("expected Json reply, got {other:?}"),
+    }
+}
