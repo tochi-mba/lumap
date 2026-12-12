@@ -146,85 +146,93 @@ pub fn top_bar(
                     state.step = step;
                 }
             }
-            // The controls on the right share this row only when they fit; otherwise they get
-            // a row of their own, so they never draw over the step tabs.
+            // The controls on the right share this row only when they fit; otherwise they wrap
+            // cleanly onto the second row so they never draw off-screen or over the step tabs.
             if ui.available_width() >= needed {
-                top_controls(ui, editor, state, settings, actions, width_id);
+                let inner =
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        top_controls_items(ui, editor, state, settings, actions);
+                        ui.min_rect().width()
+                    });
+                let width = inner.inner;
+                let known = ui.ctx().data(|d| d.get_temp::<f32>(width_id));
+                if known.is_none_or(|w| (w - width).abs() > 0.5) {
+                    ui.ctx().data_mut(|d| d.insert_temp(width_id, width));
+                    ui.ctx().request_repaint();
+                }
                 fits = true;
             }
         });
         if !fits {
-            ui.horizontal(|ui| top_controls(ui, editor, state, settings, actions, width_id));
+            ui.horizontal_wrapped(|ui| {
+                top_controls_items(ui, editor, state, settings, actions);
+            });
         }
         ui.add_space(4.0);
     });
 }
 
-/// Menu, undo, redo, identify, blackout, master and Go live, laid out from the right. Records
-/// how wide they were, for the next frame's fit check.
-fn top_controls(
+fn top_controls_items(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
     settings: &Settings,
     actions: &mut Actions,
-    width_id: egui::Id,
 ) {
-    let inner = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        super::lab_pill::pill_and_popover(ui, state, Instant::now());
-        if crate::theme::primary_button(ui, "Go live")
-            .on_hover_text(
-                "Check the show, then lock editing and open every projector. F10 goes live \
+    super::lab_pill::pill_and_popover(ui, state, Instant::now());
+    if crate::theme::primary_button(ui, "Go live")
+        .on_hover_text(
+            "Check the show, then lock editing and open every projector. F10 goes live \
                  without the check.",
-            )
-            .clicked()
-        {
-            state.golive = true;
-        }
-        param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
-        if let Some(pill) = state.record.pill() {
-            crate::theme::pill(ui, &pill, true);
-        }
-        super::steps::ambient::sound_toggle(ui, editor);
-        let blackout = editor.project.blackout;
-        if ui
-            .add(
-                egui::Button::new(if blackout {
-                    RichText::new("BLACKOUT").color(crate::theme::LIVE)
-                } else {
-                    RichText::new("Blackout")
-                })
-                .fill(if blackout {
-                    crate::theme::LIVE.linear_multiply(0.2)
-                } else {
-                    Color32::TRANSPARENT
-                }),
-            )
-            .on_hover_text("Every projector black (B)")
-            .clicked()
-        {
-            let now = editor.sources.time();
-            editor.toggle_blackout(now);
-        }
-        if ui
-            .button("Identify")
-            .on_hover_text("Flash each projector's name on its wall (I)")
-            .clicked()
-        {
-            editor.identify(Instant::now());
-        }
-        let projecting = !editor.open_outputs.is_empty();
-        let proj_btn = egui::Button::new(if projecting {
-            RichText::new("Projector on").color(crate::theme::SIGNAL)
-        } else {
-            RichText::new("Show on wall")
-        })
-        .fill(if projecting {
-            crate::theme::SIGNAL.linear_multiply(0.16)
-        } else {
-            Color32::TRANSPARENT
-        });
-        if ui
+        )
+        .clicked()
+    {
+        state.golive = true;
+    }
+    param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
+    if let Some(pill) = state.record.pill() {
+        crate::theme::pill(ui, &pill, true);
+    }
+    super::steps::ambient::sound_toggle(ui, editor);
+    let blackout = editor.project.blackout;
+    if ui
+        .add(
+            egui::Button::new(if blackout {
+                RichText::new("BLACKOUT").color(crate::theme::LIVE)
+            } else {
+                RichText::new("Blackout")
+            })
+            .fill(if blackout {
+                crate::theme::LIVE.linear_multiply(0.2)
+            } else {
+                Color32::TRANSPARENT
+            }),
+        )
+        .on_hover_text("Every projector black (B)")
+        .clicked()
+    {
+        let now = editor.sources.time();
+        editor.toggle_blackout(now);
+    }
+    if ui
+        .button("Identify")
+        .on_hover_text("Flash each projector's name on its wall (I)")
+        .clicked()
+    {
+        editor.identify(Instant::now());
+    }
+    let projecting = !editor.open_outputs.is_empty();
+    let proj_btn = egui::Button::new(if projecting {
+        RichText::new("Projector on").color(crate::theme::SIGNAL)
+    } else {
+        RichText::new("Show on wall")
+    })
+    .fill(if projecting {
+        crate::theme::SIGNAL.linear_multiply(0.16)
+    } else {
+        Color32::TRANSPARENT
+    });
+    if ui
             .add(proj_btn)
             .on_hover_text(if projecting {
                 "Your workspace preview is live on the projector(s). Click to close projector window(s)."
@@ -235,45 +243,37 @@ fn top_controls(
         {
             actions.toggle_projectors = true;
         }
-        let redo_hover = editor.history.redo_label().map_or_else(
-            || "Ctrl+Y or Ctrl+Shift+Z".to_string(),
-            |label| format!("Redo: {label} (Ctrl+Y or Ctrl+Shift+Z)"),
-        );
-        if ui
-            .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
-            .on_hover_text(redo_hover)
-            .clicked()
-        {
-            editor.redo();
-        }
-        let undo_hover = editor.history.undo_label().map_or_else(
-            || "Ctrl+Z".to_string(),
-            |label| format!("Undo: {label} (Ctrl+Z)"),
-        );
-        if ui
-            .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
-            .on_hover_text(undo_hover)
-            .clicked()
-        {
-            editor.undo();
-        }
-        if ui.ctx().content_rect().width() >= 1120.0
-            && ui
-                .button("Ctrl+K")
-                .on_hover_text("Command palette: jump to any tool, card, surface, cue, or spot")
-                .clicked()
-        {
-            state.palette.open_fresh();
-        }
-        menu(ui, &editor.project.name, state, settings, actions);
-        ui.min_rect().width()
-    });
-    let width = inner.inner;
-    let known = ui.ctx().data(|d| d.get_temp::<f32>(width_id));
-    if known.is_none_or(|w| (w - width).abs() > 0.5) {
-        ui.ctx().data_mut(|d| d.insert_temp(width_id, width));
-        ui.ctx().request_repaint();
+    let redo_hover = editor.history.redo_label().map_or_else(
+        || "Ctrl+Y or Ctrl+Shift+Z".to_string(),
+        |label| format!("Redo: {label} (Ctrl+Y or Ctrl+Shift+Z)"),
+    );
+    if ui
+        .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
+        .on_hover_text(redo_hover)
+        .clicked()
+    {
+        editor.redo();
     }
+    let undo_hover = editor.history.undo_label().map_or_else(
+        || "Ctrl+Z".to_string(),
+        |label| format!("Undo: {label} (Ctrl+Z)"),
+    );
+    if ui
+        .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
+        .on_hover_text(undo_hover)
+        .clicked()
+    {
+        editor.undo();
+    }
+    if ui.ctx().content_rect().width() >= 1120.0
+        && ui
+            .button("Ctrl+K")
+            .on_hover_text("Command palette: jump to any tool, card, surface, cue, or spot")
+            .clicked()
+    {
+        state.palette.open_fresh();
+    }
+    menu(ui, &editor.project.name, state, settings, actions);
 }
 
 /// The one menu: home, files, settings, shortcuts, updates.
@@ -598,7 +598,8 @@ pub fn coach(
         });
 }
 
-/// The toolbar above the canvas: unified projector/room/stage view bar across every step.
+/// The toolbar above the canvas: unified projector/room/stage view bar across every step,
+/// plus a high-contrast Active Wall Mode Bar whenever Game Mode, Ambient, or Blackout owns the wall.
 pub fn canvas_toolbar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -608,6 +609,102 @@ pub fn canvas_toolbar(
     step: Step,
 ) {
     super::steps::map::toolbar(ui, editor, canvas, state, actions, step);
+    active_wall_mode_bar(ui, editor);
+}
+
+fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor) {
+    let game_on = editor.project.game.enabled;
+    let builtin_on = editor.builtin_game_active();
+    let ambient_on = editor.ambient.showing();
+    let blackout_on = editor.project.blackout;
+    if !game_on && !ambient_on && !blackout_on {
+        return;
+    }
+    egui::Frame::new()
+        .fill(crate::theme::RAISED)
+        .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::symmetric(8, 4))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal_wrapped(|ui| {
+                if builtin_on {
+                    crate::theme::pill_tone(ui, "Room Breaker", crate::theme::PillTone::Signal);
+                    if let Some(hud) = editor.builtin_game_hud() {
+                        ui.label(
+                            RichText::new(format!(
+                                "{} pts · W{} · {} lives",
+                                hud.score, hud.wave, hud.lives
+                            ))
+                            .small(),
+                        );
+                        if hud.waiting_launch
+                            && crate::theme::primary_button(ui, "Launch")
+                                .on_hover_text("Launch the ball from the paddle (Space or Enter)")
+                                .clicked()
+                        {
+                            if let Some(fid) = ui.ctx().memory(|m| m.focused()) {
+                                ui.ctx().memory_mut(|m| m.surrender_focus(fid));
+                            }
+                            editor.launch_builtin_game();
+                        }
+                    }
+                    if ui
+                        .small_button("Restart")
+                        .on_hover_text("Reset Room Breaker to Wave 1 (R)")
+                        .clicked()
+                    {
+                        editor.restart_builtin_game();
+                    }
+                    if ui
+                        .small_button("Exit game")
+                        .on_hover_text("Leave Room Breaker and return to normal surfaces (Esc)")
+                        .clicked()
+                    {
+                        editor.stop_builtin_game();
+                    }
+                    ui.label(
+                        RichText::new("Space/Enter launch · A/D or Arrows steer · Esc stop")
+                            .weak()
+                            .small(),
+                    );
+                } else if game_on {
+                    crate::theme::pill_tone(
+                        ui,
+                        "Game Mode (Spout)",
+                        crate::theme::PillTone::Signal,
+                    );
+                    if ui
+                        .small_button("Stop game mode")
+                        .on_hover_text("Leave external Spout Game Mode and show normal surfaces")
+                        .clicked()
+                    {
+                        editor.toggle_game_mode(false);
+                    }
+                }
+                if ambient_on && !game_on {
+                    crate::theme::pill_tone(ui, "Ambient on wall", crate::theme::PillTone::Signal);
+                    if ui
+                        .small_button("Hide ambient")
+                        .on_hover_text("Dismiss the ambient preview so edited surfaces show (A)")
+                        .clicked()
+                    {
+                        editor.ambient_show(false);
+                    }
+                }
+                if blackout_on {
+                    crate::theme::pill_tone(ui, "BLACKOUT", crate::theme::PillTone::Live);
+                    if ui
+                        .small_button("Exit blackout")
+                        .on_hover_text("Restore projector output (B)")
+                        .clicked()
+                    {
+                        let now = editor.sources.time();
+                        editor.toggle_blackout(now);
+                    }
+                }
+            });
+        });
 }
 
 /// A message in the corner.

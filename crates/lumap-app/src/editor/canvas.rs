@@ -305,6 +305,10 @@ pub fn show(
     }
     if response.dragged() && (middle_down || ctrl) {
         state.pan += response.drag_delta();
+    } else if editor.builtin_game_active() {
+        if response.clicked() && editor.builtin_game_hud().is_some_and(|h| h.waiting_launch) {
+            editor.launch_builtin_game();
+        }
     } else if !companion_consumed {
         let map = Mapping { rect };
         let consumed = super::wall::tools(

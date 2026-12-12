@@ -68,6 +68,12 @@ enum CommandOp {
     ScanAll,
     AlignCheck,
     ToggleCoach,
+    PlayRoomBreaker,
+    StopRoomBreaker,
+    ToggleAmbient,
+    AmbientPreset(crate::editor::state::ambient::AmbientPreset),
+    ApplySnow,
+    RescanDisplays,
 }
 
 struct CommandItem {
@@ -182,6 +188,23 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ("Settings…", CommandOp::OpenSettings),
         ("Keyboard shortcuts", CommandOp::OpenHelp),
         ("Show / hide coach tips bar", CommandOp::ToggleCoach),
+        ("Play Room Breaker", CommandOp::PlayRoomBreaker),
+        ("Stop Room Breaker", CommandOp::StopRoomBreaker),
+        ("Toggle ambient on wall", CommandOp::ToggleAmbient),
+        (
+            "Ambient preset: Warm room",
+            CommandOp::AmbientPreset(crate::editor::state::ambient::AmbientPreset::WarmRoom),
+        ),
+        (
+            "Ambient preset: Desk focus",
+            CommandOp::AmbientPreset(crate::editor::state::ambient::AmbientPreset::DeskFocus),
+        ),
+        (
+            "Ambient preset: Calm night",
+            CommandOp::AmbientPreset(crate::editor::state::ambient::AmbientPreset::CalmNight),
+        ),
+        ("Apply Snow that settles", CommandOp::ApplySnow),
+        ("Rescan displays", CommandOp::RescanDisplays),
     ] {
         items.push(CommandItem {
             category: "Action",
@@ -286,6 +309,16 @@ fn execute(
             });
         }
         CommandOp::ToggleCoach => state.coach_dismissed = !state.coach_dismissed,
+        CommandOp::PlayRoomBreaker => actions.quick_play_game = true,
+        CommandOp::StopRoomBreaker => editor.stop_builtin_game(),
+        CommandOp::ToggleAmbient => {
+            editor.ambient_toggle();
+        }
+        CommandOp::AmbientPreset(preset) => actions.ambient_preset = Some(preset),
+        CommandOp::ApplySnow => {
+            actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
+        }
+        CommandOp::RescanDisplays => actions.rescan_displays = true,
     }
     state.palette.open = false;
     state.palette.focus_pending = false;

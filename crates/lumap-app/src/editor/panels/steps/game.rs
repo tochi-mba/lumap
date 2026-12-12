@@ -27,7 +27,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     );
     ui.add_space(4.0);
 
-    builtin_section(ui, editor);
+    // Clicking "Play Room Breaker" surrenders focus so Space/Arrows drive the game cleanly.
+    builtin_section(ui, editor, actions);
     ui.add_space(6.0);
     super::gamepad_ui::widget(ui, editor, actions);
     ui.add_space(6.0);
@@ -37,12 +38,22 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
 }
 
 /// Built-in Room Breaker launcher and live HUD.
-fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor) {
+fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     if let Some(hud) = editor
         .builtin_game_hud()
         .filter(|_| editor.builtin_game_active())
     {
         ui.horizontal_wrapped(|ui| {
+            if hud.waiting_launch
+                && crate::theme::primary_button(ui, "Launch ball")
+                    .on_hover_text("Launch the ball from the paddle (Space or Enter)")
+                    .clicked()
+            {
+                if let Some(fid) = ui.ctx().memory(|m| m.focused()) {
+                    ui.ctx().memory_mut(|m| m.surrender_focus(fid));
+                }
+                editor.launch_builtin_game();
+            }
             if crate::theme::danger_button(ui, "Stop game")
                 .on_hover_text("Stop Room Breaker (or press Esc)")
                 .clicked()
@@ -98,7 +109,13 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor) {
                 )
                 .clicked()
             {
+                if let Some(fid) = ui.ctx().memory(|m| m.focused()) {
+                    ui.ctx().memory_mut(|m| m.surrender_focus(fid));
+                }
                 editor.start_builtin_game();
+                if editor.open_outputs.is_empty() {
+                    actions.open_placed_outputs = true;
+                }
             }
         });
         ui.label(

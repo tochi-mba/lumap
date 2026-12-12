@@ -199,6 +199,7 @@ fn apply_full_frame_effect(
         mask: None,
     };
     editor.extra_selected.clear();
+    editor.yield_stage_for_content(action_label);
     open_placed_window(editor, projector);
     editor.status = status;
     Ok(chosen_surface)

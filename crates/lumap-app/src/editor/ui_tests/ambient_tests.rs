@@ -189,3 +189,25 @@ fn a_banners_style_entrance_plate_and_colours_are_set_from_its_inspector() {
     assert_eq!(look(&h).style, BannerStyle::Rich);
     assert!(!look(&h).app_colours);
 }
+
+#[test]
+fn ambient_one_click_presets_populate_and_show_live_and_yield_to_content() {
+    let _settings = settings_guard();
+    let mut project = demo_project();
+    project.ambient.pieces.clear();
+    let mut h = harness(Editor::new(project, None));
+    step(&mut h, "4 Show");
+    click(&mut h, "Room");
+    assert!(h.query_by_label("Quick presets").is_some());
+
+    click(&mut h, "Warm room");
+    assert!(!h.state().editor.project.ambient.pieces.is_empty());
+    assert!(h.state().editor.project.ambient.enabled);
+    assert!(h.state().editor.ambient.asked_for() || h.state().editor.ambient.showing());
+    assert!(h.query_by_label("Hide ambient").is_some());
+
+    // Applying a Room effect in Step 3 hides the ambient preview so the new content shows at once.
+    step(&mut h, "3 Content");
+    click(&mut h, "Snow that settles");
+    assert!(!h.state().editor.ambient.asked_for());
+}

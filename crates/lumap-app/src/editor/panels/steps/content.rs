@@ -126,6 +126,7 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
                     look.apply(p, sid);
                 }
             }) {
+                editor.yield_stage_for_content(look.name);
                 editor.reload_sources();
                 editor.status = label;
             }
@@ -145,6 +146,7 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
                     }
                 }
             }) {
+                editor.yield_stage_for_content(&source);
                 editor.status = label;
             }
             return;
@@ -222,6 +224,7 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
             }
         }
     }) {
+        editor.yield_stage_for_content("content");
         if added_source {
             editor.reload_sources();
         }

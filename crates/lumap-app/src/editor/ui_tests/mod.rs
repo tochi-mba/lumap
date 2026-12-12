@@ -93,6 +93,8 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
         lumap_sources::record::FakeEncoders::default(),
     ));
     app.settings.record_folder = config_dir().join("recordings").display().to_string();
+    // Keep headless UI tests deterministic regardless of host laptop battery / Energy Saver state.
+    app.settings.power.mode = crate::settings::PowerMode::Off;
     // A start-up list in memory: no test reads or writes the machine's own.
     app.start_up =
         super::startup::StartUp::new(std::sync::Arc::new(super::startup::FakeList::default()));

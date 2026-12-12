@@ -194,7 +194,7 @@ pub fn projector_inspector(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.heading(format!("Projector {id}"));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
@@ -215,32 +215,55 @@ pub fn projector_inspector(
 
     crate::theme::section_header(ui, "Placement");
     let current = placement_label(&output, monitors);
-    let mut choice: Option<Option<&MonitorInfo>> = None;
-    egui::ComboBox::from_label("Display")
-        .width((ui.available_width() - 68.0).clamp(100.0, 210.0))
-        .truncate()
-        .selected_text(&current)
-        .show_ui(ui, |ui| {
-            if ui
-                .selectable_label(output.placement.is_none(), "Floating window")
-                .clicked()
-            {
-                choice = Some(None);
-            }
-            for m in monitors {
-                let on = output
-                    .placement
-                    .as_ref()
-                    .is_some_and(|p| p.monitor == m.name);
-                if ui.selectable_label(on, display_label(m)).clicked() {
-                    choice = Some(Some(m));
+    ui.horizontal_wrapped(|ui| {
+        let mut choice: Option<Option<&MonitorInfo>> = None;
+        egui::ComboBox::from_label("Display")
+            .width((ui.available_width() - 120.0).clamp(96.0, 200.0))
+            .truncate()
+            .selected_text(&current)
+            .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(output.placement.is_none(), "Floating window")
+                    .clicked()
+                {
+                    choice = Some(None);
                 }
-            }
-        });
-    if let Some(target) = choice {
-        editor.place_output(id, target);
+                for m in monitors {
+                    let on = output
+                        .placement
+                        .as_ref()
+                        .is_some_and(|p| p.monitor == m.name);
+                    if ui.selectable_label(on, display_label(m)).clicked() {
+                        choice = Some(Some(m));
+                    }
+                }
+            });
+        if let Some(target) = choice {
+            editor.place_output(id, target);
+        }
+        if ui
+            .small_button("Rescan")
+            .on_hover_text("Detect newly plugged-in or switched-on projectors now")
+            .clicked()
+        {
+            actions.rescan_displays = true;
+        }
+    });
+    if monitors.len() > 1
+        && output
+            .placement
+            .as_ref()
+            .is_some_and(|p| p.monitor == monitors[0].name)
+    {
+        ui.label(
+            RichText::new(
+                "On your main screen — choose another display above to project on the wall.",
+            )
+            .color(crate::theme::LIVE)
+            .small(),
+        );
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let open = editor.open_outputs.contains(&id.to_string());
         if ui
             .button(if open { "Close window" } else { "Open window" })

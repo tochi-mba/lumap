@@ -12,6 +12,7 @@ pub fn apply_look(editor: &mut Editor, look: &Look, surface: &str) {
     if editor.edit(|p| {
         look.apply(p, surface);
     }) {
+        editor.yield_stage_for_content(look.name);
         editor.reload_sources();
         editor.status = format!("{} on {surface}", look.name);
     }
@@ -49,6 +50,7 @@ pub fn apply_look_everywhere(editor: &mut Editor, look: &Look) {
             look.apply(p, s);
         }
     }) {
+        editor.yield_stage_for_content(look.name);
         editor.reload_sources();
         editor.status = format!("{} on every surface", look.name);
     }
@@ -79,8 +81,11 @@ pub fn surface_section(
 ) {
     crate::theme::section_header(ui, "Looks");
     let chosen = LOOKS.get(state.look).copied().unwrap_or(LOOKS[0]);
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        let cb_w = (ui.available_width() - 96.0).clamp(96.0, 165.0);
         egui::ComboBox::from_label("Look")
+            .width(cb_w)
+            .truncate()
             .selected_text(chosen.name)
             .show_ui(ui, |ui| {
                 for category in GeneratorCategory::ALL {

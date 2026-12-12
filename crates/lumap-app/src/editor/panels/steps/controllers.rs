@@ -115,15 +115,40 @@ pub fn panel(
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
+        let show_on = editor.show_running() || !editor.project.soundtrack.is_empty();
+        let room_on = editor.ambient.showing()
+            || !editor.project.ambient.pieces.is_empty()
+            || editor.project.game.lightbar.lamp_mode != lumap_core::game::LampMode::Off;
+        let interactive_on = editor.builtin_game_active()
+            || editor.project.game.enabled
+            || editor.project.companion.enabled
+            || !editor.project.rules.is_empty();
+        let control_on = editor.osc.is_some() || editor.remote_url().is_some();
         for tab in ShowTab::ALL {
             let active = state.show_tab == tab;
+            let lit = match tab {
+                ShowTab::Show => show_on,
+                ShowTab::Room => room_on,
+                ShowTab::Interactive => interactive_on,
+                ShowTab::Control => control_on,
+            };
             let text = RichText::new(tab.label()).strong();
             let btn = if active {
                 egui::Button::new(text.color(crate::theme::INK)).fill(crate::theme::SIGNAL)
             } else {
                 egui::Button::new(text)
             };
-            if ui.add(btn).clicked() {
+            let resp = ui.add(btn);
+            if lit {
+                let dot_pos = egui::pos2(resp.rect.max.x - 4.0, resp.rect.min.y + 4.0);
+                let dot_col = if active {
+                    crate::theme::INK
+                } else {
+                    crate::theme::SIGNAL
+                };
+                ui.painter().circle_filled(dot_pos, 2.5, dot_col);
+            }
+            if resp.clicked() {
                 state.show_tab = tab;
             }
         }

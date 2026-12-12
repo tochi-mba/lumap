@@ -742,11 +742,18 @@ impl Editor {
     }
 
     /// Puts each projector that is on in show mode but has no connected display onto a free
-    /// display (see [`Editor::free_displays`]). Returns how many it placed.
-    pub fn place_on_free_displays(&mut self, monitors: &[super::super::MonitorInfo]) -> usize {
+    /// display, avoiding `editor_monitor` when known (else avoiding display 0).
+    pub fn place_on_free_displays_excluding(
+        &mut self,
+        monitors: &[super::super::MonitorInfo],
+        editor_monitor: Option<&str>,
+    ) -> usize {
         let unplaced = self.unplaced_projectors(monitors);
-        let free: Vec<super::super::MonitorInfo> =
-            self.free_displays(monitors).into_iter().cloned().collect();
+        let free: Vec<super::super::MonitorInfo> = self
+            .free_displays_excluding(monitors, editor_monitor)
+            .into_iter()
+            .cloned()
+            .collect();
         let mut placed = 0;
         for (id, monitor) in unplaced.iter().zip(free) {
             self.place_output(id, Some(&monitor));
@@ -755,18 +762,31 @@ impl Editor {
         placed
     }
 
-    /// Creates one full-size, placed output per monitor (skipping the first, which is
-    /// usually the editor's screen, when `skip_primary`), each with a grid surface. Returns
-    /// the new output ids.
-    pub fn create_outputs_for_monitors(
+    /// Puts each projector that is on in show mode but has no connected display onto a free
+    /// display (see [`Editor::free_displays`]). Returns how many it placed.
+    pub fn place_on_free_displays(&mut self, monitors: &[super::super::MonitorInfo]) -> usize {
+        self.place_on_free_displays_excluding(monitors, None)
+    }
+
+    /// Creates one full-size, placed output per monitor (skipping `editor_monitor`, or display 0
+    /// if unknown, when `skip_editor` and more than one display exists), each with a grid surface.
+    pub fn create_outputs_for_monitors_excluding(
         &mut self,
         monitors: &[super::super::MonitorInfo],
-        skip_primary: bool,
+        editor_monitor: Option<&str>,
+        skip_editor: bool,
     ) -> Vec<String> {
         let mut ids = Vec::new();
+        let skip_idx = (skip_editor && monitors.len() > 1).then(|| {
+            editor_monitor
+                .and_then(|name| monitors.iter().position(|m| m.name == name))
+                .unwrap_or(0)
+        });
         let chosen: Vec<&super::super::MonitorInfo> = monitors
             .iter()
-            .skip(usize::from(skip_primary && monitors.len() > 1))
+            .enumerate()
+            .filter(|&(i, _)| Some(i) != skip_idx)
+            .map(|(_, m)| m)
             .collect();
         if chosen.is_empty() {
             return ids;
@@ -825,6 +845,16 @@ impl Editor {
         self.history.clear();
         self.dirty = true;
         ids
+    }
+
+    /// Creates one full-size, placed output per monitor (skipping the first when
+    /// `skip_primary`), each with a grid surface. Returns the new output ids.
+    pub fn create_outputs_for_monitors(
+        &mut self,
+        monitors: &[super::super::MonitorInfo],
+        skip_primary: bool,
+    ) -> Vec<String> {
+        self.create_outputs_for_monitors_excluding(monitors, None, skip_primary)
     }
 
     /// Adds sources for dropped or picked files. Images become image sources; a surface is
