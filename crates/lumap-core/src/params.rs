@@ -92,7 +92,7 @@ impl From<ParamAddress> for String {
 }
 
 /// A value carried by a control message.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(untagged)]
 pub enum ParamValue {
     /// Boolean toggle.

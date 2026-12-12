@@ -213,14 +213,25 @@ impl LampMode {
         }
     }
 
-    /// Parses text slugs sent over OSC / MIDI / lab parameters.
+    /// Canonical wire slug used across OSC, Phone Remote, Lab API, and `CommandBus`.
+    #[must_use]
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::FollowShow => "follow_show",
+            Self::Ambient => "ambient",
+            Self::Manual => "manual",
+            Self::Off => "off",
+        }
+    }
+
+    /// Parses text slugs (or legacy display labels) sent over OSC / MIDI / lab parameters.
     #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
-            "show" | "follow" | "follow_show" | "cue" => Some(Self::FollowShow),
-            "ambient" | "room" => Some(Self::Ambient),
-            "manual" => Some(Self::Manual),
-            "off" | "dark" | "0" => Some(Self::Off),
+            "show" | "follow" | "follow_show" | "follow show" | "cue" => Some(Self::FollowShow),
+            "ambient" | "ambient lamp" | "room" => Some(Self::Ambient),
+            "manual" | "manual lamp" => Some(Self::Manual),
+            "off" | "lamp off" | "dark" | "0" => Some(Self::Off),
             _ => None,
         }
     }
@@ -253,6 +264,17 @@ impl LampEffect {
             Self::Breathe => "Breathe",
             Self::Candle => "Candle",
             Self::Pulse => "Pulse",
+        }
+    }
+
+    /// Canonical wire slug used across OSC, Phone Remote, Lab API, and `CommandBus`.
+    #[must_use]
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Solid => "solid",
+            Self::Breathe => "breathe",
+            Self::Candle => "candle",
+            Self::Pulse => "pulse",
         }
     }
 
@@ -299,14 +321,27 @@ impl AmbientLampMode {
         }
     }
 
+    /// Canonical wire slug for `AmbientLampMode`.
+    #[must_use]
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Fixed => "fixed",
+            Self::DayCycle => "day_cycle",
+            Self::LightBridge => "light_bridge",
+        }
+    }
+
     /// Parses ambient lamp mode from `/lab/act` text specifications.
     #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "off" | "none" => Some(Self::Off),
-            "fixed" | "shade" => Some(Self::Fixed),
-            "day_cycle" | "day" | "clock" => Some(Self::DayCycle),
-            "light_bridge" | "bridge" => Some(Self::LightBridge),
+            "fixed" | "fixed shade" | "shade" => Some(Self::Fixed),
+            "day_cycle" | "day" | "clock" | "follow time of day" => Some(Self::DayCycle),
+            "light_bridge" | "bridge" | "light bridge (projector <-> pad)" => {
+                Some(Self::LightBridge)
+            }
             _ => None,
         }
     }
@@ -361,8 +396,8 @@ impl LightbarConfig {
             ["g"] => Some(ParamValue::Number(f64::from(self.rgb[1]) / 255.0)),
             ["b"] => Some(ParamValue::Number(f64::from(self.rgb[2]) / 255.0)),
             ["brightness"] => Some(ParamValue::Number(f64::from(self.brightness) / 100.0)),
-            ["mode"] => Some(ParamValue::Text(self.lamp_mode.label().to_string())),
-            ["effect"] => Some(ParamValue::Text(self.effect.label().to_string())),
+            ["mode"] => Some(ParamValue::Text(self.lamp_mode.slug().to_string())),
+            ["effect"] => Some(ParamValue::Text(self.effect.slug().to_string())),
             _ => None,
         }
     }
@@ -781,6 +816,26 @@ mod tests {
         assert_eq!(cfg.lamp_mode, LampMode::Ambient);
         assert_eq!(cfg.effect, LampEffect::Candle);
         assert_eq!(cfg.param(&["brightness"]), Some(ParamValue::Number(0.5)));
+        assert_eq!(
+            cfg.param(&["mode"]),
+            Some(ParamValue::Text("ambient".into()))
+        );
+        assert_eq!(
+            cfg.param(&["effect"]),
+            Some(ParamValue::Text("candle".into()))
+        );
+        for m in LampMode::ALL {
+            assert_eq!(LampMode::parse(m.slug()), Some(m));
+            assert_eq!(LampMode::parse(m.label()), Some(m));
+        }
+        for fx in LampEffect::ALL {
+            assert_eq!(LampEffect::parse(fx.slug()), Some(fx));
+            assert_eq!(LampEffect::parse(fx.label()), Some(fx));
+        }
+        for am in AmbientLampMode::ALL {
+            assert_eq!(AmbientLampMode::parse(am.slug()), Some(am));
+            assert_eq!(AmbientLampMode::parse(am.label()), Some(am));
+        }
 
         assert_eq!(
             AmbientLampMode::parse("light_bridge"),

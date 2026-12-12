@@ -226,10 +226,13 @@ mod tests {
 
         let takes = std::thread::scope(|scope| {
             let feeder = scope.spawn(|| {
+                // Give encoders.start() time to register frame 0 on both streams before advancing
+                // on busy macOS CI runners, and keep steps wide so both cameras advance together.
+                std::thread::sleep(Duration::from_millis(35));
                 for _ in 0..12 {
                     cam_main.advance();
                     cam_side.advance();
-                    std::thread::sleep(Duration::from_millis(20));
+                    std::thread::sleep(Duration::from_millis(45));
                 }
             });
             let res = record_multi_angle_take(

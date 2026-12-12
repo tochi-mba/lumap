@@ -92,7 +92,7 @@ pub struct Output {
 }
 
 /// A calibration pattern drawn over an output while aligning projectors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Overlay {
     /// Fine alignment grid with a centre cross; content shows through the cells.

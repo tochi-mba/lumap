@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: core
 files: [crates/lumap-core/src/project/mod.rs, crates/lumap-core/src/project/validate.rs, crates/lumap-core/src/project/migrate.rs, crates/lumap-app/src/editor/state/mod.rs, crates/lumap-app/src/editor/state/objects.rs]
-depends: [overhaul-p1-command-bus]
+depends: []
 added: 2026-12-12
 ---
 Fix post-undo/redo state corruption, noisy undo storms, incomplete cascading renames, and silent schema data loss.

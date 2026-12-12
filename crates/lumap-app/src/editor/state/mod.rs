@@ -303,6 +303,8 @@ pub struct Editor {
     pub game: game::GameRuntime,
     /// Authoritative projector stage ownership and Hold Wall snapshot runtime.
     pub stage: stage::StageArbiter,
+    /// Centralized typed command dispatch bus, audit log, and event stream.
+    pub bus: command_bus::CommandBus,
     /// IFTTT rules & incoming notification runtime state.
     pub rules: rules::RuleRuntime,
     /// Spatial AI Companion runtime (`lumap.companion.v1`).
@@ -453,6 +455,7 @@ impl Editor {
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
             stage: stage::StageArbiter::default(),
+            bus: command_bus::CommandBus::default(),
             rules: rules::RuleRuntime::default(),
             companion: companion::CompanionRuntime::default(),
             power: crate::settings::PowerStatus::default(),
@@ -608,13 +611,20 @@ impl Editor {
         let Some(osc) = &self.osc else { return 0 };
         let patches = osc.drain();
         let now = self.sources.time();
-        let mut applied = 0;
-        for patch in patches {
-            if self.handle_control(&patch, now) {
-                applied += 1;
-            }
-        }
-        applied
+        patches
+            .into_iter()
+            .filter(|p| {
+                let cmd = lumap_core::command::Command::SetParam {
+                    address: p.address.to_string(),
+                    value: p.value.clone(),
+                };
+                self.dispatch(
+                    lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Osc, cmd),
+                    now,
+                )
+                .is_ok_and(|o| o.changed)
+            })
+            .count()
     }
 
     /// Sets a parameter through the undo history, coalescing drags until [`Editor::commit`].
@@ -938,12 +948,12 @@ pub fn measure_white_balance_gain(photo: &lumap_vision::Rgba) -> Option<[f64; 3]
 }
 pub mod ambient;
 pub mod ambient_room;
+pub mod command_bus;
 pub mod companion;
 pub mod companion_mic;
 pub mod companion_view;
 pub mod control;
 pub mod game;
-pub mod intent;
 pub mod keep;
 mod music;
 mod objects;

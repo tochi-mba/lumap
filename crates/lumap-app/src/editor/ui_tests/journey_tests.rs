@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::a11y_tests::unnamed;
-use super::{app, click, harness, settle, step, Editor, LumapApp};
+use super::{app, click, harness, settings_guard, settle, step, Editor, LumapApp};
 use crate::editor::panels::shell::Step;
 use eframe::egui;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -53,6 +53,7 @@ fn harness_sized(editor: Editor, w: f32, h_px: f32, home: bool) -> Harness<'stat
 
 #[test]
 fn deterministic_view_snapshots_across_all_steps_and_1280x720() {
+    let _settings = settings_guard();
     // 1. Welcome snapshot determinism + a11y
     let w1 = harness_sized(Editor::new(demo_project(), None), 1400.0, 900.0, true);
     let w2 = harness_sized(Editor::new(demo_project(), None), 1400.0, 900.0, true);
@@ -127,6 +128,7 @@ fn deterministic_view_snapshots_across_all_steps_and_1280x720() {
 
 #[test]
 fn zero_shortcut_full_gui_journey() {
+    let _settings = settings_guard();
     // Strictly ZERO `state_mut()` calls once the harness starts on Welcome.
     let mut h = harness_sized(Editor::new(demo_project(), None), 1400.0, 900.0, true);
     assert!(h.query_by_label("Start from the demo").is_some());

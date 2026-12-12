@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
-use super::{act, policy};
+use super::act;
 use crate::editor::{Editor, LumapApp, Selection};
 use eframe::egui;
 use lumap_control::lab::{Action, Hold, Pattern};
@@ -251,7 +251,10 @@ fn live_the_show_changes_only_as_the_live_policy_allows() {
         app.editor.enter_show_mode();
         let before = app.editor.project.clone();
         let reply = run(&mut app, &a);
-        if let Some(why) = policy::refused_live(&a, app.editor.wall_can_be_borrowed()) {
+        if let Some(why) = crate::editor::state::command_bus::refused_lab_action_live(
+            &a,
+            app.editor.wall_can_be_borrowed(),
+        ) {
             assert_eq!(reply["ok"], false, "{a:?} must be refused live: {reply}");
             assert_eq!(reply["error"], why, "{a:?}");
             assert_eq!(app.editor.project, before, "{a:?} changed the live show");
@@ -393,7 +396,10 @@ fn live_a_pattern_borrows_the_wall_only_while_no_show_runs() {
     let identify = Action::Identify;
     // Live with nothing running, only the ambient scene: the wall can be borrowed.
     assert!(app.editor.wall_can_be_borrowed());
-    assert_eq!(policy::refused_live(&identify, true), None);
+    assert_eq!(
+        crate::editor::state::command_bus::refused_lab_action_live(&identify, true),
+        None
+    );
     // A show part way through has the room.
     assert!(app.editor.cue_go(0, 0.0));
     app.editor.tick_ambient(0.1);
@@ -402,7 +408,7 @@ fn live_a_pattern_borrows_the_wall_only_while_no_show_runs() {
     assert_eq!(reply["ok"], false, "{reply}");
     assert_eq!(
         reply["error"],
-        policy::refused_live(&identify, false).unwrap(),
+        crate::editor::state::command_bus::refused_lab_action_live(&identify, false).unwrap(),
         "{reply}"
     );
 }

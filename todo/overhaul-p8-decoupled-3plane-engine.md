@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: perf
 files: [crates/lumap-app/src/editor/frame.rs, crates/lumap-app/src/editor/outputs.rs, crates/lumap-app/src/editor/pace.rs, crates/lumap-app/src/editor/idle.rs]
-depends: [overhaul-p8-linear-gpu-render-graph, overhaul-p1-command-bus]
+depends: [overhaul-p8-linear-gpu-render-graph]
 added: 2026-12-12
 ---
 Eliminate multi-window VSync stalls and lock UI/Engine frame budgets at <= 2.5 ms UI / locked 60 FPS projector.

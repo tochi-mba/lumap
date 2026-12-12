@@ -268,7 +268,20 @@ impl Editor {
         let patches = self.project.midi.translate(&event);
         patches
             .iter()
-            .filter(|p| self.handle_control(p, now))
+            .filter(|p| {
+                let cmd = lumap_core::command::Command::SetParam {
+                    address: p.address.to_string(),
+                    value: p.value.clone(),
+                };
+                self.dispatch(
+                    lumap_core::command::CommandEnvelope::new(
+                        lumap_core::command::Actor::Midi,
+                        cmd,
+                    ),
+                    now,
+                )
+                .is_ok_and(|o| o.changed)
+            })
             .count()
     }
 
@@ -397,23 +410,61 @@ impl Editor {
         let mut n = 0;
         for c in commands {
             let ok = match c {
-                RemoteCommand::Param(p) => self.handle_control(&p, now),
-                RemoteCommand::CueGo(None) => self.cue_go_with_countdown(None, now),
-                RemoteCommand::CueGo(Some(id)) => self.cue_go_id(&id, now),
-                RemoteCommand::CueStop => {
-                    self.cue_stop();
-                    true
-                }
+                RemoteCommand::Param(p) => self
+                    .dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::PhoneRemote,
+                            lumap_core::command::Command::SetParam {
+                                address: p.address.to_string(),
+                                value: p.value,
+                            },
+                        ),
+                        now,
+                    )
+                    .is_ok_and(|o| o.changed),
+                RemoteCommand::CueGo(id) => self
+                    .dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::PhoneRemote,
+                            lumap_core::command::Command::GoCue { id },
+                        ),
+                        now,
+                    )
+                    .is_ok(),
+                RemoteCommand::CueStop => self
+                    .dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::PhoneRemote,
+                            lumap_core::command::Command::StopShow,
+                        ),
+                        now,
+                    )
+                    .is_ok(),
                 RemoteCommand::Notify {
                     topic,
                     title,
                     body,
                     color,
                 } => {
-                    let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
-                    n.color = color;
-                    self.dispatch_notification(n, now);
-                    true
+                    if color.is_some() {
+                        let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
+                        n.color = color;
+                        self.dispatch_notification(n, now);
+                        true
+                    } else {
+                        self.dispatch(
+                            lumap_core::command::CommandEnvelope::new(
+                                lumap_core::command::Actor::PhoneRemote,
+                                lumap_core::command::Command::DispatchNotification {
+                                    topic,
+                                    title,
+                                    body,
+                                },
+                            ),
+                            now,
+                        )
+                        .is_ok()
+                    }
                 }
                 RemoteCommand::Companion(cmd) => self.apply_companion_command(cmd),
                 RemoteCommand::GameInput {
@@ -505,11 +556,11 @@ impl Editor {
                 );
                 params.insert(
                     "/lightbar/mode".into(),
-                    ParamValue::Text(self.project.game.lightbar.lamp_mode.label().to_string()),
+                    ParamValue::Text(self.project.game.lightbar.lamp_mode.slug().to_string()),
                 );
                 params.insert(
                     "/lightbar/effect".into(),
-                    ParamValue::Text(self.project.game.lightbar.effect.label().to_string()),
+                    ParamValue::Text(self.project.game.lightbar.effect.slug().to_string()),
                 );
                 r.publish(RemoteState {
                     name: self.project.name.clone(),

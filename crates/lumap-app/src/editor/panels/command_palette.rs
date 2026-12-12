@@ -44,6 +44,7 @@ impl PaletteState {
 }
 
 enum CommandOp {
+    Bus(lumap_core::command::Command),
     GoStep(Step),
     GoShowTab(ShowTab),
     ToggleGrid,
@@ -54,23 +55,17 @@ enum CommandOp {
     ToggleFocusMap,
     ToggleFocusPreview,
     ToggleDeadZones,
-    SelectSurface(String),
-    GoCue(String),
     ApplySpot(PathBuf),
     OpenSettings,
     OpenHelp,
     OpenSaveSpot,
     GoLive,
-    Blackout,
-    Identify,
     ToggleProjectors,
     Save,
     ScanAll,
     AlignCheck,
     ToggleCoach,
     PlayRoomBreaker,
-    StopRoomBreaker,
-    ToggleAmbient,
     AmbientPreset(crate::editor::state::ambient::AmbientPreset),
     ApplySnow,
     RescanDisplays,
@@ -177,8 +172,24 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ("Scan the room (every projector)", CommandOp::ScanAll),
         ("Check projector drift / alignment", CommandOp::AlignCheck),
         ("Go live (Show Mode)", CommandOp::GoLive),
-        ("Toggle Blackout", CommandOp::Blackout),
-        ("Identify projectors", CommandOp::Identify),
+        (
+            "Toggle Blackout",
+            CommandOp::Bus(lumap_core::command::Command::ToggleBlackout),
+        ),
+        (
+            "Identify projectors",
+            CommandOp::Bus(lumap_core::command::Command::Identify),
+        ),
+        (
+            "Hold / release projector wall snapshot",
+            CommandOp::Bus(lumap_core::command::Command::SetWallHeld {
+                held: !editor.stage.wall_held,
+            }),
+        ),
+        (
+            "Push canvas edits to held wall",
+            CommandOp::Bus(lumap_core::command::Command::PushToWall),
+        ),
         (
             "Show / hide projector preview windows",
             CommandOp::ToggleProjectors,
@@ -189,8 +200,14 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ("Keyboard shortcuts", CommandOp::OpenHelp),
         ("Show / hide coach tips bar", CommandOp::ToggleCoach),
         ("Play Room Breaker", CommandOp::PlayRoomBreaker),
-        ("Stop Room Breaker", CommandOp::StopRoomBreaker),
-        ("Toggle ambient on wall", CommandOp::ToggleAmbient),
+        (
+            "Stop Room Breaker",
+            CommandOp::Bus(lumap_core::command::Command::StopRoomBreaker),
+        ),
+        (
+            "Toggle ambient on wall",
+            CommandOp::Bus(lumap_core::command::Command::ToggleAmbient),
+        ),
         (
             "Ambient preset: Warm room",
             CommandOp::AmbientPreset(crate::editor::state::ambient::AmbientPreset::WarmRoom),
@@ -218,7 +235,7 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             category: "Surface",
             label: format!("Select surface {}", s.id),
             keywords: format!("surface {} {} {}", s.id, s.output, s.source),
-            op: CommandOp::SelectSurface(s.id.clone()),
+            op: CommandOp::Bus(lumap_core::command::Command::SelectSurface { id: s.id.clone() }),
         });
     }
     for c in &editor.project.cues {
@@ -231,7 +248,9 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             category: "Cue",
             label: format!("GO cue {title}"),
             keywords: format!("cue go {} {}", c.id, c.name),
-            op: CommandOp::GoCue(c.id.clone()),
+            op: CommandOp::Bus(lumap_core::command::Command::GoCue {
+                id: Some(c.id.clone()),
+            }),
         });
     }
     for m in &state.saved_mappings {
@@ -253,6 +272,23 @@ fn execute(
     actions: &mut Actions,
 ) {
     match op {
+        CommandOp::Bus(cmd) => {
+            if let lumap_core::command::Command::SelectSurface { .. } = &cmd {
+                if !matches!(state.step, Step::Map | Step::Content) {
+                    state.step = Step::Map;
+                }
+            } else if let lumap_core::command::Command::GoCue { .. } = &cmd {
+                state.step = Step::Show;
+                state.show_tab = ShowTab::Show;
+            }
+            let now = editor.sources.time();
+            if let Err(why) = editor.dispatch(
+                lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Palette, cmd),
+                now,
+            ) {
+                editor.status = why;
+            }
+        }
         CommandOp::GoStep(step) => state.step = step,
         CommandOp::GoShowTab(tab) => {
             state.step = Step::Show;
@@ -270,29 +306,11 @@ fn execute(
         CommandOp::ToggleDeadZones => {
             editor.companion.show_dead_zones = !editor.companion.show_dead_zones;
         }
-        CommandOp::SelectSurface(id) => {
-            editor.selection = Selection::Surface { id, mask: None };
-            editor.extra_selected.clear();
-            if !matches!(state.step, Step::Map | Step::Content) {
-                state.step = Step::Map;
-            }
-        }
-        CommandOp::GoCue(id) => {
-            state.step = Step::Show;
-            state.show_tab = ShowTab::Show;
-            let now = editor.sources.time();
-            editor.cue_go_id(&id, now);
-        }
         CommandOp::ApplySpot(path) => actions.apply_mapping = Some(path),
         CommandOp::OpenSettings => state.settings_open = true,
         CommandOp::OpenHelp => state.help = true,
         CommandOp::OpenSaveSpot => state.open_save_mapping(&editor.project.name),
         CommandOp::GoLive => state.golive = true,
-        CommandOp::Blackout => {
-            let now = editor.sources.time();
-            editor.toggle_blackout(now);
-        }
-        CommandOp::Identify => editor.identify(Instant::now()),
         CommandOp::ToggleProjectors => actions.toggle_projectors = true,
         CommandOp::Save => actions.save = true,
         CommandOp::ScanAll => actions.scan = Some((crate::editor::scan::Kind::Full, None)),
@@ -310,10 +328,6 @@ fn execute(
         }
         CommandOp::ToggleCoach => state.coach_dismissed = !state.coach_dismissed,
         CommandOp::PlayRoomBreaker => actions.quick_play_game = true,
-        CommandOp::StopRoomBreaker => editor.stop_builtin_game(),
-        CommandOp::ToggleAmbient => {
-            editor.ambient_toggle();
-        }
         CommandOp::AmbientPreset(preset) => actions.ambient_preset = Some(preset),
         CommandOp::ApplySnow => {
             actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);

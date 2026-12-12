@@ -346,25 +346,35 @@ impl Editor {
                     self.game_settings(|g| g.lightbar.lamp_mode = target);
                 }
                 RuleAction::CueGo { cue } => {
-                    if cue.trim().is_empty() {
-                        self.cue_go_next(now_s);
-                    } else {
-                        self.cue_go_id(cue.trim(), now_s);
-                    }
+                    let id = (!cue.trim().is_empty()).then(|| cue.trim().to_string());
+                    let _ = self.dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::Rule,
+                            lumap_core::command::Command::GoCue { id },
+                        ),
+                        now_s,
+                    );
                 }
                 RuleAction::Ambient { on } => {
-                    self.ambient_show(*on);
+                    let _ = self.dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::Rule,
+                            lumap_core::command::Command::ShowAmbient { on: *on },
+                        ),
+                        now_s,
+                    );
                 }
                 RuleAction::Param { address, value } => {
-                    if let Ok(addr) = ParamAddress::parse(address) {
-                        self.handle_control(
-                            &ParamPatch {
-                                address: addr,
+                    let _ = self.dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::Rule,
+                            lumap_core::command::Command::SetParam {
+                                address: address.clone(),
                                 value: value.clone(),
                             },
-                            now_s,
-                        );
-                    }
+                        ),
+                        now_s,
+                    );
                 }
                 RuleAction::WallToast { text, duration_ms } => {
                     if !self.project.blackout {
@@ -386,28 +396,28 @@ impl Editor {
                     }
                 }
                 RuleAction::Blackout { on } => {
-                    if let Ok(addr) = ParamAddress::parse("/show/blackout") {
-                        self.handle_control(
-                            &ParamPatch {
-                                address: addr,
+                    let _ = self.dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::Rule,
+                            lumap_core::command::Command::SetParam {
+                                address: "/show/blackout".into(),
                                 value: ParamValue::Bool(*on),
                             },
-                            now_s,
-                        );
-                    }
+                        ),
+                        now_s,
+                    );
                 }
                 RuleAction::ShowSurface { surface, visible } => {
-                    if let Ok(addr) =
-                        ParamAddress::parse(&format!("/surface/{}/visible", surface.trim()))
-                    {
-                        self.handle_control(
-                            &ParamPatch {
-                                address: addr,
+                    let _ = self.dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::Rule,
+                            lumap_core::command::Command::SetParam {
+                                address: format!("/surface/{}/visible", surface.trim()),
                                 value: ParamValue::Bool(*visible),
                             },
-                            now_s,
-                        );
-                    }
+                        ),
+                        now_s,
+                    );
                 }
                 RuleAction::FlashSurface {
                     surface,

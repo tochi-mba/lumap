@@ -32,8 +32,6 @@
 
 mod actions;
 pub mod alias;
-mod batch4_routes;
-mod preview_route;
 mod routes;
 mod server;
 

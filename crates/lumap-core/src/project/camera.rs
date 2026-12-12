@@ -232,7 +232,7 @@ impl Zone {
 }
 
 /// An effect drawn from a projector's scan of the room and, for some, the live camera.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RoomEffect {
     /// The room's real edges light up and trace themselves.

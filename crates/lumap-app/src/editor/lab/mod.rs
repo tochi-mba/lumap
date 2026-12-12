@@ -21,7 +21,6 @@ pub(crate) mod lint;
 pub(crate) mod photo;
 pub(crate) mod placed;
 pub mod plugin;
-mod policy;
 pub(crate) mod presenter;
 mod preview;
 pub(crate) mod preview_clip;

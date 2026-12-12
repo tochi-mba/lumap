@@ -26,6 +26,7 @@ pub mod autoshow;
 pub mod blend;
 pub mod cammap;
 pub mod camview;
+pub mod command;
 pub mod companion;
 pub mod cues;
 pub mod game;

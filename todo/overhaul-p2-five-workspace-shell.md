@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/frame.rs, crates/lumap-app/src/editor/panels/inspectors.rs, crates/lumap-app/src/editor/panels/assistant.rs, crates/lumap-app/src/editor/panels/status_bar.rs]
-depends: [overhaul-p2-design-tokens-primitives, overhaul-p1-command-bus]
+depends: [overhaul-p2-design-tokens-primitives]
 added: 2026-12-12
 ---
 Replace the forced 4-step wizard and cramped wrapping toolbars with an invariant 5-workspace studio frame.
