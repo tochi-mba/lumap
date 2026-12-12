@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: scan
 files: []
-depends: [multicam-model]
+depends: []
 added: 2026-12-09
 ---
 On the rig the owner moved one phone to four spots and asked each time whether another view was worth it; the views were scanned and fused by hand (lab-runs/20261209-angle2..4, 20261209-twoview). Wanted, in the app, with ONE camera:

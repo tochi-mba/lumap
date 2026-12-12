@@ -353,6 +353,42 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
     })
 }
 
+/// All configured cameras with their roles, device/address, live status, and busy flags (`GET /lab/cameras.json`).
+pub fn cameras_json(app: &mut LumapApp) -> Value {
+    let mut rows = Vec::new();
+    for slot in app.editor.project.camera.all_slots() {
+        let dev = slot.kind.device_name().to_string();
+        let st = match app.camera.status_for(&dev) {
+            super::super::camera::CameraStatus::Off => json!({ "state": "off" }),
+            super::super::camera::CameraStatus::Starting => json!({ "state": "starting" }),
+            super::super::camera::CameraStatus::On { name, size } => {
+                json!({ "state": "on", "name": name, "size": [size.0, size.1] })
+            }
+            super::super::camera::CameraStatus::Frozen { name, same_frames } => {
+                json!({ "state": "frozen", "name": name, "same_frames": same_frames })
+            }
+            super::super::camera::CameraStatus::Failed(e) => {
+                json!({ "state": "failed", "error": e })
+            }
+        };
+        let busy = app.camera_is_busy(&slot.id) || app.camera_is_busy(&dev);
+        rows.push(json!({
+            "id": slot.id,
+            "name": slot.name,
+            "role": slot.role,
+            "role_label": slot.role.label(),
+            "device": dev,
+            "busy": busy,
+            "status": st,
+        }));
+    }
+    json!({
+        "chosen": app.editor.project.camera.device,
+        "cameras": rows,
+        "available": app.camera.devices().iter().map(|d| json!({ "name": d.name, "id": d.id })).collect::<Vec<_>>(),
+    })
+}
+
 /// Rig ownership, active holds, and camera stream readiness/freshness (`GET /lab/rig`).
 pub fn rig_status(app: &mut LumapApp, now: std::time::Instant) -> Value {
     let scan_running = app.scan_running();

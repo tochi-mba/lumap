@@ -902,7 +902,9 @@ mod validate;
 pub use ambient::{
     day_part, day_part_at, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_LEAVE, OWN_SOURCE,
 };
-pub use camera::{Brush, CameraSetup, PaintInput, RoomEffect, Zone};
+pub use camera::{
+    Brush, CameraKind, CameraRole, CameraSetup, CameraSlot, PaintInput, RoomEffect, Zone,
+};
 pub use clockface::ClockFace;
 pub use demo::demo_project;
 pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};

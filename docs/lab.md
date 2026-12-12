@@ -110,7 +110,11 @@ action list.
   scans reload for a few seconds. The editor checks on its own every 15 s while the camera
   is on (never during a show or scan) and shows "Camera moved N px since the scan" with
   Re-align and Rescan when two checks in a row agree on 2 px or more.
-- `GET /lab/camera.json` returns camera details (`looking` is true while the cameras are still
+- `GET /lab/cameras.json` lists every configured camera slot (`id`, `name`, `role`, `device`,
+  `busy`, `status`) along with `available` devices; `GET /lab/camera.png?camera=<id>`
+  photographs a chosen camera slot or role (`main`, `second_view`, `audience_view`, `drawing`,
+  `film_only`), and `{"do": "camera", "camera": "<id>", ...}` configures or holds a specific
+  camera busy. `GET /lab/camera.json` returns camera details (`looking` is true while the cameras are still
   being listed, when an empty `devices` means "not known yet", and `lag_ms` reports the last
   measured scan lag in milliseconds). `GET /lab/camera.png` (or `?settle_ms=300&frames=3`)
   defaults its settle wait and median frame count from `camera_lag` when query parameters are

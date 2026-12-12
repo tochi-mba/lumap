@@ -281,6 +281,10 @@ pub enum Action {
         /// (`camera 2`). Leave it out to keep the camera in use.
         #[serde(default)]
         device: Option<String>,
+        /// Target camera slot id or role (`main`, `second_view`, `audience_view`, `drawing`,
+        /// `film_only`). Omit for the main camera.
+        #[serde(default)]
+        camera: Option<String>,
         /// Keep the camera open between photos: `true` (30 minutes), a number of seconds, or
         /// `false` to let it close when nothing else uses it. Reopening a phone's camera can
         /// frame the room a little differently, which a scan does not survive.

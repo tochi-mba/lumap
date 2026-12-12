@@ -254,6 +254,8 @@ pub struct ScanSession {
     restore_open: Vec<String>,
     phase: Phase,
     root: PathBuf,
+    aux_slots: Vec<lumap_core::project::CameraSlot>,
+    multicam: Option<super::multicam::MultiCamCapture>,
 }
 
 impl ScanSession {
@@ -338,6 +340,14 @@ impl ScanSession {
             restore_open: editor.open_outputs.clone(),
             phase,
             root,
+            aux_slots: editor
+                .project
+                .camera
+                .view_cameras()
+                .into_iter()
+                .cloned()
+                .collect(),
+            multicam: None,
         }
     }
 
@@ -520,6 +530,10 @@ impl ScanSession {
             let code = self.code_for(w, h);
             let (cw, ch) = stream.size();
             self.decoder = Some(Decoder::new(&code, cw, ch));
+            self.multicam = (!self.aux_slots.is_empty()).then(|| {
+                let pairs: Vec<_> = self.aux_slots.iter().map(|s| (s.clone(), 0u64)).collect();
+                super::multicam::MultiCamCapture::new(code.clone(), &pairs)
+            });
             self.code = Some(code);
             self.frame = 0;
             self.shown = false;
@@ -659,6 +673,15 @@ impl ScanSession {
         }
         if let Some(d) = &mut self.decoder {
             d.add(self.frame, &gray);
+        }
+        if let Some(mc) = &mut self.multicam {
+            let mut streams = Vec::with_capacity(self.aux_slots.len());
+            for slot in &self.aux_slots {
+                if let Some(st) = hub.ensure_through_black(slot.kind.device_name(), now) {
+                    streams.push((slot.id.clone(), st));
+                }
+            }
+            mc.snapshot_streams(self.frame, &streams);
         }
         self.frame += 1;
         self.shown = false;

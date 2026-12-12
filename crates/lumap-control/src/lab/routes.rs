@@ -79,6 +79,7 @@ enum Endpoint {
     Act,
     Camera,
     CameraInfo,
+    Cameras,
     Rig,
     CameraDrift,
     Projector(String),
@@ -119,6 +120,7 @@ impl Endpoint {
             ["", "lab", "act"] => Self::Act,
             ["", "lab", "camera.png"] => Self::Camera,
             ["", "lab", "camera.json"] => Self::CameraInfo,
+            ["", "lab", "cameras.json"] => Self::Cameras,
             ["", "lab", "rig"] => Self::Rig,
             ["", "lab", "camera", "drift"] => Self::CameraDrift,
             ["", "lab", "projector", file] => Self::Projector(id(png(file, path)?, "projector")?),
@@ -190,6 +192,7 @@ impl Endpoint {
             Self::Act => LabRequest::Act(actions(body)?),
             Self::Camera => camera(query)?,
             Self::CameraInfo => LabRequest::CameraInfo,
+            Self::Cameras => LabRequest::Cameras,
             Self::Rig => LabRequest::Rig,
             Self::CameraDrift => LabRequest::CameraDrift,
             Self::Projector(id) => LabRequest::Projector { id },
@@ -264,22 +267,27 @@ fn pairs(query: &str) -> Result<Vec<(&str, &str)>, Refusal> {
 }
 
 fn camera(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
-    let (mut settle_ms, mut frames) = (None, None);
+    let (mut settle_ms, mut frames, mut target) = (None, None, None);
     for &(key, value) in query {
         match key {
             "settle_ms" => settle_ms = Some(number(key, value, 0, MAX_SETTLE_MS)?),
             "frames" => frames = Some(number(key, value, 1, MAX_FRAMES)? as u32),
+            "camera" => target = Some(id(value, "camera")?),
             _ => {
                 return Err((
                     400,
                     format!(
-                        "unknown query parameter `{key}`; camera.png takes settle_ms and frames"
+                        "unknown query parameter `{key}`; camera.png takes settle_ms, frames, and camera"
                     ),
                 ))
             }
         }
     }
-    Ok(LabRequest::Camera { settle_ms, frames })
+    Ok(LabRequest::Camera {
+        settle_ms,
+        frames,
+        camera: target,
+    })
 }
 
 fn companion_bool(key: &str, value: &str) -> Result<bool, Refusal> {

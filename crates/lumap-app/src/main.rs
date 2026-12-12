@@ -183,6 +183,8 @@ enum Command {
         #[arg(long, default_value = "127.0.0.1:9001")]
         remote: String,
     },
+    /// Claude room assistant CLI (`fix-scan`, `chat`, `eval`, `prompts`).
+    Assistant(cli::AssistantArgs),
 }
 
 fn main() -> ExitCode {
@@ -267,6 +269,7 @@ fn main() -> ExitCode {
             baked_warp,
         }) => cli::export_stage(&project, &out, baked_warp),
         Some(Command::McpCompanion { remote }) => cli::mcp_companion(&remote),
+        Some(Command::Assistant(assistant)) => cli::assistant(&assistant),
     };
     match result {
         Ok(code) => code,
@@ -351,5 +354,20 @@ mod launch_tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn assistant_cli_subcommands_parse_and_check_prompts() {
+        let prompts = Args::try_parse_from(["lumap", "assistant", "prompts", "--check"]).unwrap();
+        let Some(Command::Assistant(a)) = prompts.command else {
+            panic!("expected Assistant command");
+        };
+        assert_eq!(cli::assistant(&a).unwrap(), ExitCode::SUCCESS);
+
+        let eval = Args::try_parse_from(["lumap", "assistant", "eval"]).unwrap();
+        let Some(Command::Assistant(e)) = eval.command else {
+            panic!("expected Assistant command");
+        };
+        assert_eq!(cli::assistant(&e).unwrap(), ExitCode::SUCCESS);
     }
 }

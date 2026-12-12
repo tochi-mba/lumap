@@ -5,6 +5,103 @@ use crate::cammap::CamMap;
 use crate::geom::Vec2;
 use serde::{Deserialize, Serialize};
 
+/// Purpose/role of a camera in a multi-camera setup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CameraRole {
+    /// Main room camera used for the whole-room canvas, Map step, crops, and checks.
+    #[default]
+    Main,
+    /// Secondary room angle joining scans to fill blind spots and glare.
+    SecondView,
+    /// Camera placed at the audience seat to preview "looks right from here".
+    AudienceView,
+    /// Desk-facing camera reserved for hand gestures and paint strokes.
+    Drawing,
+    /// Extra camera recorded alongside main angles for multi-cut show films.
+    FilmOnly,
+}
+
+impl CameraRole {
+    /// Every camera role in menu order.
+    pub const ALL: [Self; 5] = [
+        Self::Main,
+        Self::SecondView,
+        Self::AudienceView,
+        Self::Drawing,
+        Self::FilmOnly,
+    ];
+
+    /// Short badge label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Main => "Main",
+            Self::SecondView => "Second view",
+            Self::AudienceView => "Audience view",
+            Self::Drawing => "Drawing",
+            Self::FilmOnly => "Film only",
+        }
+    }
+
+    /// Plain-language purpose shown in Setup's Add camera chooser.
+    #[must_use]
+    pub const fn purpose(self) -> &'static str {
+        match self {
+            Self::Main => "Main room view (canvas, map, checks)",
+            Self::SecondView => "Fill blind spots & glare during scans",
+            Self::AudienceView => "Preview how the room looks from a seat",
+            Self::Drawing => "Hand tracking & desk paint",
+            Self::FilmOnly => "Record another angle of the show",
+        }
+    }
+}
+
+/// How a camera is connected.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CameraKind {
+    /// Standard OS/DirectShow/AVFoundation/V4L2 webcam or phone camera stream.
+    Device {
+        /// OS device name or identifier.
+        device: String,
+    },
+    /// Sightline Wi-Fi RTSP/JPEG action camera (`192.168.100.1`).
+    ActionCam {
+        /// Camera IP address (typically `192.168.100.1`).
+        address: String,
+        /// Optional local Wi-Fi adapter IP/interface name to bind to.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        adapter: Option<String>,
+    },
+}
+
+impl CameraKind {
+    /// Displayable device identifier or network address.
+    #[must_use]
+    pub fn device_name(&self) -> &str {
+        match self {
+            Self::Device { device } => device,
+            Self::ActionCam { address, .. } => address,
+        }
+    }
+}
+
+/// Configured camera slot in [`CameraSetup::views`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CameraSlot {
+    /// Stable slot slug (`"main"`, `"side-1"`, etc.).
+    pub id: String,
+    /// Human-friendly display name.
+    pub name: String,
+    /// Hardware backend descriptor.
+    #[serde(flatten)]
+    pub kind: CameraKind,
+    /// Role played by this camera.
+    #[serde(default)]
+    pub role: CameraRole,
+}
+
 /// The camera a show uses and what it watches for.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -17,6 +114,9 @@ pub struct CameraSetup {
     /// How the camera's picture is set upright: turned, flipped and its black bars cut off.
     #[serde(default, skip_serializing_if = "crate::camview::CameraView::is_plain")]
     pub view: crate::camview::CameraView,
+    /// Configured multi-camera slots (`Main`, `SecondView`, `AudienceView`, `Drawing`, `FilmOnly`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<CameraSlot>,
     /// Regions of the camera view that report motion or presence.
     pub zones: Vec<Zone>,
     /// What zones and gestures drive.
@@ -30,8 +130,65 @@ impl CameraSetup {
         self.device.is_empty()
             && self.draw_device.is_empty()
             && self.view.is_plain()
+            && self.views.is_empty()
             && self.zones.is_empty()
             && self.map.mappings.is_empty()
+    }
+
+    /// Resolves the active device/address for `role`, checking `views` before legacy fields.
+    #[must_use]
+    pub fn camera_for(&self, role: CameraRole) -> Option<String> {
+        if let Some(slot) = self.views.iter().find(|v| v.role == role) {
+            let name = slot.kind.device_name();
+            if !name.is_empty() {
+                return Some(name.to_string());
+            }
+        }
+        match role {
+            CameraRole::Main if !self.device.is_empty() => Some(self.device.clone()),
+            CameraRole::Drawing if !self.draw_device.is_empty() => Some(self.draw_device.clone()),
+            _ => None,
+        }
+    }
+
+    /// Returns every auxiliary view camera (`SecondView` and `AudienceView`) configured on the show.
+    #[must_use]
+    pub fn view_cameras(&self) -> Vec<&CameraSlot> {
+        self.views
+            .iter()
+            .filter(|v| matches!(v.role, CameraRole::SecondView | CameraRole::AudienceView))
+            .collect()
+    }
+
+    /// Lists all active camera slots, synthesizing `Main` (`device`) and `Drawing` (`draw_device`)
+    /// entries when they are not already listed in `views`.
+    #[must_use]
+    pub fn all_slots(&self) -> Vec<CameraSlot> {
+        let mut out = self.views.clone();
+        if !self.device.is_empty() && !out.iter().any(|v| v.role == CameraRole::Main) {
+            out.insert(
+                0,
+                CameraSlot {
+                    id: "main".into(),
+                    name: self.device.clone(),
+                    kind: CameraKind::Device {
+                        device: self.device.clone(),
+                    },
+                    role: CameraRole::Main,
+                },
+            );
+        }
+        if !self.draw_device.is_empty() && !out.iter().any(|v| v.role == CameraRole::Drawing) {
+            out.push(CameraSlot {
+                id: "drawing".into(),
+                name: self.draw_device.clone(),
+                kind: CameraKind::Device {
+                    device: self.draw_device.clone(),
+                },
+                role: CameraRole::Drawing,
+            });
+        }
+        out
     }
 }
 
@@ -263,5 +420,33 @@ mod tests {
         let text = toml::to_string(&setup).unwrap();
         let back: CameraSetup = toml::from_str(&text).unwrap();
         assert_eq!(back, setup);
+    }
+
+    #[test]
+    fn old_shows_load_and_roles_resolve_cleanly() {
+        let old: CameraSetup = toml::from_str("device = \"Phone\"\n").unwrap();
+        assert!(old.views.is_empty());
+        assert_eq!(old.camera_for(CameraRole::Main).as_deref(), Some("Phone"));
+        assert_eq!(old.camera_for(CameraRole::SecondView), None);
+        assert_eq!(old.all_slots().len(), 1);
+
+        let mut multi = CameraSetup::default();
+        multi.views.push(CameraSlot {
+            id: "sofa".into(),
+            name: "Sofa ActionCam".into(),
+            kind: CameraKind::ActionCam {
+                address: "192.168.100.1".into(),
+                adapter: Some("Wi-Fi 2".into()),
+            },
+            role: CameraRole::AudienceView,
+        });
+        assert_eq!(multi.view_cameras().len(), 1);
+        assert_eq!(
+            multi.camera_for(CameraRole::AudienceView).as_deref(),
+            Some("192.168.100.1")
+        );
+        let serialized = toml::to_string(&multi).unwrap();
+        let back: CameraSetup = toml::from_str(&serialized).unwrap();
+        assert_eq!(back, multi);
     }
 }

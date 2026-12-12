@@ -10,6 +10,7 @@
 
 mod ambient_sound;
 pub mod assistant;
+pub mod assistant_loop;
 pub mod assistant_tools;
 mod camera;
 mod canvas;

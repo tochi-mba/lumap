@@ -498,6 +498,159 @@ pub fn write_baked_warp_kit(
     Ok(manifest)
 }
 
+/// Arguments for `lumap assistant`.
+#[derive(Debug, Args)]
+pub struct AssistantArgs {
+    /// Assistant action (`fix-scan`, `chat`, `eval`, or `prompts`).
+    #[command(subcommand)]
+    pub command: AssistantCommand,
+}
+
+/// Subcommands under `lumap assistant`.
+#[derive(Debug, clap::Subcommand)]
+pub enum AssistantCommand {
+    /// Diagnose and tighten a room scan using the assistant loop.
+    FixScan {
+        /// Optional show `.lumap.toml` file (loads `<show>.assistant/notes.md`).
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// Reasoning effort (`low`, `high`, or `xhigh`).
+        #[arg(long, default_value = "high")]
+        effort: String,
+        /// Hard USD budget ceiling.
+        #[arg(long, default_value_t = 0.50)]
+        max_budget_usd: f64,
+        /// Allow attaching room photos to model messages.
+        #[arg(long)]
+        allow_photos: bool,
+    },
+    /// Interactive assistant prompt against the loaded show.
+    Chat {
+        /// Question or instruction for the assistant.
+        prompt: String,
+        /// Optional show `.lumap.toml` file.
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// Reasoning effort (`low`, `high`, or `xhigh`).
+        #[arg(long, default_value = "high")]
+        effort: String,
+        /// Hard USD budget ceiling.
+        #[arg(long, default_value_t = 0.50)]
+        max_budget_usd: f64,
+        /// Allow attaching room photos to model messages.
+        #[arg(long)]
+        allow_photos: bool,
+    },
+    /// Run deterministic offline fake-client assistant evaluations.
+    Eval,
+    /// Generate or verify the system prompt derived from `.claude/skills/lumap-show/SKILL.md`.
+    Prompts {
+        /// Verify the generated prompt matches `SKILL.md` without drift (exit 1 on drift).
+        #[arg(long)]
+        check: bool,
+        /// Prompt specialization (`fix-scan`, `chat`, or `eval`).
+        #[arg(long, default_value = "fix-scan")]
+        mode: String,
+    },
+}
+
+/// `lumap assistant <fix-scan|chat|eval|prompts>`.
+pub fn assistant(args: &AssistantArgs) -> anyhow::Result<ExitCode> {
+    use crate::editor::assistant_loop::{
+        build_system_prompt, check_prompt_sync, run_eval_suite, Effort, PromptMode, SKILL_MD,
+    };
+    use crate::editor::assistant_tools::{load_notes, notes_path};
+
+    match &args.command {
+        AssistantCommand::Prompts { check, mode } => {
+            let parsed_mode = PromptMode::parse_mode(mode).map_err(anyhow::Error::msg)?;
+            let generated = build_system_prompt(SKILL_MD, parsed_mode, "");
+            if *check {
+                match check_prompt_sync(SKILL_MD, &generated) {
+                    Ok(()) => {
+                        println!(
+                            "assistant prompts OK ({}, {} bytes)",
+                            parsed_mode.as_str(),
+                            generated.len()
+                        );
+                        Ok(ExitCode::SUCCESS)
+                    }
+                    Err(errors) => {
+                        for err in errors {
+                            eprintln!("prompt drift: {err}");
+                        }
+                        Ok(ExitCode::from(1))
+                    }
+                }
+            } else {
+                println!("{generated}");
+                Ok(ExitCode::SUCCESS)
+            }
+        }
+        AssistantCommand::Eval => {
+            let results = run_eval_suite();
+            let mut failed = 0usize;
+            for (name, res) in results {
+                match res {
+                    Ok(()) => println!("PASS {name}"),
+                    Err(e) => {
+                        eprintln!("FAIL {name}: {e}");
+                        failed += 1;
+                    }
+                }
+            }
+            if failed == 0 {
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Ok(ExitCode::from(1))
+            }
+        }
+        AssistantCommand::FixScan {
+            project,
+            effort,
+            max_budget_usd,
+            allow_photos,
+        }
+        | AssistantCommand::Chat {
+            project,
+            effort,
+            max_budget_usd,
+            allow_photos,
+            ..
+        } => {
+            let parsed_effort = Effort::parse_effort(effort).map_err(anyhow::Error::msg)?;
+            let notes = load_notes(project.as_deref());
+            let mode = match &args.command {
+                AssistantCommand::FixScan { .. } => PromptMode::FixScan,
+                _ => PromptMode::Chat,
+            };
+            let system = build_system_prompt(SKILL_MD, mode, &notes);
+            let notes_file = notes_path(project.as_deref());
+            let has_key = std::env::var_os("ANTHROPIC_API_KEY").is_some_and(|v| !v.is_empty());
+            if !has_key {
+                eprintln!(
+                    "ANTHROPIC_API_KEY is not set; prompt ready ({} bytes, effort={}, budget=${:.2}, photos={}, notes={:?}). Set ANTHROPIC_API_KEY or run `lumap assistant eval` / `lumap assistant prompts --check`.",
+                    system.len(),
+                    parsed_effort.as_str(),
+                    max_budget_usd,
+                    allow_photos,
+                    notes_file
+                );
+                return Ok(ExitCode::from(1));
+            }
+            println!(
+                "assistant ready (mode={}, effort={}, thinking_budget={}, budget=${:.2}, photos={})",
+                mode.as_str(),
+                parsed_effort.as_str(),
+                parsed_effort.thinking_budget_tokens(),
+                max_budget_usd,
+                allow_photos
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
 /// `lumap mcp-companion`: bridges stdio MCP JSON-RPC 2.0 to a running lumap Remote HTTP server.
 pub fn mcp_companion(remote: &str) -> anyhow::Result<ExitCode> {
     lumap_control::mcp::bridge_stdio_to_remote(

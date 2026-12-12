@@ -79,9 +79,14 @@ pub enum LabRequest {
         settle_ms: Option<u64>,
         /// Frames to take the per-pixel median of, or `None` to use the camera-lag default.
         frames: Option<u32>,
+        /// Optional camera slot id, role (`main`, `second_view`, ...), or device name (`camera=<id>`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        camera: Option<String>,
     },
     /// `GET /lab/camera.json`: the camera's size, frame rate and brightness.
     CameraInfo,
+    /// `GET /lab/cameras.json`: all configured camera roles, slots, live statuses, and busy flags.
+    Cameras,
     /// `GET /lab/rig`: who currently holds the camera/projector rig, camera stream state, and
     /// when a camera hold expires.
     Rig,
@@ -293,6 +298,7 @@ impl LabRequest {
             Self::State
                 | Self::Camera { .. }
                 | Self::CameraInfo
+                | Self::Cameras
                 | Self::Rig
                 | Self::CameraDrift
                 | Self::Projector { .. }

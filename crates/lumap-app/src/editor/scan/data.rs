@@ -60,6 +60,8 @@ pub struct ScanData {
     pub features: Vec<room_features::RoomFeature>,
     /// Camera pixels inside the projector beam that received no light, plus occluding edges.
     pub unreached: unreached::UnreachedReport,
+    /// Auxiliary (`SecondView` and `AudienceView`) decodes saved under `<projector>/views/`.
+    pub views: HashMap<String, super::multicam::AuxScanView>,
     /// Lazily cached 48-cell room optics used by AI Companion safe-map and vision simulation.
     optics_cache: std::sync::OnceLock<Arc<lumap_vision::focus::RoomOptics>>,
 }
@@ -322,6 +324,7 @@ impl ScanData {
             lit,
             features,
             unreached,
+            views: HashMap::new(),
             optics_cache: std::sync::OnceLock::new(),
         }
     }
@@ -478,7 +481,11 @@ impl ScanData {
         img.save(self.folder.join("cam2proj.png"))
             .map_err(|e| e.to_string())?;
         let text = toml::to_string(&self.stats).map_err(|e| e.to_string())?;
-        std::fs::write(self.folder.join("scan.toml"), text).map_err(|e| e.to_string())
+        std::fs::write(self.folder.join("scan.toml"), text).map_err(|e| e.to_string())?;
+        if !self.views.is_empty() {
+            super::multicam::save_aux_views(&self.folder, &self.views)?;
+        }
+        Ok(())
     }
 
     /// Reads a scan folder back. Heavy: call it on a worker thread.
@@ -510,6 +517,7 @@ impl ScanData {
             .ok()
             .filter(|s| (s.width, s.height) == (data.corr.cam_w, data.corr.cam_h))
             .unwrap_or_else(|| Rgba::new(0, 0));
+        data.views = super::multicam::load_aux_views(folder);
         Ok(data)
     }
 

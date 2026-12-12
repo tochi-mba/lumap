@@ -452,3 +452,42 @@ fn camera_content_shows_the_camera_chosen_in_setup_and_follows_the_choice() {
     }));
     assert_eq!(h.state().editor.project.camera.device, phone);
 }
+
+#[test]
+fn add_rename_and_change_role_in_cameras_card() {
+    let _settings = settings_guard();
+    let rig = Arc::new(FakeRig::new(vec![
+        FakeCamera::solid("Main Cam (ui test)", 64, 36, CONTENT),
+        FakeCamera::solid("Side Cam (ui test)", 64, 36, CONTENT),
+    ]));
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.cameras = Arc::clone(&rig) as Arc<_>;
+    h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
+    step(&mut h, "1 Setup");
+    h.run_steps(2);
+
+    click(&mut h, "+ Add camera");
+    h.run_steps(1);
+    click(&mut h, "Save camera");
+    h.run_steps(1);
+    assert_eq!(h.state().editor.project.camera.views.len(), 1);
+    assert_eq!(
+        h.state().editor.project.camera.views[0].role,
+        lumap_core::project::CameraRole::SecondView
+    );
+
+    let first_name = h.state().editor.project.camera.views[0].name.clone();
+    let first_id = h.state().editor.project.camera.views[0].id.clone();
+    click(&mut h, &format!("Rename {first_name}"));
+    h.run_steps(1);
+    if let Some((_, draft)) = &mut h.state_mut().panels.cameras_ui.renaming {
+        *draft = "Sofa Seat".into();
+    }
+    click(&mut h, "Save name");
+    h.run_steps(1);
+    assert_eq!(h.state().editor.project.camera.views[0].name, "Sofa Seat");
+
+    click(&mut h, &format!("Remove {first_id}"));
+    h.run_steps(1);
+    assert!(h.state().editor.project.camera.views.is_empty());
+}

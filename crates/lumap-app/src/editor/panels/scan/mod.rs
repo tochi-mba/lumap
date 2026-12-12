@@ -132,6 +132,20 @@ fn sheet_body(
         Phase::Showing | Phase::Decoding => {
             stage::show(ui, session, progress, max_h, state);
             meters::show(ui, session, progress);
+            let aux_views = editor.project.camera.view_cameras();
+            if !aux_views.is_empty() {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new("Participating cameras:").weak().small());
+                    for slot in aux_views {
+                        crate::theme::pill_tone(
+                            ui,
+                            &format!("{} ({})", slot.name, slot.role.label()),
+                            crate::theme::PillTone::Signal,
+                        );
+                    }
+                });
+            }
             if progress.phase == Phase::Showing {
                 ui.add_space(6.0);
                 if ui.button("Stop scanning").clicked() {

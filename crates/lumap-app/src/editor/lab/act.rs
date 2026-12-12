@@ -354,8 +354,14 @@ fn apply(
             app.panels.lab.upcoming = None;
             return Ok(Some(json!({ "pace": pace })));
         }
-        Action::Camera { device, hold, busy } => {
-            return rig::camera(app, device.as_deref(), *hold, *busy, now).map(Some);
+        Action::Camera {
+            device,
+            camera,
+            hold,
+            busy,
+        } => {
+            return rig::camera(app, device.as_deref(), camera.as_deref(), *hold, *busy, now)
+                .map(Some);
         }
         Action::CameraRotation { degrees, mirror } => {
             return rig::rotate_camera(app, *degrees, *mirror, now).map(Some);

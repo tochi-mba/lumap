@@ -12,6 +12,7 @@ pub mod beacon;
 pub mod closer;
 mod data;
 mod detail;
+pub mod multicam;
 pub mod preview;
 pub mod reorient;
 pub mod reveal;

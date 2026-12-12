@@ -71,6 +71,8 @@ pub struct LiveState {
     pub camera_hold: Option<Instant>,
     /// The camera is held off (`{"do": "camera", "busy": true}`): nothing opens it.
     pub camera_busy: bool,
+    /// Per-camera busy locks keyed by camera slot id or device name.
+    pub busy_cameras: std::collections::HashSet<String>,
     /// What the next recording's file is called, in place of the show's name.
     pub record_name: Option<String>,
     /// The alignment check: running, or what it found.
@@ -154,13 +156,85 @@ impl LumapApp {
         self.live.awake.is_some()
     }
 
+    /// Returns true when all cameras are busy or the specific `id_or_device` is marked busy.
+    #[must_use]
+    pub(crate) fn camera_is_busy(&self, id_or_device: &str) -> bool {
+        self.live.camera_busy || self.live.busy_cameras.contains(id_or_device)
+    }
+
+    /// Updates global or per-camera busy state and closes any matching open stream.
+    pub(crate) fn set_camera_busy(&mut self, id_or_device: Option<&str>, busy: bool) {
+        match id_or_device {
+            None => {
+                self.live.camera_busy = busy;
+                if busy {
+                    self.live.camera_hold = None;
+                    self.camera.close();
+                } else {
+                    self.live.busy_cameras.clear();
+                }
+            }
+            Some(key) => {
+                if busy {
+                    self.live.busy_cameras.insert(key.to_string());
+                    self.camera.close_device(key);
+                } else {
+                    self.live.busy_cameras.remove(key);
+                }
+            }
+        }
+    }
+
+    /// Resolves the device name configured for `role` (`Main`, `SecondView`, `AudienceView`,
+    /// `Drawing`, `FilmOnly`), returning `None` if unassigned or held busy.
+    pub(crate) fn camera_for_role(
+        &mut self,
+        role: lumap_core::project::CameraRole,
+    ) -> Option<String> {
+        let slot_match = self
+            .editor
+            .project
+            .camera
+            .views
+            .iter()
+            .find(|v| v.role == role)
+            .map(|v| (v.id.clone(), v.kind.device_name().to_string()));
+        if let Some((id, dev)) = slot_match {
+            if self.camera_is_busy(&id) || self.camera_is_busy(&dev) {
+                return None;
+            }
+            return self.camera.resolve_kept(&dev);
+        }
+        let chosen = self.editor.project.camera.camera_for(role)?;
+        if self.camera_is_busy(&chosen) {
+            return None;
+        }
+        self.camera.resolve_kept(&chosen)
+    }
+
     /// The show's camera (its choice, or the first one), if there is a camera at all. `None`
     /// too while the cameras are still being listed and the show has not chosen one.
     pub(crate) fn camera_device(&mut self) -> Option<String> {
         if self.live.camera_busy {
             return None;
         }
+        if let Some(slot) = self
+            .editor
+            .project
+            .camera
+            .views
+            .iter()
+            .find(|v| v.role == lumap_core::project::CameraRole::Main)
+        {
+            if self.camera_is_busy(&slot.id) || self.camera_is_busy(slot.kind.device_name()) {
+                return None;
+            }
+            return self.camera.resolve_kept(slot.kind.device_name());
+        }
         let chosen = self.editor.project.camera.device.clone();
+        if !chosen.is_empty() && self.camera_is_busy(&chosen) {
+            return None;
+        }
         self.camera.resolve_kept(&chosen)
     }
 

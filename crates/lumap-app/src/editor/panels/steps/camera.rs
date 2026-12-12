@@ -9,8 +9,221 @@ use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText, Stroke};
 use std::time::Instant;
 
+/// Inline UI state for Setup's multi-camera list & Add camera sheet.
+#[derive(Debug, Default, Clone)]
+pub struct CamerasUiState {
+    /// Whether the inline Add camera sheet is open.
+    pub adding: bool,
+    /// Draft human name in the Add camera sheet.
+    pub draft_name: String,
+    /// Selected OS device name in the Add camera sheet.
+    pub draft_device: String,
+    /// Chosen purpose/role in the Add camera sheet.
+    pub draft_role: lumap_core::project::CameraRole,
+    /// Active inline rename `(slot_id, draft_text)`.
+    pub renaming: Option<(String, String)>,
+}
+
 /// How often the preview texture refreshes.
 const PREVIEW_EVERY: f64 = 0.1;
+
+/// Renders configured camera role rows and the `"+ Add camera"` inline sheet.
+fn cameras_list_and_add_sheet(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &CameraHub,
+    state: &mut PanelState,
+    names: &[String],
+) {
+    use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+    let slots = editor.project.camera.views.clone();
+    if !slots.is_empty() {
+        ui.separator();
+        ui.label(RichText::new("Additional & role cameras").weak().small());
+    }
+    for slot in &slots {
+        let dev = slot.kind.device_name();
+        let st = hub.status_for(dev);
+        ui.group(|ui| {
+            ui.horizontal_wrapped(|ui| {
+                let is_renaming = state
+                    .cameras_ui
+                    .renaming
+                    .as_ref()
+                    .is_some_and(|(id, _)| id == &slot.id);
+                if is_renaming {
+                    if let Some((_, draft)) = &mut state.cameras_ui.renaming {
+                        let lbl = ui.label(format!("Rename {}", slot.id));
+                        ui.add(egui::TextEdit::singleline(draft).desired_width(110.0))
+                            .labelled_by(lbl.id);
+                    }
+                    if ui.small_button("Save name").clicked() {
+                        if let Some((rid, draft)) = state.cameras_ui.renaming.take() {
+                            let next = draft.trim().to_string();
+                            if !next.is_empty() {
+                                editor.edit(|p| {
+                                    if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == rid)
+                                    {
+                                        v.name = next;
+                                    }
+                                });
+                            }
+                        }
+                    }
+                } else {
+                    ui.strong(&slot.name);
+                    match st {
+                        CameraStatus::On { .. } => {
+                            crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
+                        }
+                        CameraStatus::Starting => {
+                            crate::theme::pill_tone(
+                                ui,
+                                "starting",
+                                crate::theme::PillTone::Warning,
+                            );
+                        }
+                        CameraStatus::Frozen { .. } => {
+                            crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live);
+                        }
+                        CameraStatus::Failed(_) => {
+                            crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live);
+                        }
+                        CameraStatus::Off => {
+                            ui.label(RichText::new("idle").weak().small());
+                        }
+                    }
+                    if ui
+                        .small_button(format!("Rename {}", slot.name))
+                        .on_hover_text("Rename this camera")
+                        .clicked()
+                    {
+                        state.cameras_ui.renaming = Some((slot.id.clone(), slot.name.clone()));
+                    }
+                }
+            });
+            ui.horizontal_wrapped(|ui| {
+                let mut role = slot.role;
+                egui::ComboBox::from_label(format!("Role for {}", slot.id))
+                    .selected_text(role.label())
+                    .show_ui(ui, |ui| {
+                        for r in CameraRole::ALL {
+                            ui.selectable_value(&mut role, r, r.purpose());
+                        }
+                    });
+                if role != slot.role {
+                    let sid = slot.id.clone();
+                    editor.edit(move |p| {
+                        if let Some(v) = p.camera.views.iter_mut().find(|v| v.id == sid) {
+                            v.role = role;
+                        }
+                    });
+                }
+                if ui.small_button(format!("Remove {}", slot.id)).clicked() {
+                    let sid = slot.id.clone();
+                    editor.edit(move |p| p.camera.views.retain(|v| v.id != sid));
+                }
+            });
+        });
+    }
+
+    if !state.cameras_ui.adding {
+        if ui
+            .small_button("+ Add camera")
+            .on_hover_text("Assign another camera (second view, audience seat, desk paint, film)")
+            .clicked()
+        {
+            state.cameras_ui.adding = true;
+            if state.cameras_ui.draft_device.is_empty() && !names.is_empty() {
+                state.cameras_ui.draft_device = names.last().cloned().unwrap_or_default();
+            }
+            if state.cameras_ui.draft_name.is_empty() {
+                state.cameras_ui.draft_name = "Second view".into();
+            }
+            if state.cameras_ui.draft_role == CameraRole::Main {
+                state.cameras_ui.draft_role = CameraRole::SecondView;
+            }
+        }
+        return;
+    }
+
+    ui.group(|ui| {
+        ui.strong("Add camera");
+        if !names.is_empty() {
+            if !names.contains(&state.cameras_ui.draft_device) {
+                state.cameras_ui.draft_device.clone_from(&names[0]);
+            }
+            egui::ComboBox::from_label("Device")
+                .selected_text(&state.cameras_ui.draft_device)
+                .show_ui(ui, |ui| {
+                    for n in names {
+                        ui.selectable_value(&mut state.cameras_ui.draft_device, n.clone(), n);
+                    }
+                });
+        }
+        egui::ComboBox::from_label("Purpose")
+            .selected_text(state.cameras_ui.draft_role.label())
+            .show_ui(ui, |ui| {
+                for r in CameraRole::ALL {
+                    ui.selectable_value(&mut state.cameras_ui.draft_role, r, r.purpose());
+                }
+            });
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Camera name");
+            ui.add(
+                egui::TextEdit::singleline(&mut state.cameras_ui.draft_name).desired_width(140.0),
+            )
+            .labelled_by(lbl.id);
+        });
+        ui.horizontal(|ui| {
+            if crate::theme::primary_button(ui, "Save camera").clicked() {
+                let raw_name = state.cameras_ui.draft_name.trim().to_string();
+                let name = if raw_name.is_empty() {
+                    state.cameras_ui.draft_role.label().to_string()
+                } else {
+                    raw_name
+                };
+                let base_id = name
+                    .to_ascii_lowercase()
+                    .chars()
+                    .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+                    .collect::<String>()
+                    .trim_matches('-')
+                    .to_string();
+                let base_id = if base_id.is_empty() {
+                    "cam".to_string()
+                } else {
+                    base_id
+                };
+                let mut id = base_id.clone();
+                let mut idx = 2usize;
+                while editor.project.camera.views.iter().any(|v| v.id == id) {
+                    id = format!("{base_id}-{idx}");
+                    idx += 1;
+                }
+                let dev = if state.cameras_ui.draft_device.is_empty() {
+                    names.first().cloned().unwrap_or_default()
+                } else {
+                    state.cameras_ui.draft_device.clone()
+                };
+                let role = state.cameras_ui.draft_role;
+                editor.edit(move |p| {
+                    p.camera.views.push(CameraSlot {
+                        id,
+                        name,
+                        kind: CameraKind::Device { device: dev },
+                        role,
+                    });
+                });
+                state.cameras_ui.adding = false;
+                state.cameras_ui.draft_name.clear();
+            }
+            if ui.button("Cancel camera").clicked() {
+                state.cameras_ui.adding = false;
+            }
+        });
+    });
+}
 
 /// The Camera card at the bottom of Setup's projector list.
 pub fn card(
@@ -184,6 +397,7 @@ pub fn card(
              out. Two or three times as long. A bright room is scanned carefully by itself.",
     );
     controller_scan_controls(ui, editor, state, actions);
+    cameras_list_and_add_sheet(ui, editor, hub, state, &names);
 }
 
 fn controller_scan_controls(

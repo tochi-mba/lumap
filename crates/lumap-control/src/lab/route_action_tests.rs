@@ -64,21 +64,25 @@ fn the_wire_format_of_the_scan_actions() {
         },
         Action::Camera {
             device: None,
+            camera: None,
             hold: Some(Hold::On(true)),
             busy: None,
         },
         Action::Camera {
             device: Some("camera 2".into()),
+            camera: None,
             hold: Some(Hold::For(90.0)),
             busy: None,
         },
         Action::Camera {
             device: None,
+            camera: None,
             hold: Some(Hold::On(false)),
             busy: None,
         },
         Action::Camera {
             device: None,
+            camera: None,
             hold: None,
             busy: Some(true),
         },

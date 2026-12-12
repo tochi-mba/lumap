@@ -28,24 +28,28 @@ fn every_get_route() {
         ok("GET", "/lab/camera.png", ""),
         LabRequest::Camera {
             settle_ms: None,
-            frames: None
+            frames: None,
+            camera: None,
         }
     );
     assert_eq!(
         ok("GET", "/lab/camera.png?settle_ms=0&frames=60", ""),
         LabRequest::Camera {
             settle_ms: Some(0),
-            frames: Some(60)
+            frames: Some(60),
+            camera: None,
         }
     );
     assert_eq!(
-        ok("GET", "/lab/camera.png?&frames=1&", ""),
+        ok("GET", "/lab/camera.png?&frames=1&camera=sofa", ""),
         LabRequest::Camera {
             settle_ms: None,
-            frames: Some(1)
+            frames: Some(1),
+            camera: Some("sofa".into()),
         }
     );
     assert_eq!(ok("GET", "/lab/camera.json", ""), LabRequest::CameraInfo);
+    assert_eq!(ok("GET", "/lab/cameras.json", ""), LabRequest::Cameras);
     assert_eq!(ok("GET", "/lab/camera/drift", ""), LabRequest::CameraDrift);
     assert_eq!(
         ok("GET", "/lab/surface/face/pins", ""),
@@ -694,6 +698,7 @@ fn the_wire_format_of_every_action() {
         Action::Wait { ms: 250 },
         Action::Camera {
             device: Some("Integrated Webcam".into()),
+            camera: None,
             hold: None,
             busy: None,
         },
@@ -779,6 +784,7 @@ fn requests_serialise_for_logs_and_read_back() {
         LabRequest::Camera {
             settle_ms: Some(300),
             frames: Some(3),
+            camera: None,
         },
         LabRequest::ScanImage {
             projector: "left".into(),

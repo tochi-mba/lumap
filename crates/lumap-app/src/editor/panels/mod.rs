@@ -506,6 +506,8 @@ pub struct PanelState {
     pub glare_reports: std::collections::HashMap<String, lumap_vision::glare::GlareReport>,
     /// Mirror of `live.moved_alert` for the moved-projector banner and Redesign wizard.
     pub moved_alert: Option<crate::editor::follow::MovedAlert>,
+    /// Multi-camera Add/Rename card UI state on Setup's Camera card.
+    pub cameras_ui: steps::camera::CamerasUiState,
 }
 
 impl Default for PanelState {
@@ -588,6 +590,7 @@ impl Default for PanelState {
             room_light: None,
             glare_reports: std::collections::HashMap::new(),
             moved_alert: None,
+            cameras_ui: steps::camera::CamerasUiState::default(),
         }
     }
 }

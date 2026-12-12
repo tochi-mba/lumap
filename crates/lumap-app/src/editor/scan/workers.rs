@@ -26,6 +26,7 @@ impl ScanSession {
         let folder = self.root.join(id);
         let id = id.to_string();
         let old = editor.scans.get(&id);
+        let multicam = self.multicam.take();
         std::thread::spawn(move || {
             let settings = if careful {
                 lumap_vision::careful::settings()
@@ -71,6 +72,9 @@ impl ScanSession {
                         data.stats.careful = careful;
                         data.stats.merged = merged;
                         data.sharp = scan.sharp;
+                        if let Some(mc) = multicam {
+                            data.views = mc.finish();
+                        }
                         for t in &data.stats.troubles {
                             log::warn!("{id}'s scan: {}", t.text);
                         }

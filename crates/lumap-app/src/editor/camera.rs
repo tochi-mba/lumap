@@ -378,6 +378,20 @@ impl CameraHub {
         self.wanted.clear();
     }
 
+    /// Stops `device` immediately (without waiting for an idle tick).
+    pub fn close_device(&mut self, device: &str) {
+        self.wanted.retain(|w| w.camera.device() != device);
+    }
+
+    /// Status of a specific `device`, or [`CameraStatus::Off`] when not open.
+    #[must_use]
+    pub fn status_for(&self, device: &str) -> CameraStatus {
+        self.wanted
+            .iter()
+            .find(|w| w.camera.device() == device)
+            .map_or(CameraStatus::Off, Wanted::status)
+    }
+
     /// What the cameras are doing, worst news first: a camera that failed, else frozen, else one
     /// still starting, else the one that is on.
     pub fn status(&self) -> CameraStatus {

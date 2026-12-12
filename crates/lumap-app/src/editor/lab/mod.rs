@@ -46,11 +46,12 @@ const SHOT_TIMEOUT: Duration = Duration::from_secs(5);
 /// instead (2 s after it was asked for).
 const SHOT_FALLBACK: Duration = Duration::from_secs(3);
 /// How long the camera stays open after a lab photo, for the next one.
-const AFTER_PHOTO: Duration = Duration::from_secs(60);
+pub(super) const AFTER_PHOTO: Duration = Duration::from_secs(60);
 
 /// Something a request is waiting for.
-enum Wait {
+pub(super) enum Wait {
     Camera {
+        device: String,
         pending: Pending,
         until: Instant,
         need: usize,
@@ -364,10 +365,26 @@ impl LabCore {
                 done: Vec::new(),
                 announced: false,
             }),
-            LabRequest::Camera { settle_ms, frames } => {
-                let Some(device) = app.camera_device() else {
-                    pending.reply(Reply::Error(409, app.no_camera()));
-                    return;
+            LabRequest::Camera {
+                settle_ms,
+                frames,
+                camera,
+            } => {
+                let device = match camera.as_deref() {
+                    Some(target) => match rig::resolve_slot_device(app, target) {
+                        Ok(d) => d,
+                        Err(e) => {
+                            pending.reply(Reply::Error(409, e));
+                            return;
+                        }
+                    },
+                    None => match app.camera_device() {
+                        Some(d) => d,
+                        None => {
+                            pending.reply(Reply::Error(409, app.no_camera()));
+                            return;
+                        }
+                    },
                 };
                 if app.camera.is_frozen(&device) {
                     pending.reply(Reply::Error(
@@ -399,6 +416,7 @@ impl LabCore {
                     )
                 };
                 self.waits.push(Wait::Camera {
+                    device,
                     pending,
                     until: now + settle,
                     need,
@@ -413,6 +431,7 @@ impl LabCore {
                 });
             }
             LabRequest::CameraInfo => pending.reply(Reply::Json(images::camera_info(app))),
+            LabRequest::Cameras => pending.reply(Reply::Json(images::cameras_json(app))),
             LabRequest::Rig => pending.reply(Reply::Json(images::rig_status(app, now))),
             LabRequest::CameraDrift => self.waits.push(Wait::Drift {
                 pending,
@@ -766,164 +785,7 @@ impl LabCore {
                 until,
                 seen,
             } => drift(app, pending, until, seen, now),
-            Wait::Camera {
-                pending,
-                mut until,
-                need,
-                mut got,
-                mut seen,
-                settle,
-                mut warming,
-                mut level,
-                mut unsteady,
-                retried,
-                deadline,
-            } => {
-                let Some(device) = app.camera_device() else {
-                    pending.reply(Reply::Error(409, app.no_camera()));
-                    return None;
-                };
-                if app.camera.is_frozen(&device) {
-                    pending.reply(Reply::Error(
-                        503,
-                        "The camera is frozen: repeated identical frames.".into(),
-                    ));
-                    return None;
-                }
-                let Some(stream) = app.camera.ensure(&device, now) else {
-                    // The camera opens on a thread of its own: its stream is a few frames away.
-                    if app.camera.starting(&device) && now < deadline {
-                        return Some(Wait::Camera {
-                            pending,
-                            until,
-                            need,
-                            got,
-                            seen,
-                            settle,
-                            warming,
-                            level,
-                            unsteady,
-                            retried,
-                            deadline,
-                        });
-                    }
-                    let why = app.camera.problem(&device).unwrap_or_default();
-                    let why = format!("The camera is not available. {why}");
-                    pending.reply(Reply::Error(503, why.trim_end().into()));
-                    return None;
-                };
-                if let Some(warm_until) = warming {
-                    match warm::judge(stream.latest().as_deref(), now, warm_until) {
-                        warm::Warm::Wait => {
-                            return Some(Wait::Camera {
-                                pending,
-                                until,
-                                need,
-                                got,
-                                seen,
-                                settle,
-                                warming,
-                                level,
-                                unsteady,
-                                retried,
-                                deadline,
-                            });
-                        }
-                        // A phone streamed as a webcam often shows the room again once
-                        // it is opened afresh: once, before giving up.
-                        warm::Warm::GaveUp if !retried => {
-                            log::info!("lab photo: the camera sends no picture; starting it again");
-                            app.camera.restart(&device);
-                            return Some(Wait::Camera {
-                                pending,
-                                until,
-                                need,
-                                got,
-                                seen,
-                                settle,
-                                warming: Some(now + warm::LONGEST),
-                                level,
-                                unsteady,
-                                retried: true,
-                                deadline,
-                            });
-                        }
-                        warm::Warm::GaveUp => {
-                            pending.reply(Reply::Error(503, warm::NO_PICTURE.into()));
-                            return None;
-                        }
-                        // The room is there: the photo settles from now.
-                        warm::Warm::Ready => {
-                            warming = None;
-                            until = now + settle;
-                            seen = stream.frames_seen();
-                        }
-                    }
-                }
-                if now >= until && stream.frames_seen() > seen {
-                    seen = stream.frames_seen();
-                    if let Some(f) = stream.latest() {
-                        // Signs and frames taken while the exposure moves stay out of it.
-                        let patient = now < *unsteady.get_or_insert(now + warm::UNSTEADY);
-                        let still = app.editor.show_mode && !warm::cold(Some(&f));
-                        let verdict = if still {
-                            warm::Take::Keep
-                        } else {
-                            warm::take(&f, level, patient)
-                        };
-                        match verdict {
-                            warm::Take::Keep => {
-                                level = Some(warm::level(&f));
-                                got.push(f);
-                            }
-                            warm::Take::Skip => level = Some(warm::level(&f)),
-                            // A phone that drops to a sign mid-photo often comes back: wait
-                            // for it again (and restart it once) before giving up.
-                            warm::Take::NoPicture if !retried => {
-                                log::info!(
-                                    "lab photo: the picture went cold; waiting for it again"
-                                );
-                                warming = Some(now + warm::LONGEST);
-                                unsteady = None;
-                                level = None;
-                            }
-                            warm::Take::NoPicture => {
-                                pending.reply(Reply::Error(503, warm::NO_PICTURE.into()));
-                                return None;
-                            }
-                        }
-                    }
-                }
-                if got.len() < need {
-                    if now >= deadline {
-                        pending.reply(Reply::Error(
-                            503,
-                            "No fresh camera frame arrived after the request.".into(),
-                        ));
-                        return None;
-                    }
-                    return Some(Wait::Camera {
-                        pending,
-                        until,
-                        need,
-                        got,
-                        seen,
-                        settle,
-                        warming,
-                        level,
-                        unsteady,
-                        retried,
-                        deadline,
-                    });
-                }
-                // The next photo finds the camera framed as this one was.
-                app.hold_camera(now, AFTER_PHOTO);
-                let scans = app.editor.scans.ready();
-                let seq = seen;
-                // The median, the framing and the PNG take a moment: not on the frame.
-                std::thread::spawn(move || pending.reply(images::photo_reply(&got, &scans, seq)));
-                None
-            }
+            wait @ Wait::Camera { .. } => progress::step_camera(app, wait, now),
             Wait::Shot {
                 pending,
                 rx,

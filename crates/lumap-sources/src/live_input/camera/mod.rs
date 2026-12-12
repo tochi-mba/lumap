@@ -18,6 +18,7 @@
 //! makes every attempt on a thread of its own and tries a camera that dropped out again. The
 //! content source ([`open_source`]) is built on one.
 
+pub mod actioncam;
 mod fake;
 mod ffmpeg;
 mod parse;
@@ -27,6 +28,9 @@ mod source;
 mod tests;
 mod view;
 
+pub use actioncam::{
+    ActionCamBackend, ActionCamConfig, RtpJpegReassembler, ACTIONCAM_BUSY_MSG, ACTIONCAM_SIZE,
+};
 pub use fake::{FakeCamera, FakeRig, FrameFn};
 pub use ffmpeg::FfmpegCamera;
 pub use parse::{parse_avfoundation, parse_dshow, parse_v4l2};

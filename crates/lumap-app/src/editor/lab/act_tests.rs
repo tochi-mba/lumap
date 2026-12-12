@@ -96,6 +96,7 @@ fn samples(save_path: &std::path::Path) -> Vec<Action> {
         s(json!({"do": "camera", "device": "camera 1", "hold": true})),
         Action::Camera {
             device: None,
+            camera: None,
             hold: Some(Hold::On(false)),
             busy: None,
         },
