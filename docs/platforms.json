@@ -14,6 +14,7 @@
     { "id": "live-spout", "capability": "Live input from Spout senders", "windows": "supported", "macos": "n/a", "linux": "n/a", "test": "lifecycle" },
     { "id": "live-syphon", "capability": "Live input from Syphon servers", "windows": "n/a", "macos": "planned", "linux": "n/a", "test": "" },
     { "id": "camera", "capability": "Webcam capture and Camera live input", "windows": "supported", "macos": "supported", "linux": "supported", "test": "crates/lumap-sources/src/live_input/camera" },
+    { "id": "actioncam-wifi", "capability": "Action camera Wi-Fi adapter advisor and netsh join without dropping the main camera", "windows": "supported", "macos": "planned", "linux": "planned", "test": "advisor_picks_spare_adapter_and_refuses_main_camera_adapter" },
     { "id": "room-scan", "capability": "Structured-light room scan and measured projector overlap", "windows": "supported", "macos": "supported", "linux": "supported", "test": "crates/lumap-app/src/editor/scan" },
     { "id": "find-surfaces", "capability": "Wall photo, automatic surfaces and object picker", "windows": "supported", "macos": "supported", "linux": "supported", "test": "crates/lumap-vision/src/find" },
     { "id": "camera-realign", "capability": "Camera drift check and one-click projector re-alignment", "windows": "supported", "macos": "supported", "linux": "supported", "test": "the_camera_line_appears_with_a_scan_and_follows_the_drift_check" },

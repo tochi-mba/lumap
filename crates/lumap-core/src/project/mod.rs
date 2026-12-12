@@ -250,6 +250,8 @@ pub enum SourceKind {
     Pet(crate::pet::PetConfig),
     /// Live 3D illusion object (`Globe`, `BoxHole`, `Sprite3d`) rendered for a viewpoint.
     Illusion(crate::illusion::IllusionConfig),
+    /// Live ambient wall widget (timer, countdown, moon/sun, photo frame, quote, to-do, board, weather).
+    Widget(WidgetConfig),
 }
 
 impl SourceKind {
@@ -301,11 +303,12 @@ impl SourceKind {
             Self::NowPlaying(_) => "now-playing",
             Self::Pet(_) => "pet",
             Self::Illusion(_) => "illusion",
+            Self::Widget(_) => "widget",
         }
     }
 
     /// True when this source renders text or crisp panel UI that a full-wall backdrop must stay
-    /// dim underneath (`Clock`, `Notifications`, `DeviceStatus`, `NowPlaying`).
+    /// dim underneath (`Clock`, `Notifications`, `DeviceStatus`, `NowPlaying`, `Widget`).
     #[must_use]
     pub const fn is_text_bearing(&self) -> bool {
         matches!(
@@ -314,6 +317,7 @@ impl SourceKind {
                 | Self::Notifications { .. }
                 | Self::DeviceStatus(_)
                 | Self::NowPlaying(_)
+                | Self::Widget(_)
         )
     }
 }
@@ -898,6 +902,7 @@ mod now_playing;
 mod params;
 mod source_types;
 mod validate;
+pub mod widget;
 
 pub use ambient::{
     day_part, day_part_at, Ambient, DayPart, Hours, Piece, DAY_PARTS, FASTEST_LEAVE, OWN_SOURCE,
@@ -917,6 +922,7 @@ pub use now_playing::{
     NowPlaying, NowPlayingStyle, NOW_PLAYING_PEAK, NOW_PLAYING_WIDE, NOW_PLAYING_WIDE_RANGE,
 };
 pub use source_types::{GeneratorKind, Playback, TestPattern};
+pub use widget::{WidgetConfig, WidgetKind, WidgetStyle};
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]

@@ -29,6 +29,7 @@ pub mod homography;
 pub mod image;
 pub mod lens;
 pub mod letters;
+pub mod merge;
 pub mod motion;
 pub mod outline;
 pub mod overlap;

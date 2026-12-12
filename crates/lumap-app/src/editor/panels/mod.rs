@@ -508,6 +508,8 @@ pub struct PanelState {
     pub moved_alert: Option<crate::editor::follow::MovedAlert>,
     /// Multi-camera Add/Rename card UI state on Setup's Camera card.
     pub cameras_ui: steps::camera::CamerasUiState,
+    /// Guided 1-camera walkaround mode state & 3D orbit room preview.
+    pub walkaround: super::scan::walkaround::WalkaroundState,
 }
 
 impl Default for PanelState {
@@ -591,6 +593,7 @@ impl Default for PanelState {
             glare_reports: std::collections::HashMap::new(),
             moved_alert: None,
             cameras_ui: steps::camera::CamerasUiState::default(),
+            walkaround: super::scan::walkaround::WalkaroundState::default(),
         }
     }
 }
@@ -736,6 +739,7 @@ fn describe(kind: &SourceKind) -> String {
         SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
         SourceKind::Pet(pet) => format!("Mote pet ({})", pet.pose.label()),
         SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
+        SourceKind::Widget(w) => format!("{} widget", w.kind.label()),
     }
 }
 

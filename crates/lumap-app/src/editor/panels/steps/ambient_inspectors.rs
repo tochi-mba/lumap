@@ -329,6 +329,100 @@ pub fn pet_or_illusion_controls(
     }
 }
 
+/// Live inspector controls for [`SourceKind::Widget`].
+pub fn widget_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
+    use lumap_core::project::{WidgetKind, WidgetStyle};
+    let SourceKind::Widget(cfg) = kind else {
+        return;
+    };
+    ui.separator();
+    let mut next = cfg.clone();
+    let mut changed = false;
+    let mut discrete = false;
+
+    egui::ComboBox::from_label("Widget kind")
+        .selected_text(next.kind.label())
+        .show_ui(ui, |ui| {
+            for k in WidgetKind::ALL {
+                if ui.selectable_value(&mut next.kind, k, k.label()).changed() {
+                    changed = true;
+                    discrete = true;
+                }
+            }
+        });
+    egui::ComboBox::from_label("Widget style")
+        .selected_text(next.style.label())
+        .show_ui(ui, |ui| {
+            for s in WidgetStyle::ALL {
+                if ui.selectable_value(&mut next.style, s, s.label()).changed() {
+                    changed = true;
+                }
+            }
+        });
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Title");
+        if ui
+            .text_edit_singleline(&mut next.title)
+            .labelled_by(lbl.id)
+            .changed()
+        {
+            changed = true;
+        }
+    });
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Text");
+        if ui
+            .text_edit_singleline(&mut next.text)
+            .labelled_by(lbl.id)
+            .changed()
+        {
+            changed = true;
+        }
+    });
+    if next.kind == WidgetKind::TimerPomodoro {
+        let mut mins = next.minutes as f32;
+        let r = ui.add(egui::Slider::new(&mut mins, 1.0..=90.0).text("Minutes"));
+        if r.changed() {
+            next.minutes = mins.round().max(1.0) as u32;
+            changed = true;
+        }
+        finish_drag(editor, &r);
+    } else if next.kind == WidgetKind::Countdown {
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Target date");
+            if ui
+                .text_edit_singleline(&mut next.target_date)
+                .labelled_by(lbl.id)
+                .changed()
+            {
+                changed = true;
+            }
+        });
+    } else if matches!(next.kind, WidgetKind::PhotoFrame | WidgetKind::TodoList) {
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Local folder / file");
+            if ui
+                .text_edit_singleline(&mut next.path)
+                .labelled_by(lbl.id)
+                .changed()
+            {
+                changed = true;
+            }
+        });
+    }
+    if next.kind.supports_internet()
+        && ui
+            .checkbox(&mut next.allow_internet, "Allow internet fetch (opt-in)")
+            .changed()
+    {
+        changed = true;
+        discrete = true;
+    }
+    if changed {
+        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next));
+    }
+}
+
 /// How a banner draws its words: its style, its entrance, its plate and its app colours.
 fn banner_controls(ui: &mut egui::Ui, id: &str, look: &mut BannerLook) {
     egui::ComboBox::from_label("Banner style")

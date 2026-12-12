@@ -323,6 +323,31 @@ fn save_gray_file(path: &Path, g: &Gray) -> Result<(), String> {
     img.save(path).map_err(|e| e.to_string())
 }
 
+/// Merges `scan` (Main view) together with every secondary view in `scan.views` into
+/// projector space so blind spots, glare recovery, and surface focus take all cameras into account.
+#[must_use]
+pub fn merge_views(scan: &super::ScanData) -> Option<lumap_vision::merge::MergedProjectorMap> {
+    let mut views = vec![lumap_vision::merge::CameraViewInput {
+        camera_id: "main",
+        corr: &scan.corr,
+        white: &scan.white,
+        black: &scan.black,
+        unread: None,
+    }];
+    let mut aux: Vec<(&String, &AuxScanView)> = scan.views.iter().collect();
+    aux.sort_by(|a, b| a.0.cmp(b.0));
+    for (id, v) in aux {
+        views.push(lumap_vision::merge::CameraViewInput {
+            camera_id: id.as_str(),
+            corr: &v.corr,
+            white: &v.white,
+            black: &v.black,
+            unread: None,
+        });
+    }
+    Some(lumap_vision::merge::merge_projector_views(&views))
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

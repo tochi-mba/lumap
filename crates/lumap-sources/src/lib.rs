@@ -32,6 +32,7 @@ pub mod status;
 pub mod style_pack;
 pub mod timepiece;
 pub mod video;
+pub mod widget;
 
 use live_input::camera::CameraBackend;
 use lumap_core::project::{Playback, Project, Source, SourceKind};
@@ -413,6 +414,7 @@ pub fn open_source_with(
         }
         SourceKind::Pet(cfg) => Ok(Box::new(pet::PetSource::new(cfg.clone()))),
         SourceKind::Illusion(cfg) => Ok(Box::new(illusion::IllusionSource::new(cfg.clone()))),
+        SourceKind::Widget(cfg) => Ok(Box::new(widget::WidgetSource::new(cfg.clone()))),
     }
 }
 

@@ -3,6 +3,7 @@
 
 pub mod ambient;
 pub mod ambient_inspectors;
+pub mod ambient_widgets;
 pub mod camera;
 mod companion_canvas;
 pub mod companion_ui;

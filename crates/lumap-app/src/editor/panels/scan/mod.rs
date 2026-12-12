@@ -9,6 +9,7 @@ mod adjust;
 mod done;
 mod meters;
 mod stage;
+pub mod walkaround_ui;
 
 use super::super::scan::{Kind, Phase, Progress, ScanSession};
 use super::super::Editor;
