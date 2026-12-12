@@ -357,7 +357,7 @@ impl LumapApp {
         if self.live.align.busy() {
             return Err("An alignment check is running: wait for it, or stop it.".into());
         }
-        if self.lab.as_ref().is_some_and(|l| l.checking_the_wall()) {
+        if self.lab.checking_the_wall() {
             return Err("A wall check is running: wait for it to finish.".into());
         }
         Ok(())
@@ -513,7 +513,7 @@ impl LumapApp {
             }
         }
         if landed {
-            self.start_reveal(now);
+            self.finish_scan_pipeline(now);
         }
     }
 
@@ -658,7 +658,7 @@ impl LumapApp {
             }
             self.live.outcome = Some(Ok(outcome));
             if after.reveal && !self.editor.show_mode {
-                self.start_reveal(now);
+                self.finish_scan_pipeline(now);
             }
         }
     }

@@ -108,3 +108,28 @@ pub fn ransac(pairs: &[(Vec2, Vec2)], s: &RansacSettings) -> Option<(Homography,
         .collect();
     fit(&inliers).map(|h| (h, best))
 }
+
+/// Fits a homography from `(camera, destination)` pairs after removing `lens` radial distortion.
+pub fn fit_undistorted(
+    pairs: &[(Vec2, Vec2)],
+    lens: &crate::lens::LensDistortion,
+) -> Option<Homography> {
+    let undistorted: Vec<(Vec2, Vec2)> = pairs
+        .iter()
+        .map(|&(cam, dst)| (lens.undistort(cam), dst))
+        .collect();
+    fit(&undistorted)
+}
+
+/// Robustly fits a homography after removing `lens` radial distortion from each camera point.
+pub fn ransac_undistorted(
+    pairs: &[(Vec2, Vec2)],
+    lens: &crate::lens::LensDistortion,
+    s: &RansacSettings,
+) -> Option<(Homography, Vec<bool>)> {
+    let undistorted: Vec<(Vec2, Vec2)> = pairs
+        .iter()
+        .map(|&(cam, dst)| (lens.undistort(cam), dst))
+        .collect();
+    ransac(&undistorted, s)
+}

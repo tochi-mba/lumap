@@ -1,10 +1,208 @@
 //! The content panel's controls for camera content: a room effect (which one, tint, speed),
 //! paint (light or hand, brush, colour, width, fade, clear) and the live camera.
 
-use super::super::super::{camera::CameraHub, Editor};
-use super::super::PanelState;
+use super::super::super::{camera::CameraHub, Editor, Selection};
+use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
-use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
+use lumap_core::project::{
+    BlendMode, Brush, Crop, PaintInput, RoomEffect, Source, SourceKind, Surface,
+};
+use lumap_core::warp::{Quad, WarpKind};
+
+/// Picks the projector to use for a room/paint effect: `preferred` if valid, else the first
+/// projector that has a ready scan, else the first projector in the show.
+#[must_use]
+pub fn target_projector(editor: &Editor, preferred: Option<&str>) -> Option<String> {
+    if let Some(id) = preferred.filter(|p| editor.project.output(p).is_some()) {
+        return Some(id.to_string());
+    }
+    editor
+        .project
+        .outputs
+        .iter()
+        .find(|o| editor.scans.get(&o.id).is_some())
+        .or_else(|| editor.project.outputs.first())
+        .map(|o| o.id.clone())
+}
+
+/// Ensures at least one surface exists on `projector` (creating a full-frame quad if empty) and
+/// opens the projector window when it is placed on a display.
+pub fn ensure_surface_for_tile(editor: &mut Editor, projector: &str) -> Option<String> {
+    if let Some(existing) = editor.project.surfaces_for_output(projector).first() {
+        return Some(existing.id.clone());
+    }
+    let created = editor
+        .add_surface_named(projector, None, None, false)
+        .ok()?;
+    open_placed_window(editor, projector);
+    Some(created)
+}
+
+/// Opens `projector`'s window if it is placed on a display and not yet open.
+pub fn open_placed_window(editor: &mut Editor, projector: &str) {
+    if editor
+        .project
+        .output(projector)
+        .is_some_and(|o| o.placement.is_some())
+        && !editor.open_outputs.iter().any(|o| o == projector)
+    {
+        editor.toggle_output_window(projector);
+    }
+}
+
+/// Puts a room effect (such as `Snow that settles`) live across the entire `projector` frame so
+/// scanned ledges and shadows align 1:1 with the real wall.
+pub fn apply_room_effect(
+    editor: &mut Editor,
+    projector: &str,
+    effect: RoomEffect,
+) -> Result<String, String> {
+    let kind = SourceKind::Room {
+        projector: projector.to_string(),
+        effect,
+        color: [1.0, 1.0, 1.0, 1.0],
+        speed: 1.0,
+    };
+    let status = if editor.scans.get(projector).is_some() {
+        if effect == RoomEffect::Snow {
+            format!("Snow that settles is live on {projector} — settling on scanned ledges")
+        } else {
+            format!(
+                "{} is live on {projector} — reacting to your scanned room",
+                effect.label()
+            )
+        }
+    } else {
+        format!(
+            "{} is live on {projector} — scan the room in Setup so it reacts to real ledges",
+            effect.label()
+        )
+    };
+    apply_full_frame_effect(editor, projector, effect.label(), kind, status)
+}
+
+/// Puts a live wall-painting source (`PaintInput::Light` or `Hand`) across `projector`.
+pub fn apply_paint_effect(
+    editor: &mut Editor,
+    projector: &str,
+    input: PaintInput,
+) -> Result<String, String> {
+    let kind = SourceKind::Paint {
+        projector: projector.to_string(),
+        input,
+        brush: Brush::Neon,
+        color: [0.84, 1.0, 0.25, 1.0],
+        size: 12.0,
+        fade_seconds: 0.0,
+    };
+    let title = match input {
+        PaintInput::Light => "Paint with light",
+        PaintInput::Hand => "Paint with your hand",
+    };
+    let status = format!("{title} is live on {projector}");
+    apply_full_frame_effect(editor, projector, title, kind, status)
+}
+
+fn apply_full_frame_effect(
+    editor: &mut Editor,
+    projector: &str,
+    action_label: &str,
+    kind: SourceKind,
+    status: String,
+) -> Result<String, String> {
+    if editor.project.output(projector).is_none() {
+        return Err(format!("No projector {projector}."));
+    }
+    if editor.show_mode {
+        return Err("Leave show mode before adding a room effect.".into());
+    }
+    let full_warp = WarpKind::Quad(Quad::full_frame());
+    let existing_surface = editor
+        .project
+        .surfaces_for_output(projector)
+        .into_iter()
+        .find(|s| {
+            s.warp == full_warp
+                && editor.project.source(&s.source).is_some_and(|src| {
+                    matches!(src.kind, SourceKind::Room { .. } | SourceKind::Paint { .. })
+                })
+        })
+        .map(|s| s.id.clone());
+
+    let mut chosen_surface = existing_surface.clone().unwrap_or_default();
+    let mut added_source = false;
+    let out = projector.to_string();
+    let ok = editor.edit_named(format!("{action_label} on {projector}"), |p| {
+        let source_id = match p.sources.iter().find(|s| s.kind == kind) {
+            Some(existing) => existing.id.clone(),
+            None => {
+                let fresh = p.fresh_id(kind.label());
+                p.sources.push(Source {
+                    id: fresh.clone(),
+                    kind,
+                });
+                added_source = true;
+                fresh
+            }
+        };
+        if let Some(sid) = &existing_surface {
+            if let Some(surf) = p.surface_mut(sid) {
+                surf.source = source_id;
+                surf.visible = true;
+                surf.opacity = 1.0;
+            }
+            return;
+        }
+        let has_other_visible = p
+            .surfaces_for_output(&out)
+            .iter()
+            .any(|s| s.visible && s.opacity > 0.0);
+        let top_z = p
+            .surfaces
+            .iter()
+            .map(|s| s.z)
+            .max()
+            .unwrap_or(-1)
+            .saturating_add(1);
+        let sid = p.fresh_id("room");
+        chosen_surface = sid.clone();
+        p.surfaces.push(Surface {
+            id: sid,
+            output: out,
+            source: source_id,
+            z: top_z,
+            visible: true,
+            opacity: 1.0,
+            level: 1.0,
+            source_quad: None,
+            pins: Vec::new(),
+            blend_mode: if has_other_visible {
+                BlendMode::Add
+            } else {
+                BlendMode::Normal
+            },
+            crop: Crop::default(),
+            warp: full_warp,
+            masks: Vec::new(),
+            locked: false,
+            face_anchor: None,
+        });
+    });
+    if !ok || chosen_surface.is_empty() {
+        return Err("Could not apply room effect.".into());
+    }
+    if added_source {
+        editor.reload_sources();
+    }
+    editor.selection = Selection::Surface {
+        id: chosen_surface.clone(),
+        mask: None,
+    };
+    editor.extra_selected.clear();
+    open_placed_window(editor, projector);
+    editor.status = status;
+    Ok(chosen_surface)
+}
 
 /// Controls for a `Room`, `Paint` or `Camera` source; nothing for other kinds.
 #[allow(clippy::too_many_lines)]
@@ -15,6 +213,7 @@ pub fn controls(
     kind: &SourceKind,
     camera: &mut CameraHub,
     state: &mut PanelState,
+    actions: &mut Actions,
 ) {
     match kind {
         SourceKind::Room {
@@ -24,7 +223,7 @@ pub fn controls(
             speed,
         } => {
             ui.separator();
-            scan_note(ui, editor, projector);
+            scan_note(ui, editor, projector, *effect == RoomEffect::Snow, actions);
             let mut chosen = *effect;
             egui::ComboBox::from_label("Effect")
                 .selected_text(chosen.label())
@@ -59,7 +258,7 @@ pub fn controls(
             fade_seconds,
         } => {
             ui.separator();
-            scan_note(ui, editor, projector);
+            scan_note(ui, editor, projector, false, actions);
             let mut i = *input;
             egui::ComboBox::from_label("Draw with")
                 .selected_text(i.label())
@@ -207,6 +406,8 @@ fn drawing_camera(
         chosen.clone()
     };
     egui::ComboBox::from_label("Drawing webcam")
+        .width((ui.available_width() - 108.0).clamp(90.0, 180.0))
+        .truncate()
         .selected_text(&device)
         .show_ui(ui, |ui| {
             for name in &names {
@@ -240,10 +441,8 @@ fn drawing_camera(
         .is_none_or(|(at, _)| t - *at >= 0.08)
     {
         if let Some(frame) = stream.latest() {
-            let image = egui::ColorImage::from_rgba_unmultiplied(
-                [frame.width as usize, frame.height as usize],
-                &frame.rgba,
-            );
+            let image =
+                crate::editor::thumbs::downscale_rgba(&frame.rgba, frame.width, frame.height, 480);
             if let Some((at, texture)) = &mut state.camera_tex {
                 texture.set(image, egui::TextureOptions::LINEAR);
                 *at = t;
@@ -288,22 +487,130 @@ fn drawing_camera(
     }
 }
 
-/// Room and paint content need the projector's scan: say so when there is none.
-fn scan_note(ui: &mut egui::Ui, editor: &Editor, projector: &str) {
+/// Room and paint content need the projector's scan: say so when there is none, and offer a
+/// one-click button to scan or open the projector window.
+fn scan_note(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    projector: &str,
+    is_snow: bool,
+    actions: &mut Actions,
+) {
     if editor.scans.get(projector).is_some() {
-        ui.label(
-            RichText::new(format!("Drawn on {projector}'s wall."))
-                .weak()
-                .small(),
-        );
+        let msg = if is_snow {
+            format!("Settling on {projector}'s scanned ledges & edges.")
+        } else {
+            format!("Drawn on {projector}'s scanned wall.")
+        };
+        ui.horizontal_wrapped(|ui| {
+            crate::theme::pill_tone(ui, "Scan ready", crate::theme::PillTone::Signal);
+            ui.label(RichText::new(msg).weak().small());
+        });
     } else if editor.scans.loading(projector) {
         ui.label(RichText::new("Loading the scan…").weak().small());
     } else {
-        ui.colored_label(
-            crate::theme::LIVE,
-            format!("{projector} has no scan yet: scan the room in step 1, Setup."),
-        );
+        ui.horizontal_wrapped(|ui| {
+            ui.colored_label(
+                crate::theme::LIVE,
+                format!("{projector} has no scan yet — falling without ledges."),
+            );
+            if ui.small_button("Scan the room").clicked() {
+                actions.scan = Some((crate::editor::scan::Kind::Full, Some(projector.to_string())));
+            }
+        });
     }
+    if !editor.open_outputs.iter().any(|o| o == projector)
+        && ui
+            .small_button(format!("Open {projector} window"))
+            .on_hover_text("Open the live projector window on its display")
+            .clicked()
+    {
+        actions.open_output = Some(projector.to_string());
+    }
+}
+
+/// Renders the `Room-aware effects` section (Snow, Trace, Shadow fill, Bouncing light, Paint,
+/// Camera, Design on the room, and Room features) inside the Content library.
+pub fn library_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    canvas: &mut crate::editor::canvas::CanvasState,
+    query: &str,
+) -> (bool, Option<super::content::Tile>) {
+    use super::content::{grid, matches_query, Tile};
+    use super::content_previews::tile_response;
+    let mut shown_any = false;
+    let mut clicked = None;
+    let room_fx: Vec<RoomEffect> = RoomEffect::ALL
+        .into_iter()
+        .filter(|e| matches_query(query, e.label(), &format!("room {}", e.blurb())))
+        .collect();
+    let paint_fx: Vec<(PaintInput, &str)> = [
+        (PaintInput::Light, "Paint with light"),
+        (PaintInput::Hand, "Paint with your hand"),
+    ]
+    .into_iter()
+    .filter(|(input, name)| matches_query(query, name, &format!("paint {}", input.label())))
+    .collect();
+    let show_cam = matches_query(query, "Camera", "room The camera, live");
+    if !room_fx.is_empty() || !paint_fx.is_empty() || show_cam {
+        shown_any = true;
+        let scans = editor.scans.ready().len();
+        crate::theme::section_header(
+            ui,
+            if scans == 0 {
+                "Room-aware effects · scan needed"
+            } else {
+                "Room-aware effects"
+            },
+        );
+        if scans > 0 {
+            ui.label(
+                RichText::new(format!(
+                    "{scans} projector scan{} ready · click any effect to put it on the whole scanned wall",
+                    if scans == 1 { "" } else { "s" }
+                ))
+                .weak()
+                .small(),
+            );
+        } else {
+            ui.label(
+                RichText::new(
+                    "Scan in Setup once, then effects like Snow that settles react to real ledges.",
+                )
+                .weak()
+                .small(),
+            );
+        }
+        grid(ui, |ui| {
+            for e in room_fx {
+                let (r, _) = tile_response(ui, &Tile::Room(e), e.label(), e.blurb(), |_| None);
+                if r.clicked() {
+                    clicked = Some(Tile::Room(e));
+                }
+            }
+            for (input, name) in paint_fx {
+                let (r, _) = tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
+                if r.clicked() {
+                    clicked = Some(Tile::Paint(input));
+                }
+            }
+            if show_cam {
+                let (r, _) =
+                    tile_response(ui, &Tile::Camera, "Camera", "The camera, live", |_| None);
+                if r.clicked() {
+                    clicked = Some(Tile::Camera);
+                }
+            }
+        });
+        if query.is_empty() {
+            super::roomview::library_section(ui, editor);
+        }
+    }
+    if super::content_features::section(ui, editor, canvas, query) {
+        shown_any = true;
+    }
+    (shown_any, clicked)
 }
 
 fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32; 4], speed: f32) {

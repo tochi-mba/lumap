@@ -18,6 +18,16 @@ pub const MIN_LINE_BPS: u64 = 7_550;
 pub const MIN_REGION_BPS: u64 = 7_350;
 /// Prevent a truncated coverage report from accidentally passing.
 pub const MIN_MEASURED_LINES: u64 = 27_000;
+/// Per-crate minimum line coverage floors (basis points). When a report includes files from a
+/// crate, that crate's total line coverage must stay at or above its floor.
+pub const CRATE_FLOORS: &[(&str, u64)] = &[
+    ("lumap-core", 7_500),
+    ("lumap-vision", 7_000),
+    ("lumap-sources", 6_000),
+    ("lumap-control", 7_000),
+    ("lumap-render", 7_000),
+    ("lumap-app", 6_000),
+];
 
 /// One measured metric of one file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,6 +147,32 @@ pub fn problems(files: &[FileCoverage]) -> Vec<String> {
             "branches: {}/{} covered, below region baseline",
             branches.covered, branches.count
         ));
+    }
+    for &(crate_name, min_bps) in CRATE_FLOORS {
+        let prefix = format!("crates/{crate_name}/");
+        let crate_lines = files
+            .iter()
+            .filter(|f| f.path.starts_with(&prefix) && !EXCLUDED.contains(&f.path.as_str()))
+            .fold(
+                Metric {
+                    count: 0,
+                    covered: 0,
+                },
+                |mut acc, f| {
+                    acc.count += f.lines.count;
+                    acc.covered += f.lines.covered;
+                    acc
+                },
+            );
+        if crate_lines.count > 0 && below(crate_lines, min_bps) {
+            out.push(format!(
+                "{crate_name}: {}/{} lines covered, below {}.{:02}% crate floor",
+                crate_lines.covered,
+                crate_lines.count,
+                min_bps / 100,
+                min_bps % 100
+            ));
+        }
     }
     for excluded in EXCLUDED {
         if !files.iter().any(|f| f.path == *excluded) {
@@ -280,5 +316,38 @@ mod tests {
         assert!(errors
             .iter()
             .any(|error| error.starts_with("incomplete report:")));
+    }
+
+    #[test]
+    fn per_crate_floors_reject_single_crate_regression() {
+        let mk = |path: &str, covered: u64, count: u64| FileCoverage {
+            path: path.into(),
+            lines: Metric { count, covered },
+            regions: Metric {
+                count: 10_000,
+                covered: 8_000,
+            },
+            branches: Metric {
+                count: 0,
+                covered: 0,
+            },
+        };
+        let passing = vec![
+            mk("crates/lumap-core/src/lib.rs", 4_900, 5_000),
+            mk("crates/lumap-vision/src/lib.rs", 3_600, 5_000),
+            mk("crates/lumap-sources/src/lib.rs", 3_800, 5_000),
+            mk("crates/lumap-control/src/lib.rs", 3_800, 5_000),
+            mk("crates/lumap-render/src/lib.rs", 3_800, 5_000),
+            mk("crates/lumap-app/src/lib.rs", 3_500, 5_000),
+        ];
+        assert!(problems(&passing).is_empty(), "{:?}", problems(&passing));
+
+        let mut regressed = passing;
+        regressed[1].lines.covered = 3_000; // 60% < 70% lumap-vision floor, while workspace stays 22,800/30,000 = 76.0% >= 75.5%
+        let errs = problems(&regressed);
+        assert!(
+            errs.iter().any(|e| e.starts_with("lumap-vision:")),
+            "expected lumap-vision floor error, got {errs:?}"
+        );
     }
 }

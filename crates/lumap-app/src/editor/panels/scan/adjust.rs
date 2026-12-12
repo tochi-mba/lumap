@@ -29,6 +29,7 @@ pub(super) fn show(
     ui: &mut egui::Ui,
     session: &ScanSession,
     advice: &[String],
+    max_h: f32,
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
@@ -51,55 +52,91 @@ pub(super) fn show(
         None => state.scan_ui.aim = None,
     }
     let good = view.is_some_and(|v| v.problems.is_empty());
-    let width = (ui.available_width() * 0.62).floor();
-    let size = egui::vec2(width, (width * 9.0 / 16.0).round());
-    ui.horizontal_top(|ui| {
-        let (rect, _) = pane(ui, size, "What the camera sees");
-        let picture = fit(rect, shape);
-        let painter = ui.painter_at(rect);
-        if let Some((_, tex)) = &state.camera_tex {
-            painter.image(tex.id(), picture, uv(), Color32::WHITE);
-        }
-        if let Some(aim) = &state.scan_ui.aim {
-            painter.image(aim.room.id(), picture, uv(), Color32::from_black_alpha(130));
-            let colour = if good { SIGNAL } else { LIVE };
-            painter.image(aim.outline.id(), picture, uv(), colour);
-        }
-        if let Some(view) = view {
-            marks(&painter, picture, view);
-        }
-        caption(&painter, rect, "AIM THE CAMERA");
-        ui.add_space(8.0);
-        ui.vertical(|ui| {
-            ui.label(
-                RichText::new("Fix the camera first")
-                    .family(crate::theme::strong_family())
-                    .size(17.0)
-                    .color(LIVE),
-            );
-            for a in advice {
-                ui.label(a);
-            }
+    let avail_w = ui.available_width();
+    let max_pic_h = (max_h - 150.0).clamp(180.0, 420.0);
+    if avail_w >= 620.0 {
+        let width = (avail_w * 0.58).min(max_pic_h * 16.0 / 9.0).floor();
+        let size = egui::vec2(width, (width * 9.0 / 16.0).round());
+        let side_w = (avail_w - width - 16.0).max(160.0);
+        ui.horizontal_top(|ui| {
+            draw_preview(ui, size, shape, view, good, state);
             ui.add_space(8.0);
-            now(ui, session, good);
-            ui.label(
-                RichText::new("The projector is lit white so you can see what the camera sees.")
-                    .weak()
-                    .small(),
-            );
-            ui.add_space(8.0);
-            ui.horizontal_wrapped(|ui| {
-                if crate::theme::primary_button(ui, "Check again").clicked() {
-                    actions.scan_retry = true;
-                }
-                if ui.button("Scan anyway").clicked() {
-                    actions.scan_accept = true;
-                }
-                if ui.button("Stop scanning").clicked() {
-                    actions.scan_cancel = true;
-                }
+            ui.vertical(|ui| {
+                ui.set_width(side_w);
+                draw_guidance(ui, session, advice, good, actions);
             });
         });
+    } else {
+        let width = avail_w.min(max_pic_h * 16.0 / 9.0).floor();
+        let size = egui::vec2(width, (width * 9.0 / 16.0).round());
+        draw_preview(ui, size, shape, view, good, state);
+        ui.add_space(8.0);
+        draw_guidance(ui, session, advice, good, actions);
+    }
+}
+
+fn draw_preview(
+    ui: &mut egui::Ui,
+    size: egui::Vec2,
+    shape: f32,
+    view: Option<&Framing>,
+    good: bool,
+    state: &PanelState,
+) {
+    let (rect, _) = pane(ui, size, "What the camera sees");
+    let picture = fit(rect, shape);
+    let painter = ui.painter_at(rect);
+    if let Some((_, tex)) = &state.camera_tex {
+        painter.image(tex.id(), picture, uv(), Color32::WHITE);
+    }
+    if let Some(aim) = &state.scan_ui.aim {
+        painter.image(aim.room.id(), picture, uv(), Color32::from_black_alpha(130));
+        let colour = if good { SIGNAL } else { LIVE };
+        painter.image(aim.outline.id(), picture, uv(), colour);
+    }
+    if let Some(view) = view {
+        marks(&painter, picture, view);
+    }
+    caption(&painter, rect, "AIM THE CAMERA");
+}
+
+fn draw_guidance(
+    ui: &mut egui::Ui,
+    session: &ScanSession,
+    advice: &[String],
+    good: bool,
+    actions: &mut Actions,
+) {
+    ui.label(
+        RichText::new("Fix the camera first")
+            .family(crate::theme::strong_family())
+            .size(17.0)
+            .color(LIVE),
+    );
+    for a in advice {
+        ui.add(egui::Label::new(a).wrap());
+    }
+    ui.add_space(8.0);
+    now(ui, session, good);
+    ui.add(
+        egui::Label::new(
+            RichText::new("The projector is lit white so you can see what the camera sees.")
+                .weak()
+                .small(),
+        )
+        .wrap(),
+    );
+    ui.add_space(8.0);
+    ui.horizontal_wrapped(|ui| {
+        if crate::theme::primary_button(ui, "Check again").clicked() {
+            actions.scan_retry = true;
+        }
+        if ui.button("Scan anyway").clicked() {
+            actions.scan_accept = true;
+        }
+        if ui.button("Stop scanning").clicked() {
+            actions.scan_cancel = true;
+        }
     });
 }
 

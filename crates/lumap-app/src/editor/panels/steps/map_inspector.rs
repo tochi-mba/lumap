@@ -141,6 +141,45 @@ pub fn surface_panel(
             }
         });
     }
+    let layer_count = editor.project.surfaces_for_output(&surface.output).len();
+    if layer_count > 1 {
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Layer order");
+            for (btn_lbl, a11y_lbl, tip, op) in [
+                (
+                    "Front",
+                    "Bring layer to front",
+                    "Bring in front of all layers",
+                    (true, 0),
+                ),
+                ("Up", "Move layer up", "Move one layer forward", (false, 1)),
+                (
+                    "Down",
+                    "Move layer down",
+                    "Move one layer behind",
+                    (false, -1),
+                ),
+                (
+                    "Back",
+                    "Send layer to back",
+                    "Send behind all layers",
+                    (false, 0),
+                ),
+            ] {
+                let r = ui.small_button(btn_lbl).on_hover_text(tip);
+                r.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, a11y_lbl)
+                });
+                if r.clicked() {
+                    if op.1 == 0 {
+                        editor.send_surface(id, op.0);
+                    } else {
+                        editor.move_surface(id, op.1);
+                    }
+                }
+            }
+        });
+    }
     pins_section(ui, editor, id);
 
     crate::theme::section_header(ui, "Shape");
@@ -274,6 +313,26 @@ pub fn surface_panel(
             }
             if shared && ui.button("A picture of its own").clicked() {
                 own(editor, &[id.to_string()]);
+            }
+        });
+    }
+    if has_scan {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button("Look closer")
+                .on_hover_text("Re-scan just this surface's area in fine detail")
+                .clicked()
+            {
+                actions.closeup_surface = Some((id.to_string(), state.closeup_slow));
+            }
+            ui.checkbox(&mut state.closeup_slow, "Slowly, for daylight")
+                .on_hover_text("Median 7 settled frames at full brightness for washed-out rooms");
+            if ui
+                .button("Check the outline")
+                .on_hover_text("Project a thin outline on the wall and measure edge alignment")
+                .clicked()
+            {
+                actions.outline_check_surface = Some(id.to_string());
             }
         });
     }

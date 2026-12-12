@@ -96,6 +96,16 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
         state.record_every = Some(every);
     }
     if view.active() {
+        if view.phase == Phase::Waiting {
+            ui.label(
+                RichText::new(format!(
+                    "{}; recording starts automatically when a picture arrives.",
+                    crate::editor::lab::warm::WAKE_PHONE
+                ))
+                .color(crate::theme::SIGNAL)
+                .small(),
+            );
+        }
         if let Some(name) = view.file.as_ref().and_then(|f| f.file_name()) {
             ui.label(RichText::new(name.to_string_lossy()).weak().small());
         }

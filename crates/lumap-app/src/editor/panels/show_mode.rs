@@ -326,6 +326,12 @@ pub fn show_mode_screen(
                                 .color(crate::theme::MUTED),
                         );
                     }
+                    if state.lab.active {
+                        if let Some(line) = &state.lab.last_line {
+                            ui.add_space(4.0);
+                            ui.label(RichText::new(line).small().color(crate::theme::SIGNAL));
+                        }
+                    }
                 });
                 ui.add_space(20.0);
             });

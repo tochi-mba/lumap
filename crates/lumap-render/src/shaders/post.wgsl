@@ -6,6 +6,7 @@ struct PostUniforms {
     curves: vec4<u32>,   // 0 linear, 1 smooth, 2 cosine
     params: vec4<f32>,   // blend gamma, brightness, contrast, output gamma
     params2: vec4<f32>,  // master, blackout, sharpen, unused
+    gain: vec4<f32>,     // R, G, B channel gains, 1.0
 };
 
 @group(0) @binding(0) var<uniform> u: PostUniforms;
@@ -72,7 +73,7 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         * edge(u.widths.w, u.curves.w, 1.0 - y);
     let factor = pow(lin, 1.0 / u.params.x) * clamp(u.params2.x, 0.0, 1.0);
     var c = clamp((c_in - vec3<f32>(0.5)) * u.params.z + vec3<f32>(0.5), vec3<f32>(0.0), vec3<f32>(1.0));
-    c = clamp(c * u.params.y, vec3<f32>(0.0), vec3<f32>(1.0));
+    c = clamp(c * u.params.y * u.gain.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
     if abs(u.params.w - 1.0) >= 1e-9 {
         c = pow(c, vec3<f32>(1.0 / max(u.params.w, 1e-3)));
     }

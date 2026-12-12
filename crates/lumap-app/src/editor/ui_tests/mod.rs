@@ -461,7 +461,7 @@ fn inline_rename_through_the_inspector() {
     // An invalid id is reported and nothing changes.
     let field = h.get_by_role_and_label(Role::TextInput, "Name");
     field.focus();
-    field.type_text(" bad");
+    field.type_text("?bad");
     settle(&mut h);
     h.key_press(Key::Enter);
     settle(&mut h);
@@ -795,12 +795,16 @@ fn snapping_locking_and_click_to_select_on_the_canvas() {
 mod a11y_tests;
 mod align_tests;
 mod ambient_tests;
+mod batch4_tests;
+mod batch5_tests;
 mod camera_tests;
 mod companion_tests;
 mod content_tests;
 mod control_tests;
 mod game_tests;
 mod golive_tests;
+mod lab_batch3_tests;
+mod lab_pill_tests;
 mod layout_tests;
 mod looks_tests;
 mod map_tests;

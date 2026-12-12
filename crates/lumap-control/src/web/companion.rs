@@ -233,6 +233,19 @@ pub(super) fn parse_companion_command(
             let b: CompanionAvatarBody = serde_json::from_str(body).map_err(|e| e.to_string())?;
             Ok(CompanionCommand::SetAvatar(b.path))
         }
+        "/api/companion/avatar_rig" => {
+            let val: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            if val.get("clear").and_then(serde_json::Value::as_bool) == Some(true)
+                || val.is_null()
+                || val.get("rig").is_some_and(serde_json::Value::is_null)
+            {
+                return Ok(CompanionCommand::SetAvatarRig(None));
+            }
+            let rig_val = val.get("rig").cloned().unwrap_or(val);
+            let rig: lumap_core::companion::AvatarRig =
+                serde_json::from_value(rig_val).map_err(|e| e.to_string())?;
+            Ok(CompanionCommand::SetAvatarRig(Some(rig)))
+        }
         "/api/companion/dead_zones" => parse_dead_zone_command(body),
         "/api/companion/vision" => {
             let patch: lumap_core::companion::CompanionVisionPatch =

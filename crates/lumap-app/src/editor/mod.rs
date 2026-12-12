@@ -9,10 +9,15 @@
 )]
 
 mod ambient_sound;
+pub mod assistant;
+pub mod assistant_tools;
 mod camera;
 mod canvas;
 mod displays;
+#[cfg(test)]
+mod e2e_tests;
 mod focus_view;
+pub mod follow;
 mod frame;
 mod handles;
 mod helpers;
@@ -28,6 +33,8 @@ mod moved;
 mod outputs;
 mod pace;
 mod panels;
+mod placed_check;
+mod playlist;
 mod record;
 mod resume;
 mod room;
@@ -234,8 +241,8 @@ pub struct LumapApp {
     vision: Option<vision::Vision>,
     /// Live room and paint content.
     room: room::Runtime,
-    /// The lab's automation API, once started.
-    lab: Option<lab::LabRuntime>,
+    /// In-process lab automation runner, with optional local HTTP server attached (`--lab`).
+    pub(crate) lab: lab::LabCore,
     /// Start the lab on this port on the first frame.
     lab_port: Option<u16>,
     /// Camera state between frames.
@@ -311,7 +318,7 @@ impl LumapApp {
             scan: None,
             vision: None,
             room: room::Runtime::default(),
-            lab: None,
+            lab: lab::LabCore::new(),
             lab_port: launch.lab,
             live: live::LiveState::default(),
             record: record::Recorder::platform(),
@@ -478,6 +485,7 @@ impl LumapApp {
             }
             Pending::New => {
                 self.record_ends_with_its_show();
+                self.reset_placed_check();
                 let cameras = self.editor.cameras.clone();
                 let fresh = Editor::with_cameras(Project::default(), None, cameras);
                 let mut old = std::mem::replace(&mut self.editor, fresh);
@@ -485,9 +493,14 @@ impl LumapApp {
                 self.canvas.reset_view();
                 self.panels.home = true;
             }
+            Pending::NewKeepOutputs => {
+                self.reset_placed_check();
+                let _ = lab::rig::new(self, Some(lumap_control::lab::Keep::Outputs));
+            }
             Pending::Open(path) => match Editor::open_with(&path, self.editor.cameras.clone()) {
                 Ok(mut e) => {
                     self.record_ends_with_its_show();
+                    self.reset_placed_check();
                     e.adopt_services(&mut self.editor);
                     if let Some(auto) = crate::autosave::recoverable(&path) {
                         e.recovery = Some(auto);

@@ -5,14 +5,16 @@ use lumap_control::feedback::OscFeedback;
 use lumap_control::midi::MidiListener;
 use lumap_control::web::RemoteServer;
 use lumap_control::OscServer;
-use lumap_core::ambient::Phase;
-use lumap_core::cues::CueRunner;
-use lumap_core::mask::Mask;
-use lumap_core::midimap::{MidiEvent, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Crop, Playback, Project, SourceKind};
 use lumap_core::undo::{Command, History, SetValue};
-use lumap_core::warp::WarpKind;
+use lumap_core::{
+    ambient::Phase,
+    cues::CueRunner,
+    mask::Mask,
+    midimap::{MidiEvent, MidiMode},
+    warp::WarpKind,
+};
 use lumap_render::scene::MaskCache;
 use lumap_sources::live_input::camera::{self, CameraBackend};
 use lumap_sources::SourceSet;
@@ -316,8 +318,18 @@ pub struct Editor {
     pub(super) remote_dirty: bool,
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
     pub(super) fixed_clock_secs: Option<f64>,
-    /// Cached solar ephemeris keyed by local day, UTC offset, and location bits.
-    pub(super) sun_cache: std::sync::Mutex<Option<SunCacheEntry>>,
+    /// Cache of last solar ephemeris lookup.
+    pub(super) sun_cache:
+        std::sync::Mutex<Option<(SunCacheKey, Option<lumap_core::sun::SunTimes>)>>,
+    /// Measured room luminance from scan black frame, dark camera frame, or phone light sensor.
+    pub room_light: Option<lumap_sources::room_light::RoomLightReading>,
+    /// Per-piece ambient frame lint findings from `/lab/ambient/lint` and `ambient_put`.
+    pub ambient_lint:
+        std::collections::HashMap<String, Vec<lumap_vision::ambient_lint::LintFinding>>,
+    /// Latest remote assistant JSON snapshot for the phone UI.
+    pub(crate) remote_assistant: Option<serde_json::Value>,
+    /// Queued assistant commands sent from the phone remote.
+    pub(crate) pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -329,8 +341,6 @@ pub(super) struct SunCacheKey {
     pub lon_bits: u64,
 }
 
-type SunCacheEntry = (SunCacheKey, Option<lumap_core::sun::SunTimes>);
-
 /// Something the user asked for that would lose unsaved changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pending {
@@ -340,6 +350,8 @@ pub enum Pending {
     InstallUpdate,
     /// Start a new project.
     New,
+    /// Start a new project while keeping the existing outputs, scans, and open windows.
+    NewKeepOutputs,
     /// Open this project.
     Open(PathBuf),
 }
@@ -449,6 +461,10 @@ impl Editor {
                 .as_deref()
                 .and_then(lumap_sources::timepiece::parse_time),
             sun_cache: std::sync::Mutex::new(None),
+            room_light: None,
+            ambient_lint: std::collections::HashMap::new(),
+            remote_assistant: None,
+            pending_phone_assistant: Vec::new(),
         }
         .with_sources(sources)
     }
@@ -585,7 +601,20 @@ impl Editor {
                 self.status = format!("OSC on port {}", s.local_addr().port());
                 self.osc = Some(s);
             }
-            Err(e) => self.status = e.to_string(),
+            Err(e) => {
+                let in_use = matches!(
+                    e,
+                    lumap_control::ControlError::Bind(_, ref io)
+                        if io.kind() == std::io::ErrorKind::AddrInUse
+                );
+                self.status = if in_use {
+                    format!(
+                        "OSC port {port} is already in use by another app. Change it in Step 4 → Control."
+                    )
+                } else {
+                    e.to_string()
+                };
+            }
         }
     }
 
@@ -864,10 +893,67 @@ impl Editor {
     pub fn fresh_id(&self, prefix: &str) -> String {
         self.project.fresh_id(prefix)
     }
+
+    /// White-balance gains from bright unclipped scan pixels.
+    pub fn measure_output_color_gain(&mut self, id: &str) -> Result<[f64; 3], String> {
+        let scan = self
+            .scans
+            .get(id)
+            .ok_or_else(|| format!("Scan projector {id} first to measure a white photo."))?;
+        let gain = measure_white_balance_gain(&scan.photo).ok_or_else(|| {
+            format!("Projector {id}'s scan photo has no bright unclipped pixels to measure.")
+        })?;
+        self.edit(move |p| {
+            if let Some(out) = p.output_mut(id) {
+                out.color.gain = gain;
+            }
+        });
+        self.history.name_top(format!("Measure colour of {id}"));
+        self.status = format!(
+            "Measured white balance for {id}: R {:.2} · G {:.2} · B {:.2}",
+            gain[0], gain[1], gain[2]
+        );
+        Ok(gain)
+    }
 }
 
+/// Computes normalised `[R, G, B]` gains (`0.2..=1.0`) from bright unclipped white-lit pixels.
+#[must_use]
+pub fn measure_white_balance_gain(photo: &lumap_vision::Rgba) -> Option<[f64; 3]> {
+    let pixels: Vec<[u8; 4]> = photo
+        .data
+        .chunks_exact(4)
+        .filter_map(|c| {
+            let max_c = c[0].max(c[1]).max(c[2]);
+            (c[3] >= 128 && (48..252).contains(&max_c)).then_some([c[0], c[1], c[2], max_c])
+        })
+        .collect();
+    if pixels.is_empty() {
+        return None;
+    }
+    let peak = pixels.iter().map(|p| p[3]).max().unwrap_or(0);
+    let floor = (u16::from(peak) / 3).max(48) as u8;
+    let (mut sr, mut sg, mut sb, mut n) = (0.0_f64, 0.0_f64, 0.0_f64, 0u64);
+    for p in pixels.iter().filter(|p| p[3] >= floor) {
+        sr += f64::from(p[0]);
+        sg += f64::from(p[1]);
+        sb += f64::from(p[2]);
+        n += 1;
+    }
+    if n == 0 {
+        return None;
+    }
+    let (mr, mg, mb) = (sr / n as f64, sg / n as f64, sb / n as f64);
+    let min_c = mr.min(mg).min(mb);
+    if min_c <= 1.0 {
+        return None;
+    }
+    let round2 = |v: f64| ((v.clamp(0.2, 1.0)) * 100.0).round() / 100.0;
+    Some([round2(min_c / mr), round2(min_c / mg), round2(min_c / mb)])
+}
 pub mod ambient;
 pub mod companion;
+pub mod companion_mic;
 pub mod companion_view;
 mod control;
 pub mod game;
@@ -879,7 +965,7 @@ pub mod rules;
 mod session;
 
 pub use music::{Transport, CROSSFADE};
-pub use readiness::{Check, Fix, Readiness};
+pub use readiness::{Check, Fix, PlacedReport, Readiness};
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]

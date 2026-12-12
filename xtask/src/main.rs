@@ -355,9 +355,43 @@ fn load_platforms() -> anyhow::Result<Platforms> {
     serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))
 }
 
-/// Whether some Rust source under crates/ or tests/ defines `fn <name>(`.
-fn fn_in_tree(name: &str) -> bool {
+/// Whether `source` defines a `#[test]` function named `name`.
+pub fn test_fn_in_source(source: &str, name: &str) -> bool {
     let needle = format!("fn {name}(");
+    let lines: Vec<&str> = source.lines().collect();
+    for (idx, line) in lines.iter().enumerate() {
+        let Some(pos) = line.find(&needle) else {
+            continue;
+        };
+        let before = line[..pos].trim();
+        if !before.is_empty() && before != "pub" && before != "async" && before != "pub async" {
+            continue;
+        }
+        let mut back = idx;
+        while back > 0 {
+            back -= 1;
+            let trimmed = lines[back].trim();
+            if trimmed.is_empty() || trimmed.starts_with("//") {
+                continue;
+            }
+            if trimmed.starts_with("#[") {
+                if trimmed == "#[test]"
+                    || trimmed.starts_with("#[test(")
+                    || trimmed.contains("::test]")
+                    || trimmed.contains("::test(")
+                {
+                    return true;
+                }
+                continue;
+            }
+            break;
+        }
+    }
+    false
+}
+
+/// Whether some Rust source under crates/ or tests/ defines a `#[test]` `fn <name>(`.
+fn fn_in_tree(name: &str) -> bool {
     let mut stack = vec![root().join("crates"), root().join("tests")];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -370,7 +404,7 @@ fn fn_in_tree(name: &str) -> bool {
                     stack.push(path);
                 }
             } else if path.extension().is_some_and(|e| e == "rs")
-                && std::fs::read_to_string(&path).is_ok_and(|s| s.contains(&needle))
+                && std::fs::read_to_string(&path).is_ok_and(|s| test_fn_in_source(&s, name))
             {
                 return true;
             }
@@ -452,5 +486,15 @@ mod tests {
         assert!(found[0].ends_with(&format!("long.rs: {}", MAX_FILE_LINES + 1)));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(long_files(&root()).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn test_fn_in_source_requires_test_attribute() {
+        let helper = "pub fn helper() {}\n";
+        assert!(!test_fn_in_source(helper, "helper"));
+        let test = "#[test]\n#[ignore]\nfn my_test() {}\n";
+        assert!(test_fn_in_source(test, "my_test"));
+        let spaced = "#[test]\n// why\n\npub async fn asyncish_test() {}\n";
+        assert!(test_fn_in_source(spaced, "asyncish_test"));
     }
 }

@@ -306,6 +306,28 @@ impl Editor {
         Ok(())
     }
 
+    /// Binds an ephemeral `RemoteServer` on `127.0.0.1:0` / `0.0.0.0:0` for E2E tests.
+    #[cfg(test)]
+    #[allow(clippy::unwrap_used)]
+    pub(crate) fn start_ephemeral_remote(&mut self) -> u16 {
+        let server = RemoteServer::bind(0).unwrap();
+        let port = server.addr().port();
+        self.remote = Some(server);
+        self.remote_published_port = None;
+        self.remote_dirty = true;
+        port
+    }
+
+    /// Binds an ephemeral UDP `OscServer` on `127.0.0.1:0` for E2E tests.
+    #[cfg(test)]
+    #[allow(clippy::unwrap_used)]
+    pub(crate) fn start_ephemeral_osc(&mut self) -> u16 {
+        let server = lumap_control::OscServer::bind(("127.0.0.1", 0)).unwrap();
+        let port = server.local_addr().port();
+        self.osc = Some(server);
+        port
+    }
+
     /// URL a phone on the same network can open, when the remote runs.
     pub fn remote_url(&self) -> Option<String> {
         let r = self.remote.as_ref()?;
@@ -358,6 +380,22 @@ impl Editor {
                     restart,
                     std::time::Instant::now(),
                 ),
+                RemoteCommand::RoomLightLux(lux) => {
+                    self.room_light =
+                        Some(lumap_sources::room_light::RoomLightReading::from_lux(lux));
+                    true
+                }
+                RemoteCommand::AmbientStylePack(pack) => {
+                    self.ambient_settings(|a| a.style_pack = pack);
+                    true
+                }
+                other @ (RemoteCommand::AssistantAsk(_)
+                | RemoteCommand::AssistantApprove { .. }
+                | RemoteCommand::AssistantStop) => {
+                    self.pending_phone_assistant.push(other);
+                    self.remote_dirty = true;
+                    true
+                }
             };
             if ok {
                 n += 1;
@@ -449,11 +487,14 @@ impl Editor {
                         has_sound,
                         sound: self.project.ambient.sound,
                         sound_level: self.project.ambient.sound_level,
+                        room_light_luma: self.room_light.map(|rl| rl.luma),
+                        style_pack: self.project.ambient.style_pack,
                     }),
                     companion,
                     companion_zones,
                     companion_events,
                     game,
+                    assistant: self.remote_assistant.clone(),
                 });
             }
         }

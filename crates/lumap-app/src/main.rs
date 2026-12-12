@@ -174,6 +174,12 @@ enum Command {
         #[arg(long, default_value = "stage-kit")]
         out: PathBuf,
     },
+    /// Run a stdio MCP server forwarding Companion tool calls to a running lumap Remote server.
+    McpCompanion {
+        /// Host:port (or http:// URL) of the running lumap Phone Remote server.
+        #[arg(long, default_value = "127.0.0.1:9001")]
+        remote: String,
+    },
 }
 
 fn main() -> ExitCode {
@@ -253,6 +259,7 @@ fn main() -> ExitCode {
         }) => cli::import_mapping(&project, &mapping, out.as_deref()),
         Some(Command::Mappings) => Ok(cli::list_mappings()),
         Some(Command::ExportStage { project, out }) => cli::export_stage(&project, &out),
+        Some(Command::McpCompanion { remote }) => cli::mcp_companion(&remote),
     };
     match result {
         Ok(code) => code,

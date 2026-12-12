@@ -5,6 +5,7 @@
 
 pub mod bake;
 pub mod listen;
+pub mod mixer;
 pub mod player;
 
 use crate::video::{sibling, Tools};

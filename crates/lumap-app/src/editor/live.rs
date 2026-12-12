@@ -4,7 +4,7 @@
 
 use super::scan::{self, Kind, Phase, ScanSession};
 use super::vision::{self, ShadowInput, Vision, Wants};
-use super::{panels, LumapApp};
+use super::{panels, Editor, LumapApp};
 use eframe::egui;
 use lumap_core::cammap::{CamEvent, CamKey, Gesture};
 use lumap_core::geom::Vec2;
@@ -85,6 +85,31 @@ pub struct LiveState {
     pub(crate) beacon: Option<scan::beacon::BeaconScan>,
     /// Start controller beacon localisation automatically once the current room scan lands.
     pub(crate) pending_controller_scan: bool,
+    /// Keeps the controller lightbar dark after an optical beacon scan until leaving Setup/Scan
+    /// or changing the lamp explicitly, so it cannot spoil a following projector scan.
+    pub(crate) beacon_dark_hold: bool,
+    /// Defer post-scan reveal playback until the automatic controller beacon finishes.
+    pub(crate) reveal_after_beacon: bool,
+    /// Running automatic projector white/black position check on open/go-live.
+    pub(crate) auto_placed: Option<super::lab::placed::Run>,
+    /// Scanned projector ids queued for the automatic position check.
+    pub(crate) auto_placed_queue: std::collections::VecDeque<String>,
+    /// Cached projector position verdicts for the go-live preflight checklist.
+    pub(crate) placed_reports: Vec<super::state::PlacedReport>,
+    /// True once the current scanned show has triggered its automatic open/go-live position check.
+    pub(crate) placed_checked_for_show: bool,
+    /// Multi-show playlist coordinator state.
+    pub(crate) playlist: super::playlist::PlaylistState,
+    /// Latest camera glare / stray-light reports keyed by projector id.
+    pub(crate) glare_reports: std::collections::HashMap<String, lumap_vision::glare::GlareReport>,
+    /// Moved-projector alert and redesign proposals when an anchored piece fell off.
+    pub(crate) moved_alert: Option<super::follow::MovedAlert>,
+    /// Periodic projector-follow timer state.
+    pub(crate) follow_watch: super::follow::FollowWatch,
+    /// Dockable Claude assistant sidecar bridge state.
+    pub(crate) assistant: super::assistant::AssistantState,
+    /// Non-blocking microphone wake-word & STT bridge for AI Companion.
+    pub(crate) companion_mic: super::state::companion_mic::CompanionMicHub,
 }
 
 impl LumapApp {
@@ -175,7 +200,8 @@ impl LumapApp {
             return Err("Close-up checks are running: wait for them, or skip them.".into());
         }
         if let Some(why) = self.pace.slow_for_scan(&self.editor.sources) {
-            return Err(why);
+            log::warn!("starting scan while editor is slow (pausing live previews): {why}");
+            self.editor.status = "Pausing live previews for a smooth scan…".into();
         }
         if let Some(s) = &mut self.scan {
             if matches!(s.phase(), Phase::Adjust(_)) {
@@ -195,23 +221,35 @@ impl LumapApp {
             });
         };
         // A projector that is not on a display shows its stripes in a window on this screen,
-        // where the camera cannot see them: scan only the ones that are.
-        let unplaced = self.editor.unplaced_projectors(&self.monitors);
-        let ids: Vec<String> = match projector {
-            Some(p) => vec![p.to_string()],
-            None => self
-                .editor
-                .project
-                .outputs
-                .iter()
-                .filter(|o| !unplaced.contains(&o.id))
-                .filter(|o| match kind {
-                    Kind::Full => o.enabled,
-                    Kind::Drift | Kind::Realign => self.editor.scans.get(&o.id).is_some(),
-                })
-                .map(|o| o.id.clone())
-                .collect(),
+        // where the camera cannot see them: auto-place if a spare display is connected.
+        let mut unplaced = self.editor.unplaced_projectors(&self.monitors);
+        let find_ids = |editor: &Editor, unplaced: &[String]| -> Vec<String> {
+            match projector {
+                Some(p) => vec![p.to_string()],
+                None => editor
+                    .project
+                    .outputs
+                    .iter()
+                    .filter(|o| !unplaced.contains(&o.id))
+                    .filter(|o| match kind {
+                        Kind::Full => o.enabled,
+                        Kind::Drift | Kind::Realign => editor.scans.get(&o.id).is_some(),
+                    })
+                    .map(|o| o.id.clone())
+                    .collect(),
+            }
         };
+        let mut ids = find_ids(&self.editor, &unplaced);
+        if projector.is_none()
+            && kind == Kind::Full
+            && ids.is_empty()
+            && !unplaced.is_empty()
+            && self.monitors.len() > 1
+        {
+            self.editor.place_on_free_displays(&self.monitors);
+            unplaced = self.editor.unplaced_projectors(&self.monitors);
+            ids = find_ids(&self.editor, &unplaced);
+        }
         if ids.is_empty() {
             return Err(match kind {
                 Kind::Full if !unplaced.is_empty() => {
@@ -229,8 +267,13 @@ impl LumapApp {
             Vec::new()
         };
         // A reveal still playing gives its projectors back first: the scan remembers which
-        // windows were open, to put them back the same way.
+        // windows were open, to put them back the same way. Any active controller beacon also
+        // stops and the lightbar turns off before the first stripe hits the wall.
         self.end_reveal();
+        self.live.beacon = None;
+        self.editor.game.beacon_view = None;
+        self.live.reveal_after_beacon = false;
+        self.extinguish_controller_lightbar();
         let root = scan::scan_root(self.editor.path.as_deref());
         self.panels.scan_ui = panels::scan::ScanUi::default();
         self.scan = Some(
@@ -337,17 +380,42 @@ impl LumapApp {
             Phase::Cancelled => Err("The scan was cancelled.".into()),
             Phase::Showing | Phase::Decoding | Phase::Adjust(_) => return,
         });
-        // The scan is in the show: read what it is unsure of close up, then prove it on the
-        // wall.
-        self.after_scan(kind, landed, now);
+        // If a previous controller beacon was recorded in camera view, re-project it onto the
+        // newly scanned projector coordinates now.
         if landed {
-            if std::mem::take(&mut self.live.pending_controller_scan)
-                && self.editor.game.gamepad_state.connected
+            self.reset_placed_check();
+            self.live.placed_checked_for_show = true;
+            let scans = self.editor.scans.ready();
+            if let Some(updated) = self
+                .editor
+                .project
+                .game
+                .controller_location
+                .as_ref()
+                .and_then(|loc| scan::beacon::remap_location(&self.editor.project, &scans, loc))
             {
-                self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+                self.editor
+                    .edit(|p| p.game.controller_location = Some(updated));
             }
         } else {
             self.live.pending_controller_scan = false;
+        }
+        // The scan is in the show: read what it is unsure of close up, locate any controller
+        // beacon if requested, then prove it on the wall.
+        self.after_scan(kind, landed, now);
+    }
+
+    /// Finishes the scan pipeline after scans (and any close-up checks): runs an automatic
+    /// controller beacon first if requested and connected, otherwise starts the reveal now.
+    pub(crate) fn finish_scan_pipeline(&mut self, now: Instant) {
+        if std::mem::take(&mut self.live.pending_controller_scan)
+            && self.editor.game.gamepad_state.connected
+            && !self.editor.show_mode
+        {
+            self.live.reveal_after_beacon = true;
+            self.live.beacon = Some(scan::beacon::BeaconScan::start(now));
+        } else if !self.editor.show_mode {
+            self.start_reveal(now);
         }
     }
 
@@ -427,14 +495,22 @@ impl LumapApp {
         self.tick_scan(now);
         self.tick_closer(now);
         self.tick_align(now);
+        self.tick_placed_check(now);
         let cam_dev = self.camera_device();
-        scan::beacon::tick(
+        let beacon_done = scan::beacon::tick(
             &mut self.live.beacon,
             &mut self.editor,
             &mut self.camera,
             cam_dev.as_deref(),
             now,
         );
+        if beacon_done {
+            self.live.beacon_dark_hold = true;
+            self.extinguish_controller_lightbar();
+            if std::mem::take(&mut self.live.reveal_after_beacon) && !self.editor.show_mode {
+                self.start_reveal(now);
+            }
+        }
         self.watch_camera(now);
         self.followed_camera();
         self.tick_vision(now);

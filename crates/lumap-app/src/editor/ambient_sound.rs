@@ -11,6 +11,7 @@ use lumap_core::project::ambient_sound::{
 };
 use lumap_core::project::{Piece, Project, Surface};
 use lumap_sources::audio::bake::{self, Bake};
+use lumap_sources::audio::mixer::MixedAudioOut;
 use lumap_sources::audio::player::{AudioOut, Ffplay, Play, Voice};
 use lumap_sources::video::Tools;
 use std::collections::hash_map::DefaultHasher;
@@ -18,6 +19,10 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
+
+/// Crossfade duration when swapping day parts (seconds).
+const DAY_PART_CROSSFADE_SECS: f64 = 1.5;
 
 /// How often along a track a moving sound's place is updated, in seconds.
 const STEP: f64 = 0.1;
@@ -79,8 +84,13 @@ enum Ready {
 struct Sounding {
     piece: String,
     key: u64,
-    /// The volume it was started at, in hundredths: another level starts it again.
+    /// The volume it was started or last ramped at, in hundredths.
     volume: i64,
+    voice: Box<dyn Voice>,
+}
+
+struct FadingOut {
+    until: Instant,
     voice: Box<dyn Voice>,
 }
 
@@ -91,6 +101,7 @@ pub struct AmbientSound {
     cache: PathBuf,
     ready: HashMap<u64, Ready>,
     sounding: Vec<Sounding>,
+    fading_out: Vec<FadingOut>,
     died: HashMap<String, u32>,
     /// What was wanted, and from what: read again only when the scene changes.
     wants: Option<(u64, Vec<Want>)>,
@@ -102,8 +113,18 @@ pub struct AmbientSound {
 
 impl Default for AmbientSound {
     fn default() -> Self {
+        let out: Arc<dyn AudioOut> = if cfg!(test) {
+            Arc::new(Ffplay)
+        } else {
+            let mixed = MixedAudioOut::open_system();
+            if mixed.available() {
+                Arc::new(mixed)
+            } else {
+                Arc::new(Ffplay)
+            }
+        };
         Self::new(
-            Arc::new(Ffplay),
+            out,
             ffmpeg(),
             std::env::temp_dir().join("lumap-ambient-sound"),
         )
@@ -119,6 +140,7 @@ impl AmbientSound {
             cache,
             ready: HashMap::new(),
             sounding: Vec::new(),
+            fading_out: Vec::new(),
             died: HashMap::new(),
             wants: None,
             preview: None,
@@ -142,7 +164,22 @@ impl AmbientSound {
     /// Silence, at once.
     pub fn stop(&mut self) {
         self.sounding.clear();
+        self.fading_out.clear();
         self.preview = None;
+    }
+
+    /// Smoothly fades out active ambient sounds over `fade_secs` before dropping them.
+    pub fn fade_out_all(&mut self, fade_secs: f64) {
+        let now = Instant::now();
+        let dur = Duration::from_secs_f64(fade_secs.clamp(0.05, 5.0));
+        for mut s in self.sounding.drain(..) {
+            if s.voice.set_volume_over(0.0, dur.as_secs_f64()) {
+                self.fading_out.push(FadingOut {
+                    until: now + dur,
+                    voice: s.voice,
+                });
+            }
+        }
     }
 
     /// Plays `piece_id`'s sound once (non-looping) at its piece level scaled by room sound level.
@@ -189,9 +226,41 @@ impl AmbientSound {
         hour: Option<f64>,
         today: Option<lumap_core::sun::SunTimes>,
     ) {
+        let mix = if heard { 1.0 } else { 0.0 };
+        self.tick_mix(
+            project,
+            base,
+            mix,
+            false,
+            project.ambient.leave_seconds(),
+            hour,
+            today,
+        );
+    }
+
+    /// Ticks ambient audio with continuous visual `mix` (fading in/out with GO and blackout),
+    /// live glitch-free volume updates, and smooth day-part crossfades.
+    #[allow(clippy::too_many_arguments)]
+    pub fn tick_mix(
+        &mut self,
+        project: &Project,
+        base: &Path,
+        mix: f64,
+        blackout: bool,
+        leave_secs: f64,
+        hour: Option<f64>,
+        today: Option<lumap_core::sun::SunTimes>,
+    ) {
+        let now = Instant::now();
+        self.fading_out
+            .retain_mut(|f| now < f.until && !f.voice.finished());
+
         let a = &project.ambient;
-        if !heard || !a.sound || a.sound_level <= 0.0 {
-            self.stop();
+        let effective_mix = if blackout { 0.0 } else { mix.clamp(0.0, 1.0) };
+        if !a.sound || a.sound_level <= 0.0 || effective_mix <= 1e-4 {
+            if self.sounding.iter().any(|_| true) {
+                self.fade_out_all(leave_secs);
+            }
             return;
         }
         let pieces = project.ambient_pieces_at_with_sun(hour, today);
@@ -212,16 +281,39 @@ impl AmbientSound {
             .map(|(_, w)| w.clone())
             .unwrap_or_default();
         let mut died = Vec::new();
-        self.sounding.retain_mut(|s| {
-            let kept = wants
-                .iter()
-                .any(|w| w.piece == s.piece && w.key == s.key && hundredths(w.volume) == s.volume);
-            if kept && s.voice.finished() {
-                died.push(s.piece.clone());
-                return false;
+        let mut departing = Vec::new();
+        let mut kept_sounding = Vec::with_capacity(self.sounding.len());
+        for mut s in self.sounding.drain(..) {
+            if let Some(w) = wants.iter().find(|w| w.piece == s.piece && w.key == s.key) {
+                if s.voice.finished() {
+                    died.push(s.piece);
+                    continue;
+                }
+                let target = (w.volume * effective_mix).clamp(0.0, 1.0);
+                let target_h = hundredths(target);
+                if target_h != s.volume {
+                    if s.voice.set_volume(target) {
+                        s.volume = target_h;
+                    } else {
+                        // Fall back to voice restart only when backend lacks live volume control.
+                        continue;
+                    }
+                }
+                kept_sounding.push(s);
+            } else {
+                departing.push(s);
             }
-            kept
-        });
+        }
+        self.sounding = kept_sounding;
+        let fade_dur = Duration::from_secs_f64(DAY_PART_CROSSFADE_SECS);
+        for mut s in departing {
+            if s.voice.set_volume_over(0.0, DAY_PART_CROSSFADE_SECS) {
+                self.fading_out.push(FadingOut {
+                    until: now + fade_dur,
+                    voice: s.voice,
+                });
+            }
+        }
         for piece in died {
             *self.died.entry(piece).or_default() += 1;
         }
@@ -232,7 +324,12 @@ impl AmbientSound {
                 continue;
             }
             if self.made(w) {
-                self.start(w);
+                let target = (w.volume * effective_mix).clamp(0.0, 1.0);
+                self.start_at(
+                    w,
+                    target,
+                    if self.fading_out.is_empty() { 0.0 } else { 0.8 },
+                );
             }
         }
     }
@@ -280,20 +377,20 @@ impl AmbientSound {
         false
     }
 
-    fn start(&mut self, w: &Want) {
+    fn start_at(&mut self, w: &Want, volume: f64, fade_in: f64) {
         let play = Play {
             from: 0.0,
             end: f64::INFINITY,
-            fade_in: 0.0,
+            fade_in,
             fade_out: 0.0,
             looping: true,
-            volume: w.volume,
+            volume,
         };
         match self.out.start(&w.job.output, &play) {
             Ok(voice) => self.sounding.push(Sounding {
                 piece: w.piece.clone(),
                 key: w.key,
-                volume: hundredths(w.volume),
+                volume: hundredths(volume),
                 voice,
             }),
             Err(why) => {
@@ -469,5 +566,53 @@ mod tests {
         assert!(!started[0].1.looping);
         assert!((started[0].1.volume - 0.4).abs() < 1e-6);
         assert!(started[0].0.ends_with("chirp.wav"));
+    }
+
+    #[test]
+    fn live_level_changes_without_restart_and_go_fades_out_smoothly() {
+        let out = Arc::new(lumap_sources::audio::player::FakeOut::default());
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("loop.wav");
+        std::fs::write(&wav, b"RIFF").unwrap();
+        let mut mgr = AmbientSound::new(
+            out.clone(),
+            Arc::new(|j| {
+                std::fs::create_dir_all(j.output.parent().unwrap()).unwrap();
+                std::fs::write(&j.output, b"RIFF").unwrap();
+                Ok(())
+            }),
+            dir.path().join("cache"),
+        );
+        let mut p = demo_project();
+        p.ambient.sound_level = 0.8;
+        let sid = p.surfaces[0].id.clone();
+        let src = p.sources[0].id.clone();
+        let mut piece = Piece::new("bird", &sid, &src);
+        let mut ps = PieceSound::new(wav.to_string_lossy().as_ref());
+        ps.level = 1.0;
+        piece.sound = Some(ps);
+        p.ambient.put(piece);
+
+        // First tick starts bake; second finishes Ready::Making & starts 1 voice.
+        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        std::thread::sleep(Duration::from_millis(30));
+        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        assert_eq!(out.started().len(), 1);
+        assert_eq!(mgr.sounding(), vec!["bird"]);
+
+        // Changing room sound_level updates volume live without starting a second voice!
+        p.ambient.sound_level = 0.35;
+        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        assert_eq!(out.started().len(), 1);
+        assert!(out
+            .volume_changes()
+            .iter()
+            .any(|v| (*v - 0.35).abs() < 1e-4));
+
+        // GO sets visual mix -> 0.0: fades out smoothly rather than cutting dead immediately.
+        mgr.tick_mix(&p, dir.path(), 0.0, false, 0.5, None, None);
+        assert!(mgr.sounding().is_empty());
+        assert_eq!(out.stopped(), 0);
+        assert!(out.volume_changes().contains(&0.0));
     }
 }

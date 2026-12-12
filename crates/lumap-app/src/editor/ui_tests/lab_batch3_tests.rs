@@ -1,0 +1,351 @@
+//! Regression tests for Batch 3 lab UX & room-light features:
+//! - Floating lab progress card (`"Stop"`) and Camera hold / busy pills (`"Let it go"` / `"Release"`).
+//! - Presenter navigation, AccessKit focus, and Show Mode suppression.
+//! - Person-comes-first busy waiting, 2 s no-steal guard, AccessKit `Click`, and `Pace`.
+//! - Lab-check GUI parity controls and `"Adapt to room light"`.
+
+#![allow(clippy::unwrap_used, clippy::too_many_lines)]
+
+use super::{click, config_dir, harness, settle, step};
+use crate::editor::panels::shell::Step;
+use crate::editor::scan::ScanData;
+use crate::editor::{Editor, Selection};
+use eframe::egui::Event;
+use egui_kittest::kittest::Queryable;
+use lumap_control::lab::{Action, LabRequest, Pace, Reply, UiEvent};
+use lumap_core::project::demo_project;
+use lumap_vision::correspondence::Correspondence;
+use lumap_vision::graycode::ScanStats;
+use lumap_vision::{Gray, Rgba};
+use std::sync::mpsc::TryRecvError;
+use std::time::{Duration, Instant};
+
+fn tick_lab(h: &mut egui_kittest::Harness<'static, crate::editor::LumapApp>) {
+    let ctx = h.ctx.clone();
+    let app = h.state_mut();
+    let mut lab = std::mem::take(&mut app.lab);
+    lab.tick(app, &ctx, Instant::now());
+    app.lab = lab;
+}
+
+fn synthetic_scan(projector: &str) -> ScanData {
+    let (cw, ch, pw, ph) = (64_u32, 36_u32, 1920_u32, 1080_u32);
+    let n = (cw * ch) as usize;
+    let mut proj = Vec::with_capacity(n);
+    for y in 0..ch {
+        for x in 0..cw {
+            proj.push([
+                (f32::from(x as u16) + 0.5) * (pw as f32 / cw as f32),
+                (f32::from(y as u16) + 0.5) * (ph as f32 / ch as f32),
+            ]);
+        }
+    }
+    let corr = Correspondence {
+        cam_w: cw,
+        cam_h: ch,
+        proj_w: pw,
+        proj_h: ph,
+        proj,
+        confidence: vec![200; n],
+        band: Vec::new(),
+    };
+    let white = Gray {
+        width: cw,
+        height: ch,
+        data: vec![210; n],
+    };
+    let black = Gray {
+        width: cw,
+        height: ch,
+        data: vec![20; n],
+    };
+    let mut color = Rgba::new(cw, ch);
+    for y in 0..ch {
+        for x in 0..cw {
+            color.set(x, y, [180, 180, 180, 255]);
+        }
+    }
+    ScanData::build(
+        projector,
+        config_dir().join(format!("scan-{projector}")),
+        "Test camera",
+        corr,
+        white,
+        black,
+        &color,
+        &ScanStats {
+            valid_fraction: 1.0,
+            mean_contrast: 190.0,
+            bits_x: 11,
+            bits_y: 11,
+        },
+    )
+}
+
+#[test]
+fn lab_progress_card_stop_and_camera_hold_busy_pills_work() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    let scan = synthetic_scan("left");
+    h.state_mut().editor.scans.put(scan);
+    if !h.state().editor.open_outputs.iter().any(|o| o == "left") {
+        h.state_mut().editor.open_outputs.push("left".into());
+    }
+    // Clear person_at from harness setup so the request starts immediately.
+    h.state_mut().lab.plugin_handle().lock().unwrap().person_at = None;
+
+    let rx = h.state_mut().lab.submit(LabRequest::Closeup {
+        projector: "left".into(),
+        area: [10, 10, 100, 100],
+        levels: Some((220, 20)),
+        finest: None,
+        slow: false,
+    });
+    settle(&mut h);
+
+    assert!(h.state().panels.lab.progress.is_some());
+    assert!(h.query_by_label("Stop").is_some());
+
+    click(&mut h, "Stop");
+    settle(&mut h);
+
+    match rx.try_recv().unwrap() {
+        Reply::Error(409, msg) => assert!(
+            msg.contains("Stopped at the editor"),
+            "unexpected stop message: {msg}"
+        ),
+        other => panic!("expected 409 stop reply, got {other:?}"),
+    }
+    assert!(h.state().editor.scan_pattern.is_none());
+
+    // Camera hold pill & release button.
+    h.state_mut().live.camera_hold = Some(Instant::now() + Duration::from_secs(1200));
+    settle(&mut h);
+    assert!(h.query_by_label("Let it go").is_some());
+    click(&mut h, "Let it go");
+    assert!(h.state().live.camera_hold.is_none());
+
+    // Camera busy pill & release button.
+    h.state_mut().live.camera_busy = true;
+    settle(&mut h);
+    assert!(h.query_by_label("Camera busy").is_some());
+    assert!(h.query_by_label("Release").is_some());
+    click(&mut h, "Release");
+    assert!(!h.state().live.camera_busy);
+}
+
+#[test]
+fn presenter_navigates_in_editor_and_stays_silent_in_show_mode() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    step(&mut h, "1 Setup");
+    assert_eq!(h.state().panels.step, Step::Setup);
+    h.state_mut().lab.plugin_handle().lock().unwrap().person_at = None;
+
+    let rx = h
+        .state_mut()
+        .lab
+        .submit(LabRequest::Act(vec![Action::Param {
+            address: "/surface/wall-left/opacity".into(),
+            value: serde_json::json!(0.5),
+        }]));
+    tick_lab(&mut h);
+    assert!(matches!(rx.try_recv().unwrap(), Reply::Json(_)));
+    assert_eq!(h.state().panels.step, Step::Map);
+    assert_eq!(
+        h.state().editor.selection,
+        Selection::Surface {
+            id: "wall-left".into(),
+            mask: None,
+        }
+    );
+    assert!(h.state().panels.lab.presenter.busy());
+
+    // Enter Show Mode: presenter must remain inactive on subsequent lab edits.
+    h.state_mut().editor.enter_show_mode();
+    h.state_mut().panels.lab.presenter = Default::default();
+    h.state_mut().lab.plugin_handle().lock().unwrap().person_at = None;
+    settle(&mut h);
+
+    let rx_show = h
+        .state_mut()
+        .lab
+        .submit(LabRequest::Act(vec![Action::Param {
+            address: "/surface/wall-left/opacity".into(),
+            value: serde_json::json!(0.8),
+        }]));
+    tick_lab(&mut h);
+    assert!(matches!(rx_show.try_recv().unwrap(), Reply::Json(_)));
+    assert!(!h.state().panels.lab.presenter.busy());
+}
+
+#[test]
+fn person_comes_first_busy_guard_no_steal_pace_and_accesskit_click() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    let plugin = h.state().lab.plugin_handle();
+    h.state_mut().lab.busy_timeout = Duration::from_millis(40);
+    plugin.lock().unwrap().pointer_down = true;
+
+    let rx_mut = h
+        .state_mut()
+        .lab
+        .submit(LabRequest::Act(vec![Action::Step { step: 3 }]));
+    let rx_read = h.state_mut().lab.submit(LabRequest::State);
+    tick_lab(&mut h);
+
+    // Reads never wait for the pointer; mutations wait until pointer is released.
+    assert!(matches!(rx_read.try_recv().unwrap(), Reply::Json(_)));
+    assert!(matches!(rx_mut.try_recv(), Err(TryRecvError::Empty)));
+
+    plugin.lock().unwrap().pointer_down = false;
+    tick_lab(&mut h);
+    tick_lab(&mut h);
+    assert!(matches!(rx_mut.try_recv().unwrap(), Reply::Json(_)));
+
+    // Holding pointer beyond busy_timeout returns HTTP 409.
+    plugin.lock().unwrap().pointer_down = true;
+    let rx_timeout = h
+        .state_mut()
+        .lab
+        .submit(LabRequest::Act(vec![Action::Undo]));
+    tick_lab(&mut h);
+    assert!(matches!(rx_timeout.try_recv(), Err(TryRecvError::Empty)));
+    std::thread::sleep(Duration::from_millis(55));
+    tick_lab(&mut h);
+    assert!(matches!(
+        rx_timeout.try_recv().unwrap(),
+        Reply::Error(409, _)
+    ));
+    plugin.lock().unwrap().pointer_down = false;
+
+    // Recent person input (< 2 s) blocks presenter step/selection stealing.
+    h.state_mut().panels.step = Step::Setup;
+    plugin.lock().unwrap().person_at = Some(Instant::now());
+    let rx_nosteal = h
+        .state_mut()
+        .lab
+        .submit(LabRequest::Act(vec![Action::Param {
+            address: "/surface/wall-left/opacity".into(),
+            value: serde_json::json!(0.4),
+        }]));
+    tick_lab(&mut h);
+    assert!(matches!(rx_nosteal.try_recv().unwrap(), Reply::Json(_)));
+    assert_eq!(h.state().panels.step, Step::Setup);
+
+    // Pace switches to Watch.
+    plugin.lock().unwrap().person_at = None;
+    let rx_pace = h
+        .state_mut()
+        .lab
+        .submit(LabRequest::Act(vec![Action::Pace { pace: Pace::Watch }]));
+    tick_lab(&mut h);
+    assert!(matches!(rx_pace.try_recv().unwrap(), Reply::Json(_)));
+    assert_eq!(h.state().panels.lab.pace, Pace::Watch);
+
+    // Reset back to Instant so other lab actions finish immediately.
+    let rx_inst = h.state_mut().lab.submit(LabRequest::Act(vec![Action::Pace {
+        pace: Pace::Instant,
+    }]));
+    tick_lab(&mut h);
+    assert!(matches!(rx_inst.try_recv().unwrap(), Reply::Json(_)));
+
+    // AccessKit node_id triggers zero-pointer ScrollIntoView + Click without PointerMoved.
+    let _ = h.state_mut().lab.submit(LabRequest::UiTree);
+    settle(&mut h);
+    plugin.lock().unwrap().person_at = None;
+    let node_widget = plugin
+        .lock()
+        .unwrap()
+        .tree
+        .iter()
+        .find(|w| !w.label.is_empty() && w.node_id.is_some())
+        .cloned()
+        .unwrap();
+    plugin.lock().unwrap().queue.clear();
+    let rx_click = h
+        .state_mut()
+        .lab
+        .submit(LabRequest::UiInput(UiEvent::Click {
+            label: node_widget.label,
+            nth: None,
+        }));
+    // Tick once via lab core only so the plugin queue is populated before the next frame consumes it.
+    tick_lab(&mut h);
+    {
+        let guard = plugin.lock().unwrap();
+        let queued = guard.queue.front().unwrap();
+        assert!(queued
+            .iter()
+            .any(|ev| matches!(ev, Event::AccessKitActionRequest(_))));
+        assert!(!queued.iter().any(|ev| matches!(ev, Event::PointerMoved(_))));
+    }
+    settle(&mut h);
+    assert!(matches!(rx_click.try_recv().unwrap(), Reply::Json(_)));
+}
+
+#[test]
+fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    let scan = synthetic_scan("left");
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+
+    // Setup -> left projector checks & camera controls.
+    step(&mut h, "1 Setup");
+    click(&mut h, "left");
+    for label in [
+        "Check its position",
+        "Scan this projector",
+        "Test pattern",
+        "Keep the camera open",
+        "Camera busy",
+    ] {
+        assert!(
+            h.query_by_label(label).is_some(),
+            "missing Setup control `{label}`"
+        );
+    }
+    click(&mut h, "Menu");
+    assert!(
+        h.query_by_label("New show, keep the projectors").is_some(),
+        "missing Menu item `New show, keep the projectors`"
+    );
+    click(&mut h, "Menu");
+
+    // Map -> scanned surface lab-check controls.
+    step(&mut h, "2 Map");
+    click(&mut h, "wall-left");
+    for label in ["Look closer", "Slowly, for daylight", "Check the outline"] {
+        assert!(
+            h.query_by_label(label).is_some(),
+            "missing Map control `{label}`"
+        );
+    }
+
+    // Content -> `+ clock`.
+    step(&mut h, "3 Content");
+    assert!(
+        h.query_by_label("+ clock").is_some(),
+        "missing Content control `+ clock`"
+    );
+
+    // Show -> Room (Ambient) controls & Adapt to room light.
+    step(&mut h, "4 Show");
+    if h.query_by_label("← Back to Show").is_some() {
+        click(&mut h, "← Back to Show");
+    }
+    click(&mut h, "Room");
+    for label in ["Hold it off", "Preview an hour", "Adapt to room light"] {
+        assert!(
+            h.query_by_label(label).is_some(),
+            "missing Ambient control `{label}`"
+        );
+    }
+    assert!(!h.state().editor.project.ambient.adapt_to_room_light);
+    click(&mut h, "Adapt to room light");
+    assert!(h.state().editor.project.ambient.adapt_to_room_light);
+
+    click(&mut h, "Add to ambient");
+    assert!(
+        h.query_by_label("Clear ambient").is_some(),
+        "missing `Clear ambient` button after adding ambient piece"
+    );
+}

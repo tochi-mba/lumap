@@ -164,9 +164,63 @@ pub fn downscale(frame: &Frame, max: u32) -> egui::ColorImage {
     }
 }
 
+/// Fast aspect-preserving nearest-stride downscale for live RGBA camera previews so the UI
+/// thread never uploads 1080p textures every 80-100 ms.
+#[must_use]
+pub fn downscale_rgba(rgba: &[u8], width: u32, height: u32, max_side: u32) -> egui::ColorImage {
+    let expected = (width as usize)
+        .saturating_mul(height as usize)
+        .saturating_mul(4);
+    if width == 0 || height == 0 || rgba.len() < expected {
+        return egui::ColorImage::from_rgba_unmultiplied([1, 1], &[0; 4]);
+    }
+    let longest = width.max(height);
+    if max_side == 0 || longest <= max_side {
+        return egui::ColorImage::from_rgba_unmultiplied(
+            [width as usize, height as usize],
+            &rgba[..expected],
+        );
+    }
+    let scale = f64::from(max_side) / f64::from(longest);
+    let w = (f64::from(width) * scale).round().max(1.0) as u32;
+    let h = (f64::from(height) * scale).round().max(1.0) as u32;
+    let mut pixels = Vec::with_capacity((w * h) as usize);
+    for y in 0..h {
+        let sy = ((u64::from(y) * u64::from(height)) / u64::from(h)) as usize;
+        let row_base = sy * width as usize;
+        for x in 0..w {
+            let sx = ((u64::from(x) * u64::from(width)) / u64::from(w)) as usize;
+            let idx = (row_base + sx) * 4;
+            pixels.push(egui::Color32::from_rgba_unmultiplied(
+                rgba[idx],
+                rgba[idx + 1],
+                rgba[idx + 2],
+                rgba[idx + 3],
+            ));
+        }
+    }
+    egui::ColorImage {
+        size: [w as usize, h as usize],
+        source_size: egui::Vec2::new(w as f32, h as f32),
+        pixels,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn downscale_rgba_limits_longest_side_and_handles_empty() {
+        assert_eq!(downscale_rgba(&[], 0, 0, 480).size, [1, 1]);
+        let src = vec![200u8; 1920 * 1080 * 4];
+        let small = downscale_rgba(&src, 1920, 1080, 480);
+        assert_eq!(small.size, [480, 270]);
+        assert_eq!(
+            small.pixels[0],
+            egui::Color32::from_rgba_unmultiplied(200, 200, 200, 200)
+        );
+    }
 
     #[test]
     fn downscale_limits_the_longest_side() {

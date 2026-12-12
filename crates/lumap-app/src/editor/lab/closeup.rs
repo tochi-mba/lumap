@@ -97,6 +97,19 @@ impl Run {
         })
     }
 
+    /// Live progress snapshot for the floating progress card.
+    #[must_use]
+    pub fn progress(&self) -> super::progress::TaskProgress {
+        let total = self.scan.shots().len().max(1);
+        let current = (self.at + 1).min(total);
+        let left = total.saturating_sub(self.at) as u32;
+        super::progress::TaskProgress {
+            title: format!("Lab: looking closer on {}", self.projector),
+            step_label: format!("photo {current} of {total}"),
+            eta_seconds: Some(left * if self.slow { 3 } else { 1 }),
+        }
+    }
+
     /// Moves the scan on. `None` while it runs; its result, or why it stopped, when it ends.
     /// The projector is given back either way.
     pub fn tick(&mut self, app: &mut LumapApp, now: Instant) -> Option<Result<Value, String>> {

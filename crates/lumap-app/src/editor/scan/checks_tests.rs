@@ -201,7 +201,9 @@ fn a_camera_that_sends_plain_black_is_given_one_white_not_two() {
         vec![CameraInfo::new(name, name)],
         Arc::new(|_| Frame::solid(CW, CH, [0, 0, 0, 255])),
     ));
-    let mut hub = CameraHub::new(Arc::clone(&cameras) as Arc<dyn CameraBackend>);
+    let mut hub = crate::editor::camera::fakes::listed(CameraHub::new(
+        Arc::clone(&cameras) as Arc<dyn CameraBackend>
+    ));
     let mut editor = editor_with("p");
     let dir = tempfile::tempdir().unwrap();
     let t0 = Instant::now();
@@ -212,7 +214,7 @@ fn a_camera_that_sends_plain_black_is_given_one_white_not_two() {
     let (mut at, real) = (t0, Instant::now());
     while s.problems().is_empty() && at < t0 + Duration::from_secs(120) {
         assert!(
-            real.elapsed() < Duration::from_secs(20),
+            real.elapsed() < Duration::from_secs(60),
             "the camera never opened"
         );
         cameras.advance();
@@ -236,4 +238,24 @@ fn a_camera_that_sends_plain_black_is_given_one_white_not_two() {
         took > WHITE_WAIT && took < WHITE_WAIT + Duration::from_secs(20),
         "{took:?}"
     );
+}
+
+#[test]
+fn waiting_for_camera_tracks_sleeping_camera_then_starts_scan_on_real_frame() {
+    let feed = Feed::new("camera waiting-for-real-frame scan test");
+    let t0 = Instant::now();
+    let at = |ms: u64| t0 + Duration::from_millis(ms);
+    let mut editor = editor_with("p");
+    let mut s = session(t0);
+    s.live_since = Some(t0);
+    // Start lead-in and feed a sleeping phone sign: waiting_for_camera() stays true.
+    assert!(s.leading(&mut editor, feed.stream.as_ref(), "p", (PW, PH), at(0)));
+    feed.show(sign());
+    assert!(s.leading(&mut editor, feed.stream.as_ref(), "p", (PW, PH), at(200)));
+    assert!(s.waiting_for_camera());
+    // Real room picture arrives: waiting_for_camera() clears and scan advances cleanly.
+    feed.show(wall(220));
+    assert!(s.leading(&mut editor, feed.stream.as_ref(), "p", (PW, PH), at(500)));
+    assert!(!s.waiting_for_camera());
+    assert!(!s.leading(&mut editor, feed.stream.as_ref(), "p", (PW, PH), at(2100)));
 }

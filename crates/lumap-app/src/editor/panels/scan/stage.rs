@@ -71,6 +71,7 @@ pub(super) fn show(
     ui: &mut egui::Ui,
     session: &ScanSession,
     progress: &Progress,
+    max_h: f32,
     state: &mut PanelState,
 ) {
     ui.ctx().request_repaint();
@@ -80,7 +81,11 @@ pub(super) fn show(
     let preview = session.preview();
     let t = ui.input(|i| i.time);
 
-    let width = ((ui.available_width() - GAP) / 2.0).floor();
+    let max_pic_h = (max_h - 270.0).clamp(150.0, 340.0);
+    let width = ((ui.available_width() - GAP) / 2.0)
+        .min(max_pic_h * 16.0 / 9.0)
+        .max(120.0)
+        .floor();
     let size = egui::vec2(width, (width * 9.0 / 16.0).round());
     let ((left, on_camera), (right, on_projector)) = ui
         .horizontal(|ui| {

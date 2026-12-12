@@ -248,6 +248,39 @@ fn every_post_route() {
     );
     assert_eq!(status("GET", "/lab/locate_controller", ""), 405);
     assert_eq!(
+        ok(
+            "POST",
+            "/lab/vision/to_projector",
+            r#"{"projector":"left","points":[[10.0,20.0]]}"#
+        ),
+        LabRequest::VisionToProjector {
+            projector: "left".into(),
+            points: vec![[10.0, 20.0]],
+            normalized: false,
+        }
+    );
+    assert_eq!(
+        ok(
+            "POST",
+            "/lab/vision/snap",
+            r#"{"projector":"left","points":[[0,0],[10,0],[10,10]],"reach":6.0,"step":"darker"}"#
+        ),
+        LabRequest::VisionSnap {
+            projector: "left".into(),
+            points: vec![[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]],
+            reach: Some(6.0),
+            step: "darker".into(),
+        }
+    );
+    assert_eq!(
+        status(
+            "POST",
+            "/lab/vision/snap",
+            r#"{"projector":"left","points":[[0,0],[10,0]]}"#
+        ),
+        400
+    );
+    assert_eq!(
         status("POST", "/lab/locate_controller", r#"{"bogus":1}"#),
         400
     );
@@ -806,4 +839,98 @@ fn logs_take_lines_level_and_grep() {
     ] {
         assert_eq!(level.to_log(), want);
     }
+}
+
+#[test]
+fn preview_route_validates_base64_png_seconds_and_projector() {
+    let png_bytes = b"\x89PNG\r\n\x1a\n";
+    let b64 = "iVBORw0KGgo=";
+    let body = format!(r#"{{"projector":"wall","png":"{b64}","seconds":2.5}}"#);
+    assert_eq!(
+        ok("POST", "/lab/preview", &body),
+        LabRequest::Preview {
+            projector: "wall".into(),
+            png: png_bytes.to_vec(),
+            seconds: 2.5,
+        }
+    );
+    let data_url = format!(r#"{{"projector":"wall","png":"data:image/png;base64,{b64}"}}"#);
+    assert_eq!(
+        ok("POST", "/lab/preview", &data_url),
+        LabRequest::Preview {
+            projector: "wall".into(),
+            png: png_bytes.to_vec(),
+            seconds: 1.2,
+        }
+    );
+    assert_eq!(status("GET", "/lab/preview", ""), 405);
+    assert_eq!(
+        status(
+            "POST",
+            "/lab/preview",
+            &format!(r#"{{"projector":"../bad","png":"{b64}"}}"#)
+        ),
+        400
+    );
+    assert_eq!(
+        status(
+            "POST",
+            "/lab/preview",
+            &format!(r#"{{"projector":"wall","png":"{b64}","seconds":12.0}}"#)
+        ),
+        400
+    );
+    assert_eq!(
+        status(
+            "POST",
+            "/lab/preview",
+            r#"{"projector":"wall","png":"not-valid-base64!"}"#
+        ),
+        400
+    );
+    assert_eq!(
+        status(
+            "POST",
+            "/lab/preview",
+            r#"{"projector":"wall","png":"aGVsbG8="}"#
+        ),
+        400
+    );
+}
+
+#[test]
+fn activity_route_and_is_mutating_classification() {
+    assert_eq!(
+        ok("GET", "/lab/activity", ""),
+        LabRequest::Activity { since: None }
+    );
+    assert_eq!(
+        ok("GET", "/lab/activity?since=5", ""),
+        LabRequest::Activity { since: Some(5) }
+    );
+    assert_eq!(status("GET", "/lab/activity?since=abc", ""), 400);
+    assert_eq!(status("POST", "/lab/activity", ""), 405);
+
+    assert!(!LabRequest::State.is_mutating());
+    assert!(!LabRequest::Activity { since: None }.is_mutating());
+    assert!(LabRequest::Act(vec![Action::Undo]).is_mutating());
+    assert!(LabRequest::Preview {
+        projector: "wall".into(),
+        png: b"\x89PNG\r\n\x1a\n".to_vec(),
+        seconds: 1.0,
+    }
+    .is_mutating());
+
+    assert_eq!(
+        ok("POST", "/lab/act", r#"[{"do":"pace","pace":"watch"}]"#),
+        LabRequest::Act(vec![Action::Pace {
+            pace: crate::lab::Pace::Watch
+        }])
+    );
+    assert_eq!(
+        ok("POST", "/lab/act", r#"[{"do":"pace","pace":"slow"}]"#),
+        LabRequest::Act(vec![Action::Pace {
+            pace: crate::lab::Pace::Slow
+        }])
+    );
 }

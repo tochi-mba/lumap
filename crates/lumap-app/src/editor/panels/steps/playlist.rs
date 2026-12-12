@@ -1,0 +1,137 @@
+//! Step 4 Show right-panel card for building and running a multi-show [`Playlist`].
+
+use super::super::super::playlist::PlaylistAction;
+use super::super::{Actions, PanelState};
+use super::controllers::card;
+use eframe::egui::{self, RichText};
+use lumap_core::playlist::PlaylistPhase;
+
+/// Collapsible card in `ShowTab::Show` for running multiple shows in sequence.
+pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
+    let runner = &mut state.playlist;
+    let pill_text = match &runner.phase {
+        PlaylistPhase::Idle => format!("{} shows", runner.playlist.entries.len()),
+        PlaylistPhase::Countdown { index, remaining } => {
+            format!("{} in {:.0}s", index + 1, remaining.ceil().max(0.0))
+        }
+        PlaylistPhase::Playing { index } => {
+            format!("Playing {} / {}", index + 1, runner.playlist.entries.len())
+        }
+        PlaylistPhase::Gap {
+            next_index,
+            remaining,
+        } => format!(
+            "Next ({}) in {:.0}s",
+            next_index + 1,
+            remaining.ceil().max(0.0)
+        ),
+        PlaylistPhase::Finished => "Done".into(),
+    };
+    let active = runner.phase.is_active();
+    card(ui, "Show playlist", &pill_text, active, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button("+ Current show")
+                .on_hover_text("Append the currently open saved show to the playlist")
+                .clicked()
+            {
+                actions.playlist = Some(PlaylistAction::AddCurrent);
+            }
+            if ui
+                .button("+ Add show…")
+                .on_hover_text("Pick another .lumap.toml project to play in sequence")
+                .clicked()
+            {
+                actions.playlist = Some(PlaylistAction::AddFile);
+            }
+            if !runner.playlist.entries.is_empty()
+                && !active
+                && crate::theme::primary_button(ui, "Play from start").clicked()
+            {
+                actions.playlist = Some(PlaylistAction::PlayFrom(0));
+            }
+            if active {
+                if ui.button("Skip next").clicked() {
+                    actions.playlist = Some(PlaylistAction::SkipNext);
+                }
+                if crate::theme::danger_button(ui, "Stop playlist").clicked() {
+                    actions.playlist = Some(PlaylistAction::Stop);
+                }
+            }
+        });
+        ui.checkbox(
+            &mut runner.playlist.return_to_ambient,
+            "Return to ambient at the end",
+        );
+        if runner.playlist.entries.is_empty() {
+            ui.label(
+                RichText::new("No shows in playlist yet. Add saved shows to play them in a row.")
+                    .weak()
+                    .small(),
+            );
+            return;
+        }
+        let len = runner.playlist.entries.len();
+        for i in 0..len {
+            ui.separator();
+            let title = runner.playlist.entries[i].display_name();
+            let entry = &mut runner.playlist.entries[i];
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{}. {title}", i + 1)).strong());
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .small_button("Remove")
+                        .on_hover_text("Remove entry from playlist")
+                        .clicked()
+                    {
+                        actions.playlist = Some(PlaylistAction::Remove(i));
+                    }
+                    if i + 1 < len && ui.small_button("↓").on_hover_text("Move later").clicked() {
+                        actions.playlist = Some(PlaylistAction::MoveDown(i));
+                    }
+                    if i > 0 && ui.small_button("↑").on_hover_text("Move earlier").clicked() {
+                        actions.playlist = Some(PlaylistAction::MoveUp(i));
+                    }
+                    if ui
+                        .small_button("Play from here")
+                        .on_hover_text("Resume the playlist starting from this show")
+                        .clicked()
+                    {
+                        actions.playlist = Some(PlaylistAction::PlayFrom(i));
+                    }
+                });
+            });
+            ui.horizontal_wrapped(|ui| {
+                let mut gap = entry.gap_seconds;
+                let gap_lbl = ui.label(RichText::new("Gap (s)").weak().small());
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut gap)
+                            .speed(0.5)
+                            .range(0.0..=3600.0)
+                            .suffix(" s"),
+                    )
+                    .labelled_by(gap_lbl.id)
+                    .changed()
+                {
+                    entry.gap_seconds = gap;
+                }
+                let mut cd = entry.countdown_seconds;
+                let cd_lbl = ui.label(RichText::new("Countdown (s)").weak().small());
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut cd)
+                            .speed(0.5)
+                            .range(0.0..=600.0)
+                            .suffix(" s"),
+                    )
+                    .labelled_by(cd_lbl.id)
+                    .changed()
+                {
+                    entry.countdown_seconds = cd;
+                }
+                ui.checkbox(&mut entry.record, "Record this show");
+            });
+        }
+    });
+}

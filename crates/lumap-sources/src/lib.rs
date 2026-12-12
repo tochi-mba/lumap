@@ -11,6 +11,7 @@ pub mod audio;
 pub mod banner;
 pub mod clock;
 pub mod companion;
+pub mod companion_rig;
 pub mod generator;
 pub mod instep;
 pub mod live_input;
@@ -21,10 +22,12 @@ pub mod pattern;
 mod pool;
 pub mod record;
 pub mod room_edges;
+pub mod room_light;
 pub mod sequence;
 #[cfg(feature = "spout")]
 pub mod spout;
 pub mod status;
+pub mod style_pack;
 pub mod timepiece;
 pub mod video;
 
@@ -240,6 +243,9 @@ pub trait FrameSource: Send {
     /// Adopts changed settings that do not need the file reopened (generator speed and
     /// colour). Other sources ignore this.
     fn configure(&mut self, _kind: &SourceKind) {}
+    /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
+    /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
+    fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}
     /// Why the source shows a stand-in instead of a picture of its own, while it does. Only
     /// sources that open in the background (cameras) ever say.
     fn standby(&self) -> Option<Standby> {
@@ -420,6 +426,12 @@ pub struct SourceSet {
     room_meshes: HashMap<String, Arc<lumap_core::warp::WarpMesh>>,
     /// Smoothed frame-render time in milliseconds per source id.
     source_ms: HashMap<String, f32>,
+    /// Active ambient room-light adaptation (`None` when disabled or unmeasured).
+    room_light: Option<room_light::LightAdaptation>,
+    /// Cohesive ambient style pack across widgets (`None` disables).
+    style_pack: Option<lumap_core::style_pack::PackStyle>,
+    /// Per-source style pack overrides keyed by source id.
+    source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -492,6 +504,9 @@ impl SourceSet {
                 backend: Arc::clone(cameras),
                 room_meshes: HashMap::new(),
                 source_ms: HashMap::new(),
+                room_light: None,
+                style_pack: None,
+                source_style_overrides: HashMap::new(),
             },
             errors,
         )
@@ -556,7 +571,8 @@ impl SourceSet {
             self.source_ms.remove(&s.id);
             self.opened_kinds.insert(s.id.clone(), s.kind.clone());
             match open_source_with(s, base_dir, cameras) {
-                Ok(src) => {
+                Ok(mut src) => {
+                    src.set_room_light(self.room_light);
                     self.sources.insert(s.id.clone(), src);
                 }
                 Err(e) => {
@@ -665,12 +681,49 @@ impl SourceSet {
                 continue;
             }
             let started = std::time::Instant::now();
-            if let Some(f) = src.frame(self.time) {
+            if let Some(mut f) = src.frame(self.time) {
                 let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
                 self.source_ms
                     .entry(id.clone())
                     .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
                     .or_insert(elapsed_ms);
+                let is_ambient_widget = matches!(
+                    self.opened_kinds.get(id),
+                    Some(
+                        SourceKind::Clock { .. }
+                            | SourceKind::Notifications { .. }
+                            | SourceKind::NoticeGlow { .. }
+                            | SourceKind::DeviceStatus(_)
+                            | SourceKind::NowPlaying(_)
+                    )
+                );
+                if is_ambient_widget {
+                    if let Some(pack) = self
+                        .source_style_overrides
+                        .get(id)
+                        .or(self.style_pack.as_ref())
+                    {
+                        let mut styled = (*f).clone();
+                        style_pack::apply_pack_to_frame(&mut styled, pack, self.time);
+                        f = Arc::new(styled);
+                    }
+                }
+                if let Some(adapt) = self.room_light {
+                    let is_post_widget = matches!(
+                        self.opened_kinds.get(id),
+                        Some(
+                            SourceKind::Notifications { .. }
+                                | SourceKind::NoticeGlow { .. }
+                                | SourceKind::DeviceStatus(_)
+                                | SourceKind::NowPlaying(_)
+                        )
+                    );
+                    if is_post_widget {
+                        let mut adjusted = (*f).clone();
+                        adapt.apply_to_frame(&mut adjusted);
+                        f = Arc::new(adjusted);
+                    }
+                }
                 self.cache.insert(id.clone(), f);
             }
         }
@@ -769,11 +822,56 @@ impl SourceSet {
     }
 
     /// Replaces or adds a source at runtime (used by the editor when a source is edited).
-    pub fn insert(&mut self, id: String, source: Box<dyn FrameSource>) {
+    pub fn insert(&mut self, id: String, mut source: Box<dyn FrameSource>) {
         self.cache.remove(&id);
         self.cameras.remove(&id);
         self.source_ms.remove(&id);
+        source.set_room_light(self.room_light);
         self.sources.insert(id, source);
+    }
+
+    /// Sets the active room-light adaptation across clocks and ambient widgets (`None` disables).
+    pub fn set_room_light(&mut self, adapt: Option<room_light::LightAdaptation>) {
+        let adapt = adapt.filter(|a| !a.is_neutral());
+        if self.room_light == adapt {
+            return;
+        }
+        self.room_light = adapt;
+        for src in self.sources.values_mut() {
+            src.set_room_light(adapt);
+        }
+        self.cache.clear();
+    }
+
+    /// Sets the active ambient style pack (plus any per-source overrides) and invalidates cached widgets.
+    pub fn set_style_pack(
+        &mut self,
+        pack: Option<lumap_core::style_pack::PackStyle>,
+        overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
+    ) {
+        if self.style_pack == pack && self.source_style_overrides == overrides {
+            return;
+        }
+        self.style_pack = pack;
+        self.source_style_overrides = overrides;
+        let widget_ids: Vec<String> = self
+            .opened_kinds
+            .iter()
+            .filter(|(_, kind)| {
+                matches!(
+                    kind,
+                    SourceKind::Clock { .. }
+                        | SourceKind::Notifications { .. }
+                        | SourceKind::NoticeGlow { .. }
+                        | SourceKind::DeviceStatus(_)
+                        | SourceKind::NowPlaying(_)
+                )
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in widget_ids {
+            self.cache.remove(&id);
+        }
     }
 }
 

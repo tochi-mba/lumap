@@ -134,6 +134,7 @@ fn samples(save_path: &std::path::Path) -> Vec<Action> {
         ),
         s(json!({"do": "snap_edges", "surface": "wall-left", "reach": 8.0})),
         s(json!({"do": "make_level", "surface": "wall-left"})),
+        s(json!({"do": "pace", "pace": "instant"})),
     ]
 }
 
@@ -406,15 +407,18 @@ fn opening_from_home_yields_a_frame_before_opening_a_window() {
     ];
     let (pending, rx) = Pending::new(LabRequest::Act(actions.clone()));
     let now = Instant::now();
+    let plugin = app.lab.plugin_handle();
     // First frame: `open` leaves Home, then yields before `open_window` runs.
     let wait = super::advance_act(
         &mut app,
         &ctx,
+        &plugin,
         super::ActBatch {
             pending,
             rest: actions,
             resume: now,
             done: Vec::new(),
+            announced: false,
         },
         now,
         false,
@@ -429,6 +433,7 @@ fn opening_from_home_yields_a_frame_before_opening_a_window() {
         rest,
         resume,
         done,
+        announced,
     }) = wait
     else {
         panic!("expected Wait::Act to yield for one frame");
@@ -439,11 +444,13 @@ fn opening_from_home_yields_a_frame_before_opening_a_window() {
     let after = super::advance_act(
         &mut app,
         &ctx,
+        &plugin,
         super::ActBatch {
             pending,
             rest,
             resume,
             done,
+            announced,
         },
         now,
         false,
@@ -545,4 +552,96 @@ fn add_surface_takes_name_and_corners_and_renames_while_idle_live() {
         now,
     );
     assert_eq!(blocked["ok"], false, "{blocked}");
+}
+
+#[test]
+fn lab_core_submits_without_http_server_and_answers_vision_routes() {
+    use lumap_control::lab::{LabRequest, Reply};
+    let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    assert!(!app.lab.has_server());
+    let ctx = egui::Context::default();
+    let now = Instant::now();
+
+    let rx = app.lab.submit(LabRequest::State);
+    let mut lab = std::mem::take(&mut app.lab);
+    lab.tick(&mut app, &ctx, now);
+    app.lab = lab;
+    match rx.try_recv().unwrap() {
+        Reply::Json(v) => assert!(v["projectors"].is_array()),
+        other => panic!("expected Json reply, got {other:?}"),
+    }
+
+    // Install a synthetic scan on `left` and verify both VisionToProjector and VisionSnap.
+    let dir = tempfile::tempdir().unwrap();
+    let (cw, ch, pw, ph) = (40u32, 30u32, 80u32, 60u32);
+    let mut corr = lumap_vision::correspondence::Correspondence {
+        cam_w: cw,
+        cam_h: ch,
+        proj_w: pw,
+        proj_h: ph,
+        proj: vec![[f32::NAN; 2]; (cw * ch) as usize],
+        confidence: vec![255; (cw * ch) as usize],
+        band: Vec::new(),
+    };
+    for y in 0..ch {
+        for x in 0..cw {
+            corr.proj[(y * cw + x) as usize] = [x as f32 * 2.0, y as f32 * 2.0];
+        }
+    }
+    let cam_photo = lumap_vision::Rgba::from_fn(cw, ch, |x, y| {
+        if (10..30).contains(&x) && (8..22).contains(&y) {
+            [240, 240, 240, 255]
+        } else {
+            [15, 15, 15, 255]
+        }
+    });
+    let gray = lumap_vision::Gray::from_rgba(&cam_photo);
+    let scan = crate::editor::scan::ScanData::build(
+        "left",
+        dir.path().to_path_buf(),
+        "",
+        corr,
+        gray.clone(),
+        gray,
+        &cam_photo,
+        &lumap_vision::graycode::ScanStats {
+            valid_fraction: 1.0,
+            mean_contrast: 0.8,
+            bits_x: 6,
+            bits_y: 5,
+        },
+    );
+    app.editor.scans.put(scan);
+
+    let rx_map = app.lab.submit(LabRequest::VisionToProjector {
+        projector: "left".into(),
+        points: vec![[0.5, 0.5]],
+        normalized: true,
+    });
+    let rx_snap = app.lab.submit(LabRequest::VisionSnap {
+        projector: "left".into(),
+        points: vec![[22.0, 17.0], [58.0, 17.0], [58.0, 43.0], [22.0, 43.0]],
+        reach: Some(6.0),
+        step: "either".into(),
+    });
+    let mut lab = std::mem::take(&mut app.lab);
+    lab.tick(&mut app, &ctx, now);
+    app.lab = lab;
+
+    match rx_map.try_recv().unwrap() {
+        Reply::Json(v) => {
+            assert_eq!(v["projector"], "left");
+            let pt = &v["points"][0]["normalized"];
+            assert!((pt[0].as_f64().unwrap() - 0.5).abs() < 0.05);
+            assert!((pt[1].as_f64().unwrap() - 0.5).abs() < 0.05);
+        }
+        other => panic!("expected Json reply, got {other:?}"),
+    }
+    match rx_snap.try_recv().unwrap() {
+        Reply::Json(v) => {
+            assert_eq!(v["projector"], "left");
+            assert!(v["found"].as_u64().unwrap() > 0);
+        }
+        other => panic!("expected Json reply, got {other:?}"),
+    }
 }

@@ -17,8 +17,23 @@ pub fn apply_look(editor: &mut Editor, look: &Look, surface: &str) {
     }
 }
 
-/// Puts a look on every surface, so a fresh project lights up the whole wall.
+/// Puts a look on every surface, creating a projector and full-frame surface first if empty so
+/// the welcome chips work with one click.
 pub fn apply_look_everywhere(editor: &mut Editor, look: &Look) {
+    if editor.project.outputs.is_empty() {
+        editor.add_output();
+    }
+    let output_ids: Vec<String> = editor
+        .project
+        .outputs
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
+    for out in &output_ids {
+        if editor.project.surfaces_for_output(out).is_empty() {
+            super::steps::room::ensure_surface_for_tile(editor, out);
+        }
+    }
     let surfaces: Vec<String> = editor
         .project
         .surfaces

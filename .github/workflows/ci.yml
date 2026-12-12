@@ -41,6 +41,24 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  default-features:
+    name: Default features (no optional features)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.0
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo nextest run --workspace --no-fail-fast
+
   site:
     name: Website
     runs-on: ubuntu-latest
@@ -58,6 +76,8 @@ jobs:
         run: |
           python3 scripts/todo.py check
           python3 -m unittest discover -s tests/todo -p "test_*.py"
+      - name: Check the lab CLI and Companion SDK clients
+        run: python3 -m unittest discover -s tests/lab -p "test_*.py"
       - name: Test the page script (100% lines, branches, functions)
         run: node --test --experimental-test-coverage --test-coverage-include='site/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/site/app.test.mjs
 
@@ -139,6 +159,7 @@ jobs:
         run: cargo llvm-cov nextest --workspace --all-features --json --summary-only --output-path coverage.json
         env:
           LUMAP_REQUIRE_GPU: "1"
+          LUMAP_REQUIRE_FFMPEG: "1"
           WGPU_BACKEND: vulkan
       - name: Enforce the coverage floors (workspace lines and regions)
         shell: bash
@@ -233,7 +254,7 @@ jobs:
   publish:
     name: Publish a new version
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [lint, deny, test, coverage, msrv, site, build-windows]
+    needs: [lint, default-features, deny, test, coverage, msrv, site, build-windows, build-macos]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

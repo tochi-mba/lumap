@@ -183,6 +183,24 @@ pub struct Actions {
     pub open_path: Option<PathBuf>,
     /// New project.
     pub new: bool,
+    /// New project while keeping current projectors, scans, and windows.
+    pub new_keep_outputs: bool,
+    /// Check position on a single scanned projector.
+    pub check_placed_one: Option<String>,
+    /// Show or clear a full-screen test pattern on a projector.
+    pub test_pattern: Option<(String, Option<lumap_control::lab::Pattern>)>,
+    /// Toggle keeping the camera open between photos.
+    pub camera_hold_toggle: bool,
+    /// Toggle marking the camera busy / held off.
+    pub camera_busy_toggle: bool,
+    /// Release camera hold from the floating camera pill (`Let it go`).
+    pub camera_release_hold: bool,
+    /// Release camera busy from the floating camera pill (`Release`).
+    pub camera_release_busy: bool,
+    /// Trigger a close-up scan covering this surface `(surface_id, slow)`.
+    pub closeup_surface: Option<(String, bool)>,
+    /// Trigger an outline check covering this surface.
+    pub outline_check_surface: Option<String>,
     /// Add media through the dialog.
     pub add_media: bool,
     /// Add an image-sequence folder through the dialog.
@@ -289,8 +307,44 @@ pub struct Actions {
     pub open_folder: Option<PathBuf>,
     /// Open the Settings window (from status bar or Room Lamp panel).
     pub open_settings: bool,
+    /// Open a projector window if currently closed.
+    pub open_output: Option<String>,
+    /// Open all projector windows (placing on free displays if needed), or close them if open.
+    pub toggle_projectors: bool,
+    /// Close the scan sheet (if open) and put a full-wall room effect live immediately.
+    pub quick_room_effect: Option<lumap_core::project::RoomEffect>,
+    /// Run the white/black projector footprint check against saved scans.
+    pub check_placed: bool,
+    /// Show playlist action (add/remove/reorder/play/skip/stop).
+    pub playlist: Option<crate::editor::playlist::PlaylistAction>,
     /// Updated power & energy-saver preferences from Settings.
     pub power_settings: Option<crate::settings::PowerSettings>,
+    /// Start a camera glare / stray-light check for this projector id.
+    pub glare_check: Option<String>,
+    /// One-click glare dim for this surface id.
+    pub glare_dim: Option<String>,
+    /// One-click glare mask `(projector, optional_surface_id, proj_norm_rect)`.
+    pub glare_mask: Option<(String, Option<String>, [f64; 4])>,
+    /// Re-run ambient frame linter across all ambient pieces.
+    pub ambient_lint_all: bool,
+    /// Moved-projector actions from `follow_wizard`: re-fit anchored pieces.
+    pub follow_refit: bool,
+    /// Open Redesign wizard dialog from the moved-projector banner.
+    pub follow_open_wizard: bool,
+    /// Dismiss moved-projector alert without changing geometry.
+    pub follow_ignore: bool,
+    /// Apply ranked Redesign proposals.
+    pub follow_apply_redesign: bool,
+    /// Leave alert/wizard note for AI lab redesign.
+    pub follow_hand_to_lab: bool,
+    /// Close Redesign wizard dialog (back to banner or dismiss).
+    pub follow_close_wizard: bool,
+    /// Toggle the dockable Assistant panel from Menu.
+    pub assistant_toggle: bool,
+    /// Open Assistant panel to review/fix this projector's scan.
+    pub fix_scan_with_claude: Option<String>,
+    /// Updated AI Assistant settings from Settings or the panel's photo-consent toggle.
+    pub assistant_settings: Option<crate::settings::AssistantSettings>,
 }
 
 /// Transient UI state for the panels.
@@ -426,6 +480,22 @@ pub struct PanelState {
     pub palette: command_palette::PaletteState,
     /// Armed touch unlock timestamp inside Show Mode.
     pub show_unlock_armed: Option<Instant>,
+    /// Lab activity log, top-bar pill state, and editor Pause/Resume gate.
+    pub lab: crate::editor::lab::activity::LabUiState,
+    /// Multi-show playlist configuration and live playback state.
+    pub playlist: lumap_core::playlist::PlaylistRunner,
+    /// Mirror of `live.camera_hold` for toolbar / floating pill / camera card.
+    pub camera_hold: Option<Instant>,
+    /// Mirror of `live.camera_busy` for floating pill / camera card.
+    pub camera_busy: bool,
+    /// Daylight slow close-up checkbox toggle next to `"Look closer"`.
+    pub closeup_slow: bool,
+    /// Mirror of `editor.room_light` for Ambient room-light status display.
+    pub room_light: Option<lumap_sources::room_light::RoomLightReading>,
+    /// Latest glare / stray-light reports per projector id.
+    pub glare_reports: std::collections::HashMap<String, lumap_vision::glare::GlareReport>,
+    /// Mirror of `live.moved_alert` for the moved-projector banner and Redesign wizard.
+    pub moved_alert: Option<crate::editor::follow::MovedAlert>,
 }
 
 impl Default for PanelState {
@@ -500,6 +570,14 @@ impl Default for PanelState {
             coach_dismissed: false,
             palette: command_palette::PaletteState::default(),
             show_unlock_armed: None,
+            lab: crate::editor::lab::activity::LabUiState::default(),
+            playlist: lumap_core::playlist::PlaylistRunner::default(),
+            camera_hold: None,
+            camera_busy: false,
+            closeup_slow: false,
+            room_light: None,
+            glare_reports: std::collections::HashMap::new(),
+            moved_alert: None,
         }
     }
 }
@@ -706,12 +784,15 @@ fn rename_box(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, id
         }
         let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         if (enter || (r.lost_focus() && editing)) && text != id {
-            match editor.rename(id, &text) {
-                Ok(()) => {
-                    state.error = None;
-                    renamed = true;
+            let clean: String = text.split_whitespace().collect::<Vec<_>>().join("-");
+            if clean != id {
+                match editor.rename(id, &clean) {
+                    Ok(()) => {
+                        state.error = None;
+                        renamed = true;
+                    }
+                    Err(e) => state.error = Some(e),
                 }
-                Err(e) => state.error = Some(e),
             }
             state.rename = None;
         }
@@ -804,9 +885,13 @@ pub fn drop_overlay(ctx: &egui::Context) {
     );
 }
 
+pub mod assistant;
 pub mod command_palette;
+pub mod follow_wizard;
 pub mod golive;
 mod inspectors;
+mod lab_pill;
+pub mod lab_progress;
 pub mod looks;
 pub mod scan;
 mod settings;

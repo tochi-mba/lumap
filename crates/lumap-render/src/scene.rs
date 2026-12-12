@@ -142,9 +142,14 @@ impl Post {
         }
         let factor = self.blend.encoded_factor(x, y) * self.master.clamp(0.0, 1.0);
         let c = self.color;
-        rgb.map(|v| {
-            let v = ((v - 0.5) * c.contrast + 0.5).clamp(0.0, 1.0);
-            let v = (v * c.brightness).clamp(0.0, 1.0);
+        [0, 1, 2].map(|i| {
+            let v = ((rgb[i] - 0.5) * c.contrast + 0.5).clamp(0.0, 1.0);
+            let gain = if c.gain[i].is_finite() {
+                c.gain[i].clamp(0.0, 2.0)
+            } else {
+                1.0
+            };
+            let v = (v * c.brightness * gain).clamp(0.0, 1.0);
             let v = if (c.gamma - 1.0).abs() < 1e-9 {
                 v
             } else {
@@ -548,6 +553,11 @@ mod tests {
             ..ColorAdjust::default()
         };
         assert!((post.apply([0.25, 0.0, 1.0], 0.5, 0.5)[0] - 0.5).abs() < 1e-12);
+        post.color = ColorAdjust {
+            gain: [1.0, 0.5, 0.25],
+            ..ColorAdjust::default()
+        };
+        assert_eq!(post.apply([1.0, 1.0, 1.0], 0.5, 0.5), [1.0, 0.5, 0.25]);
         post.color = ColorAdjust::default();
         post.blend.right.width = 0.5;
         post.blend.gamma = 1.0;

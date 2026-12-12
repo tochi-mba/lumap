@@ -82,16 +82,17 @@ impl ScanSession {
             return true;
         };
         if self.sign_up(editor, &fresh, now) {
-            (self.led, self.reference) = (Some(now), None);
+            (self.led, self.reference, self.waiting_real) = (Some(now), None, true);
             return true;
         }
         let starting = self
             .live_since
             .is_none_or(|t| now.duration_since(t) < NO_PICTURE);
         if starting && lumap_vision::feed::is_dead(fresh.width, fresh.height, &fresh.rgba) {
-            (self.led, self.reference) = (Some(now), None);
+            (self.led, self.reference, self.waiting_real) = (Some(now), None, true);
             return true;
         }
+        self.waiting_real = false;
         let small = thumbnail(&fresh);
         let before = self.reference.get_or_insert_with(|| small.clone());
         if sync::lit(before, &small) == Some(false) {

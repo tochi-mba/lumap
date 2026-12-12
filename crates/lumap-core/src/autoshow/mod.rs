@@ -437,6 +437,7 @@ impl Stage<'_> {
             warp: WarpKind::Quad(Quad::full_frame()),
             masks: Vec::new(),
             locked: true,
+            face_anchor: None,
         };
         self.add_source(source);
         self.add_layer(surface)

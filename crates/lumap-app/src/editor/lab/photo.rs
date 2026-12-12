@@ -59,6 +59,8 @@ struct Up {
 /// Shows pictures on a projector and photographs them, one at a time.
 pub struct Taker {
     up: Option<Up>,
+    /// When we first started waiting for a sleeping/cold camera to show a real room picture.
+    warming_since: Option<Instant>,
     /// Frames each photo is the median of.
     frames: usize,
     /// How long a picture is up before its photo starts.
@@ -69,6 +71,7 @@ impl Default for Taker {
     fn default() -> Self {
         Self {
             up: None,
+            warming_since: None,
             frames: FRAMES,
             settle: SETTLE,
         }
@@ -81,9 +84,16 @@ impl Taker {
     pub fn patient(frames: usize, settle: Duration) -> Self {
         Self {
             up: None,
+            warming_since: None,
             frames: frames.max(1),
             settle,
         }
+    }
+
+    /// True while waiting for a cold/sleeping camera's first real picture before projecting.
+    #[must_use]
+    pub fn waiting_for_camera(&self) -> bool {
+        self.warming_since.is_some()
     }
 
     /// Call every frame with the picture wanted. The first call puts `picture()` on
@@ -96,6 +106,17 @@ impl Taker {
         projector: &str,
         picture: impl FnOnce() -> Gray,
     ) -> Result<Option<Rgba>, String> {
+        self.take_frame(app, now, projector, || frame(&picture()))
+    }
+
+    /// Like [`Taker::take`], accepting any RGBA [`Frame`] (e.g. a colour PNG preview).
+    pub fn take_frame(
+        &mut self,
+        app: &mut LumapApp,
+        now: Instant,
+        projector: &str,
+        picture: impl FnOnce() -> Frame,
+    ) -> Result<Option<Rgba>, String> {
         let device = app.camera_device().ok_or_else(|| app.no_camera())?;
         let Some(stream) = app.camera.ensure(&device, now) else {
             if app.camera.starting(&device) {
@@ -107,7 +128,19 @@ impl Taker {
                 .to_string());
         };
         let Some(mut up) = self.up.take() else {
-            app.editor.scan_pattern = Some((projector.to_string(), Arc::new(frame(&picture()))));
+            let latest = stream.latest();
+            if warm::cold(latest.as_deref()) {
+                let since = *self.warming_since.get_or_insert(now);
+                if now.duration_since(since) > warm::LONGEST {
+                    return Err(warm::NO_PICTURE.into());
+                }
+                if app.editor.status != warm::WAKE_PHONE {
+                    app.editor.status = warm::WAKE_PHONE.into();
+                }
+                return Ok(None);
+            }
+            self.warming_since = None;
+            app.editor.scan_pattern = Some((projector.to_string(), Arc::new(picture())));
             self.up = Some(Up {
                 since: now,
                 seen: stream.frames_seen(),
@@ -228,6 +261,73 @@ mod tests {
                 break;
             }
             std::thread::sleep(Duration::from_millis(15));
+        }
+        assert!(photo.is_some());
+    }
+
+    #[test]
+    fn taker_waits_for_sleeping_camera_before_projecting_then_starts_automatically() {
+        use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
+        use std::sync::Mutex;
+
+        let name = "taker-cold-wake-test";
+        let real_room = Frame::from_fn(64, 36, |x, y| {
+            let v = (50 + (x * 7 + y * 13) % 140) as u8;
+            [v, v, v, 255]
+        });
+        let shown = Arc::new(Mutex::new(Frame::solid(64, 36, [0, 0, 0, 255])));
+        let src = Arc::clone(&shown);
+        let cam = Arc::new(FakeCamera::stepped(
+            vec![CameraInfo::new(name, name)],
+            Arc::new(move |_| src.lock().unwrap().clone()),
+        ));
+        let backend: Arc<dyn lumap_sources::live_input::camera::CameraBackend> = cam.clone();
+        let mut app = crate::editor::ui_tests::app(crate::editor::Editor::new(
+            lumap_core::project::demo_project(),
+            None,
+        ));
+        app.editor.project.camera.device = name.into();
+        app.editor.cameras = Arc::clone(&backend);
+        app.camera =
+            crate::editor::camera::fakes::listed(crate::editor::camera::CameraHub::new(backend));
+        let t0 = Instant::now();
+        // Wait for async fake camera stream open.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.camera.ensure(name, t0).is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        let mut taker = Taker::patient(2, Duration::from_millis(20));
+        // 1. Dead black frame: stays waiting with no scan_pattern projected and sets WAKE_PHONE.
+        cam.advance();
+        assert!(taker
+            .take(&mut app, t0, "left", || Gray::new(8, 8))
+            .unwrap()
+            .is_none());
+        assert!(taker.waiting_for_camera());
+        assert!(app.editor.scan_pattern.is_none());
+        assert_eq!(app.editor.status, warm::WAKE_PHONE);
+
+        // 2. Real room frame arrives: projects pattern automatically and captures photo!
+        *shown.lock().unwrap() = real_room;
+        cam.advance();
+        assert!(taker
+            .take(&mut app, t0 + Duration::from_millis(100), "left", || {
+                Gray::new(8, 8)
+            })
+            .unwrap()
+            .is_none());
+        assert!(!taker.waiting_for_camera());
+        assert!(app.editor.scan_pattern.is_some());
+
+        let mut photo = None;
+        for step in 0..10 {
+            cam.advance();
+            let t = t0 + Duration::from_millis(200 + step * 30);
+            if let Some(p) = taker.take(&mut app, t, "left", || Gray::new(8, 8)).unwrap() {
+                photo = Some(p);
+                break;
+            }
         }
         assert!(photo.is_some());
     }

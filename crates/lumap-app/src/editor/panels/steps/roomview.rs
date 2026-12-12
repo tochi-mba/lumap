@@ -78,8 +78,10 @@ pub fn library_section(ui: &mut egui::Ui, editor: &mut Editor) {
     if !options.contains(&pick) {
         pick = EDGES.to_string();
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         egui::ComboBox::from_label("Room view of")
+            .width((ui.available_width() - 90.0).clamp(90.0, 180.0))
+            .truncate()
             .selected_text(pick.clone())
             .show_ui(ui, |ui| {
                 for o in &options {

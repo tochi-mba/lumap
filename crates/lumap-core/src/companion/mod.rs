@@ -6,9 +6,11 @@
 //! vs. clean vs. masked camera views, subscribe to room events, and automatically avoid blurry,
 //! shadowed, cluttered, unmapped, or user-blocked dead zones.
 
+pub mod rig;
 pub mod safe_map;
 pub mod sdk;
 
+pub use rig::{AvatarRig, LayeredRig, SpriteSheetRig};
 pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceZoneStats};
 pub use sdk::build_companion_sdk;
 
@@ -557,6 +559,9 @@ pub struct CompanionConfig {
     pub projector: String,
     /// Uploaded face image path (PNG/JPEG, empty uses procedural animated face).
     pub avatar_path: String,
+    /// Optional multi-frame sprite-sheet or layered animation rig.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub avatar_rig: Option<AvatarRig>,
     /// Procedural / frame style.
     pub avatar_style: AvatarStyle,
     /// Accent colour in normalised RGBA (`0..=1`).
@@ -611,6 +616,34 @@ pub struct CompanionConfig {
     /// Allow external HTTP/Lab requests to pass temporary per-request vision overrides.
     #[serde(default = "default_true_flag")]
     pub allow_ai_vision_override: bool,
+    /// Optional local microphone wake-word & speech-to-text forwarding settings.
+    #[serde(default)]
+    pub mic: CompanionMicConfig,
+}
+
+/// Optional local microphone wake-word and STT forwarding configuration (`companion-voice-mic-stt`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CompanionMicConfig {
+    /// Forward local microphone transcripts as `UserSpeech` companion events.
+    pub enabled: bool,
+    /// Case-insensitive wake-word prefix when `push_to_talk` is false (empty accepts all speech).
+    pub wake_word: String,
+    /// When true, capture only while push-to-talk is held and pass every utterance.
+    pub push_to_talk: bool,
+    /// Temporary mute suppressing transcript forwarding cleanly.
+    pub muted: bool,
+}
+
+impl Default for CompanionMicConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            wake_word: "nova".into(),
+            push_to_talk: true,
+            muted: false,
+        }
+    }
 }
 
 const fn default_true_flag() -> bool {
@@ -624,6 +657,7 @@ impl Default for CompanionConfig {
             name: "Nova".into(),
             projector: String::new(),
             avatar_path: String::new(),
+            avatar_rig: None,
             avatar_style: AvatarStyle::Face,
             accent: [0.35, 0.90, 1.0, 1.0],
             screen_size: [0.24, 0.24],
@@ -646,6 +680,7 @@ impl Default for CompanionConfig {
             blocked_surfaces: Vec::new(),
             allow_camera_view: false,
             allow_ai_vision_override: true,
+            mic: CompanionMicConfig::default(),
         }
     }
 }
@@ -726,6 +761,8 @@ pub enum CompanionEventKind {
     SpeechFinished,
     /// Companion vision configuration changed.
     VisionChanged,
+    /// Local microphone STT captured an utterance (wake-word or push-to-talk).
+    UserSpeech,
 }
 
 /// One structured event item readable by polling `/api/companion/events?since=<seq>`.
@@ -792,6 +829,8 @@ pub enum CompanionCommand {
     SetMood(CompanionMood),
     /// Set uploaded face image path (empty restores procedural avatar).
     SetAvatar(String),
+    /// Set or clear an animated sprite-sheet or layered avatar rig.
+    SetAvatarRig(Option<AvatarRig>),
     /// Turn Companion Mode on or off.
     SetEnabled(bool),
     /// Add a keep-out dead zone.

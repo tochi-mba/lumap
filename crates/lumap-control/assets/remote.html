@@ -44,7 +44,7 @@
   }
   #status { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tabs {
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
     background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
     padding: 4px; margin-bottom: 14px;
   }
@@ -153,6 +153,7 @@
   <button class="tab" data-tab="game" role="tab" aria-selected="false">
     <span>Game</span><span id="game-dot" class="tab-dot" hidden></span>
   </button>
+  <button class="tab" data-tab="ask" role="tab" aria-selected="false">Ask</button>
 </nav>
 
 <main>
@@ -202,6 +203,18 @@
         <label for="ambient-sound-level">Sound volume</label>
         <input type="range" id="ambient-sound-level" min="0" max="1" step="0.01" value="0.8">
         <span id="ambient-sound-level-pct" class="pct">80%</span>
+      </div>
+      <div class="row" id="ambient-pack-row" hidden>
+        <label for="ambient-style-pack">Style pack</label>
+        <select id="ambient-style-pack">
+          <option value="none">Default</option>
+          <option value="minimal">Minimal</option>
+          <option value="neon">Neon</option>
+          <option value="retro_lcd">Retro LCD</option>
+          <option value="organic">Organic</option>
+          <option value="ink_on_paper">Ink on paper</option>
+          <option value="gallery">Gallery</option>
+        </select>
       </div>
       <div id="ambient-empty" class="empty">No ambient pieces in this show yet.</div>
     </div>
@@ -291,6 +304,25 @@
       </div>
     </div>
   </section>
+
+  <section id="tab-ask" class="tab-panel" hidden>
+    <div class="card">
+      <h2>Ask Claude <span id="ask-cost" class="pct">$0.00</span></h2>
+      <div class="row">
+        <input type="text" id="ask-input" placeholder="Ask about your room, scan, or layout…" aria-label="Ask Claude">
+        <button id="ask-send" class="primary">Ask</button>
+      </div>
+      <div id="ask-approval" class="card" hidden>
+        <div id="ask-approval-title" class="cue-name"></div>
+        <div id="ask-approval-body" class="empty"></div>
+        <div class="chips" style="margin-top:8px;">
+          <button id="ask-approve" class="primary">Approve</button>
+          <button id="ask-skip">Skip</button>
+        </div>
+      </div>
+      <div id="ask-feed" class="empty">Ask a question above to inspect or adjust the room.</div>
+    </div>
+  </section>
 </main>
 
 <footer class="transport">
@@ -306,6 +338,8 @@ let activeTab = 'show';
 let showCompanionView = false;
 let lastViewStamp = 0;
 let steerTimer = null;
+let askSince = 0;
+let pendingApprovalId = null;
 
 async function post(url, body) {
   try {
@@ -516,15 +550,19 @@ function render() {
   const ambLvlRow = document.getElementById('ambient-level-row');
   const ambMute = document.getElementById('ambient-sound');
   const ambSndRow = document.getElementById('ambient-sound-level-row');
+  const ambPackRow = document.getElementById('ambient-pack-row');
+  const ambPackSel = document.getElementById('ambient-style-pack');
   const ambEmpty = document.getElementById('ambient-empty');
   ambBtn.hidden = !a;
   ambHold.hidden = !a;
   ambEn.hidden = !a;
   ambLvlRow.hidden = !a;
+  ambPackRow.hidden = !a;
   ambMute.hidden = !(a && a.has_sound);
   ambSndRow.hidden = !(a && a.has_sound);
   ambEmpty.hidden = !!a;
   if (a) {
+    ambPackSel.value = a.style_pack || 'none';
     ambBtn.classList.toggle('lit', !!a.showing);
     ambBtn.textContent = a.showing ? 'Ambient: On (dismiss)' : a.next_in != null ? `Back in ${Math.ceil(a.next_in)}s` : 'Show ambient';
     ambHold.classList.toggle('lit', !!a.held);
@@ -686,6 +724,10 @@ document.getElementById('ambient-enabled').addEventListener('click', () => {
 document.getElementById('ambient-sound').addEventListener('click', () => {
   setParam('/ambient/sound', !(state.ambient && state.ambient.sound));
 });
+document.getElementById('ambient-style-pack').addEventListener('change', e => {
+  const v = e.target.value;
+  post('/api/ambient/style_pack', { pack: v === 'none' ? null : v });
+});
 
 document.querySelectorAll('#lamp-modes button').forEach(btn => {
   btn.addEventListener('click', () => setParam('/lightbar/mode', btn.dataset.modeWire));
@@ -748,7 +790,51 @@ bindSteer('game-right', 1);
 document.getElementById('game-launch').addEventListener('click', () => post('/api/game/input', { launch: true }));
 document.getElementById('game-restart').addEventListener('click', () => post('/api/game/input', { restart: true }));
 
+document.getElementById('ask-send').addEventListener('click', () => {
+  const inp = document.getElementById('ask-input');
+  const prompt = inp.value.trim();
+  if (prompt) { post('/remote/ask', { prompt }); inp.value = ''; }
+});
+document.getElementById('ask-approve').addEventListener('click', () => {
+  if (pendingApprovalId) post('/remote/assistant/approve', { id: pendingApprovalId, allow: true });
+});
+document.getElementById('ask-skip').addEventListener('click', () => {
+  if (pendingApprovalId) post('/remote/assistant/approve', { id: pendingApprovalId, allow: false });
+});
+
+async function pollAssistant() {
+  try {
+    const res = await fetch(`/remote/assistant?since=${askSince}`, { cache: 'no-store' });
+    const a = await res.json();
+    document.getElementById('ask-cost').textContent = `$${Number(a.cost_usd || 0).toFixed(2)}`;
+    const box = document.getElementById('ask-approval');
+    if (a.pending_approval) {
+      pendingApprovalId = a.pending_approval.id;
+      document.getElementById('ask-approval-title').textContent = `Approval: ${a.pending_approval.action}`;
+      document.getElementById('ask-approval-body').textContent = a.pending_approval.summary || '';
+      box.hidden = false;
+    } else {
+      pendingApprovalId = null;
+      box.hidden = true;
+    }
+    const feed = document.getElementById('ask-feed');
+    if (Array.isArray(a.events) && a.events.length) {
+      if (askSince === 0) feed.replaceChildren();
+      feed.className = '';
+      a.events.forEach(ev => {
+        const div = document.createElement('div');
+        div.className = 'cue';
+        div.textContent = `${ev.title}${ev.detail ? ' — ' + ev.detail : ''}`;
+        feed.appendChild(div);
+        if (ev.seq > askSince) askSince = ev.seq;
+      });
+    }
+  } catch (e) {}
+  setTimeout(pollAssistant, 800);
+}
+
 poll();
+pollAssistant();
 </script>
 </body>
 </html>

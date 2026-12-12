@@ -1,19 +1,22 @@
 //! The check before going live: one line per thing a show needs, each ticked or offering the
 //! one click that puts it right, and Go live (or Go live anyway) at the bottom.
 
-use super::super::state::{Check, Fix};
+use super::super::state::{Check, Fix, PlacedReport};
 use super::super::{Editor, MonitorInfo};
 use super::shell::Step;
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 
 /// The sheet, while `state.golive` is set.
+#[allow(clippy::too_many_arguments)]
 pub fn sheet(
     ctx: &egui::Context,
     editor: &mut Editor,
     state: &mut PanelState,
     monitors: &[MonitorInfo],
     drift: Option<&[super::super::scan::DriftReport]>,
+    placed: &[PlacedReport],
+    placed_checking: bool,
     pace: &crate::editor::pace::Pace,
     actions: &mut Actions,
 ) {
@@ -22,6 +25,7 @@ pub fn sheet(
     }
     let mut checks = editor.preflight(monitors, state.ffmpeg_ok);
     checks.extend(editor.preflight_camera(drift));
+    checks.extend(editor.preflight_placed(placed, placed_checking));
     checks.extend(Editor::preflight_recording(&state.record));
     let busy_fps = pace
         .costs()
@@ -83,40 +87,48 @@ pub fn sheet(
             );
             ui.add_space(10.0);
             let text_w = (modal_w - 170.0).max(120.0);
-            egui::ScrollArea::vertical()
-                .id_salt("lumap-golive-scroll")
-                .max_height((vp.height() - 180.0).clamp(180.0, 360.0))
-                .show(ui, |ui| {
-                    // Mark, sentence (wrapping in its own column), fix: the button never covers the text.
-                    egui::Grid::new("lumap-golive-checks")
-                        .num_columns(3)
-                        .spacing(egui::vec2(8.0, 8.0))
-                        .show(ui, |ui| {
-                            for check in &checks {
-                                mark(ui, check.ok);
-                                ui.allocate_ui(egui::vec2(text_w, 0.0), |ui| {
-                                    ui.set_width(text_w);
-                                    ui.add(
-                                        egui::Label::new(
-                                            RichText::new(&check.text).color(crate::theme::TEXT),
-                                        )
-                                        .wrap(),
-                                    );
-                                });
-                                match check.fix {
-                                    Some(f) => {
-                                        if ui.small_button(f.label()).clicked() {
-                                            fix = Some(f);
-                                        }
-                                    }
-                                    None => {
-                                        ui.label("");
+            let mut draw_checks = |ui: &mut egui::Ui| {
+                // Mark, sentence (wrapping in its own column), fix: the button never covers the text.
+                egui::Grid::new("lumap-golive-checks")
+                    .num_columns(3)
+                    .spacing(egui::vec2(8.0, 8.0))
+                    .show(ui, |ui| {
+                        for check in &checks {
+                            mark(ui, check.ok);
+                            ui.allocate_ui(egui::vec2(text_w, 0.0), |ui| {
+                                ui.set_width(text_w);
+                                ui.add(
+                                    egui::Label::new(
+                                        RichText::new(&check.text).color(crate::theme::TEXT),
+                                    )
+                                    .wrap(),
+                                );
+                            });
+                            match check.fix {
+                                Some(f) => {
+                                    if ui.small_button(f.label()).clicked() {
+                                        fix = Some(f);
                                     }
                                 }
-                                ui.end_row();
+                                None => {
+                                    ui.label("");
+                                }
                             }
-                        });
-                });
+                            ui.end_row();
+                        }
+                    });
+            };
+            if vp.height() >= 640.0 {
+                draw_checks(ui);
+            } else {
+                let max_scroll_h = (vp.height() - 180.0).clamp(160.0, 360.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("lumap-golive-scroll")
+                    .auto_shrink([false, true])
+                    .min_scrolled_height(max_scroll_h.min(checks.len() as f32 * 34.0 + 16.0))
+                    .max_height(max_scroll_h)
+                    .show(ui, draw_checks);
+            }
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 if ready {
@@ -198,6 +210,9 @@ fn apply(
             };
             actions.scan = Some((kind, None));
             state.golive = false;
+        }
+        Fix::CheckPosition => {
+            actions.check_placed = true;
         }
     }
 }

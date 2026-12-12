@@ -432,3 +432,130 @@ fn a_scene_holds_a_piece_for_each_part_of_the_day() {
         "{text}"
     );
 }
+
+#[test]
+fn backdrop_flag_round_trips_and_omits_default_false() {
+    let mut p = with_pieces();
+    let plain = p.to_toml().unwrap();
+    assert!(!plain.contains("backdrop"), "{plain}");
+
+    p.apply_patch(&patch(
+        "/ambient/piece/one/backdrop",
+        ParamValue::Bool(true),
+    ))
+    .unwrap();
+    assert_eq!(
+        p.get_param(&ParamAddress::parse("/ambient/piece/one/backdrop").unwrap()),
+        Some(ParamValue::Bool(true))
+    );
+    let saved = p.to_toml().unwrap();
+    assert!(saved.contains("backdrop = true"), "{saved}");
+    let reloaded = Project::from_toml(&saved).unwrap();
+    assert!(reloaded.ambient.pieces[0].backdrop);
+    assert!(!reloaded.ambient.pieces[1].backdrop);
+}
+
+#[test]
+fn backdrop_piece_dims_under_text_pieces_regardless_of_order() {
+    use crate::geom::Vec2;
+    use crate::project::{ClockFace, Source, SourceKind, Surface};
+    use crate::warp::{Quad, WarpKind};
+
+    let mut p = demo_project();
+    let template = p.surfaces[0].clone();
+    let out_a = p.outputs[0].id.clone();
+    let out_b = p.outputs[1].id.clone();
+    p.sources.push(Source {
+        id: "wall-bg".into(),
+        kind: SourceKind::Solid {
+            color: [1.0, 1.0, 1.0, 1.0],
+        },
+    });
+    p.sources.push(Source {
+        id: "wall-clock".into(),
+        kind: SourceKind::Clock {
+            face: ClockFace::default(),
+            seconds: true,
+            hours24: true,
+            color: [1.0; 4],
+            glow: 0.0,
+            wide: false,
+        },
+    });
+    p.sources.push(Source {
+        id: "wall-banner".into(),
+        kind: toml::from_str::<SourceKind>("kind = \"notifications\"").unwrap(),
+    });
+    p.surfaces.push(Surface {
+        id: "bg-surf".into(),
+        output: out_a.clone(),
+        source: "wall-bg".into(),
+        warp: WarpKind::Quad(Quad::full_frame()),
+        ..template.clone()
+    });
+    p.surfaces.push(Surface {
+        id: "clock-surf".into(),
+        output: out_a.clone(),
+        source: "wall-clock".into(),
+        warp: WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.25, 0.25),
+                Vec2::new(0.55, 0.25),
+                Vec2::new(0.55, 0.55),
+                Vec2::new(0.25, 0.55),
+            ],
+        }),
+        ..template.clone()
+    });
+    p.surfaces.push(Surface {
+        id: "banner-surf".into(),
+        output: out_a,
+        source: "wall-banner".into(),
+        warp: WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.1, 0.8),
+                Vec2::new(0.9, 0.8),
+                Vec2::new(0.9, 0.9),
+                Vec2::new(0.1, 0.9),
+            ],
+        }),
+        ..template.clone()
+    });
+    // A clock on a DIFFERENT output must not carve holes out of out_a's backdrop.
+    p.surfaces.push(Surface {
+        id: "other-clock-surf".into(),
+        output: out_b,
+        source: "wall-clock".into(),
+        warp: WarpKind::Quad(Quad::full_frame()),
+        ..template
+    });
+
+    p.ambient.enabled = true;
+    // Place text pieces BEFORE the backdrop piece: even when backdrop is drawn last, it stays clear.
+    p.ambient
+        .put(Piece::new("clock", "clock-surf", "wall-clock"));
+    p.ambient
+        .put(Piece::new("banner", "banner-surf", "wall-banner"));
+    p.ambient
+        .put(Piece::new("other-clock", "other-clock-surf", "wall-clock"));
+    p.ambient.put(Piece::new(
+        "other-solid",
+        &p.surfaces[0].id,
+        &p.sources[0].id,
+    ));
+    let mut bg = Piece::new("backdrop", "bg-surf", "wall-bg");
+    bg.backdrop = true;
+    p.ambient.put(bg);
+
+    let drawn = p.with_ambient(1.0);
+    let bg_drawn = drawn.surface("ambient-piece-backdrop").unwrap();
+    // Two same-output text pieces (clock + banner); ignores other-output clock & non-text solid.
+    assert_eq!(bg_drawn.masks.len(), 2, "{:?}", bg_drawn.masks);
+    // Centers of both text surfaces are completely dimmed (coverage == 0.0).
+    let cov_clock = crate::mask::combined_coverage(&bg_drawn.masks, Vec2::new(0.4, 0.4));
+    let cov_banner = crate::mask::combined_coverage(&bg_drawn.masks, Vec2::new(0.5, 0.85));
+    let cov_outside = crate::mask::combined_coverage(&bg_drawn.masks, Vec2::new(0.05, 0.05));
+    assert_eq!(cov_clock, 0.0);
+    assert_eq!(cov_banner, 0.0);
+    assert_eq!(cov_outside, 1.0);
+}

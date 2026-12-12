@@ -47,6 +47,9 @@ pub struct RemoteState {
     /// Live Game Mode snapshot for the phone gamepad view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<RemoteGame>,
+    /// Live AI Assistant feed, pending approvals, and session cost for the Phone Remote Ask tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assistant: Option<serde_json::Value>,
 }
 
 /// The ambient scene (what the room shows between shows) as the page sees it.
@@ -75,6 +78,12 @@ pub struct RemoteAmbient {
     /// Room-wide ambient sound volume (`0.0..=1.0`).
     #[serde(default)]
     pub sound_level: f64,
+    /// Latest measured room luminance (`0.0..=1.0`), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room_light_luma: Option<f32>,
+    /// Active ambient style pack across widgets (`None` = default widget colours).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_pack: Option<lumap_core::style_pack::StylePack>,
 }
 
 /// Live Game Mode state published to the phone remote for touch gamepad control.
@@ -141,6 +150,42 @@ pub enum RemoteCommand {
         /// Restart wave / game button press.
         restart: bool,
     },
+    /// Ambient room illuminance reading from the phone remote light sensor (lux).
+    RoomLightLux(f32),
+    /// Set or clear the ambient style pack from the phone remote.
+    AmbientStylePack(Option<lumap_core::style_pack::StylePack>),
+    /// Ask the Claude room assistant from the Phone Remote (`POST /remote/ask`).
+    AssistantAsk(String),
+    /// Approve (`true`) or Skip/Deny (`false`) a pending assistant approval from the Phone Remote.
+    AssistantApprove {
+        /// Pending approval request id.
+        id: String,
+        /// `true` to approve, `false` to skip/deny.
+        allow: bool,
+    },
+    /// Stop the running assistant run from the Phone Remote.
+    AssistantStop,
+}
+
+#[derive(Debug, Deserialize)]
+struct LightBody {
+    lux: f32,
+}
+
+#[derive(Debug, Deserialize)]
+struct StylePackBody {
+    pack: Option<String>,
+}
+
+impl StylePackBody {
+    fn resolve(&self) -> Result<Option<lumap_core::style_pack::StylePack>, &'static str> {
+        match self.pack.as_deref().map(str::trim) {
+            None | Some("" | "none") => Ok(None),
+            Some(name) => lumap_core::style_pack::StylePack::parse(name)
+                .map(Some)
+                .ok_or("unknown style pack"),
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -193,11 +238,14 @@ impl NotifyBody {
     }
 }
 
+mod assistant;
 mod companion;
+use assistant::{assistant_reply, parse_approve, parse_ask_prompt};
 use companion::{
     companion_events_reply, companion_json_reply, companion_view_response, parse_companion_command,
 };
 /// Parses a request into a command. Pure, so the routing is unit-tested.
+#[allow(clippy::too_many_lines)]
 pub fn route(
     method: &str,
     url: &str,
@@ -238,7 +286,9 @@ pub fn route(
                 ),
             }
         }
-        ("POST", "/api/cue/stop") => (200, "application/json", "{\"ok\":true}".into()),
+        ("POST", "/api/cue/stop" | "/remote/assistant/stop") => {
+            (200, "application/json", "{\"ok\":true}".into())
+        }
         ("POST", "/api/notify") => match serde_json::from_str::<NotifyBody>(body) {
             Ok(n) if n.valid() => (200, "application/json", "{\"ok\":true}".into()),
             Ok(_) => (
@@ -279,6 +329,7 @@ pub fn route(
             | "/api/companion/card"
             | "/api/companion/mood"
             | "/api/companion/avatar"
+            | "/api/companion/avatar_rig"
             | "/api/companion/dead_zones"
             | "/api/companion/vision"
             | "/api/companion/surfaces"),
@@ -296,6 +347,44 @@ pub fn route(
                 "application/json",
                 format!("{{\"error\":{:?}}}", e.to_string()),
             ),
+        },
+        ("POST", "/api/light") => match serde_json::from_str::<LightBody>(body) {
+            Ok(b) if b.lux.is_finite() && b.lux >= 0.0 => {
+                (200, "application/json", "{\"ok\":true}".into())
+            }
+            Ok(_) => (
+                400,
+                "application/json",
+                r#"{"error":"lux must be a finite number >= 0"}"#.into(),
+            ),
+            Err(e) => (
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("POST", "/api/ambient/style_pack") => match serde_json::from_str::<StylePackBody>(body) {
+            Ok(b) => match b.resolve() {
+                Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
+                Err(why) => (400, "application/json", format!("{{\"error\":{why:?}}}")),
+            },
+            Err(e) => (
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("GET", "/remote/assistant") => assistant_reply(
+            state.assistant.as_ref(),
+            url.split_once('?').map(|(_, q)| q),
+        ),
+        ("POST", "/remote/ask") => match parse_ask_prompt(body) {
+            Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
+            Err(why) => (400, "application/json", format!("{{\"error\":{why:?}}}")),
+        },
+        ("POST", "/remote/assistant/approve") => match parse_approve(body) {
+            Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
+            Err(why) => (400, "application/json", format!("{{\"error\":{why:?}}}")),
         },
         _ => (404, "text/plain", "not found".into()),
     }
@@ -372,6 +461,7 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
             | "/api/companion/card"
             | "/api/companion/mood"
             | "/api/companion/avatar"
+            | "/api/companion/avatar_rig"
             | "/api/companion/dead_zones"
             | "/api/companion/vision"
             | "/api/companion/surfaces"),
@@ -391,8 +481,59 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
             })
             .into_iter()
             .collect(),
+        ("POST", "/api/light") => serde_json::from_str::<LightBody>(body)
+            .ok()
+            .filter(|b| b.lux.is_finite() && b.lux >= 0.0)
+            .map(|b| RemoteCommand::RoomLightLux(b.lux))
+            .into_iter()
+            .collect(),
+        ("POST", "/api/ambient/style_pack") => serde_json::from_str::<StylePackBody>(body)
+            .ok()
+            .and_then(|b| b.resolve().ok())
+            .map(RemoteCommand::AmbientStylePack)
+            .into_iter()
+            .collect(),
+        ("POST", "/remote/ask") => parse_ask_prompt(body)
+            .ok()
+            .map(RemoteCommand::AssistantAsk)
+            .into_iter()
+            .collect(),
+        ("POST", "/remote/assistant/approve") => parse_approve(body)
+            .ok()
+            .map(|(id, allow)| RemoteCommand::AssistantApprove { id, allow })
+            .into_iter()
+            .collect(),
+        ("POST", "/remote/assistant/stop") => vec![RemoteCommand::AssistantStop],
         _ => Vec::new(),
     }
+}
+
+fn respond_mcp(
+    allowed: bool,
+    body: &str,
+    snapshot: &RemoteState,
+    view_t: &Mutex<Option<Vec<u8>>>,
+    view_req_t: &AtomicU64,
+    tx: &Sender<RemoteCommand>,
+) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
+    let (status, mime, text) = if allowed {
+        let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view_t, view_req_t);
+        for c in outcome.commands {
+            let _ = tx.send(c);
+        }
+        let text = outcome.response.map_or_else(String::new, |v| {
+            serde_json::to_string(&v).unwrap_or_else(|_| "{}".into())
+        });
+        (outcome.status, "application/json", text)
+    } else {
+        (403, "text/plain", "forbidden".into())
+    };
+    let header = tiny_http::Header::from_bytes("Content-Type", mime).ok();
+    let mut response = tiny_http::Response::from_string(text).with_status_code(status);
+    if let Some(h) = header {
+        response = response.with_header(h);
+    }
+    response
 }
 
 /// The running server.
@@ -470,6 +611,12 @@ impl RemoteServer {
                         header("Host").as_deref(),
                     );
                     let snapshot = state_t.lock().map(|s| Arc::clone(&*s)).unwrap_or_default();
+                    if method == "POST" && url.split('?').next() == Some("/api/companion/mcp") {
+                        let response =
+                            respond_mcp(allowed, &body, &snapshot, &view_t, &view_req_t, &tx);
+                        let _ = request.respond(response);
+                        continue;
+                    }
                     let (status, mime, text) = if allowed {
                         route(&method, &url, &body, &snapshot)
                     } else {

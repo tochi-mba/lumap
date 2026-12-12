@@ -190,6 +190,9 @@ pub fn state(app: &mut LumapApp) -> Value {
         "fps": app.fps(),
         "busy": app.pace.is_busy(),
         "pace": app.pace.costs().map(|c| pace_story(c, &app.editor.sources)),
+        "paused": app.panels.lab.paused,
+        "client": app.panels.lab.client_name,
+        "activity": app.panels.lab.entries.iter().rev().take(20).rev().collect::<Vec<_>>(),
     })
 }
 
@@ -577,6 +580,105 @@ pub fn companion_zones(app: &mut LumapApp) -> Reply {
 /// Returns incremental companion room/lifecycle events for `GET /lab/companion/events.json`.
 pub fn companion_events(app: &LumapApp, since: u64) -> Reply {
     Reply::Json(app.editor.companion_events_json(since))
+}
+
+/// Maps camera `(x, y)` points into a scanned projector's pixel and normalised space for
+/// `POST /lab/vision/to_projector`.
+pub fn vision_to_projector(
+    app: &LumapApp,
+    projector: &str,
+    points: &[[f64; 2]],
+    normalized: bool,
+) -> Reply {
+    let Some(scan) = app.editor.scans.get(projector) else {
+        return Reply::Error(404, format!("{projector} has no scan."));
+    };
+    let (cw, ch) = (
+        f64::from(scan.corr.cam_w.max(1)),
+        f64::from(scan.corr.cam_h.max(1)),
+    );
+    let (pw, ph) = (
+        f64::from(scan.corr.proj_w.max(1)),
+        f64::from(scan.corr.proj_h.max(1)),
+    );
+    let mapped: Vec<Value> = points
+        .iter()
+        .map(|&[x, y]| {
+            let cam = if normalized {
+                Vec2::new(x * cw, y * ch)
+            } else {
+                Vec2::new(x, y)
+            };
+            let proj = scan.corr.sample(cam);
+            json!({
+                "camera": [cam.x, cam.y],
+                "projector": proj.map(|p| [p.x, p.y]),
+                "normalized": proj.map(|p| [(p.x / pw).clamp(0.0, 1.0), (p.y / ph).clamp(0.0, 1.0)]),
+            })
+        })
+        .collect();
+    Reply::Json(json!({
+        "projector": projector,
+        "camera_size": [scan.corr.cam_w, scan.corr.cam_h],
+        "projector_size": [scan.corr.proj_w, scan.corr.proj_h],
+        "points": mapped,
+    }))
+}
+
+/// Snaps a rough projector-pixel outline to room edges in `scan.photo` for `POST /lab/vision/snap`.
+pub fn vision_snap(
+    app: &LumapApp,
+    projector: &str,
+    points: &[[f64; 2]],
+    reach: Option<f64>,
+    step: &str,
+) -> Reply {
+    let Some(scan) = app.editor.scans.get(projector) else {
+        return Reply::Error(404, format!("{projector} has no scan."));
+    };
+    let step_kind = match step {
+        "darker" => lumap_vision::outline::Step::Darker,
+        "brighter" => lumap_vision::outline::Step::Brighter,
+        _ => lumap_vision::outline::Step::Either,
+    };
+    let outline: Vec<Vec2> = points.iter().map(|&[x, y]| Vec2::new(x, y)).collect();
+    let snapped =
+        lumap_vision::outline::snap_outline(&scan.photo, &outline, reach.unwrap_or(8.0), step_kind);
+    let out_points: Vec<[f64; 2]> = snapped.points.iter().map(|p| [p.x, p.y]).collect();
+    Reply::Json(json!({
+        "projector": projector,
+        "points": out_points,
+        "found": snapped.found,
+        "moved": snapped.moved,
+    }))
+}
+
+/// A lab photo: the median of `got` as a PNG, with how far its framing is from each scan's
+/// photo of the room (camera pixels) in the `X-Lumap-Framing` header.
+pub(super) fn photo_reply(
+    got: &[std::sync::Arc<lumap_sources::Frame>],
+    scans: &[std::sync::Arc<super::super::scan::ScanData>],
+) -> Reply {
+    let Some(img) = super::super::camera::median(got) else {
+        return Reply::Error(500, "No camera frame.".into());
+    };
+    let frame = super::super::camera::to_frame(img);
+    let framing: serde_json::Map<String, Value> = super::super::moved::compare(scans, &frame)
+        .into_iter()
+        .map(|s| {
+            let v = json!({
+                "dx": s.dx, "dy": s.dy, "moved": s.moved, "score": s.score, "sure": s.sure,
+            });
+            (s.projector, v)
+        })
+        .collect();
+    match png_reply(frame.width, frame.height, frame.rgba) {
+        Reply::Png(png) => Reply::Photo {
+            png,
+            framing: Value::Object(framing),
+        },
+        other => other,
+    }
 }
 
 /// A ring around a point.

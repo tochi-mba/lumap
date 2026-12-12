@@ -171,6 +171,7 @@ fn top_controls(
     width_id: egui::Id,
 ) {
     let inner = ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        super::lab_pill::pill_and_popover(ui, state, Instant::now());
         if crate::theme::primary_button(ui, "Go live")
             .on_hover_text(
                 "Check the show, then lock editing and open every projector. F10 goes live \
@@ -211,6 +212,28 @@ fn top_controls(
             .clicked()
         {
             editor.identify(Instant::now());
+        }
+        let projecting = !editor.open_outputs.is_empty();
+        let proj_btn = egui::Button::new(if projecting {
+            RichText::new("Projector on").color(crate::theme::SIGNAL)
+        } else {
+            RichText::new("Show on wall")
+        })
+        .fill(if projecting {
+            crate::theme::SIGNAL.linear_multiply(0.16)
+        } else {
+            Color32::TRANSPARENT
+        });
+        if ui
+            .add(proj_btn)
+            .on_hover_text(if projecting {
+                "Your workspace preview is live on the projector(s). Click to close projector window(s)."
+            } else {
+                "Show your live workspace preview on the projector while editing (without locking Show mode)."
+            })
+            .clicked()
+        {
+            actions.toggle_projectors = true;
         }
         let redo_hover = editor.history.redo_label().map_or_else(
             || "Ctrl+Y or Ctrl+Shift+Z".to_string(),
@@ -271,6 +294,14 @@ fn menu(
             actions.new = true;
             ui.close();
         }
+        if ui
+            .button("New show, keep the projectors")
+            .on_hover_text("Start an empty show while keeping your projectors, scans, and camera")
+            .clicked()
+        {
+            actions.new_keep_outputs = true;
+            ui.close();
+        }
         if ui.button("Open…").on_hover_text("Ctrl+O").clicked() {
             actions.open = true;
             ui.close();
@@ -316,6 +347,10 @@ fn menu(
         ui.separator();
         if ui.button("Settings…").clicked() {
             state.settings_open = true;
+            ui.close();
+        }
+        if ui.button("Assistant").clicked() {
+            actions.assistant_toggle = true;
             ui.close();
         }
         if ui

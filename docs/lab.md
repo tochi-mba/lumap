@@ -235,11 +235,20 @@ action list.
 - `POST /lab/locate_controller` flashes the DualShock 4 lightbar off then full white, finds it in
   the camera view, projects it onto any scanned projector & surface, and returns
   `{"ok": true, "location": ...}` (stored in `[game].controller_location` and `stage.json`).
+- `POST /lab/preview` takes `{"projector": "<id>", "png": "<base64 PNG>", "seconds": 1.2}`,
+  displays the image on `projector`, waits `seconds` (scaled up for measured camera lag when
+  needed) until exposure settles, photographs it through the camera, clears the projector back to
+  normal, and returns the camera PNG. Concurrent requests are queued one at a time so multiple
+  clients never collide on the wall.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
 - `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines
   (1 to 5000, at `error`, `warn`, `info`, `debug` or `trace` and up, only those containing
   `grep`) and the path of this run's log file.
+- `GET /lab/activity?since=N` returns the last 50 recorded automation actions, the active
+  `X-Lumap-Lab-Client` label (`"Claude"`, or `"Lab"` by default), and whether the operator has
+  clicked **Pause the lab** in the top-bar Lab pill (while paused, mutating calls answer HTTP
+  `423` while read endpoints keep working).
 
 Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Camera names
 never leave the lab: every answer calls each camera by its alias, `camera 1`, `camera 2` (in

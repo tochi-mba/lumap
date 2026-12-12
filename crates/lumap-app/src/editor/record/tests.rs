@@ -82,6 +82,7 @@ struct Rig {
     shared: Arc<Shared>,
     writer: Writer,
     t0: Instant,
+    clock_now: Arc<Mutex<Instant>>,
     /// The time of the last round, in milliseconds.
     now: u64,
     free: Arc<AtomicU64>,
@@ -92,16 +93,21 @@ impl Rig {
         let fake = FakeEncoders::default();
         let shared = Arc::new(Shared::default());
         let free = Arc::new(AtomicU64::new(ROOMY));
-        let writer = Writer::new(
+        let t0 = Instant::now();
+        let clock_now = Arc::new(Mutex::new(t0));
+        let clock_ref = Arc::clone(&clock_now);
+        let writer = Writer::with_clock(
             Arc::new(fake.clone()),
             plan(folders, &free),
             Arc::clone(&shared),
+            Arc::new(move || *lock(&clock_ref)),
         );
         Self {
             fake,
             shared,
             writer,
-            t0: Instant::now(),
+            t0,
+            clock_now,
             now: 0,
             free,
         }
@@ -120,8 +126,10 @@ impl Rig {
     /// recording is over.
     fn run(&mut self, ms: u64) -> bool {
         self.now = ms;
+        let now = self.at(ms);
+        *lock(&self.clock_now) = now;
         loop {
-            match self.writer.step(self.at(ms)) {
+            match self.writer.step(now) {
                 None => return false,
                 Some(wait) if !wait.is_zero() => return true,
                 Some(_) => {}
@@ -610,4 +618,26 @@ fn a_recording_stuck_in_its_encoder_is_ended_by_force_and_keeps_its_file() {
         .problem
         .as_deref()
         .is_some_and(|why| why.contains("stopped answering")));
+}
+
+#[test]
+fn recording_waits_with_no_file_for_dead_frames_then_starts_on_first_real_room_frame() {
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeEncoders::default();
+    let free = Arc::new(AtomicU64::new(ROOMY));
+    let cam = Cam::new("camera sleeping before record (record test)");
+    let mut rec = Recorder::new(Arc::new(fake.clone()));
+    assert!(rec.start(plan(&[dir.path()], &free), By::Hand));
+    rec.feed(Some(Arc::clone(&cam.stream)));
+    // Black & padlock sign frames keep recorder waiting with zero files created.
+    cam.show(Frame::solid(W, H, [0, 0, 0, 255]));
+    cam.show(sign());
+    std::thread::sleep(Duration::from_millis(80));
+    assert_eq!(rec.phase(), Phase::Waiting);
+    assert_eq!(fake.frames(), 0);
+    // Waking the phone with a real room frame transitions automatically into Recording.
+    cam.show(room(120));
+    assert!(eventually(
+        || rec.phase() == Phase::Recording && fake.frames() >= 1
+    ));
 }

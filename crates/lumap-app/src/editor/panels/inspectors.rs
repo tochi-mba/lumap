@@ -62,14 +62,17 @@ pub fn inspector(
                                         .default_open(true)
                                         .show(ui, |ui| {
                                             source_settings(
-                                                ui, editor, &source_id, camera, state, &kind,
+                                                ui, editor, &source_id, camera, state, actions,
+                                                &kind,
                                             );
                                         });
                                 }
                             }
                         }
                     }
-                    Selection::Source(id) => source_inspector(ui, editor, &id, camera, state),
+                    Selection::Source(id) => {
+                        source_inspector(ui, editor, &id, camera, state, actions)
+                    }
                 }
             });
         });
@@ -114,6 +117,17 @@ fn step_inspector(
                     actions.measured_blends = true;
                 }
             });
+            if !editor.project.outputs.is_empty() {
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new(
+                        "Tip: Click Scan the room on the left to map your wall automatically, \
+                         then try Snow that settles or a Look in Step 3.",
+                    )
+                    .weak()
+                    .small(),
+                );
+            }
             if !editor.project.surfaces.is_empty() {
                 align_sheet::start_button(ui, actions, None);
             }
@@ -138,10 +152,17 @@ fn step_inspector(
             ui.heading("Content");
             crate::theme::empty_state(
                 ui,
-                "Select a surface",
-                "Its content, look, opacity and blend appear here. The library on the left has \
-                 everything you can put on it.",
+                "Click any tile to apply",
+                "Room effects like Snow that settles cover the whole wall automatically; other \
+                 tiles fill the selected surface (or create one if empty).",
             );
+            if let Some(out) = editor.project.outputs.first().map(|o| o.id.clone()) {
+                if !editor.open_outputs.iter().any(|o| o == &out)
+                    && ui.button(format!("Open {out} window")).clicked()
+                {
+                    actions.open_output = Some(out);
+                }
+            }
         }
         Step::Show => {
             super::steps::controllers::panel(ui, editor, state, actions);
@@ -157,6 +178,7 @@ pub(in crate::editor::panels) fn source_settings(
     id: &str,
     camera: &mut CameraHub,
     state: &mut PanelState,
+    actions: &mut Actions,
     kind: &SourceKind,
 ) {
     match kind {
@@ -309,7 +331,7 @@ pub(in crate::editor::panels) fn source_settings(
             });
         }
         SourceKind::Camera { .. } | SourceKind::Room { .. } | SourceKind::Paint { .. } => {
-            super::steps::room::controls(ui, editor, id, kind, camera, state);
+            super::steps::room::controls(ui, editor, id, kind, camera, state, actions);
         }
         SourceKind::Clock { .. } => {
             super::steps::ambient::clock_controls(ui, editor, id, kind);
@@ -340,6 +362,7 @@ fn source_inspector(
     id: &str,
     camera: &mut CameraHub,
     state: &mut PanelState,
+    actions: &mut Actions,
 ) {
     if let Some(sid) = state.return_to_surface.clone() {
         if editor.project.surface(&sid).is_some() {
@@ -435,7 +458,7 @@ fn source_inspector(
                 .small(),
         );
     }
-    source_settings(ui, editor, id, camera, state, &source.kind);
+    source_settings(ui, editor, id, camera, state, actions, &source.kind);
     ui.separator();
     let used_surfaces = editor
         .project

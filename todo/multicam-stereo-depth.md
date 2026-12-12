@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: scan
 files: [crates/lumap-vision/src/depth.rs]
-depends: [multicam-merge, multicam-lens-from-scan]
+depends: [multicam-merge]
 added: 2026-12-08
 ---
 Solve the camera-camera-projector geometry from the scan correspondences alone and triangulate a point per mapped pixel: real depth steps, room size, light wrapping round objects, virtual lights with shadows, a water level that fills the room. See docs/plans/multi-camera.md.

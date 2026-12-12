@@ -391,6 +391,27 @@ pub fn library(
                         super::super::looks::generator_menu(ui, editor);
                     });
                     if ui
+                        .small_button("+ clock")
+                        .on_hover_text("Add a live vector/digital clock source")
+                        .clicked()
+                    {
+                        let cid = editor.fresh_id("clock");
+                        let source = lumap_core::project::Source {
+                            id: cid.clone(),
+                            kind: SourceKind::Clock {
+                                face: lumap_core::project::ClockFace::Analog,
+                                seconds: true,
+                                hours24: true,
+                                color: [1.0; 4],
+                                glow: 0.0,
+                                wide: false,
+                            },
+                        };
+                        editor.edit(|p| p.sources.push(source));
+                        editor.open_new_sources();
+                        editor.selection = Selection::Source(cid);
+                    }
+                    if ui
                         .small_button("+ media")
                         .on_hover_text("Video, images, GIFs")
                         .clicked()
@@ -439,6 +460,14 @@ pub fn library(
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
                     let filter = state.library.filter;
+                    let has_ready_scan = !editor.scans.ready().is_empty();
+                    if has_ready_scan && filter == Filter::All {
+                        let (s, c) = super::room::library_section(ui, editor, canvas, &query);
+                        shown_any |= s;
+                        if c.is_some() {
+                            clicked = c;
+                        }
+                    }
                     if matches!(filter, Filter::All | Filter::Looks) {
                         let cats: Vec<(GeneratorCategory, Vec<usize>)> = GeneratorCategory::ALL
                             .into_iter()
@@ -484,8 +513,8 @@ pub fn library(
                                                 LOOKS[i].name,
                                                 LOOKS[i].blurb,
                                                 |ctx| {
-                                                    let h = look_preview(ctx, lib, i, now);
-                                                    Some((h.id(), (PREVIEW_PX, PREVIEW_PX)))
+                                                    look_preview(ctx, lib, i, now)
+                                                        .map(|h| (h.id(), (PREVIEW_PX, PREVIEW_PX)))
                                                 },
                                             );
                                             if vis {
@@ -611,96 +640,11 @@ pub fn library(
                             });
                         }
                     }
-                    if matches!(filter, Filter::All | Filter::RoomEffects) {
-                        let room_fx: Vec<RoomEffect> = RoomEffect::ALL
-                            .into_iter()
-                            .filter(|e| {
-                                matches_query(&query, e.label(), &format!("room {}", e.blurb()))
-                            })
-                            .collect();
-                        let paint_fx: Vec<(PaintInput, &str)> = [
-                            (PaintInput::Light, "Paint with light"),
-                            (PaintInput::Hand, "Paint with your hand"),
-                        ]
-                        .into_iter()
-                        .filter(|(input, name)| {
-                            matches_query(&query, name, &format!("paint {}", input.label()))
-                        })
-                        .collect();
-                        let show_cam = matches_query(&query, "Camera", "room The camera, live");
-                        if !room_fx.is_empty() || !paint_fx.is_empty() || show_cam {
-                            shown_any = true;
-                            let scans = editor.scans.ready().len();
-                            crate::theme::section_header(
-                                ui,
-                                if scans == 0 {
-                                    "Room-aware effects · scan needed"
-                                } else {
-                                    "Room-aware effects"
-                                },
-                            );
-                            if scans > 0 {
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{scans} projector scan{} ready · effects follow the scanned wall",
-                                        if scans == 1 { "" } else { "s" }
-                                    ))
-                                    .weak()
-                                    .small(),
-                                );
-                            } else {
-                                ui.label(
-                                    RichText::new(
-                                        "Scan in Setup once, then these effects follow the real wall.",
-                                    )
-                                    .weak()
-                                    .small(),
-                                );
-                            }
-                            grid(ui, |ui| {
-                                for e in room_fx {
-                                    let (r, _) = tile_response(
-                                        ui,
-                                        &Tile::Room(e),
-                                        e.label(),
-                                        e.blurb(),
-                                        |_| None,
-                                    );
-                                    if r.clicked() {
-                                        clicked = Some(Tile::Room(e));
-                                    }
-                                }
-                                for (input, name) in paint_fx {
-                                    let (r, _) = tile_response(
-                                        ui,
-                                        &Tile::Paint(input),
-                                        name,
-                                        input.label(),
-                                        |_| None,
-                                    );
-                                    if r.clicked() {
-                                        clicked = Some(Tile::Paint(input));
-                                    }
-                                }
-                                if show_cam {
-                                    let (r, _) = tile_response(
-                                        ui,
-                                        &Tile::Camera,
-                                        "Camera",
-                                        "The camera, live",
-                                        |_| None,
-                                    );
-                                    if r.clicked() {
-                                        clicked = Some(Tile::Camera);
-                                    }
-                                }
-                            });
-                            if query.is_empty() {
-                                super::roomview::library_section(ui, editor);
-                            }
-                        }
-                        if content_features::section(ui, editor, canvas, &query) {
-                            shown_any = true;
+                    if (filter == Filter::All && !has_ready_scan) || filter == Filter::RoomEffects {
+                        let (s, c) = super::room::library_section(ui, editor, canvas, &query);
+                        shown_any |= s;
+                        if c.is_some() {
+                            clicked = c;
                         }
                     }
                     if matches!(filter, Filter::All | Filter::Patterns) {
@@ -772,11 +716,47 @@ pub fn library(
                     }
                 });
             if let Some(t) = clicked {
-                let surfaces = targets(editor, canvas);
-                if surfaces.is_empty() {
-                    editor.status = "Add a surface in step 2, Map, first.".into();
-                } else {
-                    apply_tile_to_surfaces(editor, &t, &surfaces);
+                match t {
+                    Tile::Room(effect) => {
+                        let preferred = super::map::current_projector(editor, canvas);
+                        if let Some(proj) =
+                            super::room::target_projector(editor, preferred.as_deref())
+                        {
+                            if let Err(e) = super::room::apply_room_effect(editor, &proj, effect) {
+                                editor.status = e;
+                            }
+                        } else {
+                            editor.status = "Add a projector in step 1, Setup, first.".into();
+                        }
+                    }
+                    Tile::Paint(input) => {
+                        let preferred = super::map::current_projector(editor, canvas);
+                        if let Some(proj) =
+                            super::room::target_projector(editor, preferred.as_deref())
+                        {
+                            if let Err(e) = super::room::apply_paint_effect(editor, &proj, input) {
+                                editor.status = e;
+                            }
+                        } else {
+                            editor.status = "Add a projector in step 1, Setup, first.".into();
+                        }
+                    }
+                    other => {
+                        let mut surfaces = targets(editor, canvas);
+                        if surfaces.is_empty() {
+                            if let Some(proj) = super::map::current_projector(editor, canvas) {
+                                if let Some(sid) = super::room::ensure_surface_for_tile(editor, &proj)
+                                {
+                                    surfaces.push(sid);
+                                }
+                            }
+                        }
+                        if surfaces.is_empty() {
+                            editor.status = "Add a projector in step 1, Setup, first.".into();
+                        } else {
+                            apply_tile_to_surfaces(editor, &other, &surfaces);
+                        }
+                    }
                 }
             }
             if animated_visible {
@@ -798,7 +778,7 @@ fn filters(ui: &mut egui::Ui, filter: &mut Filter) {
     });
 }
 
-fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
         add(ui);

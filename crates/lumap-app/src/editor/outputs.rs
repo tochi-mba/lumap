@@ -253,6 +253,7 @@ fn paint_reveal(
     id: &str,
     moment: reveal::Moment,
     scan: &Arc<ScanData>,
+    controller: Option<[f32; 2]>,
     cache: &mut Option<(usize, egui::TextureHandle)>,
 ) {
     let key = Arc::as_ptr(scan) as usize;
@@ -275,7 +276,16 @@ fn paint_reveal(
     if let Some((_, tex)) = cache {
         let size = (scan.photo.width, scan.photo.height);
         let found = &scan.found;
-        reveal::paint(ui.painter(), rect, moment, tex.id(), found, size, 1.0);
+        reveal::paint(
+            ui.painter(),
+            rect,
+            moment,
+            tex.id(),
+            found,
+            size,
+            1.0,
+            controller,
+        );
     }
 }
 
@@ -371,6 +381,12 @@ pub fn show_output_windows(
             .filter(|r| scan.is_none() && r.covers(&id))
             .and_then(|r| r.at(now))
             .zip(editor.scans.get(&id));
+        let reveal_controller = editor
+            .project
+            .game
+            .controller_location
+            .as_ref()
+            .and_then(|loc| reveal::controller_on_projector(loc, &id));
         let hand = editor.hand_cursor.get(&id).copied();
         let viewport_id = egui::ViewportId::from_hash_of(("lumap-output", &id));
         let mut close = false;
@@ -427,14 +443,22 @@ pub fn show_output_windows(
                 }
             }
             if let Some((moment, found)) = &revealed {
-                paint_reveal(ui, rect, &id, *moment, found, &mut state.reveal);
+                paint_reveal(
+                    ui,
+                    rect,
+                    &id,
+                    *moment,
+                    found,
+                    reveal_controller,
+                    &mut state.reveal,
+                );
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_millis(16));
             }
             if let Some(p) = hand {
                 draw_hand_cursor(ui.painter(), rect, p);
             }
-            if scan.is_none() && !beacon_running {
+            if scan.is_none() && !beacon_running && revealed.is_none() {
                 if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, &id) {
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
                     ui.ctx()

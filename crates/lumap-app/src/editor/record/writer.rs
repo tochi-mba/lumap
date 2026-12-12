@@ -185,10 +185,30 @@ pub(super) struct Writer {
     dark: u64,
     notes: Vec<String>,
     over: bool,
+    clock: Arc<dyn Fn() -> Instant + Send + Sync>,
 }
 
 impl Writer {
     pub fn new(encoders: Arc<dyn Encoders>, plan: Plan, shared: Arc<Shared>) -> Self {
+        Self::with_clock_inner(encoders, plan, shared, Arc::new(Instant::now))
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_clock(
+        encoders: Arc<dyn Encoders>,
+        plan: Plan,
+        shared: Arc<Shared>,
+        clock: Arc<dyn Fn() -> Instant + Send + Sync>,
+    ) -> Self {
+        Self::with_clock_inner(encoders, plan, shared, clock)
+    }
+
+    fn with_clock_inner(
+        encoders: Arc<dyn Encoders>,
+        plan: Plan,
+        shared: Arc<Shared>,
+        clock: Arc<dyn Fn() -> Instant + Send + Sync>,
+    ) -> Self {
         Self {
             encoders,
             plan,
@@ -202,6 +222,7 @@ impl Writer {
             dark: 0,
             notes: Vec::new(),
             over: false,
+            clock,
         }
     }
 
@@ -323,7 +344,7 @@ impl Writer {
         // Starting a file can take seconds (an encoder tried for the first time, an
         // interrupted recording finished first): the film's clock starts after that, or the
         // wait would count as film the computer was too busy to write.
-        let began = Instant::now();
+        let began = (self.clock)();
         while let Some(dir) = self.plan.folders.get(self.folder).cloned() {
             self.folder += 1;
             match self.open_in(&dir, &name, size) {
@@ -331,13 +352,14 @@ impl Writer {
                     log::info!("recording to {}", part.display());
                     *lock(&self.shared.killer) = Some(sink.killer());
                     lock(&self.shared.report).file = Some(done.clone());
+                    let open_elapsed = (self.clock)().saturating_duration_since(began);
                     return Ok(Roll {
                         sink,
                         part,
                         done,
                         size,
                         t0: now
-                            + Some(began.elapsed())
+                            + Some(open_elapsed)
                                 .filter(|d| *d >= SLOW_START)
                                 .unwrap_or_default(),
                         slots: 0,

@@ -23,8 +23,8 @@ if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 New-Item -ItemType Directory -Path $payload | Out-Null
 
 if (-not $SkipBuild) {
-    Write-Host "Building lumap $Version (release, spout)"
-    & cargo build --release -p lumap-app --features spout --locked
+    Write-Host "Building lumap $Version (release, spout, hands)"
+    & cargo build --release -p lumap-app --features spout,hands --locked
     if ($LASTEXITCODE -ne 0) { throw "cargo build failed." }
 }
 $exe = Join-Path $root "target\release\lumap.exe"

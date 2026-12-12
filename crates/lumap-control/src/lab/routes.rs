@@ -37,7 +37,12 @@ pub fn route(method: &str, path_and_query: &str, body: &[u8]) -> Result<LabReque
     let query = pairs(query)?;
     let takes_query = matches!(
         endpoint,
-        Endpoint::Camera | Endpoint::Logs | Endpoint::CompanionView | Endpoint::CompanionEvents
+        Endpoint::Camera
+            | Endpoint::Logs
+            | Endpoint::Activity
+            | Endpoint::CompanionView
+            | Endpoint::CompanionEvents
+            | Endpoint::AmbientLint
     );
     if let (Some((key, _)), false) = (query.first(), takes_query) {
         return Err((400, format!("{path} takes no query parameter `{key}`")));
@@ -89,11 +94,17 @@ enum Endpoint {
     Pins(String),
     Realign,
     LocateController,
+    Preview,
     Vision(String),
+    VisionToProjector,
+    VisionSnap,
     CompanionView,
     CompanionZones,
     CompanionEvents,
     Logs,
+    Activity,
+    AmbientLint,
+    GlareCheck,
 }
 
 impl Endpoint {
@@ -129,11 +140,17 @@ impl Endpoint {
             ["", "lab", "surface", surface, "pins"] => Self::Pins(id(surface, "surface")?),
             ["", "lab", "realign"] => Self::Realign,
             ["", "lab", "locate_controller"] => Self::LocateController,
+            ["", "lab", "preview"] => Self::Preview,
+            ["", "lab", "vision", "to_projector"] => Self::VisionToProjector,
+            ["", "lab", "vision", "snap"] => Self::VisionSnap,
             ["", "lab", "vision", file] => Self::Vision(id(png(file, path)?, "vision image")?),
             ["", "lab", "companion", "view.png"] => Self::CompanionView,
             ["", "lab", "companion", "zones.json"] => Self::CompanionZones,
             ["", "lab", "companion", "events.json"] => Self::CompanionEvents,
             ["", "lab", "logs"] => Self::Logs,
+            ["", "lab", "activity"] => Self::Activity,
+            ["", "lab", "ambient", "lint"] => Self::AmbientLint,
+            ["", "lab", "glare_check"] => Self::GlareCheck,
             _ => return Err(not_found(path)),
         })
     }
@@ -148,7 +165,12 @@ impl Endpoint {
             | Self::ProjectorCheck
             | Self::OutlineCheck
             | Self::Realign
-            | Self::LocateController => "POST",
+            | Self::LocateController
+            | Self::Preview
+            | Self::VisionToProjector
+            | Self::VisionSnap
+            | Self::AmbientLint
+            | Self::GlareCheck => "POST",
             _ => "GET",
         }
     }
@@ -177,11 +199,17 @@ impl Endpoint {
             Self::Pins(surface) => LabRequest::Pins { surface },
             Self::Realign => LabRequest::Realign,
             Self::LocateController => empty_or_object(body, LabRequest::LocateController)?,
+            Self::Preview => super::preview_route::parse_preview(body)?,
             Self::Vision(name) => LabRequest::Vision { name },
+            Self::VisionToProjector => vision_to_projector(body)?,
+            Self::VisionSnap => vision_snap(body)?,
             Self::CompanionView => companion_view(query)?,
             Self::CompanionZones => LabRequest::CompanionZones,
             Self::CompanionEvents => companion_events(query)?,
             Self::Logs => logs(query)?,
+            Self::Activity => activity(query)?,
+            Self::AmbientLint => super::batch4_routes::parse_ambient_lint(query, body)?,
+            Self::GlareCheck => super::batch4_routes::parse_glare_check(body)?,
         })
     }
 }
@@ -190,7 +218,7 @@ fn not_found(path: &str) -> Refusal {
     (404, format!("no lab endpoint {path}"))
 }
 
-fn bad_json(error: &serde_json::Error) -> Refusal {
+pub(super) fn bad_json(error: &serde_json::Error) -> Refusal {
     (400, format!("bad JSON: {error}"))
 }
 
@@ -200,7 +228,7 @@ fn png<'a>(file: &'a str, path: &str) -> Result<&'a str, Refusal> {
 }
 
 /// An id that is safe in parameter addresses and file names.
-fn id(text: &str, what: &str) -> Result<String, Refusal> {
+pub(super) fn id(text: &str, what: &str) -> Result<String, Refusal> {
     if is_valid_id(text) {
         Ok(text.to_owned())
     } else {
@@ -317,6 +345,29 @@ fn companion_events(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
         }
     }
     Ok(LabRequest::CompanionEvents { since })
+}
+
+fn activity(query: &[(&str, &str)]) -> Result<LabRequest, Refusal> {
+    let mut since = None;
+    for &(key, value) in query {
+        match key {
+            "since" => {
+                since = Some(value.parse::<u64>().map_err(|_| {
+                    (
+                        400,
+                        format!("since must be an unsigned integer, not {value:?}"),
+                    )
+                })?);
+            }
+            _ => {
+                return Err((
+                    400,
+                    format!("unknown query parameter `{key}` on /lab/activity"),
+                ));
+            }
+        }
+    }
+    Ok(LabRequest::Activity { since })
 }
 
 /// Most log lines one request returns.
@@ -855,4 +906,64 @@ fn empty_or_object(body: &[u8], ok: LabRequest) -> Result<LabRequest, Refusal> {
     }
     let _ = serde_json::from_slice::<Empty>(body).map_err(|e| bad_json(&e))?;
     Ok(ok)
+}
+
+fn vision_to_projector(body: &[u8]) -> Result<LabRequest, Refusal> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        projector: String,
+        points: Vec<[f64; 2]>,
+        #[serde(default)]
+        normalized: bool,
+    }
+
+    let b: Body = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
+    if b.points.is_empty() || b.points.len() > 4000 {
+        return Err((400, "points must have 1 to 4000 [x, y] pairs".into()));
+    }
+    if b.points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err((400, "points must contain finite coordinates".into()));
+    }
+    Ok(LabRequest::VisionToProjector {
+        projector: id(&b.projector, "projector")?,
+        points: b.points,
+        normalized: b.normalized,
+    })
+}
+
+fn vision_snap(body: &[u8]) -> Result<LabRequest, Refusal> {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Body {
+        projector: String,
+        points: Vec<[f64; 2]>,
+        #[serde(default)]
+        reach: Option<f64>,
+        #[serde(default)]
+        step: Option<String>,
+    }
+
+    let b: Body = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
+    if b.points.len() < 3 || b.points.len() > 4000 {
+        return Err((400, "points must have 3 to 4000 [x, y] pairs".into()));
+    }
+    if b.points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err((400, "points must contain finite coordinates".into()));
+    }
+    let step = b.step.unwrap_or_else(|| "either".into());
+    if !["either", "darker", "brighter"].contains(&step.as_str()) {
+        return Err((400, "\"step\" is either, darker or brighter".into()));
+    }
+    if b.reach
+        .is_some_and(|r| !r.is_finite() || !(1.0..=64.0).contains(&r))
+    {
+        return Err((400, "\"reach\" is 1 to 64 pixels".into()));
+    }
+    Ok(LabRequest::VisionSnap {
+        projector: id(&b.projector, "projector")?,
+        points: b.points,
+        reach: b.reach,
+        step,
+    })
 }

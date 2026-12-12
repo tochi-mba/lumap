@@ -1,4 +1,4 @@
-use super::{told, Hold, Keep, Pattern};
+use super::{told, Hold, Keep, Pace, Pattern};
 use serde::{Deserialize, Serialize};
 
 /// One step of `POST /lab/act`, mirroring an editor command. On the wire it is an object named
@@ -661,6 +661,11 @@ pub enum Action {
     MakeLevel {
         /// Surface id.
         surface: String,
+    },
+    /// Set the visible pace for lab actions (`instant`, `watch`, or `slow`).
+    Pace {
+        /// Execution pace.
+        pace: Pace,
     },
 }
 

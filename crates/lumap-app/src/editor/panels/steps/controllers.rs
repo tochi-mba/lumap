@@ -131,7 +131,10 @@ pub fn panel(
     ui.separator();
     ui.add_space(4.0);
     match state.show_tab {
-        ShowTab::Show => super::soundtrack::cards(ui, editor, state, actions),
+        ShowTab::Show => {
+            super::soundtrack::cards(ui, editor, state, actions);
+            super::playlist::playlist_card(ui, state, actions);
+        }
         ShowTab::Room => room_tab(ui, editor, actions),
         ShowTab::Interactive => interactive_tab(ui, editor, state, actions),
         ShowTab::Control => control_tab(ui, editor, state, actions),

@@ -9,6 +9,7 @@ fn post_uniforms_mirror_post() {
             contrast: 0.5,
             gamma: 2.0,
             sharpen: 0.5,
+            gain: [1.0, 0.76, 0.79],
         },
         master: 0.7,
         blackout: true,
@@ -26,6 +27,7 @@ fn post_uniforms_mirror_post() {
         "gamma sanitised to the 4.0 ceiling"
     );
     assert_eq!(u.params2, [0.7, 1.0, 0.5, 0.0]);
+    assert_eq!(u.gain, [1.0, 0.76, 0.79, 1.0]);
 }
 
 #[test]

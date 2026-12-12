@@ -48,7 +48,10 @@ pub fn card(
         chosen.clone()
     };
     ui.horizontal_wrapped(|ui| {
+        let cb_w = (ui.available_width() - 96.0).clamp(90.0, 175.0);
         egui::ComboBox::from_label("Camera")
+            .width(cb_w)
+            .truncate()
             .selected_text(shown)
             .show_ui(ui, |ui| {
                 for n in &names {
@@ -91,8 +94,33 @@ pub fn card(
             CameraStatus::Off => {}
         }
     });
+    ui.horizontal_wrapped(|ui| {
+        let mut hold = state.camera_hold.is_some();
+        let hold_resp = ui
+            .checkbox(&mut hold, "Keep the camera open")
+            .on_hover_text("Hold the camera open for up to 30 minutes between scans and photos");
+        if hold_resp.changed() {
+            actions.camera_hold_toggle = true;
+        }
+        if let Some(until) = state.camera_hold {
+            if let Some(rem) = until.checked_duration_since(Instant::now()) {
+                let mins = (rem.as_secs_f64() / 60.0).ceil().max(1.0) as u64;
+                ui.label(RichText::new(format!("{mins} min left")).weak().small());
+            }
+        }
+        let mut busy = state.camera_busy;
+        if ui
+            .checkbox(&mut busy, "Camera busy")
+            .on_hover_text(
+                "Release the camera for another app while leaving the projector show alone",
+            )
+            .changed()
+        {
+            actions.camera_busy_toggle = true;
+        }
+    });
     super::turn::row(ui, editor, hub, &device);
-    if state.camera_preview {
+    if state.camera_preview && !state.scan_sheet {
         preview(ui, editor, hub, state, &device);
     }
     let scanned = editor
@@ -131,6 +159,20 @@ pub fn card(
             actions.scan = Some((Kind::Drift, None));
         }
     });
+    let has_placed = editor
+        .project
+        .outputs
+        .iter()
+        .any(|o| o.enabled && o.placement.is_some());
+    if !has_placed && !editor.project.outputs.is_empty() {
+        ui.label(
+            RichText::new(
+                "Tip: select a projector above and pick its Display so the camera can see its stripes.",
+            )
+            .weak()
+            .small(),
+        );
+    }
     ui.checkbox(&mut state.scan_careful, CAREFULLY)
         .on_hover_text(
         "Photographs each stripe slowly and reads fainter ones: for a room the daylight washes \
@@ -243,10 +285,7 @@ fn preview(
         .is_none_or(|(at, _)| t - *at >= PREVIEW_EVERY);
     if stale {
         if let Some(f) = stream.latest() {
-            let image = egui::ColorImage::from_rgba_unmultiplied(
-                [f.width as usize, f.height as usize],
-                &f.rgba,
-            );
+            let image = crate::editor::thumbs::downscale_rgba(&f.rgba, f.width, f.height, 480);
             match &mut state.camera_tex {
                 Some((at, tex)) => {
                     tex.set(image, egui::TextureOptions::LINEAR);

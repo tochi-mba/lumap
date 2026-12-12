@@ -188,9 +188,12 @@ fn at(turn: f64, length: f64) -> (f64, f64) {
 }
 
 /// The strokes of the clock with hands at `s` seconds since midnight, and its rim.
-fn analog(s: f64, seconds: bool) -> Vec<Stroke> {
+fn analog(s: f64, seconds: bool, drop_minor_ticks: bool) -> Vec<Stroke> {
     let mut strokes = Vec::with_capacity(16);
     for hour in 0..12 {
+        if drop_minor_ticks && hour % 3 != 0 {
+            continue;
+        }
         let turn = f64::from(hour) / 12.0;
         let (from, r) = if hour % 3 == 0 {
             (0.36, 0.012)
@@ -214,7 +217,7 @@ fn analog(s: f64, seconds: bool) -> Vec<Stroke> {
         b: at(s / 3_600.0, 0.35),
         r: 0.014,
     });
-    if seconds {
+    if seconds && !drop_minor_ticks {
         strokes.push(Stroke {
             a: at(s.floor() / 60.0 + 0.5, 0.06),
             b: at(s.floor() / 60.0, 0.39),
@@ -334,10 +337,23 @@ const GLOW_REACH: f64 = 0.04;
 /// (see [`Look::picture`]).
 #[must_use]
 pub fn draw(look: Look, s: f64, size: u32) -> Frame {
+    draw_with_light(look, s, size, None)
+}
+
+/// Draws the clock with optional [`crate::room_light::LightAdaptation`] applied (thickening
+/// strokes and dropping minor ticks in bright rooms; dimming peak and warming at night).
+#[must_use]
+pub fn draw_with_light(
+    look: Look,
+    s: f64,
+    size: u32,
+    light: Option<crate::room_light::LightAdaptation>,
+) -> Frame {
+    let adapt = light.unwrap_or_default();
     let (width, height) = look.picture(size);
     let full = |v: Vec<Stroke>| v.into_iter().map(|s| (s, 1.0)).collect::<Vec<_>>();
     let strokes = match look.face {
-        ClockFace::Analog => full(analog(s, look.seconds)),
+        ClockFace::Analog => full(analog(s, look.seconds, adapt.drop_fine_detail)),
         ClockFace::Digital => full(digital(s, look.seconds, look.hours24)),
         ClockFace::Orbit => modern::orbit(s, look.seconds),
         ClockFace::Pulse => modern::pulse(s, look.seconds, look.hours24),
@@ -349,6 +365,7 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
     } else {
         (WIDE_FILL, 0.5 - f64::from(height) / f64::from(width) / 2.0)
     };
+    let stroke_scale = f64::from(adapt.stroke_scale);
     let glow = f64::from(if look.glow.is_finite() {
         look.glow
     } else {
@@ -366,7 +383,7 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
             let s = Stroke {
                 a: place(s.a),
                 b: place(s.b),
-                r: s.r * scale,
+                r: s.r * scale * stroke_scale,
             };
             let pad = s.r + margin;
             let bounds = [
@@ -378,7 +395,7 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
             (s, lum.clamp(0.0, 1.0), bounds)
         })
         .collect();
-    let rim = (look.face == ClockFace::Analog).then_some(RIM);
+    let rim = (look.face == ClockFace::Analog).then_some((RIM.0, RIM.1 * stroke_scale));
     let channel = |v: f32| (f64::from(v.clamp(0.0, 1.0)) * 255.0).round();
     let (r, g, b) = (
         channel(look.color[0]),
@@ -386,7 +403,7 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
         channel(look.color[2]),
     );
     let alpha = f64::from(look.color[3].clamp(0.0, 1.0)) * 255.0;
-    Frame::from_fn_shared(width, height, move |x, y| {
+    let mut frame = Frame::from_fn_shared(width, height, move |x, y| {
         let p = ((f64::from(x) + 0.5) * px, (f64::from(y) + 0.5) * px);
         let shade = |d: f64| {
             // One pixel of soft edge: fully lit half a pixel inside, clear half a pixel
@@ -420,13 +437,18 @@ pub fn draw(look: Look, s: f64, size: u32) -> Frame {
         }
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         [r as u8, g as u8, b as u8, a]
-    })
+    });
+    if let Some(light) = light {
+        light.apply_to_frame(&mut frame);
+    }
+    frame
 }
 
 /// A clock as a frame source.
 pub struct ClockSource {
     look: Look,
     clock: Box<dyn WallClock>,
+    light: Option<crate::room_light::LightAdaptation>,
     drawn: Option<(u32, Arc<Frame>)>,
 }
 
@@ -437,6 +459,7 @@ impl ClockSource {
         Self {
             look,
             clock,
+            light: None,
             drawn: None,
         }
     }
@@ -457,7 +480,12 @@ impl FrameSource for ClockSource {
         match &self.drawn {
             Some((at, frame)) if *at == key => Some(frame.clone()),
             _ => {
-                let frame = Arc::new(draw(self.look, f64::from(key), self.look.size()));
+                let frame = Arc::new(draw_with_light(
+                    self.look,
+                    f64::from(key),
+                    self.look.size(),
+                    self.light,
+                ));
                 self.drawn = Some((key, frame.clone()));
                 Some(frame)
             }
@@ -475,6 +503,12 @@ impl FrameSource for ClockSource {
                 self.look = look;
                 self.drawn = None;
             }
+        }
+    }
+    fn set_room_light(&mut self, adapt: Option<crate::room_light::LightAdaptation>) {
+        if adapt != self.light {
+            self.light = adapt;
+            self.drawn = None;
         }
     }
 }
@@ -809,5 +843,56 @@ mod tests {
         assert!((0.0..DAY).contains(&wall_clock().seconds_of_day()));
         std::env::remove_var(FIXED_TIME_VAR);
         assert!((0.0..DAY).contains(&wall_clock().seconds_of_day()));
+    }
+
+    #[test]
+    fn room_light_adaptation_thickens_bright_clock_and_dims_dark_clock() {
+        let mut dark_look = look(ClockFace::Digital, false, true);
+        dark_look.color = [0.25, 0.25, 0.25, 1.0];
+        let base_bright = draw(dark_look, time(12, 34, 0), 128);
+        let bright = draw_with_light(
+            dark_look,
+            time(12, 34, 0),
+            128,
+            Some(crate::room_light::LightAdaptation::for_luma(0.9)),
+        );
+        let lit = |f: &Frame| f.rgba.chunks(4).filter(|p| p[3] > 0).count();
+        let max_red = |f: &Frame| {
+            f.rgba
+                .chunks(4)
+                .filter(|p| p[3] > 0)
+                .map(|p| p[0])
+                .max()
+                .unwrap_or(0)
+        };
+        assert!(
+            lit(&bright) > lit(&base_bright),
+            "bright room adaptation must thicken strokes"
+        );
+        assert!(
+            max_red(&bright) > max_red(&base_bright),
+            "bright room floor must raise dark stroke level"
+        );
+
+        let night_look = look(ClockFace::Digital, false, true);
+        let base_night = draw(night_look, time(12, 34, 0), 128);
+        let night = draw_with_light(
+            night_look,
+            time(12, 34, 0),
+            128,
+            Some(crate::room_light::LightAdaptation::for_luma(0.02)),
+        );
+        assert!(
+            max_red(&night) < max_red(&base_night),
+            "dark room peak must fall"
+        );
+        let max_blue = night
+            .rgba
+            .chunks(4)
+            .filter(|p| p[3] > 0)
+            .map(|p| p[2])
+            .max()
+            .unwrap_or(0);
+        assert!(max_red(&night) > max_blue, "dark room should warm white");
     }
 }

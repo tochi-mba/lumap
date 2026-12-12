@@ -362,6 +362,23 @@ pub fn layers_panel(
                     "No surfaces yet",
                     "Add one for each thing you want to light, then drag its corners onto it.",
                 );
+                if editor.scans.get(&out).is_some()
+                    && ui
+                        .button("Use whole scanned wall")
+                        .on_hover_text("Create a full-frame surface aligned 1:1 with the scan")
+                        .clicked()
+                {
+                    editor.add_surface(&out);
+                }
+            }
+            if canvas.show_found && editor.scans.get(&out).is_some() {
+                ui.label(
+                    RichText::new(
+                        "Click any green outline on the wall photo to turn it into a surface.",
+                    )
+                    .color(crate::theme::SIGNAL)
+                    .small(),
+                );
             }
             egui::ScrollArea::vertical()
                 .id_salt("lumap-layers-scroll")
@@ -466,6 +483,32 @@ fn layer_row(
             .filter(|l| *l < 1.0)
         {
             level_bar(ui, level);
+        }
+        if ordered.len() > 1 {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let down = ui
+                    .add_enabled(pos > 0, egui::Button::new("↓").small())
+                    .on_hover_text("Move layer down (behind)")
+                    .on_disabled_hover_text("Already at the back");
+                let down_lbl = format!("Move {sid} backward");
+                down.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, down_lbl.clone())
+                });
+                if down.clicked() {
+                    editor.move_surface(sid, -1);
+                }
+                let up = ui
+                    .add_enabled(pos + 1 < ordered.len(), egui::Button::new("↑").small())
+                    .on_hover_text("Move layer up (in front)")
+                    .on_disabled_hover_text("Already in front");
+                let up_lbl = format!("Move {sid} forward");
+                up.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, up_lbl.clone())
+                });
+                if up.clicked() {
+                    editor.move_surface(sid, 1);
+                }
+            });
         }
     });
     // Dropping a layer here moves it to this layer's place.
@@ -754,6 +797,12 @@ fn actions(
         .clicked()
     {
         editor.align(id, AlignOp::FitOutput);
+    }
+    if ui.button("Front").on_hover_text("Bring to front").clicked() {
+        editor.send_surface(id, true);
+    }
+    if ui.button("Back").on_hover_text("Send to back").clicked() {
+        editor.send_surface(id, false);
     }
     let curved = matches!(surface.warp, WarpKind::Bezier(_));
     if ui

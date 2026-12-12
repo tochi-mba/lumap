@@ -1,41 +1,48 @@
 # lumap
 
 **A REX Technologies product.** Projection mapping that you can trust on show day, and
-that a first-timer can run in two minutes. Website: <https://tochi-mba.github.io/lumap/>.
+that a first-timer can run in two minutes.
 
-lumap maps video, images, loops and live inputs onto physical surfaces through one or many
-projectors. It is a native Rust application (egui editor, wgpu renderer) with a few deliberate
-differences from the usual tools:
+[Website](https://tochi-mba.github.io/lumap/) ·
+[Docs Hub](https://tochi-mba.github.io/lumap/docs.html) ·
+[Game Dev Guide](https://tochi-mba.github.io/lumap/docs.html#games) ·
+[AI Companion SDK](docs/companion.md) ·
+[Latest Release](https://github.com/tochi-mba/lumap/releases/latest)
 
-- **Easiest calibration.** Plug in the projectors, open lumap, click *Create outputs*: every
-  display gets a full-size output with a grid. Drag corners on the canvas or directly on the
-  wall, with zoom, snapping, numeric readouts and an *Identify* flash so four projectors never
-  get mixed up. The stage view shows the whole wall to scale; *Suggest blends* sets the
-  overlap fades for you; calibration overlays and a gamma-match tool hide the seams.
+lumap maps video, images, loops, shaders, games, and room-aware AI companions onto physical
+surfaces through one or many projectors. It is a native Rust application (`egui` editor,
+`wgpu` renderer) with a few deliberate differences from the usual tools:
+
+- **Fast calibration & whole-room mapping.** Plug in projectors, click *Create outputs* (every
+  display gets a borderless grid), and drag corners on the canvas or directly on the wall.
+  Or point a webcam and *Scan the room*: lumap maps every pixel, reveals the wall under the
+  canvas, flags soft-focus or obscured surfaces, sets overlap blends, and re-aligns a bumped
+  projector in one click. Toggle *Whole room* or *Design on the room* (`room_view`) to span
+  content continuously across all scanned projectors.
 - **Provably correct geometry.** Corner-pin warps are true homographies with
   perspective-correct sampling; curved surfaces use bicubic Bezier meshes; overlaps blend in
   linear light with gamma-correct falloffs. A CPU reference renderer is the specification,
   golden images come from it, and the GPU renderer is compared against it on every push.
-- **A real show, not a demo.** Video through `ffmpeg`, image sequences and GIFs, six animated
-  generators, Spout senders on Windows; cues with crossfades; GO from the keyboard, OSC, a
-  MIDI controller (learn any fader or button) or a phone on the Wi-Fi; OSC feedback so your
-  TouchOSC layout follows the app.
-- **A show that makes itself.** Add songs, press *Make the show*: lumap listens to the music
-  for its tempo, bars and loud passages and builds a cue list that runs itself from GO, with
-  looks on every mapped surface, scene changes on the first beat of a phrase and a hit of
-  light on the bar where it is loud. The music plays with it and the cues stay on the beat.
-- **Show-day reliability.** Locked show mode (double-Escape to leave), autosave with crash
-  recovery, atomic project writes, a render-loop watchdog that can relaunch the show, and a
-  startup self-check that opens every enabled output where the project says it belongs.
-- **A camera that maps for you.** Point a webcam at the wall and *Scan the room*: lumap learns
-  where every projector pixel lands, shows the wall under the canvas, finds the surfaces worth
-  mapping, measures the blends and re-aligns a bumped projector. Room effects react to people's
-  shadows; paint on the wall with a torch or your hand; zones and gestures fire cues.
-- **Plain-text projects.** `.lumap.toml` files are small, diffable and versioned with
-  migrations, so a show lives happily in git. Cues and MIDI maps travel with it.
-- **Scriptable, testable, free.** `lumap render` draws any output to PNG without a window; the
-  whole app, UI included, is covered by headless tests. MIT OR Apache-2.0, one executable, no
-  watermark, no subscription.
+- **45 built-in looks & always-on Ambient Mode.** Photorealistic architectural scenes,
+  view-independent optical illusions, procedural shaders, and live ambient widgets (*Now
+  playing*, *Device status*, clocks, notifications) fill rooms with zero media files.
+  *Ambient Mode* fades in gracefully between shows and on boot (*Start with Windows*).
+- **A show that makes itself.** Add songs and press *Make the show*: lumap analyses tempo,
+  bars, and loudness to build a beat-synced cue list with crossfades and synchronized soundtrack
+  playback.
+- **Game Mode & Developer Stage Kit.** Play the built-in **Room Breaker** right across mapped
+  walls, portals, and doors, or build custom **Unity / external games** over GPU Spout (`Stage
+  Kit` export of `stage.json` + `stage_template.png`, Vision OSC camera tracking, granular
+  DS4Windows/Sony HID rumble & lightbar LEDs, and *Room Lamp* / *Light Bridge* show integration).
+- **Room-aware AI Companion SDK.** Plug in any LLM or script over HTTP/OSC or the exported
+  Python/Node SDK (`lumap.companion.v1`). lumap's `SafeMap` solver and *What your AI sees*
+  vision simulation keep avatars and speech bubbles off blurry, shadowed, or cluttered areas.
+- **Show-day reliability & automation.** Locked Show Mode (`Ctrl+K` command palette, double-Escape
+  to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
+  *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 4-tab Phone Remote.
+- **Scriptable, testable, free.** `lumap render`, `export-stage`, `crop-recording`, `validate`,
+  `migrate`, and `/lab` HTTP automation cover headless workflows. MIT OR Apache-2.0, one
+  executable, no watermark, no subscription.
 
 | Left output of the demo, blended right edge | Right output: overlap, screen-mode logo, feathered mask | Bezier mesh on a curve |
 |---|---|---|
@@ -52,26 +59,35 @@ differences from the usual tools:
 ## Two-minute start
 
 1. Download and run [`lumap-Setup.exe`](https://github.com/tochi-mba/lumap/releases/latest/download/lumap-Setup.exe)
-   (installs for you only, no administrator prompt, ffmpeg included). Prefer no installer? Each
+   (installs for you only, no administrator prompt, `ffmpeg` included). Prefer no installer? Each
    release also has `lumap-<version>-windows-x64.zip`: unzip and run `lumap.exe`. Or build:
    `cargo build --release -p lumap-app --features spout`.
-2. **1 Setup.** The start page lists your displays. Click **Create N projector(s)**: each
-   secondary display gets a borderless projector window showing an alignment grid. Press
-   **I** to flash each projector's name on its wall.
-3. **2 Map.** Drag the four corner handles on the canvas (or on the wall itself) until the
-   grid sits on the surface. Scroll to zoom, **G** for a grid, **S** for snapping, arrows to
-   nudge.
-4. **3 Content.** Click a look in the library, or **Add media…** (or drop files on the window),
-   and drag it onto a surface.
-5. **4 Show.** Set up a look, press **Store this look**, change something, store another.
-   **GO** (or **Space**) fades between them. **Go live** checks the show and locks it.
-   Ctrl+S saves everything to one TOML file.
+2. **1 Setup.** The start page lists your displays. Click **Create N projector(s)** (every
+   secondary display gets a borderless grid) and optionally click **Scan the room** with a webcam.
+   Press **I** to flash each projector's name on the wall.
+3. **2 Map.** Drag corner handles on the canvas (or on the wall itself), or switch to a
+   **Bezier mesh**. Use **Stage view** (`T`), **Whole room**, zoom, **G** for grid, **S** for
+   snapping, and **Suggest blends**.
+4. **3 Content.** Browse *Scenes*, *Illusions*, *Generators*, *Widgets*, and *Media* in the
+   Content Library, or drop files on the window.
+5. **4 Show.** Arrange looks across *Show*, *Room* (*Ambient*, *Music*, *Room Lamp*,
+   *Automations*), *Interactive* (*AI Companion*, *Game Mode*, *Phone Remote*, *Record*), and
+   *Control* (*OSC*, *MIDI*). Use `Ctrl+K` to jump anywhere, **GO** (`Space`) to cue, and
+   **Go live** (`F10`) to lock. `Ctrl+S` saves everything to one plain-text `.lumap.toml`.
 
-The full guide is [docs/manual.md](docs/manual.md).
+Read the full [Web Documentation Hub](https://tochi-mba.github.io/lumap/docs.html) or [docs/manual.md](docs/manual.md).
 
 ## Looks
 
-Built-in animated content, photorealistic scenes, and optical illusions that need no media: pick one on the welcome screen (*Try a look*), from Step 3's *Content Library* (*Scenes*, *Illusions*, *Widgets*, ...), in a surface's inspector (*Looks*, then *Apply look*), or from the command line with `lumap new show.lumap.toml --look "Astrolabe vault"`. Forty-five built-in looks (`lumap looks` lists them all) include architectural and spatial scenes (*Astrolabe vault*, *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*, *Cartographer compass*, *Abyssal hallway*, *Orbital airlock*, *Escher stairwell*, *Bioluminescent jelly*, *Monolith rift*, *Floating Saturn*, *Nocturnal alley*, *Tesseract prism*, *Clockmaker workshop*, *Neon subway portal*, *Paper-cut forest*, *Ukiyo-e torii storm*, *Cathedral stained glass*, *Lantern attic village*), seven view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*, *Stepping feet*, *Lilac chaser*, *Waterfall drift*), and live ambient widgets (*Now playing*, *Device status*, clocks, and notifications). Also: *Candlelight* (slow warm fire), *Plasma* and *Radar*.
+Built-in animated content, photorealistic scenes, and optical illusions that need no media: pick
+one on the welcome screen (*Try a look*), from Step 3's *Content Library*, in a surface's
+inspector, or from the CLI with `lumap new show.lumap.toml --look "Astrolabe vault"`. **45
+built-in looks** (`lumap looks` lists them all) include spatial scenes (*Astrolabe vault*,
+*Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*, *Water caustics*,
+*Orbital airlock*, *Escher stairwell*, *Neon subway portal*, *Cathedral stained glass*, ...), seven
+view-independent optical illusions (*Cafe wall*, *Barber pole*, *Infinite shaft*, *Spinning column*,
+*Stepping feet*, *Lilac chaser*, *Waterfall drift*), live widgets (*Now playing*, *Device status*,
+clocks, notifications), and ambient generators.
 
 | Look | What it does | Preview |
 |---|---|---|
@@ -90,44 +106,67 @@ Built-in animated content, photorealistic scenes, and optical illusions that nee
 | **Disco floor** | Tiles flashing on the beat | ![Disco floor](docs/images/looks/disco.png) |
 | **Kaleido** | A turning kaleidoscope | ![Kaleido](docs/images/looks/kaleidoscope.png) |
 
+## Game Mode & Developer Kits
+
+- **Build projection-mapped games (Unity / Spout + Stage Kit):** Export `stage.json` and
+  `stage_template.png` via **4 Show → Game Mode → Export Stage Kit…** (or
+  `lumap export-stage show.lumap.toml --out Assets/StreamingAssets`). Render your game to a flat
+  sRGB Spout texture over pure `#000000` black — lumap handles all projector `source_quad` warps,
+  focus protection (`keep_game_focus`), Ambient fallback, camera Vision OSC events
+  (`/lumap/zone/<id>`, `/lumap/point/0`, `/lumap/hand/0` on port `9001`), and DS4Windows/Sony
+  HID haptics & lightbar LEDs (`/game/rumble`, `/game/lightbar`). See
+  [examples/unity-starter/README.md](examples/unity-starter/README.md) and
+  [the Game Dev Guide](https://tochi-mba.github.io/lumap/docs.html#games).
+- **Built-in Room Breaker:** Launch **Play Room Breaker** in Step 4 to turn mapped walls into
+  brick banks, `*_portal` surfaces into warp portals, and `*_door` surfaces into an unlockable
+  Boss Vault Door with keyboard, DualShock/XInput, or camera pointer control.
+- **AI Companion (`lumap.companion.v1`):** Plug Python, Node, or local LLMs into
+  `GET/POST /api/companion/*`, `OSC /companion/*`, or `/lab/companion/*` with automatic focus
+  and shadow avoidance (`SafeMap`). See [docs/companion.md](docs/companion.md) and
+  [docs.html#companion](https://tochi-mba.github.io/lumap/docs.html#companion).
+
 ## Use
 
 ```text
-lumap                              open the editor (welcome screen, or the demo)
-lumap show.lumap.toml              open a project
-lumap show show.lumap.toml         straight into locked show mode, outputs open
+lumap                                    open the editor (welcome screen, or the demo)
+lumap show.lumap.toml                    open a project
+lumap show [show.lumap.toml]             locked show mode with outputs open (--start-up for boot)
 lumap show show.lumap.toml --remote-port 8080 --osc-port 9000 --restart-on-stall 5
-lumap render show.lumap.toml --out frames/     PNG per output, headless
-lumap validate show.lumap.toml     check references and geometry (exit 1 on errors)
-lumap migrate old.lumap.toml       rewrite in the current schema
-lumap new my-show.lumap.toml       write the two-projector demo
+lumap render show.lumap.toml --out frames/ [--ambient]
+lumap export-stage show.lumap.toml --out dir/
+lumap crop-recording video.mp4 show.lumap.toml
+lumap validate show.lumap.toml           check references and geometry (exit 1 on errors)
+lumap migrate old.lumap.toml             rewrite in the current schema
+lumap new my-show.lumap.toml [--look "Campfire"]
+lumap looks                              list all 45 built-in looks
 ```
 
 ### Objects
 
 - **Outputs** are projectors: size, enabled-in-show, colour (brightness, contrast, gamma),
-  four-edge blend (width, curve, blend gamma), placement on a monitor, and a calibration
-  overlay (grid, crosshair, colour bars, grey steps, blend check).
-- **Surfaces** place a source on an output: corner-pin or Bezier mesh, opacity, z-order,
-  blend mode, crop (drag it on the preview) and feathered polygon masks. Lock, duplicate,
-  rename, reorder, align (flip, rotate, fit, centre, match aspect).
+  four-edge blend (width, curve, blend gamma), monitor placement, and calibration overlays
+  (grid, crosshair, colour bars, grey steps, blend check).
+- **Surfaces** place a source on an output: corner-pin homography or Bezier mesh, opacity,
+  z-order, blend mode, source crop, feathered polygon masks, lock, duplicate, reorder, and align.
 - **Sources**: test patterns, solid colours, PNG/JPEG, video (any format `ffmpeg` reads),
-  numbered image sequences, GIFs, generators (plasma, noise, colour cycle, strobe, radar,
-  grid pulse) and Spout senders. Video, sequences and generators share a transport (play,
-  loop, speed, restart).
-- **Cues** snapshot every live parameter with a fade time. GO fades numbers and switches
-  booleans half way. A cue can send the next one by itself, so a list runs as a show on a
-  timeline, with a soundtrack of songs that crossfade and stay in step with it.
+  numbered image sequences, GIFs, animated generators, 45 built-in looks, live widgets,
+  `room_view` / `room_edges`, and Spout senders.
+- **Cues** snapshot every live parameter (including surface warps/opacity and Room Lamp shade)
+  with a fade time. GO fades numbers, crossfades lighting, and switches booleans half way.
 
 ### Control
 
 | Way in | What it does |
 |---|---|
-| Keyboard | `Space` GO, `B` blackout, `I` identify, `T` stage view, `[`/`]` blend gamma, `?` the full list |
-| OSC (`--osc-port`, default 9000) | `/show/blackout`, `/show/master`, `/surface/<id>/opacity`, `/output/<id>/blend/<edge>/width`, `/source/<id>/play`, `/cue/go`, `/cue/<id>/go`, `/cue/stop` … every live parameter |
-| OSC feedback | Show inspector → *Feedback host:port*: every change is echoed back |
-| MIDI | Show inspector → open a port, type an address (or press *MIDI learn opacity* on a surface), move a control. Fader, button and switch modes; saved in the project |
-| Phone | *Start remote* (or `--remote-port 8080`), scan the QR code: blackout, master, levels, opacities and the cue list from any browser |
+| Keyboard & Palette | `Ctrl+K` command palette, `Space` GO, `B` blackout, `I` identify, `T` stage view, `[`/`]` blend gamma, `?` all shortcuts |
+| OSC (`--osc-port 9000`) | `/show/blackout`, `/show/master`, `/surface/<id>/opacity`, `/output/<id>/blend/<edge>/width`, `/source/<id>/play`, `/cue/go`, `/cue/<id>/go`, `/cue/stop`, `/game/rumble`, `/game/lightbar`, `/lightbar/*`, `/notify/<topic>` |
+| OSC feedback | Show inspector → *Feedback host:port*: echoes every change live |
+| Vision OSC (`port 9001`) | Streams `/lumap/zone/<id>`, `/lumap/point/0`, and `/lumap/hand/0` to Unity / Spout games |
+| MIDI | Open a port, press *MIDI learn* on any parameter, move a fader or pad; saved in the project |
+| Phone Remote (`--remote-port 8080`) | Scan the QR code for 4-tab mobile control: *Show*, *Room* (Ambient, Room Lamp, notices), *Companion*, and *Game* touchpad |
+| Gamepad & Room Lamp | DS4Windows XInput + direct Sony DualShock 4 HID lightbar LEDs, 0–30 Hz modulated motors, Optical Beacon scan, and Light Bridge |
+| Automations | *When -> Then* rules linking HTTP/OSC notifications, cues, Ambient transitions, camera zones/gestures, time of day, and controller buttons |
+| Local Lab HTTP (`--lab`) | Scriptable rig API (`docs/lab.md`): screenshots, scans, camera frames, companion vision, and `POST /lab/act` |
 
 ### Project file
 
@@ -164,19 +203,29 @@ fade_seconds = 3.0
 "/surface/wall-left/opacity" = 1.0
 ```
 
-See `examples/two-projector-demo.lumap.toml` for the full demo.
+See `examples/two-projector-demo.lumap.toml` and `examples/atelier-room-game.lumap.toml`.
+
+## Documentation
+
+- [Documentation Hub (Web)](https://tochi-mba.github.io/lumap/docs.html) — Quickstart, Scanning, Ambient, Game Dev Guide, Controllers & Haptics, AI Companion SDK, Automations, CLI & TOML reference
+- [Full Editor Manual](docs/manual.md)
+- [Unity & External Game Mode Starter](examples/unity-starter/README.md)
+- [AI Companion Protocol (`lumap.companion.v1`)](docs/companion.md)
+- [Lab Automation API](docs/lab.md)
+- [Changelog](CHANGELOG.md)
 
 ## Development
 
 ```bash
-cargo xtask ci          # file lengths, fmt, clippy -D warnings, docs, cargo-deny, tests, coverage floors
+cargo xtask ci          # file lengths, fmt, clippy -D warnings, docs, site checks, cargo-deny, tests, coverage floors
 ```
 
-Crates: `lumap-core` (geometry, blending, project format, cues, the show maker, MIDI map, undo),
-`lumap-sources` (patterns, images, video, sequences, generators, songs, Spout), `lumap-render`
-(software oracle + wgpu), `lumap-control` (OSC in and out, MIDI, the phone remote),
-`lumap-app` (editor, show player, CLI). `CLAUDE.md` describes the layout and conventions;
-`CONTRIBUTING.md` the workflow.
+Crates: `lumap-core` (geometry, blending, project format, cues, show maker, game Stage Kit & Room Breaker, haptics, rules, companion SafeMap),
+`lumap-vision` (camera structured-light scan, focus/shadow diagnostics, optical beacon, ONNX hands),
+`lumap-sources` (patterns, looks, widgets, video, songs, Spout, DS4Windows/HID gamepad),
+`lumap-render` (CPU reference oracle + `wgpu`),
+`lumap-control` (OSC in/out, MIDI, Phone Remote, Lab HTTP),
+`lumap-app` (`egui` editor, show player, CLI). `CLAUDE.md` describes conventions; `CONTRIBUTING.md` the workflow.
 
 Headless GPU tests need a Vulkan adapter; on Linux without a GPU install Mesa's lavapipe
 (`mesa-vulkan-drivers`) and run with `WGPU_BACKEND=vulkan`. Video tests need `ffmpeg`; MIDI
@@ -187,8 +236,8 @@ time; CI builds it, a projector proves it.
 
 ## Roadmap
 
-NDI, Spout sending, camera-assisted calibration, 3-D model mapping, DMX/Art-Net, LED pixel
-mapping, output windows on macOS and Linux with per-monitor DPI.
+NDI, Spout sending, true 3-D projector pose calibration, DMX/Art-Net, LED pixel mapping, and
+macOS / Linux output windows with per-monitor DPI.
 
 ## Licence
 

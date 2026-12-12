@@ -254,3 +254,131 @@ fn gpu_renders_into_a_foreign_format_view() {
     gpu.render_to_view(scene, &view, wgpu::TextureFormat::Bgra8UnormSrgb, 64, 32);
     gpu.render_to_view(scene, &view, wgpu::TextureFormat::Bgra8UnormSrgb, 64, 32);
 }
+
+#[test]
+fn per_output_colour_gain_matches_between_gpu_and_software_oracle() {
+    let mut project = demo_project();
+    project.outputs[1].color.gain = [1.0, 0.76, 0.79];
+    let scene = &scenes(&project)[1];
+    let oracle = software::render_at(scene, GOLDEN_W, GOLDEN_H);
+    let Some(mut gpu) = gpu() else { return };
+    let actual = gpu.render_to_image(scene, GOLDEN_W, GOLDEN_H).unwrap();
+    let d = diff(&oracle, &actual, Thresholds::GPU.tolerance).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+}
+
+#[test]
+fn backdrop_ambient_piece_clears_under_text_surface_even_when_drawn_above() {
+    use lumap_core::geom::Vec2;
+    use lumap_core::project::{
+        BlendMode, ClockFace, ColorAdjust, Crop, Output, Piece, Source, SourceKind, Surface,
+    };
+    use lumap_core::warp::{Quad, WarpKind};
+
+    let mut project = Project::default();
+    project.outputs.push(Output {
+        id: "wall".into(),
+        width: 128,
+        height: 72,
+        enabled: true,
+        blend: lumap_core::blend::EdgeBlend::none(),
+        color: ColorAdjust {
+            gamma: 1.0,
+            ..ColorAdjust::default()
+        },
+        placement: None,
+        overlay: None,
+        scan: None,
+    });
+
+    project.sources.push(Source {
+        id: "white-bg".into(),
+        kind: SourceKind::Solid {
+            color: [1.0, 1.0, 1.0, 1.0],
+        },
+    });
+    project.sources.push(Source {
+        id: "blue-clock".into(),
+        kind: SourceKind::Clock {
+            face: ClockFace::Analog,
+            seconds: false,
+            hours24: true,
+            color: [0.05, 0.2, 0.9, 1.0],
+            glow: 0.0,
+            wide: false,
+        },
+    });
+    project.surfaces.push(Surface {
+        id: "bg".into(),
+        output: "wall".into(),
+        source: "white-bg".into(),
+        z: 0,
+        visible: true,
+        opacity: 1.0,
+        level: 1.0,
+        source_quad: None,
+        blend_mode: BlendMode::Normal,
+        crop: Crop::default(),
+        warp: WarpKind::Quad(Quad::full_frame()),
+        masks: Vec::new(),
+        locked: false,
+        pins: Vec::new(),
+        face_anchor: None,
+    });
+    project.surfaces.push(Surface {
+        id: "clk".into(),
+        output: "wall".into(),
+        source: "blue-clock".into(),
+        z: 1,
+        visible: true,
+        opacity: 1.0,
+        level: 1.0,
+        source_quad: None,
+        blend_mode: BlendMode::Normal,
+        crop: Crop::default(),
+        warp: WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.3, 0.3),
+                Vec2::new(0.7, 0.3),
+                Vec2::new(0.7, 0.7),
+                Vec2::new(0.3, 0.7),
+            ],
+        }),
+        masks: Vec::new(),
+        locked: false,
+        pins: Vec::new(),
+        face_anchor: None,
+    });
+
+    project.ambient.enabled = true;
+    // Clock is added first (lower z), bright white backdrop is added AFTER (higher z),
+    // yet marking backdrop=true punches a feathered hole around the clock.
+    project
+        .ambient
+        .put(Piece::new("clock", "clk", "blue-clock"));
+    let mut bg = Piece::new("backdrop", "bg", "white-bg");
+    bg.backdrop = true;
+    project.ambient.put(bg);
+
+    let (mut sources, _) = SourceSet::open(&project, Path::new("."));
+    sources.poll();
+
+    let ambient_project = project.with_ambient(1.0);
+    let scene = Scene::build(&ambient_project, "wall", &sources, DEFAULT_MESH_DENSITY).unwrap();
+    let img = software::render_at(&scene, 128, 72);
+
+    // Corner outside the clock is bright white from the backdrop.
+    let corner = img.get_pixel(8, 8);
+    assert!(
+        corner[0] > 240 && corner[1] > 240 && corner[2] > 240,
+        "{corner:?}"
+    );
+
+    // Inside the clock's blank background quadrant (0.35, 0.35 -> px 45, 25), white backdrop is
+    // completely cleared away rather than flooding white over the clock face.
+    let inside_clock = img.get_pixel(45, 25);
+    assert!(
+        inside_clock[0] < 10 && inside_clock[1] < 10,
+        "expected cleared dark backing inside clock quad, got {inside_clock:?}"
+    );
+}

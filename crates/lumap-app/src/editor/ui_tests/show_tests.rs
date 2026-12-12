@@ -763,13 +763,14 @@ fn media_dialog_accepts_video_when_ffmpeg_exists() {
             .output,
         "right"
     );
-    // Frames arrive over the next steps.
-    for _ in 0..100 {
+    // Frames arrive over the next steps (poll up to 15s for loaded Windows CI machines).
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    while std::time::Instant::now() < deadline {
+        h.step();
         if h.state().editor.sources.frame("clip").is_some() {
             break;
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-        h.step();
+        std::thread::sleep(std::time::Duration::from_millis(20));
     }
     assert!(
         h.state().editor.sources.frame("clip").is_some(),

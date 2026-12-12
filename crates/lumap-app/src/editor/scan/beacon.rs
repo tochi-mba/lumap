@@ -79,27 +79,29 @@ impl BeaconScan {
     }
 }
 
-/// Advances `slot` one frame when a controller beacon scan is running.
+/// Advances `slot` one frame when a controller beacon scan is running. Returns `true` on the
+/// frame the beacon finishes (either located or failed/cancelled) so callers can immediately keep
+/// the lightbar off or start a deferred scan reveal.
 pub fn tick(
     slot: &mut Option<BeaconScan>,
     editor: &mut Editor,
     camera: &mut CameraHub,
     device: Option<&str>,
     now: Instant,
-) {
+) -> bool {
     let Some(state) = slot else {
-        return;
+        return false;
     };
     if state.finished() {
         *slot = None;
-        return;
+        return true;
     }
     let Some(dev) = device else {
         editor.game.beacon_view = Some(BeaconView::Failed(
             "No camera configured for controller location scan.".to_string(),
         ));
         *slot = None;
-        return;
+        return true;
     };
     let Some(stream) = camera.ensure(dev, now) else {
         if let BeaconScan::DarkWait { started, .. } | BeaconScan::LitWait { started, .. } = state {
@@ -108,13 +110,14 @@ pub fn tick(
                     "Camera did not start in time to locate controller.".to_string(),
                 ));
                 *slot = None;
+                return true;
             } else {
                 editor.game.beacon_view = Some(BeaconView::Running(
                     "1/3 Starting camera & turning controller LED off…",
                 ));
             }
         }
-        return;
+        return false;
     };
 
     let frames = stream.frames_seen();
@@ -134,7 +137,7 @@ pub fn tick(
                         dark: frame_to_rgba(&f),
                         dark_seen: frames,
                     };
-                    return;
+                    return false;
                 }
             }
             if now.duration_since(*started) > TIMEOUT {
@@ -142,6 +145,7 @@ pub fn tick(
                     "No camera frame arrived for baseline. Check camera connection.".to_string(),
                 ));
                 *slot = None;
+                return true;
             }
         }
         BeaconScan::LitWait {
@@ -160,11 +164,12 @@ pub fn tick(
                         let loc = map_hit_to_location(&editor.project, &scans, hit);
                         let msg = describe_location(&loc);
                         editor.edit(|p| p.game.controller_location = Some(loc));
-                        editor.trigger_rumble(RumblePulse::TAP);
+                        // Gentle high-frequency tick so a pad resting on a table does not shift.
+                        editor.trigger_rumble(RumblePulse::new(0.0, 0.35, 65));
                         editor.game.beacon_view = None;
                         editor.status = msg;
                         *slot = None;
-                        return;
+                        return true;
                     }
                     if now.duration_since(*started) > Duration::from_secs(2) {
                         editor.game.beacon_view = Some(BeaconView::Failed(
@@ -173,8 +178,9 @@ pub fn tick(
                                 .to_string(),
                         ));
                         *slot = None;
+                        return true;
                     }
-                    return;
+                    return false;
                 }
             }
             if now.duration_since(*started) > TIMEOUT {
@@ -182,12 +188,35 @@ pub fn tick(
                     "Timed out waiting for lit beacon photo.".to_string(),
                 ));
                 *slot = None;
+                return true;
             }
         }
         BeaconScan::Done | BeaconScan::Failed => {
             *slot = None;
+            return true;
         }
     }
+    false
+}
+
+/// Re-maps an already recorded controller location against newly completed projector `scans`.
+/// Returns `Some(updated)` if a projector mapping was added or changed.
+#[must_use]
+pub fn remap_location(
+    project: &Project,
+    scans: &[std::sync::Arc<ScanData>],
+    loc: &ControllerLocation,
+) -> Option<ControllerLocation> {
+    if scans.is_empty() {
+        return None;
+    }
+    let hit = BeaconHit {
+        camera_pos: Vec2::new(loc.camera_pos[0], loc.camera_pos[1]),
+        camera_px: [0, 0],
+        confidence: loc.confidence,
+    };
+    let updated = map_hit_to_location(project, scans, hit);
+    (updated.projector.is_some() && updated != *loc).then_some(updated)
 }
 
 /// Human summary for toast / status bar.
@@ -269,21 +298,26 @@ fn lookup_corr(corr: &Correspondence, cam_pos: Vec2) -> Option<Vec2> {
         .round()
         .clamp(0.0, f64::from(corr.cam_h - 1)) as i64;
     let mut best: Option<(i64, Vec2)> = None;
-    for dy in -6i64..=6 {
-        for dx in -6i64..=6 {
-            let d2 = dx * dx + dy * dy;
-            if d2 > 36 {
-                continue;
-            }
-            let (nx, ny) = (cx + dx, cy + dy);
-            if nx < 0 || ny < 0 || nx >= i64::from(corr.cam_w) || ny >= i64::from(corr.cam_h) {
-                continue;
-            }
-            if let Some(p) = corr.get(nx as u32, ny as u32) {
-                if best.is_none_or(|b| d2 < b.0) {
-                    best = Some((d2, p));
+    for max_r in [6i64, 18] {
+        for dy in -max_r..=max_r {
+            for dx in -max_r..=max_r {
+                let d2 = dx * dx + dy * dy;
+                if d2 > max_r * max_r {
+                    continue;
+                }
+                let (nx, ny) = (cx + dx, cy + dy);
+                if nx < 0 || ny < 0 || nx >= i64::from(corr.cam_w) || ny >= i64::from(corr.cam_h) {
+                    continue;
+                }
+                if let Some(p) = corr.get(nx as u32, ny as u32) {
+                    if best.is_none_or(|b| d2 < b.0) {
+                        best = Some((d2, p));
+                    }
                 }
             }
+        }
+        if best.is_some() {
+            break;
         }
     }
     best.map(|(_, p)| p)

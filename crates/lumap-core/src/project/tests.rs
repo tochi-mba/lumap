@@ -960,3 +960,22 @@ picture_scale = 1
     assert_eq!(picture.frame_harmony, FrameHarmony::Analogous);
     assert!((picture.picture_scale - 1.0).abs() < f32::EPSILON);
 }
+
+#[test]
+fn output_color_gain_params_round_trip_and_omit_default() {
+    let mut p = demo_project();
+    assert!(!p.to_toml().unwrap().contains("gain"));
+    for (axis, val) in [("r", 0.76), ("g", 1.0), ("b", 0.79)] {
+        let addr = ParamAddress::parse(&format!("/output/left/gain/{axis}")).unwrap();
+        p.apply_patch(&ParamPatch {
+            address: addr.clone(),
+            value: ParamValue::Number(val),
+        })
+        .unwrap();
+        assert_eq!(p.get_param(&addr), Some(ParamValue::Number(val)));
+    }
+    let saved = p.to_toml().unwrap();
+    assert!(saved.contains("gain"), "{saved}");
+    let back = Project::from_toml(&saved).unwrap();
+    assert_eq!(back.output("left").unwrap().color.gain, [0.76, 1.0, 0.79]);
+}

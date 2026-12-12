@@ -46,6 +46,7 @@ struct PostUniforms {
     curves: [u32; 4],
     params: [f32; 4],
     params2: [f32; 4],
+    gain: [f32; 4],
 }
 
 impl PostUniforms {
@@ -55,6 +56,13 @@ impl PostUniforms {
             BlendCurve::Linear => 0,
             BlendCurve::Smooth => 1,
             BlendCurve::Cosine => 2,
+        };
+        let chan = |v: f64| {
+            if v.is_finite() {
+                v.clamp(0.0, 2.0) as f32
+            } else {
+                1.0
+            }
         };
         Self {
             widths: [
@@ -80,6 +88,12 @@ impl PostUniforms {
                 if post.blackout { 1.0 } else { 0.0 },
                 post.color.sharpen.clamp(0.0, 2.0) as f32,
                 0.0,
+            ],
+            gain: [
+                chan(post.color.gain[0]),
+                chan(post.color.gain[1]),
+                chan(post.color.gain[2]),
+                1.0,
             ],
         }
     }
@@ -650,6 +664,16 @@ impl GpuRenderer {
         bytes_per_pixel: u32,
         data: &[u8],
     ) {
+        let expected = (width as usize)
+            .saturating_mul(height as usize)
+            .saturating_mul(bytes_per_pixel as usize);
+        if width == 0 || height == 0 || data.len() < expected {
+            log::error!(
+                "skipping malformed GPU texture upload: {width}x{height}x{bytes_per_pixel} with {} bytes",
+                data.len()
+            );
+            return;
+        }
         queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture,
@@ -657,7 +681,7 @@ impl GpuRenderer {
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
-            data,
+            &data[..expected],
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(width * bytes_per_pixel),
@@ -679,6 +703,22 @@ impl GpuRenderer {
 
     fn source_view(&mut self, draw: &SurfaceDraw) -> (wgpu::TextureView, u64) {
         let f = &draw.frame;
+        let expected = (f.width as usize)
+            .saturating_mul(f.height as usize)
+            .saturating_mul(4);
+        if f.width == 0 || f.height == 0 || f.rgba.len() < expected {
+            log::error!(
+                "ignoring malformed frame on source {}: {}x{} with {} bytes",
+                draw.source_id,
+                f.width,
+                f.height,
+                f.rgba.len()
+            );
+            if let Some(c) = self.textures.get(&draw.source_id) {
+                return (c.view.clone(), c.gen);
+            }
+            return (self.white_mask_view.clone(), 0);
+        }
         let action = match self.textures.get(&draw.source_id) {
             Some(c) if Arc::ptr_eq(&c.frame, f) => TextureUpdate::Reuse,
             Some(c) if c.width == f.width && c.height == f.height => TextureUpdate::WriteInPlace,

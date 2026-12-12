@@ -17,11 +17,22 @@ pub struct ColorAdjust {
     /// out of focus (focusing the lens comes first).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub sharpen: f64,
+    /// Per-channel output gain `[R, G, B]` in `0.0..=2.0` (`[1, 1, 1]` is neutral).
+    #[serde(default = "default_gain", skip_serializing_if = "is_unit_gain")]
+    pub gain: [f64; 3],
 }
 
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde hands `skip_serializing_if` a reference.
 fn is_zero(v: &f64) -> bool {
     *v == 0.0
+}
+
+fn default_gain() -> [f64; 3] {
+    [1.0, 1.0, 1.0]
+}
+
+fn is_unit_gain(g: &[f64; 3]) -> bool {
+    g.iter().all(|v| (*v - 1.0).abs() < 1e-12)
 }
 
 impl Default for ColorAdjust {
@@ -31,6 +42,7 @@ impl Default for ColorAdjust {
             contrast: 1.0,
             gamma: 1.0,
             sharpen: 0.0,
+            gain: [1.0, 1.0, 1.0],
         }
     }
 }

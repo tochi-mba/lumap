@@ -681,3 +681,62 @@ fn output_window_toggle_and_misc() {
     g.revert(&mut p);
     assert_eq!(p, Project::default());
 }
+
+#[test]
+fn measure_white_balance_gain_neutralizes_mint_cast_and_undoes() {
+    // 0.76 : 1.00 : 0.96 mint-cast white wall photo (152, 200, 192).
+    let mint = lumap_vision::Rgba::from_fn(20, 20, |_, _| [152, 200, 192, 255]);
+    let gain = super::measure_white_balance_gain(&mint).unwrap();
+    assert_eq!(gain, [1.0, 0.76, 0.79]);
+
+    let dark = lumap_vision::Rgba::from_fn(8, 8, |_, _| [10, 10, 10, 255]);
+    assert!(super::measure_white_balance_gain(&dark).is_none());
+
+    let dir = tempfile::tempdir().unwrap();
+    let mut e = editor();
+    assert!(e.measure_output_color_gain("left").is_err());
+
+    let mut corr = lumap_vision::correspondence::Correspondence {
+        cam_w: 20,
+        cam_h: 20,
+        proj_w: 40,
+        proj_h: 40,
+        proj: vec![[f32::NAN; 2]; 400],
+        confidence: vec![255; 400],
+        band: Vec::new(),
+    };
+    for y in 0..20u32 {
+        for x in 0..20u32 {
+            corr.proj[(y * 20 + x) as usize] = [x as f32 * 2.0, y as f32 * 2.0];
+        }
+    }
+    let gray = lumap_vision::Gray::from_rgba(&mint);
+    let scan = crate::editor::scan::ScanData::build(
+        "left",
+        dir.path().to_path_buf(),
+        "",
+        corr,
+        gray.clone(),
+        gray,
+        &mint,
+        &lumap_vision::graycode::ScanStats {
+            valid_fraction: 1.0,
+            mean_contrast: 0.8,
+            bits_x: 6,
+            bits_y: 6,
+        },
+    );
+    e.scans.put(scan);
+
+    let applied = e.measure_output_color_gain("left").unwrap();
+    assert_eq!(applied, [1.0, 0.76, 0.79]);
+    assert_eq!(
+        e.project.output("left").unwrap().color.gain,
+        [1.0, 0.76, 0.79]
+    );
+    assert!(e.undo());
+    assert_eq!(
+        e.project.output("left").unwrap().color.gain,
+        [1.0, 1.0, 1.0]
+    );
+}

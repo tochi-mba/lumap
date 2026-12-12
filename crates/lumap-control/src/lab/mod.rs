@@ -32,6 +32,8 @@
 
 mod actions;
 pub mod alias;
+mod batch4_routes;
+mod preview_route;
 mod routes;
 mod server;
 
@@ -177,10 +179,40 @@ pub enum LabRequest {
     /// `POST /lab/locate_controller`: flash the controller's optical lightbar beacon to
     /// locate it in the camera view, scanned projectors, and Stage Kit.
     LocateController,
+    /// `POST /lab/preview`: shows a PNG on `projector`, waits for the camera photo, clears
+    /// it, and replies with the camera photo (queued one at a time).
+    Preview {
+        /// Projector id.
+        projector: String,
+        /// Raw PNG bytes.
+        png: Vec<u8>,
+        /// Seconds to settle before photographing.
+        seconds: f64,
+    },
     /// `GET /lab/vision/<name>.png`: a debug image from the vision code (edges, facets, ...).
     Vision {
         /// Debug image name.
         name: String,
+    },
+    /// `POST /lab/vision/to_projector`: maps camera points onto a scanned projector.
+    VisionToProjector {
+        /// Scanned projector id.
+        projector: String,
+        /// Camera `(x, y)` points (pixels unless `normalized` is true).
+        points: Vec<[f64; 2]>,
+        /// True when `points` are normalised `0..=1` instead of camera pixels.
+        normalized: bool,
+    },
+    /// `POST /lab/vision/snap`: snaps a rough projector-pixel outline to room edges in the scan.
+    VisionSnap {
+        /// Scanned projector id.
+        projector: String,
+        /// Rough projector-pixel outline `[[x, y], ...]` (at least 3 points).
+        points: Vec<[f64; 2]>,
+        /// Edge search reach in pixels (defaults to `8.0`).
+        reach: Option<f64>,
+        /// Edge polarity: `"either"`, `"darker"`, or `"brighter"`.
+        step: String,
     },
     /// `GET /lab/companion/view.png`: simulated wall / masked visual feed for the AI companion.
     CompanionView {
@@ -205,6 +237,58 @@ pub enum LabRequest {
         /// Only lines containing this text (ignoring case).
         grep: Option<String>,
     },
+    /// `GET /lab/activity?since=N`: recent lab actions, client name, and pause state.
+    Activity {
+        /// Only entries with sequence number strictly greater than `since`.
+        since: Option<u64>,
+    },
+    /// `POST /lab/ambient/lint`: check an ambient surface (or uploaded PNG) for border bleed,
+    /// brightness caps, or ledge smear against scanned room features.
+    AmbientLint {
+        /// Target surface id.
+        surface: String,
+        /// Optional raw PNG bytes to lint before uploading to `surface`.
+        png: Option<Vec<u8>>,
+    },
+    /// `POST /lab/glare_check`: inspect a projector's output for `80x80` glare hotspots, pale
+    /// overdrive, and stray light landing outside mapped surfaces.
+    GlareCheck {
+        /// Target projector id.
+        projector: String,
+        /// Project a white test field instead of measuring the current show frames.
+        white_field: bool,
+    },
+}
+
+impl LabRequest {
+    /// True when handling this request changes show state, takes over the wall/camera, or
+    /// injects UI input (refused with `423` while the lab is paused at the editor).
+    #[must_use]
+    pub const fn is_mutating(&self) -> bool {
+        !matches!(
+            self,
+            Self::State
+                | Self::Camera { .. }
+                | Self::CameraInfo
+                | Self::CameraDrift
+                | Self::Projector { .. }
+                | Self::Ui
+                | Self::UiTree
+                | Self::ScanImage { .. }
+                | Self::ScanFeatures { .. }
+                | Self::Found { .. }
+                | Self::Pins { .. }
+                | Self::Vision { .. }
+                | Self::VisionToProjector { .. }
+                | Self::VisionSnap { .. }
+                | Self::CompanionView { .. }
+                | Self::CompanionZones
+                | Self::CompanionEvents { .. }
+                | Self::Logs { .. }
+                | Self::Activity { .. }
+                | Self::AmbientLint { .. }
+        )
+    }
 }
 
 /// A log level the lab can ask for.
@@ -236,7 +320,64 @@ impl LogLevel {
     }
 }
 
+/// How long `{"do": "camera", ...}` keeps the camera open.
 pub use actions::*;
+
+/// Visible execution pace for lab actions: `instant` (default, scripts & tests), `watch`
+/// (about 0.8 s per visible action), or `slow` (announces upcoming action for 1.2 s first).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Pace {
+    /// No artificial pacing delay (default).
+    #[default]
+    Instant,
+    /// ~0.8 s per visible action so a watcher can follow along.
+    Watch,
+    /// Announces `"Lab is about to: ..."` in the pill for 1.2 s, then runs with watch pacing.
+    Slow,
+}
+
+impl Pace {
+    /// Encodes to a compact `u8` for atomic sharing with server worker threads.
+    #[must_use]
+    pub const fn to_u8(self) -> u8 {
+        match self {
+            Self::Instant => 0,
+            Self::Watch => 1,
+            Self::Slow => 2,
+        }
+    }
+
+    /// Decodes from a compact `u8` (defaults to [`Self::Instant`] for out-of-range values).
+    #[must_use]
+    pub const fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Self::Watch,
+            2 => Self::Slow,
+            _ => Self::Instant,
+        }
+    }
+
+    /// Extra server HTTP wait allowance per action in a batch (milliseconds).
+    #[must_use]
+    pub const fn per_action_ms(self) -> u64 {
+        match self {
+            Self::Instant => 0,
+            Self::Watch => 800,
+            Self::Slow => 2000,
+        }
+    }
+
+    /// Human label shown in the Lab pill popover.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Instant => "Instant",
+            Self::Watch => "Watch",
+            Self::Slow => "Slow",
+        }
+    }
+}
 
 /// What [`Action::New`] keeps of the show it replaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -411,6 +552,8 @@ impl Reply {
 pub struct Pending {
     /// What the client asked for.
     pub request: LabRequest,
+    /// Optional client label from `X-Lumap-Lab-Client` (e.g. `"Claude"`).
+    pub client: Option<String>,
     reply: Sender<Reply>,
 }
 
@@ -418,8 +561,20 @@ impl Pending {
     /// A pending request and the receiver its reply arrives on. The server makes these; tests
     /// of request handlers use it to read what a handler answered.
     pub fn new(request: LabRequest) -> (Self, Receiver<Reply>) {
+        Self::with_client(request, None)
+    }
+
+    /// Creates a pending request tagged with an optional client display name.
+    pub fn with_client(request: LabRequest, client: Option<String>) -> (Self, Receiver<Reply>) {
         let (reply, answer) = channel();
-        (Self { request, reply }, answer)
+        (
+            Self {
+                request,
+                client,
+                reply,
+            },
+            answer,
+        )
     }
 
     /// Answers the request. Nothing happens when the client already gave up waiting.

@@ -213,6 +213,8 @@ pub struct ScanSession {
     detail: Option<Detail>,
     /// Since when the camera has sent a blank picture instead of the room.
     blank_since: Option<Instant>,
+    /// True while holding black on the projector waiting for a sleeping camera's first real frame.
+    waiting_real: bool,
     /// When the camera last showed a sign in place of the room (see `sign_up`).
     sign_at: Option<Instant>,
     /// This pattern's wait began again after a blank picture: the camera may have changed to
@@ -313,6 +315,7 @@ impl ScanSession {
             watch: None,
             detail: None,
             blank_since: None,
+            waiting_real: false,
             sign_at: None,
             after_blank: false,
             white_lively: false,
@@ -397,6 +400,12 @@ impl ScanSession {
         }
     }
 
+    /// Forces the scan into `Phase::Adjust` for headless UI layout regression tests.
+    #[cfg(test)]
+    pub(crate) fn set_adjust_for_test(&mut self, advice: Vec<String>) {
+        self.phase = Phase::Adjust(advice);
+    }
+
     /// Scans with the camera as it is, problems and all.
     pub fn accept(&mut self) {
         if matches!(self.phase, Phase::Adjust(_)) {
@@ -430,6 +439,15 @@ impl ScanSession {
     /// True while the scan waits for its camera to start.
     pub fn camera_starting(&self) -> bool {
         self.camera_wait.is_some() && self.phase == Phase::Showing
+    }
+
+    /// True while waiting for a camera's first real room picture (starting, black, or sign).
+    pub fn waiting_for_camera(&self) -> bool {
+        self.phase == Phase::Showing
+            && (self.camera_blank()
+                || self.camera_starting()
+                || self.live_since.is_none()
+                || self.waiting_real)
     }
 
     /// Why the camera has not started, while the scan waits for it and the camera said why.

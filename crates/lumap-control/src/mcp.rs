@@ -1,0 +1,726 @@
+//! Lightweight Model Context Protocol (MCP) server for the AI Companion (`lumap.companion.v1`).
+//!
+//! Supports both:
+//! - **Streamable HTTP**: `POST /api/companion/mcp` on [`crate::web::RemoteServer`]
+//! - **Stdio JSON-RPC 2.0**: [`serve_stdio`] (in-process) and [`bridge_stdio_to_remote`] (CLI proxy
+//!   talking to a running `RemoteServer`)
+//!
+//! Exposes read/inspect tools (`companion_state`, `companion_zones`, `companion_view`,
+//! `companion_events`) and action tools (`companion_move`, `companion_say`, `companion_card`,
+//! `companion_mood`) so any MCP client can see the room and drive the companion with zero boilerplate.
+
+use crate::web::{RemoteCommand, RemoteState};
+use lumap_core::companion::{CompanionCommand, CompanionMood};
+use serde_json::{json, Value};
+use std::io::{BufRead, Read, Write};
+use std::net::TcpStream;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// MCP JSON-RPC protocol version advertised during `initialize`.
+pub const MCP_PROTOCOL_VERSION: &str = "2024-11-05";
+
+/// Result of handling one MCP JSON-RPC 2.0 HTTP/stdio message.
+#[derive(Debug, Clone)]
+pub struct McpOutcome {
+    /// Suggested HTTP status code (`200` with JSON body, `202` for notifications).
+    pub status: u16,
+    /// Optional JSON-RPC response payload (`None` for notifications with no `id`).
+    pub response: Option<Value>,
+    /// Typed commands queued for the live companion editor.
+    pub commands: Vec<RemoteCommand>,
+}
+
+/// Returns the MCP tool manifest (`tools/list`).
+#[must_use]
+pub fn tool_definitions() -> Value {
+    json!([
+        {
+            "name": "companion_state",
+            "description": "Read current AI Companion placement, mood, active speech, card, and surface info.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+            "name": "companion_zones",
+            "description": "Inspect spatial legibility zones, surface stats, safe spots, and dead zones.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+            "name": "companion_view",
+            "description": "Capture the latest simulated/clean/camera wall view as a base64 PNG image.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        },
+        {
+            "name": "companion_events",
+            "description": "Poll reactive room events since an optional monotonic sequence number.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "since": { "type": "integer", "minimum": 0, "description": "Only return events with seq > since." }
+                }
+            }
+        },
+        {
+            "name": "companion_move",
+            "description": "Move the AI Companion to normalised coordinates (0..1) or onto a named mapped surface.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "x": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "y": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "surface": { "type": "string" },
+                    "size": {
+                        "type": "array",
+                        "items": { "type": "number" },
+                        "minItems": 2,
+                        "maxItems": 2
+                    },
+                    "instant": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "companion_say",
+            "description": "Show a speech bubble (and optionally speak aloud) on the wall companion.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["text"],
+                "properties": {
+                    "text": { "type": "string" },
+                    "mood": { "type": "string" },
+                    "duration": { "type": "number", "exclusiveMinimum": 0 },
+                    "speak": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "companion_card",
+            "description": "Show or clear a structured card beneath the companion avatar.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "title": { "type": "string" },
+                    "body": { "type": "string" },
+                    "bullets": { "type": "array", "items": { "type": "string" } },
+                    "progress": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+                    "clear": { "type": "boolean" }
+                }
+            }
+        },
+        {
+            "name": "companion_mood",
+            "description": "Set companion emotional expression (neutral, happy, thinking, listening, speaking, alert, sleepy).",
+            "inputSchema": {
+                "type": "object",
+                "required": ["mood"],
+                "properties": {
+                    "mood": { "type": "string" }
+                }
+            }
+        }
+    ])
+}
+
+/// Evaluates one raw JSON-RPC 2.0 string against a [`RemoteState`] snapshot and optional wall PNG.
+#[must_use]
+pub fn handle_json_rpc_pure(
+    body: &str,
+    state: &RemoteState,
+    view_png: Option<&[u8]>,
+) -> McpOutcome {
+    let req: Value = match serde_json::from_str(body) {
+        Ok(v) => v,
+        Err(e) => {
+            return McpOutcome {
+                status: 400,
+                response: Some(rpc_error(
+                    &Value::Null,
+                    -32700,
+                    &format!("Parse error: {e}"),
+                )),
+                commands: Vec::new(),
+            };
+        }
+    };
+    let id = req.get("id").cloned();
+    let Some(method) = req.get("method").and_then(Value::as_str) else {
+        let id_ref = id.unwrap_or(Value::Null);
+        return McpOutcome {
+            status: 400,
+            response: Some(rpc_error(
+                &id_ref,
+                -32600,
+                "Invalid Request: missing method",
+            )),
+            commands: Vec::new(),
+        };
+    };
+
+    // Notifications without `id` require no JSON-RPC response object.
+    let Some(id_val) = id else {
+        return McpOutcome {
+            status: 202,
+            response: None,
+            commands: Vec::new(),
+        };
+    };
+
+    let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+    match method {
+        "initialize" => McpOutcome {
+            status: 200,
+            response: Some(rpc_ok(
+                &id_val,
+                &json!({
+                    "protocolVersion": MCP_PROTOCOL_VERSION,
+                    "capabilities": { "tools": { "listChanged": false } },
+                    "serverInfo": {
+                        "name": "lumap-companion",
+                        "version": env!("CARGO_PKG_VERSION")
+                    }
+                }),
+            )),
+            commands: Vec::new(),
+        },
+        "ping" => McpOutcome {
+            status: 200,
+            response: Some(rpc_ok(&id_val, &json!({}))),
+            commands: Vec::new(),
+        },
+        "tools/list" => McpOutcome {
+            status: 200,
+            response: Some(rpc_ok(&id_val, &json!({ "tools": tool_definitions() }))),
+            commands: Vec::new(),
+        },
+        "tools/call" => handle_tools_call(&id_val, &params, state, view_png),
+        other => McpOutcome {
+            status: 200,
+            response: Some(rpc_error(
+                &id_val,
+                -32601,
+                &format!("Method not found: {other}"),
+            )),
+            commands: Vec::new(),
+        },
+    }
+}
+
+fn handle_tools_call(
+    id_val: &Value,
+    params: &Value,
+    state: &RemoteState,
+    view_png: Option<&[u8]>,
+) -> McpOutcome {
+    let Some(name) = params.get("name").and_then(Value::as_str) else {
+        return McpOutcome {
+            status: 200,
+            response: Some(rpc_error(id_val, -32602, "tools/call requires string name")),
+            commands: Vec::new(),
+        };
+    };
+    let args = params
+        .get("arguments")
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    match call_tool(name, &args, state, view_png) {
+        Ok((result, commands)) => McpOutcome {
+            status: 200,
+            response: Some(rpc_ok(id_val, &result)),
+            commands,
+        },
+        Err(why) => McpOutcome {
+            status: 200,
+            response: Some(rpc_ok(
+                id_val,
+                &json!({
+                    "isError": true,
+                    "content": [{ "type": "text", "text": why }]
+                }),
+            )),
+            commands: Vec::new(),
+        },
+    }
+}
+
+/// Evaluates an HTTP `POST /api/companion/mcp` body using locked `RemoteServer` view buffers.
+pub(crate) fn handle_http_json_rpc(
+    body: &str,
+    state: &RemoteState,
+    view_png: &Mutex<Option<Vec<u8>>>,
+    last_view_request: &AtomicU64,
+) -> McpOutcome {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(1, |d| d.as_secs())
+        .max(1);
+    last_view_request.store(now, Ordering::Relaxed);
+    let png_bytes = view_png.lock().ok().and_then(|g| g.clone());
+    handle_json_rpc_pure(body, state, png_bytes.as_deref())
+}
+
+fn call_tool(
+    name: &str,
+    args: &Value,
+    state: &RemoteState,
+    view_png: Option<&[u8]>,
+) -> Result<(Value, Vec<RemoteCommand>), String> {
+    match name {
+        "companion_state" | "companion_zones" | "companion_view" | "companion_events" => {
+            call_read_tool(name, args, state, view_png)
+        }
+        "companion_move" | "companion_say" | "companion_card" | "companion_mood" => {
+            call_action_tool(name, args)
+        }
+        other => Err(format!("unknown MCP tool {other:?}")),
+    }
+}
+
+fn call_read_tool(
+    name: &str,
+    args: &Value,
+    state: &RemoteState,
+    view_png: Option<&[u8]>,
+) -> Result<(Value, Vec<RemoteCommand>), String> {
+    match name {
+        "companion_state" => {
+            let val = state.companion.clone().unwrap_or_else(
+                || json!({ "enabled": false, "protocol": lumap_core::companion::PROTOCOL_VERSION }),
+            );
+            Ok((text_result(&val), Vec::new()))
+        }
+        "companion_zones" => {
+            let val = state.companion_zones.clone().unwrap_or_else(|| {
+                json!({
+                    "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                    "surfaces": [],
+                    "dead_zones": [],
+                    "safe_spots": []
+                })
+            });
+            Ok((text_result(&val), Vec::new()))
+        }
+        "companion_view" => {
+            let Some(bytes) = view_png.filter(|b| !b.is_empty()) else {
+                return Err(
+                    "companion view is not rendered yet; enable Companion Mode first".into(),
+                );
+            };
+            let encoded = encode_base64(bytes);
+            Ok((
+                json!({
+                    "content": [{ "type": "image", "mimeType": "image/png", "data": encoded }]
+                }),
+                Vec::new(),
+            ))
+        }
+        _ => {
+            let since = args.get("since").and_then(Value::as_u64).unwrap_or(0);
+            let mut val = state.companion_events.clone().unwrap_or_else(|| {
+                json!({
+                    "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                    "latest_seq": 0,
+                    "events": []
+                })
+            });
+            if since > 0 {
+                if let Some(arr) = val.get("events").and_then(Value::as_array) {
+                    let filtered: Vec<Value> = arr
+                        .iter()
+                        .filter(|ev| ev.get("seq").and_then(Value::as_u64) > Some(since))
+                        .cloned()
+                        .collect();
+                    if let Some(obj) = val.as_object_mut() {
+                        obj.insert("events".into(), Value::Array(filtered));
+                    }
+                }
+            }
+            Ok((text_result(&val), Vec::new()))
+        }
+    }
+}
+
+fn call_action_tool(name: &str, args: &Value) -> Result<(Value, Vec<RemoteCommand>), String> {
+    match name {
+        "companion_move" => call_move_tool(args),
+        "companion_say" => call_say_tool(args),
+        "companion_card" => Ok(call_card_tool(args)),
+        "companion_mood" => {
+            let m = args
+                .get("mood")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "companion_mood requires mood".to_string())?;
+            let mood = CompanionMood::parse(m).ok_or_else(|| format!("unknown mood {m:?}"))?;
+            Ok((
+                text_result(&json!({ "ok": true, "mood": mood.slug() })),
+                vec![RemoteCommand::Companion(CompanionCommand::SetMood(mood))],
+            ))
+        }
+        other => Err(format!("unknown MCP tool {other:?}")),
+    }
+}
+
+fn call_move_tool(args: &Value) -> Result<(Value, Vec<RemoteCommand>), String> {
+    let x = args
+        .get("x")
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+        .filter(|v| v.is_finite());
+    let y = args
+        .get("y")
+        .and_then(Value::as_f64)
+        .map(|v| v as f32)
+        .filter(|v| v.is_finite());
+    let surface = args
+        .get("surface")
+        .and_then(Value::as_str)
+        .map(str::to_string);
+    let size = args
+        .get("size")
+        .and_then(Value::as_array)
+        .filter(|a| a.len() == 2)
+        .and_then(|a| Some([a[0].as_f64()? as f32, a[1].as_f64()? as f32]))
+        .filter(|s| s[0].is_finite() && s[1].is_finite());
+    if x.is_none() && y.is_none() && surface.is_none() && size.is_none() {
+        return Err("companion_move requires x/y, surface, or size".into());
+    }
+    let instant = args
+        .get("instant")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let cmd = CompanionCommand::Move {
+        x,
+        y,
+        surface,
+        size,
+        instant,
+    };
+    Ok((
+        text_result(&json!({ "ok": true })),
+        vec![RemoteCommand::Companion(cmd)],
+    ))
+}
+
+fn call_say_tool(args: &Value) -> Result<(Value, Vec<RemoteCommand>), String> {
+    let text = args
+        .get("text")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "companion_say requires text".to_string())?
+        .to_string();
+    let mood = match args.get("mood").and_then(Value::as_str) {
+        Some(m) => Some(CompanionMood::parse(m).ok_or_else(|| format!("unknown mood {m:?}"))?),
+        None => None,
+    };
+    let duration = args
+        .get("duration")
+        .and_then(Value::as_f64)
+        .filter(|d| d.is_finite() && *d > 0.0);
+    let speak = args.get("speak").and_then(Value::as_bool);
+    let cmd = CompanionCommand::Say {
+        text,
+        mood,
+        duration,
+        speak,
+    };
+    Ok((
+        text_result(&json!({ "ok": true })),
+        vec![RemoteCommand::Companion(cmd)],
+    ))
+}
+
+fn call_card_tool(args: &Value) -> (Value, Vec<RemoteCommand>) {
+    let clear = args.get("clear").and_then(Value::as_bool).unwrap_or(false);
+    let title = args
+        .get("title")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let body = args
+        .get("body")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let bullets = args
+        .get("bullets")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let progress = args
+        .get("progress")
+        .and_then(Value::as_f64)
+        .filter(|p| p.is_finite())
+        .map(|p| p as f32);
+    let cmd = CompanionCommand::Card {
+        title,
+        body,
+        bullets,
+        progress,
+        clear,
+    };
+    (
+        text_result(&json!({ "ok": true })),
+        vec![RemoteCommand::Companion(cmd)],
+    )
+}
+
+fn text_result(v: &Value) -> Value {
+    let text = serde_json::to_string_pretty(v).unwrap_or_else(|_| "{}".into());
+    json!({
+        "content": [{ "type": "text", "text": text }]
+    })
+}
+
+fn rpc_ok(id: &Value, result: &Value) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "result": result
+    })
+}
+
+fn rpc_error(id: &Value, code: i64, message: &str) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": id,
+        "error": { "code": code, "message": message }
+    })
+}
+
+/// Runs newline-delimited MCP JSON-RPC 2.0 over `(reader, writer)` against a local snapshot and
+/// command sink (used in tests and embedded tooling).
+pub fn serve_stdio<R: BufRead, W: Write, F>(
+    reader: R,
+    mut writer: W,
+    state: &RemoteState,
+    view_png: Option<&[u8]>,
+    mut sink: F,
+) -> std::io::Result<()>
+where
+    F: FnMut(RemoteCommand),
+{
+    for line in reader.lines() {
+        let line = line?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let outcome = handle_json_rpc_pure(trimmed, state, view_png);
+        for cmd in outcome.commands {
+            sink(cmd);
+        }
+        if let Some(resp) = outcome.response {
+            let text = serde_json::to_string(&resp).unwrap_or_else(|_| "{}".into());
+            writeln!(writer, "{text}")?;
+            writer.flush()?;
+        }
+    }
+    Ok(())
+}
+
+/// Bridges stdio newline-delimited MCP JSON-RPC requests to a live HTTP Remote server's
+/// `/api/companion/mcp` endpoint (`remote_host_port` like `"127.0.0.1:9001"`).
+pub fn bridge_stdio_to_remote<R: BufRead, W: Write>(
+    reader: R,
+    mut writer: W,
+    remote_host_port: &str,
+) -> std::io::Result<()> {
+    let host_port = remote_host_port
+        .trim()
+        .trim_start_matches("http://")
+        .trim_end_matches('/');
+    for line in reader.lines() {
+        let line = line?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        match post_http_json(host_port, "/api/companion/mcp", trimmed) {
+            Ok((_status, resp_body)) => {
+                let body = resp_body.trim();
+                if !body.is_empty() {
+                    writeln!(writer, "{body}")?;
+                    writer.flush()?;
+                }
+            }
+            Err(why) => {
+                let id = serde_json::from_str::<Value>(trimmed)
+                    .ok()
+                    .and_then(|v| v.get("id").cloned())
+                    .unwrap_or(Value::Null);
+                let err = rpc_error(&id, -32000, &format!("lumap remote unreachable: {why}"));
+                let text = serde_json::to_string(&err).unwrap_or_else(|_| "{}".into());
+                writeln!(writer, "{text}")?;
+                writer.flush()?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn post_http_json(host_port: &str, path: &str, body: &str) -> std::io::Result<(u16, String)> {
+    let mut stream = TcpStream::connect(host_port)?;
+    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let req = format!(
+        "POST {path} HTTP/1.1\r\nHost: {host_port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(req.as_bytes())?;
+    stream.flush()?;
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw)?;
+    let (head, resp_body) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
+    let status = head
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|s| s.parse::<u16>().ok())
+        .unwrap_or(500);
+    Ok((status, resp_body.to_string()))
+}
+
+fn encode_base64(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b0 = u32::from(chunk[0]);
+        let b1 = chunk.get(1).copied().map_or(0, u32::from);
+        let b2 = chunk.get(2).copied().map_or(0, u32::from);
+        let triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push(TABLE[((triple >> 18) & 0x3F) as usize] as char);
+        out.push(TABLE[((triple >> 12) & 0x3F) as usize] as char);
+        out.push(if chunk.len() > 1 {
+            TABLE[((triple >> 6) & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            TABLE[(triple & 0x3F) as usize] as char
+        } else {
+            '='
+        });
+    }
+    out
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::web::RemoteServer;
+    use std::io::Cursor;
+
+    fn sample_state() -> RemoteState {
+        RemoteState {
+            companion: Some(json!({ "enabled": true, "name": "Nova", "mood": "neutral" })),
+            companion_zones: Some(json!({
+                "surfaces": [{ "id": "wall", "clear_cells": 24 }],
+                "safe_spots": [{ "surface": "wall", "x": 0.5, "y": 0.5 }]
+            })),
+            companion_events: Some(json!({
+                "latest_seq": 2,
+                "events": [
+                    { "seq": 1, "kind": "person_entered" },
+                    { "seq": 2, "kind": "speech_finished" }
+                ]
+            })),
+            ..RemoteState::default()
+        }
+    }
+
+    #[test]
+    fn stdio_mcp_initializes_lists_tools_reads_zones_and_dispatches_say() {
+        let state = sample_state();
+        let png = [137_u8, 80, 78, 71, 13, 10, 26, 10];
+        let requests = concat!(
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#,
+            "\n",
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            "\n",
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
+            "\n",
+            r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"companion_zones","arguments":{}}}"#,
+            "\n",
+            r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"companion_view","arguments":{}}}"#,
+            "\n",
+            r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"companion_say","arguments":{"text":"Hello MCP","mood":"happy"}}}"#,
+            "\n"
+        );
+        let mut out = Vec::new();
+        let mut dispatched = Vec::new();
+        serve_stdio(
+            Cursor::new(requests.as_bytes()),
+            &mut out,
+            &state,
+            Some(&png),
+            |cmd| dispatched.push(cmd),
+        )
+        .unwrap();
+
+        let text = String::from_utf8(out).unwrap();
+        let lines: Vec<Value> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 5);
+        assert_eq!(lines[0]["result"]["protocolVersion"], MCP_PROTOCOL_VERSION);
+        assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 8);
+        assert!(lines[2]["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("safe_spots"));
+        assert_eq!(lines[3]["result"]["content"][0]["type"], "image");
+        assert_eq!(
+            lines[3]["result"]["content"][0]["data"],
+            encode_base64(&png)
+        );
+        assert_eq!(dispatched.len(), 1);
+        assert!(matches!(
+            &dispatched[0],
+            RemoteCommand::Companion(CompanionCommand::Say { text, mood: Some(CompanionMood::Happy), .. })
+            if text == "Hello MCP"
+        ));
+    }
+
+    #[test]
+    fn live_http_mcp_endpoint_and_stdio_bridge_round_trip() {
+        let srv = RemoteServer::bind(0).unwrap();
+        srv.publish(sample_state());
+        srv.publish_companion_view(Some(vec![137, 80, 78, 71, 1, 2, 3]));
+        let addr = format!("127.0.0.1:{}", srv.addr().port());
+
+        let input = concat!(
+            r#"{"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"companion_events","arguments":{"since":1}}}"#,
+            "\n",
+            r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"companion_move","arguments":{"x":0.4,"y":0.6,"instant":true}}}"#,
+            "\n"
+        );
+        let mut output = Vec::new();
+        bridge_stdio_to_remote(Cursor::new(input.as_bytes()), &mut output, &addr).unwrap();
+
+        let text = String::from_utf8(output).unwrap();
+        let resps: Vec<Value> = text
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        assert_eq!(resps.len(), 2);
+        let ev_text = resps[0]["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(ev_text.contains("speech_finished"));
+        assert!(!ev_text.contains("person_entered"));
+
+        let cmds = srv.drain();
+        assert_eq!(cmds.len(), 1);
+        assert!(matches!(
+            &cmds[0],
+            RemoteCommand::Companion(CompanionCommand::Move {
+                x: Some(_),
+                y: Some(_),
+                instant: true,
+                ..
+            })
+        ));
+    }
+}

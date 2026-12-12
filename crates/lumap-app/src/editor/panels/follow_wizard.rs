@@ -1,0 +1,107 @@
+//! GUI alert banner (`"The projector moved: Re-fit, Redesign or Ignore"`) and modal
+//! `"Redesign ambient layout"` wizard for `ambient-follows-projector`.
+
+use super::{Actions, PanelState};
+use eframe::egui::{self, RichText};
+
+/// Renders the moved-projector floating notice banner and optional Redesign wizard dialog.
+pub fn overlay(ctx: &egui::Context, state: &mut PanelState, actions: &mut Actions) {
+    let Some(alert) = &mut state.moved_alert else {
+        return;
+    };
+
+    if alert.wizard_open {
+        let mut open = true;
+        egui::Window::new("Redesign ambient layout")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.label(format!(
+                    "Projector `{}` moved {:.0} px. Suggested new face placements:",
+                    alert.projector, alert.px
+                ));
+                ui.add_space(6.0);
+                if alert.proposals.is_empty() {
+                    ui.label(
+                        RichText::new("No candidate wall faces were found yet — hand off to lab to re-scan and redesign.")
+                            .weak()
+                            .small(),
+                    );
+                } else {
+                    for prop in &alert.proposals {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(&prop.piece_id).strong());
+                            ui.label("->");
+                            ui.label(&prop.target_face);
+                            ui.label(
+                                RichText::new(format!("({:.0}% match)", (prop.score * 100.0).min(100.0)))
+                                    .weak()
+                                    .small(),
+                            );
+                        });
+                    }
+                }
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if !alert.proposals.is_empty()
+                        && crate::theme::primary_button(ui, "Apply redesign").clicked()
+                    {
+                        actions.follow_apply_redesign = true;
+                    }
+                    if ui
+                        .button("Hand to lab")
+                        .on_hover_text("Copy a status note and leave layout ready for the AI lab")
+                        .clicked()
+                    {
+                        actions.follow_hand_to_lab = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        actions.follow_close_wizard = true;
+                    }
+                });
+            });
+        if !open {
+            actions.follow_close_wizard = true;
+        }
+        return;
+    }
+
+    egui::Area::new(egui::Id::unique("lumap-projector-moved-alert"))
+        .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 54.0))
+        .show(ctx, |ui| {
+            crate::theme::toast_frame(true).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    crate::theme::pill_tone(
+                        ui,
+                        "The projector moved",
+                        crate::theme::PillTone::Live,
+                    );
+                    ui.label(format!("{} shifted {:.0} px", alert.projector, alert.px));
+                    if ui
+                        .small_button("Re-fit")
+                        .on_hover_text("Shift anchored ambient surfaces by the measured move")
+                        .clicked()
+                    {
+                        actions.follow_refit = true;
+                    }
+                    if crate::theme::primary_button(ui, "Redesign")
+                        .on_hover_text(
+                            "Open the wizard to re-place fallen pieces onto nearby faces",
+                        )
+                        .clicked()
+                    {
+                        actions.follow_open_wizard = true;
+                    }
+                    if ui
+                        .small_button("Ignore")
+                        .on_hover_text("Dismiss this alert and leave surfaces where they are")
+                        .clicked()
+                    {
+                        actions.follow_ignore = true;
+                    }
+                });
+            });
+        });
+}

@@ -235,6 +235,32 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             }
             super::super::finish_drag(editor, &snd_r);
             ui.end_row();
+            ui.label("Style pack");
+            let current_pack = a.style_pack;
+            let mut next_pack = current_pack;
+            egui::ComboBox::from_id_salt("lumap-ambient-style-pack")
+                .selected_text(current_pack.map_or("Default", |sp| sp.label()))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut next_pack, None, "Default");
+                    for sp in lumap_core::style_pack::StylePack::ALL {
+                        ui.selectable_value(&mut next_pack, Some(sp), sp.label());
+                    }
+                })
+                .response
+                .widget_info(|| {
+                    let mut info = egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::ComboBox,
+                        true,
+                        "Style pack",
+                    );
+                    info.current_text_value =
+                        Some(current_pack.map_or("Default", |sp| sp.label()).to_string());
+                    info
+                });
+            if next_pack != current_pack {
+                editor.ambient_settings(|am| am.style_pack = next_pack);
+            }
+            ui.end_row();
         });
     let mut sound = a.sound;
     if ui
@@ -244,6 +270,60 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     {
         editor.ambient_settings(|a| a.sound = sound);
     }
+    let mut adapt_light = a.adapt_to_room_light;
+    if ui
+        .checkbox(&mut adapt_light, "Adapt to room light")
+        .on_hover_text(
+            "Boost contrast & stroke thickness in bright rooms; soften and warm glare after dark",
+        )
+        .changed()
+    {
+        editor.ambient_settings(|a| a.adapt_to_room_light = adapt_light);
+    }
+    if let Some(reading) = editor.room_light {
+        ui.label(
+            RichText::new(format!(
+                "Room light: {:.0}% ({})",
+                reading.luma * 100.0,
+                reading.source.label()
+            ))
+            .weak()
+            .small(),
+        );
+    }
+    ui.horizontal_wrapped(|ui| {
+        let mut held = editor.ambient.held();
+        if ui
+            .toggle_value(&mut held, "Hold it off")
+            .on_hover_text("Keep the ambient scene off even when the room is quiet")
+            .changed()
+        {
+            let t = editor.sources.time();
+            editor.ambient.hold(held, t);
+        }
+        let mut preview = editor.ambient_hour.is_some();
+        if ui
+            .checkbox(&mut preview, "Preview an hour")
+            .on_hover_text("Test how day-part ambient pieces switch at any hour of the day")
+            .changed()
+        {
+            editor.ambient_hour = if preview { Some(12.0) } else { None };
+        }
+        if let Some(mut hour) = editor.ambient_hour {
+            let lbl = ui.label("Hour");
+            if ui
+                .add(
+                    egui::Slider::new(&mut hour, 0.0..=24.0)
+                        .fixed_decimals(1)
+                        .suffix(" h"),
+                )
+                .labelled_by(lbl.id)
+                .changed()
+            {
+                editor.ambient_hour = Some(hour);
+            }
+        }
+    });
     let today_sun = editor.today_sun();
     let effective_parts = a.effective_day_parts(today_sun);
     ui.add_space(6.0);
@@ -260,11 +340,13 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let mut inspect_source: Option<String> = None;
     let mut dim: Option<(String, f64)> = None;
     let mut commit_dim = false;
+    let mut toggle_backdrop: Option<(String, bool)> = None;
     let mut hours: Option<(String, Option<Hours>)> = None;
     let mut sound_update: Option<(
         String,
         Option<lumap_core::project::ambient_sound::PieceSound>,
     )> = None;
+    let mut pack_override: Option<(String, Option<lumap_core::style_pack::StylePack>)> = None;
     for piece in &a.pieces {
         let sound_open_id = ui.make_persistent_id(("ambient-piece-sound", &piece.id));
         let mut sound_open = ui
@@ -370,6 +452,18 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                         ui.data_mut(|d| d.insert_temp(sound_open_id, sound_open));
                     }
                     ui.push_id(&piece.id, |ui| {
+                        let back_btn = ui
+                            .selectable_label(piece.backdrop, "Backdrop")
+                            .on_hover_text(
+                                "Dim this piece automatically behind clocks, banners, and panels",
+                            );
+                        let back_label = format!("Backdrop {}", piece.id);
+                        back_btn.widget_info(move || {
+                            egui::WidgetInfo::labeled(egui::Role::Button, true, back_label.clone())
+                        });
+                        if back_btn.clicked() {
+                            toggle_backdrop = Some((piece.id.clone(), !piece.backdrop));
+                        }
                         let settings_btn = ui
                             .small_button("Settings")
                             .on_hover_text("Adjust this piece's style and options");
@@ -409,6 +503,33 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                         }
                     }
                 }
+                if let Some(findings) = editor.ambient_lint.get(&piece.id) {
+                    for f in findings {
+                        ui.label(
+                            RichText::new(format!("[{}] {}", f.code, f.message))
+                                .color(crate::theme::LIVE)
+                                .small(),
+                        );
+                    }
+                }
+                ui.horizontal(|ui| {
+                    let mut ov = piece.style_pack;
+                    let lbl = ui.label(RichText::new("Piece style").weak().small());
+                    egui::ComboBox::from_id_salt(("ambient-piece-pack", &piece.id))
+                        .selected_text(ov.map_or("Scene", |sp| sp.label()))
+                        .width(96.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut ov, None, "Scene");
+                            for sp in lumap_core::style_pack::StylePack::ALL {
+                                ui.selectable_value(&mut ov, Some(sp), sp.label());
+                            }
+                        })
+                        .response
+                        .labelled_by(lbl.id);
+                    if ov != piece.style_pack {
+                        pack_override = Some((piece.id.clone(), ov));
+                    }
+                });
             });
     }
     if let Some(src) = inspect_source {
@@ -432,10 +553,24 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             }
         });
     }
+    if let Some((id, backdrop)) = toggle_backdrop {
+        editor.edit_ambient(|p| {
+            if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
+                piece.backdrop = backdrop;
+            }
+        });
+    }
     if let Some((id, next_sound)) = sound_update {
         editor.edit_ambient(|p| {
             if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
                 piece.sound = next_sound;
+            }
+        });
+    }
+    if let Some((id, ov)) = pack_override {
+        editor.edit_ambient(|p| {
+            if let Some(piece) = p.ambient.pieces.iter_mut().find(|p| p.id == id) {
+                piece.style_pack = ov;
             }
         });
     }
@@ -468,6 +603,22 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             .clicked()
         {
             editor.ambient_toggle();
+        }
+        if !a.pieces.is_empty()
+            && ui
+                .button("Clear ambient")
+                .on_hover_text("Remove every piece from the ambient scene")
+                .clicked()
+        {
+            editor.ambient_clear();
+        }
+        if !a.pieces.is_empty()
+            && ui
+                .button("Check lint")
+                .on_hover_text("Check ambient frames for border bleed, caps, and ledge smears")
+                .clicked()
+        {
+            actions.ambient_lint_all = true;
         }
     });
 }

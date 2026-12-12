@@ -241,11 +241,17 @@ impl Editor {
         if was != self.ambient.showing() {
             self.ambient_feedback();
         }
-        // Its sounds are heard while it comes and while it is up; they go as it leaves.
-        let heard = matches!(self.ambient.phase(), Phase::FadingIn | Phase::On);
+        // Its sounds follow visual mix (including GO leave fade and blackout) without clicks.
         let base = self.base_dir();
-        self.ambient_sound
-            .tick_with_sun(&self.project, &base, heard, self.ambient_time, sun);
+        self.ambient_sound.tick_mix(
+            &self.project,
+            &base,
+            mix,
+            self.project.blackout,
+            a.leave_seconds(),
+            self.ambient_time,
+            sun,
+        );
         if let Some(why) = self.ambient_sound.trouble.take() {
             self.status = why;
         }
@@ -472,10 +478,12 @@ impl Editor {
                 .or(old.map(|o| o.blend_mode))
                 .unwrap_or(BlendMode::Normal),
             visible: old.is_none_or(|o| o.visible),
+            backdrop: old.is_some_and(|o| o.backdrop),
             hours: put.hours.unwrap_or(old.and_then(|o| o.hours)),
             sound: put
                 .sound
                 .unwrap_or_else(|| old.and_then(|o| o.sound.clone())),
+            style_pack: old.and_then(|o| o.style_pack),
             ..Piece::new(&id, &put.surface, &source)
         };
         self.edit_ambient(|p| {
@@ -499,6 +507,7 @@ impl Editor {
             self.undo_ambient();
             return Err(problems.join("; "));
         }
+        crate::editor::lab::lint::refresh_all_ambient(self);
         self.status = format!("ambient: {id} on {}", put.surface);
         Ok(id)
     }

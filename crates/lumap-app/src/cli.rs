@@ -448,6 +448,17 @@ pub fn export_stage(project_path: &Path, out: &Path) -> anyhow::Result<ExitCode>
     );
     Ok(ExitCode::SUCCESS)
 }
+
+/// `lumap mcp-companion`: bridges stdio MCP JSON-RPC 2.0 to a running lumap Remote HTTP server.
+pub fn mcp_companion(remote: &str) -> anyhow::Result<ExitCode> {
+    lumap_control::mcp::bridge_stdio_to_remote(
+        std::io::stdin().lock(),
+        std::io::stdout().lock(),
+        remote,
+    )
+    .with_context(|| format!("bridging MCP stdio to {remote}"))?;
+    Ok(ExitCode::SUCCESS)
+}
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

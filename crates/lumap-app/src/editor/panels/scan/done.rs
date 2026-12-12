@@ -41,6 +41,7 @@ pub(super) fn show(
     editor: &Editor,
     session: &ScanSession,
     skipped: &[String],
+    max_h: f32,
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
@@ -73,7 +74,7 @@ pub(super) fn show(
         ui.add_space(4.0);
     }
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
-        result(ui, editor, session, &scan, ui_state);
+        result(ui, editor, session, &scan, max_h, ui_state);
     }
     for problem in session.problems() {
         ui.label(RichText::new(problem).color(LIVE));
@@ -90,6 +91,26 @@ pub(super) fn show(
     }
     ui.add_space(6.0);
     controller_beacon_banner(ui, editor, state, actions);
+    if !scanned.is_empty() {
+        ui.add_space(6.0);
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new("Try on your wall now:")
+                    .family(crate::theme::strong_family())
+                    .small()
+                    .color(SIGNAL),
+            );
+            for (label, effect) in [
+                ("Snow that settles", lumap_core::project::RoomEffect::Snow),
+                ("Trace the room", lumap_core::project::RoomEffect::Trace),
+                ("Bouncing light", lumap_core::project::RoomEffect::Bounce),
+            ] {
+                if ui.small_button(label).clicked() {
+                    actions.quick_room_effect = Some(effect);
+                }
+            }
+        });
+    }
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
         if crate::theme::primary_button(ui, "See them in Map").clicked() {
@@ -99,12 +120,16 @@ pub(super) fn show(
             && ui
                 .button("Show it on the wall")
                 .on_hover_text(
-                    "Draws the room's edges and the found surfaces on the real wall for a few \
-                     seconds. If they sit beside the real edges, something moved: scan again.",
+                    "Draws the room's edges and found surfaces on the real wall — and sweeps \
+                     any located controller lightbar in sync. If outlines sit beside real edges, \
+                     scan again.",
                 )
                 .clicked()
         {
             actions.scan_reveal = true;
+        }
+        if !scanned.is_empty() && ui.button("Fix it with Claude").clicked() {
+            actions.fix_scan_with_claude = chosen.or_else(|| scanned.first().cloned());
         }
         if editor.scans.ready().len() > 1 && ui.button("Use measured blends").clicked() {
             actions.measured_blends = true;
@@ -202,6 +227,7 @@ fn result(
     editor: &Editor,
     session: &ScanSession,
     scan: &Arc<ScanData>,
+    max_h: f32,
     ui_state: &mut ScanUi,
 ) {
     let t = ui.input(|i| i.time);
@@ -302,9 +328,9 @@ fn result(
     });
     ui.add_space(4.0);
 
-    let width = (ui.available_width() * 0.62).floor();
-    let size = egui::vec2(width, (width * 9.0 / 16.0).round());
-    ui.horizontal_top(|ui| {
+    let avail_w = ui.available_width();
+    let max_pic_h = (max_h - 230.0).clamp(180.0, 380.0);
+    let paint_done_pane = |ui: &mut egui::Ui, size: egui::Vec2| {
         let (rect, response) = pane(ui, size, "What the projector sees");
         let (pw, ph) = (scan.photo.width.max(1), scan.photo.height.max(1));
         let picture = fit(rect, pw as f32 / ph as f32);
@@ -323,6 +349,12 @@ fn result(
                 painter.image(unreached_tex.id(), picture, uv(), Color32::WHITE);
             }
         }
+        let controller = editor
+            .project
+            .game
+            .controller_location
+            .as_ref()
+            .and_then(|loc| reveal::controller_on_projector(loc, &scan.projector));
         let playing = editor
             .reveal
             .as_ref()
@@ -339,6 +371,7 @@ fn result(
                 &scan.found,
                 (pw, ph),
                 0.75,
+                controller,
             );
             ui.ctx().request_repaint();
         } else {
@@ -347,6 +380,22 @@ fn result(
             let age = (t - results.shown) as f32;
             if found(&painter, picture, scan, age) {
                 ui.ctx().request_repaint();
+            }
+            if let Some([px, py]) = controller {
+                let at = egui::pos2(
+                    picture.min.x + px * picture.width(),
+                    picture.min.y + py * picture.height(),
+                );
+                painter.circle_stroke(at, 8.0, Stroke::new(1.8, INFO));
+                painter.circle_filled(at, 2.8, INFO);
+                inked(
+                    &painter,
+                    at + egui::vec2(10.0, -6.0),
+                    egui::Align2::LEFT_TOP,
+                    "Controller",
+                    11.0,
+                    INFO,
+                );
             }
         }
         if show_features {
@@ -381,11 +430,26 @@ fn result(
             let py = ((at.y - picture.min.y) / picture.height() * ph as f32) as u32;
             response.on_hover_text_at_pointer(standing(scan, px.min(pw - 1), py.min(ph - 1)));
         }
-        ui.add_space(8.0);
-        ui.vertical(|ui| {
-            facts(ui, session, scan, results.focus_stats, took);
+    };
+    if avail_w >= 640.0 {
+        let width = (avail_w * 0.60).min(max_pic_h * 16.0 / 9.0).floor();
+        let size = egui::vec2(width, (width * 9.0 / 16.0).round());
+        let side_w = (avail_w - width - 16.0).max(160.0);
+        ui.horizontal_top(|ui| {
+            paint_done_pane(ui, size);
+            ui.add_space(8.0);
+            ui.vertical(|ui| {
+                ui.set_width(side_w);
+                facts(ui, session, scan, results.focus_stats, took);
+            });
         });
-    });
+    } else {
+        let width = avail_w.min(max_pic_h * 16.0 / 9.0).floor();
+        let size = egui::vec2(width, (width * 9.0 / 16.0).round());
+        paint_done_pane(ui, size);
+        ui.add_space(8.0);
+        facts(ui, session, scan, results.focus_stats, took);
+    }
     ui_state.flat = flat;
     ui_state.done_focus = show_focus;
     ui_state.done_unreached = show_unreached;
@@ -564,11 +628,14 @@ fn facts(
     }
     if scan.stats.troubles.iter().any(|t| t.kind == "washed") {
         // Said first: it is the room, and it is the easiest thing to put right.
-        ui.label(
-            RichText::new(
-                "Daylight washed out the pale surfaces: close the curtains or scan after dark.",
+        ui.add(
+            egui::Label::new(
+                RichText::new(
+                    "Daylight washed out the pale surfaces: close the curtains or scan after dark.",
+                )
+                .color(LIVE),
             )
-            .color(LIVE),
+            .wrap(),
         );
     }
     for trouble in &scan.stats.troubles {
