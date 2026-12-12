@@ -79,9 +79,17 @@ pub enum LabRequest {
         settle_ms: Option<u64>,
         /// Frames to take the per-pixel median of, or `None` to use the camera-lag default.
         frames: Option<u32>,
+        /// Optional camera slot id, role (`main`, `second_view`, ...), or device name (`camera=<id>`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        camera: Option<String>,
     },
     /// `GET /lab/camera.json`: the camera's size, frame rate and brightness.
     CameraInfo,
+    /// `GET /lab/cameras.json`: all configured camera roles, slots, live statuses, and busy flags.
+    Cameras,
+    /// `GET /lab/rig`: who currently holds the camera/projector rig, camera stream state, and
+    /// when a camera hold expires.
+    Rig,
     /// `GET /lab/camera/drift`: how far the camera has moved since each projector's scan,
     /// from a fresh picture compared with the scan's photo of the room.
     CameraDrift,
@@ -250,6 +258,14 @@ pub enum LabRequest {
         /// Optional raw PNG bytes to lint before uploading to `surface`.
         png: Option<Vec<u8>>,
     },
+    /// `POST /lab/lint`: inspect a candidate projector PNG frame against edge blends, depth steps,
+    /// room edges, pale paint overdrive, and focus sharpness.
+    LintFrame {
+        /// Target projector id.
+        projector: String,
+        /// Candidate PNG frame bytes.
+        png: Vec<u8>,
+    },
     /// `POST /lab/glare_check`: inspect a projector's output for `80x80` glare hotspots, pale
     /// overdrive, and stray light landing outside mapped surfaces.
     GlareCheck {
@@ -257,6 +273,30 @@ pub enum LabRequest {
         projector: String,
         /// Project a white test field instead of measuring the current show frames.
         white_field: bool,
+    },
+    /// `POST /lab/preview/schedule`: queue a dark-hour wall preview for a local hour (`0..=23`)
+    /// with optional camera exposure locking.
+    SchedulePreview {
+        /// Target projector id.
+        projector: String,
+        /// Local hour (`0..=23`) when the preview becomes due.
+        hour: u8,
+        /// Lock camera exposure before capturing the scheduled frame.
+        lock_exposure: bool,
+        /// Seconds to settle on the wall before capture.
+        seconds: f64,
+    },
+    /// `POST /lab/preview_clip`: show a source on `projector` for `seconds` and return 3 to 5
+    /// fresh photos spread over the duration (`motion-preview`).
+    PreviewClip {
+        /// Target projector id.
+        projector: String,
+        /// Source id to preview on the projector.
+        source: String,
+        /// Total clip duration in seconds (`0.5..=15.0`).
+        seconds: f64,
+        /// Number of fresh snapshots to capture across the clip (`3..=5`).
+        frames: u8,
     },
 }
 
@@ -270,6 +310,8 @@ impl LabRequest {
             Self::State
                 | Self::Camera { .. }
                 | Self::CameraInfo
+                | Self::Cameras
+                | Self::Rig
                 | Self::CameraDrift
                 | Self::Projector { .. }
                 | Self::Ui
@@ -287,6 +329,7 @@ impl LabRequest {
                 | Self::Logs { .. }
                 | Self::Activity { .. }
                 | Self::AmbientLint { .. }
+                | Self::LintFrame { .. }
         )
     }
 }
@@ -522,13 +565,17 @@ pub enum Reply {
     Json(serde_json::Value),
     /// `200` with an encoded PNG.
     Png(Vec<u8>),
-    /// `200` with a camera photo, and how far its framing is from each scan's in an
-    /// `X-Lumap-Framing` header (compact JSON).
+    /// `200` with a camera photo, capture-freshness headers (`X-Lumap-Captured-At`,
+    /// `X-Lumap-Frame`), and how far its framing is from each scan's in `X-Lumap-Framing`.
     Photo {
         /// The encoded PNG.
         png: Vec<u8>,
         /// Per projector: `dx`, `dy`, `moved` (camera pixels), `score` and `sure`.
         framing: serde_json::Value,
+        /// Unix timestamp in milliseconds when the frame completed capture.
+        captured_at_ms: u64,
+        /// Camera stream frame counter (`frames_seen`) at capture.
+        frame_seq: u64,
     },
     /// An error status and a message, sent as `{"error": message}`.
     Error(u16, String),

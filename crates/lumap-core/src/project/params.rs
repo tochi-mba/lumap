@@ -67,6 +67,9 @@ impl Project {
                 if let SourceKind::NowPlaying(np) = &s.kind {
                     return np.param(rest);
                 }
+                if let SourceKind::Pet(pet) = &s.kind {
+                    return pet.param(rest);
+                }
                 match (rest, &s.kind) {
                     (
                         ["speed"],
@@ -222,6 +225,13 @@ impl Project {
                 }
                 if let SourceKind::NowPlaying(np) = &mut s.kind {
                     return match np.apply(rest, &patch.value) {
+                        Some(true) => Ok(()),
+                        Some(false) => Err(bad()),
+                        None => Err(unknown()),
+                    };
+                }
+                if let SourceKind::Pet(pet) = &mut s.kind {
+                    return match pet.apply(rest, &patch.value) {
                         Some(true) => Ok(()),
                         Some(false) => Err(bad()),
                         None => Err(unknown()),

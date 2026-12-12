@@ -63,7 +63,14 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
         | Action::Pin { .. }
         | Action::Unpin { .. }
         | Action::SetCorners { .. }
-        | Action::ApplyLook { .. } => Some("Leave show mode to change the surfaces."),
+        | Action::ApplyLook { .. }
+        | Action::Delete { .. }
+        | Action::Duplicate { .. }
+        | Action::Lock { .. }
+        | Action::Align { .. }
+        | Action::Curve { .. }
+        | Action::Mask { .. }
+        | Action::IllusionViewpoint { .. } => Some("Leave show mode to change the surfaces."),
         Action::AddSurface { .. } | Action::RenameSurface { .. } if wall_free => None,
         Action::AddSurface { .. } | Action::RenameSurface { .. } => Some(
             "A show is running: wait for it to end, or leave show mode, to change the surfaces.",
@@ -71,7 +78,7 @@ pub fn refused_live(action: &Action, wall_free: bool) -> Option<&'static str> {
         // It takes the projectors' pictures, and may move the surfaces.
         Action::AlignCheck { .. } => Some("Leave show mode to check the alignment."),
         // It takes the projectors' pictures, as a scan does.
-        Action::ScanCloser { .. } => Some("Leave show mode to scan."),
+        Action::ScanCloser { .. } | Action::ScanControl { .. } => Some("Leave show mode to scan."),
         Action::StoreCue { .. } => Some("Leave show mode to store a cue."),
         Action::AddSongs { .. } | Action::MakeShow { .. } | Action::ClearShow => {
             Some("Leave show mode to change the music or the made show.")

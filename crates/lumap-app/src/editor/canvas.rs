@@ -75,6 +75,8 @@ pub struct CanvasState {
     pub guard_edges: bool,
     /// The whole-room view's picture.
     pub room_canvas: super::room_canvas::RoomCanvas,
+    /// Which camera/projector viewpoint Step 2 (Map) renders & edits outlines in.
+    pub seen_from: super::panels::steps::map_views::SeenFrom,
     /// The Focus map and Preview focus toggles.
     pub focus: super::focus_view::FocusView,
 }
@@ -124,6 +126,7 @@ impl Default for CanvasState {
             hands_map: false,
             guard_edges: true,
             room_canvas: super::room_canvas::RoomCanvas::default(),
+            seen_from: super::panels::steps::map_views::SeenFrom::default(),
             focus: super::focus_view::FocusView::default(),
         }
     }
@@ -321,8 +324,17 @@ pub fn show(
             scan.as_ref(),
         );
         if !consumed && state.tool == Tool::Edit {
-            state.readout =
-                handles::interact(ui, editor, &mut state.handles, &response, &map, &output_id);
+            if matches!(
+                state.seen_from,
+                super::panels::steps::map_views::SeenFrom::Projector
+            ) {
+                state.readout =
+                    handles::interact(ui, editor, &mut state.handles, &response, &map, &output_id);
+            } else if let Some(s) = &scan {
+                super::panels::steps::map_views::draw_seen_from_overlay(
+                    ui, rect, avail, editor, state, s,
+                );
+            }
         }
     }
     if response.double_clicked_by(egui::PointerButton::Middle) {

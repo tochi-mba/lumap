@@ -12,13 +12,17 @@ pub mod beacon;
 pub mod closer;
 mod data;
 mod detail;
+pub mod multicam;
 pub mod preview;
+pub mod reorient;
 pub mod reveal;
 mod session;
 pub mod surface;
 mod sync;
+pub mod text_bands;
+pub mod walkaround;
 
-pub use data::{CloseupNote, ScanData, ScanStore, Trouble, TURNED};
+pub use data::{CloseupNote, ScanData, ScanInfo, ScanStore, Trouble, TURNED};
 pub use session::careful::Care;
 pub use session::story::{Pair, Stage, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, ScanSession, CAMERA_MOVED};

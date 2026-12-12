@@ -559,3 +559,48 @@ fn backdrop_piece_dims_under_text_pieces_regardless_of_order() {
     assert_eq!(cov_banner, 0.0);
     assert_eq!(cov_outside, 1.0);
 }
+
+#[test]
+fn ambient_piece_layers_adjust_live_via_params_and_stack_in_with_ambient() {
+    use crate::params::{ParamAddress, ParamPatch, ParamValue};
+    let mut p = demo_project();
+    let sid = p.surfaces[0].id.clone();
+    let src_base = p.sources[0].id.clone();
+    let src_layer = p.sources[1].id.clone();
+
+    let mut piece = Piece::new("scene", &sid, &src_base);
+    piece.opacity = 0.8;
+    let mut layer = PieceLayer::new("fireflies", &src_layer);
+    layer.opacity = 0.5;
+    layer.blend_mode = BlendMode::Add;
+    piece.layers.push(layer);
+    p.ambient.put(piece);
+
+    let toml_text = p.to_toml().unwrap();
+    let reparsed = Project::from_toml(&toml_text).unwrap();
+    assert_eq!(reparsed.ambient.pieces[0].layers.len(), 1);
+
+    let patch = ParamPatch {
+        address: ParamAddress::parse("/ambient/piece/scene/layer/fireflies/opacity").unwrap(),
+        value: ParamValue::Number(0.25),
+    };
+    p.apply_patch(&patch).unwrap();
+    assert_eq!(p.get_param(&patch.address), Some(ParamValue::Number(0.25)));
+
+    let drawn = p.with_ambient(1.0);
+    let ls = drawn
+        .surface("ambient-piece-scene-layer-fireflies")
+        .unwrap();
+    assert!((ls.opacity - 0.2).abs() < 1e-9);
+    assert_eq!(ls.blend_mode, BlendMode::Add);
+
+    let hide = ParamPatch {
+        address: ParamAddress::parse("/ambient/piece/scene/layer/fireflies/visible").unwrap(),
+        value: ParamValue::Bool(false),
+    };
+    p.apply_patch(&hide).unwrap();
+    assert!(p
+        .with_ambient(1.0)
+        .surface("ambient-piece-scene-layer-fireflies")
+        .is_none());
+}

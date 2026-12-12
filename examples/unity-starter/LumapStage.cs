@@ -32,6 +32,12 @@ namespace Lumap.GameMode
         public bool drawSurfaceGizmos = true;
         public float gizmoWorldWidth = 16f;
 
+        [Header("Standalone Baked Warp (Optional)")]
+        [Tooltip("Assign a Material using Custom/LumapBakedWarp to fullscreen directly without lumap running.")]
+        public Material bakedWarpMaterial;
+        public Texture2D warpMap;
+        public Texture2D blendMask;
+
         public StageKitData Kit { get; private set; }
 
         [Serializable]
@@ -166,6 +172,23 @@ namespace Lumap.GameMode
             }
             string streaming = Path.Combine(Application.streamingAssetsPath, path);
             return File.Exists(streaming) ? streaming : Path.Combine(Application.dataPath, path);
+        }
+
+        void OnRenderImage(RenderTexture src, RenderTexture dst)
+        {
+            if (bakedWarpMaterial != null && warpMap != null)
+            {
+                bakedWarpMaterial.SetTexture("_WarpMap", warpMap);
+                if (blendMask != null)
+                {
+                    bakedWarpMaterial.SetTexture("_BlendMask", blendMask);
+                }
+                Graphics.Blit(src, dst, bakedWarpMaterial);
+            }
+            else
+            {
+                Graphics.Blit(src, dst);
+            }
         }
 
         void OnDrawGizmos()

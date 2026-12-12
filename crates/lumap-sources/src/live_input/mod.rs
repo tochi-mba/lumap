@@ -3,6 +3,7 @@
 //! which exist, which this build carries, and how to open one. Nothing outside this module
 //! mentions a platform.
 
+pub mod actioncam_wifi;
 pub mod awake;
 pub mod camera;
 pub mod device_status;

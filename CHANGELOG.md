@@ -6,6 +6,22 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-12
+
+### Added
+- **Lab Automation, Rig Diagnostics & Editor Parity (Batches 8, 10, 11)**:
+  - Added `GET /lab/rig`, automatic lab scan sheet close on completion while preserving `scan_outcome`/`warnings`, `POST /lab/ambient/lint` & `POST /lab/lint` wall/frame checks, and dark-hour `POST /lab/preview/schedule` queueing (`ScheduledPreviewQueue` exposed via `/lab/state.scheduled_previews`).
+  - Added editor-only lab actions (`delete`, `duplicate`, `lock`, `align`, `curve`, `mask`, `scan_control`, `illusion_viewpoint`), `SHORTCUTS` help completeness verification, and the `By::Zone` / `CONTROLS` intent registry with complete lab parity.
+- **Procedural Pet, 3D Illusion Viewpoints & Spatial Text/Scan Polish (Batches 8–11)**:
+  - Added the built-in procedural Mote `PetSource` (`PetPose`, `PetMood`, `/source/<id>/{position,scale,pose,mood}`), named `IllusionViewpoint` homographies, and `IllusionSource` (`Globe`, `BoxHole`, `Sprite3d`) with inspector controls.
+  - Added sharper depth-step edge detection, `best-place-for-text` surface legibility ranking, `text-places` readable band suggestions, and camera-turn zone reorientation.
+- **Ambient Mode, Phone Remote, Show Countdown & Game Mode (Batches 8–10)**:
+  - Added presence-driven Ambient Mode activation, spatialized near-people ambient audio cues, live ambient layer editing, ambient travel continuity validation, Phone Remote Room Lamp & Light Bridge controls, live show countdown telemetry, Room Breaker procedural audio SFX, and baked warp transforms in Game Mode Stage Kit export.
+- **Assistant Loop, Multi-Camera Calibration, Editing & Vision (Batches 12–16)**:
+  - Added an autonomous agent loop and motion-preview route (`POST /lab/preview_clip`) with multi-frame strip stitching.
+  - Added full multi-camera setup and room calibration: auxiliary camera models & status cards, synchronized multi-camera room scan, Sightline action-cam UDP/Wi-Fi streaming & SD-card clip fetch with flash alignment, multi-view scan merge & camera-move separation, second-camera *"Place by light"* feedback, *"Looks right from here"* audience view, *"Seen from"* aux-camera mapping, parallel multi-angle show take recording, and bar/beat-synced `-c copy` multi-camera montage cuts.
+  - Added multi-camera room interaction: side-camera people-in-beam eye-safety dimming (`shadow.rs`), two-camera stereo depth triangulation with virtual lighting & water-level masks (`depth.rs`), and two-view 3D fingertip touch-vs-hover cue triggering (`touch.rs`).
+
 ## [0.9.0] - 2026-12-11
 
 ### Added

@@ -135,6 +135,7 @@ pub fn toolbar(
                 }
             }
             mappings_toolbar_menu(ui, editor, state, actions);
+            super::map_views::seen_from_combo(ui, editor, canvas, current.as_deref());
             if let Some(scan) = &scan {
                 ui.separator();
                 ui.toggle_value(

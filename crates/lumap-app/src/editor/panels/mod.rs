@@ -506,6 +506,12 @@ pub struct PanelState {
     pub glare_reports: std::collections::HashMap<String, lumap_vision::glare::GlareReport>,
     /// Mirror of `live.moved_alert` for the moved-projector banner and Redesign wizard.
     pub moved_alert: Option<crate::editor::follow::MovedAlert>,
+    /// Multi-camera Add/Rename card UI state on Setup's Camera card.
+    pub cameras_ui: steps::camera::CamerasUiState,
+    /// Guided 1-camera walkaround mode state & 3D orbit room preview.
+    pub walkaround: super::scan::walkaround::WalkaroundState,
+    /// Guided 2nd-camera placement-by-light wizard state.
+    pub place_by_light: scan::place_by_light::PlaceByLightState,
 }
 
 impl Default for PanelState {
@@ -588,6 +594,9 @@ impl Default for PanelState {
             room_light: None,
             glare_reports: std::collections::HashMap::new(),
             moved_alert: None,
+            cameras_ui: steps::camera::CamerasUiState::default(),
+            walkaround: super::scan::walkaround::WalkaroundState::default(),
+            place_by_light: scan::place_by_light::PlaceByLightState::default(),
         }
     }
 }
@@ -731,6 +740,9 @@ fn describe(kind: &SourceKind) -> String {
         SourceKind::NowPlaying(np) => format!("now playing, {}", np.style.name()),
         SourceKind::RoomView { content } => format!("{content} over the room"),
         SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
+        SourceKind::Pet(pet) => format!("Mote pet ({})", pet.pose.label()),
+        SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
+        SourceKind::Widget(w) => format!("{} widget", w.kind.label()),
     }
 }
 
@@ -917,3 +929,22 @@ pub use start::{start_page, StartPageCtx};
 mod dialogs;
 mod show_mode;
 mod status_bar;
+
+#[cfg(test)]
+mod shortcuts_tests {
+    use super::SHORTCUTS;
+
+    #[test]
+    fn shortcuts_help_lists_all_required_keys() {
+        let joined: Vec<&str> = SHORTCUTS
+            .iter()
+            .flat_map(|(_, items)| items.iter().map(|(k, _)| *k))
+            .collect();
+        for required in ["A", "F1", "Backspace", "Ctrl+Shift+S", "Ctrl+Shift+Z"] {
+            assert!(
+                joined.iter().any(|k| k.contains(required)),
+                "SHORTCUTS help is missing {required}: {joined:?}"
+            );
+        }
+    }
+}

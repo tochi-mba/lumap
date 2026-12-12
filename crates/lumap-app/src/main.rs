@@ -173,6 +173,9 @@ enum Command {
         /// Output directory for `stage.json` and `stage_template.png`.
         #[arg(long, default_value = "stage-kit")]
         out: PathBuf,
+        /// Also export baked 16-bit UV warp maps, L8 edge-blend masks, and `LumapBakedWarp.shader`.
+        #[arg(long)]
+        baked_warp: bool,
     },
     /// Run a stdio MCP server forwarding Companion tool calls to a running lumap Remote server.
     McpCompanion {
@@ -180,6 +183,8 @@ enum Command {
         #[arg(long, default_value = "127.0.0.1:9001")]
         remote: String,
     },
+    /// Claude room assistant CLI (`fix-scan`, `chat`, `eval`, `prompts`).
+    Assistant(cli::AssistantArgs),
 }
 
 fn main() -> ExitCode {
@@ -258,8 +263,13 @@ fn main() -> ExitCode {
             out,
         }) => cli::import_mapping(&project, &mapping, out.as_deref()),
         Some(Command::Mappings) => Ok(cli::list_mappings()),
-        Some(Command::ExportStage { project, out }) => cli::export_stage(&project, &out),
+        Some(Command::ExportStage {
+            project,
+            out,
+            baked_warp,
+        }) => cli::export_stage(&project, &out, baked_warp),
         Some(Command::McpCompanion { remote }) => cli::mcp_companion(&remote),
+        Some(Command::Assistant(assistant)) => cli::assistant(&assistant),
     };
     match result {
         Ok(code) => code,
@@ -344,5 +354,20 @@ mod launch_tests {
                 ..
             })
         ));
+    }
+
+    #[test]
+    fn assistant_cli_subcommands_parse_and_check_prompts() {
+        let prompts = Args::try_parse_from(["lumap", "assistant", "prompts", "--check"]).unwrap();
+        let Some(Command::Assistant(a)) = prompts.command else {
+            panic!("expected Assistant command");
+        };
+        assert_eq!(cli::assistant(&a).unwrap(), ExitCode::SUCCESS);
+
+        let eval = Args::try_parse_from(["lumap", "assistant", "eval"]).unwrap();
+        let Some(Command::Assistant(e)) = eval.command else {
+            panic!("expected Assistant command");
+        };
+        assert_eq!(cli::assistant(&e).unwrap(), ExitCode::SUCCESS);
     }
 }

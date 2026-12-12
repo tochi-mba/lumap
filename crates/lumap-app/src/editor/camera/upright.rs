@@ -75,6 +75,29 @@ pub fn suggestion<'a>(
     view.upright(total)
 }
 
+impl crate::editor::Editor {
+    /// Sets `project.camera.view` to `view`, remaps normalised camera zones into the new upright
+    /// orientation inside the same undo step, and reorients ready scans whose crop stayed the same.
+    pub fn set_camera_view(&mut self, view: CameraView, raw_size: Option<(u32, u32)>) {
+        let old = self.project.camera.view;
+        if view == old {
+            return;
+        }
+        self.edit(move |p| {
+            let prev = p.camera.view;
+            for zone in &mut p.camera.zones {
+                for pt in &mut zone.points {
+                    *pt = prev.remap_norm(view, *pt, raw_size);
+                }
+            }
+            p.camera.view = view;
+        });
+        if old.crop == view.crop {
+            self.scans.reorient_all(view);
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {

@@ -449,3 +449,28 @@ fn ambient_style_pack_endpoint_validates_and_parses() {
         vec![RemoteCommand::AmbientStylePack(None)]
     );
 }
+
+#[test]
+fn phone_remote_page_exposes_lamp_color_effects_and_blackout_note() {
+    let (_, mime, page) = route("GET", "/", "", &RemoteState::default());
+    assert_eq!(mime, "text/html; charset=utf-8");
+    for id in [
+        "lamp-card",
+        "lamp-modes",
+        "lamp-effects",
+        "lamp-brightness",
+        "lamp-color",
+        "lamp-color-hex",
+        "lamp-blackout-note",
+    ] {
+        assert!(page.contains(id), "missing remote lamp element #{id}");
+    }
+    for effect in ["solid", "breathe", "candle", "pulse"] {
+        assert!(
+            page.contains(&format!("data-effect-wire=\"{effect}\"")),
+            "missing effect chip {effect}"
+        );
+    }
+    assert!(page.contains("/lightbar/effect"));
+    assert!(page.contains("/show/blackout"));
+}

@@ -10,6 +10,7 @@
 
 mod ambient_sound;
 pub mod assistant;
+pub mod assistant_loop;
 pub mod assistant_tools;
 mod camera;
 mod canvas;
@@ -19,6 +20,7 @@ mod e2e_tests;
 mod focus_view;
 pub mod follow;
 mod frame;
+mod game_sfx;
 mod handles;
 mod helpers;
 mod idle;
@@ -495,6 +497,7 @@ impl LumapApp {
                     self.record_ends_with_its_show();
                     self.reset_placed_check();
                     e.adopt_services(&mut self.editor);
+                    e.preserve_room_ambient_from(&self.editor);
                     if let Some(auto) = crate::autosave::recoverable(&path) {
                         e.recovery = Some(auto);
                     }

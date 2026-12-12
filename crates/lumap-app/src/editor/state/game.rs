@@ -2,7 +2,7 @@
 //! fallback status, and Stage Kit export.
 
 use super::Editor;
-use lumap_core::arcade::{ArcadeHud, ArcadeInput, RoomBreaker};
+use lumap_core::arcade::{ArcadeHud, ArcadeInput, ArcadeSfx, RoomBreaker};
 use lumap_core::game::{
     build_stage_kit, resolve_lamp, GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID,
 };
@@ -202,6 +202,8 @@ pub struct GameRuntime {
     pub phone_restart: bool,
     /// Queued OSC `(address, floats)` messages from phone gamepad inputs.
     pub pending_game_osc: Vec<(String, Vec<f32>)>,
+    /// Queued retro sound events emitted by [`RoomBreaker`] for [`super::super::game_sfx::GameSfxPlayer`].
+    pub pending_sfx: Vec<ArcadeSfx>,
 }
 
 impl Default for GameRuntime {
@@ -239,6 +241,7 @@ impl Default for GameRuntime {
             phone_launch: false,
             phone_restart: false,
             pending_game_osc: Vec::new(),
+            pending_sfx: Vec::new(),
         }
     }
 }
@@ -477,11 +480,16 @@ impl Editor {
         {
             input.pointer_x = self.game.pointer_x;
         }
-        let (pulse, hud) = {
+        let (pulse, hud, mut sfx) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             guard.step(dt, input);
-            (guard.take_rumble(), guard.hud())
+            (guard.take_rumble(), guard.hud(), guard.take_sfx())
         };
+        if !sfx.is_empty() {
+            let space = 32usize.saturating_sub(self.game.pending_sfx.len());
+            sfx.truncate(space);
+            self.game.pending_sfx.extend(sfx);
+        }
         if let Some(pulse) = pulse {
             self.trigger_rumble(pulse);
             if self.project.game.lightbar.reactive && !self.project.blackout {
@@ -518,6 +526,11 @@ impl Editor {
             }
         }
         self.poll_game_source();
+    }
+
+    /// Drains queued retro sound events emitted by [`Self::tick_builtin_game`].
+    pub fn take_game_sfx(&mut self) -> Vec<ArcadeSfx> {
+        std::mem::take(&mut self.game.pending_sfx)
     }
 
     /// Current local clock hour (`0.0..24.0`), honouring test overrides (`ambient_hour`).

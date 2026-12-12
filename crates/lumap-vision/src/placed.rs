@@ -132,6 +132,113 @@ pub fn compare(then: &View<'_>, now: &View<'_>, camera: (f64, f64)) -> Option<Pl
     Some(p)
 }
 
+/// Minimum shift (camera px) before two-camera diagnosis considers a view shifted.
+pub const CAM_SHIFT_PX: f64 = 2.0;
+
+/// Per-camera observation fed into two-camera movement diagnosis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CameraObservation {
+    /// Camera identifier (for example `"main"` or `"side"`).
+    pub camera_id: String,
+    /// Horizontal image shift in camera pixels.
+    pub dx: f64,
+    /// Vertical image shift in camera pixels.
+    pub dy: f64,
+    /// Whether the image correlation score was confident enough to trust.
+    pub sure: bool,
+    /// Whether ambient room brightness changed noticeably since the scan.
+    pub light_changed: bool,
+}
+
+impl CameraObservation {
+    /// Euclidean shift magnitude in camera pixels.
+    #[must_use]
+    pub fn distance(&self) -> f64 {
+        self.dx.hypot(self.dy)
+    }
+}
+
+/// Disambiguated cause when watching multiple cameras against their baseline scans.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MoveCause {
+    /// Nothing shifted and light stayed steady.
+    Steady,
+    /// Every camera saw the projection shift: the projector itself moved (rescan all).
+    ProjectorMoved,
+    /// Only one camera saw a shift while another stayed steady: rescan only that camera.
+    CameraMoved {
+        /// Camera whose view shifted.
+        camera_id: String,
+    },
+    /// Multiple cameras saw inconsistent shifts (rescan affected views).
+    MultipleCamerasMoved(Vec<String>),
+    /// Neither camera shifted, only ambient room light / daylight changed.
+    DaylightChanged,
+}
+
+impl MoveCause {
+    /// Live notice sentence shown in the status bar and lab state when action is needed.
+    #[must_use]
+    pub fn sentence(&self) -> Option<String> {
+        match self {
+            Self::Steady => None,
+            Self::ProjectorMoved => {
+                Some("The projector moved (both cameras saw the light shift); scan again.".into())
+            }
+            Self::CameraMoved { camera_id } => Some(format!(
+                "Camera {camera_id:?} moved while the other held still; rescan only it."
+            )),
+            Self::MultipleCamerasMoved(ids) => Some(format!(
+                "Multiple cameras moved ({}); rescan affected views.",
+                ids.join(", ")
+            )),
+            Self::DaylightChanged => {
+                Some("Room light changed (daylight): neither camera nor projector moved.".into())
+            }
+        }
+    }
+}
+
+/// Disambiguates projector movement, single-camera bump, and daylight change across cameras.
+#[must_use]
+pub fn classify_two_camera_move(observations: &[CameraObservation]) -> MoveCause {
+    let shifted: Vec<&CameraObservation> = observations
+        .iter()
+        .filter(|o| o.sure && o.distance() >= CAM_SHIFT_PX)
+        .collect();
+    let steady_count = observations
+        .iter()
+        .filter(|o| o.sure && o.distance() < CAM_SHIFT_PX)
+        .count();
+
+    if shifted.len() >= 2 && steady_count == 0 {
+        let a = shifted[0];
+        let b = shifted[1];
+        // Both views moved in consistent direction (dot >= 0 and comparable scale): projector moved.
+        let dot = a.dx * b.dx + a.dy * b.dy;
+        if dot >= 0.0
+            || a.dx.abs() >= CAM_SHIFT_PX && b.dx.abs() >= CAM_SHIFT_PX && a.dx * b.dx > 0.0
+        {
+            return MoveCause::ProjectorMoved;
+        }
+        return MoveCause::MultipleCamerasMoved(
+            shifted.iter().map(|o| o.camera_id.clone()).collect(),
+        );
+    }
+    if shifted.len() >= 2 {
+        return MoveCause::ProjectorMoved;
+    }
+    if shifted.len() == 1 {
+        return MoveCause::CameraMoved {
+            camera_id: shifted[0].camera_id.clone(),
+        };
+    }
+    if observations.iter().any(|o| o.light_changed) {
+        return MoveCause::DaylightChanged;
+    }
+    MoveCause::Steady
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,5 +361,73 @@ mod tests {
         .unwrap_or_else(|| panic!());
         assert_eq!(p.moved, Some(true), "{p:?}");
         assert!((p.dx - 7.0).abs() < 1.0, "{p:?}");
+    }
+
+    #[test]
+    fn both_cameras_shifted_reports_projector_moved() {
+        let obs = vec![
+            CameraObservation {
+                camera_id: "main".into(),
+                dx: 6.0,
+                dy: 1.0,
+                sure: true,
+                light_changed: false,
+            },
+            CameraObservation {
+                camera_id: "side".into(),
+                dx: 5.5,
+                dy: 0.5,
+                sure: true,
+                light_changed: false,
+            },
+        ];
+        assert_eq!(classify_two_camera_move(&obs), MoveCause::ProjectorMoved);
+    }
+
+    #[test]
+    fn one_camera_shifted_reports_only_that_camera_moved() {
+        let obs = vec![
+            CameraObservation {
+                camera_id: "main".into(),
+                dx: 0.3,
+                dy: 0.2,
+                sure: true,
+                light_changed: false,
+            },
+            CameraObservation {
+                camera_id: "side".into(),
+                dx: 8.0,
+                dy: -2.0,
+                sure: true,
+                light_changed: false,
+            },
+        ];
+        assert_eq!(
+            classify_two_camera_move(&obs),
+            MoveCause::CameraMoved {
+                camera_id: "side".into()
+            }
+        );
+    }
+
+    #[test]
+    fn no_shift_with_brightness_change_reports_daylight() {
+        let obs = vec![
+            CameraObservation {
+                camera_id: "main".into(),
+                dx: 0.1,
+                dy: 0.0,
+                sure: true,
+                light_changed: true,
+            },
+            CameraObservation {
+                camera_id: "side".into(),
+                dx: -0.2,
+                dy: 0.1,
+                sure: true,
+                light_changed: true,
+            },
+        ];
+        assert_eq!(classify_two_camera_move(&obs), MoveCause::DaylightChanged);
     }
 }

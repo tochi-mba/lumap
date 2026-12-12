@@ -218,3 +218,99 @@ fn controllers_start_and_stop_the_recording_like_a_transport() {
     // Not the show's: nothing to save, nothing to undo.
     assert!(!e.dirty && !e.history.can_undo());
 }
+
+#[test]
+fn phone_remote_lamp_round_trips_color_effect_and_respects_blackout() {
+    use lumap_core::game::{resolve_lamp, LampEffect, LampMode};
+
+    let mut e = editor();
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    e.remote = Some(server);
+    assert_eq!(e.poll_remote(0.0), 0);
+
+    let post_param = |json: &str| {
+        let mut s = std::net::TcpStream::connect(addr).unwrap();
+        write!(
+            s,
+            "POST /api/param HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json}",
+            json.len()
+        )
+        .unwrap();
+        let mut resp = String::new();
+        s.read_to_string(&mut resp).unwrap();
+        assert!(resp.starts_with("HTTP/1.1 200"), "{resp}");
+    };
+
+    post_param(r#"{"address":"/lightbar/mode","value":"manual"}"#);
+    post_param(r#"{"address":"/lightbar/effect","value":"candle"}"#);
+    post_param(r#"{"address":"/lightbar/r","value":0.2}"#);
+    post_param(r#"{"address":"/lightbar/g","value":0.4}"#);
+    post_param(r#"{"address":"/lightbar/b","value":0.8}"#);
+    post_param(r#"{"address":"/lightbar/brightness","value":0.5}"#);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(e.poll_remote(1.0), 6);
+
+    assert_eq!(e.project.game.lightbar.lamp_mode, LampMode::Manual);
+    assert_eq!(e.project.game.lightbar.effect, LampEffect::Candle);
+    assert_eq!(e.project.game.lightbar.rgb, [51, 102, 204]);
+    assert_eq!(e.project.game.lightbar.brightness, 50);
+
+    let active = resolve_lamp(false, None, 0.0, 12.0, 1.0, &e.project.game.lightbar);
+    assert_eq!(active.owner, "Manual");
+    assert_ne!(active.rgb, [0, 0, 0]);
+
+    // Turning blackout on via phone forces the evaluated room lamp dark while keeping settings.
+    post_param(r#"{"address":"/show/blackout","value":true}"#);
+    std::thread::sleep(Duration::from_millis(100));
+    assert_eq!(e.poll_remote(2.0), 1);
+    assert!(e.project.blackout);
+    let dimmed = resolve_lamp(
+        e.project.blackout,
+        None,
+        0.0,
+        12.0,
+        2.0,
+        &e.project.game.lightbar,
+    );
+    assert_eq!(dimmed.owner, "Blackout");
+    assert_eq!(dimmed.rgb, [0, 0, 0]);
+}
+
+#[test]
+fn show_countdown_arms_ticks_skips_on_second_go_and_cancels_on_stop() {
+    let mut e = editor();
+    e.store_cue("Opening", 0.0);
+    e.edit(|p| {
+        p.countdown = lumap_core::cues::ShowCountdown {
+            enabled: true,
+            seconds: 5.0,
+            message: "Welcome".into(),
+        };
+    });
+
+    // First GO arms countdown instead of firing immediately.
+    assert!(e.cue_go_with_countdown(None, 10.0));
+    assert_eq!(e.cues.current, None);
+    let (rem, total, msg) = e.countdown_remaining(12.0).unwrap();
+    assert!((rem - 3.0).abs() < 1e-9);
+    assert!((total - 5.0).abs() < 1e-9);
+    assert_eq!(msg, "Welcome");
+
+    // Once countdown expires, tick_cues fires cue 0.
+    e.tick_cues(15.0);
+    assert_eq!(e.cues.current, Some(0));
+    assert!(e.countdown_remaining(15.0).is_none());
+
+    // Pressing GO twice during countdown skips straight to firing; cue_stop cancels countdown.
+    e.cues.current = None;
+    assert!(e.cue_go_with_countdown(None, 20.0));
+    assert!(e.countdown_remaining(20.5).is_some());
+    assert!(e.cue_go_with_countdown(None, 21.0));
+    assert_eq!(e.cues.current, Some(0));
+
+    e.cues.current = None;
+    assert!(e.cue_go_with_countdown(None, 30.0));
+    e.cue_stop();
+    assert!(e.countdown_remaining(30.5).is_none());
+}

@@ -8,13 +8,66 @@
 
 use super::scan::ScanData;
 use super::Editor;
-use lumap_core::project::{BlendMode, Crop, Source, SourceKind, Surface};
+use lumap_core::project::{BlendMode, CameraRole, Crop, Source, SourceKind, Surface};
 use lumap_core::warp::WarpKind;
 use lumap_sources::room_edges::RoomEdgesSource;
 use lumap_sources::StaticSource;
+use lumap_vision::correspondence::ProjectorMap;
 use lumap_vision::Gray;
 use std::collections::HashMap;
 use std::sync::Arc;
+
+/// Picks the `AudienceView` auxiliary scan when present ("Looks right from here"), falling back
+/// to the Main camera's map so whole-room content lines up perfectly from the audience camera spot.
+#[must_use]
+pub fn preferred_room_view(
+    scan: &ScanData,
+) -> (
+    &ProjectorMap,
+    lumap_vision::depth::Steps,
+    u32,
+    u32,
+    Option<&str>,
+) {
+    let mut audience: Vec<(&String, &super::scan::multicam::AuxScanView)> = scan
+        .views
+        .iter()
+        .filter(|(_, v)| v.role == CameraRole::AudienceView)
+        .collect();
+    audience.sort_by(|a, b| a.0.cmp(b.0));
+    if let Some((id, aux)) = audience.into_iter().next() {
+        return (
+            &aux.map,
+            lumap_vision::depth::steps(&aux.corr),
+            aux.corr.cam_w,
+            aux.corr.cam_h,
+            Some(id.as_str()),
+        );
+    }
+    (
+        &scan.map,
+        scan.steps.clone(),
+        scan.corr.cam_w,
+        scan.corr.cam_h,
+        None,
+    )
+}
+
+/// Returns `(camera_id, white_photo)` for the active Audience camera view when present (used by the
+/// editor preview and phone remote).
+#[must_use]
+pub fn audience_preview_photo(scan: &ScanData) -> Option<(&str, &Gray)> {
+    let mut audience: Vec<(&String, &super::scan::multicam::AuxScanView)> = scan
+        .views
+        .iter()
+        .filter(|(_, v)| v.role == CameraRole::AudienceView)
+        .collect();
+    audience.sort_by(|a, b| a.0.cmp(b.0));
+    audience
+        .into_iter()
+        .next()
+        .map(|(id, aux)| (id.as_str(), &aux.white))
+}
 
 /// What has been handed to the editor's sources, so it is only done again when a scan or the
 /// sources change.
@@ -55,12 +108,8 @@ impl RoomViews {
             let current = self.meshes.get(output).map(|m| &m.0);
             match scan {
                 Some(scan) if current.is_none_or(|c| !Arc::ptr_eq(c, &scan)) => {
-                    let share = lumap_vision::room_view::mesh(
-                        &scan.map,
-                        &scan.steps,
-                        scan.corr.cam_w,
-                        scan.corr.cam_h,
-                    );
+                    let (map, steps, cw, ch, _) = preferred_room_view(&scan);
+                    let share = lumap_vision::room_view::mesh(map, &steps, cw, ch);
                     editor
                         .sources
                         .set_room_mesh(output, Some(Arc::new(share.mesh)));
@@ -367,5 +416,79 @@ mod tests {
         });
         views.sync(&mut e);
         assert!(e.sources.room_mesh("left").is_none());
+    }
+
+    #[test]
+    fn audience_view_builds_anamorphic_room_mesh_from_audience_camera() {
+        use super::super::scan::multicam::AuxScanView;
+        use super::super::scan::ScanInfo;
+        use lumap_vision::correspondence::Correspondence;
+
+        let mut e = scanned_demo();
+        lay_over_room(&mut e, "grid").unwrap();
+
+        let mut scan = super::super::wall::tests::leaning_scan("left");
+        let (pw, ph) = (scan.corr.proj_w, scan.corr.proj_h);
+        // Audience camera sits off-axis: only the middle vertical slice maps straight, shifted +4 px.
+        let (acw, ach) = (32u32, 24u32);
+        let mut aproj = vec![[f32::NAN, f32::NAN]; (acw * ach) as usize];
+        let aconf = vec![240u8; (acw * ach) as usize];
+        for cy in 0..ach {
+            for cx in 0..acw {
+                let px = (f64::from(cx) / f64::from(acw)) * f64::from(pw);
+                let py = (f64::from(cy) / f64::from(ach)) * f64::from(ph);
+                aproj[(cy * acw + cx) as usize] = [px as f32, py as f32];
+            }
+        }
+        let aux_corr = Correspondence {
+            cam_w: acw,
+            cam_h: ach,
+            proj_w: pw,
+            proj_h: ph,
+            proj: aproj,
+            confidence: aconf,
+            band: Vec::new(),
+        };
+        let aux_map = aux_corr.invert();
+        scan.views.insert(
+            "sofa".into(),
+            AuxScanView {
+                camera_id: "sofa".into(),
+                camera_name: "Sofa Camera".into(),
+                role: CameraRole::AudienceView,
+                corr: aux_corr,
+                map: aux_map,
+                white: Gray::from_fn(acw, ach, |x, _| (x * 6).min(255) as u8),
+                black: Gray::from_fn(acw, ach, |_, _| 10),
+                stats: ScanInfo {
+                    camera: "Sofa Camera".into(),
+                    ..scan.stats.clone()
+                },
+                lag_ms: 150,
+            },
+        );
+        e.scans.put(scan);
+
+        let loaded = e.scans.get("left").unwrap();
+        let (_, _, vw, vh, picked) = preferred_room_view(&loaded);
+        assert_eq!(picked, Some("sofa"));
+        assert_eq!((vw, vh), (acw, ach));
+        let (prev_id, prev_photo) = audience_preview_photo(&loaded).unwrap();
+        assert_eq!(prev_id, "sofa");
+        assert_eq!((prev_photo.width, prev_photo.height), (acw, ach));
+
+        let mut views = RoomViews::default();
+        views.sync(&mut e);
+        let mesh = e.sources.room_mesh("left").unwrap();
+        assert!(mesh.is_well_formed() && !mesh.indices.is_empty());
+
+        // Render via software renderer to verify anamorphic whole-room output produces non-empty frame.
+        e.sources.poll();
+        let scene = lumap_render::scene::Scene::build(&e.project, "left", &e.sources, 2).unwrap();
+        let rendered = lumap_render::software::render_at(&scene, 160, 90);
+        assert!(rendered
+            .as_raw()
+            .chunks_exact(4)
+            .any(|px| px[0] > 0 || px[1] > 0));
     }
 }

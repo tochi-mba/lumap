@@ -71,6 +71,8 @@ pub struct LiveState {
     pub camera_hold: Option<Instant>,
     /// The camera is held off (`{"do": "camera", "busy": true}`): nothing opens it.
     pub camera_busy: bool,
+    /// Per-camera busy locks keyed by camera slot id or device name.
+    pub busy_cameras: std::collections::HashSet<String>,
     /// What the next recording's file is called, in place of the show's name.
     pub record_name: Option<String>,
     /// The alignment check: running, or what it found.
@@ -110,6 +112,8 @@ pub struct LiveState {
     pub(crate) assistant: super::assistant::AssistantState,
     /// Non-blocking microphone wake-word & STT bridge for AI Companion.
     pub(crate) companion_mic: super::state::companion_mic::CompanionMicHub,
+    /// Non-blocking retro game sound-effect synthesizer/player for Room Breaker.
+    pub(crate) game_sfx: super::game_sfx::GameSfxPlayer,
 }
 
 impl LumapApp {
@@ -152,13 +156,85 @@ impl LumapApp {
         self.live.awake.is_some()
     }
 
+    /// Returns true when all cameras are busy or the specific `id_or_device` is marked busy.
+    #[must_use]
+    pub(crate) fn camera_is_busy(&self, id_or_device: &str) -> bool {
+        self.live.camera_busy || self.live.busy_cameras.contains(id_or_device)
+    }
+
+    /// Updates global or per-camera busy state and closes any matching open stream.
+    pub(crate) fn set_camera_busy(&mut self, id_or_device: Option<&str>, busy: bool) {
+        match id_or_device {
+            None => {
+                self.live.camera_busy = busy;
+                if busy {
+                    self.live.camera_hold = None;
+                    self.camera.close();
+                } else {
+                    self.live.busy_cameras.clear();
+                }
+            }
+            Some(key) => {
+                if busy {
+                    self.live.busy_cameras.insert(key.to_string());
+                    self.camera.close_device(key);
+                } else {
+                    self.live.busy_cameras.remove(key);
+                }
+            }
+        }
+    }
+
+    /// Resolves the device name configured for `role` (`Main`, `SecondView`, `AudienceView`,
+    /// `Drawing`, `FilmOnly`), returning `None` if unassigned or held busy.
+    pub(crate) fn camera_for_role(
+        &mut self,
+        role: lumap_core::project::CameraRole,
+    ) -> Option<String> {
+        let slot_match = self
+            .editor
+            .project
+            .camera
+            .views
+            .iter()
+            .find(|v| v.role == role)
+            .map(|v| (v.id.clone(), v.kind.device_name().to_string()));
+        if let Some((id, dev)) = slot_match {
+            if self.camera_is_busy(&id) || self.camera_is_busy(&dev) {
+                return None;
+            }
+            return self.camera.resolve_kept(&dev);
+        }
+        let chosen = self.editor.project.camera.camera_for(role)?;
+        if self.camera_is_busy(&chosen) {
+            return None;
+        }
+        self.camera.resolve_kept(&chosen)
+    }
+
     /// The show's camera (its choice, or the first one), if there is a camera at all. `None`
     /// too while the cameras are still being listed and the show has not chosen one.
     pub(crate) fn camera_device(&mut self) -> Option<String> {
         if self.live.camera_busy {
             return None;
         }
+        if let Some(slot) = self
+            .editor
+            .project
+            .camera
+            .views
+            .iter()
+            .find(|v| v.role == lumap_core::project::CameraRole::Main)
+        {
+            if self.camera_is_busy(&slot.id) || self.camera_is_busy(slot.kind.device_name()) {
+                return None;
+            }
+            return self.camera.resolve_kept(slot.kind.device_name());
+        }
         let chosen = self.editor.project.camera.device.clone();
+        if !chosen.is_empty() && self.camera_is_busy(&chosen) {
+            return None;
+        }
         self.camera.resolve_kept(&chosen)
     }
 
@@ -240,14 +316,14 @@ impl LumapApp {
             }
         };
         let mut ids = find_ids(&self.editor, &unplaced);
-        if projector.is_none()
-            && kind == Kind::Full
-            && ids.is_empty()
-            && !unplaced.is_empty()
-            && self.monitors.len() > 1
-        {
-            self.editor.place_on_free_displays(&self.monitors);
+        if projector.is_none() && kind == Kind::Full && ids.is_empty() && !unplaced.is_empty() {
+            self.editor
+                .place_on_free_displays_excluding(&self.monitors, self.editor_monitor.as_deref());
             unplaced = self.editor.unplaced_projectors(&self.monitors);
+            if unplaced.len() == 1 && !self.monitors.is_empty() {
+                self.editor.place_on_free_displays(&self.monitors);
+                unplaced = self.editor.unplaced_projectors(&self.monitors);
+            }
             ids = find_ids(&self.editor, &unplaced);
         }
         if ids.is_empty() {
@@ -327,6 +403,9 @@ impl LumapApp {
                     "coverage": session.framing().map(|f| f.coverage),
                 })));
             }
+            if self.live.lab_scan {
+                self.panels.scan_sheet = false;
+            }
             return;
         }
         if !session.finished() || self.live.settled {
@@ -380,6 +459,9 @@ impl LumapApp {
             Phase::Cancelled => Err("The scan was cancelled.".into()),
             Phase::Showing | Phase::Decoding | Phase::Adjust(_) => return,
         });
+        if self.live.lab_scan {
+            self.panels.scan_sheet = false;
+        }
         // If a previous controller beacon was recorded in camera view, re-project it onto the
         // newly scanned projector coordinates now.
         if landed {

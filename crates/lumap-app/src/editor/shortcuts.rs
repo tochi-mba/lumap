@@ -62,6 +62,12 @@ impl LumapApp {
             self.editor.apply_gamepad(pad, &mut input);
             self.editor.tick_builtin_game(now, input);
             self.flush_gamepad_rumble();
+            let sfx = self.editor.take_game_sfx();
+            self.live
+                .game_sfx
+                .play_all(&sfx, self.editor.project.blackout, now);
+        } else {
+            self.live.game_sfx.reap();
         }
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
@@ -164,7 +170,7 @@ impl LumapApp {
         // change, close or label what the audience is looking at.
         if k.go {
             let clock = self.editor.sources.time();
-            self.editor.cue_go_next(clock);
+            self.editor.cue_go_with_countdown(None, clock);
         }
         if k.blackout {
             let clock = self.editor.sources.time();

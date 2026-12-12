@@ -60,6 +60,8 @@ pub struct ScanData {
     pub features: Vec<room_features::RoomFeature>,
     /// Camera pixels inside the projector beam that received no light, plus occluding edges.
     pub unreached: unreached::UnreachedReport,
+    /// Auxiliary (`SecondView` and `AudienceView`) decodes saved under `<projector>/views/`.
+    pub views: HashMap<String, super::multicam::AuxScanView>,
     /// Lazily cached 48-cell room optics used by AI Companion safe-map and vision simulation.
     optics_cache: std::sync::OnceLock<Arc<lumap_vision::focus::RoomOptics>>,
 }
@@ -224,15 +226,15 @@ impl From<&lumap_vision::trouble::Trouble> for Trouble {
     }
 }
 
-struct RawScan<'a> {
-    projector: &'a str,
-    folder: PathBuf,
-    corr: Correspondence,
-    map: ProjectorMap,
-    white: Gray,
-    black: Gray,
-    color: &'a Rgba,
-    stats: ScanInfo,
+pub(super) struct RawScan<'a> {
+    pub(super) projector: &'a str,
+    pub(super) folder: PathBuf,
+    pub(super) corr: Correspondence,
+    pub(super) map: ProjectorMap,
+    pub(super) white: Gray,
+    pub(super) black: Gray,
+    pub(super) color: &'a Rgba,
+    pub(super) stats: ScanInfo,
 }
 
 impl ScanData {
@@ -322,6 +324,7 @@ impl ScanData {
             lit,
             features,
             unreached,
+            views: HashMap::new(),
             optics_cache: std::sync::OnceLock::new(),
         }
     }
@@ -478,7 +481,11 @@ impl ScanData {
         img.save(self.folder.join("cam2proj.png"))
             .map_err(|e| e.to_string())?;
         let text = toml::to_string(&self.stats).map_err(|e| e.to_string())?;
-        std::fs::write(self.folder.join("scan.toml"), text).map_err(|e| e.to_string())
+        std::fs::write(self.folder.join("scan.toml"), text).map_err(|e| e.to_string())?;
+        if !self.views.is_empty() {
+            super::multicam::save_aux_views(&self.folder, &self.views)?;
+        }
+        Ok(())
     }
 
     /// Reads a scan folder back. Heavy: call it on a worker thread.
@@ -510,6 +517,7 @@ impl ScanData {
             .ok()
             .filter(|s| (s.width, s.height) == (data.corr.cam_w, data.corr.cam_h))
             .unwrap_or_else(|| Rgba::new(0, 0));
+        data.views = super::multicam::load_aux_views(folder);
         Ok(data)
     }
 
@@ -664,6 +672,24 @@ impl ScanData {
             });
         }
         data.save(&color)?;
+        Ok(data)
+    }
+
+    pub(super) fn load_or_blank_camera_rgba(&self, w: u32, h: u32) -> Rgba {
+        load_rgba(&self.folder.join("camera.png"))
+            .unwrap_or_else(|_| Rgba::from_fn(w, h, |_, _| [0, 0, 0, 255]))
+    }
+
+    pub(super) fn rederive_after_transform(
+        raw: RawScan<'_>,
+        sharp: Rgba,
+        color: &Rgba,
+    ) -> Result<Self, String> {
+        let mut data = Self::derive(raw);
+        data.sharp = sharp;
+        if !data.folder.as_os_str().is_empty() && data.folder.exists() {
+            data.save(color)?;
+        }
         Ok(data)
     }
 
@@ -867,6 +893,38 @@ impl ScanStore {
             });
         }
         ready.len()
+    }
+
+    /// Reorients ready scans in-place on worker threads when the camera view is rotated or
+    /// mirrored without changing its crop, so scans stay in use across turns. Returns how many.
+    pub fn reorient_all(&mut self, new_view: CameraView) -> usize {
+        self.view = new_view;
+        let targets: Vec<(String, PathBuf, Arc<ScanData>)> = self
+            .slots
+            .iter()
+            .filter_map(|(id, slot)| match slot {
+                Slot::Ready(scan)
+                    if scan.stats.view.crop == new_view.crop && scan.stats.view != new_view =>
+                {
+                    Some((id.clone(), scan.folder.clone(), Arc::clone(scan)))
+                }
+                _ => None,
+            })
+            .collect();
+        if targets.is_empty() {
+            return 0;
+        }
+        let (tx, _) = self.inbox.get_or_insert_with(channel);
+        let count = targets.len();
+        for (id, folder, scan) in targets {
+            let tx = tx.clone();
+            self.slots.insert(id.clone(), Slot::Loading(folder.clone()));
+            std::thread::spawn(move || {
+                let result = super::reorient::reorient_scan(&scan, new_view);
+                let _ = tx.send((id, folder, result));
+            });
+        }
+        count
     }
 
     /// True while any scan is loading (or being shifted).

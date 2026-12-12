@@ -321,7 +321,7 @@ fn mapping_stage_ambient_and_icon_cli_subcommands_work_end_to_end() {
         .success()
         .stdout(predicate::str::contains("Desk Wall"));
 
-    // 3. export-stage
+    // 3. export-stage (+ --baked-warp)
     let stage_dir = dir.path().join("stage-kit");
     lumap()
         .args([
@@ -329,11 +329,14 @@ fn mapping_stage_ambient_and_icon_cli_subcommands_work_end_to_end() {
             project_path.to_str().unwrap(),
             "--out",
             stage_dir.to_str().unwrap(),
+            "--baked-warp",
         ])
         .assert()
         .success();
     assert!(stage_dir.join("stage.json").exists());
     assert!(stage_dir.join("stage_template.png").exists());
+    assert!(stage_dir.join("baked_warp.json").exists());
+    assert!(stage_dir.join("LumapBakedWarp.shader").exists());
 
     // 4. render --ambient --software
     let ambient_dir = dir.path().join("ambient-frames");

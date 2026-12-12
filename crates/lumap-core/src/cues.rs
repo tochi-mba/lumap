@@ -12,6 +12,36 @@ use crate::project::Project;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+/// Optional pre-show countdown overlay shown on projector outputs before the first GO fires.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShowCountdown {
+    /// Whether GO arms a countdown when no cue has fired yet.
+    pub enabled: bool,
+    /// Duration of the pre-show countdown in seconds (`1..=120`).
+    pub seconds: f64,
+    /// Banner message displayed above the countdown timer on projector outputs.
+    pub message: String,
+}
+
+impl Default for ShowCountdown {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            seconds: 5.0,
+            message: "Show starting".into(),
+        }
+    }
+}
+
+impl ShowCountdown {
+    /// True when unchanged from defaults (omitted from saved TOML files).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// A stored look.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Cue {
@@ -703,5 +733,24 @@ mod tests {
         assert!((126..=129).contains(&p.game.lightbar.rgb[0]));
         assert!((48..=52).contains(&p.game.lightbar.rgb[1]));
         assert!((126..=129).contains(&p.game.lightbar.rgb[2]));
+    }
+
+    #[test]
+    fn show_countdown_omits_defaults_and_round_trips() {
+        let def = Project::default();
+        assert!(def.countdown.is_empty());
+        let toml_def = def.to_toml().unwrap();
+        assert!(!toml_def.contains("countdown"));
+
+        let mut custom = def;
+        custom.countdown = ShowCountdown {
+            enabled: true,
+            seconds: 12.0,
+            message: "Curtain up".into(),
+        };
+        let toml_custom = custom.to_toml().unwrap();
+        assert!(toml_custom.contains("Curtain up"), "{toml_custom}");
+        let parsed = Project::from_toml(&toml_custom).unwrap();
+        assert_eq!(parsed.countdown, custom.countdown);
     }
 }

@@ -56,7 +56,10 @@ pub fn mask(observed: &Gray, expected: &Gray, s: &ShadowSettings) -> Gray {
             0
         }
     });
-    let mut clean = morph(&morph(&raw, false), true);
+    clean_blobs(morph(&morph(&raw, false), true), s.min_area)
+}
+
+fn clean_blobs(mut clean: Gray, min_area: u32) -> Gray {
     let mut seen = vec![false; clean.data.len()];
     for start in 0..clean.data.len() {
         if clean.data[start] == 0 || seen[start] {
@@ -83,7 +86,7 @@ pub fn mask(observed: &Gray, expected: &Gray, s: &ShadowSettings) -> Gray {
                 }
             }
         }
-        if blob.len() < s.min_area as usize {
+        if blob.len() < min_area as usize {
             for i in blob {
                 clean.data[i] = 0
             }
@@ -97,4 +100,110 @@ pub fn to_projector(mask: &Gray, w: u32, h: u32, map: &dyn Fn(Vec2) -> Option<Ve
         map(Vec2::new(f64::from(x) + 0.5, f64::from(y) + 0.5))
             .map_or(0, |p| mask.at(p.x.floor() as i64, p.y.floor() as i64))
     })
+}
+
+/// Projector-space binary occlusion mask produced from a side camera watching the beam.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BeamMask {
+    /// Projector frame width in pixels.
+    pub width: u32,
+    /// Projector frame height in pixels.
+    pub height: u32,
+    /// Non-zero where a foreground person or object intercepts the projector beam.
+    pub blocked: Vec<u8>,
+}
+
+impl BeamMask {
+    /// Returns `true` if projector pixel `(x, y)` should be blacked out to spare eyes.
+    pub fn is_blocked(&self, x: u32, y: u32) -> bool {
+        if x >= self.width || y >= self.height {
+            return false;
+        }
+        self.blocked[y as usize * self.width as usize + x as usize] > 0
+    }
+
+    /// Number of projector pixels currently suppressed by the side-camera beam mask.
+    pub fn blocked_count(&self) -> usize {
+        self.blocked.iter().filter(|&&v| v > 0).count()
+    }
+}
+
+/// Detect people or objects crossing in front of a projector using a side camera view.
+///
+/// Any region whose brightness differs from the empty-room `side_expected` reference by at
+/// least `settings.margin` (either lit brightly inside the cone or darker against a lit wall) is
+/// cleaned with morphology + `min_area` and mapped back into projector coordinates.
+pub fn side_camera_beam_mask(
+    side_expected: &Gray,
+    side_observed: &Gray,
+    settings: &ShadowSettings,
+    proj_w: u32,
+    proj_h: u32,
+    side_proj_to_cam: &dyn Fn(Vec2) -> Option<Vec2>,
+) -> BeamMask {
+    let raw = Gray::from_fn(side_observed.width, side_observed.height, |x, y| {
+        let o = side_observed.get(x, y);
+        let e = side_expected.get(x, y);
+        if o.abs_diff(e) >= settings.margin {
+            255
+        } else {
+            0
+        }
+    });
+    let side_clean = clean_blobs(morph(&morph(&raw, false), true), settings.min_area);
+    let proj_mask = to_projector(&side_clean, proj_w, proj_h, side_proj_to_cam);
+    BeamMask {
+        width: proj_mask.width,
+        height: proj_mask.height,
+        blocked: proj_mask.data,
+    }
+}
+
+/// Zero RGB channels (preserving alpha) in `projector_rgba` wherever `mask` marks a person in
+/// the projector beam.
+pub fn apply_beam_dimming(projector_rgba: &mut [u8], mask: &BeamMask) {
+    for (&blocked, px) in mask.blocked.iter().zip(projector_rgba.chunks_exact_mut(4)) {
+        if blocked > 0 {
+            px[0] = 0;
+            px[1] = 0;
+            px[2] = 0;
+        }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn side_camera_person_blacks_only_intercepting_projector_pixels() {
+        let expected_cam = Gray::from_fn(40, 30, |_, _| 30);
+        let observed_cam = Gray::from_fn(40, 30, |x, y| {
+            // Person silhouette occupying side-camera box [12..24, 6..24].
+            if (12..24).contains(&x) && (6..24).contains(&y) {
+                200
+            } else {
+                30
+            }
+        });
+        let settings = ShadowSettings {
+            ratio: 0.72,
+            margin: 25,
+            min_area: 20,
+        };
+        let beam = side_camera_beam_mask(&expected_cam, &observed_cam, &settings, 40, 30, &|p| {
+            Some(p)
+        });
+        assert!(beam.is_blocked(18, 14));
+        assert!(!beam.is_blocked(4, 4));
+        assert!(beam.blocked_count() > 40);
+
+        let mut rgba = vec![220u8; 40 * 30 * 4];
+        apply_beam_dimming(&mut rgba, &beam);
+        let hit = (14usize * 40 + 18) * 4;
+        assert_eq!(&rgba[hit..hit + 4], &[0, 0, 0, 220]);
+        let miss = (4usize * 40 + 4) * 4;
+        assert_eq!(&rgba[miss..miss + 4], &[220, 220, 220, 220]);
+    }
 }

@@ -433,10 +433,19 @@ pub fn write_stage_kit(
     Ok(kit)
 }
 
-/// `lumap export-stage`: writes `stage.json` and `stage_template.png` for a game engine.
-pub fn export_stage(project_path: &Path, out: &Path) -> anyhow::Result<ExitCode> {
+/// `lumap export-stage`: writes `stage.json` and `stage_template.png` for a game engine, plus
+/// optional baked warp PNGs, blend masks, and `LumapBakedWarp.shader` when `baked_warp` is true.
+pub fn export_stage(project_path: &Path, out: &Path, baked_warp: bool) -> anyhow::Result<ExitCode> {
     let project = load(project_path)?;
     let kit = write_stage_kit(&project, out)?;
+    if baked_warp {
+        let manifest = write_baked_warp_kit(&project, out)?;
+        println!(
+            "exported baked warp maps for {} output(s) to {}",
+            manifest.outputs.len(),
+            out.display(),
+        );
+    }
     println!(
         "exported stage kit to {} ({}x{}, {} surface(s), spout {:?}, osc port {})",
         out.display(),
@@ -447,6 +456,199 @@ pub fn export_stage(project_path: &Path, out: &Path) -> anyhow::Result<ExitCode>
         kit.osc_port,
     );
     Ok(ExitCode::SUCCESS)
+}
+
+/// Writes `baked_warp.json`, per-output `warp_<id>.png` / `blend_<id>.png`, and
+/// `LumapBakedWarp.shader` into `dir`.
+pub fn write_baked_warp_kit(
+    project: &Project,
+    dir: &Path,
+) -> anyhow::Result<lumap_core::game_warp::BakedWarpManifest> {
+    use lumap_core::game_warp::{
+        build_baked_warp_manifest, render_edge_blend_mask_l8, render_uv_displacement_rgba,
+        UNITY_BAKED_WARP_SHADER,
+    };
+    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    let manifest = build_baked_warp_manifest(project);
+    let manifest_path = dir.join("baked_warp.json");
+    let json = serde_json::to_string_pretty(&manifest).context("serialising baked_warp.json")?;
+    std::fs::write(&manifest_path, json)
+        .with_context(|| format!("writing {}", manifest_path.display()))?;
+    let shader_path = dir.join("LumapBakedWarp.shader");
+    std::fs::write(&shader_path, UNITY_BAKED_WARP_SHADER)
+        .with_context(|| format!("writing {}", shader_path.display()))?;
+
+    for out in &manifest.outputs {
+        let rgba = render_uv_displacement_rgba(project, &out.output_id, out.width, out.height);
+        let warp_img = image::RgbaImage::from_raw(out.width, out.height, rgba)
+            .context("building baked UV displacement buffer")?;
+        let warp_path = dir.join(&out.warp_file);
+        warp_img
+            .save(&warp_path)
+            .with_context(|| format!("writing {}", warp_path.display()))?;
+
+        let mask = render_edge_blend_mask_l8(project, &out.output_id, out.width, out.height);
+        let mask_img = image::GrayImage::from_raw(out.width, out.height, mask)
+            .context("building baked edge-blend mask buffer")?;
+        let blend_path = dir.join(&out.blend_file);
+        mask_img
+            .save(&blend_path)
+            .with_context(|| format!("writing {}", blend_path.display()))?;
+    }
+    Ok(manifest)
+}
+
+/// Arguments for `lumap assistant`.
+#[derive(Debug, Args)]
+pub struct AssistantArgs {
+    /// Assistant action (`fix-scan`, `chat`, `eval`, or `prompts`).
+    #[command(subcommand)]
+    pub command: AssistantCommand,
+}
+
+/// Subcommands under `lumap assistant`.
+#[derive(Debug, clap::Subcommand)]
+pub enum AssistantCommand {
+    /// Diagnose and tighten a room scan using the assistant loop.
+    FixScan {
+        /// Optional show `.lumap.toml` file (loads `<show>.assistant/notes.md`).
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// Reasoning effort (`low`, `high`, or `xhigh`).
+        #[arg(long, default_value = "high")]
+        effort: String,
+        /// Hard USD budget ceiling.
+        #[arg(long, default_value_t = 0.50)]
+        max_budget_usd: f64,
+        /// Allow attaching room photos to model messages.
+        #[arg(long)]
+        allow_photos: bool,
+    },
+    /// Interactive assistant prompt against the loaded show.
+    Chat {
+        /// Question or instruction for the assistant.
+        prompt: String,
+        /// Optional show `.lumap.toml` file.
+        #[arg(long)]
+        project: Option<PathBuf>,
+        /// Reasoning effort (`low`, `high`, or `xhigh`).
+        #[arg(long, default_value = "high")]
+        effort: String,
+        /// Hard USD budget ceiling.
+        #[arg(long, default_value_t = 0.50)]
+        max_budget_usd: f64,
+        /// Allow attaching room photos to model messages.
+        #[arg(long)]
+        allow_photos: bool,
+    },
+    /// Run deterministic offline fake-client assistant evaluations.
+    Eval,
+    /// Generate or verify the system prompt derived from `.claude/skills/lumap-show/SKILL.md`.
+    Prompts {
+        /// Verify the generated prompt matches `SKILL.md` without drift (exit 1 on drift).
+        #[arg(long)]
+        check: bool,
+        /// Prompt specialization (`fix-scan`, `chat`, or `eval`).
+        #[arg(long, default_value = "fix-scan")]
+        mode: String,
+    },
+}
+
+/// `lumap assistant <fix-scan|chat|eval|prompts>`.
+pub fn assistant(args: &AssistantArgs) -> anyhow::Result<ExitCode> {
+    use crate::editor::assistant_loop::{
+        build_system_prompt, check_prompt_sync, run_eval_suite, Effort, PromptMode, SKILL_MD,
+    };
+    use crate::editor::assistant_tools::{load_notes, notes_path};
+
+    match &args.command {
+        AssistantCommand::Prompts { check, mode } => {
+            let parsed_mode = PromptMode::parse_mode(mode).map_err(anyhow::Error::msg)?;
+            let generated = build_system_prompt(SKILL_MD, parsed_mode, "");
+            if *check {
+                match check_prompt_sync(SKILL_MD, &generated) {
+                    Ok(()) => {
+                        println!(
+                            "assistant prompts OK ({}, {} bytes)",
+                            parsed_mode.as_str(),
+                            generated.len()
+                        );
+                        Ok(ExitCode::SUCCESS)
+                    }
+                    Err(errors) => {
+                        for err in errors {
+                            eprintln!("prompt drift: {err}");
+                        }
+                        Ok(ExitCode::from(1))
+                    }
+                }
+            } else {
+                println!("{generated}");
+                Ok(ExitCode::SUCCESS)
+            }
+        }
+        AssistantCommand::Eval => {
+            let results = run_eval_suite();
+            let mut failed = 0usize;
+            for (name, res) in results {
+                match res {
+                    Ok(()) => println!("PASS {name}"),
+                    Err(e) => {
+                        eprintln!("FAIL {name}: {e}");
+                        failed += 1;
+                    }
+                }
+            }
+            if failed == 0 {
+                Ok(ExitCode::SUCCESS)
+            } else {
+                Ok(ExitCode::from(1))
+            }
+        }
+        AssistantCommand::FixScan {
+            project,
+            effort,
+            max_budget_usd,
+            allow_photos,
+        }
+        | AssistantCommand::Chat {
+            project,
+            effort,
+            max_budget_usd,
+            allow_photos,
+            ..
+        } => {
+            let parsed_effort = Effort::parse_effort(effort).map_err(anyhow::Error::msg)?;
+            let notes = load_notes(project.as_deref());
+            let mode = match &args.command {
+                AssistantCommand::FixScan { .. } => PromptMode::FixScan,
+                _ => PromptMode::Chat,
+            };
+            let system = build_system_prompt(SKILL_MD, mode, &notes);
+            let notes_file = notes_path(project.as_deref());
+            let has_key = std::env::var_os("ANTHROPIC_API_KEY").is_some_and(|v| !v.is_empty());
+            if !has_key {
+                eprintln!(
+                    "ANTHROPIC_API_KEY is not set; prompt ready ({} bytes, effort={}, budget=${:.2}, photos={}, notes={:?}). Set ANTHROPIC_API_KEY or run `lumap assistant eval` / `lumap assistant prompts --check`.",
+                    system.len(),
+                    parsed_effort.as_str(),
+                    max_budget_usd,
+                    allow_photos,
+                    notes_file
+                );
+                return Ok(ExitCode::from(1));
+            }
+            println!(
+                "assistant ready (mode={}, effort={}, thinking_budget={}, budget=${:.2}, photos={})",
+                mode.as_str(),
+                parsed_effort.as_str(),
+                parsed_effort.thinking_budget_tokens(),
+                max_budget_usd,
+                allow_photos
+            );
+            Ok(ExitCode::SUCCESS)
+        }
+    }
 }
 
 /// `lumap mcp-companion`: bridges stdio MCP JSON-RPC 2.0 to a running lumap Remote HTTP server.
@@ -493,5 +695,19 @@ mod tests {
             output_path(Some(Path::new("dir")), "left", true),
             PathBuf::from("dir/left.png")
         );
+    }
+
+    #[test]
+    fn write_baked_warp_kit_writes_manifest_shader_and_pngs() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = demo_project();
+        let manifest = write_baked_warp_kit(&project, dir.path()).unwrap();
+        assert!(!manifest.outputs.is_empty());
+        assert!(dir.path().join("baked_warp.json").exists());
+        assert!(dir.path().join("LumapBakedWarp.shader").exists());
+        for out in &manifest.outputs {
+            assert!(dir.path().join(&out.warp_file).exists());
+            assert!(dir.path().join(&out.blend_file).exists());
+        }
     }
 }

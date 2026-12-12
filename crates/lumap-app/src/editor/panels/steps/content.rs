@@ -435,6 +435,7 @@ pub fn library(
             let target_ids = targets(editor, canvas);
             ui.label(RichText::new(target_text).weak().small());
             warnings_summary(ui, editor, &target_ids);
+            super::content_features::best_text_hint(ui, editor);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.add(

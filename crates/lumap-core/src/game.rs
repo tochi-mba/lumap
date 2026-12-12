@@ -4,6 +4,10 @@
 //! the calibrated surfaces of the room, protects the game's window focus, and optionally
 //! forwards camera-tracked zones and pointer coordinates over UDP OSC.
 
+pub use crate::game_warp::{
+    build_baked_warp_manifest, render_edge_blend_mask_l8, render_uv_displacement_rgba,
+    BakedOutputWarp, BakedSurfaceWarp, BakedWarpManifest, UNITY_BAKED_WARP_SHADER,
+};
 use crate::geom::Vec2;
 pub use crate::haptics::{
     day_cycle_rgb, resolve_lamp, AmbientLampMode, ControllerLocation, LampEffect, LampEval,
@@ -234,7 +238,7 @@ pub fn infer_surface_role(id: &str) -> &'static str {
 
 /// Stage pixel origin `(x, y, w, h)` for each enabled output, plus the overall stage bounds
 /// `(min_x, min_y, stage_w, stage_h)`.
-fn stage_output_rects(project: &Project) -> (HashMap<String, [f64; 4]>, [f64; 4]) {
+pub(crate) fn stage_output_rects(project: &Project) -> (HashMap<String, [f64; 4]>, [f64; 4]) {
     let enabled: Vec<&Output> = project.outputs.iter().filter(|o| o.enabled).collect();
     let list: Vec<&Output> = if enabled.is_empty() {
         project.outputs.iter().collect()

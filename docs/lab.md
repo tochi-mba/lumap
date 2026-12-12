@@ -110,7 +110,11 @@ action list.
   scans reload for a few seconds. The editor checks on its own every 15 s while the camera
   is on (never during a show or scan) and shows "Camera moved N px since the scan" with
   Re-align and Rescan when two checks in a row agree on 2 px or more.
-- `GET /lab/camera.json` returns camera details (`looking` is true while the cameras are still
+- `GET /lab/cameras.json` lists every configured camera slot (`id`, `name`, `role`, `device`,
+  `busy`, `status`) along with `available` devices; `GET /lab/camera.png?camera=<id>`
+  photographs a chosen camera slot or role (`main`, `second_view`, `audience_view`, `drawing`,
+  `film_only`), and `{"do": "camera", "camera": "<id>", ...}` configures or holds a specific
+  camera busy. `GET /lab/camera.json` returns camera details (`looking` is true while the cameras are still
   being listed, when an empty `devices` means "not known yet", and `lag_ms` reports the last
   measured scan lag in milliseconds). `GET /lab/camera.png` (or `?settle_ms=300&frames=3`)
   defaults its settle wait and median frame count from `camera_lag` when query parameters are
@@ -127,7 +131,11 @@ action list.
   to a hundred pixels differently, which a scan does not survive. The Map step keeps the camera
   open too, once a projector has a scan. Each photo's `X-Lumap-Framing` header says, per
   scanned projector, how far its framing is from the scan's photo of the room (`dx`, `dy`,
-  `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. `{"do": "camera",
+  `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. Photos only accept frames
+  captured after the request arrived and attach `X-Lumap-Captured-At` (Unix ms) and
+  `X-Lumap-Frame` (stream frame counter). If the stream stalls or sends repeated byte-identical
+  frames (`frozen`), `/lab/state` reports `camera.status.state: "frozen"` and `GET /lab/camera.png`
+  refuses with `503` instead of returning a stale or frozen frame. `{"do": "camera",
   "busy": true}` holds the camera off (the phone is taking a call): it closes, and every
   photo, scan, check and recording answers 409 at once that it is busy, until `"busy":
   false`; the state's `camera_busy` says so. The state's `camera_moved` is the camera's
@@ -160,9 +168,7 @@ action list.
   projector's `scan` in the state lists `troubles`: areas of the camera's picture that were
   camera's picture that were clipped white, whose fine stripes blurred, or that the room's
   light washed out (`washed`: pale surfaces in daylight, which the projector brightens too
-  little for stripes to read), with what to do. The state's `scan_running` says whether a
-  scan is still going (one that ended stays on the sheet until it is closed), and
-  `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`.
+  little for stripes to read), with what to do. The state's `scan_running` says whether a scan is still going, and `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`. A scan the lab starts closes the scan sheet automatically once it finishes (or pauses on an empty camera check) while preserving `scan_outcome` and `warnings` in state.
   A scan the lab starts does not stop for advice about the camera's aim unless the camera
   sees nothing; the advice comes back as `warnings`.
   A full scan then checks its unsure places close up (the manual's "How the scan checks
@@ -240,6 +246,17 @@ action list.
   needed) until exposure settles, photographs it through the camera, clears the projector back to
   normal, and returns the camera PNG. Concurrent requests are queued one at a time so multiple
   clients never collide on the wall.
+- `POST /lab/preview/schedule` queues a dark-hour preview (`{"projector": "<id>", "hour": 21,
+  "lock_exposure": true, "seconds": 1.2}`) shown in `/lab/state.scheduled_previews` and ready to
+  run once the local hour enters the dark-hour window.
+- Editor-only surface & scan actions let lab scripts act without raw clicks:
+  `{"do": "delete"}` (`surface`, `cue`, `source`, or selection), `{"do": "duplicate"}` (`surface`
+  or `cue`), `{"do": "lock", "surface": "...", "locked": true}`, `{"do": "align", "surface": "...",
+  "op": "flip_h"}` (`flip_h`, `flip_v`, `rotate`, `fit`, `center`, `match_aspect`),
+  `{"do": "curve", "surface": "...", "curved": true}`, `{"do": "mask", "surface": "...",
+  "action": "add"}` (`add`, `clear`, `invert`, with optional `points`), `{"do": "scan_control",
+  "verb": "close"}` (`start`, `cancel`, `close`, `retry`, `accept`), and
+  `{"do": "illusion_viewpoint", "id": "sofa", "pairs": [...]}` for 3D perspective viewpoints.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
 - `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines
@@ -249,8 +266,10 @@ action list.
   `X-Lumap-Lab-Client` label (`"Claude"`, or `"Lab"` by default), and whether the operator has
   clicked **Pause the lab** in the top-bar Lab pill (while paused, mutating calls answer HTTP
   `423` while read endpoints keep working).
+- `GET /lab/rig`: reports current rig ownership (`busy`, `holder`: `idle`, `lab`, `operator`, or `manual`, detailed `holds` flags, `hold_remaining_secs`) and camera readiness (`configured`, `frames_seen`, `fresh`, `last_frame_age_ms`) so callers can inspect or wait cleanly without guessing.
+- `POST /lab/lint` (`?projector=<id>` + raw PNG body, or `{"projector", "png_base64"}`): inspects a candidate projector PNG frame against edge blends, scanned depth steps/unseen gaps, pale overdrive caps, scanned room edges, and focus sharpness without modifying the show.
 
-Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Camera names
+Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header (when HTTP `401` is returned after a lab restart, re-read the lab session file on disk for the new token). Camera names
 never leave the lab: every answer calls each camera by its alias, `camera 1`, `camera 2` (in
 the order `GET /lab/camera.json` lists them), and `{"do": "camera", "device": "camera 2"}`
 chooses one by it. `open` keeps the camera and the open projector windows the lab chose, and
@@ -337,3 +356,7 @@ optional `IF` conditions, `run_during_show` (off by default during a running sho
 "sunset_evening"}` (or `rule`, `enable`, `disable`, `remove`, `test`) and
 `{"do": "notify", "topic": "alert", "title": "..."}` to trigger notification haptics, lightbar
 flashes, and projector wall toasts cleanly while live.
+
+### `POST /lab/preview_clip` (`motion-preview`)
+Shows a live source (`source`) on `projector` over `seconds` (`0.5..=15.0`) and captures `frames` (`3..=5`, default `4`) fresh camera photos spread across that motion window, returning JSON:
+`{"projector", "source", "seconds", "frames": [{"index", "at_seconds", "width", "height", "png_base64"}, ...]}`.

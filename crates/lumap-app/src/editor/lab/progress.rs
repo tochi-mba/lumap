@@ -31,6 +31,7 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
                 | Wait::Placed { pending, .. }
                 | Wait::Glare { pending, .. }
                 | Wait::Preview { pending, .. }
+                | Wait::PreviewClip { pending, .. }
                 | Wait::Check { pending, .. }
                 | Wait::Record { pending, .. } => {
                     pending.reply(Reply::Error(409, "Stopped at the editor".into()));
@@ -60,6 +61,7 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
         Wait::Glare { run, .. } => Some(run.progress()),
         Wait::Check { run, .. } => Some(run.progress()),
         Wait::Preview { run, .. } => Some(run.progress()),
+        Wait::PreviewClip { run, .. } => Some(run.progress()),
         Wait::Record { until, count, .. } => {
             let rem = until.saturating_duration_since(now).as_secs_f64().ceil() as u32;
             Some(TaskProgress {
@@ -165,5 +167,257 @@ pub(super) fn advance_beacon(
     pending.reply(Reply::Json(
         serde_json::json!({ "ok": true, "location": loc }),
     ));
+    None
+}
+
+/// Advances the long-running JSON/photo waits (`Closeup`, `Placed`, `Preview`, `Check`, `Scan`).
+pub(super) fn advance_run_wait(
+    app: &mut LumapApp,
+    ctx: &eframe::egui::Context,
+    wait: Wait,
+    now: Instant,
+) -> Option<Wait> {
+    match wait {
+        Wait::Closeup { pending, mut run } => match run.tick(app, now) {
+            None => {
+                ctx.request_repaint();
+                Some(Wait::Closeup { pending, run })
+            }
+            Some(Ok(json)) => {
+                pending.reply(Reply::Json(json));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(500, e));
+                None
+            }
+        },
+        Wait::Placed { pending, mut run } => match run.tick(app, now) {
+            None => {
+                ctx.request_repaint();
+                Some(Wait::Placed { pending, run })
+            }
+            Some(Ok(json)) => {
+                pending.reply(Reply::Json(json));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(500, e));
+                None
+            }
+        },
+        Wait::Preview { pending, mut run } => match run.tick(app, now) {
+            None => {
+                ctx.request_repaint();
+                Some(Wait::Preview { pending, run })
+            }
+            Some(Ok(photo)) => {
+                pending.reply(super::images::png_reply(
+                    photo.width,
+                    photo.height,
+                    photo.data,
+                ));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(409, e));
+                None
+            }
+        },
+        Wait::PreviewClip { pending, mut run } => match run.tick(app, now) {
+            None => {
+                ctx.request_repaint();
+                Some(Wait::PreviewClip { pending, run })
+            }
+            Some(Ok(json)) => {
+                pending.reply(Reply::Json(json));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(409, e));
+                None
+            }
+        },
+        Wait::Check { pending, mut run } => match run.tick(app, now) {
+            None => {
+                ctx.request_repaint();
+                Some(Wait::Check { pending, run })
+            }
+            Some(Ok(json)) => {
+                pending.reply(Reply::Json(json));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(500, e));
+                None
+            }
+        },
+        Wait::Scan { pending } => match app.scan_outcome() {
+            None => Some(Wait::Scan { pending }),
+            Some(Ok(json)) => {
+                pending.reply(Reply::Json(json));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(500, e));
+                None
+            }
+        },
+        other => Some(other),
+    }
+}
+
+/// Advances one tick of a pending `GET /lab/camera.png` wait until fresh settled frames arrive.
+pub(super) fn step_camera(app: &mut LumapApp, wait: Wait, now: Instant) -> Option<Wait> {
+    let Wait::Camera {
+        device,
+        pending,
+        mut until,
+        need,
+        mut got,
+        mut seen,
+        settle,
+        mut warming,
+        mut level,
+        mut unsteady,
+        retried,
+        deadline,
+    } = wait
+    else {
+        return Some(wait);
+    };
+
+    if app.camera.is_frozen(&device) {
+        pending.reply(Reply::Error(
+            503,
+            "The camera is frozen: repeated identical frames.".into(),
+        ));
+        return None;
+    }
+    let Some(stream) = app.camera.ensure(&device, now) else {
+        if app.camera.starting(&device) && now < deadline {
+            return Some(Wait::Camera {
+                device,
+                pending,
+                until,
+                need,
+                got,
+                seen,
+                settle,
+                warming,
+                level,
+                unsteady,
+                retried,
+                deadline,
+            });
+        }
+        let why = app.camera.problem(&device).unwrap_or_default();
+        let why = format!("The camera is not available. {why}");
+        pending.reply(Reply::Error(503, why.trim_end().into()));
+        return None;
+    };
+    if let Some(warm_until) = warming {
+        match super::warm::judge(stream.latest().as_deref(), now, warm_until) {
+            super::warm::Warm::Wait => {
+                return Some(Wait::Camera {
+                    device,
+                    pending,
+                    until,
+                    need,
+                    got,
+                    seen,
+                    settle,
+                    warming,
+                    level,
+                    unsteady,
+                    retried,
+                    deadline,
+                });
+            }
+            super::warm::Warm::GaveUp if !retried => {
+                log::info!("lab photo: the camera sends no picture; starting it again");
+                app.camera.restart(&device);
+                return Some(Wait::Camera {
+                    device,
+                    pending,
+                    until,
+                    need,
+                    got,
+                    seen,
+                    settle,
+                    warming: Some(now + super::warm::LONGEST),
+                    level,
+                    unsteady,
+                    retried: true,
+                    deadline,
+                });
+            }
+            super::warm::Warm::GaveUp => {
+                pending.reply(Reply::Error(503, super::warm::NO_PICTURE.into()));
+                return None;
+            }
+            super::warm::Warm::Ready => {
+                warming = None;
+                until = now + settle;
+                seen = stream.frames_seen();
+            }
+        }
+    }
+    if now >= until && stream.frames_seen() > seen {
+        seen = stream.frames_seen();
+        if let Some(f) = stream.latest() {
+            let patient = now < *unsteady.get_or_insert(now + super::warm::UNSTEADY);
+            let still = app.editor.show_mode && !super::warm::cold(Some(&f));
+            let verdict = if still {
+                super::warm::Take::Keep
+            } else {
+                super::warm::take(&f, level, patient)
+            };
+            match verdict {
+                super::warm::Take::Keep => {
+                    level = Some(super::warm::level(&f));
+                    got.push(f);
+                }
+                super::warm::Take::Skip => level = Some(super::warm::level(&f)),
+                super::warm::Take::NoPicture if !retried => {
+                    log::info!("lab photo: the picture went cold; waiting for it again");
+                    warming = Some(now + super::warm::LONGEST);
+                    unsteady = None;
+                    level = None;
+                }
+                super::warm::Take::NoPicture => {
+                    pending.reply(Reply::Error(503, super::warm::NO_PICTURE.into()));
+                    return None;
+                }
+            }
+        }
+    }
+    if got.len() < need {
+        if now >= deadline {
+            pending.reply(Reply::Error(
+                503,
+                "No fresh camera frame arrived after the request.".into(),
+            ));
+            return None;
+        }
+        return Some(Wait::Camera {
+            device,
+            pending,
+            until,
+            need,
+            got,
+            seen,
+            settle,
+            warming,
+            level,
+            unsteady,
+            retried,
+            deadline,
+        });
+    }
+    app.hold_camera(now, super::AFTER_PHOTO);
+    let scans = app.editor.scans.ready();
+    let seq = seen;
+    std::thread::spawn(move || pending.reply(super::images::photo_reply(&got, &scans, seq)));
     None
 }

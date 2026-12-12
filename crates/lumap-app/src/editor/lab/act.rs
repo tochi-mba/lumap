@@ -354,8 +354,14 @@ fn apply(
             app.panels.lab.upcoming = None;
             return Ok(Some(json!({ "pace": pace })));
         }
-        Action::Camera { device, hold, busy } => {
-            return rig::camera(app, device.as_deref(), *hold, *busy, now).map(Some);
+        Action::Camera {
+            device,
+            camera,
+            hold,
+            busy,
+        } => {
+            return rig::camera(app, device.as_deref(), camera.as_deref(), *hold, *busy, now)
+                .map(Some);
         }
         Action::CameraRotation { degrees, mirror } => {
             return rig::rotate_camera(app, *degrees, *mirror, now).map(Some);
@@ -636,6 +642,12 @@ fn apply(
                     .map_err(|err| err.to_string())?;
             }
             return Ok(Some(e.companion_api_json()));
+        }
+        other => {
+            if let Some(res) = super::editor_ops::run(app, other, now)? {
+                ctx.request_repaint();
+                return Ok(Some(res));
+            }
         }
     }
     ctx.request_repaint();

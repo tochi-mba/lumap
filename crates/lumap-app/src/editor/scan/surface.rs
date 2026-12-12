@@ -523,6 +523,99 @@ pub fn level_surface_on_wall(scan: &ScanData, surface: &Surface) -> Option<[[f64
     corners_to_norm(&plane, cam_corners, pw, ph)
 }
 
+/// Ranked scan suitability of one surface for high-contrast text, clocks, or crisp line art.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TextRank {
+    /// Surface id from the project.
+    pub surface_id: String,
+    /// Composite readability score in `0.0..=1.0` (higher = cleaner, crisper text).
+    pub score: f64,
+    /// Median projector lift (`white - black`) inside this surface, when measured.
+    pub lift: Option<u8>,
+    /// Minimum crisp line width (projector px) inside this surface, when measured.
+    pub sharpest_px: Option<u32>,
+    /// True when the ambient room level stays dark enough for high contrast.
+    pub dark: bool,
+    /// True when daylight/room spill washed out parts of this surface.
+    pub washed: bool,
+    /// Short human summary explaining the score (shown on hover).
+    pub reason: String,
+}
+
+/// Scores a single scanned [`Seen`] region in `0.0..=1.0` for daytime text/clock contrast and
+/// projector focus sharpness.
+#[must_use]
+pub fn text_readability_score(seen: &Seen) -> f64 {
+    let lift_norm = seen.lift.map_or(0.35, |l| f64::from(l) / 255.0);
+    let sharp_norm = match seen.focus.sharpest_px {
+        Some(px) => (4.0 / f64::from(px.max(4))).clamp(0.15, 1.0),
+        None => 0.65,
+    };
+    let dark_bonus = if seen.dark() { 0.12 } else { 0.0 };
+    let washed = seen.troubles.iter().any(|t| t.kind == "washed");
+    let wash_penalty = if washed {
+        0.35
+    } else if !seen.troubles.is_empty() {
+        0.15
+    } else {
+        0.0
+    };
+    let soft_penalty = if seen.soft() { 0.25 } else { 0.0 };
+    (0.50 * lift_norm + 0.45 * sharp_norm + dark_bonus - wash_penalty - soft_penalty)
+        .clamp(0.0, 1.0)
+}
+
+/// Ranks visible project surfaces that have matching scan coverage from best to worst for
+/// readable text, clocks, or UI widgets.
+#[must_use]
+pub fn rank_surfaces_for_text(scans: &super::ScanStore, surfaces: &[Surface]) -> Vec<TextRank> {
+    let mut out = Vec::new();
+    for s in surfaces.iter().filter(|s| s.visible) {
+        let Some(scan) = scans.get(&s.output) else {
+            continue;
+        };
+        let Some(seen) = seen(&scan, s) else {
+            continue;
+        };
+        let score = text_readability_score(&seen);
+        let washed = seen.troubles.iter().any(|t| t.kind == "washed");
+        let mut notes = Vec::new();
+        match seen.focus.sharpest_px {
+            Some(px) if seen.soft() => notes.push(format!("soft ({px} px)")),
+            Some(px) => notes.push(format!("sharp ({px} px)")),
+            None => {}
+        }
+        if let Some(lift) = seen.lift {
+            notes.push(format!("{lift} lift"));
+        }
+        if washed {
+            notes.push("washed by room light".into());
+        } else if seen.dark() {
+            notes.push("dark shadow".into());
+        }
+        let reason = if notes.is_empty() {
+            format!("{}% seen", (score * 100.0).round() as u32)
+        } else {
+            notes.join(" · ")
+        };
+        out.push(TextRank {
+            surface_id: s.id.clone(),
+            score,
+            lift: seen.lift,
+            sharpest_px: seen.focus.sharpest_px,
+            dark: seen.dark(),
+            washed,
+            reason,
+        });
+    }
+    out.sort_by(|a, b| {
+        b.score
+            .total_cmp(&a.score)
+            .then_with(|| a.surface_id.cmp(&b.surface_id))
+    });
+    out
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -744,5 +837,58 @@ mod tests {
         assert!((cam[3].y - cam[2].y).abs() < 1.0, "{cam:?}");
         assert!((cam[0].x - cam[3].x).abs() < 1.0, "{cam:?}");
         assert!((cam[1].x - cam[2].x).abs() < 1.0, "{cam:?}");
+    }
+
+    #[test]
+    fn text_readability_prefers_sharp_dark_high_lift_over_washed_or_soft() {
+        let mut scan = crate::editor::wall::tests::leaning_scan("wall");
+        let (w, h) = (scan.white.width, scan.white.height);
+        let sharp = [95, 90, 98, 100];
+        let soft = [3, 8, 24, 56];
+        // Left third: sharp & dark; middle third: sharp & pale/washed; right third: soft & dark.
+        scan.sharp = Rgba::from_fn(w, h, |x, _| if x < (w * 2) / 3 { sharp } else { soft });
+        scan.black = Gray::from_fn(w, h, |x, _| {
+            if x >= w / 3 && x < (w * 2) / 3 {
+                150
+            } else {
+                18
+            }
+        });
+        scan.white = Gray::from_fn(w, h, |x, _| {
+            if x >= w / 3 && x < (w * 2) / 3 {
+                180
+            } else {
+                210
+            }
+        });
+        scan.stats.troubles.push(super::super::Trouble {
+            kind: "washed".into(),
+            area: [w / 3, 0, w / 3, h],
+            clipped: 0.0,
+            unread: 0,
+            text: "washed".into(),
+        });
+
+        let mut s_good = surface("wall", 0.05, 0.25);
+        s_good.id = "dark-alcove".into();
+        let mut s_wash = surface("wall", 0.40, 0.60);
+        s_wash.id = "sunlit-wall".into();
+        let mut s_soft = surface("wall", 0.72, 0.92);
+        s_soft.id = "blurry-corner".into();
+
+        let mut store = super::super::ScanStore::default();
+        store.put(scan);
+        let ranked = rank_surfaces_for_text(&store, &[s_soft, s_wash, s_good]);
+        assert_eq!(ranked.len(), 3);
+        assert_eq!(ranked[0].surface_id, "dark-alcove", "{ranked:?}");
+        assert!(ranked[0].score > ranked[1].score, "{ranked:?}");
+        assert!(ranked[0].dark && !ranked[0].washed);
+        assert!(
+            ranked
+                .iter()
+                .find(|r| r.surface_id == "sunlit-wall")
+                .unwrap()
+                .washed
+        );
     }
 }

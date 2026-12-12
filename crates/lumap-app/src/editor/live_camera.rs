@@ -237,13 +237,12 @@ impl LumapApp {
             .iter()
             .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
         let tip = lumap_vision::gestures::pinch_point(hand);
+        let vision_cam = self.vision.as_ref().map(|v| v.camera().to_string());
         let mut on: Option<(String, Vec2)> = None;
         for scan in self.editor.scans.ready() {
-            if let Some(p) = scan.corr.sample(tip) {
-                let n = Vec2::new(
-                    p.x / f64::from(scan.corr.proj_w),
-                    p.y / f64::from(scan.corr.proj_h),
-                );
+            if let Some(n) =
+                super::room::map_hand_to_projector(&scan, tip, seen.size, vision_cam.as_deref())
+            {
                 self.editor
                     .hand_cursor
                     .insert(scan.projector.clone(), (n, pinching));

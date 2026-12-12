@@ -1,0 +1,98 @@
+use super::super::panels::steps::ambient_widgets::{
+    add_widget_to_surface, check_widget_surface_spot,
+};
+use super::super::scan::ScanData;
+use super::*;
+use lumap_core::geom::Vec2;
+use lumap_core::project::{SourceKind, Surface, WidgetConfig, WidgetKind};
+use lumap_core::warp::{Quad, WarpKind};
+use lumap_vision::{correspondence::Correspondence, graycode::ScanStats, Gray, Rgba};
+
+#[test]
+fn ambient_widget_gallery_adds_widget_to_surface_and_refuses_blurry_or_tiny_spots() {
+    let project = demo_project();
+    let target_surface = project.surfaces[0].id.clone();
+
+    let mut h = harness(Editor::new(project, None));
+    click(&mut h, "4 Show");
+    click(&mut h, "Room");
+    settle(&mut h);
+
+    // Click "Add Timer & Pomodoro" directly in the Ambient Widget Gallery.
+    click(&mut h, "Add Timer & Pomodoro");
+    settle(&mut h);
+
+    let has_widget = h.state().editor.project.ambient.pieces.iter().any(|p| {
+        p.surface == target_surface
+            && h.state()
+                .editor
+                .project
+                .source(&p.source)
+                .is_some_and(|s| matches!(s.kind, SourceKind::Widget(ref w) if w.kind == WidgetKind::TimerPomodoro))
+    });
+    assert!(
+        has_widget,
+        "clicking gallery Add button should place a TimerPomodoro widget piece"
+    );
+
+    // Tiny surface (< 48x32 projector px) must be refused.
+    let mut editor = Editor::new(demo_project(), None);
+    let out_id = editor.project.outputs[0].id.clone();
+    let mut tiny = editor.project.surfaces[0].clone();
+    tiny.id = "tiny-spot".into();
+    tiny.output = out_id.clone();
+    tiny.warp = WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(0.1, 0.1),
+            Vec2::new(0.11, 0.1),
+            Vec2::new(0.11, 0.11),
+            Vec2::new(0.1, 0.11),
+        ],
+    });
+    editor.project.surfaces.push(tiny);
+    let err = add_widget_to_surface(
+        &mut editor,
+        "tiny-spot",
+        WidgetConfig::preset(WidgetKind::QuoteOfDay),
+    )
+    .unwrap_err();
+    assert!(err.contains("too small"), "unexpected error: {err}");
+
+    // Surface inside a severely blurry focus-map zone must also be refused.
+    let mut surf_rect = editor.project.surfaces[0].clone();
+    surf_rect.warp = WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(0.1, 0.1),
+            Vec2::new(0.5, 0.1),
+            Vec2::new(0.5, 0.5),
+            Vec2::new(0.1, 0.5),
+        ],
+    });
+    editor.project.surfaces[0] = surf_rect;
+    let corr = Correspondence {
+        cam_w: 16,
+        cam_h: 16,
+        proj_w: 1920,
+        proj_h: 1080,
+        proj: vec![[500.0, 400.0]; 256],
+        confidence: vec![200; 256],
+        band: vec![5; 256],
+    };
+    let scan = ScanData::build(
+        &out_id,
+        std::env::temp_dir().join("lumap-blurry-widget-test"),
+        "cam",
+        corr,
+        Gray::from_fn(16, 16, |_, _| 200),
+        Gray::from_fn(16, 16, |_, _| 20),
+        &Rgba::new(16, 16),
+        &ScanStats::default(),
+    );
+    editor.scans.put(scan);
+
+    let blur_err = check_widget_surface_spot(&editor, &target_surface).unwrap_err();
+    assert!(
+        blur_err.contains("blurry"),
+        "expected blurry spot refusal, got: {blur_err}"
+    );
+}

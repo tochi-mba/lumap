@@ -57,11 +57,18 @@ impl Rig {
 /// that cannot be opened is an error, as the editor shows it; the show open stays.
 pub fn open(app: &mut LumapApp, path: &str) -> Result<(), String> {
     let rig = Rig::of(app);
+    let prev_ambient =
+        crate::editor::state::ambient_room::RoomAmbient::capture(&app.editor.project);
     // An earlier error still showing is not this open's.
     app.panels.error = None;
     app.perform(Pending::Open(PathBuf::from(path)));
     if let Some(e) = app.panels.error.clone() {
         return Err(e);
+    }
+    if let Some(room) = prev_ambient {
+        if room.apply_to(&mut app.editor.project) {
+            app.editor.reload_sources();
+        }
     }
     rig.restore(app);
     app.panels.home = false;
@@ -126,30 +133,64 @@ pub fn device(app: &mut LumapApp, named: &str) -> Result<String, String> {
     Ok(named.to_string())
 }
 
-/// `{"do": "camera"}`: chooses the camera, holds it open, or both.
+/// Resolves a camera target (`id`, role slug, alias, or device name) and refuses when marked busy.
+pub fn resolve_slot_device(app: &mut LumapApp, target: &str) -> Result<String, String> {
+    if app.camera_is_busy(target) {
+        return Err(crate::editor::live::BUSY.into());
+    }
+    let slots = app.editor.project.camera.all_slots();
+    if let Some(slot) = slots.iter().find(|s| {
+        s.id == target
+            || match s.role {
+                lumap_core::project::CameraRole::Main => "main",
+                lumap_core::project::CameraRole::SecondView => "second_view",
+                lumap_core::project::CameraRole::AudienceView => "audience_view",
+                lumap_core::project::CameraRole::Drawing => "drawing",
+                lumap_core::project::CameraRole::FilmOnly => "film_only",
+            } == target
+    }) {
+        let dev = slot.kind.device_name().to_string();
+        if app.camera_is_busy(&slot.id) || app.camera_is_busy(&dev) {
+            return Err(crate::editor::live::BUSY.into());
+        }
+        return Ok(dev);
+    }
+    let dev = device(app, target)?;
+    if app.camera_is_busy(&dev) {
+        return Err(crate::editor::live::BUSY.into());
+    }
+    Ok(dev)
+}
+
+/// `{"do": "camera"}`: chooses the camera, holds it open, or marks it (or one slot) busy.
 pub fn camera(
     app: &mut LumapApp,
     named: Option<&str>,
+    slot_target: Option<&str>,
     hold: Option<Hold>,
     busy: Option<bool>,
     now: Instant,
 ) -> Result<Value, String> {
-    if busy == Some(true) {
-        // Whatever has it open lets it go now, and nothing opens it until it is released.
-        app.live.camera_busy = true;
-        app.live.camera_hold = None;
-        app.camera.close();
-    } else if busy == Some(false) {
-        app.live.camera_busy = false;
+    if let Some(b) = busy {
+        app.set_camera_busy(slot_target, b);
     }
     if let Some(named) = named {
         let d = device(app, named)?;
         app.camera.keep(&d);
-        app.editor.edit(move |p| p.camera.device = d);
+        if let Some(target) = slot_target {
+            app.editor.edit(|p| {
+                if let Some(slot) = p.camera.views.iter_mut().find(|s| s.id == target) {
+                    slot.kind = lumap_core::project::CameraKind::Device { device: d.clone() };
+                }
+            });
+        } else {
+            app.editor.edit(move |p| p.camera.device = d);
+        }
         app.camera.refresh();
     }
+    let target_busy = slot_target.map_or(app.live.camera_busy, |t| app.camera_is_busy(t));
     match hold {
-        Some(_) if app.live.camera_busy => {
+        Some(_) if target_busy => {
             return Err("The camera is held off as busy: release it with \"busy\": false.".into())
         }
         Some(Hold::On(true)) => app.hold_camera(now, LONGEST_HOLD),
@@ -161,7 +202,7 @@ pub fn camera(
         Some(Hold::For(_)) => return Err("hold is true, false or a number of seconds.".into()),
         None => {}
     }
-    Ok(json!({ "held_for": app.camera_held_for(now), "busy": app.live.camera_busy }))
+    Ok(json!({ "held_for": app.camera_held_for(now), "busy": target_busy }))
 }
 
 /// `{"do": "camera_rotation", "degrees": 90}`: sets the camera's picture upright, turned that
@@ -187,7 +228,11 @@ pub fn rotate_camera(
         view = upright::measured(view, upright::raw_bars(&mut app.camera, &device, now));
     }
     if view != old {
-        app.editor.edit(move |p| p.camera.view = view);
+        let raw_size = app
+            .camera_device()
+            .and_then(|d| app.camera.ensure(&d, now).and_then(|s| s.raw()))
+            .map(|f| (f.width, f.height));
+        app.editor.set_camera_view(view, raw_size);
     }
     Ok(json!({
         "degrees": view.degrees(),
@@ -262,7 +307,15 @@ mod tests {
         assert!(device(&mut app, "camera 9")
             .unwrap_err()
             .contains("no camera 9"));
-        let held = camera(&mut app, Some("camera 1"), Some(Hold::On(true)), None, now).unwrap();
+        let held = camera(
+            &mut app,
+            Some("camera 1"),
+            None,
+            Some(Hold::On(true)),
+            None,
+            now,
+        )
+        .unwrap();
         assert_eq!(app.editor.project.camera.device, "Test camera");
         assert_eq!(held["held_for"], 1800.0);
         // Held, it runs though nothing else asks for it, frame after frame.
@@ -272,12 +325,12 @@ mod tests {
         }
         assert_ne!(app.camera.status(), CameraStatus::Off);
         // A shorter hold does not cut a longer one; `false` lets it go.
-        camera(&mut app, None, Some(Hold::For(5.0)), None, now).unwrap();
+        camera(&mut app, None, None, Some(Hold::For(5.0)), None, now).unwrap();
         assert_eq!(app.camera_held_for(now), 5.0, "a number sets the hold");
         app.hold_camera(now, Duration::from_secs(2));
         assert_eq!(app.camera_held_for(now), 5.0);
-        assert!(camera(&mut app, None, Some(Hold::For(f64::NAN)), None, now).is_err());
-        camera(&mut app, None, Some(Hold::On(false)), None, now).unwrap();
+        assert!(camera(&mut app, None, None, Some(Hold::For(f64::NAN)), None, now).is_err());
+        camera(&mut app, None, None, Some(Hold::On(false)), None, now).unwrap();
         assert_eq!(app.camera_held_for(now), 0.0);
         app.keep_camera_held(now);
         app.camera.tick();
@@ -300,12 +353,20 @@ mod tests {
     fn a_camera_held_off_as_busy_is_let_go_and_used_by_nothing_until_released() {
         let mut app = app();
         let now = Instant::now();
-        camera(&mut app, Some("camera 1"), Some(Hold::On(true)), None, now).unwrap();
+        camera(
+            &mut app,
+            Some("camera 1"),
+            None,
+            Some(Hold::On(true)),
+            None,
+            now,
+        )
+        .unwrap();
         app.keep_camera_held(now);
         app.camera.tick();
         assert_ne!(app.camera.status(), CameraStatus::Off);
         // The phone takes a call: the camera closes, the hold goes, nothing opens it again.
-        let busy = camera(&mut app, None, None, Some(true), now).unwrap();
+        let busy = camera(&mut app, None, None, None, Some(true), now).unwrap();
         assert_eq!(busy["busy"], true);
         assert_eq!(app.camera_held_for(now), 0.0);
         app.keep_camera_held(now);
@@ -317,9 +378,9 @@ mod tests {
             .start_scan(crate::editor::scan::Kind::Full, None, now)
             .unwrap_err()
             .contains("busy"));
-        assert!(camera(&mut app, None, Some(Hold::On(true)), None, now).is_err());
+        assert!(camera(&mut app, None, None, Some(Hold::On(true)), None, now).is_err());
         // Released, it is the camera it was.
-        camera(&mut app, None, None, Some(false), now).unwrap();
+        camera(&mut app, None, None, None, Some(false), now).unwrap();
         assert_eq!(app.camera_device().as_deref(), Some("Test camera"));
     }
 
@@ -381,14 +442,167 @@ mod tests {
             4,
             [9, 9, 9, 255],
         ))];
-        let Reply::Photo { png, framing } = super::super::images::photo_reply(&frames, &[]) else {
+        let Reply::Photo {
+            png,
+            framing,
+            captured_at_ms,
+            frame_seq,
+        } = super::super::images::photo_reply(&frames, &[], 42)
+        else {
             panic!("a photo")
         };
         assert!(!png.is_empty());
+        assert_eq!(frame_seq, 42);
+        assert!(captured_at_ms > 0);
         assert_eq!(framing, json!({}), "no scan to compare with");
         assert!(matches!(
-            super::super::images::photo_reply(&[], &[]),
+            super::super::images::photo_reply(&[], &[], 0),
             Reply::Error(500, _)
         ));
+    }
+
+    #[test]
+    fn frozen_and_lagging_fake_cameras_report_frozen_and_require_fresh_frames() {
+        use lumap_control::lab::LabRequest;
+        use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
+        use lumap_sources::Frame;
+        use std::sync::Arc;
+
+        let now = Instant::now();
+        let pattern_frame = Frame::from_fn(32, 24, |x, y| {
+            [
+                (40 + (x * 5) % 180) as u8,
+                (50 + (y * 7) % 180) as u8,
+                120,
+                255,
+            ]
+        });
+        let cam = Arc::new(FakeCamera::stepped(
+            vec![CameraInfo::new("Test camera", "Test camera")],
+            Arc::new(move |_| pattern_frame.clone()),
+        ));
+        let mut p = lumap_core::project::demo_project();
+        p.camera.device = "Test camera".into();
+        let e = Editor::with_cameras(p, None, Arc::clone(&cam) as _);
+        let mut app = crate::editor::ui_tests::app(e);
+        app.camera = crate::editor::camera::CameraHub::new(Arc::clone(&cam) as _);
+        let ctx = eframe::egui::Context::default();
+
+        // Wait until the background camera stream opens cleanly before advancing frame_seq = 1.
+        let open_deadline = Instant::now() + Duration::from_secs(3);
+        while app.camera.ensure("Test camera", now).is_none() {
+            assert!(
+                Instant::now() < open_deadline,
+                "fake camera stream did not open"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = cam.advance();
+        app.camera.ensure("Test camera", now);
+        let rx = app.lab.submit(LabRequest::Camera {
+            settle_ms: Some(0),
+            frames: Some(1),
+            camera: None,
+        });
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(&mut app, &ctx, now);
+        app.lab = lab;
+        assert!(
+            rx.try_recv().is_err(),
+            "stale pre-request frame must not satisfy GET /lab/camera.png"
+        );
+
+        // Deliver two post-request frames so warm::take establishes steady level and captures.
+        let _ = cam.advance();
+        app.camera
+            .ensure("Test camera", now + Duration::from_millis(10));
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(&mut app, &ctx, now + Duration::from_millis(15));
+        app.lab = lab;
+
+        let _ = cam.advance();
+        app.camera
+            .ensure("Test camera", now + Duration::from_millis(20));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let reply = loop {
+            let mut lab = std::mem::take(&mut app.lab);
+            lab.tick(&mut app, &ctx, now + Duration::from_millis(30));
+            app.lab = lab;
+            if let Ok(r) = rx.try_recv() {
+                break r;
+            }
+            assert!(Instant::now() < deadline, "lagging photo timed out");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let Reply::Photo {
+            frame_seq,
+            captured_at_ms,
+            ..
+        } = reply
+        else {
+            panic!("expected fresh photo, got {reply:?}");
+        };
+        assert!(frame_seq >= 2);
+        assert!(captured_at_ms > 0);
+
+        // Drive identical frames to FROZEN_FRAMES: status flips to Frozen and /lab/camera.png -> 503.
+        for i in 0..crate::editor::camera::frozen::FROZEN_FRAMES {
+            let _ = cam.advance();
+            app.camera.ensure(
+                "Test camera",
+                now + Duration::from_millis(40 + u64::from(i)),
+            );
+        }
+        assert!(matches!(app.camera.status(), CameraStatus::Frozen { .. }));
+        let state = super::super::images::state(&mut app);
+        assert_eq!(state["camera"]["status"]["state"], "frozen");
+
+        let frozen_rx = app.lab.submit(LabRequest::Camera {
+            settle_ms: Some(0),
+            frames: Some(1),
+            camera: None,
+        });
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(&mut app, &ctx, now + Duration::from_millis(100));
+        app.lab = lab;
+        assert!(matches!(
+            frozen_rx.try_recv().unwrap(),
+            Reply::Error(503, _)
+        ));
+    }
+
+    #[test]
+    fn per_camera_busy_and_cameras_json_route_work() {
+        use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+        let mut app = app();
+        let now = Instant::now();
+        app.editor.edit(|p| {
+            p.camera.device = "Test camera".into();
+            p.camera.views.push(CameraSlot {
+                id: "side".into(),
+                name: "Side Cam".into(),
+                kind: CameraKind::Device {
+                    device: "Side device".into(),
+                },
+                role: CameraRole::SecondView,
+            });
+        });
+
+        let list = super::super::images::cameras_json(&mut app);
+        assert_eq!(list["cameras"].as_array().unwrap().len(), 2);
+
+        // Holding `side` busy does not block main camera.
+        let b = camera(&mut app, None, Some("side"), None, Some(true), now).unwrap();
+        assert_eq!(b["busy"], true);
+        assert!(app.camera_is_busy("side"));
+        assert!(!app.live.camera_busy);
+        assert_eq!(app.camera_device().as_deref(), Some("Test camera"));
+        assert!(resolve_slot_device(&mut app, "side").is_err());
+
+        camera(&mut app, None, Some("side"), None, Some(false), now).unwrap();
+        assert_eq!(
+            resolve_slot_device(&mut app, "side").unwrap(),
+            "Side device"
+        );
     }
 }

@@ -55,14 +55,22 @@ impl Seen {
     }
 }
 
-/// Compares a camera picture with every scan taken at its size.
-pub fn compare(scans: &[Arc<ScanData>], frame: &Frame) -> Vec<Seen> {
+/// Compares a camera picture from `camera` with every scan taken at its size. Scans that record
+/// another camera's name are skipped so a secondary desk webcam never triggers a main-camera
+/// movement warning.
+pub fn compare_for_camera(scans: &[Arc<ScanData>], camera: &str, frame: &Frame) -> Vec<Seen> {
     let now = lumap_vision::Gray::from_rgba(&super::camera::to_rgba(frame));
     scans
         .iter()
+        .filter(|s| s.stats.camera.is_empty() || camera.is_empty() || s.stats.camera == camera)
         .filter(|s| s.white.width == now.width && s.white.height == now.height)
         .filter_map(|s| shift::estimate(&s.white, &now, REACH).map(|m| Seen::of(&s.projector, m)))
         .collect()
+}
+
+/// Compares a camera picture with every scan taken at its size.
+pub fn compare(scans: &[Arc<ScanData>], frame: &Frame) -> Vec<Seen> {
+    compare_for_camera(scans, "", frame)
 }
 
 /// The camera's shift when two checks in a row agree on one, over [`MOVED`]: the surest
@@ -87,6 +95,8 @@ pub struct Watch {
     last: Vec<Seen>,
     /// The camera's agreed shift since the scans, while it stands.
     pub moved: Option<Seen>,
+    /// Disambiguated cause across multiple cameras, when available.
+    pub multicam_cause: Option<lumap_vision::placed::MoveCause>,
     /// Scans being shifted: the notice waits for them.
     pub shifting: bool,
 }
@@ -94,12 +104,16 @@ pub struct Watch {
 impl Watch {
     /// The status bar's notice, when there is one.
     pub fn notice(&self) -> Option<String> {
+        if self.shifting && self.moved.is_some() {
+            return Some("Re-aligning the scans to the camera...".into());
+        }
+        if let Some(cause) = &self.multicam_cause {
+            if let Some(s) = cause.sentence() {
+                return Some(s);
+            }
+        }
         let m = self.moved.as_ref()?;
-        Some(if self.shifting {
-            "Re-aligning the scans to the camera...".into()
-        } else {
-            format!("Camera moved {:.0} px since the scan", m.moved)
-        })
+        Some(format!("Camera moved {:.0} px since the scan", m.moved))
     }
 
     /// Takes in a finished check; true when it changed what the notice says.
@@ -144,21 +158,28 @@ impl LumapApp {
             }
         }
         let busy = self.editor.show_mode || self.scan.as_ref().is_some_and(|s| !s.finished());
-        if busy || w.running.is_some() || w.next.is_some_and(|t| now < t) {
+        if busy
+            || self.live.moved.running.is_some()
+            || self.live.moved.next.is_some_and(|t| now < t)
+        {
             return;
         }
-        w.next = Some(now + EVERY);
-        let scans = self.editor.scans.ready();
-        let Some(frame) = self.camera.current().and_then(|s| s.latest()) else {
+        let Some(main_cam) = self.camera_device() else {
             return;
         };
+        let Some(frame) = self.camera.stream(&main_cam).and_then(|s| s.latest()) else {
+            return;
+        };
+        let scans = self.editor.scans.ready();
         if scans.is_empty() {
             return;
         }
+        let w = &mut self.live.moved;
+        w.next = Some(now + EVERY);
         let (tx, rx) = channel();
         w.running = Some(rx);
         std::thread::spawn(move || {
-            let _ = tx.send(compare(&scans, &frame));
+            let _ = tx.send(compare_for_camera(&scans, &main_cam, &frame));
         });
     }
 
@@ -185,6 +206,38 @@ impl LumapApp {
             self.editor.status = "The scans fit the camera again.".into();
         }
     }
+}
+
+/// Measures one camera's image shift and ambient brightness delta against its scan baseline.
+pub fn observe_camera(
+    camera_id: &str,
+    scan_white: &lumap_vision::Gray,
+    now_frame: &Frame,
+) -> Option<lumap_vision::placed::CameraObservation> {
+    let now = lumap_vision::Gray::from_rgba(&super::camera::to_rgba(now_frame));
+    if scan_white.width != now.width || scan_white.height != now.height {
+        return None;
+    }
+    let shift = shift::estimate(scan_white, &now, REACH)?;
+    let mean = |g: &lumap_vision::Gray| {
+        let sum: u64 = g.data.iter().map(|&v| u64::from(v)).sum();
+        sum as f64 / g.data.len().max(1) as f64
+    };
+    let light_changed = (mean(&now) - mean(scan_white)).abs() >= 12.0;
+    Some(lumap_vision::placed::CameraObservation {
+        camera_id: camera_id.to_string(),
+        dx: shift.dx,
+        dy: shift.dy,
+        sure: shift.sure(),
+        light_changed,
+    })
+}
+
+/// Disambiguates projector move, single-camera move, or daylight across multiple cameras.
+pub fn diagnose_multicam_move(
+    observations: &[lumap_vision::placed::CameraObservation],
+) -> lumap_vision::placed::MoveCause {
+    lumap_vision::placed::classify_two_camera_move(observations)
 }
 
 #[cfg(test)]
@@ -265,5 +318,98 @@ mod tests {
         let again = store.get("p").unwrap();
         assert!(near(again.corr.get(60, 40), scan.corr.get(60, 40)));
         let _ = std::fs::remove_dir_all(&scan.folder);
+    }
+
+    #[test]
+    fn moved_check_uses_main_camera_and_ignores_desk_webcam() {
+        let mut scan = crate::editor::wall::tests::leaning_scan("p");
+        scan.stats.camera = "wall-cam".into();
+        for y in 15..55 {
+            for x in 20..70 {
+                let v = if (35..55).contains(&x) && (25..45).contains(&y) {
+                    40
+                } else {
+                    220
+                };
+                scan.white.set(x, y, v);
+            }
+        }
+        let scans = vec![Arc::new(scan)];
+        let altered_desk = Frame::solid(
+            scans[0].white.width,
+            scans[0].white.height,
+            [200, 10, 10, 255],
+        );
+        assert!(
+            compare_for_camera(&scans, "desk-cam", &altered_desk).is_empty(),
+            "frames from desk-cam must not be compared against wall-cam scans"
+        );
+        let white_rgba = lumap_vision::Rgba::from_gray(&scans[0].white);
+        let matching_wall = Frame {
+            width: white_rgba.width,
+            height: white_rgba.height,
+            rgba: white_rgba.data,
+        };
+        let seen_wall = compare_for_camera(&scans, "wall-cam", &matching_wall);
+        assert_eq!(seen_wall.len(), 1);
+        assert!(seen_wall[0].moved < 0.5);
+    }
+
+    #[test]
+    fn multicam_move_tells_projector_camera_and_daylight_apart() {
+        use lumap_vision::Gray;
+        let mut base = Gray::from_fn(48, 36, |x, y| {
+            if (14..32).contains(&x) && (10..26).contains(&y) {
+                200
+            } else {
+                30
+            }
+        });
+        base.set(16, 12, 50);
+        let shifted = Gray::from_fn(48, 36, |x, y| {
+            base.get(x.saturating_sub(5), y.saturating_sub(1))
+        });
+        let brighter = Gray::from_fn(48, 36, |x, y| base.get(x, y).saturating_add(30));
+
+        let to_frame = |g: &Gray| {
+            let rgba = lumap_vision::Rgba::from_gray(g);
+            Frame {
+                width: rgba.width,
+                height: rgba.height,
+                rgba: rgba.data,
+            }
+        };
+
+        // 1. Both shifted -> projector moved.
+        let both = vec![
+            observe_camera("main", &base, &to_frame(&shifted)).unwrap(),
+            observe_camera("side", &base, &to_frame(&shifted)).unwrap(),
+        ];
+        assert_eq!(
+            diagnose_multicam_move(&both),
+            lumap_vision::placed::MoveCause::ProjectorMoved
+        );
+
+        // 2. Only side shifted -> side camera moved.
+        let one = vec![
+            observe_camera("main", &base, &to_frame(&base)).unwrap(),
+            observe_camera("side", &base, &to_frame(&shifted)).unwrap(),
+        ];
+        assert_eq!(
+            diagnose_multicam_move(&one),
+            lumap_vision::placed::MoveCause::CameraMoved {
+                camera_id: "side".into()
+            }
+        );
+
+        // 3. Neither shifted, room brightness rose -> daylight.
+        let day = vec![
+            observe_camera("main", &base, &to_frame(&brighter)).unwrap(),
+            observe_camera("side", &base, &to_frame(&brighter)).unwrap(),
+        ];
+        assert_eq!(
+            diagnose_multicam_move(&day),
+            lumap_vision::placed::MoveCause::DaylightChanged
+        );
     }
 }

@@ -192,6 +192,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         "pace": app.pace.costs().map(|c| pace_story(c, &app.editor.sources)),
         "paused": app.panels.lab.paused,
         "client": app.panels.lab.client_name,
+        "scheduled_previews": app.lab.scheduled_previews.list_json(),
         "activity": app.panels.lab.entries.iter().rev().take(20).rev().collect::<Vec<_>>(),
     })
 }
@@ -337,6 +338,9 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
         super::super::camera::CameraStatus::On { name, size } => {
             json!({ "state": "on", "name": name, "size": [size.0, size.1] })
         }
+        super::super::camera::CameraStatus::Frozen { name, same_frames } => {
+            json!({ "state": "frozen", "name": name, "same_frames": same_frames })
+        }
         super::super::camera::CameraStatus::Failed(e) => json!({ "state": "failed", "error": e }),
     };
     json!({
@@ -346,6 +350,119 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
         "status": status,
         "vision_fps": app.vision.as_ref().map(|v| v.seen().fps),
         "lag_ms": app.live.camera_lag.map(|d| d.as_millis() as u64),
+    })
+}
+
+/// All configured cameras with their roles, device/address, live status, and busy flags (`GET /lab/cameras.json`).
+pub fn cameras_json(app: &mut LumapApp) -> Value {
+    let mut rows = Vec::new();
+    for slot in app.editor.project.camera.all_slots() {
+        let dev = slot.kind.device_name().to_string();
+        let st = match app.camera.status_for(&dev) {
+            super::super::camera::CameraStatus::Off => json!({ "state": "off" }),
+            super::super::camera::CameraStatus::Starting => json!({ "state": "starting" }),
+            super::super::camera::CameraStatus::On { name, size } => {
+                json!({ "state": "on", "name": name, "size": [size.0, size.1] })
+            }
+            super::super::camera::CameraStatus::Frozen { name, same_frames } => {
+                json!({ "state": "frozen", "name": name, "same_frames": same_frames })
+            }
+            super::super::camera::CameraStatus::Failed(e) => {
+                json!({ "state": "failed", "error": e })
+            }
+        };
+        let busy = app.camera_is_busy(&slot.id) || app.camera_is_busy(&dev);
+        rows.push(json!({
+            "id": slot.id,
+            "name": slot.name,
+            "role": slot.role,
+            "role_label": slot.role.label(),
+            "device": dev,
+            "busy": busy,
+            "status": st,
+        }));
+    }
+    json!({
+        "chosen": app.editor.project.camera.device,
+        "cameras": rows,
+        "available": app.camera.devices().iter().map(|d| json!({ "name": d.name, "id": d.id })).collect::<Vec<_>>(),
+    })
+}
+
+/// Rig ownership, active holds, and camera stream readiness/freshness (`GET /lab/rig`).
+pub fn rig_status(app: &mut LumapApp, now: std::time::Instant) -> Value {
+    let scan_running = app.scan_running();
+    let align_running = app.live.align.busy();
+    let closer_running = app.live.closer.progress().is_some();
+    let beacon_running = app.live.beacon.is_some();
+    let recording = app.record.active();
+    let auto_placed = app.live.auto_placed.is_some();
+    let camera_hold = app.live.camera_hold.is_some_and(|until| until > now);
+    let hold_remaining_secs = app
+        .live
+        .camera_hold
+        .filter(|&until| until > now)
+        .map(|until| (until.duration_since(now).as_secs_f64() * 100.0).round() / 100.0);
+
+    let holder = if scan_running {
+        Some("scan")
+    } else if align_running {
+        Some("align")
+    } else if closer_running {
+        Some("closeup")
+    } else if beacon_running {
+        Some("beacon")
+    } else if auto_placed {
+        Some("placed_check")
+    } else if recording {
+        Some("recording")
+    } else if app.live.camera_busy {
+        Some("camera_busy")
+    } else if camera_hold {
+        Some("camera_hold")
+    } else {
+        None
+    };
+
+    let dev = app.camera_device();
+    let starting = dev.as_deref().is_some_and(|d| app.camera.starting(d));
+    let problem = dev.as_deref().and_then(|d| app.camera.problem(d));
+    let stream = app.camera.current();
+    let streaming = stream.is_some();
+    let frames_seen = stream.as_ref().map_or(0, |s| s.frames_seen());
+    let has_frame = stream.as_ref().is_some_and(|s| s.latest().is_some());
+    let cam_state = match app.camera.status() {
+        super::super::camera::CameraStatus::Off => "off",
+        super::super::camera::CameraStatus::Starting => "starting",
+        super::super::camera::CameraStatus::On { .. } => "on",
+        super::super::camera::CameraStatus::Frozen { .. } => "frozen",
+        super::super::camera::CameraStatus::Failed(_) => "failed",
+    };
+
+    json!({
+        "busy": holder.is_some(),
+        "holder": holder,
+        "holds": {
+            "scan_running": scan_running,
+            "align_running": align_running,
+            "closeup_running": closer_running,
+            "beacon_running": beacon_running,
+            "placed_check": auto_placed,
+            "recording": recording,
+            "camera_busy": app.live.camera_busy,
+            "camera_hold": camera_hold,
+            "hold_remaining_secs": hold_remaining_secs,
+        },
+        "camera": {
+            "configured": dev.is_some(),
+            "state": cam_state,
+            "streaming": streaming,
+            "starting": starting,
+            "frames_seen": frames_seen,
+            "has_frame": has_frame,
+            "problem": problem,
+            "lag_ms": app.live.camera_lag.map(|d| d.as_millis() as u64),
+        },
     })
 }
 
@@ -658,6 +775,7 @@ pub fn vision_snap(
 pub(super) fn photo_reply(
     got: &[std::sync::Arc<lumap_sources::Frame>],
     scans: &[std::sync::Arc<super::super::scan::ScanData>],
+    frame_seq: u64,
 ) -> Reply {
     let Some(img) = super::super::camera::median(got) else {
         return Reply::Error(500, "No camera frame.".into());
@@ -672,10 +790,15 @@ pub(super) fn photo_reply(
             (s.projector, v)
         })
         .collect();
+    let captured_at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
     match png_reply(frame.width, frame.height, frame.rgba) {
         Reply::Png(png) => Reply::Photo {
             png,
             framing: Value::Object(framing),
+            captured_at_ms,
+            frame_seq,
         },
         other => other,
     }

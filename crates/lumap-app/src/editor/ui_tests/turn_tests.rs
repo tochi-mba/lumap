@@ -86,3 +86,44 @@ fn rotate_right_and_left_turn_the_cameras_picture_and_cut_its_bars() {
     assert!(h.state_mut().editor.undo());
     assert!(!h.state().editor.project.camera.view.mirror);
 }
+
+#[test]
+fn turning_camera_moves_zones_in_the_same_edit_and_keeps_scans_usable() {
+    use lumap_core::geom::Vec2;
+    use lumap_core::project::Zone;
+    let mut e = Editor::new(demo_project(), None);
+    e.edit(|p| {
+        p.camera.zones.push(Zone::rect(
+            "left_door",
+            Vec2::new(0.1, 0.2),
+            Vec2::new(0.3, 0.4),
+        ));
+    });
+    let scan = crate::editor::wall::tests::leaning_scan("left");
+    e.scans.put(scan);
+
+    let cw90 = lumap_core::camview::CameraView {
+        turn: 90,
+        ..Default::default()
+    };
+    e.set_camera_view(cw90, None);
+    let moved = e.project.camera.zones[0].points[0];
+    assert!(
+        (moved.x - 0.8).abs() < 1e-9 && (moved.y - 0.1).abs() < 1e-9,
+        "{moved:?}"
+    );
+
+    // Poll background reorientation worker to completion.
+    let deadline = Instant::now() + std::time::Duration::from_secs(5);
+    while e.scans.get("left").is_none() && Instant::now() < deadline {
+        e.scans.receive();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(e.scans.get("left").is_some(), "turned scan stays ready");
+    assert_eq!(e.scans.get("left").unwrap().stats.view, cw90);
+
+    // Single undo restores both the zone coordinates and the previous CameraView.
+    assert!(e.undo());
+    assert_eq!(e.project.camera.view.degrees(), 0);
+    assert!((e.project.camera.zones[0].points[0].x - 0.1).abs() < 1e-9);
+}

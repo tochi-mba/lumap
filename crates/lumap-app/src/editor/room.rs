@@ -33,6 +33,9 @@ pub struct Inputs {
     pub scan: Option<Arc<ScanData>>,
     /// The camera's live reports.
     pub vision: Option<Arc<VisionShared>>,
+    /// True when hand paint is driven by its own dedicated drawing camera (`draw_device`) rather
+    /// than the wall camera that captured `scan`.
+    pub own_camera: bool,
 }
 
 /// Paint canvases cleared from OSC, MIDI, a gesture or a button, by source id.
@@ -329,10 +332,13 @@ fn to_source(scan: &ScanData, cam: Vec2, size: (u32, u32)) -> Option<Vec2> {
 
 /// Where the pen is: the tracked light, or a pinching hand's fingertips.
 fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<Vec2> {
-    let (scan, vision) = (inputs.scan.as_ref()?, inputs.vision.as_ref()?);
+    let vision = inputs.vision.as_ref()?;
     let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
     match input {
-        PaintInput::Light => seen.spot.and_then(|(p, _)| to_source(scan, p, size)),
+        PaintInput::Light => {
+            let scan = inputs.scan.as_ref()?;
+            seen.spot.and_then(|(p, _)| to_source(scan, p, size))
+        }
         PaintInput::Hand => {
             let pinching = seen
                 .gestures
@@ -342,9 +348,49 @@ fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<
             if !pinching {
                 return None;
             }
-            to_source(scan, lumap_vision::gestures::pinch_point(hand), size)
+            let tip = lumap_vision::gestures::pinch_point(hand);
+            if inputs.own_camera {
+                let (cw, ch) = (f64::from(seen.size.0), f64::from(seen.size.1));
+                if cw <= 0.0 || ch <= 0.0 {
+                    return None;
+                }
+                return Some(Vec2::new(
+                    (tip.x / cw * f64::from(size.0))
+                        .clamp(0.0, f64::from(size.0.saturating_sub(1))),
+                    (tip.y / ch * f64::from(size.1))
+                        .clamp(0.0, f64::from(size.1.saturating_sub(1))),
+                ));
+            }
+            let scan = inputs.scan.as_ref()?;
+            to_source(scan, tip, size)
         }
     }
+}
+
+/// Maps a pinching fingertip `tip` in `vision_cam` coordinates (`cam_size`) onto normalised
+/// projector coordinates (`[0..1]^2`) for `scan`, avoiding cross-camera `scan.corr` warping when
+/// `vision_cam` is a dedicated drawing camera different from `scan.stats.camera`.
+#[must_use]
+pub(super) fn map_hand_to_projector(
+    scan: &ScanData,
+    tip: Vec2,
+    cam_size: (u32, u32),
+    vision_cam: Option<&str>,
+) -> Option<Vec2> {
+    let separate_draw_cam =
+        vision_cam.is_some_and(|c| !scan.stats.camera.is_empty() && c != scan.stats.camera);
+    if separate_draw_cam && cam_size.0 > 0 && cam_size.1 > 0 {
+        return Some(Vec2::new(
+            (tip.x / f64::from(cam_size.0)).clamp(0.0, 1.0),
+            (tip.y / f64::from(cam_size.1)).clamp(0.0, 1.0),
+        ));
+    }
+    scan.corr.sample(tip).map(|p| {
+        Vec2::new(
+            p.x / f64::from(scan.corr.proj_w),
+            p.y / f64::from(scan.corr.proj_h),
+        )
+    })
 }
 
 /// People's shadows in source pixels (empty without a scan or a camera).
@@ -547,9 +593,20 @@ impl Runtime {
                 }
                 _ => continue,
             };
+            let scan = editor.scans.get(&projector);
+            let draw_dev = editor.project.camera.draw_device.as_str();
+            let own_camera = matches!(
+                &kind,
+                SourceKind::Paint {
+                    input: PaintInput::Hand,
+                    ..
+                }
+            ) && !draw_dev.is_empty()
+                && scan.as_ref().is_none_or(|s| s.stats.camera != draw_dev);
             let inputs = Inputs {
-                scan: editor.scans.get(&projector),
+                scan,
                 vision: vision.cloned(),
+                own_camera,
             };
             let same_kind = self
                 .attached
@@ -690,5 +747,37 @@ mod tests {
         assert!(src.is_live());
         src.configure(&kind);
         drop(src);
+    }
+
+    #[test]
+    fn hand_paint_with_own_draw_device_maps_through_drawing_camera_directly() {
+        let mut seen = crate::editor::vision::Seen {
+            size: (200, 100),
+            ..Default::default()
+        };
+        seen.gestures.push(lumap_vision::gestures::GestureReading {
+            gesture: lumap_core::cammap::Gesture::Pinch,
+            value: 1.0,
+        });
+        let mut lm = [Vec2::new(0.0, 0.0); 21];
+        lm[4] = Vec2::new(100.0, 50.0);
+        lm[8] = Vec2::new(100.0, 50.0);
+        seen.hands.push(lumap_vision::gestures::HandPose {
+            landmarks: lm,
+            handedness: 1.0,
+            score: 0.99,
+        });
+        let shared = Arc::new(VisionShared::default());
+        *shared.seen.lock().unwrap() = seen;
+        let inputs = Inputs {
+            scan: None,
+            vision: Some(shared),
+            own_camera: true,
+        };
+        let pt = pen_position(&inputs, PaintInput::Hand, (600, 300)).unwrap();
+        assert!(
+            (pt.x - 300.0).abs() < 2.0 && (pt.y - 150.0).abs() < 2.0,
+            "{pt:?}"
+        );
     }
 }

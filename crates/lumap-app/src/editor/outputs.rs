@@ -503,7 +503,13 @@ pub fn show_output_windows(
                         .request_repaint_after(std::time::Duration::from_millis(16));
                 }
                 if !editor.project.blackout {
-                    if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
+                    if let Some((rem, total, msg)) =
+                        editor.countdown_remaining(editor.sources.time())
+                    {
+                        draw_countdown(ui.painter(), rect, rem, total, msg);
+                        ui.ctx()
+                            .request_repaint_after(std::time::Duration::from_millis(16));
+                    } else if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
                         draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
                         ui.ctx()
                             .request_repaint_after(std::time::Duration::from_millis(16));
@@ -634,6 +640,65 @@ fn draw_wall_toast(
         galley,
         egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
     );
+}
+
+/// Renders a dark-backdrop pre-show countdown ring + remaining seconds on projector outputs.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn draw_countdown(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    remaining_secs: f64,
+    total_secs: f64,
+    message: &str,
+) {
+    if rect.width() < 80.0 || rect.height() < 60.0 {
+        return;
+    }
+    painter.rect_filled(
+        rect,
+        0.0,
+        egui::Color32::from_rgba_unmultiplied(8, 10, 9, 210),
+    );
+    let c = rect.center();
+    let r = (rect.height() * 0.16).clamp(24.0, 96.0);
+    painter.circle_stroke(
+        c,
+        r,
+        egui::Stroke::new((r * 0.11).max(3.0), egui::Color32::from_rgb(38, 44, 41)),
+    );
+    let frac = (remaining_secs / total_secs.max(0.1)).clamp(0.0, 1.0);
+    let segs = 48usize;
+    let lit_segs = ((frac * segs as f64).round() as usize).min(segs);
+    if lit_segs > 0 {
+        let pts: Vec<egui::Pos2> = (0..=lit_segs)
+            .map(|i| {
+                let a =
+                    -std::f32::consts::FRAC_PI_2 + (i as f32 / segs as f32) * std::f32::consts::TAU;
+                egui::pos2(c.x + r * a.cos(), c.y + r * a.sin())
+            })
+            .collect();
+        painter.add(egui::Shape::line(
+            pts,
+            egui::Stroke::new((r * 0.12).max(3.5), crate::theme::SIGNAL),
+        ));
+    }
+    let digits = format!("{}", remaining_secs.ceil().max(0.0) as u32);
+    painter.text(
+        c,
+        egui::Align2::CENTER_CENTER,
+        digits,
+        egui::FontId::proportional((r * 0.95).max(20.0)),
+        egui::Color32::WHITE,
+    );
+    if !message.is_empty() {
+        painter.text(
+            egui::pos2(c.x, c.y + r + (rect.height() * 0.05).max(18.0)),
+            egui::Align2::CENTER_TOP,
+            message,
+            egui::FontId::proportional((rect.height() * 0.038).clamp(14.0, 32.0)),
+            crate::theme::SIGNAL,
+        );
+    }
 }
 
 #[cfg(test)]

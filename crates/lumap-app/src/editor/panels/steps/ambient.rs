@@ -477,6 +477,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     }
     ui.add_space(6.0);
     add_row(ui, editor);
+    ui.add_space(6.0);
+    super::ambient_widgets::gallery_ui(ui, editor);
     ui.add_space(8.0);
     crate::theme::section_header(ui, "Timing, style & daylight");
     ambient_tuning_section(ui, editor, &a, today_sun, actions);

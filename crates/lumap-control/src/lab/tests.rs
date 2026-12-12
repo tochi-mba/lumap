@@ -151,7 +151,8 @@ fn the_app_answers_with_json_png_and_errors() {
         pending.request,
         LabRequest::Camera {
             settle_ms: None,
-            frames: Some(5)
+            frames: Some(5),
+            camera: None,
         }
     );
     pending.reply(Reply::Png(PNG.to_vec()));
@@ -437,6 +438,7 @@ fn timeouts_and_statuses() {
     let photo = LabRequest::Camera {
         settle_ms: Some(0),
         frames: Some(1),
+        camera: None,
     };
     assert_eq!(config.timeout(&photo), Duration::from_secs(60));
     for long in [
