@@ -322,6 +322,7 @@ impl Editor {
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.game_reactive_rgb = None;
+        self.sources.remove_source(GAME_SOURCE_ID);
         self.trigger_rumble(RumblePulse::STOP);
         self.edit(|p| p.game.enabled = false);
         self.invalidate_frame_scenes();
@@ -330,7 +331,7 @@ impl Editor {
 
     /// Refreshes only [`GAME_SOURCE_ID`] in `self.sources` without polling unrelated sources.
     pub fn poll_game_source(&mut self) {
-        self.sources.poll_shown(|id| id == GAME_SOURCE_ID);
+        self.sources.poll_one(GAME_SOURCE_ID);
     }
 
     /// Launches a waiting Room Breaker ball immediately (e.g. from a canvas click or UI button).

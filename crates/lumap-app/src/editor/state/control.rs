@@ -22,7 +22,7 @@ impl Editor {
             .map(String::as_str)
             .collect();
         let ok = match segs.as_slice() {
-            ["cue", "go"] => self.cue_go_next(now).is_some(),
+            ["cue", "go"] => self.cue_go_with_countdown(None, now),
             ["cue", "stop"] => {
                 self.cue_stop();
                 true
@@ -55,6 +55,7 @@ impl Editor {
                     self.dirty = true;
                     if self.project.blackout {
                         self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
+                        self.jukebox.stop();
                     }
                     // A hand on a fader keeps the ambient scene waiting; its own values do not.
                     if segs.first() != Some(&"ambient") && !self.ambient.showing() {
@@ -75,7 +76,7 @@ impl Editor {
         if ok {
             self.ambient_on_since = None;
             self.last_patch = Some(format!("{} = {:?}", patch.address, patch.value));
-            self.remote_dirty = true;
+            self.invalidate_frame_scenes();
         }
         ok
     }
@@ -126,6 +127,7 @@ impl Editor {
         let ok = self.set_param("/show/blackout", value);
         if self.project.blackout {
             self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
+            self.jukebox.stop();
         }
         self.commit();
         ok
@@ -350,7 +352,7 @@ impl Editor {
         for c in commands {
             let ok = match c {
                 RemoteCommand::Param(p) => self.handle_control(&p, now),
-                RemoteCommand::CueGo(None) => self.cue_go_next(now).is_some(),
+                RemoteCommand::CueGo(None) => self.cue_go_with_countdown(None, now),
                 RemoteCommand::CueGo(Some(id)) => self.cue_go_id(&id, now),
                 RemoteCommand::CueStop => {
                     self.cue_stop();

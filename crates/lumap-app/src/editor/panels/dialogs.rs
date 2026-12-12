@@ -12,21 +12,45 @@ pub fn dialogs(
     actions: &mut Actions,
 ) {
     if let Some(auto) = editor.recovery.clone() {
-        let modified_note = std::fs::metadata(&auto)
-            .and_then(|m| m.modified())
-            .ok()
-            .and_then(|t| t.elapsed().ok())
-            .map_or_else(String::new, |age| {
-                let s = age.as_secs();
-                let when = if s < 60 {
-                    format!("{s}s ago")
-                } else if s < 3600 {
-                    format!("{}m ago", s / 60)
-                } else {
-                    format!("{}h ago", s / 3600)
-                };
-                format!("Saved {when}\n")
-            });
+        #[derive(Clone)]
+        struct CachedAge {
+            path: std::path::PathBuf,
+            at: f64,
+            note: String,
+        }
+        let t = ctx.input(|i| i.time);
+        let age_id = egui::Id::NULL.with("lumap-recover-age-cache");
+        let modified_note = match ctx.data(|d| d.get_temp::<CachedAge>(age_id)) {
+            Some(hit) if hit.path == auto && (t - hit.at).abs() < 1.0 => hit.note,
+            _ => {
+                let note = std::fs::metadata(&auto)
+                    .and_then(|m| m.modified())
+                    .ok()
+                    .and_then(|mt| mt.elapsed().ok())
+                    .map_or_else(String::new, |age| {
+                        let s = age.as_secs();
+                        let when = if s < 60 {
+                            format!("{s}s ago")
+                        } else if s < 3600 {
+                            format!("{}m ago", s / 60)
+                        } else {
+                            format!("{}h ago", s / 3600)
+                        };
+                        format!("Saved {when}\n")
+                    });
+                ctx.data_mut(|d| {
+                    d.insert_temp(
+                        age_id,
+                        CachedAge {
+                            path: auto.clone(),
+                            at: t,
+                            note: note.clone(),
+                        },
+                    );
+                });
+                note
+            }
+        };
         let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 440.0);
         egui::Modal::new(egui::Id::unique("lumap-recover-autosave"))
             .frame(crate::theme::modal_frame())

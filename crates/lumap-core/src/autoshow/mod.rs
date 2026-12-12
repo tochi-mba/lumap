@@ -669,8 +669,6 @@ fn cue_list(
             continue;
         }
         scenes += 1;
-        values.insert("/show/blackout".to_string(), ParamValue::Bool(false));
-        values.insert("/show/master".to_string(), ParamValue::Number(1.0));
         for id in own.iter().chain(layers) {
             let level = lit.get(id).copied().unwrap_or(0.0);
             values.insert(opacity(id), ParamValue::Number(level));

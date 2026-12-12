@@ -64,7 +64,7 @@ pub struct Cue {
 
 /// Addresses a cue captures, for one project.
 pub fn live_addresses(project: &Project) -> Vec<String> {
-    let mut out = vec!["/show/blackout".to_string(), "/show/master".to_string()];
+    let mut out = Vec::new();
     for s in &project.surfaces {
         out.push(format!("/surface/{}/opacity", s.id));
         out.push(format!("/surface/{}/visible", s.id));
@@ -91,8 +91,6 @@ pub fn live_addresses(project: &Project) -> Vec<String> {
 pub fn capture(project: &Project) -> BTreeMap<String, ParamValue> {
     use ParamValue::{Bool, Number};
     let mut out = BTreeMap::new();
-    out.insert("/show/blackout".into(), Bool(project.blackout));
-    out.insert("/show/master".into(), Number(project.master));
     for s in &project.surfaces {
         out.insert(format!("/surface/{}/opacity", s.id), Number(s.opacity));
         out.insert(format!("/surface/{}/visible", s.id), Bool(s.visible));
@@ -226,11 +224,15 @@ impl CueRunner {
         let mut from = BTreeMap::new();
         let mut entries = Vec::with_capacity(cue.values.len());
         for (k, v) in &cue.values {
-            let start = live.get(k).cloned();
+            let addr = ParamAddress::parse(k).ok();
+            let start = live
+                .get(k)
+                .cloned()
+                .or_else(|| addr.as_ref().and_then(|a| project.get_param(a)));
             if let Some(ref sv) = start {
                 from.insert(k.clone(), sv.clone());
             }
-            if let Ok(addr) = ParamAddress::parse(k) {
+            if let Some(addr) = addr {
                 entries.push((addr, start, v.clone()));
             }
         }
@@ -433,7 +435,8 @@ mod tests {
     fn capture_covers_every_live_address() {
         let p = project_with_cues();
         let addrs = live_addresses(&p);
-        assert!(addrs.contains(&"/show/master".to_string()));
+        assert!(!addrs.contains(&"/show/blackout".to_string()));
+        assert!(!addrs.contains(&"/show/master".to_string()));
         assert!(addrs.contains(&"/surface/logo/visible".to_string()));
         assert!(addrs.contains(&"/output/left/gamma".to_string()));
         assert!(addrs.contains(&"/source/clip/speed".to_string()));

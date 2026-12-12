@@ -168,6 +168,7 @@ impl LumapApp {
             return;
         }
         self.rescan_displays = true;
+        self.displays_listed = None;
         if self.editor.project.outputs.is_empty() {
             if self.monitors.len() > 1 {
                 self.editor.create_outputs_for_monitors_excluding(

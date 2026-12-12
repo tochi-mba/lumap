@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: map
 files: [crates/lumap-app/src/editor/canvas.rs, crates/lumap-app/src/editor/handles.rs, crates/lumap-app/src/editor/panels/inspectors.rs, crates/lumap-app/src/editor/state/objects.rs]
-depends: [overhaul-p3-scene-outliner-groups, overhaul-p0-mask-uv-coords]
+depends: [overhaul-p3-scene-outliner-groups]
 added: 2026-12-12
 ---
 Bring canvas manipulation up to MadMapper/Figma ergonomics across selection, snapping, Bezier, pan/zoom, and masks.

@@ -273,14 +273,11 @@ fn focus_map_and_preview_focus_switch_once_the_scan_measured_focus() {
     };
     assert_eq!(
         focus(&h),
-        (false, true),
-        "Room preview starts on automatically"
+        (false, false),
+        "Room preview starts off to keep idle CPU low"
     );
     click(&mut h, "Overlays");
     click(&mut h, "Focus map");
-    assert_eq!(focus(&h), (true, true));
-    click(&mut h, "Overlays");
-    click(&mut h, "Room preview");
     assert_eq!(focus(&h), (true, false));
     click(&mut h, "Overlays");
     click(&mut h, "Room preview");

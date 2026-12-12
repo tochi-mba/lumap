@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: show
 files: [crates/lumap-app/src/editor/panels/show_mode.rs, crates/lumap-app/src/editor/panels/steps/show.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs, crates/lumap-app/src/editor/panels/golive.rs, crates/lumap-app/src/editor/state/readiness.rs, crates/lumap-core/src/midimap.rs]
-depends: [overhaul-p2-five-workspace-shell, overhaul-p0-showmode-blackout-safety]
+depends: [overhaul-p2-five-workspace-shell]
 added: 2026-12-12
 ---
 Unify fragmented live show controls into a confident QLab/Ableton-grade Perform Console.

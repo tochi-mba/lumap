@@ -678,62 +678,86 @@ impl SourceSet {
     /// [rests](FrameSource::rests) while nothing shows it keeps its last picture: a show with
     /// dozens of looks stacked dark on a surface only pays for the ones that are lit.
     pub fn poll_shown(&mut self, shown: impl Fn(&str) -> bool) {
-        for (id, src) in &mut self.sources {
-            if !src.is_live() && !src.rests() && self.cache.contains_key(id) {
-                self.source_ms.remove(id);
-                continue;
+        let ids: Vec<String> = self.sources.keys().cloned().collect();
+        for id in ids {
+            let is_shown = shown(&id);
+            self.poll_entry(&id, is_shown);
+        }
+    }
+
+    /// Polls a single named source in place without touching unrelated sources.
+    pub fn poll_one(&mut self, id: &str) {
+        if self.sources.contains_key(id) {
+            self.poll_entry(id, true);
+        }
+    }
+
+    /// Removes a runtime source and clears its cached frame/timing state.
+    pub fn remove_source(&mut self, id: &str) -> bool {
+        self.cache.remove(id);
+        self.source_ms.remove(id);
+        self.opened_kinds.remove(id);
+        self.sources.remove(id).is_some()
+    }
+
+    fn poll_entry(&mut self, id: &str, shown_flag: bool) {
+        let Some(src) = self.sources.get_mut(id) else {
+            return;
+        };
+        if !src.is_live() && !src.rests() && self.cache.contains_key(id) {
+            self.source_ms.remove(id);
+            return;
+        }
+        if src.rests() && self.cache.contains_key(id) && !shown_flag {
+            src.rest(self.time);
+            self.source_ms.remove(id);
+            return;
+        }
+        let started = std::time::Instant::now();
+        if let Some(mut f) = src.frame(self.time) {
+            let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
+            self.source_ms
+                .entry(id.to_string())
+                .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
+                .or_insert(elapsed_ms);
+            let is_ambient_widget = matches!(
+                self.opened_kinds.get(id),
+                Some(
+                    SourceKind::Clock { .. }
+                        | SourceKind::Notifications { .. }
+                        | SourceKind::NoticeGlow { .. }
+                        | SourceKind::DeviceStatus(_)
+                        | SourceKind::NowPlaying(_)
+                )
+            );
+            if is_ambient_widget {
+                if let Some(pack) = self
+                    .source_style_overrides
+                    .get(id)
+                    .or(self.style_pack.as_ref())
+                {
+                    let mut styled = (*f).clone();
+                    style_pack::apply_pack_to_frame(&mut styled, pack, self.time);
+                    f = Arc::new(styled);
+                }
             }
-            if src.rests() && self.cache.contains_key(id) && !shown(id) {
-                src.rest(self.time);
-                self.source_ms.remove(id);
-                continue;
-            }
-            let started = std::time::Instant::now();
-            if let Some(mut f) = src.frame(self.time) {
-                let elapsed_ms = started.elapsed().as_secs_f32() * 1000.0;
-                self.source_ms
-                    .entry(id.clone())
-                    .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
-                    .or_insert(elapsed_ms);
-                let is_ambient_widget = matches!(
+            if let Some(adapt) = self.room_light {
+                let is_post_widget = matches!(
                     self.opened_kinds.get(id),
                     Some(
-                        SourceKind::Clock { .. }
-                            | SourceKind::Notifications { .. }
+                        SourceKind::Notifications { .. }
                             | SourceKind::NoticeGlow { .. }
                             | SourceKind::DeviceStatus(_)
                             | SourceKind::NowPlaying(_)
                     )
                 );
-                if is_ambient_widget {
-                    if let Some(pack) = self
-                        .source_style_overrides
-                        .get(id)
-                        .or(self.style_pack.as_ref())
-                    {
-                        let mut styled = (*f).clone();
-                        style_pack::apply_pack_to_frame(&mut styled, pack, self.time);
-                        f = Arc::new(styled);
-                    }
+                if is_post_widget {
+                    let mut adjusted = (*f).clone();
+                    adapt.apply_to_frame(&mut adjusted);
+                    f = Arc::new(adjusted);
                 }
-                if let Some(adapt) = self.room_light {
-                    let is_post_widget = matches!(
-                        self.opened_kinds.get(id),
-                        Some(
-                            SourceKind::Notifications { .. }
-                                | SourceKind::NoticeGlow { .. }
-                                | SourceKind::DeviceStatus(_)
-                                | SourceKind::NowPlaying(_)
-                        )
-                    );
-                    if is_post_widget {
-                        let mut adjusted = (*f).clone();
-                        adapt.apply_to_frame(&mut adjusted);
-                        f = Arc::new(adjusted);
-                    }
-                }
-                self.cache.insert(id.clone(), f);
             }
+            self.cache.insert(id.to_string(), f);
         }
     }
 

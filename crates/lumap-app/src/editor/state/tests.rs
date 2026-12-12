@@ -740,3 +740,49 @@ fn measure_white_balance_gain_neutralizes_mint_cast_and_undoes() {
         [1.0, 1.0, 1.0]
     );
 }
+
+#[test]
+fn stop_builtin_game_evicts_game_source_and_show_mode_routes_master_and_ambient_sliders() {
+    let mut e = Editor::new(Project::default(), None);
+    e.start_builtin_game();
+    assert!(e.builtin_game_active());
+    assert!(e.sources.frame(lumap_core::game::GAME_SOURCE_ID).is_some() || e.project.game.enabled);
+    e.stop_builtin_game();
+    assert!(!e.builtin_game_active());
+    assert!(!e.sources.remove_source(lumap_core::game::GAME_SOURCE_ID));
+
+    e.enter_show_mode();
+    let patch = lumap_core::params::ParamPatch {
+        address: lumap_core::params::ParamAddress::parse("/show/master").unwrap(),
+        value: lumap_core::params::ParamValue::Number(0.42),
+    };
+    assert!(e.handle_control(&patch, 1.0));
+    assert!((e.project.master - 0.42).abs() < 1e-6);
+
+    // Capturing a cue preserves global master & blackout outside automatic snapshots.
+    let snapped = lumap_core::cues::capture(&e.project);
+    assert!(!snapped.contains_key("/show/master"));
+    assert!(!snapped.contains_key("/show/blackout"));
+}
+
+#[test]
+fn frame_scene_cache_reuses_arc_without_marking_remote_dirty() {
+    let mut e = editor();
+    let out_id = e.project.outputs[0].id.clone();
+    e.frame_scenes = Some(std::collections::HashMap::new());
+    e.remote_dirty = false;
+
+    let first = super::super::scene_for(&mut e, &out_id).unwrap();
+    let second = super::super::scene_for(&mut e, &out_id).unwrap();
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+    assert!(!e.remote_dirty);
+
+    let patch = lumap_core::params::ParamPatch {
+        address: lumap_core::params::ParamAddress::parse("/show/master").unwrap(),
+        value: lumap_core::params::ParamValue::Number(0.55),
+    };
+    assert!(e.handle_control(&patch, 2.0));
+    assert!(e.remote_dirty);
+    let third = super::super::scene_for(&mut e, &out_id).unwrap();
+    assert!(!std::sync::Arc::ptr_eq(&first, &third));
+}

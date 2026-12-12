@@ -8,10 +8,22 @@ use std::sync::Arc;
 /// Longest side of a thumbnail texture.
 pub const THUMB_SIZE: u32 = 160;
 
-/// Caches one texture per source, re-uploaded only when the frame changes.
+/// Minimum interval between re-downscaling live changing frames for the same source thumbnail.
+const LIVE_THUMB_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Caches one texture per source, re-uploaded only when the frame changes (throttled to <= 4 Hz
+/// for large live frames so 1080p thumbnails never stall the UI thread).
 #[derive(Default)]
 pub struct Thumbnails {
-    textures: HashMap<String, ((usize, u32, u32, u64), egui::TextureHandle, (u32, u32))>,
+    textures: HashMap<
+        String,
+        (
+            (usize, u32, u32, u64),
+            egui::TextureHandle,
+            (u32, u32),
+            std::time::Instant,
+        ),
+    >,
 }
 
 /// Lightweight content fingerprint so a freed-and-reused [`Arc<Frame>`] pointer at the same
@@ -51,22 +63,31 @@ impl Thumbnails {
             frame.height,
             frame_fingerprint(frame),
         );
-        if let Some((k, tex, size)) = self.textures.get(id) {
-            if *k == key {
+        let now = std::time::Instant::now();
+        if let Some((k, tex, size, updated_at)) = self.textures.get(id) {
+            let large_live = frame.width.saturating_mul(frame.height) > 320 * 240;
+            if *k == key
+                || (large_live && now.saturating_duration_since(*updated_at) < LIVE_THUMB_INTERVAL)
+            {
                 return (tex.id(), *size);
             }
         }
-        let image = downscale(frame, THUMB_SIZE);
+        let image = if frame.width.saturating_mul(frame.height) > 320 * 240 {
+            downscale_rgba(&frame.rgba, frame.width, frame.height, THUMB_SIZE)
+        } else {
+            downscale(frame, THUMB_SIZE)
+        };
         let size = (image.width() as u32, image.height() as u32);
-        if let Some((k, tex, sz)) = self.textures.get_mut(id) {
+        if let Some((k, tex, sz, updated_at)) = self.textures.get_mut(id) {
             tex.set(image, egui::TextureOptions::LINEAR);
             *k = key;
             *sz = size;
+            *updated_at = now;
             return (tex.id(), *sz);
         }
         let tex = ctx.load_texture(format!("thumb:{id}"), image, egui::TextureOptions::LINEAR);
         let tid = tex.id();
-        self.textures.insert(id.to_string(), (key, tex, size));
+        self.textures.insert(id.to_string(), (key, tex, size, now));
         (tid, size)
     }
 

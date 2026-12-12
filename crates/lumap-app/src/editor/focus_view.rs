@@ -26,6 +26,7 @@ use std::sync::Arc;
 const CELLS: u32 = 160;
 
 /// The two toggles and what they keep.
+#[derive(Default)]
 pub struct FocusView {
     /// Lay the measured focus over the canvas.
     pub map: bool,
@@ -43,20 +44,6 @@ pub struct FocusView {
     optics: HashMap<String, (usize, Arc<RoomOptics>, bool)>,
     /// The heat layer's texture, keyed by the field it shows.
     heat: Option<(usize, egui::TextureHandle)>,
-}
-
-impl Default for FocusView {
-    fn default() -> Self {
-        Self {
-            map: false,
-            preview: true,
-            pause_simulation: false,
-            hover: None,
-            fields: HashMap::new(),
-            optics: HashMap::new(),
-            heat: None,
-        }
-    }
 }
 
 impl FocusView {
@@ -403,7 +390,7 @@ mod tests {
         assert_eq!(reading(None), "not read by the scan");
         assert_eq!(
             FocusView::default().state(),
-            serde_json::json!({ "map": false, "preview": true, "hover": null })
+            serde_json::json!({ "map": false, "preview": false, "hover": null })
         );
     }
 }

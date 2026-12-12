@@ -270,7 +270,11 @@ fn non_finite_numbers_are_refused_everywhere() {
         .filter(|(_, v)| matches!(v, ParamValue::Number(_)))
         .map(|(a, _)| a)
         .collect();
-    addresses.extend(["/surface/logo/z".into(), "/surface/logo/corner/0/x".into()]);
+    addresses.extend([
+        "/show/master".into(),
+        "/surface/logo/z".into(),
+        "/surface/logo/corner/0/x".into(),
+    ]);
     assert!(addresses.iter().any(|a| a == "/show/master"));
     for a in &addresses {
         for v in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {

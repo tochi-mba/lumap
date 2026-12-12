@@ -105,6 +105,10 @@ pub enum Overlay {
     GreySteps,
     /// Flat white, so any visible seam is the blend's fault.
     BlendCheck,
+    /// Checkerboard pattern for lens/keystone verification.
+    Checker,
+    /// Solid black output test pattern.
+    Black,
 }
 
 impl Overlay {
@@ -125,6 +129,8 @@ impl Overlay {
             Self::Bars => "Colour bars",
             Self::GreySteps => "Grey steps",
             Self::BlendCheck => "Blend check (white)",
+            Self::Checker => "Checker",
+            Self::Black => "Black",
         }
     }
 }

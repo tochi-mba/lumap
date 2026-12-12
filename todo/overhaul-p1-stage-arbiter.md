@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: arch
 files: [crates/lumap-app/src/editor/helpers.rs, crates/lumap-app/src/editor/state/mod.rs, crates/lumap-app/src/editor/state/game.rs, crates/lumap-app/src/editor/state/ambient.rs, crates/lumap-app/src/editor/panels/shell.rs]
-depends: [overhaul-p0-showmode-blackout-safety, overhaul-p0-perf-sources-thumbs]
+depends: []
 added: 2026-12-12
 ---
 Replace scattered precedence rules and ad-hoc `yield_stage_for_content` patches with a single authoritative `StageArbiter`.

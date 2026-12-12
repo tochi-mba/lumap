@@ -389,6 +389,60 @@ impl WarpKind {
         }
     }
 
+    /// Maps a surface-local coordinate `uv` in `[0, 1]^2` into normalised output space.
+    #[must_use]
+    pub fn uv_to_output(&self, uv: Vec2) -> Vec2 {
+        match self {
+            Self::Quad(q) => q.homography().ok().and_then(|h| h.map(uv)).unwrap_or(uv),
+            Self::Bezier(b) => b.evaluate(uv.x, uv.y),
+        }
+    }
+
+    /// Unmaps a normalised output point `p` into surface-local UV space `[0, 1]^2`.
+    #[must_use]
+    pub fn output_to_uv(&self, p: Vec2) -> Option<Vec2> {
+        match self {
+            Self::Quad(q) => q.homography().ok().and_then(|h| h.unmap(p)),
+            Self::Bezier(b) => {
+                b.validate().ok()?;
+                let n = 16;
+                let (mut best_u, mut best_v) = (0.5, 0.5);
+                let mut best_d2 = f64::INFINITY;
+                for j in 0..=n {
+                    let v = f64::from(j) / f64::from(n);
+                    for i in 0..=n {
+                        let u = f64::from(i) / f64::from(n);
+                        let q = b.evaluate(u, v);
+                        let diff = q - p;
+                        let d2 = diff.dot(diff);
+                        if d2 < best_d2 {
+                            best_d2 = d2;
+                            best_u = u;
+                            best_v = v;
+                        }
+                    }
+                }
+                let mut step = 0.5 / f64::from(n);
+                for _ in 0..14 {
+                    for (du, dv) in [(-1.0, 0.0), (1.0, 0.0), (0.0, -1.0), (0.0, 1.0)] {
+                        let u = (best_u + du * step).clamp(0.0, 1.0);
+                        let v = (best_v + dv * step).clamp(0.0, 1.0);
+                        let q = b.evaluate(u, v);
+                        let diff = q - p;
+                        let d2 = diff.dot(diff);
+                        if d2 < best_d2 {
+                            best_d2 = d2;
+                            best_u = u;
+                            best_v = v;
+                        }
+                    }
+                    step *= 0.5;
+                }
+                Some(Vec2::new(best_u, best_v))
+            }
+        }
+    }
+
     /// Centre of the control points' bounding box.
     pub fn centre(&self) -> Vec2 {
         let pts = self.points();
@@ -798,5 +852,26 @@ mod tests {
             prop_assert_eq!(b.evaluate(1.0, 1.0), b.point(3, 3).unwrap());
             prop_assert_eq!(b.evaluate(0.0, 1.0), b.point(0, 3).unwrap());
         }
+    }
+
+    #[test]
+    fn uv_to_output_and_output_to_uv_roundtrip_for_quad_and_bezier() {
+        let quad = WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.2, 0.3),
+                Vec2::new(0.7, 0.25),
+                Vec2::new(0.8, 0.8),
+                Vec2::new(0.25, 0.85),
+            ],
+        });
+        let uv = Vec2::new(0.4, 0.6);
+        let out = quad.uv_to_output(uv);
+        let back = quad.output_to_uv(out).unwrap();
+        assert!((back.x - uv.x).abs() < 1e-6 && (back.y - uv.y).abs() < 1e-6);
+
+        let bez = WarpKind::Bezier(BezierMesh::flat(2, 2).unwrap());
+        let out_b = bez.uv_to_output(uv);
+        let back_b = bez.output_to_uv(out_b).unwrap();
+        assert!((back_b.x - uv.x).abs() < 1e-3 && (back_b.y - uv.y).abs() < 1e-3);
     }
 }

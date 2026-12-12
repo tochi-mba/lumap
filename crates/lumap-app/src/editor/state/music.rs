@@ -58,6 +58,7 @@ impl Editor {
             },
             now,
         );
+        self.invalidate_frame_scenes();
         true
     }
 
@@ -129,6 +130,7 @@ impl Editor {
         self.jukebox.stop();
         let now = self.sources.time();
         self.ambient.activity(now, false);
+        self.invalidate_frame_scenes();
     }
 
     /// Plays the music from its beginning, without the cues, to hear it (and stops it when it
@@ -189,7 +191,11 @@ impl Editor {
             }
         }
         let base = self.base_dir();
-        if let Some(wait) = self.jukebox.tick(&self.project.soundtrack, &base, now) {
+        if self.project.blackout {
+            if self.jukebox.playing() {
+                self.jukebox.stop();
+            }
+        } else if let Some(wait) = self.jukebox.tick(&self.project.soundtrack, &base, now) {
             self.cues.delay(wait);
         }
         if let Some(why) = self.jukebox.trouble.take() {

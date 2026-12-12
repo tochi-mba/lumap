@@ -126,6 +126,7 @@ impl LumapApp {
                     Ok(mut next) => {
                         self.reset_placed_check();
                         next.adopt_services(&mut self.editor);
+                        next.show_mode = self.editor.show_mode;
                         next.open_outputs = self.editor.open_outputs.clone();
                         self.editor = next;
                         self.canvas.reset_view();

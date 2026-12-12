@@ -191,17 +191,25 @@ pub fn mask_glare_spot(
         for sid in &target_ids {
             if let Some(s) = p.surface_mut(sid) {
                 let (x0, y0, x1, y1) = (norm_rect[0], norm_rect[1], norm_rect[2], norm_rect[3]);
-                s.masks.push(Mask {
-                    points: vec![
-                        Vec2::new(x0, y0),
-                        Vec2::new(x1, y0),
-                        Vec2::new(x1, y1),
-                        Vec2::new(x0, y1),
-                    ],
-                    feather: 0.03,
-                    subtract: true,
-                });
-                added = true;
+                let raw = [
+                    Vec2::new(x0, y0),
+                    Vec2::new(x1, y0),
+                    Vec2::new(x1, y1),
+                    Vec2::new(x0, y1),
+                ];
+                let pts: Vec<Vec2> = raw
+                    .into_iter()
+                    .filter_map(|pt| s.warp.output_to_uv(pt))
+                    .map(|uv| Vec2::new(uv.x.clamp(0.0, 1.0), uv.y.clamp(0.0, 1.0)))
+                    .collect();
+                if pts.len() >= 3 {
+                    s.masks.push(Mask {
+                        points: pts,
+                        feather: 0.03,
+                        subtract: true,
+                    });
+                    added = true;
+                }
             }
         }
     });
@@ -251,5 +259,42 @@ pub(super) fn advance_wait(
             pending.reply(lumap_control::lab::Reply::Error(500, e));
             None
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mask_glare_spot_unmaps_projector_rect_into_surface_uv() {
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let pid = e.project.outputs[0].id.clone();
+        let sid = e.project.surfaces[0].id.clone();
+        e.edit(|p| {
+            let s = p.surface_mut(&sid).unwrap();
+            s.output = pid.clone();
+            s.masks.clear();
+            s.warp = lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad {
+                corners: [
+                    Vec2::new(0.2, 0.2),
+                    Vec2::new(0.6, 0.2),
+                    Vec2::new(0.6, 0.6),
+                    Vec2::new(0.2, 0.6),
+                ],
+            });
+        });
+        assert!(mask_glare_spot(
+            &mut e,
+            &pid,
+            Some(&sid),
+            [0.3, 0.3, 0.5, 0.5]
+        ));
+        let mask = &e.project.surface(&sid).unwrap().masks[0];
+        assert!((mask.points[0].x - 0.25).abs() < 1e-6);
+        assert!((mask.points[0].y - 0.25).abs() < 1e-6);
+        assert!((mask.points[2].x - 0.75).abs() < 1e-6);
+        assert!((mask.points[2].y - 0.75).abs() < 1e-6);
     }
 }
