@@ -230,7 +230,7 @@ fn control_tab(
         "Phone remote",
         if remote.is_some() { "On" } else { "Off" },
         remote.is_some(),
-        |ui| phone(ui, remote.as_deref(), state, actions),
+        |ui| phone(ui, remote.as_deref(), editor.remote_pin(), state, actions),
     );
     let osc = editor.osc.as_ref().map(|s| s.local_addr().port());
     let osc_pill = osc.map_or_else(|| "Off".to_string(), |p| format!("Port {p}"));
@@ -299,8 +299,14 @@ pub(super) fn card(
     ui.add_space(8.0);
 }
 
-/// The phone remote: a port, start and stop, and the address with a QR code to scan.
-fn phone(ui: &mut egui::Ui, url: Option<&str>, state: &mut PanelState, actions: &mut Actions) {
+/// The phone remote: a port, start and stop, pairing PIN, and the address with a QR code.
+fn phone(
+    ui: &mut egui::Ui,
+    url: Option<&str>,
+    pin: Option<&str>,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     ui.horizontal_wrapped(|ui| {
         let label = ui.label("Remote port");
         ui.add(egui::DragValue::new(&mut state.remote_port).range(0..=65535))
@@ -322,6 +328,13 @@ fn phone(ui: &mut egui::Ui, url: Option<&str>, state: &mut PanelState, actions: 
         return;
     };
     ui.label(RichText::new(url).monospace().color(crate::theme::SIGNAL));
+    if let Some(pin) = pin {
+        ui.label(
+            RichText::new(format!("Pairing PIN: {pin}"))
+                .monospace()
+                .strong(),
+        );
+    }
     ui.label(
         RichText::new("Scan with a phone on the same Wi-Fi:")
             .weak()
@@ -388,6 +401,20 @@ fn osc_card(
             actions.osc_port = Some(state.osc_port);
         }
     });
+    let mut osc_lan = state.osc_lan;
+    if ui
+        .checkbox(&mut osc_lan, "Accept OSC from other devices on LAN")
+        .on_hover_text(
+            "Off binds 127.0.0.1 only (same computer); on binds 0.0.0.0 for TouchOSC / hardware controllers on Wi-Fi",
+        )
+        .changed()
+    {
+        state.osc_lan = osc_lan;
+        actions.osc_lan = Some(osc_lan);
+        if port.is_some() {
+            actions.osc_port = Some(state.osc_port);
+        }
+    }
     ui.horizontal_wrapped(|ui| {
         let label = ui.label("Feedback host:port");
         let w = (ui.available_width() - 12.0).clamp(90.0, 150.0);

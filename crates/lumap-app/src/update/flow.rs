@@ -56,6 +56,8 @@ pub struct Pending {
     pub stage: Stage,
     /// Downloads or installs that failed; the offer is dropped after [`MOST_FAILURES`].
     pub failures: u32,
+    /// Verified lowercase SHA-256 digest of the downloaded installer, if known.
+    pub sha256: Option<String>,
 }
 
 impl Default for Pending {
@@ -70,6 +72,7 @@ impl Default for Pending {
             notes: String::new(),
             stage: Stage::Available,
             failures: 0,
+            sha256: None,
         }
     }
 }
@@ -91,6 +94,7 @@ impl Pending {
                 Stage::Available
             },
             failures: 0,
+            sha256: None,
         }
     }
 

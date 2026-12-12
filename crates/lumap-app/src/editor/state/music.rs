@@ -47,6 +47,7 @@ impl Editor {
         let Some(cue) = self.project.cues.get(index).cloned() else {
             return false;
         };
+        self.request_stage_owner(super::stage::StageTarget::Show, &cue.name);
         self.cues.go(&self.project, &cue, index, now);
         self.ambient.activity(now, true);
         self.selected_cue = Some(index);
@@ -86,12 +87,13 @@ impl Editor {
             Some(i) if i < self.project.cues.len() => i,
             _ => return false,
         };
-        let cfg = &self.project.countdown;
+        let cfg = self.project.countdown.clone();
         if cfg.enabled
             && cfg.seconds.is_finite()
             && cfg.seconds > 0.0
             && self.cues.current.is_none()
         {
+            self.request_stage_owner(super::stage::StageTarget::Show, "Countdown");
             let secs = cfg.seconds.clamp(1.0, 120.0);
             self.countdown = Some(ActiveCountdown {
                 target_cue: target,

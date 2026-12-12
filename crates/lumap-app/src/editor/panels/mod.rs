@@ -225,6 +225,8 @@ pub struct Actions {
     pub remote_port: Option<u16>,
     /// OSC listening port (0 stops it).
     pub osc_port: Option<u16>,
+    /// Update OSC LAN binding preference (`false` = `127.0.0.1` only).
+    pub osc_lan: Option<bool>,
     /// A click on the update banner or the Check now button.
     pub update: Option<crate::update::Request>,
     /// A new update mode from the show inspector.
@@ -394,6 +396,8 @@ pub struct PanelState {
     pub golive: bool,
     /// OSC port field.
     pub osc_port: u16,
+    /// Accept OSC from other LAN devices (`0.0.0.0`) rather than loopback only.
+    pub osc_lan: bool,
     /// Thumbnail textures.
     pub thumbs: Thumbnails,
     /// Whether ffmpeg was found at startup.
@@ -538,6 +542,7 @@ impl Default for PanelState {
             draft: None,
             golive: false,
             osc_port: 9000,
+            osc_lan: false,
             thumbs: Thumbnails::default(),
             ffmpeg_ok: ffmpeg_tools.available(),
             ffmpeg_origin,

@@ -77,6 +77,7 @@ pub fn section(
             });
     }
     if let Some((proj, feat)) = put_light {
+        editor.yield_stage_for_content(&feat.id);
         if let Some(corners) = feature_quad(&feat.outline) {
             match editor.put_light_on_feature(&proj, &feat.id, corners) {
                 Ok(_) => {

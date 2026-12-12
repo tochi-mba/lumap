@@ -167,16 +167,17 @@ fn feedback_and_remote() {
     // A command posted over HTTP reaches the editor on the next poll.
     let addr =
         std::net::SocketAddr::from(([127, 0, 0, 1], e.remote.as_ref().unwrap().addr().port()));
+    let tok = e.remote.as_ref().unwrap().token().to_string();
     let mut s = std::net::TcpStream::connect(addr).unwrap();
     let body = r#"{"address":"/show/blackout","value":true}"#;
-    write!(s, "POST /api/param HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+    write!(s, "POST /api/param HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {tok}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
     let mut resp = String::new();
     s.read_to_string(&mut resp).unwrap();
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(e.poll_remote(1.0), 1);
     assert!(e.project.blackout);
     let mut s = std::net::TcpStream::connect(addr).unwrap();
-    write!(s, "POST /api/cue/go HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}").unwrap();
+    write!(s, "POST /api/cue/go HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {tok}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}").unwrap();
     s.read_to_string(&mut resp).unwrap();
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(e.poll_remote(2.0), 1);
@@ -225,6 +226,7 @@ fn phone_remote_lamp_round_trips_color_effect_and_respects_blackout() {
 
     let mut e = editor();
     let server = RemoteServer::bind(0).unwrap();
+    let tok = server.token().to_string();
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
     e.remote = Some(server);
     assert_eq!(e.poll_remote(0.0), 0);
@@ -233,7 +235,7 @@ fn phone_remote_lamp_round_trips_color_effect_and_respects_blackout() {
         let mut s = std::net::TcpStream::connect(addr).unwrap();
         write!(
             s,
-            "POST /api/param HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json}",
+            "POST /api/param HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {tok}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json}",
             json.len()
         )
         .unwrap();

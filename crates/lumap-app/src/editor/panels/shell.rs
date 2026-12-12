@@ -222,6 +222,37 @@ fn top_controls_items(
         editor.identify(Instant::now());
     }
     let projecting = !editor.open_outputs.is_empty();
+    if projecting {
+        let held = editor.stage.wall_held;
+        if held
+            && crate::theme::primary_button(ui, "Push to wall")
+                .on_hover_text("Publish live canvas edits onto held projector outputs")
+                .clicked()
+        {
+            editor.push_to_wall();
+        }
+        let hold_btn = egui::Button::new(if held {
+            RichText::new("Wall held").color(crate::theme::LIVE)
+        } else {
+            RichText::new("Hold wall")
+        })
+        .fill(if held {
+            crate::theme::LIVE.linear_multiply(0.18)
+        } else {
+            Color32::TRANSPARENT
+        });
+        if ui
+            .add(hold_btn)
+            .on_hover_text(if held {
+                "Projectors are frozen on your last snapshot; click to resume live wall updates"
+            } else {
+                "Freeze live projector output so canvas edits stay private until Push to wall"
+            })
+            .clicked()
+        {
+            editor.set_wall_held(!held);
+        }
+    }
     let proj_btn = egui::Button::new(if projecting {
         RichText::new("Projector on").color(crate::theme::SIGNAL)
     } else {
@@ -613,11 +644,14 @@ pub fn canvas_toolbar(
 }
 
 fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor) {
-    let game_on = editor.project.game.enabled;
-    let builtin_on = editor.builtin_game_active();
-    let ambient_on = editor.ambient.showing();
-    let blackout_on = editor.project.blackout;
-    if !game_on && !ambient_on && !blackout_on {
+    use crate::editor::state::stage::WallOwner;
+    let stage = editor.stage_state();
+    let show_bar = matches!(
+        stage.owner,
+        WallOwner::Arcade | WallOwner::SpoutGame | WallOwner::Ambient
+    ) || stage.wall_held
+        || stage.blackout;
+    if !show_bar {
         return;
     }
     egui::Frame::new()
@@ -628,7 +662,7 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor) {
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
-                if builtin_on {
+                if stage.owner == WallOwner::Arcade {
                     crate::theme::pill_tone(ui, "Room Breaker", crate::theme::PillTone::Signal);
                     if let Some(hud) = editor.builtin_game_hud() {
                         ui.label(
@@ -668,7 +702,7 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor) {
                             .weak()
                             .small(),
                     );
-                } else if game_on {
+                } else if stage.owner == WallOwner::SpoutGame || editor.project.game.enabled {
                     crate::theme::pill_tone(
                         ui,
                         "Game Mode (Spout)",
@@ -682,7 +716,7 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor) {
                         editor.toggle_game_mode(false);
                     }
                 }
-                if ambient_on && !game_on {
+                if stage.owner == WallOwner::Ambient {
                     crate::theme::pill_tone(ui, "Ambient on wall", crate::theme::PillTone::Signal);
                     if ui
                         .small_button("Hide ambient")
@@ -692,7 +726,23 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor) {
                         editor.ambient_show(false);
                     }
                 }
-                if blackout_on {
+                if stage.wall_held {
+                    crate::theme::pill_tone(ui, "Wall held", crate::theme::PillTone::Live);
+                    if crate::theme::primary_button(ui, "Push to wall")
+                        .on_hover_text("Publish your latest canvas edits onto the projector")
+                        .clicked()
+                    {
+                        editor.push_to_wall();
+                    }
+                    if ui
+                        .small_button("Resume live")
+                        .on_hover_text("Release Hold Wall so canvas edits stream live")
+                        .clicked()
+                    {
+                        editor.set_wall_held(false);
+                    }
+                }
+                if stage.blackout {
                     crate::theme::pill_tone(ui, "BLACKOUT", crate::theme::PillTone::Live);
                     if ui
                         .small_button("Exit blackout")

@@ -522,23 +522,54 @@ where
 }
 
 /// Bridges stdio newline-delimited MCP JSON-RPC requests to a live HTTP Remote server's
-/// `/api/companion/mcp` endpoint (`remote_host_port` like `"127.0.0.1:9001"`).
+/// `/api/companion/mcp` endpoint (`remote_host_port` like `"127.0.0.1:8080"`).
 pub fn bridge_stdio_to_remote<R: BufRead, W: Write>(
+    reader: R,
+    writer: W,
+    remote_host_port: &str,
+) -> std::io::Result<()> {
+    bridge_stdio_to_remote_with_token(reader, writer, remote_host_port, None)
+}
+
+/// Bridges stdio newline-delimited MCP JSON-RPC requests to an authenticated Remote server.
+pub fn bridge_stdio_to_remote_with_token<R: BufRead, W: Write>(
     reader: R,
     mut writer: W,
     remote_host_port: &str,
+    token: Option<&str>,
 ) -> std::io::Result<()> {
-    let host_port = remote_host_port
+    let trimmed_target = remote_host_port
         .trim()
         .trim_start_matches("http://")
         .trim_end_matches('/');
+    let (host_port, url_token) = if let Some((hp, q)) = trimmed_target.split_once('?') {
+        let hp = hp.trim_end_matches('/');
+        let tok = q
+            .split('&')
+            .filter_map(|p| p.split_once('='))
+            .find(|(k, v)| *k == "token" && !v.is_empty())
+            .map(|(_, v)| v.to_string());
+        (hp, tok)
+    } else {
+        (trimmed_target, None)
+    };
+    let effective_token = token
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+        .or(url_token);
     for line in reader.lines() {
         let line = line?;
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
-        match post_http_json(host_port, "/api/companion/mcp", trimmed) {
+        match post_http_json(
+            host_port,
+            "/api/companion/mcp",
+            trimmed,
+            effective_token.as_deref(),
+        ) {
             Ok((_status, resp_body)) => {
                 let body = resp_body.trim();
                 if !body.is_empty() {
@@ -561,11 +592,17 @@ pub fn bridge_stdio_to_remote<R: BufRead, W: Write>(
     Ok(())
 }
 
-fn post_http_json(host_port: &str, path: &str, body: &str) -> std::io::Result<(u16, String)> {
+fn post_http_json(
+    host_port: &str,
+    path: &str,
+    body: &str,
+    token: Option<&str>,
+) -> std::io::Result<(u16, String)> {
     let mut stream = TcpStream::connect(host_port)?;
     stream.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let auth_hdr = token.map_or_else(String::new, |t| format!("Authorization: Bearer {t}\r\n"));
     let req = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host_port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "POST {path} HTTP/1.1\r\nHost: {host_port}\r\n{auth_hdr}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
     stream.write_all(req.as_bytes())?;
@@ -699,7 +736,13 @@ mod tests {
             "\n"
         );
         let mut output = Vec::new();
-        bridge_stdio_to_remote(Cursor::new(input.as_bytes()), &mut output, &addr).unwrap();
+        bridge_stdio_to_remote_with_token(
+            Cursor::new(input.as_bytes()),
+            &mut output,
+            &addr,
+            Some(srv.token()),
+        )
+        .unwrap();
 
         let text = String::from_utf8(output).unwrap();
         let resps: Vec<Value> = text

@@ -710,16 +710,20 @@ fn webhook_guide(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    let remote = editor.remote_url();
+    let remote = editor.remote_base_url();
+    let token = editor
+        .remote
+        .as_ref()
+        .map(lumap_control::web::RemoteServer::token);
     egui::CollapsingHeader::new("Webhook & OSC notifications")
         .default_open(false)
         .show(ui, |ui| {
             if let Some(url) = &remote {
-                ui.label(
-                    RichText::new(format!("POST {url}/api/notify"))
-                        .monospace()
-                        .small(),
-                );
+                let target = match token {
+                    Some(t) => format!("POST {url}/api/notify?token={t}"),
+                    None => format!("POST {url}/api/notify"),
+                };
+                ui.label(RichText::new(target).monospace().small());
             } else {
                 ui.horizontal_wrapped(|ui| {
                     ui.label(

@@ -265,10 +265,9 @@ fn save_load_autosave_round_trip() {
     );
     let mut untitled = editor();
     untitled.dirty = true;
-    assert!(
-        !untitled.maybe_autosave(now + Duration::from_mins(10)),
-        "no path"
-    );
+    let saved_draft = untitled.maybe_autosave(now + Duration::from_mins(10));
+    assert_eq!(saved_draft, autosave::draft_autosave_path().is_some());
+    autosave::discard_draft();
     let mut bad = editor();
     bad.path = Some(dir.path().join("missing-dir").join("x").join("y.toml"));
     std::fs::write(dir.path().join("missing-dir"), b"file").unwrap();

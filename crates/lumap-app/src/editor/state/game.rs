@@ -253,10 +253,10 @@ impl Editor {
         let cfg = &self.project.game;
         let spout_available = Provider::Spout.available();
         let builtin_active = self.builtin_game_active();
-        let phase = if !cfg.enabled {
-            GamePhase::Off
-        } else if builtin_active {
+        let phase = if builtin_active {
             GamePhase::Live
+        } else if !cfg.enabled {
+            GamePhase::Off
         } else {
             let live = self.sources.frame(GAME_SOURCE_ID).is_some()
                 && self.sources.standby(GAME_SOURCE_ID).is_none();
@@ -280,7 +280,7 @@ impl Editor {
     /// True while the built-in Room Breaker game is active.
     #[must_use]
     pub fn builtin_game_active(&self) -> bool {
-        self.project.game.enabled && self.game.arcade.is_some()
+        self.game.arcade.is_some()
     }
 
     /// HUD snapshot for the built-in Room Breaker game, if active.
@@ -292,8 +292,10 @@ impl Editor {
             .map(|g| g.lock().unwrap_or_else(PoisonError::into_inner).hud())
     }
 
-    /// Starts the built-in Room Breaker game mapped to the current calibrated room surfaces.
+    /// Starts the built-in Room Breaker game mapped to the current calibrated room surfaces
+    /// without mutating saved project config or Undo history.
     pub fn start_builtin_game(&mut self) {
+        self.request_stage_owner(super::stage::StageTarget::Arcade, "Room Breaker");
         let kit = build_stage_kit(&self.project);
         let arcade = Arc::new(Mutex::new(RoomBreaker::from_stage_kit(&kit)));
         self.game.arcade = Some(Arc::clone(&arcade));
@@ -302,7 +304,6 @@ impl Editor {
         self.game.last_camera_pointer_x = None;
         self.game.last_manual_input = None;
         self.game.bound_sender = None;
-        self.edit(|p| p.game.enabled = true);
         self.sources.insert(
             GAME_SOURCE_ID.to_string(),
             Box::new(ArcadeFrameSource::new(arcade)),
@@ -313,8 +314,7 @@ impl Editor {
             "Room Breaker live on stage: Space to launch, A/D or Arrows to steer".to_string();
     }
 
-    /// Stops the built-in Room Breaker game and disables Game Mode.
-    pub fn stop_builtin_game(&mut self) {
+    pub(super) fn stop_builtin_game_runtime(&mut self) {
         self.game.arcade = None;
         self.game.last_tick = None;
         self.game.pointer_x = None;
@@ -324,8 +324,15 @@ impl Editor {
         self.game.game_reactive_rgb = None;
         self.sources.remove_source(GAME_SOURCE_ID);
         self.trigger_rumble(RumblePulse::STOP);
-        self.edit(|p| p.game.enabled = false);
         self.invalidate_frame_scenes();
+    }
+
+    /// Stops the built-in Room Breaker game cleanly without mutating project config or Undo.
+    pub fn stop_builtin_game(&mut self) {
+        self.stop_builtin_game_runtime();
+        if self.project.game.enabled {
+            self.sync_game_source();
+        }
         self.status = "Room Breaker stopped".to_string();
     }
 
@@ -353,9 +360,10 @@ impl Editor {
         if !self.project.game.enabled && self.game.arcade.is_none() {
             return false;
         }
-        if self.builtin_game_active() || self.game.arcade.is_some() {
-            self.stop_builtin_game();
-        } else {
+        if self.game.arcade.is_some() {
+            self.stop_builtin_game_runtime();
+        }
+        if self.project.game.enabled {
             self.toggle_game_mode(false);
         }
         self.invalidate_frame_scenes();
@@ -366,11 +374,7 @@ impl Editor {
     /// Yields any full-wall mode override (Game Mode or active Ambient preview) before applying
     /// new look/effect content so the user immediately sees what they just clicked.
     pub fn yield_stage_for_content(&mut self, label: &str) {
-        self.exit_game_mode_for_content(label);
-        if self.ambient.showing() || self.ambient.asked_for() {
-            self.ambient_show(false);
-        }
-        self.invalidate_frame_scenes();
+        self.request_stage_owner(super::stage::StageTarget::Show, label);
     }
 
     /// Restarts the built-in Room Breaker game cleanly at Wave 1.
@@ -396,7 +400,7 @@ impl Editor {
         restart: bool,
         now: Instant,
     ) -> bool {
-        if !self.project.game.enabled {
+        if !self.project.game.enabled && !self.builtin_game_active() {
             return false;
         }
         let hold = Duration::from_millis(600);
@@ -715,11 +719,10 @@ impl Editor {
 
     /// Switches Game Mode on or off and binds the Spout receiver when enabled.
     pub fn toggle_game_mode(&mut self, enabled: bool) -> bool {
-        if !enabled {
-            self.game.arcade = None;
-            self.game.last_tick = None;
-            self.game.game_reactive_rgb = None;
-            self.trigger_rumble(RumblePulse::STOP);
+        if enabled {
+            self.request_stage_owner(super::stage::StageTarget::SpoutGame, "Game Mode (Spout)");
+        } else {
+            self.stop_builtin_game_runtime();
         }
         let changed = self.game_settings(|g| g.enabled = enabled);
         if enabled {

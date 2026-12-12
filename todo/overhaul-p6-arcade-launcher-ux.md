@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: game
 files: [crates/lumap-app/src/editor/panels/steps/game.rs, crates/lumap-app/src/editor/state/game.rs, crates/lumap-app/src/editor/game_sfx.rs, crates/lumap-core/src/arcade/mod.rs, crates/lumap-core/src/game.rs]
-depends: [overhaul-p1-stage-arbiter, overhaul-p6-multicontroller-roles-haptics]
+depends: [overhaul-p6-multicontroller-roles-haptics]
 added: 2026-12-12
 ---
 Polish Room Breaker & built-in arcade playability, focus handling, audio hygiene, and single-surface edge cases.

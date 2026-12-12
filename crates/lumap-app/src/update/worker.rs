@@ -7,7 +7,9 @@
 //! tests use a fake.
 
 use super::flow::Pending;
-use super::offer::{verify_sha256, Offer, Version, LATEST_RELEASE_API};
+use super::offer::{
+    is_safe_installer_name, verify_sha256_file, Offer, Version, LATEST_RELEASE_API,
+};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -80,8 +82,8 @@ impl Fetcher for Curl {
 pub enum Event {
     /// A check finished: the offer, or none, or why it failed.
     Checked(Result<Option<Offer>, String>),
-    /// A download finished: where the verified installer is, or why it failed.
-    Downloaded(Result<PathBuf, String>),
+    /// A download finished: where the verified installer is and its SHA-256 hex digest, or why it failed.
+    Downloaded(Result<(PathBuf, String), String>),
 }
 
 /// Asks about the latest release.
@@ -95,9 +97,16 @@ pub fn installer_path(dir: &Path, pending: &Pending) -> PathBuf {
     dir.join(&pending.installer_name)
 }
 
-/// Downloads the installer and its checksum into `dir`, verifies them, and leaves only the
-/// verified installer behind. A verified installer already there is reused.
-pub fn download(fetcher: &dyn Fetcher, pending: &Pending, dir: &Path) -> Result<PathBuf, String> {
+/// Downloads the installer and its checksum into `dir`, verifies them stream-wise, and leaves
+/// only the verified installer behind. A verified installer already there is reused.
+pub fn download(
+    fetcher: &dyn Fetcher,
+    pending: &Pending,
+    dir: &Path,
+) -> Result<(PathBuf, String), String> {
+    if !is_safe_installer_name(&pending.installer_name) {
+        return Err("the installer filename is invalid".into());
+    }
     if !pending
         .installer_url
         .starts_with(super::offer::DOWNLOAD_PREFIX)
@@ -110,9 +119,9 @@ pub fn download(fetcher: &dyn Fetcher, pending: &Pending, dir: &Path) -> Result<
     std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
     let checksum = fetcher.text(&pending.checksum_url)?;
     let target = installer_path(dir, pending);
-    if let Ok(bytes) = std::fs::read(&target) {
-        if verify_sha256(&bytes, &checksum, &pending.installer_name) {
-            return Ok(target);
+    if target.is_file() {
+        if let Ok(hash) = verify_sha256_file(&target, &checksum, &pending.installer_name) {
+            return Ok((target, hash));
         }
         let _ = std::fs::remove_file(&target);
     }
@@ -120,12 +129,9 @@ pub fn download(fetcher: &dyn Fetcher, pending: &Pending, dir: &Path) -> Result<
     let result = fetcher
         .download(&pending.installer_url, &part)
         .and_then(|()| {
-            let bytes = std::fs::read(&part).map_err(|e| e.to_string())?;
-            if !verify_sha256(&bytes, &checksum, &pending.installer_name) {
-                return Err("the downloaded installer does not match its checksum".into());
-            }
+            let hash = verify_sha256_file(&part, &checksum, &pending.installer_name)?;
             std::fs::rename(&part, &target).map_err(|e| e.to_string())?;
-            Ok(target.clone())
+            Ok((target.clone(), hash))
         });
     if result.is_err() {
         let _ = std::fs::remove_file(&part);
@@ -346,13 +352,17 @@ mod tests {
             Ok(format!("{}  lumap-Setup-0.4.0.exe\n", sha256_hex(&body))),
         );
 
-        let path = download(&fake, &pending(), dir.path()).unwrap();
+        let (path, hash) = download(&fake, &pending(), dir.path()).unwrap();
         assert_eq!(path, dir.path().join("lumap-Setup-0.4.0.exe"));
+        assert_eq!(hash, sha256_hex(&body));
         assert_eq!(std::fs::read(&path).unwrap(), body);
         assert!(!dir.path().join("lumap-Setup-0.4.0.exe.part").exists());
         assert_eq!(*fake.downloads.lock().unwrap(), 1);
 
-        assert_eq!(download(&fake, &pending(), dir.path()).unwrap(), path);
+        assert_eq!(
+            download(&fake, &pending(), dir.path()).unwrap(),
+            (path.clone(), hash)
+        );
         assert_eq!(
             *fake.downloads.lock().unwrap(),
             1,
@@ -367,6 +377,14 @@ mod tests {
             "a tampered file is replaced"
         );
         assert_eq!(*fake.downloads.lock().unwrap(), 2);
+
+        let traversal = Pending {
+            installer_name: "../evil.exe".into(),
+            ..pending()
+        };
+        assert!(download(&fake, &traversal, dir.path())
+            .unwrap_err()
+            .contains("filename is invalid"));
 
         fake.files
             .lock()

@@ -254,6 +254,13 @@ pub fn show_mode_screen(
                         .default_open(false)
                         .show(ui, |ui| {
                             if let Some(u) = &url {
+                                if let Some(pin) = editor.remote_pin() {
+                                    ui.label(
+                                        RichText::new(format!("Pairing PIN: {pin}"))
+                                            .monospace()
+                                            .strong(),
+                                    );
+                                }
                                 steps::controllers::qr_code(ui, u);
                             } else {
                                 ui.horizontal(|ui| {

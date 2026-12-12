@@ -139,9 +139,8 @@ impl Editor {
     /// True when the companion should composite onto `output`.
     #[must_use]
     pub fn companion_active_on(&self, output: &str) -> bool {
-        self.project.companion.enabled
+        self.stage_state().companion_status == super::stage::CompanionStatus::Active
             && self.companion_projector().as_deref() == Some(output)
-            && !(self.project.companion.pause_during_show && !self.wall_can_be_borrowed())
     }
 
     /// Registers [`COMPANION_SOURCE_ID`] in `self.sources` when enabled.
@@ -419,6 +418,7 @@ impl Editor {
             CompanionCommand::SetEnabled(on) => {
                 self.companion_settings(|c| c.enabled = on);
                 if on {
+                    self.exit_game_mode_for_content("AI Companion");
                     let home = self.project.companion.home;
                     self.move_companion_to(home, true);
                 }

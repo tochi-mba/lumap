@@ -17,13 +17,19 @@ pub use super::companion_canvas::canvas_overlay;
 
 /// Pill text and highlight flag for the AI Companion card.
 pub fn pill(editor: &Editor) -> (String, bool) {
-    if !editor.project.companion.enabled {
-        return ("Off".into(), false);
+    match editor.stage_state().companion_status {
+        crate::editor::state::stage::CompanionStatus::Off => ("Off".into(), false),
+        crate::editor::state::stage::CompanionStatus::SuppressedBy(by) => {
+            (format!("Paused ({by})"), false)
+        }
+        crate::editor::state::stage::CompanionStatus::Active => {
+            if editor.companion.camera_person.is_some() {
+                ("Tracking".into(), true)
+            } else {
+                ("Active".into(), true)
+            }
+        }
     }
-    if editor.companion.camera_person.is_some() {
-        return ("Tracking".into(), true);
-    }
-    ("Active".into(), true)
 }
 
 /// The AI Companion card body.
@@ -70,6 +76,18 @@ pub fn card(
                 });
             });
         return;
+    }
+
+    if let crate::editor::state::stage::CompanionStatus::SuppressedBy(by) =
+        editor.stage_state().companion_status
+    {
+        ui.label(
+            RichText::new(format!(
+                "AI Companion is suppressed while {by} owns the wall."
+            ))
+            .color(crate::theme::LIVE)
+            .small(),
+        );
     }
 
     identity_and_avatar_section(ui, editor, actions);
@@ -643,7 +661,7 @@ fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions)
         {
             actions.export_companion_sdk = true;
         }
-        if let Some(url) = editor.remote_url() {
+        if let Some(url) = editor.remote_base_url() {
             if ui.button("Copy Companion API URL").clicked() {
                 ui.ctx().copy_text(format!("{url}/api/companion"));
             }

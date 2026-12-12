@@ -64,14 +64,16 @@ impl LumapApp {
                         .start_run(&self.editor, &self.settings.assistant, prompt);
                 }
                 lumap_control::web::RemoteCommand::AssistantApprove { id, allow } => {
-                    if self
-                        .live
-                        .assistant
-                        .pending_approval
-                        .as_ref()
-                        .is_some_and(|p| p.id == id)
-                    {
-                        self.live.assistant.decide_approval(allow, live_ro);
+                    if let Some(pending) = &self.live.assistant.pending_approval {
+                        if pending.id == id {
+                            if allow && pending.uses_photo && !self.settings.assistant.allow_photos
+                            {
+                                self.live.assistant.decide_approval(false, live_ro);
+                                self.editor.status = "Blocked photo approval from phone: enable 'Allow sending room photos' on desktop.".into();
+                            } else {
+                                self.live.assistant.decide_approval(allow, live_ro);
+                            }
+                        }
                     }
                 }
                 lumap_control::web::RemoteCommand::AssistantStop => {
@@ -589,11 +591,25 @@ impl LumapApp {
                 Err(e) => self.panels.error = Some(e),
             }
         }
-        if let Some(port) = actions.osc_port {
-            self.editor.set_osc_port(port);
-            if port == 0 || self.editor.osc.is_some() {
-                self.settings.osc_port = port;
+        if let Some(lan) = actions.osc_lan {
+            if lan != self.settings.osc_lan {
+                self.settings.osc_lan = lan;
                 self.settings.save();
+            }
+        }
+        if let Some(port) = actions.osc_port {
+            match self
+                .editor
+                .set_osc_port_with_bind(port, self.settings.osc_lan)
+            {
+                Ok(()) => {
+                    self.panels.error = None;
+                    if port == 0 || self.editor.osc.is_some() {
+                        self.settings.osc_port = port;
+                        self.settings.save();
+                    }
+                }
+                Err(e) => self.panels.error = Some(e),
             }
         }
         if let Some(port) = actions.remote_port {

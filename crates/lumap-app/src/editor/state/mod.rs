@@ -301,6 +301,8 @@ pub struct Editor {
     pub kept: keep::Kept,
     /// Game Mode runtime state.
     pub game: game::GameRuntime,
+    /// Authoritative projector stage ownership and Hold Wall snapshot runtime.
+    pub stage: stage::StageArbiter,
     /// IFTTT rules & incoming notification runtime state.
     pub rules: rules::RuleRuntime,
     /// Spatial AI Companion runtime (`lumap.companion.v1`).
@@ -450,6 +452,7 @@ impl Editor {
             ambient_hour: None,
             kept: keep::Kept::default(),
             game: game::GameRuntime::default(),
+            stage: stage::StageArbiter::default(),
             rules: rules::RuleRuntime::default(),
             companion: companion::CompanionRuntime::default(),
             power: crate::settings::PowerStatus::default(),
@@ -553,7 +556,7 @@ impl Editor {
         if self.project.companion.enabled {
             shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
         }
-        if self.project.game.enabled {
+        if self.project.game.enabled || self.builtin_game_active() {
             shown.insert(lumap_core::game::GAME_SOURCE_ID);
         }
         match &self.selection {
@@ -595,32 +598,9 @@ impl Editor {
             || matches!(self.ambient.phase(), Phase::FadingIn | Phase::FadingOut)
     }
 
-    /// Starts (or restarts) the OSC server on `port`; `0` disables.
+    /// Starts (or restarts) the OSC server on `port` (`127.0.0.1`); `0` disables.
     pub fn set_osc_port(&mut self, port: u16) {
-        self.osc = None;
-        if port == 0 {
-            return;
-        }
-        match OscServer::bind(("0.0.0.0", port)) {
-            Ok(s) => {
-                self.status = format!("OSC on port {}", s.local_addr().port());
-                self.osc = Some(s);
-            }
-            Err(e) => {
-                let in_use = matches!(
-                    e,
-                    lumap_control::ControlError::Bind(_, ref io)
-                        if io.kind() == std::io::ErrorKind::AddrInUse
-                );
-                self.status = if in_use {
-                    format!(
-                        "OSC port {port} is already in use by another app. Change it in Step 4 → Control."
-                    )
-                } else {
-                    e.to_string()
-                };
-            }
-        }
+        let _ = self.set_osc_port_with_bind(port, false);
     }
 
     /// Applies pending OSC patches directly (no undo: live control is not an edit).
@@ -970,6 +950,7 @@ mod objects;
 mod readiness;
 pub mod rules;
 mod session;
+pub mod stage;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Check, Fix, PlacedReport, Readiness};
 #[cfg(test)]

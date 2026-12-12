@@ -652,11 +652,15 @@ pub fn assistant(args: &AssistantArgs) -> anyhow::Result<ExitCode> {
 }
 
 /// `lumap mcp-companion`: bridges stdio MCP JSON-RPC 2.0 to a running lumap Remote HTTP server.
-pub fn mcp_companion(remote: &str) -> anyhow::Result<ExitCode> {
-    lumap_control::mcp::bridge_stdio_to_remote(
+pub fn mcp_companion(remote: &str, token: Option<&str>) -> anyhow::Result<ExitCode> {
+    let env_token = token
+        .map(str::to_string)
+        .or_else(|| std::env::var("LUMAP_REMOTE_TOKEN").ok());
+    lumap_control::mcp::bridge_stdio_to_remote_with_token(
         std::io::stdin().lock(),
         std::io::stdout().lock(),
         remote,
+        env_token.as_deref(),
     )
     .with_context(|| format!("bridging MCP stdio to {remote}"))?;
     Ok(ExitCode::SUCCESS)

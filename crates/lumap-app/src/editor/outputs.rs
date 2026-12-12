@@ -448,7 +448,7 @@ pub fn show_output_windows(
         let scene = if scan.is_some() || beacon_running {
             None
         } else {
-            scene_for(editor, &id)
+            editor.output_scene(&id)
         };
         // After a scan lands, its projectors draw what it found over the show for a moment.
         let revealed = editor

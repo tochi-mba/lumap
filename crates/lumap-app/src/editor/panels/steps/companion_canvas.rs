@@ -9,7 +9,13 @@ use lumap_core::companion::{CellState, CompanionCommand, DeadZoneReason};
 /// draggable AI Companion anchor on the canvas. Returns `true` when pointer input was consumed.
 #[allow(clippy::too_many_lines)]
 pub fn canvas_overlay(ui: &mut egui::Ui, rect: Rect, clip: Rect, editor: &mut Editor) -> bool {
-    if !editor.project.companion.enabled || !editor.companion.show_dead_zones {
+    if !editor.project.companion.enabled
+        || !editor.companion.show_dead_zones
+        || matches!(
+            editor.stage_state().companion_status,
+            crate::editor::state::stage::CompanionStatus::SuppressedBy(_)
+        )
+    {
         return false;
     }
     let mut consumed = false;

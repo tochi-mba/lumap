@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ambient
 files: [crates/lumap-app/src/editor/panels/steps/ambient.rs, crates/lumap-app/src/editor/state/ambient.rs, crates/lumap-app/src/editor/state/ambient_room.rs, crates/lumap-app/src/editor/ambient_sound.rs, crates/lumap-core/src/project/ambient.rs]
-depends: [overhaul-p2-five-workspace-shell, overhaul-p1-stage-arbiter]
+depends: [overhaul-p2-five-workspace-shell]
 added: 2026-12-12
 ---
 Transform Ambient setup from a 5-level buried drawer into a clean, spatial Living-Room Studio.

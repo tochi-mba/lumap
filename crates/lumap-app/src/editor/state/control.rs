@@ -284,6 +284,38 @@ impl Editor {
             .sum()
     }
 
+    /// Sets (or restarts) the OSC server on `port` (`0` disables); binds `0.0.0.0` only when `lan` is true.
+    pub fn set_osc_port_with_bind(&mut self, port: u16, lan: bool) -> Result<(), String> {
+        self.osc = None;
+        if port == 0 {
+            return Ok(());
+        }
+        let bind_host = if lan { "0.0.0.0" } else { "127.0.0.1" };
+        match lumap_control::OscServer::bind((bind_host, port)) {
+            Ok(s) => {
+                self.status = format!("OSC on {bind_host}:{}", s.local_addr().port());
+                self.osc = Some(s);
+                Ok(())
+            }
+            Err(e) => {
+                let in_use = matches!(
+                    e,
+                    lumap_control::ControlError::Bind(_, ref io)
+                        if io.kind() == std::io::ErrorKind::AddrInUse
+                );
+                let msg = if in_use {
+                    format!(
+                        "OSC port {port} is already in use by another app. Change it in Step 4 → Control."
+                    )
+                } else {
+                    e.to_string()
+                };
+                self.status.clone_from(&msg);
+                Err(msg)
+            }
+        }
+    }
+
     /// Sets (or clears) the OSC feedback destination, `host:port`.
     pub fn set_feedback(&mut self, target: &str) -> Result<(), String> {
         self.feedback = None;
@@ -330,12 +362,26 @@ impl Editor {
         port
     }
 
-    /// URL a phone on the same network can open, when the remote runs.
-    pub fn remote_url(&self) -> Option<String> {
+    /// Base URL (`http://<ip>:<port>`) of the phone remote server without query token.
+    pub fn remote_base_url(&self) -> Option<String> {
         let r = self.remote.as_ref()?;
         let ip = lumap_control::web::lan_ip()
             .map_or_else(|| "127.0.0.1".to_string(), |ip| ip.to_string());
         Some(format!("http://{ip}:{}", r.addr().port()))
+    }
+
+    /// URL a phone on the same network can open, including its one-tap session token.
+    pub fn remote_url(&self) -> Option<String> {
+        let r = self.remote.as_ref()?;
+        let base = self.remote_base_url()?;
+        Some(format!("{base}/?token={}", r.token()))
+    }
+
+    /// 6-digit pairing PIN displayed beside the phone remote QR code.
+    pub fn remote_pin(&self) -> Option<&str> {
+        self.remote
+            .as_ref()
+            .map(lumap_control::web::RemoteServer::pin)
     }
 
     /// Drains remote commands and publishes the current state to the page.
@@ -429,7 +475,7 @@ impl Editor {
                     .pieces
                     .iter()
                     .any(|p| p.sound.is_some());
-                let game = self.project.game.enabled.then(|| {
+                let game = (self.project.game.enabled || self.builtin_game_active()).then(|| {
                     if let Some(hud) = self.builtin_game_hud() {
                         RemoteGame {
                             active: true,

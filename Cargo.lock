@@ -2254,6 +2254,7 @@ dependencies = [
 name = "lumap-control"
 version = "0.10.0"
 dependencies = [
+ "getrandom 0.3.4",
  "log",
  "lumap-core",
  "midir",

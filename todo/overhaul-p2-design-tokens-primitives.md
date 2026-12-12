@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/theme.rs, crates/lumap-app/src/editor/panels/status_bar.rs, crates/lumap-app/src/editor/panels/mod.rs]
-depends: [overhaul-p1-stage-arbiter]
+depends: []
 added: 2026-12-12
 ---
 Upgrade theme.rs into a studio-grade DesignTokens system (Rerun re_ui + Linear LCH inspired) with clean semantic colors and reusable widgets.

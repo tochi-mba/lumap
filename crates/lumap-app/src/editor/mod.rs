@@ -119,7 +119,14 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             editor
         }
         None if launch.new_show => Editor::new(Project::default(), None),
-        None => Editor::new(demo_project(), None),
+        None => {
+            let mut editor = Editor::new(demo_project(), None);
+            if let Some(draft) = crate::autosave::recoverable_draft() {
+                editor.status = format!("autosave found: {}", draft.display());
+                editor.recovery = Some(draft);
+            }
+            editor
+        }
     };
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
@@ -270,14 +277,23 @@ impl LumapApp {
         monitors: Vec<MonitorInfo>,
         surface_format: wgpu::TextureFormat,
     ) -> Self {
-        editor.set_osc_port(launch.osc_port.unwrap_or(Settings::default().osc_port));
+        let osc_port = launch.osc_port.unwrap_or(Settings::default().osc_port);
+        if let Err(e) = editor.set_osc_port_with_bind(osc_port, false) {
+            log::warn!("osc: {e}");
+        }
         if let Some(port) = launch.remote_port {
             if let Err(e) = editor.set_remote_port(port) {
                 log::warn!("remote: {e}");
             }
         }
         if launch.start_up {
-            editor.start_up();
+            if let Some(p) = editor.path.clone() {
+                let hour = editor.local_hour();
+                let plan = startup::RestorePlan::from_saved(&p, &editor.project, hour);
+                startup::apply_restore_plan(&mut editor, &plan);
+            } else {
+                editor.start_up();
+            }
         } else if launch.show || launch.resumed.as_ref().is_some_and(|r| r.show) {
             editor.enter_show_mode();
         }
@@ -412,6 +428,15 @@ impl LumapApp {
         }
         if settings.osc_port != 0 {
             self.panels.osc_port = settings.osc_port;
+            self.panels.osc_lan = settings.osc_lan;
+            if let Err(e) = self
+                .editor
+                .set_osc_port_with_bind(settings.osc_port, settings.osc_lan)
+            {
+                log::warn!("osc: {e}");
+            }
+        } else {
+            self.panels.osc_lan = settings.osc_lan;
         }
         if settings.remote_port != 0 {
             self.panels.remote_port = settings.remote_port;

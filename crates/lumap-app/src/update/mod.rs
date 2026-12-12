@@ -13,7 +13,7 @@ pub mod offer;
 pub mod worker;
 
 use flow::{Banner, Moment, Stage, StartupNews, UpdateSettings};
-use offer::{check_due, Version};
+use offer::{check_due, is_safe_installer_name, sha256_file_hex, Version};
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use worker::{Event, Fetcher, Worker};
@@ -58,9 +58,15 @@ pub struct Updater {
     running: Option<Version>,
     /// Set when the installer has been started: the app should close.
     pub closing: bool,
+    can_install: bool,
     check_requested: bool,
     in_flight: Option<CheckKind>,
     check_feedback: Option<String>,
+}
+
+/// Whether self-installing downloaded installers is supported on this platform.
+pub const fn installer_supported() -> bool {
+    cfg!(target_os = "windows")
 }
 
 impl std::fmt::Debug for Updater {
@@ -94,12 +100,14 @@ pub fn now_unix() -> u64 {
 impl Updater {
     /// An updater for the running build, fetching with `curl`.
     pub fn new() -> Self {
-        Self::with(
+        let mut updater = Self::with(
             worker::Curl,
             downloads_dir(),
             Version::running(),
             Instant::now(),
-        )
+        );
+        updater.can_install = installer_supported();
+        updater
     }
 
     /// An updater with every outside dependency passed in.
@@ -115,6 +123,7 @@ impl Updater {
             launched,
             running,
             closing: false,
+            can_install: true,
             check_requested: false,
             in_flight: None,
             check_feedback: None,
@@ -196,7 +205,7 @@ impl Updater {
                 return message;
             }
         }
-        if flow::should_download(settings, moment) {
+        if self.can_install && flow::should_download(settings, moment) {
             if let Some(p) = &settings.pending {
                 self.worker.start_download(p.clone(), self.dir.clone());
             }
@@ -232,7 +241,12 @@ impl Updater {
                 self.check_feedback = Some(result.clone());
                 manual.then_some(result)
             }
-            Event::Downloaded(Ok(_)) => flow::download_succeeded(settings),
+            Event::Downloaded(Ok((_, sha))) => {
+                if let Some(p) = settings.pending.as_mut() {
+                    p.sha256 = Some(sha);
+                }
+                flow::download_succeeded(settings)
+            }
             Event::Downloaded(Err(why)) => Some(flow::download_failed(settings, &why)),
         }
     }
@@ -246,20 +260,58 @@ impl Updater {
     ) -> Option<String> {
         match request {
             Request::Download => {
+                if !self.can_install {
+                    return Some(
+                        "Automatic installer downloads are only available on Windows.".into(),
+                    );
+                }
                 flow::request_download(settings);
                 None
             }
             Request::Install => {
+                if !self.can_install {
+                    return Some(
+                        "In-app updates use the Windows installer; download this platform's release build from GitHub."
+                            .into(),
+                    );
+                }
                 let p = settings.pending.clone()?;
                 if p.stage != Stage::Ready {
                     return None;
+                }
+                if !is_safe_installer_name(&p.installer_name) {
+                    settings.pending = None;
+                    worker::discard_downloads(&self.dir);
+                    return Some("Rejected an invalid installer filename.".into());
                 }
                 let installer = worker::installer_path(&self.dir, &p);
                 if !installer.is_file() {
                     if let Some(p) = settings.pending.as_mut() {
                         p.stage = Stage::Downloading;
+                        p.sha256 = None;
                     }
                     return Some("The installer went missing; downloading it again.".into());
+                }
+                let Some(expected_sha) = p.sha256.as_deref() else {
+                    if let Some(p) = settings.pending.as_mut() {
+                        p.stage = Stage::Downloading;
+                    }
+                    return Some(
+                        "Installer verification hash missing; downloading it again.".into(),
+                    );
+                };
+                match sha256_file_hex(&installer) {
+                    Ok(actual) if actual.eq_ignore_ascii_case(expected_sha) => {}
+                    _ => {
+                        let _ = std::fs::remove_file(&installer);
+                        if let Some(p) = settings.pending.as_mut() {
+                            p.stage = Stage::Downloading;
+                            p.sha256 = None;
+                        }
+                        return Some(
+                            "The installer checksum changed on disk; downloading it again.".into(),
+                        );
+                    }
                 }
                 match worker::launch_installer(&installer) {
                     Ok(()) => {
@@ -665,5 +717,37 @@ mod tests {
         assert!(!m.allows_update_work());
         assert!(now_unix() > 1_600_000_000);
         assert!(downloads_dir().ends_with("updates"));
+    }
+
+    #[test]
+    fn install_re_verifies_checksum_and_os_gate_blocks_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = fake_with_release();
+        let mut u = Updater::with(
+            fake.clone(),
+            dir.path().join("updates"),
+            Version::parse("0.3.0"),
+            Instant::now(),
+        );
+        let mut s = UpdateSettings {
+            mode: Mode::Download,
+            ..UpdateSettings::default()
+        };
+        let now = 1_700_000_000;
+        let _ = settle(&mut u, &mut s, calm(), now);
+        assert!(s.pending.as_ref().unwrap().sha256.is_some());
+        let installer = dir.path().join("updates").join("lumap-Setup-0.4.0.exe");
+        std::fs::write(&installer, b"tampered-before-install").unwrap();
+        let msg = u.request(&mut s, Request::Install, now).unwrap();
+        assert!(msg.contains("checksum changed"), "{msg}");
+        assert!(!installer.exists());
+        assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Downloading);
+
+        // Non-Windows OS gate prevents automatic download / install.
+        u.can_install = false;
+        s.pending.as_mut().unwrap().stage = Stage::Available;
+        assert!(u.request(&mut s, Request::Download, now).is_some());
+        assert!(settle(&mut u, &mut s, calm(), now).is_empty());
+        assert_eq!(s.pending.as_ref().unwrap().stage, Stage::Available);
     }
 }

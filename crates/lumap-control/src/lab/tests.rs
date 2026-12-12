@@ -503,3 +503,40 @@ fn pace_scales_act_timeout_up_to_five_minutes() {
         Duration::from_secs(330)
     );
 }
+
+#[test]
+fn ping_stays_non_blocking_when_workers_are_busy_and_drop_cleans_session() {
+    let dir = std::env::temp_dir().join(format!("lumap-lab-drop-{}", new_token()));
+    let (lab, woke) = lab(patient());
+    let session = lab.write_session(&dir).unwrap();
+    assert!(session.is_file());
+    let client = Client::of(&lab);
+
+    // Block all 4 worker threads simultaneously with unanswered POST /lab/act calls.
+    let mut handles = Vec::new();
+    for _ in 0..4 {
+        let h = client.spawn(|c| c.call("POST", "/lab/act", &c.auth(), r#"[{"do":"undo"}]"#));
+        handles.push(h);
+    }
+    let mut blocked = Vec::new();
+    for _ in 0..4 {
+        woke.recv_timeout(Duration::from_secs(5)).unwrap();
+        blocked.extend(lab.drain());
+    }
+    assert_eq!(blocked.len(), 4);
+
+    // GET /lab/ping still answers immediately via the dedicated accept thread.
+    let ping = client.call("GET", "/lab/ping", &client.auth(), "");
+    assert_eq!(ping.status, 200);
+    assert_eq!(ping.json()["ok"], true);
+
+    for p in blocked {
+        p.reply(Reply::Json(json!({"ok": true})));
+    }
+    for h in handles {
+        assert_eq!(h.join().unwrap().status, 200);
+    }
+    drop(lab);
+    assert!(!session.exists(), "Drop must remove session.json");
+    let _ = std::fs::remove_dir_all(&dir);
+}

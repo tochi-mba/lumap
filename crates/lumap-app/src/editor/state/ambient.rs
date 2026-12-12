@@ -294,7 +294,7 @@ impl Editor {
     pub fn ambient_show(&mut self, on: bool) {
         let now = self.sources.time();
         if on {
-            self.ambient.show();
+            self.request_stage_owner(super::stage::StageTarget::Ambient, "Ambient");
         } else {
             self.ambient.dismiss(now);
         }
@@ -303,7 +303,12 @@ impl Editor {
     /// The single key or button: away if it shows, here if it does not.
     pub fn ambient_toggle(&mut self) -> bool {
         let now = self.sources.time();
-        self.ambient.toggle(now)
+        if !self.ambient.showing() {
+            self.ambient_show(true);
+            self.ambient.asked_for()
+        } else {
+            self.ambient.toggle(now)
+        }
     }
 
     /// An edit to the ambient scene, committed as one undo step.
@@ -516,6 +521,7 @@ impl Editor {
             return Err(problems.join("; "));
         }
         crate::editor::lab::lint::refresh_all_ambient(self);
+        self.exit_game_mode_for_content(&id);
         self.status = format!("ambient: {id} on {}", put.surface);
         Ok(id)
     }

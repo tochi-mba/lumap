@@ -18,6 +18,9 @@ pub struct Settings {
     pub recent: Vec<PathBuf>,
     /// OSC port used when none is given on the command line (`0` disables).
     pub osc_port: u16,
+    /// Accept OSC packets from any device on the local network (`0.0.0.0`); false binds `127.0.0.1` only.
+    #[serde(default)]
+    pub osc_lan: bool,
     /// Draw handles on the output windows while editing.
     pub edit_on_wall: bool,
     /// Show the alignment grid on the canvas.
@@ -289,6 +292,7 @@ impl Default for Settings {
         Self {
             recent: Vec::new(),
             osc_port: 9000,
+            osc_lan: false,
             edit_on_wall: true,
             show_grid: false,
             snap: true,
@@ -348,13 +352,44 @@ impl Settings {
         }
     }
 
-    /// Saves to a specific file, creating its folder.
+    /// Saves to a specific file atomically (`temp -> sync_all -> rename`), creating its folder.
     pub fn save_to(&self, path: &Path) -> Result<(), String> {
+        use std::io::Write;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
         let text = toml::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(path, text).map_err(|e| e.to_string())
+        let file_name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("settings.toml");
+        let tmp = path.with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&tmp)
+            .map_err(|e| e.to_string())?;
+        if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.sync_all()) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e.to_string());
+        }
+        drop(f);
+        if let Err(err) = std::fs::rename(&tmp, path) {
+            if err.kind() == std::io::ErrorKind::AlreadyExists
+                || err.kind() == std::io::ErrorKind::PermissionDenied
+            {
+                let _ = std::fs::remove_file(path);
+                if let Err(err2) = std::fs::rename(&tmp, path) {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err(err2.to_string());
+                }
+            } else {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(err.to_string());
+            }
+        }
+        Ok(())
     }
 
     /// Moves `path` to the front of the recent list, dropping duplicates and the overflow.

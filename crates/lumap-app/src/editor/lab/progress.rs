@@ -27,7 +27,19 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
         let mut stopped_any = false;
         for w in waits.drain(..) {
             match w {
-                Wait::Closeup { pending, .. }
+                Wait::Scan { pending } => {
+                    app.cancel_scan();
+                    pending.reply(Reply::Error(409, "Stopped at the editor".into()));
+                    stopped_any = true;
+                }
+                Wait::Beacon { pending } => {
+                    app.live.beacon = None;
+                    app.editor.game.beacon_view = None;
+                    pending.reply(Reply::Error(409, "Stopped at the editor".into()));
+                    stopped_any = true;
+                }
+                Wait::Act { pending, .. }
+                | Wait::Closeup { pending, .. }
                 | Wait::Placed { pending, .. }
                 | Wait::Glare { pending, .. }
                 | Wait::Preview { pending, .. }

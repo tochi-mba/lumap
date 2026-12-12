@@ -89,6 +89,7 @@ pub fn surface_panel(
             }
         });
     if source != surface.source {
+        editor.yield_stage_for_content("surface source");
         let sid = id.to_string();
         editor.edit(move |p| {
             if let Some(s) = p.surface_mut(&sid) {

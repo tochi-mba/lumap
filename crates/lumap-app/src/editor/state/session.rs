@@ -45,6 +45,7 @@ impl Editor {
             self.reload_sources();
         }
         autosave::discard(path);
+        autosave::discard_draft();
         self.dirty = false;
         self.autosave.mark_saved(Instant::now());
         self.status = format!("saved {}", path.display());
@@ -61,8 +62,15 @@ impl Editor {
         if self.show_mode || !self.autosave.due(self.dirty, now) {
             return false;
         }
-        let Some(path) = &self.path else { return false };
-        let auto = autosave::autosave_path(path);
+        let auto = match &self.path {
+            Some(path) => autosave::autosave_path(path),
+            None => {
+                let Some(draft) = autosave::draft_autosave_path() else {
+                    return false;
+                };
+                draft
+            }
+        };
         match self.project.save(&auto) {
             Ok(()) => {
                 self.autosave.mark_saved(now);

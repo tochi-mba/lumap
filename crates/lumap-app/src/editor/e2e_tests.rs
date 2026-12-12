@@ -94,21 +94,28 @@ fn live_http_remote_roundtrip_companion_notify_game_and_assistant() {
         .unwrap()
         .publish_companion_view(Some(b"\x89PNG\r\n\x1a\nviewpng".to_vec()));
 
-    let (st, comp_body) = http_request(&addr, "GET", "/api/companion", &[], None);
+    let bearer = format!("Bearer {}", ed.remote.as_ref().unwrap().token());
+    let auth = [("Authorization", bearer.as_str())];
+
+    let (unauth_st, _) = http_request(&addr, "GET", "/api/companion", &[], None);
+    assert_eq!(unauth_st, 401);
+
+    let (st, comp_body) = http_request(&addr, "GET", "/api/companion", &auth, None);
     assert_eq!(st, 200);
     let comp: Value = serde_json::from_slice(&comp_body).unwrap();
     assert_eq!(comp["enabled"], json!(true));
 
-    let (st, png_body) = http_request(&addr, "GET", "/api/companion/view.png", &[], None);
+    let (st, png_body) = http_request(&addr, "GET", "/api/companion/view.png", &auth, None);
     assert_eq!(st, 200);
     assert!(png_body.starts_with(b"\x89PNG"));
 
-    let (st, zones_body) = http_request(&addr, "GET", "/api/companion/zones", &[], None);
+    let (st, zones_body) = http_request(&addr, "GET", "/api/companion/zones", &auth, None);
     assert_eq!(st, 200);
     let zones: Value = serde_json::from_slice(&zones_body).unwrap();
     assert!(zones.get("surfaces").is_some());
 
-    let (st, events_body) = http_request(&addr, "GET", "/api/companion/events?since=0", &[], None);
+    let (st, events_body) =
+        http_request(&addr, "GET", "/api/companion/events?since=0", &auth, None);
     assert_eq!(st, 200);
     let events: Value = serde_json::from_slice(&events_body).unwrap();
     assert!(events["events"].is_array());
@@ -117,7 +124,7 @@ fn live_http_remote_roundtrip_companion_notify_game_and_assistant() {
         &addr,
         "POST",
         "/api/notify",
-        &[],
+        &auth,
         Some(r#"{"topic":"doorbell","title":"Visitor","body":"Front door"}"#),
     );
     assert_eq!(st, 200);
@@ -126,7 +133,7 @@ fn live_http_remote_roundtrip_companion_notify_game_and_assistant() {
         &addr,
         "POST",
         "/api/game/input",
-        &[],
+        &auth,
         Some(r#"{"steer":0.75,"launch":true}"#),
     );
     assert_eq!(st, 200);
@@ -135,12 +142,12 @@ fn live_http_remote_roundtrip_companion_notify_game_and_assistant() {
         &addr,
         "POST",
         "/remote/ask",
-        &[],
+        &auth,
         Some(r#"{"prompt":"Snap desk"}"#),
     );
     assert_eq!(st, 200);
 
-    let (st, asst_body) = http_request(&addr, "GET", "/remote/assistant?since=0", &[], None);
+    let (st, asst_body) = http_request(&addr, "GET", "/remote/assistant?since=0", &auth, None);
     assert_eq!(st, 200);
     let asst: Value = serde_json::from_slice(&asst_body).unwrap();
     assert_eq!(asst["pending"]["id"], json!("req-1"));
@@ -150,7 +157,7 @@ fn live_http_remote_roundtrip_companion_notify_game_and_assistant() {
         &addr,
         "POST",
         "/remote/assistant/approve",
-        &[],
+        &auth,
         Some(r#"{"id":"req-1","allow":true}"#),
     );
     assert_eq!(st, 200);

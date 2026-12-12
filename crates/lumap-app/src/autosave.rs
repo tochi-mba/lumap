@@ -41,6 +41,35 @@ pub fn discard(project: &Path) {
     let _ = std::fs::remove_file(autosave_path(project));
 }
 
+/// Pure helper computing the draft autosave path next to `settings`.
+pub fn draft_autosave_path_from(settings: Option<PathBuf>) -> Option<PathBuf> {
+    Some(settings?.with_file_name("draft.lumap.toml.autosave"))
+}
+
+/// Autosave path for an untitled (not-yet-saved) show inside the config directory.
+pub fn draft_autosave_path() -> Option<PathBuf> {
+    draft_autosave_path_from(crate::settings::settings_path())
+}
+
+/// Returns `Some(path)` if `path` exists as a regular file.
+#[cfg(test)]
+pub fn recoverable_draft_at(path: &Path) -> Option<PathBuf> {
+    path.is_file().then(|| path.to_path_buf())
+}
+
+/// Returns the untitled draft autosave path if one exists on disk.
+pub fn recoverable_draft() -> Option<PathBuf> {
+    let path = draft_autosave_path()?;
+    path.is_file().then_some(path)
+}
+
+/// Removes the untitled draft autosave file, if present.
+pub fn discard_draft() {
+    if let Some(path) = draft_autosave_path() {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
 /// Timer that says when the next autosave is due.
 #[derive(Debug, Clone)]
 pub struct Autosave {
@@ -153,5 +182,19 @@ mod tests {
         discard(&project);
         assert!(!auto.exists());
         discard(&project);
+    }
+
+    #[test]
+    fn draft_autosave_roundtrip_and_discard() {
+        let dir = tempfile::tempdir().unwrap();
+        let settings = dir.path().join("settings.toml");
+        let draft = draft_autosave_path_from(Some(settings)).unwrap();
+        assert_eq!(draft, dir.path().join("draft.lumap.toml.autosave"));
+        assert_eq!(recoverable_draft_at(&draft), None);
+        demo_project().save(&draft).unwrap();
+        assert_eq!(recoverable_draft_at(&draft), Some(draft.clone()));
+        let _ = std::fs::remove_file(&draft);
+        assert_eq!(recoverable_draft_at(&draft), None);
+        assert_eq!(draft_autosave_path_from(None), None);
     }
 }

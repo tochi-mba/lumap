@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: arch
 files: [crates/lumap-app/src/editor/state/intent.rs, crates/lumap-app/src/editor/panels/mod.rs, crates/lumap-app/src/editor/panels/command_palette.rs, crates/lumap-control/src/lab/routes.rs, crates/lumap-control/src/lab/batch4_routes.rs, crates/lumap-control/src/web/mod.rs]
-depends: [overhaul-p1-stage-arbiter]
+depends: []
 added: 2026-12-12
 ---
 Unify lumap's 9 fragmented command dispatch surfaces behind one typed `CommandBus` and single source of metadata.

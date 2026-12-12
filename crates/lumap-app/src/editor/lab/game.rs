@@ -270,7 +270,7 @@ pub fn state(app: &LumapApp) -> Value {
     };
 
     json!({
-        "enabled": e.project.game.enabled,
+        "enabled": e.project.game.enabled || e.builtin_game_active(),
         "phase": phase,
         "sender": standing.sender,
         "spout_available": standing.spout_available,

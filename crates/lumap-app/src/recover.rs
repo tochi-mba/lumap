@@ -54,9 +54,12 @@ pub fn note(resume: Resume) {
 
 /// True when a panic at `file` came out of the graphics library.
 pub fn graphics(file: &str) -> bool {
-    file.replace('\\', "/")
-        .split('/')
-        .any(|part| part.starts_with("wgpu"))
+    file.replace('\\', "/").split('/').any(|part| {
+        part.starts_with("wgpu")
+            || part.starts_with("egui_wgpu")
+            || part.starts_with("lumap-render")
+            || part.starts_with("lumap_render")
+    })
 }
 
 /// When these arguments say lumap was last restarted.
@@ -156,8 +159,8 @@ mod tests {
             "/home/x/.cargo/registry/src/i/wgpu-hal-30.0.0/src/dx12/mod.rs"
         ));
         assert!(!graphics("crates/lumap-app/src/editor/mod.rs"));
-        assert!(!graphics("crates/lumap-render/src/gpu/mod.rs"));
-        assert!(!graphics("/home/x/egui_wgpu-0.34/src/renderer.rs"));
+        assert!(graphics("crates/lumap-render/src/gpu/mod.rs"));
+        assert!(graphics("/home/x/egui_wgpu-0.34/src/renderer.rs"));
     }
 
     #[test]
