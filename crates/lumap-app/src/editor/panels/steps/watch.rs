@@ -225,10 +225,8 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
         .as_ref()
         .is_none_or(|(at, _)| t - *at >= 0.1)
     {
-        let image = egui::ColorImage::from_rgba_unmultiplied(
-            [frame.width as usize, frame.height as usize],
-            &frame.rgba,
-        );
+        let image =
+            crate::editor::thumbs::downscale_rgba(&frame.rgba, frame.width, frame.height, 480);
         match &mut state.camera_tex {
             Some((at, tex)) => {
                 tex.set(image, egui::TextureOptions::LINEAR);

@@ -9,7 +9,8 @@ use crate::{Frame, FrameSource};
 use ab_glyph::FontRef;
 use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind, WidgetStyle};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Standard panel dimensions (`448 x 288`, crisp for mapped wall surfaces and thumbnails).
 pub const WIDGET_SIZE: (u32, u32) = (448, 288);
@@ -22,33 +23,133 @@ fn accent_rgb(cfg: &WidgetConfig) -> Rgb {
     ]
 }
 
-fn load_first_image_bytes(folder: &str) -> Option<(u32, u32, Vec<u8>)> {
-    if folder.trim().is_empty() {
+type CachedPhoto = Option<Arc<(u32, u32, Vec<u8>)>>;
+
+struct PhotoCacheEntry {
+    folder: String,
+    path: Option<PathBuf>,
+    modified: Option<SystemTime>,
+    checked_at: Instant,
+    data: CachedPhoto,
+}
+
+struct TodoCacheEntry {
+    path: String,
+    modified: Option<SystemTime>,
+    checked_at: Instant,
+    lines: Vec<String>,
+}
+
+static PHOTO_CACHE: OnceLock<Mutex<Option<PhotoCacheEntry>>> = OnceLock::new();
+static TODO_CACHE: OnceLock<Mutex<Option<TodoCacheEntry>>> = OnceLock::new();
+
+fn load_first_image_bytes(folder: &str) -> CachedPhoto {
+    let trimmed = folder.trim();
+    if trimmed.is_empty() {
         return None;
     }
-    let dir = PathBuf::from(folder.trim());
-    let entries = std::fs::read_dir(dir).ok()?;
-    let mut paths: Vec<PathBuf> = entries
-        .filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| {
-            p.extension().is_some_and(|ext| {
-                let ext = ext.to_string_lossy().to_ascii_lowercase();
-                matches!(ext.as_str(), "png" | "jpg" | "jpeg")
+    let cache = PHOTO_CACHE.get_or_init(|| Mutex::new(None));
+    let now = Instant::now();
+    if let Ok(guard) = cache.lock() {
+        if let Some(entry) = guard.as_ref() {
+            if entry.folder == trimmed
+                && now.saturating_duration_since(entry.checked_at) < Duration::from_secs(2)
+            {
+                return entry.data.clone();
+            }
+        }
+    }
+
+    let dir = PathBuf::from(trimmed);
+    let mut path_choice: Option<PathBuf> = None;
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        let mut paths: Vec<PathBuf> = entries
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .filter(|p| {
+                p.extension().is_some_and(|ext| {
+                    let ext = ext.to_string_lossy().to_ascii_lowercase();
+                    matches!(ext.as_str(), "png" | "jpg" | "jpeg")
+                })
             })
-        })
-        .collect();
-    paths.sort();
-    let path = paths.into_iter().next()?;
-    let frame = Frame::load(&path).ok()?;
-    Some((frame.width, frame.height, frame.rgba))
+            .collect();
+        paths.sort();
+        path_choice = paths.into_iter().next();
+    }
+    let modified = path_choice
+        .as_ref()
+        .and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+
+    if let Ok(mut guard) = cache.lock() {
+        if let Some(entry) = guard.as_mut() {
+            if entry.folder == trimmed && entry.path == path_choice && entry.modified == modified {
+                entry.checked_at = now;
+                return entry.data.clone();
+            }
+        }
+    }
+
+    let data = path_choice
+        .as_ref()
+        .and_then(|p| Frame::load(p).ok())
+        .map(|f| Arc::new((f.width, f.height, f.rgba)));
+
+    if let Ok(mut guard) = cache.lock() {
+        *guard = Some(PhotoCacheEntry {
+            folder: trimmed.to_string(),
+            path: path_choice,
+            modified,
+            checked_at: now,
+            data: data.clone(),
+        });
+    }
+    data
 }
 
 fn load_todo_lines(cfg: &WidgetConfig) -> Vec<String> {
-    let raw = if cfg.path.trim().is_empty() {
+    let trimmed = cfg.path.trim();
+    let raw = if trimmed.is_empty() {
         cfg.text.clone()
     } else {
-        std::fs::read_to_string(cfg.path.trim()).unwrap_or_else(|_| cfg.text.clone())
+        let cache = TODO_CACHE.get_or_init(|| Mutex::new(None));
+        let now = Instant::now();
+        if let Ok(guard) = cache.lock() {
+            if let Some(entry) = guard.as_ref() {
+                if entry.path == trimmed
+                    && now.saturating_duration_since(entry.checked_at) < Duration::from_secs(1)
+                {
+                    return entry.lines.clone();
+                }
+            }
+        }
+        let modified = std::fs::metadata(trimmed)
+            .ok()
+            .and_then(|m| m.modified().ok());
+        if let Ok(mut guard) = cache.lock() {
+            if let Some(entry) = guard.as_mut() {
+                if entry.path == trimmed && entry.modified == modified {
+                    entry.checked_at = now;
+                    return entry.lines.clone();
+                }
+            }
+        }
+        let raw_text = std::fs::read_to_string(trimmed).unwrap_or_else(|_| cfg.text.clone());
+        let parsed: Vec<String> = raw_text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .take(5)
+            .map(ToString::to_string)
+            .collect();
+        if let Ok(mut guard) = cache.lock() {
+            *guard = Some(TodoCacheEntry {
+                path: trimmed.to_string(),
+                modified,
+                checked_at: now,
+                lines: parsed.clone(),
+            });
+        }
+        return parsed;
     };
     raw.lines()
         .map(str::trim)
@@ -244,13 +345,14 @@ pub fn render_widget_frame(
             }
         }
         WidgetKind::PhotoFrame => {
-            if let Some((iw, ih, rgba)) = load_first_image_bytes(&cfg.path) {
+            if let Some(frame_data) = load_first_image_bytes(&cfg.path) {
+                let (iw, ih, ref rgba) = *frame_data;
                 canvas.blit_rounded_rgb(
                     (wf * 0.5, hf * 0.55),
                     (wf * 0.39, hf * 0.31),
                     10.0,
                     (iw, ih),
-                    &rgba,
+                    rgba,
                     0.82,
                 );
             } else {

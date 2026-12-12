@@ -202,6 +202,10 @@ pub struct OutputUiState {
     pub applied_monitor: Option<(usize, String)>,
     /// Whether this window was last configured borderless/always-on-top (`spec.locked`).
     pub applied_locked: bool,
+    /// Focus was restored back to the root window after entering fullscreen.
+    pub focus_restored: bool,
+    /// Rendered inside an embedded egui window rather than an OS viewport (`egui_kittest`).
+    pub embedded: bool,
 }
 
 impl Default for OutputUiState {
@@ -217,6 +221,8 @@ impl Default for OutputUiState {
             fullscreen_at: 0,
             applied_monitor: None,
             applied_locked: false,
+            focus_restored: false,
+            embedded: false,
         }
     }
 }
@@ -324,6 +330,15 @@ fn draw_hand_cursor(
     }
 }
 
+/// True when `output` is bound to a named physical monitor that is not currently connected.
+pub fn waiting_for_monitor(output: &lumap_core::project::Output, monitors: &[MonitorInfo]) -> bool {
+    output
+        .placement
+        .as_ref()
+        .is_some_and(|p| !p.monitor.is_empty())
+        && super::displays::placed_on_index(output, monitors).is_none()
+}
+
 /// Shows every open output window.
 ///
 /// Outside show mode the windows carry the same handles as the canvas when
@@ -347,29 +362,41 @@ pub fn show_output_windows(
             editor.open_outputs.retain(|o| *o != id);
             continue;
         };
+        // Never dump an AlwaysOnTop borderless window onto the operator's screen when an
+        // assigned physical projector is unplugged mid-show; wait to reattach when it returns.
+        if waiting_for_monitor(&output, monitors) {
+            ui_state.remove(&id);
+            continue;
+        }
         let spec = window_spec(&output, monitors);
         let target_mon = super::displays::placed_on_index(&output, monitors);
         let root_ppp = ctx.pixels_per_point();
+        let state_snapshot = ui_state.get(&id);
+        let was_embedded = state_snapshot.is_some_and(|s| s.embedded);
+        let already_fs = state_snapshot.is_some_and(|s| s.fullscreen && spec.fullscreen);
+        if state_snapshot.is_some_and(|s| s.applied_locked != spec.locked) {
+            ui_state.remove(&id);
+        }
         let mut builder = egui::ViewportBuilder::default()
             .with_title(format!("lumap projector: {id}"))
             .with_inner_size(spec.size)
             .with_decorations(!spec.locked)
             .with_resizable(!spec.locked)
-            .with_taskbar(!spec.locked);
-        if let Some((_, m)) = target_mon {
-            builder = builder.with_position(initial_pos_for_root_scale(m, root_ppp));
-        } else if let Some(pos) = spec.pos {
-            builder = builder.with_position(pos);
+            .with_taskbar(!spec.locked)
+            .with_active(false);
+        if !already_fs {
+            if let Some((_, m)) = target_mon {
+                builder = builder.with_position(initial_pos_for_root_scale(m, root_ppp));
+            } else if let Some(pos) = spec.pos {
+                builder = builder.with_position(pos);
+            }
         }
         if spec.locked {
             builder = builder.with_window_level(egui::WindowLevel::AlwaysOnTop);
         }
-        if editor.project.game.enabled && editor.project.game.keep_game_focus {
-            builder = builder.with_active(false);
-        }
         // Fullscreen comes after the window has drawn a few frames: asked for while the window
         // is created, DirectX 12 refuses the swapchain and the app stops.
-        let (go_monitor, exit_fullscreen, fill, need_fill_repaint) = {
+        let (go_monitor, exit_fullscreen, fill, need_fill_repaint, restore_root_focus) = {
             let state = ui_state.entry(id.clone()).or_default();
             state.frames = state.frames.saturating_add(1);
             if let Some((mon_idx, m)) = target_mon {
@@ -381,21 +408,32 @@ pub fn show_output_windows(
                     state.fullscreen_at = state.frames;
                     state.applied_monitor = Some(target_key);
                     state.applied_locked = true;
+                    state.focus_restored = false;
                 }
                 let after = state.frames.saturating_sub(state.fullscreen_at);
                 let fill = fills_the_display(state.fullscreen, due, after);
                 let repaint = spec.fullscreen && (!state.fullscreen || after <= FILL_FRAMES + 1);
-                (due.then_some(mon_idx), false, fill, repaint)
+                let focus = state.fullscreen
+                    && after >= 1
+                    && !state.focus_restored
+                    && !(editor.project.game.enabled
+                        && editor.project.game.keep_game_focus
+                        && !editor.builtin_game_active());
+                if focus {
+                    state.focus_restored = true;
+                }
+                (due.then_some(mon_idx), false, fill, repaint, focus)
             } else if !spec.fullscreen
                 && (state.fullscreen || (state.applied_locked && !spec.locked))
             {
                 state.fullscreen = false;
                 state.applied_monitor = None;
                 state.applied_locked = spec.locked;
-                (None, true, false, false)
+                state.focus_restored = false;
+                (None, true, false, false, false)
             } else {
                 state.applied_locked = spec.locked;
-                (None, false, false, false)
+                (None, false, false, false, false)
             }
         };
         // While a scan or optical controller beacon runs, projectors stay black / pattern-only.
@@ -416,7 +454,7 @@ pub fn show_output_windows(
         let revealed = editor
             .reveal
             .as_ref()
-            .filter(|r| scan.is_none() && r.covers(&id))
+            .filter(|r| !editor.project.blackout && scan.is_none() && r.covers(&id))
             .and_then(|r| r.at(now))
             .zip(editor.scans.get(&id));
         let reveal_controller = editor
@@ -426,7 +464,12 @@ pub fn show_output_windows(
             .as_ref()
             .and_then(|loc| reveal::controller_on_projector(loc, &id));
         let hand = editor.hand_cursor.get(&id).copied();
-        let viewport_id = egui::ViewportId::from_hash_of(("lumap-output", &id));
+        let vp_tag = if spec.fullscreen && !was_embedded {
+            "lumap-output-fs"
+        } else {
+            "lumap-output-float"
+        };
+        let viewport_id = egui::ViewportId::from_hash_of((vp_tag, &id));
         let mut close = false;
         let mut outer = None;
         let index = editor
@@ -438,8 +481,17 @@ pub fn show_output_windows(
         let state = ui_state.entry(id.clone()).or_default();
         state.handles.snap = snap;
         state.handles.grid = 0;
-        let editing =
-            !editor.show_mode && editor.edit_on_wall && scan.is_none() && revealed.is_none();
+        let editing = !editor.project.blackout
+            && !editor.show_mode
+            && editor.edit_on_wall
+            && scan.is_none()
+            && revealed.is_none();
+        let mut child_escape = false;
+        let mut child_blackout = false;
+        let mut child_go = false;
+        let mut child_close_all = false;
+        let mut child_game_input: Option<lumap_core::arcade::ArcadeInput> = None;
+        let mut child_ppp = 1.0f32;
         ctx.show_viewport_immediate(viewport_id, builder, |ui, class| {
             let rect = ui.max_rect();
             // The whole window, not just the content area, so no light-grey strip shows on the
@@ -493,27 +545,25 @@ pub fn show_output_windows(
                 ui.ctx()
                     .request_repaint_after(std::time::Duration::from_millis(16));
             }
-            if let Some(p) = hand {
-                draw_hand_cursor(ui.painter(), rect, p);
+            if !editor.project.blackout {
+                if let Some(p) = hand {
+                    draw_hand_cursor(ui.painter(), rect, p);
+                }
             }
-            if scan.is_none() && !beacon_running && revealed.is_none() {
+            if !editor.project.blackout && scan.is_none() && !beacon_running && revealed.is_none() {
                 if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, &id) {
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
                     ui.ctx()
                         .request_repaint_after(std::time::Duration::from_millis(16));
                 }
-                if !editor.project.blackout {
-                    if let Some((rem, total, msg)) =
-                        editor.countdown_remaining(editor.sources.time())
-                    {
-                        draw_countdown(ui.painter(), rect, rem, total, msg);
-                        ui.ctx()
-                            .request_repaint_after(std::time::Duration::from_millis(16));
-                    } else if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
-                        draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
-                        ui.ctx()
-                            .request_repaint_after(std::time::Duration::from_millis(16));
-                    }
+                if let Some((rem, total, msg)) = editor.countdown_remaining(editor.sources.time()) {
+                    draw_countdown(ui.painter(), rect, rem, total, msg);
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(16));
+                } else if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
+                    draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
+                    ui.ctx()
+                        .request_repaint_after(std::time::Duration::from_millis(16));
                 }
             }
             if editing {
@@ -522,7 +572,7 @@ pub fn show_output_windows(
                 state.handles.grid = grid;
                 handles::interact(ui, editor, &mut state.handles, &response, &map, &id);
             }
-            if identify && scan.is_none() {
+            if identify && scan.is_none() && !editor.project.blackout {
                 handles::draw_identify(ui.painter(), rect, &id, output.width, output.height, index);
             }
             let pos = ui.input(|i| i.pointer.hover_pos());
@@ -531,6 +581,45 @@ pub fn show_output_windows(
             }
             let info = ui.input(|i| i.viewport().clone());
             close = info.close_requested();
+            state.embedded = class != egui::ViewportClass::Immediate;
+            child_ppp = if state.embedded {
+                1.0
+            } else {
+                ui.ctx().pixels_per_point()
+            };
+            ui.input_mut(|i| {
+                let shift_cmd = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+                if i.consume_key(shift_cmd, egui::Key::D) {
+                    child_close_all = true;
+                }
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::Escape) {
+                    child_escape = true;
+                }
+                if i.consume_key(egui::Modifiers::NONE, egui::Key::B) {
+                    child_blackout = true;
+                }
+                if editor.builtin_game_active() {
+                    let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
+                        || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                        || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+                        || i.consume_key(egui::Modifiers::NONE, egui::Key::W);
+                    let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
+                    let left = i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A);
+                    let right = i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D);
+                    if launch || restart || left || right {
+                        child_game_input = Some(lumap_core::arcade::ArcadeInput {
+                            left,
+                            right,
+                            axis_x: 0.0,
+                            launch,
+                            restart,
+                            pointer_x: None,
+                        });
+                    }
+                } else if i.consume_key(egui::Modifiers::NONE, egui::Key::Space) {
+                    child_go = true;
+                }
+            });
             // A backend without native viewports embeds the output as an egui window; its
             // rect inside the editor is still a useful "position" for the placement button.
             outer = if class == egui::ViewportClass::Immediate {
@@ -539,6 +628,31 @@ pub fn show_output_windows(
                 Some(ui.max_rect())
             };
         });
+        if restore_root_focus {
+            ctx.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+        }
+        if child_close_all {
+            editor.open_outputs.clear();
+            editor.status = "Closed all projector windows (Ctrl+Shift+D).".into();
+        }
+        if child_escape {
+            if !editor.show_mode && editor.builtin_game_active() {
+                editor.stop_builtin_game();
+            } else {
+                editor.press_escape(now, Duration::from_secs(2));
+            }
+        }
+        if child_blackout {
+            let clock = editor.sources.time();
+            editor.toggle_blackout(clock);
+        }
+        if child_go {
+            let clock = editor.sources.time();
+            editor.cue_go_with_countdown(None, clock);
+        }
+        if let Some(gi) = child_game_input {
+            editor.tick_builtin_game(now, gi);
+        }
         if scan.is_none() {
             state.pattern = None;
         }
@@ -580,7 +694,7 @@ pub fn show_output_windows(
         if let Some(r) = outer {
             editor
                 .window_positions
-                .insert(id.clone(), (r.min.x, r.min.y));
+                .insert(id.clone(), (r.min.x * child_ppp, r.min.y * child_ppp));
         }
         if close && !editor.show_mode {
             editor.open_outputs.retain(|o| *o != id);
@@ -837,31 +951,37 @@ mod tests {
         assert_eq!(window_spec(&tall, &[]).size[1], 4800.0);
     }
 
+    fn mon(name: &str, x: i32, y: i32, width: u32, height: u32, scale: f64) -> MonitorInfo {
+        MonitorInfo {
+            name: name.into(),
+            x,
+            y,
+            width,
+            height,
+            scale,
+        }
+    }
+
     #[test]
     fn initial_pos_for_root_scale_handles_mixed_dpi_and_negative_monitors() {
-        let proj = MonitorInfo {
-            name: r"\\.\DISPLAY2".into(),
-            x: 1920,
-            y: 0,
-            width: 1920,
-            height: 1080,
-            scale: 1.0,
-        };
+        let proj = mon(r"\\.\DISPLAY2", 1920, 0, 1920, 1080, 1.0);
         // Root window on 150% DPI laptop: physical 2400 = 1600 logical points.
         let p = initial_pos_for_root_scale(&proj, 1.5);
-        assert!((p[0] - 1600.0).abs() < 1e-3);
-        assert!((p[1] - 180.0).abs() < 1e-3);
-
-        let left_of_primary = MonitorInfo {
-            name: r"\\.\DISPLAY3".into(),
-            x: -1280,
-            y: -100,
-            width: 1280,
-            height: 720,
-            scale: 1.0,
-        };
+        assert!((p[0] - 1600.0).abs() < 1e-3 && (p[1] - 180.0).abs() < 1e-3);
+        let left_of_primary = mon(r"\\.\DISPLAY3", -1280, -100, 1280, 720, 1.0);
         let p2 = initial_pos_for_root_scale(&left_of_primary, 1.25);
-        assert!((p2[0] - (-960.0 / 1.25)).abs() < 1e-3);
-        assert!((p2[1] - (80.0 / 1.25)).abs() < 1e-3);
+        assert!((p2[0] - (-960.0 / 1.25)).abs() < 1e-3 && (p2[1] - (80.0 / 1.25)).abs() < 1e-3);
+    }
+
+    #[test]
+    fn waiting_for_monitor_detects_unplugged_named_display_without_triggering_floating() {
+        let monitors = [mon(r"\\.\DISPLAY1", 0, 0, 1920, 1080, 1.5)];
+        let unplugged = output(Some(Placement {
+            monitor: r"\\.\DISPLAY2".into(),
+            x: 1920,
+            y: 0,
+        }));
+        assert!(waiting_for_monitor(&unplugged, &monitors));
+        assert!(!waiting_for_monitor(&output(None), &monitors));
     }
 }

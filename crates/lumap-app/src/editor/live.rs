@@ -114,6 +114,8 @@ pub struct LiveState {
     pub(crate) companion_mic: super::state::companion_mic::CompanionMicHub,
     /// Non-blocking retro game sound-effect synthesizer/player for Room Breaker.
     pub(crate) game_sfx: super::game_sfx::GameSfxPlayer,
+    /// Cached perceptual wall colour `(scan_ptr, RoomColour)` for `sync_ambient_room_light`.
+    pub(crate) room_colour_cache: Option<(usize, lumap_core::style_pack::RoomColour)>,
 }
 
 impl LumapApp {
@@ -716,5 +718,78 @@ impl LumapApp {
         self.camera_events(&seen);
         self.hand_cursor(&seen);
         self.stream_game_vision(&seen);
+    }
+
+    /// Updates `editor.room_light` from dark camera photos or scan black frames and syncs
+    /// [`lumap_sources::SourceSet::set_room_light`] for Ambient room-light adaptation.
+    pub(crate) fn sync_ambient_room_light(&mut self, _now: Instant) {
+        use lumap_sources::room_light::{LightAdaptation, LightSource, RoomLightReading};
+        if self.editor.scan_pattern.is_none()
+            && !self.live.camera_busy
+            && (self.editor.project.blackout || self.editor.open_outputs.is_empty())
+        {
+            if let Some(f) = self.camera.current().and_then(|s| s.latest()) {
+                if !super::lab::warm::cold(Some(&f)) {
+                    self.editor.room_light = Some(RoomLightReading::from_black_frame(&f));
+                }
+            }
+        }
+        if self.editor.room_light.is_none() {
+            if let Some(scan) = self.editor.scans.ready().into_iter().next() {
+                let mut sum = 0u64;
+                let step = (scan.black.data.len() / 256).max(1);
+                let mut n = 0u64;
+                for &v in scan.black.data.iter().step_by(step) {
+                    sum += u64::from(v);
+                    n += 1;
+                }
+                if n > 0 {
+                    #[allow(clippy::cast_precision_loss)]
+                    let luma = ((sum as f32 / n as f32) / 255.0).clamp(0.0, 1.0);
+                    self.editor.room_light = Some(RoomLightReading {
+                        luma,
+                        source: LightSource::CameraBlack,
+                    });
+                }
+            }
+        }
+        let adapt = self
+            .editor
+            .project
+            .ambient
+            .adapt_to_room_light
+            .then_some(self.editor.room_light)
+            .flatten()
+            .map(|r| LightAdaptation::for_luma(r.luma));
+        self.editor.sources.set_room_light(adapt);
+
+        use lumap_core::style_pack::{PackStyle, RoomColour};
+        let room_colour = self.editor.scans.ready().into_iter().next().and_then(|s| {
+            let ptr = std::sync::Arc::as_ptr(&s) as usize;
+            if let Some((_, colour)) = self.live.room_colour_cache.filter(|(c, _)| *c == ptr) {
+                return Some(colour);
+            }
+            let computed = RoomColour::from_rgba_slice(&s.photo.data)?;
+            self.live.room_colour_cache = Some((ptr, computed));
+            Some(computed)
+        });
+        let scene_pack = self
+            .editor
+            .project
+            .ambient
+            .style_pack
+            .map(|sp| PackStyle::resolve(sp, room_colour));
+        let overrides = self
+            .editor
+            .project
+            .ambient
+            .pieces
+            .iter()
+            .filter_map(|p| {
+                p.style_pack
+                    .map(|ov| (p.source.clone(), PackStyle::resolve(ov, room_colour)))
+            })
+            .collect();
+        self.editor.sources.set_style_pack(scene_pack, overrides);
     }
 }

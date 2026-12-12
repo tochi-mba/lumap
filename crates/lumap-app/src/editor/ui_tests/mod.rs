@@ -687,11 +687,12 @@ fn canvas_drag_moves_a_corner_and_keys_nudge_it() {
     };
     assert!(shifted.corners[0].x > n3.corners[0].x);
 
-    // Masks get handles too.
+    // Masks get handles too (projected through the surface warp from UV to output space).
     h.state_mut().editor.add_mask("wall-left");
     settle(&mut h);
+    let warp = surface_warp(&h, "wall-left");
     let m = h.state().editor.project.surface("wall-left").unwrap().masks[0].clone();
-    let p0 = map.to_screen(m.points[0]);
+    let p0 = map.to_screen(warp.uv_to_output(m.points[0]));
     drag(&mut h, p0, p0 + egui::Vec2::new(15.0, 15.0));
     assert!(
         h.state().editor.project.surface("wall-left").unwrap().masks[0].points[0].x > m.points[0].x

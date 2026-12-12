@@ -673,7 +673,22 @@ fn param_slider(
     let mut v = num(editor, address);
     let r = ui.add(egui::Slider::new(&mut v, range).text(label));
     if r.changed() {
-        editor.set_param(address, ParamValue::Number(v));
+        let live_allowed = editor.show_mode
+            && matches!(
+                address,
+                "/show/master" | "/ambient/level" | "/ambient/sound_level"
+            );
+        if live_allowed {
+            if let Ok(addr) = lumap_core::params::ParamAddress::parse(address) {
+                let patch = lumap_core::params::ParamPatch {
+                    address: addr,
+                    value: ParamValue::Number(v),
+                };
+                editor.handle_control(&patch, editor.sources.time());
+            }
+        } else {
+            editor.set_param(address, ParamValue::Number(v));
+        }
     }
     finish_drag(editor, &r);
 }

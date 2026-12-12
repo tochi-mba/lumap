@@ -145,36 +145,31 @@ pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
         .map(|s| (s.id.clone(), s.output.clone(), s.visible, s.warp.clone()))
         .collect();
     let cache_id = egui::Id::NULL.with("lumap-best-text-rank-cache");
-    let best = if let Some(hit) = ui.ctx().data(|d| d.get_temp::<CachedBest>(cache_id)) {
-        if hit.scan_ptrs == scan_ptrs && hit.surface_sig == surface_sig {
-            hit.best
-        } else {
-            None
-        }
-    } else {
-        None
-    }
-    .or_else(|| {
-        let ranked = crate::editor::scan::surface::rank_surfaces_for_text(
-            &editor.scans,
-            &editor.project.surfaces,
-        );
-        let best = ranked
-            .into_iter()
-            .next()
-            .filter(|r| !r.washed && r.score >= 0.45);
-        ui.ctx().data_mut(|d| {
-            d.insert_temp(
-                cache_id,
-                CachedBest {
-                    scan_ptrs,
-                    surface_sig,
-                    best: best.clone(),
-                },
+    let cached = ui.ctx().data(|d| d.get_temp::<CachedBest>(cache_id));
+    let best = match cached {
+        Some(hit) if hit.scan_ptrs == scan_ptrs && hit.surface_sig == surface_sig => hit.best,
+        _ => {
+            let ranked = crate::editor::scan::surface::rank_surfaces_for_text(
+                &editor.scans,
+                &editor.project.surfaces,
             );
-        });
-        best
-    });
+            let best = ranked
+                .into_iter()
+                .next()
+                .filter(|r| !r.washed && r.score >= 0.45);
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(
+                    cache_id,
+                    CachedBest {
+                        scan_ptrs,
+                        surface_sig,
+                        best: best.clone(),
+                    },
+                );
+            });
+            best
+        }
+    };
     let Some(best) = best else {
         return;
     };

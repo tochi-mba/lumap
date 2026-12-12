@@ -171,6 +171,9 @@ impl Project {
     /// opacity renders black while the controls still show a number.
     fn validate_numbers(&self, issues: &mut Vec<Issue>) {
         let non_finite = |v: &ParamValue| matches!(v, ParamValue::Number(n) if !n.is_finite());
+        if !self.master.is_finite() {
+            issues.push(Issue::err("/show/master is not a finite number"));
+        }
         for (address, value) in crate::cues::capture(self) {
             if non_finite(&value) {
                 issues.push(Issue::err(format!("{address} is not a finite number")));

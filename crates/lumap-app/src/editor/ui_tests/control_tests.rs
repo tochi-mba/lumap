@@ -27,7 +27,10 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
     assert_eq!(h.state().editor.project.cues[0].fade_seconds, 2.0);
     assert!(h.state().panels.cue_name.is_empty(), "the name box clears");
 
-    // A second cue with blackout on, stored after the first.
+    // A second cue with logo dimmer and blackout enabled live: cues must NEVER capture blackout.
+    h.state_mut()
+        .editor
+        .set_param("/surface/logo/opacity", ParamValue::Number(0.25));
     h.state_mut()
         .editor
         .set_param("/show/blackout", ParamValue::Bool(true));
@@ -36,13 +39,15 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
     assert_eq!(h.state().editor.project.cues.len(), 2);
     let second = h.state().editor.project.cues[1].id.clone();
     assert_eq!(second, "cue");
-    assert_eq!(
-        h.state().editor.project.cues[1].values["/show/blackout"],
-        ParamValue::Bool(true)
+    assert!(
+        !h.state().editor.project.cues[1]
+            .values
+            .contains_key("/show/blackout"),
+        "Panic Blackout must never be stored in or cleared by cues"
     );
     assert!(h.query_by_label("Next: 1 · opening").is_some());
 
-    // GO the first cue by its own button: blackout fades back off.
+    // GO the first cue by its own button: blackout stays active for live safety!
     click(&mut h, "GO opening");
     assert_eq!(h.state().editor.cues.current, Some(0));
     assert!(h.query_by_label("fading").is_some());
@@ -52,6 +57,11 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
     );
     h.state_mut().editor.cues.fade.as_mut().unwrap().duration = 0.0;
     settle(&mut h);
+    assert!(h.state().editor.project.blackout);
+    h.state_mut()
+        .editor
+        .set_param("/show/blackout", ParamValue::Bool(false));
+    h.state_mut().editor.commit();
     assert!(!h.state().editor.project.blackout);
     assert!(h.query_by_label("Next: 2 · cue").is_some());
 
@@ -65,12 +75,12 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
     // The selected (just fired) cue: update it with the live look, rename it, change its fade.
     h.state_mut()
         .editor
-        .set_param("/show/master", ParamValue::Number(0.25));
+        .set_param("/surface/logo/opacity", ParamValue::Number(0.45));
     h.state_mut().editor.commit();
     click(&mut h, "Update cue");
     assert_eq!(
-        h.state().editor.project.cues[1].values["/show/master"],
-        ParamValue::Number(0.25)
+        h.state().editor.project.cues[1].values["/surface/logo/opacity"],
+        ParamValue::Number(0.45)
     );
     let field = h.get_by_role_and_label(Role::TextInput, "Rename");
     field.focus();

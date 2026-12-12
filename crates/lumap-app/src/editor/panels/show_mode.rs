@@ -97,11 +97,18 @@ pub fn show_mode_screen(
                                     format!("Next: {} · {title} ({:.1} s)", i + 1, c.fade_seconds)
                                 },
                             );
+                        let cd_rem = editor
+                            .countdown_remaining(clock)
+                            .map(|(rem, tot, msg)| (rem, tot, msg.to_string()));
                         ui.horizontal(|ui| {
+                            let go_label = match &cd_rem {
+                                Some((rem, _, _)) => format!("GO NOW ({rem:.0}s)"),
+                                None => "GO".to_string(),
+                            };
                             if ui
                                 .add(
                                     egui::Button::new(
-                                        RichText::new("GO")
+                                        RichText::new(go_label)
                                             .size(22.0)
                                             .family(crate::theme::strong_family())
                                             .color(crate::theme::INK),
@@ -114,6 +121,16 @@ pub fn show_mode_screen(
                                 editor.cue_go_with_countdown(None, clock);
                             }
                             ui.vertical(|ui| {
+                                if let Some((rem, _, ref msg)) = cd_rem {
+                                    ui.label(
+                                        RichText::new(format!(
+                                            "{msg} · {:.0}s remaining",
+                                            rem.ceil()
+                                        ))
+                                        .color(crate::theme::SIGNAL)
+                                        .strong(),
+                                    );
+                                }
                                 ui.add(
                                     egui::Label::new(RichText::new(next_text).strong()).truncate(),
                                 );
@@ -133,15 +150,26 @@ pub fn show_mode_screen(
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
-                                    if editor.cues.fade.is_some()
+                                    if cd_rem.is_some()
                                         && ui
                                             .add(
-                                                egui::Button::new("Stop fade")
+                                                egui::Button::new("Cancel countdown")
+                                                    .min_size(egui::vec2(0.0, 40.0)),
+                                            )
+                                            .clicked()
+                                    {
+                                        editor.countdown = None;
+                                    }
+                                    if (editor.show_running() || editor.cues.is_fading())
+                                        && ui
+                                            .add(
+                                                egui::Button::new("Stop show")
                                                     .min_size(egui::vec2(0.0, 40.0)),
                                             )
                                             .clicked()
                                     {
                                         editor.cue_stop();
+                                        editor.countdown = None;
                                     }
                                 },
                             );

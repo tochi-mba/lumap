@@ -21,6 +21,10 @@ pub fn generate(kind: Overlay, width: u32, height: u32) -> Frame {
         }
         Overlay::GreySteps => grey_steps(width, height),
         Overlay::BlendCheck => Frame::solid(width.max(1), height.max(1), WHITE),
+        Overlay::Checker => {
+            crate::pattern::generate(lumap_core::project::TestPattern::Checker, width, height)
+        }
+        Overlay::Black => Frame::solid(width.max(1), height.max(1), [0, 0, 0, 255]),
     }
 }
 
@@ -120,7 +124,11 @@ mod tests {
                     assert!(opaque < total / 2, "{kind:?} lets content through");
                     assert!(opaque > 0);
                 }
-                Overlay::Bars | Overlay::GreySteps | Overlay::BlendCheck => {
+                Overlay::Bars
+                | Overlay::GreySteps
+                | Overlay::BlendCheck
+                | Overlay::Checker
+                | Overlay::Black => {
                     assert_eq!(opaque, total, "{kind:?} is opaque");
                 }
             }

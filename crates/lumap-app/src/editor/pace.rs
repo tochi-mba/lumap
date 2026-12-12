@@ -260,6 +260,11 @@ impl Pace {
         if costs.fps >= SCAN_MIN_FPS {
             return None;
         }
+        // An idle editor resting on OS events spends almost all its interval waiting with tiny
+        // active work (`< 25 ms`); only refuse when active work actually threatens stripe timing.
+        if costs.bottleneck().0 == "waiting" && costs.working_ms() < 25.0 {
+            return None;
+        }
         let (part, ms) = costs.bottleneck();
         let heavy = sources.heaviest_sources(3);
         let detail = if heavy.is_empty() {
@@ -461,5 +466,19 @@ mod tests {
         let msg = pace.slow_for_scan(&sources).unwrap();
         assert!(msg.contains("too slowly to time scan stripes"), "{msg}");
         assert!(msg.contains("waiting"), "{msg}");
+    }
+
+    #[test]
+    fn slow_for_scan_ignores_idle_rest_frames_below_20_fps() {
+        let mut pace = Pace::default();
+        let sources = lumap_sources::SourceSet::open(
+            &lumap_core::project::Project::default(),
+            std::path::Path::new("."),
+        )
+        .0;
+        let mut at = Instant::now();
+        // Idle editor repaints slowly (~5 fps) with tiny active work (5 * 2 = 10 ms): not busy.
+        run(&mut pace, &mut at, 2.5, 200, 2, false);
+        assert_eq!(pace.slow_for_scan(&sources), None);
     }
 }

@@ -95,6 +95,52 @@ pub fn check_widget_surface_spot(editor: &Editor, surface_id: &str) -> Result<()
     Ok(())
 }
 
+/// Cached [`check_widget_surface_spot`] keyed by `(scan_ptr, surface_id, warp)` so gallery UI
+/// never scans millions of correspondence pixels every frame.
+fn cached_widget_surface_spot(
+    ctx: &egui::Context,
+    editor: &Editor,
+    surface_id: &str,
+) -> Result<(), String> {
+    #[derive(Clone)]
+    struct CachedSpot {
+        scan_ptr: usize,
+        surface_id: String,
+        warp: Option<lumap_core::warp::WarpKind>,
+        out_size: Option<(u32, u32)>,
+        result: Result<(), String>,
+    }
+
+    let surf = editor.project.surface(surface_id);
+    let scan_ptr = surf
+        .and_then(|s| editor.scans.get(&s.output))
+        .map_or(0, |sc| std::sync::Arc::as_ptr(&sc) as usize);
+    let warp = surf.map(|s| s.warp.clone());
+    let out_size = surf
+        .and_then(|s| editor.project.output(&s.output))
+        .map(|o| (o.width, o.height));
+    let key = egui::Id::NULL.with(("lumap-widget-spot-check", surface_id));
+    if let Some(hit) = ctx.data(|d| d.get_temp::<CachedSpot>(key)) {
+        if hit.scan_ptr == scan_ptr && hit.warp == warp && hit.out_size == out_size {
+            return hit.result;
+        }
+    }
+    let result = check_widget_surface_spot(editor, surface_id);
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            key,
+            CachedSpot {
+                scan_ptr,
+                surface_id: surface_id.to_string(),
+                warp,
+                out_size,
+                result: result.clone(),
+            },
+        );
+    });
+    result
+}
+
 /// Validates focus-map sharpness & size on `surface_id`, then adds `cfg` as an Ambient piece.
 pub fn add_widget_to_surface(
     editor: &mut Editor,
@@ -152,7 +198,7 @@ pub fn gallery_ui(ui: &mut egui::Ui, editor: &mut Editor) {
                 d.insert_temp(surface_state_id, target.clone());
             });
 
-            let spot_status = check_widget_surface_spot(editor, &target);
+            let spot_status = cached_widget_surface_spot(ui.ctx(), editor, &target);
             if let Err(reason) = &spot_status {
                 ui.colored_label(crate::theme::LIVE, reason);
             } else {

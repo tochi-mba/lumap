@@ -588,6 +588,7 @@ impl Editor {
                 || self.companion.camera_person.is_some());
         self.cues.is_fading()
             || self.show_running()
+            || self.countdown.is_some()
             || self.maker.busy()
             || companion_moving
             || self.builtin_game_active()

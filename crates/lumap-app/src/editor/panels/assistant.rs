@@ -127,7 +127,33 @@ pub fn show(
             egui::CollapsingHeader::new("Show notes")
                 .default_open(false)
                 .show(ui, |ui| {
-                    let notes = crate::editor::assistant_tools::load_notes(editor.path.as_deref());
+                    #[derive(Clone)]
+                    struct CachedNotes {
+                        path: Option<std::path::PathBuf>,
+                        at: f64,
+                        text: String,
+                    }
+                    let t = ui.input(|i| i.time);
+                    let p = editor.path.clone();
+                    let cache_id = egui::Id::NULL.with("lumap-assistant-notes-cache");
+                    let notes = match ui.ctx().data(|d| d.get_temp::<CachedNotes>(cache_id)) {
+                        Some(hit) if hit.path == p && (t - hit.at).abs() < 1.0 => hit.text,
+                        _ => {
+                            let text =
+                                crate::editor::assistant_tools::load_notes(editor.path.as_deref());
+                            ui.ctx().data_mut(|d| {
+                                d.insert_temp(
+                                    cache_id,
+                                    CachedNotes {
+                                        path: p,
+                                        at: t,
+                                        text: text.clone(),
+                                    },
+                                );
+                            });
+                            text
+                        }
+                    };
                     if notes.trim().is_empty() {
                         ui.label(
                             RichText::new("No per-show assistant notes yet.")

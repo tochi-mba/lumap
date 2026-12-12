@@ -14,16 +14,9 @@ impl LumapApp {
             .set_time(now.duration_since(self.started).as_secs_f64());
         self.editor.sources.sync(&self.editor.project);
         self.sync_ambient_room_light(now);
-        let library = self.panels.step == panels::shell::Step::Content && !self.editor.show_mode;
-        let poll_all = library
-            && self
-                .last_library_poll
-                .is_none_or(|at| now.saturating_duration_since(at) >= Duration::from_millis(200));
-        if poll_all {
-            self.last_library_poll = Some(now);
-        }
+        let _library = self.panels.step == panels::shell::Step::Content && !self.editor.show_mode;
         if !self.scan_running() {
-            self.editor.poll_sources(poll_all);
+            self.editor.poll_sources(false);
         }
         let sources = &self.editor.project.sources;
         self.panels
@@ -151,7 +144,6 @@ impl LumapApp {
         panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
-        self.editor.invalidate_frame_scenes();
     }
 
     /// The four-step editor: top bar, coach line, status bar, the step's panels and the canvas.
@@ -314,7 +306,6 @@ impl LumapApp {
         panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
         self.run_actions(actions, ctx);
-        self.editor.invalidate_frame_scenes();
         self.drop_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
         if self.drop_hover {
             panels::drop_overlay(ctx);
@@ -372,7 +363,6 @@ impl LumapApp {
                 panels::dialogs(&ctx, &mut self.editor, &mut self.panels, &mut actions);
             }
             self.run_actions(actions, &ctx);
-            self.editor.invalidate_frame_scenes();
         } else if self.panels.home {
             self.home_frame(ui, &ctx, now);
         } else {

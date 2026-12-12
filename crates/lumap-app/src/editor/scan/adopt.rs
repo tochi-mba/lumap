@@ -88,11 +88,8 @@ fn realigned(editor: &Editor, old: &ScanData, new: &ScanData) -> Vec<Moved> {
         .iter()
         .map(|s| {
             let warp = s.warp.map_points(follow);
-            let masks = s
-                .masks
-                .iter()
-                .map(|m| m.points.iter().copied().map(follow).collect())
-                .collect();
+            // Cut-out masks live in surface-local UV [0, 1]^2 and ride with `s.warp`.
+            let masks = s.masks.iter().map(|m| m.points.clone()).collect();
             (s.id.clone(), warp, masks)
         })
         .collect()

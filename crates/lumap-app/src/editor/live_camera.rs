@@ -633,74 +633,6 @@ impl LumapApp {
         }
     }
 
-    /// Updates `editor.room_light` from dark camera photos or scan black frames and syncs
-    /// [`lumap_sources::SourceSet::set_room_light`] for Ambient room-light adaptation.
-    pub(crate) fn sync_ambient_room_light(&mut self, _now: Instant) {
-        use lumap_sources::room_light::{LightAdaptation, LightSource, RoomLightReading};
-        if self.editor.scan_pattern.is_none()
-            && !self.live.camera_busy
-            && (self.editor.project.blackout || self.editor.open_outputs.is_empty())
-        {
-            if let Some(f) = self.camera.current().and_then(|s| s.latest()) {
-                if !super::lab::warm::cold(Some(&f)) {
-                    self.editor.room_light = Some(RoomLightReading::from_black_frame(&f));
-                }
-            }
-        }
-        if self.editor.room_light.is_none() {
-            if let Some(scan) = self.editor.scans.ready().into_iter().next() {
-                let mut sum = 0u64;
-                let step = (scan.black.data.len() / 256).max(1);
-                let mut n = 0u64;
-                for &v in scan.black.data.iter().step_by(step) {
-                    sum += u64::from(v);
-                    n += 1;
-                }
-                if n > 0 {
-                    #[allow(clippy::cast_precision_loss)]
-                    let luma = ((sum as f32 / n as f32) / 255.0).clamp(0.0, 1.0);
-                    self.editor.room_light = Some(RoomLightReading {
-                        luma,
-                        source: LightSource::CameraBlack,
-                    });
-                }
-            }
-        }
-        let adapt = self
-            .editor
-            .project
-            .ambient
-            .adapt_to_room_light
-            .then_some(self.editor.room_light)
-            .flatten()
-            .map(|r| LightAdaptation::for_luma(r.luma));
-        self.editor.sources.set_room_light(adapt);
-
-        let room_colour = self
-            .editor
-            .scans
-            .ready()
-            .into_iter()
-            .next()
-            .and_then(|s| lumap_core::style_pack::RoomColour::from_rgba_slice(&s.photo.data));
-        let scene_pack = self
-            .editor
-            .project
-            .ambient
-            .style_pack
-            .map(|sp| lumap_core::style_pack::PackStyle::resolve(sp, room_colour));
-        let mut overrides = std::collections::HashMap::new();
-        for piece in &self.editor.project.ambient.pieces {
-            if let Some(ov) = piece.style_pack {
-                overrides.insert(
-                    piece.source.clone(),
-                    lumap_core::style_pack::PackStyle::resolve(ov, room_colour),
-                );
-            }
-        }
-        self.editor.sources.set_style_pack(scene_pack, overrides);
-    }
-
     /// Runs GUI lab-check / test-pattern / camera-hold / closeup / outline actions.
     pub(crate) fn run_lab_check_actions(&mut self, actions: &panels::Actions, now: Instant) {
         use lumap_control::lab::LabRequest;
@@ -712,19 +644,35 @@ impl LumapApp {
         if let Some((proj, maybe_pat)) = &actions.test_pattern {
             if !self.editor.wall_can_be_borrowed() {
                 self.panels.error = Some(
-                    "A show is running: wait for it to end, or leave show mode, to put up a pattern."
-                        .into(),
+                    "A show is running: wait for it to end, or leave show mode, to put up a pattern.".into(),
                 );
             } else if let Some(out) = self.editor.project.output(proj).cloned() {
+                use lumap_control::lab::Pattern;
+                use lumap_core::project::Overlay;
                 if !self.editor.open_outputs.contains(proj) {
                     self.editor.open_outputs.push(proj.clone());
                 }
-                self.editor.scan_pattern = match maybe_pat {
-                    Some(lumap_control::lab::Pattern::Clear) | None => None,
-                    Some(pat) => super::lab::act::pattern_frame(pat, out.width, out.height)
-                        .ok()
-                        .map(|f| (proj.clone(), Arc::new(f))),
-                };
+                if let Some(pat @ Pattern::Png { .. }) = maybe_pat {
+                    self.editor.scan_pattern =
+                        super::lab::act::pattern_frame(pat, out.width, out.height)
+                            .ok()
+                            .map(|f| (proj.clone(), Arc::new(f)));
+                } else {
+                    let overlay = match maybe_pat {
+                        Some(Pattern::Solid { rgb }) if *rgb == [0, 0, 0] => Some(Overlay::Black),
+                        Some(Pattern::Solid { .. }) => Some(Overlay::BlendCheck),
+                        Some(Pattern::Checker { .. }) => Some(Overlay::Checker),
+                        Some(Pattern::Grid) => Some(Overlay::Grid),
+                        Some(Pattern::Clear | Pattern::Png { .. }) | None => None,
+                    };
+                    self.editor.scan_pattern = None;
+                    let id = proj.clone();
+                    self.editor.edit_named("Test pattern", move |p| {
+                        if let Some(o) = p.output_mut(&id) {
+                            o.overlay = overlay;
+                        }
+                    });
+                }
             }
         }
         if actions.camera_release_hold {

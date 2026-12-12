@@ -72,14 +72,17 @@ impl Mapping {
     }
 }
 
-/// Handle positions (normalised) for the selected geometry.
+/// Handle positions (normalised output space) for the selected geometry.
+///
+/// [`Mask::points`] are stored in surface-local UV space `[0, 1]^2`, so mask handles are
+/// projected through `warp.uv_to_output(...)`.
 pub fn handles(warp: &WarpKind, mask: Option<&Mask>) -> Vec<(Handle, Vec2)> {
     if let Some(m) = mask {
         return m
             .points
             .iter()
             .enumerate()
-            .map(|(i, p)| (Handle::Mask(i), *p))
+            .map(|(i, p)| (Handle::Mask(i), warp.uv_to_output(*p)))
             .collect();
     }
     warp.points()
@@ -145,15 +148,18 @@ pub fn moved(
     match (handle, mask) {
         (Handle::Mask(i), Some(m)) => {
             let mut m = m.clone();
-            if let Some(pt) = m.points.get_mut(i) {
-                *pt = p;
+            if let (Some(pt), Some(uv)) = (m.points.get_mut(i), warp.output_to_uv(p)) {
+                *pt = Vec2::new(uv.x.clamp(0.0, 1.0), uv.y.clamp(0.0, 1.0));
             }
             (None, Some(m))
         }
         (Handle::All, Some(m)) => {
             let mut m = m.clone();
             for pt in &mut m.points {
-                *pt = *pt + delta;
+                let shifted = warp.uv_to_output(*pt) + delta;
+                if let Some(uv) = warp.output_to_uv(shifted) {
+                    *pt = Vec2::new(uv.x.clamp(0.0, 1.0), uv.y.clamp(0.0, 1.0));
+                }
             }
             (None, Some(m))
         }
@@ -532,8 +538,8 @@ pub fn draw_wireframe(
         for k in 0..n {
             painter.line_segment(
                 [
-                    map.to_screen(m.points[k]),
-                    map.to_screen(m.points[(k + 1) % n]),
+                    map.to_screen(warp.uv_to_output(m.points[k])),
+                    map.to_screen(warp.uv_to_output(m.points[(k + 1) % n])),
                 ],
                 Stroke::new(1.0, c),
             );
@@ -731,5 +737,38 @@ mod tests {
         assert!(!contains(&b, Vec2::new(1.5, 0.5)));
         assert_ne!(output_color(0), output_color(1));
         assert_eq!(output_color(0), output_color(6));
+    }
+
+    #[test]
+    fn mask_handles_project_and_drag_in_surface_uv_space() {
+        let shrunk = WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.2, 0.2),
+                Vec2::new(0.6, 0.2),
+                Vec2::new(0.6, 0.6),
+                Vec2::new(0.2, 0.6),
+            ],
+        });
+        let mask = Mask::hole(vec![
+            Vec2::new(0.25, 0.25),
+            Vec2::new(0.75, 0.25),
+            Vec2::new(0.5, 0.75),
+        ]);
+        let hs = handles(&shrunk, Some(&mask));
+        // UV (0.25, 0.25) inside [0.2..0.6]x[0.2..0.6] lands at output (0.3, 0.3).
+        assert!((hs[0].1.x - 0.3).abs() < 1e-6);
+        assert!((hs[0].1.y - 0.3).abs() < 1e-6);
+
+        // Dragging handle 0 in output space to (0.4, 0.4) lands at UV (0.5, 0.5).
+        let (_, m) = moved(
+            &shrunk,
+            Some(&mask),
+            Handle::Mask(0),
+            Vec2::new(0.4, 0.4),
+            Vec2::ZERO,
+        );
+        let pt = m.unwrap().points[0];
+        assert!((pt.x - 0.5).abs() < 1e-6);
+        assert!((pt.y - 0.5).abs() < 1e-6);
     }
 }

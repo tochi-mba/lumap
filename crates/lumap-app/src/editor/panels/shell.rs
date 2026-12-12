@@ -156,7 +156,7 @@ pub fn top_bar(
                     });
                 let width = inner.inner;
                 let known = ui.ctx().data(|d| d.get_temp::<f32>(width_id));
-                if known.is_none_or(|w| (w - width).abs() > 0.5) {
+                if known.is_none_or(|w| (w - width).abs() > 4.0) {
                     ui.ctx().data_mut(|d| d.insert_temp(width_id, width));
                     ui.ctx().request_repaint();
                 }

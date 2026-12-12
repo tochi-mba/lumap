@@ -33,6 +33,7 @@ struct Shortcuts {
     stage: bool,
     gamma_down: bool,
     gamma_up: bool,
+    close_outputs: bool,
     step: Option<panels::shell::Step>,
 }
 
@@ -43,22 +44,26 @@ impl LumapApp {
         let typing = ctx.egui_wants_keyboard_input();
         let pad = self.sync_gamepad();
         let game_active = self.editor.builtin_game_active();
-        if game_active && !typing {
-            let mut input = ctx.input_mut(|i| {
-                let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
-                    || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
-                    || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
-                    || i.consume_key(egui::Modifiers::NONE, egui::Key::W);
-                let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
-                lumap_core::arcade::ArcadeInput {
-                    left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
-                    right: i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D),
-                    axis_x: 0.0,
-                    launch,
-                    restart,
-                    pointer_x: None,
-                }
-            });
+        if game_active {
+            let mut input = if typing {
+                lumap_core::arcade::ArcadeInput::default()
+            } else {
+                ctx.input_mut(|i| {
+                    let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
+                        || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                        || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+                        || i.consume_key(egui::Modifiers::NONE, egui::Key::W);
+                    let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
+                    lumap_core::arcade::ArcadeInput {
+                        left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
+                        right: i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D),
+                        axis_x: 0.0,
+                        launch,
+                        restart,
+                        pointer_x: None,
+                    }
+                })
+            };
             self.editor.apply_gamepad(pad, &mut input);
             self.editor.tick_builtin_game(now, input);
             self.flush_gamepad_rumble();
@@ -229,6 +234,10 @@ impl LumapApp {
                 super::canvas::CanvasView::Stage
             };
         }
+        if k.close_outputs && !live {
+            self.editor.open_outputs.clear();
+            self.editor.status = "Closed all projector windows (Ctrl+Shift+D).".into();
+        }
         if k.gamma_down || k.gamma_up {
             if let Some(id) = self.canvas.output.clone() {
                 let delta = if k.gamma_up { 0.05 } else { -0.05 };
@@ -259,6 +268,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
     let open = i.consume_key(Modifiers::COMMAND, Key::O);
     let new = i.consume_key(Modifiers::COMMAND, Key::N);
     let palette = i.consume_key(Modifiers::COMMAND, Key::K);
+    let close_outputs = i.consume_key(shift_cmd, Key::D);
     if typing {
         return Shortcuts {
             save,
@@ -266,6 +276,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             open,
             new,
             palette,
+            close_outputs,
             ..Shortcuts::default()
         };
     }
@@ -277,6 +288,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             open,
             new,
             show,
+            close_outputs,
             escape: i.consume_key(Modifiers::NONE, Key::Escape),
             blackout: i.consume_key(Modifiers::NONE, Key::B),
             help: i.consume_key(Modifiers::NONE, Key::Questionmark)
@@ -296,6 +308,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         new,
         palette,
         show,
+        close_outputs,
         duplicate: i.consume_key(Modifiers::COMMAND, Key::D),
         escape: i.consume_key(Modifiers::NONE, Key::Escape),
         go: i.consume_key(Modifiers::NONE, Key::Space),

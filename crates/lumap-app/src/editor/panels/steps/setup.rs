@@ -2,7 +2,7 @@
 //! what it shows; the inspector on the right sets one up: display, window, picture, edge
 //! blending, calibration, and the precise numbers tucked away until wanted.
 
-use super::super::super::{monitor_at, Editor, MonitorInfo, Selection};
+use super::super::super::{Editor, MonitorInfo, Selection};
 use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::blend::BlendCurve;
@@ -12,19 +12,24 @@ use std::time::Instant;
 /// A display's name as people say it: "Display 2 · 1280×720" for `\\.\DISPLAY2`, the raw name
 /// when it has no number.
 pub fn display_label(m: &MonitorInfo) -> String {
-    let digits: String = m
-        .name
-        .chars()
-        .rev()
-        .take_while(char::is_ascii_digit)
-        .collect::<Vec<_>>()
-        .into_iter()
-        .rev()
-        .collect();
-    let name = if digits.is_empty() {
-        m.name.clone()
+    let lower = m.name.to_ascii_lowercase();
+    let name = if lower.contains("display") {
+        let digits: String = m
+            .name
+            .chars()
+            .rev()
+            .take_while(char::is_ascii_digit)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .collect();
+        if digits.is_empty() {
+            m.name.clone()
+        } else {
+            format!("Display {digits}")
+        }
     } else {
-        format!("Display {digits}")
+        m.name.clone()
     };
     format!("{name} · {}×{}", m.width, m.height)
 }
@@ -34,9 +39,7 @@ pub fn placement_label(output: &Output, monitors: &[MonitorInfo]) -> String {
     match &output.placement {
         None => "Floating window".into(),
         Some(p) if p.monitor.is_empty() => format!("Custom position {}, {}", p.x, p.y),
-        Some(p) => monitors
-            .iter()
-            .find(|m| m.name == p.monitor)
+        Some(p) => super::super::super::displays::placed_on(output, monitors)
             .map_or_else(|| format!("{} (not connected)", p.monitor), display_label),
     }
 }
@@ -228,11 +231,10 @@ pub fn projector_inspector(
                 {
                     choice = Some(None);
                 }
-                for m in monitors {
-                    let on = output
-                        .placement
-                        .as_ref()
-                        .is_some_and(|p| p.monitor == m.name);
+                let matched_idx = super::super::super::displays::placed_on_index(&output, monitors)
+                    .map(|(idx, _)| idx);
+                for (idx, m) in monitors.iter().enumerate() {
+                    let on = matched_idx == Some(idx);
                     if ui.selectable_label(on, display_label(m)).clicked() {
                         choice = Some(Some(m));
                     }
@@ -249,19 +251,15 @@ pub fn projector_inspector(
             actions.rescan_displays = true;
         }
     });
-    if monitors.len() > 1
-        && output
-            .placement
-            .as_ref()
-            .is_some_and(|p| p.monitor == monitors[0].name)
-    {
-        ui.label(
-            RichText::new(
-                "On your main screen — choose another display above to project on the wall.",
-            )
-            .color(crate::theme::LIVE)
-            .small(),
-        );
+    let on_primary_or_only = super::super::super::displays::placed_on_index(&output, monitors)
+        .is_some_and(|(idx, _)| idx == 0);
+    if on_primary_or_only {
+        let msg = if monitors.len() <= 1 {
+            "On your only screen — opening fullscreen will cover the editor (Ctrl+Shift+D closes all projectors)."
+        } else {
+            "On your main screen — choose another display above to project on the wall."
+        };
+        ui.label(RichText::new(msg).color(crate::theme::LIVE).small());
     }
     ui.horizontal_wrapped(|ui| {
         let open = editor.open_outputs.contains(&id.to_string());
@@ -448,7 +446,7 @@ fn precise(
     state: &mut PanelState,
     id: &str,
     output: &Output,
-    monitors: &[MonitorInfo],
+    _monitors: &[MonitorInfo],
 ) {
     ui.horizontal(|ui| {
         // The size being typed or dragged lives in the panel state until the edit ends, so a
@@ -496,11 +494,10 @@ fn precise(
         );
         if let Some((x, y)) = editor.window_positions.get(id).copied() {
             if ui.button("Use current window position").clicked() {
-                let scale = monitor_at(monitors, x as i32, y as i32).map_or(1.0, |m| m.scale);
                 let placement = Placement {
                     monitor: String::new(),
-                    x: (f64::from(x) * scale).round() as i32,
-                    y: (f64::from(y) * scale).round() as i32,
+                    x: x.round() as i32,
+                    y: y.round() as i32,
                 };
                 let id = id.to_string();
                 editor.edit(move |p| {
@@ -534,6 +531,8 @@ mod tests {
             display_label(&monitor(r"\\.\DISPLAY2")),
             "Display 2 · 1280×720"
         );
+        assert_eq!(display_label(&monitor("HDMI-A-1")), "HDMI-A-1 · 1280×720");
+        assert_eq!(display_label(&monitor("eDP-1")), "eDP-1 · 1280×720");
         assert_eq!(display_label(&monitor("Projector")), "Projector · 1280×720");
         let monitors = [monitor("DISPLAY2")];
         let mut o = lumap_core::project::demo_project().outputs[0].clone();

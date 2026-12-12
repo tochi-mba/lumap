@@ -545,9 +545,27 @@ fn preview(
             continue;
         };
         let (cw, ch) = (scan.corr.cam_w as f32, scan.corr.cam_h as f32);
-        let points: Vec<egui::Pos2> = scan
-            .map
-            .footprint()
+        let ptr = std::sync::Arc::as_ptr(&scan) as usize;
+        let cache_id = egui::Id::NULL.with(("lumap-cam-footprint", &o.id));
+        let footprint: Vec<lumap_core::geom::Vec2> = ui
+            .ctx()
+            .data_mut(|d| {
+                if let Some((cached_ptr, pts)) =
+                    d.get_temp::<(usize, Vec<lumap_core::geom::Vec2>)>(cache_id)
+                {
+                    if cached_ptr == ptr {
+                        return Some(pts);
+                    }
+                }
+                None
+            })
+            .unwrap_or_else(|| {
+                let pts = scan.map.footprint();
+                ui.ctx()
+                    .data_mut(|d| d.insert_temp(cache_id, (ptr, pts.clone())));
+                pts
+            });
+        let points: Vec<egui::Pos2> = footprint
             .iter()
             .map(|p| {
                 egui::pos2(

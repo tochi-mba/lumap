@@ -763,8 +763,8 @@ pub fn library(
                     }
                 }
             }
-            if animated_visible {
-                // Moving previews only move while visible animated tiles are on screen.
+            if animated_visible && !editor.power.pause_previews {
+                // Moving previews only move while visible animated tiles are on screen and Eco isn't pausing them.
                 ui.ctx()
                     .request_repaint_after(Duration::from_secs_f64(PREVIEW_EVERY));
             }

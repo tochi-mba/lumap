@@ -205,16 +205,45 @@ fn suggested_text_bands_ui(
     source_id: &str,
     min_height_px: u32,
 ) {
-    let mut bands = Vec::new();
-    for scan in editor.scans.ready() {
-        bands.extend(crate::editor::scan::text_bands::suggest_text_bands(
-            &scan,
-            min_height_px,
-            2,
-        ));
+    #[derive(Clone)]
+    struct CachedBands {
+        ptrs: Vec<usize>,
+        min_height_px: u32,
+        bands: Vec<crate::editor::scan::text_bands::TextBand>,
     }
-    bands.sort_by(|a, b| b.score.total_cmp(&a.score));
-    bands.truncate(3);
+
+    let ready = editor.scans.ready();
+    let ptrs: Vec<usize> = ready
+        .iter()
+        .map(|s| std::sync::Arc::as_ptr(s) as usize)
+        .collect();
+    let cache_id = egui::Id::NULL.with("lumap-suggested-text-bands");
+    let bands = match ui.ctx().data(|d| d.get_temp::<CachedBands>(cache_id)) {
+        Some(hit) if hit.ptrs == ptrs && hit.min_height_px == min_height_px => hit.bands,
+        _ => {
+            let mut out = Vec::new();
+            for scan in &ready {
+                out.extend(crate::editor::scan::text_bands::suggest_text_bands(
+                    scan,
+                    min_height_px,
+                    2,
+                ));
+            }
+            out.sort_by(|a, b| b.score.total_cmp(&a.score));
+            out.truncate(3);
+            ui.ctx().data_mut(|d| {
+                d.insert_temp(
+                    cache_id,
+                    CachedBands {
+                        ptrs,
+                        min_height_px,
+                        bands: out.clone(),
+                    },
+                );
+            });
+            out
+        }
+    };
     if bands.is_empty() {
         return;
     }

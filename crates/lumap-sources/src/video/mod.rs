@@ -420,6 +420,8 @@ pub struct VideoSource {
     resting: Option<f64>,
     /// Shared recycled frame buffer pool returned to the decoder thread.
     free_bufs: Arc<Mutex<Vec<Vec<u8>>>>,
+    /// Previously replaced frames waiting for external `Arc<Frame>` readers to release.
+    retired: Vec<Arc<Frame>>,
     /// Set when the decoder could not be (re)started; shown to the user.
     pub error: Option<String>,
 }
@@ -443,6 +445,7 @@ impl VideoSource {
             started: None,
             resting: None,
             free_bufs: Arc::new(Mutex::new(Vec::new())),
+            retired: Vec::new(),
             error: None,
         };
         v.restart();
@@ -471,6 +474,7 @@ impl VideoSource {
             started: Some(0.0),
             resting: None,
             free_bufs: Arc::new(Mutex::new(Vec::new())),
+            retired: Vec::new(),
             error: None,
         }
     }
@@ -581,12 +585,36 @@ impl FrameSource for VideoSource {
         let mut needs_restart = false;
         let mut jump = None;
         let expected_bytes = (self.size.0 as usize) * (self.size.1 as usize) * 4;
+        // Reclaim buffers from earlier frames once downstream caches release their Arc clones.
+        let retired = std::mem::take(&mut self.retired);
+        for old in retired {
+            match Arc::try_unwrap(old) {
+                Ok(raw) => {
+                    if raw.rgba.len() == expected_bytes {
+                        if let Ok(mut pool) = self.free_bufs.lock() {
+                            if pool.len() < QUEUE_DEPTH + 2 {
+                                pool.push(raw.rgba);
+                            }
+                        }
+                    }
+                }
+                Err(still_shared) => {
+                    if self.retired.len() < 4 {
+                        self.retired.push(still_shared);
+                    }
+                }
+            }
+        }
         if let Some(d) = &mut self.decoder {
             while d.index < target {
                 match d.next() {
                     Some(f) => {
                         if let Some(prev) = self.current.replace(Arc::new(f)) {
-                            recycle_video_frame(&self.free_bufs, prev, expected_bytes);
+                            if Arc::strong_count(&prev) == 1 {
+                                recycle_video_frame(&self.free_bufs, prev, expected_bytes);
+                            } else if self.retired.len() < 4 {
+                                self.retired.push(prev);
+                            }
                         }
                         self.shown_index = Some(d.index);
                     }
