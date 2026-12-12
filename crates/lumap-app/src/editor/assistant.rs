@@ -320,6 +320,10 @@ pub struct AssistantState {
     pub undo_checkpoint: Option<usize>,
     /// Number of prior actions undone for telemetry/test clarity.
     pub last_undone_steps: usize,
+    /// Monotonic event sequence for Phone Remote `GET /remote/assistant?since=N`.
+    pub phone_seq: u64,
+    /// Buffered events served to Phone Remote `GET /remote/assistant`.
+    pub phone_events: Vec<serde_json::Value>,
     sidecar: Box<dyn AssistantSidecar>,
 }
 
@@ -338,6 +342,8 @@ impl Default for AssistantState {
             last_error: None,
             undo_checkpoint: None,
             last_undone_steps: 0,
+            phone_seq: 0,
+            phone_events: Vec::new(),
             sidecar: Box::new(SubprocessSidecar::default()),
         }
     }
@@ -365,6 +371,7 @@ impl AssistantState {
         self.last_summary = None;
         self.last_error = None;
         self.last_undone_steps = 0;
+        self.record_phone_event("prompt", "Asked", &trimmed);
         self.undo_checkpoint = Some(editor.history.undo_len());
         self.read_only = !editor.wall_can_be_borrowed();
         let req = SidecarRequest::Start {
@@ -454,11 +461,47 @@ impl AssistantState {
         count
     }
 
+    /// Appends an assistant progress event for `GET /remote/assistant?since=N`.
+    pub fn record_phone_event(&mut self, kind: &str, title: &str, detail: &str) {
+        self.phone_seq += 1;
+        self.phone_events.push(serde_json::json!({
+            "seq": self.phone_seq,
+            "kind": kind,
+            "title": title,
+            "detail": detail,
+        }));
+        if self.phone_events.len() > 64 {
+            let drop_n = self.phone_events.len() - 64;
+            self.phone_events.drain(..drop_n);
+        }
+    }
+
+    /// Snapshot JSON published into [`lumap_control::web::RemoteState::assistant`].
+    #[must_use]
+    pub fn phone_snapshot(
+        &self,
+        settings: &AssistantSettings,
+        live_read_only: bool,
+    ) -> serde_json::Value {
+        serde_json::json!({
+            "running": self.running,
+            "read_only": self.read_only || live_read_only,
+            "cost_usd": self.cost_usd,
+            "max_budget_usd": settings.max_budget_usd,
+            "latest_seq": self.phone_seq,
+            "events": self.phone_events,
+            "pending_approval": self.pending_approval,
+            "last_summary": self.last_summary,
+            "last_error": self.last_error,
+        })
+    }
+
     /// Polls pending events from the sidecar backend.
     pub fn tick(&mut self) {
         for ev in self.sidecar.poll() {
             match ev {
                 AssistantEvent::Step { title, detail } => {
+                    self.record_phone_event("step", &title, &detail);
                     self.steps.push((title, detail));
                 }
                 AssistantEvent::ApprovalNeeded {
@@ -467,6 +510,7 @@ impl AssistantState {
                     summary,
                     uses_photo,
                 } => {
+                    self.record_phone_event("approval", &action, &summary);
                     self.pending_approval = Some(PendingApproval {
                         id,
                         action,
@@ -483,11 +527,13 @@ impl AssistantState {
                 AssistantEvent::Done { summary } => {
                     self.running = false;
                     self.pending_approval = None;
+                    self.record_phone_event("done", "Done", &summary);
                     self.last_summary = Some(summary);
                 }
                 AssistantEvent::Error(why) => {
                     self.running = false;
                     self.pending_approval = None;
+                    self.record_phone_event("error", "Error", &why);
                     self.last_error = Some(why);
                 }
             }

@@ -6,13 +6,22 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-11
+
 ### Added
-- **Batch 1 & 2 automation, calibration, and show playback upgrades**:
-  - Added in-process `LabCore` with `History::undo_to`, `/lab/vision/{to_projector,snap}`, and serialized `POST /lab/preview` queuing (`{projector, png, seconds}`).
-  - Added per-output RGB `gain` calibration sliders, `"Measure from white photo"` white-balance button, and GPU/software post-pass parity.
-  - Added `backdrop` ambient masking so text-bearing pieces (clocks, banners, status, now-playing) automatically stay legible regardless of draw order.
-  - Made camera scans, checks, and recordings wait gracefully with a clear *"wake the phone and open its camera app"* prompt until a real room picture arrives, and ran an automatic white/black projector footprint check on open / Go live with a *Check position* fix and non-blocking daylight fallback.
-  - Added the top-bar Lab activity pill (`X-Lumap-Lab-Client`), activity popover (`GET /lab/activity`), *Pause the lab* / *Resume* (HTTP `423`), `'Lab: ...'` toasts, Show Mode activity line, and a multi-show *Show playlist* runner with per-entry record opt-in and return to ambient.
+- **Docs Hub, Portfolio, UX & Scan Polish**:
+  - Added the searchable GitHub Pages Documentation Hub (`site/docs.html`), updated `README.md` and `.portfolio/project.json`, polished scan/projector-preview/overlay UX flows, automatically turned controller lightbars off prior to scans, and synchronised post-scan reveal sweeps with detected controller locations.
+- **Lab Automation, Calibration & Show Playback (Batches 1–3)**:
+  - Added in-process `LabCore` with `History::undo_to`, `/lab/vision/{to_projector,snap}`, and serialized `POST /lab/preview` queuing (`{projector, png, seconds}`), plus the top-bar Lab activity pill (`X-Lumap-Lab-Client`), activity popover (`GET /lab/activity`), *Pause the lab* / *Resume* (HTTP `423`), `'Lab: ...'` toasts, Lab progress card, Presenter overlay, and person-comes-first busy guard.
+  - Added per-output RGB `gain` calibration sliders, `"Measure from white photo"` white-balance calibration, and GPU/software post-pass parity.
+  - Added `backdrop` ambient masking so text-bearing pieces stay legible regardless of draw order, ambient room-light adaptation (`adapt_to_room_light`), graceful camera wake waiting on scans/checks/recordings, automatic projector footprint check on open / Go live, and a multi-show *Show playlist* runner with per-entry record opt-in.
+- **Ambient Mode & Scan Diagnostics (Batch 4)**:
+  - Added projector-followed ambient geometry (`follow_projector`), ambient style packs (`StylePack` + `/api/ambient/style_pack`), click-free ambient sound mixer crossfades, `/lab/ambient/lint`, and `/lab/glare-check`.
+- **AI Assistant, Companion MCP/Rigging/Voice & Lens Calibration (Batches 5–6)**:
+  - Added the in-app AI Assistant side panel (`claude` subprocess), Phone Remote *Ask* tab (`POST /remote/ask`, `/remote/assistant`, mobile Approve/Skip), and local pre-flight check, named surface snap, prompt-to-show designer, and `<show>.assistant/notes.md` persistence.
+  - Added multi-camera lens distortion solving from room scans (`lumap-vision`), AI Companion MCP server (`POST /api/companion/mcp`, `lumap mcp-companion`), layered and sprite-sheet avatar rigging, and wake-word / push-to-talk microphone STT filtering (`CompanionEventKind::UserSpeech`).
+- **Testing & CI Gates (Batches 5–6)**:
+  - Added property-based fuzzing (`proptest`) across parsers, OSC, HTTP, and vision modules; live HTTP Remote, `LabServer`, UDP OSC, CLI, autosave crash-recovery, GPU-loss resume, and multi-output E2E tests; default-features and `build-macos` CI gates, `LUMAP_REQUIRE_FFMPEG=1` in coverage, per-crate coverage floors and `#[test]` verification in `xtask`, `--features spout,hands` in `installer/build.ps1`, and Python unit tests for `scripts/lab/lab.py` and generated Companion SDK clients.
 
 ## [0.8.0] - 2026-12-11
 

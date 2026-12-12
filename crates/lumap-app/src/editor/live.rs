@@ -108,6 +108,8 @@ pub struct LiveState {
     pub(crate) follow_watch: super::follow::FollowWatch,
     /// Dockable Claude assistant sidecar bridge state.
     pub(crate) assistant: super::assistant::AssistantState,
+    /// Non-blocking microphone wake-word & STT bridge for AI Companion.
+    pub(crate) companion_mic: super::state::companion_mic::CompanionMicHub,
 }
 
 impl LumapApp {

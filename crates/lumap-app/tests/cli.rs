@@ -262,3 +262,105 @@ fn new_with_a_look_puts_it_on_every_surface_and_looks_lists_them() {
         .success()
         .stdout(predicate::str::contains("Campfire").and(predicate::str::contains("Edges")));
 }
+
+#[test]
+fn mapping_stage_ambient_and_icon_cli_subcommands_work_end_to_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let project_path = demo(dir.path());
+    let mut project = lumap_core::project::Project::load(&project_path).unwrap();
+    project.ambient.pieces.push(lumap_core::project::Piece::new(
+        "clock-piece",
+        "wall-left",
+        "bars",
+    ));
+    project.save(&project_path).unwrap();
+
+    // 1. export-mapping & import-mapping
+    let exported_map = dir.path().join("spot.lumap-map.toml");
+    lumap()
+        .args([
+            "export-mapping",
+            project_path.to_str().unwrap(),
+            "--out",
+            exported_map.to_str().unwrap(),
+            "--name",
+            "Desk Wall",
+            "--no-scans",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Desk Wall"));
+    let map_toml = std::fs::read_to_string(&exported_map).unwrap();
+    assert!(map_toml.contains("Desk Wall"));
+
+    let merged_show = dir.path().join("merged.lumap.toml");
+    lumap()
+        .args([
+            "import-mapping",
+            project_path.to_str().unwrap(),
+            exported_map.to_str().unwrap(),
+            "--out",
+            merged_show.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    lumap()
+        .args(["validate", merged_show.to_str().unwrap()])
+        .assert()
+        .success();
+
+    // 2. mappings (isolated via LUMAP_CONFIG_DIR)
+    let cfg_dir = dir.path().join("config");
+    let map_store = cfg_dir.join("lumap").join("mappings");
+    std::fs::create_dir_all(&map_store).unwrap();
+    std::fs::copy(&exported_map, map_store.join("desk-wall.lumap-map.toml")).unwrap();
+    lumap()
+        .env("LUMAP_CONFIG_DIR", &cfg_dir)
+        .arg("mappings")
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("Desk Wall"));
+
+    // 3. export-stage
+    let stage_dir = dir.path().join("stage-kit");
+    lumap()
+        .args([
+            "export-stage",
+            project_path.to_str().unwrap(),
+            "--out",
+            stage_dir.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    assert!(stage_dir.join("stage.json").exists());
+    assert!(stage_dir.join("stage_template.png").exists());
+
+    // 4. render --ambient --software
+    let ambient_dir = dir.path().join("ambient-frames");
+    lumap()
+        .env("LUMAP_CLOCK_TIME", "10:10:30")
+        .args([
+            "render",
+            project_path.to_str().unwrap(),
+            "--ambient",
+            "--software",
+            "--size",
+            "64x36",
+            "--out",
+            ambient_dir.to_str().unwrap(),
+        ])
+        .assert()
+        .success();
+    let img = image::open(ambient_dir.join("left.png")).unwrap();
+    assert_eq!((img.width(), img.height()), (64, 36));
+
+    // 5. icon
+    let ico_path = dir.path().join("nested").join("lumap.ico");
+    lumap()
+        .args(["icon", ico_path.to_str().unwrap()])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("lumap.ico"));
+    let ico_bytes = std::fs::read(&ico_path).unwrap();
+    assert!(ico_bytes.starts_with(&[0, 0, 1, 0]));
+}

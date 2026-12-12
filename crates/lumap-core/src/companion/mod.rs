@@ -616,6 +616,34 @@ pub struct CompanionConfig {
     /// Allow external HTTP/Lab requests to pass temporary per-request vision overrides.
     #[serde(default = "default_true_flag")]
     pub allow_ai_vision_override: bool,
+    /// Optional local microphone wake-word & speech-to-text forwarding settings.
+    #[serde(default)]
+    pub mic: CompanionMicConfig,
+}
+
+/// Optional local microphone wake-word and STT forwarding configuration (`companion-voice-mic-stt`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CompanionMicConfig {
+    /// Forward local microphone transcripts as `UserSpeech` companion events.
+    pub enabled: bool,
+    /// Case-insensitive wake-word prefix when `push_to_talk` is false (empty accepts all speech).
+    pub wake_word: String,
+    /// When true, capture only while push-to-talk is held and pass every utterance.
+    pub push_to_talk: bool,
+    /// Temporary mute suppressing transcript forwarding cleanly.
+    pub muted: bool,
+}
+
+impl Default for CompanionMicConfig {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            wake_word: "nova".into(),
+            push_to_talk: true,
+            muted: false,
+        }
+    }
 }
 
 const fn default_true_flag() -> bool {
@@ -652,6 +680,7 @@ impl Default for CompanionConfig {
             blocked_surfaces: Vec::new(),
             allow_camera_view: false,
             allow_ai_vision_override: true,
+            mic: CompanionMicConfig::default(),
         }
     }
 }
@@ -732,6 +761,8 @@ pub enum CompanionEventKind {
     SpeechFinished,
     /// Companion vision configuration changed.
     VisionChanged,
+    /// Local microphone STT captured an utterance (wake-word or push-to-talk).
+    UserSpeech,
 }
 
 /// One structured event item readable by polling `/api/companion/events?since=<seq>`.

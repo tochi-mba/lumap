@@ -47,6 +47,9 @@ pub struct RemoteState {
     /// Live Game Mode snapshot for the phone gamepad view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<RemoteGame>,
+    /// Live AI Assistant feed, pending approvals, and session cost for the Phone Remote Ask tab.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assistant: Option<serde_json::Value>,
 }
 
 /// The ambient scene (what the room shows between shows) as the page sees it.
@@ -151,6 +154,17 @@ pub enum RemoteCommand {
     RoomLightLux(f32),
     /// Set or clear the ambient style pack from the phone remote.
     AmbientStylePack(Option<lumap_core::style_pack::StylePack>),
+    /// Ask the Claude room assistant from the Phone Remote (`POST /remote/ask`).
+    AssistantAsk(String),
+    /// Approve (`true`) or Skip/Deny (`false`) a pending assistant approval from the Phone Remote.
+    AssistantApprove {
+        /// Pending approval request id.
+        id: String,
+        /// `true` to approve, `false` to skip/deny.
+        allow: bool,
+    },
+    /// Stop the running assistant run from the Phone Remote.
+    AssistantStop,
 }
 
 #[derive(Debug, Deserialize)]
@@ -224,7 +238,9 @@ impl NotifyBody {
     }
 }
 
+mod assistant;
 mod companion;
+use assistant::{assistant_reply, parse_approve, parse_ask_prompt};
 use companion::{
     companion_events_reply, companion_json_reply, companion_view_response, parse_companion_command,
 };
@@ -270,7 +286,9 @@ pub fn route(
                 ),
             }
         }
-        ("POST", "/api/cue/stop") => (200, "application/json", "{\"ok\":true}".into()),
+        ("POST", "/api/cue/stop" | "/remote/assistant/stop") => {
+            (200, "application/json", "{\"ok\":true}".into())
+        }
         ("POST", "/api/notify") => match serde_json::from_str::<NotifyBody>(body) {
             Ok(n) if n.valid() => (200, "application/json", "{\"ok\":true}".into()),
             Ok(_) => (
@@ -355,6 +373,18 @@ pub fn route(
                 "application/json",
                 format!("{{\"error\":{:?}}}", e.to_string()),
             ),
+        },
+        ("GET", "/remote/assistant") => assistant_reply(
+            state.assistant.as_ref(),
+            url.split_once('?').map(|(_, q)| q),
+        ),
+        ("POST", "/remote/ask") => match parse_ask_prompt(body) {
+            Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
+            Err(why) => (400, "application/json", format!("{{\"error\":{why:?}}}")),
+        },
+        ("POST", "/remote/assistant/approve") => match parse_approve(body) {
+            Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
+            Err(why) => (400, "application/json", format!("{{\"error\":{why:?}}}")),
         },
         _ => (404, "text/plain", "not found".into()),
     }
@@ -463,6 +493,17 @@ pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
             .map(RemoteCommand::AmbientStylePack)
             .into_iter()
             .collect(),
+        ("POST", "/remote/ask") => parse_ask_prompt(body)
+            .ok()
+            .map(RemoteCommand::AssistantAsk)
+            .into_iter()
+            .collect(),
+        ("POST", "/remote/assistant/approve") => parse_approve(body)
+            .ok()
+            .map(|(id, allow)| RemoteCommand::AssistantApprove { id, allow })
+            .into_iter()
+            .collect(),
+        ("POST", "/remote/assistant/stop") => vec![RemoteCommand::AssistantStop],
         _ => Vec::new(),
     }
 }

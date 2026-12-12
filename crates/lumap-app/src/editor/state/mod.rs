@@ -5,14 +5,16 @@ use lumap_control::feedback::OscFeedback;
 use lumap_control::midi::MidiListener;
 use lumap_control::web::RemoteServer;
 use lumap_control::OscServer;
-use lumap_core::ambient::Phase;
-use lumap_core::cues::CueRunner;
-use lumap_core::mask::Mask;
-use lumap_core::midimap::{MidiEvent, MidiMode};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Crop, Playback, Project, SourceKind};
 use lumap_core::undo::{Command, History, SetValue};
-use lumap_core::warp::WarpKind;
+use lumap_core::{
+    ambient::Phase,
+    cues::CueRunner,
+    mask::Mask,
+    midimap::{MidiEvent, MidiMode},
+    warp::WarpKind,
+};
 use lumap_render::scene::MaskCache;
 use lumap_sources::live_input::camera::{self, CameraBackend};
 use lumap_sources::SourceSet;
@@ -317,12 +319,17 @@ pub struct Editor {
     /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
     pub(super) fixed_clock_secs: Option<f64>,
     /// Cache of last solar ephemeris lookup.
-    pub(super) sun_cache: std::sync::Mutex<Option<SunCacheEntry>>,
+    pub(super) sun_cache:
+        std::sync::Mutex<Option<(SunCacheKey, Option<lumap_core::sun::SunTimes>)>>,
     /// Measured room luminance from scan black frame, dark camera frame, or phone light sensor.
     pub room_light: Option<lumap_sources::room_light::RoomLightReading>,
     /// Per-piece ambient frame lint findings from `/lab/ambient/lint` and `ambient_put`.
     pub ambient_lint:
         std::collections::HashMap<String, Vec<lumap_vision::ambient_lint::LintFinding>>,
+    /// Latest remote assistant JSON snapshot for the phone UI.
+    pub(crate) remote_assistant: Option<serde_json::Value>,
+    /// Queued assistant commands sent from the phone remote.
+    pub(crate) pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -333,8 +340,6 @@ pub(super) struct SunCacheKey {
     pub lat_bits: u64,
     pub lon_bits: u64,
 }
-
-type SunCacheEntry = (SunCacheKey, Option<lumap_core::sun::SunTimes>);
 
 /// Something the user asked for that would lose unsaved changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -458,6 +463,8 @@ impl Editor {
             sun_cache: std::sync::Mutex::new(None),
             room_light: None,
             ambient_lint: std::collections::HashMap::new(),
+            remote_assistant: None,
+            pending_phone_assistant: Vec::new(),
         }
         .with_sources(sources)
     }
@@ -887,14 +894,12 @@ impl Editor {
         self.project.fresh_id(prefix)
     }
 
-    /// Measures white-balance channel gains from `id`'s latest scan photo and applies them in
-    /// one undoable edit so a tinted projector+camera wall reads neutral white.
+    /// White-balance gains from bright unclipped scan pixels.
     pub fn measure_output_color_gain(&mut self, id: &str) -> Result<[f64; 3], String> {
-        let Some(scan) = self.scans.get(id) else {
-            return Err(format!(
-                "Scan projector {id} first to measure a white photo."
-            ));
-        };
+        let scan = self
+            .scans
+            .get(id)
+            .ok_or_else(|| format!("Scan projector {id} first to measure a white photo."))?;
         let gain = measure_white_balance_gain(&scan.photo).ok_or_else(|| {
             format!("Projector {id}'s scan photo has no bright unclipped pixels to measure.")
         })?;
@@ -912,9 +917,7 @@ impl Editor {
     }
 }
 
-/// Computes normalised `[R, G, B]` output channel gains (`0.2..=1.0`, strongest channel = lowest
-/// needed scale, neutral `[1, 1, 1]` on grey/white) from a white-lit wall photo. Uses bright,
-/// non-clipped pixels (`>= 25%` of max luminance, channels `< 252`) when available.
+/// Computes normalised `[R, G, B]` gains (`0.2..=1.0`) from bright unclipped white-lit pixels.
 #[must_use]
 pub fn measure_white_balance_gain(photo: &lumap_vision::Rgba) -> Option<[f64; 3]> {
     let pixels: Vec<[u8; 4]> = photo
@@ -931,13 +934,11 @@ pub fn measure_white_balance_gain(photo: &lumap_vision::Rgba) -> Option<[f64; 3]
     let peak = pixels.iter().map(|p| p[3]).max().unwrap_or(0);
     let floor = (u16::from(peak) / 3).max(48) as u8;
     let (mut sr, mut sg, mut sb, mut n) = (0.0_f64, 0.0_f64, 0.0_f64, 0u64);
-    for p in &pixels {
-        if p[3] >= floor {
-            sr += f64::from(p[0]);
-            sg += f64::from(p[1]);
-            sb += f64::from(p[2]);
-            n += 1;
-        }
+    for p in pixels.iter().filter(|p| p[3] >= floor) {
+        sr += f64::from(p[0]);
+        sg += f64::from(p[1]);
+        sb += f64::from(p[2]);
+        n += 1;
     }
     if n == 0 {
         return None;
@@ -950,9 +951,9 @@ pub fn measure_white_balance_gain(photo: &lumap_vision::Rgba) -> Option<[f64; 3]
     let round2 = |v: f64| ((v.clamp(0.2, 1.0)) * 100.0).round() / 100.0;
     Some([round2(min_c / mr), round2(min_c / mg), round2(min_c / mb)])
 }
-
 pub mod ambient;
 pub mod companion;
+pub mod companion_mic;
 pub mod companion_view;
 mod control;
 pub mod game;

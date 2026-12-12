@@ -85,6 +85,31 @@ pub fn show(
                     let prompt = assistant.prompt.clone();
                     assistant.start_run(editor, &settings.assistant, prompt);
                 }
+                if ui.small_button("Pre-flight check").clicked() {
+                    let v = crate::editor::assistant_tools::preflight_check(editor, "");
+                    assistant.record_phone_event("preflight", "Pre-flight", &v.summary);
+                    assistant.steps.push(("Pre-flight check".into(), v.summary));
+                }
+                if ui
+                    .add_enabled(
+                        !live_read_only && !assistant.prompt.trim().is_empty(),
+                        egui::Button::new("Design from prompt").small(),
+                    )
+                    .clicked()
+                {
+                    let p = assistant.prompt.clone();
+                    match crate::editor::assistant_tools::design_from_prompt(editor, &p) {
+                        Ok(d) => {
+                            let msg = format!(
+                                "{} on {} surface(s), {} cue(s).",
+                                d.theme, d.surfaces, d.cues
+                            );
+                            assistant.record_phone_event("design", "Design from prompt", &msg);
+                            assistant.steps.push(("Design from prompt".into(), msg));
+                        }
+                        Err(why) => assistant.last_error = Some(why),
+                    }
+                }
                 if assistant.running && ui.button(RichText::new("Stop").color(LIVE)).clicked() {
                     assistant.stop();
                 }
@@ -98,6 +123,21 @@ pub fn show(
                     assistant.undo_changes(editor);
                 }
             });
+
+            egui::CollapsingHeader::new("Show notes")
+                .default_open(false)
+                .show(ui, |ui| {
+                    let notes = crate::editor::assistant_tools::load_notes(editor.path.as_deref());
+                    if notes.trim().is_empty() {
+                        ui.label(
+                            RichText::new("No per-show assistant notes yet.")
+                                .small()
+                                .color(MUTED),
+                        );
+                    } else {
+                        ui.label(RichText::new(notes).small());
+                    }
+                });
 
             if !settings.assistant.enabled {
                 ui.label(

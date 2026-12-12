@@ -192,10 +192,19 @@ impl LabCore {
     /// Binds an HTTP [`LabServer`] on `port` (`0` = any free port), attaches the input plugin,
     /// and writes the session file.
     pub fn attach_server(&mut self, ctx: &egui::Context, port: u16) -> Result<String, String> {
+        self.attach_server_in(ctx, port, lab_dir())
+    }
+
+    /// Like [`Self::attach_server`], writing `session.json` into `dir`.
+    pub(crate) fn attach_server_in(
+        &mut self,
+        ctx: &egui::Context,
+        port: u16,
+        dir: PathBuf,
+    ) -> Result<String, String> {
         let server = LabServer::bind(port)?;
         let waker = ctx.clone();
         server.set_waker(move || waker.request_repaint());
-        let dir = lab_dir();
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let session = server.write_session(&dir).map_err(|e| e.to_string())?;
         let url = format!("http://{}", server.addr());

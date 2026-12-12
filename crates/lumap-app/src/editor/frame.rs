@@ -51,7 +51,42 @@ impl LumapApp {
             ctx.request_repaint();
         }
         self.editor.poll_midi(clock);
+        self.editor.poll_companion_mic(&mut self.live.companion_mic);
+        let live_ro = !self.editor.wall_can_be_borrowed();
+        let next_asst = Some(
+            self.live
+                .assistant
+                .phone_snapshot(&self.settings.assistant, live_ro),
+        );
+        if self.editor.remote_assistant != next_asst {
+            self.editor.remote_assistant = next_asst;
+            self.editor.remote_dirty = true;
+        }
         self.editor.poll_remote(clock);
+        for cmd in std::mem::take(&mut self.editor.pending_phone_assistant) {
+            match cmd {
+                lumap_control::web::RemoteCommand::AssistantAsk(prompt) => {
+                    self.live
+                        .assistant
+                        .start_run(&self.editor, &self.settings.assistant, prompt);
+                }
+                lumap_control::web::RemoteCommand::AssistantApprove { id, allow } => {
+                    if self
+                        .live
+                        .assistant
+                        .pending_approval
+                        .as_ref()
+                        .is_some_and(|p| p.id == id)
+                    {
+                        self.live.assistant.decide_approval(allow, live_ro);
+                    }
+                }
+                lumap_control::web::RemoteCommand::AssistantStop => {
+                    self.live.assistant.stop();
+                }
+                _ => {}
+            }
+        }
         if self.editor.tick_show(clock) > 0 || self.editor.show_busy() {
             let ms = if self.editor.power.cap_30fps && !self.editor.show_mode {
                 33

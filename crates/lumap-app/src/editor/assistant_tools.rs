@@ -1,0 +1,453 @@
+//! Quick local tools used by the Claude Assistant (`assistant-preflight-see-design`):
+//!
+//! 1. [`preflight_check`]: fast local scan contrast/trouble/framing verdict before sending a photo.
+//! 2. [`snap_named_surface`]: maps a camera-space `(u, v)` hint into projector space via `corr`
+//!    (`to_projector`) and snaps to the nearest detected room face in one undo step.
+//! 3. [`design_from_prompt`]: turns a plain-English mood/theme prompt into built-in looks across
+//!    mapped surfaces plus a 3-cue show (`Intro`, `Peak`, `Calm`).
+//! 4. `<show>.assistant/notes.md` persistent per-show notes helpers (`notes_path`, `load_notes`,
+//!    `append_note`).
+
+use super::Editor;
+use lumap_core::cues::{capture, Cue};
+use lumap_core::geom::Vec2;
+use lumap_core::looks::{self, Look};
+use lumap_core::project::{GeneratorKind, RoomEffect, Source, SourceKind};
+use lumap_core::warp::{Quad, WarpKind};
+use std::path::{Path, PathBuf};
+
+/// Pre-flight photo & scan quality verdict for a projector before calling Claude vision.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PreflightVerdict {
+    /// Target projector id.
+    pub projector: String,
+    /// True when the scan/camera picture has clear contrast and no fatal blocks.
+    pub ok: bool,
+    /// Mean white brightness (`0.0..=1.0`).
+    pub brightness: f64,
+    /// Mean white-minus-black contrast (`0.0..=255.0`).
+    pub contrast: f64,
+    /// Actionable warnings or blockers detected locally.
+    pub issues: Vec<String>,
+    /// Concise one-line verdict for the Assistant steps feed.
+    pub summary: String,
+}
+
+/// Evaluates local scan brightness, contrast, coverage, and trouble regions before photo upload.
+#[must_use]
+pub fn preflight_check(editor: &Editor, projector: &str) -> PreflightVerdict {
+    let target = if projector.trim().is_empty() {
+        editor
+            .project
+            .outputs
+            .first()
+            .map(|o| o.id.as_str())
+            .unwrap_or("")
+    } else {
+        projector
+    };
+    let Some(scan) = editor.scans.get(target) else {
+        return PreflightVerdict {
+            projector: target.to_string(),
+            ok: false,
+            brightness: 0.0,
+            contrast: 0.0,
+            issues: vec![format!("No finished scan loaded for projector {target:?}.")],
+            summary: format!("No scan ready for {target}: scan the room first."),
+        };
+    };
+
+    let white_sum: u64 = scan.white.data.iter().map(|&v| u64::from(v)).sum();
+    let n = scan.white.data.len().max(1) as f64;
+    let brightness = (white_sum as f64 / n) / 255.0;
+    let contrast = scan.stats.mean_contrast;
+    let mut issues = Vec::new();
+    if contrast < 12.0 {
+        issues.push(format!(
+            "Low projector contrast ({contrast:.1} levels): dim room lights or close curtains."
+        ));
+    }
+    if scan.stats.coverage < 0.15 {
+        issues.push(format!(
+            "Low coverage ({:.0}%): aim camera to capture more of the projected area.",
+            scan.stats.coverage * 100.0
+        ));
+    }
+    if !scan.stats.troubles.is_empty() {
+        issues.push(format!(
+            "{} trouble zone(s) detected in scan ({})",
+            scan.stats.troubles.len(),
+            scan.stats.troubles[0].kind
+        ));
+    }
+    let ok = issues.is_empty();
+    let summary = if ok {
+        format!(
+            "{target}: pre-flight green (contrast {contrast:.1}, coverage {:.0}%, {} surfaces).",
+            scan.stats.coverage * 100.0,
+            scan.found.len()
+        )
+    } else {
+        issues.join(" ")
+    };
+    PreflightVerdict {
+        projector: target.to_string(),
+        ok,
+        brightness,
+        contrast,
+        issues,
+        summary,
+    }
+}
+
+/// Maps a normalised camera-space `(cx, cy)` (`0..1`) hint into projector space (`to_projector`)
+/// using the scan's correspondence map, snaps to the nearest detected room face when available,
+/// and creates a named [`lumap_core::project::Surface`] in one undo step.
+pub fn snap_named_surface(
+    editor: &mut Editor,
+    projector: &str,
+    name: &str,
+    cam_hint_norm: [f64; 2],
+) -> Result<String, String> {
+    if !editor.wall_can_be_borrowed() && editor.show_mode {
+        return Err("Cannot add surfaces while a live show is running.".into());
+    }
+    let Some(scan) = editor.scans.get(projector) else {
+        return Err(format!("No scan available for projector {projector:?}."));
+    };
+    let (cw, ch) = (
+        f64::from(scan.corr.cam_w.max(1)),
+        f64::from(scan.corr.cam_h.max(1)),
+    );
+    let (pw, ph) = (
+        f64::from(scan.corr.proj_w.max(1)),
+        f64::from(scan.corr.proj_h.max(1)),
+    );
+    let cam_px = Vec2::new(
+        cam_hint_norm[0].clamp(0.0, 1.0) * (cw - 1.0),
+        cam_hint_norm[1].clamp(0.0, 1.0) * (ch - 1.0),
+    );
+    let proj_px = scan.corr.sample(cam_px).unwrap_or_else(|| {
+        Vec2::new(
+            cam_hint_norm[0].clamp(0.1, 0.9) * pw,
+            cam_hint_norm[1].clamp(0.1, 0.9) * ph,
+        )
+    });
+
+    // Prefer snapping onto a detected `found` quad/polygon near `proj_px`.
+    let norm_center = Vec2::new(
+        (proj_px.x / pw).clamp(0.1, 0.9),
+        (proj_px.y / ph).clamp(0.1, 0.9),
+    );
+    let mut snapped_quad = None;
+    let mut best_dist = f64::INFINITY;
+    for sug in &scan.found {
+        if sug.points.len() < 3 {
+            continue;
+        }
+        let cx = sug.points.iter().map(|p| p.x).sum::<f64>() / sug.points.len() as f64;
+        let cy = sug.points.iter().map(|p| p.y).sum::<f64>() / sug.points.len() as f64;
+        let d = Vec2::new(cx, cy).distance(proj_px);
+        if d < best_dist && d < pw.max(ph) * 0.28 {
+            best_dist = d;
+            if sug.points.len() == 4 {
+                snapped_quad = Some([
+                    Vec2::new(sug.points[0].x / pw, sug.points[0].y / ph),
+                    Vec2::new(sug.points[1].x / pw, sug.points[1].y / ph),
+                    Vec2::new(sug.points[2].x / pw, sug.points[2].y / ph),
+                    Vec2::new(sug.points[3].x / pw, sug.points[3].y / ph),
+                ]);
+            }
+        }
+    }
+
+    let corners = snapped_quad.unwrap_or([
+        Vec2::new(
+            (norm_center.x - 0.14).clamp(0.0, 1.0),
+            (norm_center.y - 0.12).clamp(0.0, 1.0),
+        ),
+        Vec2::new(
+            (norm_center.x + 0.14).clamp(0.0, 1.0),
+            (norm_center.y - 0.12).clamp(0.0, 1.0),
+        ),
+        Vec2::new(
+            (norm_center.x + 0.14).clamp(0.0, 1.0),
+            (norm_center.y + 0.12).clamp(0.0, 1.0),
+        ),
+        Vec2::new(
+            (norm_center.x - 0.14).clamp(0.0, 1.0),
+            (norm_center.y + 0.12).clamp(0.0, 1.0),
+        ),
+    ]);
+
+    editor
+        .add_surface_shaped(
+            projector,
+            name,
+            WarpKind::Quad(Quad { corners }),
+            Vec::new(),
+        )
+        .ok_or_else(|| "Could not create surface in show mode.".to_string())
+}
+
+/// Result summary returned by [`design_from_prompt`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DesignSummary {
+    /// Theme slug chosen from the prompt.
+    pub theme: &'static str,
+    /// Number of surfaces assigned looks.
+    pub surfaces: usize,
+    /// Number of cues generated.
+    pub cues: usize,
+}
+
+fn look_source(name: &str, speed: f32) -> SourceKind {
+    looks::find(name).map_or_else(
+        || SourceKind::Generator {
+            pattern: GeneratorKind::Plasma,
+            speed,
+            color: [0.5, 0.8, 1.0, 1.0],
+        },
+        Look::source_kind,
+    )
+}
+
+fn pick_theme(prompt: &str, projector: &str) -> (&'static str, Vec<SourceKind>) {
+    let lower = prompt.to_ascii_lowercase();
+    if lower.contains("ocean") || lower.contains("water") || lower.contains("calm") {
+        (
+            "Ocean Calm",
+            vec![
+                look_source("Bioluminescent jelly", 0.7),
+                look_source("Water caustics", 0.6),
+            ],
+        )
+    } else if lower.contains("fire") || lower.contains("warm") || lower.contains("sunset") {
+        (
+            "Warm Ember",
+            vec![
+                look_source("Campfire", 0.85),
+                look_source("Candlelight", 0.5),
+            ],
+        )
+    } else if lower.contains("snow") || lower.contains("winter") {
+        (
+            "Winter Drift",
+            vec![
+                SourceKind::Room {
+                    projector: projector.into(),
+                    effect: RoomEffect::Snow,
+                    color: [0.82, 0.92, 1.0, 1.0],
+                    speed: 0.8,
+                },
+                look_source("Kintsugi moon", 0.6),
+            ],
+        )
+    } else if lower.contains("neon") || lower.contains("cyber") || lower.contains("party") {
+        (
+            "Neon Pulse",
+            vec![
+                look_source("Astrolabe vault", 1.1),
+                look_source("Neon outline", 1.2),
+            ],
+        )
+    } else {
+        (
+            "Atmospheric Gallery",
+            vec![
+                look_source("Kintsugi moon", 0.8),
+                look_source("Starfield", 0.7),
+            ],
+        )
+    }
+}
+
+/// Designs a cohesive look assignment + 3-cue sequence (`Intro`, `Peak`, `Calm`) from `prompt`.
+pub fn design_from_prompt(editor: &mut Editor, prompt: &str) -> Result<DesignSummary, String> {
+    if !editor.wall_can_be_borrowed() && editor.show_mode {
+        return Err("Show is live: cannot redesign surfaces right now.".into());
+    }
+    if editor.project.surfaces.is_empty() {
+        return Err("Map at least one surface before designing from a prompt.".into());
+    }
+    let default_projector = editor
+        .project
+        .outputs
+        .first()
+        .map_or_else(|| "projector-1".to_string(), |o| o.id.clone());
+    let (theme, palette) = pick_theme(prompt, &default_projector);
+    let mut created_sources = 0usize;
+    let mut surf_count = 0usize;
+    let cue_count = 3usize;
+
+    editor.edit_named(format!("Assistant design: {theme}"), |p| {
+        let mut src_ids = Vec::new();
+        for kind in palette {
+            let sid = p.fresh_id(kind.label());
+            p.sources.push(Source {
+                id: sid.clone(),
+                kind,
+            });
+            src_ids.push(sid);
+            created_sources += 1;
+        }
+        for (i, surf) in p.surfaces.iter_mut().enumerate() {
+            surf.source = src_ids[i % src_ids.len()].clone();
+            surf.visible = true;
+            surf.opacity = 1.0;
+            surf_count += 1;
+        }
+        for o in &mut p.outputs {
+            o.overlay = None;
+        }
+        p.cues.clear();
+        for (idx, (cname, master, fade_s)) in [
+            ("Intro", 0.55, 2.5),
+            ("Peak", 1.0, 3.0),
+            ("Calm", 0.35, 4.0),
+        ]
+        .iter()
+        .enumerate()
+        {
+            p.master = *master;
+            p.cues.push(Cue {
+                id: p.fresh_id(cname),
+                name: (*cname).into(),
+                fade_seconds: *fade_s,
+                follow_seconds: if idx < 2 { Some(6.0) } else { None },
+                values: capture(p),
+            });
+        }
+        p.master = 1.0;
+    });
+    if created_sources > 0 {
+        editor.open_new_sources();
+        editor.poll_sources(true);
+    }
+    Ok(DesignSummary {
+        theme,
+        surfaces: surf_count,
+        cues: cue_count,
+    })
+}
+
+/// Resolves `<show>.assistant/notes.md` beside `project_path` (`None` when unsaved).
+#[must_use]
+pub fn notes_path(project_path: Option<&Path>) -> Option<PathBuf> {
+    let p = project_path?;
+    let stem = p.file_stem()?.to_string_lossy();
+    let dir = p.parent().unwrap_or_else(|| Path::new("."));
+    Some(dir.join(format!("{stem}.assistant")).join("notes.md"))
+}
+
+/// Loads saved `<show>.assistant/notes.md` text (empty string when absent).
+#[must_use]
+pub fn load_notes(project_path: Option<&Path>) -> String {
+    let Some(path) = notes_path(project_path) else {
+        return String::new();
+    };
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+/// Appends one note line to `<show>.assistant/notes.md` and returns the written file path.
+pub fn append_note(project_path: Option<&Path>, note: &str) -> Result<PathBuf, String> {
+    let trimmed = note.trim();
+    if trimmed.is_empty() {
+        return Err("Note must not be empty.".into());
+    }
+    let path = notes_path(project_path)
+        .ok_or_else(|| "Save the show first so notes can be stored beside it.".to_string())?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("create assistant dir: {e}"))?;
+    }
+    let mut existing = std::fs::read_to_string(&path).unwrap_or_default();
+    if !existing.is_empty() && !existing.ends_with('\n') {
+        existing.push('\n');
+    }
+    existing.push_str("- ");
+    existing.push_str(trimmed);
+    existing.push('\n');
+    std::fs::write(&path, existing).map_err(|e| format!("write notes: {e}"))?;
+    Ok(path)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::editor::scan::ScanData;
+    use lumap_core::geom::Homography;
+    use lumap_core::project::demo_project;
+    use lumap_vision::{correspondence::Correspondence, graycode::ScanStats, Gray, Rgba};
+
+    #[test]
+    fn preflight_snap_design_and_show_notes_all_work_end_to_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let show_file = dir.path().join("living-room.lumap.toml");
+        let mut editor = Editor::new(demo_project(), Some(show_file.clone()));
+
+        // Missing scan preflight reports clear guidance.
+        let v_missing = preflight_check(&editor, "left");
+        assert!(!v_missing.ok);
+
+        // Install synthetic flat-wall scan on "left".
+        let (cw, ch, pw, ph) = (80u32, 45u32, 320.0_f64, 180.0_f64);
+        let h = Homography::from_points(
+            [
+                Vec2::new(0.0, 0.0),
+                Vec2::new(80.0, 0.0),
+                Vec2::new(80.0, 45.0),
+                Vec2::new(0.0, 45.0),
+            ],
+            [
+                Vec2::new(0.0, 0.0),
+                Vec2::new(pw, 0.0),
+                Vec2::new(pw, ph),
+                Vec2::new(0.0, ph),
+            ],
+        )
+        .unwrap();
+        let proj: Vec<[f32; 2]> = (0..ch)
+            .flat_map(|y| (0..cw).map(move |x| Vec2::new(f64::from(x), f64::from(y))))
+            .map(|c| h.map(c).map_or([0.0, 0.0], |p| [p.x as f32, p.y as f32]))
+            .collect();
+        let scan = ScanData::build(
+            "left",
+            dir.path().join("left"),
+            "cam",
+            Correspondence {
+                cam_w: cw,
+                cam_h: ch,
+                proj_w: pw as u32,
+                proj_h: ph as u32,
+                confidence: vec![255; proj.len()],
+                band: Vec::new(),
+                proj,
+            },
+            Gray::from_fn(cw, ch, |_, _| 200),
+            Gray::from_fn(cw, ch, |_, _| 20),
+            &Rgba::from_gray(&Gray::from_fn(cw, ch, |_, _| 180)),
+            &ScanStats {
+                valid_fraction: 0.95,
+                mean_contrast: 120.0,
+                ..Default::default()
+            },
+        );
+        editor.scans.put(scan);
+
+        let v_ok = preflight_check(&editor, "left");
+        assert!(v_ok.ok, "expected green preflight: {v_ok:?}");
+
+        let sid = snap_named_surface(&mut editor, "left", "poster", [0.5, 0.5]).unwrap();
+        assert!(editor.project.surface(&sid).is_some());
+
+        let designed = design_from_prompt(&mut editor, "calm ocean evening").unwrap();
+        assert_eq!(designed.theme, "Ocean Calm");
+        assert!(designed.surfaces >= 1);
+        assert_eq!(editor.project.cues.len(), 3);
+
+        let note_file = append_note(Some(&show_file), "Doorway wall needs warm tint").unwrap();
+        assert!(note_file.exists());
+        assert!(load_notes(Some(&show_file)).contains("Doorway wall needs warm tint"));
+    }
+}

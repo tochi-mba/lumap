@@ -10,9 +10,12 @@
 
 mod ambient_sound;
 pub mod assistant;
+pub mod assistant_tools;
 mod camera;
 mod canvas;
 mod displays;
+#[cfg(test)]
+mod e2e_tests;
 mod focus_view;
 pub mod follow;
 mod frame;
