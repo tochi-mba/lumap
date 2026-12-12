@@ -624,8 +624,11 @@ impl LumapApp {
             self.panels.step = panels::shell::Step::Content;
         }
         if actions.create_outputs {
-            self.editor
-                .create_outputs_for_monitors(&self.monitors, true);
+            self.editor.create_outputs_for_monitors_excluding(
+                &self.monitors,
+                self.editor_monitor.as_deref(),
+                true,
+            );
             self.panels.home = false;
             self.panels.step = panels::shell::Step::Setup;
         }
@@ -782,50 +785,46 @@ impl LumapApp {
                 self.editor.toggle_output_window(&proj);
             }
         }
+        if actions.open_placed_outputs {
+            self.open_placed_output_windows();
+        }
         if actions.toggle_projectors {
-            if !self.editor.open_outputs.is_empty() {
-                self.editor.open_outputs.clear();
-                self.editor.status = "Projector preview closed.".into();
-            } else {
-                if self.editor.project.outputs.is_empty() {
-                    if self.monitors.len() > 1 {
-                        self.editor
-                            .create_outputs_for_monitors(&self.monitors, true);
-                    } else {
-                        self.editor.add_output();
-                    }
-                } else if !self
-                    .editor
-                    .project
-                    .outputs
-                    .iter()
-                    .any(|o| o.placement.is_some())
-                    && self.monitors.len() > 1
+            self.toggle_projector_outputs();
+        }
+        if actions.quick_play_game {
+            self.panels.home = false;
+            self.panels.step = panels::shell::Step::Show;
+            self.panels.show_tab = panels::steps::controllers::ShowTab::Interactive;
+            self.editor.selection = super::Selection::None;
+            self.editor.extra_selected.clear();
+            self.editor.start_builtin_game();
+            if self.editor.open_outputs.is_empty() {
+                self.open_placed_output_windows();
+            }
+        }
+        if actions.quick_open_ambient {
+            self.panels.home = false;
+            self.panels.step = panels::shell::Step::Show;
+            self.panels.show_tab = panels::steps::controllers::ShowTab::Room;
+            self.editor.selection = super::Selection::None;
+            self.editor.extra_selected.clear();
+        }
+        if actions.quick_scan_room {
+            self.panels.home = false;
+            self.panels.step = panels::shell::Step::Setup;
+            if !self.editor.project.outputs.is_empty() {
+                let first = self.editor.project.outputs[0].id.clone();
+                if let Err(e) =
+                    self.start_scan(super::scan::Kind::Full, Some(&first), Instant::now())
                 {
-                    self.editor.place_on_free_displays(&self.monitors);
+                    self.panels.error = Some(e);
                 }
-                let placed = open_placed_outputs(&mut self.editor, &self.monitors);
-                if placed == 0 {
-                    let ids: Vec<String> = self
-                        .editor
-                        .project
-                        .outputs
-                        .iter()
-                        .filter(|o| o.enabled)
-                        .map(|o| o.id.clone())
-                        .collect();
-                    for id in ids {
-                        if !self.editor.open_outputs.contains(&id) {
-                            self.editor.open_outputs.push(id);
-                        }
-                    }
-                }
-                let n = self.editor.open_outputs.len();
-                self.editor.status = if n == 0 {
-                    "No enabled projector to show.".into()
-                } else {
-                    format!("Showing live preview on {n} projector(s).")
-                };
+            }
+        }
+        if let Some(preset) = actions.ambient_preset {
+            self.editor.apply_ambient_preset(preset);
+            if self.editor.open_outputs.is_empty() {
+                self.open_placed_output_windows();
             }
         }
         if let Some(effect) = actions.quick_room_effect {

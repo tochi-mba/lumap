@@ -584,6 +584,158 @@ impl Editor {
             .map(|(piece, _)| piece.source.as_str())
             .collect()
     }
+
+    /// Applies one of the 1-click Ambient Room Presets (creating a projector and surface if empty),
+    /// exits Game Mode, switches between-shows Ambient on, and shows it live immediately.
+    pub fn apply_ambient_preset(&mut self, preset: AmbientPreset) -> bool {
+        if self.show_mode {
+            return false;
+        }
+        self.exit_game_mode_for_content(preset.label());
+        if self.project.outputs.is_empty() {
+            self.add_output();
+        }
+        if self.project.surfaces.is_empty() {
+            if let Some(first_out) = self.project.outputs.first().map(|o| o.id.clone()) {
+                let _ = self.add_surface_named(&first_out, None, None, false);
+            }
+        }
+        let sids: Vec<String> = self.project.surfaces.iter().map(|s| s.id.clone()).collect();
+        if sids.is_empty() {
+            return false;
+        }
+        let primary = &sids[0];
+        let secondary = sids.get(1).unwrap_or(primary);
+        let tertiary = sids.get(2).unwrap_or(secondary);
+
+        let clock_kind = |face| {
+            Content::Kind(SourceKind::Clock {
+                face,
+                seconds: true,
+                hours24: true,
+                color: [1.0; 4],
+                glow: 0.0,
+                wide: false,
+            })
+        };
+        let put_piece =
+            |id: &str, surface: &str, content: Content, backdrop: bool, opacity: f64| Put {
+                id: id.into(),
+                surface: surface.into(),
+                content,
+                opacity: Some(opacity),
+                blend: Some(if surface == primary && backdrop {
+                    BlendMode::Normal
+                } else {
+                    BlendMode::Screen
+                }),
+                hours: Some(None),
+                sound: None,
+            };
+
+        self.ambient_clear();
+        match preset {
+            AmbientPreset::WarmRoom => {
+                let _ = self.ambient_put(put_piece(
+                    "preset-warm-look",
+                    primary,
+                    Content::Look("Candlelight".into()),
+                    true,
+                    0.9,
+                ));
+                let _ = self.ambient_put(put_piece(
+                    "preset-warm-clock",
+                    secondary,
+                    clock_kind(lumap_core::project::ClockFace::Analog),
+                    false,
+                    1.0,
+                ));
+                self.ambient_settings(|a| {
+                    a.enabled = true;
+                    a.level = 0.85;
+                    a.adapt_to_room_light = true;
+                });
+                let _ = self.game_lightbar_control(&ParamValue::Text("warm".into()));
+            }
+            AmbientPreset::DeskFocus => {
+                let _ = self.ambient_put(put_piece(
+                    "preset-focus-clock",
+                    primary,
+                    clock_kind(lumap_core::project::ClockFace::Digital),
+                    false,
+                    1.0,
+                ));
+                let _ = self.ambient_put(put_piece(
+                    "preset-focus-music",
+                    secondary,
+                    Content::Kind(SourceKind::NowPlaying(Default::default())),
+                    false,
+                    1.0,
+                ));
+                let _ = self.ambient_put(put_piece(
+                    "preset-focus-status",
+                    tertiary,
+                    Content::Kind(SourceKind::DeviceStatus(Default::default())),
+                    false,
+                    0.95,
+                ));
+                self.ambient_settings(|a| {
+                    a.enabled = true;
+                    a.level = 0.9;
+                    a.adapt_to_room_light = true;
+                });
+            }
+            AmbientPreset::CalmNight => {
+                let _ = self.ambient_put(put_piece(
+                    "preset-night-look",
+                    primary,
+                    Content::Look("Starfield".into()),
+                    true,
+                    0.8,
+                ));
+                let _ = self.ambient_put(put_piece(
+                    "preset-night-clock",
+                    secondary,
+                    clock_kind(lumap_core::project::ClockFace::Orbit),
+                    false,
+                    0.9,
+                ));
+                self.ambient_settings(|a| {
+                    a.enabled = true;
+                    a.level = 0.55;
+                    a.adapt_to_room_light = true;
+                });
+                let _ = self.game_lightbar_control(&ParamValue::Text("#a855f7".into()));
+            }
+        }
+        self.ambient_show(true);
+        self.invalidate_frame_scenes();
+        self.status = format!("Ambient preset \"{}\" is live on the wall", preset.label());
+        true
+    }
+}
+
+/// One-click curated Ambient Room Presets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AmbientPreset {
+    /// Warm candlelight backdrop paired with an analog clock and warm lamp glow.
+    WarmRoom,
+    /// Clean productivity wall with digital clock, Now Playing, and device status.
+    DeskFocus,
+    /// Low-glare night starfield + orbit clock + soft violet lamp.
+    CalmNight,
+}
+
+impl AmbientPreset {
+    /// Human-readable button label for this preset.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::WarmRoom => "Warm room",
+            Self::DeskFocus => "Desk focus",
+            Self::CalmNight => "Calm night",
+        }
+    }
 }
 
 /// `v` kept inside `lo..=hi`, or `fallback` when it is not a number.

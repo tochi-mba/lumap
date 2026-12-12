@@ -172,3 +172,35 @@ fn the_automations_card_adds_ifttt_rule_and_triggers_rumble_on_notification() {
     );
     assert_eq!(h.state().editor.rules.recent.len(), 1);
 }
+
+#[test]
+fn room_breaker_launches_via_button_and_space_and_exits_when_applying_snow() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    step(&mut h, "4 Show");
+    click(&mut h, "Interactive");
+
+    click(&mut h, "Play Room Breaker");
+    assert!(h.state().editor.builtin_game_active());
+    assert!(h.query_by_label("Launch ball").is_some());
+    assert!(h.query_by_label("Exit game").is_some());
+
+    // Pressing Space launches the ball instead of activating a focused button (like Stop game).
+    h.key_press(Key::Space);
+    settle(&mut h);
+    assert!(
+        h.state().editor.builtin_game_active(),
+        "Space must not stop the game"
+    );
+    assert!(
+        !h.state().editor.builtin_game_hud().unwrap().waiting_launch,
+        "Space must launch the waiting ball"
+    );
+
+    // Switching to Step 3 still shows the top Exit game bar, and applying Snow exits Game Mode.
+    step(&mut h, "3 Content");
+    assert!(h.query_by_label("Exit game").is_some());
+    click(&mut h, "Snow that settles");
+    assert!(!h.state().editor.builtin_game_active());
+    assert!(!h.state().editor.project.game.enabled);
+}

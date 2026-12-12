@@ -178,7 +178,10 @@ impl Editor {
             .filter(|o| o.enabled)
             .filter(|o| match &o.placement {
                 None => true,
-                Some(p) => !p.monitor.is_empty() && !monitors.iter().any(|m| m.name == p.monitor),
+                Some(p) => {
+                    !p.monitor.is_empty()
+                        && super::super::displays::placed_on(o, monitors).is_none()
+                }
             })
             .map(|o| o.id.clone())
             .collect()
@@ -293,20 +296,35 @@ impl Editor {
         })
     }
 
+    /// Displays a projector could go on: connected, not hosting the editor window (or falling
+    /// back to skipping the first display when `editor_monitor` is unknown), and not already
+    /// holding a projector.
+    pub fn free_displays_excluding<'m>(
+        &self,
+        monitors: &'m [MonitorInfo],
+        editor_monitor: Option<&str>,
+    ) -> Vec<&'m MonitorInfo> {
+        let editor_idx = editor_monitor
+            .and_then(|name| monitors.iter().position(|m| m.name == name))
+            .unwrap_or(0);
+        monitors
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| i != editor_idx)
+            .map(|(_, m)| m)
+            .filter(|m| {
+                !self.project.outputs.iter().any(|o| {
+                    super::super::displays::placed_on(o, monitors)
+                        .is_some_and(|pm| pm.name == m.name)
+                })
+            })
+            .collect()
+    }
+
     /// Displays a projector could go on: connected, not the first one (the editor's), and not
     /// already holding a projector.
     pub fn free_displays<'m>(&self, monitors: &'m [MonitorInfo]) -> Vec<&'m MonitorInfo> {
-        monitors
-            .iter()
-            .skip(1)
-            .filter(|m| {
-                !self
-                    .project
-                    .outputs
-                    .iter()
-                    .any(|o| o.placement.as_ref().is_some_and(|p| p.monitor == m.name))
-            })
-            .collect()
+        self.free_displays_excluding(monitors, None)
     }
 
     /// The check before going live: projectors on displays, content on every surface, video

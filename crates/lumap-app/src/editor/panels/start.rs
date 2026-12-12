@@ -185,6 +185,39 @@ fn start_card(
                 actions.leave_home = true;
             }
         });
+        ui.add_space(10.0);
+        crate::theme::section_header(ui, "Quick launch");
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button("Play Room Breaker")
+                .on_hover_text("Jump straight into Step 4 Interactive and play on your stage")
+                .clicked()
+            {
+                actions.quick_play_game = true;
+            }
+            if ui
+                .button("Set up Ambient room")
+                .on_hover_text("Open 1-click Ambient presets and between-shows wall widgets")
+                .clicked()
+            {
+                actions.quick_open_ambient = true;
+            }
+            if ui
+                .button("Snow on wall")
+                .on_hover_text("Open the editor and drop Snow that settles on your projector")
+                .clicked()
+            {
+                actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
+                actions.leave_home = true;
+            }
+            if ui
+                .button("Scan my room")
+                .on_hover_text("Go to Setup and scan the room with your camera")
+                .clicked()
+            {
+                actions.quick_scan_room = true;
+            }
+        });
     });
 }
 

@@ -593,10 +593,15 @@ mod tests {
         piece.sound = Some(ps);
         p.ambient.put(piece);
 
-        // First tick starts bake; second finishes Ready::Making & starts 1 voice.
+        // First tick starts bake; poll briefly until Ready::Making finishes & starts 1 voice.
         mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
-        std::thread::sleep(Duration::from_millis(30));
-        mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        for _ in 0..50 {
+            if !out.started().is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+            mgr.tick_mix(&p, dir.path(), 1.0, false, 1.0, None, None);
+        }
         assert_eq!(out.started().len(), 1);
         assert_eq!(mgr.sounding(), vec!["bird"]);
 

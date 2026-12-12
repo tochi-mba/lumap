@@ -44,13 +44,20 @@ impl LumapApp {
         let pad = self.sync_gamepad();
         let game_active = self.editor.builtin_game_active();
         if game_active && !typing {
-            let mut input = ctx.input(|i| lumap_core::arcade::ArcadeInput {
-                left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
-                right: i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D),
-                axis_x: 0.0,
-                launch: i.key_pressed(egui::Key::Space),
-                restart: i.key_pressed(egui::Key::R),
-                pointer_x: None,
+            let mut input = ctx.input_mut(|i| {
+                let launch = i.consume_key(egui::Modifiers::NONE, egui::Key::Space)
+                    || i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
+                    || i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp)
+                    || i.consume_key(egui::Modifiers::NONE, egui::Key::W);
+                let restart = i.consume_key(egui::Modifiers::NONE, egui::Key::R);
+                lumap_core::arcade::ArcadeInput {
+                    left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
+                    right: i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D),
+                    axis_x: 0.0,
+                    launch,
+                    restart,
+                    pointer_x: None,
+                }
             });
             self.editor.apply_gamepad(pad, &mut input);
             self.editor.tick_builtin_game(now, input);

@@ -528,9 +528,7 @@ impl Editor {
         }
     }
 
-    /// Draws the content for this frame. With `everything`, all of it (the Content step shows a
-    /// thumbnail of each); otherwise what is lit on a surface or selected, and whatever has to
-    /// be kept going: the dozens of looks a made show keeps dark are left alone.
+    /// Draws the content for this frame (or all sources when `everything` is set).
     pub fn poll_sources(&mut self, everything: bool) {
         if everything {
             self.sources.poll();
@@ -552,6 +550,9 @@ impl Editor {
         }
         if self.project.companion.enabled {
             shown.insert(lumap_core::companion::COMPANION_SOURCE_ID);
+        }
+        if self.project.game.enabled {
+            shown.insert(lumap_core::game::GAME_SOURCE_ID);
         }
         match &self.selection {
             Selection::Source(id) => {
@@ -587,6 +588,7 @@ impl Editor {
             || self.show_running()
             || self.maker.busy()
             || companion_moving
+            || self.builtin_game_active()
             || matches!(self.ambient.phase(), Phase::FadingIn | Phase::FadingOut)
     }
 

@@ -129,7 +129,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             .with_title("lumap")
             .with_app_id("lumap")
             .with_icon(crate::theme::icon_data(64))
-            .with_inner_size([1280.0, 800.0])
+            .with_inner_size([1280.0, 760.0])
             .with_min_inner_size([800.0, 500.0]),
         renderer: eframe::Renderer::Wgpu,
         wgpu_options: eframe::egui_wgpu::WgpuConfiguration {
@@ -159,20 +159,9 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
                     render_state.device.clone(),
                     render_state.queue.clone(),
                 ));
-            let monitors = cc
+            let (monitors, editor_monitor) = cc
                 .winit_window()
-                .map(|w| {
-                    w.available_monitors()
-                        .map(|m| MonitorInfo {
-                            name: m.name().unwrap_or_default(),
-                            x: m.position().x,
-                            y: m.position().y,
-                            width: m.size().width,
-                            height: m.size().height,
-                            scale: m.scale_factor(),
-                        })
-                        .collect()
-                })
+                .map(|w| displays::detect_monitors_with_editor(w))
                 .unwrap_or_default();
             let mut app = LumapApp::new(
                 editor,
@@ -180,6 +169,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
                 monitors,
                 render_state.target_format,
             );
+            app.editor_monitor = editor_monitor;
             app.apply_settings(Settings::load());
             app.live.keep_awake = true;
             app.panels.home = !launch_for_app.new_show
@@ -210,6 +200,8 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
 pub struct LumapApp {
     editor: Editor,
     monitors: Vec<MonitorInfo>,
+    /// OS monitor name currently hosting the editor window (so projectors avoid covering it).
+    editor_monitor: Option<String>,
     surface_format: wgpu::TextureFormat,
     heartbeat: Heartbeat,
     _watchdog: Option<Watchdog>,
@@ -299,6 +291,7 @@ impl LumapApp {
         Self {
             editor,
             monitors,
+            editor_monitor: None,
             surface_format,
             heartbeat,
             _watchdog: watchdog,
@@ -618,10 +611,30 @@ impl eframe::App for LumapApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         if self.rescan_displays {
             self.rescan_displays = false;
-            let detected = displays::detect_monitors(frame);
-            if !detected.is_empty() {
-                self.monitors = detected;
-                self.editor.status = format!("{} display(s) detected.", self.monitors.len());
+            if let Some(window) = frame.winit_window() {
+                let (detected, ed_mon) = displays::detect_monitors_with_editor(window);
+                if ed_mon.is_some() {
+                    self.editor_monitor = ed_mon;
+                }
+                if !detected.is_empty() {
+                    self.monitors = detected;
+                    if !self.editor.open_outputs.is_empty()
+                        && !self.editor.unplaced_projectors(&self.monitors).is_empty()
+                        && !self
+                            .editor
+                            .free_displays_excluding(&self.monitors, self.editor_monitor.as_deref())
+                            .is_empty()
+                    {
+                        let moved = self.editor.place_on_free_displays_excluding(
+                            &self.monitors,
+                            self.editor_monitor.as_deref(),
+                        );
+                        if moved > 0 {
+                            self.wall.clear();
+                        }
+                    }
+                    self.editor.status = format!("{} display(s) detected.", self.monitors.len());
+                }
             }
         }
         self.look_for_displays(frame, Instant::now());

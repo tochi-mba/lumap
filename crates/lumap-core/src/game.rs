@@ -437,6 +437,73 @@ impl Project {
         }
     }
 
+    /// Returns a renderable copy of the project for the built-in Room Breaker arcade game.
+    /// Guarantees every enabled projector without a full-frame surface receives a pure-black
+    /// `__game-stage-*` backdrop surface at `z = i32::MIN` so the paddle, ball, and HUD remain
+    /// visible even when a room only maps small architectural objects.
+    #[must_use]
+    pub fn with_builtin_game(&self, source_id: &str) -> Self {
+        let mut proj = self.with_game(source_id);
+        if self.game.surface_id.is_some() {
+            return proj;
+        }
+        let (out_rects, [min_x, min_y, stage_w, stage_h]) = stage_output_rects(self);
+        let mut stage_backdrops = Vec::new();
+        for o in &self.outputs {
+            if !o.enabled {
+                continue;
+            }
+            let has_full_cover = proj.surfaces.iter().any(|s| {
+                if s.output != o.id {
+                    return false;
+                }
+                let cs = surface_corners(s);
+                let x0 = cs.iter().map(|c| c.x).fold(1.0_f64, f64::min);
+                let y0 = cs.iter().map(|c| c.y).fold(1.0_f64, f64::min);
+                let x1 = cs.iter().map(|c| c.x).fold(0.0_f64, f64::max);
+                let y1 = cs.iter().map(|c| c.y).fold(0.0_f64, f64::max);
+                (x1 - x0) >= 0.92 && (y1 - y0) >= 0.92
+            });
+            if has_full_cover {
+                continue;
+            }
+            let source_quad = out_rects.get(&o.id).map(|&[ox, oy, ow, oh]| {
+                let x0 = ((ox - min_x) / stage_w).clamp(0.0, 1.0);
+                let y0 = ((oy - min_y) / stage_h).clamp(0.0, 1.0);
+                let x1 = ((ox + ow - min_x) / stage_w).clamp(0.0, 1.0);
+                let y1 = ((oy + oh - min_y) / stage_h).clamp(0.0, 1.0);
+                [
+                    Vec2::new(x0, y0),
+                    Vec2::new(x1, y0),
+                    Vec2::new(x1, y1),
+                    Vec2::new(x0, y1),
+                ]
+            });
+            stage_backdrops.push(Surface {
+                id: format!("__game-stage-{}", o.id),
+                output: o.id.clone(),
+                source: source_id.to_string(),
+                z: i32::MIN,
+                visible: true,
+                opacity: 1.0,
+                level: 1.0,
+                source_quad,
+                pins: Vec::new(),
+                blend_mode: super::project::BlendMode::Normal,
+                crop: Crop::default(),
+                warp: WarpKind::default(),
+                masks: Vec::new(),
+                locked: false,
+                face_anchor: None,
+            });
+        }
+        if !stage_backdrops.is_empty() {
+            stage_backdrops.extend(proj.surfaces);
+            proj.surfaces = stage_backdrops;
+        }
+        proj
+    }
+
     /// Game Mode validation checks (advisory warnings only so a show is never blocked).
     pub(super) fn validate_game(&self, issues: &mut Vec<Issue>) {
         if let Some(sid) = &self.game.surface_id {
@@ -798,6 +865,32 @@ mod tests {
         assert_eq!(single.surfaces[0].id, "logo");
         assert_eq!(single.surfaces[0].crop, Crop::default());
         assert_eq!(single.surfaces[0].source_quad, None);
+    }
+
+    #[test]
+    fn with_builtin_game_adds_stage_backdrop_when_no_full_wall_surface_exists() {
+        let mut p = demo_project();
+        p.game.enabled = true;
+        // Shrink every surface so none covers the full wall.
+        for s in &mut p.surfaces {
+            s.warp = WarpKind::Quad(crate::warp::Quad {
+                corners: [
+                    Vec2::new(0.1, 0.1),
+                    Vec2::new(0.35, 0.1),
+                    Vec2::new(0.35, 0.35),
+                    Vec2::new(0.1, 0.35),
+                ],
+            });
+        }
+        assert_eq!(p.with_game(GAME_SOURCE_ID).surfaces.len(), p.surfaces.len());
+        let builtin = p.with_builtin_game(GAME_SOURCE_ID);
+        assert!(builtin.surfaces.len() > p.surfaces.len());
+        assert!(builtin
+            .surfaces
+            .iter()
+            .any(|s| s.id.starts_with("__game-stage-")
+                && s.z == i32::MIN
+                && s.source == GAME_SOURCE_ID));
     }
 
     #[test]

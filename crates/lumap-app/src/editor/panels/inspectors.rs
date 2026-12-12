@@ -25,6 +25,8 @@ pub fn inspector(
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.set_max_width(ui.available_width());
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                 if state.step == Step::Show && !matches!(editor.selection, Selection::None) {
                     if ui
                         .small_button("← Back to Show")

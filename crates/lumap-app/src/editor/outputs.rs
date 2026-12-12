@@ -125,6 +125,16 @@ pub fn fills_the_display(fullscreen: bool, this_frame: bool, frames_since: u32) 
 /// How many frames after going fullscreen a window is told it has no frame.
 pub const FILL_FRAMES: u32 = 10;
 
+/// Initial outer window position in root-window egui points so `egui-winit` places a new
+/// projector window cleanly inside monitor `m` even across mixed-DPI displays (where the root
+/// window scale differs from `m.scale`).
+pub fn initial_pos_for_root_scale(m: &MonitorInfo, root_ppp: f32) -> [f32; 2] {
+    let ppp = root_ppp.max(0.01);
+    let px = m.x.saturating_add((m.width / 4) as i32);
+    let py = m.y.saturating_add((m.height / 4) as i32);
+    [px as f32 / ppp, py as f32 / ppp]
+}
+
 pub fn window_spec(output: &lumap_core::project::Output, monitors: &[MonitorInfo]) -> WindowSpec {
     if let Some(m) = super::displays::placed_on(output, monitors) {
         // Open well inside the display, so fullscreen takes the right one.
@@ -188,6 +198,10 @@ pub struct OutputUiState {
     pub fullscreen: bool,
     /// The frame it was asked for on.
     pub fullscreen_at: u32,
+    /// Target monitor index + OS name last applied via `ViewportCommand::SetMonitor`.
+    pub applied_monitor: Option<(usize, String)>,
+    /// Whether this window was last configured borderless/always-on-top (`spec.locked`).
+    pub applied_locked: bool,
 }
 
 impl Default for OutputUiState {
@@ -201,6 +215,8 @@ impl Default for OutputUiState {
             frames: 0,
             fullscreen: false,
             fullscreen_at: 0,
+            applied_monitor: None,
+            applied_locked: false,
         }
     }
 }
@@ -332,13 +348,17 @@ pub fn show_output_windows(
             continue;
         };
         let spec = window_spec(&output, monitors);
+        let target_mon = super::displays::placed_on_index(&output, monitors);
+        let root_ppp = ctx.pixels_per_point();
         let mut builder = egui::ViewportBuilder::default()
             .with_title(format!("lumap projector: {id}"))
             .with_inner_size(spec.size)
             .with_decorations(!spec.locked)
             .with_resizable(!spec.locked)
             .with_taskbar(!spec.locked);
-        if let Some(pos) = spec.pos {
+        if let Some((_, m)) = target_mon {
+            builder = builder.with_position(initial_pos_for_root_scale(m, root_ppp));
+        } else if let Some(pos) = spec.pos {
             builder = builder.with_position(pos);
         }
         if spec.locked {
@@ -349,16 +369,34 @@ pub fn show_output_windows(
         }
         // Fullscreen comes after the window has drawn a few frames: asked for while the window
         // is created, DirectX 12 refuses the swapchain and the app stops.
-        let (go_fullscreen, fill) = {
+        let (go_monitor, exit_fullscreen, fill, need_fill_repaint) = {
             let state = ui_state.entry(id.clone()).or_default();
             state.frames = state.frames.saturating_add(1);
-            let due = spec.fullscreen && !state.fullscreen && state.frames > 2;
-            if due {
-                state.fullscreen = true;
-                state.fullscreen_at = state.frames;
+            if let Some((mon_idx, m)) = target_mon {
+                let target_key = (mon_idx, m.name.clone());
+                let due = state.frames > 2
+                    && (!state.fullscreen || state.applied_monitor.as_ref() != Some(&target_key));
+                if due {
+                    state.fullscreen = true;
+                    state.fullscreen_at = state.frames;
+                    state.applied_monitor = Some(target_key);
+                    state.applied_locked = true;
+                }
+                let after = state.frames.saturating_sub(state.fullscreen_at);
+                let fill = fills_the_display(state.fullscreen, due, after);
+                let repaint = spec.fullscreen && (!state.fullscreen || after <= FILL_FRAMES + 1);
+                (due.then_some(mon_idx), false, fill, repaint)
+            } else if !spec.fullscreen
+                && (state.fullscreen || (state.applied_locked && !spec.locked))
+            {
+                state.fullscreen = false;
+                state.applied_monitor = None;
+                state.applied_locked = spec.locked;
+                (None, true, false, false)
+            } else {
+                state.applied_locked = spec.locked;
+                (None, false, false, false)
             }
-            let after = state.frames.saturating_sub(state.fullscreen_at);
-            (due, fills_the_display(state.fullscreen, due, after))
         };
         // While a scan or optical controller beacon runs, projectors stay black / pattern-only.
         let beacon_running = matches!(
@@ -501,11 +539,37 @@ pub fn show_output_windows(
         if revealed.is_none() {
             state.reveal = None;
         }
-        if go_fullscreen {
-            ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Fullscreen(true));
+        if let Some(mon_idx) = go_monitor {
+            ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Decorations(false));
+            ctx.send_viewport_cmd_to(
+                viewport_id,
+                egui::ViewportCommand::WindowLevel(egui::WindowLevel::AlwaysOnTop),
+            );
+            ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::SetMonitor(mon_idx));
+        } else if exit_fullscreen {
+            ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Fullscreen(false));
+            ctx.send_viewport_cmd_to(
+                viewport_id,
+                egui::ViewportCommand::Decorations(!spec.locked),
+            );
+            ctx.send_viewport_cmd_to(
+                viewport_id,
+                egui::ViewportCommand::WindowLevel(if spec.locked {
+                    egui::WindowLevel::AlwaysOnTop
+                } else {
+                    egui::WindowLevel::Normal
+                }),
+            );
+            ctx.send_viewport_cmd_to(
+                viewport_id,
+                egui::ViewportCommand::InnerSize(egui::vec2(spec.size[0], spec.size[1])),
+            );
         }
         if fill {
             ctx.send_viewport_cmd_to(viewport_id, egui::ViewportCommand::Decorations(false));
+        }
+        if need_fill_repaint {
+            ctx.request_repaint();
         }
         if let Some(r) = outer {
             editor
@@ -706,5 +770,33 @@ mod tests {
         tall.width = 100;
         tall.height = 1000;
         assert_eq!(window_spec(&tall, &[]).size[1], 4800.0);
+    }
+
+    #[test]
+    fn initial_pos_for_root_scale_handles_mixed_dpi_and_negative_monitors() {
+        let proj = MonitorInfo {
+            name: r"\\.\DISPLAY2".into(),
+            x: 1920,
+            y: 0,
+            width: 1920,
+            height: 1080,
+            scale: 1.0,
+        };
+        // Root window on 150% DPI laptop: physical 2400 = 1600 logical points.
+        let p = initial_pos_for_root_scale(&proj, 1.5);
+        assert!((p[0] - 1600.0).abs() < 1e-3);
+        assert!((p[1] - 180.0).abs() < 1e-3);
+
+        let left_of_primary = MonitorInfo {
+            name: r"\\.\DISPLAY3".into(),
+            x: -1280,
+            y: -100,
+            width: 1280,
+            height: 720,
+            scale: 1.0,
+        };
+        let p2 = initial_pos_for_root_scale(&left_of_primary, 1.25);
+        assert!((p2[0] - (-960.0 / 1.25)).abs() < 1e-3);
+        assert!((p2[1] - (80.0 / 1.25)).abs() < 1e-3);
     }
 }

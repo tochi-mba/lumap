@@ -64,11 +64,23 @@ impl LumapApp {
     pub(super) fn stream_game_vision(&mut self, seen: &vision::Seen) {
         let (w, h) = (f64::from(seen.size.0), f64::from(seen.size.1));
         if self.editor.builtin_game_active() && w > 0.0 {
-            self.editor.game.pointer_x = seen
-                .hands
-                .first()
-                .map(|hand| (lumap_vision::gestures::pinch_point(hand).x / w) as f32)
-                .or_else(|| seen.spot.map(|(pos, _)| (pos.x / w) as f32));
+            if let Some(hand) = seen.hands.first() {
+                self.editor.game.pointer_x =
+                    Some((lumap_vision::gestures::pinch_point(hand).x / w) as f32);
+            } else if self.editor.project.game.stream_vision {
+                if let Some((pos, _)) = seen.spot {
+                    let nx = (pos.x / w) as f32;
+                    let moved = self
+                        .editor
+                        .game
+                        .last_camera_pointer_x
+                        .is_none_or(|prev| (nx - prev).abs() > 0.015);
+                    if moved {
+                        self.editor.game.last_camera_pointer_x = Some(nx);
+                        self.editor.game.pointer_x = Some(nx);
+                    }
+                }
+            }
         }
         if !self.ensure_game_osc(true) {
             return;

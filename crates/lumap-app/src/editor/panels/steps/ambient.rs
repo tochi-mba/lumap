@@ -160,15 +160,37 @@ pub fn sound_toggle(ui: &mut egui::Ui, editor: &mut Editor) {
     }
 }
 
-/// The card's body.
+/// The card's body, organised action-first: Preview / Use Wall / Presets at the top,
+/// pieces on your wall in the middle, and timing/style/daylight controls below.
 #[allow(clippy::too_many_lines)]
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    ui.label(
-        RichText::new("What the room shows when no show is running. A show takes over on GO and this comes back afterwards.")
-            .weak()
-            .small(),
-    );
     let a = editor.project.ambient.clone();
+    ui.horizontal_wrapped(|ui| {
+        let showing = editor.ambient.asked_for() || editor.ambient.showing();
+        let drawable = editor.current_ambient_drawable();
+        let text = if showing {
+            "Send ambient away"
+        } else {
+            "Show ambient now"
+        };
+        if ui
+            .add_enabled_ui(drawable, |ui| crate::theme::primary_button(ui, text))
+            .inner
+            .on_hover_text("Also the A key, /ambient/on over OSC and the phone remote.")
+            .clicked()
+        {
+            editor.ambient_toggle();
+        }
+        if ui
+            .button("Use what is on the wall")
+            .on_hover_text(
+                "One piece for every surface that is lit now, showing what it shows now.",
+            )
+            .clicked()
+        {
+            editor.ambient_keep_wall();
+        }
+    });
     let mut enabled = a.enabled;
     if ui
         .checkbox(&mut enabled, "Show between shows")
@@ -177,165 +199,41 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     {
         editor.ambient_settings(|a| a.enabled = enabled);
     }
-    egui::Grid::new("lumap-ambient-settings")
-        .num_columns(2)
-        .spacing(egui::vec2(12.0, 4.0))
-        .show(ui, |ui| {
-            let label = ui.label("Comes back after");
-            let mut after = a.after_seconds;
-            if ui
-                .add(
-                    egui::DragValue::new(&mut after)
-                        .range(0.0..=3600.0)
-                        .speed(0.5)
-                        .suffix(" s"),
-                )
-                .labelled_by(label.id)
-                .changed()
-            {
-                editor.ambient_settings(|a| a.after_seconds = after);
-            }
-            ui.end_row();
-            let label = ui.label("Fades in over");
-            let mut fade = a.fade_seconds;
-            if ui
-                .add(
-                    egui::DragValue::new(&mut fade)
-                        .range(0.0..=60.0)
-                        .speed(0.1)
-                        .suffix(" s"),
-                )
-                .labelled_by(label.id)
-                .changed()
-            {
-                editor.ambient_settings(|a| a.fade_seconds = fade);
-            }
-            ui.end_row();
-            let label = ui.label("Ambient brightness");
-            let mut level = a.level;
-            let lvl_r = ui
-                .add(egui::Slider::new(&mut level, 0.0..=1.0).show_value(false))
-                .labelled_by(label.id);
-            if lvl_r.changed() {
-                editor.edit_ambient_live(false, |p| p.ambient.level = level);
-            }
-            super::super::finish_drag(editor, &lvl_r);
-            ui.end_row();
-            let label = ui.label("Ambient sound level");
-            let mut sound_level = a.sound_level;
-            let snd_r = ui
-                .add(egui::Slider::new(&mut sound_level, 0.0..=1.0).show_value(false))
-                .labelled_by(label.id)
-                .on_hover_text(
-                    "How loud the pieces' sounds are. Each is heard from where it is on the wall, \
-                     quieter and duller the farther away it is.",
-                );
-            if snd_r.changed() {
-                editor.edit_ambient_live(false, |p| p.ambient.sound_level = sound_level);
-            }
-            super::super::finish_drag(editor, &snd_r);
-            ui.end_row();
-            ui.label("Style pack");
-            let current_pack = a.style_pack;
-            let mut next_pack = current_pack;
-            egui::ComboBox::from_id_salt("lumap-ambient-style-pack")
-                .selected_text(current_pack.map_or("Default", |sp| sp.label()))
-                .show_ui(ui, |ui| {
-                    ui.selectable_value(&mut next_pack, None, "Default");
-                    for sp in lumap_core::style_pack::StylePack::ALL {
-                        ui.selectable_value(&mut next_pack, Some(sp), sp.label());
-                    }
-                })
-                .response
-                .widget_info(|| {
-                    let mut info = egui::WidgetInfo::labeled(
-                        egui::accesskit::Role::ComboBox,
-                        true,
-                        "Style pack",
-                    );
-                    info.current_text_value =
-                        Some(current_pack.map_or("Default", |sp| sp.label()).to_string());
-                    info
-                });
-            if next_pack != current_pack {
-                editor.ambient_settings(|am| am.style_pack = next_pack);
-            }
-            ui.end_row();
-        });
-    let mut sound = a.sound;
-    if ui
-        .checkbox(&mut sound, "Hear the ambient sounds")
-        .on_hover_text("Mute or hear every piece's sound, live too (M).")
-        .changed()
-    {
-        editor.ambient_settings(|a| a.sound = sound);
-    }
-    let mut adapt_light = a.adapt_to_room_light;
-    if ui
-        .checkbox(&mut adapt_light, "Adapt to room light")
-        .on_hover_text(
-            "Boost contrast & stroke thickness in bright rooms; soften and warm glare after dark",
-        )
-        .changed()
-    {
-        editor.ambient_settings(|a| a.adapt_to_room_light = adapt_light);
-    }
-    if let Some(reading) = editor.room_light {
-        ui.label(
-            RichText::new(format!(
-                "Room light: {:.0}% ({})",
-                reading.luma * 100.0,
-                reading.source.label()
-            ))
-            .weak()
-            .small(),
-        );
-    }
     ui.horizontal_wrapped(|ui| {
-        let mut held = editor.ambient.held();
-        if ui
-            .toggle_value(&mut held, "Hold it off")
-            .on_hover_text("Keep the ambient scene off even when the room is quiet")
-            .changed()
-        {
-            let t = editor.sources.time();
-            editor.ambient.hold(held, t);
-        }
-        let mut preview = editor.ambient_hour.is_some();
-        if ui
-            .checkbox(&mut preview, "Preview an hour")
-            .on_hover_text("Test how day-part ambient pieces switch at any hour of the day")
-            .changed()
-        {
-            editor.ambient_hour = if preview { Some(12.0) } else { None };
-        }
-        if let Some(mut hour) = editor.ambient_hour {
-            let lbl = ui.label("Hour");
+        ui.label(RichText::new("Quick presets").weak().small());
+        for preset in [
+            super::super::super::state::ambient::AmbientPreset::WarmRoom,
+            super::super::super::state::ambient::AmbientPreset::DeskFocus,
+            super::super::super::state::ambient::AmbientPreset::CalmNight,
+        ] {
             if ui
-                .add(
-                    egui::Slider::new(&mut hour, 0.0..=24.0)
-                        .fixed_decimals(1)
-                        .suffix(" h"),
-                )
-                .labelled_by(lbl.id)
-                .changed()
+                .small_button(preset.label())
+                .on_hover_text("Sets up surfaces, clock/looks, and shows Ambient live right away")
+                .clicked()
             {
-                editor.ambient_hour = Some(hour);
+                actions.ambient_preset = Some(preset);
             }
+        }
+        if !a.pieces.is_empty()
+            && ui
+                .small_button("Clear ambient")
+                .on_hover_text("Remove every piece from the ambient scene")
+                .clicked()
+        {
+            editor.ambient_clear();
         }
     });
-    let today_sun = editor.today_sun();
-    let effective_parts = a.effective_day_parts(today_sun);
-    ui.add_space(6.0);
-    sun_schedule_row(ui, editor, &a, today_sun);
-    ui.add_space(6.0);
+    ui.add_space(4.0);
+    crate::theme::section_header(ui, "Pieces on your wall");
     if a.pieces.is_empty() {
         crate::theme::empty_state(
             ui,
             "Nothing in the ambient scene yet",
-            "Add a clock or a look to a surface below, or keep what is on the wall now.",
+            "Pick a preset above, click Use what is on the wall, or add a clock/look below.",
         );
     }
+    let today_sun = editor.today_sun();
+    let effective_parts = a.effective_day_parts(today_sun);
     let mut remove = None;
     let mut inspect_source: Option<String> = None;
     let mut dim: Option<(String, f64)> = None;
@@ -512,7 +410,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                         );
                     }
                 }
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let mut ov = piece.style_pack;
                     let lbl = ui.label(RichText::new("Piece style").weak().small());
                     egui::ComboBox::from_id_salt(("ambient-piece-pack", &piece.id))
@@ -579,38 +477,163 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     }
     ui.add_space(6.0);
     add_row(ui, editor);
+    ui.add_space(8.0);
+    crate::theme::section_header(ui, "Timing, style & daylight");
+    ambient_tuning_section(ui, editor, &a, today_sun, actions);
+}
+
+fn ambient_tuning_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    a: &lumap_core::project::Ambient,
+    today_sun: Option<lumap_core::sun::SunTimes>,
+    actions: &mut Actions,
+) {
+    egui::Grid::new("lumap-ambient-settings")
+        .num_columns(2)
+        .spacing(egui::vec2(12.0, 4.0))
+        .show(ui, |ui| {
+            let label = ui.label("Comes back after");
+            let mut after = a.after_seconds;
+            if ui
+                .add(
+                    egui::DragValue::new(&mut after)
+                        .range(0.0..=3600.0)
+                        .speed(0.5)
+                        .suffix(" s"),
+                )
+                .labelled_by(label.id)
+                .changed()
+            {
+                editor.ambient_settings(|a| a.after_seconds = after);
+            }
+            ui.end_row();
+            let label = ui.label("Fades in over");
+            let mut fade = a.fade_seconds;
+            if ui
+                .add(
+                    egui::DragValue::new(&mut fade)
+                        .range(0.0..=60.0)
+                        .speed(0.1)
+                        .suffix(" s"),
+                )
+                .labelled_by(label.id)
+                .changed()
+            {
+                editor.ambient_settings(|a| a.fade_seconds = fade);
+            }
+            ui.end_row();
+            let label = ui.label("Ambient brightness");
+            let mut level = a.level;
+            let lvl_r = ui
+                .add(egui::Slider::new(&mut level, 0.0..=1.0).show_value(false))
+                .labelled_by(label.id);
+            if lvl_r.changed() {
+                editor.edit_ambient_live(false, |p| p.ambient.level = level);
+            }
+            super::super::finish_drag(editor, &lvl_r);
+            ui.end_row();
+            let label = ui.label("Ambient sound level");
+            let mut sound_level = a.sound_level;
+            let snd_r = ui
+                .add(egui::Slider::new(&mut sound_level, 0.0..=1.0).show_value(false))
+                .labelled_by(label.id)
+                .on_hover_text(
+                    "How loud the pieces' sounds are. Each is heard from where it is on the wall, \
+                     quieter and duller the farther away it is.",
+                );
+            if snd_r.changed() {
+                editor.edit_ambient_live(false, |p| p.ambient.sound_level = sound_level);
+            }
+            super::super::finish_drag(editor, &snd_r);
+            ui.end_row();
+            ui.label("Style pack");
+            let current_pack = a.style_pack;
+            let mut next_pack = current_pack;
+            egui::ComboBox::from_id_salt("lumap-ambient-style-pack")
+                .selected_text(current_pack.map_or("Default", |sp| sp.label()))
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut next_pack, None, "Default");
+                    for sp in lumap_core::style_pack::StylePack::ALL {
+                        ui.selectable_value(&mut next_pack, Some(sp), sp.label());
+                    }
+                })
+                .response
+                .widget_info(|| {
+                    let mut info = egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::ComboBox,
+                        true,
+                        "Style pack",
+                    );
+                    info.current_text_value =
+                        Some(current_pack.map_or("Default", |sp| sp.label()).to_string());
+                    info
+                });
+            if next_pack != current_pack {
+                editor.ambient_settings(|am| am.style_pack = next_pack);
+            }
+            ui.end_row();
+        });
+    let mut sound = a.sound;
+    if ui
+        .checkbox(&mut sound, "Hear the ambient sounds")
+        .on_hover_text("Mute or hear every piece's sound, live too (M).")
+        .changed()
+    {
+        editor.ambient_settings(|a| a.sound = sound);
+    }
+    let mut adapt_light = a.adapt_to_room_light;
+    if ui
+        .checkbox(&mut adapt_light, "Adapt to room light")
+        .on_hover_text(
+            "Boost contrast & stroke thickness in bright rooms; soften and warm glare after dark",
+        )
+        .changed()
+    {
+        editor.ambient_settings(|a| a.adapt_to_room_light = adapt_light);
+    }
+    if let Some(reading) = editor.room_light {
+        ui.label(
+            RichText::new(format!(
+                "Room light: {:.0}% ({})",
+                reading.luma * 100.0,
+                reading.source.label()
+            ))
+            .weak()
+            .small(),
+        );
+    }
     ui.horizontal_wrapped(|ui| {
+        let mut held = editor.ambient.held();
         if ui
-            .button("Use what is on the wall")
-            .on_hover_text(
-                "One piece for every surface that is lit now, showing what it shows now.",
-            )
-            .clicked()
+            .toggle_value(&mut held, "Hold it off")
+            .on_hover_text("Keep the ambient scene off even when the room is quiet")
+            .changed()
         {
-            editor.ambient_keep_wall();
+            let t = editor.sources.time();
+            editor.ambient.hold(held, t);
         }
-        let showing = editor.ambient.asked_for() || editor.ambient.showing();
-        let drawable = editor.current_ambient_drawable();
-        let text = if showing {
-            "Send ambient away"
-        } else {
-            "Show ambient now"
-        };
+        let mut preview = editor.ambient_hour.is_some();
         if ui
-            .add_enabled_ui(drawable, |ui| crate::theme::primary_button(ui, text))
-            .inner
-            .on_hover_text("Also the A key, /ambient/on over OSC and the phone remote.")
-            .clicked()
+            .checkbox(&mut preview, "Preview an hour")
+            .on_hover_text("Test how day-part ambient pieces switch at any hour of the day")
+            .changed()
         {
-            editor.ambient_toggle();
+            editor.ambient_hour = if preview { Some(12.0) } else { None };
         }
-        if !a.pieces.is_empty()
-            && ui
-                .button("Clear ambient")
-                .on_hover_text("Remove every piece from the ambient scene")
-                .clicked()
-        {
-            editor.ambient_clear();
+        if let Some(mut hour) = editor.ambient_hour {
+            let lbl = ui.label("Hour");
+            if ui
+                .add(
+                    egui::Slider::new(&mut hour, 0.0..=24.0)
+                        .fixed_decimals(1)
+                        .suffix(" h"),
+                )
+                .labelled_by(lbl.id)
+                .changed()
+            {
+                editor.ambient_hour = Some(hour);
+            }
         }
         if !a.pieces.is_empty()
             && ui
@@ -621,6 +644,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             actions.ambient_lint_all = true;
         }
     });
+    ui.add_space(4.0);
+    sun_schedule_row(ui, editor, a, today_sun);
 }
 
 enum SoundEdit {
@@ -687,7 +712,7 @@ fn piece_sound_drawer(
                         .changed();
                     ui.end_row();
                     ui.label("Track");
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         let tr = next.track.as_ref().map_or_else(
                             || "Fixed on surface".to_string(),
                             |p| {

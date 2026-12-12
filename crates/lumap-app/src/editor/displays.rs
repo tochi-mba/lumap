@@ -31,17 +31,32 @@ pub struct MonitorInfo {
     pub scale: f64,
 }
 
-/// The display an output was placed on: the one with its name, else (Windows numbers its
-/// displays afresh now and then) the one that starts where the placed display started.
-pub fn placed_on<'m>(output: &Output, monitors: &'m [MonitorInfo]) -> Option<&'m MonitorInfo> {
+/// Returns `(index, monitor)` for the display `output` was placed on: first matching by monitor
+/// name, else falling back to matching desktop origin `(x, y)` (for OS renumbering).
+pub fn placed_on_index<'m>(
+    output: &Output,
+    monitors: &'m [MonitorInfo],
+) -> Option<(usize, &'m MonitorInfo)> {
     let p = output
         .placement
         .as_ref()
         .filter(|p| !p.monitor.is_empty())?;
     monitors
         .iter()
-        .find(|m| m.name == p.monitor)
-        .or_else(|| monitors.iter().find(|m| (m.x, m.y) == (p.x, p.y)))
+        .enumerate()
+        .find(|(_, m)| m.name == p.monitor)
+        .or_else(|| {
+            monitors
+                .iter()
+                .enumerate()
+                .find(|(_, m)| (m.x, m.y) == (p.x, p.y))
+        })
+}
+
+/// The display an output was placed on: the one with its name, else (Windows numbers its
+/// displays afresh now and then) the one that starts where the placed display started.
+pub fn placed_on<'m>(output: &Output, monitors: &'m [MonitorInfo]) -> Option<&'m MonitorInfo> {
+    placed_on_index(output, monitors).map(|(_, m)| m)
 }
 
 /// The open projector windows whose display is not there.
@@ -80,12 +95,13 @@ pub fn arrived(
     came
 }
 
-/// Collects monitor metadata from the host OS window.
-pub(crate) fn detect_monitors(frame: &eframe::Frame) -> Vec<MonitorInfo> {
-    let Some(window) = frame.winit_window() else {
-        return Vec::new();
-    };
-    window
+/// Collects monitor metadata from the host OS window along with the monitor name currently
+/// hosting the editor window itself. Preserves `available_monitors()` order so indices match
+/// [`egui::ViewportCommand::SetMonitor`].
+pub(crate) fn detect_monitors_with_editor(
+    window: &winit::window::Window,
+) -> (Vec<MonitorInfo>, Option<String>) {
+    let list = window
         .available_monitors()
         .map(|m| MonitorInfo {
             name: m.name().unwrap_or_default(),
@@ -95,14 +111,125 @@ pub(crate) fn detect_monitors(frame: &eframe::Frame) -> Vec<MonitorInfo> {
             height: m.size().height,
             scale: m.scale_factor(),
         })
-        .collect()
+        .collect();
+    let editor_mon = window
+        .current_monitor()
+        .or_else(|| window.primary_monitor())
+        .and_then(|m| m.name());
+    (list, editor_mon)
+}
+
+/// Collects monitor metadata from the host OS window.
+pub(crate) fn detect_monitors(frame: &eframe::Frame) -> Vec<MonitorInfo> {
+    let Some(window) = frame.winit_window() else {
+        return Vec::new();
+    };
+    detect_monitors_with_editor(window).0
 }
 
 impl LumapApp {
-    /// While live with a projector window whose display is missing, lists the displays again
-    /// every [`LOOK_EVERY`] and moves the windows whose display has come.
+    /// Opens every enabled projector that is already placed on a connected display. Returns the
+    /// number of placed windows opened.
+    pub(crate) fn open_placed_output_windows(&mut self) -> usize {
+        let ids: Vec<String> = self
+            .editor
+            .project
+            .outputs
+            .iter()
+            .filter(|o| o.enabled && placed_on(o, &self.monitors).is_some())
+            .map(|o| o.id.clone())
+            .collect();
+        for id in &ids {
+            if !self.editor.open_outputs.contains(id) {
+                self.editor.open_outputs.push(id.clone());
+            }
+        }
+        ids.len()
+    }
+
+    /// Handles the top-bar "Show on wall / Projector on" button cleanly, auto-placing any
+    /// unplaced or stale-display outputs and reporting clear display/Win+P guidance.
+    pub(crate) fn toggle_projector_outputs(&mut self) {
+        if !self.editor.open_outputs.is_empty() {
+            self.editor.open_outputs.clear();
+            self.editor.status = "Projector preview closed.".into();
+            return;
+        }
+        self.rescan_displays = true;
+        if self.editor.project.outputs.is_empty() {
+            if self.monitors.len() > 1 {
+                self.editor.create_outputs_for_monitors_excluding(
+                    &self.monitors,
+                    self.editor_monitor.as_deref(),
+                    true,
+                );
+            } else {
+                self.editor.add_output();
+            }
+        } else if !self.editor.unplaced_projectors(&self.monitors).is_empty()
+            && !self
+                .editor
+                .free_displays_excluding(&self.monitors, self.editor_monitor.as_deref())
+                .is_empty()
+        {
+            self.editor
+                .place_on_free_displays_excluding(&self.monitors, self.editor_monitor.as_deref());
+        }
+        let placed = self.open_placed_output_windows();
+        if placed == 0 {
+            let ids: Vec<String> = self
+                .editor
+                .project
+                .outputs
+                .iter()
+                .filter(|o| o.enabled)
+                .map(|o| o.id.clone())
+                .collect();
+            for id in ids {
+                if !self.editor.open_outputs.contains(&id) {
+                    self.editor.open_outputs.push(id);
+                }
+            }
+        }
+        let n = self.editor.open_outputs.len();
+        self.editor.status = if n == 0 {
+            "No enabled projector to show.".into()
+        } else if placed == 1 {
+            let display_desc = self
+                .editor
+                .open_outputs
+                .first()
+                .and_then(|id| self.editor.project.output(id))
+                .and_then(|o| placed_on(o, &self.monitors))
+                .map(super::panels::steps::setup::display_label)
+                .unwrap_or_else(|| "projector display".into());
+            format!("Projector live fullscreen on {display_desc}")
+        } else if placed > 1 {
+            format!("Showing live fullscreen on {n} projector(s).")
+        } else if self.monitors.len() <= 1 {
+            "Opened floating preview — only 1 display detected. Plug in your projector and set \
+             Windows to Extend (Win+P)."
+                .into()
+        } else {
+            "Opened floating preview — pick a display in Step 1 → Setup → Display.".into()
+        };
+    }
+
+    /// Periodically refreshes connected displays in both editor and show mode so hotplugged or
+    /// late-waking projectors are detected automatically and moved onto their display.
     pub(crate) fn look_for_displays(&mut self, frame: &eframe::Frame, now: Instant) {
-        if !self.editor.show_mode || self.displays_listed.is_some_and(|at| now < at + LOOK_EVERY) {
+        if self.displays_listed.is_some_and(|at| now < at + LOOK_EVERY) {
+            return;
+        }
+        self.displays_listed = Some(now);
+        let Some(window) = frame.winit_window() else {
+            return;
+        };
+        let (listed, editor_mon) = detect_monitors_with_editor(window);
+        if editor_mon.is_some() {
+            self.editor_monitor = editor_mon;
+        }
+        if listed.is_empty() || listed == self.monitors {
             return;
         }
         let waiting = missing(
@@ -110,22 +237,25 @@ impl LumapApp {
             &self.editor.open_outputs,
             &self.monitors,
         );
-        if waiting.is_empty() {
-            return;
+        if !waiting.is_empty() {
+            let came = arrived(&self.editor.project, &waiting, &listed, &mut self.wall);
+            if !came.is_empty() {
+                log::info!(
+                    "the display of {} is here: moving its window",
+                    came.join(", ")
+                );
+            }
         }
-        self.displays_listed = Some(now);
-        let listed = detect_monitors(frame);
-        if listed.is_empty() {
-            return;
+        for id in &self.editor.open_outputs {
+            if let Some(o) = self.editor.project.output(id) {
+                let before = placed_on_index(o, &self.monitors).map(|(i, m)| (i, m.name.as_str()));
+                let after = placed_on_index(o, &listed).map(|(i, m)| (i, m.name.as_str()));
+                if before != after {
+                    self.wall.remove(id);
+                }
+            }
         }
-        let came = arrived(&self.editor.project, &waiting, &listed, &mut self.wall);
-        if !came.is_empty() {
-            log::info!(
-                "the display of {} is here: moving its window",
-                came.join(", ")
-            );
-            self.monitors = listed;
-        }
+        self.monitors = listed;
     }
 }
 
@@ -195,5 +325,18 @@ mod tests {
         assert!(placed_on(o, &elsewhere).is_none());
         p.output_mut("left").unwrap().placement = None;
         assert!(placed_on(p.output("left").unwrap(), &renumbered).is_none());
+    }
+
+    #[test]
+    fn free_displays_excluding_picks_monitor_zero_when_editor_is_on_monitor_one() {
+        use crate::editor::Editor;
+        let mut p = demo_project();
+        p.outputs[0].placement = None;
+        p.outputs[1].placement = None;
+        let e = Editor::new(p, None);
+        let monitors = vec![monitor(r"\\.\DISPLAY1", 0), monitor(r"\\.\DISPLAY2", 1920)];
+        let free = e.free_displays_excluding(&monitors, Some(r"\\.\DISPLAY2"));
+        assert_eq!(free.len(), 1);
+        assert_eq!(free[0].name, r"\\.\DISPLAY1");
     }
 }

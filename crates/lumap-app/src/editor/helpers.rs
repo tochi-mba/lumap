@@ -47,7 +47,13 @@ pub fn scene_for_companion(
 ) -> Option<lumap_render::Scene> {
     let game = editor.game_standing();
     if game.phase == super::state::game::GamePhase::Live {
-        let game_proj = editor.project.with_game(lumap_core::game::GAME_SOURCE_ID);
+        let game_proj = if game.builtin_active {
+            editor
+                .project
+                .with_builtin_game(lumap_core::game::GAME_SOURCE_ID)
+        } else {
+            editor.project.with_game(lumap_core::game::GAME_SOURCE_ID)
+        };
         return lumap_render::Scene::build_with(
             &game_proj,
             output,

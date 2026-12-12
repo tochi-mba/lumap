@@ -82,18 +82,20 @@ pub struct GameStanding {
 }
 
 /// Live [`FrameSource`] rendering [`RoomBreaker`] over pure `#000000` black.
+/// Uses a 3-slot frame ring so consecutive frames always carry distinct `Arc` pointers
+/// (triggering GPU texture upload) without per-frame heap allocations after warmup.
 struct ArcadeFrameSource {
     game: Arc<Mutex<RoomBreaker>>,
-    rgba: Vec<u8>,
-    frame: Option<Arc<Frame>>,
+    pool: [Option<Arc<Frame>>; 3],
+    slot: usize,
 }
 
 impl ArcadeFrameSource {
     fn new(game: Arc<Mutex<RoomBreaker>>) -> Self {
         Self {
             game,
-            rgba: vec![0u8; (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize],
-            frame: None,
+            pool: [None, None, None],
+            slot: 0,
         }
     }
 }
@@ -101,26 +103,26 @@ impl ArcadeFrameSource {
 impl FrameSource for ArcadeFrameSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
         let needed = (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize;
+        let idx = self.slot;
+        self.slot = (self.slot + 1) % self.pool.len();
         let guard = self.game.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(arc) = self.frame.as_mut().and_then(Arc::get_mut) {
+        if let Some(arc) = self.pool[idx].as_mut().and_then(Arc::get_mut) {
             if (arc.width, arc.height) == (ARCADE_WIDTH, ARCADE_HEIGHT) && arc.rgba.len() == needed
             {
                 guard.render_rgba(ARCADE_WIDTH, ARCADE_HEIGHT, &mut arc.rgba);
                 drop(guard);
-                return self.frame.clone();
+                return self.pool[idx].clone();
             }
         }
-        if self.rgba.len() != needed {
-            self.rgba.resize(needed, 0);
-        }
-        guard.render_rgba(ARCADE_WIDTH, ARCADE_HEIGHT, &mut self.rgba);
+        let mut rgba = vec![0u8; needed];
+        guard.render_rgba(ARCADE_WIDTH, ARCADE_HEIGHT, &mut rgba);
         drop(guard);
         let built = Arc::new(Frame {
             width: ARCADE_WIDTH,
             height: ARCADE_HEIGHT,
-            rgba: std::mem::take(&mut self.rgba),
+            rgba,
         });
-        self.frame = Some(Arc::clone(&built));
+        self.pool[idx] = Some(Arc::clone(&built));
         Some(built)
     }
 
@@ -129,7 +131,7 @@ impl FrameSource for ArcadeFrameSource {
     }
 
     fn rests(&self) -> bool {
-        true
+        false
     }
 }
 
@@ -146,6 +148,10 @@ pub struct GameRuntime {
     pub arcade: Option<Arc<Mutex<RoomBreaker>>>,
     /// Last pointer X (0..=1) from camera spot/hand tracking.
     pub pointer_x: Option<f32>,
+    /// Previous camera bright-spot X (0..=1) to ignore stationary wall glare.
+    pub last_camera_pointer_x: Option<f32>,
+    /// Last timestamp manual input (keyboard, gamepad, or phone) controlled the paddle.
+    pub last_manual_input: Option<Instant>,
     /// Timestamp of the last built-in game simulation step.
     pub last_tick: Option<Instant>,
     /// Latest polled controller state (`DS4Windows` / `XInput`) for UI & game control.
@@ -206,6 +212,8 @@ impl Default for GameRuntime {
             osc_sent: 0,
             arcade: None,
             pointer_x: None,
+            last_camera_pointer_x: None,
+            last_manual_input: None,
             last_tick: None,
             gamepad_state: GamepadState::default(),
             prev_south: false,
@@ -288,13 +296,16 @@ impl Editor {
         self.game.arcade = Some(Arc::clone(&arcade));
         self.game.last_tick = Some(Instant::now());
         self.game.pointer_x = None;
+        self.game.last_camera_pointer_x = None;
+        self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.edit(|p| p.game.enabled = true);
         self.sources.insert(
             GAME_SOURCE_ID.to_string(),
             Box::new(ArcadeFrameSource::new(arcade)),
         );
-        self.sources.poll();
+        self.poll_game_source();
+        self.invalidate_frame_scenes();
         self.status =
             "Room Breaker live on stage: Space to launch, A/D or Arrows to steer".to_string();
     }
@@ -304,11 +315,58 @@ impl Editor {
         self.game.arcade = None;
         self.game.last_tick = None;
         self.game.pointer_x = None;
+        self.game.last_camera_pointer_x = None;
+        self.game.last_manual_input = None;
         self.game.bound_sender = None;
         self.game.game_reactive_rgb = None;
         self.trigger_rumble(RumblePulse::STOP);
         self.edit(|p| p.game.enabled = false);
+        self.invalidate_frame_scenes();
         self.status = "Room Breaker stopped".to_string();
+    }
+
+    /// Refreshes only [`GAME_SOURCE_ID`] in `self.sources` without polling unrelated sources.
+    pub fn poll_game_source(&mut self) {
+        self.sources.poll_shown(|id| id == GAME_SOURCE_ID);
+    }
+
+    /// Launches a waiting Room Breaker ball immediately (e.g. from a canvas click or UI button).
+    pub fn launch_builtin_game(&mut self) {
+        if self.builtin_game_active() {
+            self.tick_builtin_game(
+                Instant::now(),
+                ArcadeInput {
+                    launch: true,
+                    ..ArcadeInput::default()
+                },
+            );
+        }
+    }
+
+    /// Leaves Game Mode cleanly when the user applies normal room effects, looks, or content
+    /// in Step 3 so the applied content is immediately visible on the canvas and projectors.
+    pub fn exit_game_mode_for_content(&mut self, next_label: &str) -> bool {
+        if !self.project.game.enabled && self.game.arcade.is_none() {
+            return false;
+        }
+        if self.builtin_game_active() || self.game.arcade.is_some() {
+            self.stop_builtin_game();
+        } else {
+            self.toggle_game_mode(false);
+        }
+        self.invalidate_frame_scenes();
+        let _ = next_label;
+        true
+    }
+
+    /// Yields any full-wall mode override (Game Mode or active Ambient preview) before applying
+    /// new look/effect content so the user immediately sees what they just clicked.
+    pub fn yield_stage_for_content(&mut self, label: &str) {
+        self.exit_game_mode_for_content(label);
+        if self.ambient.showing() || self.ambient.asked_for() {
+            self.ambient_show(false);
+        }
+        self.invalidate_frame_scenes();
     }
 
     /// Restarts the built-in Room Breaker game cleanly at Wave 1.
@@ -318,7 +376,8 @@ impl Editor {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .restart();
-            self.sources.poll();
+            self.poll_game_source();
+            self.invalidate_frame_scenes();
             self.status = "Room Breaker restarted".to_string();
         }
     }
@@ -401,7 +460,21 @@ impl Editor {
         if std::mem::take(&mut self.game.phone_restart) {
             input.restart = true;
         }
-        if input.pointer_x.is_none() {
+        if input.left
+            || input.right
+            || input.axis_x.abs() > 0.05
+            || input.launch
+            || input.restart
+            || input.pointer_x.is_some()
+        {
+            self.game.last_manual_input = Some(now);
+        }
+        if input.pointer_x.is_none()
+            && self
+                .game
+                .last_manual_input
+                .is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_secs(4))
+        {
             input.pointer_x = self.game.pointer_x;
         }
         let (pulse, hud) = {
@@ -444,6 +517,7 @@ impl Editor {
                 self.set_lightbar([235, 235, 245], 0, 0);
             }
         }
+        self.poll_game_source();
     }
 
     /// Current local clock hour (`0.0..24.0`), honouring test overrides (`ambient_hour`).
@@ -731,154 +805,5 @@ impl Editor {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::project::{demo_project, Piece};
-    use lumap_sources::{Frame, StaticSource};
-    use std::sync::Arc;
-
-    #[test]
-    fn game_standing_transitions_off_waiting_fallback_live() {
-        let mut e = Editor::new(demo_project(), None);
-        assert_eq!(e.game_standing().phase, GamePhase::Off);
-
-        e.toggle_game_mode(true);
-        assert_eq!(e.game_standing().phase, GamePhase::Waiting);
-
-        // With an ambient piece present and fallback enabled, offline Spout falls back to ambient.
-        let sid = e.project.surfaces[0].id.clone();
-        let src = e.project.sources[0].id.clone();
-        e.edit_ambient(|p| {
-            p.ambient.put(Piece::new("bg", &sid, &src));
-        });
-        assert_eq!(e.game_standing().phase, GamePhase::Fallback);
-
-        // Once frames arrive on GAME_SOURCE_ID, Game Mode goes Live.
-        e.sources.insert(
-            GAME_SOURCE_ID.to_string(),
-            Box::new(StaticSource(Arc::new(Frame::solid(4, 4, [255, 0, 0, 255])))),
-        );
-        e.sources.poll();
-        assert_eq!(e.game_standing().phase, GamePhase::Live);
-
-        e.toggle_game_mode(false);
-        assert_eq!(e.game_standing().phase, GamePhase::Off);
-    }
-
-    #[test]
-    fn builtin_room_breaker_starts_ticks_restarts_and_stops() {
-        let mut e = Editor::new(demo_project(), None);
-        e.start_builtin_game();
-        assert!(e.builtin_game_active());
-        assert_eq!(e.game_standing().phase, GamePhase::Live);
-        assert!(e.builtin_game_hud().unwrap().waiting_launch);
-
-        e.tick_builtin_game(
-            Instant::now(),
-            ArcadeInput {
-                launch: true,
-                ..ArcadeInput::default()
-            },
-        );
-        assert!(!e.builtin_game_hud().unwrap().waiting_launch);
-
-        e.restart_builtin_game();
-        assert!(e.builtin_game_hud().unwrap().waiting_launch);
-
-        e.stop_builtin_game();
-        assert!(!e.builtin_game_active());
-        assert_eq!(e.game_standing().phase, GamePhase::Off);
-    }
-
-    #[test]
-    fn export_stage_kit_writes_json_and_template_png() {
-        let mut e = Editor::new(demo_project(), None);
-        let dir = tempfile::tempdir().unwrap();
-        let out = e.export_stage_kit(dir.path()).unwrap();
-        assert_eq!(out, dir.path());
-        assert!(dir.path().join("stage.json").is_file());
-        assert!(dir.path().join("stage_template.png").is_file());
-        assert_eq!(e.game_standing().last_export.as_deref(), Some(dir.path()));
-    }
-
-    #[test]
-    fn trigger_rumble_scales_and_respects_toggle_and_blackout() {
-        let mut e = Editor::new(demo_project(), None);
-        assert!(e.game_rumble_control(&ParamValue::Text("portal".into())));
-        let pulse = e.game.pending_rumble.take().unwrap();
-        assert_eq!(pulse, RumblePulse::PORTAL);
-
-        e.game_settings(|g| g.vibration_percent = 50);
-        assert!(e.game_rumble_control(&ParamValue::Number(0.8)));
-        let half = e.game.pending_rumble.take().unwrap();
-        assert!((half.left - 0.4).abs() < 0.01);
-
-        e.game_settings(|g| g.vibration = false);
-        assert!(e.game_rumble_control(&ParamValue::Text("heavy".into())));
-        assert!(e.game.pending_rumble.is_none());
-
-        e.game_settings(|g| g.vibration = true);
-        e.edit(|p| p.blackout = true);
-        assert!(e.game_rumble_control(&ParamValue::Text("brick".into())));
-        assert!(e.game.pending_rumble.is_none());
-
-        assert!(e.game_rumble_control(&ParamValue::Text("stop".into())));
-        assert!(e.game.pending_rumble.unwrap().is_stop());
-
-        e.edit(|p| p.blackout = false);
-        assert!(e.game_rumble_control(&ParamValue::Text("0.5, 0.9, 300, 12".into())));
-        let mod_p = e.game.pending_rumble.take().unwrap();
-        assert!((mod_p.rate_hz - 12.0).abs() < 0.01);
-
-        assert!(e.game_lightbar_control(&ParamValue::Text("cyan".into())));
-        assert_eq!(e.game.active_lightbar, [56, 189, 248]);
-        assert_eq!(e.game.pending_lightbar.take(), Some(([56, 189, 248], 0, 0)));
-        assert!(e.game_lightbar_control(&ParamValue::Text("10, 20, 30, 15, 20".into())));
-        assert_eq!(e.project.game.lightbar.flash_on, 15);
-        assert_eq!(e.project.game.lightbar.flash_off, 20);
-    }
-
-    #[test]
-    fn phone_gamepad_drives_builtin_game_and_queues_osc() {
-        let mut e = Editor::new(demo_project(), None);
-        let t0 = Instant::now();
-        assert!(!e.apply_phone_gamepad(Some(0.5), None, true, false, t0));
-
-        e.start_builtin_game();
-        assert!(e.builtin_game_hud().unwrap().waiting_launch);
-        assert!(e.apply_phone_gamepad(None, Some(0.8), true, false, t0));
-        assert_eq!(e.game.pending_game_osc.len(), 2);
-        assert_eq!(e.game.pending_game_osc[0].0, "/lumap/gamepad/pointer");
-        assert_eq!(e.game.pending_game_osc[1].0, "/lumap/gamepad/launch");
-
-        e.tick_builtin_game(t0 + Duration::from_millis(16), ArcadeInput::default());
-        assert!(!e.builtin_game_hud().unwrap().waiting_launch);
-
-        // Restart over phone parks back on waiting_launch and queues OSC restart.
-        assert!(e.apply_phone_gamepad(None, None, false, true, t0 + Duration::from_millis(32)));
-        assert!(e.builtin_game_hud().unwrap().waiting_launch);
-        assert!(e
-            .game
-            .pending_game_osc
-            .iter()
-            .any(|(addr, _)| addr == "/lumap/gamepad/restart"));
-    }
-
-    #[test]
-    fn arcade_frame_source_never_emits_empty_buffer_while_previous_frame_held() {
-        let mut e = Editor::new(demo_project(), None);
-        e.start_builtin_game();
-        let arcade = Arc::clone(e.game.arcade.as_ref().unwrap());
-        let mut src = ArcadeFrameSource::new(arcade);
-
-        let f1 = src.frame(0.0).unwrap();
-        let f2 = src.frame(0.016).unwrap();
-        assert_eq!(f1.width, ARCADE_WIDTH);
-        assert_eq!(f1.height, ARCADE_HEIGHT);
-        assert_eq!(f1.rgba.len(), (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize);
-        assert_eq!(f2.width, ARCADE_WIDTH);
-        assert_eq!(f2.height, ARCADE_HEIGHT);
-        assert_eq!(f2.rgba.len(), (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize);
-    }
-}
+#[path = "game_tests.rs"]
+mod tests;

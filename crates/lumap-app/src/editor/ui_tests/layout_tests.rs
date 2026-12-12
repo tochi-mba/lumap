@@ -278,3 +278,57 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
         .clone();
     assert_eq!(back_after, top_before);
 }
+
+#[test]
+fn stale_disconnected_placement_auto_replaces_onto_free_projector_and_single_display_warns() {
+    let _settings = settings_guard();
+    let mut project = demo_project();
+    project.outputs[0].placement = Some(lumap_core::project::Placement {
+        monitor: r"\\.\DISPLAY99".into(),
+        x: 5000,
+        y: 0,
+    });
+    let mut h = harness(Editor::new(project, None));
+    click(&mut h, "Show on wall");
+    assert_eq!(
+        h.state().editor.project.outputs[0]
+            .placement
+            .as_ref()
+            .map(|p| p.monitor.as_str()),
+        Some("DISPLAY2")
+    );
+    assert!(h.state().editor.status.contains("fullscreen"));
+
+    let mut single_project = demo_project();
+    single_project.outputs[0].placement = None;
+    single_project.outputs[1].placement = None;
+    let mut single_h = harness(Editor::new(single_project, None));
+    single_h.state_mut().monitors.truncate(1);
+    settle(&mut single_h);
+    click(&mut single_h, "Show on wall");
+    assert!(
+        single_h.state().editor.status.contains("Win+P"),
+        "expected Win+P guidance, got {:?}",
+        single_h.state().editor.status
+    );
+}
+
+#[test]
+fn right_inspector_and_top_bar_do_not_clip_at_1024x680() {
+    let _settings = settings_guard();
+    let mut h = harness_sized(Editor::new(demo_project(), None), 1024.0, 680.0);
+    step(&mut h, "3 Content");
+    let first_surf = h.state().editor.project.surfaces[0].id.clone();
+    h.state_mut().editor.selection = Selection::Surface {
+        id: first_surf,
+        mask: None,
+    };
+    settle(&mut h);
+    for label in ["Go live", "Apply look", "Reset shape"] {
+        let r = h.get_by_label(label).rect();
+        assert!(
+            r.min.x >= -0.5 && r.max.x <= 1025.0,
+            "{label} clipped horizontally at 1024x680: {r:?}"
+        );
+    }
+}

@@ -345,6 +345,16 @@ pub struct Actions {
     pub fix_scan_with_claude: Option<String>,
     /// Updated AI Assistant settings from Settings or the panel's photo-consent toggle.
     pub assistant_settings: Option<crate::settings::AssistantSettings>,
+    /// Auto-open placed projector windows if none are open yet (e.g. when launching a game).
+    pub open_placed_outputs: bool,
+    /// Quick-launch Room Breaker from Welcome / Command Palette.
+    pub quick_play_game: bool,
+    /// Jump straight to Ambient setup (Step 4 -> Room).
+    pub quick_open_ambient: bool,
+    /// Jump straight to Setup and start a full room scan when projectors exist.
+    pub quick_scan_room: bool,
+    /// Apply a 1-click Ambient Room Preset and show it live.
+    pub ambient_preset: Option<crate::editor::state::ambient::AmbientPreset>,
 }
 
 /// Transient UI state for the panels.

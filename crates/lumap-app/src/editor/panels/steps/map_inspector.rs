@@ -78,7 +78,10 @@ pub fn surface_panel(
         }
     }
     let mut source = surface.source.clone();
+    let cb_w = (ui.available_width() - 72.0).clamp(96.0, 175.0);
     egui::ComboBox::from_label("Content")
+        .width(cb_w)
+        .truncate()
         .selected_text(&source)
         .show_ui(ui, |ui| {
             for s in &editor.project.sources {
@@ -121,7 +124,10 @@ pub fn surface_panel(
         0.0..=1.0,
     );
     let mut mode = surface.blend_mode;
+    let blend_w = (ui.available_width() - 72.0).clamp(96.0, 175.0);
     egui::ComboBox::from_label("Blend")
+        .width(blend_w)
+        .truncate()
         .selected_text(blend_label(mode))
         .show_ui(ui, |ui| {
             for m in [
@@ -205,7 +211,7 @@ pub fn surface_panel(
                 }
             }
             let has_scan = editor.scans.get(&surface.output).is_some();
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(has_scan, egui::Button::new("Snap to edges"))
                     .on_hover_text(
@@ -241,7 +247,7 @@ pub fn surface_panel(
                 .weak()
                 .small(),
             );
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button("Flatten the curve").clicked() {
                     if let Ok(flat) = WarpKind::Quad(b.outer_quad()).to_bezier(b.cols, b.rows) {
                         editor.set_warp(id, WarpKind::Bezier(flat));
