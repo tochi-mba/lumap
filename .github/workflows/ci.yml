@@ -78,6 +78,10 @@ jobs:
           python3 -m unittest discover -s tests/todo -p "test_*.py"
       - name: Check the lab CLI and Companion SDK clients
         run: python3 -m unittest discover -s tests/lab -p "test_*.py"
+      - name: Check lumap-assistant Python & MCP package
+        run: |
+          PYTHONPATH=python/lumap-assistant python3 -m unittest discover -s python/lumap-assistant/tests -p "test_*.py"
+          PYTHONPATH=python/lumap-assistant python3 -m lumap_assistant --version
       - name: Test the page script (100% lines, branches, functions)
         run: node --test --experimental-test-coverage --test-coverage-include='site/**' --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100 tests/site/app.test.mjs
 

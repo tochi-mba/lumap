@@ -1,6 +1,6 @@
 //! `POST /lab/glare_check` & `"Check glare"` GUI action: photographs a dark reference frame
 //! and the active/white projection, runs [`lumap_vision::glare::analyze`], stores results in
-//! [`LiveState::glare_reports`], and provides one-click Dim / Mask fixes.
+//! `LiveState::glare_reports`, and provides one-click Dim / Mask fixes.
 
 use super::photo::Taker;
 use super::progress::TaskProgress;

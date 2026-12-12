@@ -803,6 +803,7 @@ mod content_tests;
 mod control_tests;
 mod game_tests;
 mod golive_tests;
+mod journey_tests;
 mod lab_batch3_tests;
 mod lab_pill_tests;
 mod layout_tests;

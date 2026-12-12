@@ -220,7 +220,7 @@ impl LabServer {
         }
     }
 
-    /// Updates the server's visible pace so [`Config::timeout_with_pace`] scales `Act` waits.
+    /// Updates the server's visible pace so `Config::timeout_with_pace` scales `Act` waits.
     pub fn set_pace(&self, pace: Pace) {
         self.shared.pace.store(pace.to_u8(), Ordering::Relaxed);
     }

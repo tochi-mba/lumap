@@ -1,4 +1,4 @@
-//! Step 4 Show right-panel card for building and running a multi-show [`Playlist`].
+//! Step 4 Show right-panel card for building and running a multi-show `Playlist`.
 
 use super::super::super::playlist::PlaylistAction;
 use super::super::{Actions, PanelState};

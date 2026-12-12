@@ -216,7 +216,7 @@ fn live_lab_server_http_roundtrip_state_auth_and_act() {
         );
         assert_eq!(st, 200, "body={}", String::from_utf8_lossy(&act_body));
         let reply: Value = serde_json::from_slice(&act_body).unwrap();
-        assert_eq!(reply[0]["ok"], json!(true));
+        assert_eq!(reply["results"][0]["ok"], json!(true));
         done_t.store(true, Ordering::SeqCst);
     });
 

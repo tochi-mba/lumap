@@ -289,7 +289,7 @@ fn mapping_stage_ambient_and_icon_cli_subcommands_work_end_to_end() {
         ])
         .assert()
         .success()
-        .stdout(predicate::str::contains("Desk Wall"));
+        .stdout(predicate::str::contains("exported"));
     let map_toml = std::fs::read_to_string(&exported_map).unwrap();
     assert!(map_toml.contains("Desk Wall"));
 
@@ -311,7 +311,7 @@ fn mapping_stage_ambient_and_icon_cli_subcommands_work_end_to_end() {
 
     // 2. mappings (isolated via LUMAP_CONFIG_DIR)
     let cfg_dir = dir.path().join("config");
-    let map_store = cfg_dir.join("lumap").join("mappings");
+    let map_store = cfg_dir.join("mappings");
     std::fs::create_dir_all(&map_store).unwrap();
     std::fs::copy(&exported_map, map_store.join("desk-wall.lumap-map.toml")).unwrap();
     lumap()
