@@ -331,4 +331,38 @@ mod tests {
             .iter()
             .any(|f| f.kind == FeatureKind::Clutter && f.keep_dark));
     }
+
+    #[test]
+    fn synthetic_room_detects_shelf_ledge_and_normalized_outlines() {
+        let mut edges = Gray::new(160, 120);
+        // Prominent standalone horizontal shelf ledge (single clean horizontal edge).
+        for x in 24..136 {
+            edges.set(x, 30, 255);
+        }
+        // Raised horizontal lip lower down.
+        for x in 30..130 {
+            edges.set(x, 70, 255);
+            edges.set(x, 76, 255);
+        }
+        let white = Gray::from_fn(160, 120, |_, y| if y < 30 { 220 } else { 150 });
+        let black = Gray::from_fn(160, 120, |_, _| 20);
+        let corr = Correspondence {
+            cam_w: 160,
+            cam_h: 120,
+            proj_w: 160,
+            proj_h: 120,
+            proj: (0..120)
+                .flat_map(|y| (0..160).map(move |x| [x as f32, y as f32]))
+                .collect(),
+            confidence: vec![255; 160 * 120],
+            band: Vec::new(),
+        };
+        let feats = extract(&white, &black, &edges, &corr.invert());
+        assert!(feats.iter().any(|f| f.kind == FeatureKind::Ledge));
+        assert!(feats.iter().any(|f| f.kind == FeatureKind::Lip));
+        for f in &feats {
+            assert_eq!(f.outline.len(), 4);
+            assert!((0.0..=1.0).contains(&f.score));
+        }
+    }
 }

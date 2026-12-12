@@ -178,4 +178,30 @@ mod tests {
         );
         assert!(surface_occlusion_note(&report, [26, 6, 10, 16]).is_none());
     }
+
+    #[test]
+    fn synthetic_room_obstacle_casts_bounded_shadow_island() {
+        let black = Gray::from_fn(80, 60, |_, _| 18);
+        // Illuminated room wall with an interior 20x20 cast shadow island from [30..50, 20..40].
+        let white = Gray::from_fn(80, 60, |x, y| {
+            if (30..50).contains(&x) && (20..40).contains(&y) {
+                20
+            } else {
+                210
+            }
+        });
+        let report = compute(&white, &black, Some([10, 10, 69, 49]));
+        // 400 dark pixels inside 60*40 = 2400 lit footprint (~0.1667).
+        assert!((report.unreached_fraction - (400.0 / 2400.0)).abs() < 0.01);
+        assert_eq!(report.mask.get(40, 30), 255);
+        assert_eq!(report.mask.get(15, 15), 0);
+        assert_eq!(report.occluder_edges.get(30, 25), 255);
+        assert_eq!(report.occluder_edges.get(49, 25), 255);
+
+        let rgba = preview_rgba(&white, &report);
+        assert_eq!(rgba.width, 80);
+        assert_eq!(rgba.height, 60);
+        let idx = (25 * 80 + 30) * 4;
+        assert_eq!(&rgba.data[idx..idx + 4], &[255, 196, 48, 255]);
+    }
 }

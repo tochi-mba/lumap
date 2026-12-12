@@ -671,6 +671,22 @@ mod tests {
         .unwrap();
         assert_eq!(alpha.get_pixel(10, 45).0, [0, 0, 0, 0]);
         assert_eq!(alpha.get_pixel(140, 45).0[3], 255);
+
+        let hatched = render_companion_view(
+            &mut editor,
+            None,
+            &CompanionVisionConfig {
+                mode: CompanionViewMode::CleanProjector,
+                mask_blurry_zones: true,
+                mask_fill: ZoneMaskStyle::DimHatched,
+                width: 160,
+                height: 90,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_ne!(hatched.get_pixel(10, 45).0, [0, 0, 0, 0]);
+        assert_ne!(hatched.as_raw(), black.as_raw());
     }
 
     #[test]

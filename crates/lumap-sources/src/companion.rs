@@ -674,4 +674,57 @@ mod tests {
             "expected face, bubble, and card pixels: {lit}"
         );
     }
+
+    #[test]
+    fn renders_all_avatar_styles_and_moods_distinctly() {
+        let mut style_frames = Vec::new();
+        for style in AvatarStyle::ALL {
+            let state = CompanionRenderState {
+                name: format!("Agent {}", style.label()),
+                style,
+                mood: CompanionMood::Happy,
+                speech: Some(style.label().into()),
+                ..Default::default()
+            };
+            let frame = render(&state, None, 1.0);
+            assert_eq!((frame.width, frame.height), (RENDER_SIZE, RENDER_SIZE));
+            let lit = frame.rgba.chunks_exact(4).filter(|p| p[3] > 20).count();
+            assert!(
+                lit > 5_000,
+                "style {style:?} rendered too few pixels: {lit}"
+            );
+            style_frames.push(frame.rgba);
+        }
+        for i in 0..style_frames.len() {
+            for j in (i + 1)..style_frames.len() {
+                assert_ne!(
+                    style_frames[i], style_frames[j],
+                    "styles {i} and {j} look identical"
+                );
+            }
+        }
+
+        let mut mood_frames = Vec::new();
+        for mood in CompanionMood::ALL {
+            let state = CompanionRenderState {
+                name: "Nova".into(),
+                style: AvatarStyle::Face,
+                mood,
+                speaking: mood == CompanionMood::Speaking,
+                ..Default::default()
+            };
+            let frame = render(&state, None, 0.7);
+            let lit = frame.rgba.chunks_exact(4).filter(|p| p[3] > 20).count();
+            assert!(lit > 5_000, "mood {mood:?} rendered too few pixels: {lit}");
+            mood_frames.push(frame.rgba);
+        }
+        for i in 0..mood_frames.len() {
+            for j in (i + 1)..mood_frames.len() {
+                assert_ne!(
+                    mood_frames[i], mood_frames[j],
+                    "moods {i} and {j} look identical"
+                );
+            }
+        }
+    }
 }

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lumap-assistant"
+version = "0.9.0"
+description = "Zero-dependency Python & MCP operations client for lumap projection mapping"
+requires-python = ">=3.10"
+license = { text = "MIT OR Apache-2.0" }
+authors = [{ name = "REX Technologies" }]
+dependencies = []
+
+[project.scripts]
+lumap-assistant = "lumap_assistant.__main__:main"

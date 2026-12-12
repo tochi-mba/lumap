@@ -29,7 +29,7 @@ pub enum PlaylistAction {
     Stop,
 }
 
-/// Runtime timing & recording tracking held on [`LiveState`] for multi-show playlist playback.
+/// Runtime timing & recording tracking held on `LiveState` for multi-show playlist playback.
 #[derive(Debug, Default)]
 pub(crate) struct PlaylistState {
     pub last_tick: Option<Instant>,

@@ -1,0 +1,209 @@
+{
+  "package": "lumap-assistant",
+  "version": "0.9.0",
+  "protocol": "weftai.ops.v1",
+  "operations": [
+    {
+      "name": "state",
+      "description": "Read full lumap /lab/state JSON (outputs, surfaces, content, cues, ambient, companion).",
+      "transport": "GET /lab/state",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "act",
+      "description": "Execute one or more /lab/act actions inside lumap.",
+      "transport": "POST /lab/act",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "actions"
+        ]
+      }
+    },
+    {
+      "name": "camera_snap",
+      "description": "Capture a settled camera PNG frame from the room camera (returned as base64).",
+      "transport": "GET /lab/camera.png",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "settle_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "camera_json",
+      "description": "Read camera availability, resolution, lag, and framing metadata.",
+      "transport": "GET /lab/camera.json",
+      "input_schema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "scan",
+      "description": "Start a structured-light room scan across ready projectors.",
+      "transport": "POST /lab/scan",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "careful": {
+            "type": "boolean"
+          },
+          "closeups": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    {
+      "name": "preview",
+      "description": "Display a temporary PNG on a projector for N seconds (queued FIFO).",
+      "transport": "POST /lab/preview",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "projector": {
+            "type": "string"
+          },
+          "png": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 0.1
+          }
+        },
+        "required": [
+          "png"
+        ]
+      }
+    },
+    {
+      "name": "ambient_lint",
+      "description": "Inspect a rendered ambient frame (or surface) for readability/glare defects.",
+      "transport": "POST /lab/ambient/lint",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "png": {
+            "type": "string"
+          },
+          "surface": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "glare_check",
+      "description": "Measure projector glare/hotspot brightness on camera surfaces.",
+      "transport": "POST /lab/glare-check",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "projector": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "vision_to_projector",
+      "description": "Project camera pixel coordinates [u, v] into projector pixel space.",
+      "transport": "POST /lab/vision/to_projector",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "projector": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array"
+            }
+          }
+        },
+        "required": [
+          "points"
+        ]
+      }
+    },
+    {
+      "name": "vision_snap",
+      "description": "Snap a camera-space contour outline onto real scanned room edges.",
+      "transport": "POST /lab/vision/snap",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "projector": {
+            "type": "string"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array"
+            }
+          }
+        },
+        "required": [
+          "points"
+        ]
+      }
+    },
+    {
+      "name": "fit_polygon",
+      "description": "Local pure-Python contour simplification (RDP + CCW) and quad fit.",
+      "transport": "local",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array"
+            }
+          },
+          "epsilon": {
+            "type": "number",
+            "minimum": 0.0
+          },
+          "quad": {
+            "type": "boolean"
+          },
+          "grid": {
+            "type": "array"
+          },
+          "cam_xy": {
+            "type": "array"
+          },
+          "target": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "points"
+        ]
+      }
+    }
+  ]
+}

@@ -18,7 +18,7 @@ if ($setup.ExitCode -ne 0) {
     throw "The installer exited with $($setup.ExitCode)."
 }
 
-foreach ($needed in @("lumap.exe", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "examples\two-projector-demo.lumap.toml", "docs\manual.md", "unins000.exe")) {
+foreach ($needed in @("lumap.exe", "ffmpeg\ffmpeg.exe", "ffmpeg\ffprobe.exe", "ffmpeg\LICENSE.txt", "ffmpeg\VERSION.txt", "models\palm_detection_mediapipe_2023feb.onnx", "models\handpose_estimation_mediapipe_2023feb.onnx", "models\NOTICE.txt", "python\python.exe", "python\LICENSE.txt", "python\VERSION.txt", "assistant\lumap_assistant\__init__.py", "examples\two-projector-demo.lumap.toml", "docs\manual.md", "unins000.exe")) {
     if (-not (Test-Path (Join-Path $app $needed))) { throw "$needed was not installed." }
 }
 
@@ -89,6 +89,17 @@ try {
     Write-Host "Installed $versionLine"
 } finally {
     Remove-Item $ffmpegVersionFile -ErrorAction SilentlyContinue
+}
+
+$assistantOut = Join-Path $env:TEMP "lumap-smoke-assistant.txt"
+try {
+    $asst = Start-Process -FilePath (Join-Path $app "python\python.exe") -ArgumentList "-m", "lumap_assistant", "--version" -Wait -PassThru -RedirectStandardOutput $assistantOut
+    if ($asst.ExitCode -ne 0) { throw "Bundled lumap_assistant exited with $($asst.ExitCode)." }
+    $asstLine = Get-Content $assistantOut -TotalCount 1
+    if (-not $asstLine -or $asstLine -notmatch 'lumap-assistant') { throw "Bundled lumap_assistant did not print version." }
+    Write-Host "Installed $asstLine"
+} finally {
+    Remove-Item $assistantOut -ErrorAction SilentlyContinue
 }
 
 Write-Host "Uninstalling"

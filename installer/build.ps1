@@ -33,6 +33,14 @@ Copy-Item $exe $payload
 
 & (Join-Path $root "installer\fetch-ffmpeg.ps1") -Destination (Join-Path $payload "ffmpeg")
 & (Join-Path $root "installer\fetch-models.ps1") -Destination (Join-Path $payload "models")
+& (Join-Path $root "installer\fetch-python.ps1") -Destination (Join-Path $payload "python")
+
+$assistantPayload = Join-Path $payload "assistant"
+New-Item -ItemType Directory -Force -Path $assistantPayload | Out-Null
+Copy-Item -Recurse -Force (Join-Path $root "python\lumap-assistant\lumap_assistant") $assistantPayload
+Copy-Item -Force (Join-Path $root "python\lumap-assistant\ops.json") $assistantPayload
+& (Join-Path $payload "python\python.exe") -m lumap_assistant --version
+if ($LASTEXITCODE -ne 0) { throw "Bundled python -m lumap_assistant --version failed." }
 
 New-Item -ItemType Directory -Path (Join-Path $payload "examples") | Out-Null
 Copy-Item (Join-Path $root "examples\*.lumap.toml") (Join-Path $payload "examples")

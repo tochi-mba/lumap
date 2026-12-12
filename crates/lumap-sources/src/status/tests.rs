@@ -353,3 +353,44 @@ fn extreme_aspect_ratios_and_nan_size_safely() {
         assert_eq!((f.width, f.height), size(look.shape(), SHORT_SIDE));
     }
 }
+
+#[test]
+fn all_four_status_styles_render_distinctly() {
+    let fake = Arc::new(FakeStatus::new(Reading {
+        laptop: Some(Power {
+            percent: 78,
+            plugged: true,
+        }),
+        wifi: Some(Wifi {
+            connected: true,
+            signal: 85,
+            mbps: Some(300.0),
+            ssid: Some("Studio".into()),
+        }),
+        phone: Phone::Battery(Power {
+            percent: 64,
+            plugged: false,
+        }),
+        energy_saver: false,
+    }));
+    let mut rendered = Vec::new();
+    for style in StatusStyle::ALL {
+        let mut src =
+            DeviceStatusSource::with_feed(look(style), Box::new(Direct::new(fake.clone())));
+        let frame = src.frame(0.5).unwrap();
+        assert!(frame.is_consistent());
+        assert!(
+            frame.rgba.chunks_exact(4).any(|p| p[3] > 20),
+            "{style:?} blank"
+        );
+        rendered.push(frame.rgba.clone());
+    }
+    for i in 0..rendered.len() {
+        for j in (i + 1)..rendered.len() {
+            assert_ne!(
+                rendered[i], rendered[j],
+                "status styles {i} and {j} identical"
+            );
+        }
+    }
+}

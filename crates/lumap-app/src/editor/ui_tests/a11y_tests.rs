@@ -24,7 +24,7 @@ const INTERACTIVE: &[Role] = &[
 ];
 
 /// The controls on screen now that have no accessible name, as `role @ rect`.
-fn unnamed(h: &egui_kittest::Harness<'static, crate::editor::LumapApp>) -> Vec<String> {
+pub(super) fn unnamed(h: &egui_kittest::Harness<'static, crate::editor::LumapApp>) -> Vec<String> {
     h.root()
         .children_recursive()
         .filter(|n| INTERACTIVE.contains(&n.accesskit_node().role()))

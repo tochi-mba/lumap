@@ -243,9 +243,20 @@ impl FocusBlur {
         field: &Arc<BlurField>,
         scale: f32,
     ) -> Result<RgbaImage, GpuError> {
+        let optics = Arc::new(RoomOptics::from_blur((**field).clone()));
+        self.simulate_image(img, &optics, scale)
+    }
+
+    /// Applies [`RoomOptics`] (focus blur + cast shadow + ambient washout) to `img` on the GPU.
+    pub fn simulate_image(
+        &mut self,
+        img: &RgbaImage,
+        optics: &Arc<RoomOptics>,
+        scale: f32,
+    ) -> Result<RgbaImage, GpuError> {
         let (width, height) = img.dimensions();
         let key = "image";
-        self.prepare(key, width, height, field, scale, FORMAT);
+        self.prepare_optics(key, width, height, optics, scale, FORMAT);
         let target = &self.targets[key];
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {

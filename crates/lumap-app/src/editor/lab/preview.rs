@@ -1,5 +1,5 @@
 //! `POST /lab/preview`: show one PNG on a projector, photograph it with the lab's photo care,
-//! clear it, and return the photo. Requests run one at a time via [`LabCore`]'s queue so
+//! clear it, and return the photo. Requests run one at a time via `LabCore`'s queue so
 //! concurrent clients never spoil each other on the wall.
 
 use super::photo::{Taker, DEFAULT_CAMERA_FRAMES};
