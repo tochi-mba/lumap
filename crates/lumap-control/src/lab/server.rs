@@ -386,8 +386,15 @@ fn respond(request: tiny_http::Request, reply: Reply) {
     let (mime, body) = match reply {
         Reply::Json(value) => ("application/json", hide(&value.to_string()).into_bytes()),
         Reply::Png(png) => ("image/png", png),
-        Reply::Photo { png, framing } => {
+        Reply::Photo {
+            png,
+            framing,
+            captured_at_ms,
+            frame_seq,
+        } => {
             extra.push(format!("X-Lumap-Framing: {}", hide(&framing.to_string())));
+            extra.push(format!("X-Lumap-Captured-At: {captured_at_ms}"));
+            extra.push(format!("X-Lumap-Frame: {frame_seq}"));
             ("image/png", png)
         }
         Reply::Error(_, message) => (

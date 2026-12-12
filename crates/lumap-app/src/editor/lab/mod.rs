@@ -67,6 +67,8 @@ enum Wait {
         unsteady: Option<Instant>,
         /// The camera was already started afresh once for sending no picture.
         retried: bool,
+        /// Hard timeout if no fresh post-request frame arrives (`503`).
+        deadline: Instant,
     },
     Closeup {
         pending: Pending,
@@ -367,6 +369,13 @@ impl LabCore {
                     pending.reply(Reply::Error(409, app.no_camera()));
                     return;
                 };
+                if app.camera.is_frozen(&device) {
+                    pending.reply(Reply::Error(
+                        503,
+                        "The camera is frozen: repeated identical frames.".into(),
+                    ));
+                    return;
+                }
                 let stream = app.camera.ensure(&device, now);
                 let seen = stream.as_ref().map_or(0, |s| s.frames_seen());
                 let picture = stream.as_ref().and_then(|s| s.latest());
@@ -400,6 +409,7 @@ impl LabCore {
                     level: None,
                     unsteady: None,
                     retried: false,
+                    deadline: now + settle + Duration::from_secs(15),
                 });
             }
             LabRequest::CameraInfo => pending.reply(Reply::Json(images::camera_info(app))),
@@ -767,14 +777,22 @@ impl LabCore {
                 mut level,
                 mut unsteady,
                 retried,
+                deadline,
             } => {
                 let Some(device) = app.camera_device() else {
                     pending.reply(Reply::Error(409, app.no_camera()));
                     return None;
                 };
+                if app.camera.is_frozen(&device) {
+                    pending.reply(Reply::Error(
+                        503,
+                        "The camera is frozen: repeated identical frames.".into(),
+                    ));
+                    return None;
+                }
                 let Some(stream) = app.camera.ensure(&device, now) else {
                     // The camera opens on a thread of its own: its stream is a few frames away.
-                    if app.camera.starting(&device) {
+                    if app.camera.starting(&device) && now < deadline {
                         return Some(Wait::Camera {
                             pending,
                             until,
@@ -786,6 +804,7 @@ impl LabCore {
                             level,
                             unsteady,
                             retried,
+                            deadline,
                         });
                     }
                     let why = app.camera.problem(&device).unwrap_or_default();
@@ -793,8 +812,8 @@ impl LabCore {
                     pending.reply(Reply::Error(503, why.trim_end().into()));
                     return None;
                 };
-                if let Some(deadline) = warming {
-                    match warm::judge(stream.latest().as_deref(), now, deadline) {
+                if let Some(warm_until) = warming {
+                    match warm::judge(stream.latest().as_deref(), now, warm_until) {
                         warm::Warm::Wait => {
                             return Some(Wait::Camera {
                                 pending,
@@ -807,6 +826,7 @@ impl LabCore {
                                 level,
                                 unsteady,
                                 retried,
+                                deadline,
                             });
                         }
                         // A phone streamed as a webcam often shows the room again once
@@ -825,6 +845,7 @@ impl LabCore {
                                 level,
                                 unsteady,
                                 retried: true,
+                                deadline,
                             });
                         }
                         warm::Warm::GaveUp => {
@@ -874,6 +895,13 @@ impl LabCore {
                     }
                 }
                 if got.len() < need {
+                    if now >= deadline {
+                        pending.reply(Reply::Error(
+                            503,
+                            "No fresh camera frame arrived after the request.".into(),
+                        ));
+                        return None;
+                    }
                     return Some(Wait::Camera {
                         pending,
                         until,
@@ -885,13 +913,15 @@ impl LabCore {
                         level,
                         unsteady,
                         retried,
+                        deadline,
                     });
                 }
                 // The next photo finds the camera framed as this one was.
                 app.hold_camera(now, AFTER_PHOTO);
                 let scans = app.editor.scans.ready();
+                let seq = seen;
                 // The median, the framing and the PNG take a moment: not on the frame.
-                std::thread::spawn(move || pending.reply(images::photo_reply(&got, &scans)));
+                std::thread::spawn(move || pending.reply(images::photo_reply(&got, &scans, seq)));
                 None
             }
             Wait::Shot {

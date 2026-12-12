@@ -127,7 +127,11 @@ action list.
   to a hundred pixels differently, which a scan does not survive. The Map step keeps the camera
   open too, once a projector has a scan. Each photo's `X-Lumap-Framing` header says, per
   scanned projector, how far its framing is from the scan's photo of the room (`dx`, `dy`,
-  `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. `{"do": "camera",
+  `moved` in camera pixels, `score`, `sure`); `lab.py snap` prints it. Photos only accept frames
+  captured after the request arrived and attach `X-Lumap-Captured-At` (Unix ms) and
+  `X-Lumap-Frame` (stream frame counter). If the stream stalls or sends repeated byte-identical
+  frames (`frozen`), `/lab/state` reports `camera.status.state: "frozen"` and `GET /lab/camera.png`
+  refuses with `503` instead of returning a stale or frozen frame. `{"do": "camera",
   "busy": true}` holds the camera off (the phone is taking a call): it closes, and every
   photo, scan, check and recording answers 409 at once that it is busy, until `"busy":
   false`; the state's `camera_busy` says so. The state's `camera_moved` is the camera's

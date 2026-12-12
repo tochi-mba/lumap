@@ -55,14 +55,22 @@ impl Seen {
     }
 }
 
-/// Compares a camera picture with every scan taken at its size.
-pub fn compare(scans: &[Arc<ScanData>], frame: &Frame) -> Vec<Seen> {
+/// Compares a camera picture from `camera` with every scan taken at its size. Scans that record
+/// another camera's name are skipped so a secondary desk webcam never triggers a main-camera
+/// movement warning.
+pub fn compare_for_camera(scans: &[Arc<ScanData>], camera: &str, frame: &Frame) -> Vec<Seen> {
     let now = lumap_vision::Gray::from_rgba(&super::camera::to_rgba(frame));
     scans
         .iter()
+        .filter(|s| s.stats.camera.is_empty() || camera.is_empty() || s.stats.camera == camera)
         .filter(|s| s.white.width == now.width && s.white.height == now.height)
         .filter_map(|s| shift::estimate(&s.white, &now, REACH).map(|m| Seen::of(&s.projector, m)))
         .collect()
+}
+
+/// Compares a camera picture with every scan taken at its size.
+pub fn compare(scans: &[Arc<ScanData>], frame: &Frame) -> Vec<Seen> {
+    compare_for_camera(scans, "", frame)
 }
 
 /// The camera's shift when two checks in a row agree on one, over [`MOVED`]: the surest
@@ -144,21 +152,28 @@ impl LumapApp {
             }
         }
         let busy = self.editor.show_mode || self.scan.as_ref().is_some_and(|s| !s.finished());
-        if busy || w.running.is_some() || w.next.is_some_and(|t| now < t) {
+        if busy
+            || self.live.moved.running.is_some()
+            || self.live.moved.next.is_some_and(|t| now < t)
+        {
             return;
         }
-        w.next = Some(now + EVERY);
-        let scans = self.editor.scans.ready();
-        let Some(frame) = self.camera.current().and_then(|s| s.latest()) else {
+        let Some(main_cam) = self.camera_device() else {
             return;
         };
+        let Some(frame) = self.camera.stream(&main_cam).and_then(|s| s.latest()) else {
+            return;
+        };
+        let scans = self.editor.scans.ready();
         if scans.is_empty() {
             return;
         }
+        let w = &mut self.live.moved;
+        w.next = Some(now + EVERY);
         let (tx, rx) = channel();
         w.running = Some(rx);
         std::thread::spawn(move || {
-            let _ = tx.send(compare(&scans, &frame));
+            let _ = tx.send(compare_for_camera(&scans, &main_cam, &frame));
         });
     }
 
@@ -265,5 +280,40 @@ mod tests {
         let again = store.get("p").unwrap();
         assert!(near(again.corr.get(60, 40), scan.corr.get(60, 40)));
         let _ = std::fs::remove_dir_all(&scan.folder);
+    }
+
+    #[test]
+    fn moved_check_uses_main_camera_and_ignores_desk_webcam() {
+        let mut scan = crate::editor::wall::tests::leaning_scan("p");
+        scan.stats.camera = "wall-cam".into();
+        for y in 15..55 {
+            for x in 20..70 {
+                let v = if (35..55).contains(&x) && (25..45).contains(&y) {
+                    40
+                } else {
+                    220
+                };
+                scan.white.set(x, y, v);
+            }
+        }
+        let scans = vec![Arc::new(scan)];
+        let altered_desk = Frame::solid(
+            scans[0].white.width,
+            scans[0].white.height,
+            [200, 10, 10, 255],
+        );
+        assert!(
+            compare_for_camera(&scans, "desk-cam", &altered_desk).is_empty(),
+            "frames from desk-cam must not be compared against wall-cam scans"
+        );
+        let white_rgba = lumap_vision::Rgba::from_gray(&scans[0].white);
+        let matching_wall = Frame {
+            width: white_rgba.width,
+            height: white_rgba.height,
+            rgba: white_rgba.data,
+        };
+        let seen_wall = compare_for_camera(&scans, "wall-cam", &matching_wall);
+        assert_eq!(seen_wall.len(), 1);
+        assert!(seen_wall[0].moved < 0.5);
     }
 }

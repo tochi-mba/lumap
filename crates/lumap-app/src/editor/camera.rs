@@ -29,8 +29,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 mod dark;
+pub(crate) mod frozen;
 pub mod upright;
 use dark::{Dark, WENT_DARK};
+use frozen::FrozenWatch;
 
 /// A camera something asked for.
 struct Wanted {
@@ -40,6 +42,8 @@ struct Wanted {
     camera: Reopener,
     /// Whether its stream shows anything.
     dark: Dark,
+    /// Whether its stream is sending repeated identical frames.
+    frozen: FrozenWatch,
 }
 
 impl Wanted {
@@ -54,6 +58,10 @@ impl Wanted {
     fn status(&self) -> CameraStatus {
         match (self.problem(), self.camera.stream()) {
             (Some(why), _) => CameraStatus::Failed(why),
+            (None, Some(_)) if self.frozen.is_frozen() => CameraStatus::Frozen {
+                name: self.camera.device().to_string(),
+                same_frames: self.frozen.same_frames(),
+            },
             (None, Some(s)) => CameraStatus::On {
                 name: self.camera.device().to_string(),
                 size: s.size(),
@@ -76,6 +84,13 @@ pub enum CameraStatus {
         name: String,
         /// Picture size.
         size: (u32, u32),
+    },
+    /// Streaming repeated byte-identical frames (`FROZEN_FRAMES`+ times in a row).
+    Frozen {
+        /// Device name.
+        name: String,
+        /// Count of consecutive identical frames.
+        same_frames: u32,
     },
     /// It failed; the message says why.
     Failed(String),
@@ -262,6 +277,7 @@ impl CameraHub {
                     used: true,
                     camera: Reopener::new(device, now),
                     dark: Dark::default(),
+                    frozen: FrozenWatch::default(),
                 });
                 self.wanted.len() - 1
             });
@@ -269,13 +285,20 @@ impl CameraHub {
         wanted.used = true;
         match wanted.camera.stream().filter(|s| s.error().is_none()) {
             Some(stream) => {
+                if let Some(frame) = stream.latest() {
+                    wanted.frozen.observe(stream.frames_seen(), &frame);
+                }
                 if wanted.dark.gone(&**stream, now) {
                     log::warn!("{device} has sent no picture for a while: starting it again");
                     stream.stop(WENT_DARK);
+                    wanted.frozen.reset();
                 }
             }
             // A stream that is not there is not watched; one that opens is, from its start.
-            None => wanted.dark.forget(),
+            None => {
+                wanted.dark.forget();
+                wanted.frozen.reset();
+            }
         }
         wanted.camera.poll(&self.backend, now);
         wanted.camera.stream().cloned()
@@ -284,13 +307,11 @@ impl CameraHub {
     /// Stops `device`'s stream so it is opened afresh: a phone that sends only black or a sign
     /// often shows the room again once it is.
     pub fn restart(&mut self, device: &str) {
-        if let Some(stream) = self
-            .wanted
-            .iter()
-            .find(|w| w.camera.device() == device)
-            .and_then(|w| w.camera.stream())
-        {
-            stream.stop(WENT_DARK);
+        if let Some(w) = self.wanted.iter_mut().find(|w| w.camera.device() == device) {
+            if let Some(stream) = w.camera.stream() {
+                stream.stop(WENT_DARK);
+            }
+            w.frozen.reset();
         }
     }
 
@@ -357,15 +378,33 @@ impl CameraHub {
         self.wanted.clear();
     }
 
-    /// What the cameras are doing, worst news first: a camera that failed, else one still
-    /// starting, else the one that is on.
+    /// What the cameras are doing, worst news first: a camera that failed, else frozen, else one
+    /// still starting, else the one that is on.
     pub fn status(&self) -> CameraStatus {
         let all: Vec<CameraStatus> = self.wanted.iter().map(Wanted::status).collect();
         let find = |pick: fn(&CameraStatus) -> bool| all.iter().find(|s| pick(s)).cloned();
         find(|s| matches!(s, CameraStatus::Failed(_)))
+            .or_else(|| find(|s| matches!(s, CameraStatus::Frozen { .. })))
             .or_else(|| find(|s| *s == CameraStatus::Starting))
             .or_else(|| all.first().cloned())
             .unwrap_or(CameraStatus::Off)
+    }
+
+    /// True when `device` is open and flagged as frozen (repeated identical frames).
+    #[must_use]
+    pub fn is_frozen(&self, device: &str) -> bool {
+        self.wanted
+            .iter()
+            .find(|w| w.camera.device() == device)
+            .is_some_and(|w| w.frozen.is_frozen())
+    }
+
+    /// The open stream for `device`, if any, without marking it used.
+    pub fn stream(&self, device: &str) -> Option<Arc<dyn CameraStream>> {
+        self.wanted
+            .iter()
+            .find(|w| w.camera.device() == device)
+            .and_then(|w| w.camera.stream().cloned())
     }
 
     /// An open stream, if any, without keeping it alive.

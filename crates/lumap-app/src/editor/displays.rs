@@ -31,8 +31,14 @@ pub struct MonitorInfo {
     pub scale: f64,
 }
 
+/// Strips leading Windows device path backslashes so `\.\DISPLAY2` matches `\\.\DISPLAY2`.
+fn strip_leading_backslashes(name: &str) -> &str {
+    name.trim_start_matches('\\')
+}
+
 /// Returns `(index, monitor)` for the display `output` was placed on: first matching by monitor
-/// name, else falling back to matching desktop origin `(x, y)` (for OS renumbering).
+/// name (ignoring leading backslashes), then matching desktop origin `(x, y)` + resolution, and
+/// finally `(x, y)` alone (for OS renumbering).
 pub fn placed_on_index<'m>(
     output: &Output,
     monitors: &'m [MonitorInfo],
@@ -41,10 +47,16 @@ pub fn placed_on_index<'m>(
         .placement
         .as_ref()
         .filter(|p| !p.monitor.is_empty())?;
+    let target = strip_leading_backslashes(&p.monitor);
     monitors
         .iter()
         .enumerate()
-        .find(|(_, m)| m.name == p.monitor)
+        .find(|(_, m)| strip_leading_backslashes(&m.name) == target)
+        .or_else(|| {
+            monitors.iter().enumerate().find(|(_, m)| {
+                (m.x, m.y) == (p.x, p.y) && (m.width, m.height) == (output.width, output.height)
+            })
+        })
         .or_else(|| {
             monitors
                 .iter()
@@ -338,5 +350,23 @@ mod tests {
         let free = e.free_displays_excluding(&monitors, Some(r"\\.\DISPLAY2"));
         assert_eq!(free.len(), 1);
         assert_eq!(free[0].name, r"\\.\DISPLAY1");
+    }
+
+    #[test]
+    fn short_backslash_monitor_name_and_geometry_match_os_display() {
+        use crate::editor::Editor;
+        let mut p = demo_project();
+        // Saved with one leading backslash instead of two, and different origin.
+        placed(&mut p, "left", r"\.\DISPLAY2", 9999);
+        let monitors = vec![monitor(r"\\.\DISPLAY1", 0), monitor(r"\\.\DISPLAY2", 1920)];
+        let left = p.output("left").unwrap();
+        assert_eq!(placed_on(left, &monitors).unwrap().name, r"\\.\DISPLAY2");
+
+        placed(&mut p, "right", r"\\.\DISPLAY9", 1920);
+        let right = p.output("right").unwrap();
+        assert_eq!(placed_on(right, &monitors).unwrap().name, r"\\.\DISPLAY2");
+
+        let e = Editor::new(p, None);
+        assert!(e.unplaced_projectors(&monitors).is_empty());
     }
 }

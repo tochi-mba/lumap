@@ -956,6 +956,7 @@ pub fn measure_white_balance_gain(photo: &lumap_vision::Rgba) -> Option<[f64; 3]
     Some([round2(min_c / mr), round2(min_c / mg), round2(min_c / mb)])
 }
 pub mod ambient;
+pub mod ambient_room;
 pub mod companion;
 pub mod companion_mic;
 pub mod companion_view;
@@ -968,10 +969,8 @@ mod objects;
 mod readiness;
 pub mod rules;
 mod session;
-
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Check, Fix, PlacedReport, Readiness};
-
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod ambient_tests;

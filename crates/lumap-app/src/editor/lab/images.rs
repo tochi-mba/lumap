@@ -338,6 +338,9 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
         super::super::camera::CameraStatus::On { name, size } => {
             json!({ "state": "on", "name": name, "size": [size.0, size.1] })
         }
+        super::super::camera::CameraStatus::Frozen { name, same_frames } => {
+            json!({ "state": "frozen", "name": name, "same_frames": same_frames })
+        }
         super::super::camera::CameraStatus::Failed(e) => json!({ "state": "failed", "error": e }),
     };
     json!({
@@ -396,6 +399,7 @@ pub fn rig_status(app: &mut LumapApp, now: std::time::Instant) -> Value {
         super::super::camera::CameraStatus::Off => "off",
         super::super::camera::CameraStatus::Starting => "starting",
         super::super::camera::CameraStatus::On { .. } => "on",
+        super::super::camera::CameraStatus::Frozen { .. } => "frozen",
         super::super::camera::CameraStatus::Failed(_) => "failed",
     };
 
@@ -735,6 +739,7 @@ pub fn vision_snap(
 pub(super) fn photo_reply(
     got: &[std::sync::Arc<lumap_sources::Frame>],
     scans: &[std::sync::Arc<super::super::scan::ScanData>],
+    frame_seq: u64,
 ) -> Reply {
     let Some(img) = super::super::camera::median(got) else {
         return Reply::Error(500, "No camera frame.".into());
@@ -749,10 +754,15 @@ pub(super) fn photo_reply(
             (s.projector, v)
         })
         .collect();
+    let captured_at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
     match png_reply(frame.width, frame.height, frame.rgba) {
         Reply::Png(png) => Reply::Photo {
             png,
             framing: Value::Object(framing),
+            captured_at_ms,
+            frame_seq,
         },
         other => other,
     }

@@ -91,6 +91,11 @@ pub fn card(
                 crate::theme::pill_tone(ui, "problem", crate::theme::PillTone::Live)
                     .on_hover_text(e);
             }
+            CameraStatus::Frozen { same_frames, .. } => {
+                crate::theme::pill_tone(ui, "frozen", crate::theme::PillTone::Live).on_hover_text(
+                    format!("Camera has sent {same_frames} identical frames in a row"),
+                );
+            }
             CameraStatus::Off => {}
         }
     });

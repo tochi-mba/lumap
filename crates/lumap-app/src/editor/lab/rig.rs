@@ -57,11 +57,18 @@ impl Rig {
 /// that cannot be opened is an error, as the editor shows it; the show open stays.
 pub fn open(app: &mut LumapApp, path: &str) -> Result<(), String> {
     let rig = Rig::of(app);
+    let prev_ambient =
+        crate::editor::state::ambient_room::RoomAmbient::capture(&app.editor.project);
     // An earlier error still showing is not this open's.
     app.panels.error = None;
     app.perform(Pending::Open(PathBuf::from(path)));
     if let Some(e) = app.panels.error.clone() {
         return Err(e);
+    }
+    if let Some(room) = prev_ambient {
+        if room.apply_to(&mut app.editor.project) {
+            app.editor.reload_sources();
+        }
     }
     rig.restore(app);
     app.panels.home = false;
@@ -385,14 +392,130 @@ mod tests {
             4,
             [9, 9, 9, 255],
         ))];
-        let Reply::Photo { png, framing } = super::super::images::photo_reply(&frames, &[]) else {
+        let Reply::Photo {
+            png,
+            framing,
+            captured_at_ms,
+            frame_seq,
+        } = super::super::images::photo_reply(&frames, &[], 42)
+        else {
             panic!("a photo")
         };
         assert!(!png.is_empty());
+        assert_eq!(frame_seq, 42);
+        assert!(captured_at_ms > 0);
         assert_eq!(framing, json!({}), "no scan to compare with");
         assert!(matches!(
-            super::super::images::photo_reply(&[], &[]),
+            super::super::images::photo_reply(&[], &[], 0),
             Reply::Error(500, _)
+        ));
+    }
+
+    #[test]
+    fn frozen_and_lagging_fake_cameras_report_frozen_and_require_fresh_frames() {
+        use lumap_control::lab::LabRequest;
+        use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
+        use lumap_sources::Frame;
+        use std::sync::Arc;
+
+        let now = Instant::now();
+        let pattern_frame = Frame::from_fn(32, 24, |x, y| {
+            [
+                (40 + (x * 5) % 180) as u8,
+                (50 + (y * 7) % 180) as u8,
+                120,
+                255,
+            ]
+        });
+        let cam = Arc::new(FakeCamera::stepped(
+            vec![CameraInfo::new("Test camera", "Test camera")],
+            Arc::new(move |_| pattern_frame.clone()),
+        ));
+        let mut p = lumap_core::project::demo_project();
+        p.camera.device = "Test camera".into();
+        let e = Editor::with_cameras(p, None, Arc::clone(&cam) as _);
+        let mut app = crate::editor::ui_tests::app(e);
+        app.camera = crate::editor::camera::CameraHub::new(Arc::clone(&cam) as _);
+        let ctx = eframe::egui::Context::default();
+
+        // Wait until the background camera stream opens cleanly before advancing frame_seq = 1.
+        let open_deadline = Instant::now() + Duration::from_secs(3);
+        while app.camera.ensure("Test camera", now).is_none() {
+            assert!(
+                Instant::now() < open_deadline,
+                "fake camera stream did not open"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let _ = cam.advance();
+        app.camera.ensure("Test camera", now);
+        let rx = app.lab.submit(LabRequest::Camera {
+            settle_ms: Some(0),
+            frames: Some(1),
+        });
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(&mut app, &ctx, now);
+        app.lab = lab;
+        assert!(
+            rx.try_recv().is_err(),
+            "stale pre-request frame must not satisfy GET /lab/camera.png"
+        );
+
+        // Deliver two post-request frames so warm::take establishes steady level and captures.
+        let _ = cam.advance();
+        app.camera
+            .ensure("Test camera", now + Duration::from_millis(10));
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(&mut app, &ctx, now + Duration::from_millis(15));
+        app.lab = lab;
+
+        let _ = cam.advance();
+        app.camera
+            .ensure("Test camera", now + Duration::from_millis(20));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let reply = loop {
+            let mut lab = std::mem::take(&mut app.lab);
+            lab.tick(&mut app, &ctx, now + Duration::from_millis(30));
+            app.lab = lab;
+            if let Ok(r) = rx.try_recv() {
+                break r;
+            }
+            assert!(Instant::now() < deadline, "lagging photo timed out");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let Reply::Photo {
+            frame_seq,
+            captured_at_ms,
+            ..
+        } = reply
+        else {
+            panic!("expected fresh photo, got {reply:?}");
+        };
+        assert!(frame_seq >= 2);
+        assert!(captured_at_ms > 0);
+
+        // Drive identical frames to FROZEN_FRAMES: status flips to Frozen and /lab/camera.png -> 503.
+        for i in 0..crate::editor::camera::frozen::FROZEN_FRAMES {
+            let _ = cam.advance();
+            app.camera.ensure(
+                "Test camera",
+                now + Duration::from_millis(40 + u64::from(i)),
+            );
+        }
+        assert!(matches!(app.camera.status(), CameraStatus::Frozen { .. }));
+        let state = super::super::images::state(&mut app);
+        assert_eq!(state["camera"]["status"]["state"], "frozen");
+
+        let frozen_rx = app.lab.submit(LabRequest::Camera {
+            settle_ms: Some(0),
+            frames: Some(1),
+        });
+        let mut lab = std::mem::take(&mut app.lab);
+        lab.tick(&mut app, &ctx, now + Duration::from_millis(100));
+        app.lab = lab;
+        assert!(matches!(
+            frozen_rx.try_recv().unwrap(),
+            Reply::Error(503, _)
         ));
     }
 }

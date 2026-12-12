@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: lab
 files: [crates/lumap-app/src/editor/lab/photo.rs]
-depends: [fresh-photos-or-an-error]
+depends: []
 added: 2026-12-08
 ---
 Stills miss aliasing and timing. `POST /lab/preview_clip {"projector", "source", "seconds"}`

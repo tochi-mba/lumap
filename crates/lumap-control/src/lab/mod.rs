@@ -547,13 +547,17 @@ pub enum Reply {
     Json(serde_json::Value),
     /// `200` with an encoded PNG.
     Png(Vec<u8>),
-    /// `200` with a camera photo, and how far its framing is from each scan's in an
-    /// `X-Lumap-Framing` header (compact JSON).
+    /// `200` with a camera photo, capture-freshness headers (`X-Lumap-Captured-At`,
+    /// `X-Lumap-Frame`), and how far its framing is from each scan's in `X-Lumap-Framing`.
     Photo {
         /// The encoded PNG.
         png: Vec<u8>,
         /// Per projector: `dx`, `dy`, `moved` (camera pixels), `score` and `sure`.
         framing: serde_json::Value,
+        /// Unix timestamp in milliseconds when the frame completed capture.
+        captured_at_ms: u64,
+        /// Camera stream frame counter (`frames_seen`) at capture.
+        frame_seq: u64,
     },
     /// An error status and a message, sent as `{"error": message}`.
     Error(u16, String),

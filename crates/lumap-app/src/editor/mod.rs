@@ -496,6 +496,7 @@ impl LumapApp {
                     self.record_ends_with_its_show();
                     self.reset_placed_check();
                     e.adopt_services(&mut self.editor);
+                    e.preserve_room_ambient_from(&self.editor);
                     if let Some(auto) = crate::autosave::recoverable(&path) {
                         e.recovery = Some(auto);
                     }

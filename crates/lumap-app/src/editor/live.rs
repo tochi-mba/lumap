@@ -242,14 +242,14 @@ impl LumapApp {
             }
         };
         let mut ids = find_ids(&self.editor, &unplaced);
-        if projector.is_none()
-            && kind == Kind::Full
-            && ids.is_empty()
-            && !unplaced.is_empty()
-            && self.monitors.len() > 1
-        {
-            self.editor.place_on_free_displays(&self.monitors);
+        if projector.is_none() && kind == Kind::Full && ids.is_empty() && !unplaced.is_empty() {
+            self.editor
+                .place_on_free_displays_excluding(&self.monitors, self.editor_monitor.as_deref());
             unplaced = self.editor.unplaced_projectors(&self.monitors);
+            if unplaced.len() == 1 && !self.monitors.is_empty() {
+                self.editor.place_on_free_displays(&self.monitors);
+                unplaced = self.editor.unplaced_projectors(&self.monitors);
+            }
             ids = find_ids(&self.editor, &unplaced);
         }
         if ids.is_empty() {
