@@ -353,6 +353,9 @@ pub(in crate::editor::panels) fn source_settings(
         SourceKind::RoomView { .. } | SourceKind::RoomEdges { .. } => {
             super::steps::roomview::controls(ui, editor, id, kind);
         }
+        SourceKind::Pet(_) | SourceKind::Illusion(_) => {
+            super::steps::ambient_inspectors::pet_or_illusion_controls(ui, editor, id, kind);
+        }
     }
 }
 

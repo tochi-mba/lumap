@@ -20,6 +20,8 @@ pub enum By {
     Midi,
     /// Phone remote HTTP command.
     Remote,
+    /// Zone-aware automated rule or spatial trigger.
+    Zone,
 }
 
 impl By {
@@ -32,6 +34,7 @@ impl By {
             Self::Osc => "OSC",
             Self::Midi => "MIDI",
             Self::Remote => "Remote",
+            Self::Zone => "Zone",
         }
     }
 }
@@ -539,4 +542,224 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn controls_registry_has_unique_labels_and_complete_parity() {
+        assert!(!CONTROLS.is_empty());
+        assert_eq!(By::Zone.label(), "Zone");
+        let mut seen = std::collections::HashSet::new();
+        for c in CONTROLS {
+            assert!(!c.label.trim().is_empty());
+            assert!(
+                seen.insert(c.label),
+                "duplicate control label {:?}",
+                c.label
+            );
+            assert!(
+                !c.intent_kind.trim().is_empty() && c.intent_kind != "Pending",
+                "control {:?} has invalid intent_kind {:?}",
+                c.label,
+                c.intent_kind
+            );
+            assert!(
+                !c.lab_route.trim().is_empty() && c.lab_route != "Pending",
+                "control {:?} has invalid lab_route {:?}",
+                c.label,
+                c.lab_route
+            );
+            assert!(
+                c.step.is_none_or(|s| (1..=4).contains(&s)),
+                "control {:?} has out-of-range step {:?}",
+                c.label,
+                c.step
+            );
+            assert_eq!(find_control(c.label), Some(c));
+        }
+        assert!(find_control("Nonexistent Control").is_none());
+    }
+}
+
+/// Shared UI control specification linking top-bar and Steps 1–4 controls to [`Intent`] and `/lab` parity.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ControlSpec {
+    /// Exact UI button or slider label.
+    pub label: &'static str,
+    /// Step number (`Some(1..=4)`), or `None` for persistent top-bar controls.
+    pub step: Option<u8>,
+    /// Semantic [`Intent`] family name.
+    pub intent_kind: &'static str,
+    /// Equivalent lab endpoint or `do` action.
+    pub lab_route: &'static str,
+}
+
+/// Complete registry of primary editor controls and their `/lab` automation counterparts.
+pub const CONTROLS: &[ControlSpec] = &[
+    ControlSpec {
+        label: "Undo",
+        step: None,
+        intent_kind: "Undo",
+        lab_route: "undo",
+    },
+    ControlSpec {
+        label: "Redo",
+        step: None,
+        intent_kind: "Redo",
+        lab_route: "redo",
+    },
+    ControlSpec {
+        label: "Go Live",
+        step: None,
+        intent_kind: "GoLive",
+        lab_route: "go_live",
+    },
+    ControlSpec {
+        label: "Leave Live",
+        step: None,
+        intent_kind: "LeaveLive",
+        lab_route: "leave_live",
+    },
+    ControlSpec {
+        label: "Blackout",
+        step: None,
+        intent_kind: "ToggleBlackout",
+        lab_route: "param:/show/blackout",
+    },
+    ControlSpec {
+        label: "Master",
+        step: None,
+        intent_kind: "SetParam",
+        lab_route: "param:/show/master",
+    },
+    ControlSpec {
+        label: "Identify",
+        step: Some(1),
+        intent_kind: "SetOverlay",
+        lab_route: "identify",
+    },
+    ControlSpec {
+        label: "Open Projector Window",
+        step: Some(1),
+        intent_kind: "OpenWindow",
+        lab_route: "open_window",
+    },
+    ControlSpec {
+        label: "Close Projector Window",
+        step: Some(1),
+        intent_kind: "CloseWindow",
+        lab_route: "close_window",
+    },
+    ControlSpec {
+        label: "Scan Room",
+        step: Some(1),
+        intent_kind: "ScanControl",
+        lab_route: "POST /lab/scan",
+    },
+    ControlSpec {
+        label: "Add Surface",
+        step: Some(2),
+        intent_kind: "AddSurface",
+        lab_route: "add_surface",
+    },
+    ControlSpec {
+        label: "Rename Surface",
+        step: Some(2),
+        intent_kind: "RenameSurface",
+        lab_route: "rename_surface",
+    },
+    ControlSpec {
+        label: "Duplicate Surface",
+        step: Some(2),
+        intent_kind: "Duplicate",
+        lab_route: "duplicate",
+    },
+    ControlSpec {
+        label: "Delete Selection",
+        step: Some(2),
+        intent_kind: "Delete",
+        lab_route: "delete",
+    },
+    ControlSpec {
+        label: "Lock Surface",
+        step: Some(2),
+        intent_kind: "Lock",
+        lab_route: "lock",
+    },
+    ControlSpec {
+        label: "Make it curved",
+        step: Some(2),
+        intent_kind: "Curve",
+        lab_route: "curve",
+    },
+    ControlSpec {
+        label: "Add Cutout",
+        step: Some(2),
+        intent_kind: "Mask",
+        lab_route: "mask",
+    },
+    ControlSpec {
+        label: "Align Surface",
+        step: Some(2),
+        intent_kind: "Align",
+        lab_route: "align",
+    },
+    ControlSpec {
+        label: "Snap to Edges",
+        step: Some(2),
+        intent_kind: "SnapEdges",
+        lab_route: "snap_edges",
+    },
+    ControlSpec {
+        label: "Make Level",
+        step: Some(2),
+        intent_kind: "MakeLevel",
+        lab_route: "make_level",
+    },
+    ControlSpec {
+        label: "Apply Look",
+        step: Some(3),
+        intent_kind: "ApplyLook",
+        lab_route: "apply_look",
+    },
+    ControlSpec {
+        label: "Ambient Mode",
+        step: Some(3),
+        intent_kind: "SetAmbientEnabled",
+        lab_route: "ambient",
+    },
+    ControlSpec {
+        label: "Save Illusion Viewpoint",
+        step: Some(3),
+        intent_kind: "IllusionViewpoint",
+        lab_route: "illusion_viewpoint",
+    },
+    ControlSpec {
+        label: "Store Cue",
+        step: Some(4),
+        intent_kind: "StoreCue",
+        lab_route: "store_cue",
+    },
+    ControlSpec {
+        label: "GO Cue",
+        step: Some(4),
+        intent_kind: "GoCue",
+        lab_route: "go",
+    },
+    ControlSpec {
+        label: "Stop Show",
+        step: Some(4),
+        intent_kind: "StopShow",
+        lab_route: "stop_show",
+    },
+    ControlSpec {
+        label: "Schedule Dark Preview",
+        step: Some(4),
+        intent_kind: "SchedulePreview",
+        lab_route: "POST /lab/preview/schedule",
+    },
+];
+
+/// Finds a registered control specification by its exact UI label.
+#[must_use]
+pub fn find_control(label: &str) -> Option<&'static ControlSpec> {
+    CONTROLS.iter().find(|c| c.label == label)
 }

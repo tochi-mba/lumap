@@ -167,3 +167,86 @@ pub(super) fn advance_beacon(
     ));
     None
 }
+
+/// Advances the long-running JSON/photo waits (`Closeup`, `Placed`, `Preview`, `Check`, `Scan`).
+pub(super) fn advance_run_wait(
+    app: &mut LumapApp,
+    ctx: &eframe::egui::Context,
+    wait: Wait,
+    now: Instant,
+) -> Option<Wait> {
+    match wait {
+        Wait::Closeup { pending, mut run } => match run.tick(app, now) {
+            None => {
+                ctx.request_repaint();
+                Some(Wait::Closeup { pending, run })
+            }
+            Some(Ok(json)) => {
+                pending.reply(Reply::Json(json));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(500, e));
+                None
+            }
+        },
+        Wait::Placed { pending, mut run } => match run.tick(app, now) {
+            None => {
+                ctx.request_repaint();
+                Some(Wait::Placed { pending, run })
+            }
+            Some(Ok(json)) => {
+                pending.reply(Reply::Json(json));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(500, e));
+                None
+            }
+        },
+        Wait::Preview { pending, mut run } => match run.tick(app, now) {
+            None => {
+                ctx.request_repaint();
+                Some(Wait::Preview { pending, run })
+            }
+            Some(Ok(photo)) => {
+                pending.reply(super::images::png_reply(
+                    photo.width,
+                    photo.height,
+                    photo.data,
+                ));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(409, e));
+                None
+            }
+        },
+        Wait::Check { pending, mut run } => match run.tick(app, now) {
+            None => {
+                ctx.request_repaint();
+                Some(Wait::Check { pending, run })
+            }
+            Some(Ok(json)) => {
+                pending.reply(Reply::Json(json));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(500, e));
+                None
+            }
+        },
+        Wait::Scan { pending } => match app.scan_outcome() {
+            None => Some(Wait::Scan { pending }),
+            Some(Ok(json)) => {
+                pending.reply(Reply::Json(json));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(500, e));
+                None
+            }
+        },
+        other => Some(other),
+    }
+}

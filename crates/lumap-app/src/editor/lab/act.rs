@@ -637,6 +637,12 @@ fn apply(
             }
             return Ok(Some(e.companion_api_json()));
         }
+        other => {
+            if let Some(res) = super::editor_ops::run(app, other, now)? {
+                ctx.request_repaint();
+                return Ok(Some(res));
+            }
+        }
     }
     ctx.request_repaint();
     Ok(None)

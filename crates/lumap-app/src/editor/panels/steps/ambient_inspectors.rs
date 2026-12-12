@@ -258,6 +258,77 @@ fn suggested_text_bands_ui(
     }
 }
 
+/// Compact inspector controls for built-in [`SourceKind::Pet`] and [`SourceKind::Illusion`].
+pub fn pet_or_illusion_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    kind: &SourceKind,
+) {
+    match kind {
+        SourceKind::Pet(cfg) => {
+            use lumap_core::pet::{PetMood, PetPose};
+            ui.separator();
+            let mut next = cfg.clone();
+            let mut changed = false;
+            egui::ComboBox::from_label("Pose")
+                .selected_text(next.pose.label())
+                .show_ui(ui, |ui| {
+                    for p in PetPose::ALL {
+                        changed |= ui.selectable_value(&mut next.pose, p, p.label()).changed();
+                    }
+                });
+            egui::ComboBox::from_label("Mood")
+                .selected_text(next.mood.label())
+                .show_ui(ui, |ui| {
+                    for m in PetMood::ALL {
+                        changed |= ui.selectable_value(&mut next.mood, m, m.label()).changed();
+                    }
+                });
+            let pos_r = ui.add(egui::Slider::new(&mut next.position, 0.0..=1.0).text("Path"));
+            changed |= pos_r.changed();
+            if changed {
+                editor.edit_source_live(id, false, |k| *k = SourceKind::Pet(next));
+            }
+            finish_drag(editor, &pos_r);
+        }
+        SourceKind::Illusion(cfg) => {
+            use lumap_core::illusion::IllusionShape;
+            ui.separator();
+            let mut next = cfg.clone();
+            let mut changed = false;
+            egui::ComboBox::from_label("3D Shape")
+                .selected_text(next.shape.label())
+                .show_ui(ui, |ui| {
+                    for s in IllusionShape::ALL {
+                        changed |= ui.selectable_value(&mut next.shape, s, s.label()).changed();
+                    }
+                });
+            let vps = editor.project.viewpoints.clone();
+            let vp_label = vps
+                .iter()
+                .find(|v| v.id == next.viewpoint)
+                .map_or("(none)", |v| v.name.as_str());
+            egui::ComboBox::from_label("Viewpoint")
+                .selected_text(vp_label)
+                .show_ui(ui, |ui| {
+                    for vp in &vps {
+                        changed |= ui
+                            .selectable_value(&mut next.viewpoint, vp.id.clone(), &vp.name)
+                            .changed();
+                    }
+                });
+            let r_resp = ui.add(egui::Slider::new(&mut next.radius, 0.05..=0.45).text("Radius"));
+            changed |= r_resp.changed();
+            if changed {
+                editor.edit_source_live(id, false, |k| *k = SourceKind::Illusion(next));
+            }
+            finish_drag(editor, &r_resp);
+        }
+        _ => {}
+    }
+}
+
 /// How a banner draws its words: its style, its entrance, its plate and its app colours.
 fn banner_controls(ui: &mut egui::Ui, id: &str, look: &mut BannerLook) {
     egui::ComboBox::from_label("Banner style")

@@ -108,6 +108,7 @@ enum Endpoint {
     AmbientLint,
     Lint,
     GlareCheck,
+    PreviewSchedule,
 }
 
 impl Endpoint {
@@ -156,6 +157,7 @@ impl Endpoint {
             ["", "lab", "ambient", "lint"] => Self::AmbientLint,
             ["", "lab", "lint"] => Self::Lint,
             ["", "lab", "glare_check"] => Self::GlareCheck,
+            ["", "lab", "preview", "schedule"] => Self::PreviewSchedule,
             _ => return Err(not_found(path)),
         })
     }
@@ -176,7 +178,8 @@ impl Endpoint {
             | Self::VisionSnap
             | Self::AmbientLint
             | Self::Lint
-            | Self::GlareCheck => "POST",
+            | Self::GlareCheck
+            | Self::PreviewSchedule => "POST",
             _ => "GET",
         }
     }
@@ -218,6 +221,7 @@ impl Endpoint {
             Self::AmbientLint => super::batch4_routes::parse_ambient_lint(query, body)?,
             Self::Lint => super::batch4_routes::parse_wall_lint(query, body)?,
             Self::GlareCheck => super::batch4_routes::parse_glare_check(body)?,
+            Self::PreviewSchedule => super::batch4_routes::parse_schedule_preview(body)?,
         })
     }
 }
@@ -608,7 +612,7 @@ fn check_one(action: &Action) -> Option<String> {
         Action::SnapEdges { reach, .. } => reach
             .is_some_and(|r| !r.is_finite() || !(1.0..=24.0).contains(&r))
             .then(|| "reach is in camera pixels, 1 to 24".into()),
-        _ => None,
+        other => super::batch4_routes::check_editor_ops(other),
     }
 }
 

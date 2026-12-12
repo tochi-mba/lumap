@@ -192,6 +192,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         "pace": app.pace.costs().map(|c| pace_story(c, &app.editor.sources)),
         "paused": app.panels.lab.paused,
         "client": app.panels.lab.client_name,
+        "scheduled_previews": app.lab.scheduled_previews.list_json(),
         "activity": app.panels.lab.entries.iter().rev().take(20).rev().collect::<Vec<_>>(),
     })
 }

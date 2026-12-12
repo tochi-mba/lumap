@@ -269,6 +269,18 @@ pub enum LabRequest {
         /// Project a white test field instead of measuring the current show frames.
         white_field: bool,
     },
+    /// `POST /lab/preview/schedule`: queue a dark-hour wall preview for a local hour (`0..=23`)
+    /// with optional camera exposure locking.
+    SchedulePreview {
+        /// Target projector id.
+        projector: String,
+        /// Local hour (`0..=23`) when the preview becomes due.
+        hour: u8,
+        /// Lock camera exposure before capturing the scheduled frame.
+        lock_exposure: bool,
+        /// Seconds to settle on the wall before capture.
+        seconds: f64,
+    },
 }
 
 impl LabRequest {

@@ -731,6 +731,8 @@ fn describe(kind: &SourceKind) -> String {
         SourceKind::NowPlaying(np) => format!("now playing, {}", np.style.name()),
         SourceKind::RoomView { content } => format!("{content} over the room"),
         SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
+        SourceKind::Pet(pet) => format!("Mote pet ({})", pet.pose.label()),
+        SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
     }
 }
 
@@ -917,3 +919,22 @@ pub use start::{start_page, StartPageCtx};
 mod dialogs;
 mod show_mode;
 mod status_bar;
+
+#[cfg(test)]
+mod shortcuts_tests {
+    use super::SHORTCUTS;
+
+    #[test]
+    fn shortcuts_help_lists_all_required_keys() {
+        let joined: Vec<&str> = SHORTCUTS
+            .iter()
+            .flat_map(|(_, items)| items.iter().map(|(k, _)| *k))
+            .collect();
+        for required in ["A", "F1", "Backspace", "Ctrl+Shift+S", "Ctrl+Shift+Z"] {
+            assert!(
+                joined.iter().any(|k| k.contains(required)),
+                "SHORTCUTS help is missing {required}: {joined:?}"
+            );
+        }
+    }
+}

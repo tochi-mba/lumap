@@ -135,6 +135,24 @@ fn samples(save_path: &std::path::Path) -> Vec<Action> {
         s(json!({"do": "snap_edges", "surface": "wall-left", "reach": 8.0})),
         s(json!({"do": "make_level", "surface": "wall-left"})),
         s(json!({"do": "pace", "pace": "instant"})),
+        s(json!({"do": "duplicate", "surface": "wall-left"})),
+        s(json!({"do": "lock", "surface": "wall-left", "locked": true})),
+        s(json!({"do": "align", "surface": "wall-left", "op": "flip_h"})),
+        s(json!({"do": "curve", "surface": "wall-left", "curved": true})),
+        s(json!({"do": "mask", "surface": "wall-left", "action": "add"})),
+        s(json!({"do": "scan_control", "verb": "close"})),
+        s(json!({
+            "do": "illusion_viewpoint",
+            "id": "doorway",
+            "name": "Doorway",
+            "pairs": [
+                [[0.1, 0.1], [0.1, 0.1]],
+                [[0.9, 0.1], [0.9, 0.1]],
+                [[0.9, 0.9], [0.9, 0.9]],
+                [[0.1, 0.9], [0.1, 0.9]]
+            ]
+        })),
+        s(json!({"do": "delete", "surface": "wall-left-copy"})),
     ]
 }
 
@@ -745,4 +763,52 @@ fn lint_route_checks_projector_frame_against_scan_and_blend() {
         }
         other => panic!("expected Json reply, got {other:?}"),
     }
+}
+
+#[test]
+fn editor_ops_mutate_project_and_viewpoints() {
+    let mut app = app(demo_project());
+    let dup: Action =
+        serde_json::from_value(json!({"do": "duplicate", "surface": "wall-left"})).unwrap();
+    let res = run(&mut app, &dup);
+    assert_eq!(res["ok"], json!(true), "{res}");
+    let copy_id = res["result"]["surface"].as_str().unwrap().to_string();
+    assert!(app.editor.project.surface(&copy_id).is_some());
+
+    let lock: Action =
+        serde_json::from_value(json!({"do": "lock", "surface": copy_id, "locked": true})).unwrap();
+    assert_eq!(run(&mut app, &lock)["ok"], json!(true));
+    assert!(app.editor.is_locked(&copy_id));
+
+    let curve: Action =
+        serde_json::from_value(json!({"do": "curve", "surface": copy_id, "curved": true})).unwrap();
+    assert_eq!(run(&mut app, &curve)["ok"], json!(true));
+    assert!(matches!(
+        app.editor.project.surface(&copy_id).unwrap().warp,
+        lumap_core::warp::WarpKind::Bezier(_)
+    ));
+
+    let mask: Action =
+        serde_json::from_value(json!({"do": "mask", "surface": copy_id, "action": "add"})).unwrap();
+    assert_eq!(run(&mut app, &mask)["ok"], json!(true));
+    assert_eq!(app.editor.project.surface(&copy_id).unwrap().masks.len(), 1);
+
+    let vp: Action = serde_json::from_value(json!({
+        "do": "illusion_viewpoint",
+        "id": "sofa",
+        "name": "Sofa",
+        "pairs": [
+            [[0.1, 0.1], [0.2, 0.1]],
+            [[0.9, 0.1], [0.8, 0.1]],
+            [[0.9, 0.9], [0.85, 0.9]],
+            [[0.1, 0.9], [0.15, 0.9]]
+        ]
+    }))
+    .unwrap();
+    assert_eq!(run(&mut app, &vp)["ok"], json!(true));
+    assert!(app.editor.project.viewpoints.iter().any(|v| v.id == "sofa"));
+
+    let del: Action = serde_json::from_value(json!({"do": "delete", "surface": copy_id})).unwrap();
+    assert_eq!(run(&mut app, &del)["ok"], json!(true));
+    assert!(app.editor.project.surface(&copy_id).is_none());
 }

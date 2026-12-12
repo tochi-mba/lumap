@@ -246,6 +246,10 @@ pub enum SourceKind {
     DeviceStatus(DeviceStatus),
     /// Currently playing track, spectrum visualizer, and system speaker volume.
     NowPlaying(NowPlaying),
+    /// Built-in procedural room pet (Mote) animated along a feature path.
+    Pet(crate::pet::PetConfig),
+    /// Live 3D illusion object (`Globe`, `BoxHole`, `Sprite3d`) rendered for a viewpoint.
+    Illusion(crate::illusion::IllusionConfig),
 }
 
 impl SourceKind {
@@ -295,6 +299,8 @@ impl SourceKind {
             Self::NoticeGlow { .. } => "notice-glow",
             Self::DeviceStatus(_) => "device-status",
             Self::NowPlaying(_) => "now-playing",
+            Self::Pet(_) => "pet",
+            Self::Illusion(_) => "illusion",
         }
     }
 
@@ -505,6 +511,9 @@ pub struct Project {
     /// Optional pre-show countdown shown on outputs before the first GO fires.
     #[serde(default, skip_serializing_if = "crate::cues::ShowCountdown::is_empty")]
     pub countdown: crate::cues::ShowCountdown,
+    /// Named audience viewpoints storing camera<->projector pairs for live 3D illusions.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub viewpoints: Vec<crate::illusion::IllusionViewpoint>,
 }
 
 impl Default for Project {
@@ -526,6 +535,7 @@ impl Default for Project {
             rules: Vec::new(),
             companion: crate::companion::CompanionConfig::default(),
             countdown: crate::cues::ShowCountdown::default(),
+            viewpoints: Vec::new(),
         }
     }
 }

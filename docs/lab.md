@@ -238,6 +238,17 @@ action list.
   needed) until exposure settles, photographs it through the camera, clears the projector back to
   normal, and returns the camera PNG. Concurrent requests are queued one at a time so multiple
   clients never collide on the wall.
+- `POST /lab/preview/schedule` queues a dark-hour preview (`{"projector": "<id>", "hour": 21,
+  "lock_exposure": true, "seconds": 1.2}`) shown in `/lab/state.scheduled_previews` and ready to
+  run once the local hour enters the dark-hour window.
+- Editor-only surface & scan actions let lab scripts act without raw clicks:
+  `{"do": "delete"}` (`surface`, `cue`, `source`, or selection), `{"do": "duplicate"}` (`surface`
+  or `cue`), `{"do": "lock", "surface": "...", "locked": true}`, `{"do": "align", "surface": "...",
+  "op": "flip_h"}` (`flip_h`, `flip_v`, `rotate`, `fit`, `center`, `match_aspect`),
+  `{"do": "curve", "surface": "...", "curved": true}`, `{"do": "mask", "surface": "...",
+  "action": "add"}` (`add`, `clear`, `invert`, with optional `points`), `{"do": "scan_control",
+  "verb": "close"}` (`start`, `cancel`, `close`, `retry`, `accept`), and
+  `{"do": "illusion_viewpoint", "id": "sofa", "pairs": [...]}` for 3D perspective viewpoints.
 - `GET /lab/vision/<name>.png` returns available vision diagnostics such as edges, facets,
   shadow masks and tracked spots.
 - `GET /lab/logs?lines=300&level=debug&grep=text` returns the app's most recent log lines

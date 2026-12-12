@@ -299,3 +299,41 @@ fn companion_action_wire_format_and_validation() {
         assert!(check(&parsed).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn editor_ops_actions_wire_format_and_validation() {
+    let ok = json!([
+        {"do": "duplicate", "surface": "wall-left"},
+        {"do": "lock", "surface": "wall-left", "locked": true},
+        {"do": "align", "surface": "wall-left", "op": "flip_h"},
+        {"do": "curve", "surface": "wall-left", "curved": true},
+        {"do": "mask", "surface": "wall-left", "action": "add", "points": [[0.2, 0.2], [0.8, 0.2], [0.5, 0.8]]},
+        {"do": "scan_control", "verb": "close"},
+        {
+            "do": "illusion_viewpoint",
+            "id": "sofa",
+            "name": "Sofa",
+            "pairs": [
+                [[0.1, 0.1], [0.1, 0.1]],
+                [[0.9, 0.1], [0.9, 0.1]],
+                [[0.9, 0.9], [0.9, 0.9]],
+                [[0.1, 0.9], [0.1, 0.9]]
+            ]
+        },
+        {"do": "delete", "surface": "wall-left"}
+    ]);
+    let parsed: Vec<Action> = serde_json::from_value(ok).unwrap();
+    assert_eq!(parsed.len(), 8);
+    assert!(check(&parsed).is_ok());
+
+    for bad in [
+        json!([{"do": "align", "surface": "wall-left", "op": "skew"}]),
+        json!([{"do": "mask", "surface": "wall-left", "action": "add", "points": [[0.1, 0.1], [0.9, 0.9]]}]),
+        json!([{"do": "scan_control", "verb": "rewind"}]),
+        json!([{"do": "illusion_viewpoint", "id": "bad id", "pairs": [[[0.0,0.0],[0.0,0.0]],[[1.0,0.0],[1.0,0.0]],[[1.0,1.0],[1.0,1.0]],[[0.0,1.0],[0.0,1.0]]]}]),
+        json!([{"do": "illusion_viewpoint", "id": "sofa", "pairs": [[[0.0,0.0],[0.0,0.0]]]}]),
+    ] {
+        let parsed: Vec<Action> = serde_json::from_value(bad.clone()).unwrap();
+        assert!(check(&parsed).is_err(), "{bad}");
+    }
+}
