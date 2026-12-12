@@ -349,6 +349,82 @@ pub fn camera_info(app: &mut LumapApp) -> Value {
     })
 }
 
+/// Rig ownership, active holds, and camera stream readiness/freshness (`GET /lab/rig`).
+pub fn rig_status(app: &mut LumapApp, now: std::time::Instant) -> Value {
+    let scan_running = app.scan_running();
+    let align_running = app.live.align.busy();
+    let closer_running = app.live.closer.progress().is_some();
+    let beacon_running = app.live.beacon.is_some();
+    let recording = app.record.active();
+    let auto_placed = app.live.auto_placed.is_some();
+    let camera_hold = app.live.camera_hold.is_some_and(|until| until > now);
+    let hold_remaining_secs = app
+        .live
+        .camera_hold
+        .filter(|&until| until > now)
+        .map(|until| (until.duration_since(now).as_secs_f64() * 100.0).round() / 100.0);
+
+    let holder = if scan_running {
+        Some("scan")
+    } else if align_running {
+        Some("align")
+    } else if closer_running {
+        Some("closeup")
+    } else if beacon_running {
+        Some("beacon")
+    } else if auto_placed {
+        Some("placed_check")
+    } else if recording {
+        Some("recording")
+    } else if app.live.camera_busy {
+        Some("camera_busy")
+    } else if camera_hold {
+        Some("camera_hold")
+    } else {
+        None
+    };
+
+    let dev = app.camera_device();
+    let starting = dev.as_deref().is_some_and(|d| app.camera.starting(d));
+    let problem = dev.as_deref().and_then(|d| app.camera.problem(d));
+    let stream = app.camera.current();
+    let streaming = stream.is_some();
+    let frames_seen = stream.as_ref().map_or(0, |s| s.frames_seen());
+    let has_frame = stream.as_ref().is_some_and(|s| s.latest().is_some());
+    let cam_state = match app.camera.status() {
+        super::super::camera::CameraStatus::Off => "off",
+        super::super::camera::CameraStatus::Starting => "starting",
+        super::super::camera::CameraStatus::On { .. } => "on",
+        super::super::camera::CameraStatus::Failed(_) => "failed",
+    };
+
+    json!({
+        "busy": holder.is_some(),
+        "holder": holder,
+        "holds": {
+            "scan_running": scan_running,
+            "align_running": align_running,
+            "closeup_running": closer_running,
+            "beacon_running": beacon_running,
+            "placed_check": auto_placed,
+            "recording": recording,
+            "camera_busy": app.live.camera_busy,
+            "camera_hold": camera_hold,
+            "hold_remaining_secs": hold_remaining_secs,
+        },
+        "camera": {
+            "configured": dev.is_some(),
+            "state": cam_state,
+            "streaming": streaming,
+            "starting": starting,
+            "frames_seen": frames_seen,
+            "has_frame": has_frame,
+            "problem": problem,
+            "lag_ms": app.live.camera_lag.map(|d| d.as_millis() as u64),
+        },
+    })
+}
+
 /// One of a projector's scan pictures.
 pub fn scan_image(app: &LumapApp, projector: &str, which: ScanImage) -> Reply {
     let Some(scan) = app.editor.scans.get(projector) else {

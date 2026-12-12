@@ -26,6 +26,42 @@ const WIDE_PADDLE_W: f32 = 0.25;
 /// Maximum simultaneous balls in multiball.
 const MAX_BALLS: usize = 4;
 
+/// Semantic arcade sound events emitted by [`RoomBreaker::step`] and drained via
+/// [`RoomBreaker::take_sfx`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ArcadeSfx {
+    /// Ball bounced cleanly off the paddle (or cracked a multi-hit brick).
+    PaddleBounce,
+    /// Brick shattered.
+    BrickBreak,
+    /// Ball warped through a linked room portal.
+    PortalWarp,
+    /// Final brick cleared while a Boss Vault Door is present.
+    DoorUnlock,
+    /// Ball entered an unlocked Boss Vault Door.
+    DoorBreach,
+    /// Wave cleared.
+    WaveClear,
+    /// Ball fell below the bottom edge.
+    LifeLost,
+    /// Player caught a falling power capsule.
+    PowerUp,
+}
+
+impl ArcadeSfx {
+    /// All sound effect variants in stable order.
+    pub const ALL: [Self; 8] = [
+        Self::PaddleBounce,
+        Self::BrickBreak,
+        Self::PortalWarp,
+        Self::DoorUnlock,
+        Self::DoorBreach,
+        Self::WaveClear,
+        Self::LifeLost,
+        Self::PowerUp,
+    ];
+}
+
 /// Per-frame player controls passed to [`RoomBreaker::step`].
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 #[allow(clippy::struct_excessive_bools)]
@@ -144,6 +180,7 @@ pub struct RoomBreaker {
     pub(super) clock: f32,
     pub(super) game_over: bool,
     pub(super) pending_rumble: Option<RumblePulse>,
+    pub(super) pending_sfx: Vec<ArcadeSfx>,
 }
 
 impl RoomBreaker {
@@ -205,6 +242,7 @@ impl RoomBreaker {
             clock: 0.0,
             game_over: false,
             pending_rumble: None,
+            pending_sfx: Vec::new(),
         };
         game.populate_bricks();
         game.reset_ball();
@@ -223,6 +261,7 @@ impl RoomBreaker {
         self.paddle_x = 0.5;
         self.game_over = false;
         self.pending_rumble = None;
+        self.pending_sfx.clear();
         self.capsules.clear();
         self.particles.clear();
         self.populate_bricks();
@@ -232,6 +271,17 @@ impl RoomBreaker {
     /// Takes and clears any queued haptic pulse emitted during simulation steps.
     pub fn take_rumble(&mut self) -> Option<RumblePulse> {
         self.pending_rumble.take()
+    }
+
+    /// Takes and clears any queued [`ArcadeSfx`] events emitted during simulation steps.
+    pub fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
+        std::mem::take(&mut self.pending_sfx)
+    }
+
+    fn queue_sfx(&mut self, sfx: ArcadeSfx) {
+        if self.pending_sfx.len() < 32 {
+            self.pending_sfx.push(sfx);
+        }
     }
 
     fn queue_rumble(&mut self, pulse: RumblePulse) {
@@ -451,6 +501,7 @@ impl RoomBreaker {
                 self.combo = 0;
                 self.spawn_sparks(bx, PADDLE_Y - PADDLE_HALF_H, [232, 111, 44], 6);
                 self.queue_rumble(RumblePulse::TAP);
+                self.queue_sfx(ArcadeSfx::PaddleBounce);
             }
 
             self.collide_ball_bricks(idx);
@@ -468,6 +519,7 @@ impl RoomBreaker {
                     advance_via_door = true;
                     self.spawn_sparks(dx, dy, [250, 204, 21], 18);
                     self.queue_rumble(RumblePulse::DOOR_BREACH);
+                    self.queue_sfx(ArcadeSfx::DoorBreach);
                 } else {
                     reflect_rect(&mut self.balls[idx], door_bounds);
                     self.spawn_sparks(dx, dy, [148, 163, 184], 5);
@@ -485,6 +537,7 @@ impl RoomBreaker {
             self.lives = self.lives.saturating_sub(1);
             self.combo = 0;
             self.queue_rumble(RumblePulse::LIFE_LOST);
+            self.queue_sfx(ArcadeSfx::LifeLost);
             if self.lives == 0 {
                 self.game_over = true;
             } else {
@@ -523,6 +576,7 @@ impl RoomBreaker {
         self.spawn_sparks(px, py, [56, 189, 248], 10);
         self.spawn_sparks(nx, ny, [244, 114, 182], 12);
         self.queue_rumble(RumblePulse::PORTAL);
+        self.queue_sfx(ArcadeSfx::PortalWarp);
     }
 
     fn collide_ball_bricks(&mut self, ball_idx: usize) {
@@ -546,6 +600,10 @@ impl RoomBreaker {
             self.combo += 1;
             self.add_score(50 * self.combo.min(5));
             self.queue_rumble(RumblePulse::BRICK);
+            self.queue_sfx(ArcadeSfx::BrickBreak);
+            if self.bricks.iter().all(|b| !b.alive) && !self.doors.is_empty() {
+                self.queue_sfx(ArcadeSfx::DoorUnlock);
+            }
             if let Some(bank) = self.banks.get_mut(bank_idx) {
                 bank.flash = 1.0;
             }
@@ -566,6 +624,7 @@ impl RoomBreaker {
         } else {
             self.add_score(20);
             self.queue_rumble(RumblePulse::TAP);
+            self.queue_sfx(ArcadeSfx::PaddleBounce);
             self.spawn_sparks(bx, by, [255, 255, 255], 4);
         }
     }
@@ -588,6 +647,7 @@ impl RoomBreaker {
         });
         for c in caught {
             self.add_score(75);
+            self.queue_sfx(ArcadeSfx::PowerUp);
             match c.kind {
                 PowerKind::Wide => {
                     self.paddle_w = WIDE_PADDLE_W;
@@ -617,6 +677,7 @@ impl RoomBreaker {
 
     fn advance_wave(&mut self, via_door: bool) {
         self.add_score(if via_door { 500 } else { 300 });
+        self.queue_sfx(ArcadeSfx::WaveClear);
         self.wave += 1;
         self.populate_bricks();
         if via_door && self.balls.len() < 2 {
@@ -814,5 +875,61 @@ mod tests {
         assert!(!game.hud().game_over);
         assert_eq!(game.hud().lives, 3);
         assert_eq!(game.hud().score, 0);
+        assert!(game.take_sfx().is_empty());
+    }
+
+    #[test]
+    fn emits_distinct_arcade_sfx_for_bricks_portals_door_and_life_lost() {
+        let text = include_str!("../../../../examples/atelier-room-game.lumap.toml");
+        let p = Project::from_toml(text).unwrap();
+        let mut game = RoomBreaker::from_stage_kit(&build_stage_kit(&p));
+        game.balls[0].stuck = false;
+
+        // Brick break + DoorUnlock on final brick.
+        for i in 1..game.bricks.len() {
+            game.bricks[i].alive = false;
+        }
+        game.bricks[0].hp = 1;
+        let target = game.bricks[0].rect;
+        game.balls[0].x = target[0] + target[2] * 0.5;
+        game.balls[0].y = target[1] + target[3] + BALL_RADIUS * 0.5;
+        game.balls[0].vx = 0.0;
+        game.balls[0].vy = -0.5;
+        game.step(0.02, ArcadeInput::default());
+        let sfx = game.take_sfx();
+        assert!(sfx.contains(&ArcadeSfx::BrickBreak), "{sfx:?}");
+        assert!(sfx.contains(&ArcadeSfx::DoorUnlock), "{sfx:?}");
+        assert!(game.take_sfx().is_empty());
+
+        // Portal warp.
+        let p0 = game.portals[0].bounds;
+        game.balls[0].x = p0[0] + p0[2] * 0.5;
+        game.balls[0].y = p0[1] + p0[3] * 0.5;
+        game.step(0.01, ArcadeInput::default());
+        assert!(game.take_sfx().contains(&ArcadeSfx::PortalWarp));
+
+        // Door breach + wave clear.
+        let door = game.doors[0].bounds;
+        game.balls[0].x = door[0] + door[2] * 0.5;
+        game.balls[0].y = door[1] + door[3] * 0.5;
+        game.step(0.01, ArcadeInput::default());
+        let breach_sfx = game.take_sfx();
+        assert!(
+            breach_sfx.contains(&ArcadeSfx::DoorBreach),
+            "{breach_sfx:?}"
+        );
+        assert!(breach_sfx.contains(&ArcadeSfx::WaveClear), "{breach_sfx:?}");
+
+        // Life lost, then restart clears pending events.
+        game.balls.drain(1..);
+        game.balls[0].stuck = false;
+        game.balls[0].y = 1.05;
+        game.step(0.02, ArcadeInput::default());
+        assert!(game.take_sfx().contains(&ArcadeSfx::LifeLost));
+        game.balls[0].stuck = false;
+        game.balls[0].y = 1.05;
+        game.step(0.02, ArcadeInput::default());
+        game.restart();
+        assert!(game.take_sfx().is_empty());
     }
 }

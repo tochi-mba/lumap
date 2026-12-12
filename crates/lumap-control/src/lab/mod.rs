@@ -82,6 +82,9 @@ pub enum LabRequest {
     },
     /// `GET /lab/camera.json`: the camera's size, frame rate and brightness.
     CameraInfo,
+    /// `GET /lab/rig`: who currently holds the camera/projector rig, camera stream state, and
+    /// when a camera hold expires.
+    Rig,
     /// `GET /lab/camera/drift`: how far the camera has moved since each projector's scan,
     /// from a fresh picture compared with the scan's photo of the room.
     CameraDrift,
@@ -270,6 +273,7 @@ impl LabRequest {
             Self::State
                 | Self::Camera { .. }
                 | Self::CameraInfo
+                | Self::Rig
                 | Self::CameraDrift
                 | Self::Projector { .. }
                 | Self::Ui

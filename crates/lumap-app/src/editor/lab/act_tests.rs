@@ -645,3 +645,70 @@ fn lab_core_submits_without_http_server_and_answers_vision_routes() {
         other => panic!("expected Json reply, got {other:?}"),
     }
 }
+
+#[test]
+fn rig_route_reports_holder_and_lab_scan_closes_sheet_on_finish() {
+    use lumap_control::lab::{LabRequest, Reply};
+    let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    let ctx = egui::Context::default();
+    let now = Instant::now();
+
+    // Idle rig reports not busy and holder == null.
+    let rx_idle = app.lab.submit(LabRequest::Rig);
+    let mut lab = std::mem::take(&mut app.lab);
+    lab.tick(&mut app, &ctx, now);
+    app.lab = lab;
+    match rx_idle.try_recv().unwrap() {
+        Reply::Json(v) => {
+            assert_eq!(v["busy"], false);
+            assert!(v["holder"].is_null());
+            assert_eq!(v["holds"]["camera_hold"], false);
+        }
+        other => panic!("expected Json reply, got {other:?}"),
+    }
+
+    // Active camera_hold reports holder == "camera_hold" with remaining seconds.
+    app.live.camera_hold = Some(now + std::time::Duration::from_secs(5));
+    let rx_held = app.lab.submit(LabRequest::Rig);
+    let mut lab = std::mem::take(&mut app.lab);
+    lab.tick(&mut app, &ctx, now);
+    app.lab = lab;
+    match rx_held.try_recv().unwrap() {
+        Reply::Json(v) => {
+            assert_eq!(v["busy"], true);
+            assert_eq!(v["holder"], "camera_hold");
+            assert_eq!(v["holds"]["camera_hold"], true);
+            assert!(v["holds"]["hold_remaining_secs"].as_f64().unwrap() > 0.0);
+        }
+        other => panic!("expected Json reply, got {other:?}"),
+    }
+    app.live.camera_hold = None;
+
+    // A lab-started scan closes its sheet automatically when it finishes while keeping scan_outcome.
+    let mut p = demo_project();
+    p.outputs[0].placement = None;
+    let mut scan_app = crate::editor::ui_tests::app(Editor::new(p, None));
+    scan_app
+        .start_scan(crate::editor::scan::Kind::Full, Some("left"), now)
+        .unwrap();
+    scan_app.live.lab_scan = true;
+    assert!(scan_app.panels.scan_sheet);
+    scan_app.cancel_scan();
+    scan_app.tick_scan(now + std::time::Duration::from_millis(16));
+    assert!(
+        !scan_app.panels.scan_sheet,
+        "lab scan must close sheet on finish"
+    );
+    let state = super::images::state(&mut scan_app);
+    assert_eq!(state["scan_outcome"], "cancelled");
+
+    // A manual UI scan leaves its sheet open on completion/cancel.
+    let mut ui_scan = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    ui_scan
+        .start_scan(crate::editor::scan::Kind::Full, Some("left"), now)
+        .unwrap();
+    assert!(!ui_scan.live.lab_scan);
+    ui_scan.cancel_scan();
+    ui_scan.tick_scan(now + std::time::Duration::from_millis(16));
+    assert!(ui_scan.panels.scan_sheet, "manual scan keeps sheet open");
+}

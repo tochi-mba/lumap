@@ -934,3 +934,10 @@ fn activity_route_and_is_mutating_classification() {
         }])
     );
 }
+
+#[test]
+fn rig_route_is_read_only_and_rejects_post() {
+    assert_eq!(ok("GET", "/lab/rig", ""), LabRequest::Rig);
+    assert!(!LabRequest::Rig.is_mutating());
+    assert_eq!(status("POST", "/lab/rig", ""), 405);
+}

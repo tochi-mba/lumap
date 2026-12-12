@@ -398,6 +398,7 @@ impl LabCore {
                 });
             }
             LabRequest::CameraInfo => pending.reply(Reply::Json(images::camera_info(app))),
+            LabRequest::Rig => pending.reply(Reply::Json(images::rig_status(app, now))),
             LabRequest::CameraDrift => self.waits.push(Wait::Drift {
                 pending,
                 until: now + warm::LONGEST,

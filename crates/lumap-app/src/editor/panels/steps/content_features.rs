@@ -116,3 +116,90 @@ pub fn feature_quad(outline: &[lumap_core::geom::Vec2]) -> Option<[[f64; 2]; 4]>
     }
     Some([[x0, y0], [x1, y0], [x1, y1], [x0, y1]])
 }
+
+/// Cached Step 3 hint highlighting the cleanest scanned surface for text or a clock widget.
+pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
+    #[derive(Clone)]
+    struct CachedBest {
+        scan_ptrs: Vec<(String, usize)>,
+        surface_sig: Vec<(String, String, bool, lumap_core::warp::WarpKind)>,
+        best: Option<crate::editor::scan::surface::TextRank>,
+    }
+
+    if editor.project.surfaces.is_empty() {
+        return;
+    }
+    let scan_ptrs: Vec<(String, usize)> = editor
+        .scans
+        .ready()
+        .into_iter()
+        .map(|s| (s.projector.clone(), std::sync::Arc::as_ptr(&s) as usize))
+        .collect();
+    if scan_ptrs.is_empty() {
+        return;
+    }
+    let surface_sig: Vec<_> = editor
+        .project
+        .surfaces
+        .iter()
+        .map(|s| (s.id.clone(), s.output.clone(), s.visible, s.warp.clone()))
+        .collect();
+    let cache_id = egui::Id::NULL.with("lumap-best-text-rank-cache");
+    let best = if let Some(hit) = ui.ctx().data(|d| d.get_temp::<CachedBest>(cache_id)) {
+        if hit.scan_ptrs == scan_ptrs && hit.surface_sig == surface_sig {
+            hit.best
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+    .or_else(|| {
+        let ranked = crate::editor::scan::surface::rank_surfaces_for_text(
+            &editor.scans,
+            &editor.project.surfaces,
+        );
+        let best = ranked
+            .into_iter()
+            .next()
+            .filter(|r| !r.washed && r.score >= 0.45);
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(
+                cache_id,
+                CachedBest {
+                    scan_ptrs,
+                    surface_sig,
+                    best: best.clone(),
+                },
+            );
+        });
+        best
+    });
+    let Some(best) = best else {
+        return;
+    };
+    let selected_already = matches!(
+        &editor.selection,
+        super::super::super::Selection::Surface { id, .. } if id == &best.surface_id
+    );
+    let label = format!("Best for clock/text: {}", best.surface_id);
+    let color = if selected_already {
+        crate::theme::SIGNAL
+    } else {
+        crate::theme::MUTED
+    };
+    if ui
+        .add(egui::Button::new(RichText::new(label).color(color).small()).frame(false))
+        .on_hover_text(format!(
+            "{} · click to select {} for clocks, lyrics, or labels",
+            best.reason, best.surface_id
+        ))
+        .clicked()
+    {
+        editor.selection = super::super::super::Selection::Surface {
+            id: best.surface_id,
+            mask: None,
+        };
+        editor.extra_selected.clear();
+    }
+}

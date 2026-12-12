@@ -62,6 +62,12 @@ impl LumapApp {
             self.editor.apply_gamepad(pad, &mut input);
             self.editor.tick_builtin_game(now, input);
             self.flush_gamepad_rumble();
+            let sfx = self.editor.take_game_sfx();
+            self.live
+                .game_sfx
+                .play_all(&sfx, self.editor.project.blackout, now);
+        } else {
+            self.live.game_sfx.reap();
         }
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;

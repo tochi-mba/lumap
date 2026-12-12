@@ -110,6 +110,8 @@ pub struct LiveState {
     pub(crate) assistant: super::assistant::AssistantState,
     /// Non-blocking microphone wake-word & STT bridge for AI Companion.
     pub(crate) companion_mic: super::state::companion_mic::CompanionMicHub,
+    /// Non-blocking retro game sound-effect synthesizer/player for Room Breaker.
+    pub(crate) game_sfx: super::game_sfx::GameSfxPlayer,
 }
 
 impl LumapApp {
@@ -327,6 +329,9 @@ impl LumapApp {
                     "coverage": session.framing().map(|f| f.coverage),
                 })));
             }
+            if self.live.lab_scan {
+                self.panels.scan_sheet = false;
+            }
             return;
         }
         if !session.finished() || self.live.settled {
@@ -380,6 +385,9 @@ impl LumapApp {
             Phase::Cancelled => Err("The scan was cancelled.".into()),
             Phase::Showing | Phase::Decoding | Phase::Adjust(_) => return,
         });
+        if self.live.lab_scan {
+            self.panels.scan_sheet = false;
+        }
         // If a previous controller beacon was recorded in camera view, re-project it onto the
         // newly scanned projector coordinates now.
         if landed {

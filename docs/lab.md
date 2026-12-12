@@ -160,9 +160,7 @@ action list.
   projector's `scan` in the state lists `troubles`: areas of the camera's picture that were
   camera's picture that were clipped white, whose fine stripes blurred, or that the room's
   light washed out (`washed`: pale surfaces in daylight, which the projector brightens too
-  little for stripes to read), with what to do. The state's `scan_running` says whether a
-  scan is still going (one that ended stays on the sheet until it is closed), and
-  `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`.
+  little for stripes to read), with what to do. The state's `scan_running` says whether a scan is still going, and `scan_outcome` how it ended: `done`, `cancelled` or `failed: why`. A scan the lab starts closes the scan sheet automatically once it finishes (or pauses on an empty camera check) while preserving `scan_outcome` and `warnings` in state.
   A scan the lab starts does not stop for advice about the camera's aim unless the camera
   sees nothing; the advice comes back as `warnings`.
   A full scan then checks its unsure places close up (the manual's "How the scan checks
@@ -249,8 +247,9 @@ action list.
   `X-Lumap-Lab-Client` label (`"Claude"`, or `"Lab"` by default), and whether the operator has
   clicked **Pause the lab** in the top-bar Lab pill (while paused, mutating calls answer HTTP
   `423` while read endpoints keep working).
+- `GET /lab/rig`: reports current rig ownership (`busy`, `holder`: `idle`, `lab`, `operator`, or `manual`, detailed `holds` flags, `hold_remaining_secs`) and camera readiness (`configured`, `frames_seen`, `fresh`, `last_frame_age_ms`) so callers can inspect or wait cleanly without guessing.
 
-Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header. Camera names
+Every raw request needs `X-Lumap-Lab: <token>` and a localhost `Host` header (when HTTP `401` is returned after a lab restart, re-read the lab session file on disk for the new token). Camera names
 never leave the lab: every answer calls each camera by its alias, `camera 1`, `camera 2` (in
 the order `GET /lab/camera.json` lists them), and `{"do": "camera", "device": "camera 2"}`
 chooses one by it. `open` keeps the camera and the open projector windows the lab chose, and
