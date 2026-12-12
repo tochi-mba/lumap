@@ -14,6 +14,7 @@
 
 mod app;
 pub mod files;
+pub mod multicam;
 pub mod sound;
 #[cfg(test)]
 mod sound_tests;

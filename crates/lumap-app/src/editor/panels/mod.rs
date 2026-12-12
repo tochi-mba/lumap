@@ -510,6 +510,8 @@ pub struct PanelState {
     pub cameras_ui: steps::camera::CamerasUiState,
     /// Guided 1-camera walkaround mode state & 3D orbit room preview.
     pub walkaround: super::scan::walkaround::WalkaroundState,
+    /// Guided 2nd-camera placement-by-light wizard state.
+    pub place_by_light: scan::place_by_light::PlaceByLightState,
 }
 
 impl Default for PanelState {
@@ -594,6 +596,7 @@ impl Default for PanelState {
             moved_alert: None,
             cameras_ui: steps::camera::CamerasUiState::default(),
             walkaround: super::scan::walkaround::WalkaroundState::default(),
+            place_by_light: scan::place_by_light::PlaceByLightState::default(),
         }
     }
 }

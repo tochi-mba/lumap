@@ -110,6 +110,7 @@ enum Endpoint {
     Lint,
     GlareCheck,
     PreviewSchedule,
+    PreviewClip,
 }
 
 impl Endpoint {
@@ -160,6 +161,7 @@ impl Endpoint {
             ["", "lab", "lint"] => Self::Lint,
             ["", "lab", "glare_check"] => Self::GlareCheck,
             ["", "lab", "preview", "schedule"] => Self::PreviewSchedule,
+            ["", "lab", "preview_clip"] => Self::PreviewClip,
             _ => return Err(not_found(path)),
         })
     }
@@ -181,7 +183,8 @@ impl Endpoint {
             | Self::AmbientLint
             | Self::Lint
             | Self::GlareCheck
-            | Self::PreviewSchedule => "POST",
+            | Self::PreviewSchedule
+            | Self::PreviewClip => "POST",
             _ => "GET",
         }
     }
@@ -225,6 +228,7 @@ impl Endpoint {
             Self::Lint => super::batch4_routes::parse_wall_lint(query, body)?,
             Self::GlareCheck => super::batch4_routes::parse_glare_check(body)?,
             Self::PreviewSchedule => super::batch4_routes::parse_schedule_preview(body)?,
+            Self::PreviewClip => super::batch4_routes::parse_preview_clip(body)?,
         })
     }
 }

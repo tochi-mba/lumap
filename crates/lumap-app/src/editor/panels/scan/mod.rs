@@ -8,6 +8,7 @@
 mod adjust;
 mod done;
 mod meters;
+pub mod place_by_light;
 mod stage;
 pub mod walkaround_ui;
 

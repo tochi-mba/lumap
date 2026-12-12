@@ -31,6 +31,7 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
                 | Wait::Placed { pending, .. }
                 | Wait::Glare { pending, .. }
                 | Wait::Preview { pending, .. }
+                | Wait::PreviewClip { pending, .. }
                 | Wait::Check { pending, .. }
                 | Wait::Record { pending, .. } => {
                     pending.reply(Reply::Error(409, "Stopped at the editor".into()));
@@ -60,6 +61,7 @@ pub(super) fn sync_and_maybe_stop(waits: &mut Vec<Wait>, app: &mut LumapApp, now
         Wait::Glare { run, .. } => Some(run.progress()),
         Wait::Check { run, .. } => Some(run.progress()),
         Wait::Preview { run, .. } => Some(run.progress()),
+        Wait::PreviewClip { run, .. } => Some(run.progress()),
         Wait::Record { until, count, .. } => {
             let rem = until.saturating_duration_since(now).as_secs_f64().ceil() as u32;
             Some(TaskProgress {
@@ -215,6 +217,20 @@ pub(super) fn advance_run_wait(
                     photo.height,
                     photo.data,
                 ));
+                None
+            }
+            Some(Err(e)) => {
+                pending.reply(Reply::Error(409, e));
+                None
+            }
+        },
+        Wait::PreviewClip { pending, mut run } => match run.tick(app, now) {
+            None => {
+                ctx.request_repaint();
+                Some(Wait::PreviewClip { pending, run })
+            }
+            Some(Ok(json)) => {
+                pending.reply(Reply::Json(json));
                 None
             }
             Some(Err(e)) => {

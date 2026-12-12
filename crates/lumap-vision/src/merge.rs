@@ -407,6 +407,113 @@ pub fn merge_projector_views(views: &[CameraViewInput<'_>]) -> MergedProjectorMa
     }
 }
 
+/// Result of placing and coarse-scanning a second camera (`multicam-place-by-light`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlacementReport {
+    /// Share of projector pixels reached by the new camera that Main missed (`0..=1`).
+    pub added_coverage_fraction: f64,
+    /// Median projector-pixel disagreement in shared overlap (`0.0` when exact).
+    pub median_agreement_px: f64,
+    /// Plain summary such as `"Sees 18% the wall camera cannot; agrees within 0.4 px"`.
+    pub summary: String,
+}
+
+/// Projects REX signal colour `[215, 255, 63, 255]` on every projector pixel no Main camera
+/// pixel reaches, leaving already-seen pixels black (`[0, 0, 0, 255]`).
+#[must_use]
+pub fn unreached_signal_pattern(main_corr: &Correspondence) -> crate::Rgba {
+    let pw = main_corr.proj_w.max(1);
+    let ph = main_corr.proj_h.max(1);
+    let mut reached = vec![false; (pw * ph) as usize];
+    for cy in 0..main_corr.cam_h {
+        for cx in 0..main_corr.cam_w {
+            if let Some(p) = main_corr.get(cx, cy) {
+                let px = p.x.round().clamp(0.0, f64::from(pw - 1)) as u32;
+                let py = p.y.round().clamp(0.0, f64::from(ph - 1)) as u32;
+                reached[(py * pw + px) as usize] = true;
+            }
+        }
+    }
+    let mut data = Vec::with_capacity((pw * ph * 4) as usize);
+    for r in reached {
+        if r {
+            data.extend_from_slice(&[0, 0, 0, 255]);
+        } else {
+            data.extend_from_slice(&[215, 255, 63, 255]);
+        }
+    }
+    crate::Rgba {
+        width: pw,
+        height: ph,
+        data,
+    }
+}
+
+/// Evaluates how much unseen projector area `aux_corr` adds beyond `main_corr` and how tightly
+/// their shared overlap agrees in projector pixels.
+#[must_use]
+pub fn evaluate_second_camera_addition(
+    main_corr: &Correspondence,
+    aux_corr: &Correspondence,
+) -> PlacementReport {
+    let pw = main_corr.proj_w.max(aux_corr.proj_w).max(1);
+    let ph = main_corr.proj_h.max(aux_corr.proj_h).max(1);
+    let total = (pw * ph) as usize;
+    let mut main_reached = vec![false; total];
+    let mut main_px_pos: HashMap<(u32, u32), [f64; 2]> = HashMap::new();
+
+    for cy in 0..main_corr.cam_h {
+        for cx in 0..main_corr.cam_w {
+            if let Some(p) = main_corr.get(cx, cy) {
+                let px = p.x.round().clamp(0.0, f64::from(pw - 1)) as u32;
+                let py = p.y.round().clamp(0.0, f64::from(ph - 1)) as u32;
+                main_reached[(py * pw + px) as usize] = true;
+                main_px_pos.entry((px, py)).or_insert([p.x, p.y]);
+            }
+        }
+    }
+
+    let mut aux_seen = vec![false; total];
+    let mut added = 0usize;
+    let mut errors = Vec::new();
+    for cy in 0..aux_corr.cam_h {
+        for cx in 0..aux_corr.cam_w {
+            if let Some(p) = aux_corr.get(cx, cy) {
+                let px = p.x.round().clamp(0.0, f64::from(pw - 1)) as u32;
+                let py = p.y.round().clamp(0.0, f64::from(ph - 1)) as u32;
+                let idx = (py * pw + px) as usize;
+                if !aux_seen[idx] {
+                    aux_seen[idx] = true;
+                    if !main_reached[idx] {
+                        added += 1;
+                    }
+                    if let Some(&mp) = main_px_pos.get(&(px, py)) {
+                        errors.push((p.x - mp[0]).hypot(p.y - mp[1]));
+                    }
+                }
+            }
+        }
+    }
+
+    let added_coverage_fraction = added as f64 / total.max(1) as f64;
+    let median_agreement_px = if errors.is_empty() {
+        0.0
+    } else {
+        errors.sort_by(f64::total_cmp);
+        errors[errors.len() / 2]
+    };
+    let summary = format!(
+        "Sees {:.0}% the wall camera cannot; agrees within {:.1} px",
+        added_coverage_fraction * 100.0,
+        median_agreement_px
+    );
+    PlacementReport {
+        added_coverage_fraction,
+        median_agreement_px,
+        summary,
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -558,5 +665,34 @@ mod tests {
         let (score, best_cam) = merged.surface_focus_score([2, 2, 16, 16]);
         assert_eq!(best_cam, Some("side"));
         assert!(score > 100.0);
+    }
+
+    #[test]
+    fn unreached_signal_and_placement_report_measure_added_coverage_and_agreement() {
+        let main_corr = identity_corr(20, 20, 0, 12);
+        let pattern = unreached_signal_pattern(&main_corr);
+        // Column x=2 is reached -> black; column x=16 is unreached -> signal [215, 255, 63, 255].
+        let reached_i = (5 * 20 + 2) * 4;
+        assert_eq!(&pattern.data[reached_i..reached_i + 4], &[0, 0, 0, 255]);
+        let unreached_i = (5 * 20 + 16) * 4;
+        assert_eq!(
+            &pattern.data[unreached_i..unreached_i + 4],
+            &[215, 255, 63, 255]
+        );
+
+        let mut side_corr = identity_corr(20, 20, 8, 20);
+        for y in 0..20 {
+            for x in 8..12 {
+                side_corr.proj[(y * 20 + x) as usize] = [x as f32 + 0.3, y as f32];
+            }
+        }
+        let report = evaluate_second_camera_addition(&main_corr, &side_corr);
+        assert!(
+            (report.added_coverage_fraction - 0.40).abs() < 0.02,
+            "{report:?}"
+        );
+        assert!((report.median_agreement_px - 0.3).abs() < 0.1, "{report:?}");
+        assert!(report.summary.contains("40%"));
+        assert!(report.summary.contains("0.3 px"));
     }
 }

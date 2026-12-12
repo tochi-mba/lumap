@@ -356,3 +356,7 @@ optional `IF` conditions, `run_during_show` (off by default during a running sho
 "sunset_evening"}` (or `rule`, `enable`, `disable`, `remove`, `test`) and
 `{"do": "notify", "topic": "alert", "title": "..."}` to trigger notification haptics, lightbar
 flashes, and projector wall toasts cleanly while live.
+
+### `POST /lab/preview_clip` (`motion-preview`)
+Shows a live source (`source`) on `projector` over `seconds` (`0.5..=15.0`) and captures `frames` (`3..=5`, default `4`) fresh camera photos spread across that motion window, returning JSON:
+`{"projector", "source", "seconds", "frames": [{"index", "at_seconds", "width", "height", "png_base64"}, ...]}`.

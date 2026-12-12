@@ -398,6 +398,7 @@ pub fn card(
     );
     controller_scan_controls(ui, editor, state, actions);
     cameras_list_and_add_sheet(ui, editor, hub, state, &names);
+    super::super::scan::place_by_light::row(ui, editor, hub, state);
     super::super::scan::walkaround_ui::section(ui, editor, hub, state);
 }
 

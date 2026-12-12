@@ -22,7 +22,7 @@ mod sync;
 pub mod text_bands;
 pub mod walkaround;
 
-pub use data::{CloseupNote, ScanData, ScanStore, Trouble, TURNED};
+pub use data::{CloseupNote, ScanData, ScanInfo, ScanStore, Trouble, TURNED};
 pub use session::careful::Care;
 pub use session::story::{Pair, Stage, AIM_HOLD};
 pub use session::{DriftReport, Kind, Phase, Progress, ScanSession, CAMERA_MOVED};

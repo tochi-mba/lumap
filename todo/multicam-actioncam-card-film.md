@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: record
 files: [crates/lumap-app/src/editor/record/app.rs]
-depends: [multicam-record-angles]
+depends: []
 added: 2026-12-08
 ---
 The card records 1080p30 while live is 640x360. After a show (reading the card ends live view) offer to copy the take's clip (Sightline's card protocol) and align it by the flash code. See docs/plans/multi-camera.md.

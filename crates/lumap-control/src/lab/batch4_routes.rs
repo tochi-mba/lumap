@@ -46,6 +46,25 @@ fn default_preview_secs() -> f64 {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct PreviewClipBody {
+    projector: String,
+    source: String,
+    #[serde(default = "default_clip_secs")]
+    seconds: f64,
+    #[serde(default = "default_clip_frames")]
+    frames: u8,
+}
+
+fn default_clip_secs() -> f64 {
+    3.0
+}
+
+fn default_clip_frames() -> u8 {
+    4
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct WallLintBody {
     projector: String,
     png_base64: String,
@@ -213,6 +232,23 @@ pub(super) fn parse_wall_lint(query: &[(&str, &str)], body: &[u8]) -> Result<Lab
     })
 }
 
+/// Parses `POST /lab/preview_clip` (`{"projector", "source", "seconds", "frames"}`).
+pub(super) fn parse_preview_clip(body: &[u8]) -> Result<LabRequest, Refusal> {
+    let parsed: PreviewClipBody = serde_json::from_slice(body).map_err(|e| bad_json(&e))?;
+    if !parsed.seconds.is_finite() || !(0.5..=15.0).contains(&parsed.seconds) {
+        return Err((400, "seconds must be between 0.5 and 15.0".into()));
+    }
+    if !(3..=5).contains(&parsed.frames) {
+        return Err((400, "frames must be 3, 4, or 5".into()));
+    }
+    Ok(LabRequest::PreviewClip {
+        projector: id(&parsed.projector, "projector")?,
+        source: id(&parsed.source, "source")?,
+        seconds: parsed.seconds,
+        frames: parsed.frames,
+    })
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
@@ -296,5 +332,34 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.0, 400);
+    }
+
+    #[test]
+    fn preview_clip_route_parses_and_validates() {
+        let req = route(
+            "POST",
+            "/lab/preview_clip",
+            br#"{"projector":"left","source":"campfire","seconds":2.5,"frames":4}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            req,
+            LabRequest::PreviewClip {
+                projector: "left".into(),
+                source: "campfire".into(),
+                seconds: 2.5,
+                frames: 4,
+            }
+        );
+        assert_eq!(
+            route(
+                "POST",
+                "/lab/preview_clip",
+                br#"{"projector":"left","source":"campfire","frames":2}"#
+            )
+            .unwrap_err()
+            .0,
+            400
+        );
     }
 }

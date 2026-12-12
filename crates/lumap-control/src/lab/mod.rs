@@ -286,6 +286,18 @@ pub enum LabRequest {
         /// Seconds to settle on the wall before capture.
         seconds: f64,
     },
+    /// `POST /lab/preview_clip`: show a source on `projector` for `seconds` and return 3 to 5
+    /// fresh photos spread over the duration (`motion-preview`).
+    PreviewClip {
+        /// Target projector id.
+        projector: String,
+        /// Source id to preview on the projector.
+        source: String,
+        /// Total clip duration in seconds (`0.5..=15.0`).
+        seconds: f64,
+        /// Number of fresh snapshots to capture across the clip (`3..=5`).
+        frames: u8,
+    },
 }
 
 impl LabRequest {

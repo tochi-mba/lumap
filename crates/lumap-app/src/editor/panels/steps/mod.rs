@@ -17,6 +17,7 @@ pub mod gamepad_ui;
 pub mod lamp_ui;
 pub mod map;
 mod map_inspector;
+pub mod map_views;
 pub mod now_playing;
 pub mod playlist;
 pub mod record;

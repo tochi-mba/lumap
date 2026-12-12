@@ -24,6 +24,7 @@ pub mod plugin;
 mod policy;
 pub(crate) mod presenter;
 mod preview;
+pub(crate) mod preview_clip;
 pub(crate) mod progress;
 pub(crate) mod rig;
 pub(crate) mod scheduled_preview;
@@ -78,6 +79,10 @@ pub(super) enum Wait {
     Check {
         pending: Pending,
         run: Box<check::Run>,
+    },
+    PreviewClip {
+        pending: Pending,
+        run: Box<preview_clip::Run>,
     },
     Placed {
         pending: Pending,
@@ -677,6 +682,18 @@ impl LabCore {
                     seconds,
                 );
             }
+            LabRequest::PreviewClip {
+                projector,
+                source,
+                seconds,
+                frames,
+            } => match preview_clip::Run::start(app, &projector, &source, seconds, frames) {
+                Ok(run) => self.waits.push(Wait::PreviewClip {
+                    pending,
+                    run: Box::new(run),
+                }),
+                Err(e) => pending.reply(Reply::Error(409, e)),
+            },
         }
     }
 
@@ -838,6 +855,7 @@ impl LabCore {
             other @ (Wait::Closeup { .. }
             | Wait::Placed { .. }
             | Wait::Preview { .. }
+            | Wait::PreviewClip { .. }
             | Wait::Check { .. }
             | Wait::Scan { .. }) => progress::advance_run_wait(app, ctx, other, now),
             Wait::Beacon { pending } => progress::advance_beacon(app, ctx, pending),
