@@ -173,6 +173,9 @@ enum Command {
         /// Output directory for `stage.json` and `stage_template.png`.
         #[arg(long, default_value = "stage-kit")]
         out: PathBuf,
+        /// Also export baked 16-bit UV warp maps, L8 edge-blend masks, and `LumapBakedWarp.shader`.
+        #[arg(long)]
+        baked_warp: bool,
     },
     /// Run a stdio MCP server forwarding Companion tool calls to a running lumap Remote server.
     McpCompanion {
@@ -258,7 +261,11 @@ fn main() -> ExitCode {
             out,
         }) => cli::import_mapping(&project, &mapping, out.as_deref()),
         Some(Command::Mappings) => Ok(cli::list_mappings()),
-        Some(Command::ExportStage { project, out }) => cli::export_stage(&project, &out),
+        Some(Command::ExportStage {
+            project,
+            out,
+            baked_warp,
+        }) => cli::export_stage(&project, &out, baked_warp),
         Some(Command::McpCompanion { remote }) => cli::mcp_companion(&remote),
     };
     match result {

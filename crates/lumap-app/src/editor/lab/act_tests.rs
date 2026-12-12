@@ -135,6 +135,24 @@ fn samples(save_path: &std::path::Path) -> Vec<Action> {
         s(json!({"do": "snap_edges", "surface": "wall-left", "reach": 8.0})),
         s(json!({"do": "make_level", "surface": "wall-left"})),
         s(json!({"do": "pace", "pace": "instant"})),
+        s(json!({"do": "duplicate", "surface": "wall-left"})),
+        s(json!({"do": "lock", "surface": "wall-left", "locked": true})),
+        s(json!({"do": "align", "surface": "wall-left", "op": "flip_h"})),
+        s(json!({"do": "curve", "surface": "wall-left", "curved": true})),
+        s(json!({"do": "mask", "surface": "wall-left", "action": "add"})),
+        s(json!({"do": "scan_control", "verb": "close"})),
+        s(json!({
+            "do": "illusion_viewpoint",
+            "id": "doorway",
+            "name": "Doorway",
+            "pairs": [
+                [[0.1, 0.1], [0.1, 0.1]],
+                [[0.9, 0.1], [0.9, 0.1]],
+                [[0.9, 0.9], [0.9, 0.9]],
+                [[0.1, 0.9], [0.1, 0.9]]
+            ]
+        })),
+        s(json!({"do": "delete", "surface": "wall-left-copy"})),
     ]
 }
 
@@ -644,4 +662,153 @@ fn lab_core_submits_without_http_server_and_answers_vision_routes() {
         }
         other => panic!("expected Json reply, got {other:?}"),
     }
+}
+
+#[test]
+fn rig_route_reports_holder_and_lab_scan_closes_sheet_on_finish() {
+    use lumap_control::lab::{LabRequest, Reply};
+    let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    let ctx = egui::Context::default();
+    let now = Instant::now();
+
+    // Idle rig reports not busy and holder == null.
+    let rx_idle = app.lab.submit(LabRequest::Rig);
+    let mut lab = std::mem::take(&mut app.lab);
+    lab.tick(&mut app, &ctx, now);
+    app.lab = lab;
+    match rx_idle.try_recv().unwrap() {
+        Reply::Json(v) => {
+            assert_eq!(v["busy"], false);
+            assert!(v["holder"].is_null());
+            assert_eq!(v["holds"]["camera_hold"], false);
+        }
+        other => panic!("expected Json reply, got {other:?}"),
+    }
+
+    // Active camera_hold reports holder == "camera_hold" with remaining seconds.
+    app.live.camera_hold = Some(now + std::time::Duration::from_secs(5));
+    let rx_held = app.lab.submit(LabRequest::Rig);
+    let mut lab = std::mem::take(&mut app.lab);
+    lab.tick(&mut app, &ctx, now);
+    app.lab = lab;
+    match rx_held.try_recv().unwrap() {
+        Reply::Json(v) => {
+            assert_eq!(v["busy"], true);
+            assert_eq!(v["holder"], "camera_hold");
+            assert_eq!(v["holds"]["camera_hold"], true);
+            assert!(v["holds"]["hold_remaining_secs"].as_f64().unwrap() > 0.0);
+        }
+        other => panic!("expected Json reply, got {other:?}"),
+    }
+    app.live.camera_hold = None;
+
+    // A lab-started scan closes its sheet automatically when it finishes while keeping scan_outcome.
+    let mut p = demo_project();
+    p.outputs[0].placement = None;
+    let mut scan_app = crate::editor::ui_tests::app(Editor::new(p, None));
+    scan_app
+        .start_scan(crate::editor::scan::Kind::Full, Some("left"), now)
+        .unwrap();
+    scan_app.live.lab_scan = true;
+    assert!(scan_app.panels.scan_sheet);
+    scan_app.cancel_scan();
+    scan_app.tick_scan(now + std::time::Duration::from_millis(16));
+    assert!(
+        !scan_app.panels.scan_sheet,
+        "lab scan must close sheet on finish"
+    );
+    let state = super::images::state(&mut scan_app);
+    assert_eq!(state["scan_outcome"], "cancelled");
+
+    // A manual UI scan leaves its sheet open on completion/cancel.
+    let mut ui_scan = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    ui_scan
+        .start_scan(crate::editor::scan::Kind::Full, Some("left"), now)
+        .unwrap();
+    assert!(!ui_scan.live.lab_scan);
+    ui_scan.cancel_scan();
+    ui_scan.tick_scan(now + std::time::Duration::from_millis(16));
+    assert!(ui_scan.panels.scan_sheet, "manual scan keeps sheet open");
+}
+
+#[test]
+fn lint_route_checks_projector_frame_against_scan_and_blend() {
+    use image::ImageEncoder;
+    let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
+    app.editor.edit(|p| p.outputs[0].blend.left.width = 0.25);
+    let out_id = app.editor.project.outputs[0].id.clone();
+
+    let mut rgba = vec![0u8; 32 * 16 * 4];
+    for y in 0..16 {
+        for x in 0..6 {
+            let k = (y * 32 + x) * 4;
+            rgba[k..k + 4].copy_from_slice(&[240, 240, 240, 255]);
+        }
+    }
+    let mut png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut png)
+        .write_image(&rgba, 32, 16, image::ExtendedColorType::Rgba8)
+        .unwrap();
+
+    match super::lint::handle_frame_lint(&mut app, &out_id, &png) {
+        lumap_control::lab::Reply::Json(v) => {
+            assert_eq!(v["projector"], out_id);
+            let codes: Vec<&str> = v["findings"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|f| f["code"].as_str())
+                .collect();
+            assert!(codes.contains(&"feathered_border"), "{v}");
+        }
+        other => panic!("expected Json reply, got {other:?}"),
+    }
+}
+
+#[test]
+fn editor_ops_mutate_project_and_viewpoints() {
+    let mut app = app(demo_project());
+    let dup: Action =
+        serde_json::from_value(json!({"do": "duplicate", "surface": "wall-left"})).unwrap();
+    let res = run(&mut app, &dup);
+    assert_eq!(res["ok"], json!(true), "{res}");
+    let copy_id = res["result"]["surface"].as_str().unwrap().to_string();
+    assert!(app.editor.project.surface(&copy_id).is_some());
+
+    let lock: Action =
+        serde_json::from_value(json!({"do": "lock", "surface": copy_id, "locked": true})).unwrap();
+    assert_eq!(run(&mut app, &lock)["ok"], json!(true));
+    assert!(app.editor.is_locked(&copy_id));
+
+    let curve: Action =
+        serde_json::from_value(json!({"do": "curve", "surface": copy_id, "curved": true})).unwrap();
+    assert_eq!(run(&mut app, &curve)["ok"], json!(true));
+    assert!(matches!(
+        app.editor.project.surface(&copy_id).unwrap().warp,
+        lumap_core::warp::WarpKind::Bezier(_)
+    ));
+
+    let mask: Action =
+        serde_json::from_value(json!({"do": "mask", "surface": copy_id, "action": "add"})).unwrap();
+    assert_eq!(run(&mut app, &mask)["ok"], json!(true));
+    assert_eq!(app.editor.project.surface(&copy_id).unwrap().masks.len(), 1);
+
+    let vp: Action = serde_json::from_value(json!({
+        "do": "illusion_viewpoint",
+        "id": "sofa",
+        "name": "Sofa",
+        "pairs": [
+            [[0.1, 0.1], [0.2, 0.1]],
+            [[0.9, 0.1], [0.8, 0.1]],
+            [[0.9, 0.9], [0.85, 0.9]],
+            [[0.1, 0.9], [0.15, 0.9]]
+        ]
+    }))
+    .unwrap();
+    assert_eq!(run(&mut app, &vp)["ok"], json!(true));
+    assert!(app.editor.project.viewpoints.iter().any(|v| v.id == "sofa"));
+
+    let del: Action = serde_json::from_value(json!({"do": "delete", "surface": copy_id})).unwrap();
+    assert_eq!(run(&mut app, &del)["ok"], json!(true));
+    assert!(app.editor.project.surface(&copy_id).is_none());
 }

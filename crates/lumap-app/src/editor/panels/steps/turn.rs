@@ -63,7 +63,11 @@ pub fn row(ui: &mut egui::Ui, editor: &mut Editor, hub: &mut CameraHub, device: 
         ui.label(RichText::new(TURNED).color(crate::theme::LIVE).small());
     }
     if let Some(v) = set.filter(|v| *v != view) {
-        editor.edit(move |p| p.camera.view = v);
+        let raw_size = hub
+            .ensure(device, now)
+            .and_then(|s| s.raw())
+            .map(|f| (f.width, f.height));
+        editor.set_camera_view(v, raw_size);
     }
 }
 

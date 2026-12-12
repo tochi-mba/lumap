@@ -115,28 +115,78 @@ pub fn steps(corr: &Correspondence) -> Steps {
     // side, and what one says about the other's place is out by the parallax. The spots in
     // between are the step.
     let mut jump: Vec<Option<f32>> = planes.iter().map(|p| p.as_ref().map(|_| 0.0)).collect();
-    let mut compare = |a: usize, b: usize, between: [usize; 2], d: Vec2| {
+    let score_pair = |a: usize, b: usize, d: Vec2| -> Option<f32> {
         let (Some(pa), Some(pb)) = (&planes[a], &planes[b]) else {
-            return;
+            return None;
         };
-        let apart = says(pa, d)
-            .distance(pb.0)
-            .min(says(pb, d * -1.0).distance(pa.0)) as f32;
-        for i in between {
-            jump[i] = Some(jump[i].map_or(apart, |j| j.max(apart)));
-        }
+        Some(
+            says(pa, d)
+                .distance(pb.0)
+                .min(says(pb, d * -1.0).distance(pa.0)) as f32,
+        )
     };
     let s = f64::from(spacing) * f64::from(APART);
     let k = APART as usize;
-    for y in 0..h {
+    let thresh = JUMP as f32;
+    let mark_peaks_1d = |scores: &[Option<f32>],
+                         step_indices: &mut dyn FnMut(usize) -> usize,
+                         jump: &mut [Option<f32>]| {
+        let mut x = 0usize;
+        while x < scores.len() {
+            if scores[x].is_none_or(|v| v < thresh) {
+                x += 1;
+                continue;
+            }
+            let start = x;
+            while x < scores.len() && scores[x].is_some_and(|v| v >= thresh) {
+                x += 1;
+            }
+            // Pick the maximum score inside this contiguous run, breaking ties near the run centre.
+            let mid = (start + x - 1) as f32 * 0.5;
+            let best = (start..x)
+                .max_by(|&a, &b| {
+                    let va = scores[a].unwrap_or(0.0);
+                    let vb = scores[b].unwrap_or(0.0);
+                    va.total_cmp(&vb).then_with(|| {
+                        let da = (a as f32 - mid).abs();
+                        let db = (b as f32 - mid).abs();
+                        db.total_cmp(&da)
+                    })
+                })
+                .unwrap_or(start);
+            let target = step_indices(best);
+            if let Some(val) = scores[best] {
+                jump[target] = Some(jump[target].map_or(val, |j| j.max(val)));
+            }
+        }
+    };
+
+    if w > k {
+        let mut row_scores = vec![None; w - k];
+        for y in 0..h {
+            for (x, slot) in row_scores.iter_mut().enumerate() {
+                let i = y * w + x;
+                *slot = score_pair(i, i + k, Vec2::new(s, 0.0));
+            }
+            mark_peaks_1d(
+                &row_scores,
+                &mut |px| y * w + (px + k.div_ceil(2)),
+                &mut jump,
+            );
+        }
+    }
+    if h > k {
+        let mut col_scores = vec![None; h - k];
         for x in 0..w {
-            let i = y * w + x;
-            if x + k < w {
-                compare(i, i + k, [i + 1, i + 2], Vec2::new(s, 0.0));
+            for (y, slot) in col_scores.iter_mut().enumerate() {
+                let i = y * w + x;
+                *slot = score_pair(i, i + k * w, Vec2::new(0.0, s));
             }
-            if y + k < h {
-                compare(i, i + k * w, [i + w, i + 2 * w], Vec2::new(0.0, s));
-            }
+            mark_peaks_1d(
+                &col_scores,
+                &mut |py| (py + k.div_ceil(2)) * w + x,
+                &mut jump,
+            );
         }
     }
     Steps {
@@ -224,5 +274,16 @@ mod tests {
         let on_wall = found.along(&rect(170.0, 20.0, 220.0, 50.0));
         assert!(on_wall < 0.05, "{on_wall}");
         assert_eq!(found.along(&[]), 0.0);
+    }
+
+    #[test]
+    fn step_band_is_one_spot_wide_along_a_crossing() {
+        let found = steps(&room());
+        // Walk horizontally across the box's left edge (x = 90) along y = 90: only the peak spot
+        // is marked instead of smearing across four spots.
+        let lit = (10..=20)
+            .filter(|sx| found.is_step(Vec2::new(f64::from(*sx) * f64::from(SPACING) + 3.0, 90.0)))
+            .count();
+        assert_eq!(lit, 1, "expected 1-spot-wide step crossing, got {lit}");
     }
 }

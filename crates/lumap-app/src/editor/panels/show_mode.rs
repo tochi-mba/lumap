@@ -111,7 +111,7 @@ pub fn show_mode_screen(
                                 )
                                 .clicked()
                             {
-                                editor.cue_go_next(clock);
+                                editor.cue_go_with_countdown(None, clock);
                             }
                             ui.vertical(|ui| {
                                 ui.add(

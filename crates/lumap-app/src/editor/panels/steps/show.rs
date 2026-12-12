@@ -125,8 +125,13 @@ fn go_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     } else {
         54.0
     };
+    let cd_rem = editor.countdown_remaining(now).map(|(rem, _, _)| rem);
+    let go_label = match cd_rem {
+        Some(rem) => format!("GO NOW ({:.0} s)", rem.ceil().max(1.0)),
+        None => "GO".to_string(),
+    };
     let go = egui::Button::new(
-        RichText::new("GO")
+        RichText::new(go_label)
             .size(28.0)
             .family(crate::theme::strong_family())
             .color(crate::theme::INK),
@@ -136,11 +141,51 @@ fn go_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     .corner_radius(egui::CornerRadius::same(10))
     .min_size(egui::vec2(ui.available_width(), go_h));
     if ui
-        .add_enabled(next.is_some(), go)
+        .add_enabled(next.is_some() || cd_rem.is_some(), go)
         .on_hover_text("Fade to the next cue (Space)")
         .clicked()
     {
-        editor.cue_go_next(now);
+        editor.cue_go_with_countdown(None, now);
+    }
+    if cd_rem.is_some() && ui.small_button("Cancel countdown").clicked() {
+        editor.cancel_countdown();
+    }
+    let mut cd = editor.project.countdown.clone();
+    let mut cd_changed = false;
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .checkbox(&mut cd.enabled, "Countdown")
+            .on_hover_text("Show a countdown on projector outputs before the first GO fires")
+            .changed()
+        {
+            cd_changed = true;
+        }
+        if cd.enabled {
+            if ui
+                .add(
+                    egui::DragValue::new(&mut cd.seconds)
+                        .range(1.0..=120.0)
+                        .speed(0.5)
+                        .suffix(" s"),
+                )
+                .changed()
+            {
+                cd_changed = true;
+            }
+            if ui
+                .add(
+                    egui::TextEdit::singleline(&mut cd.message)
+                        .desired_width(110.0)
+                        .hint_text("Show starting"),
+                )
+                .changed()
+            {
+                cd_changed = true;
+            }
+        }
+    });
+    if cd_changed {
+        editor.edit(move |p| p.countdown = cd);
     }
     let running = editor.transport(now);
     if let Some(t) = &running {

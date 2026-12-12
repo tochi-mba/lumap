@@ -90,6 +90,8 @@ pub struct Flow {
     last: Option<f64>,
     phase: Option<Phase>,
     wait_left: Option<f64>,
+    presence: crate::presence::PresenceFlow,
+    presence_out: crate::presence::PresenceOutput,
 }
 
 impl Flow {
@@ -109,6 +111,30 @@ impl Flow {
     #[must_use]
     pub fn phase(&self) -> Phase {
         self.phase.unwrap_or(Phase::Off)
+    }
+
+    /// Last known wait duration, if waiting.
+    #[must_use]
+    pub fn presence_output(&self) -> crate::presence::PresenceOutput {
+        self.presence_out
+    }
+
+    /// Last detected person coordinates in normalised room space.
+    #[must_use]
+    pub fn presence_pos(&self) -> Option<[f64; 2]> {
+        self.presence.last_pos()
+    }
+
+    /// Advances the room-presence state machine from a cheap camera motion magnitude.
+    pub fn tick_presence(
+        &mut self,
+        now: f64,
+        motion: f64,
+        pos: Option<[f64; 2]>,
+        cfg: &crate::presence::PresenceConfig,
+    ) -> crate::presence::PresenceOutput {
+        self.presence_out = self.presence.tick(now, motion, pos, cfg);
+        self.presence_out
     }
 
     /// Seconds until it starts to come back, while it is waiting.

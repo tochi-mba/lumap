@@ -79,6 +79,7 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
     }
     finish_drag(editor, &halo_resp);
     finish_drag(editor, &color_resp);
+    suggested_text_bands_ui(ui, editor, id, 48);
 }
 
 /// A notifications glow's brightness cap and colour. Its timing is the banner's.
@@ -194,6 +195,137 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
     }
     if let Some(r) = &scale_resp {
         finish_drag(editor, r);
+    }
+    suggested_text_bands_ui(ui, editor, id, 36);
+}
+
+fn suggested_text_bands_ui(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    source_id: &str,
+    min_height_px: u32,
+) {
+    let mut bands = Vec::new();
+    for scan in editor.scans.ready() {
+        bands.extend(crate::editor::scan::text_bands::suggest_text_bands(
+            &scan,
+            min_height_px,
+            2,
+        ));
+    }
+    bands.sort_by(|a, b| b.score.total_cmp(&a.score));
+    bands.truncate(3);
+    if bands.is_empty() {
+        return;
+    }
+    ui.add_space(4.0);
+    ui.label(RichText::new("Flat sharp bands for text").weak().small());
+    let mut chosen = None;
+    for b in bands {
+        if ui
+            .small_button(format!("Use {} · {}", b.projector, b.label))
+            .on_hover_text("Fits the surface showing this text source into this crisp, flat band")
+            .clicked()
+        {
+            chosen = Some(b);
+        }
+    }
+    if let Some(band) = chosen {
+        let corners = band.quad_corners();
+        let src = source_id.to_string();
+        let proj = band.projector.clone();
+        editor.edit(move |p| {
+            let sid = p
+                .surfaces
+                .iter()
+                .find(|s| s.source == src)
+                .map(|s| s.id.clone())
+                .or_else(|| {
+                    p.ambient
+                        .pieces
+                        .iter()
+                        .find(|pc| pc.source == src)
+                        .map(|pc| pc.surface.clone())
+                });
+            if let Some(sid) = sid {
+                if let Some(s) = p.surface_mut(&sid) {
+                    s.output = proj;
+                    s.warp = lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad { corners });
+                }
+            }
+        });
+        editor.status = format!("Placed {source_id} on crisp band ({})", band.label);
+    }
+}
+
+/// Compact inspector controls for built-in [`SourceKind::Pet`] and [`SourceKind::Illusion`].
+pub fn pet_or_illusion_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    kind: &SourceKind,
+) {
+    match kind {
+        SourceKind::Pet(cfg) => {
+            use lumap_core::pet::{PetMood, PetPose};
+            ui.separator();
+            let mut next = cfg.clone();
+            let mut changed = false;
+            egui::ComboBox::from_label("Pose")
+                .selected_text(next.pose.label())
+                .show_ui(ui, |ui| {
+                    for p in PetPose::ALL {
+                        changed |= ui.selectable_value(&mut next.pose, p, p.label()).changed();
+                    }
+                });
+            egui::ComboBox::from_label("Mood")
+                .selected_text(next.mood.label())
+                .show_ui(ui, |ui| {
+                    for m in PetMood::ALL {
+                        changed |= ui.selectable_value(&mut next.mood, m, m.label()).changed();
+                    }
+                });
+            let pos_r = ui.add(egui::Slider::new(&mut next.position, 0.0..=1.0).text("Path"));
+            changed |= pos_r.changed();
+            if changed {
+                editor.edit_source_live(id, false, |k| *k = SourceKind::Pet(next));
+            }
+            finish_drag(editor, &pos_r);
+        }
+        SourceKind::Illusion(cfg) => {
+            use lumap_core::illusion::IllusionShape;
+            ui.separator();
+            let mut next = cfg.clone();
+            let mut changed = false;
+            egui::ComboBox::from_label("3D Shape")
+                .selected_text(next.shape.label())
+                .show_ui(ui, |ui| {
+                    for s in IllusionShape::ALL {
+                        changed |= ui.selectable_value(&mut next.shape, s, s.label()).changed();
+                    }
+                });
+            let vps = editor.project.viewpoints.clone();
+            let vp_label = vps
+                .iter()
+                .find(|v| v.id == next.viewpoint)
+                .map_or("(none)", |v| v.name.as_str());
+            egui::ComboBox::from_label("Viewpoint")
+                .selected_text(vp_label)
+                .show_ui(ui, |ui| {
+                    for vp in &vps {
+                        changed |= ui
+                            .selectable_value(&mut next.viewpoint, vp.id.clone(), &vp.name)
+                            .changed();
+                    }
+                });
+            let r_resp = ui.add(egui::Slider::new(&mut next.radius, 0.05..=0.45).text("Radius"));
+            changed |= r_resp.changed();
+            if changed {
+                editor.edit_source_live(id, false, |k| *k = SourceKind::Illusion(next));
+            }
+            finish_drag(editor, &r_resp);
+        }
+        _ => {}
     }
 }
 

@@ -49,6 +49,7 @@ pub mod studio;
 pub mod trace;
 pub mod trouble;
 pub mod unreached;
+pub mod wall_lint;
 pub mod wand;
 
 pub use image::{Gray, Rgba};

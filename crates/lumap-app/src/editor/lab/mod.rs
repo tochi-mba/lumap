@@ -12,6 +12,7 @@ mod batch;
 mod check;
 mod closeup;
 mod drawn;
+mod editor_ops;
 mod game;
 pub(crate) mod glare;
 pub(crate) mod guard;
@@ -25,6 +26,7 @@ pub(crate) mod presenter;
 mod preview;
 pub(crate) mod progress;
 pub(crate) mod rig;
+pub(crate) mod scheduled_preview;
 pub(crate) mod warm;
 
 use super::LumapApp;
@@ -145,6 +147,8 @@ pub struct LabCore {
     waits: Vec<Wait>,
     /// Queued `POST /lab/preview` requests, drained serially one at a time.
     preview_queue: VecDeque<(Pending, String, Vec<u8>, f64)>,
+    /// Queued dark-hour scheduled previews (`POST /lab/preview/schedule`).
+    pub(crate) scheduled_previews: scheduled_preview::ScheduledPreviewQueue,
     dir: PathBuf,
     /// The cameras whose names lab answers hide, as last told to the server.
     cameras: Vec<(String, String)>,
@@ -177,6 +181,7 @@ impl LabCore {
             inbox: Vec::new(),
             waits: Vec::new(),
             preview_queue: VecDeque::new(),
+            scheduled_previews: scheduled_preview::ScheduledPreviewQueue::default(),
             dir: lab_dir(),
             cameras: Vec::new(),
             busy_timeout: guard::BUSY_WAIT,
@@ -398,6 +403,7 @@ impl LabCore {
                 });
             }
             LabRequest::CameraInfo => pending.reply(Reply::Json(images::camera_info(app))),
+            LabRequest::Rig => pending.reply(Reply::Json(images::rig_status(app, now))),
             LabRequest::CameraDrift => self.waits.push(Wait::Drift {
                 pending,
                 until: now + warm::LONGEST,
@@ -582,21 +588,25 @@ impl LabCore {
                 projector,
                 points,
                 normalized,
-            } => pending.reply(images::vision_to_projector(
-                app, &projector, &points, normalized,
-            )),
+            } => {
+                pending.reply(images::vision_to_projector(
+                    app, &projector, &points, normalized,
+                ));
+            }
             LabRequest::VisionSnap {
                 projector,
                 points,
                 reach,
                 step,
-            } => pending.reply(images::vision_snap(app, &projector, &points, reach, &step)),
+            } => {
+                pending.reply(images::vision_snap(app, &projector, &points, reach, &step));
+            }
             LabRequest::CompanionView { patch } => {
-                pending.reply(images::companion_view(app, &patch, now));
+                pending.reply(images::companion_view(app, &patch, now))
             }
             LabRequest::CompanionZones => pending.reply(images::companion_zones(app)),
             LabRequest::CompanionEvents { since } => {
-                pending.reply(images::companion_events(app, since));
+                pending.reply(images::companion_events(app, since))
             }
             LabRequest::Logs { lines, level, grep } => {
                 let lines = crate::logging::recent(lines as usize, level.to_log(), grep.as_deref());
@@ -606,10 +616,13 @@ impl LabCore {
                 })));
             }
             LabRequest::Activity { since } => {
-                pending.reply(activity::activity_reply(&app.panels.lab, since));
+                pending.reply(activity::activity_reply(&app.panels.lab, since))
             }
             LabRequest::AmbientLint { surface, png } => {
-                pending.reply(lint::handle_request(app, &surface, png.as_deref()));
+                pending.reply(lint::handle_request(app, &surface, png.as_deref()))
+            }
+            LabRequest::LintFrame { projector, png } => {
+                pending.reply(lint::handle_frame_lint(app, &projector, &png))
             }
             LabRequest::GlareCheck {
                 projector,
@@ -618,6 +631,22 @@ impl LabCore {
                 if let Some(w) = glare::start_wait(app, pending, &projector, white_field) {
                     self.waits.push(w);
                 }
+            }
+            LabRequest::SchedulePreview {
+                projector,
+                hour,
+                lock_exposure,
+                seconds,
+            } => {
+                scheduled_preview::handle_request(
+                    &mut self.scheduled_previews,
+                    app,
+                    pending,
+                    &projector,
+                    hour,
+                    lock_exposure,
+                    seconds,
+                );
             }
         }
     }
@@ -913,74 +942,12 @@ impl LabCore {
                     Some(Wait::Input { pending })
                 }
             }
-            Wait::Closeup { pending, mut run } => match run.tick(app, now) {
-                None => {
-                    ctx.request_repaint();
-                    Some(Wait::Closeup { pending, run })
-                }
-                Some(Ok(json)) => {
-                    pending.reply(Reply::Json(json));
-                    None
-                }
-                Some(Err(e)) => {
-                    pending.reply(Reply::Error(500, e));
-                    None
-                }
-            },
-            Wait::Placed { pending, mut run } => match run.tick(app, now) {
-                None => {
-                    ctx.request_repaint();
-                    Some(Wait::Placed { pending, run })
-                }
-                Some(Ok(json)) => {
-                    pending.reply(Reply::Json(json));
-                    None
-                }
-                Some(Err(e)) => {
-                    pending.reply(Reply::Error(500, e));
-                    None
-                }
-            },
             Wait::Glare { pending, run } => glare::advance_wait(app, ctx, pending, run, now),
-            Wait::Preview { pending, mut run } => match run.tick(app, now) {
-                None => {
-                    ctx.request_repaint();
-                    Some(Wait::Preview { pending, run })
-                }
-                Some(Ok(photo)) => {
-                    pending.reply(images::png_reply(photo.width, photo.height, photo.data));
-                    None
-                }
-                Some(Err(e)) => {
-                    pending.reply(Reply::Error(409, e));
-                    None
-                }
-            },
-            Wait::Check { pending, mut run } => match run.tick(app, now) {
-                None => {
-                    ctx.request_repaint();
-                    Some(Wait::Check { pending, run })
-                }
-                Some(Ok(json)) => {
-                    pending.reply(Reply::Json(json));
-                    None
-                }
-                Some(Err(e)) => {
-                    pending.reply(Reply::Error(500, e));
-                    None
-                }
-            },
-            Wait::Scan { pending } => match app.scan_outcome() {
-                None => Some(Wait::Scan { pending }),
-                Some(Ok(json)) => {
-                    pending.reply(Reply::Json(json));
-                    None
-                }
-                Some(Err(e)) => {
-                    pending.reply(Reply::Error(500, e));
-                    None
-                }
-            },
+            other @ (Wait::Closeup { .. }
+            | Wait::Placed { .. }
+            | Wait::Preview { .. }
+            | Wait::Check { .. }
+            | Wait::Scan { .. }) => progress::advance_run_wait(app, ctx, other, now),
             Wait::Beacon { pending } => progress::advance_beacon(app, ctx, pending),
             Wait::Record {
                 pending,

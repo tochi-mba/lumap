@@ -2,7 +2,7 @@
 //! one is on screen.
 
 pub mod ambient;
-mod ambient_inspectors;
+pub mod ambient_inspectors;
 pub mod camera;
 mod companion_canvas;
 pub mod companion_ui;

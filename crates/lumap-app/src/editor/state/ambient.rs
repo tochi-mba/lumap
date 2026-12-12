@@ -96,7 +96,8 @@ impl Command<Project> for SetAmbient {
 impl Editor {
     /// How much of the ambient scene is on the wall, 0 to 1.
     pub fn ambient_mix(&self) -> f64 {
-        (self.ambient.mix() * self.power.ambient_scale).clamp(0.0, 1.0)
+        (self.ambient.mix() * self.power.ambient_scale * self.ambient.presence_output().level_scale)
+            .clamp(0.0, 1.0)
     }
 
     /// Seconds the ambient scene has been fully on the wall with nobody touching anything
@@ -238,11 +239,14 @@ impl Editor {
         } else {
             self.ambient_on_since = None;
         }
+        let presence_out = self.ambient.presence_output();
         if was != self.ambient.showing() {
             self.ambient_feedback();
         }
-        // Its sounds follow visual mix (including GO leave fade and blackout) without clicks.
+        // Its sounds follow visual mix (including GO leave fade, blackout, and presence) smoothly.
         let base = self.base_dir();
+        self.ambient_sound
+            .set_presence(presence_out.level_scale, self.ambient.presence_pos());
         self.ambient_sound.tick_mix(
             &self.project,
             &base,
@@ -486,6 +490,10 @@ impl Editor {
             style_pack: old.and_then(|o| o.style_pack),
             ..Piece::new(&id, &put.surface, &source)
         };
+        self.check_ambient_piece_travel(
+            &piece,
+            made.as_ref().or_else(|| p.source(&source).map(|s| &s.kind)),
+        )?;
         self.edit_ambient(|p| {
             if let Some(kind) = made {
                 p.sources.retain(|s| s.id != source);
@@ -712,6 +720,72 @@ impl Editor {
         self.invalidate_frame_scenes();
         self.status = format!("Ambient preset \"{}\" is live on the wall", preset.label());
         true
+    }
+
+    fn check_ambient_piece_travel(
+        &self,
+        piece: &Piece,
+        source_kind: Option<&SourceKind>,
+    ) -> Result<(), String> {
+        use lumap_core::project::ambient_sound::{check_track_travel, TrackPoint};
+        let base = self.base_dir();
+        let (w, h) = self
+            .project
+            .surface(&piece.surface)
+            .and_then(|s| self.project.output(&s.output))
+            .map_or((1920.0, 1080.0), |o| {
+                (f64::from(o.width.max(1)), f64::from(o.height.max(1)))
+            });
+
+        let mut checks: Vec<(std::path::PathBuf, bool)> = Vec::new();
+        if let Some(track) = piece.sound.as_ref().and_then(|s| s.track.as_ref()) {
+            checks.push((
+                lumap_sources::resolve(&track.to_string_lossy(), &base),
+                true,
+            ));
+        }
+        let media_path = match source_kind {
+            Some(SourceKind::Video { path, .. } | SourceKind::Sequence { path, .. }) => Some(path),
+            _ => None,
+        };
+        if let Some(rel) = media_path {
+            let resolved = lumap_sources::resolve(rel, &base);
+            if let Some(stem) = resolved.file_stem().and_then(|s| s.to_str()) {
+                checks.push((resolved.with_file_name(format!("{stem}.track.json")), false));
+            }
+            if let Some(parent) = resolved.parent() {
+                checks.push((parent.join("track.json"), false));
+            }
+        }
+
+        let mut seen_paths = std::collections::HashSet::new();
+        for (path, explicit) in checks {
+            if !seen_paths.insert(path.clone()) {
+                continue;
+            }
+            if !path.is_file() {
+                if explicit {
+                    return Err(format!("missing ambient track file: {}", path.display()));
+                }
+                continue;
+            }
+            let text = std::fs::read_to_string(&path)
+                .map_err(|e| format!("cannot read track {}: {e}", path.display()))?;
+            let track: Vec<TrackPoint> = serde_json::from_str(&text)
+                .map_err(|e| format!("invalid track JSON {}: {e}", path.display()))?;
+            let breaks = check_track_travel(&track, w, h);
+            if !breaks.is_empty() {
+                let first = &breaks[0];
+                return Err(format!(
+                    "ambient track {} failed travel check ({} break(s)): [{}] {}",
+                    path.display(),
+                    breaks.len(),
+                    first.kind,
+                    first.message
+                ));
+            }
+        }
+        Ok(())
     }
 }
 

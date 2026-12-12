@@ -139,6 +139,56 @@ impl CameraView {
         };
         Some(self.turned(by))
     }
+
+    /// Maps a normalised coordinate `p` in `self`'s upright picture to its corresponding
+    /// normalised coordinate in `to`'s upright picture, optionally using the raw camera frame
+    /// size `raw` when either view crops black bars.
+    #[must_use]
+    pub fn remap_norm(&self, to: Self, p: Vec2, raw: Option<(u32, u32)>) -> Vec2 {
+        if *self == to || !p.is_finite() {
+            return p;
+        }
+        let raw_dim = raw.unwrap_or_else(|| {
+            let max_edge = self
+                .crop
+                .into_iter()
+                .chain(to.crop)
+                .fold((1000u32, 1000u32), |(mw, mh), [_, _, r, b]| {
+                    (mw.max(r), mh.max(b))
+                });
+            (max_edge.0.max(1), max_edge.1.max(1))
+        });
+        let [l, t, r, b] = self.kept(raw_dim);
+        let (cw, ch) = (
+            f64::from(r.saturating_sub(l).max(1)),
+            f64::from(b.saturating_sub(t).max(1)),
+        );
+        let ux = if self.mirror { 1.0 - p.x } else { p.x };
+        let uy = p.y;
+        let (sx, sy) = match self.quarter_turns() {
+            1 => (uy, 1.0 - ux),
+            2 => (1.0 - ux, 1.0 - uy),
+            3 => (1.0 - uy, ux),
+            _ => (ux, uy),
+        };
+        let rx = f64::from(l) + sx * cw;
+        let ry = f64::from(t) + sy * ch;
+
+        let [tl, tt, tr, tb] = to.kept(raw_dim);
+        let (tcw, tch) = (
+            f64::from(tr.saturating_sub(tl).max(1)),
+            f64::from(tb.saturating_sub(tt).max(1)),
+        );
+        let (tsx, tsy) = ((rx - f64::from(tl)) / tcw, (ry - f64::from(tt)) / tch);
+        let (vx, vy) = match to.quarter_turns() {
+            1 => (1.0 - tsy, tsx),
+            2 => (1.0 - tsx, 1.0 - tsy),
+            3 => (tsy, 1.0 - tsx),
+            _ => (tsx, tsy),
+        };
+        let vx = if to.mirror { 1.0 - vx } else { vx };
+        Vec2::new(vx.clamp(0.0, 1.0), vy.clamp(0.0, 1.0))
+    }
 }
 
 /// The clockwise turn (0, 90, 180 or 270) that makes `down`, a direction in a picture (y
@@ -304,5 +354,29 @@ mod tests {
         assert_eq!(toml::from_str::<CameraView>(&text).unwrap(), view);
         let plain: CameraView = toml::from_str("").unwrap();
         assert!(plain.is_plain());
+    }
+
+    #[test]
+    fn remap_norm_round_trips_across_all_views() {
+        let raw = (64, 36);
+        let pt = Vec2::new(0.25, 0.75);
+        for from in every_view() {
+            for to in every_view() {
+                if from.crop != to.crop {
+                    continue;
+                }
+                let moved = from.remap_norm(to, pt, Some(raw));
+                let back = to.remap_norm(from, moved, Some(raw));
+                assert!(back.distance(pt) < 1e-9, "{from:?} -> {to:?}: {back:?}");
+            }
+        }
+        let plain = CameraView::default();
+        let cw90 = CameraView { turn: 90, ..plain };
+        // Normalized top-left `(0.1, 0.2)` rotates 90 deg clockwise to `(0.8, 0.1)`.
+        let rot = plain.remap_norm(cw90, Vec2::new(0.1, 0.2), None);
+        assert!(
+            (rot.x - 0.8).abs() < 1e-9 && (rot.y - 0.1).abs() < 1e-9,
+            "{rot:?}"
+        );
     }
 }

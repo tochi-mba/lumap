@@ -70,6 +70,11 @@
   }
   .pct { font-size: 12px; color: var(--muted); min-width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
   input[type=range] { flex: 1; accent-color: var(--signal); height: 24px; }
+  input[type=color] {
+    width: 44px; height: 28px; padding: 2px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--ink); cursor: pointer;
+  }
+  .dimmed { opacity: .48; }
   input[type=text] {
     width: 100%; font: inherit; font-size: 14px; color: var(--text);
     background: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px;
@@ -219,24 +224,38 @@
       <div id="ambient-empty" class="empty">No ambient pieces in this show yet.</div>
     </div>
     <div class="card" id="lamp-card">
-      <h2>Room lamp</h2>
-      <div class="chips" id="lamp-modes">
-        <button class="chip" data-mode-wire="follow_show" data-mode-label="Follow show">Follow show</button>
-        <button class="chip" data-mode-wire="ambient" data-mode-label="Ambient lamp">Ambient</button>
-        <button class="chip" data-mode-wire="manual" data-mode-label="Manual lamp">Manual</button>
-        <button class="chip" data-mode-wire="off" data-mode-label="Lamp off">Off</button>
-      </div>
-      <div class="row">
-        <label for="lamp-brightness">Lamp level</label>
-        <input type="range" id="lamp-brightness" min="0" max="1" step="0.01" value="1">
-        <span id="lamp-brightness-pct" class="pct">100%</span>
-      </div>
-      <div class="swatches" id="lamp-swatches">
-        <button class="swatch" data-rgb="255,188,110" aria-label="Warm candle" style="background:#ffbc6e"></button>
-        <button class="swatch" data-rgb="215,255,63" aria-label="Signal lime" style="background:#d7ff3f"></button>
-        <button class="swatch" data-rgb="205,232,255" aria-label="Daylight" style="background:#cde8ff"></button>
-        <button class="swatch" data-rgb="255,119,77" aria-label="Ember" style="background:#ff774d"></button>
-        <button class="swatch" data-rgb="96,178,255" aria-label="Azure" style="background:#60b2ff"></button>
+      <h2>Room lamp <span id="lamp-state"></span></h2>
+      <div id="lamp-blackout-note" class="empty" hidden>Blackout is active: room lamp stays off until blackout ends.</div>
+      <div id="lamp-controls">
+        <div class="chips" id="lamp-modes">
+          <button class="chip" data-mode-wire="follow_show" data-mode-label="Follow show">Follow show</button>
+          <button class="chip" data-mode-wire="ambient" data-mode-label="Ambient lamp">Ambient</button>
+          <button class="chip" data-mode-wire="manual" data-mode-label="Manual lamp">Manual</button>
+          <button class="chip" data-mode-wire="off" data-mode-label="Lamp off">Off</button>
+        </div>
+        <div class="chips" id="lamp-effects" aria-label="Lamp effect">
+          <button class="chip" data-effect-wire="solid" data-effect-label="Solid">Solid</button>
+          <button class="chip" data-effect-wire="breathe" data-effect-label="Breathe">Breathe</button>
+          <button class="chip" data-effect-wire="candle" data-effect-label="Candle">Candle</button>
+          <button class="chip" data-effect-wire="pulse" data-effect-label="Pulse">Pulse</button>
+        </div>
+        <div class="row">
+          <label for="lamp-brightness">Lamp level</label>
+          <input type="range" id="lamp-brightness" min="0" max="1" step="0.01" value="1">
+          <span id="lamp-brightness-pct" class="pct">100%</span>
+        </div>
+        <div class="row">
+          <label for="lamp-color">Custom colour</label>
+          <input type="color" id="lamp-color" value="#e86f2c" aria-label="Room lamp colour">
+          <span id="lamp-color-hex" class="pct">#e86f2c</span>
+        </div>
+        <div class="swatches" id="lamp-swatches">
+          <button class="swatch" data-rgb="255,188,110" aria-label="Warm candle" style="background:#ffbc6e"></button>
+          <button class="swatch" data-rgb="215,255,63" aria-label="Signal lime" style="background:#d7ff3f"></button>
+          <button class="swatch" data-rgb="205,232,255" aria-label="Daylight" style="background:#cde8ff"></button>
+          <button class="swatch" data-rgb="255,119,77" aria-label="Ember" style="background:#ff774d"></button>
+          <button class="swatch" data-rgb="96,178,255" aria-label="Azure" style="background:#60b2ff"></button>
+        </div>
       </div>
     </div>
     <div class="card" id="notify-card">
@@ -586,15 +605,34 @@ function render() {
     document.getElementById('ambient-state').textContent = '';
   }
 
+  const blackout = !!p['/show/blackout'];
+  document.getElementById('lamp-blackout-note').hidden = !blackout;
+  document.getElementById('lamp-controls').classList.toggle('dimmed', blackout);
+  document.getElementById('lamp-state').textContent = blackout ? 'blackout' : '';
   const lampMode = String(p['/lightbar/mode'] || '');
   document.querySelectorAll('#lamp-modes button').forEach(btn => {
     const match = btn.dataset.modeLabel === lampMode || btn.dataset.modeWire === lampMode;
+    btn.classList.toggle('lit', match);
+  });
+  const lampEffect = String(p['/lightbar/effect'] || '');
+  document.querySelectorAll('#lamp-effects button').forEach(btn => {
+    const match = btn.dataset.effectLabel === lampEffect || btn.dataset.effectWire === lampEffect;
     btn.classList.toggle('lit', match);
   });
   const lampB = p['/lightbar/brightness'] ?? 1;
   if (dragging !== '/lightbar/brightness') {
     document.getElementById('lamp-brightness').value = String(lampB);
     document.getElementById('lamp-brightness-pct').textContent = formatPct(lampB);
+  }
+  if (dragging !== '/lightbar/color') {
+    const toByte = (v, fb) => Math.max(0, Math.min(255, Math.round((typeof v === 'number' ? v : fb) * 255)));
+    const hex = '#' + [
+      toByte(p['/lightbar/r'], 232 / 255),
+      toByte(p['/lightbar/g'], 111 / 255),
+      toByte(p['/lightbar/b'], 44 / 255),
+    ].map(n => n.toString(16).padStart(2, '0')).join('');
+    document.getElementById('lamp-color').value = hex;
+    document.getElementById('lamp-color-hex').textContent = hex;
   }
 
   const c = state.companion || {};
@@ -729,15 +767,33 @@ document.getElementById('ambient-style-pack').addEventListener('change', e => {
   post('/api/ambient/style_pack', { pack: v === 'none' ? null : v });
 });
 
+function sendLampRgb(r, g, b) {
+  setParam('/lightbar/r', r);
+  setParam('/lightbar/g', g);
+  setParam('/lightbar/b', b);
+}
 document.querySelectorAll('#lamp-modes button').forEach(btn => {
   btn.addEventListener('click', () => setParam('/lightbar/mode', btn.dataset.modeWire));
 });
+document.querySelectorAll('#lamp-effects button').forEach(btn => {
+  btn.addEventListener('click', () => setParam('/lightbar/effect', btn.dataset.effectWire));
+});
+const lampColorEl = document.getElementById('lamp-color');
+lampColorEl.addEventListener('pointerdown', () => { dragging = '/lightbar/color'; });
+lampColorEl.addEventListener('input', () => {
+  const hex = lampColorEl.value;
+  document.getElementById('lamp-color-hex').textContent = hex;
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  sendLampRgb(r, g, b);
+});
+lampColorEl.addEventListener('change', () => { dragging = null; });
+lampColorEl.addEventListener('blur', () => { dragging = null; });
 document.querySelectorAll('#lamp-swatches button').forEach(btn => {
   btn.addEventListener('click', () => {
     const [r, g, b] = btn.dataset.rgb.split(',').map(v => parseInt(v, 10) / 255);
-    setParam('/lightbar/r', r);
-    setParam('/lightbar/g', g);
-    setParam('/lightbar/b', b);
+    sendLampRgb(r, g, b);
   });
 });
 

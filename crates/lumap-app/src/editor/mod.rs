@@ -19,6 +19,7 @@ mod e2e_tests;
 mod focus_view;
 pub mod follow;
 mod frame;
+mod game_sfx;
 mod handles;
 mod helpers;
 mod idle;

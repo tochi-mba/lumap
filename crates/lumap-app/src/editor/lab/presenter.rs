@@ -492,6 +492,29 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             fallback: Some("4 Show".into()),
             ..Default::default()
         },
+        Action::Delete { surface, .. } | Action::Duplicate { surface, .. } => Place {
+            step: Some(Step::Map),
+            select: surface.as_ref().map(|id| Selection::Surface {
+                id: id.clone(),
+                mask: None,
+            }),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::Lock { surface, .. }
+        | Action::Align { surface, .. }
+        | Action::Curve { surface, .. }
+        | Action::Mask { surface, .. } => Place {
+            step: Some(Step::Map),
+            select: Some(Selection::Surface {
+                id: surface.clone(),
+                mask: None,
+            }),
+            fallback: Some("2 Map".into()),
+            ..Default::default()
+        },
+        Action::ScanControl { .. } => simple(Some(Step::Setup), "1 Setup", None),
+        Action::IllusionViewpoint { .. } => simple(Some(Step::Content), "3 Content", None),
         Action::Pace { .. } => return None,
     })
 }

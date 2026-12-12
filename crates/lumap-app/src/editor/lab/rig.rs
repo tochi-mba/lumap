@@ -187,7 +187,11 @@ pub fn rotate_camera(
         view = upright::measured(view, upright::raw_bars(&mut app.camera, &device, now));
     }
     if view != old {
-        app.editor.edit(move |p| p.camera.view = view);
+        let raw_size = app
+            .camera_device()
+            .and_then(|d| app.camera.ensure(&d, now).and_then(|s| s.raw()))
+            .map(|f| (f.width, f.height));
+        app.editor.set_camera_view(view, raw_size);
     }
     Ok(json!({
         "degrees": view.degrees(),

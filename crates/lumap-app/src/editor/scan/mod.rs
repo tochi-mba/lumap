@@ -13,10 +13,12 @@ pub mod closer;
 mod data;
 mod detail;
 pub mod preview;
+pub mod reorient;
 pub mod reveal;
 mod session;
 pub mod surface;
 mod sync;
+pub mod text_bands;
 
 pub use data::{CloseupNote, ScanData, ScanStore, Trouble, TURNED};
 pub use session::careful::Care;

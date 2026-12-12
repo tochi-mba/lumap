@@ -667,6 +667,81 @@ pub enum Action {
         /// Execution pace.
         pace: Pace,
     },
+    /// Delete a named surface, cue, or source (or whatever is currently selected).
+    Delete {
+        /// Optional surface id.
+        #[serde(default)]
+        surface: Option<String>,
+        /// Optional cue id.
+        #[serde(default)]
+        cue: Option<String>,
+        /// Optional content source id.
+        #[serde(default)]
+        source: Option<String>,
+    },
+    /// Duplicate a surface or cue (or the currently selected surface).
+    Duplicate {
+        /// Optional surface id.
+        #[serde(default)]
+        surface: Option<String>,
+        /// Optional cue id.
+        #[serde(default)]
+        cue: Option<String>,
+    },
+    /// Lock or unlock a surface against pointer edits.
+    Lock {
+        /// Surface id.
+        surface: String,
+        /// Desired locked flag (defaults to `true`).
+        #[serde(default = "default_true_bool")]
+        locked: bool,
+    },
+    /// Run a surface Align operation (`flip_h`, `flip_v`, `rotate`, `fit`, `center`, `match_aspect`).
+    Align {
+        /// Surface id.
+        surface: String,
+        /// Align operation name.
+        op: String,
+    },
+    /// Toggle a surface between Bezier mesh (`curved: true`) and four corners (`curved: false`).
+    Curve {
+        /// Surface id.
+        surface: String,
+        /// Whether to switch to curved Bezier control points (defaults to `true`).
+        #[serde(default = "default_true_bool")]
+        curved: bool,
+    },
+    /// Add, clear, or invert cutout masks on a surface.
+    Mask {
+        /// Surface id.
+        surface: String,
+        /// Operation (`add`, `clear`, `invert`).
+        action: String,
+        /// Optional polygon vertices `[[u, v], ...]` in surface space for `add`.
+        #[serde(default)]
+        points: Option<Vec<[f64; 2]>>,
+    },
+    /// Control the room-scan session (`start`, `cancel`, `close`, `retry`, `accept`).
+    ScanControl {
+        /// Control verb (`start`, `cancel`, `close`, `retry`, `accept`).
+        verb: String,
+    },
+    /// Register or update a viewer viewpoint for perspective illusion content.
+    IllusionViewpoint {
+        /// Viewpoint identifier.
+        id: String,
+        /// Optional human-readable label.
+        #[serde(default)]
+        name: Option<String>,
+        /// At least 4 `(viewer_uv, projector_uv)` correspondence pairs.
+        pairs: Vec<([f64; 2], [f64; 2])>,
+        /// Optional measured room white point photo filename inside the scan folder.
+        #[serde(default)]
+        white_ref: Option<String>,
+        /// Optional measured room black floor photo filename inside the scan folder.
+        #[serde(default)]
+        black_ref: Option<String>,
+    },
 }
 
 /// Input payload for adding a dead zone via [`Action::Companion`].

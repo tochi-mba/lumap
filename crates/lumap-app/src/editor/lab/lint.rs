@@ -153,3 +153,32 @@ pub(super) fn handle_request(app: &mut LumapApp, surface: &str, png: Option<&[u8
         Err(why) => Reply::Error(409, why),
     }
 }
+
+/// Handles `POST /lab/lint` synchronously by linting a candidate projector PNG frame against
+/// the projector's edge blend, depth steps, scanned edges, pale areas, and focus map.
+pub(super) fn handle_frame_lint(app: &mut LumapApp, projector: &str, png: &[u8]) -> Reply {
+    let Some(output) = app.editor.project.output(projector) else {
+        return Reply::Error(404, format!("No projector {projector}."));
+    };
+    let frame = match decode_png_rgba(png) {
+        Ok(f) => f,
+        Err(why) => return Reply::Error(400, why),
+    };
+    let scan = app.editor.scans.get(projector);
+    let findings =
+        lumap_vision::wall_lint::check_wall_frame(&lumap_vision::wall_lint::WallLintInput {
+            frame: &frame,
+            blend: output.blend,
+            map: scan.as_ref().map(|s| &s.map),
+            steps: scan.as_ref().map(|s| &s.steps),
+            edges: scan.as_ref().map(|s| &s.edges),
+            white: scan.as_ref().map(|s| &s.white),
+            sharp: scan.as_ref().map(|s| &s.sharp),
+        });
+    Reply::Json(json!({
+        "ok": findings.is_empty(),
+        "projector": projector,
+        "count": findings.len(),
+        "findings": findings_json(&findings),
+    }))
+}

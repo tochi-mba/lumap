@@ -43,6 +43,12 @@ pub struct Ambient {
     /// Cohesive style pack applied across all ambient widgets in this scene.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style_pack: Option<crate::style_pack::StylePack>,
+    /// Camera-motion room presence wake/rest/dark configuration.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::presence::PresenceConfig::is_empty"
+    )]
+    pub presence: crate::presence::PresenceConfig,
 }
 
 /// The hours of the local day a piece is shown in, each 0 to 24. A room in daylight needs
@@ -162,6 +168,39 @@ impl Default for Ambient {
             location: None,
             adapt_to_room_light: false,
             style_pack: None,
+            presence: crate::presence::PresenceConfig::default(),
+        }
+    }
+}
+
+/// One individually addressable sub-layer inside a [`Piece`], rendered in list order above
+/// the piece's base source on the same mapped surface.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PieceLayer {
+    /// Unique layer id inside the parent piece.
+    pub id: String,
+    /// Source rendered for this layer.
+    pub source: String,
+    /// Layer opacity in `0.0..=1.0`, multiplied by the parent piece opacity.
+    #[serde(default = "one")]
+    pub opacity: f64,
+    /// Compositing mode for this layer.
+    #[serde(default)]
+    pub blend_mode: BlendMode,
+    /// Whether this layer is drawn.
+    #[serde(default = "yes")]
+    pub visible: bool,
+}
+
+impl PieceLayer {
+    /// Visible opaque layer with normal blending.
+    pub fn new(id: &str, source: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            source: source.to_string(),
+            opacity: 1.0,
+            blend_mode: BlendMode::Normal,
+            visible: true,
         }
     }
 }
@@ -198,6 +237,9 @@ pub struct Piece {
     /// Per-piece style pack override (`None` inherits the scene style pack).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style_pack: Option<crate::style_pack::StylePack>,
+    /// Optional stacked sub-layers with independent live opacity and blend mode.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<PieceLayer>,
 }
 
 fn one() -> f64 {
@@ -234,6 +276,7 @@ impl Piece {
             sound: None,
             backdrop: false,
             style_pack: None,
+            layers: Vec::new(),
         }
     }
 
@@ -345,6 +388,16 @@ impl Ambient {
                         .map_or_else(String::new, |sp| sp.name().to_string()),
                 )
             }),
+            ["piece", id, "layer", lid, what] => {
+                let layer = self
+                    .piece(id)
+                    .and_then(|p| p.layers.iter().find(|l| l.id == *lid))?;
+                match *what {
+                    "opacity" => Some(Number(layer.opacity)),
+                    "visible" => Some(Bool(layer.visible)),
+                    _ => None,
+                }
+            }
             _ => None,
         }
     }
@@ -402,6 +455,18 @@ impl Ambient {
                     _ => None,
                 }
             }
+            ["piece", id, "layer", lid, what] => {
+                let layer = self
+                    .pieces
+                    .iter_mut()
+                    .find(|p| p.id == *id)
+                    .and_then(|p| p.layers.iter_mut().find(|l| l.id == *lid))?;
+                match *what {
+                    "opacity" => Some(num().map(|v| layer.opacity = v.clamp(0.0, 1.0)).is_some()),
+                    "visible" => Some(value.as_bool().map(|v| layer.visible = v).is_some()),
+                    _ => None,
+                }
+            }
             _ => None,
         }
     }
@@ -413,10 +478,17 @@ impl Ambient {
         }
     }
 
-    /// A renamed source keeps its pieces.
+    /// A renamed source keeps its pieces and layers.
     pub(super) fn source_renamed(&mut self, old: &str, new: &str) {
-        for p in self.pieces.iter_mut().filter(|p| p.source == old) {
-            p.source = new.to_string();
+        for p in &mut self.pieces {
+            if p.source == old {
+                p.source = new.to_string();
+            }
+            for layer in &mut p.layers {
+                if layer.source == old {
+                    layer.source = new.to_string();
+                }
+            }
         }
     }
 }
@@ -518,8 +590,9 @@ impl Project {
             })
             .collect();
         let top = self.surfaces.iter().map(|s| s.z).max().unwrap_or(0);
+        let mut next_z = top.saturating_add(1);
         let active = self.ambient_pieces_at_with_sun(hour, today);
-        for (i, &(piece, on)) in active.iter().enumerate() {
+        for &(piece, on) in &active {
             let mut masks = on.masks.clone();
             if piece.backdrop {
                 masks.extend(backdrop_clear_masks(self, &active, piece, on));
@@ -527,17 +600,34 @@ impl Project {
             surfaces.push(Surface {
                 id: format!("ambient-piece-{}", piece.id),
                 source: piece.source.clone(),
-                z: top
-                    .saturating_add(1)
-                    .saturating_add(i32::try_from(i).unwrap_or(i32::MAX)),
+                z: next_z,
                 visible: true,
                 opacity: piece.opacity.clamp(0.0, 1.0) * mix,
                 level: (on.level * self.ambient.level).clamp(0.0, 1.0),
                 blend_mode: piece.blend_mode,
                 locked: true,
-                masks,
+                masks: masks.clone(),
                 ..on.clone()
             });
+            next_z = next_z.saturating_add(1);
+            for layer in &piece.layers {
+                if !layer.visible || layer.opacity <= 0.0 || self.source(&layer.source).is_none() {
+                    continue;
+                }
+                surfaces.push(Surface {
+                    id: format!("ambient-piece-{}-layer-{}", piece.id, layer.id),
+                    source: layer.source.clone(),
+                    z: next_z,
+                    visible: true,
+                    opacity: (piece.opacity * layer.opacity).clamp(0.0, 1.0) * mix,
+                    level: (on.level * self.ambient.level).clamp(0.0, 1.0),
+                    blend_mode: layer.blend_mode,
+                    locked: true,
+                    masks: masks.clone(),
+                    ..on.clone()
+                });
+                next_z = next_z.saturating_add(1);
+            }
         }
         Self {
             schema_version: self.schema_version,
@@ -567,11 +657,16 @@ impl Project {
             .collect();
         let mut keep = keep.into_iter();
         self.ambient.pieces.retain(|_| keep.next().unwrap_or(true));
+        for p in &mut self.ambient.pieces {
+            p.layers.retain(|l| sources.contains(l.source.as_str()));
+        }
         let used: HashSet<String> = self
             .surfaces
             .iter()
             .map(|s| s.source.clone())
-            .chain(self.ambient.pieces.iter().map(|p| p.source.clone()))
+            .chain(self.ambient.pieces.iter().flat_map(|p| {
+                std::iter::once(p.source.clone()).chain(p.layers.iter().map(|l| l.source.clone()))
+            }))
             .collect();
         self.sources
             .retain(|s| !s.id.starts_with(OWN_SOURCE) || used.contains(&s.id));
@@ -580,7 +675,10 @@ impl Project {
 
     /// True when a piece shows this source.
     pub fn ambient_uses_source(&self, id: &str) -> bool {
-        self.ambient.pieces.iter().any(|p| p.source == id)
+        self.ambient
+            .pieces
+            .iter()
+            .any(|p| p.source == id || p.layers.iter().any(|l| l.source == id))
     }
 
     /// Ambient findings. A piece whose surface or source is gone is only a warning: it is

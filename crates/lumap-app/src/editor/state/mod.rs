@@ -326,10 +326,11 @@ pub struct Editor {
     /// Per-piece ambient frame lint findings from `/lab/ambient/lint` and `ambient_put`.
     pub ambient_lint:
         std::collections::HashMap<String, Vec<lumap_vision::ambient_lint::LintFinding>>,
-    /// Latest remote assistant JSON snapshot for the phone UI.
+    /// Phone remote assistant snapshot and queued commands.
     pub(crate) remote_assistant: Option<serde_json::Value>,
-    /// Queued assistant commands sent from the phone remote.
     pub(crate) pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
+    /// Active pre-show countdown waiting to fire GO.
+    pub countdown: Option<music::ActiveCountdown>,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -465,6 +466,7 @@ impl Editor {
             ambient_lint: std::collections::HashMap::new(),
             remote_assistant: None,
             pending_phone_assistant: Vec::new(),
+            countdown: None,
         }
         .with_sources(sources)
     }

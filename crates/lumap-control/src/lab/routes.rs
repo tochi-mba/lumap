@@ -43,6 +43,7 @@ pub fn route(method: &str, path_and_query: &str, body: &[u8]) -> Result<LabReque
             | Endpoint::CompanionView
             | Endpoint::CompanionEvents
             | Endpoint::AmbientLint
+            | Endpoint::Lint
     );
     if let (Some((key, _)), false) = (query.first(), takes_query) {
         return Err((400, format!("{path} takes no query parameter `{key}`")));
@@ -78,6 +79,7 @@ enum Endpoint {
     Act,
     Camera,
     CameraInfo,
+    Rig,
     CameraDrift,
     Projector(String),
     Ui,
@@ -104,7 +106,9 @@ enum Endpoint {
     Logs,
     Activity,
     AmbientLint,
+    Lint,
     GlareCheck,
+    PreviewSchedule,
 }
 
 impl Endpoint {
@@ -115,6 +119,7 @@ impl Endpoint {
             ["", "lab", "act"] => Self::Act,
             ["", "lab", "camera.png"] => Self::Camera,
             ["", "lab", "camera.json"] => Self::CameraInfo,
+            ["", "lab", "rig"] => Self::Rig,
             ["", "lab", "camera", "drift"] => Self::CameraDrift,
             ["", "lab", "projector", file] => Self::Projector(id(png(file, path)?, "projector")?),
             ["", "lab", "ui.png"] => Self::Ui,
@@ -150,7 +155,9 @@ impl Endpoint {
             ["", "lab", "logs"] => Self::Logs,
             ["", "lab", "activity"] => Self::Activity,
             ["", "lab", "ambient", "lint"] => Self::AmbientLint,
+            ["", "lab", "lint"] => Self::Lint,
             ["", "lab", "glare_check"] => Self::GlareCheck,
+            ["", "lab", "preview", "schedule"] => Self::PreviewSchedule,
             _ => return Err(not_found(path)),
         })
     }
@@ -170,7 +177,9 @@ impl Endpoint {
             | Self::VisionToProjector
             | Self::VisionSnap
             | Self::AmbientLint
-            | Self::GlareCheck => "POST",
+            | Self::Lint
+            | Self::GlareCheck
+            | Self::PreviewSchedule => "POST",
             _ => "GET",
         }
     }
@@ -181,6 +190,7 @@ impl Endpoint {
             Self::Act => LabRequest::Act(actions(body)?),
             Self::Camera => camera(query)?,
             Self::CameraInfo => LabRequest::CameraInfo,
+            Self::Rig => LabRequest::Rig,
             Self::CameraDrift => LabRequest::CameraDrift,
             Self::Projector(id) => LabRequest::Projector { id },
             Self::Ui => LabRequest::Ui,
@@ -209,7 +219,9 @@ impl Endpoint {
             Self::Logs => logs(query)?,
             Self::Activity => activity(query)?,
             Self::AmbientLint => super::batch4_routes::parse_ambient_lint(query, body)?,
+            Self::Lint => super::batch4_routes::parse_wall_lint(query, body)?,
             Self::GlareCheck => super::batch4_routes::parse_glare_check(body)?,
+            Self::PreviewSchedule => super::batch4_routes::parse_schedule_preview(body)?,
         })
     }
 }
@@ -600,7 +612,7 @@ fn check_one(action: &Action) -> Option<String> {
         Action::SnapEdges { reach, .. } => reach
             .is_some_and(|r| !r.is_finite() || !(1.0..=24.0).contains(&r))
             .then(|| "reach is in camera pixels, 1 to 24".into()),
-        _ => None,
+        other => super::batch4_routes::check_editor_ops(other),
     }
 }
 

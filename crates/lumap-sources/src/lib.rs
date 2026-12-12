@@ -13,12 +13,14 @@ pub mod clock;
 pub mod companion;
 pub mod companion_rig;
 pub mod generator;
+pub mod illusion;
 pub mod instep;
 pub mod live_input;
 pub mod notice_glow;
 pub mod now_playing;
 pub mod overlay;
 pub mod pattern;
+pub mod pet;
 mod pool;
 pub mod record;
 pub mod room_edges;
@@ -243,6 +245,8 @@ pub trait FrameSource: Send {
     /// Adopts changed settings that do not need the file reopened (generator speed and
     /// colour). Other sources ignore this.
     fn configure(&mut self, _kind: &SourceKind) {}
+    /// Updates project-level state that sources such as [`illusion::IllusionSource`] read.
+    fn configure_project(&mut self, _project: &Project) {}
     /// Applies room-light visual adaptation (bright-room boldness vs night dimming). Other
     /// sources ignore this; [`SourceSet`] also adapts ambient widget outputs when active.
     fn set_room_light(&mut self, _adapt: Option<room_light::LightAdaptation>) {}
@@ -407,6 +411,8 @@ pub fn open_source_with(
         SourceKind::NowPlaying(look) => {
             Ok(Box::new(now_playing::NowPlayingSource::new(look.clone())))
         }
+        SourceKind::Pet(cfg) => Ok(Box::new(pet::PetSource::new(cfg.clone()))),
+        SourceKind::Illusion(cfg) => Ok(Box::new(illusion::IllusionSource::new(cfg.clone()))),
     }
 }
 
@@ -773,6 +779,7 @@ impl SourceSet {
                     src.set_playback(pb);
                 }
                 src.configure(&s.kind);
+                src.configure_project(project);
             }
         }
     }
