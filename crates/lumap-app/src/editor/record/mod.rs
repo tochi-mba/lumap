@@ -13,6 +13,8 @@
 //! undone. Controllers start and stop it the way they fire a cue ([`Ask`]).
 
 mod app;
+pub mod card_film;
+pub mod cut_music;
 pub mod files;
 pub mod multicam;
 pub mod sound;

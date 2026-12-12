@@ -47,6 +47,7 @@ pub mod snap;
 pub mod spots;
 pub mod square;
 pub mod studio;
+pub mod touch;
 pub mod trace;
 pub mod trouble;
 pub mod unreached;

@@ -286,4 +286,366 @@ mod tests {
             .count();
         assert_eq!(lit, 1, "expected 1-spot-wide step crossing, got {lit}");
     }
+
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn triangulates_two_camera_room_lights_it_and_marks_water_level() {
+        let cam_a = CameraPose {
+            origin: [-0.35, 0.0, 0.0],
+            right: [1.0, 0.0, 0.0],
+            down: [0.0, -1.0, 0.0],
+            forward: [0.0, 0.0, 1.0],
+            fx: 90.0,
+            fy: 90.0,
+            cx: 40.0,
+            cy: 30.0,
+        };
+        let cam_b = CameraPose {
+            origin: [0.35, 0.0, 0.0],
+            right: [1.0, 0.0, 0.0],
+            down: [0.0, -1.0, 0.0],
+            forward: [0.0, 0.0, 1.0],
+            fx: 90.0,
+            fy: 90.0,
+            cx: 40.0,
+            cy: 30.0,
+        };
+
+        let project = |pose: &CameraPose, world: [f64; 3]| -> [f32; 2] {
+            let d = sub3(world, pose.origin);
+            let x = dot3(d, pose.right);
+            let y = dot3(d, pose.down);
+            let z = dot3(d, pose.forward);
+            [
+                (pose.fx * (x / z) + pose.cx) as f32,
+                (pose.fy * (y / z) + pose.cy) as f32,
+            ]
+        };
+        let world_at = |px: u32, py: u32| -> [f64; 3] {
+            let x = (f64::from(px) - 20.0) * 0.04;
+            let y = (15.0 - f64::from(py)) * 0.04;
+            let z = if (14..26).contains(&px) && (10..20).contains(&py) {
+                2.2
+            } else {
+                3.4
+            };
+            [x, y, z]
+        };
+
+        let make_corr = |pose: &CameraPose| {
+            let (pw, ph) = (40u32, 30u32);
+            let (cw, ch) = (80u32, 60u32);
+            let mut proj = vec![[f32::NAN, f32::NAN]; (cw * ch) as usize];
+            for py in 0..ph {
+                for px in 0..pw {
+                    let uv = project(pose, world_at(px, py));
+                    let cx = uv[0].round() as i32;
+                    let cy = uv[1].round() as i32;
+                    if (0..cw as i32).contains(&cx) && (0..ch as i32).contains(&cy) {
+                        proj[cy as usize * cw as usize + cx as usize] = [px as f32, py as f32];
+                    }
+                }
+            }
+            Correspondence {
+                cam_w: cw,
+                cam_h: ch,
+                proj_w: pw,
+                proj_h: ph,
+                proj,
+                confidence: vec![200; (cw * ch) as usize],
+                band: Vec::new(),
+            }
+        };
+
+        let cloud = triangulate_two_camera_room(
+            &cam_a,
+            &make_corr(&cam_a),
+            &cam_b,
+            &make_corr(&cam_b),
+            0.15,
+        );
+        let (min_b, max_b) = cloud.room_bounds().unwrap();
+        assert!(max_b[2] > min_b[2] + 0.5, "min={min_b:?} max={max_b:?}");
+
+        let lit = virtual_light_shade(&cloud, [0.0, 0.5, 0.5]);
+        assert!(lit.data.iter().any(|&v| v > 80));
+
+        let water = water_level_mask(&cloud, -0.2);
+        assert!(water.get(20, 26) == 255 || water.data.contains(&255));
+        assert_eq!(water.get(20, 2), 0);
+    }
+}
+
+/// Calibrated pinhole camera extrinsics & intrinsics in room meters (`+Y` up, `+Z` into the room).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CameraPose {
+    /// Camera optical center in world coordinates (meters).
+    pub origin: [f64; 3],
+    /// Unit vector along image `+X` (right).
+    pub right: [f64; 3],
+    /// Unit vector along image `+Y` (down in pixel coordinates).
+    pub down: [f64; 3],
+    /// Unit vector along optical axis (`+Z` forward).
+    pub forward: [f64; 3],
+    /// Horizontal focal length in pixels.
+    pub fx: f64,
+    /// Vertical focal length in pixels.
+    pub fy: f64,
+    /// Principal point X coordinate in pixels.
+    pub cx: f64,
+    /// Principal point Y coordinate in pixels.
+    pub cy: f64,
+}
+
+impl CameraPose {
+    /// Compute the unit world-space ray direction through camera pixel `px`.
+    pub fn ray(&self, px: Vec2) -> [f64; 3] {
+        let nx = (px.x - self.cx) / self.fx.max(1e-6);
+        let ny = (px.y - self.cy) / self.fy.max(1e-6);
+        norm3([
+            self.forward[0] + nx * self.right[0] + ny * self.down[0],
+            self.forward[1] + nx * self.right[1] + ny * self.down[1],
+            self.forward[2] + nx * self.right[2] + ny * self.down[2],
+        ])
+    }
+}
+
+/// One triangulated 3D surface sample indexed by projector pixel.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StereoRoomPoint {
+    /// Projector pixel `(x, y)` corresponding to this 3D sample.
+    pub projector_px: (u32, u32),
+    /// Triangulated 3D world position in meters.
+    pub pos: [f64; 3],
+    /// Closest-approach skew distance between the two camera rays in meters.
+    pub residual: f64,
+}
+
+/// Dense per-projector-pixel 3D room map triangulated from two posed cameras.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StereoRoomCloud {
+    /// Projector grid width in pixels.
+    pub width: u32,
+    /// Projector grid height in pixels.
+    pub height: u32,
+    /// World coordinates (`[x, y, z]` meters, `+Y` up) per projector pixel, if triangulated.
+    pub points: Vec<Option<[f64; 3]>>,
+}
+
+impl StereoRoomCloud {
+    /// Axis-aligned 3D bounding box `(min_xyz, max_xyz)` over all valid points.
+    pub fn room_bounds(&self) -> Option<([f64; 3], [f64; 3])> {
+        let mut min_v = [f64::INFINITY; 3];
+        let mut max_v = [f64::NEG_INFINITY; 3];
+        let mut any = false;
+        for p in self.points.iter().flatten() {
+            any = true;
+            for k in 0..3 {
+                min_v[k] = min_v[k].min(p[k]);
+                max_v[k] = max_v[k].max(p[k]);
+            }
+        }
+        any.then_some((min_v, max_v))
+    }
+
+    fn at(&self, x: u32, y: u32) -> Option<[f64; 3]> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        self.points[y as usize * self.width as usize + x as usize]
+    }
+}
+
+fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn sub3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn add3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+fn scale3(a: [f64; 3], s: f64) -> [f64; 3] {
+    [a[0] * s, a[1] * s, a[2] * s]
+}
+
+fn cross3(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
+}
+
+fn len3(a: [f64; 3]) -> f64 {
+    dot3(a, a).sqrt()
+}
+
+fn norm3(a: [f64; 3]) -> [f64; 3] {
+    let l = len3(a);
+    if l <= 1e-12 {
+        [0.0, 0.0, 1.0]
+    } else {
+        scale3(a, 1.0 / l)
+    }
+}
+
+/// Triangulate two 3D rays by closest midpoint, rejecting nearly parallel or behind-camera hits.
+///
+/// Returns `Some((midpoint_xyz, ray_gap_meters))` when both rays intersect forward of their
+/// origins and have non-zero baseline parallax.
+pub fn triangulate_ray_pair(
+    o1: [f64; 3],
+    d1: [f64; 3],
+    o2: [f64; 3],
+    d2: [f64; 3],
+) -> Option<([f64; 3], f64)> {
+    let u1 = norm3(d1);
+    let u2 = norm3(d2);
+    let w0 = sub3(o1, o2);
+    let a = dot3(u1, u1);
+    let b = dot3(u1, u2);
+    let c = dot3(u2, u2);
+    let denom = a * c - b * b;
+    if denom < 1e-6 {
+        return None;
+    }
+    let d = dot3(u1, w0);
+    let e = dot3(u2, w0);
+    let t = (b * e - c * d) / denom;
+    let s = (a * e - b * d) / denom;
+    if !t.is_finite() || !s.is_finite() || t <= 0.0 || s <= 0.0 {
+        return None;
+    }
+    let p1 = add3(o1, scale3(u1, t));
+    let p2 = add3(o2, scale3(u2, s));
+    let mid = scale3(add3(p1, p2), 0.5);
+    let residual = len3(sub3(p1, p2));
+    Some((mid, residual))
+}
+
+fn invert_corr_to_projector(corr: &Correspondence) -> Vec<Option<Vec2>> {
+    let n = corr.proj_w as usize * corr.proj_h as usize;
+    let mut sum_x = vec![0.0f64; n];
+    let mut sum_y = vec![0.0f64; n];
+    let mut weight_sum = vec![0.0f64; n];
+    for cy in 0..corr.cam_h {
+        for cx in 0..corr.cam_w {
+            let Some(p) = corr.get(cx, cy) else {
+                continue;
+            };
+            let px = p.x.round() as i64;
+            let py = p.y.round() as i64;
+            if px < 0 || py < 0 || px >= i64::from(corr.proj_w) || py >= i64::from(corr.proj_h) {
+                continue;
+            }
+            let ci = cy as usize * corr.cam_w as usize + cx as usize;
+            let w = f64::from(corr.confidence.get(ci).copied().unwrap_or(1).max(1));
+            let pi = py as usize * corr.proj_w as usize + px as usize;
+            sum_x[pi] += f64::from(cx) * w;
+            sum_y[pi] += f64::from(cy) * w;
+            weight_sum[pi] += w;
+        }
+    }
+    (0..n)
+        .map(|i| {
+            let w = weight_sum[i];
+            (w > 0.0).then(|| Vec2::new(sum_x[i] / w, sum_y[i] / w))
+        })
+        .collect()
+}
+
+/// Triangulate a dense 3D room map from two calibrated cameras' projector correspondences.
+pub fn triangulate_two_camera_room(
+    cam_a: &CameraPose,
+    corr_a: &Correspondence,
+    cam_b: &CameraPose,
+    corr_b: &Correspondence,
+    max_residual: f64,
+) -> StereoRoomCloud {
+    let pw = corr_a.proj_w.min(corr_b.proj_w);
+    let ph = corr_a.proj_h.min(corr_b.proj_h);
+    let inv_a = invert_corr_to_projector(corr_a);
+    let inv_b = invert_corr_to_projector(corr_b);
+    let mut points = vec![None; pw as usize * ph as usize];
+
+    for py in 0..ph {
+        for px in 0..pw {
+            let ia = py as usize * corr_a.proj_w as usize + px as usize;
+            let ib = py as usize * corr_b.proj_w as usize + px as usize;
+            let (Some(ca), Some(cb)) = (inv_a[ia], inv_b[ib]) else {
+                continue;
+            };
+            if let Some((mid, res)) =
+                triangulate_ray_pair(cam_a.origin, cam_a.ray(ca), cam_b.origin, cam_b.ray(cb))
+            {
+                if res <= max_residual {
+                    points[py as usize * pw as usize + px as usize] = Some(mid);
+                }
+            }
+        }
+    }
+
+    StereoRoomCloud {
+        width: pw,
+        height: ph,
+        points,
+    }
+}
+
+/// Shade each mapped projector pixel using a virtual 3D point light in room space.
+pub fn virtual_light_shade(cloud: &StereoRoomCloud, light_pos: [f64; 3]) -> Gray {
+    Gray::from_fn(cloud.width, cloud.height, |x, y| {
+        let Some(p) = cloud.at(x, y) else {
+            return 0;
+        };
+        let dx = match (
+            x.checked_sub(1).and_then(|xl| cloud.at(xl, y)),
+            cloud.at(x + 1, y),
+        ) {
+            (Some(l), Some(r)) => Some(sub3(r, l)),
+            (None, Some(r)) => Some(sub3(r, p)),
+            (Some(l), None) => Some(sub3(p, l)),
+            (None, None) => None,
+        };
+        let dy = match (
+            y.checked_sub(1).and_then(|yu| cloud.at(x, yu)),
+            cloud.at(x, y + 1),
+        ) {
+            (Some(u), Some(d)) => Some(sub3(d, u)),
+            (None, Some(d)) => Some(sub3(d, p)),
+            (Some(u), None) => Some(sub3(p, u)),
+            (None, None) => None,
+        };
+        let l_vec = sub3(light_pos, p);
+        let dist = len3(l_vec).max(0.25);
+        let l_dir = scale3(l_vec, 1.0 / dist);
+        let normal = match (dx, dy) {
+            (Some(vx), Some(vy)) => {
+                let mut n = norm3(cross3(vx, vy));
+                if dot3(n, l_dir) < 0.0 {
+                    n = scale3(n, -1.0);
+                }
+                n
+            }
+            _ => l_dir,
+        };
+        let ndotl = dot3(normal, l_dir).clamp(0.0, 1.0);
+        let atten = 1.0 / (1.0 + 0.12 * dist * dist);
+        (ndotl * atten * 255.0).round().clamp(0.0, 255.0) as u8
+    })
+}
+
+/// Mask projector pixels whose 3D world height (`+Y` up) lies at or below `water_y`.
+pub fn water_level_mask(cloud: &StereoRoomCloud, water_y: f64) -> Gray {
+    Gray::from_fn(cloud.width, cloud.height, |x, y| {
+        if cloud.at(x, y).is_some_and(|p| p[1] <= water_y) {
+            255
+        } else {
+            0
+        }
+    })
 }
