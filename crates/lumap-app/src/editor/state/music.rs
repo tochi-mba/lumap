@@ -14,6 +14,19 @@ const MOST_FOLLOWS: usize = 64;
 /// The crossfade a soundtrack starts with, in seconds.
 pub const CROSSFADE: f64 = 4.0;
 
+/// Active pre-show countdown waiting to fire `target_cue`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActiveCountdown {
+    /// Cue index to trigger when `ends_at` arrives.
+    pub target_cue: usize,
+    /// Show-clock instant when the countdown expires and fires GO.
+    pub ends_at: f64,
+    /// Total configured duration in seconds.
+    pub total: f64,
+    /// Message displayed on projector outputs during the countdown.
+    pub message: String,
+}
+
 /// Where a running show is, for the transport line.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Transport {
@@ -62,9 +75,56 @@ impl Editor {
         self.cue_go(index, now).then_some(index)
     }
 
+    /// Arms the optional pre-show countdown on the first GO if configured, skips to immediate GO
+    /// if a countdown is already running, or fires the cue immediately otherwise.
+    pub fn cue_go_with_countdown(&mut self, index: Option<usize>, now: f64) -> bool {
+        if let Some(cd) = self.countdown.take() {
+            return self.cue_go(index.unwrap_or(cd.target_cue), now);
+        }
+        let target = match index.or_else(|| self.cues.next_index(self.project.cues.len())) {
+            Some(i) if i < self.project.cues.len() => i,
+            _ => return false,
+        };
+        let cfg = &self.project.countdown;
+        if cfg.enabled
+            && cfg.seconds.is_finite()
+            && cfg.seconds > 0.0
+            && self.cues.current.is_none()
+        {
+            let secs = cfg.seconds.clamp(1.0, 120.0);
+            self.countdown = Some(ActiveCountdown {
+                target_cue: target,
+                ends_at: now + secs,
+                total: secs,
+                message: if cfg.message.trim().is_empty() {
+                    "Show starting".to_string()
+                } else {
+                    cfg.message.trim().to_string()
+                },
+            });
+            self.remote_dirty = true;
+            return true;
+        }
+        self.cue_go(target, now)
+    }
+
+    /// Remaining seconds, total duration, and message for an active pre-show countdown.
+    #[must_use]
+    pub fn countdown_remaining(&self, now: f64) -> Option<(f64, f64, &str)> {
+        self.countdown
+            .as_ref()
+            .map(|cd| ((cd.ends_at - now).max(0.0), cd.total, cd.message.as_str()))
+    }
+
+    /// Cancels an active pre-show countdown without firing any cue.
+    pub fn cancel_countdown(&mut self) {
+        self.countdown = None;
+    }
+
     /// Stops the show where it is: the fade, the cues that would follow on and the music. The
     /// look stays as it is; GO carries on with the next cue.
     pub fn cue_stop(&mut self) {
+        self.countdown = None;
         self.cues.stop();
         self.jukebox.stop();
         let now = self.sources.time();
@@ -123,6 +183,11 @@ impl Editor {
     /// it was asked for, the cues wait for it.
     pub fn tick_cues(&mut self, now: f64) -> usize {
         self.poll_maker();
+        if self.countdown.as_ref().is_some_and(|cd| now >= cd.ends_at) {
+            if let Some(cd) = self.countdown.take() {
+                self.cue_go(cd.target_cue, now);
+            }
+        }
         let base = self.base_dir();
         if let Some(wait) = self.jukebox.tick(&self.project.soundtrack, &base, now) {
             self.cues.delay(wait);

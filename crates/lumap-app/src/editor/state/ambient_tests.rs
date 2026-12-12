@@ -453,3 +453,49 @@ fn shape_of_supports_quad_bezier_and_clamps_extremes() {
     let aspect = crate::editor::state::ambient::shape_of(&e.project, &sid).unwrap();
     assert!((0.1..=20.0).contains(&aspect));
 }
+
+#[test]
+fn ambient_put_refuses_teleporting_track_and_accepts_smooth_track() {
+    use lumap_core::project::ambient_sound::PieceSound;
+    let dir = tempfile::tempdir().unwrap();
+    let project_file = dir.path().join("show.lumap.toml");
+    let track_bad = dir.path().join("bad.track.json");
+    std::fs::write(
+        &track_bad,
+        r#"[{"t":0.0,"x":100,"y":500,"scale":1.0,"visible":true},{"t":0.1,"x":1800,"y":500,"scale":1.0,"visible":true}]"#,
+    )
+    .unwrap();
+    let track_good = dir.path().join("good.track.json");
+    std::fs::write(
+        &track_good,
+        r#"[{"t":0.0,"x":200,"y":500,"scale":1.0,"visible":true},{"t":1.0,"x":400,"y":500,"scale":1.0,"visible":true},{"t":2.0,"x":220,"y":500,"scale":1.0,"visible":true}]"#,
+    )
+    .unwrap();
+
+    let mut e = Editor::new(demo_project(), Some(project_file));
+    let surf = e.project.surfaces[0].id.clone();
+
+    let bad = Put {
+        sound: Some(Some(PieceSound {
+            track: Some("bad.track.json".into()),
+            ..PieceSound::new("steps.wav")
+        })),
+        ..put(&surf, clock())
+    };
+    let err = e.ambient_put(bad).unwrap_err();
+    assert!(err.contains("failed travel check"), "{err}");
+    assert!(
+        e.project.ambient.pieces.is_empty(),
+        "show untouched on reject"
+    );
+
+    let good = Put {
+        sound: Some(Some(PieceSound {
+            track: Some("good.track.json".into()),
+            ..PieceSound::new("steps.wav")
+        })),
+        ..put(&surf, clock())
+    };
+    assert!(e.ambient_put(good).is_ok());
+    assert_eq!(e.project.ambient.pieces.len(), 1);
+}

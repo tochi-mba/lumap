@@ -192,6 +192,100 @@ pub fn commands(moments: &[(f64, Hearing)]) -> String {
     })
 }
 
+/// A continuity or loop break detected in a character's `track.json`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TravelBreak {
+    /// Timestamp (seconds into the loop) where the jump or mismatch occurs.
+    pub t: f64,
+    /// Machine category (`"duplicate_time"`, `"teleport"`, `"hidden_teleport"`, `"loop_jump"`).
+    pub kind: &'static str,
+    /// Human-readable description of what jumped and why.
+    pub message: String,
+}
+
+/// Checks a character `track.json` for spatial teleports, simultaneous positions, impossible
+/// hidden-passage crossings, or loop-wrap jumps across an output canvas of `(width, height)`.
+#[must_use]
+pub fn check_track_travel(track: &[TrackPoint], width: f64, height: f64) -> Vec<TravelBreak> {
+    let mut points: Vec<&TrackPoint> = track
+        .iter()
+        .filter(|p| p.t.is_finite() && p.x.is_finite() && p.y.is_finite())
+        .collect();
+    if points.len() < 2 {
+        return Vec::new();
+    }
+    points.sort_by(|a, b| a.t.total_cmp(&b.t));
+    let diag = width.max(1.0).hypot(height.max(1.0));
+    let mut breaks = Vec::new();
+    let mut exit: Option<(f64, f64, f64)> = None;
+
+    for pair in points.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        let dt = b.t - a.t;
+        let dist = (b.x - a.x).hypot(b.y - a.y);
+        if a.visible && b.visible {
+            if dt.abs() <= 1e-4 {
+                if dist > diag * 0.02 {
+                    breaks.push(TravelBreak {
+                        t: b.t,
+                        kind: "duplicate_time",
+                        message: format!(
+                            "two positions {:.0} px apart at the same timestamp ({:.2}s)",
+                            dist, b.t
+                        ),
+                    });
+                }
+            } else if dist / (diag * dt) > 1.8 || (dt <= 0.12 && dist > diag * 0.25) {
+                breaks.push(TravelBreak {
+                    t: b.t,
+                    kind: "teleport",
+                    message: format!(
+                        "jumped {:.0} px in {:.2}s between t={:.2}s and t={:.2}s",
+                        dist, dt, a.t, b.t
+                    ),
+                });
+            }
+        }
+        if a.visible && !b.visible {
+            exit = Some((a.t, a.x, a.y));
+        } else if !a.visible && b.visible {
+            if let Some((ex_t, ex_x, ex_y)) = exit.take() {
+                let h_dt = b.t - ex_t;
+                let h_dist = (b.x - ex_x).hypot(b.y - ex_y);
+                if (h_dt <= 0.05 && h_dist > diag * 0.05)
+                    || (h_dt > 0.05 && h_dist / (diag * h_dt) > 0.85)
+                {
+                    breaks.push(TravelBreak {
+                        t: b.t,
+                        kind: "hidden_teleport",
+                        message: format!(
+                            "crossed {:.0} px behind cover in only {:.2}s (t={:.2}s..{:.2}s)",
+                            h_dist, h_dt, ex_t, b.t
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
+    if let (Some(first), Some(last)) = (points.first(), points.last()) {
+        if first.visible && last.visible {
+            let wrap_dist = (first.x - last.x).hypot(first.y - last.y);
+            if wrap_dist > diag * 0.22 {
+                breaks.push(TravelBreak {
+                    t: last.t,
+                    kind: "loop_jump",
+                    message: format!(
+                        "end frame ({:.0},{:.0}) does not return near loop start ({:.0},{:.0}) ({:.0} px apart)",
+                        last.x, last.y, first.x, first.y, wrap_dist
+                    ),
+                });
+            }
+        }
+    }
+    breaks
+}
+
 #[cfg(test)]
 #[allow(clippy::float_cmp)]
 mod tests {
@@ -309,5 +403,36 @@ mod tests {
         };
         let text = toml::to_string(&full).unwrap_or_default();
         assert_eq!(toml::from_str::<PieceSound>(&text).ok(), Some(full));
+    }
+
+    #[test]
+    fn travel_check_accepts_smooth_walk_and_catches_teleports_and_loop_jumps() {
+        let smooth = vec![
+            point(0.0, 200.0, 1.0, true),
+            point(1.0, 500.0, 0.9, true),
+            point(1.5, 650.0, 0.8, false),
+            point(3.5, 1100.0, 0.85, true),
+            point(5.0, 240.0, 1.0, true),
+        ];
+        assert!(
+            check_track_travel(&smooth, 1920.0, 1080.0).is_empty(),
+            "{:?}",
+            check_track_travel(&smooth, 1920.0, 1080.0)
+        );
+
+        let broken = vec![
+            point(0.0, 100.0, 1.0, true),
+            point(0.0, 800.0, 1.0, true),
+            point(0.1, 1800.0, 1.0, true),
+            point(0.5, 1800.0, 0.8, false),
+            point(0.7, 100.0, 0.9, true),
+            point(2.0, 1500.0, 1.0, true),
+        ];
+        let breaks = check_track_travel(&broken, 1920.0, 1080.0);
+        let kinds: Vec<&str> = breaks.iter().map(|b| b.kind).collect();
+        assert!(kinds.contains(&"duplicate_time"), "{breaks:?}");
+        assert!(kinds.contains(&"teleport"), "{breaks:?}");
+        assert!(kinds.contains(&"hidden_teleport"), "{breaks:?}");
+        assert!(kinds.contains(&"loop_jump"), "{breaks:?}");
     }
 }

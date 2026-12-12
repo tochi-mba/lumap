@@ -502,6 +502,9 @@ pub struct Project {
         skip_serializing_if = "crate::companion::CompanionConfig::is_empty"
     )]
     pub companion: crate::companion::CompanionConfig,
+    /// Optional pre-show countdown shown on outputs before the first GO fires.
+    #[serde(default, skip_serializing_if = "crate::cues::ShowCountdown::is_empty")]
+    pub countdown: crate::cues::ShowCountdown,
 }
 
 impl Default for Project {
@@ -522,6 +525,7 @@ impl Default for Project {
             game: crate::game::GameConfig::default(),
             rules: Vec::new(),
             companion: crate::companion::CompanionConfig::default(),
+            countdown: crate::cues::ShowCountdown::default(),
         }
     }
 }

@@ -29,6 +29,7 @@ pub mod camview;
 pub mod companion;
 pub mod cues;
 pub mod game;
+pub mod game_warp;
 pub mod geom;
 pub mod haptics;
 pub mod inset;

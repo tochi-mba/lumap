@@ -276,3 +276,41 @@ fn phone_remote_lamp_round_trips_color_effect_and_respects_blackout() {
     assert_eq!(dimmed.owner, "Blackout");
     assert_eq!(dimmed.rgb, [0, 0, 0]);
 }
+
+#[test]
+fn show_countdown_arms_ticks_skips_on_second_go_and_cancels_on_stop() {
+    let mut e = editor();
+    e.store_cue("Opening", 0.0);
+    e.edit(|p| {
+        p.countdown = lumap_core::cues::ShowCountdown {
+            enabled: true,
+            seconds: 5.0,
+            message: "Welcome".into(),
+        };
+    });
+
+    // First GO arms countdown instead of firing immediately.
+    assert!(e.cue_go_with_countdown(None, 10.0));
+    assert_eq!(e.cues.current, None);
+    let (rem, total, msg) = e.countdown_remaining(12.0).unwrap();
+    assert!((rem - 3.0).abs() < 1e-9);
+    assert!((total - 5.0).abs() < 1e-9);
+    assert_eq!(msg, "Welcome");
+
+    // Once countdown expires, tick_cues fires cue 0.
+    e.tick_cues(15.0);
+    assert_eq!(e.cues.current, Some(0));
+    assert!(e.countdown_remaining(15.0).is_none());
+
+    // Pressing GO twice during countdown skips straight to firing; cue_stop cancels countdown.
+    e.cues.current = None;
+    assert!(e.cue_go_with_countdown(None, 20.0));
+    assert!(e.countdown_remaining(20.5).is_some());
+    assert!(e.cue_go_with_countdown(None, 21.0));
+    assert_eq!(e.cues.current, Some(0));
+
+    e.cues.current = None;
+    assert!(e.cue_go_with_countdown(None, 30.0));
+    e.cue_stop();
+    assert!(e.countdown_remaining(30.5).is_none());
+}

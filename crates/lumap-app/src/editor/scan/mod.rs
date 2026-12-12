@@ -13,6 +13,7 @@ pub mod closer;
 mod data;
 mod detail;
 pub mod preview;
+pub mod reorient;
 pub mod reveal;
 mod session;
 pub mod surface;

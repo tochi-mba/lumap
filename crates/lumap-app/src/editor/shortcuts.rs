@@ -170,7 +170,7 @@ impl LumapApp {
         // change, close or label what the audience is looking at.
         if k.go {
             let clock = self.editor.sources.time();
-            self.editor.cue_go_next(clock);
+            self.editor.cue_go_with_countdown(None, clock);
         }
         if k.blackout {
             let clock = self.editor.sources.time();
