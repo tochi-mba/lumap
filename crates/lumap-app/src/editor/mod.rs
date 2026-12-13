@@ -8,6 +8,7 @@ mod focus_view;
 mod frame;
 mod frame_actions;
 mod handles;
+mod handles_draw;
 mod idle;
 mod journal;
 mod lab;

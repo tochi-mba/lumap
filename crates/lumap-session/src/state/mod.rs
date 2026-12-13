@@ -522,10 +522,12 @@ mod objects;
 mod readiness;
 pub mod reconcile;
 pub mod rules;
+pub mod selection;
 mod session;
 pub mod stage;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Check, Fix, PlacedReport, Readiness};
+pub use selection::SelectionSet;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod ambient_tests;

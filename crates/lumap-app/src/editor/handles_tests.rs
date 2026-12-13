@@ -249,3 +249,55 @@ fn nudge_coalesces_within_window_and_splits_after_timeout() {
     flush_expired_nudge(&mut e, &mut hs, t0 + NUDGE_COALESCE_WINDOW * 3);
     assert!(hs.last_nudge.is_none());
 }
+
+#[test]
+fn bezier_anchor_drag_translates_adjacent_tangents() {
+    use lumap_core::warp::BezierMesh;
+    let b = BezierMesh::flat(1, 1).unwrap();
+    let p0 = b.control_points[0];
+    let t_right_0 = b.control_points[1];
+    let t_down_0 = b.control_points[4];
+    let far_anchor_0 = b.control_points[3];
+    let delta = Vec2::new(0.05, -0.03);
+    let (new_warp, _) = moved(
+        &WarpKind::Bezier(b),
+        None,
+        Handle::Warp(0),
+        p0 + delta,
+        delta,
+    );
+    let WarpKind::Bezier(after) = new_warp.unwrap() else {
+        panic!("expected Bezier");
+    };
+    assert!((after.control_points[0] - (p0 + delta)).length() < 1e-9);
+    assert!(
+        (after.control_points[1] - (t_right_0 + delta)).length() < 1e-9,
+        "right tangent should move with anchor"
+    );
+    assert!(
+        (after.control_points[4] - (t_down_0 + delta)).length() < 1e-9,
+        "down tangent should move with anchor"
+    );
+    assert!(
+        (after.control_points[3] - far_anchor_0).length() < 1e-9,
+        "non-adjacent anchor stays put"
+    );
+}
+
+#[test]
+fn snap_with_guides_emits_sibling_alignment_guides() {
+    let map = Mapping {
+        rect: Rect::from_min_size(Pos2::ZERO, EVec2::new(1000.0, 1000.0)),
+    };
+    let siblings = [Vec2::new(0.25, 0.50)];
+    let (snapped, guides) =
+        snap_with_guides(&map, Vec2::new(0.252, 0.502), 0, 8.0, &siblings, None);
+    assert!((snapped.x - 0.25).abs() < 1e-6);
+    assert!((snapped.y - 0.50).abs() < 1e-6);
+    assert!(guides
+        .iter()
+        .any(|g| matches!(g, SnapGuide::Vertical(x) if (x - 0.25).abs() < 1e-6)));
+    assert!(guides
+        .iter()
+        .any(|g| matches!(g, SnapGuide::Horizontal(y) if (y - 0.50).abs() < 1e-6)));
+}

@@ -469,8 +469,15 @@ fn surface_row(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, depth: usize) 
         .on_hover_cursor(egui::CursorIcon::Grab)
         .dnd_set_drag_payload(OutlinerDrag::Surface(sid.to_string()));
     if row_resp.clicked() {
-        let shift = ui.input(|i| i.modifiers.shift);
-        editor.select_surface(sid, shift);
+        let (shift, ctrl) =
+            ui.input(|i| (i.modifiers.shift, i.modifiers.ctrl || i.modifiers.command));
+        if ctrl {
+            editor.toggle_surface_selection(sid);
+        } else if shift {
+            editor.select_surface_range(&surface.output, sid);
+        } else {
+            editor.select_surface(sid, false);
+        }
     }
     row_resp.context_menu(|ui| surface_context_menu(ui, editor, sid, locked));
 

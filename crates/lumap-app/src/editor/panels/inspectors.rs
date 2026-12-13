@@ -597,33 +597,42 @@ pub(in crate::editor::panels) fn crop_preview(
         egui::Stroke::new(1.5, crate::theme::SIGNAL),
         egui::StrokeKind::Outside,
     );
-    for p in [box_rect.min, box_rect.max] {
+    for p in [
+        box_rect.left_top(),
+        box_rect.right_top(),
+        box_rect.right_bottom(),
+        box_rect.left_bottom(),
+    ] {
         ui.painter().circle_filled(p, 5.0, crate::theme::SIGNAL);
+    }
+    let drag_key = response.id.with("crop-drag-handle");
+    if response.drag_started() {
+        let origin = ui
+            .input(|i| i.pointer.press_origin())
+            .or_else(|| response.interact_pointer_pos());
+        if let Some(o) = origin {
+            let h = pick_crop_handle(o, box_rect);
+            ui.data_mut(|d| d.insert_temp(drag_key, h));
+        }
     }
     if response.dragged() {
         if let Some(pos) = response.interact_pointer_pos() {
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
+            let handle = ui
+                .data(|d| d.get_temp::<CropDragHandle>(drag_key))
+                .unwrap_or_else(|| {
+                    let h = pick_crop_handle(origin, box_rect);
+                    ui.data_mut(|d| d.insert_temp(drag_key, h));
+                    h
+                });
             let nx = f64::from(((pos.x - rect.min.x) / rect.width()).clamp(0.0, 1.0));
             let ny = f64::from(((pos.y - rect.min.y) / rect.height()).clamp(0.0, 1.0));
-            let mut crop = c;
-            if origin.distance(box_rect.min) <= 12.0 {
-                let (x1, y1) = (c.x + c.w, c.y + c.h);
-                crop.x = nx.min(x1 - 0.01);
-                crop.y = ny.min(y1 - 0.01);
-                crop.w = x1 - crop.x;
-                crop.h = y1 - crop.y;
-            } else if origin.distance(box_rect.max) <= 12.0 {
-                crop.w = (nx - c.x).max(0.01);
-                crop.h = (ny - c.y).max(0.01);
-            } else {
-                let d = response.drag_delta();
-                crop.x = (c.x + f64::from(d.x / rect.width())).clamp(0.0, 1.0 - c.w);
-                crop.y = (c.y + f64::from(d.y / rect.height())).clamp(0.0, 1.0 - c.h);
-            }
+            let crop = apply_crop_handle(c, handle, nx, ny, response.drag_delta(), rect);
             editor.set_crop(id, crop);
         }
     }
     if response.drag_stopped() {
+        ui.data_mut(|d| d.remove::<CropDragHandle>(drag_key));
         editor.commit();
     }
     if response.double_clicked() {
@@ -638,6 +647,111 @@ pub(in crate::editor::panels) fn crop_preview(
         .weak()
         .small(),
     );
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CropDragHandle {
+    TopLeft,
+    TopRight,
+    BottomRight,
+    BottomLeft,
+    Top,
+    Right,
+    Bottom,
+    Left,
+    Move,
+}
+
+fn pick_crop_handle(origin: egui::Pos2, box_rect: egui::Rect) -> CropDragHandle {
+    for (p, h) in [
+        (box_rect.left_top(), CropDragHandle::TopLeft),
+        (box_rect.right_top(), CropDragHandle::TopRight),
+        (box_rect.right_bottom(), CropDragHandle::BottomRight),
+        (box_rect.left_bottom(), CropDragHandle::BottomLeft),
+    ] {
+        if origin.distance(p) <= 12.0 {
+            return h;
+        }
+    }
+    let edge = 8.0;
+    if (origin.y - box_rect.top()).abs() <= edge
+        && origin.x >= box_rect.left() - edge
+        && origin.x <= box_rect.right() + edge
+    {
+        return CropDragHandle::Top;
+    }
+    if (origin.x - box_rect.right()).abs() <= edge
+        && origin.y >= box_rect.top() - edge
+        && origin.y <= box_rect.bottom() + edge
+    {
+        return CropDragHandle::Right;
+    }
+    if (origin.y - box_rect.bottom()).abs() <= edge
+        && origin.x >= box_rect.left() - edge
+        && origin.x <= box_rect.right() + edge
+    {
+        return CropDragHandle::Bottom;
+    }
+    if (origin.x - box_rect.left()).abs() <= edge
+        && origin.y >= box_rect.top() - edge
+        && origin.y <= box_rect.bottom() + edge
+    {
+        return CropDragHandle::Left;
+    }
+    CropDragHandle::Move
+}
+
+fn apply_crop_handle(
+    c: lumap_core::project::Crop,
+    handle: CropDragHandle,
+    nx: f64,
+    ny: f64,
+    delta: egui::Vec2,
+    rect: egui::Rect,
+) -> lumap_core::project::Crop {
+    let (x0, y0, x1, y1) = (c.x, c.y, c.x + c.w, c.y + c.h);
+    let mut crop = c;
+    match handle {
+        CropDragHandle::TopLeft => {
+            crop.x = nx.min(x1 - 0.01);
+            crop.y = ny.min(y1 - 0.01);
+            crop.w = x1 - crop.x;
+            crop.h = y1 - crop.y;
+        }
+        CropDragHandle::TopRight => {
+            crop.y = ny.min(y1 - 0.01);
+            crop.w = (nx - x0).max(0.01);
+            crop.h = y1 - crop.y;
+        }
+        CropDragHandle::BottomRight => {
+            crop.w = (nx - x0).max(0.01);
+            crop.h = (ny - y0).max(0.01);
+        }
+        CropDragHandle::BottomLeft => {
+            crop.x = nx.min(x1 - 0.01);
+            crop.w = x1 - crop.x;
+            crop.h = (ny - y0).max(0.01);
+        }
+        CropDragHandle::Top => {
+            crop.y = ny.min(y1 - 0.01);
+            crop.h = y1 - crop.y;
+        }
+        CropDragHandle::Right => {
+            crop.w = (nx - x0).max(0.01);
+        }
+        CropDragHandle::Bottom => {
+            crop.h = (ny - y0).max(0.01);
+        }
+        CropDragHandle::Left => {
+            crop.x = nx.min(x1 - 0.01);
+            crop.w = x1 - crop.x;
+        }
+        CropDragHandle::Move => {
+            crop.x = (c.x + f64::from(delta.x / rect.width())).clamp(0.0, 1.0 - c.w);
+            crop.y = (c.y + f64::from(delta.y / rect.height())).clamp(0.0, 1.0 - c.h);
+        }
+    }
+    crop
 }
 
 /// Seconds as minutes, seconds and tenths: `1:09.2`.

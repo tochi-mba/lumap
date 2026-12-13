@@ -83,7 +83,7 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
             .surfaces_for_output(&out)
             .iter()
             .rev()
-            .find(|s| contains(&s.warp, p))
+            .find(|s| s.visible && contains(&s.warp, p))
             .map(|s| (s.id.clone(), s.warp.clone()));
         let Some((sid, warp)) = target else {
             return;

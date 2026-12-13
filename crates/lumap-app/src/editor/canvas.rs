@@ -31,6 +31,8 @@ pub struct CanvasState {
     pub output: Option<String>,
     /// Screen rect of the (zoomed) output during the last frame; tests aim the pointer here.
     pub last_rect: Option<Rect>,
+    /// Fitted base rect (at zoom 1.0, pan 0) during the last frame; used by zoom-to-selection.
+    pub base_rect: Option<Rect>,
     /// Zoom factor, 1 = fit.
     pub zoom: f32,
     /// Pan offset in points.
@@ -131,6 +133,7 @@ impl Default for CanvasState {
             },
             output: None,
             last_rect: None,
+            base_rect: None,
             zoom: 1.0,
             pan: EVec2::ZERO,
             show_grid: false,
@@ -178,6 +181,58 @@ impl CanvasState {
     pub fn reset_view(&mut self) {
         self.zoom = 1.0;
         self.pan = EVec2::ZERO;
+    }
+
+    /// Zooms and pans so the selected surfaces fill ~75% of the canvas viewport.
+    pub fn zoom_to_selection(&mut self, editor: &Editor) {
+        let Some(base) = self.base_rect else {
+            return;
+        };
+        let target_output = self.output.clone().or_else(|| {
+            editor
+                .selected_surfaces()
+                .first()
+                .and_then(|id| editor.project.surface(id).map(|s| s.output.clone()))
+        });
+        let Some(out_id) = target_output else {
+            return;
+        };
+        let (mut min_x, mut min_y, mut max_x, mut max_y) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
+        let mut any = false;
+        for id in editor.selected_surfaces() {
+            let Some(surface) = editor.project.surface(&id) else {
+                continue;
+            };
+            if surface.output != out_id {
+                continue;
+            }
+            for p in surface.warp.points() {
+                min_x = min_x.min(p.x);
+                min_y = min_y.min(p.y);
+                max_x = max_x.max(p.x);
+                max_y = max_y.max(p.y);
+                any = true;
+            }
+        }
+        if !any {
+            self.reset_view();
+            return;
+        }
+        let nw = ((max_x - min_x) as f32).max(0.05);
+        let nh = ((max_y - min_y) as f32).max(0.05);
+        let cx = ((min_x + max_x) * 0.5) as f32;
+        let cy = ((min_y + max_y) * 0.5) as f32;
+        let zoom = (0.75 / nw).min(0.75 / nh).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom = zoom;
+        self.pan = -EVec2::new(
+            (cx - 0.5) * base.width() * zoom,
+            (cy - 0.5) * base.height() * zoom,
+        );
     }
 
     /// Zooms by `factor` keeping `anchor` (a screen position) fixed, given the current rect.
@@ -270,6 +325,7 @@ pub fn show(
     let avail = ui.available_rect_before_wrap().shrink(12.0);
     let base = fit_rect(avail, output.width as f32 / output.height.max(1) as f32);
     let rect = view_rect(base, state.zoom, state.pan);
+    state.base_rect = Some(base);
     state.last_rect = Some(rect);
     state.handles.grid = if state.show_grid {
         state.grid_divisions
@@ -315,59 +371,41 @@ pub fn show(
         egui::StrokeKind::Outside,
     );
 
-    // Zoom with the wheel, pan with the middle button (or Ctrl-drag).
-    let (scroll, pointer, middle_down, ctrl) = ui.input(|i| {
-        (
-            i.raw
-                .events
-                .iter()
-                .map(|e| match e {
-                    egui::Event::MouseWheel { delta, unit, .. } => match unit {
-                        egui::MouseWheelUnit::Point => delta.y,
-                        egui::MouseWheelUnit::Line => delta.y * 40.0,
-                        egui::MouseWheelUnit::Page => delta.y * 400.0,
-                    },
-                    _ => 0.0,
-                })
-                .sum::<f32>(),
-            i.pointer.hover_pos(),
-            i.pointer.middle_down(),
-            i.modifiers.ctrl || i.modifiers.command,
-        )
-    });
-    if scroll != 0.0 && response.hovered() {
-        if let Some(p) = pointer {
-            state.zoom_at((scroll / 200.0).exp(), p, base);
-        }
-    }
-    if response.dragged() && (middle_down || ctrl) {
-        state.pan += response.drag_delta();
-    } else if editor.builtin_game_active() {
-        if response.clicked() && editor.builtin_game_hud().is_some_and(|h| h.waiting_launch) {
-            editor.launch_builtin_game();
-        }
-    } else if !companion_consumed {
-        let map = Mapping { rect };
-        let consumed = super::wall::tools(
-            ui,
-            editor,
-            state,
-            &response,
-            &map,
-            &output_id,
-            scan.as_ref(),
-        );
-        if !consumed && state.tool == Tool::Edit {
-            if matches!(
-                state.seen_from,
-                super::panels::steps::map_views::SeenFrom::Projector
-            ) {
-                state.readout =
-                    handles::interact(ui, editor, &mut state.handles, &response, &map, &output_id);
-            } else if let Some(s) = &scan {
-                super::panels::steps::map_views::draw_seen_from_overlay(
-                    ui, rect, avail, editor, state, s,
-                );
+    let pan_active = handle_canvas_pan_zoom(ui, editor, state, &response, base);
+    if !pan_active {
+        if editor.builtin_game_active() {
+            if response.clicked() && editor.builtin_game_hud().is_some_and(|h| h.waiting_launch) {
+                editor.launch_builtin_game();
+            }
+        } else if !companion_consumed {
+            let map = Mapping { rect };
+            let consumed = super::wall::tools(
+                ui,
+                editor,
+                state,
+                &response,
+                &map,
+                &output_id,
+                scan.as_ref(),
+            );
+            if !consumed && state.tool == Tool::Edit {
+                if matches!(
+                    state.seen_from,
+                    super::panels::steps::map_views::SeenFrom::Projector
+                ) {
+                    state.readout = handles::interact(
+                        ui,
+                        editor,
+                        &mut state.handles,
+                        &response,
+                        &map,
+                        &output_id,
+                    );
+                } else if let Some(s) = &scan {
+                    super::panels::steps::map_views::draw_seen_from_overlay(
+                        ui, rect, avail, editor, state, s,
+                    );
+                }
             }
         }
     }
@@ -566,6 +604,67 @@ fn draw_status_legend(
         egui::StrokeKind::Inside,
     );
     painter.galley(pos, galley, col);
+}
+
+fn handle_canvas_pan_zoom(
+    ui: &egui::Ui,
+    editor: &Editor,
+    state: &mut CanvasState,
+    response: &egui::Response,
+    base: Rect,
+) -> bool {
+    let wants_kb = ui.ctx().egui_wants_keyboard_input();
+    let (scroll, zoom_gesture, pointer, middle_down, ctrl, space_down) = ui.input(|i| {
+        let mut scroll = EVec2::ZERO;
+        let mut zoom = 1.0_f32;
+        for e in &i.raw.events {
+            match e {
+                egui::Event::MouseWheel { delta, unit, .. } => {
+                    let scale = match unit {
+                        egui::MouseWheelUnit::Point => 1.0,
+                        egui::MouseWheelUnit::Line => 40.0,
+                        egui::MouseWheelUnit::Page => 400.0,
+                    };
+                    scroll += *delta * scale;
+                }
+                egui::Event::Zoom(factor) => zoom *= *factor,
+                _ => {}
+            }
+        }
+        (
+            scroll,
+            zoom,
+            i.pointer.hover_pos(),
+            i.pointer.middle_down(),
+            i.modifiers.ctrl || i.modifiers.command,
+            !wants_kb
+                && !editor.show_mode
+                && !editor.builtin_game_active()
+                && i.key_down(egui::Key::Space),
+        )
+    });
+    if (zoom_gesture - 1.0).abs() > f32::EPSILON && response.hovered() {
+        if let Some(p) = pointer {
+            state.zoom_at(zoom_gesture, p, base);
+        }
+    }
+    if scroll != EVec2::ZERO && response.hovered() {
+        if scroll.x.abs() > 0.01 && !ctrl {
+            state.pan += scroll;
+        } else if scroll.y != 0.0 {
+            if let Some(p) = pointer {
+                state.zoom_at((scroll.y / 200.0).exp(), p, base);
+            }
+        }
+    }
+    let pan_drag = response.dragged() && (middle_down || ctrl || space_down);
+    if pan_drag {
+        state.pan += response.drag_delta();
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    } else if space_down && response.hovered() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+    }
+    pan_drag || (space_down && (response.dragged() || response.clicked()))
 }
 
 #[cfg(test)]

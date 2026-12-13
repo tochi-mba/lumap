@@ -6,6 +6,18 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-13
+
+### Added
+- **Architecture & Headless Session Refactor (Phase 1)**:
+  - Extracted the headless `lumap-session` crate decoupling `lumap-render` and editor state, removed blanket lint allows, and enforced workspace file-length (`<= 850` lines) and platform-isolation gates in `xtask`.
+- **Studio Shell, Design System & Output Control (Phase 2)**:
+  - Replaced the 4-step wizard with a 5-workspace studio shell (`Rig`, `Design`, `Perform`, `Live`, `Automate`) and Co-Pilot drawer, backed by `DesignTokens` and vector icon primitives.
+  - Added the top-bar Output Status Pill and Monitor Picker popover, interactive Stage view positioning, linear white balance controls, unified `ActiveModal` shortcut/Esc precedence stack, universal scrollable modals, 3-path Welcome screen, and Command Palette polish.
+- **Scene Outliner, Selection & Direct Manipulation (Phase 3)**:
+  - Added the persistent Scene Outliner with `SurfaceGroup` support, full-row drag-to-reorder, pinned visibility/lock icons, gapless Z-order maintenance, and `Ctrl+[/]` (`Shift` for back/front) ordering hotkeys.
+  - Added `SelectionSet` multi-select (`Ctrl/Cmd+click`, `Shift+click` range, `Ctrl+A`, marquee box drag), hidden-layer click-through, `Alt+click` occluded layer cycling, live surface-to-surface snapping with guide lines, Bezier anchor-with-tangent dragging and patch resampling, direct mask edge vertex insertion/deletion, `Space+drag` / pinch / trackpad canvas navigation and `Shift+2` zoom-to-selection, 4-corner/4-edge crop handles, and multi-select batch inspector actions.
+
 ## [0.10.0] - 2026-12-12
 
 ### Added

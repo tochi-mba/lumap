@@ -54,6 +54,7 @@ pub fn surface_panel(
     actions: &mut Actions,
 ) {
     ui.heading(format!("Surface {id}"));
+    batch_selection_card(ui, editor);
     if rename_box(ui, editor, state, id) {
         return;
     }
@@ -550,12 +551,14 @@ fn precise(
                 }
             });
         }
+    } else if let WarpKind::Bezier(b) = &surface.warp {
+        bezier_precise(ui, editor, id, b, w, h);
     }
     if state.mesh_cols == 0 {
         state.mesh_cols = 2;
         state.mesh_rows = 2;
     }
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("Curve patches");
         let (cols, rows) = (state.mesh_cols, state.mesh_rows);
         ui.add(
@@ -586,6 +589,25 @@ fn precise(
             info.value = Some(f64::from(rows));
             info
         });
+        if let WarpKind::Bezier(b) = &surface.warp {
+            if (state.mesh_cols, state.mesh_rows) != (b.cols, b.rows)
+                && ui.small_button("Apply patches").clicked()
+            {
+                if let Ok(mut resampled) = BezierMesh::flat(state.mesh_cols, state.mesh_rows) {
+                    let gw = resampled.width();
+                    let gh = resampled.height();
+                    for j in 0..gh {
+                        let v = f64::from(j) / f64::from(gh - 1);
+                        for i in 0..gw {
+                            let u = f64::from(i) / f64::from(gw - 1);
+                            resampled.set_point(i, j, b.evaluate(u, v));
+                        }
+                    }
+                    editor.set_warp(id, WarpKind::Bezier(resampled));
+                    editor.commit();
+                }
+            }
+        }
     });
     if ui
         .button("MIDI learn opacity")
@@ -593,5 +615,103 @@ fn precise(
         .clicked()
     {
         editor.arm_midi_learn(&format!("/surface/{id}/opacity"), MidiMode::Fader);
+    }
+}
+
+fn batch_selection_card(ui: &mut egui::Ui, editor: &mut Editor) {
+    let selected = editor.selected_surfaces();
+    if selected.len() <= 1 {
+        return;
+    }
+    egui::Frame::group(ui.style()).show(ui, |ui| {
+        ui.strong(format!("Batch actions ({} surfaces)", selected.len()));
+        ui.horizontal_wrapped(|ui| {
+            if ui.small_button("Show all").clicked() {
+                editor.set_selected_visible(true);
+            }
+            if ui.small_button("Hide all").clicked() {
+                editor.set_selected_visible(false);
+            }
+            if ui.small_button("Lock all").clicked() {
+                editor.set_selected_locked(true);
+            }
+            if ui.small_button("Unlock all").clicked() {
+                editor.set_selected_locked(false);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            if ui.small_button("Duplicate all").clicked() {
+                editor.duplicate_selected_surfaces();
+            }
+            if ui.small_button("Delete selected").clicked() {
+                editor.delete_selection();
+            }
+            ui.menu_button("Align all", |ui| {
+                for (label, op) in [
+                    ("Flip horizontal", AlignOp::FlipHorizontal),
+                    ("Flip vertical", AlignOp::FlipVertical),
+                    ("Rotate 90°", AlignOp::RotateQuarter),
+                    ("Fit the projector", AlignOp::FitOutput),
+                    ("Centre", AlignOp::Centre),
+                    ("Match the content's shape", AlignOp::MatchSourceAspect),
+                ] {
+                    if ui.button(label).clicked() {
+                        editor.align_selected(op);
+                        ui.close();
+                    }
+                }
+            });
+        });
+    });
+    ui.add_space(4.0);
+}
+
+fn bezier_precise(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    b: &BezierMesh,
+    w: f64,
+    h: f64,
+) {
+    let gw = b.width() as usize;
+    let gh = b.height() as usize;
+    let corner_indices = [0, gw - 1, gw * gh - 1, gw * (gh - 1)];
+    for (i, &idx) in corner_indices.iter().enumerate() {
+        let Some(p) = b.control_points.get(idx).copied() else {
+            continue;
+        };
+        ui.horizontal(|ui| {
+            ui.label(format!("Corner {}", i + 1));
+            let (mut x, mut y) = (p.x * w, p.y * h);
+            let rx = ui.add(
+                egui::DragValue::new(&mut x)
+                    .speed(0.5)
+                    .fixed_decimals(1)
+                    .suffix(" px"),
+            );
+            let ry = ui.add(
+                egui::DragValue::new(&mut y)
+                    .speed(0.5)
+                    .fixed_decimals(1)
+                    .suffix(" px"),
+            );
+            if rx.changed() || ry.changed() {
+                let next = lumap_core::geom::Vec2::new(x / w, y / h);
+                let (new_warp, _) = crate::editor::handles::moved(
+                    &WarpKind::Bezier(b.clone()),
+                    None,
+                    crate::editor::handles::Handle::Warp(idx),
+                    next,
+                    next - p,
+                );
+                if let Some(warp) = new_warp {
+                    editor.set_warp(id, warp);
+                }
+            }
+            if rx.drag_stopped() || ry.drag_stopped() || rx.lost_focus() || ry.lost_focus() {
+                editor.commit();
+            }
+        });
     }
 }
