@@ -202,11 +202,11 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
         wk.preview.orbit(d.x * 0.6, d.y * 0.4);
     }
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 6.0, Color32::from_rgb(14, 17, 22));
+    painter.rect_filled(rect, 6.0, crate::theme::INK);
     painter.rect_stroke(
         rect,
         6.0,
-        Stroke::new(1.0, Color32::from_gray(48)),
+        Stroke::new(1.0, crate::theme::LINE),
         egui::StrokeKind::Inside,
     );
 
@@ -221,9 +221,9 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
     // Triangulated surface points colored by multi-view coverage (1 vs 2 vs 3+ views).
     for &(pt, hits) in &wk.preview.points_3d {
         let color = match hits {
-            0..=1 => Color32::from_rgb(235, 170, 75),
-            2 => Color32::from_rgb(110, 200, 140),
-            _ => Color32::from_rgb(90, 195, 255),
+            0..=1 => crate::theme::WARNING,
+            2 => crate::theme::SIGNAL,
+            _ => crate::theme::INFO,
         };
         painter.circle_filled(to_px(pt), 2.2, color);
     }
@@ -246,9 +246,9 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
     for (_, pos, _, is_seat) in &wk.preview.frustums {
         let p = to_px(*pos);
         let col = if *is_seat {
-            Color32::from_rgb(255, 210, 90)
+            crate::theme::WARNING
         } else {
-            Color32::from_rgb(120, 230, 160)
+            crate::theme::SIGNAL
         };
         painter.circle_filled(p, 4.5, col);
         painter.line_segment([p, to_px([0.0, 0.0, 0.0])], Stroke::new(1.0, col));

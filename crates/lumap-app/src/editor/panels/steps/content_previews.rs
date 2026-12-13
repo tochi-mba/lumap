@@ -172,7 +172,7 @@ fn draw_room_effect(painter: &egui::Painter, img: Rect, effect: RoomEffect) {
             painter.rect_filled(
                 Rect::from_center_size(c, Vec2::new(w * 0.44, h * 0.62)),
                 CornerRadius::same(8),
-                Color32::from_rgb(28, 34, 46),
+                crate::theme::RAISED,
             );
             painter.circle_filled(
                 Pos2::new(c.x - w * 0.09, c.y - h * 0.08),

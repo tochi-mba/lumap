@@ -199,12 +199,12 @@ fn top_controls_items(
     if ui
         .add(
             egui::Button::new(if blackout {
-                RichText::new("BLACKOUT").color(crate::theme::LIVE)
+                RichText::new("BLACKOUT").color(crate::theme::DANGER_FG)
             } else {
                 RichText::new("Blackout")
             })
             .fill(if blackout {
-                crate::theme::LIVE.linear_multiply(0.2)
+                crate::theme::DANGER.linear_multiply(0.2)
             } else {
                 Color32::TRANSPARENT
             }),
@@ -233,12 +233,12 @@ fn top_controls_items(
             editor.push_to_wall();
         }
         let hold_btn = egui::Button::new(if held {
-            RichText::new("Wall held").color(crate::theme::LIVE)
+            RichText::new("Wall held").color(crate::theme::WARNING)
         } else {
             RichText::new("Hold wall")
         })
         .fill(if held {
-            crate::theme::LIVE.linear_multiply(0.18)
+            crate::theme::WARNING.linear_multiply(0.18)
         } else {
             Color32::TRANSPARENT
         });

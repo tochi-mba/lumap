@@ -1,0 +1,232 @@
+#![allow(clippy::float_cmp)]
+
+use super::icons::{icon_button, paint_icon, Icon};
+use super::primitives::{ListItem, PropertyContent};
+use super::*;
+use egui_kittest::kittest::Queryable;
+use egui_kittest::Harness;
+
+/// WCAG relative luminance of a colour, in sRGB.
+fn luminance(c: Color32) -> f64 {
+    let channel = |v: u8| {
+        let s = f64::from(v) / 255.0;
+        if s <= 0.039_28 {
+            s / 12.92
+        } else {
+            ((s + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
+}
+
+/// WCAG contrast ratio between two opaque colours.
+pub fn contrast(a: Color32, b: Color32) -> f64 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+#[test]
+fn icon_has_a_transparent_corner_an_opaque_centre_and_a_bright_lens() {
+    let n = 64;
+    let px = icon(n);
+    assert_eq!(px.len(), (n * n * 4) as usize);
+    let at = |x: u32, y: u32| {
+        let i = ((y * n + x) * 4) as usize;
+        [px[i], px[i + 1], px[i + 2], px[i + 3]]
+    };
+    assert_eq!(at(0, 0)[3], 0, "corner is outside the rounded square");
+    assert_eq!(at(32, 32)[3], 255);
+    assert_eq!(
+        at(16, 32),
+        [TEXT.r(), TEXT.g(), TEXT.b(), 255],
+        "lens is text white"
+    );
+    let beam = at(40, 32);
+    assert!(
+        beam[1] > beam[0] && beam[0] > beam[2] && beam[1] > 200,
+        "beam is signal: {beam:?}"
+    );
+    let dark = at(40, 4);
+    assert!(dark[1] < 40, "outside the beam stays ink: {dark:?}");
+    let d = icon_data(4);
+    assert_eq!((d.width, d.height), (8, 8), "tiny sizes are clamped");
+    assert_eq!(d.rgba.len(), 8 * 8 * 4);
+}
+
+#[test]
+fn theme_applies_to_a_context_with_inter_and_semantic_tokens() {
+    let ctx = egui::Context::default();
+    apply(&ctx);
+    apply(&ctx);
+    let style = ctx.global_style();
+    assert_eq!(style.visuals.selection.stroke.color, SIGNAL);
+    assert_eq!(style.visuals.panel_fill, PANEL);
+    assert_eq!(style.visuals.override_text_color, Some(TEXT));
+    assert_eq!(style.visuals.warn_fg_color, WARNING);
+    assert_eq!(style.visuals.error_fg_color, DANGER_FG);
+    assert_eq!(style.text_styles[&TextStyle::Body].size, 13.0);
+    assert_eq!(
+        style.text_styles[&TextStyle::Heading].family,
+        strong_family()
+    );
+    assert!(visuals().dark_mode);
+    let f = fonts();
+    assert!(f.font_data.contains_key(FONT_BODY) && f.font_data.contains_key(FONT_STRONG));
+    assert_eq!(f.families[&FontFamily::Proportional][0], FONT_BODY);
+    assert_eq!(f.families[&strong_family()][0], FONT_STRONG);
+    assert!(
+        f.families[&strong_family()].len() > 1,
+        "fallbacks follow the strong face"
+    );
+    assert!(
+        !f.families
+            .get(&FontFamily::Monospace)
+            .is_none_or(Vec::is_empty),
+        "bundled monospace font must stay registered"
+    );
+    assert_eq!(ACCENT, SIGNAL);
+    assert_eq!(CANVAS_BG, INK);
+    assert_eq!(TOKENS.signal, SIGNAL);
+    assert_eq!(TOKENS.warning, WARNING);
+    assert_eq!(TOKENS.danger, DANGER);
+    assert_ne!(TOKENS.warning, TOKENS.signal);
+    assert_ne!(TOKENS.danger, TOKENS.live);
+}
+
+#[test]
+fn all_semantic_token_pairs_meet_wcag_contrast() {
+    // High-contrast body text on every dark background.
+    for bg in [INK, PANEL, RAISED] {
+        assert!(
+            contrast(TEXT, bg) >= 7.0,
+            "TEXT on {bg:?}: {}",
+            contrast(TEXT, bg)
+        );
+        assert!(
+            contrast(MUTED, bg) >= 4.5,
+            "MUTED on {bg:?}: {}",
+            contrast(MUTED, bg)
+        );
+        assert!(contrast(SIGNAL, bg) >= 4.5, "SIGNAL on {bg:?}");
+        assert!(contrast(WARNING, bg) >= 4.5, "WARNING on {bg:?}");
+        assert!(contrast(LIVE, bg) >= 4.5, "LIVE on {bg:?}");
+        assert!(contrast(DANGER_FG, bg) >= 4.5, "DANGER_FG on {bg:?}");
+        assert!(contrast(INFO, bg) >= 4.5, "INFO on {bg:?}");
+    }
+    // Dark ink on solid accent fills.
+    assert!(contrast(INK, SIGNAL) >= 7.0, "{}", contrast(INK, SIGNAL));
+    assert!(contrast(INK, WARNING) >= 7.0, "{}", contrast(INK, WARNING));
+    assert!(contrast(INK, LIVE) >= 4.5, "{}", contrast(INK, LIVE));
+    assert!(contrast(INK, DANGER) >= 4.5, "{}", contrast(INK, DANGER));
+    assert!(contrast(DANGER, INK) >= 4.5, "{}", contrast(DANGER, INK));
+    assert!(
+        contrast(DANGER, PANEL) >= 4.5,
+        "{}",
+        contrast(DANGER, PANEL)
+    );
+    assert!(contrast(SIGNAL, INK) > contrast(MUTED, INK));
+    assert_eq!(contrast(TEXT, TEXT), 1.0);
+}
+
+#[test]
+fn vector_icons_paint_cleanly_across_all_variants() {
+    let mut h = Harness::new_ui(|ui| {
+        apply(ui.ctx());
+        ui.horizontal_wrapped(|ui| {
+            for (idx, ic) in Icon::ALL.iter().enumerate() {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::hover());
+                paint_icon(ui.painter(), rect, *ic, TEXT);
+                let _ = icon_button(ui, *ic, 16.0, SIGNAL, &format!("Icon {idx}"));
+            }
+        });
+    });
+    h.run();
+    h.get_by_label("Icon 0");
+    h.get_by_label("Icon 24");
+}
+
+#[test]
+fn branded_widgets_and_studio_primitives_keep_accessible_names_and_toggle() {
+    let mut clicks = Vec::new();
+    let mut row_clicked = false;
+    let mut h = Harness::new_ui(|ui| {
+        apply(ui.ctx());
+        section_header(ui, "Outputs");
+        if primary_button(ui, "GO").clicked() {
+            clicks.push("GO");
+        }
+        if danger_button(ui, "Discard").clicked() {
+            clicks.push("Discard");
+        }
+        pill(ui, "OSC 9000", false);
+        pill(ui, "BLACKOUT", true);
+        pill_tone(ui, "Ready", PillTone::Signal);
+        pill_tone(ui, "Daylight", PillTone::Warning);
+        pill_tone(ui, "Offline", PillTone::Danger);
+        pill_tone(ui, "Hint", PillTone::Info);
+        if interactive_pill(ui, "snap on", PillTone::Signal).clicked() {
+            clicks.push("snap on");
+        }
+        let _ = interactive_pill_mono(ui, "60 fps", PillTone::Neutral);
+        let _ = interactive_pill_solid(ui, "Eco", WARNING, INK);
+        keycap(ui, "Ctrl+K");
+        if ListItem::new("wall-left")
+            .selected(true)
+            .icon(Icon::Layers)
+            .mono_meta("1920x1080")
+            .badge("Live", PillTone::Live)
+            .show(ui)
+            .clicked()
+        {
+            row_clicked = true;
+        }
+        PropertyContent::new("Blend").show(ui, |ui| ui.label("Normal"));
+        SectionCollapsingHeader::new("test-midi-card", "MIDI")
+            .default_open(true)
+            .status_pill("Off", PillTone::Neutral)
+            .show(ui, |ui| {
+                ui.label("MIDI body");
+            });
+        let _ = primary_button_enabled(ui, false, "Disabled Save");
+        card_frame().show(ui, |ui| ui.label("Card body"));
+        modal_frame().show(ui, |ui| ui.label("Modal body"));
+        empty_state(ui, "No cues yet", "Store a cue to keep this look.");
+    });
+    h.run();
+    h.get_by_label("Outputs");
+    h.get_by_label("OSC 9000");
+    h.get_by_label("BLACKOUT");
+    h.get_by_label("Ready");
+    h.get_by_label("Daylight");
+    h.get_by_label("Offline");
+    h.get_by_label("Hint");
+    h.get_by_label("60 fps");
+    h.get_by_label("Eco");
+    h.get_by_label("Ctrl+K");
+    h.get_by_label("Blend");
+    h.get_by_label("Normal");
+    h.get_by_label("MIDI body");
+    h.get_by_label("Disabled Save");
+    h.get_by_label("Card body");
+    h.get_by_label("Modal body");
+    h.get_by_label("No cues yet");
+    h.get_by_label("Store a cue to keep this look.");
+
+    // Collapse SectionCollapsingHeader via its accessible toggle name.
+    h.get_by_label("Toggle MIDI").click();
+    h.run();
+    assert!(h.query_by_label("MIDI body").is_none());
+
+    h.get_by_label("GO").click();
+    h.run();
+    h.get_by_label("Discard").click();
+    h.run();
+    h.get_by_label("snap on").click();
+    h.run();
+    h.get_by_label("wall-left").click();
+    h.run();
+    drop(h);
+    assert_eq!(clicks, ["GO", "Discard", "snap on"]);
+    assert!(row_clicked);
+}

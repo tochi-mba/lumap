@@ -1,0 +1,479 @@
+//! Shared studio UI primitives: status pills, action buttons, frames, keycaps, list rows,
+//! property rows, and collapsible section cards.
+
+use super::icons::{icon_button, paint_icon, Icon};
+use super::{
+    mono_small, strong_family, DANGER, DANGER_FG, INFO, INK, LINE, LIVE, MUTED, PANEL, RAISED,
+    SIGNAL, TEXT, TOKENS, WARNING,
+};
+use eframe::egui::{self, Color32, CornerRadius, Response, RichText, Stroke, Ui};
+
+/// A small section label with a hairline under it: the site's eyebrow. The text is the
+/// widget's accessible name, unchanged, so tests and screen readers see the plain title.
+pub fn section_header(ui: &mut Ui, title: &str) -> Response {
+    ui.add_space(TOKENS.item_gap);
+    let r = ui.add(egui::Label::new(
+        RichText::new(title)
+            .size(11.0)
+            .family(strong_family())
+            .color(MUTED),
+    ));
+    let rect = ui.available_rect_before_wrap();
+    let y = ui.cursor().top() + 2.0;
+    ui.painter()
+        .hline(rect.x_range(), y, Stroke::new(1.0, LINE));
+    ui.add_space(TOKENS.item_gap);
+    r
+}
+
+/// Visual weight for [`pill_tone`] and [`interactive_pill`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PillTone {
+    /// Idle or informational readout.
+    Neutral,
+    /// Active, ready, connected, or ON state (signal lime).
+    Signal,
+    /// Show mode, recording, or learning state (live coral).
+    Live,
+    /// Non-fatal caution, Hold Wall, unsaved, or scan warning (amber).
+    Warning,
+    /// Fatal error, panic blackout, or disconnected projector (crimson).
+    Danger,
+    /// Informational accent (blue).
+    #[allow(dead_code)]
+    Info,
+}
+
+fn pill_colors(tone: PillTone) -> (Color32, Color32, Color32) {
+    match tone {
+        PillTone::Neutral => (MUTED, RAISED, LINE),
+        PillTone::Signal => (SIGNAL, SIGNAL.linear_multiply(0.14), SIGNAL),
+        PillTone::Live => (LIVE, LIVE.linear_multiply(0.18), LIVE),
+        PillTone::Warning => (WARNING, WARNING.linear_multiply(0.14), WARNING),
+        PillTone::Danger => (DANGER_FG, DANGER.linear_multiply(0.18), DANGER),
+        PillTone::Info => (INFO, INFO.linear_multiply(0.14), INFO),
+    }
+}
+
+/// The one button in a group that does the main thing: signal fill, ink text.
+pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
+    ui.add(
+        egui::Button::new(RichText::new(text).color(INK).family(strong_family()))
+            .fill(SIGNAL)
+            .stroke(Stroke::NONE),
+    )
+}
+
+/// A primary button that dims cleanly to a raised neutral fill when `enabled` is false.
+pub fn primary_button_enabled(ui: &mut Ui, enabled: bool, text: &str) -> Response {
+    let btn = if enabled {
+        egui::Button::new(RichText::new(text).color(INK).family(strong_family()))
+            .fill(SIGNAL)
+            .stroke(Stroke::NONE)
+    } else {
+        egui::Button::new(RichText::new(text).color(MUTED).family(strong_family()))
+            .fill(RAISED)
+            .stroke(Stroke::new(1.0, LINE))
+    };
+    ui.add_enabled(enabled, btn)
+}
+
+/// A button for destructive or hard-to-undo actions: danger outline, danger foreground text.
+pub fn danger_button(ui: &mut Ui, text: &str) -> Response {
+    ui.add(
+        egui::Button::new(RichText::new(text).color(DANGER_FG).family(strong_family()))
+            .fill(Color32::TRANSPARENT)
+            .stroke(Stroke::new(1.0, DANGER)),
+    )
+}
+
+/// Shared panel card frame.
+pub fn card_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(PANEL)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(CornerRadius::same(TOKENS.radius_md))
+        .inner_margin(egui::Margin::same(TOKENS.card_padding))
+}
+
+/// Shared modal surface frame.
+pub fn modal_frame() -> egui::Frame {
+    egui::Frame::new()
+        .fill(RAISED)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(CornerRadius::same(TOKENS.radius_lg))
+        .inner_margin(egui::Margin::same(TOKENS.modal_padding))
+}
+
+/// A small status chip styled by [`PillTone`].
+pub fn pill_tone(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
+    let (fg, bg, line) = pill_colors(tone);
+    egui::Frame::new()
+        .fill(bg)
+        .stroke(Stroke::new(1.0, line))
+        .corner_radius(CornerRadius::same(TOKENS.radius_pill))
+        .inner_margin(egui::Margin::symmetric(8, 2))
+        .show(ui, |ui| ui.label(RichText::new(text).small().color(fg)))
+        .inner
+}
+
+/// A small status chip. `live` paints it in the live colour (show mode, blackout, learning).
+pub fn pill(ui: &mut Ui, text: &str, live: bool) -> Response {
+    pill_tone(
+        ui,
+        text,
+        if live {
+            PillTone::Live
+        } else {
+            PillTone::Neutral
+        },
+    )
+}
+
+fn interactive_pill_inner(ui: &mut Ui, rich: RichText, fill: Color32, stroke: Stroke) -> Response {
+    ui.add(
+        egui::Button::new(rich)
+            .fill(fill)
+            .stroke(stroke)
+            .corner_radius(CornerRadius::same(TOKENS.radius_pill)),
+    )
+}
+
+/// Clickable status pill styled with [`PillTone`].
+pub fn interactive_pill(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
+    let (fg, bg, line) = pill_colors(tone);
+    interactive_pill_inner(
+        ui,
+        RichText::new(text).small().color(fg),
+        bg,
+        Stroke::new(1.0, line),
+    )
+}
+
+/// Clickable status pill using the bundled tabular monospace face (ideal for FPS, ports, timecode).
+pub fn interactive_pill_mono(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
+    let (fg, bg, line) = pill_colors(tone);
+    interactive_pill_inner(ui, mono_small(text).color(fg), bg, Stroke::new(1.0, line))
+}
+
+/// Solid-fill clickable pill for high-contrast alert states (e.g. Eco / Pad low amber pill).
+pub fn interactive_pill_solid(ui: &mut Ui, text: &str, fill: Color32, fg: Color32) -> Response {
+    interactive_pill_inner(
+        ui,
+        RichText::new(text)
+            .small()
+            .color(fg)
+            .family(strong_family()),
+        fill,
+        Stroke::NONE,
+    )
+}
+
+/// Compact monospace shortcut keycap badge (`RAISED` fill, `LINE` border).
+pub fn keycap(ui: &mut Ui, shortcut: &str) -> Response {
+    egui::Frame::new()
+        .fill(RAISED)
+        .stroke(Stroke::new(1.0, LINE))
+        .corner_radius(CornerRadius::same(TOKENS.radius_sm))
+        .inner_margin(egui::Margin::symmetric(6, 2))
+        .show(ui, |ui| ui.label(mono_small(shortcut).color(TEXT)))
+        .inner
+}
+
+/// Selectable studio list row with optional vector icon, trailing monospace meta, and badge pill.
+#[allow(dead_code)]
+pub struct ListItem<'a> {
+    label: &'a str,
+    selected: bool,
+    icon: Option<Icon>,
+    badge: Option<(&'a str, PillTone)>,
+    mono_meta: Option<&'a str>,
+}
+
+#[allow(dead_code)]
+impl<'a> ListItem<'a> {
+    /// Creates a new row with `label`.
+    pub fn new(label: &'a str) -> Self {
+        Self {
+            label,
+            selected: false,
+            icon: None,
+            badge: None,
+            mono_meta: None,
+        }
+    }
+
+    /// Marks the row active / selected.
+    pub fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+
+    /// Prepends a monochrome vector icon tinted by selection state.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// Appends a right-aligned [`PillTone`] badge.
+    pub fn badge(mut self, text: &'a str, tone: PillTone) -> Self {
+        self.badge = Some((text, tone));
+        self
+    }
+
+    /// Appends right-aligned monospace metadata before any badge.
+    pub fn mono_meta(mut self, text: &'a str) -> Self {
+        self.mono_meta = Some(text);
+        self
+    }
+
+    /// Draws the row and returns a clickable [`Response`] carrying `label` as its accessible name.
+    pub fn show(self, ui: &mut Ui) -> Response {
+        let fill = if self.selected {
+            SIGNAL.linear_multiply(0.14)
+        } else {
+            Color32::TRANSPARENT
+        };
+        let stroke = if self.selected {
+            Stroke::new(1.0, SIGNAL.linear_multiply(0.45))
+        } else {
+            Stroke::NONE
+        };
+        let desired_w = ui.available_width().max(80.0);
+        let (rect, resp) = ui.allocate_exact_size(
+            egui::vec2(desired_w, TOKENS.row_height),
+            egui::Sense::click(),
+        );
+        resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, self.label));
+        if ui.is_rect_visible(rect) {
+            let bg = if resp.hovered() && !self.selected {
+                RAISED
+            } else {
+                fill
+            };
+            ui.painter().rect(
+                rect,
+                CornerRadius::same(TOKENS.radius_sm),
+                bg,
+                stroke,
+                egui::StrokeKind::Inside,
+            );
+            let inner = rect.shrink2(egui::vec2(8.0, 2.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+                ui.horizontal(|ui| {
+                    if let Some(ic) = self.icon {
+                        let (_, ic_rect) =
+                            ui.allocate_space(egui::vec2(14.0, inner.height().min(14.0)));
+                        paint_icon(
+                            ui.painter(),
+                            ic_rect,
+                            ic,
+                            if self.selected { SIGNAL } else { MUTED },
+                        );
+                    }
+                    let font = if self.selected {
+                        egui::FontId::new(13.0, strong_family())
+                    } else {
+                        egui::FontId::new(13.0, egui::FontFamily::Proportional)
+                    };
+                    let galley = ui
+                        .painter()
+                        .layout_no_wrap(self.label.to_owned(), font, TEXT);
+                    let (_, txt_rect) = ui.allocate_space(galley.size());
+                    ui.painter().galley(
+                        egui::pos2(txt_rect.left(), inner.center().y - galley.size().y * 0.5),
+                        galley,
+                        TEXT,
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if let Some((b_txt, tone)) = self.badge {
+                            pill_tone(ui, b_txt, tone);
+                        }
+                        if let Some(meta) = self.mono_meta {
+                            ui.label(mono_small(meta).color(MUTED));
+                        }
+                    });
+                });
+            });
+        }
+        resp
+    }
+}
+
+/// Two-column inspector row (`muted label` on the left, caller control on the right).
+#[allow(dead_code)]
+pub struct PropertyContent<'a> {
+    label: &'a str,
+    label_width: f32,
+}
+
+#[allow(dead_code)]
+impl<'a> PropertyContent<'a> {
+    /// Creates a property row with default `96px` label column.
+    pub fn new(label: &'a str) -> Self {
+        Self {
+            label,
+            label_width: 96.0,
+        }
+    }
+
+    /// Overrides the fixed minimum width for the left label column.
+    pub fn label_width(mut self, width: f32) -> Self {
+        self.label_width = width;
+        self
+    }
+
+    /// Draws the label column and invokes `add_contents` for the right-hand value widget.
+    pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
+        ui.horizontal(|ui| {
+            ui.set_min_height(TOKENS.row_height);
+            ui.add_sized(
+                egui::vec2(
+                    self.label_width.min(ui.available_width() * 0.45),
+                    TOKENS.row_height,
+                ),
+                egui::Label::new(RichText::new(self.label).small().color(MUTED)),
+            );
+            add_contents(ui)
+        })
+        .inner
+    }
+}
+
+/// Collapsible section card with vector chevron toggle, bold title, optional right status pill,
+/// and persisted open state in egui temporary memory.
+pub struct SectionCollapsingHeader<'a, S> {
+    id_salt: S,
+    title: &'a str,
+    default_open: bool,
+    status: Option<(&'a str, PillTone)>,
+}
+
+impl<'a, S: std::hash::Hash + std::fmt::Debug> SectionCollapsingHeader<'a, S> {
+    /// Creates a collapsible section card keyed by `id_salt`.
+    pub fn new(id_salt: S, title: &'a str) -> Self {
+        Self {
+            id_salt,
+            title,
+            default_open: true,
+            status: None,
+        }
+    }
+
+    /// Sets initial open state when no user toggle has been recorded yet.
+    pub fn default_open(mut self, open: bool) -> Self {
+        self.default_open = open;
+        self
+    }
+
+    /// Adds a right-aligned [`PillTone`] badge to the card header.
+    pub fn status_pill(mut self, text: &'a str, tone: PillTone) -> Self {
+        self.status = Some((text, tone));
+        self
+    }
+
+    /// Renders the card and reveals `body` when expanded. Returns the toggle button [`Response`].
+    pub fn show(self, ui: &mut Ui, body: impl FnOnce(&mut Ui)) -> Response {
+        let id = ui.make_persistent_id(self.id_salt);
+        let mut open = ui
+            .data_mut(|d| d.get_temp::<bool>(id))
+            .unwrap_or(self.default_open);
+        let toggle_resp = card_frame()
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                let resp = ui
+                    .horizontal(|ui| {
+                        let toggle_label = format!("Toggle {}", self.title);
+                        let toggle = icon_button(
+                            ui,
+                            if open {
+                                Icon::ChevronDown
+                            } else {
+                                Icon::ChevronRight
+                            },
+                            16.0,
+                            MUTED,
+                            &toggle_label,
+                        )
+                        .on_hover_text(if open {
+                            "Collapse"
+                        } else {
+                            "Expand"
+                        });
+                        if toggle.clicked() {
+                            open = !open;
+                            ui.data_mut(|d| d.insert_temp(id, open));
+                        }
+                        ui.label(RichText::new(self.title).family(strong_family()));
+                        if let Some((status_txt, tone)) = self.status {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| pill_tone(ui, status_txt, tone),
+                            );
+                        }
+                        toggle
+                    })
+                    .inner;
+                if open {
+                    ui.add_space(4.0);
+                    body(ui);
+                }
+                resp
+            })
+            .inner;
+        ui.add_space(TOKENS.section_gap);
+        toggle_resp
+    }
+}
+
+/// One of the numbered step tabs in the top bar ("1 Setup"). The current step is filled with
+/// signal; a finished step that is not current carries a small signal tick, painted so no
+/// glyph font is needed. The accessible name is the text, for example "2 Map".
+pub fn step_tab(ui: &mut Ui, number: usize, label: &str, current: bool, done: bool) -> Response {
+    let text = format!("{number} {label}");
+    let (fg, fill, stroke) = if current {
+        (INK, SIGNAL, Stroke::NONE)
+    } else {
+        (TEXT, Color32::TRANSPARENT, Stroke::new(1.0, LINE))
+    };
+    let r = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = egui::vec2(14.0, 4.0);
+            ui.add(
+                egui::Button::new(RichText::new(text).color(fg).family(strong_family()))
+                    .fill(fill)
+                    .stroke(stroke)
+                    .corner_radius(CornerRadius::same(13))
+                    .min_size(egui::vec2(0.0, 26.0)),
+            )
+        })
+        .inner;
+    if done && !current {
+        // Painted inside the pill's fixed right padding so switching steps never shifts widths.
+        let c = egui::pos2(r.rect.right() - 8.5, r.rect.center().y);
+        let tick = [
+            c + egui::vec2(-3.0, 0.0),
+            c + egui::vec2(-0.8, 2.2),
+            c + egui::vec2(3.2, -2.2),
+        ];
+        ui.painter().line(tick.to_vec(), Stroke::new(1.8, SIGNAL));
+    }
+    r
+}
+
+/// A short message in the corner: info in the raised colour, errors outlined in danger crimson.
+pub fn toast_frame(error: bool) -> egui::Frame {
+    egui::Frame::new()
+        .fill(RAISED)
+        .stroke(Stroke::new(1.0, if error { DANGER } else { LINE }))
+        .corner_radius(CornerRadius::same(TOKENS.radius_md))
+        .inner_margin(egui::Margin::symmetric(14, 10))
+}
+
+/// What an empty list says: a title in text and a hint in muted.
+pub fn empty_state(ui: &mut Ui, title: &str, hint: &str) {
+    ui.add_space(TOKENS.section_gap);
+    ui.label(RichText::new(title).family(strong_family()));
+    ui.label(RichText::new(hint).weak().small());
+    ui.add_space(TOKENS.section_gap);
+}

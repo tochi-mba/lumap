@@ -46,34 +46,32 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 } else {
                     "Eco"
                 };
-                if ui
-                    .add(
-                        egui::Button::new(
-                            RichText::new(pill_label).small().color(crate::theme::INK),
-                        )
-                        .fill(crate::theme::WARNING)
-                        .corner_radius(egui::CornerRadius::same(10)),
-                    )
-                    .on_hover_ui(|ui| {
-                        ui.label(format!("Power saving active: {}", editor.power.reason));
-                        if let Some(pct) = editor.power.laptop_percent {
-                            ui.label(format!(
-                                "Laptop battery: {pct}% ({})",
-                                if editor.power.plugged {
-                                    "plugged in"
-                                } else {
-                                    "on battery"
-                                }
-                            ));
-                        }
-                        if let Some(dim) = editor.power.controller_dim {
-                            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                            let pct = (dim.factor * 100.0).round() as u32;
-                            ui.label(format!("Controller lightbar dimmed to {pct}%"));
-                        }
-                        ui.label("Click to open Settings → Power & battery.");
-                    })
-                    .clicked()
+                if crate::theme::interactive_pill_solid(
+                    ui,
+                    pill_label,
+                    crate::theme::WARNING,
+                    crate::theme::INK,
+                )
+                .on_hover_ui(|ui| {
+                    ui.label(format!("Power saving active: {}", editor.power.reason));
+                    if let Some(pct) = editor.power.laptop_percent {
+                        ui.label(format!(
+                            "Laptop battery: {pct}% ({})",
+                            if editor.power.plugged {
+                                "plugged in"
+                            } else {
+                                "on battery"
+                            }
+                        ));
+                    }
+                    if let Some(dim) = editor.power.controller_dim {
+                        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                        let pct = (dim.factor * 100.0).round() as u32;
+                        ui.label(format!("Controller lightbar dimmed to {pct}%"));
+                    }
+                    ui.label("Click to open Settings → Power & battery.");
+                })
+                .clicked()
                 {
                     actions.open_settings = true;
                 }
@@ -89,7 +87,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
             if let Some(msg) = pace.busy_message() {
                 ui.label(
                     RichText::new(msg)
-                        .color(crate::theme::LIVE)
+                        .color(crate::theme::DANGER_FG)
                         .family(crate::theme::strong_family()),
                 );
                 ui.separator();
@@ -103,7 +101,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                     .join("\n");
                 ui.label(
                     RichText::new(format!("Video behind: {worst_id} ({worst_s:.1} s)"))
-                        .color(crate::theme::LIVE),
+                        .color(crate::theme::WARNING),
                 )
                 .on_hover_text(tip);
                 ui.separator();
@@ -117,32 +115,17 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 Some(s) => format!("OSC {}", s.local_addr().port()),
                 None => "OSC off".into(),
             };
-            if ui
-                .add(
-                    egui::Button::new(RichText::new(osc_lbl).small().color(
-                        if editor.osc.is_some() {
-                            crate::theme::SIGNAL
-                        } else {
-                            crate::theme::MUTED
-                        },
-                    ))
-                    .fill(if editor.osc.is_some() {
-                        crate::theme::SIGNAL.linear_multiply(0.14)
-                    } else {
-                        crate::theme::RAISED
-                    })
-                    .stroke(egui::Stroke::new(
-                        1.0,
-                        if editor.osc.is_some() {
-                            crate::theme::SIGNAL
-                        } else {
-                            crate::theme::LINE
-                        },
-                    ))
-                    .corner_radius(egui::CornerRadius::same(10)),
-                )
-                .on_hover_text("Click to open Step 4 Control settings")
-                .clicked()
+            if crate::theme::interactive_pill_mono(
+                ui,
+                &osc_lbl,
+                if editor.osc.is_some() {
+                    crate::theme::PillTone::Signal
+                } else {
+                    crate::theme::PillTone::Neutral
+                },
+            )
+            .on_hover_text("Click to open Step 4 Control settings")
+            .clicked()
             {
                 actions.open_control_tab = true;
             }
@@ -152,7 +135,7 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 if ui
                     .add(
                         egui::Button::new(
-                            RichText::new(format!("{:.0}%", canvas.zoom * 100.0)).weak(),
+                            crate::theme::mono_text(format!("{:.0}%", canvas.zoom * 100.0)).weak(),
                         )
                         .frame(false),
                     )
@@ -164,38 +147,21 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                     actions.reset_zoom = true;
                 }
                 ui.separator();
-                if ui
-                    .add(
-                        egui::Button::new(
-                            RichText::new(if canvas.handles.snap {
-                                "snap on"
-                            } else {
-                                "snap off"
-                            })
-                            .small()
-                            .color(if canvas.handles.snap {
-                                crate::theme::SIGNAL
-                            } else {
-                                crate::theme::MUTED
-                            }),
-                        )
-                        .fill(if canvas.handles.snap {
-                            crate::theme::SIGNAL.linear_multiply(0.14)
-                        } else {
-                            crate::theme::RAISED
-                        })
-                        .stroke(egui::Stroke::new(
-                            1.0,
-                            if canvas.handles.snap {
-                                crate::theme::SIGNAL
-                            } else {
-                                crate::theme::LINE
-                            },
-                        ))
-                        .corner_radius(egui::CornerRadius::same(10)),
-                    )
-                    .on_hover_text("Toggle corner snapping (S)")
-                    .clicked()
+                if crate::theme::interactive_pill(
+                    ui,
+                    if canvas.handles.snap {
+                        "snap on"
+                    } else {
+                        "snap off"
+                    },
+                    if canvas.handles.snap {
+                        crate::theme::PillTone::Signal
+                    } else {
+                        crate::theme::PillTone::Neutral
+                    },
+                )
+                .on_hover_text("Toggle corner snapping (S)")
+                .clicked()
                 {
                     actions.toggle_snap = true;
                 }
@@ -209,8 +175,10 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                     };
                     if ui
                         .add(
-                            egui::Button::new(RichText::new(label).color(crate::theme::SIGNAL))
-                                .frame(false),
+                            egui::Button::new(
+                                crate::theme::mono_text(label).color(crate::theme::WARNING),
+                            )
+                            .frame(false),
                         )
                         .on_hover_text("Click to save now (Ctrl+S)")
                         .clicked()
@@ -235,11 +203,11 @@ fn fps_readout(ui: &mut egui::Ui, editor: &Editor, pace: &crate::editor::pace::P
         format!("{fps:.0} fps")
     };
     let text = if pace.is_busy() || (fps > 0.0 && fps < crate::editor::pace::BUSY_FPS) {
-        RichText::new(label).color(crate::theme::LIVE)
+        crate::theme::mono_text(label).color(crate::theme::DANGER_FG)
     } else if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
-        RichText::new(label).color(crate::theme::SIGNAL)
+        crate::theme::mono_text(label).color(crate::theme::WARNING)
     } else {
-        RichText::new(label).weak()
+        crate::theme::mono_text(label).weak()
     };
     let resp = ui.label(text);
     resp.on_hover_ui(|ui| {

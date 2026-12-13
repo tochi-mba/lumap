@@ -280,7 +280,11 @@ fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
     };
     ui.label(RichText::new(note).weak().small());
     if let Some(problem) = &view.problem {
-        ui.label(RichText::new(problem).color(crate::theme::LIVE).small());
+        ui.label(
+            RichText::new(problem)
+                .color(crate::theme::DANGER_FG)
+                .small(),
+        );
     }
 }
 

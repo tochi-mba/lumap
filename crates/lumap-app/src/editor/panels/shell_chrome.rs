@@ -260,12 +260,14 @@ pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now:
             if let Some(e) = state.error.clone() {
                 crate::theme::toast_frame(true).show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Live);
+                        crate::theme::pill_tone(ui, "Error", crate::theme::PillTone::Danger);
                         if ui.small_button("Dismiss").clicked() {
                             state.error = None;
                         }
                     });
-                    ui.add(egui::Label::new(RichText::new(&e).color(crate::theme::LIVE)).wrap());
+                    ui.add(
+                        egui::Label::new(RichText::new(&e).color(crate::theme::DANGER_FG)).wrap(),
+                    );
                 });
                 ui.add_space(6.0);
             }

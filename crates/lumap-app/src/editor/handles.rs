@@ -203,15 +203,8 @@ pub fn contains(warp: &WarpKind, p: Vec2) -> bool {
 
 /// Colour used to outline and identify an output, by its index in the project.
 pub fn output_color(index: usize) -> Color32 {
-    const PALETTE: [Color32; 6] = [
-        Color32::from_rgb(90, 200, 255),
-        Color32::from_rgb(255, 170, 60),
-        Color32::from_rgb(120, 230, 120),
-        Color32::from_rgb(255, 110, 180),
-        Color32::from_rgb(220, 220, 90),
-        Color32::from_rgb(180, 140, 255),
-    ];
-    PALETTE[index % PALETTE.len()]
+    let palette = crate::theme::TOKENS.surface_accents;
+    palette[index % palette.len()]
 }
 
 /// Draws the grid, the outlines of every surface on the output (selected one highlighted),
@@ -581,9 +574,9 @@ pub fn draw_wireframe(
     }
     for (i, m) in masks.iter().enumerate() {
         let c = if selected_mask == Some(i) {
-            Color32::from_rgb(255, 160, 60)
+            crate::theme::WARNING
         } else {
-            Color32::from_rgba_unmultiplied(255, 160, 60, 110)
+            crate::theme::WARNING.linear_multiply(0.45)
         };
         let n = m.points.len();
         for k in 0..n {

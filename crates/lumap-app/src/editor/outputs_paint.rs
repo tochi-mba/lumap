@@ -260,7 +260,7 @@ pub(super) fn draw_countdown(
     painter.circle_stroke(
         c,
         r,
-        egui::Stroke::new((r * 0.11).max(3.0), egui::Color32::from_rgb(38, 44, 41)),
+        egui::Stroke::new((r * 0.11).max(3.0), crate::theme::LINE),
     );
     let frac = (remaining_secs / total_secs.max(0.1)).clamp(0.0, 1.0);
     let segs = 48usize;

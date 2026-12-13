@@ -142,7 +142,7 @@ pub fn dialogs(
                                 .spacing([24.0, 4.0])
                                 .show(ui, |ui| {
                                     for (k, what) in *keys {
-                                        ui.label(RichText::new(*k).monospace());
+                                        crate::theme::keycap(ui, k);
                                         ui.label(*what);
                                         ui.end_row();
                                     }

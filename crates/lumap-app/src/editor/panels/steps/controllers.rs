@@ -257,7 +257,7 @@ fn control_tab(
     );
 }
 
-/// A collapsible Step 4 card: toggle chevron, strong title, live status pill, and body.
+/// A collapsible Step 4 card: vector toggle chevron, strong title, live status pill, and body.
 pub(super) fn card(
     ui: &mut egui::Ui,
     name: &str,
@@ -265,40 +265,17 @@ pub(super) fn card(
     on: bool,
     body: impl FnOnce(&mut egui::Ui),
 ) {
-    let key = ui.make_persistent_id(("lumap-step4-card-open", name));
-    let mut open = ui.data_mut(|d| d.get_temp::<bool>(key).unwrap_or(true));
-    crate::theme::card_frame().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            let toggle = ui
-                .small_button(if open { "v" } else { ">" })
-                .on_hover_text(if open { "Collapse" } else { "Expand" });
-            toggle.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Toggle {name}"))
-            });
-            if toggle.clicked() {
-                open = !open;
-                ui.data_mut(|d| d.insert_temp(key, open));
-            }
-            ui.label(RichText::new(name).family(crate::theme::strong_family()));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::theme::pill_tone(
-                    ui,
-                    status,
-                    if on {
-                        crate::theme::PillTone::Signal
-                    } else {
-                        crate::theme::PillTone::Neutral
-                    },
-                );
-            });
-        });
-        if open {
-            ui.add_space(4.0);
-            body(ui);
-        }
-    });
-    ui.add_space(8.0);
+    crate::theme::SectionCollapsingHeader::new(("lumap-step4-card-open", name), name)
+        .default_open(true)
+        .status_pill(
+            status,
+            if on {
+                crate::theme::PillTone::Signal
+            } else {
+                crate::theme::PillTone::Neutral
+            },
+        )
+        .show(ui, body);
 }
 
 /// The phone remote: a port, start and stop, pairing PIN, and the address with a QR code.

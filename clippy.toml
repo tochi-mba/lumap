@@ -1,3 +1,13 @@
 msrv = "1.95"
 too-many-arguments-threshold = 8
 type-complexity-threshold = 300
+disallowed-methods = [
+    { path = "egui::Color32::from_hex", reason = "Use semantic color tokens from crate::theme::TOKENS instead of raw hex colors", allow-invalid = true },
+    { path = "epaint::Color32::from_hex", reason = "Use semantic color tokens from crate::theme::TOKENS instead of raw hex colors", allow-invalid = true },
+    { path = "ecolor::Color32::from_hex", reason = "Use semantic color tokens from crate::theme::TOKENS instead of raw hex colors", allow-invalid = true },
+]
+disallowed-macros = [
+    { path = "egui::hex_color", reason = "Use semantic color tokens from crate::theme::TOKENS instead of raw hex colors", allow-invalid = true },
+    { path = "epaint::hex_color", reason = "Use semantic color tokens from crate::theme::TOKENS instead of raw hex colors", allow-invalid = true },
+    { path = "ecolor::hex_color", reason = "Use semantic color tokens from crate::theme::TOKENS instead of raw hex colors", allow-invalid = true },
+]
