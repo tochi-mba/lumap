@@ -60,11 +60,11 @@ fn dragging_a_layer_by_its_dots_reorders_it() {
     // Drag the bottom layer's grip onto the top layer's row.
     let wall_row = h.get_by_label("wall-right").rect();
     let logo_row = h.get_by_label("logo").rect();
-    let grip = egui::pos2(wall_row.left() - 50.0, wall_row.center().y);
+    let grip = egui::pos2(wall_row.left() - 10.0, wall_row.center().y);
     drag(
         &mut h,
         grip,
-        egui::pos2(logo_row.center().x, logo_row.center().y),
+        egui::pos2(logo_row.center().x, logo_row.top() + 3.0),
     );
     assert!(
         z(&h, "wall-right") > z(&h, "logo"),
@@ -376,4 +376,157 @@ fn bezier_back_to_four_corners_preserves_outer_corners() {
 
     click(&mut h, "Back to four corners");
     assert_eq!(surface_warp(&h, &sid), WarpKind::Quad(custom_quad));
+}
+
+#[test]
+fn full_row_downward_drag_sends_front_layer_to_bottom() {
+    let mut h = on_map();
+    click(&mut h, "right");
+    assert!(z(&h, "logo") > z(&h, "wall-right"));
+
+    let logo_row = h.get_by_label("logo").rect();
+    let wall_row = h.get_by_label("wall-right").rect();
+    drag(
+        &mut h,
+        logo_row.center(),
+        egui::pos2(wall_row.center().x, wall_row.bottom() - 2.0),
+    );
+    assert_eq!(
+        z(&h, "logo"),
+        0,
+        "front layer should drop cleanly to bottom z=0"
+    );
+    assert_eq!(z(&h, "wall-right"), 1);
+
+    h.state_mut().editor.undo();
+    settle(&mut h);
+    assert!(z(&h, "logo") > z(&h, "wall-right"));
+}
+
+#[test]
+fn long_surface_name_never_clips_eye_or_lock_controls() {
+    let _settings = settings_guard();
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1280.0, 720.0))
+        .build_ui_state(
+            |ui, a: &mut LumapApp| a.frame(ui),
+            app(Editor::new(demo_project(), None)),
+        );
+    crate::theme::apply(&h.ctx);
+    h.run_steps(3);
+    design_surfaces(&mut h);
+
+    let long_id = "ultra-long-architectural-proscenium-projection-surface-name-012345";
+    h.state_mut().editor.rename("wall-left", long_id).unwrap();
+    settle(&mut h);
+
+    let eye = h.get_by_label(&format!("Show or hide {long_id}")).rect();
+    let lock = h.get_by_label(&format!("Lock or unlock {long_id}")).rect();
+    assert!(
+        lock.right() <= 300.0 && lock.width() >= 18.0 && eye.right() <= lock.left(),
+        "pinned icons clipped or crowded by long name: eye={eye:?} lock={lock:?}"
+    );
+
+    h.get_by_label(&format!("Show or hide {long_id}")).click();
+    settle(&mut h);
+    assert!(!h.state().editor.project.surface(long_id).unwrap().visible);
+
+    h.get_by_label(&format!("Lock or unlock {long_id}")).click();
+    settle(&mut h);
+    assert!(h.state().editor.project.surface(long_id).unwrap().locked);
+}
+
+#[test]
+fn group_hide_lock_and_reorder_each_commit_one_undo_step() {
+    let mut h = on_map();
+    click(&mut h, "right");
+    h.state_mut().editor.add_surface("right").unwrap();
+    let extra = h
+        .state()
+        .editor
+        .project
+        .surfaces_for_output("right")
+        .last()
+        .unwrap()
+        .id
+        .clone();
+    settle(&mut h);
+
+    h.state_mut().editor.select_surface("logo", false);
+    h.state_mut().editor.select_surface(&extra, true);
+    settle(&mut h);
+    click(&mut h, "+ group");
+    assert_eq!(h.state().editor.project.groups.len(), 1);
+    let gname = h.state().editor.project.groups[0].name.clone();
+
+    h.get_by_label(&format!("Show or hide group {gname}"))
+        .click();
+    settle(&mut h);
+    assert!(!h.state().editor.project.surface("logo").unwrap().visible);
+    assert!(!h.state().editor.project.surface(&extra).unwrap().visible);
+    h.state_mut().editor.undo();
+    settle(&mut h);
+    assert!(h.state().editor.project.surface("logo").unwrap().visible);
+    assert!(h.state().editor.project.surface(&extra).unwrap().visible);
+
+    h.get_by_label(&format!("Lock or unlock group {gname}"))
+        .click();
+    settle(&mut h);
+    assert!(h.state().editor.project.surface("logo").unwrap().locked);
+    assert!(h.state().editor.project.surface(&extra).unwrap().locked);
+    h.state_mut().editor.undo();
+    settle(&mut h);
+    assert!(!h.state().editor.project.surface("logo").unwrap().locked);
+    assert!(!h.state().editor.project.surface(&extra).unwrap().locked);
+
+    let gid = h.state().editor.project.groups[0].id.clone();
+    assert!(h.state_mut().editor.send_group(&gid, false));
+    settle(&mut h);
+    assert_eq!(z(&h, "wall-right"), 2);
+    h.state_mut().editor.undo();
+    settle(&mut h);
+    assert_eq!(z(&h, "wall-right"), 0);
+
+    // Outliner is accessible from Perform as well.
+    workspace(&mut h, "Perform");
+    click(&mut h, "Layers");
+    assert!(h.query_by_label("On right, top first").is_some());
+    assert!(h
+        .query_by_label(&format!("Show or hide group {gname}"))
+        .is_some());
+}
+
+#[test]
+fn z_order_ctrl_bracket_hotkeys_reorder_layers() {
+    let mut h = on_map();
+    click(&mut h, "right");
+    h.state_mut().editor.add_surface("right").unwrap();
+    let top = h
+        .state()
+        .editor
+        .project
+        .surfaces_for_output("right")
+        .last()
+        .unwrap()
+        .id
+        .clone();
+    h.state_mut().editor.select_surface(&top, false);
+    settle(&mut h);
+    assert_eq!(z(&h, &top), 2);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::OpenBracket);
+    settle(&mut h);
+    assert_eq!(z(&h, &top), 1);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::CloseBracket);
+    settle(&mut h);
+    assert_eq!(z(&h, &top), 2);
+
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::OpenBracket);
+    settle(&mut h);
+    assert_eq!(z(&h, &top), 0);
+
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::CloseBracket);
+    settle(&mut h);
+    assert_eq!(z(&h, &top), 2);
 }

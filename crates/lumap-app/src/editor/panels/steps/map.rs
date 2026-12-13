@@ -7,10 +7,8 @@ use super::super::shell::Workspace;
 use super::super::{Actions, PanelState};
 pub use super::map_actions::action_bar;
 pub(super) use super::map_actions::pins_section;
-use super::map_actions::surface_context_menu;
 pub use super::map_inspector::surface_panel;
-use eframe::egui::{self, RichText, Sense, Stroke};
-use lumap_core::params::ParamValue;
+use eframe::egui::{self, RichText};
 use lumap_core::project::BlendMode;
 
 /// The projector the canvas shows: the one the selection is on, else the canvas's own choice,
@@ -313,8 +311,8 @@ fn mappings_toolbar_menu(
     });
 }
 
-/// Inner UI for the Design workspace's Surfaces left rail: the current projector's surfaces,
-/// top first, with drag handles to reorder them.
+/// Inner UI for the Design workspace's Surfaces left rail: the current projector's hierarchy
+/// (Groups, Surfaces, Masks & Pins) with full-row drag and saved room spots below.
 pub fn layers_contents(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -322,72 +320,7 @@ pub fn layers_contents(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
-    let Some(out) = current_projector(editor, canvas) else {
-        ui.heading("Layers");
-        crate::theme::empty_state(
-            ui,
-            "No projector yet",
-            "Add one in Rig, then come back to draw its surfaces.",
-        );
-        room_spots_section(ui, editor, state, actions);
-        return;
-    };
-    ui.horizontal_wrapped(|ui| {
-        ui.heading("Layers");
-        if ui
-            .small_button("+ surface")
-            .on_hover_text("Add a surface to this projector")
-            .clicked()
-        {
-            editor.add_surface(&out);
-        }
-    });
-    ui.label(RichText::new(format!("On {out}, top first")).weak().small());
-    ui.add_space(4.0);
-    // Bottom to top as stored; drawn top first.
-    let ordered: Vec<(String, bool, bool, String)> = editor
-        .project
-        .surfaces_for_output(&out)
-        .iter()
-        .map(|s| (s.id.clone(), s.visible, s.locked, s.source.clone()))
-        .collect();
-    if ordered.is_empty() {
-        crate::theme::empty_state(
-            ui,
-            "No surfaces yet",
-            "Add one for each thing you want to light, then drag its corners onto it.",
-        );
-        if editor.scans.get(&out).is_some()
-            && ui
-                .button("Use whole scanned wall")
-                .on_hover_text("Create a full-frame surface aligned 1:1 with the scan")
-                .clicked()
-        {
-            editor.add_surface(&out);
-        }
-    }
-    if canvas.show_found && editor.scans.get(&out).is_some() {
-        ui.label(
-            RichText::new("Click any green outline on the wall photo to turn it into a surface.")
-                .color(crate::theme::SIGNAL)
-                .small(),
-        );
-    }
-    egui::ScrollArea::vertical()
-        .id_salt("lumap-layers-scroll")
-        .max_height((ui.available_height() - 180.0).max(120.0))
-        .show(ui, |ui| {
-            for pos in (0..ordered.len()).rev() {
-                layer_row(ui, editor, &ordered, pos);
-            }
-        });
-    ui.add_space(6.0);
-    ui.label(
-        RichText::new("Drag the dots to reorder. Right-click a layer for more.")
-            .weak()
-            .small(),
-    );
+    super::outliner::scene_outliner(ui, editor, canvas, state, 140.0);
     ui.separator();
     room_spots_section(ui, editor, state, actions);
 }
@@ -414,126 +347,4 @@ fn room_spots_section(
                     );
                 });
         });
-}
-
-/// One layer: drag handle, eye, name, content, lock.
-fn layer_row(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    ordered: &[(String, bool, bool, String)],
-    pos: usize,
-) {
-    let (sid, visible, locked, source) = &ordered[pos];
-    let (sid, visible, locked, source) = (sid.as_str(), *visible, *locked, source.as_str());
-    let selected = matches!(&editor.selection, Selection::Surface { id, .. } if id == sid)
-        || editor.extra_selected.iter().any(|e| e == sid);
-    let row = ui.horizontal(|ui| {
-        // The drag handle: six dots, painted.
-        let (grip, grip_response) = ui.allocate_exact_size(egui::vec2(12.0, 20.0), Sense::drag());
-        for (dx, dy) in [
-            (3.0, 5.0),
-            (8.0, 5.0),
-            (3.0, 10.0),
-            (8.0, 10.0),
-            (3.0, 15.0),
-            (8.0, 15.0),
-        ] {
-            ui.painter()
-                .circle_filled(grip.min + egui::vec2(dx, dy), 1.3, crate::theme::MUTED);
-        }
-        grip_response
-            .on_hover_cursor(egui::CursorIcon::Grab)
-            .dnd_set_drag_payload(sid.to_string());
-        let mut v = visible;
-        let shown = ui.checkbox(&mut v, "").on_hover_text("Show or hide");
-        // No text beside it, so it is named for the surface it shows or hides.
-        shown.widget_info(|| {
-            egui::WidgetInfo::selected(
-                egui::accesskit::Role::CheckBox,
-                true,
-                v,
-                format!("Show or hide {sid}"),
-            )
-        });
-        if shown.changed() {
-            editor.set_param(&format!("/surface/{sid}/visible"), ParamValue::Bool(v));
-            editor.commit();
-        }
-        let r = ui.selectable_label(selected, sid);
-        if r.clicked() {
-            let shift = ui.input(|i| i.modifiers.shift);
-            editor.select_surface(sid, shift);
-        }
-        r.context_menu(|ui| surface_context_menu(ui, editor, sid, locked));
-        if locked {
-            crate::theme::pill(ui, "locked", false);
-        }
-        ui.label(RichText::new(source).weak().small());
-        if let Some(level) = editor
-            .project
-            .surface(sid)
-            .map(|s| s.level)
-            .filter(|l| *l < 1.0)
-        {
-            level_bar(ui, level);
-        }
-        if ordered.len() > 1 {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let down = ui
-                    .add_enabled(pos > 0, egui::Button::new("↓").small())
-                    .on_hover_text("Move layer down (behind)")
-                    .on_disabled_hover_text("Already at the back");
-                let down_lbl = format!("Move {sid} backward");
-                down.widget_info(move || {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, down_lbl.clone())
-                });
-                if down.clicked() {
-                    editor.move_surface(sid, -1);
-                }
-                let up = ui
-                    .add_enabled(pos + 1 < ordered.len(), egui::Button::new("↑").small())
-                    .on_hover_text("Move layer up (in front)")
-                    .on_disabled_hover_text("Already in front");
-                let up_lbl = format!("Move {sid} forward");
-                up.widget_info(move || {
-                    egui::WidgetInfo::labeled(egui::Role::Button, true, up_lbl.clone())
-                });
-                if up.clicked() {
-                    editor.move_surface(sid, 1);
-                }
-            });
-        }
-    });
-    // Dropping a layer here moves it to this layer's place.
-    let target = ui.interact(
-        row.response.rect,
-        ui.scope_id().with(("layer", sid)),
-        Sense::hover(),
-    );
-    if let Some(dragged) = target.dnd_hover_payload::<String>() {
-        if dragged.as_str() != sid {
-            ui.painter().hline(
-                row.response.rect.x_range(),
-                row.response.rect.top(),
-                Stroke::new(2.0, crate::theme::SIGNAL),
-            );
-        }
-    }
-    if let Some(dragged) = target.dnd_release_payload::<String>() {
-        if let Some(from) = ordered.iter().position(|(id, ..)| id == dragged.as_str()) {
-            editor.move_surface(&dragged, pos as i32 - from as i32);
-        }
-    }
-}
-
-/// A small bar on a layer that is drawn below full level: how far up it is.
-fn level_bar(ui: &mut egui::Ui, level: f64) {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(24.0, 6.0), Sense::hover());
-    let painter = ui.painter();
-    painter.rect_filled(rect, 2.0, crate::theme::LINE);
-    let mut lit = rect;
-    #[allow(clippy::cast_possible_truncation)]
-    lit.set_width(rect.width() * level.clamp(0.0, 1.0) as f32);
-    painter.rect_filled(lit, 2.0, crate::theme::MUTED);
-    response.on_hover_text(format!("Level {:.0} %", level * 100.0));
 }

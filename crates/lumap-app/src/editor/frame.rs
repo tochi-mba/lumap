@@ -312,6 +312,7 @@ impl LumapApp {
                 panels::steps::show::cue_list(
                     ui,
                     &mut self.editor,
+                    &self.canvas,
                     &mut self.panels,
                     &mut actions,
                     clock,

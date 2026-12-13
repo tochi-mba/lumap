@@ -47,6 +47,10 @@ struct Shortcuts {
     stage: bool,
     gamma_down: bool,
     gamma_up: bool,
+    order_front: bool,
+    order_back: bool,
+    order_up: bool,
+    order_down: bool,
     close_outputs: bool,
     workspace: Option<panels::shell::Workspace>,
 }
@@ -330,6 +334,19 @@ impl LumapApp {
                 self.editor.adjust_blend_gamma(&id, delta);
             }
         }
+        if k.order_front || k.order_back || k.order_up || k.order_down {
+            if let Selection::Surface { id, .. } = self.editor.selection.clone() {
+                if k.order_front {
+                    self.editor.send_surface(&id, true);
+                } else if k.order_back {
+                    self.editor.send_surface(&id, false);
+                } else if k.order_up {
+                    self.editor.move_surface(&id, 1);
+                } else if k.order_down {
+                    self.editor.move_surface(&id, -1);
+                }
+            }
+        }
         if k.reset_view {
             self.canvas.reset_view();
         }
@@ -392,6 +409,10 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
     }
     let redo = i.consume_key(shift_cmd, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y);
     let undo = !redo && i.consume_key(Modifiers::COMMAND, Key::Z);
+    let order_front = i.consume_key(shift_cmd, Key::CloseBracket);
+    let order_back = i.consume_key(shift_cmd, Key::OpenBracket);
+    let order_up = !order_front && i.consume_key(Modifiers::COMMAND, Key::CloseBracket);
+    let order_down = !order_back && i.consume_key(Modifiers::COMMAND, Key::OpenBracket);
     Shortcuts {
         undo,
         redo,
@@ -427,7 +448,11 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
                 .map(|(_, ws)| ws)
         }),
         stage: i.consume_key(Modifiers::NONE, Key::T),
-        gamma_down: i.consume_key(Modifiers::NONE, Key::OpenBracket),
-        gamma_up: i.consume_key(Modifiers::NONE, Key::CloseBracket),
+        gamma_down: i.consume_key(Modifiers::ALT, Key::OpenBracket),
+        gamma_up: i.consume_key(Modifiers::ALT, Key::CloseBracket),
+        order_front,
+        order_back,
+        order_up,
+        order_down,
     }
 }

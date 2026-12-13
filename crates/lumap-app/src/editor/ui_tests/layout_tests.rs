@@ -670,7 +670,7 @@ fn gamma_bracket_keys_target_selected_output_first() {
         .unwrap()
         .blend
         .gamma;
-    h.key_press(Key::CloseBracket);
+    h.key_press_modifiers(Modifiers::ALT, Key::CloseBracket);
     settle(&mut h);
 
     assert!(

@@ -2,9 +2,10 @@
 //! look stored as a new cue, and one card per cue that you click to select, drag by its dots to
 //! reorder and right-click for more.
 
+use super::super::super::canvas::CanvasState;
 use super::super::super::state::Transport;
 use super::super::super::Editor;
-use super::super::{draft_field, Actions, PanelState};
+use super::super::{draft_field, Actions, PanelState, PerformTab};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::cues::start_times;
 use lumap_core::soundtrack::clock;
@@ -36,10 +37,11 @@ pub fn run_line(t: &Transport) -> String {
     }
 }
 
-/// The left panel on Show.
+/// The left panel on Show (Perform): switchable between Cues and the Scene Outliner.
 pub fn cue_list(
     ui: &mut egui::Ui,
     editor: &mut Editor,
+    canvas: &CanvasState,
     state: &mut PanelState,
     actions: &mut Actions,
     now: f64,
@@ -50,6 +52,21 @@ pub fn cue_list(
         .size_range(155.0..=(vp.width() * 0.38).max(190.0))
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
+            ui.horizontal(|ui| {
+                let cues_active = state.perform_tab == PerformTab::Cues;
+                if ui.selectable_label(cues_active, "Cues").clicked() {
+                    state.perform_tab = PerformTab::Cues;
+                }
+                let layers_active = state.perform_tab == PerformTab::Layers;
+                if ui.selectable_label(layers_active, "Layers").clicked() {
+                    state.perform_tab = PerformTab::Layers;
+                }
+            });
+            ui.separator();
+            if state.perform_tab == PerformTab::Layers {
+                super::outliner::scene_outliner(ui, editor, canvas, state, 28.0);
+                return;
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.heading("Cues");
                 let n = editor.project.cues.len();

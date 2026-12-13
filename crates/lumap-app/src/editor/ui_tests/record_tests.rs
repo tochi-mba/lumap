@@ -244,6 +244,9 @@ fn a_recording_of_a_show_with_music_is_saved_with_the_music() {
     click(&mut h, "Record the show");
     until(&mut h, Phase::Recording);
     assert_eq!(h.state().record_state()["adding_sound"], false);
+    // Ensure the recorder's start timestamp strictly precedes toggle_music even on slow CI runners.
+    std::thread::sleep(Duration::from_millis(50));
+    h.run_steps(1);
     // The music starts while it records, and plays until after the stop.
     let clock = h.state().editor.sources.time();
     assert!(h.state_mut().editor.toggle_music(clock));

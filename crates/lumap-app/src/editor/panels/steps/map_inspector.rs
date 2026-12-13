@@ -156,20 +156,25 @@ pub fn surface_panel(
                 (
                     "Front",
                     "Bring layer to front",
-                    "Bring in front of all layers",
+                    "Bring in front of all layers (Ctrl+Shift+])",
                     (true, 0),
                 ),
-                ("Up", "Move layer up", "Move one layer forward", (false, 1)),
+                (
+                    "Up",
+                    "Move layer up",
+                    "Move one layer forward (Ctrl+])",
+                    (false, 1),
+                ),
                 (
                     "Down",
                     "Move layer down",
-                    "Move one layer behind",
+                    "Move one layer behind (Ctrl+[)",
                     (false, -1),
                 ),
                 (
                     "Back",
                     "Send layer to back",
-                    "Send behind all layers",
+                    "Send behind all layers (Ctrl+Shift+[)",
                     (false, 0),
                 ),
             ] {
@@ -346,20 +351,6 @@ pub fn surface_panel(
 
     crate::theme::section_header(ui, "Arrange");
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Bring forward")
-            .on_hover_text("Draw this surface above the next one")
-            .clicked()
-        {
-            editor.move_surface(id, 1);
-        }
-        if ui
-            .button("Send backward")
-            .on_hover_text("Draw this surface below the next one")
-            .clicked()
-        {
-            editor.move_surface(id, -1);
-        }
         ui.menu_button("Align", |ui| {
             for (label, op) in [
                 ("Flip horizontal", AlignOp::FlipHorizontal),
@@ -560,13 +551,6 @@ fn precise(
             });
         }
     }
-    param_slider(
-        ui,
-        editor,
-        "Order (z)",
-        &format!("/surface/{id}/z"),
-        -10.0..=10.0,
-    );
     if state.mesh_cols == 0 {
         state.mesh_cols = 2;
         state.mesh_rows = 2;

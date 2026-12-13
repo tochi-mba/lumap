@@ -154,12 +154,13 @@ pub(super) fn surface_context_menu(
         editor.send_surface(sid, false);
         ui.close();
     }
+    surface_group_menu_items(ui, editor, sid);
     if ui.button("Reset warp to full frame").clicked() {
         editor.set_warp(sid, WarpKind::default());
         editor.commit();
         ui.close();
     }
-    if ui.button("Delete this surface").clicked() {
+    if crate::theme::danger_button(ui, "Delete this surface").clicked() {
         editor.selection = Selection::Surface {
             id: sid.to_string(),
             mask: None,
@@ -168,6 +169,65 @@ pub(super) fn surface_context_menu(
         editor.delete_selection();
         ui.close();
     }
+}
+
+fn surface_group_menu_items(ui: &mut egui::Ui, editor: &mut Editor, sid: &str) {
+    let Some(output) = editor.project.surface(sid).map(|s| s.output.clone()) else {
+        return;
+    };
+    let current_group = editor.project.group_of_surface(sid).map(|g| g.id.clone());
+    let output_groups: Vec<(String, String)> = editor
+        .project
+        .groups
+        .iter()
+        .filter(|g| g.output == output)
+        .map(|g| (g.id.clone(), g.name.clone()))
+        .collect();
+    if ui.button("New group from selection").clicked() {
+        let mut members: Vec<String> = editor
+            .selected_surfaces()
+            .into_iter()
+            .filter(|id| {
+                editor
+                    .project
+                    .surface(id)
+                    .is_some_and(|s| s.output == output)
+            })
+            .collect();
+        if !members.iter().any(|m| m == sid) {
+            members.push(sid.to_string());
+        }
+        let n = output_groups.len() + 1;
+        editor.create_group(&output, &format!("Group {n}"), &members);
+        ui.close();
+    }
+    if let Some(gid) = current_group.as_deref() {
+        if ui.button("Remove from group").clicked() {
+            editor.set_surface_group(sid, None);
+            ui.close();
+        }
+        let others: Vec<_> = output_groups.iter().filter(|(id, _)| id != gid).collect();
+        if !others.is_empty() {
+            ui.menu_button("Move to group", |ui| {
+                for (id, name) in others {
+                    if ui.button(name).clicked() {
+                        editor.set_surface_group(sid, Some(id));
+                        ui.close();
+                    }
+                }
+            });
+        }
+    } else if !output_groups.is_empty() {
+        ui.menu_button("Add to group", |ui| {
+            for (id, name) in &output_groups {
+                if ui.button(name).clicked() {
+                    editor.set_surface_group(sid, Some(id));
+                    ui.close();
+                }
+            }
+        });
+    }
+    ui.separator();
 }
 
 /// The small action bar beside the selected surface on the canvas.

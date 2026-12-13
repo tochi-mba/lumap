@@ -101,6 +101,13 @@ impl Project {
                 }
             }
         }
+        for g in &mut self.groups {
+            for member in &mut g.members {
+                if member == old {
+                    *member = new.to_string();
+                }
+            }
+        }
         self.rewrite_param_addresses(IdKind::Surface, old, new);
     }
 
@@ -133,6 +140,11 @@ impl Project {
         if let Some(loc) = &mut self.game.controller_location {
             if loc.projector.as_deref() == Some(old) {
                 loc.projector = Some(new.to_string());
+            }
+        }
+        for g in &mut self.groups {
+            if g.output == old {
+                g.output = new.to_string();
             }
         }
         self.rewrite_param_addresses(IdKind::Output, old, new);

@@ -156,11 +156,12 @@ impl Editor {
             let Some(source) = p.sources.first().map(|s| s.id.clone()) else {
                 return;
             };
+            let z = p.next_z_for_output(&output);
             p.surfaces.push(Surface {
                 id: new_id,
-                output,
+                output: output.clone(),
                 source,
-                z: p.surfaces.len() as i32,
+                z,
                 visible: true,
                 opacity: 1.0,
                 level: 1.0,
@@ -173,6 +174,7 @@ impl Editor {
                 locked: false,
                 face_anchor: None,
             });
+            p.normalize_surface_order(&output);
         });
         if !ok {
             return Err("The surface could not be added.".into());
@@ -235,11 +237,12 @@ impl Editor {
                 added_source = true;
                 sid
             };
+            let z = p.next_z_for_output(&output);
             p.surfaces.push(Surface {
                 id: new_id,
-                output,
+                output: output.clone(),
                 source: white_id,
-                z: p.surfaces.len() as i32,
+                z,
                 visible: true,
                 opacity: 1.0,
                 level: 1.0,
@@ -252,6 +255,7 @@ impl Editor {
                 locked: false,
                 face_anchor: None,
             });
+            p.normalize_surface_order(&output);
         });
         if !ok {
             return Err("The surface could not be added.".into());
@@ -340,11 +344,12 @@ impl Editor {
         let new_id = id.clone();
         let output = output.to_string();
         self.edit_named(format!("Add surface {id}"), |p| {
+            let z = p.next_z_for_output(&output);
             p.surfaces.push(Surface {
                 id: new_id,
-                output,
+                output: output.clone(),
                 source,
-                z: p.surfaces.len() as i32,
+                z,
                 visible: true,
                 opacity: 1.0,
                 level: 1.0,
@@ -357,6 +362,7 @@ impl Editor {
                 locked: false,
                 face_anchor: None,
             });
+            p.normalize_surface_order(&output);
         });
         self.selection = Selection::Surface {
             id: id.clone(),
@@ -390,6 +396,7 @@ impl Editor {
             }
             self.edit_named(format!("Delete {} surfaces", ids.len()), |p| {
                 p.surfaces.retain(|s| !ids.contains(&s.id));
+                p.prune_groups();
             });
             self.extra_selected.clear();
             if matches!(&self.selection, Selection::Surface { mask: None, .. }) {
@@ -413,6 +420,7 @@ impl Editor {
                 self.edit_named(format!("Delete projector {id}"), |p| {
                     p.outputs.retain(|o| o.id != id);
                     p.surfaces.retain(|s| s.output != id);
+                    p.prune_groups();
                 });
                 self.open_outputs.retain(|o| *o != id);
                 self.selection = Selection::None;
@@ -430,6 +438,7 @@ impl Editor {
             Selection::Surface { id, mask: None } => {
                 self.edit_named(format!("Delete surface {id}"), |p| {
                     p.surfaces.retain(|s| s.id != id);
+                    p.prune_groups();
                 });
                 self.selection = Selection::None;
             }

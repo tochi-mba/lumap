@@ -197,8 +197,8 @@ fn surface_inspector_buttons_edit_the_project() {
             mask: None
         }
     );
-    click(&mut h, "Send backward");
-    click(&mut h, "Bring forward");
+    click(&mut h, "Move layer down");
+    click(&mut h, "Move layer up");
     h.state_mut().editor.set_warp(
         "wall-left-copy",
         WarpKind::Quad(lumap_core::warp::Quad {

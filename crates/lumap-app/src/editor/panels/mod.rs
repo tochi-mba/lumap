@@ -234,6 +234,16 @@ pub enum DesignTab {
     Library,
 }
 
+/// Active sub-tab in the left rail of the Perform workspace.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PerformTab {
+    /// Show cue list, soundtrack, and recording controls.
+    #[default]
+    Cues,
+    /// Persistent hierarchical Scene Outliner for live tweaking.
+    Layers,
+}
+
 /// Transient UI state for the panels.
 #[allow(clippy::struct_excessive_bools)]
 pub struct PanelState {
@@ -245,6 +255,8 @@ pub struct PanelState {
     pub workspace: shell::Workspace,
     /// Sub-tab inside `Workspace::Design`'s unified left rail.
     pub design_tab: DesignTab,
+    /// Sub-tab inside `Workspace::Perform`'s left rail.
+    pub perform_tab: PerformTab,
     /// Additive disclosure mode (`Starter` hides low-frequency tuning; `Studio` expands it).
     pub ui_mode: crate::settings::UiMode,
     /// Ableton-style hover explanation shown in the status bar Info View for this frame.
@@ -414,6 +426,7 @@ impl Default for PanelState {
             home: false,
             workspace: shell::Workspace::default(),
             design_tab: DesignTab::default(),
+            perform_tab: PerformTab::default(),
             ui_mode: crate::settings::UiMode::default(),
             info_hint: None,
             settings_open: false,

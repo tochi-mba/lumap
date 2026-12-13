@@ -515,6 +515,7 @@ pub mod companion_mic;
 pub mod companion_view;
 pub mod control;
 pub mod game;
+pub mod groups;
 pub mod keep;
 mod music;
 mod objects;

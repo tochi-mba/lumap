@@ -232,6 +232,9 @@ pub struct Project {
     /// Named audience viewpoints storing camera<->projector pairs for live 3D illusions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub viewpoints: Vec<crate::illusion::IllusionViewpoint>,
+    /// Named collapsible surface groups for the hierarchical Scene Outliner.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<SurfaceGroup>,
     /// Preserved top-level fields unknown to this build so load -> save never drops data.
     #[serde(flatten, default, skip_serializing_if = "toml::Table::is_empty")]
     pub extra: toml::Table,
@@ -257,6 +260,7 @@ impl Default for Project {
             companion: crate::companion::CompanionConfig::default(),
             countdown: crate::cues::ShowCountdown::default(),
             viewpoints: Vec::new(),
+            groups: Vec::new(),
             extra: toml::Table::new(),
         }
     }
@@ -462,16 +466,39 @@ impl Project {
             .unwrap_or(base)
     }
 
-    /// Copies a surface under a fresh id, placed just above the original in draw order.
-    /// Returns the new id.
+    /// Copies a surface under a fresh id, placed just above the original in draw order with
+    /// gapless integer `z` ordering on its output. Returns the new id.
     pub fn duplicate_surface(&mut self, id: &str) -> Option<String> {
         let original = self.surface(id)?.clone();
+        let output = original.output.clone();
         let new_id = self.fresh_id(&format!("{id}-copy"));
+        let mut ordered: Vec<String> = self
+            .surfaces_for_output(&output)
+            .into_iter()
+            .map(|s| s.id.clone())
+            .collect();
+        let insert_at = ordered
+            .iter()
+            .position(|sid| sid == id)
+            .map_or(ordered.len(), |i| i + 1);
+        ordered.insert(insert_at, new_id.clone());
+
         let mut copy = original;
         copy.id.clone_from(&new_id);
-        copy.z += 1;
         copy.locked = false;
         self.surfaces.push(copy);
+        for (z, sid) in ordered.iter().enumerate() {
+            if let Some(s) = self.surface_mut(sid) {
+                s.z = z as i32;
+            }
+        }
+        if let Some(group_idx) = self
+            .groups
+            .iter()
+            .position(|g| g.members.iter().any(|m| m == id))
+        {
+            self.groups[group_idx].members.push(new_id.clone());
+        }
         Some(new_id)
     }
 
@@ -668,6 +695,7 @@ mod clockface;
 mod demo;
 mod device;
 mod generators;
+mod groups;
 mod migrate;
 mod notice;
 mod now_playing;
@@ -686,6 +714,7 @@ pub use camera::{
 pub use clockface::ClockFace;
 pub use demo::demo_project;
 pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
+pub use groups::SurfaceGroup;
 pub use migrate::migrate;
 pub use notice::{
     BannerEntrance, BannerLook, BannerStyle, FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK,

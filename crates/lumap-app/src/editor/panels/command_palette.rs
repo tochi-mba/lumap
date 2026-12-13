@@ -74,6 +74,8 @@ enum CommandOp {
     AmbientPreset(crate::editor::state::ambient::AmbientPreset),
     ApplySnow,
     RescanDisplays,
+    OrderSelected { forward: bool, extreme: bool },
+    GroupSelectedSurfaces,
 }
 
 struct CommandItem {
@@ -436,6 +438,53 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         }
         items.push(item);
     }
+    let no_surf_selected = !matches!(editor.selection, Selection::Surface { .. });
+    for (label, op, sc) in [
+        (
+            "Bring surface forward",
+            CommandOp::OrderSelected {
+                forward: true,
+                extreme: false,
+            },
+            Some("Ctrl+]"),
+        ),
+        (
+            "Send surface backward",
+            CommandOp::OrderSelected {
+                forward: false,
+                extreme: false,
+            },
+            Some("Ctrl+["),
+        ),
+        (
+            "Bring surface to front",
+            CommandOp::OrderSelected {
+                forward: true,
+                extreme: true,
+            },
+            Some("Ctrl+Shift+]"),
+        ),
+        (
+            "Send surface to back",
+            CommandOp::OrderSelected {
+                forward: false,
+                extreme: true,
+            },
+            Some("Ctrl+Shift+["),
+        ),
+        (
+            "Group selected surfaces",
+            CommandOp::GroupSelectedSurfaces,
+            None,
+        ),
+    ] {
+        let mut item = CommandItem::new("Surface", label, label, op)
+            .disabled_when(no_surf_selected.then(|| "Select a surface first".into()));
+        if let Some(key) = sc {
+            item = item.with_shortcut(key);
+        }
+        items.push(item);
+    }
     for s in &editor.project.surfaces {
         items.push(CommandItem::new(
             "Surface",
@@ -470,6 +519,24 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
     items
 }
 
+fn execute_bus(cmd: lumap_core::command::Command, editor: &mut Editor, state: &mut PanelState) {
+    if let lumap_core::command::Command::SelectSurface { .. } = &cmd {
+        if state.workspace != Workspace::Design {
+            state.workspace = Workspace::Design;
+        }
+    } else if let lumap_core::command::Command::GoCue { .. } = &cmd {
+        state.workspace = Workspace::Perform;
+        state.show_tab = ShowTab::Show;
+    }
+    let now = editor.sources.time();
+    if let Err(why) = editor.dispatch(
+        lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Palette, cmd),
+        now,
+    ) {
+        editor.status = why;
+    }
+}
+
 fn execute(
     op: CommandOp,
     editor: &mut Editor,
@@ -478,23 +545,7 @@ fn execute(
     actions: &mut Actions,
 ) {
     match op {
-        CommandOp::Bus(cmd) => {
-            if let lumap_core::command::Command::SelectSurface { .. } = &cmd {
-                if state.workspace != Workspace::Design {
-                    state.workspace = Workspace::Design;
-                }
-            } else if let lumap_core::command::Command::GoCue { .. } = &cmd {
-                state.workspace = Workspace::Perform;
-                state.show_tab = ShowTab::Show;
-            }
-            let now = editor.sources.time();
-            if let Err(why) = editor.dispatch(
-                lumap_core::command::CommandEnvelope::new(lumap_core::command::Actor::Palette, cmd),
-                now,
-            ) {
-                editor.status = why;
-            }
-        }
+        CommandOp::Bus(cmd) => execute_bus(cmd, editor, state),
         CommandOp::GoWorkspace(ws) => {
             state.home = false;
             state.workspace = ws;
@@ -571,9 +622,50 @@ fn execute(
             actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
         }
         CommandOp::RescanDisplays => actions.rescan_displays = true,
+        CommandOp::OrderSelected { forward, extreme } => {
+            apply_order_selected(editor, forward, extreme);
+        }
+        CommandOp::GroupSelectedSurfaces => group_selected_surfaces(editor),
     }
     state.palette.open = false;
     state.palette.focus_pending = false;
+}
+
+fn apply_order_selected(editor: &mut Editor, forward: bool, extreme: bool) {
+    if let Selection::Surface { id, .. } = editor.selection.clone() {
+        if extreme {
+            editor.send_surface(&id, forward);
+        } else {
+            editor.move_surface(&id, if forward { 1 } else { -1 });
+        }
+    }
+}
+
+fn group_selected_surfaces(editor: &mut Editor) {
+    let selected = editor.selected_surfaces();
+    let Some(first) = selected.first() else {
+        return;
+    };
+    let Some(output) = editor.project.surface(first).map(|s| s.output.clone()) else {
+        return;
+    };
+    let members: Vec<String> = selected
+        .into_iter()
+        .filter(|id| {
+            editor
+                .project
+                .surface(id)
+                .is_some_and(|s| s.output == output)
+        })
+        .collect();
+    let n = editor
+        .project
+        .groups
+        .iter()
+        .filter(|g| g.output == output)
+        .count()
+        + 1;
+    editor.create_group(&output, &format!("Group {n}"), &members);
 }
 
 /// Renders the global `Ctrl+K` command palette modal when open.

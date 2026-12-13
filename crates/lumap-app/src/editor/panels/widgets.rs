@@ -166,7 +166,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("I", "Identify: flash each projector's name on its wall"),
             ("T", "Stage view: every placed projector on the desktop"),
             (
-                "[ / ]",
+                "Alt+[ / Alt+]",
                 "Blend gamma of the shown projector down / up (gamma match)",
             ),
         ],
@@ -187,6 +187,10 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
             ("Scroll / middle-drag", "Zoom and pan the canvas, 0 fits"),
             ("G / S", "Grid / snapping"),
             ("L", "Lock or unlock the selected surface"),
+            (
+                "Ctrl+[ / Ctrl+]",
+                "Send surface backward / bring forward (Shift: back / front)",
+            ),
             ("Ctrl+D", "Duplicate the selected surface"),
             ("Delete / Backspace", "Delete the selection"),
         ],

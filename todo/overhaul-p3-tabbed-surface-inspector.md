@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: content
 files: [crates/lumap-app/src/editor/panels/inspectors.rs, crates/lumap-app/src/editor/panels/steps/map_inspector.rs, crates/lumap-app/src/editor/panels/steps/ambient_inspectors.rs, crates/lumap-sources/src/lib.rs, crates/lumap-sources/src/sequence.rs]
-depends: [overhaul-p3-unified-asset-browser, overhaul-p3-scene-outliner-groups]
+depends: [overhaul-p3-unified-asset-browser]
 added: 2026-12-12
 ---
 Eliminate inspector selection jumps, scroll walls, and live-edit no-ops across source parameters.

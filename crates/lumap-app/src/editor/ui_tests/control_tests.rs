@@ -445,10 +445,10 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
         Some(Overlay::GreySteps)
     );
     let g = h.state().editor.project.output("left").unwrap().blend.gamma;
-    h.key_press(Key::CloseBracket);
+    h.key_press_modifiers(Modifiers::ALT, Key::CloseBracket);
     settle(&mut h);
     assert!((h.state().editor.project.output("left").unwrap().blend.gamma - g - 0.05).abs() < 1e-9);
-    h.key_press(Key::OpenBracket);
+    h.key_press_modifiers(Modifiers::ALT, Key::OpenBracket);
     settle(&mut h);
     assert!((h.state().editor.project.output("left").unwrap().blend.gamma - g).abs() < 1e-9);
     click(&mut h, "Off");
@@ -459,7 +459,7 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     // Show mode ignores the stage and gamma keys.
     h.state_mut().editor.enter_show_mode();
     h.key_press(Key::T);
-    h.key_press(Key::CloseBracket);
+    h.key_press_modifiers(Modifiers::ALT, Key::CloseBracket);
     settle(&mut h);
     assert!(!h.state().canvas.is_stage());
     assert!((h.state().editor.project.output("left").unwrap().blend.gamma - g).abs() < 1e-9);

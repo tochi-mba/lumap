@@ -283,7 +283,7 @@ impl Editor {
                 });
                 if let Some(output) = &target {
                     let sid = p.fresh_id(&format!("{id}-surface"));
-                    let z = p.surfaces_for_output(output).len() as i32;
+                    let z = p.next_z_for_output(output);
                     p.surfaces.push(Surface {
                         id: sid.clone(),
                         output: output.clone(),
@@ -301,6 +301,7 @@ impl Editor {
                         locked: false,
                         face_anchor: None,
                     });
+                    p.normalize_surface_order(output);
                     last_sid = Some(sid);
                 }
             }
