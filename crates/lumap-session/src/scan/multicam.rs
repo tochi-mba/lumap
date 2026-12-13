@@ -395,6 +395,7 @@ mod tests {
                 device: "Side Cam".into(),
             },
             role: CameraRole::SecondView,
+            view: lumap_core::camview::CameraView::default(),
         };
         let lag = measure_lag_ms(&[(0, 20.0), (150, 22.0), (420, 210.0)], 150);
         assert_eq!(lag, 270);

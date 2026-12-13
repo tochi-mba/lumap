@@ -85,6 +85,36 @@ impl CameraKind {
             Self::ActionCam { address, .. } => address,
         }
     }
+
+    /// Stream key passed to [`lumap_sources::camera::backend`] and [`lumap_sources::camera::shared`].
+    ///
+    /// USB/virtual devices pass their device string unchanged; [`Self::ActionCam`] normalises
+    /// to `actioncam://host:port` and includes `?bind=<ipv4>` when `adapter` holds an IPv4
+    /// bind address so RTSP/UDP traffic binds to the action-camera Wi-Fi interface.
+    #[must_use]
+    pub fn stream_key(&self) -> String {
+        match self {
+            Self::Device { device } => device.clone(),
+            Self::ActionCam { address, adapter } => {
+                let raw = address.trim().trim_start_matches("actioncam://");
+                let base = if raw.is_empty() {
+                    "192.168.100.1:8080".to_string()
+                } else if raw.contains(':') {
+                    raw.to_string()
+                } else {
+                    format!("{raw}:8080")
+                };
+                match adapter
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty() && s.parse::<std::net::Ipv4Addr>().is_ok())
+                {
+                    Some(ip) => format!("actioncam://{base}?bind={ip}"),
+                    None => format!("actioncam://{base}"),
+                }
+            }
+        }
+    }
 }
 
 /// Configured camera slot in [`CameraSetup::views`].
@@ -100,6 +130,9 @@ pub struct CameraSlot {
     /// Role played by this camera.
     #[serde(default)]
     pub role: CameraRole,
+    /// Rotation, mirror, and crop applied to this slot's frames.
+    #[serde(default, skip_serializing_if = "crate::camview::CameraView::is_plain")]
+    pub view: crate::camview::CameraView,
 }
 
 /// The camera a show uses and what it watches for.
@@ -175,6 +208,7 @@ impl CameraSetup {
                         device: self.device.clone(),
                     },
                     role: CameraRole::Main,
+                    view: self.view,
                 },
             );
         }
@@ -186,6 +220,7 @@ impl CameraSetup {
                     device: self.draw_device.clone(),
                 },
                 role: CameraRole::Drawing,
+                view: crate::camview::CameraView::default(),
             });
         }
         out
@@ -439,11 +474,24 @@ mod tests {
                 adapter: Some("Wi-Fi 2".into()),
             },
             role: CameraRole::AudienceView,
+            view: crate::camview::CameraView::default(),
         });
         assert_eq!(multi.view_cameras().len(), 1);
         assert_eq!(
             multi.camera_for(CameraRole::AudienceView).as_deref(),
             Some("192.168.100.1")
+        );
+        assert_eq!(
+            multi.views[0].kind.stream_key(),
+            "actioncam://192.168.100.1:8080"
+        );
+        let bound = CameraKind::ActionCam {
+            address: "192.168.100.1".into(),
+            adapter: Some("192.168.100.20".into()),
+        };
+        assert_eq!(
+            bound.stream_key(),
+            "actioncam://192.168.100.1:8080?bind=192.168.100.20"
         );
         let serialized = toml::to_string(&multi).unwrap();
         let back: CameraSetup = toml::from_str(&serialized).unwrap();

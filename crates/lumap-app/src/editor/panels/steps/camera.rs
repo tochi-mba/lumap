@@ -214,6 +214,7 @@ fn cameras_list_and_add_sheet(
                         name,
                         kind: CameraKind::Device { device: dev },
                         role,
+                        view: lumap_core::camview::CameraView::default(),
                     });
                 });
                 state.cameras_ui.adding = false;

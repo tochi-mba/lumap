@@ -597,6 +597,7 @@ mod tests {
                     device: "Side device".into(),
                 },
                 role: CameraRole::SecondView,
+                view: lumap_core::camview::CameraView::default(),
             });
         });
 
