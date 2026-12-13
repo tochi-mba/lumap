@@ -179,6 +179,9 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             .add_enabled_ui(drawable, |ui| crate::theme::primary_button(ui, text))
             .inner
             .on_hover_text("Also the A key, /ambient/on over OSC and the phone remote.")
+            .on_disabled_hover_text(
+                "Add a piece below (or press Use what is on the wall) so there is something to show.",
+            )
             .clicked()
         {
             editor.ambient_toggle();
@@ -330,10 +333,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                             }
                         })
                         .response
-                        .on_hover_text(
-                            "The part of the day this piece shows in. Any other hours can be \
-                             written in the show file.",
-                        )
+                        .on_hover_text("The part of the day this piece shows in.")
                         .labelled_by(label_id);
                     if when != piece.hours {
                         hours = Some((piece.id.clone(), when));
@@ -405,11 +405,8 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
                 }
                 if let Some(findings) = editor.ambient_lint.get(&piece.id) {
                     for f in findings {
-                        ui.label(
-                            RichText::new(format!("[{}] {}", f.code, f.message))
-                                .color(crate::theme::LIVE)
-                                .small(),
-                        );
+                        ui.label(RichText::new(&f.message).color(crate::theme::LIVE).small())
+                            .on_hover_text(format!("Check: {}", f.code));
                     }
                 }
                 ui.horizontal_wrapped(|ui| {

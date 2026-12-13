@@ -559,7 +559,7 @@ fn draw_status_legend(
     if sim_active {
         let font = egui::FontId::proportional(11.0);
         let galley = painter.layout(
-            "Room Optics Sim".into(),
+            "Room preview: real blur and shadows".into(),
             font,
             crate::theme::SIGNAL,
             (avail.width() - 28.0).max(80.0),

@@ -280,7 +280,7 @@ impl Pace {
             )
         };
         Some(format!(
-            "Editor is running too slowly to time scan stripes ({:.0} fps < {SCAN_MIN_FPS:.0} fps; {detail}). Pause heavy films or scenes first.",
+            "lumap is drawing too slowly to time scan stripes ({:.0} fps, a scan needs {SCAN_MIN_FPS:.0}). Live previews are paused during the scan; if it still misses stripes, pause the heaviest looks first ({detail}).",
             costs.fps.max(0.0)
         ))
     }

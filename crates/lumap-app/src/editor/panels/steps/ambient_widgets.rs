@@ -87,7 +87,7 @@ pub fn check_widget_surface_spot(editor: &Editor, surface_id: &str) -> Result<()
             let mean_band = band_sum as f64 / lit as f64;
             if mean_band >= 3.0 || blurred_px * 4 >= lit {
                 return Err(format!(
-                    "Surface {surface_id:?} is too blurry in the focus map ({mean_band:.1} missed bands); pick a sharper surface."
+                    "{surface_id} is too blurry for small text: pick a sharper surface, or refocus the projector and scan again."
                 ));
             }
         }
@@ -183,7 +183,7 @@ pub fn gallery_ui(ui: &mut egui::Ui, editor: &mut Editor) {
     });
 
     egui::CollapsingHeader::new("Widget gallery")
-        .default_open(true)
+        .default_open(false)
         .show(ui, |ui| {
             egui::ComboBox::from_label("Widget surface")
                 .selected_text(&target)

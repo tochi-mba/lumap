@@ -622,9 +622,17 @@ fn facts(
         };
         ui.label(
             RichText::new(format!("Cut off at the {edge_name}: aim the camera wider")).color(LIVE),
+        )
+        .on_hover_text(
+            "Part of the projector's picture fell outside the camera's view. Turn or step the \
+             camera back so the whole lit area is inside the frame, then scan again.",
         );
     }
-    ui.label(format!("{} surface(s) found", scan.found.len()));
+    ui.label(format!("{} surface(s) found", scan.found.len()))
+        .on_hover_text(
+            "Flat areas lumap found on the wall, named by shape and where they sit. Open Map to \
+             turn any of them into a surface.",
+        );
     for (i, surface) in scan.found.iter().take(MOST).enumerate() {
         ui.label(
             RichText::new(format!("{}. {}", i + 1, surface.label))

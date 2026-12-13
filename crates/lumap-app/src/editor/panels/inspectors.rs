@@ -39,6 +39,17 @@ pub fn inspector(
                         Workspace::Ambient | Workspace::Interactive | Workspace::Perform
                     );
                     if lock_right_rail {
+                        // An ambient piece's Settings button selects its source: show those
+                        // settings here, so the button never looks like it did nothing.
+                        if let (Workspace::Ambient, Selection::Source(id)) =
+                            (state.workspace, editor.selection.clone())
+                        {
+                            if editor.project.sources.iter().any(|s| s.id == id) {
+                                piece_settings_header(ui, editor, &id);
+                                source_inspector(ui, editor, &id, camera, state, actions);
+                                return;
+                            }
+                        }
                         selection_chip(ui, editor, state);
                         workspace_inspector(ui, editor, state, comp_ui, current_output, actions);
                         return;
@@ -70,6 +81,25 @@ pub fn inspector(
                     }
                 });
         });
+}
+
+/// Title row above an ambient piece's settings, with the way back to the room lamp.
+fn piece_settings_header(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+    ui.horizontal_wrapped(|ui| {
+        if crate::theme::primary_button(ui, "Done")
+            .on_hover_text("Close these settings and go back to the room lamp and schedule.")
+            .clicked()
+        {
+            editor.selection = Selection::None;
+            editor.extra_selected.clear();
+        }
+        ui.label(
+            RichText::new(format!("Settings: {id}"))
+                .family(crate::theme::strong_family())
+                .color(crate::theme::TEXT),
+        );
+    });
+    ui.add_space(6.0);
 }
 
 fn selection_chip(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {

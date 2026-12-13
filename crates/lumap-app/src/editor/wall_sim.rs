@@ -776,7 +776,7 @@ fn context_menu_items(
     }
     ui.separator();
     if ui
-        .checkbox(&mut cfg.optics_sim, "Room Optics Sim")
+        .checkbox(&mut cfg.optics_sim, "Blur and shadows")
         .changed()
     {
         changed = true;

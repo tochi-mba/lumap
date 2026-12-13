@@ -67,7 +67,7 @@ pub fn toolbar(
                     canvas.view == CanvasView::Projector && current.as_deref() == Some(id.as_str());
                 if ui
                     .selectable_label(active, id)
-                    .on_hover_text("Show this projector's Output Space on the canvas")
+                    .on_hover_text("Show and edit this projector's picture")
                     .clicked()
                 {
                     canvas.view = CanvasView::Projector;
@@ -83,7 +83,7 @@ pub fn toolbar(
         }
         if ui
             .selectable_label(canvas.view == CanvasView::Projector, "Projector")
-            .on_hover_text("Output Space: edit handles directly in this projector's coordinates")
+            .on_hover_text("Edit the picture exactly as the projector sends it, pixel for pixel")
             .clicked()
         {
             canvas.view = CanvasView::Projector;
@@ -93,8 +93,8 @@ pub fn toolbar(
             && ui
                 .selectable_label(canvas.view == CanvasView::WholeRoom, "Whole room")
                 .on_hover_text(
-                    "Room Camera Space: view the room from a calibrated camera and edit handles \
-                     in camera coordinates",
+                    "See the room through the camera and edit surfaces where they land on the \
+                     real wall",
                 )
                 .clicked()
         {
@@ -105,7 +105,7 @@ pub fn toolbar(
         }
         if ui
             .selectable_label(canvas.view == CanvasView::Stage, "Stage view")
-            .on_hover_text("Stage Layout: arrange outputs across your displays (T)")
+            .on_hover_text("Arrange your projectors across the displays they are plugged into (T)")
             .clicked()
         {
             canvas.view = if canvas.view == CanvasView::Stage {
@@ -133,6 +133,7 @@ pub fn toolbar(
             if ui
                 .add_enabled(selected.is_some(), egui::Button::new("Add cut-out"))
                 .on_hover_text("A shape that hides (or alone shows) part of the selected surface")
+                .on_disabled_hover_text("Select a surface first: a cut-out belongs to one surface.")
                 .clicked()
             {
                 if let Some(id) = selected {
@@ -185,7 +186,8 @@ pub fn toolbar(
                 if ui
                     .selectable_label(picking, "Pick Surface")
                     .on_hover_text(
-                        "Magic Wand: click an object on the wall photo (Tolerance + Edge Trim)",
+                        "Click any object in the wall photo to turn it into a surface. Esc \
+                         to stop.",
                     )
                     .clicked()
                 {
@@ -197,11 +199,18 @@ pub fn toolbar(
                     canvas.picked = None;
                 }
                 let pinning = canvas.tool == super::super::super::canvas::Tool::Pin;
+                let has_surface = matches!(editor.selection, Selection::Surface { .. });
                 if ui
-                    .selectable_label(pinning, "Pin a point")
-                    .on_hover_text(
-                        "Click the wall photo to put a named pin on the selected surface",
+                    .add_enabled(
+                        has_surface || pinning,
+                        egui::Button::selectable(pinning, "Pin a point"),
                     )
+                    .on_hover_text(
+                        "Mark a spot of the real wall (a light switch, a frame corner) on the \
+                         selected surface. If the projector moves, lumap uses pins to put the \
+                         surface back.",
+                    )
+                    .on_disabled_hover_text("Select a surface first, then click the wall photo.")
                     .clicked()
                 {
                     canvas.tool = if pinning {
@@ -210,10 +219,16 @@ pub fn toolbar(
                         super::super::super::canvas::Tool::Pin
                     };
                 }
-                ui.toggle_value(&mut canvas.hands_map, "Hands")
-                    .on_hover_text(
-                        "Pinch near a corner on the wall to grab it (needs Edit on the wall)",
-                    );
+                if !editor.edit_on_wall {
+                    canvas.hands_map = false;
+                }
+                ui.add_enabled_ui(editor.edit_on_wall, |ui| {
+                    ui.toggle_value(&mut canvas.hands_map, "Hands")
+                        .on_hover_text("Pinch near a corner on the real wall to grab and move it")
+                        .on_disabled_hover_text(
+                            "Turn on Edit on the wall first: hands move the handles shown there.",
+                        );
+                });
             }
         }
         if canvas.view != CanvasView::Stage {
@@ -224,7 +239,10 @@ pub fn toolbar(
             ui.toggle_value(&mut editor.edit_on_wall, "Edit on the wall")
                 .on_hover_text("Show the handles on the projectors too, and drag them there");
             if canvas.view == CanvasView::Projector
-                && ui.button("Fit view").on_hover_text("0").clicked()
+                && ui
+                    .button("Fit view")
+                    .on_hover_text("Fit the whole projector picture in the canvas (0)")
+                    .clicked()
             {
                 canvas.reset_view();
             }
@@ -278,19 +296,25 @@ fn overlays_menu(
             if any_scan {
                 ui.checkbox(&mut canvas.focus.preview, "Room preview")
                     .on_hover_text(
-                        "Room Optics Sim: simulates the room's blur, cast shadows, and ambient \
-                         washout from the scan",
+                        "Shows how the picture will really look on the wall: soft where the \
+                         projector is out of focus, shadowed behind objects, and faded by room \
+                         light",
                     );
                 ui.separator();
             }
             ui.label(
                 RichText::new(
-                    "Output-space overlays (wall photo, focus map, shadows, features, AI zones, \
-                     grid) are shown in Projector view.",
+                    "The other overlays (wall photo, focus map, shadows, room features, AI zones, \
+                     grid) show in Projector view.",
                 )
                 .weak()
                 .small(),
             );
+            if ui.small_button("Switch to Projector view").clicked() {
+                canvas.view = CanvasView::Projector;
+                canvas.seen_from = super::map_views::SeenFrom::Projector;
+                ui.close();
+            }
             return;
         }
         if has_scan {
@@ -300,30 +324,37 @@ fn overlays_menu(
                 ui.horizontal(|ui| {
                     let lbl = ui.label("Photo opacity");
                     ui.add(
-                        egui::Slider::new(&mut canvas.wall_opacity, 0.1..=1.0).show_value(false),
+                        egui::Slider::new(&mut canvas.wall_opacity, 0.1..=1.0)
+                            .custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
                     )
                     .labelled_by(lbl.id);
                 });
             }
             ui.checkbox(&mut canvas.focus.preview, "Room preview")
                 .on_hover_text(
-                    "Room Optics Sim: simulates the room's blur, cast shadows, and ambient \
-                     washout from the scan. Projector windows stay sharp",
+                    "Shows how the picture will really look on the wall: soft where the \
+                     projector is out of focus, shadowed behind objects, and faded by room \
+                     light. The projectors themselves stay sharp",
                 );
             ui.add_enabled_ui(has_focus, |ui| {
                 ui.checkbox(&mut canvas.focus.map, "Focus map")
-                    .on_hover_text("How sharp this projector's picture is across the room");
+                    .on_hover_text("How sharp this projector's picture is across the room")
+                    .on_disabled_hover_text(
+                        "This scan has no sharpness measurement. Scan this projector again in Rig.",
+                    );
             });
             ui.add_enabled_ui(has_unreached, |ui| {
                 ui.checkbox(&mut canvas.show_unreached, "Unreached shadows")
-                    .on_hover_text("Camera areas blocked by nearer objects in the projector beam");
+                    .on_hover_text("Parts of the wall the projector cannot light because something is in the way")
+                    .on_disabled_hover_text("Nothing blocks this projector's light in the scan.");
             });
             ui.add_enabled_ui(has_features, |ui| {
                 ui.checkbox(&mut canvas.show_features, "Room features")
-                    .on_hover_text("Physical ledges, lips, corners, and clutter found in the scan");
+                    .on_hover_text("Ledges, lips, corners and clutter found in the scan")
+                    .on_disabled_hover_text("The scan found no ledges, corners or clutter here.");
             });
             ui.checkbox(&mut canvas.show_found, "Found surfaces")
-                .on_hover_text("Surfaces detected by the scan");
+                .on_hover_text("Flat areas the scan found; click one on the canvas to use it");
             ui.separator();
         }
         if comp_on {

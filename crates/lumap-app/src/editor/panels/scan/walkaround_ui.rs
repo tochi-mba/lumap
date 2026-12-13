@@ -76,8 +76,10 @@ fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> (Gray, Gray, Corr
     (white, black, corr, 180)
 }
 
-/// Renders the Walkaround (1 camera) controls & 3D orbitable room preview inside Setup.
-#[allow(clippy::too_many_lines)]
+/// How many walkaround spots give a good 3D view of the room.
+const TARGET_SPOTS: usize = 3;
+
+/// Renders the Walkaround controls and the top-down room map inside Setup.
 pub fn section(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -85,130 +87,226 @@ pub fn section(
     state: &mut PanelState,
 ) {
     ui.separator();
-    egui::CollapsingHeader::new("Walkaround (1 camera)")
+    egui::CollapsingHeader::new("Walk around the room (one camera)")
         .default_open(true)
         .show(ui, |ui| {
             let wk = &mut state.walkaround;
-            ui.checkbox(&mut wk.enabled, "Walkaround mode")
+            ui.add(
+                egui::Label::new(
+                    RichText::new(
+                        "Only one camera? Take it to a few places around the room. Each photo \
+                         shows lumap the wall from a new side, so it can see around furniture \
+                         and judge depth.",
+                    )
+                    .weak()
+                    .small(),
+                )
+                .wrap(),
+            );
+            ui.checkbox(&mut wk.enabled, "Use walkaround")
                 .on_hover_text(
-                    "Walk one camera to multiple spots around the room, check contrast/lag, \
-                     and fuse a 3D view of every face.",
+                    "Turn on to photograph the wall from several places with the same camera.",
                 );
             if !wk.enabled {
                 return;
             }
-
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Check this spot").clicked() {
-                    let (white, black, _, lag) = sample_spot_frames(editor, hub);
-                    wk.check_spot(&white, &black, &[lag]);
-                }
-                if ui.button("Capture walkaround spot").clicked() {
-                    let (white, black, corr, lag) = sample_spot_frames(editor, hub);
-                    let idx = wk.spots.len() + 1;
-                    let az = wk
-                        .next_pose
-                        .as_ref()
-                        .map_or(0.0, |n| n.azimuth_deg);
-                    let chk = check_spot_before_scan(&white, &black, &[lag]);
-                    let spot = WalkaroundSpot {
-                        id: format!("spot-{idx}"),
-                        label: format!("Spot {idx} ({az:+.0}°)"),
-                        azimuth_deg: az,
-                        is_seat: false,
-                        lag_ms: chk.measured_lag_ms,
-                        lift_levels: chk.lift_levels,
-                        corr,
-                        white,
-                        black,
-                        coverage: 0.85,
-                    };
-                    wk.record_spot(spot);
-                }
-            });
-
-            if let Some(chk) = &wk.last_check {
-                let col = if chk.good_spot {
-                    crate::theme::LIVE
-                } else {
-                    crate::theme::WARNING
-                };
-                ui.colored_label(
-                    col,
-                    format!(
-                        "{}: lift {:.1} levels · lag {} ms",
-                        if chk.good_spot {
-                            "Good spot"
-                        } else {
-                            "Needs adjustment"
-                        },
-                        chk.lift_levels,
-                        chk.measured_lag_ms
-                    ),
-                );
-                for w in &chk.warnings {
-                    ui.label(RichText::new(w).weak().small());
-                }
-            }
-
-            if let Some(next) = &wk.next_pose {
-                ui.label(
-                    RichText::new(format!("Next spot: {} — {}", next.label, next.reason))
-                        .small(),
-                );
-            }
-
-            if let Some(last_id) = wk.spots.last().map(|s| s.id.clone()) {
-                let mut is_seat = wk.spots.last().is_some_and(|s| s.is_seat);
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .checkbox(&mut is_seat, "I watch from here")
-                        .on_hover_text("Mark the latest camera spot as an audience seat for views and illusions.")
-                        .changed()
-                    {
-                        wk.toggle_seat(&last_id, is_seat);
-                        if is_seat {
-                            if let Some(spot) = wk.spots.iter().find(|s| s.id == last_id) {
-                                editor.upsert_viewpoint(viewpoint_from_walkaround_spot(spot));
-                            }
-                        } else {
-                            editor.remove_viewpoint(&last_id);
-                        }
-                    }
-                    let first_seat = wk
-                        .spots
-                        .iter()
-                        .find(|s| s.is_seat)
-                        .map(|s| s.id.clone());
-                    if ui
-                        .add_enabled(first_seat.is_some(), egui::Button::new("Fly to seat"))
-                        .clicked()
-                    {
-                        if let Some(seat_id) = first_seat {
-                            wk.preview.fly_to_seat(&seat_id, &wk.spots);
-                        }
-                    }
-                    if ui.small_button("Turntable preview").clicked() {
-                        wk.preview.step_turntable(30.0);
-                    }
-                });
-            }
-
-            if !wk.status.is_empty() {
-                ui.label(RichText::new(&wk.status).weak().small());
-            }
-
+            capture_row(ui, editor, hub, wk);
+            check_result(ui, wk);
+            next_step(ui, wk);
+            seat_row(ui, editor, wk);
             draw_3d_preview(ui, wk);
+            legend(ui);
         });
 }
+
+/// Progress line, then the two capture buttons.
+fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut WalkaroundState) {
+    let done = wk.spots.len();
+    let progress = if done >= TARGET_SPOTS {
+        format!("{done} photos taken - enough for a good 3D view (more never hurts)")
+    } else {
+        format!("Photo {} of {TARGET_SPOTS}", done + 1)
+    };
+    ui.label(RichText::new(progress).strong());
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Test this spot")
+            .on_hover_text(
+                "Checks that the camera here sees the projector clearly and keeps up with it. \
+                 Nothing is saved.",
+            )
+            .clicked()
+        {
+            let (white, black, _, lag) = sample_spot_frames(editor, hub);
+            wk.check_spot(&white, &black, &[lag]);
+        }
+        if crate::theme::primary_button(ui, "Take photo from here")
+            .on_hover_text(
+                "Saves what the camera sees from where it stands now. Then move to the next \
+                 spot shown below.",
+            )
+            .clicked()
+        {
+            let (white, black, corr, lag) = sample_spot_frames(editor, hub);
+            let idx = wk.spots.len() + 1;
+            let az = wk.next_pose.as_ref().map_or(0.0, |n| n.azimuth_deg);
+            let chk = check_spot_before_scan(&white, &black, &[lag]);
+            let spot = WalkaroundSpot {
+                id: format!("spot-{idx}"),
+                label: spot_label(idx, az),
+                azimuth_deg: az,
+                is_seat: false,
+                lag_ms: chk.measured_lag_ms,
+                lift_levels: chk.lift_levels,
+                corr,
+                white,
+                black,
+                coverage: 0.85,
+            };
+            wk.record_spot(spot);
+        }
+    });
+}
+
+/// `"Spot 2 (right, 35 degrees)"`: plain ASCII so every font draws it.
+fn spot_label(idx: usize, az: f32) -> String {
+    let side = if az < -5.0 {
+        "left"
+    } else if az > 5.0 {
+        "right"
+    } else {
+        "front"
+    };
+    if side == "front" {
+        format!("Spot {idx} (front)")
+    } else {
+        format!("Spot {idx} ({side}, {:.0} degrees)", az.abs())
+    }
+}
+
+/// The result of "Test this spot" in plain words.
+fn check_result(ui: &mut egui::Ui, wk: &WalkaroundState) {
+    let Some(chk) = &wk.last_check else {
+        return;
+    };
+    let (col, head) = if chk.good_spot {
+        (crate::theme::LIVE, "Good spot - take the photo")
+    } else {
+        (crate::theme::WARNING, "Not great here - see below")
+    };
+    ui.colored_label(col, head).on_hover_text(format!(
+        "Projector brightens the wall by {:.1} levels; camera runs {} ms behind.",
+        chk.lift_levels, chk.measured_lag_ms
+    ));
+    for w in &chk.warnings {
+        ui.add(egui::Label::new(RichText::new(w).weak().small()).wrap());
+    }
+}
+
+/// Where to stand next, and why.
+fn next_step(ui: &mut egui::Ui, wk: &WalkaroundState) {
+    if let Some(next) = &wk.next_pose {
+        ui.add(
+            egui::Label::new(
+                RichText::new(format!("Next: {}", next.label)).color(crate::theme::SIGNAL),
+            )
+            .wrap(),
+        );
+        ui.add(egui::Label::new(RichText::new(&next.reason).weak().small()).wrap());
+    } else if wk.spots.is_empty() {
+        ui.add(
+            egui::Label::new(
+                RichText::new(
+                    "Start in front of the wall: aim the camera at it and press Take photo.",
+                )
+                .weak()
+                .small(),
+            )
+            .wrap(),
+        );
+    }
+}
+
+/// "I watch from here", "View from seat" and "Spin the view".
+fn seat_row(ui: &mut egui::Ui, editor: &mut Editor, wk: &mut WalkaroundState) {
+    let Some(last_id) = wk.spots.last().map(|s| s.id.clone()) else {
+        return;
+    };
+    let mut is_seat = wk.spots.last().is_some_and(|s| s.is_seat);
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .checkbox(&mut is_seat, "I watch from here")
+            .on_hover_text(
+                "Mark the last photo spot as a seat. 3D illusions and room views are drawn to \
+                 look right from seats.",
+            )
+            .changed()
+        {
+            wk.toggle_seat(&last_id, is_seat);
+            if is_seat {
+                if let Some(spot) = wk.spots.iter().find(|s| s.id == last_id) {
+                    editor.upsert_viewpoint(viewpoint_from_walkaround_spot(spot));
+                }
+            } else {
+                editor.remove_viewpoint(&last_id);
+            }
+        }
+        let first_seat = wk.spots.iter().find(|s| s.is_seat).map(|s| s.id.clone());
+        let fly = ui
+            .add_enabled(first_seat.is_some(), egui::Button::new("View from seat"))
+            .on_hover_text("Turn the map below to look from your seat.")
+            .on_disabled_hover_text("Tick \"I watch from here\" on a spot first.");
+        if fly.clicked() {
+            if let Some(seat_id) = first_seat {
+                wk.preview.fly_to_seat(&seat_id, &wk.spots);
+            }
+        }
+        if ui
+            .small_button("Spin the view")
+            .on_hover_text("Turns the map below by 30 degrees. You can also drag it.")
+            .clicked()
+        {
+            wk.preview.step_turntable(30.0);
+        }
+    });
+}
+
+/// What every mark in the room map means.
+fn legend(ui: &mut egui::Ui) {
+    let item = |ui: &mut egui::Ui, col: Color32, ring: bool, text: &str| {
+        let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+        if ring {
+            ui.painter()
+                .circle_stroke(r.center(), 4.0, Stroke::new(1.5, col));
+        } else {
+            ui.painter().circle_filled(r.center(), 4.0, col);
+        }
+        ui.label(RichText::new(text).small());
+    };
+    ui.horizontal_wrapped(|ui| {
+        item(ui, crate::theme::SIGNAL, false, "Photo spot");
+        item(ui, crate::theme::WARNING, false, "Your seat");
+        item(ui, GHOST, true, "Go here next");
+        item(ui, PROJECTOR_LINE, false, "Projector light");
+    });
+    ui.horizontal_wrapped(|ui| {
+        item(ui, crate::theme::WARNING, false, "Wall seen once");
+        item(ui, crate::theme::SIGNAL, false, "Seen twice");
+        item(ui, crate::theme::INFO, false, "Seen 3+ times");
+    });
+}
+
+const GHOST: Color32 = Color32::from_rgba_premultiplied(176, 176, 176, 180);
+const PROJECTOR_LINE: Color32 = Color32::from_rgba_premultiplied(99, 132, 168, 110);
 
 fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
     let w = ui.available_width().clamp(160.0, 320.0);
     let h = 130.0;
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::drag());
     resp.widget_info(|| {
-        egui::WidgetInfo::labeled(egui::Role::Canvas, true, "3D walkaround room preview")
+        egui::WidgetInfo::labeled(egui::Role::Canvas, true, "Room map: drag to turn it")
     });
+    let resp = resp.on_hover_text("Room map from above. Drag to turn it.");
     if resp.dragged() {
         let d = resp.drag_delta();
         wk.preview.orbit(d.x * 0.6, d.y * 0.4);
@@ -230,7 +328,7 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
         )
     };
 
-    // Triangulated surface points colored by multi-view coverage (1 vs 2 vs 3+ views).
+    // Wall points coloured by how many photos saw them (1 vs 2 vs 3+).
     for &(pt, hits) in &wk.preview.points_3d {
         let color = match hits {
             0..=1 => crate::theme::WARNING,
@@ -240,7 +338,7 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
         painter.circle_filled(to_px(pt), 2.2, color);
     }
 
-    // Projector frustum pyramid from [0, 0.2, 2.2] onto wall corners.
+    // Projector light: lines from the projector onto the wall corners.
     let proj_origin = to_px([0.0, 0.25, 2.2]);
     for c in [
         [-1.1, 0.7, 0.0],
@@ -248,13 +346,10 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
         [1.1, -0.7, 0.0],
         [-1.1, -0.7, 0.0],
     ] {
-        painter.line_segment(
-            [proj_origin, to_px(c)],
-            Stroke::new(1.0, Color32::from_rgba_unmultiplied(150, 200, 255, 110)),
-        );
+        painter.line_segment([proj_origin, to_px(c)], Stroke::new(1.0, PROJECTOR_LINE));
     }
 
-    // Captured spot frustums & seat markers.
+    // Photo spots and seats.
     for (_, pos, _, is_seat) in &wk.preview.frustums {
         let p = to_px(*pos);
         let col = if *is_seat {
@@ -266,13 +361,25 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
         painter.line_segment([p, to_px([0.0, 0.0, 0.0])], Stroke::new(1.0, col));
     }
 
-    // Next-spot ghost camera cue.
+    // Where to stand next.
     if let Some(g) = wk.preview.ghost_next {
         let gp = to_px(g);
-        painter.circle_stroke(
-            gp,
-            5.5,
-            Stroke::new(1.5, Color32::from_rgba_unmultiplied(245, 245, 245, 180)),
+        painter.circle_stroke(gp, 5.5, Stroke::new(1.5, GHOST));
+        painter.text(
+            gp + egui::vec2(8.0, -8.0),
+            egui::Align2::LEFT_BOTTOM,
+            "next",
+            egui::FontId::proportional(10.0),
+            GHOST,
+        );
+    }
+    if wk.spots.is_empty() {
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "Your photo spots appear here",
+            egui::FontId::proportional(12.0),
+            crate::theme::LINE,
         );
     }
 }

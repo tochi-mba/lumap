@@ -163,8 +163,11 @@ pub(super) fn ambient_tuning_section(
         }
         if !a.pieces.is_empty()
             && ui
-                .button("Check lint")
-                .on_hover_text("Check ambient frames for border bleed, caps, and ledge smears")
+                .button("Check legibility")
+                .on_hover_text(
+                    "Look for pieces whose edges spill past their surface, text that is too \
+                     small or too blurry to read, and light smeared over ledges.",
+                )
                 .clicked()
         {
             actions.ambient_lint_all = true;

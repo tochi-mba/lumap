@@ -128,13 +128,27 @@ fn draw_guidance(
     );
     ui.add_space(8.0);
     ui.horizontal_wrapped(|ui| {
-        if crate::theme::primary_button(ui, "Check again").clicked() {
+        if crate::theme::primary_button(ui, "Check again")
+            .on_hover_text("Look again after you move the camera or the lights.")
+            .clicked()
+        {
             actions.scan_retry = true;
         }
-        if ui.button("Scan anyway").clicked() {
+        if ui
+            .button("Scan anyway")
+            .on_hover_text(
+                "Scan with the view as it is. Parts the camera cannot see will be missing from \
+                 the scan.",
+            )
+            .clicked()
+        {
             actions.scan_accept = true;
         }
-        if ui.button("Stop scanning").clicked() {
+        if ui
+            .button("Stop scanning")
+            .on_hover_text("Cancel the scan. Nothing changes.")
+            .clicked()
+        {
             actions.scan_cancel = true;
         }
     });

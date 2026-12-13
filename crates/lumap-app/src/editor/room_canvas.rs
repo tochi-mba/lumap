@@ -494,7 +494,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
     );
     if realistic {
         let galley = painter.layout(
-            "Room Optics Sim".into(),
+            "Room preview: real blur and shadows".into(),
             egui::FontId::proportional(11.0),
             crate::theme::SIGNAL,
             (avail.width() - 24.0).max(80.0),
