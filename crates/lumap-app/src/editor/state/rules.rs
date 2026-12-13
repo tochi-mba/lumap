@@ -5,12 +5,32 @@
 use super::Editor;
 use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::project::Project;
 use lumap_core::rules::{
     FiredRule, Notification, Rule, RuleAction, RuleContext, RuleEngine, RuleEvent, RuleTrigger,
 };
+use lumap_core::undo::Command;
 use lumap_sources::live_input::gamepad::GamepadButtons;
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone)]
+struct SetRules {
+    before: Vec<Rule>,
+    after: Vec<Rule>,
+}
+
+impl Command<Project> for SetRules {
+    fn apply(&self, p: &mut Project) {
+        p.rules.clone_from(&self.after);
+    }
+    fn revert(&self, p: &mut Project) {
+        p.rules.clone_from(&self.before);
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
 
 /// Recent notifications kept for the Automations card and `/lab/state`.
 const MAX_RECENT_NOTIFICATIONS: usize = 12;
@@ -54,7 +74,26 @@ pub struct RuleRuntime {
 }
 
 impl Editor {
-    /// Adds a [`Rule`] with a unique id (undoable in edit mode; direct while live).
+    fn edit_rules(&mut self, label: impl Into<String>, f: impl FnOnce(&mut Vec<Rule>)) -> bool {
+        let mut after = self.project.rules.clone();
+        f(&mut after);
+        if after == self.project.rules {
+            return false;
+        }
+        let before = std::mem::replace(&mut self.project.rules, after.clone());
+        self.history.commit();
+        self.history
+            .push_applied(Some(label.into()), Box::new(SetRules { before, after }));
+        self.history.commit();
+        self.dirty = true;
+        self.invalidate_frame_scenes();
+        if self.show_mode {
+            self.autosave_now();
+        }
+        true
+    }
+
+    /// Adds a [`Rule`] with a unique id (undoable in both edit mode and live mode).
     pub fn add_rule(&mut self, mut rule: Rule) -> String {
         let base = if rule.id.trim().is_empty() {
             "rule"
@@ -63,49 +102,32 @@ impl Editor {
         };
         rule.id = self.fresh_id(base);
         let id = rule.id.clone();
-        if self.show_mode {
-            self.project.rules.push(rule);
-            self.dirty = true;
-        } else {
-            self.edit(move |p| p.rules.push(rule));
-        }
+        let label = format!("Add rule {id}");
+        self.edit_rules(label, move |rules| rules.push(rule));
         id
     }
 
     /// Removes a rule by id.
     pub fn remove_rule(&mut self, id: &str) -> bool {
-        if !self.project.rules.iter().any(|r| r.id == id) {
-            return false;
-        }
         let target = id.to_string();
-        if self.show_mode {
-            self.project.rules.retain(|r| r.id != target);
-            self.dirty = true;
-            true
-        } else {
-            self.edit(move |p| p.rules.retain(|r| r.id != target))
-        }
+        self.edit_rules(format!("Remove rule {id}"), move |rules| {
+            rules.retain(|r| r.id != target)
+        })
     }
 
     /// Enables or disables a rule by id.
     pub fn set_rule_enabled(&mut self, id: &str, enabled: bool) -> bool {
-        let target = id.to_string();
-        if self.show_mode {
-            let Some(r) = self.project.rules.iter_mut().find(|r| r.id == target) else {
-                return false;
-            };
-            if r.enabled != enabled {
-                r.enabled = enabled;
-                self.dirty = true;
-            }
-            true
-        } else {
-            self.edit(move |p| {
-                if let Some(r) = p.rules.iter_mut().find(|r| r.id == target) {
-                    r.enabled = enabled;
-                }
-            })
+        if !self.project.rules.iter().any(|r| r.id == id) {
+            return false;
         }
+        let target = id.to_string();
+        let label = format!("{} rule {id}", if enabled { "Enable" } else { "Disable" });
+        self.edit_rules(label, move |rules| {
+            if let Some(r) = rules.iter_mut().find(|r| r.id == target) {
+                r.enabled = enabled;
+            }
+        });
+        true
     }
 
     /// Dispatches an incoming [`Notification`] into the IFTTT engine and records it.

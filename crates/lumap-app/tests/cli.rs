@@ -97,9 +97,9 @@ fn migrate_rewrites_legacy_files() {
         ])
         .assert()
         .success()
-        .stdout(predicate::str::contains("schema 1"));
+        .stdout(predicate::str::contains("schema 2"));
     let text = std::fs::read_to_string(&out).unwrap();
-    assert!(text.contains("schema_version = 1") && text.contains("width = 640"));
+    assert!(text.contains("schema_version = 2") && text.contains("width = 640"));
     assert!(
         std::fs::read_to_string(&legacy).unwrap().contains("size"),
         "original untouched with --out"
@@ -110,7 +110,7 @@ fn migrate_rewrites_legacy_files() {
         .success();
     assert!(std::fs::read_to_string(&legacy)
         .unwrap()
-        .contains("schema_version = 1"));
+        .contains("schema_version = 2"));
 }
 
 #[test]

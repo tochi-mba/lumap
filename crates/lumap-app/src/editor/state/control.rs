@@ -150,7 +150,7 @@ impl Editor {
         let at = self.selected_cue.map_or(self.project.cues.len(), |i| {
             (i + 1).min(self.project.cues.len())
         });
-        self.edit(move |p| p.cues.insert(at, cue));
+        self.edit_named(format!("Store cue {id}"), move |p| p.cues.insert(at, cue));
         self.selected_cue = Some(at);
         id
     }
@@ -161,7 +161,7 @@ impl Editor {
             return false;
         }
         let values = capture(&self.project);
-        self.edit(move |p| {
+        self.edit_named("Update cue", move |p| {
             if let Some(c) = p.cues.get_mut(index) {
                 c.values = values;
             }
@@ -173,7 +173,7 @@ impl Editor {
         if index >= self.project.cues.len() {
             return false;
         }
-        self.edit(move |p| {
+        self.edit_named("Delete cue", move |p| {
             p.cues.remove(index);
         });
         self.selected_cue = if self.project.cues.is_empty() {
@@ -200,7 +200,7 @@ impl Editor {
         if from >= len || to >= len || from == to {
             return false;
         }
-        self.edit(move |p| {
+        self.edit_named("Reorder cue", move |p| {
             let cue = p.cues.remove(from);
             p.cues.insert(to, cue);
         });
@@ -226,7 +226,7 @@ impl Editor {
         if self.project.cues.get(index).is_none_or(|c| c.name == name) {
             return false;
         }
-        self.edit(move |p| {
+        self.edit_named("Rename cue", move |p| {
             if let Some(c) = p.cues.get_mut(index) {
                 c.name = name;
             }

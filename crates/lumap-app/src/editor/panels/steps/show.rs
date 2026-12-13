@@ -185,7 +185,7 @@ fn go_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
         }
     });
     if cd_changed {
-        editor.edit(move |p| p.countdown = cd);
+        editor.edit_named("Edit countdown", move |p| p.countdown = cd);
     }
     let running = editor.transport(now);
     if let Some(t) = &running {
@@ -382,7 +382,7 @@ fn card(
                         egui::WidgetInfo::labeled(egui::Role::ColorWell, true, color_label.clone())
                     });
                     if sw_r.changed() {
-                        editor.edit(move |p| {
+                        editor.edit_named("Edit cue lamp colour", move |p| {
                             if let Some(c) = p.cues.get_mut(i) {
                                 c.values.insert(
                                     "/lightbar/r".into(),
@@ -543,7 +543,7 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
             .labelled_by(label.id)
             .changed()
         {
-            editor.edit(move |p| {
+            editor.edit_named("Edit cue fade", move |p| {
                 if let Some(c) = p.cues.get_mut(i) {
                     c.fade_seconds = fade;
                 }
@@ -558,7 +558,7 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
             .on_hover_text("The next cue goes without GO, this long after this one")
             .changed()
         {
-            editor.edit(move |p| {
+            editor.edit_named("Toggle cue follow", move |p| {
                 if let Some(c) = p.cues.get_mut(i) {
                     c.follow_seconds = follows.then_some(wait);
                 }
@@ -577,7 +577,7 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
                 .labelled_by(label.id)
                 .changed()
             {
-                editor.edit(move |p| {
+                editor.edit_named("Edit cue follow", move |p| {
                     if let Some(c) = p.cues.get_mut(i) {
                         c.follow_seconds = Some(wait);
                     }

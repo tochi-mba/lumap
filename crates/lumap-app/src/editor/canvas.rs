@@ -79,6 +79,32 @@ pub struct CanvasState {
     pub seen_from: super::panels::steps::map_views::SeenFrom,
     /// The Focus map and Preview focus toggles.
     pub focus: super::focus_view::FocusView,
+    /// UI-only toggles for displaying/drawing AI Companion dead zones and previews.
+    pub companion: CompanionUiState,
+}
+
+/// UI-only toggles for rendering and editing the AI Companion overlay on the canvas.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CompanionUiState {
+    /// Visualize blur, shadow, and user dead zones on the editor canvas.
+    pub show_dead_zones: bool,
+    /// When true, dragging on empty canvas space creates a new companion dead zone.
+    pub draw_dead_zone: bool,
+    /// In-progress normalized `[x, y]` start corner when drawing a dead zone on canvas.
+    pub dead_zone_drag_start: Option<[f32; 2]>,
+    /// Show the collapsible live AI vision preview inside the Companion card.
+    pub show_ai_view_preview: bool,
+}
+
+impl Default for CompanionUiState {
+    fn default() -> Self {
+        Self {
+            show_dead_zones: true,
+            draw_dead_zone: false,
+            dead_zone_drag_start: None,
+            show_ai_view_preview: false,
+        }
+    }
 }
 
 /// What a click on the canvas does.
@@ -97,10 +123,8 @@ impl Default for CanvasState {
     fn default() -> Self {
         Self {
             handles: HandleState {
-                active: None,
                 snap: true,
-                grid: 0,
-                wall: None,
+                ..HandleState::default()
             },
             output: None,
             last_rect: None,
@@ -128,6 +152,7 @@ impl Default for CanvasState {
             room_canvas: super::room_canvas::RoomCanvas::default(),
             seen_from: super::panels::steps::map_views::SeenFrom::default(),
             focus: super::focus_view::FocusView::default(),
+            companion: CompanionUiState::default(),
         }
     }
 }
@@ -271,8 +296,13 @@ pub fn show(
         draw_unreached(ui, rect, avail, scan, state);
         draw_features(&painter, rect, scan, state);
     }
-    let companion_consumed =
-        super::panels::steps::companion_ui::canvas_overlay(ui, rect, avail, editor);
+    let companion_consumed = super::panels::steps::companion_ui::canvas_overlay(
+        ui,
+        rect,
+        avail,
+        editor,
+        &mut state.companion,
+    );
     state.handles.wall.clone_from(&scan);
     painter.rect_stroke(
         rect,
@@ -505,7 +535,7 @@ fn draw_status_legend(
     if scan.is_some() && state.show_found {
         tags.push(("Found surfaces", crate::theme::SIGNAL));
     }
-    if editor.project.companion.enabled && editor.companion.show_dead_zones {
+    if editor.project.companion.enabled && state.companion.show_dead_zones {
         tags.push(("AI zones", crate::theme::LIVE));
     }
     if tags.is_empty() || focus_legend {

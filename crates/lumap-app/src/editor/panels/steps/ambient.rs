@@ -497,33 +497,33 @@ fn ambient_tuning_section(
         .show(ui, |ui| {
             let label = ui.label("Comes back after");
             let mut after = a.after_seconds;
-            if ui
+            let after_r = ui
                 .add(
                     egui::DragValue::new(&mut after)
                         .range(0.0..=3600.0)
                         .speed(0.5)
                         .suffix(" s"),
                 )
-                .labelled_by(label.id)
-                .changed()
-            {
-                editor.ambient_settings(|a| a.after_seconds = after);
+                .labelled_by(label.id);
+            if after_r.changed() {
+                editor.ambient_settings_live(false, |a| a.after_seconds = after);
             }
+            super::super::finish_drag(editor, &after_r);
             ui.end_row();
             let label = ui.label("Fades in over");
             let mut fade = a.fade_seconds;
-            if ui
+            let fade_r = ui
                 .add(
                     egui::DragValue::new(&mut fade)
                         .range(0.0..=60.0)
                         .speed(0.1)
                         .suffix(" s"),
                 )
-                .labelled_by(label.id)
-                .changed()
-            {
-                editor.ambient_settings(|a| a.fade_seconds = fade);
+                .labelled_by(label.id);
+            if fade_r.changed() {
+                editor.ambient_settings_live(false, |a| a.fade_seconds = fade);
             }
+            super::super::finish_drag(editor, &fade_r);
             ui.end_row();
             let label = ui.label("Ambient brightness");
             let mut level = a.level;

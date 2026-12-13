@@ -234,6 +234,7 @@ impl LumapApp {
             &self.monitors,
             &mut self.camera,
             &mut self.panels,
+            &mut self.canvas.companion,
             &mut actions,
         );
         panels::assistant::show(

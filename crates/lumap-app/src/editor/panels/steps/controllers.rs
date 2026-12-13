@@ -111,6 +111,7 @@ pub fn panel(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
+    comp_ui: &mut crate::editor::canvas::CompanionUiState,
     actions: &mut Actions,
 ) {
     ui.horizontal_wrapped(|ui| {
@@ -161,7 +162,7 @@ pub fn panel(
             super::playlist::playlist_card(ui, state, actions);
         }
         ShowTab::Room => room_tab(ui, editor, actions),
-        ShowTab::Interactive => interactive_tab(ui, editor, state, actions),
+        ShowTab::Interactive => interactive_tab(ui, editor, state, comp_ui, actions),
         ShowTab::Control => control_tab(ui, editor, state, actions),
     }
 }
@@ -183,11 +184,12 @@ fn interactive_tab(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
+    comp_ui: &mut crate::editor::canvas::CompanionUiState,
     actions: &mut Actions,
 ) {
     let (comp_pill, comp_on) = super::companion_ui::pill(editor);
     card(ui, "AI Companion", &comp_pill, comp_on, |ui| {
-        super::companion_ui::card(ui, editor, state, actions);
+        super::companion_ui::card(ui, editor, state, comp_ui, actions);
     });
     let (rules_pill, rules_on) = super::rules_ui::pill(editor);
     card(ui, "Automations", &rules_pill, rules_on, |ui| {

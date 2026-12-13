@@ -11,7 +11,7 @@ fn demo_project_is_valid_and_round_trips() {
     assert_eq!(p.validate(), Vec::<Issue>::new());
     assert!(p.is_valid());
     let text = p.to_toml().unwrap();
-    assert!(text.starts_with("schema_version = 1"), "{text}");
+    assert!(text.starts_with("schema_version = 2"), "{text}");
     let back = Project::from_toml(&text).unwrap();
     assert_eq!(back, p);
     assert_eq!(
@@ -76,7 +76,7 @@ fn validate_reports_every_problem() {
     let issues = p.validate();
     let msgs: Vec<String> = issues.iter().map(ToString::to_string).collect();
     let expect = [
-        "error: schema_version 99 is newer than 1",
+        "error: schema_version 99 is newer than 2",
         "error: source id \"bad id\" must match",
         "error: duplicate output id \"right\"",
         "error: output \"left\" has a zero dimension",
@@ -120,7 +120,7 @@ kind = "solid"
 color = [1.0, 0.0, 0.0, 1.0]
 "#;
     let p = Project::from_toml(legacy).unwrap();
-    assert_eq!(p.schema_version, 1);
+    assert_eq!(p.schema_version, 2);
     assert_eq!((p.outputs[0].width, p.outputs[0].height), (1280, 720));
     assert_eq!(p.surfaces[0].opacity, 0.5);
     assert!(p.is_valid());
@@ -140,12 +140,12 @@ color = [1.0, 0.0, 0.0, 1.0]
 
 #[test]
 fn rejects_newer_and_malformed_versions() {
-    let err = Project::from_toml("schema_version = 2").unwrap_err();
+    let err = Project::from_toml("schema_version = 3").unwrap_err();
     assert!(matches!(
         err,
         ProjectError::TooNew {
-            found: 2,
-            supported: 1
+            found: 3,
+            supported: 2
         }
     ));
     assert!(err.to_string().contains("newer"));

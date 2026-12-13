@@ -244,7 +244,7 @@ fn overlays_menu(
         has_unreached && canvas.show_unreached,
         has_features && canvas.show_features,
         has_scan && canvas.show_found,
-        comp_on && editor.companion.show_dead_zones,
+        comp_on && canvas.companion.show_dead_zones,
         canvas.show_grid,
     ]
     .into_iter()
@@ -290,7 +290,7 @@ fn overlays_menu(
             ui.separator();
         }
         if comp_on {
-            ui.checkbox(&mut editor.companion.show_dead_zones, "AI dead zones")
+            ui.checkbox(&mut canvas.companion.show_dead_zones, "AI dead zones")
                 .on_hover_text("Blurry, shadowed, clutter, and manual dead zones avoided by AI");
         }
         ui.checkbox(&mut canvas.show_grid, "Grid")

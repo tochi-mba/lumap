@@ -37,6 +37,7 @@ pub fn card(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     _state: &mut PanelState,
+    comp_ui: &mut crate::editor::canvas::CompanionUiState,
     actions: &mut Actions,
 ) {
     ui.label(
@@ -92,8 +93,8 @@ pub fn card(
 
     identity_and_avatar_section(ui, editor, actions);
     speech_and_movement_section(ui, editor);
-    legibility_and_dead_zones_section(ui, editor);
-    vision_section(ui, editor);
+    legibility_and_dead_zones_section(ui, editor, comp_ui);
+    vision_section(ui, editor, comp_ui);
     surface_policy_section(ui, editor);
     sdk_footer_section(ui, editor, actions);
 }
@@ -105,12 +106,14 @@ fn identity_and_avatar_section(ui: &mut egui::Ui, editor: &mut Editor, actions: 
         avatar_thumbnail(ui, &cfg);
         let lbl = ui.label("Assistant name");
         let mut name = cfg.name.clone();
-        if ui
+        let name_r = ui
             .add(egui::TextEdit::singleline(&mut name).desired_width(130.0))
-            .labelled_by(lbl.id)
-            .changed()
-        {
-            editor.companion_settings(|c| c.name = name);
+            .labelled_by(lbl.id);
+        if name_r.changed() {
+            editor.companion_settings_live(false, |c| c.name = name);
+        }
+        if name_r.lost_focus() {
+            editor.commit();
         }
 
         let current_proj = cfg.projector.clone();
@@ -158,9 +161,11 @@ fn identity_and_avatar_section(ui: &mut egui::Ui, editor: &mut Editor, actions: 
             editor.companion_settings(|c| c.avatar_style = style);
         }
         let mut col = cfg.accent;
-        if ui.color_edit_button_rgba_unmultiplied(&mut col).changed() {
-            editor.companion_settings(|c| c.accent = col);
+        let col_r = ui.color_edit_button_rgba_unmultiplied(&mut col);
+        if col_r.changed() {
+            editor.companion_settings_live(false, |c| c.accent = col);
         }
+        super::super::finish_drag(editor, &col_r);
     });
     if !cfg.avatar_path.trim().is_empty() {
         let short = std::path::Path::new(&cfg.avatar_path)
@@ -389,20 +394,18 @@ fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
 }
 
 #[allow(clippy::too_many_lines)]
-fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
+fn legibility_and_dead_zones_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    comp_ui: &mut crate::editor::canvas::CompanionUiState,
+) {
     let cfg = editor.project.companion.clone();
     ui.add_space(6.0);
     crate::theme::section_header(ui, "Legibility & dead zones");
     ui.horizontal_wrapped(|ui| {
-        ui.checkbox(
-            &mut editor.companion.show_dead_zones,
-            "Show dead zones on canvas",
-        );
-        ui.toggle_value(
-            &mut editor.companion.draw_dead_zone,
-            "Draw dead zone on canvas",
-        )
-        .on_hover_text("Click and drag on the canvas to mark a keep-out rectangle");
+        ui.checkbox(&mut comp_ui.show_dead_zones, "Show dead zones on canvas");
+        ui.toggle_value(&mut comp_ui.draw_dead_zone, "Draw dead zone on canvas")
+            .on_hover_text("Click and drag on the canvas to mark a keep-out rectangle");
         let mut mapped_only = cfg.stay_on_mapped_surfaces;
         if ui
             .checkbox(&mut mapped_only, "Stay on mapped surfaces")
@@ -556,20 +559,22 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
 
     let mut remove_zone = None;
     let mut edited_zone: Option<(usize, String, DeadZoneReason, [f32; 4])> = None;
+    let mut zone_commit = false;
     for (idx, z) in cfg.dead_zones.iter().enumerate() {
         ui.push_id(&z.id, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let mut label = z.label.clone();
                 let mut reason = z.reason;
                 let mut rect = z.rect;
-                ui.add(egui::TextEdit::singleline(&mut label).desired_width(92.0))
-                    .widget_info(|| {
-                        egui::WidgetInfo::labeled(
-                            egui::Role::TextInput,
-                            true,
-                            format!("Dead zone {} label", z.id),
-                        )
-                    });
+                let lbl_r = ui.add(egui::TextEdit::singleline(&mut label).desired_width(92.0));
+                lbl_r.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::Role::TextInput,
+                        true,
+                        format!("Dead zone {} label", z.id),
+                    )
+                });
+                zone_commit |= lbl_r.lost_focus();
                 egui::ComboBox::from_id_salt(("dz-reason", &z.id))
                     .selected_text(reason.label())
                     .width(92.0)
@@ -616,6 +621,7 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
                     if r.changed() {
                         rect[c_idx] = (pct / 100.0).clamp(0.0, max_v);
                     }
+                    zone_commit |= r.drag_stopped() || r.lost_focus();
                 }
                 let rem = ui.small_button("Remove");
                 rem.widget_info(|| {
@@ -635,13 +641,16 @@ fn legibility_and_dead_zones_section(ui: &mut egui::Ui, editor: &mut Editor) {
         });
     }
     if let Some((idx, label, reason, rect)) = edited_zone {
-        editor.companion_settings(|c| {
+        let commit_now = reason != cfg.dead_zones[idx].reason || zone_commit;
+        editor.companion_settings_live(commit_now, |c| {
             if let Some(z) = c.dead_zones.get_mut(idx) {
                 z.label = label;
                 z.reason = reason;
                 z.rect = rect;
             }
         });
+    } else if zone_commit {
+        editor.commit();
     }
     if let Some(id) = remove_zone {
         editor.apply_companion_command(CompanionCommand::RemoveDeadZone(id));
@@ -683,7 +692,11 @@ fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions)
     );
 }
 
-fn vision_section(ui: &mut egui::Ui, editor: &mut Editor) {
+fn vision_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    comp_ui: &mut crate::editor::canvas::CompanionUiState,
+) {
     ui.add_space(6.0);
     crate::theme::section_header(ui, "What your AI sees (Simulated view & masking)");
     let mut cfg = editor.project.companion.vision.clone();
@@ -767,7 +780,7 @@ fn vision_section(ui: &mut egui::Ui, editor: &mut Editor) {
         });
     }
 
-    vision_preview(ui, editor, &cfg);
+    vision_preview(ui, editor, comp_ui, &cfg);
 }
 
 fn surface_policy_section(ui: &mut egui::Ui, editor: &mut Editor) {
@@ -859,9 +872,14 @@ struct AsyncPreviewRx<T> {
     rx: std::sync::Arc<std::sync::Mutex<mpsc::Receiver<(T, Result<image::RgbaImage, String>)>>>,
 }
 
-fn vision_preview(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionVisionConfig) {
+fn vision_preview(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    comp_ui: &mut crate::editor::canvas::CompanionUiState,
+    cfg: &CompanionVisionConfig,
+) {
     let header = egui::CollapsingHeader::new("Preview what your AI sees")
-        .default_open(editor.companion.show_ai_view_preview);
+        .default_open(comp_ui.show_ai_view_preview);
     header.show(ui, |ui| {
         if !cfg.enabled {
             ui.label(RichText::new("AI vision feed is disabled.").weak().small());

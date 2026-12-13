@@ -12,8 +12,9 @@ use std::time::{Duration, Instant};
 impl Editor {
     /// Sets or clears the calibration overlay of an output.
     pub fn set_overlay(&mut self, id: &str, overlay: Option<Overlay>) -> bool {
+        let label = format!("Set overlay on {id}");
         let id = id.to_string();
-        self.edit(move |p| {
+        self.edit_named(label, move |p| {
             if let Some(o) = p.output_mut(&id) {
                 o.overlay = overlay;
             }
@@ -49,8 +50,9 @@ impl Editor {
         if dx == 0 && dy == 0 {
             return false;
         }
+        let label = format!("Move projector {id}");
         let id = id.to_string();
-        self.edit(move |p| {
+        self.edit_named(label, move |p| {
             if let Some(o) = p.output_mut(&id) {
                 if let Some(pl) = &mut o.placement {
                     pl.x = pl.x.saturating_add(dx);
@@ -293,10 +295,8 @@ impl Editor {
         }
         let mut after = self.project.clone();
         after.rename_surface(old, &new).map_err(|e| e.to_string())?;
-        if !self.edit_even_live(allow_live, move |p| *p = after) {
-            return Err("The surface could not be renamed.".into());
-        }
-        self.history.name_top(format!("Rename {old} to {new}"));
+        let prev_sel = self.selection.clone();
+        let prev_extra = self.extra_selected.clone();
         if let Selection::Surface { id, mask } = &self.selection {
             if id == old {
                 self.selection = Selection::Surface {
@@ -304,6 +304,20 @@ impl Editor {
                     mask: *mask,
                 };
             }
+        }
+        for id in &mut self.extra_selected {
+            if id == old {
+                id.clone_from(&new);
+            }
+        }
+        if !self.edit_even_live_named(
+            allow_live,
+            Some(format!("Rename {old} to {new}")),
+            move |p| *p = after,
+        ) {
+            self.selection = prev_sel;
+            self.extra_selected = prev_extra;
+            return Err("The surface could not be renamed.".into());
         }
         Ok(new)
     }
@@ -360,7 +374,6 @@ impl Editor {
         self.edit_named(format!("Add source {id}"), |p| {
             p.sources.push(Source { id: new_id, kind });
         });
-        self.reload_sources();
         id
     }
 
@@ -396,7 +409,6 @@ impl Editor {
                 self.edit_named(format!("Delete source {id}"), |p| {
                     p.sources.retain(|s| s.id != id);
                 });
-                self.reload_sources();
                 self.selection = Selection::None;
             }
             Selection::Output(id) => {
@@ -545,7 +557,6 @@ impl Editor {
         match result {
             Ok(()) => {
                 let after = std::mem::replace(&mut self.project, before);
-                self.edit_named(format!("Rename {old} to {new}"), move |p| *p = after);
                 self.selection = match self.selection.clone() {
                     Selection::Surface { id, mask } if id == old => Selection::Surface {
                         id: new.clone(),
@@ -555,12 +566,17 @@ impl Editor {
                     Selection::Source(id) if id == old => Selection::Source(new.clone()),
                     other => other,
                 };
+                for id in &mut self.extra_selected {
+                    if id == old {
+                        id.clone_from(&new);
+                    }
+                }
                 for o in &mut self.open_outputs {
                     if *o == old {
                         o.clone_from(&new);
                     }
                 }
-                self.reload_sources();
+                self.edit_named(format!("Rename {old} to {new}"), move |p| *p = after);
                 Ok(())
             }
             Err(e) => Err(e.to_string()),
@@ -715,6 +731,7 @@ impl Editor {
     /// Puts a projector on a display (full size, at the display's origin), or back to a
     /// floating window with `None`.
     pub fn place_output(&mut self, id: &str, monitor: Option<&super::super::MonitorInfo>) {
+        let label = format!("Place projector {id}");
         let id = id.to_string();
         let target = monitor.map(|m| {
             (
@@ -727,7 +744,7 @@ impl Editor {
                 m.height,
             )
         });
-        self.edit(move |p| {
+        self.edit_named(label, move |p| {
             if let Some(o) = p.output_mut(&id) {
                 match target {
                     Some((placement, w, h)) => {
@@ -769,7 +786,8 @@ impl Editor {
     }
 
     /// Creates one full-size, placed output per monitor (skipping `editor_monitor`, or display 0
-    /// if unknown, when `skip_editor` and more than one display exists), each with a grid surface.
+    /// if unknown, when `skip_editor` and more than one display exists), each with a grid surface
+    /// in a single undo step.
     pub fn create_outputs_for_monitors_excluding(
         &mut self,
         monitors: &[super::super::MonitorInfo],
@@ -782,29 +800,29 @@ impl Editor {
                 .and_then(|name| monitors.iter().position(|m| m.name == name))
                 .unwrap_or(0)
         });
-        let chosen: Vec<&super::super::MonitorInfo> = monitors
+        let chosen: Vec<(String, i32, i32, u32, u32)> = monitors
             .iter()
             .enumerate()
             .filter(|&(i, _)| Some(i) != skip_idx)
-            .map(|(_, m)| m)
+            .map(|(_, m)| (m.name.clone(), m.x, m.y, m.width, m.height))
             .collect();
         if chosen.is_empty() {
             return ids;
         }
-        if self.project.sources.is_empty() {
-            self.add_source(SourceKind::TestPattern {
-                pattern: TestPattern::Grid,
-            });
-        }
-        let source = self.project.sources[0].id.clone();
-        for (i, m) in chosen.iter().enumerate() {
-            let id = self.fresh_id(&format!("projector-{}", i + 1));
-            let surface_id = self.fresh_id(&format!("{id}-surface"));
-            let (name, x, y, w, h) = (m.name.clone(), m.x, m.y, m.width, m.height);
-            let (oid, sid, src) = (id.clone(), surface_id, source.clone());
-            self.edit(move |p| {
+        let ok = self.edit_named("Set up projectors", |p| {
+            if p.sources.is_empty() {
+                let kind = SourceKind::TestPattern {
+                    pattern: TestPattern::Grid,
+                };
+                let sid = p.fresh_id(kind.label());
+                p.sources.push(Source { id: sid, kind });
+            }
+            let source = p.sources[0].id.clone();
+            for (i, (name, x, y, w, h)) in chosen.into_iter().enumerate() {
+                let id = p.fresh_id(&format!("projector-{}", i + 1));
+                let surface_id = p.fresh_id(&format!("{id}-surface"));
                 p.outputs.push(Output {
-                    id: oid.clone(),
+                    id: id.clone(),
                     width: w.max(1),
                     height: h.max(1),
                     enabled: true,
@@ -819,9 +837,9 @@ impl Editor {
                     scan: None,
                 });
                 p.surfaces.push(Surface {
-                    id: sid,
-                    output: oid,
-                    source: src,
+                    id: surface_id,
+                    output: id.clone(),
+                    source: source.clone(),
                     z: 0,
                     visible: true,
                     opacity: 1.0,
@@ -835,15 +853,16 @@ impl Editor {
                     locked: false,
                     face_anchor: None,
                 });
-            });
-            self.open_outputs.push(id.clone());
-            ids.push(id);
+                ids.push(id);
+            }
+        });
+        if !ok {
+            return Vec::new();
         }
+        self.open_outputs.extend(ids.iter().cloned());
         if let Some(first) = ids.first() {
             self.selection = Selection::Output(first.clone());
         }
-        self.history.clear();
-        self.dirty = true;
         ids
     }
 
@@ -857,11 +876,10 @@ impl Editor {
         self.create_outputs_for_monitors_excluding(monitors, None, skip_primary)
     }
 
-    /// Adds sources for dropped or picked files. Images become image sources; a surface is
-    /// added for each on the selected output (or the first output). Returns how many were
-    /// added.
+    /// Adds sources for dropped or picked files in one atomic undo step. Images become image
+    /// sources; a surface is added for each on the selected output (or the first output). Returns
+    /// how many were added.
     pub fn add_files(&mut self, paths: &[PathBuf]) -> usize {
-        let mut added = 0;
         let target = match &self.selection {
             Selection::Output(id) => Some(id.clone()),
             Selection::Surface { id, .. } => self.project.surface(id).map(|s| s.output.clone()),
@@ -869,6 +887,7 @@ impl Editor {
                 self.project.outputs.first().map(|o| o.id.clone())
             }
         };
+        let mut prepared = Vec::new();
         for path in paths {
             let Some(kind) = source_kind_for(path) else {
                 self.status = format!("{}: unsupported file type", path.display());
@@ -877,7 +896,6 @@ impl Editor {
             let stem = path
                 .file_stem()
                 .map_or_else(|| "file".into(), |s| s.to_string_lossy().into_owned());
-            let id = self.fresh_id(&stem);
             let relative = self.relative_path(path);
             let kind = match kind {
                 SourceKind::Image { .. } => SourceKind::Image { path: relative },
@@ -892,21 +910,27 @@ impl Editor {
                 },
                 other => other,
             };
-            self.edit(|p| {
+            prepared.push((stem, kind));
+        }
+        if prepared.is_empty() {
+            return 0;
+        }
+        let added = prepared.len();
+        let mut last_sid = None;
+        let ok = self.edit_named(format!("Add {added} file(s)"), |p| {
+            for (stem, kind) in prepared {
+                let id = p.fresh_id(&stem);
                 p.sources.push(Source {
                     id: id.clone(),
                     kind,
                 });
-            });
-            if let Some(output) = &target {
-                let sid = self.fresh_id(&format!("{id}-surface"));
-                let (oid, src, sid_for_edit) = (output.clone(), id.clone(), sid.clone());
-                let z = self.project.surfaces_for_output(output).len() as i32;
-                self.edit(move |p| {
+                if let Some(output) = &target {
+                    let sid = p.fresh_id(&format!("{id}-surface"));
+                    let z = p.surfaces_for_output(output).len() as i32;
                     p.surfaces.push(Surface {
-                        id: sid_for_edit,
-                        output: oid,
-                        source: src,
+                        id: sid.clone(),
+                        output: output.clone(),
+                        source: id,
                         z,
                         visible: true,
                         opacity: 1.0,
@@ -920,18 +944,20 @@ impl Editor {
                         locked: false,
                         face_anchor: None,
                     });
-                });
-                self.selection = Selection::Surface {
-                    id: sid,
-                    mask: None,
-                };
+                    last_sid = Some(sid);
+                }
             }
-            added += 1;
+        });
+        if !ok {
+            return 0;
         }
-        if added > 0 {
-            self.reload_sources();
-            self.status = format!("Added {added} to the show");
+        if let Some(sid) = last_sid {
+            self.selection = Selection::Surface {
+                id: sid,
+                mask: None,
+            };
         }
+        self.status = format!("Added {added} to the show");
         added
     }
 

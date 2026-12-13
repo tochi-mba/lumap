@@ -304,7 +304,7 @@ fn execute(
         CommandOp::ToggleFocusMap => canvas.focus.map = !canvas.focus.map,
         CommandOp::ToggleFocusPreview => canvas.focus.preview = !canvas.focus.preview,
         CommandOp::ToggleDeadZones => {
-            editor.companion.show_dead_zones = !editor.companion.show_dead_zones;
+            canvas.companion.show_dead_zones = !canvas.companion.show_dead_zones;
         }
         CommandOp::ApplySpot(path) => actions.apply_mapping = Some(path),
         CommandOp::OpenSettings => state.settings_open = true,

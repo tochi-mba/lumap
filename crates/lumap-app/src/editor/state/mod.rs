@@ -115,8 +115,8 @@ impl Command<Project> for SetGeometry {
 /// Snapshot command for structural edits (add/remove things): stores whole projects.
 #[derive(Debug, Clone)]
 pub struct Snapshot {
-    before: Arc<Project>,
-    after: Arc<Project>,
+    pub(super) before: Arc<Project>,
+    pub(super) after: Arc<Project>,
 }
 
 /// Replaces one source's kind in place; coalesces slider/colour drags until [`Editor::commit`].
@@ -806,82 +806,9 @@ impl Editor {
         true
     }
 
-    /// Applies a structural edit as one undo step.
-    pub fn edit(&mut self, f: impl FnOnce(&mut Project)) -> bool {
-        self.edit_even_live(false, f)
-    }
-
-    /// Applies a structural edit as one named undo step.
-    pub fn edit_named(&mut self, label: impl Into<String>, f: impl FnOnce(&mut Project)) -> bool {
-        let label = label.into();
-        let before = self.history.undo_len();
-        let ok = self.edit_even_live(false, f);
-        if ok && self.history.undo_len() > before {
-            self.history.name_top(label);
-        }
-        ok
-    }
-
-    /// Applies a structural edit as one undo step, optionally while live when no show is running.
-    pub(super) fn edit_even_live(
-        &mut self,
-        allow_live: bool,
-        f: impl FnOnce(&mut Project),
-    ) -> bool {
-        if self.show_mode && (!allow_live || !self.wall_can_be_borrowed()) {
-            return false;
-        }
-        let before = Arc::new(self.project.clone());
-        let mut after = (*before).clone();
-        f(&mut after);
-        // A surface or source that went takes its ambient pieces with it, in the same step.
-        after.tidy_ambient();
-        if after == *before {
-            return true;
-        }
-        let after = Arc::new(after);
-        self.history.commit();
-        self.history
-            .push(&mut self.project, Box::new(Snapshot { before, after }));
-        self.history.commit();
-        self.dirty = true;
-        self.invalidate_frame_scenes();
-        if self.show_mode {
-            self.autosave_now();
-            self.keep_ambient_live();
-        }
-        true
-    }
-
     /// Ends a drag so the next edit is a new undo step.
     pub fn commit(&mut self) {
         self.history.commit();
-    }
-
-    /// Undo.
-    pub fn undo(&mut self) -> bool {
-        if self.show_mode {
-            return false;
-        }
-        let did = self.history.undo(&mut self.project);
-        if did {
-            self.dirty = true;
-            self.invalidate_frame_scenes();
-        }
-        did
-    }
-
-    /// Redo.
-    pub fn redo(&mut self) -> bool {
-        if self.show_mode {
-            return false;
-        }
-        let did = self.history.redo(&mut self.project);
-        if did {
-            self.dirty = true;
-            self.invalidate_frame_scenes();
-        }
-        did
     }
 
     /// A fresh id with `prefix` that nothing in the project uses.
@@ -958,6 +885,7 @@ pub mod keep;
 mod music;
 mod objects;
 mod readiness;
+pub mod reconcile;
 pub mod rules;
 mod session;
 pub mod stage;

@@ -52,18 +52,10 @@ pub struct CompanionRuntime {
     pub shared: Arc<Mutex<CompanionRenderState>>,
     /// Whether `COMPANION_SOURCE_ID` has been inserted into `Editor::sources`.
     pub bound: bool,
-    /// Visualize blur, shadow, and user dead zones on the editor canvas.
-    pub show_dead_zones: bool,
-    /// When true, dragging on empty canvas space creates a new companion dead zone.
-    pub draw_dead_zone: bool,
-    /// In-progress normalized `[x, y]` start corner when drawing a dead zone on canvas.
-    pub dead_zone_drag_start: Option<[f32; 2]>,
     /// Projector + scan pointer + config/surface layout hash to invalidate `safe_map` only when needed.
-    map_stamp: Option<(String, usize, u64)>,
+    pub(super) map_stamp: Option<(String, usize, u64)>,
     /// Last exported SDK directory.
     pub last_sdk_export: Option<PathBuf>,
-    /// Show the collapsible live AI vision preview inside the Companion card.
-    pub show_ai_view_preview: bool,
     /// Last time the remote `view.png` buffer was rendered.
     pub last_view_png_at: Option<Instant>,
     /// Latest encoded PNG bytes for `GET /api/companion/view.png`.
@@ -79,7 +71,7 @@ pub struct CompanionRuntime {
     /// True while a background worker thread is rendering/encoding `/api/companion/view.png`.
     pub(super) view_worker_busy: Arc<std::sync::atomic::AtomicBool>,
     /// Cached `/api/companion/zones` JSON value, invalidated when safe-map or config changes.
-    zones_json_cache: Option<Value>,
+    pub(super) zones_json_cache: Option<Value>,
     /// Cached `/api/companion/events` JSON value keyed by `next_event_seq`.
     events_json_cache: Option<(u64, Value)>,
 }
@@ -101,12 +93,8 @@ impl Default for CompanionRuntime {
             last_tick: None,
             shared: Arc::new(Mutex::new(CompanionRenderState::default())),
             bound: false,
-            show_dead_zones: true,
-            draw_dead_zone: false,
-            dead_zone_drag_start: None,
             map_stamp: None,
             last_sdk_export: None,
-            show_ai_view_preview: false,
             last_view_png_at: None,
             cached_remote_view_png: None,
             events: VecDeque::new(),
@@ -814,7 +802,7 @@ impl Editor {
         }
     }
 
-    fn push_companion_render_state(&self, now_secs: f64) {
+    pub(super) fn push_companion_render_state(&self, now_secs: f64) {
         let mut guard = self
             .companion
             .shared

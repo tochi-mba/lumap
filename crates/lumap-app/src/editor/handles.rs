@@ -14,6 +14,8 @@ use lumap_core::warp::WarpKind;
 pub const GRAB_RADIUS: f32 = 10.0;
 /// Pixel distance within which snapping engages.
 pub const SNAP_RADIUS: f32 = 8.0;
+/// Window within which consecutive arrow-key nudges on the same handle coalesce into one undo step.
+pub const NUDGE_COALESCE_WINDOW: std::time::Duration = std::time::Duration::from_millis(600);
 
 /// Which handle is being dragged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +39,8 @@ pub struct HandleState {
     pub grid: u32,
     /// The projector's scan: corners snap to the real corners and edges it found.
     pub wall: Option<std::sync::Arc<super::scan::ScanData>>,
+    /// Last arrow-key nudge handle & timestamp for coalescing rapid nudges.
+    pub last_nudge: Option<(Handle, std::time::Instant)>,
 }
 
 /// Maps normalised output space onto a screen rectangle.
@@ -306,6 +310,7 @@ pub fn interact(
     }
     if response.dragged() {
         if let (Some(h), Some(pos)) = (state.active, pointer) {
+            state.last_nudge = None;
             let delta = map.delta(response.drag_delta());
             let mut p = map.to_norm(pos);
             if state.snap && !alt {
@@ -317,19 +322,27 @@ pub fn interact(
     }
     if response.drag_stopped() {
         state.active = None;
+        state.last_nudge = None;
         editor.commit();
     }
     if response.clicked() {
         if let Some(h) = pointer.and_then(|pos| pick(map, &list, pos, GRAB_RADIUS)) {
+            if state.active != Some(h) {
+                flush_expired_nudge(editor, state, std::time::Instant::now());
+                state.last_nudge = None;
+            }
             state.active = Some(h);
         } else {
+            flush_expired_nudge(editor, state, std::time::Instant::now());
             state.active = None;
+            state.last_nudge = None;
             handle_select_click(editor, response, map, &surfaces);
         }
     }
 
     // Arrow-key nudging of the active handle: 1 px, Shift ×10, Alt ×0.1.
     let mut readout = None;
+    let now = std::time::Instant::now();
     if let Some(h) = state.active {
         let step = if shift {
             10.0
@@ -367,15 +380,53 @@ pub fn interact(
             .unwrap_or_default();
         if dx != 0.0 || dy != 0.0 {
             let delta = Vec2::new(f64::from(dx) / output_px.0, f64::from(dy) / output_px.1);
-            apply_move(editor, &id, &warp, mask_ref, h, current + delta, delta);
-            editor.commit();
+            nudge_handle(editor, state, &id, &warp, mask_ref, h, current, delta, now);
+        } else {
+            flush_expired_nudge(editor, state, now);
         }
         readout = Some((
             h,
             Vec2::new(current.x * output_px.0, current.y * output_px.1),
         ));
+    } else {
+        flush_expired_nudge(editor, state, now);
     }
     readout
+}
+
+/// Applies one arrow-key nudge and coalesces rapid consecutive presses on the same handle within
+/// [`NUDGE_COALESCE_WINDOW`].
+#[allow(clippy::too_many_arguments)]
+pub fn nudge_handle(
+    editor: &mut Editor,
+    state: &mut HandleState,
+    surface: &str,
+    warp: &WarpKind,
+    mask: Option<&Mask>,
+    h: Handle,
+    current: Vec2,
+    delta: Vec2,
+    now: std::time::Instant,
+) {
+    if let Some((prev_h, prev_at)) = state.last_nudge {
+        if prev_h != h || now.saturating_duration_since(prev_at) > NUDGE_COALESCE_WINDOW {
+            editor.commit();
+        }
+    }
+    apply_move(editor, surface, warp, mask, h, current + delta, delta);
+    state.last_nudge = Some((h, now));
+}
+
+/// Commits any pending nudge step once [`NUDGE_COALESCE_WINDOW`] has elapsed or the handle changed.
+pub fn flush_expired_nudge(editor: &mut Editor, state: &mut HandleState, now: std::time::Instant) {
+    if let Some((prev_h, prev_at)) = state.last_nudge {
+        if state.active != Some(prev_h)
+            || now.saturating_duration_since(prev_at) > NUDGE_COALESCE_WINDOW
+        {
+            editor.commit();
+            state.last_nudge = None;
+        }
+    }
 }
 
 /// A plain click on a surface's outline selects it (topmost first); Shift extends.
@@ -770,5 +821,68 @@ mod tests {
         let pt = m.unwrap().points[0];
         assert!((pt.x - 0.5).abs() < 1e-6);
         assert!((pt.y - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn nudge_coalesces_within_window_and_splits_after_timeout() {
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let warp = e.project.surface("logo").unwrap().warp.clone();
+        let current = warp.points()[0];
+        let mut hs = HandleState {
+            active: Some(Handle::Warp(0)),
+            ..Default::default()
+        };
+        let t0 = std::time::Instant::now();
+        let delta = Vec2::new(0.01, 0.0);
+
+        nudge_handle(
+            &mut e,
+            &mut hs,
+            "logo",
+            &warp,
+            None,
+            Handle::Warp(0),
+            current,
+            delta,
+            t0,
+        );
+        let after1 = e.project.surface("logo").unwrap().warp.points()[0];
+        let warp1 = e.project.surface("logo").unwrap().warp.clone();
+        nudge_handle(
+            &mut e,
+            &mut hs,
+            "logo",
+            &warp1,
+            None,
+            Handle::Warp(0),
+            after1,
+            delta,
+            t0 + std::time::Duration::from_millis(200),
+        );
+        assert_eq!(e.history.undo_len(), 1, "rapid nudges coalesce");
+
+        let warp2 = e.project.surface("logo").unwrap().warp.clone();
+        let after2 = warp2.points()[0];
+        nudge_handle(
+            &mut e,
+            &mut hs,
+            "logo",
+            &warp2,
+            None,
+            Handle::Warp(0),
+            after2,
+            delta,
+            t0 + std::time::Duration::from_millis(200)
+                + NUDGE_COALESCE_WINDOW
+                + std::time::Duration::from_millis(100),
+        );
+        assert_eq!(
+            e.history.undo_len(),
+            2,
+            "nudge after window starts new step"
+        );
+
+        flush_expired_nudge(&mut e, &mut hs, t0 + NUDGE_COALESCE_WINDOW * 3);
+        assert!(hs.last_nudge.is_none());
     }
 }

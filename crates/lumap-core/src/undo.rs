@@ -72,8 +72,18 @@ impl<M> History<M> {
         self.push_inner(model, cmd, Some(label.into()));
     }
 
+    /// Records a command whose effect has already been applied to the model, avoiding a
+    /// duplicate `apply` call (e.g. after staging a structural `Snapshot`).
+    pub fn push_applied(&mut self, label: Option<String>, cmd: Box<dyn Command<M>>) {
+        self.record(cmd, label);
+    }
+
     fn push_inner(&mut self, model: &mut M, cmd: Box<dyn Command<M>>, label: Option<String>) {
         cmd.apply(model);
+        self.record(cmd, label);
+    }
+
+    fn record(&mut self, cmd: Box<dyn Command<M>>, label: Option<String>) {
         self.redo.clear();
         if self.coalescing_open {
             if let (Some(last), Some(key)) = (self.undo.back_mut(), cmd.coalesce_key()) {
@@ -414,5 +424,19 @@ mod tests {
         assert_eq!(m.0["x"], 1.0);
         assert_eq!(m.0["y"], 0.0);
         assert_eq!(h.redo_len(), 2);
+    }
+
+    #[test]
+    fn push_applied_records_without_reapplying_and_supports_undo_redo() {
+        let mut m = Model::default();
+        m.0.insert("t".into(), 1.0);
+        let mut h = History::default();
+        h.push_applied(Some("Already toggled".into()), Box::new(Toggle));
+        assert_eq!(m.0["t"], 1.0, "must not apply a second time");
+        assert_eq!(h.undo_label(), Some("Already toggled"));
+        assert!(h.undo(&mut m));
+        assert_eq!(m.0["t"], 0.0);
+        assert!(h.redo(&mut m));
+        assert_eq!(m.0["t"], 1.0);
     }
 }

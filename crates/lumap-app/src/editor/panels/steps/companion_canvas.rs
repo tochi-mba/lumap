@@ -8,9 +8,15 @@ use lumap_core::companion::{CellState, CompanionCommand, DeadZoneReason};
 /// Draws the dead-zone heatmap, safe anchor spots, interactive dead-zone handles, and the
 /// draggable AI Companion anchor on the canvas. Returns `true` when pointer input was consumed.
 #[allow(clippy::too_many_lines)]
-pub fn canvas_overlay(ui: &mut egui::Ui, rect: Rect, clip: Rect, editor: &mut Editor) -> bool {
+pub fn canvas_overlay(
+    ui: &mut egui::Ui,
+    rect: Rect,
+    clip: Rect,
+    editor: &mut Editor,
+    comp_ui: &mut super::super::super::canvas::CompanionUiState,
+) -> bool {
     if !editor.project.companion.enabled
-        || !editor.companion.show_dead_zones
+        || !comp_ui.show_dead_zones
         || matches!(
             editor.stage_state().companion_status,
             crate::editor::state::stage::CompanionStatus::SuppressedBy(_)
@@ -23,18 +29,18 @@ pub fn canvas_overlay(ui: &mut egui::Ui, rect: Rect, clip: Rect, editor: &mut Ed
     draw_heatmap_and_spots(ui.ctx(), &painter, rect, editor);
 
     // Drag-to-draw a new dead zone rectangle on empty canvas space when draw mode is active.
-    if editor.companion.draw_dead_zone && rect.width() > 4.0 && rect.height() > 4.0 {
+    if comp_ui.draw_dead_zone && rect.width() > 4.0 && rect.height() > 4.0 {
         let draw_resp = ui.interact(rect, ui.make_persistent_id("comp-dz-draw"), Sense::drag());
         draw_resp.widget_info(|| {
             egui::WidgetInfo::labeled(egui::Role::Button, true, "Draw AI dead zone on canvas")
         });
         if draw_resp.drag_started() {
             if let Some(pos) = draw_resp.interact_pointer_pos() {
-                editor.companion.dead_zone_drag_start = Some(to_norm(pos, rect));
+                comp_ui.dead_zone_drag_start = Some(to_norm(pos, rect));
             }
         }
         if let (Some(start), Some(cur_pos)) = (
-            editor.companion.dead_zone_drag_start,
+            comp_ui.dead_zone_drag_start,
             draw_resp.interact_pointer_pos(),
         ) {
             let cur = to_norm(cur_pos, rect);
@@ -54,7 +60,7 @@ pub fn canvas_overlay(ui: &mut egui::Ui, rect: Rect, clip: Rect, editor: &mut Ed
         }
         if draw_resp.drag_stopped() {
             if let (Some(start), Some(cur_pos)) = (
-                editor.companion.dead_zone_drag_start.take(),
+                comp_ui.dead_zone_drag_start.take(),
                 ui.input(|i| i.pointer.interact_pos()),
             ) {
                 let cur = to_norm(cur_pos, rect);
@@ -68,7 +74,7 @@ pub fn canvas_overlay(ui: &mut egui::Ui, rect: Rect, clip: Rect, editor: &mut Ed
                     rect: [x, y, w, h],
                     reason: DeadZoneReason::UserBlocked,
                 });
-                editor.companion.draw_dead_zone = false;
+                comp_ui.draw_dead_zone = false;
             }
             consumed = true;
         }

@@ -118,7 +118,9 @@ impl RoomViews {
                 }
                 Some(_) => {}
                 None => {
-                    if self.meshes.remove(output).is_some() {
+                    if self.meshes.remove(output).is_some()
+                        || editor.sources.room_mesh(output).is_some()
+                    {
                         editor.sources.set_room_mesh(output, None);
                     }
                 }

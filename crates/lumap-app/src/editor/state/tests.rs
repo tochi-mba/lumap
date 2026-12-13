@@ -520,7 +520,7 @@ fn identify_and_monitor_outputs() {
     assert_eq!(e.project.surfaces.len(), 2);
     assert_eq!(e.open_outputs, ids);
     assert_eq!(e.selection, Selection::Output("projector-1".into()));
-    assert!(e.dirty && !e.history.can_undo());
+    assert!(e.dirty && e.history.can_undo());
     assert!(e.project.is_valid());
     let more = e.create_outputs_for_monitors(&monitors[..1], true);
     assert_eq!(
@@ -528,6 +528,8 @@ fn identify_and_monitor_outputs() {
         ["projector-1-2"],
         "a single monitor is used even when skipping the primary"
     );
+    assert!(e.undo(), "monitor setup is one undoable batch step");
+    assert_eq!(e.project.outputs.len(), 2);
     assert!(e.create_outputs_for_monitors(&[], false).is_empty());
 }
 

@@ -714,6 +714,33 @@ impl Project {
                     p.id
                 )));
             }
+            let mut layer_ids = HashSet::new();
+            for layer in &p.layers {
+                if !is_valid_id(&layer.id) {
+                    issues.push(Issue::err(format!(
+                        "ambient piece {:?} layer id {:?} must match [A-Za-z0-9_-]+",
+                        p.id, layer.id
+                    )));
+                }
+                if !layer_ids.insert(layer.id.as_str()) {
+                    issues.push(Issue::err(format!(
+                        "duplicate layer id {:?} in ambient piece {:?}",
+                        layer.id, p.id
+                    )));
+                }
+                if !layer.opacity.is_finite() {
+                    issues.push(Issue::err(format!(
+                        "ambient piece {:?} layer {:?} opacity is not a finite number",
+                        p.id, layer.id
+                    )));
+                }
+                if self.source(&layer.source).is_none() {
+                    issues.push(Issue::warn(format!(
+                        "ambient piece {:?} layer {:?} shows unknown source {:?} and is not shown",
+                        p.id, layer.id, layer.source
+                    )));
+                }
+            }
         }
         for (name, v) in [
             ("after_seconds", a.after_seconds),

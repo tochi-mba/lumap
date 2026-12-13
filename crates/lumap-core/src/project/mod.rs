@@ -16,7 +16,7 @@ use std::path::Path;
 pub use generators::GeneratorCategory;
 
 /// The schema version written by this build.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Errors from loading, saving or editing a project.
 #[derive(Debug, thiserror::Error)]
@@ -518,6 +518,9 @@ pub struct Project {
     /// Named audience viewpoints storing camera<->projector pairs for live 3D illusions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub viewpoints: Vec<crate::illusion::IllusionViewpoint>,
+    /// Preserved top-level fields unknown to this build so load -> save never drops data.
+    #[serde(flatten, default, skip_serializing_if = "toml::Table::is_empty")]
+    pub extra: toml::Table,
 }
 
 impl Default for Project {
@@ -540,6 +543,7 @@ impl Default for Project {
             companion: crate::companion::CompanionConfig::default(),
             countdown: crate::cues::ShowCountdown::default(),
             viewpoints: Vec::new(),
+            extra: toml::Table::new(),
         }
     }
 }
@@ -591,11 +595,47 @@ impl Project {
         Ok(project)
     }
 
-    /// Serialises to TOML text with the current schema version.
+    /// Serialises to TOML text with the current schema version, preserving any unknown fields in `extra`.
     pub fn to_toml(&self) -> Result<String, ProjectError> {
         let mut copy = self.clone();
         copy.schema_version = SCHEMA_VERSION;
-        toml::to_string_pretty(&copy).map_err(|e| ProjectError::Parse(e.to_string()))
+        let extra = std::mem::take(&mut copy.extra);
+        let base = toml::to_string_pretty(&copy).map_err(|e| ProjectError::Parse(e.to_string()))?;
+        if extra.is_empty() {
+            return Ok(base);
+        }
+        let mut scalars = toml::Table::new();
+        let mut tables = toml::Table::new();
+        for (k, v) in extra {
+            let is_table = matches!(&v, toml::Value::Table(_))
+                || matches!(&v, toml::Value::Array(arr) if arr.iter().any(|item| matches!(item, toml::Value::Table(_))));
+            if is_table {
+                tables.insert(k, v);
+            } else {
+                scalars.insert(k, v);
+            }
+        }
+        let (first, rest) = base.split_once('\n').unwrap_or((base.as_str(), ""));
+        let mut out = String::with_capacity(base.len() + 64);
+        out.push_str(first);
+        out.push('\n');
+        if !scalars.is_empty() {
+            let s =
+                toml::to_string_pretty(&scalars).map_err(|e| ProjectError::Parse(e.to_string()))?;
+            out.push_str(&s);
+        }
+        if !rest.is_empty() {
+            out.push_str(rest);
+        }
+        if !tables.is_empty() {
+            if !out.ends_with('\n') {
+                out.push('\n');
+            }
+            let t =
+                toml::to_string_pretty(&tables).map_err(|e| ProjectError::Parse(e.to_string()))?;
+            out.push_str(&t);
+        }
+        Ok(out)
     }
 
     /// Loads from a file.
@@ -650,63 +690,34 @@ impl Project {
         self.outputs.iter().find(|o| o.id == id)
     }
 
-    /// Renames a surface. Fails when the new id is invalid or taken.
+    /// Renames a surface and every cross-reference to it. Fails when invalid or taken.
     pub fn rename_surface(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
-        self.check_new_id(new, old)?;
-        let s = self
-            .surface_mut(old)
-            .ok_or_else(|| ProjectError::UnknownParam(old.to_string()))?;
-        s.id = new.to_string();
-        self.ambient.surface_renamed(old, new);
-        if self.game.surface_id.as_deref() == Some(old) {
-            self.game.surface_id = Some(new.to_string());
-        }
-        Ok(())
+        self.rewrite_id(IdKind::Surface, old, new)
     }
 
-    /// Renames an output and every surface that references it.
+    /// Renames an output and every surface, source, companion, or parameter referencing it.
     pub fn rename_output(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
-        self.check_new_id(new, old)?;
-        let o = self
-            .output_mut(old)
-            .ok_or_else(|| ProjectError::UnknownParam(old.to_string()))?;
-        o.id = new.to_string();
-        for s in &mut self.surfaces {
-            if s.output == old {
-                s.output = new.to_string();
-            }
-        }
-        Ok(())
+        self.rewrite_id(IdKind::Output, old, new)
     }
 
-    /// Renames a source and every surface that references it.
+    /// Renames a source and every surface, ambient layer, room view, or parameter referencing it.
     pub fn rename_source(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
-        self.check_new_id(new, old)?;
-        let src = self
-            .sources
-            .iter_mut()
-            .find(|s| s.id == old)
-            .ok_or_else(|| ProjectError::UnknownParam(old.to_string()))?;
-        src.id = new.to_string();
-        for s in &mut self.surfaces {
-            if s.source == old {
-                s.source = new.to_string();
-            }
-        }
-        self.ambient.source_renamed(old, new);
-        Ok(())
+        self.rewrite_id(IdKind::Source, old, new)
     }
 
-    fn check_new_id(&self, new: &str, old: &str) -> Result<(), ProjectError> {
-        if !is_valid_id(new) {
-            return Err(ProjectError::Parse(format!(
-                "id {new:?} must match [A-Za-z0-9_-]+"
-            )));
-        }
-        if new != old && self.id_in_use(new) {
-            return Err(ProjectError::Parse(format!("id {new:?} is already used")));
-        }
-        Ok(())
+    /// Renames a cue and every rule or `/cue/<id>/...` address referencing it.
+    pub fn rename_cue(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
+        self.rewrite_id(IdKind::Cue, old, new)
+    }
+
+    /// Renames a camera zone and every camera mapping or rule referencing it.
+    pub fn rename_zone(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
+        self.rewrite_id(IdKind::Zone, old, new)
+    }
+
+    /// Renames a 3D illusion viewpoint and every illusion source referencing it.
+    pub fn rename_viewpoint(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
+        self.rewrite_id(IdKind::Viewpoint, old, new)
     }
 
     /// True when any source, output or surface has this id.
@@ -900,6 +911,7 @@ mod migrate;
 mod notice;
 mod now_playing;
 mod params;
+mod rewrite;
 mod source_types;
 mod validate;
 pub mod widget;
@@ -921,9 +933,13 @@ pub use notice::{
 pub use now_playing::{
     NowPlaying, NowPlayingStyle, NOW_PLAYING_PEAK, NOW_PLAYING_WIDE, NOW_PLAYING_WIDE_RANGE,
 };
+pub use rewrite::IdKind;
 pub use source_types::{GeneratorKind, Playback, TestPattern};
 pub use widget::{WidgetConfig, WidgetKind, WidgetStyle};
 
+#[cfg(test)]
+#[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]
+mod rewrite_tests;
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]
 mod tests;

@@ -5,7 +5,7 @@ status: open
 priority: 1
 area: arch
 files: [Cargo.toml, crates/lumap-render/Cargo.toml, crates/lumap-render/src/room.rs, crates/lumap-app/src/editor/mod.rs, crates/lumap-app/src/editor/record/card_film.rs, crates/lumap-app/src/editor/record/cut_music.rs, crates/lumap-app/src/editor/scan/walkaround.rs]
-depends: [overhaul-p1-undo-reconcile-schema]
+depends: []
 added: 2026-12-12
 ---
 Rebalance workspace crate boundaries so UI crates never own domain logic and render never depends on vision/toml.

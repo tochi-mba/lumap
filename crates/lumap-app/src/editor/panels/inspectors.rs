@@ -16,6 +16,7 @@ pub fn inspector(
     monitors: &[MonitorInfo],
     camera: &mut CameraHub,
     state: &mut PanelState,
+    comp_ui: &mut crate::editor::canvas::CompanionUiState,
     actions: &mut Actions,
 ) {
     let vp_w = ui.ctx().content_rect().width();
@@ -41,7 +42,7 @@ pub fn inspector(
                     ui.add_space(4.0);
                 }
                 match editor.selection.clone() {
-                    Selection::None => step_inspector(ui, editor, state, actions),
+                    Selection::None => step_inspector(ui, editor, state, comp_ui, actions),
                     Selection::Output(id) => {
                         state.return_to_surface = None;
                         super::steps::setup::projector_inspector(
@@ -87,6 +88,7 @@ fn step_inspector(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
+    comp_ui: &mut crate::editor::canvas::CompanionUiState,
     actions: &mut Actions,
 ) {
     match state.step {
@@ -167,7 +169,7 @@ fn step_inspector(
             }
         }
         Step::Show => {
-            super::steps::controllers::panel(ui, editor, state, actions);
+            super::steps::controllers::panel(ui, editor, state, comp_ui, actions);
         }
     }
 }

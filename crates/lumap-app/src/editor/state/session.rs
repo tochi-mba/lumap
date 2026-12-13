@@ -154,6 +154,7 @@ impl Editor {
         } else {
             applied_name
         };
+        self.history.name_top(format!("Apply mapping {label}"));
         self.status = if out_report.scans > 0 {
             format!(
                 "Loaded spot \"{label}\" ({} projector(s), {} surface(s) + scan). \
@@ -196,9 +197,10 @@ impl Editor {
         };
         match Project::load(&auto) {
             Ok(p) => {
-                self.project = p;
+                let prev = std::mem::replace(&mut self.project, p);
                 self.history.clear();
                 self.dirty = true;
+                self.reconcile_after_project_change(&prev);
                 self.reload_sources();
                 self.status = "recovered autosave; save to keep it".into();
                 true

@@ -65,16 +65,25 @@ use lumap_core::undo::Command;
 
 #[derive(Debug, Clone)]
 struct SetAmbient {
-    before: Project,
-    after: Project,
+    before_ambient: lumap_core::project::Ambient,
+    after_ambient: lumap_core::project::Ambient,
+    before_own: Vec<Source>,
+    after_own: Vec<Source>,
+}
+
+fn replace_own_sources(sources: &mut Vec<Source>, own: &[Source]) {
+    sources.retain(|s| !s.id.starts_with(OWN_SOURCE));
+    sources.extend(own.iter().cloned());
 }
 
 impl Command<Project> for SetAmbient {
     fn apply(&self, p: &mut Project) {
-        *p = self.after.clone();
+        p.ambient = self.after_ambient.clone();
+        replace_own_sources(&mut p.sources, &self.after_own);
     }
     fn revert(&self, p: &mut Project) {
-        *p = self.before.clone();
+        p.ambient = self.before_ambient.clone();
+        replace_own_sources(&mut p.sources, &self.before_own);
     }
     fn coalesce_key(&self) -> Option<String> {
         Some("ambient-scene".into())
@@ -82,7 +91,8 @@ impl Command<Project> for SetAmbient {
     fn merge(&mut self, later: &dyn Command<Project>) -> bool {
         match later.as_any().downcast_ref::<Self>() {
             Some(l) => {
-                self.after = l.after.clone();
+                self.after_ambient = l.after_ambient.clone();
+                self.after_own = l.after_own.clone();
                 true
             }
             _ => false,
@@ -319,32 +329,38 @@ impl Editor {
     /// An edit to the ambient scene, optionally coalescing continuous drags until `commit` or
     /// [`Editor::commit`].
     pub fn edit_ambient_live(&mut self, commit: bool, f: impl FnOnce(&mut Project)) -> bool {
-        let before = self.project.clone();
-        let mut after = before.clone();
-        f(&mut after);
-        after.tidy_ambient();
-        let mut kept = before.clone();
-        kept.ambient = after.ambient;
-        kept.sources.retain(|s| !s.id.starts_with(OWN_SOURCE));
-        kept.sources.extend(
-            after
-                .sources
-                .into_iter()
-                .filter(|s| s.id.starts_with(OWN_SOURCE)),
-        );
-        let after = kept;
-        if after == before {
+        let mut staged = self.project.clone();
+        f(&mut staged);
+        staged.tidy_ambient();
+        let after_ambient = staged.ambient;
+        let after_own: Vec<Source> = staged
+            .sources
+            .into_iter()
+            .filter(|s| s.id.starts_with(OWN_SOURCE))
+            .collect();
+        let before_own: Vec<Source> = self
+            .project
+            .sources
+            .iter()
+            .filter(|s| s.id.starts_with(OWN_SOURCE))
+            .cloned()
+            .collect();
+        if after_ambient == self.project.ambient && after_own == before_own {
             if commit {
                 self.history.commit();
             }
             return false;
         }
-        self.history.push_named(
-            &mut self.project,
-            "Edit ambient scene",
+        let before_sources = self.project.sources.clone();
+        let before_ambient = std::mem::replace(&mut self.project.ambient, after_ambient.clone());
+        replace_own_sources(&mut self.project.sources, &after_own);
+        self.history.push_applied(
+            Some("Edit ambient scene".into()),
             Box::new(SetAmbient {
-                before: before.clone(),
-                after,
+                before_ambient,
+                after_ambient,
+                before_own,
+                after_own,
             }),
         );
         if commit {
@@ -353,7 +369,7 @@ impl Editor {
         self.dirty = true;
         self.invalidate_frame_scenes();
         self.ambient_on_since = None;
-        self.sync_ambient_sources(&before.sources);
+        self.sync_ambient_sources(&before_sources);
         self.sources.sync(&self.project);
         if self.show_mode {
             if commit {
@@ -528,8 +544,9 @@ impl Editor {
 
     /// Takes back the last ambient edit, live or not (a piece that turned out not to be valid).
     fn undo_ambient(&mut self) {
+        let prev = self.project.clone();
         if self.history.undo(&mut self.project) {
-            self.open_new_sources();
+            self.reconcile_after_project_change(&prev);
         }
     }
 
@@ -574,7 +591,17 @@ impl Editor {
 
     /// Changes the scene's settings (switched on, wait, fade, brightness) through `f`.
     pub fn ambient_settings(&mut self, f: impl FnOnce(&mut lumap_core::project::Ambient)) -> bool {
-        self.edit_ambient(|p| {
+        self.ambient_settings_live(true, f)
+    }
+
+    /// Changes the scene's settings, optionally coalescing continuous drags until `commit` or
+    /// [`Editor::commit`].
+    pub fn ambient_settings_live(
+        &mut self,
+        commit: bool,
+        f: impl FnOnce(&mut lumap_core::project::Ambient),
+    ) -> bool {
+        self.edit_ambient_live(commit, |p| {
             f(&mut p.ambient);
             p.ambient.after_seconds = clean(p.ambient.after_seconds, 0.0, 86_400.0, 20.0);
             p.ambient.fade_seconds = clean(p.ambient.fade_seconds, 0.0, 600.0, 3.0);
@@ -600,128 +627,189 @@ impl Editor {
     }
 
     /// Applies one of the 1-click Ambient Room Presets (creating a projector and surface if empty),
-    /// exits Game Mode, switches between-shows Ambient on, and shows it live immediately.
+    /// exits Game Mode, switches between-shows Ambient on, and shows it live immediately in one
+    /// atomic undo step.
+    #[allow(clippy::too_many_lines)]
     pub fn apply_ambient_preset(&mut self, preset: AmbientPreset) -> bool {
         if self.show_mode {
             return false;
         }
         self.exit_game_mode_for_content(preset.label());
-        if self.project.outputs.is_empty() {
-            self.add_output();
-        }
-        if self.project.surfaces.is_empty() {
-            if let Some(first_out) = self.project.outputs.first().map(|o| o.id.clone()) {
-                let _ = self.add_surface_named(&first_out, None, None, false);
+        let ok = self.edit_named(format!("Apply {} preset", preset.label()), |p| {
+            if p.outputs.is_empty() {
+                let oid = p.fresh_id("output");
+                p.outputs.push(lumap_core::project::Output {
+                    id: oid,
+                    width: 1920,
+                    height: 1080,
+                    enabled: true,
+                    blend: lumap_core::blend::EdgeBlend::none(),
+                    color: lumap_core::project::ColorAdjust::default(),
+                    placement: None,
+                    overlay: None,
+                    scan: None,
+                });
             }
-        }
-        let sids: Vec<String> = self.project.surfaces.iter().map(|s| s.id.clone()).collect();
-        if sids.is_empty() {
-            return false;
-        }
-        let primary = &sids[0];
-        let secondary = sids.get(1).unwrap_or(primary);
-        let tertiary = sids.get(2).unwrap_or(secondary);
+            if p.surfaces.is_empty() {
+                if let Some(first_out) = p.outputs.first().map(|o| o.id.clone()) {
+                    if p.sources.is_empty() {
+                        let grid = SourceKind::TestPattern {
+                            pattern: lumap_core::project::TestPattern::Grid,
+                        };
+                        let grid_id = p.fresh_id(grid.label());
+                        p.sources.push(Source {
+                            id: grid_id,
+                            kind: grid,
+                        });
+                    }
+                    if let Some(src_id) = p.sources.first().map(|s| s.id.clone()) {
+                        let sid = p.fresh_id("surface");
+                        p.surfaces.push(lumap_core::project::Surface {
+                            id: sid,
+                            output: first_out,
+                            source: src_id,
+                            z: 0,
+                            visible: true,
+                            opacity: 1.0,
+                            level: 1.0,
+                            source_quad: None,
+                            pins: Vec::new(),
+                            blend_mode: BlendMode::Normal,
+                            crop: lumap_core::project::Crop::default(),
+                            warp: lumap_core::warp::WarpKind::default(),
+                            masks: Vec::new(),
+                            locked: false,
+                            face_anchor: None,
+                        });
+                    }
+                }
+            }
+            let sids: Vec<String> = p.surfaces.iter().map(|s| s.id.clone()).collect();
+            if sids.is_empty() {
+                return;
+            }
+            let primary = sids[0].clone();
+            let secondary = sids.get(1).unwrap_or(&primary).clone();
+            let tertiary = sids.get(2).unwrap_or(&secondary).clone();
 
-        let clock_kind = |face| {
-            Content::Kind(SourceKind::Clock {
+            let clock_kind = |face| SourceKind::Clock {
                 face,
                 seconds: true,
                 hours24: true,
                 color: [1.0; 4],
                 glow: 0.0,
                 wide: false,
-            })
-        };
-        let put_piece =
-            |id: &str, surface: &str, content: Content, backdrop: bool, opacity: f64| Put {
-                id: id.into(),
-                surface: surface.into(),
-                content,
-                opacity: Some(opacity),
-                blend: Some(if surface == primary && backdrop {
-                    BlendMode::Normal
-                } else {
-                    BlendMode::Screen
-                }),
-                hours: Some(None),
-                sound: None,
+            };
+            let add_piece = |proj: &mut Project,
+                             id: &str,
+                             surface: &str,
+                             kind: SourceKind,
+                             backdrop: bool,
+                             opacity: f64| {
+                let src_id = format!("{OWN_SOURCE}{id}");
+                proj.sources.retain(|s| s.id != src_id);
+                proj.sources.push(Source {
+                    id: src_id.clone(),
+                    kind,
+                });
+                proj.ambient.put(Piece {
+                    opacity,
+                    blend_mode: if surface == primary && backdrop {
+                        BlendMode::Normal
+                    } else {
+                        BlendMode::Screen
+                    },
+                    visible: true,
+                    backdrop,
+                    ..Piece::new(id, surface, &src_id)
+                });
             };
 
-        self.ambient_clear();
-        match preset {
-            AmbientPreset::WarmRoom => {
-                let _ = self.ambient_put(put_piece(
-                    "preset-warm-look",
-                    primary,
-                    Content::Look("Candlelight".into()),
-                    true,
-                    0.9,
-                ));
-                let _ = self.ambient_put(put_piece(
-                    "preset-warm-clock",
-                    secondary,
-                    clock_kind(lumap_core::project::ClockFace::Analog),
-                    false,
-                    1.0,
-                ));
-                self.ambient_settings(|a| {
-                    a.enabled = true;
-                    a.level = 0.85;
-                    a.adapt_to_room_light = true;
-                });
-                let _ = self.game_lightbar_control(&ParamValue::Text("warm".into()));
+            p.ambient.pieces.clear();
+            p.ambient.enabled = true;
+            p.ambient.adapt_to_room_light = true;
+            match preset {
+                AmbientPreset::WarmRoom => {
+                    let warm = lumap_core::looks::find("Candlelight")
+                        .map(|l| l.source_kind())
+                        .unwrap_or(SourceKind::Solid {
+                            color: [1.0, 0.65, 0.25, 1.0],
+                        });
+                    add_piece(p, "preset-warm-look", &primary, warm, true, 0.9);
+                    add_piece(
+                        p,
+                        "preset-warm-clock",
+                        &secondary,
+                        clock_kind(lumap_core::project::ClockFace::Analog),
+                        false,
+                        1.0,
+                    );
+                    p.ambient.level = 0.85;
+                    if let Some((rgb, on, off)) =
+                        lumap_core::haptics::LightbarConfig::parse_spec("warm")
+                    {
+                        p.game.lightbar.rgb = rgb;
+                        p.game.lightbar.flash_on = on;
+                        p.game.lightbar.flash_off = off;
+                    }
+                }
+                AmbientPreset::DeskFocus => {
+                    add_piece(
+                        p,
+                        "preset-focus-clock",
+                        &primary,
+                        clock_kind(lumap_core::project::ClockFace::Digital),
+                        false,
+                        1.0,
+                    );
+                    add_piece(
+                        p,
+                        "preset-focus-music",
+                        &secondary,
+                        SourceKind::NowPlaying(Default::default()),
+                        false,
+                        1.0,
+                    );
+                    add_piece(
+                        p,
+                        "preset-focus-status",
+                        &tertiary,
+                        SourceKind::DeviceStatus(Default::default()),
+                        false,
+                        0.95,
+                    );
+                    p.ambient.level = 0.9;
+                }
+                AmbientPreset::CalmNight => {
+                    let night = lumap_core::looks::find("Starfield")
+                        .map(|l| l.source_kind())
+                        .unwrap_or(SourceKind::Solid {
+                            color: [0.08, 0.06, 0.18, 1.0],
+                        });
+                    add_piece(p, "preset-night-look", &primary, night, true, 0.8);
+                    add_piece(
+                        p,
+                        "preset-night-clock",
+                        &secondary,
+                        clock_kind(lumap_core::project::ClockFace::Orbit),
+                        false,
+                        0.9,
+                    );
+                    p.ambient.level = 0.55;
+                    if let Some((rgb, on, off)) =
+                        lumap_core::haptics::LightbarConfig::parse_spec("#a855f7")
+                    {
+                        p.game.lightbar.rgb = rgb;
+                        p.game.lightbar.flash_on = on;
+                        p.game.lightbar.flash_off = off;
+                    }
+                }
             }
-            AmbientPreset::DeskFocus => {
-                let _ = self.ambient_put(put_piece(
-                    "preset-focus-clock",
-                    primary,
-                    clock_kind(lumap_core::project::ClockFace::Digital),
-                    false,
-                    1.0,
-                ));
-                let _ = self.ambient_put(put_piece(
-                    "preset-focus-music",
-                    secondary,
-                    Content::Kind(SourceKind::NowPlaying(Default::default())),
-                    false,
-                    1.0,
-                ));
-                let _ = self.ambient_put(put_piece(
-                    "preset-focus-status",
-                    tertiary,
-                    Content::Kind(SourceKind::DeviceStatus(Default::default())),
-                    false,
-                    0.95,
-                ));
-                self.ambient_settings(|a| {
-                    a.enabled = true;
-                    a.level = 0.9;
-                    a.adapt_to_room_light = true;
-                });
-            }
-            AmbientPreset::CalmNight => {
-                let _ = self.ambient_put(put_piece(
-                    "preset-night-look",
-                    primary,
-                    Content::Look("Starfield".into()),
-                    true,
-                    0.8,
-                ));
-                let _ = self.ambient_put(put_piece(
-                    "preset-night-clock",
-                    secondary,
-                    clock_kind(lumap_core::project::ClockFace::Orbit),
-                    false,
-                    0.9,
-                ));
-                self.ambient_settings(|a| {
-                    a.enabled = true;
-                    a.level = 0.55;
-                    a.adapt_to_room_light = true;
-                });
-                let _ = self.game_lightbar_control(&ParamValue::Text("#a855f7".into()));
-            }
+        });
+        if !ok || self.project.surfaces.is_empty() {
+            return false;
         }
+        crate::editor::lab::lint::refresh_all_ambient(self);
         self.ambient_show(true);
         self.invalidate_frame_scenes();
         self.status = format!("Ambient preset \"{}\" is live on the wall", preset.label());
