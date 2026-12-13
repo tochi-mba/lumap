@@ -558,7 +558,12 @@ fn illusion_controls(
     changed |= r_resp.changed();
     let ax_r = ui.add(egui::Slider::new(&mut next.position[0], 0.0..=1.0).text("Anchor X"));
     let ay_r = ui.add(egui::Slider::new(&mut next.position[1], 0.0..=1.0).text("Anchor Y"));
-    let dp_r = ui.add(egui::Slider::new(&mut next.position[2], 0.2..=2.0).text("Depth"));
+    let dp_r = ui
+        .add(egui::Slider::new(&mut next.position[2], 0.2..=2.0).text("Depth"))
+        .on_hover_text(
+            "Under 1 the object floats in front of the wall and looks bigger; over 1 it sits \
+             behind the wall. For the box hole: how deep the hole goes.",
+        );
     let sp_r = ui
         .horizontal(|ui| {
             let r = ui.add(egui::Slider::new(&mut next.spin_speed, -4.0..=4.0).text("Spin speed"));

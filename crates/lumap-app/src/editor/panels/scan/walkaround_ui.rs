@@ -7,73 +7,39 @@ use super::super::super::scan::walkaround::{
 use super::super::super::Editor;
 use super::super::PanelState;
 use eframe::egui::{self, Color32, RichText, Stroke};
-use lumap_vision::correspondence::Correspondence;
+use lumap_vision::walkaround_sample::{self, ScanView, SpotSample, Unplaced};
 use lumap_vision::Gray;
 
-fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> (Gray, Gray, Correspondence, u32) {
-    if let Some(scan) = editor.scans.ready().first() {
-        return (
-            scan.white.clone(),
-            scan.black.clone(),
-            scan.corr.clone(),
-            350,
-        );
-    }
+/// What the camera sees from where it stands now, and the wall's map from there when its
+/// picture matches a scan's own photo (see [`walkaround_sample`]). A spot is never handed
+/// another place's map or a made-up one: a camera that has moved gets its photo and no map.
+fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> SpotSample {
     let device = if editor.project.camera.device.is_empty() {
         hub.devices().first().map(|d| d.name.clone())
     } else {
         Some(editor.project.camera.device.clone())
     };
-    if let Some(dev) = device {
-        if let Some(frame) = hub.stream(&dev).and_then(|s| s.latest()) {
-            let rgba = super::super::super::camera::to_rgba(&frame);
-            let white = Gray::from_rgba(&rgba);
-            let black = Gray::from_fn(white.width, white.height, |_, _| 8);
-            let mut proj = vec![[f32::NAN, f32::NAN]; (white.width * white.height) as usize];
-            let mut conf = vec![0u8; proj.len()];
-            for y in 2..white.height.saturating_sub(2) {
-                for x in 2..white.width.saturating_sub(2) {
-                    let i = (y * white.width + x) as usize;
-                    proj[i] = [x as f32 * 4.0, y as f32 * 4.0];
-                    conf[i] = 200;
-                }
-            }
-            let corr = Correspondence {
-                cam_w: white.width,
-                cam_h: white.height,
-                proj_w: white.width * 4,
-                proj_h: white.height * 4,
-                proj,
-                confidence: conf,
-                band: Vec::new(),
-            };
-            return (white, black, corr, 250);
+    let live = device
+        .and_then(|dev| hub.stream(&dev).and_then(|s| s.latest()))
+        .map(|frame| Gray::from_rgba(&super::super::super::camera::to_rgba(&frame)));
+    let scans = editor.scans.ready();
+    // The scan the camera stands in, if any: the first whose photo the picture matches.
+    let mut unplaced = None;
+    for scan in &scans {
+        let view = ScanView {
+            white: &scan.white,
+            black: &scan.black,
+            corr: &scan.corr,
+        };
+        let spot = walkaround_sample::sample(live.as_ref(), Some(view));
+        if spot.unplaced.is_none() {
+            return spot;
+        }
+        if unplaced.is_none() {
+            unplaced = Some(spot);
         }
     }
-    let white = Gray::from_fn(32, 24, |x, y| {
-        if (4..28).contains(&x) && (4..20).contains(&y) {
-            210
-        } else {
-            15
-        }
-    });
-    let black = Gray::from_fn(32, 24, |_, _| 15);
-    let mut proj = vec![[f32::NAN, f32::NAN]; 32 * 24];
-    for y in 4..20 {
-        for x in 4..28 {
-            proj[(y * 32 + x) as usize] = [x as f32 * 20.0, y as f32 * 20.0];
-        }
-    }
-    let corr = Correspondence {
-        cam_w: 32,
-        cam_h: 24,
-        proj_w: 640,
-        proj_h: 480,
-        proj,
-        confidence: vec![200; 32 * 24],
-        band: Vec::new(),
-    };
-    (white, black, corr, 180)
+    unplaced.unwrap_or_else(|| walkaround_sample::sample(live.as_ref(), None))
 }
 
 /// How many walkaround spots give a good 3D view of the room.
@@ -137,8 +103,14 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
             )
             .clicked()
         {
-            let (white, black, _, lag) = sample_spot_frames(editor, hub);
-            wk.check_spot(&white, &black, &[lag]);
+            let spot = sample_spot_frames(editor, hub);
+            if spot.white.width == 0 {
+                // Nothing to judge: say so instead of calling an empty picture too bright.
+                wk.last_check = None;
+                wk.status = spot.unplaced.map_or("", Unplaced::says).into();
+            } else {
+                wk.check_spot(&spot.white, &spot.black, &[]);
+            }
         }
         if crate::theme::primary_button(ui, "Take photo from here")
             .on_hover_text(
@@ -147,10 +119,11 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
             )
             .clicked()
         {
-            let (white, black, corr, lag) = sample_spot_frames(editor, hub);
+            let seen = sample_spot_frames(editor, hub);
             let idx = wk.spots.len() + 1;
             let az = wk.next_pose.as_ref().map_or(0.0, |n| n.azimuth_deg);
-            let chk = check_spot_before_scan(&white, &black, &[lag]);
+            let chk = check_spot_before_scan(&seen.white, &seen.black, &[]);
+            let why = seen.unplaced;
             let spot = WalkaroundSpot {
                 id: format!("spot-{idx}"),
                 label: spot_label(idx, az),
@@ -158,12 +131,16 @@ fn capture_row(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, wk: &mut
                 is_seat: false,
                 lag_ms: chk.measured_lag_ms,
                 lift_levels: chk.lift_levels,
-                corr,
-                white,
-                black,
-                coverage: 0.85,
+                corr: seen.corr,
+                white: seen.white,
+                black: seen.black,
+                coverage: seen.coverage,
             };
             wk.record_spot(spot);
+            if let Some(why) = why {
+                // The spot is on the map, but it knows nothing of the wall: say why.
+                wk.status = why.says().into();
+            }
         }
     });
 }
