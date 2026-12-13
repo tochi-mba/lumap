@@ -4,7 +4,7 @@ title: Build Ambient Living-Room Studio workspace, smart presets, PieceLayer UI 
 status: open
 priority: 2
 area: ambient
-files: [crates/lumap-app/src/editor/panels/steps/ambient.rs, crates/lumap-app/src/editor/state/ambient.rs, crates/lumap-app/src/editor/state/ambient_room.rs, crates/lumap-app/src/editor/ambient_sound.rs, crates/lumap-core/src/project/ambient.rs]
+files: [crates/lumap-app/src/editor/panels/steps/ambient.rs, crates/lumap-session/src/state/ambient.rs, crates/lumap-session/src/state/ambient_room.rs, crates/lumap-sources/src/ambient_sound.rs, crates/lumap-core/src/project/ambient.rs]
 depends: [overhaul-p2-five-workspace-shell]
 added: 2026-12-12
 ---

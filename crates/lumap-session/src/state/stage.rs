@@ -1,0 +1,470 @@
+//! Single authoritative StageArbiter FSM for projector stage ownership, Hold Wall snapshots,
+//! and honest Companion suppression reporting.
+
+use super::game::GamePhase;
+use super::Editor;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Which subsystem currently owns the wall / projector canvas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WallOwner {
+    /// Active projector structured-light scan pattern.
+    Scan,
+    /// Active camera controller optical beacon locate pass.
+    Beacon,
+    /// Brief post-scan edge reveal animation.
+    Reveal,
+    /// Temporary projector calibration overlay (grid / alignment).
+    Overlay,
+    /// Built-in Room Breaker arcade session.
+    Arcade,
+    /// External Spout Game Mode receiver.
+    SpoutGame,
+    /// Between-shows Ambient room scene.
+    Ambient,
+    /// Normal mapped surfaces & cue list.
+    Show,
+}
+
+impl WallOwner {
+    /// Human-readable label shown in the Active Wall Mode Bar and suppression notices.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Scan => "Camera scan",
+            Self::Beacon => "Controller beacon",
+            Self::Reveal => "Scan reveal",
+            Self::Overlay => "Calibration overlay",
+            Self::Arcade => "Room Breaker",
+            Self::SpoutGame => "Game Mode (Spout)",
+            Self::Ambient => "Ambient",
+            Self::Show => "Show",
+        }
+    }
+}
+
+/// Effective runtime state of the AI Companion relative to [`WallOwner`] and blackout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompanionStatus {
+    /// Disabled in project configuration.
+    Off,
+    /// Compositing onto its target projector output.
+    Active,
+    /// Enabled in config, but temporarily hidden because another owner holds the wall.
+    SuppressedBy(&'static str),
+}
+
+/// Which subsystem owns keyboard / gameplay input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InputOwner {
+    /// Room Breaker owns Space / Enter / arrows / controller focus.
+    Arcade,
+    /// Live locked Show mode owns transport & Escape confirmation.
+    Show,
+    /// Normal editor shortcuts and canvas manipulation.
+    Editor,
+}
+
+/// Requested foreground owner for [`Editor::request_stage_owner`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StageTarget {
+    /// Yield full-wall modes back to normal mapped surfaces / show cues.
+    Show,
+    /// Yield conflicting modes and display the Ambient scene.
+    Ambient,
+    /// Enter built-in Room Breaker without mutating saved project config.
+    Arcade,
+    /// Enter external Spout Game Mode.
+    SpoutGame,
+}
+
+impl StageTarget {
+    const fn owner(self) -> WallOwner {
+        match self {
+            Self::Show => WallOwner::Show,
+            Self::Ambient => WallOwner::Ambient,
+            Self::Arcade => WallOwner::Arcade,
+            Self::SpoutGame => WallOwner::SpoutGame,
+        }
+    }
+}
+
+/// Authoritative per-frame snapshot of what owns the wall, Hold Wall, companion, and input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StageState {
+    /// Current wall owner in precedence order.
+    pub owner: WallOwner,
+    /// Whether projector windows are frozen on a manual Hold Wall snapshot.
+    pub wall_held: bool,
+    /// Whether global blackout is engaged (overrides Hold Wall immediately for safety).
+    pub blackout: bool,
+    /// Whether a post-scan reveal overlay is active.
+    pub reveal: bool,
+    /// Whether Companion is active or suppressed by a higher-priority mode.
+    pub companion_status: CompanionStatus,
+    /// Which subsystem currently owns keyboard shortcuts.
+    pub input_owner: InputOwner,
+}
+
+/// Records the most recent mode transition performed through [`Editor::request_stage_owner`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModeSwitch {
+    /// Previous wall owner before transitioning.
+    pub from: WallOwner,
+    /// New requested owner.
+    pub to: WallOwner,
+    /// Short label describing what triggered the transition (e.g. a cue or effect name).
+    pub reason: String,
+}
+
+/// Runtime state for StageArbiter: OBS/Disguise-style Hold Wall snapshots and last switch info.
+#[derive(Debug, Default)]
+pub struct StageArbiter {
+    /// When `true`, projector outputs display [`Self::held_scenes`] instead of live canvas edits.
+    pub wall_held: bool,
+    /// Frozen scene snapshots per output id captured at Hold Wall or [`Editor::push_to_wall`].
+    pub held_scenes: HashMap<String, Arc<lumap_render::Scene>>,
+    /// Most recent mode switch for status feedback.
+    pub last_switch: Option<ModeSwitch>,
+}
+
+impl Editor {
+    /// Computes the single authoritative [`StageState`] for outputs, canvas, HUD pills,
+    /// companion overlays, and keyboard routing.
+    #[must_use]
+    pub fn stage_state(&self) -> StageState {
+        let game = self.game_standing();
+        let owner = if self.scan_pattern.is_some() {
+            WallOwner::Scan
+        } else if matches!(
+            self.game.beacon_view,
+            Some(crate::scan::beacon::BeaconView::Running(_))
+        ) {
+            WallOwner::Beacon
+        } else if self.reveal.is_some() {
+            WallOwner::Reveal
+        } else if !self.show_mode && self.project.outputs.iter().any(|o| o.overlay.is_some()) {
+            WallOwner::Overlay
+        } else if self.builtin_game_active() {
+            WallOwner::Arcade
+        } else if self.project.game.enabled && game.phase == GamePhase::Live {
+            WallOwner::SpoutGame
+        } else if self.ambient.showing()
+            || (self.project.game.enabled && game.phase == GamePhase::Fallback)
+        {
+            WallOwner::Ambient
+        } else {
+            WallOwner::Show
+        };
+
+        let companion_status = if !self.project.companion.enabled {
+            CompanionStatus::Off
+        } else if self.project.blackout {
+            CompanionStatus::SuppressedBy("Blackout")
+        } else if matches!(
+            owner,
+            WallOwner::Scan | WallOwner::Beacon | WallOwner::Arcade | WallOwner::SpoutGame
+        ) {
+            CompanionStatus::SuppressedBy(owner.label())
+        } else if self.project.companion.pause_during_show && !self.wall_can_be_borrowed() {
+            CompanionStatus::SuppressedBy("Show mode")
+        } else {
+            CompanionStatus::Active
+        };
+
+        let input_owner = if owner == WallOwner::Arcade {
+            InputOwner::Arcade
+        } else if self.show_mode {
+            InputOwner::Show
+        } else {
+            InputOwner::Editor
+        };
+
+        StageState {
+            owner,
+            wall_held: self.stage.wall_held,
+            blackout: self.project.blackout,
+            reveal: self.reveal.is_some(),
+            companion_status,
+            input_owner,
+        }
+    }
+
+    /// Transitions wall ownership cleanly to `target`, dismissing conflicting modes without
+    /// polluting Undo history when exiting transient runtime sessions like Room Breaker.
+    pub fn request_stage_owner(&mut self, target: StageTarget, reason: &str) -> bool {
+        let from = self.stage_state().owner;
+        let now = self.sources.time();
+        match target {
+            StageTarget::Show => {
+                if self.game.arcade.is_some() {
+                    self.stop_builtin_game_runtime();
+                }
+                if self.project.game.enabled {
+                    self.toggle_game_mode(false);
+                }
+                if self.ambient.showing() || self.ambient.asked_for() {
+                    self.ambient.dismiss(now);
+                }
+            }
+            StageTarget::Ambient => {
+                if self.game.arcade.is_some() {
+                    self.stop_builtin_game_runtime();
+                }
+                if self.project.game.enabled {
+                    self.toggle_game_mode(false);
+                }
+                self.ambient.show();
+            }
+            StageTarget::Arcade => {
+                if self.ambient.showing() || self.ambient.asked_for() {
+                    self.ambient.dismiss(now);
+                }
+            }
+            StageTarget::SpoutGame => {
+                if self.game.arcade.is_some() {
+                    self.stop_builtin_game_runtime();
+                }
+                if self.ambient.showing() || self.ambient.asked_for() {
+                    self.ambient.dismiss(now);
+                }
+            }
+        }
+        self.invalidate_frame_scenes();
+        let to = target.owner();
+        let switched = from != to;
+        if switched {
+            self.stage.last_switch = Some(ModeSwitch {
+                from,
+                to,
+                reason: reason.to_string(),
+            });
+        }
+        switched
+    }
+
+    /// Engages or releases Hold Wall, snapshotting every output when locking onto the wall so
+    /// subsequent canvas edits do not disturb the live projector output until pushed.
+    pub fn set_wall_held(&mut self, held: bool) {
+        if held {
+            self.stage.held_scenes.clear();
+            let ids: Vec<String> = self
+                .project
+                .outputs
+                .iter()
+                .filter(|o| o.enabled)
+                .map(|o| o.id.clone())
+                .collect();
+            for id in ids {
+                if let Some(scene) = crate::helpers::scene_for(self, &id) {
+                    self.stage.held_scenes.insert(id, scene);
+                }
+            }
+            self.stage.wall_held = true;
+            self.status = "Wall held — canvas edits stay private until Push to wall".into();
+        } else {
+            self.stage.wall_held = false;
+            self.stage.held_scenes.clear();
+            self.invalidate_frame_scenes();
+            self.status = "Live wall preview resumed".into();
+        }
+    }
+
+    /// Publishes current editor edits onto held projector outputs and refreshes the frozen
+    /// snapshots while keeping Hold Wall active.
+    pub fn push_to_wall(&mut self) {
+        self.invalidate_frame_scenes();
+        self.stage.held_scenes.clear();
+        let ids: Vec<String> = self
+            .project
+            .outputs
+            .iter()
+            .filter(|o| o.enabled)
+            .map(|o| o.id.clone())
+            .collect();
+        for id in ids {
+            if let Some(scene) = crate::helpers::scene_for(self, &id) {
+                self.stage.held_scenes.insert(id, scene);
+            }
+        }
+        self.status = "Pushed changes to wall".into();
+    }
+
+    /// Returns the scene to display on projector window `output`, honoring Hold Wall snapshots
+    /// unless Blackout is engaged (safety override).
+    pub fn output_scene(&mut self, output: &str) -> Option<Arc<lumap_render::Scene>> {
+        if self.project.blackout || !self.stage.wall_held {
+            return crate::helpers::scene_for(self, output);
+        }
+        if let Some(held) = self.stage.held_scenes.get(output) {
+            return Some(Arc::clone(held));
+        }
+        let built = crate::helpers::scene_for(self, output)?;
+        self.stage
+            .held_scenes
+            .insert(output.to_string(), Arc::clone(&built));
+        Some(built)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::state::ambient::Content;
+    use lumap_core::companion::{CompanionCommand, COMPANION_SOURCE_ID};
+    use lumap_core::game::GAME_SOURCE_ID;
+    use lumap_core::project::{demo_project, Overlay, SourceKind};
+    use lumap_sources::{Frame, StaticSource};
+
+    #[test]
+    fn room_breaker_does_not_dirty_project_or_pollute_undo() {
+        let mut e = Editor::new(demo_project(), None);
+        assert!(!e.dirty);
+        assert!(!e.history.can_undo());
+        assert!(!e.project.game.enabled);
+
+        e.start_builtin_game();
+        assert!(e.builtin_game_active());
+        assert_eq!(e.stage_state().owner, WallOwner::Arcade);
+        assert_eq!(e.stage_state().input_owner, InputOwner::Arcade);
+        assert!(!e.dirty, "Room Breaker start must not dirty saved project");
+        assert!(
+            !e.history.can_undo(),
+            "Room Breaker start must not push onto Undo"
+        );
+        assert!(!e.project.game.enabled);
+
+        e.stop_builtin_game();
+        assert!(!e.builtin_game_active());
+        assert_eq!(e.stage_state().owner, WallOwner::Show);
+        assert!(!e.dirty);
+        assert!(!e.history.can_undo());
+        assert!(!e.project.game.enabled);
+    }
+
+    #[test]
+    fn multi_mode_stage_transitions_and_companion_suppression() {
+        let mut e = Editor::new(demo_project(), None);
+        assert_eq!(e.stage_state().owner, WallOwner::Show);
+        assert_eq!(e.stage_state().companion_status, CompanionStatus::Off);
+
+        // Enable AI Companion: Active in Show/Editor.
+        e.apply_companion_command(CompanionCommand::SetEnabled(true));
+        let out_id = e.companion_projector().unwrap();
+        assert_eq!(e.stage_state().companion_status, CompanionStatus::Active);
+        assert!(e.companion_active_on(&out_id));
+
+        // Add a drawable ambient piece, then show ambient cleanly.
+        let sid = e.project.surfaces[0].id.clone();
+        let _ = e.ambient_put(crate::state::ambient::Put {
+            id: "clock".into(),
+            surface: sid,
+            content: Content::Kind(SourceKind::Clock {
+                face: lumap_core::project::ClockFace::Digital,
+                seconds: true,
+                hours24: true,
+                color: [1.0; 4],
+                glow: 0.0,
+                wide: false,
+            }),
+            opacity: None,
+            blend: None,
+            hours: None,
+            sound: None,
+        });
+        e.ambient_show(true);
+        e.tick_ambient(1.0);
+        e.tick_ambient(10.0);
+        assert_eq!(e.stage_state().owner, WallOwner::Ambient);
+        assert_eq!(e.stage_state().companion_status, CompanionStatus::Active);
+
+        e.start_builtin_game();
+        assert_eq!(e.stage_state().owner, WallOwner::Arcade);
+        assert!(!e.ambient.asked_for());
+        e.tick_ambient(11.0);
+        e.tick_ambient(20.0);
+        assert!(!e.ambient.showing());
+        assert_eq!(
+            e.stage_state().companion_status,
+            CompanionStatus::SuppressedBy("Room Breaker")
+        );
+        assert!(!e.companion_active_on(&out_id));
+
+        // Yielding for content (e.g. clicking "Snow that settles") cleanly exits Room Breaker.
+        e.yield_stage_for_content("Snow that settles");
+        assert!(!e.builtin_game_active());
+        assert_eq!(e.stage_state().owner, WallOwner::Show);
+        assert_eq!(e.stage_state().companion_status, CompanionStatus::Active);
+
+        // External Spout Game Mode suppresses Companion and yields cleanly on cue_go / ambient_show.
+        e.toggle_game_mode(true);
+        e.sources.insert(
+            GAME_SOURCE_ID.to_string(),
+            Box::new(StaticSource(Arc::new(Frame::solid(4, 4, [0, 255, 0, 255])))),
+        );
+        e.sources.poll();
+        assert_eq!(e.stage_state().owner, WallOwner::SpoutGame);
+        assert_eq!(
+            e.stage_state().companion_status,
+            CompanionStatus::SuppressedBy("Game Mode (Spout)")
+        );
+
+        e.ambient_show(true);
+        e.tick_ambient(26.0);
+        e.tick_ambient(35.0);
+        assert!(!e.project.game.enabled);
+        assert_eq!(e.stage_state().owner, WallOwner::Ambient);
+
+        // Calibration overlay outranks Ambient while Companion stays active.
+        e.set_overlay(&out_id, Some(Overlay::Grid));
+        assert_eq!(e.stage_state().owner, WallOwner::Overlay);
+        assert!(!e.sources.contains(COMPANION_SOURCE_ID) || e.project.companion.enabled);
+    }
+
+    #[test]
+    fn hold_wall_isolates_output_scene_until_pushed_and_blackout_overrides() {
+        let mut e = Editor::new(demo_project(), None);
+        let out_id = e.project.outputs[0].id.clone();
+        let surf_id = e.project.surfaces[0].id.clone();
+
+        e.set_wall_held(true);
+        assert!(e.stage_state().wall_held);
+        let held_before = e.output_scene(&out_id).unwrap();
+
+        // Hide the surface on the canvas while wall is held: output_scene keeps the held snapshot,
+        // while canvas scene_for reflects the live edit.
+        e.edit(|p| {
+            if let Some(s) = p.surface_mut(&surf_id) {
+                s.visible = false;
+            }
+        });
+        let held_after_edit = e.output_scene(&out_id).unwrap();
+        assert!(
+            Arc::ptr_eq(&held_before, &held_after_edit),
+            "Hold Wall must keep projector output frozen on the snapshot"
+        );
+        assert!(
+            held_after_edit.draws.len()
+                > crate::helpers::scene_for(&mut e, &out_id)
+                    .unwrap()
+                    .draws
+                    .len()
+        );
+
+        // Push to wall publishes the edit.
+        e.push_to_wall();
+        let pushed = e.output_scene(&out_id).unwrap();
+        assert!(!Arc::ptr_eq(&held_before, &pushed));
+
+        // Blackout overrides Hold Wall immediately for safety.
+        e.edit(|p| p.blackout = true);
+        assert!(e.stage_state().blackout);
+        let blacked = e.output_scene(&out_id).unwrap();
+        assert!(blacked.draws.is_empty());
+
+        e.set_wall_held(false);
+        assert!(!e.stage_state().wall_held);
+    }
+}

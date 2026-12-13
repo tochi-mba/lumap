@@ -27,12 +27,12 @@ pub(crate) mod preview_clip;
 pub(crate) mod progress;
 pub(crate) mod rig;
 pub(crate) mod scheduled_preview;
-pub(crate) mod warm;
+pub(crate) use lumap_session::lab::warm;
 
 use super::LumapApp;
 use batch::{advance_act, drift, ActBatch};
 use eframe::egui;
-use lumap_control::lab::{LabRequest, LabServer, Pending, Reply};
+use lumap_control::lab::{LabRequest, Pending, Reply};
 use lumap_sources::Frame;
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -145,31 +145,17 @@ pub(super) enum Wait {
 const CHECKING: &str = "A wall check is running: wait for it to finish.";
 
 /// In-process automation runner used both directly by the app and by the optional HTTP
-/// [`LabServer`] (`--lab`).
+/// [`lumap_control::lab::LabServer`] (`--lab`).
 pub struct LabCore {
-    server: Option<LabServer>,
+    pub(crate) core: lumap_session::lab::LabCore,
     plugin: Arc<Mutex<plugin::Shared>>,
     plugin_installed: bool,
-    inbox: Vec<Pending>,
     waits: Vec<Wait>,
     /// Queued `POST /lab/preview` requests, drained serially one at a time.
     preview_queue: VecDeque<(Pending, String, Vec<u8>, f64)>,
-    /// Queued dark-hour scheduled previews (`POST /lab/preview/schedule`).
-    pub(crate) scheduled_previews: scheduled_preview::ScheduledPreviewQueue,
-    dir: PathBuf,
-    /// The cameras whose names lab answers hide, as last told to the server.
-    cameras: Vec<(String, String)>,
-    /// Wait window before returning `409` while the person at the editor is busy.
-    pub(crate) busy_timeout: Duration,
 }
 
-/// The lab's folder: `%LOCALAPPDATA%\lumap\lab` (or the platform's data folder).
-pub fn lab_dir() -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("lumap")
-        .join("lab")
-}
+pub use lumap_session::lab::lab_dir;
 
 impl Default for LabCore {
     fn default() -> Self {
@@ -182,16 +168,11 @@ impl LabCore {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            server: None,
+            core: lumap_session::lab::LabCore::new(),
             plugin: Arc::new(Mutex::new(plugin::Shared::default())),
             plugin_installed: false,
-            inbox: Vec::new(),
             waits: Vec::new(),
             preview_queue: VecDeque::new(),
-            scheduled_previews: scheduled_preview::ScheduledPreviewQueue::default(),
-            dir: lab_dir(),
-            cameras: Vec::new(),
-            busy_timeout: guard::BUSY_WAIT,
         }
     }
 
@@ -201,7 +182,7 @@ impl LabCore {
         Arc::clone(&self.plugin)
     }
 
-    /// Binds an HTTP [`LabServer`] on `port` (`0` = any free port), attaches the input plugin,
+    /// Binds an HTTP [`lumap_control::lab::LabServer`] on `port` (`0` = any free port), attaches the input plugin,
     /// and writes the session file.
     pub fn attach_server(&mut self, ctx: &egui::Context, port: u16) -> Result<String, String> {
         self.attach_server_in(ctx, port, lab_dir())
@@ -214,16 +195,10 @@ impl LabCore {
         port: u16,
         dir: PathBuf,
     ) -> Result<String, String> {
-        let server = LabServer::bind(port)?;
         let waker = ctx.clone();
-        server.set_waker(move || waker.request_repaint());
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-        let session = server.write_session(&dir).map_err(|e| e.to_string())?;
-        let url = format!("http://{}", server.addr());
-        // The token stays in the session file; logs get shared in bug reports.
-        log::info!("lab: {url} (token in {})", session.display());
-        self.dir = dir;
-        self.server = Some(server);
+        let url = self
+            .core
+            .attach_server_in(port, dir, move || waker.request_repaint())?;
         self.ensure_plugin(ctx);
         Ok(url)
     }
@@ -231,7 +206,7 @@ impl LabCore {
     /// True when the local HTTP lab server is attached (`--lab`).
     #[must_use]
     pub fn has_server(&self) -> bool {
-        self.server.is_some()
+        self.core.has_server()
     }
 
     /// Installs the UI-inspection plugin onto `ctx` on first use.
@@ -245,9 +220,7 @@ impl LabCore {
 
     /// Submits a [`LabRequest`] directly in-process, returning the channel receiving its [`Reply`].
     pub fn submit(&mut self, request: LabRequest) -> Receiver<Reply> {
-        let (pending, rx) = Pending::new(request);
-        self.inbox.push(pending);
-        rx
+        self.core.submit(request)
     }
 
     /// A close-up, projector check or outline check has the wall: its pictures are on a
@@ -267,12 +240,12 @@ impl LabCore {
 
     /// Answers new requests and finishes waiting ones; call once per frame.
     pub fn tick(&mut self, app: &mut LumapApp, ctx: &egui::Context, now: Instant) {
-        let has_http = self.server.is_some();
+        let has_http = self.core.server.is_some();
         if has_http {
             app.panels.lab.active = true;
         }
         if !has_http
-            && self.inbox.is_empty()
+            && self.core.inbox.is_empty()
             && self.waits.is_empty()
             && self.preview_queue.is_empty()
         {
@@ -292,17 +265,8 @@ impl LabCore {
         if !chosen.is_empty() && !cameras.iter().any(|(name, _)| *name == chosen) {
             cameras.push((chosen.clone(), chosen));
         }
-        if cameras != self.cameras {
-            // Lab answers name cameras by alias: a phone is often named after its owner.
-            lumap_control::lab::alias::set_cameras(
-                cameras.iter().map(|(n, i)| (n.as_str(), i.as_str())),
-            );
-            self.cameras = cameras;
-        }
-        let mut pending_reqs: Vec<Pending> = std::mem::take(&mut self.inbox);
-        if let Some(server) = &self.server {
-            pending_reqs.extend(server.drain());
-        }
+        self.core.set_cameras(&cameras);
+        let pending_reqs = self.core.drain_requests();
         for pending in pending_reqs {
             self.handle(app, ctx, pending, now);
         }
@@ -330,7 +294,7 @@ impl LabCore {
             }
         }
         progress::sync_and_maybe_stop(&mut self.waits, app, now);
-        if let Some(server) = &self.server {
+        if let Some(server) = &self.core.server {
             server.set_pace(app.panels.lab.pace);
         }
         app.panels.lab.busy = !self.waits.is_empty() || !self.preview_queue.is_empty();
@@ -500,7 +464,7 @@ impl LabCore {
                     return;
                 };
                 let stamp = images::stamp();
-                let dir = self.dir.join("recordings").join(stamp);
+                let dir = self.core.dir.join("recordings").join(stamp);
                 if let Err(e) = std::fs::create_dir_all(&dir) {
                     pending.reply(Reply::Error(500, e.to_string()));
                     return;
@@ -672,7 +636,7 @@ impl LabCore {
                 seconds,
             } => {
                 scheduled_preview::handle_request(
-                    &mut self.scheduled_previews,
+                    &mut self.core.scheduled_previews,
                     app,
                     pending,
                     &projector,
@@ -777,7 +741,7 @@ impl LabCore {
                 reason,
             } => {
                 if let Some(why) = self.plugin_state(|s| guard::person_busy_reason(app, s)) {
-                    if now.saturating_duration_since(since) >= self.busy_timeout {
+                    if now.saturating_duration_since(since) >= self.core.busy_timeout {
                         pending.reply(Reply::Error(
                             409,
                             format!("The person at the editor is {why}: try again."),
@@ -791,7 +755,7 @@ impl LabCore {
                         })
                     }
                 } else {
-                    self.inbox.push(pending);
+                    self.core.inbox.push(pending);
                     let _ = reason;
                     None
                 }

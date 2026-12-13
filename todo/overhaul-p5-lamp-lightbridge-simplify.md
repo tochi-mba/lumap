@@ -4,7 +4,7 @@ title: Merge overlapping LampMode/AmbientLampMode selectors and unify Light Brid
 status: open
 priority: 2
 area: ambient
-files: [crates/lumap-app/src/editor/panels/steps/lamp_ui.rs, crates/lumap-app/src/editor/light_bridge.rs, crates/lumap-core/src/light_bridge.rs, crates/lumap-core/src/haptics.rs, crates/lumap-app/src/editor/state/game.rs]
+files: [crates/lumap-app/src/editor/panels/steps/lamp_ui.rs, crates/lumap-app/src/editor/light_bridge.rs, crates/lumap-core/src/light_bridge.rs, crates/lumap-core/src/haptics.rs, crates/lumap-session/src/state/game.rs]
 depends: [overhaul-p5-ambient-studio-presets]
 added: 2026-12-12
 ---

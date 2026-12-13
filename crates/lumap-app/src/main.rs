@@ -7,16 +7,12 @@
 // Normal Windows launches never open a companion console window.
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-mod autosave;
 mod cli;
 mod editor;
 mod logging;
-pub mod mappings;
-mod recover;
-mod settings;
 mod theme;
-mod update;
-mod watchdog;
+pub use lumap_session::mappings;
+pub(crate) use lumap_session::{autosave, recover, settings, update, watchdog};
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;

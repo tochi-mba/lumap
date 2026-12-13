@@ -10,11 +10,7 @@ use crate::editor::scan::Phase as ScanPhase;
 use crate::editor::LumapApp;
 use std::time::{Duration, Instant};
 
-/// Maximum duration a mutating lab request waits for an active person before returning `409`.
-pub const BUSY_WAIT: Duration = Duration::from_secs(10);
-
-/// Window after recent human input during which the presenter will not steal step/selection.
-pub const NO_STEAL_WINDOW: Duration = Duration::from_secs(2);
+pub use lumap_session::lab::guard::{BUSY_WAIT, NO_STEAL_WINDOW};
 
 /// Returns why the person at the editor is currently busy, or `None` when idle.
 #[must_use]

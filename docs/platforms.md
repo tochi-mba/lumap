@@ -19,7 +19,7 @@ Totals: windows: 36 supported, macos: 26 supported, linux: 25 supported.
 | Live input from Syphon servers | n/a | planned | n/a | `` |
 | Webcam capture and Camera live input | supported | supported | supported | `crates/lumap-sources/src/live_input/camera` |
 | Action camera Wi-Fi adapter advisor and netsh join without dropping the main camera | supported | planned | planned | `advisor_picks_spare_adapter_and_refuses_main_camera_adapter` |
-| Structured-light room scan and measured projector overlap | supported | supported | supported | `crates/lumap-app/src/editor/scan` |
+| Structured-light room scan and measured projector overlap | supported | supported | supported | `crates/lumap-session/src/scan` |
 | Wall photo, automatic surfaces and object picker | supported | supported | supported | `crates/lumap-vision/src/find` |
 | Camera drift check and one-click projector re-alignment | supported | supported | supported | `the_camera_line_appears_with_a_scan_and_follows_the_drift_check` |
 | Recording the show through the camera (ffmpeg, with the show's music) | supported | supported | supported | `the_show_step_records_through_the_camera_and_says_how_it_went` |
@@ -28,7 +28,7 @@ Totals: windows: 36 supported, macos: 26 supported, linux: 25 supported.
 | Phone remote over HTTP with a QR code | supported | supported | supported | `control_section_learns_midi_and_runs_feedback_and_remote` |
 | Cues with crossfades | supported | supported | supported | `cue_cards_store_go_update_rename_reorder_and_delete` |
 | Locked show mode, autosave, crash recovery | supported | supported | supported | `show_mode_locks_edits_and_double_escape_exits` |
-| Render-loop watchdog that relaunches the show | supported | supported | supported | `crates/lumap-app/src/watchdog.rs` |
+| Render-loop watchdog that relaunches the show | supported | supported | supported | `crates/lumap-session/src/watchdog.rs` |
 | Start with the computer, live: the ambient scene up, projectors on their displays, never waiting for the camera (the Run key on Windows) | supported | planned | planned | `starting_with_the_computer_goes_live_with_the_ambient_scene_and_never_waits_for_the_camera` |
 | Projector settings changed live (soft edges, colour) saved to the show by themselves | supported | supported | supported | `a_soft_edge_set_live_is_in_the_show_file_once_it_settles` |
 | Displays held on while a projector window is open | supported | supported | planned | `holding_runs_the_helper_until_it_is_let_go` |

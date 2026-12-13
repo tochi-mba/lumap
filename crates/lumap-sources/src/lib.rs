@@ -7,14 +7,18 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ambient_sound;
 pub mod audio;
 pub mod banner;
+pub mod camera_hub;
 pub mod clock;
 pub mod companion;
 pub mod companion_rig;
+pub mod game_sfx;
 pub mod generator;
 pub mod illusion;
 pub mod instep;
+pub mod jukebox;
 pub mod live_input;
 pub mod notice_glow;
 pub mod now_playing;
@@ -23,9 +27,11 @@ pub mod pattern;
 pub mod pet;
 mod pool;
 pub mod record;
+pub mod recorder;
 pub mod room_edges;
 pub mod room_light;
 pub mod sequence;
+pub mod showmaker;
 #[cfg(feature = "spout")]
 pub mod spout;
 pub mod status;

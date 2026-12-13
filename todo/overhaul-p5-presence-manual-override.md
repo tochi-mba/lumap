@@ -4,7 +4,7 @@ title: Wire camera PresenceFlow, Resting/Greeting modes, and Manual Override tak
 status: open
 priority: 2
 area: ambient
-files: [crates/lumap-core/src/presence.rs, crates/lumap-core/src/ambient.rs, crates/lumap-app/src/editor/state/ambient.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-app/src/editor/panels/steps/ambient.rs]
+files: [crates/lumap-core/src/presence.rs, crates/lumap-core/src/ambient.rs, crates/lumap-session/src/state/ambient.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-app/src/editor/panels/steps/ambient.rs]
 depends: [overhaul-p5-ambient-studio-presets]
 added: 2026-12-12
 ---

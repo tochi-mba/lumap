@@ -4,7 +4,7 @@ title: Fix multi-select, invisible-layer click-through, surface snapping, Bezier
 status: open
 priority: 2
 area: map
-files: [crates/lumap-app/src/editor/canvas.rs, crates/lumap-app/src/editor/handles.rs, crates/lumap-app/src/editor/panels/inspectors.rs, crates/lumap-app/src/editor/state/objects.rs]
+files: [crates/lumap-app/src/editor/canvas.rs, crates/lumap-app/src/editor/handles.rs, crates/lumap-app/src/editor/panels/inspectors.rs, crates/lumap-session/src/state/objects.rs]
 depends: [overhaul-p3-scene-outliner-groups]
 added: 2026-12-12
 ---

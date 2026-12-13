@@ -51,6 +51,7 @@ pub mod touch;
 pub mod trace;
 pub mod trouble;
 pub mod unreached;
+pub mod walkaround;
 pub mod wall_lint;
 pub mod wand;
 

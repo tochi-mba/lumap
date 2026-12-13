@@ -4,7 +4,7 @@ title: Wire async multi-angle Recorder, projector SYNC_FLASH_CODE pulse, and Act
 status: open
 priority: 3
 area: record
-files: [crates/lumap-app/src/editor/record/mod.rs, crates/lumap-app/src/editor/record/app.rs, crates/lumap-app/src/editor/record/multicam.rs, crates/lumap-app/src/editor/record/card_film.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
+files: [crates/lumap-app/src/editor/record/mod.rs, crates/lumap-app/src/editor/record/app.rs, crates/lumap-sources/src/recorder/multicam.rs, crates/lumap-sources/src/recorder/card_film.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
 depends: [overhaul-p4-actioncam-multicam-sync, overhaul-p7-perform-console-livelock]
 added: 2026-12-12
 ---

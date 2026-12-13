@@ -4,7 +4,7 @@ title: Unify Step 4 & Show Mode into Perform Console + LIVE LOCK with QLab cues 
 status: open
 priority: 3
 area: show
-files: [crates/lumap-app/src/editor/panels/show_mode.rs, crates/lumap-app/src/editor/panels/steps/show.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs, crates/lumap-app/src/editor/panels/golive.rs, crates/lumap-app/src/editor/state/readiness.rs, crates/lumap-core/src/midimap.rs]
+files: [crates/lumap-app/src/editor/panels/show_mode.rs, crates/lumap-app/src/editor/panels/steps/show.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs, crates/lumap-app/src/editor/panels/golive.rs, crates/lumap-session/src/state/readiness.rs, crates/lumap-core/src/midimap.rs]
 depends: [overhaul-p2-five-workspace-shell]
 added: 2026-12-12
 ---

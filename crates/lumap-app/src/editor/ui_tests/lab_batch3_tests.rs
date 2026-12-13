@@ -181,7 +181,7 @@ fn presenter_navigates_in_editor_and_stays_silent_in_show_mode() {
 fn person_comes_first_busy_guard_no_steal_pace_and_accesskit_click() {
     let mut h = harness(Editor::new(demo_project(), None));
     let plugin = h.state().lab.plugin_handle();
-    h.state_mut().lab.busy_timeout = Duration::from_millis(40);
+    h.state_mut().lab.core.busy_timeout = Duration::from_millis(40);
     plugin.lock().unwrap().pointer_down = true;
 
     let rx_mut = h

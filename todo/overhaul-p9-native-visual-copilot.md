@@ -4,7 +4,7 @@ title: Replace missing Python sidecar with native Rust Anthropic Co-Pilot, Canva
 status: open
 priority: 3
 area: ai
-files: [crates/lumap-app/src/editor/assistant.rs, crates/lumap-app/src/editor/assistant_loop.rs, crates/lumap-app/src/editor/assistant_tools.rs, crates/lumap-app/src/editor/panels/assistant.rs, crates/lumap-app/src/cli.rs, crates/lumap-control/src/mcp.rs, scripts/lab/lab.py]
+files: [crates/lumap-session/src/assistant.rs, crates/lumap-session/src/assistant_loop.rs, crates/lumap-session/src/assistant_tools.rs, crates/lumap-app/src/editor/panels/assistant.rs, crates/lumap-app/src/cli.rs, crates/lumap-control/src/mcp.rs, scripts/lab/lab.py]
 depends: [overhaul-p9-phone-remote-2]
 added: 2026-12-12
 ---

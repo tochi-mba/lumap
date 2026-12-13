@@ -2238,6 +2238,7 @@ dependencies = [
  "lumap-control",
  "lumap-core",
  "lumap-render",
+ "lumap-session",
  "lumap-sources",
  "lumap-vision",
  "predicates",
@@ -2289,13 +2290,32 @@ dependencies = [
  "log",
  "lumap-core",
  "lumap-sources",
- "lumap-vision",
  "pollster 0.4.0",
  "proptest",
  "tempfile",
  "thiserror 2.0.21",
- "toml 0.9.12+spec-1.1.0",
  "wgpu",
+]
+
+[[package]]
+name = "lumap-session"
+version = "0.10.0"
+dependencies = [
+ "anyhow",
+ "dirs",
+ "fs4",
+ "image",
+ "log",
+ "lumap-control",
+ "lumap-core",
+ "lumap-render",
+ "lumap-sources",
+ "lumap-vision",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
@@ -2303,9 +2323,11 @@ name = "lumap-sources"
 version = "0.10.0"
 dependencies = [
  "ab_glyph",
+ "fs4",
  "image",
  "log",
  "lumap-core",
+ "serde_json",
  "spout2-rs",
  "tempfile",
  "thiserror 2.0.21",

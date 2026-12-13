@@ -4,8 +4,8 @@ title: Split >950-line files, remove blanket clippy allows, and enforce platform
 status: open
 priority: 1
 area: arch
-files: [crates/lumap-app/src/editor/mod.rs, crates/lumap-app/src/editor/camera.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-vision/src/lib.rs, crates/lumap-render/src/gpu.rs, xtask/src/main.rs]
-depends: [overhaul-p1-headless-session-crate]
+files: [crates/lumap-app/src/editor/mod.rs, crates/lumap-session/src/camera.rs, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-vision/src/lib.rs, crates/lumap-render/src/gpu.rs, xtask/src/main.rs]
+depends: []
 added: 2026-12-12
 ---
 Eliminate file-length pressure points, restore Clippy enforcement across 100k LOC, and enforce platform isolation.

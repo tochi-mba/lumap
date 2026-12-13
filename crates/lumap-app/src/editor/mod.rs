@@ -8,52 +8,40 @@
     clippy::unwrap_used
 )]
 
-mod ambient_sound;
-pub mod assistant;
-pub mod assistant_loop;
-pub mod assistant_tools;
-mod camera;
 mod canvas;
 mod displays;
 #[cfg(test)]
 mod e2e_tests;
 mod focus_view;
-pub mod follow;
 mod frame;
-mod game_sfx;
 mod handles;
-mod helpers;
 mod idle;
 mod journal;
-mod jukebox;
 mod lab;
-mod levels;
 pub(crate) mod light_bridge;
 mod live;
 mod live_camera;
 mod moved;
 mod outputs;
-mod pace;
 mod panels;
 mod placed_check;
 mod playlist;
 mod record;
-mod resume;
-mod room;
 pub(crate) mod room_canvas;
-mod room_view;
 pub(crate) mod scan;
 mod shortcuts;
-mod showmaker;
-mod square;
 mod stage;
 mod startup;
-mod state;
 mod thumbs;
 #[cfg(test)]
 mod ui_tests;
-mod vision;
 mod wall;
+
+pub use lumap_session::resume::{resume, Resumed};
+pub use lumap_session::{
+    ambient_sound, assistant, assistant_loop, assistant_tools, camera, follow, game_sfx, helpers,
+    jukebox, levels, pace, room, room_view, showmaker, square, state, vision,
+};
 
 use crate::watchdog::{Heartbeat, Watchdog};
 use eframe::egui;
@@ -65,7 +53,6 @@ use std::time::{Duration, Instant};
 
 pub use displays::MonitorInfo;
 pub use helpers::{apply_ffmpeg_path, monitor_at, physical_to_points, scene_for};
-pub use resume::{resume, Resumed};
 pub use state::{AlignOp, Editor, Pending, Selection};
 
 use crate::settings::Settings;

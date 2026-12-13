@@ -196,40 +196,7 @@ impl Band {
     }
 }
 
-/// The projector's blur over its whole picture, on a coarse grid of equal cells that cover the
-/// picture exactly (so a cell's place, as a share of the grid, is the same share of the
-/// picture).
-#[derive(Debug, Clone, PartialEq)]
-pub struct BlurField {
-    /// Cells across.
-    pub width: u32,
-    /// Cells down.
-    pub height: u32,
-    /// Each cell's blur radius in projector pixels (see [`blur_px`]), row by row; `None` where
-    /// the scan did not read it.
-    pub px: Vec<Option<f32>>,
-}
-
-impl BlurField {
-    /// The cell at normalised picture position `(u, v)` (0 to 1 across the projector's
-    /// picture); `None` outside it or where unread.
-    pub fn at(&self, u: f64, v: f64) -> Option<f32> {
-        if !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) || self.width == 0 {
-            return None;
-        }
-        let i = ((u * f64::from(self.width)) as u32).min(self.width - 1);
-        let j = ((v * f64::from(self.height)) as u32).min(self.height.saturating_sub(1));
-        self.px
-            .get(j as usize * self.width as usize + i as usize)
-            .copied()
-            .flatten()
-    }
-
-    /// Whether the scan read any of it.
-    pub fn any(&self) -> bool {
-        self.px.iter().any(Option::is_some)
-    }
-}
+pub use lumap_core::optics::{BlurField, RoomOptics};
 
 /// The blur over a projector's picture, from its sharpness image (camera pixels) and the
 /// projector-to-camera map, on cells of about `cells` across. Each cell pools the readings of
@@ -260,69 +227,6 @@ pub fn field(sharp: &Rgba, map: &ProjectorMap, cells: u32) -> BlurField {
         }
     }
     BlurField { width, height, px }
-}
-
-/// Measured optics across a projector's picture: blur radius (`blur`), effective projector light
-/// transmission / cast-shadow attenuation (`light`, `0..=1`), and ambient room light floor
-/// (`ambient`, `0..=0.35`).
-#[derive(Debug, Clone, PartialEq)]
-pub struct RoomOptics {
-    /// Blur radius in projector pixels, on the shared cell grid.
-    pub blur: BlurField,
-    /// How much of the projector's light survives here (`0.08` in deep shadows/occlusions, `1.0` cleanly lit).
-    pub light: Vec<f32>,
-    /// Ambient room-light washout lifted above pure black (`0.0` dark room .. `0.30` bright wash).
-    pub ambient: Vec<f32>,
-    /// Cached maximum finite blur radius across `blur.px`.
-    max_blur: f32,
-}
-
-impl RoomOptics {
-    /// Wraps a bare [`BlurField`] with full light transmission and zero ambient washout.
-    #[must_use]
-    pub fn from_blur(blur: BlurField) -> Self {
-        let len = blur.px.len();
-        let max_blur = blur.px.iter().flatten().copied().fold(0.0f32, f32::max);
-        Self {
-            blur,
-            light: vec![1.0; len],
-            ambient: vec![0.0; len],
-            max_blur,
-        }
-    }
-
-    /// Constructs [`RoomOptics`] with cached blur maximum.
-    #[must_use]
-    pub fn new(blur: BlurField, light: Vec<f32>, ambient: Vec<f32>) -> Self {
-        let max_blur = blur.px.iter().flatten().copied().fold(0.0f32, f32::max);
-        Self {
-            blur,
-            light,
-            ambient,
-            max_blur,
-        }
-    }
-
-    /// Maximum finite blur radius across [`Self::blur`], in projector pixels.
-    #[must_use]
-    pub fn max_blur(&self) -> f32 {
-        self.max_blur
-    }
-
-    /// Clears focus blur readings while preserving light transmission and ambient washout.
-    pub fn clear_blur(&mut self) {
-        self.blur.px.fill(None);
-        self.max_blur = 0.0;
-    }
-
-    /// True if any blur, shadow attenuation, or ambient washout would visibly change the preview.
-    #[must_use]
-    pub fn has_effect(&self) -> bool {
-        self.max_blur > 0.0
-            || self.blur.any()
-            || self.light.iter().any(|&l| l < 0.98)
-            || self.ambient.iter().any(|&a| a > 0.01)
-    }
 }
 
 /// Computes the 90th-percentile projector white-minus-black difference on directly read pixels.

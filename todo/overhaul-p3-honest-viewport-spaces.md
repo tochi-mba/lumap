@@ -4,7 +4,7 @@ title: Collapse 9 canvas views into 3 honest Coordinate Spaces and unify Viewpoi
 status: open
 priority: 2
 area: map
-files: [crates/lumap-app/src/editor/canvas.rs, crates/lumap-app/src/editor/room_canvas.rs, crates/lumap-app/src/editor/room_view.rs, crates/lumap-app/src/editor/panels/steps/map_views.rs, crates/lumap-app/src/editor/panels/steps/companion_canvas.rs]
+files: [crates/lumap-app/src/editor/canvas.rs, crates/lumap-app/src/editor/room_canvas.rs, crates/lumap-session/src/room_view.rs, crates/lumap-app/src/editor/panels/steps/map_views.rs, crates/lumap-app/src/editor/panels/steps/companion_canvas.rs]
 depends: [overhaul-p3-selection-direct-manip]
 added: 2026-12-12
 ---

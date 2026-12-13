@@ -13,7 +13,7 @@
 use super::{levels, optics_bytes, MAX_RADIUS};
 use crate::gpu::{GpuError, COMPOSITE_FORMAT};
 use image::RgbaImage;
-use lumap_vision::focus::{BlurField, RoomOptics};
+use lumap_core::optics::{BlurField, RoomOptics};
 use std::collections::HashMap;
 use std::sync::Arc;
 

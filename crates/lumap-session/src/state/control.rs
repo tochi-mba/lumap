@@ -1,0 +1,602 @@
+//! Controllers: OSC, cues, MIDI and the phone remote, routed through [`Editor`].
+
+use super::Editor;
+use lumap_control::feedback::OscFeedback;
+use lumap_control::midi::MidiListener;
+use lumap_control::web::{
+    RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState,
+};
+use lumap_core::cues::{capture, Cue};
+use lumap_core::midimap::{MidiEvent, MidiMode};
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+
+impl Editor {
+    /// Applies a patch from a controller (OSC, MIDI, the phone remote). Cue addresses
+    /// (`/cue/go`, `/cue/<id>/go`, `/cue/stop`) are handled here; everything else goes to the
+    /// project directly, without undo, and is echoed to OSC feedback.
+    pub fn handle_control(&mut self, patch: &ParamPatch, now: f64) -> bool {
+        let segs: Vec<&str> = patch
+            .address
+            .segments()
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let ok = match segs.as_slice() {
+            ["cue", "go"] => self.cue_go_with_countdown(None, now),
+            ["cue", "stop"] => {
+                self.cue_stop();
+                true
+            }
+            ["cue", id, "go"] => self.cue_go_id(id, now),
+            ["paint", id, "clear"] => super::super::room::clear_paint(id),
+            ["record", verb] => self.record_control(verb, &patch.value),
+            ["ambient", verb @ ("on" | "toggle" | "hold")] => {
+                self.ambient_control(verb, &patch.value, now)
+            }
+            ["game", "rumble"] => self.game_rumble_control(&patch.value),
+            ["game", "lightbar"] => self.game_lightbar_control(&patch.value),
+            ["companion", rest @ ..] => self.companion_osc_control(rest, &patch.value),
+            ["notify"] | ["notify", _] => {
+                let topic = segs.get(1).copied().unwrap_or("notice");
+                let text = match &patch.value {
+                    ParamValue::Text(s) => s.clone(),
+                    ParamValue::Bool(true) => topic.to_string(),
+                    ParamValue::Bool(false) => String::new(),
+                    ParamValue::Number(v) => format!("{v}"),
+                };
+                if !text.is_empty() || segs.len() > 1 {
+                    let notice = lumap_core::rules::Notification::new(topic, &text, "");
+                    self.dispatch_notification(notice, now);
+                }
+                true
+            }
+            _ => match self.project.apply_patch(patch) {
+                Ok(()) => {
+                    self.dirty = true;
+                    if self.project.blackout {
+                        self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
+                        self.jukebox.stop();
+                    }
+                    // A hand on a fader keeps the ambient scene waiting; its own values do not.
+                    if segs.first() != Some(&"ambient") && !self.ambient.showing() {
+                        self.ambient.activity(now, false);
+                    }
+                    if let Some(fb) = &self.feedback {
+                        fb.send(patch);
+                    }
+                    self.keep_live(patch, now);
+                    true
+                }
+                Err(e) => {
+                    log::debug!("control: {e}");
+                    false
+                }
+            },
+        };
+        if ok {
+            self.ambient_on_since = None;
+            self.last_patch = Some(format!("{} = {:?}", patch.address, patch.value));
+            self.invalidate_frame_scenes();
+        }
+        ok
+    }
+
+    /// `/record/start`, `/record/stop`, `/record/toggle`, and `/record/active` with a value. A
+    /// button that sends 1 when pressed and 0 when let go would start and at once stop a
+    /// recording, so the three commands ignore a zero.
+    fn record_control(&mut self, verb: &str, value: &ParamValue) -> bool {
+        use super::super::record::Ask;
+        let on = value.as_bool().unwrap_or(true);
+        let ask = match verb {
+            "active" => Some(if on { Ask::Start } else { Ask::Stop }),
+            "start" if on => Some(Ask::Start),
+            "stop" if on => Some(Ask::Stop),
+            "toggle" if on => Some(Ask::Toggle),
+            "start" | "stop" | "toggle" => None,
+            _ => return false,
+        };
+        if ask.is_some() {
+            self.record_ask = ask;
+        }
+        true
+    }
+
+    /// Takes over the running controllers and session preferences of the editor this one
+    /// replaces (New, Open). They keep their sockets and ports: rebinding would fail while the
+    /// old editor still holds them, and the operator's OSC, remote and MIDI would silently stop.
+    pub fn adopt_services(&mut self, old: &mut Editor) {
+        self.osc = old.osc.take();
+        self.remote = old.remote.take();
+        self.midi = old.midi.take();
+        self.feedback = old.feedback.take();
+        self.edit_on_wall = old.edit_on_wall;
+        self.autosave = old.autosave.clone();
+        self.autosave.mark_saved(std::time::Instant::now());
+    }
+
+    /// Blackout on or off (B, the Blackout button). In the editor it is one undo step; in
+    /// show mode, where edits are locked, it goes live like a controller would.
+    pub fn toggle_blackout(&mut self, now: f64) -> bool {
+        let value = ParamValue::Bool(!self.project.blackout);
+        if self.show_mode {
+            let Ok(address) = ParamAddress::parse("/show/blackout") else {
+                return false;
+            };
+            return self.handle_control(&ParamPatch { address, value }, now);
+        }
+        let ok = self.set_param("/show/blackout", value);
+        if self.project.blackout {
+            self.trigger_rumble(lumap_core::game::RumblePulse::STOP);
+            self.jukebox.stop();
+        }
+        self.commit();
+        ok
+    }
+
+    /// Stores the live look as a new cue after the selected one and selects it.
+    pub fn store_cue(&mut self, name: &str, fade_seconds: f64) -> String {
+        let id = self.fresh_id(if name.trim().is_empty() {
+            "cue"
+        } else {
+            name.trim()
+        });
+        let cue = Cue {
+            id: id.clone(),
+            name: name.trim().to_string(),
+            fade_seconds: fade_seconds.max(0.0),
+            follow_seconds: None,
+            values: capture(&self.project),
+        };
+        let at = self.selected_cue.map_or(self.project.cues.len(), |i| {
+            (i + 1).min(self.project.cues.len())
+        });
+        self.edit_named(format!("Store cue {id}"), move |p| p.cues.insert(at, cue));
+        self.selected_cue = Some(at);
+        id
+    }
+
+    /// Overwrites a cue's values with the live look.
+    pub fn update_cue(&mut self, index: usize) -> bool {
+        if index >= self.project.cues.len() {
+            return false;
+        }
+        let values = capture(&self.project);
+        self.edit_named("Update cue", move |p| {
+            if let Some(c) = p.cues.get_mut(index) {
+                c.values = values;
+            }
+        })
+    }
+
+    /// Deletes a cue.
+    pub fn delete_cue(&mut self, index: usize) -> bool {
+        if index >= self.project.cues.len() {
+            return false;
+        }
+        self.edit_named("Delete cue", move |p| {
+            p.cues.remove(index);
+        });
+        self.selected_cue = if self.project.cues.is_empty() {
+            None
+        } else {
+            Some(index.min(self.project.cues.len() - 1))
+        };
+        if self.cues.current == Some(index) {
+            self.cues.current = None;
+        }
+        true
+    }
+
+    /// Moves a cue up (`-1`) or down (`+1`) in the list.
+    pub fn move_cue(&mut self, index: usize, delta: i32) -> bool {
+        let to = index as i32 + delta;
+        to >= 0 && self.move_cue_to(index, to as usize)
+    }
+
+    /// Moves the cue at `from` to `to`. The running cue stays the running cue, wherever it
+    /// ends up, so GO still goes to the one after it; the moved cue is selected.
+    pub fn move_cue_to(&mut self, from: usize, to: usize) -> bool {
+        let len = self.project.cues.len();
+        if from >= len || to >= len || from == to {
+            return false;
+        }
+        self.edit_named("Reorder cue", move |p| {
+            let cue = p.cues.remove(from);
+            p.cues.insert(to, cue);
+        });
+        let follow = |i: usize| {
+            if i == from {
+                to
+            } else if from < i && i <= to {
+                i - 1
+            } else if to <= i && i < from {
+                i + 1
+            } else {
+                i
+            }
+        };
+        self.cues.current = self.cues.current.map(follow);
+        self.selected_cue = Some(to);
+        true
+    }
+
+    /// Renames a cue (its id, used by OSC, stays).
+    pub fn rename_cue(&mut self, index: usize, name: &str) -> bool {
+        let name = name.trim().to_string();
+        if self.project.cues.get(index).is_none_or(|c| c.name == name) {
+            return false;
+        }
+        self.edit_named("Rename cue", move |p| {
+            if let Some(c) = p.cues.get_mut(index) {
+                c.name = name;
+            }
+        })
+    }
+
+    /// Opens (or closes, with an empty name) the MIDI input port.
+    pub fn set_midi_port(&mut self, name: Option<&str>) -> Result<(), String> {
+        self.midi = None;
+        let Some(name) = name else { return Ok(()) };
+        match MidiListener::open(name) {
+            Ok(l) => {
+                self.status = format!("MIDI: {}", l.name());
+                self.midi = Some(l);
+                Ok(())
+            }
+            Err(e) => {
+                self.status = e.to_string();
+                Err(e.to_string())
+            }
+        }
+    }
+
+    /// Arms learn mode: the next MIDI message maps to `address`.
+    pub fn arm_midi_learn(&mut self, address: &str, mode: MidiMode) {
+        self.midi_learn = Some((address.to_string(), mode));
+        self.status = format!("move a control to map it to {address}");
+    }
+
+    /// Handles one MIDI event: completes learn mode, or applies the mapped patches.
+    pub fn handle_midi_event(&mut self, event: MidiEvent, now: f64) -> usize {
+        self.last_midi = Some(event);
+        if let Some((address, mode)) = self.midi_learn.take() {
+            let key = event.key;
+            self.edit(move |p| p.midi.learn(key, &address, mode));
+            self.status = "mapped".into();
+            return 0;
+        }
+        let patches = self.project.midi.translate(&event);
+        patches
+            .iter()
+            .filter(|p| {
+                let cmd = lumap_core::command::Command::SetParam {
+                    address: p.address.to_string(),
+                    value: p.value.clone(),
+                };
+                self.dispatch(
+                    lumap_core::command::CommandEnvelope::new(
+                        lumap_core::command::Actor::Midi,
+                        cmd,
+                    ),
+                    now,
+                )
+                .is_ok_and(|o| o.changed)
+            })
+            .count()
+    }
+
+    /// Drains the MIDI port.
+    pub fn poll_midi(&mut self, now: f64) -> usize {
+        let events = match &self.midi {
+            Some(m) => m.drain(),
+            None => return 0,
+        };
+        events
+            .into_iter()
+            .map(|e| self.handle_midi_event(e, now))
+            .sum()
+    }
+
+    /// Sets (or restarts) the OSC server on `port` (`0` disables); binds `0.0.0.0` only when `lan` is true.
+    pub fn set_osc_port_with_bind(&mut self, port: u16, lan: bool) -> Result<(), String> {
+        self.osc = None;
+        if port == 0 {
+            return Ok(());
+        }
+        let bind_host = if lan { "0.0.0.0" } else { "127.0.0.1" };
+        match lumap_control::OscServer::bind((bind_host, port)) {
+            Ok(s) => {
+                self.status = format!("OSC on {bind_host}:{}", s.local_addr().port());
+                self.osc = Some(s);
+                Ok(())
+            }
+            Err(e) => {
+                let in_use = matches!(
+                    e,
+                    lumap_control::ControlError::Bind(_, ref io)
+                        if io.kind() == std::io::ErrorKind::AddrInUse
+                );
+                let msg = if in_use {
+                    format!(
+                        "OSC port {port} is already in use by another app. Change it in Step 4 → Control."
+                    )
+                } else {
+                    e.to_string()
+                };
+                self.status.clone_from(&msg);
+                Err(msg)
+            }
+        }
+    }
+
+    /// Sets (or clears) the OSC feedback destination, `host:port`.
+    pub fn set_feedback(&mut self, target: &str) -> Result<(), String> {
+        self.feedback = None;
+        if target.trim().is_empty() {
+            return Ok(());
+        }
+        let fb = OscFeedback::new(target.trim()).map_err(|e| format!("{target}: {e}"))?;
+        self.feedback = Some(fb);
+        Ok(())
+    }
+
+    /// Starts (or stops with `0`) the phone remote on `port`.
+    pub fn set_remote_port(&mut self, port: u16) -> Result<(), String> {
+        self.remote = None;
+        if port == 0 {
+            return Ok(());
+        }
+        let server = RemoteServer::bind(port)?;
+        self.remote = Some(server);
+        self.remote_published_port = None;
+        self.remote_dirty = true;
+        Ok(())
+    }
+
+    /// Binds an ephemeral `RemoteServer` on `127.0.0.1:0` / `0.0.0.0:0` for E2E tests.
+    #[doc(hidden)]
+    #[allow(clippy::unwrap_used)]
+    pub fn start_ephemeral_remote(&mut self) -> u16 {
+        let server = RemoteServer::bind(0).unwrap();
+        let port = server.addr().port();
+        self.remote = Some(server);
+        self.remote_published_port = None;
+        self.remote_dirty = true;
+        port
+    }
+
+    /// Binds an ephemeral UDP `OscServer` on `127.0.0.1:0` for E2E tests.
+    #[doc(hidden)]
+    #[allow(clippy::unwrap_used)]
+    pub fn start_ephemeral_osc(&mut self) -> u16 {
+        let server = lumap_control::OscServer::bind(("127.0.0.1", 0)).unwrap();
+        let port = server.local_addr().port();
+        self.osc = Some(server);
+        port
+    }
+
+    /// Base URL (`http://<ip>:<port>`) of the phone remote server without query token.
+    pub fn remote_base_url(&self) -> Option<String> {
+        let r = self.remote.as_ref()?;
+        let ip = lumap_control::web::lan_ip()
+            .map_or_else(|| "127.0.0.1".to_string(), |ip| ip.to_string());
+        Some(format!("http://{ip}:{}", r.addr().port()))
+    }
+
+    /// URL a phone on the same network can open, including its one-tap session token.
+    pub fn remote_url(&self) -> Option<String> {
+        let r = self.remote.as_ref()?;
+        let base = self.remote_base_url()?;
+        Some(format!("{base}/?token={}", r.token()))
+    }
+
+    /// 6-digit pairing PIN displayed beside the phone remote QR code.
+    pub fn remote_pin(&self) -> Option<&str> {
+        self.remote
+            .as_ref()
+            .map(lumap_control::web::RemoteServer::pin)
+    }
+
+    /// Drains remote commands and publishes the current state to the page.
+    pub fn poll_remote(&mut self, now: f64) -> usize {
+        let port = match &self.remote {
+            Some(r) => r.addr().port(),
+            None => return 0,
+        };
+        let commands = match &self.remote {
+            Some(r) => r.drain(),
+            None => return 0,
+        };
+        let mut n = 0;
+        for c in commands {
+            let ok = match c {
+                RemoteCommand::Param(p) => self
+                    .dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::PhoneRemote,
+                            lumap_core::command::Command::SetParam {
+                                address: p.address.to_string(),
+                                value: p.value,
+                            },
+                        ),
+                        now,
+                    )
+                    .is_ok_and(|o| o.changed),
+                RemoteCommand::CueGo(id) => self
+                    .dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::PhoneRemote,
+                            lumap_core::command::Command::GoCue { id },
+                        ),
+                        now,
+                    )
+                    .is_ok(),
+                RemoteCommand::CueStop => self
+                    .dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::PhoneRemote,
+                            lumap_core::command::Command::StopShow,
+                        ),
+                        now,
+                    )
+                    .is_ok(),
+                RemoteCommand::Notify {
+                    topic,
+                    title,
+                    body,
+                    color,
+                } => {
+                    if color.is_some() {
+                        let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
+                        n.color = color;
+                        self.dispatch_notification(n, now);
+                        true
+                    } else {
+                        self.dispatch(
+                            lumap_core::command::CommandEnvelope::new(
+                                lumap_core::command::Actor::PhoneRemote,
+                                lumap_core::command::Command::DispatchNotification {
+                                    topic,
+                                    title,
+                                    body,
+                                },
+                            ),
+                            now,
+                        )
+                        .is_ok()
+                    }
+                }
+                RemoteCommand::Companion(cmd) => self.apply_companion_command(cmd),
+                RemoteCommand::GameInput {
+                    steer,
+                    pointer_x,
+                    launch,
+                    restart,
+                } => self.apply_phone_gamepad(
+                    steer,
+                    pointer_x,
+                    launch,
+                    restart,
+                    std::time::Instant::now(),
+                ),
+                RemoteCommand::RoomLightLux(lux) => {
+                    self.room_light =
+                        Some(lumap_sources::room_light::RoomLightReading::from_lux(lux));
+                    true
+                }
+                RemoteCommand::AmbientStylePack(pack) => {
+                    self.ambient_settings(|a| a.style_pack = pack);
+                    true
+                }
+                other @ (RemoteCommand::AssistantAsk(_)
+                | RemoteCommand::AssistantApprove { .. }
+                | RemoteCommand::AssistantStop) => {
+                    self.pending_phone_assistant.push(other);
+                    self.remote_dirty = true;
+                    true
+                }
+            };
+            if ok {
+                n += 1;
+            }
+        }
+        let should_publish = n > 0
+            || self.remote_dirty
+            || self.remote_published_port != Some(port)
+            || self
+                .remote_published_at
+                .is_none_or(|t| now - t >= 0.25 || now < t);
+        if should_publish {
+            self.remote_dirty = false;
+            self.remote_published_at = Some(now);
+            self.remote_published_port = Some(port);
+            let (companion, companion_zones, companion_events) = if self.project.companion.enabled {
+                (
+                    Some(self.companion_api_json()),
+                    Some(self.cached_companion_zones_json()),
+                    Some(self.cached_companion_events_json()),
+                )
+            } else {
+                (None, None, None)
+            };
+            if let Some(r) = &self.remote {
+                let has_sound = self
+                    .project
+                    .ambient
+                    .pieces
+                    .iter()
+                    .any(|p| p.sound.is_some());
+                let game = (self.project.game.enabled || self.builtin_game_active()).then(|| {
+                    if let Some(hud) = self.builtin_game_hud() {
+                        RemoteGame {
+                            active: true,
+                            builtin: true,
+                            score: hud.score,
+                            lives: hud.lives.min(u32::from(u8::MAX)) as u8,
+                            wave: hud.wave,
+                            waiting_launch: hud.waiting_launch,
+                            game_over: hud.game_over,
+                        }
+                    } else {
+                        RemoteGame {
+                            active: true,
+                            builtin: false,
+                            ..RemoteGame::default()
+                        }
+                    }
+                });
+                let mut params = capture(&self.project);
+                params.insert(
+                    "/ambient/enabled".into(),
+                    ParamValue::Bool(self.project.ambient.enabled),
+                );
+                params.insert(
+                    "/ambient/level".into(),
+                    ParamValue::Number(self.project.ambient.level),
+                );
+                params.insert(
+                    "/lightbar/mode".into(),
+                    ParamValue::Text(self.project.game.lightbar.lamp_mode.slug().to_string()),
+                );
+                params.insert(
+                    "/lightbar/effect".into(),
+                    ParamValue::Text(self.project.game.lightbar.effect.slug().to_string()),
+                );
+                r.publish(RemoteState {
+                    name: self.project.name.clone(),
+                    params,
+                    cues: self
+                        .project
+                        .cues
+                        .iter()
+                        .map(|c| RemoteCue {
+                            id: c.id.clone(),
+                            name: c.name.clone(),
+                            fade: c.fade_seconds,
+                        })
+                        .collect(),
+                    current: self.cues.current,
+                    recording: self.recording,
+                    ambient: (!self.project.ambient.pieces.is_empty()).then(|| RemoteAmbient {
+                        showing: self.ambient.showing(),
+                        held: self.ambient.held(),
+                        enabled: self.project.ambient.enabled,
+                        level: self.project.ambient.level,
+                        next_in: self.ambient.next_in(),
+                        has_sound,
+                        sound: self.project.ambient.sound,
+                        sound_level: self.project.ambient.sound_level,
+                        room_light_luma: self.room_light.map(|rl| rl.luma),
+                        style_pack: self.project.ambient.style_pack,
+                    }),
+                    companion,
+                    companion_zones,
+                    companion_events,
+                    game,
+                    assistant: self.remote_assistant.clone(),
+                });
+            }
+        }
+        n
+    }
+}
