@@ -18,6 +18,10 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+mod solids;
+#[cfg(test)]
+mod tests;
+
 /// Frame rate room content renders at.
 const FPS: f64 = 30.0;
 /// Fraction of the projector's resolution room content renders at.
@@ -168,7 +172,10 @@ impl FrameSource for RoomSource {
 struct State {
     scan_key: usize,
     size: (u32, u32),
+    /// Every edge the scan found, at the source size: what Trace runs along.
     edges: Option<Gray>,
+    /// The edges a particle treats as solid (see `solids::structure`), made when first asked for.
+    solids: Option<Gray>,
     trace: Option<trace::Trace>,
     world: Option<(physics::Kind, physics::World)>,
     letters: Option<letters::LetterRain>,
@@ -240,7 +247,10 @@ fn render(
         *state = State {
             scan_key: key,
             size,
-            edges: inputs.scan.as_ref().map(|s| shrink_edges(&s.edges, size)),
+            edges: inputs
+                .scan
+                .as_ref()
+                .map(|s| solids::shrink_edges(&s.edges, size)),
             out: Rgba::new(size.0, size.1),
             ..State::default()
         };
@@ -254,7 +264,10 @@ fn render(
             speed,
             text,
             ..
-        } => render_room_effect(state, &shadow, *effect, *color, *speed, text, dt, t),
+        } => {
+            let scan = inputs.scan.as_deref();
+            render_room_effect(state, scan, &shadow, *effect, *color, *speed, text, dt, t);
+        }
         SourceKind::Paint {
             input,
             brush,
@@ -291,6 +304,7 @@ fn render(
 #[allow(clippy::too_many_arguments)]
 fn render_room_effect(
     state: &mut State,
+    scan: Option<&ScanData>,
     shadow: &Gray,
     effect: RoomEffect,
     color: [f32; 4],
@@ -328,8 +342,8 @@ fn render_room_effect(
             };
             if state.world.as_ref().is_none_or(|(k, _)| *k != pk) {
                 let mut world = physics::World::new(w, h, pk, 11);
-                if let Some(e) = &state.edges {
-                    world.set_static(&dilate(e));
+                if let Some(solid) = room_solids(state, scan) {
+                    world.set_static(solid);
                 }
                 state.world = Some((pk, world));
             }
@@ -340,6 +354,15 @@ fn render_room_effect(
             }
         }
     }
+}
+
+/// The room's solids at the source size, made from the scan the first time they are asked for.
+fn room_solids<'a>(state: &'a mut State, scan: Option<&ScanData>) -> Option<&'a Gray> {
+    if state.solids.is_none() {
+        let size = state.size;
+        state.solids = scan.map(|s| solids::seal(&solids::structure(s, size)));
+    }
+    state.solids.as_ref()
 }
 
 /// Camera pixel → source pixel, through the scan.
@@ -484,38 +507,6 @@ fn sim_shadow_blob(w: u32, h: u32, u: f32, v: f32) -> Gray {
         }
     }
     out
-}
-
-/// Projector-resolution edges shrunk to the source size, keeping thin lines.
-fn shrink_edges(edges: &Gray, size: (u32, u32)) -> Gray {
-    let (w, h) = size;
-    let mut out = Gray::new(w, h);
-    if edges.width == 0 || edges.height == 0 {
-        return out;
-    }
-    for y in 0..edges.height {
-        for x in 0..edges.width {
-            if edges.get(x, y) > 0 {
-                let tx = (u64::from(x) * u64::from(w) / u64::from(edges.width)) as u32;
-                let ty = (u64::from(y) * u64::from(h) / u64::from(edges.height)) as u32;
-                out.set(tx.min(w - 1), ty.min(h - 1), 255);
-            }
-        }
-    }
-    out
-}
-
-/// Edges thickened by a pixel, so particles cannot slip through diagonal gaps.
-fn dilate(g: &Gray) -> Gray {
-    Gray::from_fn(g.width, g.height, |x, y| {
-        let (x, y) = (i64::from(x), i64::from(y));
-        let hit = (-1..=1).any(|dy| (-1..=1).any(|dx| g.at(x + dx, y + dy) > 0));
-        if hit {
-            255
-        } else {
-            0
-        }
-    })
 }
 
 /// Shadows filled with slowly moving colour; everything else clear.
@@ -748,117 +739,4 @@ impl Runtime {
 /// The brushes and inputs offered for paint, for the inspector.
 pub fn brushes() -> [Brush; 4] {
     Brush::ALL
-}
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_room_source_nobody_asks_for_rests_until_it_is_asked_again() {
-        let fresh = Asked::new();
-        assert!(!fresh.resting(), "new: it draws its first pictures unasked");
-        let Some(born) = Instant::now().checked_sub(REST_AFTER * 4) else {
-            return;
-        };
-        let old = Asked {
-            born,
-            at_ms: Arc::new(AtomicU64::new(0)),
-        };
-        assert!(old.resting(), "nobody asked for a long time");
-        old.now();
-        assert!(!old.resting(), "asked: it draws again");
-    }
-
-    #[test]
-    fn edges_shrink_and_thicken_and_clearing_reaches_running_paint() {
-        let mut e = Gray::new(9, 9);
-        e.set(4, 4, 255);
-        let small = shrink_edges(&e, (3, 3));
-        assert_eq!(small.get(1, 1), 255);
-        let thick = dilate(&small);
-        assert_eq!(thick.get(0, 0), 255);
-        assert!(!clear_paint("nobody"));
-        let c = counter("paint-a");
-        assert!(clear_paint("paint-a"));
-        assert_eq!(c.load(Ordering::Relaxed), 1);
-    }
-
-    #[test]
-    fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
-        let mut mask = Gray::new(60, 60);
-        for y in 10..50 {
-            for x in 15..45 {
-                mask.set(x, y, 255);
-            }
-        }
-        let mut out = Rgba::new(60, 60);
-        fill_shadow(&mut out, &mask, [1.0, 0.5, 0.0, 1.0], 0.3);
-        assert_eq!(out.get(0, 0)[3], 0);
-        assert_eq!(out.get(30, 30)[3], 255);
-        monsters(&mut out, &mask, [1.0, 1.0, 1.0, 1.0], 0.3);
-        assert!(out.data.chunks_exact(4).any(|p| p == [255, 255, 255, 255]));
-        assert_eq!(out.get(0, 0)[3], 0);
-    }
-
-    #[test]
-    fn a_room_source_renders_without_a_scan_and_stops_on_drop() {
-        let kind = SourceKind::Room {
-            projector: "left".into(),
-            effect: RoomEffect::Snow,
-            color: [1.0; 4],
-            speed: 1.0,
-            text: String::new(),
-        };
-        let mut src = RoomSource::start(
-            "snow",
-            kind.clone(),
-            Arc::new(Mutex::new(Inputs::default())),
-        );
-        let deadline = Instant::now() + Duration::from_secs(5);
-        let mut frame = src.frame(0.0);
-        while frame.is_none() && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(10));
-            frame = src.frame(0.0);
-        }
-        let frame = frame.unwrap();
-        assert_eq!((frame.width, frame.height), (640, 360));
-        assert!(src.is_live());
-        src.configure(&kind);
-        drop(src);
-    }
-
-    #[test]
-    fn hand_paint_with_own_draw_device_maps_through_drawing_camera_directly() {
-        let mut seen = crate::vision::Seen {
-            size: (200, 100),
-            ..Default::default()
-        };
-        seen.gestures.push(lumap_vision::gestures::GestureReading {
-            gesture: lumap_core::cammap::Gesture::Pinch,
-            value: 1.0,
-        });
-        let mut lm = [Vec2::new(0.0, 0.0); 21];
-        lm[4] = Vec2::new(100.0, 50.0);
-        lm[8] = Vec2::new(100.0, 50.0);
-        seen.hands.push(lumap_vision::gestures::HandPose {
-            landmarks: lm,
-            handedness: 1.0,
-            score: 0.99,
-        });
-        let shared = Arc::new(VisionShared::default());
-        *shared.seen.lock().unwrap() = seen;
-        let inputs = Inputs {
-            scan: None,
-            vision: Some(shared),
-            own_camera: true,
-            sim_pointer: None,
-        };
-        let pt = pen_position(&inputs, PaintInput::Hand, (600, 300)).unwrap();
-        assert!(
-            (pt.x - 300.0).abs() < 2.0 && (pt.y - 150.0).abs() < 2.0,
-            "{pt:?}"
-        );
-    }
 }
