@@ -88,7 +88,7 @@ pub fn sheet(
             );
             ui.add_space(10.0);
             let text_w = (modal_w - 170.0).max(120.0);
-            let mut draw_checks = |ui: &mut egui::Ui| {
+            let draw_checks = |ui: &mut egui::Ui| {
                 // Mark, sentence (wrapping in its own column), fix: the button never covers the text.
                 egui::Grid::new("lumap-golive-checks")
                     .num_columns(3)
@@ -119,17 +119,13 @@ pub fn sheet(
                         }
                     });
             };
-            if vp.height() >= 640.0 {
-                draw_checks(ui);
-            } else {
-                let max_scroll_h = (vp.height() - 180.0).clamp(160.0, 360.0);
-                egui::ScrollArea::vertical()
-                    .id_salt("lumap-golive-scroll")
-                    .auto_shrink([false, true])
-                    .min_scrolled_height(max_scroll_h.min(checks.len() as f32 * 34.0 + 16.0))
-                    .max_height(max_scroll_h)
-                    .show(ui, draw_checks);
-            }
+            let max_scroll_h = (vp.height() - 180.0).clamp(160.0, 420.0);
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-golive-scroll")
+                .auto_shrink([false, true])
+                .min_scrolled_height(max_scroll_h.min(checks.len() as f32 * 34.0 + 16.0))
+                .max_height(max_scroll_h)
+                .show(ui, draw_checks);
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 if ready {

@@ -4,6 +4,20 @@ use super::{panels, LumapApp, Pending, Selection};
 use eframe::egui;
 use std::time::{Duration, Instant};
 
+/// Active modal layer checked in strict top-to-bottom precedence for Esc & shortcut blocking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ActiveModal {
+    Recovery,
+    PendingChanges,
+    Palette,
+    Help,
+    Settings,
+    SaveMapping,
+    GoLive,
+    ScanSheet,
+    MovedWizard,
+}
+
 /// Keys pressed this frame.
 #[derive(Debug, Default, Clone, Copy)]
 #[allow(clippy::struct_excessive_bools)]
@@ -38,6 +52,41 @@ struct Shortcuts {
 }
 
 impl LumapApp {
+    /// Returns the topmost open modal, or `None` when no blocking modal is active.
+    pub(crate) fn active_modal(&self) -> Option<ActiveModal> {
+        if self.editor.recovery.is_some() {
+            Some(ActiveModal::Recovery)
+        } else if self.editor.pending.is_some() {
+            Some(ActiveModal::PendingChanges)
+        } else if self.panels.palette.open {
+            Some(ActiveModal::Palette)
+        } else if self.panels.help {
+            Some(ActiveModal::Help)
+        } else if self.panels.settings_open {
+            Some(ActiveModal::Settings)
+        } else if self.panels.save_mapping_open {
+            Some(ActiveModal::SaveMapping)
+        } else if self.panels.golive {
+            Some(ActiveModal::GoLive)
+        } else if self.panels.scan_sheet && self.scan.is_some() {
+            Some(ActiveModal::ScanSheet)
+        } else if self
+            .live
+            .moved_alert
+            .as_ref()
+            .is_some_and(|a| a.wizard_open)
+            || self
+                .panels
+                .moved_alert
+                .as_ref()
+                .is_some_and(|a| a.wizard_open)
+        {
+            Some(ActiveModal::MovedWizard)
+        } else {
+            None
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
@@ -76,37 +125,71 @@ impl LumapApp {
         }
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
+        let active_modal = self.active_modal();
         if k.escape {
-            if self.panels.help || self.panels.settings_open {
-                self.panels.help = false;
-                self.panels.settings_open = false;
-                return;
-            }
-            if self.editor.pending.is_some() {
-                self.editor.pending = None;
-                return;
-            }
-            if self.panels.golive {
-                self.panels.golive = false;
-                return;
-            }
-            if self.panels.save_mapping_open {
-                self.panels.save_mapping_open = false;
-                self.panels.mapping_focus_pending = false;
-                return;
-            }
-            if self.panels.palette.open {
-                self.panels.palette.open = false;
-                self.panels.palette.focus_pending = false;
-                return;
+            match active_modal {
+                Some(ActiveModal::Help) => {
+                    self.panels.help = false;
+                    return;
+                }
+                Some(ActiveModal::Settings) => {
+                    self.panels.settings_open = false;
+                    return;
+                }
+                Some(ActiveModal::PendingChanges) => {
+                    self.editor.pending = None;
+                    self.panels.leave_home_after_pending = false;
+                    return;
+                }
+                Some(ActiveModal::GoLive) => {
+                    self.panels.golive = false;
+                    return;
+                }
+                Some(ActiveModal::SaveMapping) => {
+                    self.panels.save_mapping_open = false;
+                    self.panels.mapping_focus_pending = false;
+                    return;
+                }
+                Some(ActiveModal::Palette) => {
+                    self.panels.palette.open = false;
+                    self.panels.palette.focus_pending = false;
+                    return;
+                }
+                Some(ActiveModal::MovedWizard) => {
+                    if let Some(alert) = &mut self.live.moved_alert {
+                        alert.wizard_open = false;
+                    }
+                    if let Some(alert) = &mut self.panels.moved_alert {
+                        alert.wizard_open = false;
+                    }
+                    return;
+                }
+                Some(ActiveModal::ScanSheet) => {
+                    if self
+                        .scan
+                        .as_ref()
+                        .is_some_and(lumap_session::scan::ScanSession::finished)
+                        && !self.live.closer.busy()
+                    {
+                        self.close_scan();
+                    }
+                    return;
+                }
+                Some(ActiveModal::Recovery) => return,
+                None => {
+                    if self.panels.output_popover_open || self.panels.lab.popover_open {
+                        self.panels.output_popover_open = false;
+                        self.panels.lab.popover_open = false;
+                        return;
+                    }
+                }
             }
         }
-        let modal_open = self.editor.pending.is_some()
-            || self.editor.recovery.is_some()
-            || self.panels.golive
-            || self.panels.save_mapping_open
-            || self.panels.settings_open
-            || self.panels.palette.open;
+        if k.palette && !live && matches!(active_modal, None | Some(ActiveModal::Palette)) {
+            self.panels.palette.toggle();
+            return;
+        }
+        let modal_open = active_modal.is_some();
         if self.panels.home {
             if !live && !modal_open {
                 if k.open {
@@ -116,16 +199,15 @@ impl LumapApp {
                     self.request(Pending::New);
                 }
             }
-            if k.help && !typing && !modal_open {
+            if k.help && !typing && (!modal_open || active_modal == Some(ActiveModal::Help)) {
                 self.panels.help = !self.panels.help;
             }
             return;
         }
-        if k.palette && !self.panels.home && !live {
-            self.panels.palette.toggle();
-            return;
-        }
         if modal_open {
+            if k.help && !typing && active_modal == Some(ActiveModal::Help) {
+                self.panels.help = false;
+            }
             return;
         }
         if !typing && !live {

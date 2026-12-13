@@ -157,56 +157,66 @@ pub fn dialogs(
     }
     if state.save_mapping_open {
         let mut close = false;
-        let max_w = (ctx.content_rect().width() - 48.0).clamp(280.0, 420.0);
+        let vp = ctx.content_rect();
+        let max_w = (vp.width() - 48.0).clamp(280.0, 420.0);
+        let max_scroll_h = (vp.height() - 180.0).clamp(160.0, 420.0);
+        let mut submit_mapping = false;
         let modal = egui::Modal::new(egui::Id::unique("lumap-save-mapping"))
             .frame(crate::theme::modal_frame())
             .show(ctx, |ui| {
                 ui.set_width(max_w);
                 ui.heading("Save room spot");
-                ui.label(
-                    RichText::new(
-                        "Remember your projectors, surface shapes, masks and camera scans so you can \
-                         move the projector elsewhere and restore this exact mapping later.",
-                    )
-                    .weak(),
-                );
-                ui.add_space(8.0);
-                let field_w = (ui.available_width() - 8.0).clamp(160.0, 320.0);
-                let name_lbl = ui.label("Spot name");
-                let name_resp = ui
-                    .add(
-                        egui::TextEdit::singleline(&mut state.mapping_name)
-                            .desired_width(field_w)
-                            .hint_text("Desk shelf"),
-                    )
-                    .labelled_by(name_lbl.id);
-                if state.mapping_focus_pending {
-                    name_resp.request_focus();
-                    state.mapping_focus_pending = false;
-                }
-                ui.add_space(4.0);
-                let note_lbl = ui.label("Placement reminder (optional)");
-                let note_resp = ui
-                    .add(
-                        egui::TextEdit::singleline(&mut state.mapping_note)
-                            .desired_width(field_w)
-                            .hint_text("Right bookshelf, aimed at hallway door"),
-                    )
-                    .labelled_by(note_lbl.id);
-                ui.add_space(4.0);
-                let has_scan = !editor.project.outputs.iter().all(|o| o.scan.is_none());
-                ui.add_enabled(
-                    has_scan,
-                    egui::Checkbox::new(
-                        &mut state.mapping_include_scans,
-                        "Include camera scans (wall photos & optical alignment maps)",
-                    ),
-                );
+                egui::ScrollArea::vertical()
+                    .id_salt("lumap-save-mapping-scroll")
+                    .auto_shrink([false, true])
+                    .max_height(max_scroll_h)
+                    .show(ui, |ui| {
+                        ui.label(
+                            RichText::new(
+                                "Remember your projectors, surface shapes, masks and camera scans so you can \
+                                 move the projector elsewhere and restore this exact mapping later.",
+                            )
+                            .weak(),
+                        );
+                        ui.add_space(8.0);
+                        let field_w = (ui.available_width() - 8.0).clamp(160.0, 320.0);
+                        let name_lbl = ui.label("Spot name");
+                        let name_resp = ui
+                            .add(
+                                egui::TextEdit::singleline(&mut state.mapping_name)
+                                    .desired_width(field_w)
+                                    .hint_text("Desk shelf"),
+                            )
+                            .labelled_by(name_lbl.id);
+                        if state.mapping_focus_pending {
+                            name_resp.request_focus();
+                            state.mapping_focus_pending = false;
+                        }
+                        ui.add_space(4.0);
+                        let note_lbl = ui.label("Placement reminder (optional)");
+                        let note_resp = ui
+                            .add(
+                                egui::TextEdit::singleline(&mut state.mapping_note)
+                                    .desired_width(field_w)
+                                    .hint_text("Right bookshelf, aimed at hallway door"),
+                            )
+                            .labelled_by(note_lbl.id);
+                        ui.add_space(4.0);
+                        let has_scan = !editor.project.outputs.iter().all(|o| o.scan.is_none());
+                        ui.add_enabled(
+                            has_scan,
+                            egui::Checkbox::new(
+                                &mut state.mapping_include_scans,
+                                "Include camera scans (wall photos & optical alignment maps)",
+                            ),
+                        );
+                        submit_mapping = (name_resp.has_focus() || note_resp.has_focus())
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    });
                 ui.add_space(10.0);
+                let has_scan = !editor.project.outputs.iter().all(|o| o.scan.is_none());
                 let valid = !state.mapping_name.trim().is_empty();
-                let enter_submit = valid
-                    && (name_resp.has_focus() || note_resp.has_focus())
-                    && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                let enter_submit = valid && submit_mapping;
                 ui.horizontal(|ui| {
                     if crate::theme::primary_button_enabled(ui, valid, "Save spot").clicked()
                         || enter_submit

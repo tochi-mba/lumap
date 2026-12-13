@@ -105,9 +105,13 @@ impl LumapApp {
         let mut actions = panels::Actions::default();
         let check = self.updater.check_ui(self.update_moment(now));
         let banner = self.update_banner(now);
-        let current_show = (!self.editor.project.name.trim().is_empty()
-            || self.editor.path.is_some()
-            || !self.editor.project.surfaces.is_empty())
+        let is_fresh_demo = self.editor.path.is_none()
+            && !self.editor.dirty
+            && self.editor.project.name == "Two projector demo";
+        let current_show = (!is_fresh_demo
+            && (!self.editor.project.name.trim().is_empty()
+                || self.editor.path.is_some()
+                || !self.editor.project.surfaces.is_empty()))
         .then(|| {
             let n = self.editor.project.name.trim();
             if n.is_empty() {

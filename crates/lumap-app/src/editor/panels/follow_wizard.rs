@@ -11,63 +11,89 @@ pub fn overlay(ctx: &egui::Context, state: &mut PanelState, actions: &mut Action
     };
 
     if alert.wizard_open {
-        let mut open = true;
-        egui::Window::new("Redesign ambient layout")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .show(ctx, |ui| {
-                ui.label(format!(
-                    "Projector `{}` moved {:.0} px. Suggested new face placements:",
-                    alert.projector, alert.px
-                ));
-                ui.add_space(6.0);
-                if alert.proposals.is_empty() {
-                    ui.label(
-                        RichText::new("No candidate wall faces were found yet — hand off to lab to re-scan and redesign.")
-                            .weak()
-                            .small(),
-                    );
-                } else {
-                    for prop in &alert.proposals {
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(&prop.piece_id).strong());
-                            ui.label("->");
-                            ui.label(&prop.target_face);
-                            ui.label(
-                                RichText::new(format!("({:.0}% match)", (prop.score * 100.0).min(100.0)))
-                                    .weak()
-                                    .small(),
-                            );
-                        });
-                    }
-                }
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    if !alert.proposals.is_empty()
-                        && crate::theme::primary_button(ui, "Apply redesign").clicked()
-                    {
-                        actions.follow_apply_redesign = true;
-                    }
-                    if ui
-                        .button("Hand to lab")
-                        .on_hover_text("Copy a status note and leave layout ready for the AI lab")
-                        .clicked()
-                    {
-                        actions.follow_hand_to_lab = true;
-                    }
-                    if ui.button("Cancel").clicked() {
-                        actions.follow_close_wizard = true;
-                    }
-                });
-            });
-        if !open {
-            actions.follow_close_wizard = true;
-        }
+        redesign_wizard_dialog(ctx, alert, actions);
         return;
     }
 
+    moved_alert_banner(ctx, alert, actions);
+}
+
+fn redesign_wizard_dialog(
+    ctx: &egui::Context,
+    alert: &mut crate::editor::follow::MovedAlert,
+    actions: &mut Actions,
+) {
+    let mut open = true;
+    let max_scroll_h = (ctx.content_rect().height() - 180.0).clamp(160.0, 420.0);
+    egui::Window::new("Redesign ambient layout")
+        .open(&mut open)
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .show(ctx, |ui| {
+            ui.label(format!(
+                "Projector `{}` moved {:.0} px. Suggested new face placements:",
+                alert.projector, alert.px
+            ));
+            ui.add_space(6.0);
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-follow-wizard-scroll")
+                .auto_shrink([false, true])
+                .max_height(max_scroll_h)
+                .show(ui, |ui| {
+                    if alert.proposals.is_empty() {
+                        ui.label(
+                            RichText::new("No candidate wall faces were found yet — hand off to lab to re-scan and redesign.")
+                                .weak()
+                                .small(),
+                        );
+                    } else {
+                        for prop in &alert.proposals {
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(&prop.piece_id).strong());
+                                ui.label("->");
+                                ui.label(&prop.target_face);
+                                ui.label(
+                                    RichText::new(format!(
+                                        "({:.0}% match)",
+                                        (prop.score * 100.0).min(100.0)
+                                    ))
+                                    .weak()
+                                    .small(),
+                                );
+                            });
+                        }
+                    }
+                });
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if !alert.proposals.is_empty()
+                    && crate::theme::primary_button(ui, "Apply redesign").clicked()
+                {
+                    actions.follow_apply_redesign = true;
+                }
+                if ui
+                    .button("Hand to lab")
+                    .on_hover_text("Copy a status note and leave layout ready for the AI lab")
+                    .clicked()
+                {
+                    actions.follow_hand_to_lab = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    actions.follow_close_wizard = true;
+                }
+            });
+        });
+    if !open {
+        actions.follow_close_wizard = true;
+    }
+}
+
+fn moved_alert_banner(
+    ctx: &egui::Context,
+    alert: &crate::editor::follow::MovedAlert,
+    actions: &mut Actions,
+) {
     egui::Area::new(egui::Id::unique("lumap-projector-moved-alert"))
         .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 54.0))
         .show(ctx, |ui| {

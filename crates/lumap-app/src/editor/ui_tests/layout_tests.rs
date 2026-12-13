@@ -690,3 +690,60 @@ fn gamma_bracket_keys_target_selected_output_first() {
         (h.state().editor.project.output("left").unwrap().blend.gamma - left_before).abs() < 1e-9
     );
 }
+
+#[test]
+fn settings_window_scrolls_unconditionally_at_1280x760() {
+    let _settings = settings_guard();
+    let mut h = harness_sized(Editor::new(demo_project(), None), 1280.0, 760.0);
+    menu(&mut h, "Menu", "Settings…");
+    let close_rect = h.get_by_label("Close settings").rect();
+    assert!(
+        close_rect.max.y <= 760.0,
+        "Close settings button clipped at 1280x760: {close_rect:?}"
+    );
+    click(&mut h, "Close settings");
+    assert!(!h.state().panels.settings_open);
+}
+
+#[test]
+fn welcome_3_paths_dedup_demo_snow_on_wall_and_unsaved_new_room() {
+    use crate::editor::panels::{shell::Workspace, DesignTab};
+
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.home = true;
+    settle(&mut h);
+    assert!(h.query_by_label("Start from the demo").is_some());
+    assert!(h.query_by_label("1-Projector Demo").is_some());
+    assert!(h.query_by_label("New Empty Room").is_some());
+    assert!(
+        h.query_by_label("Continue editing Two projector demo")
+            .is_none(),
+        "fresh demo launch must not duplicate Continue + Start demo"
+    );
+
+    // Clicking New Empty Room when dirty prompts Unsaved changes and stays on Home on Cancel.
+    h.state_mut().editor.dirty = true;
+    settle(&mut h);
+    click(&mut h, "New Empty Room");
+    assert!(h.query_by_label("Unsaved changes").is_some());
+    assert!(h.state().panels.home);
+    click(&mut h, "Cancel");
+    assert!(h.state().panels.home);
+    assert!(!h.state().editor.project.outputs.is_empty());
+
+    // Discarding proceeds to a clean blank room and enters the editor.
+    click(&mut h, "New Empty Room");
+    click(&mut h, "Create without saving");
+    assert!(!h.state().panels.home);
+    assert!(h.state().editor.project.outputs.is_empty());
+
+    // From a 0-output Welcome screen, Snow on wall auto-creates an output and lands in Design Library.
+    h.state_mut().panels.home = true;
+    settle(&mut h);
+    click(&mut h, "Snow on wall");
+    assert!(!h.state().panels.home);
+    assert_eq!(h.state().editor.project.outputs.len(), 1);
+    assert_eq!(h.state().panels.workspace, Workspace::Design);
+    assert_eq!(h.state().panels.design_tab, DesignTab::Library);
+}

@@ -218,6 +218,10 @@ pub struct Actions {
     pub ambient_preset: Option<crate::editor::state::ambient::AmbientPreset>,
     /// Switch Starter vs Studio disclosure mode (persists to settings).
     pub set_ui_mode: Option<crate::settings::UiMode>,
+    /// Start a blank room from the Welcome screen (leaving Home once pending resolves).
+    pub new_blank: bool,
+    /// Load the 1-projector or 2-projector demo project from the Welcome screen.
+    pub load_demo: Option<usize>,
 }
 
 /// Active sub-tab in the left rail of the Design workspace.
@@ -375,6 +379,8 @@ pub struct PanelState {
     pub lab: crate::editor::lab::activity::LabUiState,
     /// Whether the top-bar Output Status Pill & Monitor Picker popover is open.
     pub output_popover_open: bool,
+    /// Leave the Welcome screen after the current Unsaved Changes prompt resolves.
+    pub leave_home_after_pending: bool,
     /// Multi-show playlist configuration and live playback state.
     pub playlist: lumap_core::playlist::PlaylistRunner,
     /// Mirror of `live.camera_hold` for toolbar / floating pill / camera card.
@@ -475,6 +481,7 @@ impl Default for PanelState {
             show_unlock_armed: None,
             lab: crate::editor::lab::activity::LabUiState::default(),
             output_popover_open: false,
+            leave_home_after_pending: false,
             playlist: lumap_core::playlist::PlaylistRunner::default(),
             camera_hold: None,
             camera_busy: false,

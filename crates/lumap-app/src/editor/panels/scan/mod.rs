@@ -89,22 +89,15 @@ pub fn sheet(
         )
         .show(ctx, |ui| {
             ui.set_width(width);
-            if vp.height() >= 640.0 {
-                sheet_body(
-                    ui, editor, session, &progress, closer, skipped, max_h, state, actions,
-                );
-            } else {
-                egui::ScrollArea::vertical()
-                    .id_salt("lumap-scan-modal-scroll")
-                    .auto_shrink([false, false])
-                    .min_scrolled_height((max_h * 0.85).max(220.0))
-                    .max_height(max_h)
-                    .show(ui, |ui| {
-                        sheet_body(
-                            ui, editor, session, &progress, closer, skipped, max_h, state, actions,
-                        );
-                    });
-            }
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-scan-modal-scroll")
+                .auto_shrink([false, true])
+                .max_height(max_h)
+                .show(ui, |ui| {
+                    sheet_body(
+                        ui, editor, session, &progress, closer, skipped, max_h, state, actions,
+                    );
+                });
         });
     if modal.should_close() && session.finished() && closer.is_none() {
         actions.scan_close = true;

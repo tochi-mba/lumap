@@ -374,6 +374,10 @@ impl LumapApp {
             }
         }
         if let Some(effect) = actions.quick_room_effect {
+            self.panels.home = false;
+            if self.editor.project.outputs.is_empty() {
+                self.editor.add_output();
+            }
             let preferred = self.panels.scan_ui.chosen.clone();
             self.close_scan();
             if let Some(proj) =
@@ -384,6 +388,7 @@ impl LumapApp {
                         self.panels.workspace = panels::shell::Workspace::Design;
                         self.panels.design_tab = panels::DesignTab::Library;
                         self.panels.library.filter = panels::steps::content::Filter::RoomEffects;
+                        self.arranged_for = Some(panels::shell::Workspace::Design);
                     }
                     Err(e) => self.panels.error = Some(e),
                 }
@@ -410,6 +415,19 @@ impl LumapApp {
         if let Some(playlist_action) = actions.playlist {
             self.run_playlist_action(playlist_action, Instant::now());
         }
+        if actions.new_blank {
+            if self.editor.dirty {
+                self.panels.leave_home_after_pending = true;
+                self.request(Pending::New);
+            } else {
+                self.perform(Pending::New);
+                self.panels.home = false;
+                self.set_initial_workspace();
+            }
+        }
+        if let Some(count) = actions.load_demo {
+            self.load_demo_show(count);
+        }
         if actions.leave_home {
             self.panels.home = false;
             self.set_initial_workspace();
@@ -423,18 +441,57 @@ impl LumapApp {
                         if let Some(action) = self.editor.resolve_pending(true) {
                             self.perform(action);
                         }
+                        if std::mem::take(&mut self.panels.leave_home_after_pending) {
+                            self.panels.home = false;
+                            self.set_initial_workspace();
+                        }
                     }
                 }
                 panels::PendingChoice::Discard => {
                     if let Some(action) = self.editor.resolve_pending(true) {
                         self.perform(action);
                     }
+                    if std::mem::take(&mut self.panels.leave_home_after_pending) {
+                        self.panels.home = false;
+                        self.set_initial_workspace();
+                    }
                 }
                 panels::PendingChoice::Cancel => {
+                    self.panels.leave_home_after_pending = false;
                     self.editor.resolve_pending(false);
                 }
             }
         }
+    }
+
+    fn load_demo_show(&mut self, count: usize) {
+        let already_two_demo = count == 2
+            && self.editor.path.is_none()
+            && !self.editor.dirty
+            && self.editor.project.name == "Two projector demo";
+        if already_two_demo || (self.editor.dirty && count == 2) {
+            self.panels.home = false;
+            self.set_initial_workspace();
+            return;
+        }
+        let mut proj = lumap_core::project::demo_project();
+        if count == 1 {
+            proj.name = "One projector demo".into();
+            if let Some(first) = proj.outputs.first().cloned() {
+                let first_id = first.id.clone();
+                proj.outputs = vec![first];
+                proj.surfaces.retain(|s| s.output == first_id);
+            }
+        }
+        self.reset_placed_check();
+        let cameras = self.editor.cameras.clone();
+        let fresh = Editor::with_cameras(proj, None, cameras);
+        let mut old = std::mem::replace(&mut self.editor, fresh);
+        self.editor.adopt_services(&mut old);
+        self.canvas.reset_view();
+        self.arranged_for = None;
+        self.panels.home = false;
+        self.set_initial_workspace();
     }
 }
 
