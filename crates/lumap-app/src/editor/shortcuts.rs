@@ -52,6 +52,8 @@ struct Shortcuts {
     order_up: bool,
     order_down: bool,
     close_outputs: bool,
+    select_all: bool,
+    zoom_selection: bool,
     workspace: Option<panels::shell::Workspace>,
 }
 
@@ -258,8 +260,9 @@ impl LumapApp {
             return;
         }
         // Show mode answers only GO, blackout, record, help and Escape Escape: everything else could
-        // change, close or label what the audience is looking at.
-        if k.go {
+        // change, close or label what the audience is looking at. In Design, Space is reserved for
+        // Space+drag canvas panning.
+        if k.go && (live || self.panels.workspace == panels::shell::Workspace::Perform) {
             let clock = self.editor.sources.time();
             self.editor.cue_go_with_countdown(None, clock);
         }
@@ -290,13 +293,50 @@ impl LumapApp {
         if live {
             return;
         }
+        self.handle_design_shortcuts(k, now);
+    }
+
+    fn handle_design_shortcuts(&mut self, k: Shortcuts, now: Instant) {
         if k.delete {
-            self.editor.delete_selection();
+            let deleted_vertex = if let (
+                Some(super::handles::Handle::Mask(v)),
+                Selection::Surface { id, mask: Some(mi) },
+            ) = (self.canvas.handles.active, self.editor.selection.clone())
+            {
+                if self.editor.selected_surfaces().len() <= 1
+                    && self.editor.delete_mask_vertex(&id, mi, v)
+                {
+                    self.canvas.handles.active = None;
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            };
+            if !deleted_vertex {
+                self.editor.delete_selection();
+            }
         }
         if k.duplicate {
-            if let Selection::Surface { id, .. } = self.editor.selection.clone() {
+            if self.editor.selected_surfaces().len() > 1 {
+                self.editor.duplicate_selected_surfaces();
+            } else if let Selection::Surface { id, .. } = self.editor.selection.clone() {
                 self.editor.duplicate_surface(&id);
             }
+        }
+        if k.select_all {
+            let out = self
+                .canvas
+                .output
+                .clone()
+                .or_else(|| self.editor.project.outputs.first().map(|o| o.id.clone()));
+            if let Some(out) = out {
+                self.editor.select_all_on_output(&out);
+            }
+        }
+        if k.zoom_selection {
+            self.canvas.zoom_to_selection(&self.editor);
         }
         if k.identify {
             self.editor.identify(now);
@@ -320,7 +360,7 @@ impl LumapApp {
                 super::canvas::CanvasView::Stage
             };
         }
-        if k.close_outputs && !live {
+        if k.close_outputs {
             self.editor.open_outputs.clear();
             self.editor.status = "Closed all projector windows (Ctrl+Shift+D).".into();
         }
@@ -413,6 +453,8 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
     let order_back = i.consume_key(shift_cmd, Key::OpenBracket);
     let order_up = !order_front && i.consume_key(Modifiers::COMMAND, Key::CloseBracket);
     let order_down = !order_back && i.consume_key(Modifiers::COMMAND, Key::OpenBracket);
+    let select_all = i.consume_key(Modifiers::COMMAND, Key::A);
+    let zoom_selection = i.consume_key(Modifiers::SHIFT, Key::Num2);
     Shortcuts {
         undo,
         redo,
@@ -454,5 +496,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
         order_back,
         order_up,
         order_down,
+        select_all,
+        zoom_selection,
     }
 }

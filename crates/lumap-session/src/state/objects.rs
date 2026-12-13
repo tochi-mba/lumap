@@ -626,16 +626,11 @@ impl Editor {
         self.move_surface(id, if to_front { n } else { -n });
     }
 
-    /// Applies an Align operation to a surface's warp.
-    pub fn align(&mut self, id: &str, op: AlignOp) -> bool {
-        let Some(surface) = self.project.surface(id).cloned() else {
-            return false;
-        };
-        let Some(output) = self.project.output(&surface.output) else {
-            return false;
-        };
+    /// Computes the aligned warp for `surface` under `op`.
+    pub(super) fn aligned_warp(&self, surface: &Surface, op: AlignOp) -> Option<WarpKind> {
+        let output = self.project.output(&surface.output)?;
         let output_aspect = f64::from(output.width.max(1)) / f64::from(output.height.max(1));
-        let warp = match op {
+        Some(match op {
             AlignOp::FlipHorizontal => surface.warp.flip_horizontal(),
             AlignOp::FlipVertical => surface.warp.flip_vertical(),
             AlignOp::RotateQuarter => surface.warp.rotate_quarter(output_aspect),
@@ -652,6 +647,16 @@ impl Editor {
                     source_aspect * surface.crop.w.max(1e-6) / surface.crop.h.max(1e-6);
                 WarpKind::fit_aspect(crop_aspect, output_aspect)
             }
+        })
+    }
+
+    /// Applies an Align operation to a surface's warp.
+    pub fn align(&mut self, id: &str, op: AlignOp) -> bool {
+        let Some(surface) = self.project.surface(id).cloned() else {
+            return false;
+        };
+        let Some(warp) = self.aligned_warp(&surface, op) else {
+            return false;
         };
         let ok = self.set_warp(id, warp);
         self.commit();

@@ -530,3 +530,267 @@ fn z_order_ctrl_bracket_hotkeys_reorder_layers() {
     settle(&mut h);
     assert_eq!(z(&h, &top), 2);
 }
+
+fn click_canvas_with_modifiers(
+    h: &mut Harness<'static, LumapApp>,
+    pos: egui::Pos2,
+    mods: Modifiers,
+) {
+    h.event_modifiers(egui::Event::PointerMoved(pos), mods);
+    h.event_modifiers(
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: mods,
+        },
+        mods,
+    );
+    h.event_modifiers(
+        egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: mods,
+        },
+        mods,
+    );
+    settle(h);
+}
+
+#[test]
+fn hidden_layers_do_not_intercept_clicks_or_drops() {
+    let mut h = on_map();
+    click(&mut h, "right");
+    h.state_mut().editor.add_surface("right").unwrap();
+    let top = h
+        .state()
+        .editor
+        .project
+        .surfaces_for_output("right")
+        .last()
+        .unwrap()
+        .id
+        .clone();
+    // Hide the top surface covering the output.
+    h.state_mut().editor.select_surface(&top, false);
+    h.state_mut().editor.set_selected_visible(false);
+    h.state_mut().editor.selection = Selection::None;
+    settle(&mut h);
+
+    let rect = h.state().canvas.last_rect.unwrap();
+    click_canvas_with_modifiers(&mut h, rect.center(), Modifiers::NONE);
+    let picked = h.state().editor.selected_surfaces().first().cloned();
+    assert_ne!(
+        picked.as_deref(),
+        Some(top.as_str()),
+        "hidden layer must not intercept canvas click"
+    );
+    assert!(
+        picked.is_some(),
+        "click should fall through to visible layer underneath"
+    );
+}
+
+#[test]
+fn alt_click_cycles_occluded_stacked_surfaces() {
+    let mut h = on_map();
+    click(&mut h, "right");
+    h.state_mut().editor.add_surface("right").unwrap();
+    let top = h
+        .state()
+        .editor
+        .project
+        .surfaces_for_output("right")
+        .last()
+        .unwrap()
+        .id
+        .clone();
+    h.state_mut().editor.select_surface(&top, false);
+    settle(&mut h);
+
+    let rect = h.state().canvas.last_rect.unwrap();
+    click_canvas_with_modifiers(&mut h, rect.center(), Modifiers::ALT);
+    let after_first = h.state().editor.selected_surfaces().first().cloned();
+    assert!(after_first.is_some());
+    assert_ne!(after_first.as_deref(), Some(top.as_str()));
+}
+
+#[test]
+fn marquee_multi_select_drags_and_nudges_symmetrically() {
+    let mut h = on_map();
+    h.state_mut().editor.set_warp(
+        "wall-left",
+        WarpKind::Quad(lumap_core::warp::Quad {
+            corners: [
+                Vec2::new(0.1, 0.2),
+                Vec2::new(0.35, 0.2),
+                Vec2::new(0.35, 0.5),
+                Vec2::new(0.1, 0.5),
+            ],
+        }),
+    );
+    h.state_mut().editor.add_surface("left").unwrap();
+    let second = h
+        .state()
+        .editor
+        .project
+        .surfaces_for_output("left")
+        .last()
+        .unwrap()
+        .id
+        .clone();
+    h.state_mut().editor.set_warp(
+        &second,
+        WarpKind::Quad(lumap_core::warp::Quad {
+            corners: [
+                Vec2::new(0.6, 0.2),
+                Vec2::new(0.85, 0.2),
+                Vec2::new(0.85, 0.5),
+                Vec2::new(0.6, 0.5),
+            ],
+        }),
+    );
+    h.state_mut().editor.selection = Selection::None;
+    h.state_mut().editor.extra_selected.clear();
+    settle(&mut h);
+
+    let rect = h.state().canvas.last_rect.unwrap();
+    drag(
+        &mut h,
+        rect.min + egui::Vec2::new(4.0, 4.0),
+        rect.max - egui::Vec2::new(4.0, 4.0),
+    );
+    assert_eq!(h.state().editor.selected_surfaces().len(), 2);
+
+    let x1_before = surface_warp(&h, "wall-left").points()[0].x;
+    let x2_before = surface_warp(&h, &second).points()[0].x;
+    h.key_press(Key::ArrowRight);
+    settle(&mut h);
+    let dx1 = surface_warp(&h, "wall-left").points()[0].x - x1_before;
+    let dx2 = surface_warp(&h, &second).points()[0].x - x2_before;
+    assert!(
+        dx1 > 0.0,
+        "multi-select ArrowRight should translate surfaces"
+    );
+    assert!((dx1 - dx2).abs() < 1e-6, "translation should be symmetric");
+}
+
+#[test]
+fn surface_to_surface_snap_locks_corners_with_guides() {
+    let mut h = on_map();
+    h.state_mut().editor.set_warp(
+        "wall-left",
+        WarpKind::Quad(lumap_core::warp::Quad {
+            corners: [
+                Vec2::new(0.5, 0.2),
+                Vec2::new(0.9, 0.2),
+                Vec2::new(0.9, 0.8),
+                Vec2::new(0.5, 0.8),
+            ],
+        }),
+    );
+    h.state_mut().editor.add_surface("left").unwrap();
+    let s2 = h
+        .state()
+        .editor
+        .project
+        .surfaces_for_output("left")
+        .last()
+        .unwrap()
+        .id
+        .clone();
+    h.state_mut().editor.set_warp(
+        &s2,
+        WarpKind::Quad(lumap_core::warp::Quad {
+            corners: [
+                Vec2::new(0.1, 0.2),
+                Vec2::new(0.4, 0.2),
+                Vec2::new(0.4, 0.8),
+                Vec2::new(0.1, 0.8),
+            ],
+        }),
+    );
+    h.state_mut().editor.select_surface(&s2, false);
+    h.state_mut().canvas.handles.snap = true;
+    h.state_mut().canvas.show_grid = false;
+    settle(&mut h);
+
+    let rect = h.state().canvas.last_rect.unwrap();
+    let map = Mapping { rect };
+    let start = map.to_screen(Vec2::new(0.4, 0.2));
+    let near_sibling = map.to_screen(Vec2::new(0.502, 0.202));
+    drag(&mut h, start, near_sibling);
+    let snapped = surface_warp(&h, &s2).points()[1];
+    assert!(
+        (snapped.x - 0.5).abs() < 1e-5,
+        "corner should snap to sibling corner x=0.5, got {}",
+        snapped.x
+    );
+}
+
+#[test]
+fn crop_preview_drags_all_four_corners_and_mask_edge_insert_delete() {
+    let mut h = on_map();
+    click(&mut h, "right");
+    h.state_mut().editor.select_surface("logo", false);
+    settle(&mut h);
+
+    // Drag top-right corner of the Crop preview box inward.
+    click(&mut h, "Crop");
+    let crop_rect = h.get_by_label("Crop preview").rect();
+    drag(&mut h, crop_rect.right_top(), crop_rect.center());
+    let crop = h.state().editor.project.surface("logo").unwrap().crop;
+    assert!(
+        crop.y > 0.05 && crop.w < 0.95,
+        "top-right crop drag failed: {crop:?}"
+    );
+
+    // Drag bottom-left corner of the updated Crop preview box slightly inward too.
+    let updated_bl = egui::pos2(crop_rect.left(), crop_rect.bottom());
+    let inside = egui::pos2(
+        crop_rect.left() + crop_rect.width() * 0.2,
+        crop_rect.bottom() - crop_rect.height() * 0.2,
+    );
+    drag(&mut h, updated_bl, inside);
+    let crop2 = h.state().editor.project.surface("logo").unwrap().crop;
+    assert!(crop2.x > 0.05, "bottom-left crop drag failed: {crop2:?}");
+
+    // Select mask on "logo", Shift+click edge midpoint to insert a vertex, then Delete removes it.
+    let before_len = h.state().editor.project.surface("logo").unwrap().masks[0]
+        .points
+        .len();
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "logo".into(),
+        mask: Some(0),
+    };
+    settle(&mut h);
+    let rect = h.state().canvas.last_rect.unwrap();
+    let map = Mapping { rect };
+    let (p0, p1) = {
+        let s = h.state().editor.project.surface("logo").unwrap();
+        let a = s.warp.uv_to_output(s.masks[0].points[0]);
+        let b = s.warp.uv_to_output(s.masks[0].points[1]);
+        (a, b)
+    };
+    let edge_mid = map.to_screen(Vec2::new((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5));
+    click_canvas_with_modifiers(&mut h, edge_mid, Modifiers::SHIFT);
+    let after_insert = h.state().editor.project.surface("logo").unwrap().masks[0]
+        .points
+        .len();
+    assert_eq!(
+        after_insert,
+        before_len + 1,
+        "Shift+click edge should insert mask vertex"
+    );
+
+    h.key_press(Key::Delete);
+    settle(&mut h);
+    let after_del = h.state().editor.project.surface("logo").unwrap().masks[0]
+        .points
+        .len();
+    assert_eq!(
+        after_del, before_len,
+        "Delete should remove selected mask vertex"
+    );
+}

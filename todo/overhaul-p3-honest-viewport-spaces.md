@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: map
 files: [crates/lumap-app/src/editor/canvas.rs, crates/lumap-app/src/editor/room_canvas.rs, crates/lumap-session/src/room_view.rs, crates/lumap-app/src/editor/panels/steps/map_views.rs, crates/lumap-app/src/editor/panels/steps/companion_canvas.rs]
-depends: [overhaul-p3-selection-direct-manip]
+depends: []
 added: 2026-12-12
 ---
 Eliminate the coordinate-space confusion across Projector, Whole Room, SeenFrom, AudienceView, Companion, and Focus Preview.

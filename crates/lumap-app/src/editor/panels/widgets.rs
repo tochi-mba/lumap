@@ -175,24 +175,43 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         "Design",
         &[
             (
-                "Drag handle",
-                "Move a corner, control point or cut-out point",
+                "Drag handle / body",
+                "Move a corner, control point, cut-out point, or whole surface",
             ),
-            ("Shift+drag", "Move the whole surface or cut-out"),
             (
-                "Arrows",
-                "Nudge the active handle by 1 px (Shift ×10, Alt ×0.1)",
+                "Shift+click / Ctrl+click",
+                "Add range or toggle selection; drag empty space for marquee",
             ),
-            ("Click surface", "Select it (Shift adds to the selection)"),
-            ("Scroll / middle-drag", "Zoom and pan the canvas, 0 fits"),
-            ("G / S", "Grid / snapping"),
+            (
+                "Alt+click",
+                "Cycle through stacked surfaces under the pointer",
+            ),
+            (
+                "Arrows / Tab",
+                "Nudge active handle by 1 px (Shift ×10, Alt ×0.1); Tab cycles corners",
+            ),
+            (
+                "Scroll / Space+drag / middle-drag",
+                "Zoom and pan the canvas (Shift+2 fits selection, 0 resets)",
+            ),
+            (
+                "G / S",
+                "Grid / snapping (to edges, grid, and sibling surfaces)",
+            ),
+            (
+                "Ctrl+A",
+                "Select all visible unlocked surfaces on the output",
+            ),
             ("L", "Lock or unlock the selected surface"),
             (
                 "Ctrl+[ / Ctrl+]",
                 "Send surface backward / bring forward (Shift: back / front)",
             ),
-            ("Ctrl+D", "Duplicate the selected surface"),
-            ("Delete / Backspace", "Delete the selection"),
+            ("Ctrl+D", "Duplicate the selected surface(s)"),
+            (
+                "Delete / Backspace",
+                "Delete the selection (or active mask vertex)",
+            ),
         ],
     ),
     (

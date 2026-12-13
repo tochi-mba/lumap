@@ -306,7 +306,8 @@ pub fn show_output_windows(
             .unwrap_or(0);
         let state = ui_state.entry(id.clone()).or_default();
         state.handles.snap = snap;
-        state.handles.grid = 0;
+        state.handles.grid = grid;
+        state.handles.wall = editor.scans.get(&id);
         let editing = !editor.project.blackout
             && !editor.show_mode
             && editor.edit_on_wall
