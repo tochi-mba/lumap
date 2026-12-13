@@ -1,5 +1,6 @@
+use super::super::canvas::CanvasView;
 use super::super::panels::steps::map_views::{
-    aux_only_hatch_boxes, drag_surface_corner_in_view, SeenFrom,
+    aux_only_hatch_boxes, drag_surface_corner_in_view, drag_surface_handle_in_view, SeenFrom,
 };
 use super::super::scan::multicam::AuxScanView;
 use super::super::scan::{ScanData, ScanInfo};
@@ -10,22 +11,27 @@ use lumap_core::warp::WarpKind;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::{Gray, Rgba};
 
-#[test]
-fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
+fn mock_multicam_editor() -> (Editor, String, String) {
     let mut editor = Editor::new(demo_project(), None);
     let out_id = editor.project.outputs[0].id.clone();
     let surf_id = editor.project.surfaces[0].id.clone();
 
     let (w, h) = (32u32, 24u32);
-    // Main sees x in 0..20. Side camera sees x in 8..32 (so 20..32 is aux-only!).
+    // Side camera intentionally uses a wider aspect ratio (40x16 vs Main 32x24).
+    let (sw, sh) = (40u32, 16u32);
     let mut main_proj = vec![[f32::NAN, f32::NAN]; (w * h) as usize];
-    let mut side_proj = vec![[f32::NAN, f32::NAN]; (w * h) as usize];
     for y in 0..h {
         for x in 0..20 {
             main_proj[(y * w + x) as usize] = [x as f32, y as f32];
         }
-        for x in 8..w {
-            side_proj[(y * w + x) as usize] = [x as f32, y as f32];
+    }
+    let mut side_proj = vec![[f32::NAN, f32::NAN]; (sw * sh) as usize];
+    for y in 0..sh {
+        for x in 8..sw {
+            side_proj[(y * sw + x) as usize] = [
+                (x as f32 / sw as f32) * w as f32,
+                (y as f32 / sh as f32) * h as f32,
+            ];
         }
     }
     let main_corr = Correspondence {
@@ -38,12 +44,12 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
         band: Vec::new(),
     };
     let side_corr = Correspondence {
-        cam_w: w,
-        cam_h: h,
+        cam_w: sw,
+        cam_h: sh,
         proj_w: w,
         proj_h: h,
         proj: side_proj,
-        confidence: vec![220; (w * h) as usize],
+        confidence: vec![220; (sw * sh) as usize],
         band: Vec::new(),
     };
     let scan_dir = std::env::temp_dir().join("lumap-seen-from-test");
@@ -66,8 +72,8 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
             role: CameraRole::SecondView,
             map: side_corr.invert(),
             corr: side_corr,
-            white: Gray::from_fn(w, h, |_, _| 200),
-            black: Gray::from_fn(w, h, |_, _| 20),
+            white: Gray::from_fn(sw, sh, |_, _| 200),
+            black: Gray::from_fn(sw, sh, |_, _| 20),
             stats: ScanInfo {
                 camera: "Side Cam".into(),
                 ..scan.stats.clone()
@@ -76,6 +82,12 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
         },
     );
     editor.scans.put(scan);
+    (editor, out_id, surf_id)
+}
+
+#[test]
+fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
+    let (editor, out_id, surf_id) = mock_multicam_editor();
 
     let hatch = aux_only_hatch_boxes(&editor.scans.get(&out_id).unwrap());
     assert!(
@@ -91,6 +103,17 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
     assert_eq!(
         h.state().canvas.seen_from,
         SeenFrom::AuxCamera("side".into())
+    );
+    assert_eq!(
+        h.state().canvas.view,
+        CanvasView::WholeRoom,
+        "selecting Camera: side enters Room Camera Space"
+    );
+    let cam_rect = h.state().canvas.last_rect.unwrap();
+    let aspect = cam_rect.width() / cam_rect.height().max(1.0);
+    assert!(
+        (aspect - 2.5).abs() < 0.05,
+        "Room Camera Space must use the side camera's 40x16 framing, got aspect {aspect}"
     );
 
     let before = match surface_warp(&h, &surf_id) {
@@ -111,5 +134,148 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
     assert!(
         after.distance(before) > 0.05,
         "dragging corner in side view must move surface corner in projector space"
+    );
+}
+
+#[test]
+fn camera_space_obeys_locks_visibility_and_coalesces_bezier_and_quad_drags() {
+    let (editor, _, surf_id) = mock_multicam_editor();
+    let mut h = harness(editor);
+    design_surfaces(&mut h);
+
+    // Locked surfaces refuse camera-space edits.
+    h.state_mut().editor.set_locked(&surf_id, true);
+    let locked_before = surface_warp(&h, &surf_id);
+    assert!(!drag_surface_corner_in_view(
+        &mut h.state_mut().editor,
+        &surf_id,
+        0,
+        &SeenFrom::AuxCamera("side".into()),
+        Vec2::new(0.8, 0.5),
+    ));
+    assert_eq!(surface_warp(&h, &surf_id), locked_before);
+    h.state_mut().editor.set_locked(&surf_id, false);
+    h.state_mut().editor.history.clear();
+
+    // Hidden surfaces refuse camera-space edits.
+    h.state_mut().editor.select_surface(&surf_id, false);
+    h.state_mut().editor.set_selected_visible(false);
+    let hidden_before = surface_warp(&h, &surf_id);
+    assert!(!drag_surface_corner_in_view(
+        &mut h.state_mut().editor,
+        &surf_id,
+        0,
+        &SeenFrom::AuxCamera("side".into()),
+        Vec2::new(0.8, 0.5),
+    ));
+    assert_eq!(surface_warp(&h, &surf_id), hidden_before);
+    h.state_mut().editor.set_selected_visible(true);
+
+    // Multiple Bezier control-point drags collapse into one undo step on commit.
+    let bez = lumap_core::warp::BezierMesh::flat(1, 1).unwrap();
+    h.state_mut()
+        .editor
+        .set_warp(&surf_id, WarpKind::Bezier(bez));
+    h.state_mut().editor.commit();
+    h.state_mut().editor.history.clear();
+
+    assert!(drag_surface_handle_in_view(
+        &mut h.state_mut().editor,
+        &surf_id,
+        0,
+        &SeenFrom::AuxCamera("side".into()),
+        Vec2::new(0.6, 0.4),
+    ));
+    assert!(drag_surface_handle_in_view(
+        &mut h.state_mut().editor,
+        &surf_id,
+        0,
+        &SeenFrom::AuxCamera("side".into()),
+        Vec2::new(0.75, 0.5),
+    ));
+    h.state_mut().editor.commit();
+    assert_eq!(
+        h.state().editor.history.undo_len(),
+        1,
+        "camera-space drag frames must coalesce into a single undo step"
+    );
+}
+
+#[test]
+fn companion_overlay_and_overlays_menu_are_isolated_per_space_and_output() {
+    let (mut editor, _, _) = mock_multicam_editor();
+    editor.project.companion.enabled = true;
+    editor.project.companion.projector = "left".into();
+    let mut h = harness(editor);
+    design_surfaces(&mut h);
+    h.state_mut().canvas.companion.show_dead_zones = true;
+    settle(&mut h);
+
+    // Companion overlay draws & is draggable on its target output ("left").
+    assert!(h.query_by_label("Move AI Companion anchor").is_some());
+
+    // Switching to another projector ("right") hides Companion dead-zone overlay & input.
+    click(&mut h, "right");
+    assert!(h.query_by_label("Move AI Companion anchor").is_none());
+
+    // Entering Room Camera Space restricts the Overlays menu to Room preview checkbox only.
+    click(&mut h, "Whole room");
+    click(&mut h, "Overlays");
+    assert!(h
+        .query_by_role_and_label(Role::CheckBox, "Room preview")
+        .is_some());
+    assert!(h
+        .query_by_role_and_label(Role::CheckBox, "Wall photo")
+        .is_none());
+    assert!(h
+        .query_by_role_and_label(Role::CheckBox, "Focus map")
+        .is_none());
+    assert!(h.query_by_role_and_label(Role::CheckBox, "Grid").is_none());
+}
+
+#[test]
+fn room_view_badge_converts_to_quad_and_add_surface_defaults_to_current_projector() {
+    let (mut editor, out_id, _) = mock_multicam_editor();
+    let inner_src = editor.project.sources[0].id.clone();
+    let rv_id = crate::editor::room_view::lay_over_room(&mut editor, &inner_src).unwrap();
+    let mut h = harness(editor);
+    design_surfaces(&mut h);
+
+    let rv_surf = h
+        .state()
+        .editor
+        .project
+        .surfaces
+        .iter()
+        .find(|s| s.output == out_id && s.source == rv_id)
+        .unwrap()
+        .id
+        .clone();
+    h.state_mut().editor.select_surface(&rv_surf, false);
+    settle(&mut h);
+    click(&mut h, "Transform");
+    assert!(h.query_by_label("Corners locked by Room View").is_some());
+    click(&mut h, "Convert to Quad");
+    assert_eq!(
+        h.state().editor.project.surface(&rv_surf).unwrap().source,
+        inner_src
+    );
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(
+        h.state().editor.project.surface(&rv_surf).unwrap().source,
+        rv_id
+    );
+
+    // Selecting "right" projector tab and clearing selection makes Add surface target "right".
+    click(&mut h, "right");
+    h.state_mut().editor.selection = Selection::None;
+    settle(&mut h);
+    let before_right = h.state().editor.project.surfaces_for_output("right").len();
+    h.get_all_by_label("Add surface").last().unwrap().click();
+    settle(&mut h);
+    assert_eq!(
+        h.state().editor.project.surfaces_for_output("right").len(),
+        before_right + 1,
+        "empty Design inspector Add surface must target current_projector()"
     );
 }

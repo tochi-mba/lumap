@@ -78,6 +78,7 @@ fn every_control_has_a_name() {
     // A surface, with Crop and Precise open.
     design_surfaces(&mut h);
     click(&mut h, "wall-left");
+    click(&mut h, "Transform");
     click(&mut h, "Crop");
     click(&mut h, "Precise");
     look(&h, "surface");

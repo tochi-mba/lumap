@@ -200,6 +200,8 @@ mod tests {
             ],
             white_ref: None,
             black_ref: None,
+            camera_id: None,
+            azimuth_deg: None,
         };
         let vp_b = IllusionViewpoint {
             id: "sofa".into(),
@@ -212,6 +214,8 @@ mod tests {
             ],
             white_ref: None,
             black_ref: None,
+            camera_id: None,
+            azimuth_deg: None,
         };
         let mut src_a = IllusionSource::with_viewpoints(
             IllusionConfig {

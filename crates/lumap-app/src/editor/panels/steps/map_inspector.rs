@@ -1,8 +1,8 @@
 //! Surface inspector panel, cut-out masks, and precise corner/mesh controls.
 
-use super::super::super::{AlignOp, Editor, Selection};
+use super::super::super::{camera::CameraHub, AlignOp, Editor, Selection};
 use super::super::shell::Workspace;
-use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
+use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState, SurfaceTab};
 use super::map::{blend_label, pins_section};
 use crate::editor::scan::align::sheet as align_sheet;
 use eframe::egui::{self, RichText};
@@ -43,13 +43,13 @@ fn cached_occlusion_note(
     note
 }
 
-/// The surface panel.
-#[allow(clippy::too_many_lines)]
+/// The surface panel with 3 focused tabs (`Content` | `Transform` | `Masks & Pins`).
 pub fn surface_panel(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     id: &str,
     mask: Option<usize>,
+    camera: &mut CameraHub,
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
@@ -62,10 +62,68 @@ pub fn surface_panel(
         return;
     };
 
-    crate::theme::section_header(ui, "Content");
+    let mut switched_away = false;
+    ui.horizontal_wrapped(|ui| {
+        for (tab, label) in [
+            (SurfaceTab::Content, "Content"),
+            (SurfaceTab::Transform, "Transform"),
+            (SurfaceTab::MasksPins, "Masks & Pins"),
+        ] {
+            if ui
+                .selectable_label(state.surface_tab == tab, label)
+                .clicked()
+            {
+                state.surface_tab = tab;
+                if tab != SurfaceTab::MasksPins && mask.is_some() {
+                    editor.selection = Selection::Surface {
+                        id: id.to_string(),
+                        mask: None,
+                    };
+                    switched_away = true;
+                }
+            }
+        }
+    });
+    if !switched_away && mask.is_some() {
+        state.surface_tab = SurfaceTab::MasksPins;
+    }
+    ui.separator();
+
+    match state.surface_tab {
+        SurfaceTab::Content => {
+            surface_content_tab(ui, editor, id, &surface, camera, state, actions);
+        }
+        SurfaceTab::Transform => {
+            surface_transform_tab(ui, editor, id, &surface, state, actions);
+        }
+        SurfaceTab::MasksPins => {
+            cut_outs(ui, editor, id, mask, &surface);
+            pins_section(ui, editor, id);
+        }
+    }
+
+    ui.add_space(10.0);
+    if crate::theme::danger_button(ui, "Delete surface").clicked() {
+        editor.selection = Selection::Surface {
+            id: id.to_string(),
+            mask: None,
+        };
+        editor.delete_selection();
+    }
+}
+
+fn surface_content_tab(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    surface: &Surface,
+    camera: &mut CameraHub,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     super::content::warn(ui, editor, id);
     if let Some(scan) = editor.scans.get(&surface.output) {
-        if let Some(note) = cached_occlusion_note(ui.ctx(), &scan, &surface) {
+        if let Some(note) = cached_occlusion_note(ui.ctx(), &scan, surface) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(RichText::new(note).color(crate::theme::LIVE).small());
                 if ui
@@ -80,7 +138,7 @@ pub fn surface_panel(
     }
     let mut source = surface.source.clone();
     let cb_w = (ui.available_width() - 72.0).clamp(96.0, 175.0);
-    egui::ComboBox::from_label("Content")
+    egui::ComboBox::from_label("Source")
         .width(cb_w)
         .truncate()
         .selected_text(&source)
@@ -98,17 +156,57 @@ pub fn surface_panel(
             }
         });
     }
-    if ui
-        .small_button("Edit content settings…")
-        .on_hover_text("Open generator, media, clock, or widget settings for this content")
-        .clicked()
-    {
-        state.return_to_surface = Some(id.to_string());
-        editor.selection = Selection::Source(surface.source.clone());
-        return;
+    let sharers = editor
+        .project
+        .surfaces
+        .iter()
+        .filter(|s| s.source == surface.source)
+        .count();
+    if sharers > 1 {
+        ui.horizontal_wrapped(|ui| {
+            crate::theme::pill_tone(
+                ui,
+                &format!("Shared by {sharers} surfaces"),
+                crate::theme::PillTone::Warning,
+            );
+            if ui
+                .small_button("Make unique")
+                .on_hover_text(
+                    "Clone this source into a dedicated copy so edits do not affect other surfaces",
+                )
+                .clicked()
+            {
+                editor.make_surface_source_unique(id);
+            }
+        });
     }
-    super::super::looks::surface_section(ui, editor, id, state);
+    if let Some(src_kind) = editor
+        .project
+        .source(&surface.source)
+        .map(|s| s.kind.clone())
+    {
+        super::super::source_settings::source_transport(ui, editor, &surface.source, &src_kind);
+        super::super::source_settings::source_settings(
+            ui,
+            editor,
+            &surface.source,
+            camera,
+            state,
+            actions,
+            &src_kind,
+        );
+    }
+}
 
+#[allow(clippy::too_many_lines)]
+fn surface_transform_tab(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    surface: &Surface,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     crate::theme::section_header(ui, "Appearance");
     param_toggle(ui, editor, "Visible", &format!("/surface/{id}/visible"));
     param_slider(
@@ -193,9 +291,28 @@ pub fn surface_panel(
             }
         });
     }
-    pins_section(ui, editor, id);
 
     crate::theme::section_header(ui, "Shape");
+    let is_room_view = editor
+        .project
+        .source(&surface.source)
+        .is_some_and(|s| matches!(s.kind, lumap_core::project::SourceKind::RoomView { .. }));
+    if is_room_view {
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.colored_label(crate::theme::LIVE, "Corners locked by Room View");
+            ui.label(
+                RichText::new(
+                    "This surface draws through the whole-room scan mesh rather than corner pins.",
+                )
+                .weak()
+                .small(),
+            );
+            if ui.small_button("Convert to Quad").clicked() {
+                editor.convert_room_view_surface_to_quad(id);
+            }
+        });
+        ui.add_space(4.0);
+    }
     match &surface.warp {
         WarpKind::Quad(_) => {
             ui.label(
@@ -377,14 +494,12 @@ pub fn surface_panel(
                     .weak()
                     .small(),
             );
-            super::super::inspectors::crop_preview(ui, editor, state, id, &surface);
+            super::super::inspectors::crop_preview(ui, editor, state, id, surface);
         });
-
-    cut_outs(ui, editor, id, mask, &surface);
 
     egui::CollapsingHeader::new("Precise")
         .id_salt(("precise-surface", id))
-        .show(ui, |ui| precise(ui, editor, state, id, &surface));
+        .show(ui, |ui| precise(ui, editor, state, id, surface));
 
     if matches!(state.workspace, Workspace::Design | Workspace::Rig) {
         crate::theme::section_header(ui, "Verify & refine");
@@ -392,15 +507,6 @@ pub fn surface_panel(
             align_sheet::start_button(ui, actions, Some(id));
             crate::editor::scan::closer::sheet::button(ui, actions, id);
         });
-    }
-
-    ui.add_space(10.0);
-    if crate::theme::danger_button(ui, "Delete surface").clicked() {
-        editor.selection = Selection::Surface {
-            id: id.to_string(),
-            mask: None,
-        };
-        editor.delete_selection();
     }
 }
 

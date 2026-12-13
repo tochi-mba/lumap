@@ -250,6 +250,8 @@ pub(crate) fn run(
                 pairs: pairs.clone(),
                 white_ref: white_ref.clone(),
                 black_ref: black_ref.clone(),
+                camera_id: None,
+                azimuth_deg: None,
             };
             if vp.homography().is_none() {
                 return Err(

@@ -3,6 +3,7 @@
 use super::super::super::canvas::CanvasState;
 use super::super::super::handles::{contains, handles, Mapping};
 use super::super::super::{Editor, Selection};
+use super::super::Actions;
 use super::content::{apply_tile, Filter, Tile};
 use eframe::egui::{self, Stroke};
 use std::sync::Arc;
@@ -12,9 +13,79 @@ pub(super) fn filters(ui: &mut egui::Ui, filter: &mut Filter) {
         ui.selectable_value(filter, Filter::All, "All");
         ui.selectable_value(filter, Filter::Looks, "Looks");
         ui.selectable_value(filter, Filter::Widgets, "Widgets");
-        ui.selectable_value(filter, Filter::RoomEffects, "Room");
-        ui.selectable_value(filter, Filter::Media, "Your media");
-        ui.selectable_value(filter, Filter::Patterns, "Patterns");
+        ui.selectable_value(filter, Filter::RoomEffects, "Room FX");
+        ui.selectable_value(filter, Filter::Creatures3d, "Creatures & 3D");
+        ui.selectable_value(filter, Filter::Media, "Project Media");
+        ui.selectable_value(filter, Filter::Patterns, "Patterns & Solids");
+    });
+}
+
+/// Unified `+ Add` menu in the Library header: replaces the scattered `+ media`, `+ clock`, and
+/// `+ generator` buttons with every creatable source type in one place.
+pub(super) fn header_add_menu(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    spout_sender: &str,
+    actions: &mut Actions,
+) {
+    use lumap_core::illusion::{IllusionConfig, IllusionShape};
+    use lumap_core::pet::PetConfig;
+    use lumap_core::project::{ClockFace, Source, SourceKind};
+    ui.menu_button("+ Add", |ui| {
+        if ui.button("Add media…").clicked() {
+            actions.add_media = true;
+            ui.close();
+        }
+        if ui.button("Add frame folder…").clicked() {
+            actions.add_folder = true;
+            ui.close();
+        }
+        ui.separator();
+        if ui.button("Clock").clicked() {
+            let cid = editor.fresh_id("clock");
+            let source = Source {
+                id: cid.clone(),
+                kind: SourceKind::Clock {
+                    face: ClockFace::Analog,
+                    seconds: true,
+                    hours24: true,
+                    color: [1.0; 4],
+                    glow: 0.0,
+                    wide: false,
+                },
+            };
+            editor.edit(|p| p.sources.push(source));
+            editor.open_new_sources();
+            editor.selection = Selection::Source(cid);
+            ui.close();
+        }
+        ui.menu_button("Generator", |ui| {
+            super::super::looks::generator_menu(ui, editor);
+        });
+        if ui.button("Mote Pet").clicked() {
+            editor.add_source(SourceKind::Pet(PetConfig::default()));
+            ui.close();
+        }
+        if ui.button("3D Illusion").clicked() {
+            let viewpoint = editor
+                .project
+                .viewpoints
+                .first()
+                .map(|v| v.id.clone())
+                .unwrap_or_default();
+            editor.add_source(SourceKind::Illusion(IllusionConfig {
+                shape: IllusionShape::Globe,
+                viewpoint,
+                ..IllusionConfig::default()
+            }));
+            ui.close();
+        }
+        if ui.button("Spout receiver").clicked() {
+            editor.add_source(SourceKind::Spout {
+                sender: spout_sender.trim().to_string(),
+            });
+            ui.close();
+        }
     });
 }
 
@@ -58,12 +129,22 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
     let Some(pos) = ctx.pointer_latest_pos() else {
         return;
     };
+    let payload_kind = egui::DragAndDrop::payload::<Tile>(ctx);
+    if matches!(
+        payload_kind.as_deref(),
+        Some(Tile::Room(_) | Tile::Paint(_))
+    ) {
+        drop_whole_room_effect(ctx, editor, canvas, rect, pos);
+        return;
+    }
     let sid = if canvas.is_room() {
         let c = lumap_core::geom::Vec2::new(
             f64::from((pos.x - rect.min.x) / rect.width().max(1.0)),
             f64::from((pos.y - rect.min.y) / rect.height().max(1.0)),
         );
-        let Some(sid) = crate::editor::room_canvas::surface_at(editor, c) else {
+        let Some(sid) =
+            crate::editor::room_canvas::surface_at_in_view(editor, &canvas.seen_from, c)
+        else {
             return;
         };
         ctx.layer_painter(egui::LayerId::new(
@@ -122,6 +203,55 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
                 mask: None,
             };
             editor.extra_selected.clear();
+        }
+    }
+}
+
+fn drop_whole_room_effect(
+    ctx: &egui::Context,
+    editor: &mut Editor,
+    canvas: &CanvasState,
+    rect: egui::Rect,
+    pos: egui::Pos2,
+) {
+    if !rect.contains(pos) {
+        return;
+    }
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("lumap-drop-target"),
+    ));
+    painter.rect_stroke(
+        rect.shrink(2.0),
+        0.0,
+        Stroke::new(3.0, crate::theme::SIGNAL),
+        egui::StrokeKind::Inside,
+    );
+    painter.text(
+        rect.left_top() + egui::vec2(12.0, 28.0),
+        egui::Align2::LEFT_TOP,
+        "WHOLE ROOM · drop to apply",
+        egui::FontId::proportional(12.0),
+        crate::theme::SIGNAL,
+    );
+    if ctx.input(|i| i.pointer.any_released()) {
+        if let Some(tile) = egui::DragAndDrop::take_payload::<Tile>(ctx) {
+            let preferred = super::map::current_projector(editor, canvas);
+            if let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) {
+                match *tile {
+                    Tile::Room(effect) => {
+                        if let Err(e) = super::room::apply_room_effect(editor, &proj, effect) {
+                            editor.status = e;
+                        }
+                    }
+                    Tile::Paint(input) => {
+                        if let Err(e) = super::room::apply_paint_effect(editor, &proj, input) {
+                            editor.status = e;
+                        }
+                    }
+                    _ => {}
+                }
+            }
         }
     }
 }

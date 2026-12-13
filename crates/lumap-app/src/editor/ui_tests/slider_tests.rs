@@ -58,6 +58,7 @@ fn cutout_feather_slider_retains_dragged_value_with_one_undo_step() {
         mask: None,
     };
     settle(&mut h);
+    click(&mut h, "Masks & Pins");
     click(&mut h, "+ cut-out");
 
     let before_undo = h.state().editor.history.undo_len();
@@ -94,7 +95,7 @@ fn now_playing_brightness_drag_does_not_flood_undo_stack() {
 }
 
 #[test]
-fn surface_inspector_jumps_to_content_settings_and_returns_to_surface() {
+fn surface_inspector_content_tab_shows_settings_inline_without_jumping() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);
@@ -103,20 +104,17 @@ fn surface_inspector_jumps_to_content_settings_and_returns_to_surface() {
         mask: None,
     };
     settle(&mut h);
-    let expected_source = h
-        .state()
-        .editor
-        .project
-        .surface("wall-left")
-        .unwrap()
-        .source
-        .clone();
-    click(&mut h, "Edit content settings…");
-    assert_eq!(
-        h.state().editor.selection,
-        Selection::Source(expected_source)
+    click(&mut h, "Content");
+    // Surface settings appear inline while keeping the surface selected (no jump).
+    assert!(
+        h.query_by_role_and_label(Role::ComboBox, "Source")
+            .is_some(),
+        "Content tab should expose Source picker"
     );
-    click(&mut h, "← Back to wall-left");
+    assert!(
+        h.query_by_label("Animation speed").is_some() || h.query_by_label("Test pattern").is_some(),
+        "Content tab should embed source settings inline"
+    );
     assert_eq!(
         h.state().editor.selection,
         Selection::Surface {
@@ -167,4 +165,248 @@ fn source_inspector_edits_test_pattern_and_spout_sender() {
             sender: "TouchDesigner".into()
         }
     );
+}
+
+#[test]
+fn make_unique_splits_shared_source_without_affecting_sibling() {
+    let _settings = settings_guard();
+    let mut p = demo_project();
+    let shared_src = p.surface("wall-left").unwrap().source.clone();
+    p.surface_mut("wall-right").unwrap().source = shared_src.clone();
+
+    let mut h = harness(Editor::new(p, None));
+    design_surfaces(&mut h);
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    click(&mut h, "Content");
+    assert!(h.query_by_label("Shared by 2 surfaces").is_some());
+
+    let before_undo = h.state().editor.history.undo_len();
+    click(&mut h, "Make unique");
+    assert_eq!(h.state().editor.history.undo_len(), before_undo + 1);
+
+    let new_src = h
+        .state()
+        .editor
+        .project
+        .surface("wall-left")
+        .unwrap()
+        .source
+        .clone();
+    assert_ne!(new_src, shared_src);
+    assert_eq!(
+        h.state()
+            .editor
+            .project
+            .surface("wall-right")
+            .unwrap()
+            .source,
+        shared_src
+    );
+    // Sibling keeps original source parameters when editing the newly uniqued source.
+    h.state_mut().editor.edit_source(&new_src, |k| {
+        *k = SourceKind::Solid {
+            color: [0.2, 0.4, 0.6, 1.0],
+        };
+    });
+    assert_ne!(
+        h.state().editor.project.source(&shared_src).unwrap().kind,
+        h.state().editor.project.source(&new_src).unwrap().kind
+    );
+}
+
+#[test]
+fn solid_pet_and_widget_edits_commit_single_undo_steps() {
+    use lumap_core::pet::{PetConfig, PetPose};
+    use lumap_core::project::{WidgetConfig, WidgetKind};
+
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let solid_id = h.state_mut().editor.add_source(SourceKind::Solid {
+        color: [1.0, 0.0, 0.0, 1.0],
+    });
+    h.state_mut().editor.selection = Selection::Source(solid_id.clone());
+    settle(&mut h);
+    let before_solid_undo = h.state().editor.history.undo_len();
+    let before_epoch = h.state().editor.sources_epoch;
+    h.state_mut()
+        .editor
+        .edit_source_live(&solid_id, false, |k| {
+            if let SourceKind::Solid { color } = k {
+                *color = [0.2, 0.8, 0.4, 1.0];
+            }
+        });
+    h.state_mut().editor.commit();
+    settle(&mut h);
+    assert_eq!(h.state().editor.history.undo_len(), before_solid_undo + 1);
+    assert_eq!(
+        h.state().editor.sources_epoch,
+        before_epoch,
+        "Solid live configure must not trigger reload_sources()"
+    );
+    assert_ne!(
+        h.state()
+            .editor
+            .sources
+            .frame(&solid_id)
+            .unwrap()
+            .pixel(0, 0),
+        [255, 0, 0, 255]
+    );
+    assert!(h.state_mut().editor.undo());
+    settle(&mut h);
+    assert_eq!(
+        h.state()
+            .editor
+            .sources
+            .frame(&solid_id)
+            .unwrap()
+            .pixel(0, 0),
+        [255, 0, 0, 255]
+    );
+
+    let pet_id = h
+        .state_mut()
+        .editor
+        .add_source(SourceKind::Pet(PetConfig::default()));
+    h.state_mut().editor.selection = Selection::Source(pet_id.clone());
+    settle(&mut h);
+
+    let before_pet = h.state().editor.history.undo_len();
+    click(&mut h, "Pose");
+    click(&mut h, "Walk");
+    assert_eq!(h.state().editor.history.undo_len(), before_pet + 1);
+    assert!(matches!(
+        &h.state().editor.project.source(&pet_id).unwrap().kind,
+        SourceKind::Pet(cfg) if cfg.pose == PetPose::Walk
+    ));
+    assert!(h.state_mut().editor.undo());
+    assert!(matches!(
+        &h.state().editor.project.source(&pet_id).unwrap().kind,
+        SourceKind::Pet(cfg) if cfg.pose == PetPose::Idle
+    ));
+
+    let widget_id = h
+        .state_mut()
+        .editor
+        .add_source(SourceKind::Widget(WidgetConfig::preset(
+            WidgetKind::QuoteOfDay,
+        )));
+    h.state_mut().editor.selection = Selection::Source(widget_id.clone());
+    settle(&mut h);
+
+    let before_widget = h.state().editor.history.undo_len();
+    let title = h.get_by_role_and_label(Role::TextInput, "Title");
+    title.focus();
+    title.type_text(" Morning");
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert_eq!(h.state().editor.history.undo_len(), before_widget + 1);
+    assert!(matches!(
+        &h.state().editor.project.source(&widget_id).unwrap().kind,
+        SourceKind::Widget(cfg) if cfg.title.ends_with(" Morning")
+    ));
+}
+
+#[test]
+fn surface_inspector_content_tab_shows_inline_transport_and_new_params() {
+    use lumap_core::illusion::{IllusionConfig, IllusionShape};
+    use lumap_core::project::{BannerLook, PictureFrame, Playback, RoomEffect};
+
+    let _settings = settings_guard();
+    let dir = tempfile::tempdir().unwrap();
+    let seq = dir.path().join("frames");
+    std::fs::create_dir(&seq).unwrap();
+    for i in 0..3u8 {
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([i * 50, 0, 0, 255]))
+            .save(seq.join(format!("{i}.png")))
+            .unwrap();
+    }
+
+    let mut h = harness(Editor::new(demo_project(), None));
+    let seq_id = h.state_mut().editor.add_source(SourceKind::Sequence {
+        path: seq.to_string_lossy().into(),
+        fps: 10.0,
+        playback: Playback::default(),
+    });
+    h.state_mut()
+        .editor
+        .project
+        .surface_mut("wall-left")
+        .unwrap()
+        .source = seq_id;
+    h.state_mut().editor.reload_sources();
+    design_surfaces(&mut h);
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    click(&mut h, "Content");
+    assert!(h.query_by_label("Pause").is_some());
+    assert!(h.query_by_label("Restart").is_some());
+    assert!(h.query_by_label("Relink file…").is_some());
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Position")
+        .is_some());
+
+    // Notifications, Room::Letters, Camera, and Illusion expose their newly added controls.
+    let n_id = h.state_mut().editor.add_source(SourceKind::Notifications {
+        speed: 2.5,
+        color: [1.0; 4],
+        passes: 2,
+        wide: 4.0,
+        images: true,
+        image_peak: 0.6,
+        picture: PictureFrame::default(),
+        banner: BannerLook::default(),
+    });
+    h.state_mut().editor.selection = Selection::Source(n_id);
+    settle(&mut h);
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Scroll speed")
+        .is_some());
+    assert!(h.query_by_role_and_label(Role::Slider, "Passes").is_some());
+
+    let l_id = h.state_mut().editor.add_source(SourceKind::Room {
+        projector: "left".into(),
+        effect: RoomEffect::Letters,
+        color: [1.0; 4],
+        speed: 1.0,
+        text: String::new(),
+    });
+    h.state_mut().editor.selection = Selection::Source(l_id);
+    settle(&mut h);
+    assert!(h
+        .query_by_role_and_label(Role::TextInput, "Letters text")
+        .is_some());
+
+    let c_id = h.state_mut().editor.add_source(SourceKind::Camera {
+        device: String::new(),
+    });
+    h.state_mut().editor.selection = Selection::Source(c_id);
+    settle(&mut h);
+    assert!(h
+        .query_by_role_and_label(Role::ComboBox, "Camera device")
+        .is_some());
+
+    let i_id = h
+        .state_mut()
+        .editor
+        .add_source(SourceKind::Illusion(IllusionConfig {
+            shape: IllusionShape::Globe,
+            ..Default::default()
+        }));
+    h.state_mut().editor.selection = Selection::Source(i_id);
+    settle(&mut h);
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Spin speed")
+        .is_some());
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Anchor X")
+        .is_some());
 }

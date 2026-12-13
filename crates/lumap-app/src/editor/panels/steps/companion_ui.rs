@@ -11,7 +11,7 @@ use lumap_core::companion::{
     AvatarStyle, CompanionCommand, CompanionConfig, CompanionMood, DeadZoneReason, FollowCameraMode,
 };
 
-pub use super::companion_canvas::canvas_overlay;
+pub use super::companion_canvas::{canvas_overlay, companion_targets_output};
 use super::companion_vision::{surface_policy_section, vision_section};
 
 /// Pill text and highlight flag for the AI Companion card.

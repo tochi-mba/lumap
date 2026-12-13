@@ -168,12 +168,14 @@ impl LumapApp {
             self.editor_monitor.as_deref(),
             &mut actions,
         );
+        let current_output = panels::steps::map::current_projector(&self.editor, &self.canvas);
         panels::shell::coach(
             ui,
             &mut self.editor,
             &mut self.panels,
             &readiness,
             self.monitors.len(),
+            current_output.as_deref(),
             &mut actions,
         );
         let ws = self.panels.workspace;
@@ -319,6 +321,7 @@ impl LumapApp {
                 );
             }
         }
+        let current_output = panels::steps::map::current_projector(&self.editor, &self.canvas);
         panels::inspector(
             ui,
             &mut self.editor,
@@ -326,6 +329,7 @@ impl LumapApp {
             &mut self.camera,
             &mut self.panels,
             &mut self.canvas.companion,
+            current_output.as_deref(),
             &mut actions,
         );
         egui::CentralPanel::default()

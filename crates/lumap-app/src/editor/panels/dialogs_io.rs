@@ -22,6 +22,10 @@ pub trait FileDialogs {
     fn pick_sound(&mut self) -> Option<PathBuf>;
     /// Choose a JSON track file for an ambient piece's moving sound.
     fn pick_track(&mut self) -> Option<PathBuf>;
+    /// Choose a text file (`.txt`, `.md`) for a widget such as To-do list.
+    fn pick_text_file(&mut self) -> Option<PathBuf> {
+        None
+    }
     /// Choose an `ffmpeg` executable.
     fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
         None
@@ -89,6 +93,11 @@ impl FileDialogs for NativeDialogs {
             .add_filter("track json", &["json"])
             .pick_file()
     }
+    fn pick_text_file(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("text or markdown", &["txt", "md"])
+            .pick_file()
+    }
     fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
         rfd::FileDialog::new().pick_file()
     }
@@ -116,6 +125,8 @@ pub struct FakeDialogs {
     pub sound: Option<PathBuf>,
     /// Returned by the next `pick_track`.
     pub track: Option<PathBuf>,
+    /// Returned by the next `pick_text_file`.
+    pub text_file: Option<PathBuf>,
 }
 
 #[cfg(test)]
@@ -146,5 +157,8 @@ impl FileDialogs for FakeDialogs {
     }
     fn pick_track(&mut self) -> Option<PathBuf> {
         self.track.take()
+    }
+    fn pick_text_file(&mut self) -> Option<PathBuf> {
+        self.text_file.take()
     }
 }

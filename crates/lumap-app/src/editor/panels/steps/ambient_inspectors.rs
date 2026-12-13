@@ -1,8 +1,9 @@
 //! Inspectors for ambient-oriented clock, notifications glow, and banner sources.
 
 use super::super::super::Editor;
-use super::super::finish_drag;
+use super::super::{draft_field, finish_drag, midi_learn_button, Actions, PanelState};
 use eframe::egui::{self, RichText};
+use lumap_core::midimap::MidiMode;
 use lumap_core::project::{
     BannerEntrance, BannerLook, BannerStyle, ClockFace, FrameHarmony, PictureFrame, SourceKind,
     PICTURE_SCALE_RANGE,
@@ -123,20 +124,28 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
     finish_drag(editor, &color_resp);
 }
 
-/// A notifications banner's pictures: shown or not (for privacy), how bright and how big they
-/// get, their frame and its colour rule, and whether the words take the frame's colour.
+/// A notifications banner's timing, colour, words and pictures.
 pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
     let SourceKind::Notifications {
+        speed,
+        color,
+        passes,
+        wide,
         images,
         image_peak,
         picture,
         banner,
-        ..
     } = kind
     else {
         return;
     };
     ui.separator();
+    let mut sp = *speed;
+    let mut c = *color;
+    let mut ps = *passes;
+    let mut wd = *wide;
+    let (sp_r, col_r, ps_r, wd_r) =
+        notice_timing_controls(ui, editor, id, &mut sp, &mut c, &mut ps, &mut wd);
     let mut words = *banner;
     banner_controls(ui, id, &mut words);
     let mut show = *images;
@@ -164,8 +173,16 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
         );
         scale_resp = Some(picture_controls(ui, id, &mut look));
     });
+    let col_moved = c
+        .iter()
+        .zip(color.iter())
+        .any(|(a, b)| (a - b).abs() > f32::EPSILON);
     if show != *images
         || (top - image_peak).abs() > f32::EPSILON
+        || (sp - speed).abs() > f32::EPSILON
+        || ps != *passes
+        || (wd - wide).abs() > f32::EPSILON
+        || col_moved
         || look != *picture
         || words != *banner
     {
@@ -176,19 +193,29 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
             || look.text_follows_frame != picture.text_follows_frame;
         let mut new = kind.clone();
         if let SourceKind::Notifications {
+            speed,
+            color,
+            passes,
+            wide,
             images,
             image_peak,
             picture,
             banner,
-            ..
         } = &mut new
         {
+            *speed = sp;
+            *color = c;
+            *passes = ps;
+            *wide = wd;
             *images = show;
             *image_peak = top;
             *picture = look;
             *banner = words;
         }
         editor.edit_source_live(id, discrete, |k| *k = new);
+    }
+    for r in [&sp_r, &col_r, &ps_r, &wd_r] {
+        finish_drag(editor, r);
     }
     if let Some(r) = &top_resp {
         finish_drag(editor, r);
@@ -197,6 +224,53 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
         finish_drag(editor, r);
     }
     suggested_text_bands_ui(ui, editor, id, 36);
+}
+
+fn notice_timing_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    speed: &mut f32,
+    color: &mut [f32; 4],
+    passes: &mut u32,
+    wide: &mut f32,
+) -> (
+    egui::Response,
+    egui::Response,
+    egui::Response,
+    egui::Response,
+) {
+    let sp_r = ui
+        .horizontal(|ui| {
+            let r = ui.add(egui::Slider::new(speed, 0.5..=8.0).text("Scroll speed"));
+            midi_learn_button(ui, editor, &format!("/source/{id}/speed"), MidiMode::Fader);
+            r
+        })
+        .inner;
+    let col_r = ui
+        .horizontal(|ui| {
+            let lbl = ui.label("Text colour");
+            ui.color_edit_button_rgba_unmultiplied(color)
+                .labelled_by(lbl.id)
+        })
+        .inner;
+    let ps_r = ui
+        .horizontal(|ui| {
+            let mut p = f32::from(u16::try_from(*passes).unwrap_or(1));
+            let r = ui.add(
+                egui::Slider::new(&mut p, 1.0..=6.0)
+                    .step_by(1.0)
+                    .text("Passes"),
+            );
+            if r.changed() {
+                *passes = p.round().clamp(1.0, 6.0) as u32;
+            }
+            midi_learn_button(ui, editor, &format!("/source/{id}/passes"), MidiMode::Fader);
+            r
+        })
+        .inner;
+    let wd_r = ui.add(egui::Slider::new(wide, 1.5..=12.0).text("Band aspect"));
+    (sp_r, col_r, ps_r, wd_r)
 }
 
 fn suggested_text_bands_ui(
@@ -287,7 +361,7 @@ fn suggested_text_bands_ui(
     }
 }
 
-/// Compact inspector controls for built-in [`SourceKind::Pet`] and [`SourceKind::Illusion`].
+/// Inspector controls for built-in [`SourceKind::Pet`] and [`SourceKind::Illusion`].
 pub fn pet_or_illusion_controls(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -295,71 +369,230 @@ pub fn pet_or_illusion_controls(
     kind: &SourceKind,
 ) {
     match kind {
-        SourceKind::Pet(cfg) => {
-            use lumap_core::pet::{PetMood, PetPose};
-            ui.separator();
-            let mut next = cfg.clone();
-            let mut changed = false;
-            egui::ComboBox::from_label("Pose")
-                .selected_text(next.pose.label())
-                .show_ui(ui, |ui| {
-                    for p in PetPose::ALL {
-                        changed |= ui.selectable_value(&mut next.pose, p, p.label()).changed();
-                    }
-                });
-            egui::ComboBox::from_label("Mood")
-                .selected_text(next.mood.label())
-                .show_ui(ui, |ui| {
-                    for m in PetMood::ALL {
-                        changed |= ui.selectable_value(&mut next.mood, m, m.label()).changed();
-                    }
-                });
-            let pos_r = ui.add(egui::Slider::new(&mut next.position, 0.0..=1.0).text("Path"));
-            changed |= pos_r.changed();
-            if changed {
-                editor.edit_source_live(id, false, |k| *k = SourceKind::Pet(next));
-            }
-            finish_drag(editor, &pos_r);
-        }
-        SourceKind::Illusion(cfg) => {
-            use lumap_core::illusion::IllusionShape;
-            ui.separator();
-            let mut next = cfg.clone();
-            let mut changed = false;
-            egui::ComboBox::from_label("3D Shape")
-                .selected_text(next.shape.label())
-                .show_ui(ui, |ui| {
-                    for s in IllusionShape::ALL {
-                        changed |= ui.selectable_value(&mut next.shape, s, s.label()).changed();
-                    }
-                });
-            let vps = editor.project.viewpoints.clone();
-            let vp_label = vps
-                .iter()
-                .find(|v| v.id == next.viewpoint)
-                .map_or("(none)", |v| v.name.as_str());
-            egui::ComboBox::from_label("Viewpoint")
-                .selected_text(vp_label)
-                .show_ui(ui, |ui| {
-                    for vp in &vps {
-                        changed |= ui
-                            .selectable_value(&mut next.viewpoint, vp.id.clone(), &vp.name)
-                            .changed();
-                    }
-                });
-            let r_resp = ui.add(egui::Slider::new(&mut next.radius, 0.05..=0.45).text("Radius"));
-            changed |= r_resp.changed();
-            if changed {
-                editor.edit_source_live(id, false, |k| *k = SourceKind::Illusion(next));
-            }
-            finish_drag(editor, &r_resp);
-        }
+        SourceKind::Pet(cfg) => pet_controls(ui, editor, id, cfg),
+        SourceKind::Illusion(cfg) => illusion_controls(ui, editor, id, cfg),
         _ => {}
     }
 }
 
+fn pet_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    cfg: &lumap_core::pet::PetConfig,
+) {
+    use lumap_core::pet::{PetMood, PetPose};
+    ui.separator();
+    let mut next = cfg.clone();
+    let mut changed = false;
+    let mut discrete = false;
+    egui::ComboBox::from_label("Pose")
+        .selected_text(next.pose.label())
+        .show_ui(ui, |ui| {
+            for p in PetPose::ALL {
+                if ui.selectable_value(&mut next.pose, p, p.label()).changed() {
+                    changed = true;
+                    discrete = true;
+                }
+            }
+        });
+    egui::ComboBox::from_label("Mood")
+        .selected_text(next.mood.label())
+        .show_ui(ui, |ui| {
+            for m in PetMood::ALL {
+                if ui.selectable_value(&mut next.mood, m, m.label()).changed() {
+                    changed = true;
+                    discrete = true;
+                }
+            }
+        });
+    let pos_r = ui
+        .horizontal(|ui| {
+            let r = ui.add(egui::Slider::new(&mut next.position, 0.0..=1.0).text("Path"));
+            midi_learn_button(
+                ui,
+                editor,
+                &format!("/source/{id}/position"),
+                MidiMode::Fader,
+            );
+            r
+        })
+        .inner;
+    changed |= pos_r.changed();
+    let scale_r = ui
+        .horizontal(|ui| {
+            let r = ui.add(egui::Slider::new(&mut next.scale, 0.06..=0.5).text("Scale"));
+            midi_learn_button(ui, editor, &format!("/source/{id}/scale"), MidiMode::Fader);
+            r
+        })
+        .inner;
+    changed |= scale_r.changed();
+    let col_r = ui
+        .horizontal(|ui| {
+            let lbl = ui.label("Pet colour");
+            ui.color_edit_button_rgba_unmultiplied(&mut next.color)
+                .labelled_by(lbl.id)
+        })
+        .inner;
+    changed |= col_r.changed();
+    let (wp_changed, wp_discrete) = pet_waypoints_ui(ui, &mut next.path);
+    changed |= wp_changed;
+    discrete |= wp_discrete;
+    if changed {
+        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Pet(next));
+    }
+    finish_drag(editor, &pos_r);
+    finish_drag(editor, &scale_r);
+    finish_drag(editor, &col_r);
+}
+
+fn pet_waypoints_ui(ui: &mut egui::Ui, path: &mut Vec<[f64; 2]>) -> (bool, bool) {
+    let mut changed = false;
+    let mut discrete = false;
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Path waypoints").weak().small());
+        if ui.small_button("+ Waypoint").clicked() {
+            if path.is_empty() {
+                path.push([0.12, 0.78]);
+                path.push([0.88, 0.78]);
+            } else {
+                let last = path.last().copied().unwrap_or([0.5, 0.78]);
+                path.push([(last[0] + 0.1).min(0.95), last[1]]);
+            }
+            changed = true;
+            discrete = true;
+        }
+        if !path.is_empty() && ui.small_button("Reset path").clicked() {
+            path.clear();
+            changed = true;
+            discrete = true;
+        }
+    });
+    let mut remove_idx = None;
+    for (idx, pt) in path.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(format!("#{}", idx + 1)).weak().small());
+            changed |= ui
+                .add(
+                    egui::DragValue::new(&mut pt[0])
+                        .range(0.0..=1.0)
+                        .speed(0.01)
+                        .prefix("x "),
+                )
+                .changed();
+            changed |= ui
+                .add(
+                    egui::DragValue::new(&mut pt[1])
+                        .range(0.0..=1.0)
+                        .speed(0.01)
+                        .prefix("y "),
+                )
+                .changed();
+            if ui
+                .small_button("×")
+                .on_hover_text("Remove waypoint")
+                .clicked()
+            {
+                remove_idx = Some(idx);
+            }
+        });
+    }
+    if let Some(i) = remove_idx {
+        path.remove(i);
+        changed = true;
+        discrete = true;
+    }
+    (changed, discrete)
+}
+
+fn illusion_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    cfg: &lumap_core::illusion::IllusionConfig,
+) {
+    use lumap_core::illusion::IllusionShape;
+    ui.separator();
+    let mut next = cfg.clone();
+    let mut changed = false;
+    let mut discrete = false;
+    egui::ComboBox::from_label("3D Shape")
+        .selected_text(next.shape.label())
+        .show_ui(ui, |ui| {
+            for s in IllusionShape::ALL {
+                if ui.selectable_value(&mut next.shape, s, s.label()).changed() {
+                    changed = true;
+                    discrete = true;
+                }
+            }
+        });
+    let vps = editor.project.viewpoints.clone();
+    let vp_label = vps
+        .iter()
+        .find(|v| v.id == next.viewpoint)
+        .map_or("(none)", |v| v.name.as_str());
+    egui::ComboBox::from_label("Viewpoint")
+        .selected_text(vp_label)
+        .show_ui(ui, |ui| {
+            for vp in &vps {
+                if ui
+                    .selectable_value(&mut next.viewpoint, vp.id.clone(), &vp.name)
+                    .changed()
+                {
+                    changed = true;
+                    discrete = true;
+                }
+            }
+        });
+    let r_resp = ui
+        .horizontal(|ui| {
+            let r = ui.add(egui::Slider::new(&mut next.radius, 0.05..=0.45).text("Radius"));
+            midi_learn_button(ui, editor, &format!("/source/{id}/radius"), MidiMode::Fader);
+            r
+        })
+        .inner;
+    changed |= r_resp.changed();
+    let ax_r = ui.add(egui::Slider::new(&mut next.position[0], 0.0..=1.0).text("Anchor X"));
+    let ay_r = ui.add(egui::Slider::new(&mut next.position[1], 0.0..=1.0).text("Anchor Y"));
+    let dp_r = ui.add(egui::Slider::new(&mut next.position[2], 0.2..=2.0).text("Depth"));
+    let sp_r = ui
+        .horizontal(|ui| {
+            let r = ui.add(egui::Slider::new(&mut next.spin_speed, -4.0..=4.0).text("Spin speed"));
+            midi_learn_button(
+                ui,
+                editor,
+                &format!("/source/{id}/spin_speed"),
+                MidiMode::Fader,
+            );
+            r
+        })
+        .inner;
+    let col_r = ui
+        .horizontal(|ui| {
+            let lbl = ui.label("Illusion colour");
+            ui.color_edit_button_rgba_unmultiplied(&mut next.color)
+                .labelled_by(lbl.id)
+        })
+        .inner;
+    changed |=
+        ax_r.changed() || ay_r.changed() || dp_r.changed() || sp_r.changed() || col_r.changed();
+    if changed {
+        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Illusion(next));
+    }
+    for r in [&r_resp, &ax_r, &ay_r, &dp_r, &sp_r, &col_r] {
+        finish_drag(editor, r);
+    }
+}
+
 /// Live inspector controls for [`SourceKind::Widget`].
-pub fn widget_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
+pub fn widget_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    kind: &SourceKind,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     use lumap_core::project::{WidgetKind, WidgetStyle};
     let SourceKind::Widget(cfg) = kind else {
         return;
@@ -385,32 +618,89 @@ pub fn widget_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
             for s in WidgetStyle::ALL {
                 if ui.selectable_value(&mut next.style, s, s.label()).changed() {
                     changed = true;
+                    discrete = true;
                 }
             }
         });
+    let w = (ui.available_width() - 12.0).clamp(80.0, 190.0);
     ui.horizontal(|ui| {
         let lbl = ui.label("Title");
-        if ui
-            .text_edit_singleline(&mut next.title)
-            .labelled_by(lbl.id)
-            .changed()
-        {
+        let (r, done) = draft_field(
+            ui,
+            &mut state.draft,
+            &format!("widget-title:{id}"),
+            &next.title,
+            w,
+            "Widget title",
+        );
+        r.labelled_by(lbl.id);
+        if let Some(t) = done {
+            next.title = t;
             changed = true;
+            discrete = true;
         }
     });
     ui.horizontal(|ui| {
         let lbl = ui.label("Text");
-        if ui
-            .text_edit_singleline(&mut next.text)
-            .labelled_by(lbl.id)
-            .changed()
-        {
+        let (r, done) = draft_field(
+            ui,
+            &mut state.draft,
+            &format!("widget-text:{id}"),
+            &next.text,
+            w,
+            "Widget text",
+        );
+        r.labelled_by(lbl.id);
+        if let Some(t) = done {
+            next.text = t;
             changed = true;
+            discrete = true;
         }
     });
+    let col_r = ui
+        .horizontal(|ui| {
+            let lbl = ui.label("Accent colour");
+            ui.color_edit_button_rgba_unmultiplied(&mut next.color)
+                .labelled_by(lbl.id)
+        })
+        .inner;
+    changed |= col_r.changed();
+    if widget_kind_controls(ui, editor, id, &mut next, &mut discrete, state, actions, w) {
+        changed = true;
+    }
+    if changed {
+        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next));
+    }
+    finish_drag(editor, &col_r);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn widget_kind_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    next: &mut lumap_core::project::WidgetConfig,
+    discrete: &mut bool,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    w: f32,
+) -> bool {
+    use lumap_core::project::WidgetKind;
+    let mut changed = false;
     if next.kind == WidgetKind::TimerPomodoro {
         let mut mins = next.minutes as f32;
-        let r = ui.add(egui::Slider::new(&mut mins, 1.0..=90.0).text("Minutes"));
+        let r = ui
+            .horizontal(|ui| {
+                let r = ui.add(egui::Slider::new(&mut mins, 1.0..=90.0).text("Minutes"));
+                midi_learn_button(
+                    ui,
+                    editor,
+                    &format!("/source/{id}/minutes"),
+                    MidiMode::Fader,
+                );
+                r
+            })
+            .inner;
         if r.changed() {
             next.minutes = mins.round().max(1.0) as u32;
             changed = true;
@@ -419,23 +709,41 @@ pub fn widget_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
     } else if next.kind == WidgetKind::Countdown {
         ui.horizontal(|ui| {
             let lbl = ui.label("Target date");
-            if ui
-                .text_edit_singleline(&mut next.target_date)
-                .labelled_by(lbl.id)
-                .changed()
-            {
+            let (r, done) = draft_field(
+                ui,
+                &mut state.draft,
+                &format!("widget-date:{id}"),
+                &next.target_date,
+                w,
+                "YYYY-MM-DD",
+            );
+            r.labelled_by(lbl.id);
+            if let Some(d) = done {
+                next.target_date = d;
                 changed = true;
+                *discrete = true;
             }
         });
     } else if matches!(next.kind, WidgetKind::PhotoFrame | WidgetKind::TodoList) {
         ui.horizontal(|ui| {
             let lbl = ui.label("Local folder / file");
-            if ui
-                .text_edit_singleline(&mut next.path)
-                .labelled_by(lbl.id)
-                .changed()
-            {
+            let (r, done) = draft_field(
+                ui,
+                &mut state.draft,
+                &format!("widget-path:{id}"),
+                &next.path,
+                (w - 56.0).max(56.0),
+                "Path to folder or file",
+            );
+            r.labelled_by(lbl.id);
+            if let Some(p) = done {
+                next.path = p;
                 changed = true;
+                *discrete = true;
+            }
+            if ui.small_button("Browse…").clicked() {
+                actions.browse_widget_path =
+                    Some((id.to_string(), next.kind == WidgetKind::PhotoFrame));
             }
         });
     }
@@ -445,11 +753,9 @@ pub fn widget_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
             .changed()
     {
         changed = true;
-        discrete = true;
+        *discrete = true;
     }
-    if changed {
-        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next));
-    }
+    changed
 }
 
 /// How a banner draws its words: its style, its entrance, its plate and its app colours.

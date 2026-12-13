@@ -4,12 +4,13 @@
 use super::super::super::thumbs::downscale;
 use eframe::egui;
 use lumap_core::project::{
+    widget::{WidgetConfig, WidgetKind},
     BannerLook, ClockFace, DeviceStatus, NowPlaying, PictureFrame, Project, SourceKind,
     NOTICE_IMAGE_PEAK,
 };
 use std::collections::HashMap;
 
-/// Ready-to-drop live widgets offered in the Content Library.
+/// Ready-to-drop live widgets offered in the Content Library (all 16 regular & Ambient widgets).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WidgetPreset {
     NowPlaying,
@@ -20,11 +21,19 @@ pub enum WidgetPreset {
     ClockDigital,
     Notifications,
     NoticeGlow,
+    TimerPomodoro,
+    Countdown,
+    MoonSun,
+    PhotoFrame,
+    QuoteOfDay,
+    TodoList,
+    MessageBoard,
+    WeatherLocal,
 }
 
 impl WidgetPreset {
-    /// Every widget preset, in library order.
-    pub const ALL: [Self; 8] = [
+    /// Every widget preset (all 16 unified across regular & Ambient), in library order.
+    pub const ALL: [Self; 16] = [
         Self::NowPlaying,
         Self::DeviceStatus,
         Self::ClockPulse,
@@ -33,11 +42,36 @@ impl WidgetPreset {
         Self::ClockDigital,
         Self::Notifications,
         Self::NoticeGlow,
+        Self::TimerPomodoro,
+        Self::Countdown,
+        Self::MoonSun,
+        Self::PhotoFrame,
+        Self::QuoteOfDay,
+        Self::TodoList,
+        Self::MessageBoard,
+        Self::WeatherLocal,
     ];
+
+    const fn widget_kind(self) -> Option<WidgetKind> {
+        match self {
+            Self::TimerPomodoro => Some(WidgetKind::TimerPomodoro),
+            Self::Countdown => Some(WidgetKind::Countdown),
+            Self::MoonSun => Some(WidgetKind::MoonSun),
+            Self::PhotoFrame => Some(WidgetKind::PhotoFrame),
+            Self::QuoteOfDay => Some(WidgetKind::QuoteOfDay),
+            Self::TodoList => Some(WidgetKind::TodoList),
+            Self::MessageBoard => Some(WidgetKind::MessageBoard),
+            Self::WeatherLocal => Some(WidgetKind::WeatherLocal),
+            _ => None,
+        }
+    }
 
     /// Tile label.
     #[must_use]
     pub fn label(self) -> &'static str {
+        if let Some(kind) = self.widget_kind() {
+            return kind.label();
+        }
         match self {
             Self::NowPlaying => "Now playing",
             Self::DeviceStatus => "Device status",
@@ -47,12 +81,16 @@ impl WidgetPreset {
             Self::ClockDigital => "Clock with digits",
             Self::Notifications => "Notifications banner",
             Self::NoticeGlow => "Notifications glow",
+            _ => unreachable!(),
         }
     }
 
     /// Hover hint explaining where the widget works best.
     #[must_use]
     pub fn blurb(self) -> &'static str {
+        if let Some(kind) = self.widget_kind() {
+            return kind.description();
+        }
         match self {
             Self::NowPlaying => {
                 "Shows the track playing on your laptop, live spectrum visualizer, and speaker volume."
@@ -68,12 +106,20 @@ impl WidgetPreset {
                 "Scrolls incoming computer notifications across a dark band with optional framed photos."
             }
             Self::NoticeGlow => "Ambient halo that swells gently on a far surface whenever a notification arrives.",
+            _ => unreachable!(),
         }
     }
 
     /// Builds a [`SourceKind`] sized to `surface` when placed from the library.
     #[must_use]
     pub fn source_kind(self, project: &Project, surface: &str) -> SourceKind {
+        if let Some(kind) = self.widget_kind() {
+            return SourceKind::Widget(WidgetConfig {
+                kind,
+                title: kind.default_title().into(),
+                ..WidgetConfig::default()
+            });
+        }
         let wide =
             super::super::super::state::ambient::shape_of(project, surface).unwrap_or(0.0) as f32;
         match self {
@@ -136,6 +182,7 @@ impl WidgetPreset {
                 images: true,
                 style: BannerLook::default().style,
             },
+            _ => unreachable!(),
         }
     }
 }

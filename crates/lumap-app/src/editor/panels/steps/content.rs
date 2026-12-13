@@ -8,11 +8,14 @@ use super::super::super::{Editor, Selection};
 use super::super::{describe, Actions, PanelState};
 pub use super::content_drop::canvas_drop;
 pub(super) use super::content_drop::grid;
-use super::content_drop::{filters, source_menu};
+use super::content_drop::{filters, header_add_menu, source_menu};
 use super::content_previews::{look_preview, pattern_preview, tile_response};
-use super::content_widgets::{self, WidgetPreset};
+use super::content_widgets;
+pub use super::content_widgets::WidgetPreset;
 use eframe::egui::{self, RichText};
+use lumap_core::illusion::{IllusionConfig, IllusionShape};
 use lumap_core::looks::LOOKS;
+use lumap_core::pet::PetConfig;
 use lumap_core::project::{
     GeneratorCategory, PaintInput, RoomEffect, Source, SourceKind, TestPattern, OWN_SOURCE,
 };
@@ -46,6 +49,10 @@ pub enum Tile {
     Room(RoomEffect),
     /// Paint drawn on the wall with a light or a hand.
     Paint(PaintInput),
+    /// Built-in procedural Mote creature.
+    Pet,
+    /// Built-in view-dependent 3D illusion object.
+    Illusion(IllusionShape),
     /// The live camera.
     Camera,
 }
@@ -58,13 +65,15 @@ pub enum Filter {
     All,
     /// Built-in animated looks, grouped by category.
     Looks,
-    /// Live clocks, now-playing, device status, and notifications widgets.
+    /// All 16 unified regular & Ambient widgets.
     Widgets,
-    /// Room-aware effects, paint with light/hand, camera, and scanned room features.
+    /// Room-aware effects, paint with light/hand, and scanned room features.
     RoomEffects,
-    /// Media and live inputs already in the show.
+    /// Procedural Mote Pet and 3D illusions.
+    Creatures3d,
+    /// User project media and live inputs (Camera, Spout).
     Media,
-    /// Test patterns and white.
+    /// Test patterns and white solid.
     Patterns,
 }
 
@@ -173,6 +182,7 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
                     effect: *effect,
                     color: [1.0, 1.0, 1.0, 1.0],
                     speed: 1.0,
+                    text: String::new(),
                 }
             }
             Tile::Paint(input) => {
@@ -188,6 +198,17 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
                     fade_seconds: 0.0,
                 }
             }
+            Tile::Pet => SourceKind::Pet(PetConfig::default()),
+            Tile::Illusion(shape) => SourceKind::Illusion(IllusionConfig {
+                shape: *shape,
+                viewpoint: editor
+                    .project
+                    .viewpoints
+                    .first()
+                    .map(|v| v.id.clone())
+                    .unwrap_or_default(),
+                ..IllusionConfig::default()
+            }),
             Tile::Camera => SourceKind::Camera {
                 device: String::new(),
             },
@@ -378,51 +399,33 @@ pub fn library_contents(
 ) {
     ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Browse").weak().small());
+        ui.label(RichText::new("Asset browser").weak().small());
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.menu_button("+ generator", |ui| {
-                super::super::looks::generator_menu(ui, editor);
-            });
-            if ui
-                .small_button("+ clock")
-                .on_hover_text("Add a live vector/digital clock source")
-                .clicked()
-            {
-                let cid = editor.fresh_id("clock");
-                let source = Source {
-                    id: cid.clone(),
-                    kind: SourceKind::Clock {
-                        face: lumap_core::project::ClockFace::Analog,
-                        seconds: true,
-                        hours24: true,
-                        color: [1.0; 4],
-                        glow: 0.0,
-                        wide: false,
-                    },
-                };
-                editor.edit(|p| p.sources.push(source));
-                editor.open_new_sources();
-                editor.selection = Selection::Source(cid);
-            }
-            if ui
-                .small_button("+ media")
-                .on_hover_text("Video, images, GIFs")
-                .clicked()
-            {
-                actions.add_media = true;
-            }
+            header_add_menu(ui, editor, &state.spout_sender, actions);
         });
     });
-    let target_text = match &editor.selection {
+    let apply_to_text = match &editor.selection {
         Selection::Surface { id, .. } => {
-            format!("Click a tile to put it on {id}, or drag it onto any surface.")
+            let count = editor.selected_surfaces().len();
+            if count > 1 {
+                format!("Apply to: {count} surfaces (or drag onto canvas)")
+            } else {
+                format!("Apply to: {id} (or drag onto canvas)")
+            }
         }
-        _ => {
-            "Click a tile to put it on every surface of this projector, or drag it onto one.".into()
-        }
+        _ => super::map::current_projector(editor, canvas).map_or_else(
+            || "Apply to: No projector yet".into(),
+            |out| format!("Apply to: All on {out} (or drag onto surface)"),
+        ),
     };
     let target_ids = targets(editor, canvas);
-    ui.label(RichText::new(target_text).weak().small());
+    crate::theme::card_frame().show(ui, |ui| {
+        ui.label(
+            RichText::new(apply_to_text)
+                .small()
+                .color(crate::theme::SIGNAL),
+        );
+    });
     warnings_summary(ui, editor, &target_ids);
     super::content_features::best_text_hint(ui, editor);
     ui.add_space(4.0);
@@ -451,14 +454,6 @@ pub fn library_contents(
         .auto_shrink([false, true])
         .show(ui, |ui| {
             let filter = state.library.filter;
-            let has_ready_scan = !editor.scans.ready().is_empty();
-            if has_ready_scan && filter == Filter::All {
-                let (s, c) = super::room::library_section(ui, editor, canvas, &query);
-                shown_any |= s;
-                if c.is_some() {
-                    clicked = c;
-                }
-            }
             if matches!(filter, Filter::All | Filter::Looks) {
                 let cats: Vec<(GeneratorCategory, Vec<usize>)> = GeneratorCategory::ALL
                     .into_iter()
@@ -547,30 +542,82 @@ pub fn library_contents(
                     });
                 }
             }
+            if matches!(filter, Filter::All | Filter::Creatures3d) {
+                let show_pet = matches_query(&query, "Mote Pet", "creature mascot pet interactive");
+                let shapes: Vec<IllusionShape> = IllusionShape::ALL
+                    .into_iter()
+                    .filter(|s| matches_query(&query, s.label(), "3d illusion perspective globe box sprite"))
+                    .collect();
+                if show_pet || !shapes.is_empty() {
+                    shown_any = true;
+                    crate::theme::section_header(
+                        ui,
+                        &format!("Creatures & 3D ({})", usize::from(show_pet) + shapes.len()),
+                    );
+                    grid(ui, |ui| {
+                        if show_pet {
+                            let (r, _) = tile_response(
+                                ui,
+                                &Tile::Pet,
+                                "Mote Pet",
+                                "Interactive room mascot with poses and moods",
+                                |_| None,
+                            );
+                            if r.clicked() {
+                                clicked = Some(Tile::Pet);
+                            }
+                        }
+                        for shape in shapes {
+                            let (r, _) = tile_response(
+                                ui,
+                                &Tile::Illusion(shape),
+                                shape.label(),
+                                "Perspective-warped 3D illusion for an audience viewpoint",
+                                |_| None,
+                            );
+                            if r.clicked() {
+                                clicked = Some(Tile::Illusion(shape));
+                            }
+                        }
+                    });
+                }
+            }
+            if matches!(filter, Filter::All | Filter::RoomEffects) {
+                let (s, c) = super::room::library_section(ui, editor, canvas, &query);
+                shown_any |= s;
+                if c.is_some() {
+                    clicked = c;
+                }
+            }
             if matches!(filter, Filter::All | Filter::Media) {
                 let media: Vec<(String, bool, String)> = editor
                     .project
                     .sources
                     .iter()
-                    .filter(|s| !s.id.starts_with(OWN_SOURCE))
+                    .filter(|s| {
+                        !s.id.starts_with(OWN_SOURCE)
+                            && !s.id.starts_with("look-")
+                            && !matches!(s.kind, SourceKind::TestPattern { .. } | SourceKind::Solid { .. })
+                    })
                     .filter_map(|s| {
                         let desc = describe(&s.kind);
                         matches_query(&query, &s.id, &desc).then(|| {
                             (
                                 s.id.clone(),
-                                matches!(s.kind, SourceKind::Spout { .. }),
+                                matches!(s.kind, SourceKind::Spout { .. } | SourceKind::Camera { .. }),
                                 desc,
                             )
                         })
                     })
                     .collect();
-                if !media.is_empty() || query.is_empty() {
+                let show_cam = matches_query(&query, "Camera", "live input webcam video");
+                if !media.is_empty() || show_cam || query.is_empty() {
                     shown_any = true;
                     crate::theme::section_header(ui, "In this show");
                     if media.is_empty() {
                         ui.label(
                             RichText::new(
-                                "Nothing yet. Add media, or drop files anywhere on the window.",
+                                "No user media yet. Use + Add or drop video/images onto the window.",
                             )
                             .weak()
                             .small(),
@@ -596,7 +643,7 @@ pub fn library_contents(
                         }
                     });
                 }
-                if query.is_empty() {
+                if query.is_empty() || show_cam {
                     ui.horizontal(|ui| {
                         if ui.button("Add media…").clicked() {
                             actions.add_media = true;
@@ -606,6 +653,20 @@ pub fn library_contents(
                         }
                     });
                     crate::theme::section_header(ui, "Live input");
+                    if show_cam {
+                        grid(ui, |ui| {
+                            let (r, _) = tile_response(
+                                ui,
+                                &Tile::Camera,
+                                "Camera",
+                                "Live camera video feed",
+                                |_| None,
+                            );
+                            if r.clicked() {
+                                clicked = Some(Tile::Camera);
+                            }
+                        });
+                    }
                     ui.horizontal_wrapped(|ui| {
                         let label = ui.label("New Spout sender");
                         let w = (ui.available_width() - 12.0).clamp(90.0, 160.0);
@@ -622,13 +683,6 @@ pub fn library_contents(
                             });
                         }
                     });
-                }
-            }
-            if (filter == Filter::All && !has_ready_scan) || filter == Filter::RoomEffects {
-                let (s, c) = super::room::library_section(ui, editor, canvas, &query);
-                shown_any |= s;
-                if c.is_some() {
-                    clicked = c;
                 }
             }
             if matches!(filter, Filter::All | Filter::Patterns) {

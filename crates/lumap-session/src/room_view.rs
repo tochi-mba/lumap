@@ -53,6 +53,35 @@ pub fn preferred_room_view(
     )
 }
 
+/// Resolves the preferred camera view for a room scan, honoring any linked `Project::viewpoints`
+/// camera slot before falling back to [`preferred_room_view`].
+#[must_use]
+pub fn preferred_room_view_for<'a>(
+    scan: &'a ScanData,
+    viewpoints: &[lumap_core::illusion::IllusionViewpoint],
+) -> (
+    &'a ProjectorMap,
+    lumap_vision::depth::Steps,
+    u32,
+    u32,
+    Option<&'a str>,
+) {
+    for vp in viewpoints {
+        if let Some(cam_id) = &vp.camera_id {
+            if let Some((id, aux)) = scan.views.get_key_value(cam_id) {
+                return (
+                    &aux.map,
+                    lumap_vision::depth::steps(&aux.corr),
+                    aux.corr.cam_w,
+                    aux.corr.cam_h,
+                    Some(id.as_str()),
+                );
+            }
+        }
+    }
+    preferred_room_view(scan)
+}
+
 /// Returns `(camera_id, white_photo)` for the active Audience camera view when present (used by the
 /// editor preview and phone remote).
 #[must_use]
@@ -108,7 +137,8 @@ impl RoomViews {
             let current = self.meshes.get(output).map(|m| &m.0);
             match scan {
                 Some(scan) if current.is_none_or(|c| !Arc::ptr_eq(c, &scan)) => {
-                    let (map, steps, cw, ch, _) = preferred_room_view(&scan);
+                    let (map, steps, cw, ch, _) =
+                        preferred_room_view_for(&scan, &editor.project.viewpoints);
                     let share = lumap_vision::room_view::mesh(map, &steps, cw, ch);
                     editor
                         .sources

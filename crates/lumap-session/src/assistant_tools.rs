@@ -234,6 +234,7 @@ fn pick_theme(prompt: &str, projector: &str) -> (&'static str, Vec<SourceKind>) 
                     effect: RoomEffect::Snow,
                     color: [0.82, 0.92, 1.0, 1.0],
                     speed: 0.8,
+                    text: String::new(),
                 },
                 look_source("Kintsugi moon", 0.6),
             ],

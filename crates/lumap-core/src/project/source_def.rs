@@ -67,6 +67,9 @@ pub enum SourceKind {
         /// Animation speed multiplier.
         #[serde(default = "default_one_f32")]
         speed: f32,
+        /// Custom text for the `Letters` falling glyphs effect (empty uses the built-in poem).
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        text: String,
     },
     /// Strokes painted on the wall with a light or a hand, seen through the camera.
     Paint {

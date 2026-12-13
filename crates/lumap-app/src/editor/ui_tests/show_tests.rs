@@ -215,13 +215,8 @@ fn opening_a_show_keeps_the_controllers_running() {
     let path = dir.path().join("other.lumap.toml");
     demo_project().save(&path).unwrap();
     let mut h = harness(Editor::new(demo_project(), None));
-    h.state_mut().editor.set_osc_port(free_udp_port());
-    let free_tcp = std::net::TcpListener::bind("0.0.0.0:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    h.state_mut().editor.set_remote_port(free_tcp).unwrap();
+    h.state_mut().editor.start_ephemeral_osc();
+    h.state_mut().editor.start_ephemeral_remote();
     let osc = h.state().editor.osc.as_ref().unwrap().local_addr();
     let remote = h.state().editor.remote.as_ref().unwrap().addr();
     h.state_mut().perform(Pending::Open(path));
@@ -291,14 +286,6 @@ fn the_top_bar_never_draws_over_the_step_tabs() {
             }
         }
     }
-}
-
-fn free_udp_port() -> u16 {
-    std::net::UdpSocket::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
 }
 
 #[test]
@@ -658,7 +645,8 @@ fn source_inspector_transport_and_generator_controls() {
     // Generators from the menu, with the pattern combo.
     h.state_mut().editor.selection = Selection::None;
     settle(&mut h);
-    click(&mut h, "+ generator");
+    click(&mut h, "+ Add");
+    click(&mut h, "Generator");
     h.get_all_by_label("Classic").next().unwrap().click();
     settle(&mut h);
     click(&mut h, "Generator: Plasma");
@@ -700,6 +688,7 @@ fn crop_preview_drags_and_resets() {
     design_surfaces(&mut h);
     click(&mut h, "right");
     click(&mut h, "wall-right");
+    click(&mut h, "Transform");
     click(&mut h, "Crop");
     // wall-right uses the right part of its content; drag the crop box's bottom-right
     // handle (the preview's corner) inward.

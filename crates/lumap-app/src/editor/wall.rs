@@ -55,6 +55,7 @@ pub fn tools(
     let Some(scan) = scan else {
         state.tool = Tool::Edit;
         state.picked = None;
+        state.wand_seed = None;
         return false;
     };
     let size = (f64::from(scan.photo.width), f64::from(scan.photo.height));
@@ -123,7 +124,11 @@ pub fn tools(
             if state.tool == Tool::Pin {
                 consumed = put_pin(editor, n);
             } else if state.tool == Tool::Pick {
-                state.picked = lumap_vision::wand::pick(&scan.photo, px, 24.0);
+                state.wand_seed = Some(px);
+                state.picked =
+                    lumap_vision::wand::pick(&scan.photo, px, state.wand_tolerance).map(|o| {
+                        lumap_vision::wand::trim_outline(&o, state.wand_trim_px, size.0, size.1)
+                    });
                 if state.picked.is_none() {
                     editor.status = "Nothing to pick there: click inside an object.".into();
                 }
@@ -179,8 +184,60 @@ pub fn tools(
                 });
             });
     }
+    if state.tool == Tool::Pick {
+        pick_surface_bar(ui.ctx(), state, map, scan, size);
+    } else {
+        state.wand_seed = None;
+    }
     popups(ui, editor, state, map, output, scan, size);
     consumed
+}
+
+fn pick_surface_bar(
+    ctx: &egui::Context,
+    state: &mut CanvasState,
+    map: &Mapping,
+    scan: &ScanData,
+    size: (f64, f64),
+) {
+    let mut changed = false;
+    let mut done = false;
+    egui::Area::new(egui::Id::unique("lumap-pick-surface-bar"))
+        .fixed_pos(map.rect.left_top() + egui::vec2(12.0, 28.0))
+        .order(egui::Order::Foreground)
+        .show(ctx, |ui| {
+            crate::theme::toast_frame(false).show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.strong("Pick Surface");
+                    changed |= ui
+                        .add(
+                            egui::Slider::new(&mut state.wand_tolerance, 4.0..=80.0)
+                                .text("Tolerance"),
+                        )
+                        .changed();
+                    changed |= ui
+                        .add(
+                            egui::Slider::new(&mut state.wand_trim_px, -10.0..=10.0)
+                                .suffix(" px")
+                                .text("Edge trim"),
+                        )
+                        .changed();
+                    if ui.small_button("Done").clicked() {
+                        done = true;
+                    }
+                });
+            });
+        });
+    if done {
+        state.tool = Tool::Edit;
+        state.picked = None;
+        state.wand_seed = None;
+    } else if changed {
+        if let Some(seed) = state.wand_seed {
+            state.picked = lumap_vision::wand::pick(&scan.photo, seed, state.wand_tolerance)
+                .map(|o| lumap_vision::wand::trim_outline(&o, state.wand_trim_px, size.0, size.1));
+        }
+    }
 }
 
 /// Puts a pin where the wall photo was clicked, on the selected surface. True when it did.
@@ -338,6 +395,7 @@ fn popups(
             });
         if close {
             state.picked = None;
+            state.wand_seed = None;
         }
     }
 }

@@ -24,6 +24,8 @@ fn rich_cross_referenced_project() -> Project {
         ],
         white_ref: None,
         black_ref: None,
+        camera_id: None,
+        azimuth_deg: None,
     });
     p.sources.push(Source {
         id: "room-fx".into(),
@@ -32,6 +34,7 @@ fn rich_cross_referenced_project() -> Project {
             effect: RoomEffect::Snow,
             color: [1.0; 4],
             speed: 1.0,
+            text: String::new(),
         },
     });
     p.sources.push(Source {

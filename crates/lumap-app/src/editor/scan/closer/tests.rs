@@ -378,6 +378,7 @@ fn the_scan_closer_button_starts_a_check_and_its_skip_button_ends_it() {
     click(&mut h, "Design");
     click(&mut h, "Surfaces");
     click(&mut h, "white-box");
+    click(&mut h, "Transform");
     click(&mut h, sheet::SCAN_CLOSER);
     assert!(h.state().live.closer.busy());
     assert!(h.state().live.closer.manual);

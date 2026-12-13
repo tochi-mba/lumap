@@ -313,6 +313,7 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
     // Design Surfaces -> scanned surface lab-check controls.
     design_surfaces(&mut h);
     click(&mut h, "wall-left");
+    click(&mut h, "Transform");
     for label in ["Look closer", "Slowly, for daylight", "Check the outline"] {
         assert!(
             h.query_by_label(label).is_some(),
@@ -320,12 +321,15 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
         );
     }
 
-    // Design Library -> `+ clock`.
+    // Design Library -> `+ Add` menu exposes `Clock`.
     design_library(&mut h);
+    click(&mut h, "+ Add");
     assert!(
-        h.query_by_label("+ clock").is_some(),
-        "missing Content control `+ clock`"
+        h.query_by_label("Clock").is_some(),
+        "missing Content control `Clock` inside `+ Add`"
     );
+    h.key_press(egui::Key::Escape);
+    settle(&mut h);
 
     // Ambient -> controls & Adapt to room light.
     workspace(&mut h, "Ambient");

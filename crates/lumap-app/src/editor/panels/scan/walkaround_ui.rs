@@ -78,7 +78,12 @@ fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> (Gray, Gray, Corr
 
 /// Renders the Walkaround (1 camera) controls & 3D orbitable room preview inside Setup.
 #[allow(clippy::too_many_lines)]
-pub fn section(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, state: &mut PanelState) {
+pub fn section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    hub: &mut CameraHub,
+    state: &mut PanelState,
+) {
     ui.separator();
     egui::CollapsingHeader::new("Walkaround (1 camera)")
         .default_open(true)
@@ -162,6 +167,13 @@ pub fn section(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, state: &
                         .changed()
                     {
                         wk.toggle_seat(&last_id, is_seat);
+                        if is_seat {
+                            if let Some(spot) = wk.spots.iter().find(|s| s.id == last_id) {
+                                editor.upsert_viewpoint(viewpoint_from_walkaround_spot(spot));
+                            }
+                        } else {
+                            editor.remove_viewpoint(&last_id);
+                        }
                     }
                     let first_seat = wk
                         .spots
@@ -262,5 +274,44 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
             5.5,
             Stroke::new(1.5, Color32::from_rgba_unmultiplied(245, 245, 245, 180)),
         );
+    }
+}
+
+fn viewpoint_from_walkaround_spot(
+    spot: &WalkaroundSpot,
+) -> lumap_core::illusion::IllusionViewpoint {
+    let mut pairs = Vec::new();
+    let (cw, ch) = (f64::from(spot.corr.cam_w), f64::from(spot.corr.cam_h));
+    let (pw, ph) = (
+        f64::from(spot.corr.proj_w.max(1)),
+        f64::from(spot.corr.proj_h.max(1)),
+    );
+    for (u, v) in [(0.2, 0.2), (0.8, 0.2), (0.8, 0.8), (0.2, 0.8)] {
+        if let Some(p) = spot
+            .corr
+            .sample(lumap_core::geom::Vec2::new(u * cw, v * ch))
+        {
+            pairs.push((
+                [u, v],
+                [(p.x / pw).clamp(0.0, 1.0), (p.y / ph).clamp(0.0, 1.0)],
+            ));
+        }
+    }
+    if pairs.len() < 4 {
+        pairs = vec![
+            ([0.0, 0.0], [0.0, 0.0]),
+            ([1.0, 0.0], [1.0, 0.0]),
+            ([1.0, 1.0], [1.0, 1.0]),
+            ([0.0, 1.0], [0.0, 1.0]),
+        ];
+    }
+    lumap_core::illusion::IllusionViewpoint {
+        id: spot.id.clone(),
+        name: spot.label.clone(),
+        pairs,
+        white_ref: None,
+        black_ref: None,
+        camera_id: None,
+        azimuth_deg: Some(spot.azimuth_deg),
     }
 }

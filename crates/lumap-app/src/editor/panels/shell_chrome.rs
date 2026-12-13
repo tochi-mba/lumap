@@ -14,6 +14,7 @@ pub fn coach(
     state: &mut PanelState,
     r: &crate::editor::state::Readiness,
     monitors: usize,
+    current_output: Option<&str>,
     actions: &mut Actions,
 ) {
     if state.coach_dismissed {
@@ -66,11 +67,13 @@ pub fn coach(
                             }
                         }
                         Workspace::Design if !r.map_done() => {
-                            if let Some(first) =
-                                editor.project.outputs.first().map(|o| o.id.clone())
+                            if let Some(out) = current_output
+                                .filter(|o| editor.project.output(o).is_some())
+                                .map(str::to_string)
+                                .or_else(|| editor.project.outputs.first().map(|o| o.id.clone()))
                             {
                                 if ui.button("Add your first surface").clicked() {
-                                    editor.add_surface(&first);
+                                    editor.add_surface(&out);
                                 }
                             }
                         }

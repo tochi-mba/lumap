@@ -3,13 +3,9 @@
 
 use super::super::{camera::CameraHub, Editor, MonitorInfo, Selection};
 use super::shell::Workspace;
-use super::{
-    apply_source_drag, describe, draft_field, finish_drag, rename_box, Actions, DesignTab,
-    PanelState,
-};
+use super::{describe, rename_box, Actions, DesignTab, PanelState};
 use crate::editor::scan::align::sheet as align_sheet;
 use eframe::egui::{self, Color32, RichText};
-use lumap_core::project::{GeneratorKind, SourceKind, TestPattern};
 
 /// Right-hand panel for the active workspace or selected object.
 ///
@@ -22,6 +18,7 @@ pub fn inspector(
     camera: &mut CameraHub,
     state: &mut PanelState,
     comp_ui: &mut crate::editor::canvas::CompanionUiState,
+    current_output: Option<&str>,
     actions: &mut Actions,
 ) {
     let vp_w = ui.ctx().content_rect().width();
@@ -43,40 +40,29 @@ pub fn inspector(
                     );
                     if lock_right_rail {
                         selection_chip(ui, editor, state);
-                        workspace_inspector(ui, editor, state, comp_ui, actions);
+                        workspace_inspector(ui, editor, state, comp_ui, current_output, actions);
                         return;
                     }
                     match editor.selection.clone() {
-                        Selection::None => workspace_inspector(ui, editor, state, comp_ui, actions),
+                        Selection::None => {
+                            workspace_inspector(
+                                ui,
+                                editor,
+                                state,
+                                comp_ui,
+                                current_output,
+                                actions,
+                            );
+                        }
                         Selection::Output(id) => {
-                            state.return_to_surface = None;
                             super::steps::setup::projector_inspector(
                                 ui, editor, &id, monitors, state, actions,
                             );
                         }
                         Selection::Surface { id, mask } => {
-                            state.return_to_surface = None;
-                            super::steps::map::surface_panel(ui, editor, &id, mask, state, actions);
-                            if state.workspace == Workspace::Design {
-                                if let Some(source_id) =
-                                    editor.project.surface(&id).map(|s| s.source.clone())
-                                {
-                                    if let Some(kind) =
-                                        editor.project.source(&source_id).map(|s| s.kind.clone())
-                                    {
-                                        ui.add_space(4.0);
-                                        egui::CollapsingHeader::new("Content settings")
-                                            .id_salt(("surface-content-settings", &id, &source_id))
-                                            .default_open(state.design_tab == DesignTab::Library)
-                                            .show(ui, |ui| {
-                                                source_settings(
-                                                    ui, editor, &source_id, camera, state, actions,
-                                                    &kind,
-                                                );
-                                            });
-                                    }
-                                }
-                            }
+                            super::steps::map::surface_panel(
+                                ui, editor, &id, mask, camera, state, actions,
+                            );
                         }
                         Selection::Source(id) => {
                             source_inspector(ui, editor, &id, camera, state, actions);
@@ -114,7 +100,6 @@ fn selection_chip(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState
             {
                 editor.selection = Selection::None;
                 editor.extra_selected.clear();
-                state.return_to_surface = None;
             }
         });
     });
@@ -171,8 +156,15 @@ fn workspace_inspector(
     editor: &mut Editor,
     state: &mut PanelState,
     comp_ui: &mut crate::editor::canvas::CompanionUiState,
+    current_output: Option<&str>,
     actions: &mut Actions,
 ) {
+    let active_output = || {
+        current_output
+            .filter(|o| editor.project.output(o).is_some())
+            .map(str::to_string)
+            .or_else(|| editor.project.outputs.first().map(|o| o.id.clone()))
+    };
     match state.workspace {
         Workspace::Rig => rig_inspector(ui, editor, actions),
         Workspace::Design if state.design_tab == DesignTab::Library => {
@@ -183,7 +175,7 @@ fn workspace_inspector(
                 "Room effects like Snow that settles cover the whole wall automatically; other \
                  tiles fill the selected surface (or create one if empty).",
             );
-            if let Some(out) = editor.project.outputs.first().map(|o| o.id.clone()) {
+            if let Some(out) = active_output() {
                 if !editor.open_outputs.iter().any(|o| o == &out)
                     && ui.button(format!("Open {out} window")).clicked()
                 {
@@ -198,9 +190,9 @@ fn workspace_inspector(
                 "Select a surface",
                 "Click one on the canvas or in the list, then drag its corners onto the wall.",
             );
-            if let Some(first) = editor.project.outputs.first().map(|o| o.id.clone()) {
+            if let Some(out) = active_output() {
                 if ui.button("Add surface").clicked() {
-                    editor.add_surface(&first);
+                    editor.add_surface(&out);
                 }
             }
             if !editor.project.surfaces.is_empty() {
@@ -234,197 +226,6 @@ fn workspace_inspector(
 }
 
 /// Inspector for a source: preview, transport, generator and file settings.
-#[allow(clippy::too_many_lines)]
-pub(in crate::editor::panels) fn source_settings(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    id: &str,
-    camera: &mut CameraHub,
-    state: &mut PanelState,
-    actions: &mut Actions,
-    kind: &SourceKind,
-) {
-    match kind {
-        SourceKind::Generator {
-            pattern,
-            speed,
-            color,
-        } => {
-            ui.separator();
-            let mut chosen = *pattern;
-            egui::ComboBox::from_label("Pattern")
-                .selected_text(chosen.label())
-                .show_ui(ui, |ui| {
-                    for g in GeneratorKind::ALL {
-                        ui.selectable_value(&mut chosen, g, g.label());
-                    }
-                });
-            if chosen != *pattern {
-                editor.edit_source(id, |k| {
-                    if let SourceKind::Generator { pattern, .. } = k {
-                        *pattern = chosen;
-                    }
-                });
-            }
-            let mut sp = *speed;
-            let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Animation speed"));
-            apply_source_drag(editor, id, &r, |k| {
-                if let SourceKind::Generator { speed, .. } = k {
-                    *speed = sp;
-                }
-            });
-            let mut c = *color;
-            ui.horizontal(|ui| {
-                let label = ui.label("Tint");
-                let cr = ui
-                    .color_edit_button_rgba_unmultiplied(&mut c)
-                    .labelled_by(label.id);
-                if cr.changed()
-                    && c.iter()
-                        .zip(color.iter())
-                        .any(|(a, b)| (a - b).abs() > f32::EPSILON)
-                {
-                    editor.edit_source_live(id, false, |k| {
-                        if let SourceKind::Generator { color, .. } = k {
-                            *color = c;
-                        }
-                    });
-                }
-                finish_drag(editor, &cr);
-            });
-        }
-        SourceKind::Sequence { fps, path, .. } => {
-            ui.separator();
-            ui.label(format!("Path: {path}"));
-            if !path.to_ascii_lowercase().ends_with(".gif") {
-                let mut f = *fps;
-                let r = ui.add(egui::Slider::new(&mut f, 1.0..=120.0).text("Frames per second"));
-                apply_source_drag(editor, id, &r, |k| {
-                    if let SourceKind::Sequence { fps, .. } = k {
-                        *fps = f;
-                    }
-                });
-            }
-        }
-        SourceKind::Video { path, .. } | SourceKind::Image { path } => {
-            ui.separator();
-            ui.label(format!("Path: {path}"));
-            if matches!(kind, SourceKind::Video { .. }) && !state.ffmpeg_ok {
-                ui.colored_label(
-                    crate::theme::LIVE,
-                    "ffmpeg not found: this video cannot play. Set its path in Menu → Settings.",
-                );
-            }
-        }
-        SourceKind::Solid { color } => {
-            ui.separator();
-            let mut c = *color;
-            ui.horizontal(|ui| {
-                let label = ui.label("Colour");
-                let cr = ui
-                    .color_edit_button_rgba_unmultiplied(&mut c)
-                    .labelled_by(label.id);
-                if cr.changed()
-                    && c.iter()
-                        .zip(color.iter())
-                        .any(|(a, b)| (a - b).abs() > f32::EPSILON)
-                {
-                    editor.edit_source_live(id, false, |k| {
-                        if let SourceKind::Solid { color } = k {
-                            *color = c;
-                        }
-                    });
-                    editor.reload_sources();
-                }
-                finish_drag(editor, &cr);
-            });
-        }
-        SourceKind::TestPattern { pattern } => {
-            ui.separator();
-            let mut chosen = *pattern;
-            let pattern_label = |p: TestPattern| match p {
-                TestPattern::Grid => "Grid",
-                TestPattern::Bars => "Colour bars",
-                TestPattern::Checker => "Checkerboard",
-                TestPattern::Ramp => "Grey ramp",
-            };
-            egui::ComboBox::from_label("Test pattern")
-                .selected_text(pattern_label(chosen))
-                .show_ui(ui, |ui| {
-                    for p in [
-                        TestPattern::Grid,
-                        TestPattern::Bars,
-                        TestPattern::Checker,
-                        TestPattern::Ramp,
-                    ] {
-                        ui.selectable_value(&mut chosen, p, pattern_label(p));
-                    }
-                });
-            if chosen != *pattern {
-                editor.edit_source(id, |k| {
-                    if let SourceKind::TestPattern { pattern } = k {
-                        *pattern = chosen;
-                    }
-                });
-            }
-        }
-        SourceKind::Spout { sender } => {
-            ui.separator();
-            ui.horizontal(|ui| {
-                let label = ui.label("Spout sender");
-                let w = (ui.available_width() - 12.0).clamp(80.0, 180.0);
-                let (r, done) = draft_field(
-                    ui,
-                    &mut state.draft,
-                    &format!("spout:{id}"),
-                    sender,
-                    w,
-                    "Active sender (leave empty)",
-                );
-                r.labelled_by(label.id).on_hover_text(
-                    "Name of the Windows Spout sender to receive, or blank for the active sender.",
-                );
-                if let Some(next_sender) = done {
-                    editor.edit_source(id, |k| {
-                        if let SourceKind::Spout { sender } = k {
-                            *sender = next_sender;
-                        }
-                    });
-                }
-            });
-        }
-        SourceKind::Camera { .. } | SourceKind::Room { .. } | SourceKind::Paint { .. } => {
-            super::steps::room::controls(ui, editor, id, kind, camera, state, actions);
-        }
-        SourceKind::Clock { .. } => {
-            super::steps::ambient::clock_controls(ui, editor, id, kind);
-        }
-        SourceKind::NoticeGlow { .. } => {
-            super::steps::ambient::notice_glow_controls(ui, editor, id, kind);
-        }
-        SourceKind::Notifications { .. } => {
-            super::steps::ambient::notice_controls(ui, editor, id, kind);
-        }
-        SourceKind::DeviceStatus(_) => {
-            super::steps::status::controls(ui, editor, id, kind);
-        }
-        SourceKind::NowPlaying(_) => {
-            super::steps::now_playing::controls(ui, editor, id, kind);
-        }
-        SourceKind::RoomView { .. } | SourceKind::RoomEdges { .. } => {
-            super::steps::roomview::controls(ui, editor, id, kind);
-        }
-        SourceKind::Pet(_) | SourceKind::Illusion(_) => {
-            super::steps::ambient_inspectors::pet_or_illusion_controls(ui, editor, id, kind);
-        }
-        SourceKind::Widget(_) => {
-            super::steps::ambient_inspectors::widget_controls(ui, editor, id, kind);
-        }
-    }
-}
-
-/// Inspector for a source: preview, transport, generator and file settings.
-#[allow(clippy::too_many_lines)]
 fn source_inspector(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -433,21 +234,6 @@ fn source_inspector(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    if let Some(sid) = state.return_to_surface.clone() {
-        if editor.project.surface(&sid).is_some() {
-            if ui.small_button(format!("← Back to {sid}")).clicked() {
-                state.return_to_surface = None;
-                editor.selection = Selection::Surface {
-                    id: sid,
-                    mask: None,
-                };
-                return;
-            }
-            ui.add_space(4.0);
-        } else {
-            state.return_to_surface = None;
-        }
-    }
     ui.heading(format!("Content {id}"));
     if rename_box(ui, editor, state, id) {
         return;
@@ -473,61 +259,8 @@ fn source_inspector(
                 .small(),
         );
     }
-    if let Some(pb) = source.kind.playback() {
-        ui.separator();
-        ui.horizontal(|ui| {
-            if ui
-                .button(if pb.paused { "Play" } else { "Pause" })
-                .clicked()
-            {
-                editor.edit_source(id, |k| {
-                    if let Some(p) = k.playback_mut() {
-                        p.paused = !p.paused;
-                    }
-                });
-            }
-            if ui.button("Restart").clicked() {
-                editor.edit_source(id, |k| {
-                    if let Some(p) = k.playback_mut() {
-                        p.restart_token = p.restart_token.wrapping_add(1);
-                    }
-                });
-                editor.sources.sync(&editor.project);
-            }
-            let mut looping = pb.looping;
-            if ui.checkbox(&mut looping, "Loop").changed() {
-                editor.edit_source(id, |k| {
-                    if let Some(p) = k.playback_mut() {
-                        p.looping = looping;
-                    }
-                });
-            }
-        });
-        // A scrub bar: put any moment of the film on the wall, paused or playing.
-        if let Some((mut at, Some(length))) = editor.sources.playhead(id) {
-            let r = ui.add(
-                egui::Slider::new(&mut at, 0.0..=length)
-                    .text("Position")
-                    .custom_formatter(|v, _| clock(v)),
-            );
-            if r.changed() {
-                editor.sources.seek(id, at);
-            }
-        }
-        let mut speed = pb.speed;
-        let r = ui.add(egui::Slider::new(&mut speed, 0.0..=4.0).text("Speed"));
-        apply_source_drag(editor, id, &r, |k| {
-            if let Some(p) = k.playback_mut() {
-                p.speed = speed;
-            }
-        });
-        ui.label(
-            RichText::new(format!("OSC: /source/{id}/play|loop|speed|restart"))
-                .weak()
-                .small(),
-        );
-    }
-    source_settings(ui, editor, id, camera, state, actions, &source.kind);
+    super::source_settings::source_transport(ui, editor, id, &source.kind);
+    super::source_settings::source_settings(ui, editor, id, camera, state, actions, &source.kind);
     ui.separator();
     let used_surfaces = editor
         .project
@@ -752,10 +485,4 @@ fn apply_crop_handle(
         }
     }
     crop
-}
-
-/// Seconds as minutes, seconds and tenths: `1:09.2`.
-fn clock(seconds: f64) -> String {
-    let tenths = (seconds.max(0.0) * 10.0).round() as u64;
-    format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10)
 }

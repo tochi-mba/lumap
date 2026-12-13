@@ -79,6 +79,7 @@ fn the_alignment_buttons_start_a_check_and_say_why_nothing_was_measured() {
     assert!(!h.state().live.align.open);
     // One surface, from its inspector.
     click(&mut h, "wall-left");
+    click(&mut h, "Transform");
     click(&mut h, "Check this surface's alignment");
     let error = h.state().live.align.error.clone().unwrap();
     assert!(error.contains("wall-left"), "{error}");

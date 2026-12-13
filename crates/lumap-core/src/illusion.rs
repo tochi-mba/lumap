@@ -20,6 +20,12 @@ pub struct IllusionViewpoint {
     /// Optional close-up black photo filename inside the scan folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub black_ref: Option<String>,
+    /// Linked auxiliary `AudienceView` camera id when backed by a live camera slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_id: Option<String>,
+    /// Azimuth angle (degrees) when captured from a 1-camera Walkaround seat spot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub azimuth_deg: Option<f32>,
 }
 
 impl IllusionViewpoint {
@@ -85,6 +91,55 @@ pub struct IllusionConfig {
     pub spin_speed: f32,
 }
 
+impl IllusionConfig {
+    /// Reads `/source/<id>/<param>`.
+    #[must_use]
+    pub fn param(&self, rest: &[&str]) -> Option<crate::params::ParamValue> {
+        use crate::params::ParamValue;
+        match rest {
+            ["radius"] => Some(ParamValue::Number(f64::from(self.radius))),
+            ["spin_speed"] => Some(ParamValue::Number(f64::from(self.spin_speed))),
+            ["position", "x"] => Some(ParamValue::Number(f64::from(self.position[0]))),
+            ["position", "y"] => Some(ParamValue::Number(f64::from(self.position[1]))),
+            ["position", "depth"] => Some(ParamValue::Number(f64::from(self.position[2]))),
+            _ => None,
+        }
+    }
+
+    /// Writes `/source/<id>/<param>`.
+    pub fn apply(&mut self, rest: &[&str], value: &crate::params::ParamValue) -> Option<bool> {
+        let num = || value.as_f64().filter(|v| v.is_finite());
+        match rest {
+            ["radius"] => Some(
+                num()
+                    .map(|v| self.radius = v.clamp(0.04, 0.45) as f32)
+                    .is_some(),
+            ),
+            ["spin_speed"] => Some(
+                num()
+                    .map(|v| self.spin_speed = v.clamp(-4.0, 4.0) as f32)
+                    .is_some(),
+            ),
+            ["position", "x"] => Some(
+                num()
+                    .map(|v| self.position[0] = v.clamp(0.0, 1.0) as f32)
+                    .is_some(),
+            ),
+            ["position", "y"] => Some(
+                num()
+                    .map(|v| self.position[1] = v.clamp(0.0, 1.0) as f32)
+                    .is_some(),
+            ),
+            ["position", "depth"] => Some(
+                num()
+                    .map(|v| self.position[2] = v.clamp(0.2, 2.0) as f32)
+                    .is_some(),
+            ),
+            _ => None,
+        }
+    }
+}
+
 impl Default for IllusionConfig {
     fn default() -> Self {
         Self {
@@ -116,6 +171,8 @@ mod tests {
             ],
             white_ref: Some("doorway_white.png".into()),
             black_ref: None,
+            camera_id: None,
+            azimuth_deg: None,
         };
         let vp_b = IllusionViewpoint {
             id: "sofa".into(),
@@ -128,6 +185,8 @@ mod tests {
             ],
             white_ref: None,
             black_ref: None,
+            camera_id: Some("audience-1".into()),
+            azimuth_deg: Some(15.0),
         };
         let ca = vp_a.homography().unwrap().map(Vec2::new(0.5, 0.5)).unwrap();
         let cb = vp_b.homography().unwrap().map(Vec2::new(0.5, 0.5)).unwrap();

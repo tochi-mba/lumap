@@ -1,13 +1,16 @@
 //! Multi-camera `"Seen from"` view switcher and corner-drag mapper for Step 2 (Map)
 //! (`multicam-map-seen-from`).
 
-use super::super::super::canvas::CanvasState;
+use super::super::super::canvas::{CanvasState, CanvasView};
 use super::super::super::scan::ScanData;
 use super::super::super::{Editor, Selection};
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke};
 use lumap_core::geom::Vec2;
+use lumap_core::illusion::IllusionViewpoint;
+use lumap_core::project::CameraRole;
 use lumap_core::warp::WarpKind;
-use lumap_vision::correspondence::Correspondence;
+use lumap_vision::correspondence::{Correspondence, ProjectorMap};
+use lumap_vision::Gray;
 
 /// Which viewpoint Step 2 (Map) is viewing and editing outlines from.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -19,6 +22,8 @@ pub enum SeenFrom {
     MainCamera,
     /// Auxiliary calibrated camera view (`scan.views[id]`).
     AuxCamera(String),
+    /// Named audience seat / illusion viewpoint (`Project::viewpoints`).
+    Audience(String),
 }
 
 impl SeenFrom {
@@ -29,16 +34,56 @@ impl SeenFrom {
             Self::Projector => "Projector".into(),
             Self::MainCamera => "Main camera".into(),
             Self::AuxCamera(id) => format!("Camera: {id}"),
+            Self::Audience(id) => format!("Audience: {id}"),
         }
     }
 }
 
-/// Maps normalized `[0..1]` coordinates in `view` back into normalized `[0..1]` projector coordinates.
+/// Resolves the camera correspondence, projector map, and white/black photos for `seen_from`.
 #[must_use]
-pub fn view_norm_to_projector_norm(
+pub fn camera_view_for<'a>(
+    scan: &'a ScanData,
+    seen_from: &SeenFrom,
+    viewpoints: &[IllusionViewpoint],
+) -> Option<(&'a Correspondence, &'a ProjectorMap, &'a Gray, &'a Gray)> {
+    match seen_from {
+        SeenFrom::Projector | SeenFrom::MainCamera => {
+            Some((&scan.corr, &scan.map, &scan.white, &scan.black))
+        }
+        SeenFrom::AuxCamera(id) => scan
+            .views
+            .get(id)
+            .map(|v| (&v.corr, &v.map, &v.white, &v.black)),
+        SeenFrom::Audience(vp_id) => {
+            if let Some(cam_id) = viewpoints
+                .iter()
+                .find(|v| v.id == *vp_id)
+                .and_then(|v| v.camera_id.as_deref())
+            {
+                if let Some(v) = scan.views.get(cam_id) {
+                    return Some((&v.corr, &v.map, &v.white, &v.black));
+                }
+            }
+            if let Some(v) = scan
+                .views
+                .values()
+                .find(|v| v.role == CameraRole::AudienceView)
+            {
+                return Some((&v.corr, &v.map, &v.white, &v.black));
+            }
+            Some((&scan.corr, &scan.map, &scan.white, &scan.black))
+        }
+    }
+}
+
+/// Maps normalized `[0..1]` coordinates in `seen_from` (with `Project::viewpoints`) into normalized
+/// `[0..1]` projector coordinates.
+#[must_use]
+pub fn view_norm_to_projector_norm_with(
     scan: &ScanData,
     seen_from: &SeenFrom,
     view_norm: Vec2,
+    viewpoints: &[IllusionViewpoint],
 ) -> Option<Vec2> {
     match seen_from {
         SeenFrom::Projector => Some(view_norm),
@@ -47,48 +92,87 @@ pub fn view_norm_to_projector_norm(
             .views
             .get(id)
             .and_then(|v| map_cam_norm_to_proj(&v.corr, view_norm)),
+        SeenFrom::Audience(vp_id) => {
+            let vp = viewpoints.iter().find(|v| v.id == *vp_id);
+            if let Some(cam_id) = vp.and_then(|v| v.camera_id.as_deref()) {
+                if let Some(v) = scan.views.get(cam_id) {
+                    return map_cam_norm_to_proj(&v.corr, view_norm);
+                }
+            }
+            if let Some(h) = vp.and_then(IllusionViewpoint::homography) {
+                return h
+                    .map(view_norm)
+                    .map(|p| Vec2::new(p.x.clamp(0.0, 1.0), p.y.clamp(0.0, 1.0)));
+            }
+            if let Some(v) = scan
+                .views
+                .values()
+                .find(|v| v.role == CameraRole::AudienceView)
+            {
+                return map_cam_norm_to_proj(&v.corr, view_norm);
+            }
+            map_cam_norm_to_proj(&scan.corr, view_norm)
+        }
     }
 }
 
-/// Maps normalized `[0..1]` projector coordinates into normalized `[0..1]` coordinates in `view`.
+/// Maps normalized `[0..1]` projector coordinates into normalized `[0..1]` coordinates in `seen_from`
+/// using `Project::viewpoints`.
 #[must_use]
-pub fn projector_norm_to_view_norm(
+pub fn projector_norm_to_view_norm_with(
     scan: &ScanData,
     seen_from: &SeenFrom,
     proj_norm: Vec2,
+    viewpoints: &[IllusionViewpoint],
 ) -> Option<Vec2> {
     match seen_from {
         SeenFrom::Projector => Some(proj_norm),
-        SeenFrom::MainCamera => {
-            let px = (proj_norm.x * f64::from(scan.corr.proj_w.max(1)))
-                .round()
-                .clamp(0.0, f64::from(scan.corr.proj_w.saturating_sub(1)))
-                as u32;
-            let py = (proj_norm.y * f64::from(scan.corr.proj_h.max(1)))
-                .round()
-                .clamp(0.0, f64::from(scan.corr.proj_h.saturating_sub(1)))
-                as u32;
-            let c = scan.map.reading(px, py)?;
-            Some(Vec2::new(
-                (c.x / f64::from(scan.corr.cam_w.max(1))).clamp(0.0, 1.0),
-                (c.y / f64::from(scan.corr.cam_h.max(1))).clamp(0.0, 1.0),
-            ))
-        }
+        SeenFrom::MainCamera => map_proj_norm_to_cam(&scan.corr, &scan.map, proj_norm),
         SeenFrom::AuxCamera(id) => {
             let v = scan.views.get(id)?;
-            let px = (proj_norm.x * f64::from(v.corr.proj_w.max(1)))
-                .round()
-                .clamp(0.0, f64::from(v.corr.proj_w.saturating_sub(1))) as u32;
-            let py = (proj_norm.y * f64::from(v.corr.proj_h.max(1)))
-                .round()
-                .clamp(0.0, f64::from(v.corr.proj_h.saturating_sub(1))) as u32;
-            let c = v.map.reading(px, py)?;
-            Some(Vec2::new(
-                (c.x / f64::from(v.corr.cam_w.max(1))).clamp(0.0, 1.0),
-                (c.y / f64::from(v.corr.cam_h.max(1))).clamp(0.0, 1.0),
-            ))
+            map_proj_norm_to_cam(&v.corr, &v.map, proj_norm)
+        }
+        SeenFrom::Audience(vp_id) => {
+            let vp = viewpoints.iter().find(|v| v.id == *vp_id);
+            if let Some(cam_id) = vp.and_then(|v| v.camera_id.as_deref()) {
+                if let Some(v) = scan.views.get(cam_id) {
+                    return map_proj_norm_to_cam(&v.corr, &v.map, proj_norm);
+                }
+            }
+            if let Some(h) = vp.and_then(IllusionViewpoint::homography) {
+                return h
+                    .inverse_matrix()
+                    .apply(proj_norm)
+                    .map(|p| Vec2::new(p.x.clamp(0.0, 1.0), p.y.clamp(0.0, 1.0)));
+            }
+            if let Some(v) = scan
+                .views
+                .values()
+                .find(|v| v.role == CameraRole::AudienceView)
+            {
+                return map_proj_norm_to_cam(&v.corr, &v.map, proj_norm);
+            }
+            map_proj_norm_to_cam(&scan.corr, &scan.map, proj_norm)
         }
     }
+}
+
+fn map_proj_norm_to_cam(
+    corr: &Correspondence,
+    map: &ProjectorMap,
+    proj_norm: Vec2,
+) -> Option<Vec2> {
+    let px = (proj_norm.x * f64::from(corr.proj_w.max(1)))
+        .round()
+        .clamp(0.0, f64::from(corr.proj_w.saturating_sub(1))) as u32;
+    let py = (proj_norm.y * f64::from(corr.proj_h.max(1)))
+        .round()
+        .clamp(0.0, f64::from(corr.proj_h.saturating_sub(1))) as u32;
+    let c = map.reading(px, py)?;
+    Some(Vec2::new(
+        (c.x / f64::from(corr.cam_w.max(1))).clamp(0.0, 1.0),
+        (c.y / f64::from(corr.cam_h.max(1))).clamp(0.0, 1.0),
+    ))
 }
 
 fn map_cam_norm_to_proj(corr: &Correspondence, view_norm: Vec2) -> Option<Vec2> {
@@ -132,7 +216,60 @@ pub fn aux_only_hatch_boxes(scan: &ScanData) -> Vec<[f32; 4]> {
     boxes
 }
 
-/// Updates corner `corner_idx` (`0..4`) of quad surface `surface_id` by dragging in `seen_from`.
+/// Updates handle `handle_idx` (Quad corner or Bezier control point) of visible unlocked
+/// `surface_id` by dragging in `seen_from`, coalescing into the current edit until `editor.commit()`.
+pub fn drag_surface_handle_in_view(
+    editor: &mut Editor,
+    surface_id: &str,
+    handle_idx: usize,
+    seen_from: &SeenFrom,
+    new_view_norm: Vec2,
+) -> bool {
+    let Some(surface) = editor.project.surface(surface_id).cloned() else {
+        return false;
+    };
+    if !surface.visible || surface.locked {
+        return false;
+    }
+    let Some(scan) = editor.scans.get(&surface.output) else {
+        return false;
+    };
+    let Some(proj_norm) = view_norm_to_projector_norm_with(
+        &scan,
+        seen_from,
+        new_view_norm,
+        &editor.project.viewpoints,
+    ) else {
+        return false;
+    };
+    match &surface.warp {
+        WarpKind::Quad(q) => {
+            if handle_idx >= 4 {
+                return false;
+            }
+            let mut next = *q;
+            next.corners[handle_idx] = proj_norm;
+            editor.set_warp(surface_id, WarpKind::Quad(next))
+        }
+        WarpKind::Bezier(b) => {
+            let Some(&prev) = b.control_points.get(handle_idx) else {
+                return false;
+            };
+            let (new_warp, _) = crate::editor::handles::moved(
+                &surface.warp,
+                None,
+                crate::editor::handles::Handle::Warp(handle_idx),
+                proj_norm,
+                proj_norm - prev,
+            );
+            new_warp.is_some_and(|w| editor.set_warp(surface_id, w))
+        }
+    }
+}
+
+/// Updates corner `corner_idx` (`0..4`) of visible unlocked quad surface `surface_id` by dragging
+/// in `seen_from`.
+#[cfg(test)]
 pub fn drag_surface_corner_in_view(
     editor: &mut Editor,
     surface_id: &str,
@@ -143,31 +280,21 @@ pub fn drag_surface_corner_in_view(
     if corner_idx >= 4 {
         return false;
     }
-    let Some(output_id) = editor.project.surface(surface_id).map(|s| s.output.clone()) else {
-        return false;
-    };
-    let Some(scan) = editor.scans.get(&output_id) else {
-        return false;
-    };
-    let Some(proj_norm) = view_norm_to_projector_norm(&scan, seen_from, new_view_norm) else {
-        return false;
-    };
-    let Some(WarpKind::Quad(mut q)) = editor.project.surface(surface_id).map(|s| s.warp.clone())
-    else {
-        return false;
-    };
-    q.corners[corner_idx] = proj_norm;
-    editor.set_warp(surface_id, WarpKind::Quad(q))
+    drag_surface_handle_in_view(editor, surface_id, corner_idx, seen_from, new_view_norm)
 }
 
-/// `"Seen from"` `ComboBox` in Step 2 Map toolbar.
+/// `"Seen from"` `ComboBox` in Design toolbar: switches cleanly between Projector Output Space and
+/// Room Camera Space (`MainCamera`, aux cameras, and unified `Project::viewpoints` seats).
 pub fn seen_from_combo(
     ui: &mut egui::Ui,
     editor: &Editor,
     canvas: &mut CanvasState,
     current_projector: Option<&str>,
 ) {
-    let mut options = vec![SeenFrom::Projector, SeenFrom::MainCamera];
+    let mut options: Vec<(SeenFrom, String)> = vec![
+        (SeenFrom::Projector, SeenFrom::Projector.label()),
+        (SeenFrom::MainCamera, SeenFrom::MainCamera.label()),
+    ];
     let mut aux_ids: Vec<String> = current_projector
         .and_then(|o| editor.scans.get(o))
         .map(|s| s.views.keys().cloned().collect())
@@ -179,117 +306,213 @@ pub fn seen_from_combo(
     }
     aux_ids.sort();
     for id in aux_ids {
-        options.push(SeenFrom::AuxCamera(id));
+        let opt = SeenFrom::AuxCamera(id);
+        let lbl = opt.label();
+        options.push((opt, lbl));
+    }
+    for vp in &editor.project.viewpoints {
+        options.push((
+            SeenFrom::Audience(vp.id.clone()),
+            format!("Audience: {}", vp.name),
+        ));
     }
 
+    let selected_text = options
+        .iter()
+        .find(|(opt, _)| *opt == canvas.seen_from)
+        .map_or_else(|| canvas.seen_from.label(), |(_, l)| l.clone());
+    let prev = canvas.seen_from.clone();
     egui::ComboBox::from_label("Seen from")
-        .selected_text(canvas.seen_from.label())
+        .selected_text(selected_text)
         .show_ui(ui, |ui| {
-            for opt in options {
-                let lbl = opt.label();
+            for (opt, lbl) in options {
                 ui.selectable_value(&mut canvas.seen_from, opt, lbl);
             }
         });
+    if canvas.seen_from != prev {
+        canvas.view = if canvas.seen_from == SeenFrom::Projector {
+            CanvasView::Projector
+        } else {
+            CanvasView::WholeRoom
+        };
+    }
 }
 
-/// Draws view-specific hatching for aux-only areas (in Main view) and interactive corner handles
-/// mapped from `canvas.seen_from` into projector space.
+/// Draws view-specific hatching for aux-only areas (in Main view) and interactive Quad/Bezier
+/// handles mapped into the active `Room Camera Space`. Returns `true` if a handle was interacted.
 pub fn draw_seen_from_overlay(
     ui: &mut egui::Ui,
     rect: Rect,
     clip: Rect,
     editor: &mut Editor,
     canvas: &CanvasState,
-    scan: &ScanData,
-) {
-    if matches!(canvas.seen_from, SeenFrom::Projector) {
-        return;
+    scans: &[(String, std::sync::Arc<ScanData>)],
+) -> bool {
+    if matches!(canvas.seen_from, SeenFrom::Projector) || scans.is_empty() {
+        return false;
     }
     let painter = ui.painter_at(clip);
-
-    // Hatch projector cells seen only by another camera when viewing from Main.
     if canvas.seen_from == SeenFrom::MainCamera {
-        for [nx, ny, nw, nh] in aux_only_hatch_boxes(scan) {
-            let cell = Rect::from_min_max(
-                Pos2::new(
-                    rect.min.x + nx * rect.width(),
-                    rect.min.y + ny * rect.height(),
-                ),
-                Pos2::new(
-                    rect.min.x + (nx + nw) * rect.width(),
-                    rect.min.y + (ny + nh) * rect.height(),
-                ),
-            );
-            painter.line_segment(
-                [cell.left_top(), cell.right_bottom()],
-                Stroke::new(1.0, Color32::from_rgba_unmultiplied(96, 178, 255, 160)),
+        if let Some((_, first)) = scans.first() {
+            draw_aux_hatch(
+                &painter,
+                rect,
+                first,
+                &canvas.seen_from,
+                &editor.project.viewpoints,
             );
         }
     }
-
-    // Interactive corner handles projected into the active camera view.
-    let output_id = scan.projector.clone();
-    let surfaces: Vec<(String, [Vec2; 4])> = editor
-        .project
-        .surfaces
-        .iter()
-        .filter(|s| s.output == output_id)
-        .filter_map(|s| match &s.warp {
-            WarpKind::Quad(q) => Some((s.id.clone(), q.corners)),
-            WarpKind::Bezier(_) => None,
-        })
-        .collect();
-
-    for (sid, corners) in surfaces {
-        let mut pts = [Pos2::ZERO; 4];
-        let mut all_ok = true;
-        for (i, c) in corners.iter().enumerate() {
-            let vn = projector_norm_to_view_norm(scan, &canvas.seen_from, *c).unwrap_or(*c);
-            pts[i] = Pos2::new(
-                rect.min.x + vn.x as f32 * rect.width(),
-                rect.min.y + vn.y as f32 * rect.height(),
-            );
-            all_ok &= vn.x.is_finite() && vn.y.is_finite();
+    let mut interacted = false;
+    for (out_id, scan) in scans {
+        let unlocked_surfaces: Vec<(String, WarpKind)> = editor
+            .project
+            .surfaces_for_output(out_id)
+            .into_iter()
+            .filter(|s| s.visible && !s.locked)
+            .map(|s| (s.id.clone(), s.warp.clone()))
+            .collect();
+        for (sid, warp) in unlocked_surfaces {
+            interacted |=
+                draw_surface_view_handles(ui, &painter, rect, editor, canvas, scan, &sid, &warp);
         }
-        if !all_ok {
+    }
+    interacted
+}
+
+fn draw_aux_hatch(
+    painter: &egui::Painter,
+    rect: Rect,
+    scan: &ScanData,
+    seen_from: &SeenFrom,
+    viewpoints: &[IllusionViewpoint],
+) {
+    let hatch_col = Stroke::new(1.0, Color32::from_rgba_unmultiplied(96, 178, 255, 160));
+    for [nx, ny, nw, nh] in aux_only_hatch_boxes(scan) {
+        let p0 = projector_norm_to_view_norm_with(
+            scan,
+            seen_from,
+            Vec2::new(f64::from(nx), f64::from(ny)),
+            viewpoints,
+        );
+        let p1 = projector_norm_to_view_norm_with(
+            scan,
+            seen_from,
+            Vec2::new(f64::from(nx + nw), f64::from(ny + nh)),
+            viewpoints,
+        );
+        let (Some(a), Some(b)) = (p0, p1) else {
+            continue;
+        };
+        painter.line_segment(
+            [
+                Pos2::new(
+                    rect.min.x + a.x as f32 * rect.width(),
+                    rect.min.y + a.y as f32 * rect.height(),
+                ),
+                Pos2::new(
+                    rect.min.x + b.x as f32 * rect.width(),
+                    rect.min.y + b.y as f32 * rect.height(),
+                ),
+            ],
+            hatch_col,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_surface_view_handles(
+    ui: &mut egui::Ui,
+    painter: &egui::Painter,
+    rect: Rect,
+    editor: &mut Editor,
+    canvas: &CanvasState,
+    scan: &ScanData,
+    sid: &str,
+    warp: &WarpKind,
+) -> bool {
+    let bez_w = match warp {
+        WarpKind::Bezier(b) => Some(b.width()),
+        WarpKind::Quad(_) => None,
+    };
+    let mut interacted = false;
+    for (idx, pt) in warp.points().into_iter().enumerate() {
+        let Some(vn) = projector_norm_to_view_norm_with(
+            scan,
+            &canvas.seen_from,
+            pt,
+            &editor.project.viewpoints,
+        ) else {
+            continue;
+        };
+        if !vn.x.is_finite() || !vn.y.is_finite() {
             continue;
         }
-        painter.add(egui::Shape::closed_line(
-            pts.to_vec(),
-            Stroke::new(1.5, crate::theme::SIGNAL),
-        ));
-        for (idx, pos) in pts.iter().enumerate() {
-            let hrect = Rect::from_center_size(*pos, egui::vec2(14.0, 14.0));
-            let resp = ui.interact(
-                hrect,
-                ui.make_persistent_id(("seen-from-handle", &sid, idx)),
-                Sense::drag(),
-            );
-            resp.widget_info(|| {
-                egui::WidgetInfo::labeled(
-                    egui::Role::Button,
-                    true,
-                    format!("{sid} view corner {idx}"),
-                )
-            });
-            painter.circle_filled(*pos, 5.0, crate::theme::SIGNAL);
-            if resp.dragged() {
-                if let Some(p) = resp.interact_pointer_pos() {
-                    let vn = Vec2::new(
-                        f64::from((p.x - rect.min.x) / rect.width().max(1.0)),
-                        f64::from((p.y - rect.min.y) / rect.height().max(1.0)),
-                    );
-                    editor.selection = Selection::Surface {
-                        id: sid.clone(),
-                        mask: None,
-                    };
-                    drag_surface_corner_in_view(editor, &sid, idx, &canvas.seen_from, vn);
-                }
+        let pos = Pos2::new(
+            rect.min.x + vn.x as f32 * rect.width(),
+            rect.min.y + vn.y as f32 * rect.height(),
+        );
+        let hrect = Rect::from_center_size(pos, egui::vec2(14.0, 14.0));
+        let resp = ui.interact(
+            hrect,
+            ui.make_persistent_id(("seen-from-handle", sid, idx)),
+            Sense::drag(),
+        );
+        resp.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Button, true, format!("{sid} view corner {idx}"))
+        });
+        paint_camera_handle(painter, pos, idx, bez_w);
+        if resp.dragged() {
+            if let Some(p) = resp.interact_pointer_pos() {
+                let next = Vec2::new(
+                    f64::from((p.x - rect.min.x) / rect.width().max(1.0)),
+                    f64::from((p.y - rect.min.y) / rect.height().max(1.0)),
+                );
+                editor.selection = Selection::Surface {
+                    id: sid.to_string(),
+                    mask: None,
+                };
+                editor.extra_selected.clear();
+                drag_surface_handle_in_view(editor, sid, idx, &canvas.seen_from, next);
             }
-            if resp.drag_stopped() {
-                editor.commit();
-            }
+            interacted = true;
         }
+        if resp.drag_stopped() {
+            editor.commit();
+            interacted = true;
+        }
+    }
+    interacted
+}
+
+fn paint_camera_handle(painter: &egui::Painter, pos: Pos2, idx: usize, bez_width: Option<u32>) {
+    if let Some(w) = bez_width {
+        let col = idx as u32 % w;
+        let row = idx as u32 / w;
+        if col.is_multiple_of(3) && row.is_multiple_of(3) {
+            let r = Rect::from_center_size(pos, egui::vec2(9.0, 9.0));
+            painter.rect_filled(r, 1.0, crate::theme::SIGNAL);
+            painter.rect_stroke(
+                r,
+                1.0,
+                Stroke::new(1.0, Color32::from_black_alpha(180)),
+                egui::StrokeKind::Outside,
+            );
+        } else {
+            let d = 4.2;
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    pos + egui::vec2(0.0, -d),
+                    pos + egui::vec2(d, 0.0),
+                    pos + egui::vec2(0.0, d),
+                    pos + egui::vec2(-d, 0.0),
+                ],
+                Color32::WHITE,
+                Stroke::new(1.0, Color32::from_black_alpha(180)),
+            ));
+        }
+    } else {
+        painter.circle_filled(pos, 5.0, crate::theme::SIGNAL);
     }
 }
 

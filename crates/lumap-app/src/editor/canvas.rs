@@ -67,7 +67,13 @@ pub struct CanvasState {
     pub unreached_tex: Option<(usize, egui::TextureHandle)>,
     /// What a click on the canvas does.
     pub tool: Tool,
-    /// The outline Pick an object grew, waiting for a choice.
+    /// Colour tolerance (`4..=80`) used by the `Pick Surface` Magic Wand tool.
+    pub wand_tolerance: f64,
+    /// Edge expand/contract trim in projector pixels (`-10..=+10`) for `Pick Surface`.
+    pub wand_trim_px: f64,
+    /// Last seed pixel clicked by `Pick Surface` so slider tweaks re-grow live.
+    pub wand_seed: Option<lumap_core::geom::Vec2>,
+    /// The outline Pick Surface grew, waiting for a choice.
     pub picked: Option<lumap_vision::wand::Outline>,
     /// The found surface clicked, waiting for a choice.
     pub found_pick: Option<usize>,
@@ -151,6 +157,9 @@ impl Default for CanvasState {
             hovered_feature: None,
             unreached_tex: None,
             tool: Tool::Edit,
+            wand_tolerance: 24.0,
+            wand_trim_px: 0.0,
+            wand_seed: None,
             picked: None,
             found_pick: None,
             wall_tex: None,
@@ -362,6 +371,7 @@ pub fn show(
         avail,
         editor,
         &mut state.companion,
+        &output_id,
     );
     state.handles.wall.clone_from(&scan);
     painter.rect_stroke(
@@ -389,23 +399,8 @@ pub fn show(
                 scan.as_ref(),
             );
             if !consumed && state.tool == Tool::Edit {
-                if matches!(
-                    state.seen_from,
-                    super::panels::steps::map_views::SeenFrom::Projector
-                ) {
-                    state.readout = handles::interact(
-                        ui,
-                        editor,
-                        &mut state.handles,
-                        &response,
-                        &map,
-                        &output_id,
-                    );
-                } else if let Some(s) = &scan {
-                    super::panels::steps::map_views::draw_seen_from_overlay(
-                        ui, rect, avail, editor, state, s,
-                    );
-                }
+                state.readout =
+                    handles::interact(ui, editor, &mut state.handles, &response, &map, &output_id);
             }
         }
     }
@@ -435,7 +430,7 @@ pub fn show(
         avail.min + EVec2::new(6.0, 4.0),
         egui::Align2::LEFT_TOP,
         format!(
-            "{output_id}  {}×{}  {:.0}%",
+            "Output Space · {output_id}  {}×{}  {:.0}%",
             output.width,
             output.height,
             state.zoom * 100.0
@@ -463,7 +458,7 @@ pub fn show(
             );
         }
     }
-    draw_status_legend(&painter, avail, editor, state, scan.as_ref());
+    draw_status_legend(&painter, avail, editor, state, &output_id, scan.as_ref());
 }
 
 fn draw_unreached(
@@ -555,8 +550,32 @@ fn draw_status_legend(
     avail: Rect,
     editor: &Editor,
     state: &CanvasState,
+    output_id: &str,
     scan: Option<&Arc<super::scan::ScanData>>,
 ) {
+    // Always show an unmistakable badge when Room Optics Simulation is active, even alongside
+    // Focus map's top-right heat key.
+    let sim_active = scan.is_some() && state.focus.preview && !state.focus.pause_simulation;
+    if sim_active {
+        let font = egui::FontId::proportional(11.0);
+        let galley = painter.layout(
+            "Room Optics Sim".into(),
+            font,
+            crate::theme::SIGNAL,
+            (avail.width() - 28.0).max(80.0),
+        );
+        let pos = egui::Pos2::new(avail.left() + 8.0, avail.top() + 24.0);
+        let pill = Rect::from_min_size(pos, galley.size()).expand2(EVec2::new(6.0, 3.0));
+        painter.rect_filled(pill, 6.0, crate::theme::RAISED.gamma_multiply(0.92));
+        painter.rect_stroke(
+            pill,
+            6.0,
+            Stroke::new(1.0, crate::theme::SIGNAL.gamma_multiply(0.45)),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(pos, galley, crate::theme::SIGNAL);
+    }
+
     // Keep top-right clear when Focus map draws its own heat key in that corner.
     let focus_legend = scan.is_some() && state.focus.map;
     let mut tags: Vec<(&str, Color32)> = Vec::new();
@@ -564,9 +583,6 @@ fn draw_status_legend(
         Tool::Edit => {}
         Tool::Pick => tags.push(("Pick tool (Esc exits)", crate::theme::SIGNAL)),
         Tool::Pin => tags.push(("Pin tool (Esc exits)", crate::theme::SIGNAL)),
-    }
-    if scan.is_some() && state.focus.preview {
-        tags.push(("Room preview", crate::theme::MUTED));
     }
     if scan.is_some() && state.show_unreached {
         tags.push(("Shadows", crate::theme::OVERLAY_SHADOW));
@@ -577,7 +593,10 @@ fn draw_status_legend(
     if scan.is_some() && state.show_found {
         tags.push(("Found surfaces", crate::theme::SIGNAL));
     }
-    if editor.project.companion.enabled && state.companion.show_dead_zones {
+    if editor.project.companion.enabled
+        && state.companion.show_dead_zones
+        && super::panels::steps::companion_ui::companion_targets_output(editor, output_id)
+    {
         tags.push(("AI zones", crate::theme::LIVE));
     }
     if tags.is_empty() || focus_legend {

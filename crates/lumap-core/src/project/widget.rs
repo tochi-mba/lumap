@@ -213,6 +213,46 @@ impl WidgetConfig {
             ..Default::default()
         }
     }
+
+    /// Reads `/source/<id>/<param>`.
+    #[must_use]
+    pub fn param(&self, rest: &[&str]) -> Option<crate::params::ParamValue> {
+        use crate::params::ParamValue;
+        match rest {
+            ["minutes"] => Some(ParamValue::Number(f64::from(self.minutes))),
+            ["title"] => Some(ParamValue::Text(self.title.clone())),
+            ["text"] => Some(ParamValue::Text(self.text.clone())),
+            _ => None,
+        }
+    }
+
+    /// Writes `/source/<id>/<param>`.
+    pub fn apply(&mut self, rest: &[&str], value: &crate::params::ParamValue) -> Option<bool> {
+        match rest {
+            ["minutes"] => Some(
+                value
+                    .as_f64()
+                    .filter(|v| v.is_finite())
+                    .map(|v| self.minutes = v.round().clamp(1.0, 90.0) as u32)
+                    .is_some(),
+            ),
+            ["title"] => match value {
+                crate::params::ParamValue::Text(t) => {
+                    self.title.clone_from(t);
+                    Some(true)
+                }
+                _ => Some(false),
+            },
+            ["text"] => match value {
+                crate::params::ParamValue::Text(t) => {
+                    self.text.clone_from(t);
+                    Some(true)
+                }
+                _ => Some(false),
+            },
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]

@@ -70,11 +70,35 @@ impl Project {
                 if let SourceKind::Pet(pet) = &s.kind {
                     return pet.param(rest);
                 }
+                if let SourceKind::Illusion(ill) = &s.kind {
+                    return ill.param(rest);
+                }
+                if let SourceKind::Widget(w) = &s.kind {
+                    return w.param(rest);
+                }
                 match (rest, &s.kind) {
                     (
                         ["speed"],
-                        SourceKind::Generator { speed, .. } | SourceKind::RoomEdges { speed, .. },
+                        SourceKind::Generator { speed, .. }
+                        | SourceKind::RoomEdges { speed, .. }
+                        | SourceKind::Room { speed, .. },
                     ) => Some(Number(f64::from(*speed))),
+                    (["text"], SourceKind::Room { text, .. }) => {
+                        Some(ParamValue::Text(text.clone()))
+                    }
+                    (["size"], SourceKind::Paint { size, .. }) => Some(Number(f64::from(*size))),
+                    (["fade_seconds"], SourceKind::Paint { fade_seconds, .. }) => {
+                        Some(Number(f64::from(*fade_seconds)))
+                    }
+                    (["speed"], SourceKind::Notifications { speed, .. }) => {
+                        Some(Number(f64::from(*speed)))
+                    }
+                    (["passes"], SourceKind::Notifications { passes, .. }) => {
+                        Some(Number(f64::from(*passes)))
+                    }
+                    (["wide"], SourceKind::Notifications { wide, .. }) => {
+                        Some(Number(f64::from(*wide)))
+                    }
                     (["peak"], SourceKind::NoticeGlow { peak, .. }) => {
                         Some(Number(f64::from(*peak)))
                     }
@@ -237,12 +261,58 @@ impl Project {
                         None => Err(unknown()),
                     };
                 }
+                if let SourceKind::Illusion(ill) = &mut s.kind {
+                    return match ill.apply(rest, &patch.value) {
+                        Some(true) => Ok(()),
+                        Some(false) => Err(bad()),
+                        None => Err(unknown()),
+                    };
+                }
+                if let SourceKind::Widget(w) = &mut s.kind {
+                    return match w.apply(rest, &patch.value) {
+                        Some(true) => Ok(()),
+                        Some(false) => Err(bad()),
+                        None => Err(unknown()),
+                    };
+                }
                 if let (
                     ["speed"],
-                    SourceKind::Generator { speed, .. } | SourceKind::RoomEdges { speed, .. },
+                    SourceKind::Generator { speed, .. }
+                    | SourceKind::RoomEdges { speed, .. }
+                    | SourceKind::Room { speed, .. },
                 ) = (rest, &mut s.kind)
                 {
                     *speed = num()?.clamp(0.0, 10.0) as f32;
+                    return Ok(());
+                }
+                if let (["text"], SourceKind::Room { text, .. }) = (rest, &mut s.kind) {
+                    let ParamValue::Text(t) = &patch.value else {
+                        return Err(bad());
+                    };
+                    text.clone_from(t);
+                    return Ok(());
+                }
+                if let (["size"], SourceKind::Paint { size, .. }) = (rest, &mut s.kind) {
+                    *size = num()?.clamp(2.0, 80.0) as f32;
+                    return Ok(());
+                }
+                if let (["fade_seconds"], SourceKind::Paint { fade_seconds, .. }) =
+                    (rest, &mut s.kind)
+                {
+                    *fade_seconds = num()?.clamp(0.0, 30.0) as f32;
+                    return Ok(());
+                }
+                if let (["speed"], SourceKind::Notifications { speed, .. }) = (rest, &mut s.kind) {
+                    *speed = num()?.clamp(0.5, 8.0) as f32;
+                    return Ok(());
+                }
+                if let (["passes"], SourceKind::Notifications { passes, .. }) = (rest, &mut s.kind)
+                {
+                    *passes = num()?.round().clamp(1.0, 10.0) as u32;
+                    return Ok(());
+                }
+                if let (["wide"], SourceKind::Notifications { wide, .. }) = (rest, &mut s.kind) {
+                    *wide = num()?.clamp(1.0, 32.0) as f32;
                     return Ok(());
                 }
                 if let (["peak"], SourceKind::NoticeGlow { peak, .. }) = (rest, &mut s.kind) {
