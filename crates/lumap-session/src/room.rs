@@ -182,6 +182,9 @@ struct State {
     letters_text: String,
     canvas: Option<paint::Canvas>,
     cleared: u64,
+    /// The effect's own time in seconds: real time scaled by its speed as it passes, so a
+    /// change of speed changes the pace from here on and never where things are.
+    clock: f64,
     out: Rgba,
 }
 
@@ -266,7 +269,7 @@ fn render(
             ..
         } => {
             let scan = inputs.scan.as_deref();
-            render_room_effect(state, scan, &shadow, *effect, *color, *speed, text, dt, t);
+            render_room_effect(state, scan, &shadow, *effect, *color, *speed, text, dt);
         }
         SourceKind::Paint {
             input,
@@ -311,15 +314,27 @@ fn render_room_effect(
     speed: f32,
     text: &str,
     dt: f64,
-    t: f64,
 ) {
     let (w, h) = state.size;
-    let t = t * f64::from(speed);
+    let pace = if speed.is_finite() {
+        f64::from(speed)
+    } else {
+        0.0
+    };
+    state.clock += dt * pace;
+    let t = state.clock;
     match effect {
         RoomEffect::Trace => {
-            let edges = state.edges.clone().unwrap_or_else(|| Gray::new(w, h));
-            let tr = state.trace.get_or_insert_with(|| trace::Trace::new(&edges));
-            tr.render(&mut state.out, color, speed, t);
+            if state.trace.is_none() {
+                // Cut into chains once per scan; the edge map itself is only ever borrowed.
+                state.trace = Some(match &state.edges {
+                    Some(edges) => trace::Trace::new(edges),
+                    None => trace::Trace::new(&Gray::new(w, h)),
+                });
+            }
+            if let Some(tr) = &state.trace {
+                tr.render(&mut state.out, color, t);
+            }
         }
         RoomEffect::Letters => {
             let active = if text.trim().is_empty() { POEM } else { text };
@@ -328,7 +343,7 @@ fn render_room_effect(
                 state.letters_text = active.to_string();
             }
             if let Some(rain) = &mut state.letters {
-                rain.step(dt * f64::from(speed), shadow);
+                rain.step(dt * pace, shadow);
                 rain.render(&mut state.out, color, (h as f32 / 120.0).max(1.0));
             }
         }
@@ -349,7 +364,7 @@ fn render_room_effect(
             }
             if let Some((_, world)) = &mut state.world {
                 world.set_dynamic(shadow);
-                world.step(dt * f64::from(speed));
+                world.step(dt * pace);
                 world.render(&mut state.out, color, t);
             }
         }

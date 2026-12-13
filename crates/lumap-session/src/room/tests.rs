@@ -170,3 +170,59 @@ fn physics_effects_run_on_the_scan_s_solids_and_feel_a_shadow() {
         assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0), "{effect:?}");
     }
 }
+
+#[test]
+fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
+    let mut scan = crate::scan::leaning_scan("left");
+    let mut edges = Gray::new(scan.map.proj_w, scan.map.proj_h);
+    for x in 30..290 {
+        edges.set(x, 90, 255);
+    }
+    scan.edges = edges;
+    let inputs = Inputs {
+        scan: Some(Arc::new(scan)),
+        ..Inputs::default()
+    };
+    let trace = |speed: f32| SourceKind::Room {
+        projector: "left".into(),
+        effect: RoomEffect::Trace,
+        color: [1.0; 4],
+        speed,
+        text: String::new(),
+    };
+    // Twenty frames of a twentieth of a second: one second of the room's time.
+    let run = |speed: f32| {
+        let mut state = State::default();
+        for i in 0..20 {
+            render(&trace(speed), &inputs, &mut state, 0.05, f64::from(i), 0);
+        }
+        state
+    };
+    let (one, three) = (run(1.0), run(3.0));
+    assert!((one.clock - 1.0).abs() < 1e-9, "{}", one.clock);
+    assert!(
+        (three.clock - 3.0).abs() < 1e-9,
+        "three times the pace, not nine: {}",
+        three.clock
+    );
+    // The scan's one line, a third of the size.
+    let line = one.trace.as_ref().unwrap();
+    assert_eq!(line.chains(), 1);
+    let length = line.length(0).unwrap();
+    assert!((length - 86.0).abs() < 1.0, "{length}");
+    // Turning the speed up changes the pace from here on, never where the light is.
+    let mut state = run(1.0);
+    let frame = render(&trace(4.0), &inputs, &mut state, 0.05, 99.0, 0);
+    assert!((state.clock - 1.2).abs() < 1e-9, "{}", state.clock);
+    assert_eq!((frame.width, frame.height), (106, 60));
+    let lit = |x: usize| frame.rgba[(30 * 106 + x) * 4 + 3];
+    assert!(lit(50) > 0 && lit(102) == 0, "{} {}", lit(50), lit(102));
+    // A speed that is not a number stops the clock instead of poisoning it.
+    render(&trace(f32::NAN), &inputs, &mut state, 0.05, 100.0, 0);
+    assert!((state.clock - 1.2).abs() < 1e-9);
+    // No scan: nothing to run along, and a clear frame.
+    let mut bare = State::default();
+    let empty = render(&trace(1.0), &Inputs::default(), &mut bare, 0.05, 0.0, 0);
+    assert_eq!(bare.trace.as_ref().unwrap().chains(), 0);
+    assert!(empty.rgba.iter().all(|&v| v == 0));
+}
