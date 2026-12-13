@@ -10,6 +10,7 @@ mod done;
 mod meters;
 pub mod place_by_light;
 pub mod preflight;
+mod spots;
 mod stage;
 pub mod studio;
 pub mod walkaround_ui;
@@ -51,6 +52,8 @@ pub struct ScanUi {
     done_hide_troubles: bool,
     /// Show detected room features on the Scan Done preview.
     done_features: bool,
+    /// The found surface or trouble spot pointed at in the results, and a rename under way.
+    spots: spots::Pointing,
     /// When the scan was first seen running, and finished (egui time).
     began: Option<f64>,
     ended: Option<f64>,

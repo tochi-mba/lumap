@@ -109,6 +109,8 @@ pub struct ScanStore {
     inbox: Option<(Sender<ScanInboxMsg>, Receiver<ScanInboxMsg>)>,
     /// How the show's camera is set upright now.
     view: CameraView,
+    /// Names the user gave found surfaces this session, by projector and place in its list.
+    names: HashMap<(String, usize), String>,
 }
 
 impl ScanStore {
@@ -185,8 +187,30 @@ impl ScanStore {
         any
     }
 
-    /// Adopts a scan just taken.
+    /// Names the found surface at `index` of a projector's scan, for this session: the scan
+    /// sheet and Map show it, and a surface made from the area takes it. An empty name gives
+    /// the scan's own name back.
+    pub fn rename_found(&mut self, projector: &str, index: usize, name: &str) {
+        let key = (projector.to_string(), index);
+        let name = name.trim();
+        if name.is_empty() {
+            self.names.remove(&key);
+        } else {
+            self.names.insert(key, name.to_string());
+        }
+    }
+
+    /// The name the user gave the found surface at `index` of a projector's scan, if any.
+    #[must_use]
+    pub fn found_name(&self, projector: &str, index: usize) -> Option<&str> {
+        self.names
+            .get(&(projector.to_string(), index))
+            .map(String::as_str)
+    }
+
+    /// Adopts a scan just taken. Names given to the old scan's found surfaces go with it.
     pub fn put(&mut self, data: ScanData) {
+        self.names.retain(|(p, _), _| *p != data.projector);
         self.slots
             .insert(data.projector.clone(), Slot::Ready(Arc::new(data)));
     }
@@ -277,5 +301,25 @@ impl ScanStore {
                 _ => None,
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_found_surface_keeps_the_name_it_is_given_until_it_is_cleared() {
+        let mut store = ScanStore::default();
+        assert_eq!(store.found_name("left", 0), None);
+        store.rename_found("left", 0, "  Fireplace ");
+        store.rename_found("left", 2, "Bookshelf");
+        assert_eq!(store.found_name("left", 0), Some("Fireplace"));
+        assert_eq!(store.found_name("left", 2), Some("Bookshelf"));
+        assert_eq!(store.found_name("right", 0), None);
+        // An empty name gives the scan's own back, and touches no other.
+        store.rename_found("left", 0, "   ");
+        assert_eq!(store.found_name("left", 0), None);
+        assert_eq!(store.found_name("left", 2), Some("Bookshelf"));
     }
 }

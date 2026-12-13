@@ -245,7 +245,9 @@ impl LumapApp {
         }
         if let Some(why) = self.pace.slow_for_scan(&self.editor.sources) {
             log::warn!("starting scan while editor is slow (pausing live previews): {why}");
-            self.editor.status = "Pausing live previews for a smooth scan…".into();
+            self.editor.status =
+                "lumap was busy drawing your looks, so it paused them for the scan. They come                  back when it ends."
+                    .into();
         }
         if let Some(s) = &mut self.scan {
             if matches!(s.phase(), Phase::Adjust(_)) {

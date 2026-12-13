@@ -116,6 +116,7 @@ fn draw_guidance(
     for a in advice {
         ui.add(egui::Label::new(a).wrap());
     }
+    legend(ui, session, good);
     ui.add_space(8.0);
     now(ui, session, good);
     ui.add(
@@ -152,6 +153,53 @@ fn draw_guidance(
             actions.scan_cancel = true;
         }
     });
+}
+
+/// What the marks on the picture mean, so each line of advice can be found on it. Only the
+/// marks that are drawn now are listed.
+fn legend(ui: &mut egui::Ui, session: &ScanSession, good: bool) {
+    let Some(view) = session.aim_view().or(session.framing()) else {
+        return;
+    };
+    let swatch = |ui: &mut egui::Ui, colour: Color32, text: &str| {
+        ui.horizontal(|ui| {
+            let (r, _) = ui.allocate_exact_size(egui::vec2(14.0, 10.0), egui::Sense::hover());
+            ui.painter().line_segment(
+                [r.left_center(), r.right_center()],
+                Stroke::new(3.0, colour),
+            );
+            ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
+        });
+    };
+    ui.add_space(6.0);
+    ui.label(RichText::new("On the picture").small().strong());
+    if good {
+        swatch(ui, SIGNAL, "Outline: the projector's light, all in view");
+    } else {
+        swatch(
+            ui,
+            LIVE,
+            "Outline: the projector's light as the camera sees it now",
+        );
+    }
+    let cut = view
+        .problems
+        .iter()
+        .any(|p| matches!(p, Problem::CutOff(_)));
+    if cut {
+        swatch(
+            ui,
+            LIVE,
+            "Bar and arrow: the light runs off this side, turn the camera that way",
+        );
+    }
+    if view.problems.iter().any(|p| matches!(p, Problem::Small(_))) {
+        swatch(
+            ui,
+            TEXT,
+            "Dashed frame: move closer until the outline fills about this much",
+        );
+    }
 }
 
 /// How the view looks right now, and what happens next.

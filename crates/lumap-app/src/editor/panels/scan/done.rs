@@ -6,8 +6,8 @@
 use super::super::super::scan::{reveal, Kind, ScanData, ScanSession, CAMERA_MOVED};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use super::{caption, fit, inked, pane, texture, uv, ScanUi};
-use crate::theme::{INFO, LIVE, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL, WARNING};
+use super::{caption, fit, inked, pane, spots, texture, uv, ScanUi};
+use crate::theme::{INFO, LIVE, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 use std::sync::Arc;
 use std::time::Instant;
@@ -38,7 +38,7 @@ pub(super) struct Results {
 /// What a finished scan found.
 pub(super) fn show(
     ui: &mut egui::Ui,
-    editor: &Editor,
+    editor: &mut Editor,
     session: &ScanSession,
     skipped: &[String],
     max_h: f32,
@@ -74,7 +74,9 @@ pub(super) fn show(
         ui.add_space(4.0);
     }
     if let Some(scan) = chosen.as_ref().and_then(|id| editor.scans.get(id)) {
-        result(ui, editor, session, &scan, max_h, ui_state);
+        if let Some((index, name)) = result(ui, editor, session, &scan, max_h, ui_state) {
+            editor.scans.rename_found(&scan.projector, index, &name);
+        }
     }
     for problem in session.problems() {
         ui.label(RichText::new(problem).color(LIVE));
@@ -239,7 +241,24 @@ fn controller_beacon_banner(
         });
 }
 
-/// One projector's results: the picture, and beside it the facts.
+/// The names of the found surfaces that are listed: the user's where they gave one, else the
+/// scan's own.
+fn found_labels(editor: &Editor, scan: &ScanData) -> Vec<String> {
+    scan.found
+        .iter()
+        .take(MOST)
+        .enumerate()
+        .map(|(i, surface)| {
+            editor
+                .scans
+                .found_name(&scan.projector, i)
+                .map_or_else(|| surface.label.clone(), str::to_string)
+        })
+        .collect()
+}
+
+/// One projector's results: the picture, and beside it the facts. Returns a found surface the
+/// user just renamed (its place in the list and the new name).
 #[allow(clippy::too_many_lines)]
 fn result(
     ui: &mut egui::Ui,
@@ -248,10 +267,11 @@ fn result(
     scan: &Arc<ScanData>,
     max_h: f32,
     ui_state: &mut ScanUi,
-) {
+) -> Option<(usize, String)> {
     let t = ui.input(|i| i.time);
     let key = Arc::as_ptr(scan) as usize;
     if ui_state.results.as_ref().is_none_or(|r| r.key != key) {
+        ui_state.spots.clear();
         let ctx = ui.ctx();
         let soft = egui::TextureOptions::LINEAR;
         let (focus_tex, focus_stats) = if scan.sharp.width > 0 {
@@ -314,8 +334,15 @@ fn result(
         .map(|(began, ended)| ended - began);
     let mut flat = ui_state.flat;
     let Some(results) = &ui_state.results else {
-        return;
+        return None;
     };
+    let labels = found_labels(editor, scan);
+    let pointed = ui_state.spots.shown();
+    let cut = scan
+        .map
+        .cut_off_edges(scan.corr.cam_w, scan.corr.cam_h)
+        .first()
+        .copied();
     let mut show_focus = ui_state.done_focus;
     let mut show_unreached = ui_state.done_unreached;
     let mut show_troubles = !ui_state.done_hide_troubles;
@@ -397,9 +424,10 @@ fn result(
             let edges = SIGNAL.gamma_multiply(0.3);
             painter.image(results.edges.id(), picture, uv(), edges);
             let age = (t - results.shown) as f32;
-            if found(&painter, picture, scan, age) {
+            if found(&painter, picture, scan, &labels, age) {
                 ui.ctx().request_repaint();
             }
+            spots::paint_found(&painter, picture, scan, pointed);
             if let Some([px, py]) = controller {
                 let at = egui::pos2(
                     picture.min.x + px * picture.width(),
@@ -440,8 +468,9 @@ fn result(
                 painter.add(egui::Shape::closed_line(pts, Stroke::new(1.5, col)));
             }
         }
-        if show_troubles {
-            paint_trouble_boxes(&painter, picture, scan);
+        spots::paint_troubles(&painter, picture, scan, show_troubles, pointed);
+        if let Some(edge) = cut {
+            spots::paint_cut_off(&painter, picture, edge);
         }
         caption(&painter, rect, "THROUGH THE PROJECTOR");
         if let Some(at) = response.hover_pos().filter(|p| picture.contains(*p)) {
@@ -449,6 +478,20 @@ fn result(
             let py = ((at.y - picture.min.y) / picture.height() * ph as f32) as u32;
             response.on_hover_text_at_pointer(standing(scan, px.min(pw - 1), py.min(ph - 1)));
         }
+    };
+    let pointing = &mut ui_state.spots;
+    let mut hovered = None;
+    let mut renamed = None;
+    let mut side = |ui: &mut egui::Ui| {
+        let about = Facts {
+            session,
+            scan,
+            labels: &labels,
+            cut,
+            focus_stats: results.focus_stats,
+            took,
+        };
+        renamed = facts(ui, &about, pointing, &mut hovered);
     };
     if avail_w >= 640.0 {
         let width = (avail_w * 0.60).min(max_pic_h * 16.0 / 9.0).floor();
@@ -459,7 +502,7 @@ fn result(
             ui.add_space(8.0);
             ui.vertical(|ui| {
                 ui.set_width(side_w);
-                facts(ui, session, scan, results.focus_stats, took);
+                side(ui);
             });
         });
     } else {
@@ -467,62 +510,18 @@ fn result(
         let size = egui::vec2(width, (width * 9.0 / 16.0).round());
         paint_done_pane(ui, size);
         ui.add_space(8.0);
-        facts(ui, session, scan, results.focus_stats, took);
+        side(ui);
+    }
+    // The picture is drawn before the rows, so what a row points at shows a frame later.
+    if ui_state.spots.hover(hovered) {
+        ui.ctx().request_repaint();
     }
     ui_state.flat = flat;
     ui_state.done_focus = show_focus;
     ui_state.done_unreached = show_unreached;
     ui_state.done_hide_troubles = !show_troubles;
     ui_state.done_features = show_features;
-}
-
-fn paint_trouble_boxes(painter: &egui::Painter, picture: Rect, scan: &ScanData) {
-    let pw = scan.photo.width.max(1) as f32;
-    let ph = scan.photo.height.max(1) as f32;
-    for trouble in &scan.stats.troubles {
-        let [cx0, cy0, cw, ch] = trouble.area;
-        let cx1 = (cx0 + cw).min(scan.corr.cam_w);
-        let cy1 = (cy0 + ch).min(scan.corr.cam_h);
-        let (mut min_x, mut min_y) = (f32::INFINITY, f32::INFINITY);
-        let (mut max_x, mut max_y) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
-        for cy in (cy0..cy1).step_by(4) {
-            for cx in (cx0..cx1).step_by(4) {
-                if let Some(p) = scan.corr.get(cx, cy) {
-                    min_x = min_x.min(p.x as f32);
-                    min_y = min_y.min(p.y as f32);
-                    max_x = max_x.max(p.x as f32);
-                    max_y = max_y.max(p.y as f32);
-                }
-            }
-        }
-        if !min_x.is_finite() || max_x <= min_x || max_y <= min_y {
-            continue;
-        }
-        let r = Rect::from_min_max(
-            egui::pos2(
-                picture.min.x + (min_x / pw).clamp(0.0, 1.0) * picture.width(),
-                picture.min.y + (min_y / ph).clamp(0.0, 1.0) * picture.height(),
-            ),
-            egui::pos2(
-                picture.min.x + (max_x / pw).clamp(0.0, 1.0) * picture.width(),
-                picture.min.y + (max_y / ph).clamp(0.0, 1.0) * picture.height(),
-            ),
-        );
-        let (tag, col) = match trouble.kind.as_str() {
-            "clipped" => ("Bright", LIVE),
-            "washed" => ("Washed", LIVE),
-            _ => ("Blurred", WARNING),
-        };
-        painter.rect_stroke(r, 2.0, Stroke::new(1.5, col), egui::StrokeKind::Inside);
-        inked(
-            painter,
-            r.min + egui::vec2(3.0, 2.0),
-            egui::Align2::LEFT_TOP,
-            tag,
-            10.0,
-            col,
-        );
-    }
+    renamed
 }
 
 /// What stands at a projector pixel: the wall, something off it, or nothing the camera saw.
@@ -538,7 +537,13 @@ fn standing(scan: &ScanData, x: u32, y: u32) -> String {
 /// Draws the found surfaces as far as they have drawn in `age` seconds after the results
 /// showed: each outline runs round its surface, then its name appears. True while any is
 /// still drawing.
-fn found(painter: &egui::Painter, picture: Rect, scan: &ScanData, age: f32) -> bool {
+fn found(
+    painter: &egui::Painter,
+    picture: Rect,
+    scan: &ScanData,
+    labels: &[String],
+    age: f32,
+) -> bool {
     let (w, h) = (
         scan.photo.width.max(1) as f32,
         scan.photo.height.max(1) as f32,
@@ -571,7 +576,7 @@ fn found(painter: &egui::Painter, picture: Rect, scan: &ScanData, age: f32) -> b
                 painter,
                 *first + egui::vec2(5.0, 4.0),
                 egui::Align2::LEFT_TOP,
-                &surface.label,
+                labels.get(i).map_or(surface.label.as_str(), String::as_str),
                 11.0,
                 SIGNAL,
             );
@@ -586,14 +591,27 @@ pub(super) fn diagnostic_sizes(scan: &ScanData) -> (u32, u32, u32, u32) {
     (cw, ch, pw, ph)
 }
 
-/// The facts of one projector's scan.
-fn facts(
-    ui: &mut egui::Ui,
-    session: &ScanSession,
-    scan: &ScanData,
+/// What the facts column says about one projector's scan.
+struct Facts<'a> {
+    session: &'a ScanSession,
+    scan: &'a ScanData,
+    /// The listed found surfaces' names.
+    labels: &'a [String],
+    /// A side of the projector's picture the camera missed, the worst first.
+    cut: Option<lumap_vision::correspondence::Edge>,
     focus_stats: Option<(f64, f64, f64)>,
     took: Option<f64>,
-) {
+}
+
+/// The facts of one projector's scan. Its rows say what they point at (`hovered`); returns a
+/// found surface the user just renamed.
+fn facts(
+    ui: &mut egui::Ui,
+    about: &Facts<'_>,
+    pointing: &mut spots::Pointing,
+    hovered: &mut Option<spots::Spot>,
+) -> Option<(usize, String)> {
+    let scan = about.scan;
     ui.label(
         RichText::new(&scan.projector)
             .family(crate::theme::strong_family())
@@ -612,8 +630,7 @@ fn facts(
              stripes read, a place is known to within a band up to 32 projector pixels wide.",
         );
     }
-    let cut = scan.map.cut_off_edges(scan.corr.cam_w, scan.corr.cam_h);
-    if let Some(edge) = cut.first() {
+    if let Some(edge) = about.cut {
         let edge_name = match edge {
             lumap_vision::correspondence::Edge::Left => "left edge",
             lumap_vision::correspondence::Edge::Right => "right edge",
@@ -624,22 +641,18 @@ fn facts(
             RichText::new(format!("Cut off at the {edge_name}: aim the camera wider")).color(LIVE),
         )
         .on_hover_text(
-            "Part of the projector's picture fell outside the camera's view. Turn or step the \
-             camera back so the whole lit area is inside the frame, then scan again.",
+            "Part of the projector's picture fell outside the camera's view: the arrow on the \
+             picture shows which side. Turn or step the camera back so the whole lit area is \
+             inside the frame, then scan again.",
         );
     }
     ui.label(format!("{} surface(s) found", scan.found.len()))
         .on_hover_text(
-            "Flat areas lumap found on the wall, named by shape and where they sit. Open Map to \
-             turn any of them into a surface.",
+            "Flat areas lumap found on the wall, named by shape and where they sit. Point at a \
+             name to find it on the picture; double-click to rename it. Open Map to turn any of \
+             them into a surface.",
         );
-    for (i, surface) in scan.found.iter().take(MOST).enumerate() {
-        ui.label(
-            RichText::new(format!("{}. {}", i + 1, surface.label))
-                .weak()
-                .small(),
-        );
-    }
+    let renamed = spots::found_rows(ui, about.labels, pointing, hovered);
     if scan.found.len() > MOST {
         ui.label(
             RichText::new(format!(
@@ -663,17 +676,20 @@ fn facts(
         );
     }
     if !scan.stats.troubles.is_empty() {
-        ui.label(
-            RichText::new(format!(
-                "{} trouble area(s) highlighted on preview",
-                scan.stats.troubles.len()
-            ))
-            .weak()
-            .small(),
+        let found = spots::summary(&spots::tally(scan));
+        ui.add(
+            egui::Label::new(
+                RichText::new(format!("{found}. Point at one to find it on the picture."))
+                    .weak()
+                    .small(),
+            )
+            .wrap(),
         );
+        spots::trouble_rows(ui, scan, pointing, hovered);
     }
     ui.add_space(4.0);
-    super::studio::collapsible_diagnostics(ui, session, scan, focus_stats, took);
+    super::studio::collapsible_diagnostics(ui, about.session, scan, about.focus_stats, about.took);
+    renamed
 }
 
 /// What a drift check found.

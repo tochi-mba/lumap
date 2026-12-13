@@ -64,11 +64,36 @@ pub fn guard(scan: &ScanData, px: &[Vec2], by: f64) -> (Vec<Vec2>, Vec<usize>) {
     (lumap_core::inset::inset(px, &sides), on_step)
 }
 
+/// A found area's name as a surface id: `"Tall panel, left 2"` gives `tall-panel-left-2`.
+/// Letters and digits are kept, every run of anything else becomes one `-`.
+#[must_use]
+pub fn slug(label: &str) -> String {
+    let mut out = String::with_capacity(label.len());
+    for c in label.chars() {
+        if c.is_ascii_alphanumeric() {
+            out.push(c.to_ascii_lowercase());
+        } else if !out.is_empty() && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    while out.ends_with('-') {
+        out.pop();
+    }
+    out
+}
+
 /// Adds a surface shaped like a suggestion: a quad pinned to its corners, a polygon or circle as
 /// a surface over its bounds with a window cut-out of its outline.
 pub fn add_suggestion(editor: &mut Editor, output: &str, s: &Suggestion, guard: Guard<'_>) {
     let pts = guard.apply(&s.points);
-    let name = s.label.to_lowercase().replace(' ', "-");
+    // A name the user gave this area in the scan sheet wins over the scan's own.
+    let given = guard
+        .scan
+        .found
+        .iter()
+        .position(|f| f.points == s.points)
+        .and_then(|i| editor.scans.found_name(output, i).map(slug));
+    let name = given.unwrap_or_else(|| slug(&s.label));
     match s.kind {
         SuggestionKind::Quad if pts.len() == 4 => {
             let q = Quad {
@@ -266,6 +291,23 @@ pub fn cut_out(editor: &mut Editor, surface: &str, o: &Outline, size: (f64, f64)
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_found_areas_name_becomes_a_valid_surface_id() {
+        for (label, id) in [
+            ("Tall panel, left", "tall-panel-left"),
+            ("Wide panel, top right 2", "wide-panel-top-right-2"),
+            ("Round, middle", "round-middle"),
+            ("  Flat face!  ", "flat-face"),
+        ] {
+            let got = slug(label);
+            assert_eq!(got, id);
+            assert!(lumap_core::project::is_valid_id(&got), "{got}");
+        }
+        // Nothing usable gives nothing, and the surface falls back to a plain name.
+        assert_eq!(slug(", ,"), "");
+        assert!(!lumap_core::project::is_valid_id(&slug(", ,")));
+    }
 
     #[test]
     fn an_outline_becomes_a_surface_over_its_box_that_shows_only_inside_it() {
