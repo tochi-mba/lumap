@@ -5,7 +5,7 @@
 //! Strictly inactive in Show Mode, never steals step or selection within 2 s of real person input,
 //! and never draws on projector windows.
 
-use super::super::panels::shell::Step;
+use super::super::panels::shell::Workspace;
 use super::super::{LumapApp, Selection};
 use super::{guard, plugin};
 use eframe::egui;
@@ -24,8 +24,8 @@ pub const RING_WAIT: Duration = Duration::from_secs(1);
 /// Where a lab action takes effect inside the editor window.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Place {
-    /// Target workflow step, if any.
-    pub step: Option<Step>,
+    /// Target workspace, if any.
+    pub step: Option<Workspace>,
     /// Target selection, if any.
     pub select: Option<Selection>,
     /// Output tab/canvas focus, if any.
@@ -83,36 +83,36 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
             ..Default::default()
         },
         ["ambient", "enabled"] => Place {
-            step: Some(Step::Show),
+            step: Some(Workspace::Ambient),
             select: Some(Selection::None),
             control: Some("Show between shows".into()),
-            fallback: Some("4 Show".into()),
+            fallback: Some("Ambient".into()),
             ..Default::default()
         },
         ["ambient", "level"] => Place {
-            step: Some(Step::Show),
+            step: Some(Workspace::Ambient),
             select: Some(Selection::None),
             control: Some("Ambient brightness".into()),
-            fallback: Some("4 Show".into()),
+            fallback: Some("Ambient".into()),
             ..Default::default()
         },
         ["ambient", "style_pack"] | ["ambient", "piece", _, "style_pack"] => Place {
-            step: Some(Step::Show),
+            step: Some(Workspace::Ambient),
             select: Some(Selection::None),
             control: Some("Style pack".into()),
-            fallback: Some("4 Show".into()),
+            fallback: Some("Ambient".into()),
             ..Default::default()
         },
         ["ambient", ..] => Place {
-            step: Some(Step::Show),
+            step: Some(Workspace::Ambient),
             select: Some(Selection::None),
-            control: Some("4 Show".into()),
+            control: Some("Ambient".into()),
             ..Default::default()
         },
         ["game" | "lightbar", ..] => Place {
-            step: Some(Step::Show),
+            step: Some(Workspace::Interactive),
             select: Some(Selection::None),
-            fallback: Some("4 Show".into()),
+            fallback: Some("Interactive".into()),
             ..Default::default()
         },
         ["surface", id, rest @ ..] => {
@@ -124,11 +124,11 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
                 ["visible"] => (Some("Visible".into()), Some(sid.clone())),
                 ["z"] => (Some("Order (z)".into()), Some("Precise".into())),
                 ["crop", ..] => (Some("Crop preview".into()), Some("Crop".into())),
-                ["corner", ..] => (None, Some("2 Map".into())),
-                _ => (Some(sid.clone()), Some("2 Map".into())),
+                ["corner", ..] => (None, Some("Design".into())),
+                _ => (Some(sid.clone()), Some("Design".into())),
             };
             Place {
-                step: Some(Step::Map),
+                step: Some(Workspace::Design),
                 select: Some(Selection::Surface {
                     id: sid,
                     mask: None,
@@ -160,10 +160,10 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
                     };
                     (Some(lbl.into()), Some("Edge blending".into()))
                 }
-                _ => (Some(oid.clone()), Some("1 Setup".into())),
+                _ => (Some(oid.clone()), Some("Rig".into())),
             };
             Place {
-                step: Some(Step::Setup),
+                step: Some(Workspace::Rig),
                 select: Some(Selection::Output(oid.clone())),
                 output: Some(oid),
                 control,
@@ -182,10 +182,10 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
                 _ => Some(src_id.clone()),
             };
             Place {
-                step: Some(Step::Content),
+                step: Some(Workspace::Design),
                 select: Some(Selection::Source(src_id.clone())),
                 control,
-                fallback: Some("3 Content".into()),
+                fallback: Some("Design".into()),
                 ..Default::default()
             }
         }
@@ -197,12 +197,12 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
-    let tab = |step: Step, label: &str| Place {
+    let tab = |step: Workspace, label: &str| Place {
         step: Some(step),
         fallback: Some(label.into()),
         ..Default::default()
     };
-    let simple = |step: Option<Step>, control: &str, fallback: Option<&str>| Place {
+    let simple = |step: Option<Workspace>, control: &str, fallback: Option<&str>| Place {
         step,
         control: Some(control.into()),
         fallback: fallback.map(str::to_string),
@@ -218,21 +218,20 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
         Action::New { keep: None } => simple(None, "New show", Some("Menu")),
         Action::Save { .. } => simple(None, "Menu", None),
         Action::Step { step } => {
-            let s = Step::ALL
+            let ws = Workspace::ALL
                 .get(usize::from(*step).saturating_sub(1))
                 .copied()?;
             Place {
-                step: Some(s),
-                control: Some(format!("{} {}", s.number(), s.label())),
+                step: Some(ws),
+                control: Some(ws.label().to_string()),
                 ..Default::default()
             }
         }
         Action::Select { what, id } => {
             let step = match what.as_str() {
-                "projector" => Some(Step::Setup),
-                "surface" => Some(Step::Map),
-                "source" => Some(Step::Content),
-                "cue" => Some(Step::Show),
+                "projector" => Some(Workspace::Rig),
+                "surface" | "source" => Some(Workspace::Design),
+                "cue" => Some(Workspace::Perform),
                 _ => None,
             };
             return Some(Place {
@@ -242,147 +241,147 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             });
         }
         Action::AddSurface { projector, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             output: Some(projector.clone()),
             control: Some("Add surface".into()),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::RenameSurface { surface, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: Some(Selection::Surface {
                 id: surface.clone(),
                 mask: None,
             }),
             output: project.surface(surface).map(|s| s.output.clone()),
             control: Some(surface.clone()),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::StraightScreen { projector, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             output: Some(projector.clone()),
             control: Some("Straight screen".into()),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::OutlineSurface { projector, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             output: Some(projector.clone()),
             wall_photo: true,
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
-        Action::BalanceLevels => simple(Some(Step::Map), "Balance levels", Some("2 Map")),
+        Action::BalanceLevels => simple(Some(Workspace::Design), "Balance levels", Some("Design")),
         Action::FollowCamera { .. } => simple(None, "Re-align", None),
         Action::SquareSurface { surface, .. }
         | Action::SnapEdges { surface, .. }
         | Action::MakeLevel { surface } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: Some(Selection::Surface {
                 id: surface.clone(),
                 mask: None,
             }),
             output: project.surface(surface).map(|s| s.output.clone()),
             control: Some(surface.clone()),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::AlignCheck { surfaces, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: surfaces.first().map(|id| Selection::Surface {
                 id: id.clone(),
                 mask: None,
             }),
             control: Some("Check alignment".into()),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::ScanCloser { surface, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: surface.as_ref().map(|id| Selection::Surface {
                 id: id.clone(),
                 mask: None,
             }),
             control: Some("Look closer".into()),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::AcrossRoom { surfaces, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: surfaces.first().map(|id| Selection::Surface {
                 id: id.clone(),
                 mask: None,
             }),
             control: Some("Across the room".into()),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::SharePicture { surfaces, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: surfaces.first().map(|id| Selection::Surface {
                 id: id.clone(),
                 mask: None,
             }),
             control: Some(format!("Share one picture ({})", surfaces.len())),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::OwnPicture { surfaces } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: surfaces.first().map(|id| Selection::Surface {
                 id: id.clone(),
                 mask: None,
             }),
             control: Some("A picture of its own".into()),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::Pin { surface, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: Some(Selection::Surface {
                 id: surface.clone(),
                 mask: None,
             }),
             control: Some("Pin a point".into()),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::Unpin { surface, name } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: Some(Selection::Surface {
                 id: surface.clone(),
                 mask: None,
             }),
             control: Some(format!("Remove {name}")),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::SetCorners { surface, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: Some(Selection::Surface {
                 id: surface.clone(),
                 mask: None,
             }),
             output: project.surface(surface).map(|s| s.output.clone()),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::ApplyLook { surface, .. } => Place {
-            step: Some(Step::Content),
+            step: Some(Workspace::Design),
             select: surface.as_ref().map(|id| Selection::Surface {
                 id: id.clone(),
                 mask: None,
             }),
             control: Some("Apply look".into()),
-            fallback: Some("3 Content".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::Seek { source, .. } => Place {
-            step: Some(Step::Content),
+            step: Some(Workspace::Design),
             select: Some(Selection::Source(source.clone())),
             control: Some("Position".into()),
-            fallback: Some("3 Content".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::Param { address, .. } => {
@@ -393,48 +392,54 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             }
         }
         Action::StoreCue { .. } => Place {
-            step: Some(Step::Show),
+            step: Some(Workspace::Perform),
             select: Some(Selection::None),
             control: Some("Store this look".into()),
-            fallback: Some("4 Show".into()),
+            fallback: Some("Perform".into()),
             ..Default::default()
         },
-        Action::Go { .. } => simple(Some(Step::Show), "GO", Some("4 Show")),
-        Action::StopShow => simple(Some(Step::Show), "Stop show", Some("4 Show")),
-        Action::AddSongs { .. } => simple(Some(Step::Show), "Add songs", Some("4 Show")),
-        Action::MakeShow { .. } => simple(Some(Step::Show), "Make the show", Some("4 Show")),
-        Action::ClearShow => simple(Some(Step::Show), "Remove made show", Some("4 Show")),
+        Action::Go { .. } => simple(Some(Workspace::Perform), "GO", Some("Perform")),
+        Action::StopShow => simple(Some(Workspace::Perform), "Stop show", Some("Perform")),
+        Action::AddSongs { .. } => simple(Some(Workspace::Perform), "Add songs", Some("Perform")),
+        Action::MakeShow { .. } => {
+            simple(Some(Workspace::Perform), "Make the show", Some("Perform"))
+        }
+        Action::ClearShow => simple(
+            Some(Workspace::Perform),
+            "Remove made show",
+            Some("Perform"),
+        ),
         Action::Identify => simple(None, "Identify", None),
         Action::Overlay { projector, .. } => Place {
-            step: Some(Step::Setup),
+            step: Some(Workspace::Rig),
             select: Some(Selection::Output(projector.clone())),
             output: Some(projector.clone()),
             control: Some("Gamma match".into()),
-            fallback: Some("1 Setup".into()),
+            fallback: Some("Rig".into()),
             ..Default::default()
         },
         Action::ShowPattern { projector, .. } => Place {
-            step: Some(Step::Setup),
+            step: Some(Workspace::Rig),
             select: Some(Selection::Output(projector.clone())),
             output: Some(projector.clone()),
             control: Some("Test pattern".into()),
-            fallback: Some("1 Setup".into()),
+            fallback: Some("Rig".into()),
             ..Default::default()
         },
         Action::OpenWindow { projector } => Place {
-            step: Some(Step::Setup),
+            step: Some(Workspace::Rig),
             select: Some(Selection::Output(projector.clone())),
             output: Some(projector.clone()),
             control: Some("Open window".into()),
-            fallback: Some("1 Setup".into()),
+            fallback: Some("Rig".into()),
             ..Default::default()
         },
         Action::CloseWindow { projector } => Place {
-            step: Some(Step::Setup),
+            step: Some(Workspace::Rig),
             select: Some(Selection::Output(projector.clone())),
             output: Some(projector.clone()),
             control: Some("Close window".into()),
-            fallback: Some("1 Setup".into()),
+            fallback: Some("Rig".into()),
             ..Default::default()
         },
         Action::GoLive => simple(None, "Go live", None),
@@ -448,76 +453,93 @@ pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
             } else {
                 "Camera"
             };
-            simple(Some(Step::Setup), ctl, Some("1 Setup"))
+            simple(Some(Workspace::Rig), ctl, Some("Rig"))
         }
-        Action::CameraRotation { .. } => simple(Some(Step::Setup), "Rotate right", Some("1 Setup")),
-        Action::Recording { .. } => simple(Some(Step::Show), "Record the show", Some("4 Show")),
-        Action::Ambient { .. } => simple(Some(Step::Show), "Show ambient now", Some("4 Show")),
-        Action::AmbientPut { .. } => simple(Some(Step::Show), "Add to ambient", Some("4 Show")),
-        Action::AmbientRemove { id } => {
-            simple(Some(Step::Show), &format!("Remove {id}"), Some("4 Show"))
+        Action::CameraRotation { .. } => simple(Some(Workspace::Rig), "Rotate right", Some("Rig")),
+        Action::Recording { .. } => {
+            simple(Some(Workspace::Perform), "Record the show", Some("Perform"))
         }
-        Action::AmbientClear => simple(Some(Step::Show), "Clear ambient", Some("4 Show")),
-        Action::AmbientKeepWall => {
-            simple(Some(Step::Show), "Use what is on the wall", Some("4 Show"))
+        Action::Ambient { .. } => simple(
+            Some(Workspace::Ambient),
+            "Show ambient now",
+            Some("Ambient"),
+        ),
+        Action::AmbientPut { .. } => {
+            simple(Some(Workspace::Ambient), "Add to ambient", Some("Ambient"))
         }
-        Action::Notice { .. } => tab(Step::Content, "3 Content"),
+        Action::AmbientRemove { id } => simple(
+            Some(Workspace::Ambient),
+            &format!("Remove {id}"),
+            Some("Ambient"),
+        ),
+        Action::AmbientClear => simple(Some(Workspace::Ambient), "Clear ambient", Some("Ambient")),
+        Action::AmbientKeepWall => simple(
+            Some(Workspace::Ambient),
+            "Use what is on the wall",
+            Some("Ambient"),
+        ),
+        Action::Notice { .. } => tab(Workspace::Design, "Design"),
         Action::AddSource { content, .. } => {
             let ctl = match content {
                 lumap_core::project::SourceKind::Clock { .. } => "+ clock",
                 lumap_core::project::SourceKind::Generator { .. } => "+ generator",
                 _ => "+ media",
             };
-            simple(Some(Step::Content), ctl, Some("3 Content"))
+            simple(Some(Workspace::Design), ctl, Some("Design"))
         }
         Action::SetContent { surface, .. } => Place {
-            step: Some(Step::Content),
+            step: Some(Workspace::Design),
             select: Some(Selection::Surface {
                 id: surface.clone(),
                 mask: None,
             }),
             control: Some("Content".into()),
-            fallback: Some("3 Content".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::SaveMapping { .. }
         | Action::ApplyMapping { .. }
         | Action::ExportMapping { .. }
         | Action::ImportMapping { .. }
-        | Action::DeleteMapping { .. } => simple(Some(Step::Map), "2 Map", None),
+        | Action::DeleteMapping { .. }
+        | Action::IllusionViewpoint { .. } => simple(Some(Workspace::Design), "Design", None),
+        Action::Lamp { .. } => Place {
+            step: Some(Workspace::Ambient),
+            select: Some(Selection::None),
+            fallback: Some("Ambient".into()),
+            ..Default::default()
+        },
         Action::Game { .. }
-        | Action::Lamp { .. }
         | Action::Notify { .. }
         | Action::Rule { .. }
         | Action::Companion { .. } => Place {
-            step: Some(Step::Show),
+            step: Some(Workspace::Interactive),
             select: Some(Selection::None),
-            fallback: Some("4 Show".into()),
+            fallback: Some("Interactive".into()),
             ..Default::default()
         },
         Action::Delete { surface, .. } | Action::Duplicate { surface, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: surface.as_ref().map(|id| Selection::Surface {
                 id: id.clone(),
                 mask: None,
             }),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
         Action::Lock { surface, .. }
         | Action::Align { surface, .. }
         | Action::Curve { surface, .. }
         | Action::Mask { surface, .. } => Place {
-            step: Some(Step::Map),
+            step: Some(Workspace::Design),
             select: Some(Selection::Surface {
                 id: surface.clone(),
                 mask: None,
             }),
-            fallback: Some("2 Map".into()),
+            fallback: Some("Design".into()),
             ..Default::default()
         },
-        Action::ScanControl { .. } => simple(Some(Step::Setup), "1 Setup", None),
-        Action::IllusionViewpoint { .. } => simple(Some(Step::Content), "3 Content", None),
+        Action::ScanControl { .. } => simple(Some(Workspace::Rig), "Rig", None),
         Action::Pace { .. } => return None,
     })
 }
@@ -545,7 +567,7 @@ pub fn present(
     };
     if let Some(step) = place.step {
         app.panels.home = false;
-        app.panels.step = step;
+        app.panels.workspace = step;
     }
     if let Some(sel) = place.select {
         app.editor.selection = sel;
@@ -661,7 +683,7 @@ mod tests {
                 let addr = format!("/surface/{}/{suffix}", s.id);
                 let parsed = ParamAddress::parse(&addr).unwrap();
                 let place = place_for_address(&parsed, &project);
-                assert_eq!(place.step, Some(Step::Map), "{addr}");
+                assert_eq!(place.step, Some(Workspace::Design), "{addr}");
             }
         }
         for o in &project.outputs {
@@ -678,7 +700,7 @@ mod tests {
                 let addr = format!("/output/{}/{suffix}", o.id);
                 let parsed = ParamAddress::parse(&addr).unwrap();
                 let place = place_for_address(&parsed, &project);
-                assert_eq!(place.step, Some(Step::Setup), "{addr}");
+                assert_eq!(place.step, Some(Workspace::Rig), "{addr}");
                 assert!(place.control.is_some(), "{addr}");
             }
         }
@@ -698,7 +720,7 @@ mod tests {
         let mut presenter = PresenterState {
             pending: Some(PendingRing {
                 control: Some("Opacity".into()),
-                fallback: Some("2 Map".into()),
+                fallback: Some("Design".into()),
                 armed_at: Instant::now(),
                 scrolled: false,
             }),

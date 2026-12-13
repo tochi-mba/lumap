@@ -15,13 +15,13 @@ fn step_tabs_and_step4_subtabs_fit_1280x720_without_overflow() {
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
 
-    for tab in ["1 Setup", "2 Map", "3 Content", "4 Show"] {
-        step(&mut h, tab);
+    for tab in ["Rig", "Design", "Ambient", "Interactive", "Perform"] {
+        workspace(&mut h, tab);
         let r = h.get_by_label(tab).rect();
         assert!(r.max.x <= 1280.5 && r.max.y <= 720.5, "{tab} out of bounds");
     }
 
-    for subtab in ["Show", "Room", "Interactive", "Control"] {
+    for subtab in ["Show", "Control"] {
         h.get_by_role_and_label(Role::Button, subtab).scroll_to_me();
         settle(&mut h);
         h.get_by_role_and_label(Role::Button, subtab).click();
@@ -29,18 +29,18 @@ fn step_tabs_and_step4_subtabs_fit_1280x720_without_overflow() {
         let r = h.get_by_role_and_label(Role::Button, subtab).rect();
         assert!(
             r.min.x >= 0.0 && r.max.x <= 1280.5 && r.max.y <= 720.5,
-            "Step 4 sub-tab {subtab} overflowed 1280x720"
+            "Perform sub-tab {subtab} overflowed 1280x720"
         );
     }
 
-    // Selecting a surface in Step 4 reveals the `← Back to Show` breadcrumb.
+    // Selecting a surface in Perform preserves the deck and offers an Edit in Design chip.
     h.state_mut().editor.selection = Selection::Surface {
         id: "wall-left".into(),
         mask: None,
     };
     settle(&mut h);
-    assert!(h.query_by_label("← Back to Show").is_some());
-    click(&mut h, "← Back to Show");
+    assert!(h.query_by_label("Edit in Design").is_some());
+    click(&mut h, "Clear");
     assert_eq!(h.state().editor.selection, Selection::None);
 }
 
@@ -64,11 +64,11 @@ fn coach_bar_and_status_quick_actions_work() {
     click(&mut h, snap_label);
     assert_ne!(h.state().canvas.handles.snap, initial_snap);
 
-    // Clicking OSC pill opens Step 4 Control tab.
+    // Clicking OSC pill opens Perform Control tab.
     click(&mut h, "OSC off");
     assert_eq!(
-        h.state().panels.step,
-        crate::editor::panels::shell::Step::Show
+        h.state().panels.workspace,
+        crate::editor::panels::shell::Workspace::Perform
     );
     assert_eq!(
         h.state().panels.show_tab,
@@ -90,8 +90,8 @@ fn responsive_steps_and_dialogs_fit_800x500_900x640_1024x680() {
     let _settings = settings_guard();
     for (w, h_px) in [(800.0, 500.0), (900.0, 640.0), (1024.0, 680.0)] {
         let mut h = harness_sized(Editor::new(demo_project(), None), w, h_px);
-        for tab in ["1 Setup", "2 Map", "3 Content", "4 Show"] {
-            step(&mut h, tab);
+        for tab in ["Rig", "Design", "Ambient", "Interactive", "Perform"] {
+            workspace(&mut h, tab);
             let r = h.get_by_label(tab).rect();
             assert!(
                 r.min.x >= 0.0 && r.max.x <= w + 1.0 && r.max.y <= h_px + 1.0,
@@ -182,7 +182,7 @@ fn clicking_snow_that_settles_creates_full_frame_room_layer_and_low_fps_scan_sta
     let mut project = demo_project();
     project.surfaces.clear();
     let mut h = harness(Editor::new(project, None));
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     click(&mut h, "Snow that settles");
 
     let e = &h.state().editor;
@@ -202,6 +202,7 @@ fn clicking_snow_that_settles_creates_full_frame_room_layer_and_low_fps_scan_sta
     ));
 
     // Low editor FPS (e.g. 8 fps) should warn & pause previews rather than blocking Scan.
+    h.state_mut().pace = crate::editor::pace::Pace::default();
     let mut at = std::time::Instant::now();
     for _ in 0..25 {
         h.state_mut().pace.begin(at, false);
@@ -254,7 +255,7 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
         .iter()
         .any(|o| o.placement.is_some()));
 
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "right");
     let top_before = h
         .state()
@@ -317,7 +318,7 @@ fn stale_disconnected_placement_auto_replaces_onto_free_projector_and_single_dis
 fn right_inspector_and_top_bar_do_not_clip_at_1024x680() {
     let _settings = settings_guard();
     let mut h = harness_sized(Editor::new(demo_project(), None), 1024.0, 680.0);
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     let first_surf = h.state().editor.project.surfaces[0].id.clone();
     h.state_mut().editor.selection = Selection::Surface {
         id: first_surf,
@@ -331,4 +332,153 @@ fn right_inspector_and_top_bar_do_not_clip_at_1024x680() {
             "{label} clipped horizontally at 1024x680: {r:?}"
         );
     }
+}
+
+#[test]
+fn five_workspace_top_bar_is_single_row_at_800x500_1280x760_and_4k() {
+    let _settings = settings_guard();
+    for (w, h_px) in [
+        (800.0, 500.0),
+        (1280.0, 760.0),
+        (1400.0, 900.0),
+        (3840.0, 2160.0),
+    ] {
+        let h = harness_sized(Editor::new(demo_project(), None), w, h_px);
+        let tabs: Vec<(&str, egui::Rect)> = ["Rig", "Design", "Ambient", "Interactive", "Perform"]
+            .into_iter()
+            .map(|lbl| (lbl, h.get_by_label(lbl).rect()))
+            .collect();
+        let top_y = tabs[0].1.center().y;
+        assert!(
+            tabs[0].1.max.y <= 43.0,
+            "{w}x{h_px}: top bar taller than 40px ({:?})",
+            tabs[0].1
+        );
+        for (lbl, rect) in &tabs {
+            assert!(
+                (rect.center().y - top_y).abs() <= 2.0,
+                "{w}x{h_px}: {lbl} wrapped off single row: {rect:?}"
+            );
+            assert!(rect.max.x <= w + 0.5, "{w}x{h_px}: {lbl} clipped");
+        }
+        let perform_right = tabs.last().unwrap().1.max.x;
+        for ctrl in ["Menu", "Go live", "Show on wall"] {
+            let r = h.get_by_label(ctrl).rect();
+            assert!(
+                (r.center().y - top_y).abs() <= 2.0,
+                "{w}x{h_px}: {ctrl} wrapped off single row: {r:?}"
+            );
+            assert!(
+                r.min.x >= perform_right - 0.5,
+                "{w}x{h_px}: {ctrl} ({r:?}) overlaps Perform tab (max.x={perform_right})"
+            );
+            assert!(r.max.x <= w + 0.5, "{w}x{h_px}: {ctrl} clipped");
+        }
+    }
+}
+
+#[test]
+fn copilot_drawer_slides_over_without_shrinking_canvas() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    let canvas_before = h.state().canvas.last_rect.unwrap().width();
+
+    click(&mut h, "Co-Pilot");
+    assert!(h.state().live.assistant.open);
+    assert!(h.query_by_label("Lumap Co-Pilot").is_some());
+    assert!(h.query_by_label("Close Co-Pilot").is_some());
+    let canvas_with_drawer = h.state().canvas.last_rect.unwrap().width();
+    assert!(
+        (canvas_before - canvas_with_drawer).abs() < 0.5,
+        "Co-Pilot drawer must overlay instead of shrinking canvas: before={canvas_before}, after={canvas_with_drawer}"
+    );
+
+    click(&mut h, "Close Co-Pilot");
+    assert!(!h.state().live.assistant.open);
+}
+
+#[test]
+fn ctrl_number_switches_workspaces_and_preserves_whole_room() {
+    use crate::editor::canvas::CanvasView;
+    use crate::editor::panels::shell::Workspace;
+
+    let _settings = settings_guard();
+
+    let mut h = harness(Editor::new(demo_project(), None));
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let scan = crate::editor::wall::tests::leaning_scan(&left);
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    design_surfaces(&mut h);
+    h.state_mut().canvas.view = CanvasView::WholeRoom;
+    settle(&mut h);
+
+    for (key, expected) in [
+        (Key::Num1, Workspace::Rig),
+        (Key::Num2, Workspace::Design),
+        (Key::Num3, Workspace::Ambient),
+        (Key::Num4, Workspace::Interactive),
+        (Key::Num5, Workspace::Perform),
+    ] {
+        h.key_press_modifiers(Modifiers::COMMAND, key);
+        settle(&mut h);
+        assert_eq!(h.state().panels.workspace, expected);
+        assert_eq!(
+            h.state().canvas.view,
+            CanvasView::WholeRoom,
+            "switching to {expected:?} must preserve WholeRoom view"
+        );
+    }
+}
+
+#[test]
+fn canvas_selection_does_not_hijack_ambient_interactive_or_perform_right_rails() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+
+    for (ws_label, expected_control) in [
+        ("Ambient", "Room Lamp"),
+        ("Interactive", "Enable AI Companion"),
+        ("Perform", "Store this look"),
+    ] {
+        workspace(&mut h, ws_label);
+        assert!(
+            h.query_all_by_label(expected_control).next().is_some(),
+            "{ws_label} right rail was hijacked (missing `{expected_control}`)"
+        );
+        assert!(h.query_by_label("Edit in Design").is_some());
+    }
+
+    click(&mut h, "Edit in Design");
+    assert_eq!(
+        h.state().panels.workspace,
+        crate::editor::panels::shell::Workspace::Design
+    );
+}
+
+#[test]
+fn starter_and_studio_mode_toggle_persists_to_settings() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    assert_eq!(h.state().panels.ui_mode, crate::settings::UiMode::Starter);
+
+    click(&mut h, "Studio");
+    assert_eq!(h.state().panels.ui_mode, crate::settings::UiMode::Studio);
+    assert_eq!(
+        crate::settings::Settings::load().ui_mode,
+        crate::settings::UiMode::Studio
+    );
+
+    click(&mut h, "Starter");
+    assert_eq!(h.state().panels.ui_mode, crate::settings::UiMode::Starter);
+    assert_eq!(
+        crate::settings::Settings::load().ui_mode,
+        crate::settings::UiMode::Starter
+    );
 }

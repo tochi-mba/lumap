@@ -6,8 +6,8 @@
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
-use super::{click, config_dir, harness, settle, step};
-use crate::editor::panels::shell::Step;
+use super::{click, config_dir, design_library, design_surfaces, harness, settle, workspace};
+use crate::editor::panels::shell::Workspace;
 use crate::editor::scan::ScanData;
 use crate::editor::{Editor, Selection};
 use eframe::egui::Event;
@@ -136,8 +136,8 @@ fn lab_progress_card_stop_and_camera_hold_busy_pills_work() {
 #[test]
 fn presenter_navigates_in_editor_and_stays_silent_in_show_mode() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "1 Setup");
-    assert_eq!(h.state().panels.step, Step::Setup);
+    workspace(&mut h, "Rig");
+    assert_eq!(h.state().panels.workspace, Workspace::Rig);
     h.state_mut().lab.plugin_handle().lock().unwrap().person_at = None;
 
     let rx = h
@@ -149,7 +149,7 @@ fn presenter_navigates_in_editor_and_stays_silent_in_show_mode() {
         }]));
     tick_lab(&mut h);
     assert!(matches!(rx.try_recv().unwrap(), Reply::Json(_)));
-    assert_eq!(h.state().panels.step, Step::Map);
+    assert_eq!(h.state().panels.workspace, Workspace::Design);
     assert_eq!(
         h.state().editor.selection,
         Selection::Surface {
@@ -216,8 +216,8 @@ fn person_comes_first_busy_guard_no_steal_pace_and_accesskit_click() {
     ));
     plugin.lock().unwrap().pointer_down = false;
 
-    // Recent person input (< 2 s) blocks presenter step/selection stealing.
-    h.state_mut().panels.step = Step::Setup;
+    // Recent person input (< 2 s) blocks presenter workspace/selection stealing.
+    h.state_mut().panels.workspace = Workspace::Rig;
     plugin.lock().unwrap().person_at = Some(Instant::now());
     let rx_nosteal = h
         .state_mut()
@@ -228,7 +228,7 @@ fn person_comes_first_busy_guard_no_steal_pace_and_accesskit_click() {
         }]));
     tick_lab(&mut h);
     assert!(matches!(rx_nosteal.try_recv().unwrap(), Reply::Json(_)));
-    assert_eq!(h.state().panels.step, Step::Setup);
+    assert_eq!(h.state().panels.workspace, Workspace::Rig);
 
     // Pace switches to Watch.
     plugin.lock().unwrap().person_at = None;
@@ -288,8 +288,8 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
     h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
     h.state_mut().editor.scans.put(scan);
 
-    // Setup -> left projector checks & camera controls.
-    step(&mut h, "1 Setup");
+    // Rig -> left projector checks & camera controls.
+    workspace(&mut h, "Rig");
     click(&mut h, "left");
     for label in [
         "Check its position",
@@ -310,8 +310,8 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
     );
     click(&mut h, "Menu");
 
-    // Map -> scanned surface lab-check controls.
-    step(&mut h, "2 Map");
+    // Design Surfaces -> scanned surface lab-check controls.
+    design_surfaces(&mut h);
     click(&mut h, "wall-left");
     for label in ["Look closer", "Slowly, for daylight", "Check the outline"] {
         assert!(
@@ -320,19 +320,15 @@ fn lab_check_buttons_and_adapt_to_room_light_controls_exist() {
         );
     }
 
-    // Content -> `+ clock`.
-    step(&mut h, "3 Content");
+    // Design Library -> `+ clock`.
+    design_library(&mut h);
     assert!(
         h.query_by_label("+ clock").is_some(),
         "missing Content control `+ clock`"
     );
 
-    // Show -> Room (Ambient) controls & Adapt to room light.
-    step(&mut h, "4 Show");
-    if h.query_by_label("← Back to Show").is_some() {
-        click(&mut h, "← Back to Show");
-    }
-    click(&mut h, "Room");
+    // Ambient -> controls & Adapt to room light.
+    workspace(&mut h, "Ambient");
     for label in ["Hold it off", "Preview an hour", "Adapt to room light"] {
         assert!(
             h.query_by_label(label).is_some(),

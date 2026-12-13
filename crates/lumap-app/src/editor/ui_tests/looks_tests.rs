@@ -15,8 +15,12 @@ fn a_welcome_chip_puts_the_look_on_every_surface_and_closes_the_welcome() {
     let state = h.state();
     assert!(!state.panels.home);
     assert_eq!(
-        state.panels.step,
-        crate::editor::panels::shell::Step::Content
+        state.panels.workspace,
+        crate::editor::panels::shell::Workspace::Design
+    );
+    assert_eq!(
+        state.panels.design_tab,
+        crate::editor::panels::DesignTab::Library
     );
     assert!(state
         .editor
@@ -46,7 +50,7 @@ fn a_welcome_chip_puts_the_look_on_every_surface_and_closes_the_welcome() {
 #[test]
 fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "wall-left");
     click(&mut h, "Look");
     click(&mut h, "Night windows");
@@ -65,7 +69,7 @@ fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
 #[test]
 fn the_source_menu_groups_generators_by_category() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     click(&mut h, "+ generator");
     // Two "Nature"s: the open menu's and the library's filter chip; the menu's comes first.
     h.get_all_by_label("Nature").next().unwrap().click();
@@ -86,7 +90,7 @@ fn the_library_lays_the_edges_of_the_room_over_every_scanned_projector() {
     p.outputs[0].scan = Some("demo.scan/left".into());
     p.outputs[1].scan = Some("demo.scan/right".into());
     let mut h = harness(Editor::new(p, None));
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     h.get_by_label("Room view of");
     click(&mut h, "Lay over the room");
     let p = &h.state().editor.project;

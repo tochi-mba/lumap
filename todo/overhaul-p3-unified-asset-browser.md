@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: content
 files: [crates/lumap-app/src/editor/panels/steps/content.rs, crates/lumap-app/src/editor/panels/steps/content_widgets.rs, crates/lumap-app/src/editor/panels/steps/room.rs, crates/lumap-app/src/editor/panels/looks.rs]
-depends: [overhaul-p2-five-workspace-shell]
+depends: []
 added: 2026-12-12
 ---
 Fix Content Library taxonomy contradictions, unreachable sources, and broken drag-and-drop semantics.

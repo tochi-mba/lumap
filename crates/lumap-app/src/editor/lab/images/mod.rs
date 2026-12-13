@@ -144,7 +144,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         "making": e.maker.doing,
         "made": e.has_made_show(),
     });
-    let step = app.panels.step;
+    let step = app.panels.workspace;
     json!({
         "version": env!("CARGO_PKG_VERSION"),
         "home": app.panels.home,

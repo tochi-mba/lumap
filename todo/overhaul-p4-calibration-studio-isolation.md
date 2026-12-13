@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: scan
 files: [crates/lumap-app/src/editor/panels/scan/mod.rs, crates/lumap-app/src/editor/panels/scan/stage.rs, crates/lumap-app/src/editor/panels/scan/done.rs, crates/lumap-session/src/scan/session.rs, crates/lumap-app/src/editor/lab/glare.rs, crates/lumap-app/src/editor/live.rs]
-depends: [overhaul-p2-five-workspace-shell]
+depends: []
 added: 2026-12-12
 ---
 Unify all 13 scattered scan/check modes into one resilient Room Calibration Studio with true optical isolation.

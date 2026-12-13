@@ -1,7 +1,7 @@
 //! The lab's actions: each one is what a person would do through the interface, done directly
 //! on the editor, and answered with what happened.
 
-use super::super::panels::shell::Step;
+use super::super::panels::shell::Workspace;
 use super::super::{LumapApp, Selection};
 use super::rig;
 use eframe::egui;
@@ -68,12 +68,12 @@ fn apply(
             },
         },
         Action::Step { step } => {
-            let s = Step::ALL
+            let ws = Workspace::ALL
                 .get(usize::from(*step).saturating_sub(1))
                 .copied()
-                .ok_or("Steps are 1 to 4.")?;
+                .ok_or("Workspaces are 1 to 5.")?;
             app.panels.home = false;
-            app.panels.step = s;
+            app.panels.workspace = ws;
         }
         Action::Select { what, id } => select(e, what, id.as_deref())?,
         Action::AddSurface {

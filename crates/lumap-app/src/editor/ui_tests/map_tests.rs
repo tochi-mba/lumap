@@ -11,7 +11,7 @@ use lumap_core::warp::WarpKind;
 
 fn on_map() -> Harness<'static, LumapApp> {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     h
 }
 
@@ -170,11 +170,11 @@ fn a_layers_right_click_menu_duplicates_locks_orders_resets_and_deletes() {
     menu(&mut h, "Delete this surface");
     assert!(h.state().editor.project.surface("logo").is_none());
     // A new projector from Setup gets its own tab here.
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     click(&mut h, "+ projector");
     assert_eq!(h.state().editor.project.outputs.len(), 3);
     let new = h.state().editor.project.outputs[2].id.clone();
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     assert!(h.query_by_label(&new).is_some());
 }
 
@@ -246,7 +246,7 @@ fn a_surface_out_of_the_projectors_focus_warns_against_text_and_thin_lines() {
     let warning = format!("{id} is out of focus: no text or thin lines");
     assert!(h.query_by_label(&warning).is_some(), "the inspector warns");
     // The Content step's library warns too, for the surface a tile would go on.
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     assert!(h.query_all_by_label(&warning).count() >= 1);
 }
 

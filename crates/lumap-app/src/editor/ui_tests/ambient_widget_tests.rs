@@ -14,8 +14,7 @@ fn ambient_widget_gallery_adds_widget_to_surface_and_refuses_blurry_or_tiny_spot
     let target_surface = project.surfaces[0].id.clone();
 
     let mut h = harness(Editor::new(project, None));
-    click(&mut h, "4 Show");
-    click(&mut h, "Room");
+    workspace(&mut h, "Ambient");
     settle(&mut h);
 
     // Click "Add Timer & Pomodoro" directly in the Ambient Widget Gallery.

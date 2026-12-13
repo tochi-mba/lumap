@@ -4,8 +4,10 @@
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
 use super::a11y_tests::unnamed;
-use super::{app, click, harness, settings_guard, settle, step, Editor, LumapApp};
-use crate::editor::panels::shell::Step;
+use super::{
+    app, click, design_library, design_surfaces, harness, settings_guard, settle, workspace,
+    Editor, LumapApp,
+};
 use eframe::egui;
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
@@ -71,13 +73,13 @@ fn deterministic_view_snapshots_across_all_steps_and_1280x720() {
     for (vw, vh) in [(1400.0_f32, 900.0_f32), (1280.0_f32, 720.0_f32)] {
         let mut a = harness_sized(Editor::new(demo_project(), None), vw, vh, false);
         let mut b = harness_sized(Editor::new(demo_project(), None), vw, vh, false);
-        for (idx, tab) in ["1 Setup", "2 Map", "3 Content", "4 Show"]
+        for (idx, tab) in ["Rig", "Design", "Ambient", "Interactive", "Perform"]
             .iter()
             .enumerate()
         {
-            step(&mut a, tab);
-            step(&mut b, tab);
-            assert_eq!(a.state().panels.step.number(), idx + 1);
+            workspace(&mut a, tab);
+            workspace(&mut b, tab);
+            assert_eq!(a.state().panels.workspace.number(), idx + 1);
             assert!(
                 unnamed(&a).is_empty(),
                 "{vw}x{vh} {tab} unnamed: {:?}",
@@ -138,11 +140,17 @@ fn zero_shortcut_full_gui_journey() {
     click(&mut h, "Start from the demo");
     assert!(!h.state().panels.home);
 
-    // Step 1 Setup -> Step 2 Map
-    step(&mut h, "1 Setup");
-    assert_eq!(h.state().panels.step, Step::Setup);
-    step(&mut h, "2 Map");
-    assert_eq!(h.state().panels.step, Step::Map);
+    // Rig -> Design (Surfaces)
+    workspace(&mut h, "Rig");
+    assert_eq!(
+        h.state().panels.workspace,
+        crate::editor::panels::shell::Workspace::Rig
+    );
+    design_surfaces(&mut h);
+    assert_eq!(
+        h.state().panels.workspace,
+        crate::editor::panels::shell::Workspace::Design
+    );
 
     // Select wall-left, apply a built-in look, and add a surface through real buttons
     let initial_surfaces = h.state().editor.project.surfaces.len();
@@ -165,14 +173,20 @@ fn zero_shortcut_full_gui_journey() {
         initial_surfaces + 1
     );
 
-    // Step 3 Content
-    step(&mut h, "3 Content");
-    assert_eq!(h.state().panels.step, Step::Content);
+    // Design (Library)
+    design_library(&mut h);
+    assert_eq!(
+        h.state().panels.design_tab,
+        crate::editor::panels::DesignTab::Library
+    );
     assert!(h.query_by_label("All").is_some());
 
-    // Step 4 Show -> Store cue -> Go live -> Unlock editor
-    step(&mut h, "4 Show");
-    assert_eq!(h.state().panels.step, Step::Show);
+    // Perform -> Store cue -> Go live -> Unlock editor
+    workspace(&mut h, "Perform");
+    assert_eq!(
+        h.state().panels.workspace,
+        crate::editor::panels::shell::Workspace::Perform
+    );
     click(&mut h, "Store this look");
     assert_eq!(h.state().editor.project.cues.len(), 1);
     if h.query_by_label("GO").is_some() {

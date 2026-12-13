@@ -405,9 +405,10 @@ impl LumapApp {
         n
     }
 
-    /// The step the scan sheet sends people to when they want to see what was found.
+    /// The workspace the scan sheet sends people to when they want to see what was found.
     pub(crate) fn review_found(&mut self) {
-        self.panels.step = panels::shell::Step::Map;
+        self.panels.workspace = panels::shell::Workspace::Design;
+        self.panels.design_tab = panels::DesignTab::Surfaces;
         self.canvas.wall_photo = true;
         self.canvas.show_found = true;
         self.close_scan();
@@ -540,7 +541,7 @@ fn in_camera(corr: &lumap_vision::correspondence::Correspondence, projected: &Gr
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::editor::panels::shell::Step;
+    use crate::editor::panels::shell::Workspace;
     use crate::editor::Editor;
     use lumap_core::game::{ControllerLocation, LampMode};
     use lumap_core::project::demo_project;
@@ -549,7 +550,7 @@ mod tests {
     fn resolve_lightbar_enforces_scan_dark_hold_and_sweep_synced_reveal() {
         let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
         let t0 = Instant::now();
-        app.panels.step = Step::Setup;
+        app.panels.workspace = Workspace::Rig;
         app.editor.project.game.lightbar.lamp_mode = LampMode::Manual;
         app.editor.project.game.lightbar.rgb = [10, 20, 30];
         app.editor.project.game.controller_location = Some(ControllerLocation {
@@ -594,8 +595,8 @@ mod tests {
         assert!(fading[1] < at_hit[1] && fading[1] > 0);
         app.editor.reveal = None;
 
-        // 4. Leaving Setup (with scan sheet closed) clears dark hold back to configured lamp.
-        app.panels.step = Step::Show;
+        // 4. Leaving Rig (with scan sheet closed) clears dark hold back to configured lamp.
+        app.panels.workspace = Workspace::Perform;
         app.panels.scan_sheet = false;
         let ((resumed, ..), _) = app.resolve_lightbar_target(t0 + Duration::from_secs(4));
         assert_eq!(resumed, [10, 20, 30]);

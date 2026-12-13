@@ -215,8 +215,8 @@ pub struct LumapApp {
     updater: crate::update::Updater,
     /// The theme (fonts included) has been applied to the context.
     themed: bool,
-    /// The step the canvas was last arranged for (stage view in Setup, the canvas elsewhere).
-    arranged_for: Option<panels::shell::Step>,
+    /// The workspace the canvas view was last arranged for (stage in Rig, canvas elsewhere).
+    arranged_for: Option<panels::shell::Workspace>,
     /// The show's camera.
     camera: camera::CameraHub,
     /// A scan in progress, or just finished.
@@ -323,32 +323,34 @@ impl LumapApp {
             last_resume: None,
             last_prune_key: (0, 0, 0, 0),
         }
-        .on_first_open_step()
+        .on_initial_workspace()
     }
 
-    /// Moves to the first step the show still needs.
-    fn on_first_open_step(mut self) -> Self {
-        self.go_to_first_open_step();
+    /// Opens the workspace that matches the project's readiness.
+    fn on_initial_workspace(mut self) -> Self {
+        self.set_initial_workspace();
         self
     }
 
-    /// Puts the editor on the first step the show still needs: Setup for an empty show,
-    /// Content for a mapped one with only test patterns, and so on.
-    fn go_to_first_open_step(&mut self) {
-        self.panels.step = panels::shell::Step::first_open(&self.editor.readiness());
+    /// Selects `Rig` until at least one projector is ready, otherwise `Design`.
+    fn set_initial_workspace(&mut self) {
+        self.panels.workspace = panels::shell::Workspace::initial(&self.editor.readiness());
     }
 
-    /// Arranges the canvas for the step when the step changes: the stage view in Setup, the
-    /// mapping canvas everywhere else. T still toggles it within a step.
-    fn arrange_for_step(&mut self) {
-        let step = self.panels.step;
-        if self.arranged_for != Some(step) {
-            self.canvas.view = if step == panels::shell::Step::Setup {
-                canvas::CanvasView::Stage
-            } else {
-                canvas::CanvasView::Projector
-            };
-            self.arranged_for = Some(step);
+    /// Arranges the canvas view when switching workspaces: enters Stage view for `Rig` unless
+    /// currently in `WholeRoom`, and returns from `Stage` to `Projector` in other workspaces while
+    /// preserving `WholeRoom`.
+    fn arrange_for_workspace(&mut self) {
+        let ws = self.panels.workspace;
+        if self.arranged_for != Some(ws) {
+            if ws == panels::shell::Workspace::Rig {
+                if self.canvas.view != canvas::CanvasView::WholeRoom {
+                    self.canvas.view = canvas::CanvasView::Stage;
+                }
+            } else if self.canvas.view == canvas::CanvasView::Stage {
+                self.canvas.view = canvas::CanvasView::Projector;
+            }
+            self.arranged_for = Some(ws);
         }
     }
 
@@ -433,6 +435,7 @@ impl LumapApp {
         self.editor.autosave =
             crate::autosave::Autosave::new(Duration::from_secs(settings.autosave_seconds.max(2)));
         self.panels.update_mode = settings.update.mode;
+        self.panels.ui_mode = settings.ui_mode;
         self.settings = settings;
         if let Some(news) = self.updater.startup(&mut self.settings.update) {
             self.editor.status = news;
@@ -509,7 +512,7 @@ impl LumapApp {
                     self.editor = e;
                     self.canvas.reset_view();
                     self.panels.home = false;
-                    self.go_to_first_open_step();
+                    self.set_initial_workspace();
                     self.note_recent();
                 }
                 Err(e) => self.panels.error = Some(format!("{}: {e}", path.display())),
@@ -558,7 +561,8 @@ impl LumapApp {
                 match self.editor.apply_mapping_file(&path) {
                     Ok(_) => {
                         self.panels.home = false;
-                        self.panels.step = panels::shell::Step::Map;
+                        self.panels.workspace = panels::shell::Workspace::Design;
+                        self.panels.design_tab = panels::DesignTab::Surfaces;
                     }
                     Err(e) => self.panels.error = Some(e),
                 }

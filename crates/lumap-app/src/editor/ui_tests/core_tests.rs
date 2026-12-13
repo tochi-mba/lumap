@@ -72,12 +72,12 @@ fn starting_a_new_show_uses_a_blank_project() {
 #[test]
 fn panels_render_and_selection_drives_the_inspector() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     assert!(h.query_by_label("+ projector").is_some());
     click(&mut h, "left");
     assert_eq!(h.state().editor.selection, Selection::Output("left".into()));
     assert!(h.query_by_label("Projector left").is_some());
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "right");
     click(&mut h, "logo");
     assert_eq!(
@@ -100,14 +100,14 @@ fn panels_render_and_selection_drives_the_inspector() {
     h.key_press(Key::Escape);
     settle(&mut h);
     assert!(h.query_by_label("Select a surface").is_some());
-    step(&mut h, "4 Show");
+    workspace(&mut h, "Perform");
     assert!(h.query_by_label("Control").is_some());
 }
 
 #[test]
 fn surface_inspector_buttons_edit_the_project() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "wall-left");
     click(&mut h, "+ cut-out");
     assert_eq!(
@@ -240,6 +240,7 @@ fn surface_inspector_buttons_edit_the_project() {
 fn the_show_name_keeps_what_is_typed_and_follows_undo() {
     let mut h = harness(Editor::new(demo_project(), None));
     let before = h.state().editor.project.name.clone();
+    click(&mut h, "Menu");
     let field = h.get_by_role_and_label(Role::TextInput, "Show");
     field.focus();
     field.type_text(" at the pier");
@@ -257,6 +258,7 @@ fn the_show_name_keeps_what_is_typed_and_follows_undo() {
     );
     click(&mut h, "Undo");
     assert_eq!(h.state().editor.project.name, before);
+    click(&mut h, "Menu");
     assert_eq!(
         h.get_by_role_and_label(Role::TextInput, "Show").value(),
         Some(before),
@@ -267,7 +269,7 @@ fn the_show_name_keeps_what_is_typed_and_follows_undo() {
 #[test]
 fn inline_rename_through_the_inspector() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "right");
     click(&mut h, "logo");
     let field = h.get_by_role_and_label(Role::TextInput, "Name");
@@ -309,7 +311,7 @@ fn inline_rename_through_the_inspector() {
 #[test]
 fn output_inspector_places_and_opens_windows() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     click(&mut h, "left");
     assert!(h.query_by_label("Projector left").is_some());
     assert!(

@@ -117,16 +117,28 @@ pub(super) fn settle(h: &mut Harness<'static, LumapApp>) {
 }
 
 pub(super) fn click(h: &mut Harness<'static, LumapApp>, label: &str) {
-    // Inspectors scroll; bring the control into view before clicking it.
+    // Inspectors scroll; bring the control into view and let ScrollArea settle before clicking.
     h.get_by_label(label).scroll_to_me();
-    settle(h);
+    h.run_steps(6);
     h.get_by_label(label).click();
     settle(h);
 }
 
-/// Clicks a step tab: "1 Setup", "2 Map", "3 Content" or "4 Show".
-pub(super) fn step(h: &mut Harness<'static, LumapApp>, tab: &str) {
+/// Clicks a top-bar workspace tab: `"Rig"`, `"Design"`, `"Ambient"`, `"Interactive"`, or `"Perform"`.
+pub(super) fn workspace(h: &mut Harness<'static, LumapApp>, tab: &str) {
     click(h, tab);
+}
+
+/// Switches to `Design` and activates the `Surfaces` left-rail tab.
+pub(super) fn design_surfaces(h: &mut Harness<'static, LumapApp>) {
+    click(h, "Design");
+    click(h, "Surfaces");
+}
+
+/// Switches to `Design` and activates the `Library` left-rail tab.
+pub(super) fn design_library(h: &mut Harness<'static, LumapApp>) {
+    click(h, "Design");
+    click(h, "Library");
 }
 
 pub(super) fn menu(h: &mut Harness<'static, LumapApp>, menu: &str, item: &str) {
@@ -220,20 +232,20 @@ fn render_doc_screenshots() {
     h.run_steps(4);
     h.render().unwrap().save(out.join("editor.png")).unwrap();
     std::fs::create_dir_all(out.join("steps")).unwrap();
-    for step in super::panels::shell::Step::ALL {
-        h.state_mut().panels.step = step;
-        // Setup shows a projector being set up; the other steps show the surfaces.
-        h.state_mut().editor.selection = match step {
-            super::panels::shell::Step::Setup => Selection::Output("left".into()),
-            super::panels::shell::Step::Map | super::panels::shell::Step::Content => {
-                Selection::Surface {
-                    id: "wall-left".into(),
-                    mask: None,
-                }
-            }
-            super::panels::shell::Step::Show => Selection::None,
+    for ws in super::panels::shell::Workspace::ALL {
+        h.state_mut().panels.workspace = ws;
+        // Rig shows a projector being set up; Design shows surfaces.
+        h.state_mut().editor.selection = match ws {
+            super::panels::shell::Workspace::Rig => Selection::Output("left".into()),
+            super::panels::shell::Workspace::Design => Selection::Surface {
+                id: "wall-left".into(),
+                mask: None,
+            },
+            super::panels::shell::Workspace::Ambient
+            | super::panels::shell::Workspace::Interactive
+            | super::panels::shell::Workspace::Perform => Selection::None,
         };
-        if step == super::panels::shell::Step::Show {
+        if ws == super::panels::shell::Workspace::Perform {
             // A look on every surface and a short running order, the first cue running.
             let e = &mut h.state_mut().editor;
             let look = lumap_core::looks::find("Northern lights").unwrap();
@@ -258,7 +270,7 @@ fn render_doc_screenshots() {
             }
         }
         h.run_steps(4);
-        let name = step.label().to_lowercase();
+        let name = ws.label().to_lowercase();
         h.render()
             .unwrap()
             .save(out.join("steps").join(format!("{name}.png")))
@@ -279,7 +291,10 @@ fn render_doc_screenshots() {
 #[test]
 fn setup_cards_list_projectors_and_add_or_create_them() {
     let mut h = harness(Editor::new(lumap_core::project::Project::default(), None));
-    assert_eq!(h.state().panels.step, super::panels::shell::Step::Setup);
+    assert_eq!(
+        h.state().panels.workspace,
+        super::panels::shell::Workspace::Rig
+    );
     assert!(h.query_by_label("No projectors yet").is_some());
     click(&mut h, "+ projector");
     assert_eq!(h.state().editor.project.outputs.len(), 1);

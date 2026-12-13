@@ -1,10 +1,9 @@
-//! Step 2, Map: the surfaces. Layers on the left for the projector being mapped, a toolbar
-//! with a tab per projector, a small action bar beside the selected surface on the canvas, and
-//! a surface panel whose numbers are folded into Precise.
+//! Design workspace Layers & Surface toolbar: surfaces on the left for the active projector,
+//! canvas view & overlay toolbar, surface action bar, and surface inspector.
 
 use super::super::super::canvas::{CanvasState, CanvasView};
 use super::super::super::{Editor, Selection};
-use super::super::shell::Step;
+use super::super::shell::Workspace;
 use super::super::{Actions, PanelState};
 pub use super::map_actions::action_bar;
 pub(super) use super::map_actions::pins_section;
@@ -39,7 +38,7 @@ pub fn blend_label(mode: BlendMode) -> &'static str {
 }
 
 /// The toolbar above the canvas: projector tabs, mutually exclusive view switcher,
-/// Map tools (scoped to Step 2 in Projector view), and the unified Overlays popover.
+/// Design tools (scoped to Design in Projector view), and the unified Overlays popover.
 #[allow(clippy::too_many_lines)]
 pub fn toolbar(
     ui: &mut egui::Ui,
@@ -47,7 +46,7 @@ pub fn toolbar(
     canvas: &mut CanvasState,
     state: &mut PanelState,
     actions: &mut Actions,
-    step: Step,
+    workspace: Workspace,
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.add_space(8.0);
@@ -63,7 +62,7 @@ pub fn toolbar(
             .outputs
             .iter()
             .any(|o| editor.scans.get(&o.id).is_some());
-        if !(step == Step::Setup && canvas.is_stage()) {
+        if !(workspace == Workspace::Rig && canvas.is_stage()) {
             // One tab per projector: clicking returns to Projector view and selects that projector.
             for id in &ids {
                 let active =
@@ -115,7 +114,7 @@ pub fn toolbar(
         }
 
         let scan = current.as_deref().and_then(|o| editor.scans.get(o));
-        if step == Step::Map && canvas.view == CanvasView::Projector {
+        if workspace == Workspace::Design && canvas.view == CanvasView::Projector {
             ui.separator();
             if let Some(out) = current.clone() {
                 if ui.button("Add surface").clicked() {
@@ -314,91 +313,83 @@ fn mappings_toolbar_menu(
     });
 }
 
-/// The left panel on Map: the current projector's surfaces, top first, with drag handles to
-/// reorder them.
-pub fn layers_panel(
+/// Inner UI for the Design workspace's Surfaces left rail: the current projector's surfaces,
+/// top first, with drag handles to reorder them.
+pub fn layers_contents(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     canvas: &CanvasState,
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    let vp_w = ui.ctx().content_rect().width();
-    egui::Panel::left("lumap-left")
-        .default_size((vp_w * 0.22).clamp(200.0, 260.0))
-        .size_range(185.0..=(vp_w * 0.38).max(220.0))
+    ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
+    let Some(out) = current_projector(editor, canvas) else {
+        ui.heading("Layers");
+        crate::theme::empty_state(
+            ui,
+            "No projector yet",
+            "Add one in Rig, then come back to draw its surfaces.",
+        );
+        room_spots_section(ui, editor, state, actions);
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        ui.heading("Layers");
+        if ui
+            .small_button("+ surface")
+            .on_hover_text("Add a surface to this projector")
+            .clicked()
+        {
+            editor.add_surface(&out);
+        }
+    });
+    ui.label(RichText::new(format!("On {out}, top first")).weak().small());
+    ui.add_space(4.0);
+    // Bottom to top as stored; drawn top first.
+    let ordered: Vec<(String, bool, bool, String)> = editor
+        .project
+        .surfaces_for_output(&out)
+        .iter()
+        .map(|s| (s.id.clone(), s.visible, s.locked, s.source.clone()))
+        .collect();
+    if ordered.is_empty() {
+        crate::theme::empty_state(
+            ui,
+            "No surfaces yet",
+            "Add one for each thing you want to light, then drag its corners onto it.",
+        );
+        if editor.scans.get(&out).is_some()
+            && ui
+                .button("Use whole scanned wall")
+                .on_hover_text("Create a full-frame surface aligned 1:1 with the scan")
+                .clicked()
+        {
+            editor.add_surface(&out);
+        }
+    }
+    if canvas.show_found && editor.scans.get(&out).is_some() {
+        ui.label(
+            RichText::new("Click any green outline on the wall photo to turn it into a surface.")
+                .color(crate::theme::SIGNAL)
+                .small(),
+        );
+    }
+    egui::ScrollArea::vertical()
+        .id_salt("lumap-layers-scroll")
+        .max_height((ui.available_height() - 180.0).max(120.0))
         .show(ui, |ui| {
-            ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
-            let Some(out) = current_projector(editor, canvas) else {
-                ui.heading("Layers");
-                crate::theme::empty_state(
-                    ui,
-                    "No projector yet",
-                    "Add one in step 1, Setup, then come back to draw its surfaces.",
-                );
-                room_spots_section(ui, editor, state, actions);
-                return;
-            };
-            ui.horizontal_wrapped(|ui| {
-                ui.heading("Layers");
-                if ui
-                    .small_button("+ surface")
-                    .on_hover_text("Add a surface to this projector")
-                    .clicked()
-                {
-                    editor.add_surface(&out);
-                }
-            });
-            ui.label(RichText::new(format!("On {out}, top first")).weak().small());
-            ui.add_space(4.0);
-            // Bottom to top as stored; drawn top first.
-            let ordered: Vec<(String, bool, bool, String)> = editor
-                .project
-                .surfaces_for_output(&out)
-                .iter()
-                .map(|s| (s.id.clone(), s.visible, s.locked, s.source.clone()))
-                .collect();
-            if ordered.is_empty() {
-                crate::theme::empty_state(
-                    ui,
-                    "No surfaces yet",
-                    "Add one for each thing you want to light, then drag its corners onto it.",
-                );
-                if editor.scans.get(&out).is_some()
-                    && ui
-                        .button("Use whole scanned wall")
-                        .on_hover_text("Create a full-frame surface aligned 1:1 with the scan")
-                        .clicked()
-                {
-                    editor.add_surface(&out);
-                }
+            for pos in (0..ordered.len()).rev() {
+                layer_row(ui, editor, &ordered, pos);
             }
-            if canvas.show_found && editor.scans.get(&out).is_some() {
-                ui.label(
-                    RichText::new(
-                        "Click any green outline on the wall photo to turn it into a surface.",
-                    )
-                    .color(crate::theme::SIGNAL)
-                    .small(),
-                );
-            }
-            egui::ScrollArea::vertical()
-                .id_salt("lumap-layers-scroll")
-                .max_height((ui.available_height() - 180.0).max(120.0))
-                .show(ui, |ui| {
-                    for pos in (0..ordered.len()).rev() {
-                        layer_row(ui, editor, &ordered, pos);
-                    }
-                });
-            ui.add_space(6.0);
-            ui.label(
-                RichText::new("Drag the dots to reorder. Right-click a layer for more.")
-                    .weak()
-                    .small(),
-            );
-            ui.separator();
-            room_spots_section(ui, editor, state, actions);
         });
+    ui.add_space(6.0);
+    ui.label(
+        RichText::new("Drag the dots to reorder. Right-click a layer for more.")
+            .weak()
+            .small(),
+    );
+    ui.separator();
+    room_spots_section(ui, editor, state, actions);
 }
 
 fn room_spots_section(

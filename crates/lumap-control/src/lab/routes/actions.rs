@@ -71,8 +71,8 @@ fn check_one(action: &Action) -> Option<String> {
         Action::RenameSurface { name, .. } if !is_valid_id(name.trim()) => {
             Some("a surface name is letters, digits, - and _ only".into())
         }
-        Action::Step { step } if !(1..=4).contains(step) => {
-            Some(format!("step must be 1 to 4, not {step}"))
+        Action::Step { step } if !(1..=5).contains(step) => {
+            Some(format!("step must be 1 to 5, not {step}"))
         }
         Action::Param { address, .. } => ParamAddress::parse(address).err().map(|e| e.to_string()),
         Action::Notice { title, .. } if title.trim().is_empty() => {

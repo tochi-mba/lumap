@@ -145,7 +145,10 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         "Everywhere",
         &[
             ("Ctrl+K", "Command palette (jump to anything)"),
-            ("1 / 2 / 3 / 4", "Setup / Map / Content / Show"),
+            (
+                "1–5 / Ctrl+1–5",
+                "Rig / Design / Ambient / Interactive / Perform",
+            ),
             ("Ctrl+Z", "Undo"),
             ("Ctrl+Y / Ctrl+Shift+Z", "Redo"),
             ("Ctrl+N / Ctrl+O", "New / open show"),
@@ -158,7 +161,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         ],
     ),
     (
-        "1 Setup",
+        "Rig",
         &[
             ("I", "Identify: flash each projector's name on its wall"),
             ("T", "Stage view: every placed projector on the desktop"),
@@ -169,7 +172,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         ],
     ),
     (
-        "2 Map",
+        "Design",
         &[
             (
                 "Drag handle",
@@ -189,7 +192,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         ],
     ),
     (
-        "4 Show",
+        "Perform",
         &[
             ("Space", "GO: fade to the next cue"),
             ("F10", "Go live without the check"),

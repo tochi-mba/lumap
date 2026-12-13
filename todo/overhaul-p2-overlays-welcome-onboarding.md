@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: ui
 files: [crates/lumap-app/src/editor/panels/start.rs, crates/lumap-app/src/editor/panels/dialogs.rs, crates/lumap-app/src/editor/panels/settings.rs, crates/lumap-app/src/editor/panels/golive.rs, crates/lumap-app/src/editor/shortcuts.rs]
-depends: [overhaul-p2-five-workspace-shell]
+depends: []
 added: 2026-12-12
 ---
 Fix modal shortcut leaks, viewport height clipping hacks, and confusing first-run demo onboarding.

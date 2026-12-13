@@ -2,13 +2,12 @@
 
 use super::super::canvas::CanvasState;
 use super::super::Editor;
-use super::shell::Step;
+use super::shell::Workspace;
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 use std::time::{Duration, Instant};
 
-/// The coach line under the top bar: what to do now, a shortcut for the first thing to do,
-/// and the way on to the next step once this one is done.
+/// The coach line under the top bar: workspace context guidance and a one-click helper action.
 pub fn coach(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -20,7 +19,7 @@ pub fn coach(
     if state.coach_dismissed {
         return;
     }
-    let step = state.step;
+    let ws = state.workspace;
     egui::Panel::top("lumap-coach")
         .frame(
             egui::Frame::new()
@@ -30,11 +29,11 @@ pub fn coach(
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(
-                    RichText::new(format!("Step {} of 4", step.number()))
+                    RichText::new(format!("{} guide", ws.label()))
                         .small()
                         .color(crate::theme::SIGNAL),
                 );
-                ui.add(egui::Label::new(RichText::new(step.coach(r)).weak()).wrap());
+                ui.add(egui::Label::new(RichText::new(ws.coach(r)).weak()).wrap());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let hide = ui
                         .small_button("×")
@@ -45,28 +44,28 @@ pub fn coach(
                     if hide.clicked() {
                         state.coach_dismissed = true;
                     }
-                    if step.done(r) {
-                        if let Some(next) = step.next() {
-                            if crate::theme::primary_button(ui, &format!("Next: {}", next.label()))
+                    if ws.done(r) {
+                        if let Some(next) = ws.next() {
+                            if crate::theme::primary_button(ui, &format!("Open {}", next.label()))
                                 .clicked()
                             {
-                                state.step = next;
+                                state.workspace = next;
                             }
                         }
                         return;
                     }
-                    match step {
-                        Step::Setup if monitors > 1 => {
+                    match ws {
+                        Workspace::Rig if monitors > 1 => {
                             if ui.button("One projector per display").clicked() {
                                 actions.create_outputs = true;
                             }
                         }
-                        Step::Setup => {
+                        Workspace::Rig => {
                             if ui.button("Add projector").clicked() {
                                 editor.add_output();
                             }
                         }
-                        Step::Map => {
+                        Workspace::Design if !r.map_done() => {
                             if let Some(first) =
                                 editor.project.outputs.first().map(|o| o.id.clone())
                             {
@@ -75,19 +74,19 @@ pub fn coach(
                                 }
                             }
                         }
-                        Step::Content => {
+                        Workspace::Design => {
                             if ui.button("Add your media…").clicked() {
                                 actions.add_media = true;
                             }
                         }
-                        Step::Show => {}
+                        Workspace::Ambient | Workspace::Interactive | Workspace::Perform => {}
                     }
                 });
             });
         });
 }
 
-/// The toolbar above the canvas: unified projector/room/stage view bar across every step,
+/// The toolbar above the canvas: unified projector/room/stage view bar across every workspace,
 /// plus a high-contrast Active Wall Mode Bar whenever Game Mode, Ambient, or Blackout owns the wall.
 pub fn canvas_toolbar(
     ui: &mut egui::Ui,
@@ -95,9 +94,9 @@ pub fn canvas_toolbar(
     canvas: &mut CanvasState,
     state: &mut PanelState,
     actions: &mut Actions,
-    step: Step,
+    ws: Workspace,
 ) {
-    super::steps::map::toolbar(ui, editor, canvas, state, actions, step);
+    super::steps::map::toolbar(ui, editor, canvas, state, actions, ws);
     active_wall_mode_bar(ui, editor);
 }
 
@@ -285,33 +284,31 @@ pub fn toasts(ctx: &egui::Context, editor: &Editor, state: &mut PanelState, now:
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::Workspace;
     use crate::editor::state::Readiness;
 
     #[test]
-    fn steps_number_name_and_chain() {
-        assert_eq!(Step::ALL.map(Step::number), [1, 2, 3, 4]);
+    fn workspaces_number_name_and_chain() {
+        assert_eq!(Workspace::ALL.map(Workspace::number), [1, 2, 3, 4, 5]);
         assert_eq!(
-            Step::ALL.map(Step::label),
-            ["Setup", "Map", "Content", "Show"]
+            Workspace::ALL.map(Workspace::label),
+            ["Rig", "Design", "Ambient", "Interactive", "Perform"]
         );
-        assert_eq!(Step::Setup.next(), Some(Step::Map));
-        assert_eq!(Step::Content.next(), Some(Step::Show));
-        assert_eq!(Step::Show.next(), None);
-        assert_eq!(Step::default(), Step::Setup);
+        assert_eq!(Workspace::Rig.next(), Some(Workspace::Design));
+        assert_eq!(Workspace::Interactive.next(), Some(Workspace::Perform));
+        assert_eq!(Workspace::Perform.next(), None);
+        assert_eq!(Workspace::default(), Workspace::Design);
     }
 
     #[test]
-    fn the_first_open_step_follows_readiness_and_every_step_coaches_both_ways() {
+    fn the_initial_workspace_follows_readiness_and_workspaces_coach() {
         let none = Readiness::default();
-        assert_eq!(Step::first_open(&none), Step::Setup);
-        let mapped = Readiness {
+        assert_eq!(Workspace::initial(&none), Workspace::Rig);
+        let with_proj = Readiness {
             projectors: 1,
-            surfaces: 2,
-            surfaces_with_content: 1,
             ..Readiness::default()
         };
-        assert_eq!(Step::first_open(&mapped), Step::Content);
+        assert_eq!(Workspace::initial(&with_proj), Workspace::Design);
         let all = Readiness {
             projectors: 1,
             projectors_open: 1,
@@ -319,11 +316,10 @@ mod tests {
             surfaces_with_content: 1,
             cues: 1,
         };
-        assert_eq!(Step::first_open(&all), Step::Show);
-        for step in Step::ALL {
-            assert!(!step.done(&none));
-            assert!(step.done(&all));
-            assert_ne!(step.coach(&none), step.coach(&all), "{step:?}");
+        for ws in [Workspace::Rig, Workspace::Design, Workspace::Perform] {
+            assert!(!ws.done(&none));
+            assert!(ws.done(&all));
+            assert_ne!(ws.coach(&none), ws.coach(&all), "{ws:?}");
         }
     }
 }

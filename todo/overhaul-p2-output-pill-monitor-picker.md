@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: output
 files: [crates/lumap-app/src/editor/panels/shell.rs, crates/lumap-app/src/editor/stage.rs, crates/lumap-app/src/editor/panels/steps/setup.rs, crates/lumap-app/src/editor/outputs.rs]
-depends: [overhaul-p2-five-workspace-shell]
+depends: []
 added: 2026-12-12
 ---
 Make Preview-vs-Live output routing, wall ownership, and multi-monitor setup unmistakable.

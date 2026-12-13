@@ -1,7 +1,9 @@
-//! Bottom status strip, FPS/bottleneck telemetry, moved-camera notice, and update banner.
+//! Bottom status strip: Ableton-style Info View, FPS/bottleneck telemetry, Blender-style
+//! Dynamic Keymap Hint Bar, moved-camera notice, and update banner.
 
 use super::super::canvas::CanvasState;
-use super::super::Editor;
+use super::super::{Editor, Selection};
+use super::shell::Workspace;
 use super::Actions;
 use eframe::egui::{self, RichText};
 use std::time::Instant;
@@ -22,6 +24,12 @@ pub struct StatusBarCtx<'a> {
     pub moved: &'a crate::editor::moved::Watch,
     /// Whether start-up is keeping the existing room calibration.
     pub keeping_room: bool,
+    /// Active top-level studio workspace.
+    pub workspace: Workspace,
+    /// Current canvas selection.
+    pub selection: &'a Selection,
+    /// Hovered control description for the Info View (from previous/header hover).
+    pub info_hint: Option<&'a str>,
 }
 
 /// Bottom status strip.
@@ -35,7 +43,11 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
         banner,
         moved,
         keeping_room,
+        workspace,
+        selection,
+        info_hint,
     } = *ctx;
+    let vp_w = ui.ctx().content_rect().width();
     egui::Panel::bottom("lumap-status").show(ui, |ui| {
         ui.horizontal(|ui| {
             update_banner(ui, banner, actions);
@@ -124,10 +136,19 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                     crate::theme::PillTone::Neutral
                 },
             )
-            .on_hover_text("Click to open Step 4 Control settings")
+            .on_hover_text("Click to open Perform Control settings")
             .clicked()
             {
                 actions.open_control_tab = true;
+            }
+            let info_text =
+                info_hint.map_or_else(|| default_info_hint(workspace, selection), str::to_string);
+            if vp_w >= 860.0 {
+                ui.separator();
+                ui.add(
+                    egui::Label::new(RichText::new(info_text).small().color(crate::theme::MUTED))
+                        .truncate(),
+                );
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 fps_readout(ui, editor, pace);
@@ -188,9 +209,50 @@ pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actio
                 } else {
                     ui.label(RichText::new("saved").weak());
                 }
+                if vp_w >= 960.0 {
+                    keymap_hints(ui, workspace, selection);
+                }
             });
         });
     });
+}
+
+fn default_info_hint(workspace: Workspace, selection: &Selection) -> String {
+    match (workspace, selection) {
+        (Workspace::Design, Selection::Surface { id, .. }) => {
+            format!("Surface {id}: drag corners to warp, arrows nudge (Shift = 10 px)")
+        }
+        (Workspace::Rig, Selection::Output(id)) => {
+            format!("Projector {id}: drag on stage to place, or inspect blend & calibration")
+        }
+        _ => workspace.hint().to_string(),
+    }
+}
+
+fn keymap_hints(ui: &mut egui::Ui, workspace: Workspace, selection: &Selection) {
+    let hints: &[(&str, &str)] = match (workspace, selection) {
+        (Workspace::Rig, _) => &[("1–5", "Workspaces"), ("I", "Flash names"), ("F10", "Live")],
+        (Workspace::Design, Selection::Surface { .. }) => &[
+            ("G", "Grid overlay"),
+            ("S", "Snap edges"),
+            ("Arrows", "Nudge"),
+            ("Ctrl+Z", "Undo edit"),
+        ],
+        (Workspace::Design, _) => &[("T", "Stage/Wall"), ("Ctrl+K", "Palette")],
+        (Workspace::Ambient, _) => &[("B", "Mute beam"), ("Ctrl+K", "Palette")],
+        (Workspace::Interactive, _) => &[("Space", "Action"), ("B", "Mute beam"), ("Esc", "Exit")],
+        (Workspace::Perform, _) => &[
+            ("Space", "Next cue"),
+            ("C", "Store cue"),
+            ("B", "Mute beam"),
+            ("F10", "Live"),
+        ],
+    };
+    ui.separator();
+    for (key, desc) in hints.iter().rev() {
+        ui.label(RichText::new(*desc).small().weak());
+        crate::theme::keycap(ui, key);
+    }
 }
 
 /// Frame-rate status readout: warns under 30 fps and shows slowest part + heavy sources on hover.

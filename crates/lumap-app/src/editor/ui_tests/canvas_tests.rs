@@ -4,7 +4,7 @@ use super::*;
 #[test]
 fn show_inspector_and_media_dialog() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     click(&mut h, "Add Spout receiver");
     assert!(h
         .state()
@@ -36,7 +36,7 @@ fn show_inspector_and_media_dialog() {
 fn canvas_drag_moves_a_corner_and_keys_nudge_it() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "wall-left");
     h.state_mut().canvas.handles.snap = false;
     let rect = h.state().canvas.last_rect.unwrap();
@@ -161,7 +161,7 @@ fn canvas_drag_moves_a_corner_and_keys_nudge_it() {
 fn snapping_locking_and_click_to_select_on_the_canvas() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "right");
     click(&mut h, "wall-right");
     let rect = h.state().canvas.last_rect.unwrap();

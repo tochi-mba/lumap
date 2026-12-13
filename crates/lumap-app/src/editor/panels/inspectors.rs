@@ -1,15 +1,20 @@
-//! The inspector: outputs, surfaces, sources, the show.
+//! The right-hand workspace rail & object inspector: projectors, surfaces, sources, and
+//! non-hijacking decks for Ambient, Interactive, and Perform workspaces.
 
 use super::super::{camera::CameraHub, Editor, MonitorInfo, Selection};
-use super::shell::Step;
+use super::shell::Workspace;
 use super::{
-    apply_source_drag, describe, draft_field, finish_drag, rename_box, Actions, PanelState,
+    apply_source_drag, describe, draft_field, finish_drag, rename_box, Actions, DesignTab,
+    PanelState,
 };
 use crate::editor::scan::align::sheet as align_sheet;
 use eframe::egui::{self, Color32, RichText};
 use lumap_core::project::{GeneratorKind, SourceKind, TestPattern};
 
-/// Right-hand inspector for the selection.
+/// Right-hand panel for the active workspace or selected object.
+///
+/// In `Ambient`, `Interactive`, and `Perform`, canvas selections never hijack this panel — a
+/// compact 1-line selection chip with `Edit in Design` appears above the workspace deck instead.
 pub fn inspector(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -21,138 +26,156 @@ pub fn inspector(
 ) {
     let vp_w = ui.ctx().content_rect().width();
     egui::Panel::right("lumap-right")
-        .default_size((vp_w * 0.25).clamp(220.0, 320.0))
-        .size_range(200.0..=(vp_w * 0.42).max(240.0))
+        .default_size((vp_w * 0.23).clamp(155.0, 300.0))
+        .size_range(150.0..=(vp_w * 0.31).max(170.0))
         .show(ui, |ui| {
-            ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
-            egui::ScrollArea::vertical().show(ui, |ui| {
-                ui.set_max_width(ui.available_width());
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                if state.step == Step::Show && !matches!(editor.selection, Selection::None) {
-                    if ui
-                        .small_button("← Back to Show")
-                        .on_hover_text("Return to the Step 4 Show deck")
-                        .clicked()
-                    {
-                        editor.selection = Selection::None;
-                        editor.extra_selected.clear();
-                        state.return_to_surface = None;
+            ui.spacing_mut().slider_width = (ui.available_width() * 0.36).clamp(64.0, 125.0);
+            // Keep horizontal containment inside the right rail so an indivisible wide token
+            // cannot expand Panel::right past its max_size and overlap CentralPanel.
+            egui::ScrollArea::both()
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.set_max_width(ui.available_width());
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                    let lock_right_rail = matches!(
+                        state.workspace,
+                        Workspace::Ambient | Workspace::Interactive | Workspace::Perform
+                    );
+                    if lock_right_rail {
+                        selection_chip(ui, editor, state);
+                        workspace_inspector(ui, editor, state, comp_ui, actions);
                         return;
                     }
-                    ui.add_space(4.0);
-                }
-                match editor.selection.clone() {
-                    Selection::None => step_inspector(ui, editor, state, comp_ui, actions),
-                    Selection::Output(id) => {
-                        state.return_to_surface = None;
-                        super::steps::setup::projector_inspector(
-                            ui, editor, &id, monitors, state, actions,
-                        );
-                    }
-                    Selection::Surface { id, mask } => {
-                        state.return_to_surface = None;
-                        super::steps::map::surface_panel(ui, editor, &id, mask, state, actions);
-                        if state.step == Step::Content {
-                            if let Some(source_id) =
-                                editor.project.surface(&id).map(|s| s.source.clone())
-                            {
-                                if let Some(kind) =
-                                    editor.project.source(&source_id).map(|s| s.kind.clone())
+                    match editor.selection.clone() {
+                        Selection::None => workspace_inspector(ui, editor, state, comp_ui, actions),
+                        Selection::Output(id) => {
+                            state.return_to_surface = None;
+                            super::steps::setup::projector_inspector(
+                                ui, editor, &id, monitors, state, actions,
+                            );
+                        }
+                        Selection::Surface { id, mask } => {
+                            state.return_to_surface = None;
+                            super::steps::map::surface_panel(ui, editor, &id, mask, state, actions);
+                            if state.workspace == Workspace::Design {
+                                if let Some(source_id) =
+                                    editor.project.surface(&id).map(|s| s.source.clone())
                                 {
-                                    ui.add_space(4.0);
-                                    egui::CollapsingHeader::new("Content settings")
-                                        .id_salt(("surface-content-settings", &id, &source_id))
-                                        .default_open(true)
-                                        .show(ui, |ui| {
-                                            source_settings(
-                                                ui, editor, &source_id, camera, state, actions,
-                                                &kind,
-                                            );
-                                        });
+                                    if let Some(kind) =
+                                        editor.project.source(&source_id).map(|s| s.kind.clone())
+                                    {
+                                        ui.add_space(4.0);
+                                        egui::CollapsingHeader::new("Content settings")
+                                            .id_salt(("surface-content-settings", &id, &source_id))
+                                            .default_open(state.design_tab == DesignTab::Library)
+                                            .show(ui, |ui| {
+                                                source_settings(
+                                                    ui, editor, &source_id, camera, state, actions,
+                                                    &kind,
+                                                );
+                                            });
+                                    }
                                 }
                             }
                         }
+                        Selection::Source(id) => {
+                            source_inspector(ui, editor, &id, camera, state, actions);
+                        }
                     }
-                    Selection::Source(id) => {
-                        source_inspector(ui, editor, &id, camera, state, actions);
-                    }
-                }
-            });
+                });
         });
 }
 
-/// What the inspector shows with nothing selected: the step's own starting points. App
-/// settings (updates, ffmpeg) live in the Settings window; the show's name, blackout and master
-/// live in the top bar.
-fn step_inspector(
+fn selection_chip(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
+    let label = match &editor.selection {
+        Selection::None => return,
+        Selection::Output(id) => format!("Projector {id}"),
+        Selection::Surface { id, .. } => format!("Surface {id}"),
+        Selection::Source(id) => format!("Source {id}"),
+    };
+    crate::theme::card_frame().show(ui, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(format!("Selected: {label}"))
+                    .small()
+                    .color(crate::theme::TEXT),
+            );
+            if ui
+                .small_button("Edit in Design")
+                .on_hover_text("Switch to Design workspace to inspect and edit this selection")
+                .clicked()
+            {
+                state.workspace = Workspace::Design;
+            }
+            if ui
+                .small_button("Clear")
+                .on_hover_text("Clear canvas selection")
+                .clicked()
+            {
+                editor.selection = Selection::None;
+                editor.extra_selected.clear();
+                state.return_to_surface = None;
+            }
+        });
+    });
+    ui.add_space(6.0);
+}
+
+/// Workspace-level right rail when no selection takes over in Rig/Design, or always in
+fn rig_inspector(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    ui.heading("Projectors");
+    crate::theme::empty_state(
+        ui,
+        "Select a projector",
+        "Its picture, edge blending and calibration appear here.",
+    );
+    ui.horizontal_wrapped(|ui| {
+        if ui.button("Add projector").clicked() {
+            editor.add_output();
+        }
+        if ui
+            .button("Suggest blends")
+            .on_hover_text("Set blend widths from where placed projectors overlap")
+            .clicked()
+        {
+            editor.suggest_blends();
+        }
+        if editor.scans.ready().len() >= 2
+            && ui
+                .button("Use measured blends")
+                .on_hover_text("Set blend widths from where scanned projectors actually overlap")
+                .clicked()
+        {
+            actions.measured_blends = true;
+        }
+    });
+    if !editor.project.outputs.is_empty() {
+        ui.add_space(6.0);
+        ui.label(
+            RichText::new(
+                "Tip: Click Scan the room on the left to map your wall automatically, \
+                 then switch to Design -> Library to try Snow that settles or a Look.",
+            )
+            .weak()
+            .small(),
+        );
+    }
+    if !editor.project.surfaces.is_empty() {
+        align_sheet::start_button(ui, actions, None);
+    }
+}
+
+/// Ambient / Interactive / Perform.
+fn workspace_inspector(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
     comp_ui: &mut crate::editor::canvas::CompanionUiState,
     actions: &mut Actions,
 ) {
-    match state.step {
-        Step::Setup => {
-            ui.heading("Projectors");
-            crate::theme::empty_state(
-                ui,
-                "Select a projector",
-                "Its picture, edge blending and calibration appear here.",
-            );
-            ui.horizontal_wrapped(|ui| {
-                if ui.button("Add projector").clicked() {
-                    editor.add_output();
-                }
-                if ui
-                    .button("Suggest blends")
-                    .on_hover_text("Set blend widths from where placed projectors overlap")
-                    .clicked()
-                {
-                    editor.suggest_blends();
-                }
-                if editor.scans.ready().len() >= 2
-                    && ui
-                        .button("Use measured blends")
-                        .on_hover_text(
-                            "Set blend widths from where scanned projectors actually overlap",
-                        )
-                        .clicked()
-                {
-                    actions.measured_blends = true;
-                }
-            });
-            if !editor.project.outputs.is_empty() {
-                ui.add_space(6.0);
-                ui.label(
-                    RichText::new(
-                        "Tip: Click Scan the room on the left to map your wall automatically, \
-                         then try Snow that settles or a Look in Step 3.",
-                    )
-                    .weak()
-                    .small(),
-                );
-            }
-            if !editor.project.surfaces.is_empty() {
-                align_sheet::start_button(ui, actions, None);
-            }
-        }
-        Step::Map => {
-            ui.heading("Surfaces");
-            crate::theme::empty_state(
-                ui,
-                "Select a surface",
-                "Click one on the canvas or in the list, then drag its corners onto the wall.",
-            );
-            if let Some(first) = editor.project.outputs.first().map(|o| o.id.clone()) {
-                if ui.button("Add surface").clicked() {
-                    editor.add_surface(&first);
-                }
-            }
-            if !editor.project.surfaces.is_empty() {
-                align_sheet::start_button(ui, actions, None);
-            }
-        }
-        Step::Content => {
+    match state.workspace {
+        Workspace::Rig => rig_inspector(ui, editor, actions),
+        Workspace::Design if state.design_tab == DesignTab::Library => {
             ui.heading("Content");
             crate::theme::empty_state(
                 ui,
@@ -168,7 +191,43 @@ fn step_inspector(
                 }
             }
         }
-        Step::Show => {
+        Workspace::Design => {
+            ui.heading("Surface inspector");
+            crate::theme::empty_state(
+                ui,
+                "Select a surface",
+                "Click one on the canvas or in the list, then drag its corners onto the wall.",
+            );
+            if let Some(first) = editor.project.outputs.first().map(|o| o.id.clone()) {
+                if ui.button("Add surface").clicked() {
+                    editor.add_surface(&first);
+                }
+            }
+            if !editor.project.surfaces.is_empty() {
+                align_sheet::start_button(ui, actions, None);
+            }
+        }
+        Workspace::Ambient => {
+            ui.heading("Room Lamp & Schedule");
+            ui.add_space(4.0);
+            let (lamp_pill, lamp_on) = super::steps::lamp_ui::pill(editor);
+            super::steps::controllers::card(ui, "Room Lamp", &lamp_pill, lamp_on, |ui| {
+                super::steps::lamp_ui::card(ui, editor, actions);
+            });
+        }
+        Workspace::Interactive => {
+            ui.heading("Companion & Rules");
+            ui.add_space(4.0);
+            let (comp_pill, comp_on) = super::steps::companion_ui::pill(editor);
+            super::steps::controllers::card(ui, "AI Companion", &comp_pill, comp_on, |ui| {
+                super::steps::companion_ui::card(ui, editor, state, comp_ui, actions);
+            });
+            let (rules_pill, rules_on) = super::steps::rules_ui::pill(editor);
+            super::steps::controllers::card(ui, "Automations", &rules_pill, rules_on, |ui| {
+                super::steps::rules_ui::card(ui, editor, state, actions);
+            });
+        }
+        Workspace::Perform => {
             super::steps::controllers::panel(ui, editor, state, comp_ui, actions);
         }
     }

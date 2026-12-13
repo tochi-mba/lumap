@@ -46,8 +46,8 @@ pub fn cue_list(
 ) {
     let vp = ui.ctx().content_rect();
     egui::Panel::left("lumap-cues")
-        .default_size((vp.width() * 0.26).clamp(230.0, 310.0))
-        .size_range(210.0..=(vp.width() * 0.42).max(240.0))
+        .default_size((vp.width() * 0.22).clamp(165.0, 300.0))
+        .size_range(155.0..=(vp.width() * 0.38).max(190.0))
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             ui.horizontal_wrapped(|ui| {

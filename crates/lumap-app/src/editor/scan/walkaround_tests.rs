@@ -21,7 +21,7 @@ fn walkaround_ui_captures_spots_marks_seat_and_flies_to_seat() {
         h.run_steps(4);
     };
 
-    click_label(&mut h, "1 Setup");
+    click_label(&mut h, "Rig");
     click_label(&mut h, "Walkaround mode");
     assert!(
         h.state().panels.walkaround.enabled,

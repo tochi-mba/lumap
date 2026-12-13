@@ -40,7 +40,7 @@ fn show_step(camera: &Arc<FakeCamera>) -> Harness<'static, LumapApp> {
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
-    step(&mut h, "4 Show");
+    workspace(&mut h, "Perform");
     click(&mut h, "Control");
     h
 }
@@ -126,7 +126,7 @@ fn zones_are_watched_while_their_meters_are_in_view_or_they_drive_something() {
         h.run_steps(1);
         h.state().vision.is_some()
     }));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     h.run_steps(5);
     assert!(h.state().vision.is_some());
 
@@ -144,7 +144,7 @@ fn looking_through_a_camera_that_is_slow_to_open_keeps_the_editor_drawing() {
     let (slow, open, hub) = Slow::hub(FakeCamera::solid(name, 64, 36, [30, 30, 30, 255]));
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().camera = hub;
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     click(&mut h, "Look through it");
     // The camera is opening, and will be for as long as this test holds it. Every one of
     // these frames is drawn all the same, and says what is going on.
@@ -221,7 +221,7 @@ fn a_careful_scan_is_chosen_beside_scan_the_room_and_goes_with_the_next_scan() {
     let camera = camera("Camera for a careful scan (ui test)");
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().camera = listed(CameraHub::new(Arc::clone(&camera) as Arc<_>));
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     assert!(h.query_by_label("Scan the room").is_some());
     assert!(!h.state().panels.scan_careful, "off until chosen");
     click(&mut h, CAREFULLY);
@@ -298,7 +298,7 @@ fn loading_a_show_with_a_slow_camera_as_content_keeps_the_editor_drawing() {
     assert_eq!(shown(&h, "phone"), Some(BLACK));
     assert!(!h.state().editor.status.contains("failed to open"));
     h.state_mut().editor.selection = Selection::Source("phone".into());
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     assert!(h.query_by_label("Content phone").is_some());
     assert!(h.query_by_label(STARTING).is_some());
     assert_eq!(slow.entered(), 1, "one attempt, however many frames");
@@ -341,7 +341,7 @@ fn camera_content_whose_camera_goes_away_says_so_and_keeps_the_editor_drawing() 
         device: name.into(),
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     // The attempt fails on its own thread; the panel says why and that lumap keeps trying, and
     // the content is black rather than missing.
     assert!(eventually(|| {
@@ -366,7 +366,7 @@ fn the_camera_card_says_it_is_looking_until_the_cameras_are_listed() {
     let (system, list, hub) = SlowList::hub(FakeCamera::solid(name, 64, 36, [30, 30, 30, 255]));
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().camera = hub;
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     // The list is being fetched, and will be for as long as this test holds it. Every one of
     // these frames is drawn all the same, and the card says what is going on instead of
     // "No camera found".
@@ -465,7 +465,7 @@ fn add_rename_and_change_role_in_cameras_card() {
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().editor.cameras = Arc::clone(&rig) as Arc<_>;
     h.state_mut().camera = listed(CameraHub::new(Arc::clone(&rig) as Arc<_>));
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     h.run_steps(2);
 
     click(&mut h, "+ Add camera");

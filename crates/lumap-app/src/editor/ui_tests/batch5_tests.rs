@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
-use super::{click, harness, menu, settle, step};
+use super::{click, harness, menu, settle};
 use crate::editor::assistant::{AssistantEvent, FakeSidecar, SidecarRequest};
 use crate::editor::Editor;
 use eframe::egui::accesskit::Role;
@@ -44,10 +44,10 @@ fn assistant_panel_drives_approvals_stop_undo_and_show_mode_guard() {
     );
     h.state_mut().live.assistant.set_sidecar(Box::new(fake));
 
-    // Open Assistant via Menu.
-    menu(&mut h, "Menu", "Assistant");
+    // Open Lumap Co-Pilot via Menu.
+    menu(&mut h, "Menu", "Lumap Co-Pilot");
     assert!(h.state().live.assistant.open);
-    assert!(h.query_by_label("Assistant").is_some());
+    assert!(h.query_by_label("Lumap Co-Pilot").is_some());
 
     // Enter a prompt and run Ask.
     h.state_mut().live.assistant.prompt = "Fix left wall alignment".into();
@@ -114,6 +114,5 @@ fn assistant_panel_drives_approvals_stop_undo_and_show_mode_guard() {
         .query_by_role_and_label(Role::CheckBox, "Allow sending room photos to Claude")
         .is_some());
     click(&mut h, "Close settings");
-    let _ = step;
     let _ = SidecarRequest::Stop;
 }

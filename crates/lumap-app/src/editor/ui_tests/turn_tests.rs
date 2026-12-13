@@ -48,7 +48,7 @@ fn rotate_right_and_left_turn_the_cameras_picture_and_cut_its_bars() {
     h.state_mut().camera = listed(CameraHub::new(Arc::clone(&camera) as Arc<_>));
     let device = name.to_string();
     h.state_mut().editor.edit(move |p| p.camera.device = device);
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     click(&mut h, "Look through it");
     assert!(eventually(|| {
         h.run_steps(1);

@@ -56,6 +56,37 @@ pub struct Settings {
     pub power: PowerSettings,
     /// AI Assistant panel, budget, model, and photo-sending consent preferences.
     pub assistant: AssistantSettings,
+    /// Studio disclosure complexity preference (`Starter` hides low-frequency tuning cleanly).
+    #[serde(default)]
+    pub ui_mode: UiMode,
+}
+
+/// Complexity disclosure mode for the 5-workspace shell (`Starter` vs `Studio`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UiMode {
+    /// Clean starter mode showing essential controls plus expandable inline `Advanced` links.
+    #[default]
+    Starter,
+    /// Full studio mode keeping all advanced calibration and telemetry disclosures expanded.
+    Studio,
+}
+
+impl UiMode {
+    /// Short visible label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Starter => "Starter",
+            Self::Studio => "Studio",
+        }
+    }
+
+    /// True when full Studio disclosures are enabled.
+    #[must_use]
+    pub const fn is_studio(self) -> bool {
+        matches!(self, Self::Studio)
+    }
 }
 
 /// User preferences for the Claude room assistant sidecar and scan-review panel.
@@ -310,6 +341,7 @@ impl Default for Settings {
             scan_closeups: true,
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
+            ui_mode: UiMode::Starter,
         }
     }
 }
@@ -450,6 +482,12 @@ mod tests {
         assert_eq!(s.osc_port, 1);
         assert!(s.snap && s.edit_on_wall);
         assert_eq!(s.grid_divisions, 10);
+        assert_eq!(s.ui_mode, UiMode::Starter);
+        let studio: Settings = toml::from_str("ui_mode = \"studio\"").unwrap();
+        assert_eq!(studio.ui_mode, UiMode::Studio);
+        assert!(studio.ui_mode.is_studio());
+        assert_eq!(studio.ui_mode.label(), "Studio");
+        assert_eq!(UiMode::Starter.label(), "Starter");
     }
 
     #[test]

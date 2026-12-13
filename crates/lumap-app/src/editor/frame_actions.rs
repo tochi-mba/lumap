@@ -151,12 +151,18 @@ impl LumapApp {
                 Err(e) => self.panels.error = Some(e),
             }
         }
+        if let Some(mode) = actions.set_ui_mode {
+            self.panels.ui_mode = mode;
+            self.settings.ui_mode = mode;
+            self.settings.save();
+        }
         if let Some(name) = actions.look {
             if let Some(look) = lumap_core::looks::find(&name) {
                 panels::looks::apply_look_everywhere(&mut self.editor, look);
             }
             self.panels.home = false;
-            self.panels.step = panels::shell::Step::Content;
+            self.panels.workspace = panels::shell::Workspace::Design;
+            self.panels.design_tab = panels::DesignTab::Library;
         }
         if actions.create_outputs {
             self.editor.create_outputs_for_monitors_excluding(
@@ -165,7 +171,7 @@ impl LumapApp {
                 true,
             );
             self.panels.home = false;
-            self.panels.step = panels::shell::Step::Setup;
+            self.panels.workspace = panels::shell::Workspace::Rig;
         }
         if let Some((name, note, include_scans)) = actions.save_mapping {
             if let Some(dir) = crate::mappings::mappings_dir() {
@@ -221,7 +227,8 @@ impl LumapApp {
                 match self.editor.apply_mapping_file(&src) {
                     Ok(_) => {
                         self.panels.error = None;
-                        self.panels.step = panels::shell::Step::Map;
+                        self.panels.workspace = panels::shell::Workspace::Design;
+                        self.panels.design_tab = panels::DesignTab::Surfaces;
                         open_placed_outputs(&mut self.editor, &self.monitors);
                     }
                     Err(e) => self.panels.error = Some(e),
@@ -232,7 +239,8 @@ impl LumapApp {
             match self.editor.apply_mapping_file(&map_path) {
                 Ok(_) => {
                     self.panels.error = None;
-                    self.panels.step = panels::shell::Step::Map;
+                    self.panels.workspace = panels::shell::Workspace::Design;
+                    self.panels.design_tab = panels::DesignTab::Surfaces;
                     open_placed_outputs(&mut self.editor, &self.monitors);
                 }
                 Err(e) => self.panels.error = Some(e),
@@ -249,7 +257,8 @@ impl LumapApp {
                     self.canvas.reset_view();
                     self.panels.home = false;
                     self.panels.error = None;
-                    self.panels.step = panels::shell::Step::Content;
+                    self.panels.workspace = panels::shell::Workspace::Design;
+                    self.panels.design_tab = panels::DesignTab::Library;
                     open_placed_outputs(&mut self.editor, &self.monitors);
                 }
                 Err(e) => self.panels.error = Some(e),
@@ -276,7 +285,7 @@ impl LumapApp {
             self.canvas.reset_view();
         }
         if actions.open_control_tab {
-            self.panels.step = panels::shell::Step::Show;
+            self.panels.workspace = panels::shell::Workspace::Perform;
             self.panels.show_tab = panels::steps::controllers::ShowTab::Control;
             self.editor.selection = super::Selection::None;
             self.editor.extra_selected.clear();
@@ -328,8 +337,7 @@ impl LumapApp {
         }
         if actions.quick_play_game {
             self.panels.home = false;
-            self.panels.step = panels::shell::Step::Show;
-            self.panels.show_tab = panels::steps::controllers::ShowTab::Interactive;
+            self.panels.workspace = panels::shell::Workspace::Interactive;
             self.editor.selection = super::Selection::None;
             self.editor.extra_selected.clear();
             self.editor.start_builtin_game();
@@ -339,14 +347,13 @@ impl LumapApp {
         }
         if actions.quick_open_ambient {
             self.panels.home = false;
-            self.panels.step = panels::shell::Step::Show;
-            self.panels.show_tab = panels::steps::controllers::ShowTab::Room;
+            self.panels.workspace = panels::shell::Workspace::Ambient;
             self.editor.selection = super::Selection::None;
             self.editor.extra_selected.clear();
         }
         if actions.quick_scan_room {
             self.panels.home = false;
-            self.panels.step = panels::shell::Step::Setup;
+            self.panels.workspace = panels::shell::Workspace::Rig;
             if !self.editor.project.outputs.is_empty() {
                 let first = self.editor.project.outputs[0].id.clone();
                 if let Err(e) =
@@ -370,7 +377,8 @@ impl LumapApp {
             {
                 match panels::steps::room::apply_room_effect(&mut self.editor, &proj, effect) {
                     Ok(_) => {
-                        self.panels.step = panels::shell::Step::Content;
+                        self.panels.workspace = panels::shell::Workspace::Design;
+                        self.panels.design_tab = panels::DesignTab::Library;
                         self.panels.library.filter = panels::steps::content::Filter::RoomEffects;
                     }
                     Err(e) => self.panels.error = Some(e),
@@ -400,7 +408,7 @@ impl LumapApp {
         }
         if actions.leave_home {
             self.panels.home = false;
-            self.go_to_first_open_step();
+            self.set_initial_workspace();
         }
         if let Some(choice) = actions.resolve_pending {
             match choice {

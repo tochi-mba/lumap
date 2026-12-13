@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: map
 files: [crates/lumap-core/src/project/mod.rs, crates/lumap-app/src/editor/panels/steps/map.rs, crates/lumap-app/src/editor/panels/steps/map_inspector.rs, crates/lumap-app/src/editor/shortcuts.rs]
-depends: [overhaul-p2-five-workspace-shell]
+depends: []
 added: 2026-12-12
 ---
 Eliminate the 'hard to move things to back and figure out stuff' pain with a proper hierarchical Outliner.

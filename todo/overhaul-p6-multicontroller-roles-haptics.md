@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: game
 files: [crates/lumap-sources/src/live_input/gamepad/mod.rs, crates/lumap-core/src/haptics/mod.rs, crates/lumap-app/src/editor/panels/steps/gamepad_ui.rs, crates/lumap-app/src/editor/panels/steps/lamp_ui.rs, crates/lumap-app/src/editor/live_camera.rs]
-depends: [overhaul-p2-five-workspace-shell, overhaul-p5-lamp-lightbridge-simplify]
+depends: [overhaul-p5-lamp-lightbridge-simplify]
 added: 2026-12-12
 ---
 Upgrade controllers from a single-slot DS4 hack into a true multi-device, multi-role Hardware & Haptics Studio.

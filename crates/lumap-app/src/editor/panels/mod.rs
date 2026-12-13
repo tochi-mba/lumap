@@ -214,6 +214,18 @@ pub struct Actions {
     pub quick_scan_room: bool,
     /// Apply a 1-click Ambient Room Preset and show it live.
     pub ambient_preset: Option<crate::editor::state::ambient::AmbientPreset>,
+    /// Switch Starter vs Studio disclosure mode (persists to settings).
+    pub set_ui_mode: Option<crate::settings::UiMode>,
+}
+
+/// Active sub-tab in the left rail of the Design workspace.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DesignTab {
+    /// Surface layers, groups, masks, and alignment overlays.
+    #[default]
+    Surfaces,
+    /// Media, looks, generators, and room-aware presets library.
+    Library,
 }
 
 /// Transient UI state for the panels.
@@ -223,8 +235,14 @@ pub struct PanelState {
     pub dialogs: Box<dyn FileDialogs>,
     /// The start page is up instead of the editor.
     pub home: bool,
-    /// The step the editor is on.
-    pub step: shell::Step,
+    /// Active top-level workspace (`Rig | Design | Ambient | Interactive | Perform`).
+    pub workspace: shell::Workspace,
+    /// Sub-tab inside `Workspace::Design`'s unified left rail.
+    pub design_tab: DesignTab,
+    /// Additive disclosure mode (`Starter` hides low-frequency tuning; `Studio` expands it).
+    pub ui_mode: crate::settings::UiMode,
+    /// Ableton-style hover explanation shown in the status bar Info View for this frame.
+    pub info_hint: Option<String>,
     /// The Settings window is open.
     pub settings_open: bool,
     /// Messages in the corner.
@@ -384,7 +402,10 @@ impl Default for PanelState {
         Self {
             dialogs: Box::new(NativeDialogs),
             home: false,
-            step: shell::Step::default(),
+            workspace: shell::Workspace::default(),
+            design_tab: DesignTab::default(),
+            ui_mode: crate::settings::UiMode::default(),
+            info_hint: None,
             settings_open: false,
             toasts: Vec::new(),
             last_status: String::new(),
@@ -490,7 +511,7 @@ impl std::fmt::Debug for PanelState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PanelState")
             .field("home", &self.home)
-            .field("step", &self.step)
+            .field("workspace", &self.workspace)
             .field("help", &self.help)
             .finish_non_exhaustive()
     }
@@ -573,6 +594,39 @@ pub use status_bar::{status_bar, StatusBarCtx};
 mod widgets;
 pub(in crate::editor::panels) use widgets::{describe, draft_field, rename_box};
 pub use widgets::{drop_overlay, SHORTCUTS};
+
+/// Render a collapsible Studio-only tuning section (`Starter` hides or collapses low-frequency controls,
+/// `Studio` opens it inline by default). Users can still toggle the section manually in either mode.
+pub(in crate::editor::panels) fn studio_section(
+    ui: &mut egui::Ui,
+    id: &str,
+    title: &str,
+    ui_mode: crate::settings::UiMode,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    let default_open = ui_mode.is_studio();
+    let r = egui::CollapsingHeader::new(
+        egui::RichText::new(title)
+            .size(11.0)
+            .color(crate::theme::MUTED),
+    )
+    .id_salt(("studio-sec", id, ui_mode.is_studio()))
+    .default_open(default_open)
+    .show(ui, add_contents);
+    r.header_response
+        .on_hover_text("Expanded automatically in Studio mode");
+}
+
+/// Records an Ableton-style hover explanation into `info_hint` when `response` is hovered.
+pub(in crate::editor::panels) fn hint_on_hover(
+    info_hint: &mut Option<String>,
+    response: &egui::Response,
+    text: impl Into<String>,
+) {
+    if response.hovered() || response.has_focus() {
+        *info_hint = Some(text.into());
+    }
+}
 
 pub mod assistant;
 pub mod command_palette;

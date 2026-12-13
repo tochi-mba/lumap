@@ -8,7 +8,7 @@ pub(super) struct Journal {
     error: Option<String>,
     camera: Option<camera::CameraStatus>,
     mode: Option<(bool, bool, bool)>,
-    step: Option<panels::shell::Step>,
+    step: Option<panels::shell::Workspace>,
     outputs: Vec<String>,
     scan: bool,
     dirty: bool,
@@ -53,9 +53,9 @@ impl LumapApp {
             );
             self.journal.mode = Some(mode);
         }
-        if self.journal.step != Some(self.panels.step) {
-            log::info!(target: "lumap::journal", "step: {:?}", self.panels.step);
-            self.journal.step = Some(self.panels.step);
+        if self.journal.step != Some(self.panels.workspace) {
+            log::info!(target: "lumap::journal", "workspace: {:?}", self.panels.workspace);
+            self.journal.step = Some(self.panels.workspace);
         }
         if self.journal.outputs != self.editor.open_outputs {
             log::info!(target: "lumap::journal", "open outputs: {:?}", self.editor.open_outputs);

@@ -55,8 +55,8 @@ pub fn projector_list(
 ) {
     let vp_w = ui.ctx().content_rect().width();
     egui::Panel::left("lumap-left")
-        .default_size((vp_w * 0.22).clamp(200.0, 260.0))
-        .size_range(185.0..=(vp_w * 0.38).max(220.0))
+        .default_size((vp_w * 0.22).clamp(165.0, 260.0))
+        .size_range(155.0..=(vp_w * 0.36).max(190.0))
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -428,9 +428,13 @@ pub fn projector_inspector(
     super::setup_checks::section(ui, editor, state, id, scanned, actions);
 
     ui.add_space(6.0);
-    egui::CollapsingHeader::new("Precise")
-        .id_salt(("precise-projector", id))
-        .show(ui, |ui| precise(ui, editor, state, id, &output, monitors));
+    super::super::studio_section(
+        ui,
+        &format!("setup-precise-{id}"),
+        "Precise",
+        state.ui_mode,
+        |ui| precise(ui, editor, state, id, &output, monitors),
+    );
 
     ui.add_space(10.0);
     if crate::theme::danger_button(ui, "Delete projector").clicked() {

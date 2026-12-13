@@ -426,11 +426,10 @@ impl<'a, S: std::hash::Hash + std::fmt::Debug> SectionCollapsingHeader<'a, S> {
     }
 }
 
-/// One of the numbered step tabs in the top bar ("1 Setup"). The current step is filled with
-/// signal; a finished step that is not current carries a small signal tick, painted so no
-/// glyph font is needed. The accessible name is the text, for example "2 Map".
-pub fn step_tab(ui: &mut Ui, number: usize, label: &str, current: bool, done: bool) -> Response {
-    let text = format!("{number} {label}");
+/// Top-bar workspace pill (`Rig`, `Design`, `Ambient`, `Interactive`, `Perform`). The active
+/// workspace takes signal fill; a configured workspace that is not active carries a small
+/// painted signal tick inside its fixed right padding.
+pub fn workspace_tab(ui: &mut Ui, label: &str, current: bool, done: bool) -> Response {
     let (fg, fill, stroke) = if current {
         (INK, SIGNAL, Stroke::NONE)
     } else {
@@ -438,25 +437,25 @@ pub fn step_tab(ui: &mut Ui, number: usize, label: &str, current: bool, done: bo
     };
     let r = ui
         .scope(|ui| {
-            ui.spacing_mut().button_padding = egui::vec2(14.0, 4.0);
+            ui.spacing_mut().button_padding = egui::vec2(10.0, 3.0);
             ui.add(
-                egui::Button::new(RichText::new(text).color(fg).family(strong_family()))
+                egui::Button::new(RichText::new(label).color(fg).family(strong_family()))
                     .fill(fill)
                     .stroke(stroke)
-                    .corner_radius(CornerRadius::same(13))
-                    .min_size(egui::vec2(0.0, 26.0)),
+                    .corner_radius(CornerRadius::same(TOKENS.radius_pill))
+                    .min_size(egui::vec2(0.0, 24.0)),
             )
         })
         .inner;
     if done && !current {
-        // Painted inside the pill's fixed right padding so switching steps never shifts widths.
-        let c = egui::pos2(r.rect.right() - 8.5, r.rect.center().y);
+        // Painted inside the pill's fixed right padding so switching tabs never shifts widths.
+        let c = egui::pos2(r.rect.right() - 6.5, r.rect.center().y);
         let tick = [
-            c + egui::vec2(-3.0, 0.0),
-            c + egui::vec2(-0.8, 2.2),
-            c + egui::vec2(3.2, -2.2),
+            c + egui::vec2(-2.6, 0.0),
+            c + egui::vec2(-0.6, 2.0),
+            c + egui::vec2(2.8, -2.0),
         ];
-        ui.painter().line(tick.to_vec(), Stroke::new(1.8, SIGNAL));
+        ui.painter().line(tick.to_vec(), Stroke::new(1.6, SIGNAL));
     }
     r
 }

@@ -4,7 +4,8 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use crate::editor::panels::shell::Step;
+use crate::editor::panels::shell::Workspace;
+use crate::editor::panels::DesignTab;
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use lumap_core::project::{demo_project, Playback, Source, SourceKind};
@@ -23,16 +24,17 @@ fn go_live_checks_the_show_and_fixes_what_it_can() {
         .query_by_label("left and right have no display yet")
         .is_some());
     click(&mut h, "Open Setup");
-    assert_eq!(h.state().panels.step, Step::Setup);
+    assert_eq!(h.state().panels.workspace, Workspace::Rig);
     assert!(!h.state().panels.golive);
 
-    // Test patterns are not content: the fix goes to the Content step.
+    // Test patterns are not content: the fix goes to Design Library.
     click(&mut h, "Go live");
     assert!(h
         .query_by_label("3 surfaces still show a test pattern")
         .is_some());
     click(&mut h, "Choose content");
-    assert_eq!(h.state().panels.step, Step::Content);
+    assert_eq!(h.state().panels.workspace, Workspace::Design);
+    assert_eq!(h.state().panels.design_tab, DesignTab::Library);
     assert!(!h.state().panels.golive);
     let look = lumap_core::looks::find("Campfire").unwrap();
     let ids: Vec<String> = h
@@ -130,21 +132,20 @@ fn a_first_timer_goes_from_the_start_page_to_a_live_show() {
 
     // Start page: one projector per spare display, each with a full-size surface.
     click(&mut h, "Create 1 projector(s)");
-    assert_eq!(h.state().panels.step, Step::Setup);
+    assert_eq!(h.state().panels.workspace, Workspace::Rig);
     // The projector window is a separate OS window in the app; the harness embeds it.
     h.state_mut().editor.open_outputs.clear();
     settle(&mut h);
     let projector = h.state().editor.project.outputs[0].id.clone();
     let surface = h.state().editor.project.surfaces[0].id.clone();
 
-    // 1 Setup is done: the coach line moves on to Map, where the surface is a layer.
-    click(&mut h, "Next: Map");
-    assert_eq!(h.state().panels.step, Step::Map);
+    // Rig is done: the coach line moves on to Design, where the surface is a layer.
+    click(&mut h, "Open Design");
+    assert_eq!(h.state().panels.workspace, Workspace::Design);
     assert!(h.query_by_label(&surface).is_some());
 
-    // 2 Map is done: on to Content, and drag a look onto the surface.
-    click(&mut h, "Next: Content");
-    assert_eq!(h.state().panels.step, Step::Content);
+    // Drag a look onto the surface from Design Library.
+    click(&mut h, "Library");
     let target = h.state().canvas.last_rect.unwrap().center();
     h.get_by_label("Anniversary").scroll_to_me();
     settle(&mut h);
@@ -155,9 +156,9 @@ fn a_first_timer_goes_from_the_start_page_to_a_live_show() {
         "look-anniversary"
     );
 
-    // 3 Content is done: on to Show, store the look as the first cue.
-    click(&mut h, "Next: Show");
-    assert_eq!(h.state().panels.step, Step::Show);
+    // Perform: store the look as the first cue.
+    workspace(&mut h, "Perform");
+    assert_eq!(h.state().panels.workspace, Workspace::Perform);
     click(&mut h, "Store this look");
     assert_eq!(h.state().editor.project.cues.len(), 1);
 

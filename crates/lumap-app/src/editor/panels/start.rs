@@ -98,8 +98,8 @@ fn header(ui: &mut egui::Ui) {
     );
     ui.label(
         RichText::new(
-            "Map light onto walls, objects and stages with one projector or many. Four steps: \
-             set up your projectors, map the surfaces, choose what they show, go live.",
+            "Map light onto walls, objects and stages with one projector or many across five \
+             workspaces: Rig, Design, Ambient, Interactive, and Perform.",
         )
         .weak(),
     );
@@ -190,7 +190,7 @@ fn start_card(
         ui.horizontal_wrapped(|ui| {
             if ui
                 .button("Play Room Breaker")
-                .on_hover_text("Jump straight into Step 4 Interactive and play on your stage")
+                .on_hover_text("Jump straight into Interactive workspace and play on your stage")
                 .clicked()
             {
                 actions.quick_play_game = true;

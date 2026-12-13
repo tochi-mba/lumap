@@ -375,7 +375,8 @@ fn the_scan_closer_button_starts_a_check_and_its_skip_button_ends_it() {
         h.get_by_label(label).click();
         h.run_steps(2);
     };
-    click(&mut h, "2 Map");
+    click(&mut h, "Design");
+    click(&mut h, "Surfaces");
     click(&mut h, "white-box");
     click(&mut h, sheet::SCAN_CLOSER);
     assert!(h.state().live.closer.busy());

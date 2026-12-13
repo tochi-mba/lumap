@@ -504,11 +504,11 @@ fn bodies_are_checked() {
 fn actions_are_checked() {
     let act = |actions: &str| route("POST", "/lab/act", actions.as_bytes());
     assert!(act(r#"[{"do":"step","step":1}]"#).is_ok());
-    assert!(act(r#"[{"do":"step","step":4}]"#).is_ok());
+    assert!(act(r#"[{"do":"step","step":5}]"#).is_ok());
     assert_eq!(act(r#"[{"do":"step","step":0}]"#).unwrap_err().0, 400);
     assert_eq!(
-        act(r#"[{"do":"demo"},{"do":"step","step":5}]"#).unwrap_err(),
-        (400, "actions[1]: step must be 1 to 4, not 5".into())
+        act(r#"[{"do":"demo"},{"do":"step","step":6}]"#).unwrap_err(),
+        (400, "actions[1]: step must be 1 to 5, not 6".into())
     );
     assert!(act(r#"[{"do":"param","address":"/show/master","value":0.5}]"#).is_ok());
     assert!(

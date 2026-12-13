@@ -367,400 +367,380 @@ pub(super) fn targets(editor: &Editor, canvas: &CanvasState) -> Vec<String> {
 }
 
 /// The library, as the left panel on Content.
+/// Inner UI for the Design workspace's Library left rail.
 #[allow(clippy::too_many_lines)]
-pub fn library(
+pub fn library_contents(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
     canvas: &mut CanvasState,
     actions: &mut Actions,
 ) {
-    let vp_w = ui.ctx().content_rect().width();
-    egui::Panel::left("lumap-library")
-        .default_size((vp_w * 0.26).clamp(220.0, 340.0))
-        .size_range(200.0..=(vp_w * 0.36).max(220.0))
-        .show(ui, |ui| {
-            ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
-            ui.horizontal(|ui| {
-                ui.heading("Library");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.menu_button("+ generator", |ui| {
-                        super::super::looks::generator_menu(ui, editor);
-                    });
-                    if ui
-                        .small_button("+ clock")
-                        .on_hover_text("Add a live vector/digital clock source")
-                        .clicked()
-                    {
-                        let cid = editor.fresh_id("clock");
-                        let source = Source {
-                            id: cid.clone(),
-                            kind: SourceKind::Clock {
-                                face: lumap_core::project::ClockFace::Analog,
-                                seconds: true,
-                                hours24: true,
-                                color: [1.0; 4],
-                                glow: 0.0,
-                                wide: false,
-                            },
-                        };
-                        editor.edit(|p| p.sources.push(source));
-                        editor.open_new_sources();
-                        editor.selection = Selection::Source(cid);
-                    }
-                    if ui
-                        .small_button("+ media")
-                        .on_hover_text("Video, images, GIFs")
-                        .clicked()
-                    {
-                        actions.add_media = true;
-                    }
-                });
+    ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("Browse").weak().small());
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.menu_button("+ generator", |ui| {
+                super::super::looks::generator_menu(ui, editor);
             });
-            let target_text = match &editor.selection {
-                Selection::Surface { id, .. } => {
-                    format!("Click a tile to put it on {id}, or drag it onto any surface.")
-                }
-                _ => {
-                    "Click a tile to put it on every surface of this projector, or drag it onto one."
-                        .into()
-                }
-            };
-            let target_ids = targets(editor, canvas);
-            ui.label(RichText::new(target_text).weak().small());
-            warnings_summary(ui, editor, &target_ids);
-            super::content_features::best_text_hint(ui, editor);
-            ui.add_space(4.0);
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.library.search)
-                        .desired_width((ui.available_width() - 32.0).max(80.0))
-                        .hint_text("Search effects, looks, widgets, ledges…"),
-                )
-                .widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search library")
-                });
-                if !state.library.search.is_empty() && ui.small_button("×").clicked() {
-                    state.library.search.clear();
-                }
-            });
-            ui.add_space(4.0);
-            filters(ui, &mut state.library.filter);
-            ui.add_space(6.0);
-            let now = ui.input(|i| i.time);
-            state.library.budget = PREVIEWS_PER_FRAME;
-            let query = state.library.search.trim().to_ascii_lowercase();
-            let mut clicked: Option<Tile> = None;
-            let mut animated_visible = false;
-            let mut shown_any = false;
-            egui::ScrollArea::vertical()
-                .id_salt("lumap-library-tiles")
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    let filter = state.library.filter;
-                    let has_ready_scan = !editor.scans.ready().is_empty();
-                    if has_ready_scan && filter == Filter::All {
-                        let (s, c) = super::room::library_section(ui, editor, canvas, &query);
-                        shown_any |= s;
-                        if c.is_some() {
-                            clicked = c;
-                        }
-                    }
-                    if matches!(filter, Filter::All | Filter::Looks) {
-                        let cats: Vec<(GeneratorCategory, Vec<usize>)> = GeneratorCategory::ALL
-                            .into_iter()
-                            .filter_map(|category| {
-                                let cat_label = category.label();
-                                let cat_looks: Vec<usize> = (0..LOOKS.len())
-                                    .filter(|&i| {
-                                        LOOKS[i].category() == category
-                                            && (query.is_empty()
-                                                || LOOKS[i]
-                                                    .name
-                                                    .to_ascii_lowercase()
-                                                    .contains(&query)
-                                                || LOOKS[i]
-                                                    .blurb
-                                                    .to_ascii_lowercase()
-                                                    .contains(&query)
-                                                || cat_label.to_ascii_lowercase().contains(&query))
-                                    })
-                                    .collect();
-                                (!cat_looks.is_empty()).then_some((category, cat_looks))
-                            })
-                            .collect();
-                        if !cats.is_empty() {
-                            shown_any = true;
-                            let look_count: usize = cats.iter().map(|(_, v)| v.len()).sum();
-                            crate::theme::section_header(ui, &format!("Looks ({look_count})"));
-                            for (category, cat_looks) in cats {
-                                egui::CollapsingHeader::new(format!(
-                                    "{} ({})",
-                                    category.label(),
-                                    cat_looks.len()
-                                ))
-                                .id_salt(("lumap-library-cat", category))
-                                .default_open(true)
-                                .show(ui, |ui| {
-                                    grid(ui, |ui| {
-                                        for i in cat_looks {
-                                            let lib = &mut state.library;
-                                            let (r, vis) = tile_response(
-                                                ui,
-                                                &Tile::Look(i),
-                                                LOOKS[i].name,
-                                                LOOKS[i].blurb,
-                                                |ctx| {
-                                                    look_preview(ctx, lib, i, now)
-                                                        .map(|h| (h.id(), (PREVIEW_PX, PREVIEW_PX)))
-                                                },
-                                            );
-                                            if vis {
-                                                animated_visible = true;
-                                            }
-                                            if r.clicked() {
-                                                clicked = Some(Tile::Look(i));
-                                            }
-                                        }
-                                    });
-                                });
-                            }
-                        }
-                    }
-                    if matches!(filter, Filter::All | Filter::Widgets) {
-                        let widgets: Vec<WidgetPreset> = WidgetPreset::ALL
-                            .into_iter()
-                            .filter(|p| {
-                                matches_query(&query, p.label(), &format!("widget {}", p.blurb()))
-                            })
-                            .collect();
-                        if !widgets.is_empty() {
-                            shown_any = true;
-                            crate::theme::section_header(ui, &format!("Live widgets ({})", widgets.len()));
-                            grid(ui, |ui| {
-                                for preset in widgets {
-                                    let lib = &mut state.library;
-                                    let (r, _) = tile_response(
-                                        ui,
-                                        &Tile::Widget(preset),
-                                        preset.label(),
-                                        preset.blurb(),
-                                        |ctx| {
-                                            let h = content_widgets::preview_texture(
-                                                ctx,
-                                                &mut lib.widgets,
-                                                preset,
-                                            );
-                                            let [w, px_h] = h.size();
-                                            Some((h.id(), (w as u32, px_h as u32)))
-                                        },
-                                    );
-                                    if r.clicked() {
-                                        clicked = Some(Tile::Widget(preset));
-                                    }
-                                }
-                            });
-                        }
-                    }
-                    if matches!(filter, Filter::All | Filter::Media) {
-                        let media: Vec<(String, bool, String)> = editor
-                            .project
-                            .sources
-                            .iter()
-                            .filter(|s| !s.id.starts_with(OWN_SOURCE))
-                            .filter_map(|s| {
-                                let desc = describe(&s.kind);
-                                matches_query(&query, &s.id, &desc)
-                                    .then(|| (s.id.clone(), matches!(s.kind, SourceKind::Spout { .. }), desc))
-                            })
-                            .collect();
-                        if !media.is_empty() || query.is_empty() {
-                            shown_any = true;
-                            crate::theme::section_header(ui, "In this show");
-                            if media.is_empty() {
-                                ui.label(
-                                    RichText::new(
-                                        "Nothing yet. Add media, or drop files anywhere on the window.",
-                                    )
-                                    .weak()
-                                    .small(),
-                                );
-                            }
-                            grid(ui, |ui| {
-                                for (id, live, desc) in &media {
-                                    let frame = editor.sources.frame(id).cloned();
-                                    let thumbs = &mut state.thumbs;
-                                    let hint = if *live {
-                                        format!("{desc} · Live input. Right-click for its settings.")
-                                    } else {
-                                        format!("{desc} · Right-click for its settings, or to remove it.")
-                                    };
-                                    let (r, _) = tile_response(
-                                        ui,
-                                        &Tile::Source(id.clone()),
-                                        id,
-                                        &hint,
-                                        |ctx| frame.map(|f| thumbs.get(ctx, id, &f)),
-                                    );
-                                    if r.clicked() {
-                                        clicked = Some(Tile::Source(id.clone()));
-                                    }
-                                    r.context_menu(|ui| source_menu(ui, editor, id));
-                                }
-                            });
-                        }
-                        if query.is_empty() {
-                            ui.horizontal(|ui| {
-                                if ui.button("Add media…").clicked() {
-                                    actions.add_media = true;
-                                }
-                                if ui.button("Add frame folder…").clicked() {
-                                    actions.add_folder = true;
-                                }
-                            });
-                            crate::theme::section_header(ui, "Live input");
-                            ui.horizontal_wrapped(|ui| {
-                                let label = ui.label("New Spout sender");
-                                let w = (ui.available_width() - 12.0).clamp(90.0, 160.0);
-                                ui.add(
-                                    egui::TextEdit::singleline(&mut state.spout_sender)
-                                        .desired_width(w),
-                                )
-                                .labelled_by(label.id)
-                                .on_hover_text(
-                                    "The name another app (Resolume, TouchDesigner…) shares its video as",
-                                );
-                                if ui.button("Add Spout receiver").clicked() {
-                                    editor.add_source(SourceKind::Spout {
-                                        sender: state.spout_sender.trim().to_string(),
-                                    });
-                                }
-                            });
-                        }
-                    }
-                    if (filter == Filter::All && !has_ready_scan) || filter == Filter::RoomEffects {
-                        let (s, c) = super::room::library_section(ui, editor, canvas, &query);
-                        shown_any |= s;
-                        if c.is_some() {
-                            clicked = c;
-                        }
-                    }
-                    if matches!(filter, Filter::All | Filter::Patterns) {
-                        let pats: Vec<(&str, TestPattern)> = PATTERNS
-                            .into_iter()
-                            .filter(|(name, _)| matches_query(&query, name, "pattern A test pattern"))
-                            .collect();
-                        let show_white = matches_query(&query, "White", "pattern Plain white light");
-                        if !pats.is_empty() || show_white {
-                            shown_any = true;
-                            crate::theme::section_header(
-                                ui,
-                                &format!("Patterns ({})", pats.len() + usize::from(show_white)),
-                            );
-                            grid(ui, |ui| {
-                                for (name, p) in pats {
-                                    let lib = &mut state.library;
-                                    let (r, _) = tile_response(
-                                        ui,
-                                        &Tile::Pattern(p),
-                                        name,
-                                        "A test pattern",
-                                        |ctx| {
-                                            let h = pattern_preview(ctx, lib, name, p);
-                                            Some((h.id(), (96, 54)))
-                                        },
-                                    );
-                                    if r.clicked() {
-                                        clicked = Some(Tile::Pattern(p));
-                                    }
-                                }
-                                if show_white {
-                                    let (r, _) = tile_response(
-                                        ui,
-                                        &Tile::White,
-                                        "White",
-                                        "Plain white light",
-                                        |_| None,
-                                    );
-                                    if r.clicked() {
-                                        clicked = Some(Tile::White);
-                                    }
-                                }
-                            });
-                        }
-                    }
-                    if !shown_any && !query.is_empty() {
-                        ui.add_space(16.0);
-                        crate::theme::card_frame().show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(
-                                RichText::new("No matches")
-                                    .family(crate::theme::strong_family())
-                                    .color(crate::theme::TEXT),
-                            );
-                            ui.label(
-                                RichText::new(format!(
-                                    "Nothing matches \"{}\".",
-                                    state.library.search.trim()
-                                ))
-                                .weak()
-                                .small(),
-                            );
-                            ui.add_space(4.0);
-                            if ui.button("Clear search").clicked() {
-                                state.library.search.clear();
-                            }
-                        });
-                    }
-                });
-            if let Some(t) = clicked {
-                match t {
-                    Tile::Room(effect) => {
-                        let preferred = super::map::current_projector(editor, canvas);
-                        if let Some(proj) =
-                            super::room::target_projector(editor, preferred.as_deref())
-                        {
-                            if let Err(e) = super::room::apply_room_effect(editor, &proj, effect) {
-                                editor.status = e;
-                            }
-                        } else {
-                            editor.status = "Add a projector in step 1, Setup, first.".into();
-                        }
-                    }
-                    Tile::Paint(input) => {
-                        let preferred = super::map::current_projector(editor, canvas);
-                        if let Some(proj) =
-                            super::room::target_projector(editor, preferred.as_deref())
-                        {
-                            if let Err(e) = super::room::apply_paint_effect(editor, &proj, input) {
-                                editor.status = e;
-                            }
-                        } else {
-                            editor.status = "Add a projector in step 1, Setup, first.".into();
-                        }
-                    }
-                    other => {
-                        let mut surfaces = targets(editor, canvas);
-                        if surfaces.is_empty() {
-                            if let Some(proj) = super::map::current_projector(editor, canvas) {
-                                if let Some(sid) = super::room::ensure_surface_for_tile(editor, &proj)
-                                {
-                                    surfaces.push(sid);
-                                }
-                            }
-                        }
-                        if surfaces.is_empty() {
-                            editor.status = "Add a projector in step 1, Setup, first.".into();
-                        } else {
-                            apply_tile_to_surfaces(editor, &other, &surfaces);
-                        }
-                    }
-                }
+            if ui
+                .small_button("+ clock")
+                .on_hover_text("Add a live vector/digital clock source")
+                .clicked()
+            {
+                let cid = editor.fresh_id("clock");
+                let source = Source {
+                    id: cid.clone(),
+                    kind: SourceKind::Clock {
+                        face: lumap_core::project::ClockFace::Analog,
+                        seconds: true,
+                        hours24: true,
+                        color: [1.0; 4],
+                        glow: 0.0,
+                        wide: false,
+                    },
+                };
+                editor.edit(|p| p.sources.push(source));
+                editor.open_new_sources();
+                editor.selection = Selection::Source(cid);
             }
-            if animated_visible && !editor.power.pause_previews {
-                // Moving previews only move while visible animated tiles are on screen and Eco isn't pausing them.
-                ui.ctx()
-                    .request_repaint_after(Duration::from_secs_f64(PREVIEW_EVERY));
+            if ui
+                .small_button("+ media")
+                .on_hover_text("Video, images, GIFs")
+                .clicked()
+            {
+                actions.add_media = true;
             }
         });
+    });
+    let target_text = match &editor.selection {
+        Selection::Surface { id, .. } => {
+            format!("Click a tile to put it on {id}, or drag it onto any surface.")
+        }
+        _ => {
+            "Click a tile to put it on every surface of this projector, or drag it onto one.".into()
+        }
+    };
+    let target_ids = targets(editor, canvas);
+    ui.label(RichText::new(target_text).weak().small());
+    warnings_summary(ui, editor, &target_ids);
+    super::content_features::best_text_hint(ui, editor);
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut state.library.search)
+                .desired_width((ui.available_width() - 32.0).max(80.0))
+                .hint_text("Search effects, looks, widgets, ledges…"),
+        )
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search library"));
+        if !state.library.search.is_empty() && ui.small_button("×").clicked() {
+            state.library.search.clear();
+        }
+    });
+    ui.add_space(4.0);
+    filters(ui, &mut state.library.filter);
+    ui.add_space(6.0);
+    let now = ui.input(|i| i.time);
+    state.library.budget = PREVIEWS_PER_FRAME;
+    let query = state.library.search.trim().to_ascii_lowercase();
+    let mut clicked: Option<Tile> = None;
+    let mut animated_visible = false;
+    let mut shown_any = false;
+    egui::ScrollArea::vertical()
+        .id_salt("lumap-library-tiles")
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            let filter = state.library.filter;
+            let has_ready_scan = !editor.scans.ready().is_empty();
+            if has_ready_scan && filter == Filter::All {
+                let (s, c) = super::room::library_section(ui, editor, canvas, &query);
+                shown_any |= s;
+                if c.is_some() {
+                    clicked = c;
+                }
+            }
+            if matches!(filter, Filter::All | Filter::Looks) {
+                let cats: Vec<(GeneratorCategory, Vec<usize>)> = GeneratorCategory::ALL
+                    .into_iter()
+                    .filter_map(|category| {
+                        let cat_label = category.label();
+                        let cat_looks: Vec<usize> = (0..LOOKS.len())
+                            .filter(|&i| {
+                                LOOKS[i].category() == category
+                                    && (query.is_empty()
+                                        || LOOKS[i].name.to_ascii_lowercase().contains(&query)
+                                        || LOOKS[i].blurb.to_ascii_lowercase().contains(&query)
+                                        || cat_label.to_ascii_lowercase().contains(&query))
+                            })
+                            .collect();
+                        (!cat_looks.is_empty()).then_some((category, cat_looks))
+                    })
+                    .collect();
+                if !cats.is_empty() {
+                    shown_any = true;
+                    let look_count: usize = cats.iter().map(|(_, v)| v.len()).sum();
+                    crate::theme::section_header(ui, &format!("Looks ({look_count})"));
+                    for (category, cat_looks) in cats {
+                        egui::CollapsingHeader::new(format!(
+                            "{} ({})",
+                            category.label(),
+                            cat_looks.len()
+                        ))
+                        .id_salt(("lumap-library-cat", category))
+                        .default_open(true)
+                        .show(ui, |ui| {
+                            grid(ui, |ui| {
+                                for i in cat_looks {
+                                    let lib = &mut state.library;
+                                    let (r, vis) = tile_response(
+                                        ui,
+                                        &Tile::Look(i),
+                                        LOOKS[i].name,
+                                        LOOKS[i].blurb,
+                                        |ctx| {
+                                            look_preview(ctx, lib, i, now)
+                                                .map(|h| (h.id(), (PREVIEW_PX, PREVIEW_PX)))
+                                        },
+                                    );
+                                    if vis {
+                                        animated_visible = true;
+                                    }
+                                    if r.clicked() {
+                                        clicked = Some(Tile::Look(i));
+                                    }
+                                }
+                            });
+                        });
+                    }
+                }
+            }
+            if matches!(filter, Filter::All | Filter::Widgets) {
+                let widgets: Vec<WidgetPreset> = WidgetPreset::ALL
+                    .into_iter()
+                    .filter(|p| matches_query(&query, p.label(), &format!("widget {}", p.blurb())))
+                    .collect();
+                if !widgets.is_empty() {
+                    shown_any = true;
+                    crate::theme::section_header(ui, &format!("Live widgets ({})", widgets.len()));
+                    grid(ui, |ui| {
+                        for preset in widgets {
+                            let lib = &mut state.library;
+                            let (r, _) = tile_response(
+                                ui,
+                                &Tile::Widget(preset),
+                                preset.label(),
+                                preset.blurb(),
+                                |ctx| {
+                                    let h = content_widgets::preview_texture(
+                                        ctx,
+                                        &mut lib.widgets,
+                                        preset,
+                                    );
+                                    let [w, px_h] = h.size();
+                                    Some((h.id(), (w as u32, px_h as u32)))
+                                },
+                            );
+                            if r.clicked() {
+                                clicked = Some(Tile::Widget(preset));
+                            }
+                        }
+                    });
+                }
+            }
+            if matches!(filter, Filter::All | Filter::Media) {
+                let media: Vec<(String, bool, String)> = editor
+                    .project
+                    .sources
+                    .iter()
+                    .filter(|s| !s.id.starts_with(OWN_SOURCE))
+                    .filter_map(|s| {
+                        let desc = describe(&s.kind);
+                        matches_query(&query, &s.id, &desc).then(|| {
+                            (
+                                s.id.clone(),
+                                matches!(s.kind, SourceKind::Spout { .. }),
+                                desc,
+                            )
+                        })
+                    })
+                    .collect();
+                if !media.is_empty() || query.is_empty() {
+                    shown_any = true;
+                    crate::theme::section_header(ui, "In this show");
+                    if media.is_empty() {
+                        ui.label(
+                            RichText::new(
+                                "Nothing yet. Add media, or drop files anywhere on the window.",
+                            )
+                            .weak()
+                            .small(),
+                        );
+                    }
+                    grid(ui, |ui| {
+                        for (id, live, desc) in &media {
+                            let frame = editor.sources.frame(id).cloned();
+                            let thumbs = &mut state.thumbs;
+                            let hint = if *live {
+                                format!("{desc} · Live input. Right-click for its settings.")
+                            } else {
+                                format!("{desc} · Right-click for its settings, or to remove it.")
+                            };
+                            let (r, _) =
+                                tile_response(ui, &Tile::Source(id.clone()), id, &hint, |ctx| {
+                                    frame.map(|f| thumbs.get(ctx, id, &f))
+                                });
+                            if r.clicked() {
+                                clicked = Some(Tile::Source(id.clone()));
+                            }
+                            r.context_menu(|ui| source_menu(ui, editor, id));
+                        }
+                    });
+                }
+                if query.is_empty() {
+                    ui.horizontal(|ui| {
+                        if ui.button("Add media…").clicked() {
+                            actions.add_media = true;
+                        }
+                        if ui.button("Add frame folder…").clicked() {
+                            actions.add_folder = true;
+                        }
+                    });
+                    crate::theme::section_header(ui, "Live input");
+                    ui.horizontal_wrapped(|ui| {
+                        let label = ui.label("New Spout sender");
+                        let w = (ui.available_width() - 12.0).clamp(90.0, 160.0);
+                        ui.add(
+                            egui::TextEdit::singleline(&mut state.spout_sender).desired_width(w),
+                        )
+                        .labelled_by(label.id)
+                        .on_hover_text(
+                            "The name another app (Resolume, TouchDesigner…) shares its video as",
+                        );
+                        if ui.button("Add Spout receiver").clicked() {
+                            editor.add_source(SourceKind::Spout {
+                                sender: state.spout_sender.trim().to_string(),
+                            });
+                        }
+                    });
+                }
+            }
+            if (filter == Filter::All && !has_ready_scan) || filter == Filter::RoomEffects {
+                let (s, c) = super::room::library_section(ui, editor, canvas, &query);
+                shown_any |= s;
+                if c.is_some() {
+                    clicked = c;
+                }
+            }
+            if matches!(filter, Filter::All | Filter::Patterns) {
+                let pats: Vec<(&str, TestPattern)> = PATTERNS
+                    .into_iter()
+                    .filter(|(name, _)| matches_query(&query, name, "pattern A test pattern"))
+                    .collect();
+                let show_white = matches_query(&query, "White", "pattern Plain white light");
+                if !pats.is_empty() || show_white {
+                    shown_any = true;
+                    crate::theme::section_header(
+                        ui,
+                        &format!("Patterns ({})", pats.len() + usize::from(show_white)),
+                    );
+                    grid(ui, |ui| {
+                        for (name, p) in pats {
+                            let lib = &mut state.library;
+                            let (r, _) = tile_response(
+                                ui,
+                                &Tile::Pattern(p),
+                                name,
+                                "A test pattern",
+                                |ctx| {
+                                    let h = pattern_preview(ctx, lib, name, p);
+                                    Some((h.id(), (96, 54)))
+                                },
+                            );
+                            if r.clicked() {
+                                clicked = Some(Tile::Pattern(p));
+                            }
+                        }
+                        if show_white {
+                            let (r, _) = tile_response(
+                                ui,
+                                &Tile::White,
+                                "White",
+                                "Plain white light",
+                                |_| None,
+                            );
+                            if r.clicked() {
+                                clicked = Some(Tile::White);
+                            }
+                        }
+                    });
+                }
+            }
+            if !shown_any && !query.is_empty() {
+                ui.add_space(16.0);
+                crate::theme::card_frame().show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new("No matches")
+                            .family(crate::theme::strong_family())
+                            .color(crate::theme::TEXT),
+                    );
+                    ui.label(
+                        RichText::new(format!(
+                            "Nothing matches \"{}\".",
+                            state.library.search.trim()
+                        ))
+                        .weak()
+                        .small(),
+                    );
+                    ui.add_space(4.0);
+                    if ui.button("Clear search").clicked() {
+                        state.library.search.clear();
+                    }
+                });
+            }
+        });
+    if let Some(t) = clicked {
+        match t {
+            Tile::Room(effect) => {
+                let preferred = super::map::current_projector(editor, canvas);
+                if let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) {
+                    if let Err(e) = super::room::apply_room_effect(editor, &proj, effect) {
+                        editor.status = e;
+                    }
+                } else {
+                    editor.status = "Add a projector in Rig first.".into();
+                }
+            }
+            Tile::Paint(input) => {
+                let preferred = super::map::current_projector(editor, canvas);
+                if let Some(proj) = super::room::target_projector(editor, preferred.as_deref()) {
+                    if let Err(e) = super::room::apply_paint_effect(editor, &proj, input) {
+                        editor.status = e;
+                    }
+                } else {
+                    editor.status = "Add a projector in Rig first.".into();
+                }
+            }
+            other => {
+                let mut surfaces = targets(editor, canvas);
+                if surfaces.is_empty() {
+                    if let Some(proj) = super::map::current_projector(editor, canvas) {
+                        if let Some(sid) = super::room::ensure_surface_for_tile(editor, &proj) {
+                            surfaces.push(sid);
+                        }
+                    }
+                }
+                if surfaces.is_empty() {
+                    editor.status = "Add a projector in Rig first.".into();
+                } else {
+                    apply_tile_to_surfaces(editor, &other, &surfaces);
+                }
+            }
+        }
+    }
+    if animated_visible && !editor.power.pause_previews {
+        // Moving previews only move while visible animated tiles are on screen and Eco isn't pausing them.
+        ui.ctx()
+            .request_repaint_after(Duration::from_secs_f64(PREVIEW_EVERY));
+    }
 }

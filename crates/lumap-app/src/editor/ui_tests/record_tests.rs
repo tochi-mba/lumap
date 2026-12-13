@@ -35,7 +35,7 @@ fn show_step(camera: &str) -> (Harness<'static, LumapApp>, FakeEncoders, tempfil
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
-    step(&mut h, "4 Show");
+    workspace(&mut h, "Perform");
     (h, fake, dir)
 }
 

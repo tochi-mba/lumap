@@ -686,7 +686,7 @@ fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions)
     }
     ui.label(
         RichText::new(
-            "Endpoints: GET /api/companion · GET /api/companion/{view.png,zones,events} · POST /api/companion/{move,say,card,mood,avatar,dead_zones,vision,surfaces} · OSC /companion/{x,y,say,mood,surface,enabled}",
+            "Endpoints: GET /api/companion · GET /api/companion/{view.png, zones, events} · POST /api/companion/{move, say, card, mood, avatar, dead_zones, vision, surfaces} · OSC /companion/{x, y, say, mood, surface, enabled}",
         )
         .weak()
         .small(),

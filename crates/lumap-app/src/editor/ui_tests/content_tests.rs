@@ -10,7 +10,7 @@ use lumap_core::project::demo_project;
 
 fn on_content() -> Harness<'static, LumapApp> {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     h
 }
 

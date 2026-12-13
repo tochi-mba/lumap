@@ -17,7 +17,7 @@ fn the_status_inspector_switches_styles_by_label() {
         .editor
         .add_source(SourceKind::DeviceStatus(DeviceStatus::default()));
     h.state_mut().editor.selection = Selection::Source(id.clone());
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     assert_eq!(panel(&h, &id).style, StatusStyle::Orb);
     for style in [
         StatusStyle::Neon,

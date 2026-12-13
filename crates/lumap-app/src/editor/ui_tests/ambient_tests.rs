@@ -6,8 +6,7 @@ use lumap_core::project::SourceKind;
 fn the_ambient_card_adds_pieces_shows_them_and_works_while_live() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
-    click(&mut h, "Room");
+    workspace(&mut h, "Ambient");
     assert!(h.query_by_label("Between shows").is_some());
     assert!(
         h.query_by_label("Empty").is_some(),
@@ -76,8 +75,7 @@ fn the_ambient_card_adds_pieces_shows_them_and_works_while_live() {
 fn removing_a_piece_from_the_card_leaves_the_others() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
-    click(&mut h, "Room");
+    workspace(&mut h, "Ambient");
     click(&mut h, "Use what is on the wall");
     let pieces = h.state().editor.project.ambient.pieces.clone();
     assert!(pieces.len() >= 2);
@@ -104,7 +102,7 @@ fn a_banners_pictures_are_sized_and_framed_from_its_inspector() {
         banner: lumap_core::project::BannerLook::default(),
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     let picture = |h: &Harness<'static, LumapApp>| match &h
         .state()
         .editor
@@ -154,7 +152,7 @@ fn a_banners_style_entrance_plate_and_colours_are_set_from_its_inspector() {
         banner: BannerLook::default(),
     });
     h.state_mut().editor.selection = Selection::Source(id.clone());
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     let look = |h: &Harness<'static, LumapApp>| match &h
         .state()
         .editor
@@ -196,8 +194,7 @@ fn ambient_one_click_presets_populate_and_show_live_and_yield_to_content() {
     let mut project = demo_project();
     project.ambient.pieces.clear();
     let mut h = harness(Editor::new(project, None));
-    step(&mut h, "4 Show");
-    click(&mut h, "Room");
+    workspace(&mut h, "Ambient");
     assert!(h.query_by_label("Quick presets").is_some());
 
     click(&mut h, "Warm room");
@@ -207,7 +204,7 @@ fn ambient_one_click_presets_populate_and_show_live_and_yield_to_content() {
     assert!(h.query_by_label("Hide ambient").is_some());
 
     // Applying a Room effect in Step 3 hides the ambient preview so the new content shows at once.
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     click(&mut h, "Snow that settles");
     assert!(!h.state().editor.ambient.asked_for());
 }

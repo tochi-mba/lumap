@@ -57,7 +57,7 @@ fn show_mode_screen_and_shortcuts() {
     h.state_mut().editor.open_outputs.clear();
     settle(&mut h);
 
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "right");
     click(&mut h, "logo");
     h.state_mut().editor.set_param(
@@ -150,7 +150,7 @@ fn show_mode_answers_only_go_blackout_and_escape() {
 #[test]
 fn text_fields_keep_their_editing_keys() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "right");
     click(&mut h, "logo");
     let field = h.get_by_role_and_label(Role::TextInput, "Name");
@@ -271,17 +271,22 @@ fn the_top_bar_never_draws_over_the_step_tabs() {
             );
         crate::theme::apply(&h.ctx);
         h.run_steps(4);
-        let tabs: Vec<egui::Rect> = ["1 Setup", "2 Map", "3 Content", "4 Show"]
+        let tabs: Vec<egui::Rect> = ["Rig", "Design", "Ambient", "Interactive", "Perform"]
             .iter()
             .map(|t| h.get_by_label(t).rect())
             .collect();
-        for control in ["Menu", "Undo", "Redo", "Identify", "Blackout", "Go live"] {
+        let controls: &[&str] = if w >= 1100.0 {
+            &["Menu", "Undo", "Redo", "Identify", "Blackout", "Go live"]
+        } else {
+            &["Menu", "Show on wall", "Go live"]
+        };
+        for control in controls {
             let r = h.get_by_label(control).rect();
             assert!(r.max.x <= w + 0.5, "{control} is cut off at {w}");
             for t in &tabs {
                 assert!(
                     !r.intersects(*t),
-                    "{control} covers a step tab at {w}x{h_px}"
+                    "{control} covers a workspace tab at {w}x{h_px}"
                 );
             }
         }
@@ -408,8 +413,8 @@ fn welcome_screen_creates_outputs_and_remembers_recent() {
     );
     assert!(!h.state().panels.home);
     assert_eq!(
-        h.state().panels.step,
-        crate::editor::panels::shell::Step::Setup
+        h.state().panels.workspace,
+        crate::editor::panels::shell::Workspace::Rig
     );
     h.state_mut().panels.home = true;
     settle(&mut h);
@@ -461,7 +466,7 @@ fn dropped_files_become_sources_and_hover_shows_an_overlay() {
         .save(&img)
         .unwrap();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
+    workspace(&mut h, "Perform");
     click(&mut h, "right");
     h.input_mut().hovered_files.push(egui::HoveredFile {
         path: Some(img.clone()),
@@ -489,7 +494,7 @@ fn dropped_files_become_sources_and_hover_shows_an_overlay() {
 fn view_menu_toggles_and_output_windows_carry_handles() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "Overlays");
     click(&mut h, "Grid");
     assert!(h.state().canvas.show_grid);
@@ -559,13 +564,13 @@ fn starting_in_show_mode_and_osc_port_zero() {
 #[test]
 fn empty_project_canvas_asks_for_an_output() {
     let mut h = harness(Editor::new(lumap_core::project::Project::default(), None));
-    // An empty show starts on Setup, on the stage view; the mapping canvas is on Map.
+    // An empty show starts on Rig, on the stage view; the mapping canvas is on Design.
     assert_eq!(
-        h.state().panels.step,
-        crate::editor::panels::shell::Step::Setup
+        h.state().panels.workspace,
+        crate::editor::panels::shell::Workspace::Rig
     );
     assert!(h.state().canvas.is_stage());
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     assert!(!h.state().canvas.is_stage());
     assert!(h
         .query_by_label("Add a projector to start mapping (or drop an image here).")
@@ -584,7 +589,7 @@ fn source_inspector_transport_and_generator_controls() {
             .unwrap();
     }
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     // Folder dialog adds a sequence source and a surface on the first output.
     fake(&mut h, |d| d.folder = Some(seq.clone()));
     click(&mut h, "Add frame folder…");
@@ -692,7 +697,7 @@ fn source_inspector_transport_and_generator_controls() {
 #[test]
 fn crop_preview_drags_and_resets() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "right");
     click(&mut h, "wall-right");
     click(&mut h, "Crop");
@@ -734,7 +739,7 @@ fn crop_preview_drags_and_resets() {
 fn media_dialog_accepts_video_when_ffmpeg_exists() {
     let tools = lumap_sources::video::Tools::from_env();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
+    workspace(&mut h, "Perform");
     assert_eq!(h.state().panels.ffmpeg_ok, tools.available());
     if !tools.available() {
         eprintln!("skipping video part: no ffmpeg");
@@ -788,7 +793,7 @@ fn media_dialog_accepts_video_when_ffmpeg_exists() {
         h.state().editor.sources.frame("clip").is_some(),
         "the video produced a frame"
     );
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     settings_of(&mut h, "clip");
     assert!(h.query_by_label("Pause").is_some());
     assert!(

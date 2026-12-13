@@ -1,11 +1,11 @@
-//! Global `Ctrl+K` fuzzy command palette to jump to any step, Step 4 tab/card, canvas overlay,
+//! Global `Ctrl+K` fuzzy command palette to jump to any workspace, panel, canvas overlay,
 //! surface, cue, saved room spot, or action from anywhere in the editor.
 
 use super::super::canvas::CanvasState;
 use super::super::{Editor, Selection};
-use super::shell::Step;
+use super::shell::Workspace;
 use super::steps::controllers::ShowTab;
-use super::{Actions, PanelState};
+use super::{Actions, DesignTab, PanelState};
 use eframe::egui::{self, RichText};
 use std::path::PathBuf;
 
@@ -44,8 +44,11 @@ impl PaletteState {
 
 enum CommandOp {
     Bus(lumap_core::command::Command),
-    GoStep(Step),
+    GoWorkspace(Workspace),
+    GoDesignTab(DesignTab),
     GoShowTab(ShowTab),
+    ToggleCopilot,
+    ToggleUiMode,
     ToggleGrid,
     ToggleWallPhoto,
     ToggleFound,
@@ -116,45 +119,83 @@ fn fuzzy_score(query: &str, haystack: &str) -> Option<i32> {
 #[allow(clippy::too_many_lines)]
 fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
     let mut items = Vec::new();
-    for s in Step::ALL {
+    for ws in Workspace::ALL {
         items.push(CommandItem {
-            category: "Step",
-            label: format!("{} {}", s.number(), s.label()),
-            keywords: format!("step {} {}", s.number(), s.label()),
-            op: CommandOp::GoStep(s),
+            category: "Workspace",
+            label: format!("{} ({})", ws.label(), ws.number()),
+            keywords: format!("workspace {} {} {}", ws.number(), ws.label(), ws.hint()),
+            op: CommandOp::GoWorkspace(ws),
         });
     }
-    for (label, tab, extra) in [
-        ("Music & Soundtrack", ShowTab::Show, "songs audio playlist"),
-        ("Show Maker", ShowTab::Show, "auto cues generate"),
-        ("Ambient scene", ShowTab::Room, "between shows widgets"),
-        ("Room Lamp", ShowTab::Room, "lightbar shade controller glow"),
+    items.push(CommandItem {
+        category: "Design",
+        label: "Surfaces & layers".into(),
+        keywords: "design surfaces layers map".into(),
+        op: CommandOp::GoDesignTab(DesignTab::Surfaces),
+    });
+    items.push(CommandItem {
+        category: "Design",
+        label: "Content library".into(),
+        keywords: "design looks media effects generators".into(),
+        op: CommandOp::GoDesignTab(DesignTab::Library),
+    });
+    for (label, op, extra) in [
+        (
+            "Music & Soundtrack",
+            CommandOp::GoShowTab(ShowTab::Show),
+            "perform songs audio playlist show maker cues",
+        ),
+        (
+            "Show Maker",
+            CommandOp::GoShowTab(ShowTab::Show),
+            "perform auto cues generate",
+        ),
+        (
+            "Ambient scene & presets",
+            CommandOp::GoWorkspace(Workspace::Ambient),
+            "between shows widgets room preset",
+        ),
+        (
+            "Room Lamp",
+            CommandOp::GoWorkspace(Workspace::Ambient),
+            "lightbar shade controller glow ambient",
+        ),
         (
             "AI Companion",
-            ShowTab::Interactive,
-            "avatar assistant speech dead zones",
+            CommandOp::GoWorkspace(Workspace::Interactive),
+            "avatar assistant speech dead zones interactive",
         ),
         (
             "Automations (IFTTT)",
-            ShowTab::Interactive,
-            "rules triggers notify rumble",
+            CommandOp::GoWorkspace(Workspace::Interactive),
+            "rules triggers notify rumble interactive",
         ),
         (
             "Game Mode & Room Breaker",
-            ShowTab::Interactive,
-            "spout gamepad unity arcade",
+            CommandOp::GoWorkspace(Workspace::Interactive),
+            "spout gamepad unity arcade interactive",
         ),
         (
             "Keyboard & Phone Remote & OSC & MIDI & Camera",
-            ShowTab::Control,
-            "controllers",
+            CommandOp::GoShowTab(ShowTab::Control),
+            "perform controllers",
+        ),
+        (
+            "Toggle Lumap Co-Pilot drawer",
+            CommandOp::ToggleCopilot,
+            "assistant claude ai copilot drawer",
+        ),
+        (
+            "Switch Starter / Studio mode",
+            CommandOp::ToggleUiMode,
+            "disclosure beginner advanced starter studio",
         ),
     ] {
         items.push(CommandItem {
-            category: "Show card",
+            category: "Panel",
             label: label.to_string(),
-            keywords: format!("{} {} {extra}", tab.label(), label),
-            op: CommandOp::GoShowTab(tab),
+            keywords: format!("{label} {extra}"),
+            op,
         });
     }
     for (label, op) in [
@@ -274,11 +315,11 @@ fn execute(
     match op {
         CommandOp::Bus(cmd) => {
             if let lumap_core::command::Command::SelectSurface { .. } = &cmd {
-                if !matches!(state.step, Step::Map | Step::Content) {
-                    state.step = Step::Map;
+                if state.workspace != Workspace::Design {
+                    state.workspace = Workspace::Design;
                 }
             } else if let lumap_core::command::Command::GoCue { .. } = &cmd {
-                state.step = Step::Show;
+                state.workspace = Workspace::Perform;
                 state.show_tab = ShowTab::Show;
             }
             let now = editor.sources.time();
@@ -289,12 +330,25 @@ fn execute(
                 editor.status = why;
             }
         }
-        CommandOp::GoStep(step) => state.step = step,
+        CommandOp::GoWorkspace(ws) => state.workspace = ws,
+        CommandOp::GoDesignTab(tab) => {
+            state.workspace = Workspace::Design;
+            state.design_tab = tab;
+        }
         CommandOp::GoShowTab(tab) => {
-            state.step = Step::Show;
+            state.workspace = Workspace::Perform;
             state.show_tab = tab;
             editor.selection = Selection::None;
             editor.extra_selected.clear();
+        }
+        CommandOp::ToggleCopilot => actions.assistant_toggle = true,
+        CommandOp::ToggleUiMode => {
+            let next = match state.ui_mode {
+                crate::settings::UiMode::Starter => crate::settings::UiMode::Studio,
+                crate::settings::UiMode::Studio => crate::settings::UiMode::Starter,
+            };
+            state.ui_mode = next;
+            actions.set_ui_mode = Some(next);
         }
         CommandOp::ToggleGrid => canvas.show_grid = !canvas.show_grid,
         CommandOp::ToggleWallPhoto => canvas.wall_photo = !canvas.wall_photo,

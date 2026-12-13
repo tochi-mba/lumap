@@ -1,7 +1,7 @@
 //! Gamepad HID/DS4 lightbar & rumble runtime and lab check actions for [`LumapApp`].
 
 use super::live_camera::{surface_projector_box, surface_projector_outline};
-use super::panels::shell::Step;
+use super::panels::shell::Workspace;
 use super::{panels, scan, LumapApp};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -86,7 +86,7 @@ impl LumapApp {
                 || self.editor.project.game.enabled
                 || self.editor.builtin_game_active()
                 || self.editor.game.pending_lightbar.is_some()
-                || (self.panels.step != Step::Setup && !self.panels.scan_sheet)
+                || (self.panels.workspace != Workspace::Rig && !self.panels.scan_sheet)
             {
                 self.live.beacon_dark_hold = false;
             } else {
@@ -101,7 +101,7 @@ impl LumapApp {
         (target, explicit)
     }
 
-    /// Keeps the `DS4Windows` / `XInput` controller hub running whenever Game Mode, Step 4 (Show),
+    /// Keeps the `DS4Windows` / `XInput` controller hub running whenever Game Mode, Ambient/Interactive/Perform,
     /// optical scan/reveal sync, or the Room Lamp is active, flushes rumble + 20 Hz throttled
     /// lightbar updates, and returns live controller state.
     pub(crate) fn sync_gamepad(&mut self) -> lumap_sources::live_input::gamepad::GamepadState {
@@ -118,8 +118,13 @@ impl LumapApp {
         let want = self.live.keep_awake
             && (!self.panels.home || cfg.enabled || lamp_active || optical_or_reveal)
             && (cfg.enabled
-                || self.panels.step == Step::Show
-                || self.panels.step == Step::Setup
+                || matches!(
+                    self.panels.workspace,
+                    Workspace::Rig
+                        | Workspace::Ambient
+                        | Workspace::Interactive
+                        | Workspace::Perform
+                )
                 || optical_or_reveal
                 || self.lab.has_server()
                 || self.editor.rules_need_gamepad()

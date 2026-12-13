@@ -279,7 +279,7 @@ impl LumapApp {
         if self.live.camera_hold.is_some_and(|t| t <= now) {
             self.live.camera_hold = None;
         }
-        let mapping = self.panels.step == super::super::panels::shell::Step::Map
+        let mapping = self.panels.workspace == super::super::panels::shell::Workspace::Design
             && !self.panels.home
             && !self.editor.scans.ready().is_empty();
         if self.editor.show_mode || !(self.live.camera_hold.is_some() || mapping) {

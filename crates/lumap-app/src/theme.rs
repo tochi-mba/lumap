@@ -17,7 +17,7 @@ mod tests;
 pub use primitives::{
     card_frame, danger_button, empty_state, interactive_pill, interactive_pill_mono,
     interactive_pill_solid, keycap, modal_frame, pill, pill_tone, primary_button,
-    primary_button_enabled, section_header, step_tab, toast_frame, PillTone,
+    primary_button_enabled, section_header, toast_frame, workspace_tab, PillTone,
     SectionCollapsingHeader,
 };
 

@@ -1,7 +1,7 @@
 //! Surface inspector panel, cut-out masks, and precise corner/mesh controls.
 
 use super::super::super::{AlignOp, Editor, Selection};
-use super::super::shell::Step;
+use super::super::shell::Workspace;
 use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
 use super::map::{blend_label, pins_section};
 use crate::editor::scan::align::sheet as align_sheet;
@@ -394,7 +394,7 @@ pub fn surface_panel(
         .id_salt(("precise-surface", id))
         .show(ui, |ui| precise(ui, editor, state, id, &surface));
 
-    if matches!(state.step, Step::Map | Step::Setup) {
+    if matches!(state.workspace, Workspace::Design | Workspace::Rig) {
         crate::theme::section_header(ui, "Verify & refine");
         ui.horizontal_wrapped(|ui| {
             align_sheet::start_button(ui, actions, Some(id));

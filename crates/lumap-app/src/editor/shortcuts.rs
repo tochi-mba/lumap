@@ -34,7 +34,7 @@ struct Shortcuts {
     gamma_down: bool,
     gamma_up: bool,
     close_outputs: bool,
-    step: Option<panels::shell::Step>,
+    workspace: Option<panels::shell::Workspace>,
 }
 
 impl LumapApp {
@@ -247,9 +247,9 @@ impl LumapApp {
         if k.reset_view {
             self.canvas.reset_view();
         }
-        if let Some(step) = k.step {
+        if let Some(ws) = k.workspace {
             if !self.panels.home {
-                self.panels.step = step;
+                self.panels.workspace = ws;
             }
         }
     }
@@ -269,6 +269,11 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
     let new = i.consume_key(Modifiers::COMMAND, Key::N);
     let palette = i.consume_key(Modifiers::COMMAND, Key::K);
     let close_outputs = i.consume_key(shift_cmd, Key::D);
+    let workspace_cmd = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
+        .into_iter()
+        .zip(panels::shell::Workspace::ALL)
+        .find(|(k, _)| i.consume_key(Modifiers::COMMAND, *k))
+        .map(|(_, ws)| ws);
     if typing {
         return Shortcuts {
             save,
@@ -277,6 +282,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             new,
             palette,
             close_outputs,
+            workspace: workspace_cmd,
             ..Shortcuts::default()
         };
     }
@@ -289,6 +295,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             new,
             show,
             close_outputs,
+            workspace: workspace_cmd,
             escape: i.consume_key(Modifiers::NONE, Key::Escape),
             blackout: i.consume_key(Modifiers::NONE, Key::B),
             help: i.consume_key(Modifiers::NONE, Key::Questionmark)
@@ -326,11 +333,13 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             || i.consume_key(Modifiers::SHIFT, Key::Slash)
             || i.consume_key(Modifiers::NONE, Key::F1),
         reset_view: i.consume_key(Modifiers::NONE, Key::Num0),
-        step: [Key::Num1, Key::Num2, Key::Num3, Key::Num4]
-            .into_iter()
-            .zip(panels::shell::Step::ALL)
-            .find(|(k, _)| i.consume_key(Modifiers::NONE, *k))
-            .map(|(_, step)| step),
+        workspace: workspace_cmd.or_else(|| {
+            [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
+                .into_iter()
+                .zip(panels::shell::Workspace::ALL)
+                .find(|(k, _)| i.consume_key(Modifiers::NONE, *k))
+                .map(|(_, ws)| ws)
+        }),
         stage: i.consume_key(Modifiers::NONE, Key::T),
         gamma_down: i.consume_key(Modifiers::NONE, Key::OpenBracket),
         gamma_up: i.consume_key(Modifiers::NONE, Key::CloseBracket),

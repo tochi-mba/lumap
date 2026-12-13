@@ -84,7 +84,7 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
     );
 
     let mut h = harness(editor);
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     h.get_by_role_and_label(Role::ComboBox, "Seen from").click();
     settle(&mut h);
     click(&mut h, "Camera: side");

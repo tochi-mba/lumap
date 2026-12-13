@@ -13,7 +13,7 @@ use lumap_vision::align::{self, Check, Measure, Reading, Sample, Shift, Why};
 
 fn on_map() -> Harness<'static, LumapApp> {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     h
 }
 

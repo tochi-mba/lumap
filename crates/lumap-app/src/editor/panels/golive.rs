@@ -3,8 +3,8 @@
 
 use super::super::state::{Check, Fix, PlacedReport};
 use super::super::{Editor, MonitorInfo};
-use super::shell::Step;
-use super::{Actions, PanelState};
+use super::shell::Workspace;
+use super::{Actions, DesignTab, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 
 /// The sheet, while `state.golive` is set.
@@ -183,18 +183,21 @@ fn apply(
     monitors: &[MonitorInfo],
     actions: &mut Actions,
 ) {
-    let go_to = |step: Step, state: &mut PanelState| {
-        state.step = step;
+    let go_to = |ws: Workspace, design_tab: Option<DesignTab>, state: &mut PanelState| {
+        state.workspace = ws;
+        if let Some(tab) = design_tab {
+            state.design_tab = tab;
+        }
         state.golive = false;
     };
     match fix {
         Fix::Place => {
             editor.place_on_free_displays(monitors);
         }
-        Fix::Setup => go_to(Step::Setup, state),
-        Fix::Map => go_to(Step::Map, state),
-        Fix::Content => go_to(Step::Content, state),
-        Fix::Music => go_to(Step::Show, state),
+        Fix::Setup => go_to(Workspace::Rig, None, state),
+        Fix::Map => go_to(Workspace::Design, Some(DesignTab::Surfaces), state),
+        Fix::Content => go_to(Workspace::Design, Some(DesignTab::Library), state),
+        Fix::Music => go_to(Workspace::Perform, None, state),
         Fix::Settings => {
             state.settings_open = true;
             state.golive = false;

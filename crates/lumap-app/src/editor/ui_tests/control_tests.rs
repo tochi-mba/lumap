@@ -13,7 +13,7 @@ use lumap_core::project::demo_project;
 #[test]
 fn cue_cards_store_go_update_rename_reorder_and_delete() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
+    workspace(&mut h, "Perform");
     assert!(h.query_by_label("No cues yet").is_some());
     assert!(h.query_by_label("Store a cue first").is_some());
 
@@ -144,7 +144,7 @@ fn cue_cards_store_go_update_rename_reorder_and_delete() {
 fn control_section_learns_midi_and_runs_feedback_and_remote() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
+    workspace(&mut h, "Perform");
     click(&mut h, "Control");
     assert!(h.query_all_by_label("Control").count() >= 1);
     assert!(h.query_by_label("Always on").is_some(), "the keyboard card");
@@ -197,12 +197,13 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     click(&mut h, "Forget /show/master");
     assert!(h.state().editor.project.midi.mappings.is_empty());
 
-    // The surface inspector has a one-click learn for opacity.
+    // Surface selection in Perform stays non-hijacking; Edit in Design opens Precise & MIDI learn.
     h.state_mut().editor.selection = Selection::Surface {
         id: "logo".into(),
         mask: None,
     };
     settle(&mut h);
+    click(&mut h, "Edit in Design");
     click(&mut h, "Precise");
     click(&mut h, "MIDI learn opacity");
     assert_eq!(
@@ -219,7 +220,10 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         0.0
     );
 
-    // OSC feedback: a bad target errors, a loopback target is accepted and saved.
+    // OSC feedback: return to Perform Control, bad target errors, loopback accepted & saved.
+    workspace(&mut h, "Perform");
+    h.get_by_role_and_label(Role::Button, "Control").click();
+    settle(&mut h);
     h.state_mut().editor.selection = Selection::None;
     settle(&mut h);
     h.state_mut().panels.feedback_target = "not a host".into();
@@ -413,7 +417,7 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     settle(&mut h);
     // Suggest blends from the overlap, through the Setup step's inspector.
     h.state_mut().editor.selection = Selection::None;
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     click(&mut h, "Suggest blends");
     assert!(
         h.state()

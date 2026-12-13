@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
-use super::{click, harness, settle, step};
+use super::{click, harness, settle, workspace};
 use crate::editor::follow::{self, FollowOutcome};
 use crate::editor::{Editor, Selection};
 use eframe::egui::accesskit::Role;
@@ -61,11 +61,7 @@ fn style_pack_selector_and_ambient_lint_route_work_in_ui() {
     }
 
     // Open Step 4 -> Room -> Ambient card: verify Style pack ComboBox & Check lint button.
-    step(&mut h, "4 Show");
-    if h.query_by_label("← Back to Show").is_some() {
-        click(&mut h, "← Back to Show");
-    }
-    click(&mut h, "Room");
+    workspace(&mut h, "Ambient");
     assert!(h.query_by_label("Check lint").is_some());
     assert!(h
         .query_by_role_and_label(Role::ComboBox, "Style pack")
@@ -105,7 +101,7 @@ fn glare_report_dim_and_mask_update_surface_in_one_click() {
         },
     );
 
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     click(&mut h, "left");
     assert!(h.query_by_label("Check glare").is_some());
     assert!(h.query_by_label("Dim").is_some());

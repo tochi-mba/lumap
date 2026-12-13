@@ -145,12 +145,13 @@ impl LumapApp {
         self.run_actions(actions, ctx);
     }
 
-    /// The four-step editor: top bar, coach line, status bar, the step's panels and the canvas.
+    /// The five-workspace studio editor: 40px top bar, optional coach strip, status bar, workspace
+    /// rails, center canvas, and slide-over Lumap Co-Pilot drawer.
     #[allow(clippy::too_many_lines)]
     fn editor_frame(&mut self, ui: &mut egui::Ui, ctx: &egui::Context, now: Instant, clock: f64) {
-        self.arrange_for_step();
+        self.arrange_for_workspace();
         self.canvas.hovered_feature = None;
-        let step = self.panels.step;
+        let post_hint = self.panels.info_hint.take();
         let mut actions = panels::Actions::default();
         let readiness = self.editor.readiness();
         panels::shell::top_bar(
@@ -169,6 +170,8 @@ impl LumapApp {
             self.monitors.len(),
             &mut actions,
         );
+        let ws = self.panels.workspace;
+        let active_hint = self.panels.info_hint.clone().or(post_hint);
         let banner = self.update_banner(now);
         let check = self.updater.check_ui(self.update_moment(now));
         let keeping_room = self.start_up.is_keeping_room(self.editor.path.as_deref());
@@ -182,13 +185,17 @@ impl LumapApp {
                 banner: &banner,
                 moved: &self.live.moved,
                 keeping_room,
+                workspace: ws,
+                selection: &self.editor.selection,
+                info_hint: active_hint.as_deref(),
             },
             &mut actions,
         );
+        self.panels.info_hint = None;
         self.canvas.focus.pause_simulation =
             self.editor.power.pause_previews && !self.editor.show_mode;
-        match step {
-            panels::shell::Step::Setup => {
+        match ws {
+            panels::shell::Workspace::Rig => {
                 panels::steps::setup::projector_list(
                     ui,
                     &mut self.editor,
@@ -198,25 +205,104 @@ impl LumapApp {
                     &mut actions,
                 );
             }
-            panels::shell::Step::Map => {
-                panels::steps::map::layers_panel(
-                    ui,
-                    &mut self.editor,
-                    &self.canvas,
-                    &mut self.panels,
-                    &mut actions,
-                );
+            panels::shell::Workspace::Design => {
+                let vp_w = ctx.content_rect().width();
+                egui::Panel::left("lumap-left")
+                    .default_size((vp_w * 0.22).clamp(165.0, 300.0))
+                    .size_range(155.0..=(vp_w * 0.36).max(190.0))
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            let surf_active = self.panels.design_tab == panels::DesignTab::Surfaces;
+                            if ui.selectable_label(surf_active, "Surfaces").clicked() {
+                                self.panels.design_tab = panels::DesignTab::Surfaces;
+                            }
+                            let lib_active = self.panels.design_tab == panels::DesignTab::Library;
+                            if ui.selectable_label(lib_active, "Library").clicked() {
+                                self.panels.design_tab = panels::DesignTab::Library;
+                            }
+                        });
+                        ui.separator();
+                        match self.panels.design_tab {
+                            panels::DesignTab::Surfaces => panels::steps::map::layers_contents(
+                                ui,
+                                &mut self.editor,
+                                &self.canvas,
+                                &mut self.panels,
+                                &mut actions,
+                            ),
+                            panels::DesignTab::Library => panels::steps::content::library_contents(
+                                ui,
+                                &mut self.editor,
+                                &mut self.panels,
+                                &mut self.canvas,
+                                &mut actions,
+                            ),
+                        }
+                    });
             }
-            panels::shell::Step::Content => {
-                panels::steps::content::library(
-                    ui,
-                    &mut self.editor,
-                    &mut self.panels,
-                    &mut self.canvas,
-                    &mut actions,
-                );
+            panels::shell::Workspace::Ambient => {
+                let vp_w = ctx.content_rect().width();
+                egui::Panel::left("lumap-left")
+                    .default_size((vp_w * 0.22).clamp(155.0, 290.0))
+                    .size_range(150.0..=(vp_w * 0.31).max(170.0))
+                    .show(ui, |ui| {
+                        ui.spacing_mut().slider_width =
+                            (ui.available_width() * 0.36).clamp(64.0, 125.0);
+                        ui.heading("Between shows");
+                        ui.add_space(4.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("lumap-ambient-left-scroll")
+                            .show(ui, |ui| {
+                                let (ambient_pill, ambient_on) =
+                                    panels::steps::ambient::pill(&self.editor);
+                                panels::steps::controllers::card(
+                                    ui,
+                                    "Ambient scene",
+                                    &ambient_pill,
+                                    ambient_on,
+                                    |ui| {
+                                        panels::steps::ambient::card(
+                                            ui,
+                                            &mut self.editor,
+                                            &mut actions,
+                                        );
+                                    },
+                                );
+                            });
+                    });
             }
-            panels::shell::Step::Show => {
+            panels::shell::Workspace::Interactive => {
+                let vp_w = ctx.content_rect().width();
+                egui::Panel::left("lumap-left")
+                    .default_size((vp_w * 0.22).clamp(165.0, 300.0))
+                    .size_range(155.0..=(vp_w * 0.36).max(190.0))
+                    .show(ui, |ui| {
+                        ui.spacing_mut().slider_width =
+                            (ui.available_width() * 0.42).clamp(76.0, 140.0);
+                        ui.heading("Interactive mode");
+                        ui.add_space(4.0);
+                        egui::ScrollArea::vertical()
+                            .id_salt("lumap-interactive-left-scroll")
+                            .show(ui, |ui| {
+                                let (game_pill, game_on) = panels::steps::game::pill(&self.editor);
+                                panels::steps::controllers::card(
+                                    ui,
+                                    "Game Mode",
+                                    &game_pill,
+                                    game_on,
+                                    |ui| {
+                                        panels::steps::game::card(
+                                            ui,
+                                            &mut self.editor,
+                                            &mut self.panels,
+                                            &mut actions,
+                                        );
+                                    },
+                                );
+                            });
+                    });
+            }
+            panels::shell::Workspace::Perform => {
                 panels::steps::show::cue_list(
                     ui,
                     &mut self.editor,
@@ -235,13 +321,6 @@ impl LumapApp {
             &mut self.canvas.companion,
             &mut actions,
         );
-        panels::assistant::show(
-            ui,
-            &mut self.editor,
-            &mut self.live.assistant,
-            &mut self.settings,
-            &mut actions,
-        );
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE.fill(crate::theme::CANVAS_BG))
             .show(ui, |ui| {
@@ -251,7 +330,7 @@ impl LumapApp {
                     &mut self.canvas,
                     &mut self.panels,
                     &mut actions,
-                    step,
+                    ws,
                 );
                 if self.scan_running() {
                     let avail = ui.available_rect_before_wrap();
@@ -271,13 +350,15 @@ impl LumapApp {
                     canvas::show(ui, &mut self.editor, &mut self.canvas, self.surface_format);
                 }
             });
-        if step == panels::shell::Step::Map {
+        panels::assistant::show(
+            ui,
+            &mut self.editor,
+            &mut self.live.assistant,
+            &mut self.settings,
+            &mut actions,
+        );
+        if ws == panels::shell::Workspace::Design {
             panels::steps::map::action_bar(ctx, &mut self.editor, &self.canvas, &self.panels);
-        }
-        if matches!(
-            step,
-            panels::shell::Step::Map | panels::shell::Step::Content
-        ) {
             panels::steps::content::canvas_drop(ctx, &mut self.editor, &self.canvas);
         }
         panels::golive::sheet(

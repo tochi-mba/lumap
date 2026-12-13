@@ -1,97 +1,132 @@
-//! The frame every step shares: the top bar with the four step tabs, the coach line that says
-//! what to do next, the canvas toolbar and the toasts.
+//! The invariant five-workspace studio shell: fixed 40px single-row top bar (`Rig | Design |
+//! Ambient | Interactive | Perform`), additive `Starter | Studio` disclosure, `Menu` overflow,
+//! and quick live controls.
 
 use super::super::state::Readiness;
 use super::super::Editor;
 pub use super::shell_chrome::{canvas_toolbar, coach, toasts, Toast};
-use super::{param_slider, Actions, PanelState};
-use crate::settings::Settings;
+use super::{hint_on_hover, param_slider, Actions, PanelState};
+use crate::settings::{Settings, UiMode};
 use eframe::egui::{self, Color32, RichText};
 use std::time::Instant;
 
-/// The four steps of making a show, in order.
+/// The five non-linear studio workspaces replacing the old 4-step wizard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Step {
-    /// Projectors: create, place, identify, blend, calibrate.
+pub enum Workspace {
+    /// Projectors, cameras, room scans, controller beacons, and calibration.
+    Rig,
+    /// Surfaces, warping/masks, looks, media, and room-aware presets.
     #[default]
-    Setup,
-    /// Surfaces: draw them and drag their corners onto the wall.
-    Map,
-    /// What each surface shows: looks, media, live inputs.
-    Content,
-    /// Cues, controllers, going live.
-    Show,
+    Design,
+    /// Room lighting, smart plugs/bulbs, solar cycle, IFTTT rules, and controller lamp.
+    Ambient,
+    /// Companion app / phone remote, built-in gameplay triggers, and reactive rules.
+    Interactive,
+    /// Cues, MIDI/OSC/gamepad controls, show playback, recording, and Go Live.
+    Perform,
 }
 
-impl Step {
-    /// Every step, in order.
-    pub const ALL: [Self; 4] = [Self::Setup, Self::Map, Self::Content, Self::Show];
+impl Workspace {
+    /// Every workspace, in left-to-right top-bar order.
+    pub const ALL: [Self; 5] = [
+        Self::Rig,
+        Self::Design,
+        Self::Ambient,
+        Self::Interactive,
+        Self::Perform,
+    ];
 
-    /// 1 to 4.
+    /// 1-based shortcut index (`1..=5`, or `Ctrl+1..=5`).
     pub fn number(self) -> usize {
         match self {
-            Self::Setup => 1,
-            Self::Map => 2,
-            Self::Content => 3,
-            Self::Show => 4,
+            Self::Rig => 1,
+            Self::Design => 2,
+            Self::Ambient => 3,
+            Self::Interactive => 4,
+            Self::Perform => 5,
         }
     }
 
-    /// The tab label.
+    /// The workspace tab label.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Setup => "Setup",
-            Self::Map => "Map",
-            Self::Content => "Content",
-            Self::Show => "Show",
+            Self::Rig => "Rig",
+            Self::Design => "Design",
+            Self::Ambient => "Ambient",
+            Self::Interactive => "Interactive",
+            Self::Perform => "Perform",
         }
     }
 
-    /// The step after this one.
+    /// Short description displayed in the bottom Info View on hover.
+    pub fn hint(self) -> &'static str {
+        match self {
+            Self::Rig => {
+                "Rig (1): Projectors, camera, room scans, controller beacons, and calibration."
+            }
+            Self::Design => {
+                "Design (2): Draw surfaces, assign looks/media/effects, and refine corners."
+            }
+            Self::Ambient => {
+                "Ambient (3): Smart lights, controller lamp, solar timing, and IFTTT rules."
+            }
+            Self::Interactive => {
+                "Interactive (4): Built-in room games, phone remote companion, and triggers."
+            }
+            Self::Perform => {
+                "Perform (5): Cues, live controller bindings, show timer, and recording."
+            }
+        }
+    }
+
+    /// The workspace after this one, if any.
     pub fn next(self) -> Option<Self> {
         match self {
-            Self::Setup => Some(Self::Map),
-            Self::Map => Some(Self::Content),
-            Self::Content => Some(Self::Show),
-            Self::Show => None,
+            Self::Rig => Some(Self::Design),
+            Self::Design => Some(Self::Ambient),
+            Self::Ambient => Some(Self::Interactive),
+            Self::Interactive => Some(Self::Perform),
+            Self::Perform => None,
         }
     }
 
-    /// Whether the show has what this step is for.
+    /// Whether the foundational state for this workspace is ready.
     pub fn done(self, r: &Readiness) -> bool {
         match self {
-            Self::Setup => r.setup_done(),
-            Self::Map => r.map_done(),
-            Self::Content => r.content_done(),
-            Self::Show => r.show_done(),
+            Self::Rig => r.setup_done(),
+            Self::Design => r.map_done() && r.content_done(),
+            Self::Ambient | Self::Interactive => false,
+            Self::Perform => r.show_done(),
         }
     }
 
-    /// The first step that still needs doing, or Show when everything is.
-    pub fn first_open(r: &Readiness) -> Self {
-        Self::ALL
-            .into_iter()
-            .find(|s| !s.done(r))
-            .unwrap_or(Self::Show)
+    /// Starting workspace when opening a project (`Rig` until a projector is ready, then `Design`).
+    pub fn initial(r: &Readiness) -> Self {
+        if r.setup_done() {
+            Self::Design
+        } else {
+            Self::Rig
+        }
     }
 
-    /// One sentence on what to do in this step, given how far the show has got.
+    /// One-sentence guidance for this workspace, given project readiness.
     pub fn coach(self, r: &Readiness) -> &'static str {
         match (self, self.done(r)) {
-            (Self::Setup, false) => "Plug in your projectors and create one for each display. Identify flashes every projector's name on its wall.",
-            (Self::Setup, true) => "Projectors are ready. Place each one on its display, blend the overlaps, then draw your surfaces.",
-            (Self::Map, false) => "Add a surface for each thing you want to light, then drag its corners onto it, here or on the wall itself.",
-            (Self::Map, true) => "Surfaces mapped. Drag corners to fine-tune: G shows a grid, S snaps, arrows nudge.",
-            (Self::Content, false) => "Give every surface something to show: pick a look, or add your own video, images or a live input.",
-            (Self::Content, true) => "Every surface has something to show. Store the looks you like as cues next.",
-            (Self::Show, false) => "Store this look as a cue, change something, store another. Space fades between them. Go live when ready.",
-            (Self::Show, true) => "Space fades to the next cue. Go live locks the show; press Escape twice to leave it.",
+            (Self::Rig, false) => "Plug in your projectors and create one for each display. Identify flashes every projector's name on its wall.",
+            (Self::Rig, true) => "Projectors are ready. Arrange your stage or run a room scan, then switch to Design.",
+            (Self::Design, false) if !r.map_done() => "Add a surface for each thing you want to light, then drag its corners onto it here or on the wall.",
+            (Self::Design, false) => "Switch the left rail to Library to drop looks, media, clocks, or room effects onto any surface.",
+            (Self::Design, true) => "Surfaces and content ready. Fine-tune corners (G grid, S snap, arrows nudge) or jump to Perform.",
+            (Self::Ambient, _) => "Tune ambient room presets, smart lights, controller lamp colors, and quiet time rules.",
+            (Self::Interactive, _) => "Run built-in room games, QR phone remote triggers, and reactive automation rules.",
+            (Self::Perform, false) => "Store cues (`C`), bind controllers/MIDI/OSC, and press Space to crossfade or Go live when ready.",
+            (Self::Perform, true) => "Space fades to the next cue. Go live locks editing onto all projectors; press Escape twice to exit.",
         }
     }
 }
 
-/// The top bar: brand, show name, step tabs, the menu, undo, identify, blackout, master and Go
-/// live.
+/// Fixed 40px single-row studio header: wordmark, 5 workspace tabs, `Starter | Studio` disclosure,
+/// `Co-Pilot` drawer toggle, wall preview / Go live CTAs, and progressive right-side controls.
 pub fn top_bar(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -100,160 +135,70 @@ pub fn top_bar(
     readiness: &Readiness,
     actions: &mut Actions,
 ) {
-    egui::Panel::top("lumap-top").show(ui, |ui| {
-        let width_id = ui.scope_id().with("lumap-top-controls-width");
-        let needed = ui
-            .ctx()
-            .data(|d| d.get_temp::<f32>(width_id))
-            .unwrap_or(0.0)
-            + ui.spacing().item_spacing.x * 2.0;
-        let mut fits = false;
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("lumap")
-                    .size(16.0)
-                    .family(crate::theme::strong_family())
-                    .color(crate::theme::SIGNAL),
-            );
-            let label = ui.label(RichText::new("Show").weak().small());
-            let current = editor.project.name.clone();
-            let (r, done) = super::draft_field(
-                ui,
-                &mut state.draft,
-                "show-name",
-                &current,
-                130.0,
-                "Untitled show",
-            );
-            r.labelled_by(label.id).on_hover_text("The show's name");
-            if let Some(name) = done {
-                editor.edit(|p| p.name = name.trim().to_string());
-            }
-            ui.add_space(6.0);
-            for step in Step::ALL {
-                let current = state.step == step;
-                if crate::theme::step_tab(
-                    ui,
-                    step.number(),
-                    step.label(),
-                    current,
-                    step.done(readiness),
-                )
-                .on_hover_text(format!("Press {} to come here", step.number()))
-                .clicked()
-                {
-                    state.step = step;
+    let vp_w = ui.ctx().content_rect().width();
+    egui::Panel::top("lumap-top")
+        .exact_size(crate::theme::TOKENS.top_bar_height)
+        .frame(
+            egui::Frame::new()
+                .fill(crate::theme::PANEL)
+                .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
+                .inner_margin(egui::Margin::symmetric(10, 4)),
+        )
+        .show(ui, |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.label(
+                    RichText::new("lumap")
+                        .size(15.0)
+                        .family(crate::theme::strong_family())
+                        .color(crate::theme::SIGNAL),
+                );
+                ui.add_space(4.0);
+                for ws in Workspace::ALL {
+                    let current = state.workspace == ws;
+                    let r =
+                        crate::theme::workspace_tab(ui, ws.label(), current, ws.done(readiness))
+                            .on_hover_text(format!(
+                                "Press {} or Ctrl+{} to open {}",
+                                ws.number(),
+                                ws.number(),
+                                ws.label()
+                            ));
+                    hint_on_hover(&mut state.info_hint, &r, ws.hint());
+                    if r.clicked() {
+                        state.workspace = ws;
+                    }
                 }
-            }
-            // The controls on the right share this row only when they fit; otherwise they wrap
-            // cleanly onto the second row so they never draw off-screen or over the step tabs.
-            if ui.available_width() >= needed {
-                let inner =
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        top_controls_items(ui, editor, state, settings, actions);
-                        ui.min_rect().width()
-                    });
-                let width = inner.inner;
-                let known = ui.ctx().data(|d| d.get_temp::<f32>(width_id));
-                if known.is_none_or(|w| (w - width).abs() > 4.0) {
-                    ui.ctx().data_mut(|d| d.insert_temp(width_id, width));
-                    ui.ctx().request_repaint();
-                }
-                fits = true;
-            }
-        });
-        if !fits {
-            ui.horizontal_wrapped(|ui| {
-                top_controls_items(ui, editor, state, settings, actions);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    top_controls_items(ui, vp_w, editor, state, settings, actions);
+                });
             });
-        }
-        ui.add_space(4.0);
-    });
+        });
 }
 
 #[allow(clippy::too_many_lines)]
 fn top_controls_items(
     ui: &mut egui::Ui,
+    vp_w: f32,
     editor: &mut Editor,
     state: &mut PanelState,
     settings: &Settings,
     actions: &mut Actions,
 ) {
-    super::lab_pill::pill_and_popover(ui, state, Instant::now());
-    if crate::theme::primary_button(ui, "Go live")
-        .on_hover_text(
-            "Check the show, then lock editing and open every projector. F10 goes live \
-                 without the check.",
-        )
-        .clicked()
-    {
+    menu(ui, editor, state, settings, actions);
+    let go = crate::theme::primary_button(ui, "Go live").on_hover_text(
+        "Check the show, then lock editing and open every projector. F10 goes live without the check.",
+    );
+    hint_on_hover(
+        &mut state.info_hint,
+        &go,
+        "Go live: validate and lock full-screen show mode (F10 skips check).",
+    );
+    if go.clicked() {
         state.golive = true;
     }
-    param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
-    if let Some(pill) = state.record.pill() {
-        crate::theme::pill(ui, &pill, true);
-    }
-    super::steps::ambient::sound_toggle(ui, editor);
-    let blackout = editor.project.blackout;
-    if ui
-        .add(
-            egui::Button::new(if blackout {
-                RichText::new("BLACKOUT").color(crate::theme::DANGER_FG)
-            } else {
-                RichText::new("Blackout")
-            })
-            .fill(if blackout {
-                crate::theme::DANGER.linear_multiply(0.2)
-            } else {
-                Color32::TRANSPARENT
-            }),
-        )
-        .on_hover_text("Every projector black (B)")
-        .clicked()
-    {
-        let now = editor.sources.time();
-        editor.toggle_blackout(now);
-    }
-    if ui
-        .button("Identify")
-        .on_hover_text("Flash each projector's name on its wall (I)")
-        .clicked()
-    {
-        editor.identify(Instant::now());
-    }
+
     let projecting = !editor.open_outputs.is_empty();
-    if projecting {
-        let held = editor.stage.wall_held;
-        if held
-            && crate::theme::primary_button(ui, "Push to wall")
-                .on_hover_text("Publish live canvas edits onto held projector outputs")
-                .clicked()
-        {
-            editor.push_to_wall();
-        }
-        let hold_btn = egui::Button::new(if held {
-            RichText::new("Wall held").color(crate::theme::WARNING)
-        } else {
-            RichText::new("Hold wall")
-        })
-        .fill(if held {
-            crate::theme::WARNING.linear_multiply(0.18)
-        } else {
-            Color32::TRANSPARENT
-        });
-        if ui
-            .add(hold_btn)
-            .on_hover_text(if held {
-                "Projectors are frozen on your last snapshot; click to resume live wall updates"
-            } else {
-                "Freeze live projector output so canvas edits stay private until Push to wall"
-            })
-            .clicked()
-        {
-            editor.set_wall_held(!held);
-        }
-    }
     let proj_btn = egui::Button::new(if projecting {
         RichText::new("Projector on").color(crate::theme::SIGNAL)
     } else {
@@ -264,40 +209,131 @@ fn top_controls_items(
     } else {
         Color32::TRANSPARENT
     });
-    if ui
-            .add(proj_btn)
-            .on_hover_text(if projecting {
-                "Your workspace preview is live on the projector(s). Click to close projector window(s)."
+    let proj_r = ui.add(proj_btn).on_hover_text(if projecting {
+        "Your workspace preview is live on the projector(s). Click to close projector window(s)."
+    } else {
+        "Show your live workspace preview on the projector while editing (without locking Show mode)."
+    });
+    hint_on_hover(
+        &mut state.info_hint,
+        &proj_r,
+        "Toggle live preview output on your connected projector windows.",
+    );
+    if proj_r.clicked() {
+        actions.toggle_projectors = true;
+    }
+
+    ui_mode_switch(ui, vp_w, state, actions);
+
+    if vp_w >= 1040.0 {
+        let copilot_r = ui
+            .add(
+                egui::Button::new(RichText::new("Co-Pilot").small().color(crate::theme::TEXT))
+                    .fill(crate::theme::RAISED)
+                    .stroke(egui::Stroke::new(1.0, crate::theme::LINE)),
+            )
+            .on_hover_text("Open slide-over Lumap Co-Pilot drawer (AI room & show helper)");
+        hint_on_hover(
+            &mut state.info_hint,
+            &copilot_r,
+            "Toggle Lumap Co-Pilot drawer without resizing your center canvas.",
+        );
+        if copilot_r.clicked() {
+            actions.assistant_toggle = true;
+        }
+    }
+
+    if vp_w >= 1120.0 {
+        if projecting {
+            let held = editor.stage.wall_held;
+            if held
+                && crate::theme::primary_button(ui, "Push to wall")
+                    .on_hover_text("Publish live canvas edits onto held projector outputs")
+                    .clicked()
+            {
+                editor.push_to_wall();
+            }
+            let hold_btn = egui::Button::new(if held {
+                RichText::new("Wall held").color(crate::theme::WARNING)
             } else {
-                "Show your live workspace preview on the projector while editing (without locking Show mode)."
+                RichText::new("Hold wall")
             })
+            .fill(if held {
+                crate::theme::WARNING.linear_multiply(0.18)
+            } else {
+                Color32::TRANSPARENT
+            });
+            if ui
+                .add(hold_btn)
+                .on_hover_text(if held {
+                    "Projectors are frozen on your last snapshot; click to resume live wall updates"
+                } else {
+                    "Freeze live projector output so canvas edits stay private until Push to wall"
+                })
+                .clicked()
+            {
+                editor.set_wall_held(!held);
+            }
+        }
+        let blackout = editor.project.blackout;
+        let bo_r = ui
+            .add(
+                egui::Button::new(if blackout {
+                    RichText::new("BLACKOUT").color(crate::theme::DANGER_FG)
+                } else {
+                    RichText::new("Blackout")
+                })
+                .fill(if blackout {
+                    crate::theme::DANGER.linear_multiply(0.2)
+                } else {
+                    Color32::TRANSPARENT
+                }),
+            )
+            .on_hover_text("Every projector black (B)");
+        hint_on_hover(
+            &mut state.info_hint,
+            &bo_r,
+            "Mute every projector to black immediately (B).",
+        );
+        if bo_r.clicked() {
+            let now = editor.sources.time();
+            editor.toggle_blackout(now);
+        }
+    }
+
+    if vp_w >= 1220.0 {
+        if ui
+            .button("Identify")
+            .on_hover_text("Flash each projector's name on its wall (I)")
             .clicked()
         {
-            actions.toggle_projectors = true;
+            editor.identify(Instant::now());
         }
-    let redo_hover = editor.history.redo_label().map_or_else(
-        || "Ctrl+Y or Ctrl+Shift+Z".to_string(),
-        |label| format!("Redo: {label} (Ctrl+Y or Ctrl+Shift+Z)"),
-    );
-    if ui
-        .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
-        .on_hover_text(redo_hover)
-        .clicked()
-    {
-        editor.redo();
+        let redo_hover = editor.history.redo_label().map_or_else(
+            || "Ctrl+Y or Ctrl+Shift+Z".to_string(),
+            |label| format!("Redo: {label} (Ctrl+Y or Ctrl+Shift+Z)"),
+        );
+        if ui
+            .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
+            .on_hover_text(redo_hover)
+            .clicked()
+        {
+            editor.redo();
+        }
+        let undo_hover = editor.history.undo_label().map_or_else(
+            || "Ctrl+Z".to_string(),
+            |label| format!("Undo: {label} (Ctrl+Z)"),
+        );
+        if ui
+            .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
+            .on_hover_text(undo_hover)
+            .clicked()
+        {
+            editor.undo();
+        }
     }
-    let undo_hover = editor.history.undo_label().map_or_else(
-        || "Ctrl+Z".to_string(),
-        |label| format!("Undo: {label} (Ctrl+Z)"),
-    );
-    if ui
-        .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
-        .on_hover_text(undo_hover)
-        .clicked()
-    {
-        editor.undo();
-    }
-    if ui.ctx().content_rect().width() >= 1120.0
+
+    if vp_w >= 1340.0
         && ui
             .button("Ctrl+K")
             .on_hover_text("Command palette: jump to any tool, card, surface, cue, or spot")
@@ -305,18 +341,127 @@ fn top_controls_items(
     {
         state.palette.open_fresh();
     }
-    menu(ui, &editor.project.name, state, settings, actions);
+
+    if let Some(pill) = state.record.pill() {
+        crate::theme::pill(ui, &pill, true);
+    }
+    super::lab_pill::pill_and_popover(ui, state, Instant::now());
+
+    if vp_w >= 1520.0 {
+        param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
+        super::steps::ambient::sound_toggle(ui, editor);
+    }
 }
 
-/// The one menu: home, files, settings, shortcuts, updates.
+fn ui_mode_switch(ui: &mut egui::Ui, vp_w: f32, state: &mut PanelState, actions: &mut Actions) {
+    if vp_w < 900.0 {
+        let current = state.ui_mode;
+        let next = match current {
+            UiMode::Starter => UiMode::Studio,
+            UiMode::Studio => UiMode::Starter,
+        };
+        let fg = if current.is_studio() {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::TEXT
+        };
+        let stroke = if current.is_studio() {
+            egui::Stroke::new(1.0, crate::theme::SIGNAL)
+        } else {
+            egui::Stroke::new(1.0, crate::theme::LINE)
+        };
+        let r = ui
+            .add(
+                egui::Button::new(RichText::new(current.label()).small().color(fg))
+                    .fill(crate::theme::RAISED)
+                    .stroke(stroke),
+            )
+            .on_hover_text("Switch between Starter essentials and Studio full controls");
+        hint_on_hover(
+            &mut state.info_hint,
+            &r,
+            "Starter hides rare calibration controls; Studio reveals full parameter disclosure.",
+        );
+        if r.clicked() {
+            state.ui_mode = next;
+            actions.set_ui_mode = Some(next);
+        }
+        return;
+    }
+    let mut picked = None;
+    for mode in [UiMode::Studio, UiMode::Starter] {
+        let active = state.ui_mode == mode;
+        let fill = if active {
+            crate::theme::RAISED
+        } else {
+            Color32::TRANSPARENT
+        };
+        let fg = if active {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::MUTED
+        };
+        let stroke = if active {
+            egui::Stroke::new(1.0, crate::theme::SIGNAL)
+        } else {
+            egui::Stroke::new(1.0, crate::theme::LINE)
+        };
+        let r = ui
+            .add(
+                egui::Button::new(RichText::new(mode.label()).small().color(fg))
+                    .fill(fill)
+                    .stroke(stroke),
+            )
+            .on_hover_text(match mode {
+                UiMode::Starter => "Starter mode: streamlined essentials for quick room setup",
+                UiMode::Studio => {
+                    "Studio mode: expose advanced calibration, OSC, and tuning inline"
+                }
+            });
+        hint_on_hover(
+            &mut state.info_hint,
+            &r,
+            "Starter hides rare calibration controls; Studio reveals full parameter disclosure.",
+        );
+        if r.clicked() && !active {
+            picked = Some(mode);
+        }
+    }
+    if let Some(mode) = picked {
+        state.ui_mode = mode;
+        actions.set_ui_mode = Some(mode);
+    }
+}
+
+/// The one menu: show name, home, files, mode, quick actions (including overflowed top-bar tools),
+/// settings, shortcuts, updates.
 fn menu(
     ui: &mut egui::Ui,
-    project_name: &str,
+    editor: &mut Editor,
     state: &mut PanelState,
     settings: &Settings,
     actions: &mut Actions,
 ) {
+    let project_name = editor.project.name.clone();
     ui.menu_button("Menu", |ui| {
+        let mut rename_done = None;
+        ui.horizontal(|ui| {
+            let lbl = ui.label(RichText::new("Show").weak().small());
+            let (r, done) = super::draft_field(
+                ui,
+                &mut state.draft,
+                "show-name",
+                &project_name,
+                140.0,
+                "Untitled show",
+            );
+            r.labelled_by(lbl.id).on_hover_text("The show's name");
+            rename_done = done;
+        });
+        if let Some(name) = rename_done {
+            editor.edit(|p| p.name = name.trim().to_string());
+        }
+        ui.separator();
         if ui.button("Home").clicked() {
             state.home = true;
             ui.close();
@@ -370,49 +515,53 @@ fn menu(
             ui.close();
         }
         ui.separator();
-        mappings_menu(ui, project_name, state, actions);
+        mappings_menu(ui, &project_name, state, actions);
         ui.separator();
         if ui.button("Add media…").clicked() {
             actions.add_media = true;
             ui.close();
         }
         ui.separator();
-        if ui.button("Settings…").clicked() {
-            state.settings_open = true;
-            ui.close();
-        }
-        if ui.button("Assistant").clicked() {
-            actions.assistant_toggle = true;
-            ui.close();
-        }
-        if ui
-            .button("Command palette…")
-            .on_hover_text("Ctrl+K")
-            .clicked()
-        {
-            state.palette.open_fresh();
-            ui.close();
-        }
-        if ui
-            .button(if state.coach_dismissed {
-                "Show coach bar"
-            } else {
-                "Hide coach bar"
-            })
-            .clicked()
-        {
-            state.coach_dismissed = !state.coach_dismissed;
-            ui.close();
-        }
-        if ui.button("Keyboard shortcuts").on_hover_text("?").clicked() {
-            state.help = true;
-            ui.close();
-        }
-        if ui.button("Check for updates").clicked() {
-            actions.update = Some(crate::update::Request::CheckNow);
-            ui.close();
-        }
+        menu_tool_items(ui, state, actions);
     });
+}
+
+fn menu_tool_items(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
+    if ui.button("Settings…").clicked() {
+        state.settings_open = true;
+        ui.close();
+    }
+    if ui.button("Lumap Co-Pilot").clicked() {
+        actions.assistant_toggle = true;
+        ui.close();
+    }
+    if ui
+        .button("Command palette…")
+        .on_hover_text("Ctrl+K")
+        .clicked()
+    {
+        state.palette.open_fresh();
+        ui.close();
+    }
+    if ui
+        .button(if state.coach_dismissed {
+            "Show coach bar"
+        } else {
+            "Hide coach bar"
+        })
+        .clicked()
+    {
+        state.coach_dismissed = !state.coach_dismissed;
+        ui.close();
+    }
+    if ui.button("Keyboard shortcuts").on_hover_text("?").clicked() {
+        state.help = true;
+        ui.close();
+    }
+    if ui.button("Check for updates").clicked() {
+        actions.update = Some(crate::update::Request::CheckNow);
+        ui.close();
+    }
 }
 
 /// Shared room-spots & mapping backup actions rendered identically across Menu, Map toolbar,
