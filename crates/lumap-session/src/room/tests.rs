@@ -226,3 +226,73 @@ fn trace_runs_as_fast_as_asked_and_a_change_of_speed_never_jumps() {
     assert_eq!(bare.trace.as_ref().unwrap().chains(), 0);
     assert!(empty.rgba.iter().all(|&v| v == 0));
 }
+
+#[test]
+fn letters_land_on_the_room_s_ledges_and_on_a_shadow() {
+    let rain = SourceKind::Room {
+        projector: "left".into(),
+        effect: RoomEffect::Letters,
+        color: [1.0; 4],
+        speed: 1.0,
+        text: "RAIN".into(),
+    };
+    let seconds = |inputs: &Inputs, seconds: u32| {
+        let mut state = State::default();
+        let mut frame = render(&rain, inputs, &mut state, 1.0 / 30.0, 0.0, 0);
+        for i in 1..seconds * 30 {
+            frame = render(
+                &rain,
+                inputs,
+                &mut state,
+                1.0 / 30.0,
+                f64::from(i) / 30.0,
+                0,
+            );
+        }
+        (state, frame)
+    };
+    // A scan with one long ledge across the room, a third of the way up from the floor.
+    let mut scan = crate::scan::leaning_scan("left");
+    let mut edges = Gray::new(scan.map.proj_w, scan.map.proj_h);
+    for x in 0..320 {
+        edges.set(x, 120, 255);
+    }
+    scan.edges = edges;
+    scan.features.clear();
+    scan.steps = lumap_vision::depth::Steps {
+        spacing: 6,
+        size: (0, 0),
+        jump: Vec::new(),
+    };
+    let inputs = Inputs {
+        scan: Some(Arc::new(scan)),
+        ..Inputs::default()
+    };
+    let (state, frame) = seconds(&inputs, 3);
+    // The frame is 106 by 60 and the ledge its row 40: letters 5 by 7 stand on it at row 33.
+    let letters = state.letters.as_ref().unwrap();
+    assert_eq!(letters.letter_size(), (5, 7));
+    let resting: Vec<_> = letters.letters().filter(|l| l.resting).collect();
+    assert!(resting.len() >= 3, "{resting:?}");
+    assert!(
+        resting.iter().all(|l| (l.y - 33.0).abs() < 1e-9),
+        "{resting:?}"
+    );
+    assert!(frame.rgba.chunks_exact(4).any(|p| p[3] > 0));
+    // No scan, and a shadow in the middle of a 640 by 360 frame: the letters over it stand on
+    // its top, the rest fall past.
+    let inputs = Inputs {
+        sim_pointer: Some(([0.5, 0.5], false)),
+        ..Inputs::default()
+    };
+    let (state, _) = seconds(&inputs, 10);
+    let letters = state.letters.as_ref().unwrap();
+    assert_eq!(letters.letter_size(), (15, 21));
+    let resting: Vec<_> = letters.letters().filter(|l| l.resting).collect();
+    assert!(resting.len() >= 3, "{resting:?}");
+    for l in &resting {
+        assert!((120.0..=160.0).contains(&l.y), "{l:?}");
+        assert!((270.0..=350.0).contains(&l.x), "{l:?}");
+    }
+    assert!(letters.letters().any(|l| !l.resting && l.y > 200.0));
+}

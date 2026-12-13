@@ -339,12 +339,16 @@ fn render_room_effect(
         RoomEffect::Letters => {
             let active = if text.trim().is_empty() { POEM } else { text };
             if state.letters.is_none() || state.letters_text != active {
-                state.letters = Some(letters::LetterRain::new(w, h, active, 7));
+                let scale = (h as f32 / 120.0).max(1.0);
+                state.letters = Some(letters::LetterRain::new(w, h, active, scale, 7));
                 state.letters_text = active.to_string();
             }
+            // Letters land on the room's ledges as well as on people's shadows.
+            room_solids(state, scan);
+            let ledges = state.solids.as_ref();
             if let Some(rain) = &mut state.letters {
-                rain.step(dt * pace, shadow);
-                rain.render(&mut state.out, color, (h as f32 / 120.0).max(1.0));
+                rain.step(dt * pace, ledges, shadow);
+                rain.render(&mut state.out, color);
             }
         }
         RoomEffect::ShadowFill => fill_shadow(&mut state.out, shadow, color, t),
