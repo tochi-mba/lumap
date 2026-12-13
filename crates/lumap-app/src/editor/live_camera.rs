@@ -307,6 +307,11 @@ impl LumapApp {
         if actions.closer_skip {
             self.live.closer.skip();
         }
+        if actions.closer_unsure {
+            if let Err(e) = self.sharpen_unsure_spots(now) {
+                self.panels.error = Some(e);
+            }
+        }
         if let Some(on) = actions.scan_closeups {
             self.settings.scan_closeups = on;
             self.settings.save();

@@ -118,6 +118,20 @@ impl Taker {
         projector: &str,
         picture: impl FnOnce() -> Frame,
     ) -> Result<Option<Rgba>, String> {
+        self.take_inner(app, now, Some((projector, picture)))
+    }
+
+    /// Settles and photographs the projector's live show without overwriting `scan_pattern`.
+    pub fn take_live(&mut self, app: &mut LumapApp, now: Instant) -> Result<Option<Rgba>, String> {
+        self.take_inner(app, now, None::<(&str, fn() -> Frame)>)
+    }
+
+    fn take_inner(
+        &mut self,
+        app: &mut LumapApp,
+        now: Instant,
+        pattern: Option<(&str, impl FnOnce() -> Frame)>,
+    ) -> Result<Option<Rgba>, String> {
         let device = app.camera_device().ok_or_else(|| app.no_camera())?;
         let Some(stream) = app.camera.ensure(&device, now) else {
             if app.camera.starting(&device) {
@@ -141,7 +155,8 @@ impl Taker {
                 return Ok(None);
             }
             self.warming_since = None;
-            app.editor.scan_pattern = Some((projector.to_string(), Arc::new(picture())));
+            app.editor.scan_pattern =
+                pattern.map(|(projector, picture)| (projector.to_string(), Arc::new(picture())));
             self.up = Some(Up {
                 since: now,
                 seen: stream.frames_seen(),

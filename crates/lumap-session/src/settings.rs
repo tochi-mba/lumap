@@ -338,7 +338,7 @@ impl Default for Settings {
             record_shows: false,
             record_cameras: Vec::new(),
             record_folder: String::new(),
-            scan_closeups: true,
+            scan_closeups: false,
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,

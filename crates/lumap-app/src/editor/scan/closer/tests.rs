@@ -397,3 +397,21 @@ fn the_scan_closer_button_starts_a_check_and_its_skip_button_ends_it() {
     h.run_steps(2);
     assert!(h.query_by_label(sheet::SKIP).is_none());
 }
+
+#[test]
+fn quick_scan_defaults_scan_closeups_false_and_allows_manual_sharpen() {
+    assert!(
+        !crate::settings::Settings::default().scan_closeups,
+        "Quick Scan must skip automatic closeups by default"
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app(dir.path());
+    app.settings.scan_closeups = false;
+    scanned(&mut app, dir.path());
+    let now = Instant::now();
+    app.after_scan(Kind::Full, true, now);
+    assert!(!app.live.closer.busy());
+    // Explicit opt-in Sharpen unsure spots starts close-ups on demand.
+    app.sharpen_unsure_spots(now).unwrap();
+    assert!(app.live.closer.busy());
+}

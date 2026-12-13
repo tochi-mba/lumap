@@ -55,6 +55,12 @@ impl Run {
         })
     }
 
+    /// True when capturing photo 2 against the live projected show rather than a white field.
+    #[must_use]
+    pub fn photographing_live_show(&self) -> bool {
+        self.dark.is_some() && !self.white_field
+    }
+
     /// Progress card status while running.
     #[must_use]
     pub fn progress(&self) -> TaskProgress {
@@ -79,16 +85,17 @@ impl Run {
             return Some(Err("The projector went away during glare check.".into()));
         };
         let (w, h) = (output.width, output.height);
-        let level: u8 = if self.dark.is_none() {
-            0
+        let taken_result = if self.dark.is_none() {
+            self.taker
+                .take(app, now, &self.projector, || Gray::from_fn(w, h, |_, _| 0))
         } else if self.white_field {
-            255
+            self.taker.take(app, now, &self.projector, || {
+                Gray::from_fn(w, h, |_, _| 255)
+            })
         } else {
-            210
+            self.taker.take_live(app, now)
         };
-        let taken = match self.taker.take(app, now, &self.projector, || {
-            Gray::from_fn(w, h, |_, _| level)
-        }) {
+        let taken = match taken_result {
             Ok(Some(img)) => img,
             Ok(None) => return None,
             Err(why) => {
@@ -293,5 +300,120 @@ mod tests {
         assert!((mask.points[0].y - 0.25).abs() < 1e-6);
         assert!((mask.points[2].x - 0.75).abs() < 1e-6);
         assert!((mask.points[2].y - 0.75).abs() < 1e-6);
+    }
+
+    fn synth_scan(pid: &str, name: &str, dir: &std::path::Path) -> ScanData {
+        let corr = lumap_vision::correspondence::Correspondence {
+            cam_w: 16,
+            cam_h: 9,
+            proj_w: 1920,
+            proj_h: 1080,
+            proj: vec![[0.0, 0.0]; 16 * 9],
+            confidence: vec![200; 16 * 9],
+            band: Vec::new(),
+        };
+        ScanData::build(
+            pid,
+            dir.join("scan"),
+            name,
+            corr,
+            Gray {
+                width: 16,
+                height: 9,
+                data: vec![200; 16 * 9],
+            },
+            Gray {
+                width: 16,
+                height: 9,
+                data: vec![20; 16 * 9],
+            },
+            &lumap_vision::Rgba::new(16, 9),
+            &lumap_vision::graycode::ScanStats {
+                valid_fraction: 1.0,
+                mean_contrast: 180.0,
+                bits_x: 11,
+                bits_y: 11,
+            },
+        )
+    }
+
+    #[test]
+    fn live_glare_check_projects_black_then_live_show_while_white_field_projects_white() {
+        use lumap_sources::live_input::camera::{CameraInfo, FakeCamera};
+        use lumap_sources::Frame as CamFrame;
+        use std::sync::Mutex;
+        use std::time::Duration;
+
+        let name = "glare-live-show-cam";
+        let room = CamFrame::from_fn(64, 36, |x, y| {
+            let v = (40 + (x * 9 + y * 5) % 150) as u8;
+            [v, v, v, 255]
+        });
+        let shown = Arc::new(Mutex::new(room));
+        let cam = Arc::new(FakeCamera::stepped(
+            vec![CameraInfo::new(name, name)],
+            Arc::new(move |_| shown.lock().unwrap().clone()),
+        ));
+        let backend: Arc<dyn lumap_sources::live_input::camera::CameraBackend> = cam.clone();
+
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let pid = e.project.outputs[0].id.clone();
+        e.scans.put(synth_scan(&pid, name, dir.path()));
+        e.open_outputs.push(pid.clone());
+        e.project.camera.device = name.into();
+        e.cameras = Arc::clone(&backend);
+
+        let mut app = crate::editor::ui_tests::app(e);
+        app.camera =
+            crate::editor::camera::fakes::listed(crate::editor::camera::CameraHub::new(backend));
+        let t0 = Instant::now();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while app.camera.ensure(name, t0).is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        let mut run = Run::start(&app, &pid, false).unwrap();
+        assert!(!run.photographing_live_show());
+        cam.advance();
+        assert!(run.tick(&mut app, t0).is_none());
+        let pat1 = app.editor.scan_pattern.as_ref().unwrap().1.clone();
+        assert_eq!(pat1.rgba[0], 0);
+        for step in 0..10 {
+            cam.advance();
+            let _ = run.tick(&mut app, t0 + Duration::from_millis(1300 + step * 50));
+            if run.dark.is_some() {
+                break;
+            }
+        }
+        assert!(run.dark.is_some());
+        assert!(run.photographing_live_show());
+        cam.advance();
+        assert!(run.tick(&mut app, t0 + Duration::from_secs(2)).is_none());
+        assert!(
+            app.editor.scan_pattern.is_none(),
+            "white_field=false must leave live show unmasked"
+        );
+
+        let mut white_run = Run::start(&app, &pid, true).unwrap();
+        cam.advance();
+        assert!(white_run
+            .tick(&mut app, t0 + Duration::from_secs(3))
+            .is_none());
+        for step in 0..10 {
+            cam.advance();
+            let _ = white_run.tick(&mut app, t0 + Duration::from_millis(4300 + step * 50));
+            if white_run.dark.is_some() {
+                break;
+            }
+        }
+        assert!(white_run.dark.is_some());
+        assert!(!white_run.photographing_live_show());
+        cam.advance();
+        assert!(white_run
+            .tick(&mut app, t0 + Duration::from_secs(5))
+            .is_none());
+        let pat2 = app.editor.scan_pattern.as_ref().unwrap().1.clone();
+        assert_eq!(pat2.rgba[0], 255);
     }
 }

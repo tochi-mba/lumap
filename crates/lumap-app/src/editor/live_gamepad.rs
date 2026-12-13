@@ -7,13 +7,15 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 impl LumapApp {
-    /// True whenever an optical camera/projector scan is actively projecting stripes or checking
-    /// alignment.
+    /// True whenever an optical camera/projector scan, alignment check, beacon locator, glare
+    /// check, or close-up pass has control of the wall and camera.
     pub(crate) fn optical_scan_active(&self) -> bool {
         self.scan_running()
             || self.live.align.busy()
+            || self.live.beacon.is_some()
             || self.live.auto_placed.is_some()
             || self.editor.scan_pattern.is_some()
+            || self.lab.checking_the_wall()
     }
 
     /// Immediately extinguishes the controller lightbar so no controller glow can pollute a scan.
@@ -261,6 +263,7 @@ impl LumapApp {
             self.live.camera_busy = !self.live.camera_busy;
             if self.live.camera_busy {
                 self.live.camera_hold = None;
+                self.live.camera_warm_until = None;
                 self.camera.close();
             }
         }

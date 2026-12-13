@@ -226,6 +226,12 @@ pub struct Actions {
     pub relink_source: Option<String>,
     /// Browse a local folder (`true`) or text file (`false`) for a `Widget` source id.
     pub browse_widget_path: Option<(String, bool)>,
+    /// Open Room Calibration Studio on a specific track (`QuickScan` or `Verify`).
+    pub open_calibration_studio: Option<scan::StudioTab>,
+    /// Run opt-in close-up sharpening across all unsure spots in ready scans.
+    pub closer_unsure: bool,
+    /// Fallback from camera errors: close scan studio and switch to manual 4-corner pin.
+    pub manual_corner_pin: bool,
 }
 
 /// Active sub-tab in the unified Surface Inspector (`Content` | `Transform` | `Masks & Pins`).

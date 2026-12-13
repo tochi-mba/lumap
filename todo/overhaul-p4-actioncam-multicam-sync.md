@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: camera
 files: [crates/lumap-sources/src/live_input/camera/mod.rs, crates/lumap-sources/src/live_input/camera/actioncam.rs, crates/lumap-sources/src/live_input/actioncam_wifi.rs, crates/lumap-session/src/scan/multicam.rs, crates/lumap-app/src/editor/panels/scan/place_by_light.rs, crates/lumap-app/src/editor/panels/scan/walkaround_ui.rs, crates/lumap-app/src/editor/panels/steps/camera.rs]
-depends: [overhaul-p4-calibration-studio-isolation]
+depends: []
 added: 2026-12-12
 ---
 Connect existing ActionCam, Wi-Fi discovery, and multi-camera scan/walkaround backends to runtime.

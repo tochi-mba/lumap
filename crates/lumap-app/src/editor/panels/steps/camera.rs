@@ -292,10 +292,11 @@ pub fn card(
     } else {
         chosen
     };
+    let status = hub.status();
     ui.horizontal_wrapped(|ui| {
         ui.toggle_value(&mut state.camera_preview, "Look through it")
             .on_hover_text("Shows the camera's picture here, to aim it at the wall");
-        match hub.status() {
+        match &status {
             CameraStatus::On { .. } => {
                 crate::theme::pill_tone(ui, "on", crate::theme::PillTone::Signal);
             }
@@ -314,6 +315,19 @@ pub fn card(
             CameraStatus::Off => {}
         }
     });
+    if matches!(
+        status,
+        CameraStatus::Failed(_) | CameraStatus::Frozen { .. }
+    ) {
+        let problem = hub.problem(&device);
+        if let Some(rec) = super::super::scan::preflight::classify_camera_problem(
+            &status,
+            problem.as_deref(),
+            !names.is_empty(),
+        ) {
+            super::super::scan::preflight::recovery_card(ui, &rec, &names, editor, hub, actions);
+        }
+    }
     ui.horizontal_wrapped(|ui| {
         let mut hold = state.camera_hold.is_some();
         let hold_resp = ui
@@ -370,13 +384,28 @@ pub fn card(
         {
             actions.scan = Some((Kind::Full, None));
         }
-        if scanned > 0
-            && ui
+        if ui
+            .button("Calibration Studio")
+            .on_hover_text("Open Room Calibration Studio (Pre-Flight, Quick Scan, Verify & Refine)")
+            .clicked()
+        {
+            actions.open_calibration_studio = Some(super::super::scan::StudioTab::QuickScan);
+        }
+        if scanned > 0 {
+            if ui
                 .button("Check projector drift")
                 .on_hover_text("A two-second check per projector")
                 .clicked()
-        {
-            actions.scan = Some((Kind::Drift, None));
+            {
+                actions.scan = Some((Kind::Drift, None));
+            }
+            if ui
+                .button("Verify & Refine…")
+                .on_hover_text("Open Drift, Outline Alignment, Position, Glare & Close-ups")
+                .clicked()
+            {
+                actions.open_calibration_studio = Some(super::super::scan::StudioTab::Verify);
+            }
         }
     });
     let has_placed = editor

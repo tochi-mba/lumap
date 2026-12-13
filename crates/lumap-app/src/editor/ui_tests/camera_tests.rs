@@ -493,3 +493,98 @@ fn add_rename_and_change_role_in_cameras_card() {
     h.run_steps(1);
     assert!(h.state().editor.project.camera.views.is_empty());
 }
+
+#[test]
+fn optical_scan_active_warm_grace_studio_modal_and_quick_snow() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut h = harness(Editor::new(demo_project(), None));
+    assert!(!h.state().optical_scan_active());
+
+    // 1. optical_scan_active() covers scan_pattern, beacon, and align checks.
+    h.state_mut().editor.scan_pattern = Some((
+        "left".into(),
+        Arc::new(lumap_sources::Frame::solid(8, 8, [255, 255, 255, 255])),
+    ));
+    assert!(h.state().optical_scan_active());
+    h.state_mut().editor.scan_pattern = None;
+    assert!(!h.state().optical_scan_active());
+
+    // 2. 15s warm-camera grace window stays distinct from explicit camera_hold.
+    let now = Instant::now();
+    h.state_mut().touch_camera_warm(now);
+    assert!(h.state().live.camera_warm_until.is_some());
+    assert!(h.state().live.camera_hold.is_none());
+    h.state_mut()
+        .keep_camera_held(now + std::time::Duration::from_secs(5));
+    assert!(h.state().live.camera_warm_until.is_some());
+    h.state_mut()
+        .keep_camera_held(now + std::time::Duration::from_secs(16));
+    assert!(h.state().live.camera_warm_until.is_none());
+
+    // 3. Calibration Studio opens from Rig, shows Step 0 Pre-Flight, switches tabs, closes on Esc.
+    let scan = crate::editor::scan::ScanData::build(
+        "left",
+        dir.path().join("scan-left"),
+        "Test camera",
+        lumap_vision::correspondence::Correspondence {
+            cam_w: 16,
+            cam_h: 9,
+            proj_w: 1920,
+            proj_h: 1080,
+            proj: vec![[0.0, 0.0]; 16 * 9],
+            confidence: vec![200; 16 * 9],
+            band: Vec::new(),
+        },
+        lumap_vision::Gray {
+            width: 16,
+            height: 9,
+            data: vec![200; 16 * 9],
+        },
+        lumap_vision::Gray {
+            width: 16,
+            height: 9,
+            data: vec![20; 16 * 9],
+        },
+        &lumap_vision::Rgba::new(16, 9),
+        &lumap_vision::graycode::ScanStats {
+            valid_fraction: 1.0,
+            mean_contrast: 180.0,
+            bits_x: 11,
+            bits_y: 11,
+        },
+    );
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    workspace(&mut h, "Rig");
+    click(&mut h, "Calibration Studio");
+    assert!(h.state().panels.scan_sheet);
+    assert!(h.query_by_label("Start Quick Scan").is_some());
+    click(&mut h, "Verify & Refine");
+    assert!(h.query_by_label("Sharpen unsure spots").is_some());
+    assert!(h.query_by_label("Check glare").is_some());
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.scan_sheet);
+
+    // 4. Deduplicated surface inspector has only one Look closer / no Scan closer duplicate.
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    click(&mut h, "Transform");
+    assert_eq!(h.get_all_by_label("Look closer").count(), 1);
+    assert!(h.query_by_label("Scan closer").is_none());
+
+    // 5. quick_room_effect opens an unplaced floating projector window immediately.
+    h.state_mut().editor.edit(|p| {
+        for o in &mut p.outputs {
+            o.placement = None;
+        }
+    });
+    h.state_mut().editor.open_outputs.clear();
+    let actions = crate::editor::panels::Actions {
+        quick_room_effect: Some(lumap_core::project::RoomEffect::Snow),
+        ..Default::default()
+    };
+    let ctx = h.ctx.clone();
+    h.state_mut().run_actions(actions, &ctx);
+    assert!(!h.state().editor.open_outputs.is_empty());
+}

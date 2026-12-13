@@ -68,6 +68,7 @@ enum CommandOp {
     ToggleProjectors,
     Save,
     ScanAll,
+    OpenCalibrationStudio,
     AlignCheck,
     ToggleCoach,
     PlayRoomBreaker,
@@ -345,6 +346,12 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             no_outputs.then(|| "Add a projector first".into()),
         ),
         (
+            "Open Room Calibration Studio",
+            CommandOp::OpenCalibrationStudio,
+            None,
+            None,
+        ),
+        (
             "Check projector drift / alignment",
             CommandOp::AlignCheck,
             None,
@@ -603,6 +610,10 @@ fn execute(
         CommandOp::ToggleProjectors => actions.toggle_projectors = true,
         CommandOp::Save => actions.save = true,
         CommandOp::ScanAll => actions.scan = Some((crate::editor::scan::Kind::Full, None)),
+        CommandOp::OpenCalibrationStudio => {
+            actions.open_calibration_studio =
+                Some(crate::editor::panels::scan::StudioTab::QuickScan);
+        }
         CommandOp::AlignCheck => {
             let surfaces = editor
                 .project

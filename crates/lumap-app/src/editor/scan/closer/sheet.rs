@@ -8,26 +8,12 @@ use crate::editor::scan::ScanStore;
 use crate::theme;
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 
-/// The inspector's button.
-pub const SCAN_CLOSER: &str = "Scan closer";
+/// The unified close-up check button on a surface's Transform inspector.
+pub const SCAN_CLOSER: &str = "Look closer";
 /// The button that skips the checks.
 pub const SKIP: &str = "Skip the close-up checks";
 /// The window's title when the checks were asked for by hand.
 pub const TITLE: &str = "Checking close up";
-
-/// "Scan closer" for surface `id`.
-pub fn button(ui: &mut egui::Ui, actions: &mut Actions, id: &str) {
-    if ui
-        .button(SCAN_CLOSER)
-        .on_hover_text(
-            "Read this surface again close up: stripes only on it, lit for what is there and \
-             finer at its edges, merged into the room scan. About a minute.",
-        )
-        .clicked()
-    {
-        actions.scan_closer = Some(id.to_string());
-    }
-}
 
 /// A length of time the way the sheet says it: "48 s", "1 min 20 s".
 fn spoken(left: std::time::Duration) -> String {

@@ -6,7 +6,7 @@
 use super::super::super::scan::{reveal, Kind, ScanData, ScanSession, CAMERA_MOVED};
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use super::{caption, fit, inked, pane, spoken, texture, uv, ScanUi};
+use super::{caption, fit, inked, pane, texture, uv, ScanUi};
 use crate::theme::{INFO, LIVE, OVERLAY_CLUTTER, OVERLAY_SHADOW, SIGNAL, WARNING};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 use std::sync::Arc;
@@ -91,6 +91,16 @@ pub(super) fn show(
     }
     ui.add_space(6.0);
     controller_beacon_banner(ui, editor, state, actions);
+    action_buttons(ui, editor, &scanned, chosen, actions);
+}
+
+fn action_buttons(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    scanned: &[String],
+    chosen: Option<String>,
+    actions: &mut Actions,
+) {
     if !scanned.is_empty() {
         ui.add_space(6.0);
         ui.horizontal_wrapped(|ui| {
@@ -130,6 +140,14 @@ pub(super) fn show(
         }
         if !scanned.is_empty() && ui.button("Fix it with Claude").clicked() {
             actions.fix_scan_with_claude = chosen.or_else(|| scanned.first().cloned());
+        }
+        if !scanned.is_empty()
+            && ui
+                .button("Sharpen unsure spots")
+                .on_hover_text("Opt-in fine close-up pass over low-confidence regions of the scan")
+                .clicked()
+        {
+            actions.closer_unsure = true;
         }
         if editor.scans.ready().len() > 1 && ui.button("Use measured blends").clicked() {
             actions.measured_blends = true;
@@ -562,8 +580,13 @@ fn found(painter: &egui::Painter, picture: Rect, scan: &ScanData, age: f32) -> b
     drawing
 }
 
+pub(super) fn diagnostic_sizes(scan: &ScanData) -> (u32, u32, u32, u32) {
+    let (cw, ch) = scan.stats.camera_size;
+    let (pw, ph) = scan.stats.projector_size;
+    (cw, ch, pw, ph)
+}
+
 /// The facts of one projector's scan.
-#[allow(clippy::too_many_lines)]
 fn facts(
     ui: &mut egui::Ui,
     session: &ScanSession,
@@ -578,15 +601,6 @@ fn facts(
     );
     ui.label(format!("{:.0}% seen", scan.stats.coverage * 100.0))
         .on_hover_text("The share of this projector's pixels the camera saw.");
-    if let Some((sharp, soft, blurred)) = focus_stats {
-        ui.label(
-            RichText::new(format!(
-                "Focus: {sharp:.0}% sharp · {soft:.0}% soft · {blurred:.0}% blurred"
-            ))
-            .weak()
-            .small(),
-        );
-    }
     if scan.stats.careful {
         let how = if scan.stats.merged {
             "Scanned carefully for daylight, over the earlier scan"
@@ -640,45 +654,18 @@ fn facts(
             .wrap(),
         );
     }
-    for trouble in &scan.stats.troubles {
-        let what = match trouble.kind.as_str() {
-            "clipped" => "Too bright to read (box shown)",
-            "washed" => "Washed out by room light (box shown)",
-            _ => "Blurred area (box shown)",
-        };
-        let col = if trouble.kind == "blurred" {
-            WARNING
-        } else {
-            LIVE
-        };
-        ui.label(RichText::new(what).color(col).small())
-            .on_hover_text(&trouble.text);
-    }
-    ui.add_space(4.0);
-    let (cw, ch) = scan.stats.camera_size;
-    let (pw, ph) = scan.stats.projector_size;
-    ui.label(
-        RichText::new(format!("{pw} x {ph} projector, {cw} x {ch} camera"))
-            .weak()
-            .small(),
-    );
-    if let Some(took) = took {
-        ui.label(
-            RichText::new(format!("Scanned in {}", spoken(took)))
-                .weak()
-                .small(),
-        );
-    }
-    if let Some(lag) = session.lag().filter(|l| l.as_millis() >= 250) {
+    if !scan.stats.troubles.is_empty() {
         ui.label(
             RichText::new(format!(
-                "The camera ran {:.1} s behind; lumap waited for it.",
-                lag.as_secs_f64()
+                "{} trouble area(s) highlighted on preview",
+                scan.stats.troubles.len()
             ))
             .weak()
             .small(),
         );
     }
+    ui.add_space(4.0);
+    super::studio::collapsible_diagnostics(ui, session, scan, focus_stats, took);
 }
 
 /// What a drift check found.

@@ -446,26 +446,6 @@ fn surface_transform_tab(
             }
         });
     }
-    if has_scan {
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Look closer")
-                .on_hover_text("Re-scan just this surface's area in fine detail")
-                .clicked()
-            {
-                actions.closeup_surface = Some((id.to_string(), state.closeup_slow));
-            }
-            ui.checkbox(&mut state.closeup_slow, "Slowly, for daylight")
-                .on_hover_text("Median 7 settled frames at full brightness for washed-out rooms");
-            if ui
-                .button("Check the outline")
-                .on_hover_text("Project a thin outline on the wall and measure edge alignment")
-                .clicked()
-            {
-                actions.outline_check_surface = Some(id.to_string());
-            }
-        });
-    }
 
     crate::theme::section_header(ui, "Arrange");
     ui.horizontal_wrapped(|ui| {
@@ -501,11 +481,49 @@ fn surface_transform_tab(
         .id_salt(("precise-surface", id))
         .show(ui, |ui| precise(ui, editor, state, id, surface));
 
-    if matches!(state.workspace, Workspace::Design | Workspace::Rig) {
+    if has_scan && matches!(state.workspace, Workspace::Design | Workspace::Rig) {
+        crate::theme::section_header(ui, "Verify & refine");
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .button(crate::editor::scan::closer::sheet::SCAN_CLOSER)
+                .on_hover_text("Re-scan just this surface's area in fine detail")
+                .clicked()
+            {
+                if state.closeup_slow {
+                    actions.closeup_surface = Some((id.to_string(), true));
+                } else {
+                    actions.scan_closer = Some(id.to_string());
+                }
+            }
+            ui.checkbox(&mut state.closeup_slow, "Slowly, for daylight")
+                .on_hover_text("Median 7 settled frames at full brightness for washed-out rooms");
+            if ui
+                .button("Check the outline")
+                .on_hover_text("Project a thin outline on the wall and measure edge alignment")
+                .clicked()
+            {
+                actions.outline_check_surface = Some(id.to_string());
+            }
+            align_sheet::start_button(ui, actions, Some(id));
+            if ui
+                .button("Calibration Studio…")
+                .on_hover_text("Open Room Calibration Studio (Drift, Alignment, Position, Glare)")
+                .clicked()
+            {
+                actions.open_calibration_studio = Some(super::super::scan::StudioTab::Verify);
+            }
+        });
+    } else if matches!(state.workspace, Workspace::Design | Workspace::Rig) {
         crate::theme::section_header(ui, "Verify & refine");
         ui.horizontal_wrapped(|ui| {
             align_sheet::start_button(ui, actions, Some(id));
-            crate::editor::scan::closer::sheet::button(ui, actions, id);
+            if ui
+                .button("Calibration Studio…")
+                .on_hover_text("Open Room Calibration Studio")
+                .clicked()
+            {
+                actions.open_calibration_studio = Some(super::super::scan::StudioTab::QuickScan);
+            }
         });
     }
 }

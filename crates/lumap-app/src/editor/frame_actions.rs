@@ -397,13 +397,34 @@ impl LumapApp {
             self.panels.home = false;
             self.panels.workspace = panels::shell::Workspace::Rig;
             if !self.editor.project.outputs.is_empty() {
-                let first = self.editor.project.outputs[0].id.clone();
-                if let Err(e) =
-                    self.start_scan(super::scan::Kind::Full, Some(&first), Instant::now())
-                {
+                if let Err(e) = self.start_scan(super::scan::Kind::Full, None, Instant::now()) {
                     self.panels.error = Some(e);
                 }
             }
+        }
+        if let Some(tab) = actions.open_calibration_studio {
+            self.panels.home = false;
+            self.panels.scan_ui.tab = tab;
+            self.panels.scan_sheet = true;
+            self.touch_camera_warm(Instant::now());
+        }
+        if actions.manual_corner_pin {
+            self.close_scan();
+            self.panels.home = false;
+            self.panels.workspace = panels::shell::Workspace::Design;
+            self.panels.design_tab = panels::DesignTab::Surfaces;
+            let sid = if let Some(s) = self.editor.project.surfaces.first() {
+                Some(s.id.clone())
+            } else if let Some(proj) = self.editor.project.outputs.first().map(|o| o.id.clone()) {
+                self.editor.add_surface_named(&proj, None, None, false).ok()
+            } else {
+                None
+            };
+            if let Some(id) = sid {
+                self.editor.selection = super::Selection::Surface { id, mask: None };
+                self.editor.extra_selected.clear();
+            }
+            self.editor.status = "Drag the four corners onto your surface.".into();
         }
         if let Some(preset) = actions.ambient_preset {
             self.editor.apply_ambient_preset(preset);
@@ -423,6 +444,9 @@ impl LumapApp {
             {
                 match panels::steps::room::apply_room_effect(&mut self.editor, &proj, effect) {
                     Ok(_) => {
+                        if !self.editor.open_outputs.iter().any(|o| o == &proj) {
+                            self.editor.toggle_output_window(&proj);
+                        }
                         self.panels.workspace = panels::shell::Workspace::Design;
                         self.panels.design_tab = panels::DesignTab::Library;
                         self.panels.library.filter = panels::steps::content::Filter::RoomEffects;

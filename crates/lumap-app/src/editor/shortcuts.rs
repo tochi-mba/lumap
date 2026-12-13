@@ -74,7 +74,7 @@ impl LumapApp {
             Some(ActiveModal::SaveMapping)
         } else if self.panels.golive {
             Some(ActiveModal::GoLive)
-        } else if self.panels.scan_sheet && self.scan.is_some() {
+        } else if self.panels.scan_sheet {
             Some(ActiveModal::ScanSheet)
         } else if self
             .live
@@ -174,7 +174,7 @@ impl LumapApp {
                     if self
                         .scan
                         .as_ref()
-                        .is_some_and(lumap_session::scan::ScanSession::finished)
+                        .is_none_or(lumap_session::scan::ScanSession::finished)
                         && !self.live.closer.busy()
                     {
                         self.close_scan();

@@ -61,6 +61,9 @@ pub struct LiveState {
     /// Until when the camera is kept open with nothing else using it (the lab's photos, or
     /// `{"do": "camera", "hold": ...}`).
     pub camera_hold: Option<Instant>,
+    /// Short warm-camera grace window (`15 s`) keeping the webcam alive between Setup preview and
+    /// opening Room Calibration Studio or starting a scan.
+    pub camera_warm_until: Option<Instant>,
     /// The camera is held off (`{"do": "camera", "busy": true}`): nothing opens it.
     pub camera_busy: bool,
     /// Per-camera busy locks keyed by camera slot id or device name.
@@ -325,6 +328,7 @@ impl LumapApp {
         self.live.lab_scan = false;
         self.live.warnings.clear();
         self.panels.scan_sheet = true;
+        self.touch_camera_warm(now);
         Ok(())
     }
 
@@ -519,7 +523,8 @@ impl LumapApp {
         if self.panels.scan_sheet {
             panels::scan::sheet(
                 ctx,
-                &self.editor,
+                &mut self.editor,
+                &mut self.camera,
                 self.scan.as_ref(),
                 closer.as_ref().filter(|_| !self.live.closer.manual),
                 &self.live.skipped,
@@ -570,6 +575,7 @@ impl LumapApp {
             .tick_companion(now, now_secs, self.panels.seen.as_ref());
         let pause_view = self.editor.power.pause_previews && !self.editor.show_mode;
         if !pause_view
+            && !self.optical_scan_active()
             && crate::editor::state::companion_view::should_publish_companion_view(
                 &self.editor,
                 now,
@@ -594,7 +600,11 @@ impl LumapApp {
                 now,
             );
         }
-        // A picture nothing shows any more is let go with its camera.
+        // Keep the 15 s warm-camera grace window alive across Calibration Studio and optical
+        // scans without holding the OS camera open once the user closes Setup's "Look through it".
+        if self.panels.scan_sheet || self.optical_scan_active() {
+            self.touch_camera_warm(now);
+        }
         self.panels.camera_frame = if std::mem::take(&mut self.panels.want_camera) {
             self.camera_device()
                 .and_then(|d| self.camera.latest(&d, now))
@@ -604,6 +614,18 @@ impl LumapApp {
         self.tick_record(now);
         self.keep_camera_held(now);
         self.camera.tick();
+    }
+
+    /// Refreshes the 15-second warm-camera grace window across Setup -> Scan transitions.
+    pub(crate) fn touch_camera_warm(&mut self, now: Instant) {
+        if self.editor.show_mode || self.live.camera_busy {
+            self.live.camera_warm_until = None;
+            return;
+        }
+        let until = now + Duration::from_secs(15);
+        if self.live.camera_warm_until.is_none_or(|t| t < until) {
+            self.live.camera_warm_until = Some(until);
+        }
     }
 
     /// Runs the vision worker while something wants it and feeds its reports to Camera learn,
@@ -645,7 +667,7 @@ impl LumapApp {
             || game_vision
             || companion_vision
             || (!zones.is_empty() && (!setup.map.mappings.is_empty() || learning || meters));
-        if !wanted || self.editor.scan_pattern.is_some() {
+        if !wanted || self.optical_scan_active() {
             self.vision = None;
             self.editor.hand_cursor.clear();
             return;
@@ -688,6 +710,9 @@ impl LumapApp {
     /// [`lumap_sources::SourceSet::set_room_light`] for Ambient room-light adaptation.
     pub(crate) fn sync_ambient_room_light(&mut self, _now: Instant) {
         use lumap_sources::room_light::{LightAdaptation, LightSource, RoomLightReading};
+        if self.optical_scan_active() {
+            return;
+        }
         if self.editor.scan_pattern.is_none()
             && !self.live.camera_busy
             && (self.editor.project.blackout || self.editor.open_outputs.is_empty())

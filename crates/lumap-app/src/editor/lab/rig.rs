@@ -272,17 +272,24 @@ impl LumapApp {
         })
     }
 
-    /// Keeps the camera running while it is held, or while the Map step is in use on a
-    /// scanned rig (the camera-moved check runs then too). Never during a show: nothing
-    /// opens a camera the show does not use.
+    /// Keeps the camera running while it is held, during the 15 s warm grace window, or while the
+    /// Map step is in use on a scanned rig (the camera-moved check runs then too). Never during a
+    /// show: nothing opens a camera the show does not use.
     pub(crate) fn keep_camera_held(&mut self, now: Instant) {
         if self.live.camera_hold.is_some_and(|t| t <= now) {
             self.live.camera_hold = None;
         }
+        if self.live.camera_warm_until.is_some_and(|t| t <= now) {
+            self.live.camera_warm_until = None;
+        }
+        if self.editor.show_mode || self.live.camera_busy {
+            self.live.camera_warm_until = None;
+            return;
+        }
         let mapping = self.panels.workspace == super::super::panels::shell::Workspace::Design
             && !self.panels.home
             && !self.editor.scans.ready().is_empty();
-        if self.editor.show_mode || !(self.live.camera_hold.is_some() || mapping) {
+        if !(self.live.camera_hold.is_some() || self.live.camera_warm_until.is_some() || mapping) {
             return;
         }
         if let Some(device) = self.camera_device() {

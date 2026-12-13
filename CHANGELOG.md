@@ -6,6 +6,19 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-13
+
+### Added
+- **Unified Room Calibration Studio & Scan Isolation (Phase 4)**:
+  - Unified `optical_scan_active()` isolation gating across scan patterns, outline alignment, controller beacon scans, glare checks, and close-up checks — suspending heavy panel trees, ambient light syncing, background sources, vision workers, companion updates, and 30fps caps during optical capture.
+  - Added Step 0 Async Camera Pre-Flight checks (`Room Calibration Studio` modal with `Quick Scan` and `Verify & Refine` tracks), plain-English camera error recovery (`Busy by Zoom/OBS`, `Frozen USB`, `Wi-Fi offline` + Retry / Switch Cam / Manual 4-corner pin), and a 15-second warm-camera grace window (`camera_warm_until`) across Setup -> Scan transitions.
+  - Consolidated duplicate surface/projector verification controls into `Room Calibration Studio` (`Quick Scan` skips automatic closeups by default via `scan_closeups = false`, with explicit `"Sharpen unsure spots"` opt-in and collapsible raw diagnostics).
+
+### Fixed
+- **Live Glare Check & Quick Scan Entry**:
+  - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
+  - Fixed `quick_scan_room` to auto-place unplaced displays and `quick_room_effect` to open floating projector windows so room effects like `Snow that settles` appear immediately.
+
 ## [0.12.0] - 2026-12-13
 
 ### Added

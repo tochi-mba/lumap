@@ -518,6 +518,23 @@ impl LumapApp {
         }
     }
 
+    /// Manually runs close-up scans for unsure regions on all ready scanned projectors.
+    pub(crate) fn sharpen_unsure_spots(&mut self, now: Instant) -> Result<(), String> {
+        let ids: Vec<String> = self
+            .editor
+            .scans
+            .ready()
+            .into_iter()
+            .map(|s| s.projector.clone())
+            .collect();
+        if ids.is_empty() {
+            return Err("Scan the room first before sharpening unsure spots.".into());
+        }
+        let (planned, left_out) = self.plan_closeups(&ids);
+        let manual = !self.panels.scan_sheet;
+        self.start_closeups(planned, left_out, None, manual, now)
+    }
+
     /// Moves the close-up checks on; once a frame.
     pub(crate) fn tick_closer(&mut self, now: Instant) {
         if !self.live.closer.active {
