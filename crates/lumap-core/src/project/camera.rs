@@ -86,7 +86,7 @@ impl CameraKind {
         }
     }
 
-    /// Stream key passed to [`lumap_sources::camera::backend`] and [`lumap_sources::camera::shared`].
+    /// Stream key passed to `lumap_sources::camera::backend` and `lumap_sources::camera::shared`.
     ///
     /// USB/virtual devices pass their device string unchanged; [`Self::ActionCam`] normalises
     /// to `actioncam://host:port` and includes `?bind=<ipv4>` when `adapter` holds an IPv4
