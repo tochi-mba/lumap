@@ -32,6 +32,8 @@ mod thumbs;
 #[cfg(test)]
 mod ui_tests;
 mod wall;
+mod wall_sim;
+mod wall_sim_paint;
 
 pub use lumap_session::resume::{resume, Resumed};
 pub use lumap_session::{
@@ -248,8 +250,11 @@ pub struct LumapApp {
     last_power_reading: lumap_sources::live_input::device_status::Reading,
     /// Last recovery signature written via `recover::note` to avoid per-frame clones/locks.
     last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
-    /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len())` used to prune GPU caches.
-    last_prune_key: (u64, usize, usize, usize),
+    /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len(), wall_sim_open)`
+    /// used to prune GPU caches.
+    last_prune_key: (u64, usize, usize, usize, bool),
+    /// Offline Simulated Wall Mini-Window runtime state.
+    pub(crate) wall_sim: wall_sim::WallSimState,
 }
 
 impl LumapApp {
@@ -322,7 +327,8 @@ impl LumapApp {
             power_checked_at: None,
             last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
             last_resume: None,
-            last_prune_key: (0, 0, 0, 0),
+            last_prune_key: (0, 0, 0, 0, false),
+            wall_sim: wall_sim::WallSimState::default(),
         }
         .on_initial_workspace()
     }
@@ -666,55 +672,73 @@ impl eframe::App for LumapApp {
             crate::recover::note(resume);
         }
         self.frame(ui);
+        self.prune_gpu_caches(frame);
+    }
+}
+
+impl LumapApp {
+    fn prune_gpu_caches(&mut self, frame: &mut eframe::Frame) {
         let prune_key = (
             self.editor.sources_epoch,
             self.editor.project.surfaces.len(),
             self.editor.project.outputs.len(),
             self.editor.open_outputs.len(),
+            self.wall_sim.open,
         );
-        if prune_key != self.last_prune_key {
-            self.last_prune_key = prune_key;
-            if let Some(render_state) = frame.wgpu_render_state() {
-                let mut renderer = render_state.renderer.write();
-                if let Some(gpu) = renderer.callback_resources.get_mut::<GpuRenderer>() {
-                    gpu.retain_sources(|id| {
-                        self.editor.project.sources.iter().any(|s| s.id == id)
-                            || id.starts_with(lumap_core::project::OWN_SOURCE)
-                            || id == lumap_core::game::GAME_SOURCE_ID
-                            || id == lumap_core::companion::COMPANION_SOURCE_ID
-                    });
-                    gpu.retain_surfaces(|id| {
-                        self.editor.project.surfaces.iter().any(|s| s.id == id)
-                            || id.starts_with("__")
-                    });
-                    gpu.retain_targets(|k| {
-                        if let Some(o) = k.strip_prefix("output:") {
-                            self.editor.open_outputs.iter().any(|id| id == o)
-                        } else if let Some(o) =
-                            k.strip_prefix("focus:").or(Some(k)).and_then(|rest| {
-                                rest.strip_prefix("preview:")
-                                    .or_else(|| rest.strip_prefix("stage:"))
-                            })
-                        {
-                            self.editor.project.outputs.iter().any(|out| out.id == o)
-                        } else {
-                            true
-                        }
-                    });
+        if prune_key == self.last_prune_key {
+            return;
+        }
+        self.last_prune_key = prune_key;
+        let Some(render_state) = frame.wgpu_render_state() else {
+            return;
+        };
+        let mut renderer = render_state.renderer.write();
+        if let Some(gpu) = renderer.callback_resources.get_mut::<GpuRenderer>() {
+            gpu.retain_sources(|id| {
+                self.editor.project.sources.iter().any(|s| s.id == id)
+                    || id.starts_with(lumap_core::project::OWN_SOURCE)
+                    || id == lumap_core::game::GAME_SOURCE_ID
+                    || id == lumap_core::companion::COMPANION_SOURCE_ID
+            });
+            gpu.retain_surfaces(|id| {
+                self.editor.project.surfaces.iter().any(|s| s.id == id) || id.starts_with("__")
+            });
+            gpu.retain_targets(|k| {
+                if let Some(o) = k.strip_prefix("output:") {
+                    self.editor.open_outputs.iter().any(|id| id == o)
+                } else if let Some(o) = k.strip_prefix("wallsim:") {
+                    self.wall_sim.open && self.editor.project.outputs.iter().any(|out| out.id == o)
+                } else if let Some(o) = k.strip_prefix("focus:").or(Some(k)).and_then(|rest| {
+                    rest.strip_prefix("preview:")
+                        .or_else(|| rest.strip_prefix("stage:"))
+                }) {
+                    self.editor.project.outputs.iter().any(|out| out.id == o)
+                } else {
+                    true
                 }
-                if let Some(blur) = renderer
-                    .callback_resources
-                    .get_mut::<lumap_render::focus::gpu::FocusBlur>()
-                {
-                    blur.retain_targets(|k| {
-                        self.editor
-                            .project
-                            .outputs
-                            .iter()
-                            .any(|o| k.ends_with(&format!(":{}", o.id)))
-                    });
+            });
+        }
+        if let Some(blur) = renderer
+            .callback_resources
+            .get_mut::<lumap_render::focus::gpu::FocusBlur>()
+        {
+            blur.retain_targets(|k| {
+                if let Some(o) = k.strip_prefix("wallsim:") {
+                    self.wall_sim.open && self.editor.project.outputs.iter().any(|out| out.id == o)
+                } else {
+                    self.editor
+                        .project
+                        .outputs
+                        .iter()
+                        .any(|o| k.ends_with(&format!(":{}", o.id)))
                 }
-            }
+            });
+        }
+        if let Some(sim_gpu) = renderer
+            .callback_resources
+            .get_mut::<lumap_render::wall_sim::WallSimGpu>()
+        {
+            sim_gpu.retain_targets(|k| self.wall_sim.open && k == "wallsim:main");
         }
     }
 }

@@ -253,6 +253,7 @@ impl LumapApp {
         panels::lab_progress::overlay(ctx, &mut self.panels, &mut actions, now);
         panels::follow_wizard::overlay(ctx, &mut self.panels, &mut actions);
         panels::shell::toasts(ctx, &self.editor, &mut self.panels, now);
+        self.show_wall_sim(ctx, now, &mut actions);
         self.run_actions(actions, ctx);
         self.drop_hover = ctx.input(|i| !i.raw.hovered_files.is_empty());
         if self.drop_hover {
@@ -455,6 +456,7 @@ impl LumapApp {
         self.panels.room_light = self.editor.room_light;
         self.panels.glare_reports = self.live.glare_reports.clone();
         self.panels.moved_alert = self.live.moved_alert.clone();
+        self.sync_wall_sim_runtime(now);
         self.live.assistant.tick();
         self.tick_playlist(now);
         self.pace.done(pace::Part::Camera, Instant::now());
@@ -487,6 +489,7 @@ impl LumapApp {
             if self.editor.pending.is_some() || self.panels.help {
                 panels::dialogs(&ctx, &mut self.editor, &mut self.panels, &mut actions);
             }
+            self.show_wall_sim(&ctx, now, &mut actions);
             self.run_actions(actions, &ctx);
         } else if self.panels.home {
             self.home_frame(ui, &ctx, now);
@@ -532,6 +535,8 @@ impl LumapApp {
             || self.editor.reveal.is_some()
             || self.vision.is_some()
             || self.record.active()
+            || self.wall_sim.open
+            || self.editor.scans.any_loading()
             || (self.live.gamepad.is_some() && self.editor.game.gamepad_state.connected)
         {
             ctx.request_repaint_after(Duration::from_millis(frame_ms));
@@ -542,6 +547,15 @@ impl LumapApp {
         // of it when a frame asks: keep frames coming while one is wanted and not yet running.
         if let Some(soon) = self.camera.look_again(now) {
             ctx.request_repaint_after(soon);
+        }
+    }
+
+    fn sync_wall_sim_runtime(&mut self, now: Instant) {
+        self.panels.wall_sim_open = self.wall_sim.open;
+        self.panels.wall_sim_prompt =
+            super::wall_sim::should_prompt_wall_sim(&self.editor, &self.monitors, &self.wall_sim);
+        if self.wall_sim.open && self.live.gamepad.is_none() {
+            let _ = self.resolve_lightbar_target(now);
         }
     }
 

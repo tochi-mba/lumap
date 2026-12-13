@@ -219,6 +219,7 @@ pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
         &[
             ("Space", "GO: fade to the next cue"),
             ("F10", "Go live without the check"),
+            ("Ctrl+Shift+M", "Toggle Simulated Wall Mini-Window"),
             ("Escape twice", "Leave show mode"),
         ],
     ),

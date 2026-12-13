@@ -234,7 +234,7 @@ fn popover_area(
                 ui.set_width(max_w);
                 popover_header(ui, editor, state);
                 ui.add_space(6.0);
-                popover_wall_actions(ui, editor, actions);
+                popover_wall_actions(ui, editor, state, actions);
                 ui.separator();
                 popover_monitor_list(ui, editor, monitors, editor_monitor, actions);
                 ui.separator();
@@ -267,7 +267,12 @@ fn popover_header(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState) {
     });
 }
 
-fn popover_wall_actions(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+fn popover_wall_actions(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     let open = !editor.open_outputs.is_empty();
     let held = editor.stage.wall_held;
     let blackout = editor.project.blackout;
@@ -348,6 +353,21 @@ fn popover_wall_actions(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Ac
         {
             let now = editor.sources.time();
             editor.toggle_blackout(now);
+        }
+        if ui
+            .selectable_label(
+                state.wall_sim_open,
+                if state.wall_sim_open {
+                    "Close Wall Sim"
+                } else {
+                    "Open Wall Sim"
+                },
+            )
+            .on_hover_text("Toggle Offline Simulated Wall Mini-Window (Ctrl+Shift+M)")
+            .clicked()
+        {
+            actions.toggle_wall_sim = true;
+            state.output_popover_open = false;
         }
     });
 }

@@ -66,6 +66,11 @@ enum CommandOp {
     OpenSaveSpot,
     GoLive,
     ToggleProjectors,
+    ToggleWallSim,
+    WallSimToggleHost,
+    WallSimSplitWipe,
+    WallSimRaw,
+    WallSimAllProjectors,
     Save,
     ScanAll,
     OpenCalibrationStudio,
@@ -395,6 +400,36 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
             None,
             None,
         ),
+        (
+            "Wall Sim: Toggle Simulated Wall Mini-Window",
+            CommandOp::ToggleWallSim,
+            Some("Ctrl+Shift+M"),
+            None,
+        ),
+        (
+            "Wall Sim: Pop out / dock Mini-Window",
+            CommandOp::WallSimToggleHost,
+            None,
+            None,
+        ),
+        (
+            "Wall Sim: Compare Raw vs Simulated Wall (Split Wipe)",
+            CommandOp::WallSimSplitWipe,
+            None,
+            None,
+        ),
+        (
+            "Wall Sim: Show Raw Projector output",
+            CommandOp::WallSimRaw,
+            None,
+            None,
+        ),
+        (
+            "Wall Sim: Show All Projectors on scanned room",
+            CommandOp::WallSimAllProjectors,
+            None,
+            None,
+        ),
         ("Save show", CommandOp::Save, Some("Ctrl+S"), None),
         ("Save room spot…", CommandOp::OpenSaveSpot, None, None),
         ("Settings…", CommandOp::OpenSettings, None, None),
@@ -608,6 +643,15 @@ fn execute(
         CommandOp::OpenSaveSpot => state.open_save_mapping(&editor.project.name),
         CommandOp::GoLive => state.golive = true,
         CommandOp::ToggleProjectors => actions.toggle_projectors = true,
+        CommandOp::ToggleWallSim => actions.toggle_wall_sim = true,
+        CommandOp::WallSimToggleHost => actions.wall_sim_toggle_host = true,
+        CommandOp::WallSimSplitWipe => {
+            actions.wall_sim_mode = Some(crate::settings::WallSimModeSetting::SplitWipeCompare);
+        }
+        CommandOp::WallSimRaw => {
+            actions.wall_sim_mode = Some(crate::settings::WallSimModeSetting::RawProjector);
+        }
+        CommandOp::WallSimAllProjectors => actions.wall_sim_all_projectors = true,
         CommandOp::Save => actions.save = true,
         CommandOp::ScanAll => actions.scan = Some((crate::editor::scan::Kind::Full, None)),
         CommandOp::OpenCalibrationStudio => {

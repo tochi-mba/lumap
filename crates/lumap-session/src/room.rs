@@ -36,6 +36,8 @@ pub struct Inputs {
     /// True when hand paint is driven by its own dedicated drawing camera (`draw_device`) rather
     /// than the wall camera that captured `scan`.
     pub own_camera: bool,
+    /// Offline virtual pointer injected from the Simulated Wall Mini-Window (`(uv, is_light_spot)`).
+    pub sim_pointer: Option<([f32; 2], bool)>,
 }
 
 /// Paint canvases cleared from OSC, MIDI, a gesture or a button, by source id.
@@ -349,8 +351,15 @@ fn to_source(scan: &ScanData, cam: Vec2, size: (u32, u32)) -> Option<Vec2> {
     ))
 }
 
-/// Where the pen is: the tracked light, or a pinching hand's fingertips.
+/// Where the pen is: the tracked light, a pinching hand's fingertips, or an offline simulated
+/// light pointer from the Simulated Wall Mini-Window.
 fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<Vec2> {
+    if let Some(([u, v], true)) = inputs.sim_pointer {
+        return Some(Vec2::new(
+            (f64::from(u) * f64::from(size.0)).clamp(0.0, f64::from(size.0.saturating_sub(1))),
+            (f64::from(v) * f64::from(size.1)).clamp(0.0, f64::from(size.1.saturating_sub(1))),
+        ));
+    }
     let vision = inputs.vision.as_ref()?;
     let seen = vision.seen.lock().unwrap_or_else(PoisonError::into_inner);
     match input {
@@ -412,11 +421,28 @@ pub fn map_hand_to_projector(
     })
 }
 
-/// People's shadows in source pixels (empty without a scan or a camera).
+/// People's shadows (or offline Simulated Wall shadow brush) in source pixels.
 fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
     let (w, h) = size;
     let wants = matches!(kind, SourceKind::Room { effect, .. } if effect.needs_camera());
-    let (Some(scan), Some(vision), true) = (&inputs.scan, &inputs.vision, wants) else {
+    if !wants {
+        return Gray::new(w, h);
+    }
+    if let Some(([u, v], false)) = inputs.sim_pointer {
+        let has_live = inputs.vision.as_ref().is_some_and(|vis| {
+            inputs.scan.as_ref().is_some_and(|s| {
+                vis.seen
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .shadows
+                    .contains_key(&s.projector)
+            })
+        });
+        if !has_live {
+            return sim_shadow_blob(w, h, u, v);
+        }
+    }
+    let (Some(scan), Some(vision)) = (&inputs.scan, &inputs.vision) else {
         return Gray::new(w, h);
     };
     let mask = vision
@@ -436,6 +462,28 @@ fn shadow_mask(inputs: &Inputs, kind: &SourceKind, size: (u32, u32)) -> Gray {
     shadow::to_projector(&mask, w, h, &|p: Vec2| {
         scan.map.sample(Vec2::new(p.x * sx, p.y * sy))
     })
+}
+
+fn sim_shadow_blob(w: u32, h: u32, u: f32, v: f32) -> Gray {
+    let mut out = Gray::new(w, h);
+    let cx = f64::from(u.clamp(0.0, 1.0)) * f64::from(w.max(1));
+    let cy = f64::from(v.clamp(0.0, 1.0)) * f64::from(h.max(1));
+    let r = f64::from(w.max(h).max(1)) * 0.048;
+    let r2 = r * r;
+    let x0 = (cx - r).floor().max(0.0) as u32;
+    let y0 = (cy - r).floor().max(0.0) as u32;
+    let x1 = ((cx + r).ceil() as u32).min(w);
+    let y1 = ((cy + r).ceil() as u32).min(h);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let dx = f64::from(x) + 0.5 - cx;
+            let dy = f64::from(y) + 0.5 - cy;
+            if dx * dx + dy * dy <= r2 {
+                out.set(x, y, 255);
+            }
+        }
+    }
+    out
 }
 
 /// Projector-resolution edges shrunk to the source size, keeping thin lines.
@@ -582,9 +630,15 @@ fn put(out: &mut Rgba, x: i64, y: i64, v: [u8; 4]) {
 pub struct Runtime {
     attached: HashMap<String, (SourceKind, Arc<Mutex<Inputs>>)>,
     epoch: Option<u64>,
+    sim_pointer: Option<(String, [f32; 2], bool)>,
 }
 
 impl Runtime {
+    /// Sets an offline virtual shadow/light pointer from the Simulated Wall Mini-Window
+    /// (`(projector_id, normalized_uv, is_light_spot)`).
+    pub fn set_sim_pointer(&mut self, pointer: Option<(String, [f32; 2], bool)>) {
+        self.sim_pointer = pointer;
+    }
     /// Attaches a live source for every room and paint source of the show (again after the
     /// sources were reopened), and keeps each one's inputs current.
     pub fn sync(&mut self, editor: &mut super::Editor, vision: Option<&Arc<VisionShared>>) {
@@ -622,10 +676,16 @@ impl Runtime {
                 }
             ) && !draw_dev.is_empty()
                 && scan.as_ref().is_none_or(|s| s.stats.camera != draw_dev);
+            let sim_pointer = self
+                .sim_pointer
+                .as_ref()
+                .filter(|(p, _, _)| *p == projector)
+                .map(|(_, uv, spot)| (*uv, *spot));
             let inputs = Inputs {
                 scan,
                 vision: vision.cloned(),
                 own_camera,
+                sim_pointer,
             };
             let same_kind = self
                 .attached
@@ -793,6 +853,7 @@ mod tests {
             scan: None,
             vision: Some(shared),
             own_camera: true,
+            sim_pointer: None,
         };
         let pt = pen_position(&inputs, PaintInput::Hand, (600, 300)).unwrap();
         assert!(

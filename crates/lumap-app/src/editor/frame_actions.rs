@@ -14,6 +14,7 @@ impl LumapApp {
         self.run_preference_actions(&actions);
         self.run_camera_actions(&actions);
         self.run_lab_check_actions(&actions, Instant::now());
+        self.run_wall_sim_actions(&actions);
         if actions.save {
             self.save();
         }
@@ -386,6 +387,13 @@ impl LumapApp {
             if self.editor.open_outputs.is_empty() {
                 self.open_placed_output_windows();
             }
+            if self.editor.open_outputs.is_empty() {
+                self.wall_sim.open = true;
+                self.panels.wall_sim_open = true;
+                self.editor.status =
+                    "No projector plugged in — playing Room Breaker in Simulated Wall Mini-Window."
+                        .into();
+            }
         }
         if actions.quick_open_ambient {
             self.panels.home = false;
@@ -554,6 +562,45 @@ impl LumapApp {
         self.arranged_for = None;
         self.panels.home = false;
         self.set_initial_workspace();
+    }
+
+    fn run_wall_sim_actions(&mut self, actions: &panels::Actions) {
+        if actions.toggle_wall_sim {
+            self.wall_sim.open = !self.wall_sim.open;
+            self.panels.wall_sim_open = self.wall_sim.open;
+        }
+        if let Some(open) = actions.open_wall_sim {
+            self.wall_sim.open = open;
+            self.panels.wall_sim_open = open;
+        }
+        if let Some(mode) = actions.wall_sim_mode {
+            self.settings.wall_sim.mode = mode;
+            self.wall_sim.open = true;
+            self.panels.wall_sim_open = true;
+            self.settings.save();
+        }
+        if actions.wall_sim_toggle_host {
+            use crate::settings::WallSimHost;
+            self.settings.wall_sim.host = match self.settings.wall_sim.host {
+                WallSimHost::EmbeddedPip => WallSimHost::DetachedViewport,
+                WallSimHost::DetachedViewport => WallSimHost::EmbeddedPip,
+            };
+            self.wall_sim.open = true;
+            self.panels.wall_sim_open = true;
+            self.settings.save();
+        }
+        if actions.wall_sim_all_projectors {
+            self.wall_sim.view = super::wall_sim::WallSimView::AllProjectors(
+                panels::steps::map_views::SeenFrom::MainCamera,
+            );
+            self.wall_sim.open = true;
+            self.panels.wall_sim_open = true;
+        }
+        if actions.dismiss_wall_sim_prompt {
+            self.wall_sim.prompt_dismissed_for = Some(super::wall_sim::prompt_project_key(
+                self.editor.path.as_deref(),
+            ));
+        }
     }
 }
 

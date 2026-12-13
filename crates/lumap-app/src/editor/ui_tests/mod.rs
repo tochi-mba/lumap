@@ -210,6 +210,7 @@ mod startup_tests;
 mod status_tests;
 mod turn_tests;
 mod update_tests;
+mod wall_sim_tests;
 
 /// Renders the welcome screen and the editor on the demo project to `docs/images/`, through
 /// the same harness the UI tests use, so the README and the website show the real app. Ignored

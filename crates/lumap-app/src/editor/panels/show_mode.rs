@@ -214,6 +214,13 @@ pub fn show_mode_screen(
                             } else if ui.button("Record show").clicked() {
                                 editor.record_ask = Some(Ask::Start);
                             }
+                            if ui
+                                .selectable_label(state.wall_sim_open, "Wall Sim")
+                                .on_hover_text("Toggle Simulated Wall Mini-Window (Ctrl+Shift+M)")
+                                .clicked()
+                            {
+                                actions.toggle_wall_sim = true;
+                            }
                         });
                     });
 

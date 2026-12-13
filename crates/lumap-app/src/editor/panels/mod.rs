@@ -232,6 +232,18 @@ pub struct Actions {
     pub closer_unsure: bool,
     /// Fallback from camera errors: close scan studio and switch to manual 4-corner pin.
     pub manual_corner_pin: bool,
+    /// Toggle the Offline Simulated Wall Mini-Window (`Ctrl+Shift+M` or Top Bar `"Wall Sim"`).
+    pub toggle_wall_sim: bool,
+    /// Open (`Some(true)`) or close (`Some(false)`) the Simulated Wall Mini-Window.
+    pub open_wall_sim: Option<bool>,
+    /// Switch Simulated Wall Mini-Window composite mode.
+    pub wall_sim_mode: Option<crate::settings::WallSimModeSetting>,
+    /// Toggle Embedded `PiP` <-> Detached OS Window host for Simulated Wall Mini-Window.
+    pub wall_sim_toggle_host: bool,
+    /// Switch Simulated Wall Mini-Window to `AllProjectors(MainCamera)` view and open it.
+    pub wall_sim_all_projectors: bool,
+    /// Dismiss the unplugged-projector Wall Sim prompt pill for the active project.
+    pub dismiss_wall_sim_prompt: bool,
 }
 
 /// Active sub-tab in the unified Surface Inspector (`Content` | `Transform` | `Masks & Pins`).
@@ -433,6 +445,10 @@ pub struct PanelState {
     pub walkaround: super::scan::walkaround::WalkaroundState,
     /// Guided 2nd-camera placement-by-light wizard state.
     pub place_by_light: scan::place_by_light::PlaceByLightState,
+    /// Mirror of `wall_sim.open` for Top Bar pill, Show Mode deck, and popover labels.
+    pub wall_sim_open: bool,
+    /// True when an unplugged projector should show the Simulated Wall prompt bar.
+    pub wall_sim_prompt: bool,
 }
 
 impl Default for PanelState {
@@ -524,6 +540,8 @@ impl Default for PanelState {
             cameras_ui: steps::camera::CamerasUiState::default(),
             walkaround: super::scan::walkaround::WalkaroundState::default(),
             place_by_light: scan::place_by_light::PlaceByLightState::default(),
+            wall_sim_open: false,
+            wall_sim_prompt: false,
         }
     }
 }

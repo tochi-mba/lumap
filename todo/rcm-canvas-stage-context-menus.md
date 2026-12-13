@@ -4,7 +4,7 @@ title: Add right-click context menus for Canvas surfaces, corners/masks, empty c
 status: open
 priority: 2
 area: canvas
-files: [crates/lumap-app/src/editor/canvas/mod.rs, crates/lumap-app/src/editor/canvas/interaction.rs, crates/lumap-app/src/editor/stage.rs, crates/lumap-app/src/editor/panels/steps/map_actions.rs]
+files: [crates/lumap-app/src/editor/canvas.rs, crates/lumap-app/src/editor/stage.rs, crates/lumap-app/src/editor/panels/steps/map_actions.rs]
 depends: []
 added: 2026-12-13
 ---

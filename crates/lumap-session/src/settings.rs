@@ -59,6 +59,97 @@ pub struct Settings {
     /// Studio disclosure complexity preference (`Starter` hides low-frequency tuning cleanly).
     #[serde(default)]
     pub ui_mode: UiMode,
+    /// Offline Simulated Wall Mini-Window defaults (`EmbeddedPip` vs detached viewport, lighting).
+    #[serde(default)]
+    pub wall_sim: WallSimSettings,
+}
+
+/// Host mode for the Offline Simulated Wall Mini-Window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WallSimHost {
+    /// Floating Picture-in-Picture overlay inside the main lumap window.
+    #[default]
+    EmbeddedPip,
+    /// Separate OS viewport window (or embedded fallback in headless UI tests).
+    DetachedViewport,
+}
+
+/// Persisted composite mode for the Offline Simulated Wall Mini-Window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WallSimModeSetting {
+    /// Physical wall albedo + additive light + cast shadows + controller glow.
+    #[default]
+    SimulatedWall,
+    /// Raw black-backed projector output without wall photo simulation.
+    RawProjector,
+    /// Split-screen wipe comparing bare room photo against simulated projection.
+    SplitWipeCompare,
+}
+
+/// How the Offline Simulated Wall Mini-Window chooses room ambient lighting level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AmbientLightMode {
+    /// Use the black-frame room brightness measured during calibration.
+    MeasuredFromScan,
+    /// Use the user's custom Darkness / Daylight slider (`0%` midnight .. `100%` daylight).
+    #[default]
+    CustomSlider,
+}
+
+/// Persisted user preferences for the Offline Simulated Wall Mini-Window.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct WallSimSettings {
+    /// Embedded floating `PiP` inside the editor or detached OS window.
+    pub host: WallSimHost,
+    /// Keep detached OS window above other desktop windows.
+    pub always_on_top: bool,
+    /// Lock resize proportions to the simulated wall or projector aspect ratio.
+    pub aspect_locked: bool,
+    /// Composite preview mode (`SimulatedWall`, `RawProjector`, `SplitWipeCompare`).
+    pub mode: WallSimModeSetting,
+    /// Custom ambient lighting level (`0.0` midnight .. `1.0` daylight).
+    pub room_ambient: f32,
+    /// Measured scan room light vs custom Darkness / Daylight slider.
+    pub ambient_source: AmbientLightMode,
+    /// Apply measured `RoomOptics` focus blur, cast shadows, and ambient washout.
+    pub optics_sim: bool,
+    /// Composite virtual controller lightbar glow on the wall photo.
+    pub show_controller_glow: bool,
+    /// Draw interactive corner handles in Raw Projector mode.
+    pub show_handles: bool,
+    /// Mirror frozen Hold Wall snapshot (`output_scene`) instead of live canvas drafts.
+    pub follow_hold_wall: bool,
+    /// Last detached OS window outer position (`x, y` points).
+    pub detached_pos: Option<[f32; 2]>,
+    /// Last detached OS window size (`width, height` points).
+    pub detached_size: [f32; 2],
+    /// Last Embedded `PiP` normalized position & size (`[x, y, w, h]`).
+    pub pip_rect: Option<[f32; 4]>,
+}
+
+impl Default for WallSimSettings {
+    fn default() -> Self {
+        Self {
+            host: WallSimHost::EmbeddedPip,
+            always_on_top: true,
+            aspect_locked: true,
+            mode: WallSimModeSetting::SimulatedWall,
+            room_ambient: 0.15,
+            ambient_source: AmbientLightMode::CustomSlider,
+            optics_sim: true,
+            show_controller_glow: true,
+            show_handles: false,
+            follow_hold_wall: true,
+            detached_pos: None,
+            detached_size: [560.0, 340.0],
+            pip_rect: None,
+        }
+    }
 }
 
 /// Complexity disclosure mode for the 5-workspace shell (`Starter` vs `Studio`).
@@ -342,6 +433,7 @@ impl Default for Settings {
             power: PowerSettings::default(),
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,
+            wall_sim: WallSimSettings::default(),
         }
     }
 }

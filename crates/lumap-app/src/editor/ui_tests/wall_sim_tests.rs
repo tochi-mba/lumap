@@ -1,0 +1,187 @@
+use super::super::scan::ScanData;
+use super::super::wall_sim::{pin_virtual_controller, SimTouchMode, WallSimView};
+use super::*;
+use crate::editor::panels::Actions;
+use crate::settings::{AmbientLightMode, WallSimHost, WallSimModeSetting, WallSimSettings};
+use lumap_vision::correspondence::Correspondence;
+use lumap_vision::{Gray, Rgba};
+
+fn scanned_unplugged_editor() -> (Editor, String) {
+    let mut editor = Editor::new(demo_project(), None);
+    let out_id = editor.project.outputs[0].id.clone();
+    let (w, h) = (32u32, 24u32);
+    let mut proj = vec![[f32::NAN, f32::NAN]; (w * h) as usize];
+    for y in 0..h {
+        for x in 0..w {
+            proj[(y * w + x) as usize] = [x as f32, y as f32];
+        }
+    }
+    let corr = Correspondence {
+        cam_w: w,
+        cam_h: h,
+        proj_w: w,
+        proj_h: h,
+        proj,
+        confidence: vec![220; (w * h) as usize],
+        band: Vec::new(),
+    };
+    let scan_dir = std::env::temp_dir().join("lumap-wall-sim-test");
+    let scan = ScanData::build(
+        &out_id,
+        scan_dir.clone(),
+        "Main Cam",
+        corr,
+        Gray::from_fn(w, h, |_, _| 210),
+        Gray::from_fn(w, h, |_, _| 18),
+        &Rgba::new(w, h),
+        &lumap_vision::graycode::ScanStats::default(),
+    );
+    editor.project.outputs[0].scan = Some(scan_dir.display().to_string());
+    editor.scans.put(scan);
+    (editor, out_id)
+}
+
+#[test]
+fn top_bar_and_ctrl_shift_m_toggle_wall_sim_everywhere() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+    assert!(!h.state().wall_sim.open);
+
+    click(&mut h, "Wall Sim");
+    assert!(h.state().wall_sim.open);
+    assert!(h.query_by_label("Pop out").is_some());
+
+    // Ctrl+Shift+M closes from Editor.
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::M);
+    settle(&mut h);
+    assert!(!h.state().wall_sim.open);
+
+    // Ctrl+Shift+M opens during built-in Game Mode.
+    h.state_mut().editor.start_builtin_game();
+    settle(&mut h);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::M);
+    settle(&mut h);
+    assert!(h.state().wall_sim.open);
+
+    // Stop game and verify Show Mode button + Ctrl+Shift+M both toggle Wall Sim.
+    h.state_mut().editor.stop_builtin_game();
+    h.state_mut().editor.enter_show_mode();
+    settle(&mut h);
+    assert!(h.state().wall_sim.open);
+    click(&mut h, "Wall Sim");
+    assert!(!h.state().wall_sim.open);
+    h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::M);
+    settle(&mut h);
+    assert!(h.state().wall_sim.open);
+}
+
+#[test]
+fn host_toggle_preserves_state_and_mode_controls_update_settings() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+    h.state_mut().wall_sim.open = true;
+    h.state_mut().wall_sim.split_x = 0.35;
+    settle(&mut h);
+
+    click(&mut h, "Wipe");
+    assert_eq!(
+        h.state().settings.wall_sim.mode,
+        WallSimModeSetting::SplitWipeCompare
+    );
+
+    click(&mut h, "Raw");
+    assert_eq!(
+        h.state().settings.wall_sim.mode,
+        WallSimModeSetting::RawProjector
+    );
+
+    // Pop out to detached fallback window in headless kittest, preserving state.
+    click(&mut h, "Pop out");
+    assert_eq!(
+        h.state().settings.wall_sim.host,
+        WallSimHost::DetachedViewport
+    );
+    assert!(h.state().wall_sim.open);
+    assert_eq!(h.state().wall_sim.split_x, 0.35);
+    assert_eq!(
+        h.state().settings.wall_sim.mode,
+        WallSimModeSetting::RawProjector
+    );
+
+    // Switch back to Embedded PiP via Dock button, then Simulated mode.
+    click(&mut h, "Dock");
+    assert_eq!(h.state().settings.wall_sim.host, WallSimHost::EmbeddedPip);
+    assert!(h.state().wall_sim.open);
+
+    click(&mut h, "Simulated");
+    assert_eq!(
+        h.state().settings.wall_sim.mode,
+        WallSimModeSetting::SimulatedWall
+    );
+
+    // Scan ambient reset button returns ambient_source to MeasuredFromScan.
+    h.state_mut().settings.wall_sim.ambient_source = AmbientLightMode::CustomSlider;
+    click(&mut h, "Scan");
+    assert_eq!(
+        h.state().settings.wall_sim.ambient_source,
+        AmbientLightMode::MeasuredFromScan
+    );
+
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+}
+
+#[test]
+fn unplugged_prompt_opens_and_dismisses_and_offline_game_auto_opens() {
+    let _settings = settings_guard();
+    let (editor, out_id) = scanned_unplugged_editor();
+    let mut h = harness(editor);
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+    // Leave only the operator monitor plugged in so the scanned projector is offline.
+    h.state_mut().monitors.truncate(1);
+    settle(&mut h);
+
+    assert!(h.query_by_label("Open Wall Sim").is_some());
+    click(&mut h, "Dismiss");
+    assert!(h.query_by_label("Open Wall Sim").is_none());
+
+    // Reset prompt dismissal and accept Open Wall Sim.
+    h.state_mut().wall_sim.prompt_dismissed_for = None;
+    settle(&mut h);
+    click(&mut h, "Open Wall Sim");
+    assert!(h.state().wall_sim.open);
+
+    // Offline quick_play_game auto-opens Wall Sim when no placed projector window opens.
+    h.state_mut().wall_sim.open = false;
+    h.state_mut().editor.open_outputs.clear();
+    let actions = Actions {
+        quick_play_game: true,
+        ..Actions::default()
+    };
+    let ctx = h.ctx.clone();
+    h.state_mut().run_actions(actions, &ctx);
+    settle(&mut h);
+    assert!(h.state().editor.builtin_game_active());
+    assert!(h.state().wall_sim.open);
+
+    // Cycle Sim touch tool and inject pointer into room::Runtime without panic.
+    assert_eq!(h.state().wall_sim.sim_touch_mode, SimTouchMode::Off);
+    click(&mut h, "Sim: Off");
+    assert_eq!(h.state().wall_sim.sim_touch_mode, SimTouchMode::ShadowBlob);
+    click(&mut h, "Sim: Shadow");
+    assert_eq!(h.state().wall_sim.sim_touch_mode, SimTouchMode::LightSpot);
+
+    h.state_mut().wall_sim.sim_pointer = Some((out_id.clone(), [0.4, 0.5], false));
+    settle(&mut h);
+
+    // Virtual controller pin maps view coordinates onto project controller_location.
+    pin_virtual_controller(
+        &mut h.state_mut().editor,
+        &WallSimView::SingleProjector(out_id),
+        [0.5, 0.5],
+    );
+    assert!(h.state().editor.project.game.controller_location.is_some());
+
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+}

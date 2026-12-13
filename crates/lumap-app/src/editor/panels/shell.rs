@@ -221,6 +221,41 @@ fn top_controls_items(
         actions,
     );
 
+    let sim_btn = ui
+        .add(
+            egui::Button::new(
+                RichText::new("Wall Sim")
+                    .small()
+                    .color(if state.wall_sim_open {
+                        crate::theme::INK
+                    } else {
+                        crate::theme::TEXT
+                    }),
+            )
+            .fill(if state.wall_sim_open {
+                crate::theme::SIGNAL
+            } else {
+                crate::theme::RAISED
+            })
+            .stroke(egui::Stroke::new(
+                1.0,
+                if state.wall_sim_open {
+                    crate::theme::SIGNAL
+                } else {
+                    crate::theme::LINE
+                },
+            )),
+        )
+        .on_hover_text("Simulated Wall Mini-Window (Ctrl+Shift+M)");
+    hint_on_hover(
+        &mut state.info_hint,
+        &sim_btn,
+        "Toggle Offline Simulated Wall Mini-Window to preview your show without a projector.",
+    );
+    if sim_btn.clicked() {
+        actions.toggle_wall_sim = true;
+    }
+
     ui_mode_switch(ui, vp_w, state, actions);
 
     if vp_w >= 1040.0 {

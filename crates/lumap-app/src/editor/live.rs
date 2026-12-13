@@ -567,6 +567,7 @@ impl LumapApp {
         self.watch_camera(now);
         self.followed_camera();
         self.tick_vision(now);
+        self.room.set_sim_pointer(self.wall_sim.sim_pointer.clone());
         let shared = self.vision.as_ref().map(Vision::shared);
         self.room.sync(&mut self.editor, shared.as_ref());
         self.panels.seen = self.vision.as_ref().map(Vision::seen);

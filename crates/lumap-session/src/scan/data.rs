@@ -62,6 +62,8 @@ pub struct ScanData {
     pub unreached: unreached::UnreachedReport,
     /// Auxiliary (`SecondView` and `AudienceView`) decodes saved under `<projector>/views/`.
     pub views: HashMap<String, super::multicam::AuxScanView>,
+    /// Downscaled RGB camera photo (`<= 960 px` wide) captured during the scan, for real-wall simulation.
+    pub camera_preview: Option<Arc<Rgba>>,
     /// Lazily cached 48-cell room optics used by AI Companion safe-map and vision simulation.
     optics_cache: std::sync::OnceLock<Arc<lumap_vision::focus::RoomOptics>>,
 }
@@ -305,6 +307,8 @@ impl ScanData {
         let lit = lumap_vision::framing::check(&white, &black).bounds;
         let features = room_features::extract(&white, &black, &edges, &map);
         let unreached = unreached::compute(&white, &black, lit);
+        let camera_preview =
+            (color.width > 0 && color.height > 0).then(|| Arc::new(downscale_rgba(color, 960)));
         Self {
             projector: projector.to_string(),
             folder,
@@ -325,8 +329,25 @@ impl ScanData {
             features,
             unreached,
             views: HashMap::new(),
+            camera_preview,
             optics_cache: std::sync::OnceLock::new(),
         }
+    }
+
+    /// Full-color camera-space photo (`<= 960 px` wide), falling back to `self.white` grayscale.
+    #[must_use]
+    pub fn camera_photo(&self) -> Arc<Rgba> {
+        if let Some(p) = &self.camera_preview {
+            return Arc::clone(p);
+        }
+        let mut out = Rgba::new(self.white.width.max(1), self.white.height.max(1));
+        for y in 0..self.white.height {
+            for x in 0..self.white.width {
+                let v = self.white.get(x, y);
+                out.set(x, y, [v, v, v, 255]);
+            }
+        }
+        Arc::new(out)
     }
 
     /// Cached 48-cell measured room optics for companion placement and vision simulation.
@@ -700,4 +721,34 @@ impl ScanData {
     }
 }
 
+fn downscale_rgba(src: &Rgba, max_w: u32) -> Rgba {
+    let sw = src.width.max(1);
+    let sh = src.height.max(1);
+    if sw <= max_w {
+        return src.clone();
+    }
+    let dw = max_w.max(1);
+    let dh = ((u64::from(dw) * u64::from(sh)) / u64::from(sw)).max(1) as u32;
+    Rgba::from_fn(dw, dh, |x, y| {
+        let sx = ((u64::from(x) * u64::from(sw)) / u64::from(dw)) as u32;
+        let sy = ((u64::from(y) * u64::from(sh)) / u64::from(dh)) as u32;
+        src.get(sx.min(sw - 1), sy.min(sh - 1))
+    })
+}
+
 pub use super::store::{ScanStore, TURNED};
+
+#[cfg(test)]
+mod data_tests {
+    use super::*;
+
+    #[test]
+    fn downscale_rgba_clamps_width_and_preserves_aspect() {
+        let src = Rgba::from_fn(1920, 1080, |x, _| [u8::from(x > 960) * 200, 120, 80, 255]);
+        let small = downscale_rgba(&src, 960);
+        assert_eq!((small.width, small.height), (960, 540));
+        assert_eq!(small.get(10, 10), [0, 120, 80, 255]);
+        assert_eq!(small.get(900, 10), [200, 120, 80, 255]);
+        assert_eq!(downscale_rgba(&small, 960).width, 960);
+    }
+}

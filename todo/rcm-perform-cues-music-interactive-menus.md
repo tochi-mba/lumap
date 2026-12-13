@@ -4,7 +4,7 @@ title: Polish Perform Cue List RCM and add right-click menus for Music tracks, P
 status: open
 priority: 3
 area: perform
-files: [crates/lumap-app/src/editor/panels/steps/show.rs, crates/lumap-app/src/editor/panels/steps/music.rs, crates/lumap-app/src/editor/panels/steps/game.rs, crates/lumap-app/src/editor/panels/steps/companion.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs]
+files: [crates/lumap-app/src/editor/panels/steps/show.rs, crates/lumap-app/src/editor/panels/steps/game.rs, crates/lumap-app/src/editor/panels/steps/companion_ui.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs]
 depends: []
 added: 2026-12-13
 ---

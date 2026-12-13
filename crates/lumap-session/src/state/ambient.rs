@@ -156,13 +156,17 @@ impl Editor {
             || self.project.outputs.iter().any(|o| o.overlay.is_some())
     }
 
-    /// The cues, the music and then the ambient scene, moved to `now`. Returns how many
-    /// parameters moved, counting a moving ambient fade as one.
+    /// The cues, the music, any background-loaded scans, and then the ambient scene, moved to `now`.
+    /// Returns how many items changed or loaded, counting a moving ambient fade as one.
     pub fn tick_show(&mut self, now: f64) -> usize {
+        let scan_landed = usize::from(self.scans.receive());
+        if scan_landed > 0 {
+            self.invalidate_frame_scenes();
+        }
         let moved = self.tick_cues(now);
         let before = self.ambient.mix();
         let after = self.tick_ambient(now);
-        moved + usize::from((after - before).abs() > 0.0)
+        moved + usize::from((after - before).abs() > 0.0) + scan_landed
     }
 
     /// Today's local sunrise and sunset when the ambient schedule is set to follow the sun.

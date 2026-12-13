@@ -287,6 +287,52 @@ mod tests {
     }
 
     #[test]
+    fn tick_show_drains_background_loaded_scans() {
+        let dir = tempfile::tempdir().unwrap();
+        let scan_dir = dir.path().join("left.scan");
+        let (w, h) = (8u32, 6u32);
+        let corr = lumap_vision::correspondence::Correspondence {
+            cam_w: w,
+            cam_h: h,
+            proj_w: w,
+            proj_h: h,
+            proj: vec![[1.0, 1.0]; (w * h) as usize],
+            confidence: vec![220; (w * h) as usize],
+            band: Vec::new(),
+        };
+        let color = lumap_vision::Rgba::from_fn(w, h, |_, _| [180, 175, 170, 255]);
+        let scan = crate::scan::ScanData::build(
+            "left",
+            scan_dir.clone(),
+            "FakeCam",
+            corr,
+            lumap_vision::Gray::from_fn(w, h, |_, _| 210),
+            lumap_vision::Gray::from_fn(w, h, |_, _| 20),
+            &color,
+            &lumap_vision::graycode::ScanStats::default(),
+        );
+        scan.save(&color).unwrap();
+
+        let mut e = fake_editor();
+        e.path = Some(dir.path().join("show.lumap.toml"));
+        e.edit_named("Set scan folder", |p| {
+            p.outputs[0].scan = Some("left.scan".into());
+        });
+        for _ in 0..100 {
+            let _ = e.tick_show(0.0);
+            if e.scans.get("left").is_some() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(
+            e.scans.get("left").is_some(),
+            "tick_show should drain background ScanData::load into ready slot; err={:?}",
+            e.scans.error("left")
+        );
+    }
+
+    #[test]
     fn coalescing_batching_and_live_rules_preserve_clean_undo_steps() {
         let mut e = fake_editor();
         let before_undo = e.history.undo_len();

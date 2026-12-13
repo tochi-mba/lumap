@@ -149,15 +149,23 @@ impl ScanStore {
                 let _ = tx.send((id, path, result));
             });
         }
-        self.receive();
+        self.sync_done_check();
     }
 
-    /// Takes in scans that finished loading.
-    pub fn receive(&mut self) {
-        let Some((_, rx)) = &self.inbox else { return };
+    fn sync_done_check(&mut self) {
+        let _ = self.receive();
+    }
+
+    /// Takes in scans that finished loading. Returns `true` when at least one scan updated.
+    pub fn receive(&mut self) -> bool {
+        let Some((_, rx)) = &self.inbox else {
+            return false;
+        };
+        let mut any = false;
         while let Ok((id, path, result)) = rx.try_recv() {
             let current = matches!(self.slots.get(&id), Some(Slot::Loading(p)) if *p == path);
             if current {
+                any = true;
                 self.slots.insert(
                     id,
                     match result {
@@ -174,6 +182,7 @@ impl ScanStore {
                 );
             }
         }
+        any
     }
 
     /// Adopts a scan just taken.
