@@ -196,6 +196,26 @@ pub fn surface_panel(
     pins_section(ui, editor, id);
 
     crate::theme::section_header(ui, "Shape");
+    let is_room_view = editor
+        .project
+        .source(&surface.source)
+        .is_some_and(|s| matches!(s.kind, lumap_core::project::SourceKind::RoomView { .. }));
+    if is_room_view {
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.colored_label(crate::theme::LIVE, "Corners locked by Room View");
+            ui.label(
+                RichText::new(
+                    "This surface draws through the whole-room scan mesh rather than corner pins.",
+                )
+                .weak()
+                .small(),
+            );
+            if ui.small_button("Convert to Quad").clicked() {
+                editor.convert_room_view_surface_to_quad(id);
+            }
+        });
+        ui.add_space(4.0);
+    }
     match &surface.warp {
         WarpKind::Quad(_) => {
             ui.label(

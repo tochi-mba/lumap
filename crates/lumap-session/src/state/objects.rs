@@ -662,4 +662,49 @@ impl Editor {
         self.commit();
         ok
     }
+
+    /// Inserts or replaces an audience viewpoint (`Project::viewpoints`) in one undo step.
+    pub fn upsert_viewpoint(&mut self, vp: lumap_core::illusion::IllusionViewpoint) {
+        let label = format!("Save viewpoint {}", vp.id);
+        self.edit_named(label, move |p| {
+            if let Some(slot) = p.viewpoints.iter_mut().find(|v| v.id == vp.id) {
+                *slot = vp;
+            } else {
+                p.viewpoints.push(vp);
+            }
+        });
+    }
+
+    /// Removes an audience viewpoint by id in one undo step when present.
+    pub fn remove_viewpoint(&mut self, id: &str) {
+        if !self.project.viewpoints.iter().any(|v| v.id == id) {
+            return;
+        }
+        let target = id.to_string();
+        self.edit_named(format!("Remove viewpoint {target}"), move |p| {
+            p.viewpoints.retain(|v| v.id != target);
+        });
+    }
+
+    /// Converts a surface whose source is `SourceKind::RoomView { content }` back to the inner
+    /// content source with an independent Quad warp (unlocking corner editing) in one undo step.
+    pub fn convert_room_view_surface_to_quad(&mut self, surface_id: &str) -> bool {
+        let Some(src_id) = self.project.surface(surface_id).map(|s| s.source.clone()) else {
+            return false;
+        };
+        let Some(SourceKind::RoomView { content }) = self.project.source(&src_id).map(|s| &s.kind)
+        else {
+            return false;
+        };
+        let inner = content.clone();
+        let target = surface_id.to_string();
+        self.edit_named(format!("Convert {target} to Quad"), move |p| {
+            if let Some(s) = p.surface_mut(&target) {
+                s.source = inner;
+                if let WarpKind::Bezier(b) = &s.warp {
+                    s.warp = WarpKind::Quad(b.outer_quad());
+                }
+            }
+        })
+    }
 }

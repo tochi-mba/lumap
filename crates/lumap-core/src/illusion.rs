@@ -20,6 +20,12 @@ pub struct IllusionViewpoint {
     /// Optional close-up black photo filename inside the scan folder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub black_ref: Option<String>,
+    /// Linked auxiliary `AudienceView` camera id when backed by a live camera slot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_id: Option<String>,
+    /// Azimuth angle (degrees) when captured from a 1-camera Walkaround seat spot.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub azimuth_deg: Option<f32>,
 }
 
 impl IllusionViewpoint {
@@ -116,6 +122,8 @@ mod tests {
             ],
             white_ref: Some("doorway_white.png".into()),
             black_ref: None,
+            camera_id: None,
+            azimuth_deg: None,
         };
         let vp_b = IllusionViewpoint {
             id: "sofa".into(),
@@ -128,6 +136,8 @@ mod tests {
             ],
             white_ref: None,
             black_ref: None,
+            camera_id: Some("audience-1".into()),
+            azimuth_deg: Some(15.0),
         };
         let ca = vp_a.homography().unwrap().map(Vec2::new(0.5, 0.5)).unwrap();
         let cb = vp_b.homography().unwrap().map(Vec2::new(0.5, 0.5)).unwrap();

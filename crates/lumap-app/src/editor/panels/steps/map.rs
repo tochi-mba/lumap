@@ -60,17 +60,18 @@ pub fn toolbar(
             .outputs
             .iter()
             .any(|o| editor.scans.get(&o.id).is_some());
+        // Mutually exclusive 3-way view selector (Output Space, Room Camera Space, Stage Layout).
         if !(workspace == Workspace::Rig && canvas.is_stage()) {
-            // One tab per projector: clicking returns to Projector view and selects that projector.
             for id in &ids {
                 let active =
                     canvas.view == CanvasView::Projector && current.as_deref() == Some(id.as_str());
                 if ui
                     .selectable_label(active, id)
-                    .on_hover_text("Show this projector on the canvas")
+                    .on_hover_text("Show this projector's Output Space on the canvas")
                     .clicked()
                 {
                     canvas.view = CanvasView::Projector;
+                    canvas.seen_from = super::map_views::SeenFrom::Projector;
                     canvas.output = Some(id.clone());
                     editor.selection = Selection::Output(id.clone());
                     editor.extra_selected.clear();
@@ -80,28 +81,31 @@ pub fn toolbar(
                 ui.separator();
             }
         }
-        // Mutually exclusive 3-way view selector.
         if ui
             .selectable_label(canvas.view == CanvasView::Projector, "Projector")
-            .on_hover_text("View the selected projector's output")
+            .on_hover_text("Output Space: edit handles directly in this projector's coordinates")
             .clicked()
         {
             canvas.view = CanvasView::Projector;
+            canvas.seen_from = super::map_views::SeenFrom::Projector;
         }
         if any_scan
             && ui
                 .selectable_label(canvas.view == CanvasView::WholeRoom, "Whole room")
                 .on_hover_text(
-                    "The room as the camera sees it, lit by every scanned projector; click a \
-                     surface to select it",
+                    "Room Camera Space: view the room from a calibrated camera and edit handles \
+                     in camera coordinates",
                 )
                 .clicked()
         {
             canvas.view = CanvasView::WholeRoom;
+            if canvas.seen_from == super::map_views::SeenFrom::Projector {
+                canvas.seen_from = super::map_views::SeenFrom::MainCamera;
+            }
         }
         if ui
             .selectable_label(canvas.view == CanvasView::Stage, "Stage view")
-            .on_hover_text("Every placed projector on your desktop (T)")
+            .on_hover_text("Stage Layout: arrange outputs across your displays (T)")
             .clicked()
         {
             canvas.view = if canvas.view == CanvasView::Stage {
@@ -112,6 +116,9 @@ pub fn toolbar(
         }
 
         let scan = current.as_deref().and_then(|o| editor.scans.get(o));
+        if workspace == Workspace::Design && canvas.view != CanvasView::Stage {
+            super::map_views::seen_from_combo(ui, editor, canvas, current.as_deref());
+        }
         if workspace == Workspace::Design && canvas.view == CanvasView::Projector {
             ui.separator();
             if let Some(out) = current.clone() {
@@ -133,7 +140,6 @@ pub fn toolbar(
                 }
             }
             mappings_toolbar_menu(ui, editor, state, actions);
-            super::map_views::seen_from_combo(ui, editor, canvas, current.as_deref());
             if let Some(scan) = &scan {
                 ui.separator();
                 ui.toggle_value(
@@ -210,7 +216,7 @@ pub fn toolbar(
         }
         if canvas.view != CanvasView::Stage {
             ui.separator();
-            overlays_menu(ui, editor, canvas, scan.as_ref());
+            overlays_menu(ui, editor, canvas, scan.as_ref(), current.as_deref());
             ui.toggle_value(&mut canvas.handles.snap, "Snap")
                 .on_hover_text("Snap corners to the grid, edges and centre (S)");
             ui.toggle_value(&mut editor.edit_on_wall, "Edit on the wall")
@@ -229,31 +235,62 @@ fn overlays_menu(
     editor: &mut Editor,
     canvas: &mut CanvasState,
     scan: Option<&std::sync::Arc<crate::editor::scan::ScanData>>,
+    current_output: Option<&str>,
 ) {
+    let is_room = canvas.view == CanvasView::WholeRoom;
     let has_scan = scan.is_some();
+    let any_scan = editor
+        .project
+        .outputs
+        .iter()
+        .any(|o| editor.scans.get(&o.id).is_some());
     let has_focus = scan.is_some_and(|s| s.sharp.width > 0);
     let has_features = scan.is_some_and(|s| !s.features.is_empty());
     let has_unreached = scan.is_some_and(|s| s.unreached.mask.width > 0);
-    let comp_on = editor.project.companion.enabled;
-    let active_count = [
-        has_scan && canvas.wall_photo,
-        has_scan && canvas.focus.preview,
-        has_focus && canvas.focus.map,
-        has_unreached && canvas.show_unreached,
-        has_features && canvas.show_features,
-        has_scan && canvas.show_found,
-        comp_on && canvas.companion.show_dead_zones,
-        canvas.show_grid,
-    ]
-    .into_iter()
-    .filter(|&b| b)
-    .count();
+    let comp_on = editor.project.companion.enabled
+        && current_output.is_some_and(|o| super::companion_ui::companion_targets_output(editor, o));
+    let active_count = if is_room {
+        usize::from(any_scan && canvas.focus.preview)
+    } else {
+        [
+            has_scan && canvas.wall_photo,
+            has_scan && canvas.focus.preview,
+            has_focus && canvas.focus.map,
+            has_unreached && canvas.show_unreached,
+            has_features && canvas.show_features,
+            has_scan && canvas.show_found,
+            comp_on && canvas.companion.show_dead_zones,
+            canvas.show_grid,
+        ]
+        .into_iter()
+        .filter(|&b| b)
+        .count()
+    };
     let title = if active_count > 0 {
         format!("Overlays ({active_count})")
     } else {
         "Overlays".to_string()
     };
     let menu_resp = ui.menu_button(title, |ui| {
+        if is_room {
+            if any_scan {
+                ui.checkbox(&mut canvas.focus.preview, "Room preview")
+                    .on_hover_text(
+                        "Room Optics Sim: simulates the room's blur, cast shadows, and ambient \
+                         washout from the scan",
+                    );
+                ui.separator();
+            }
+            ui.label(
+                RichText::new(
+                    "Output-space overlays (wall photo, focus map, shadows, features, AI zones, \
+                     grid) are shown in Projector view.",
+                )
+                .weak()
+                .small(),
+            );
+            return;
+        }
         if has_scan {
             ui.checkbox(&mut canvas.wall_photo, "Wall photo")
                 .on_hover_text("What this projector sees, from the camera scan");
@@ -268,8 +305,8 @@ fn overlays_menu(
             }
             ui.checkbox(&mut canvas.focus.preview, "Room preview")
                 .on_hover_text(
-                    "Simulates the room's blur, cast shadows, and ambient washout from the scan. \
-                     Projector windows stay sharp",
+                    "Room Optics Sim: simulates the room's blur, cast shadows, and ambient \
+                     washout from the scan. Projector windows stay sharp",
                 );
             ui.add_enabled_ui(has_focus, |ui| {
                 ui.checkbox(&mut canvas.focus.map, "Focus map")

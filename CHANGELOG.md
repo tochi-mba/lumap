@@ -6,6 +6,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-13
+
+### Added
+- **Honest Viewport Spaces & Unified Viewpoints (Phase 3)**:
+  - Collapsed canvas modes into three mutually exclusive coordinate spaces (`Output Space`, `Room Camera Space: Main | <Aux> | Audience`, and `Stage Layout`) with an explicit always-visible `Room Optics Sim` badge.
+  - Updated `Room Camera Space` to render per-camera photos and exact framing while supporting coalesced Quad and Bezier handle editing honoring surface locks and visibility.
+  - Isolated `Overlays` and `Companion` dead-zone overlays per space and target output, unified `AudienceView` / `IllusionViewpoint` / `Walkaround` seats into `Project::viewpoints`, added `"Corners locked by Room View"` + `"Convert to Quad"` conversion in the surface inspector, and routed default `+ surface` actions to `current_projector()`.
+
 ## [0.11.0] - 2026-12-13
 
 ### Added

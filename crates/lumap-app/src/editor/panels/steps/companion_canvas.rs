@@ -5,6 +5,22 @@ use super::super::super::Editor;
 use eframe::egui::{self, Align2, FontId, Pos2, Rect, Sense, Stroke, Vec2};
 use lumap_core::companion::{CellState, CompanionCommand, DeadZoneReason};
 
+/// True when the AI Companion is configured to project onto `output_id` (or onto the default
+/// first output when `companion.projector` is empty).
+#[must_use]
+pub fn companion_targets_output(editor: &Editor, output_id: &str) -> bool {
+    let target = editor.project.companion.projector.trim();
+    if target.is_empty() {
+        editor
+            .project
+            .outputs
+            .first()
+            .is_some_and(|o| o.id == output_id)
+    } else {
+        target == output_id
+    }
+}
+
 /// Draws the dead-zone heatmap, safe anchor spots, interactive dead-zone handles, and the
 /// draggable AI Companion anchor on the canvas. Returns `true` when pointer input was consumed.
 #[allow(clippy::too_many_lines)]
@@ -14,9 +30,11 @@ pub fn canvas_overlay(
     clip: Rect,
     editor: &mut Editor,
     comp_ui: &mut super::super::super::canvas::CompanionUiState,
+    output_id: &str,
 ) -> bool {
     if !editor.project.companion.enabled
         || !comp_ui.show_dead_zones
+        || !companion_targets_output(editor, output_id)
         || matches!(
             editor.stage_state().companion_status,
             crate::editor::state::stage::CompanionStatus::SuppressedBy(_)

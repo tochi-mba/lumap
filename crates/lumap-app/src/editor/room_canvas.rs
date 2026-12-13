@@ -35,6 +35,7 @@ pub struct RoomCanvas {
     tex: Option<egui::TextureHandle>,
     drawn: Option<Instant>,
     preview: bool,
+    last_seen_from: super::panels::steps::map_views::SeenFrom,
     inflight: Option<mpsc::Receiver<(bool, Rgba)>>,
 }
 
@@ -195,31 +196,48 @@ pub fn outline(warp: &lumap_core::warp::WarpKind) -> Vec<(Vec2, Vec2)> {
         .collect()
 }
 
-/// Where in the camera's picture (0..1) projector point `p` (normalised) of `scan` is seen.
-fn seen(scan: &ScanData, p: Vec2) -> Option<Vec2> {
-    let (pw, ph) = (f64::from(scan.map.proj_w), f64::from(scan.map.proj_h));
-    let c = scan.map.sample(Vec2::new(p.x * pw, p.y * ph))?;
+/// Where in `seen_from`'s camera picture (0..1) projector point `p` (normalised) is seen.
+fn seen_in_view(
+    scan: &ScanData,
+    seen_from: &super::panels::steps::map_views::SeenFrom,
+    viewpoints: &[lumap_core::illusion::IllusionViewpoint],
+    p: Vec2,
+) -> Option<Vec2> {
+    let (corr, map, _, _) =
+        super::panels::steps::map_views::camera_view_for(scan, seen_from, viewpoints)?;
+    let (pw, ph) = (f64::from(map.proj_w), f64::from(map.proj_h));
+    let c = map.sample(Vec2::new(p.x * pw, p.y * ph))?;
     Some(Vec2::new(
-        c.x / f64::from(scan.corr.cam_w.max(1)),
-        c.y / f64::from(scan.corr.cam_h.max(1)),
+        c.x / f64::from(corr.cam_w.max(1)),
+        c.y / f64::from(corr.cam_h.max(1)),
     ))
 }
 
-/// The surface seen at camera point `c` (0..1), topmost first, from the scans of `editor`'s
-/// outputs: the one each scan says lights that place and whose warp holds it.
-pub fn surface_at(editor: &Editor, c: Vec2) -> Option<String> {
+/// The visible surface seen at camera point `c` (0..1) in `seen_from`, topmost first.
+pub fn surface_at_in_view(
+    editor: &Editor,
+    seen_from: &super::panels::steps::map_views::SeenFrom,
+    c: Vec2,
+) -> Option<String> {
     let mut best: Option<(i32, String)> = None;
     for o in &editor.project.outputs {
         let Some(scan) = editor.scans.get(&o.id) else {
             continue;
         };
-        let (cw, ch) = (f64::from(scan.corr.cam_w), f64::from(scan.corr.cam_h));
-        let Some(p) = scan.corr.sample(Vec2::new(c.x * cw, c.y * ch)) else {
+        let Some((corr, _, _, _)) = super::panels::steps::map_views::camera_view_for(
+            &scan,
+            seen_from,
+            &editor.project.viewpoints,
+        ) else {
+            continue;
+        };
+        let (cw, ch) = (f64::from(corr.cam_w), f64::from(corr.cam_h));
+        let Some(p) = corr.sample(Vec2::new(c.x * cw, c.y * ch)) else {
             continue;
         };
         let n = Vec2::new(
-            p.x / f64::from(scan.corr.proj_w.max(1)),
-            p.y / f64::from(scan.corr.proj_h.max(1)),
+            p.x / f64::from(corr.proj_w.max(1)),
+            p.y / f64::from(corr.proj_h.max(1)),
         );
         for s in editor.project.surfaces_for_output(&o.id) {
             if s.visible
@@ -273,6 +291,18 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
             Err(mpsc::TryRecvError::Disconnected) => {}
         }
     }
+    let active_view = if matches!(
+        state.seen_from,
+        super::panels::steps::map_views::SeenFrom::Projector
+    ) {
+        super::panels::steps::map_views::SeenFrom::MainCamera
+    } else {
+        state.seen_from.clone()
+    };
+    if state.room_canvas.last_seen_from != active_view {
+        state.room_canvas.drawn = None;
+        state.room_canvas.last_seen_from = active_view.clone();
+    }
     let realistic = state.focus.preview && !state.focus.pause_simulation;
     let cadence = if state.focus.pause_simulation {
         ECO_EVERY
@@ -295,6 +325,8 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
             jobs.push((Arc::clone(scan), Arc::new(scene), optics));
         }
         let first_scan = Arc::clone(&first);
+        let thread_view = active_view.clone();
+        let thread_vps = editor.project.viewpoints.clone();
         let (tx, rx) = mpsc::channel();
         let ctx = ui.ctx().clone();
         let spawned = std::thread::Builder::new()
@@ -314,27 +346,47 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
                     }
                     rendered.push((scan, img));
                 }
+                let base_photos = super::panels::steps::map_views::camera_view_for(
+                    &first_scan,
+                    &thread_view,
+                    &thread_vps,
+                )
+                .map_or((&first_scan.white, &first_scan.black), |(_, _, w, b)| {
+                    (w, b)
+                });
                 let picture = if realistic {
                     let lights: Vec<RealisticLight<'_>> = rendered
                         .iter()
-                        .map(|(s, img)| RealisticLight {
-                            corr: &s.corr,
-                            map: &s.map,
-                            white: &s.white,
-                            black: &s.black,
-                            output: img,
+                        .filter_map(|(s, img)| {
+                            let (corr, map, white, black) =
+                                super::panels::steps::map_views::camera_view_for(
+                                    s,
+                                    &thread_view,
+                                    &thread_vps,
+                                )?;
+                            Some(RealisticLight {
+                                corr,
+                                map,
+                                white,
+                                black,
+                                output: img,
+                            })
                         })
                         .collect();
-                    compose_realistic(&first_scan.white, &first_scan.black, &lights, PICTURE_W)
+                    compose_realistic(base_photos.0, base_photos.1, &lights, PICTURE_W)
                 } else {
                     let lights: Vec<Light<'_>> = rendered
                         .iter()
-                        .map(|(s, img)| Light {
-                            corr: &s.corr,
-                            output: img,
+                        .filter_map(|(s, img)| {
+                            let (corr, _, _, _) = super::panels::steps::map_views::camera_view_for(
+                                s,
+                                &thread_view,
+                                &thread_vps,
+                            )?;
+                            Some(Light { corr, output: img })
                         })
                         .collect();
-                    compose(&first_scan.white, &lights, PICTURE_W)
+                    compose(base_photos.0, &lights, PICTURE_W)
                 };
                 let _ = tx.send((realistic, picture));
                 ctx.request_repaint();
@@ -346,7 +398,15 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
         }
     }
     ui.ctx().request_repaint_after(cadence);
-    let (cw, ch) = (first.corr.cam_w.max(1), first.corr.cam_h.max(1));
+    let (cw, ch) = super::panels::steps::map_views::camera_view_for(
+        &first,
+        &active_view,
+        &editor.project.viewpoints,
+    )
+    .map_or(
+        (first.corr.cam_w.max(1), first.corr.cam_h.max(1)),
+        |(corr, ..)| (corr.cam_w.max(1), corr.cam_h.max(1)),
+    );
     let rect = fit_rect(avail, cw as f32 / ch as f32);
     state.last_rect = Some(rect);
     let response = ui.allocate_rect(avail, Sense::click());
@@ -383,7 +443,10 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
             };
             let mut top: Option<Pos2> = None;
             for (a, b) in outline(&s.warp) {
-                let (Some(a), Some(b)) = (seen(scan, a), seen(scan, b)) else {
+                let (Some(a), Some(b)) = (
+                    seen_in_view(scan, &active_view, &editor.project.viewpoints, a),
+                    seen_in_view(scan, &active_view, &editor.project.viewpoints, b),
+                ) else {
                     continue;
                 };
                 // A piece that jumps across the picture crosses a step: leave it out.
@@ -421,20 +484,45 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, ava
         avail.min + egui::vec2(6.0, 4.0),
         egui::Align2::LEFT_TOP,
         format!(
-            "Whole room, as the camera sees it · {} projector{} lit",
+            "Room Camera Space · {} · {} projector{} lit",
+            active_view.label(),
             scans.len(),
             if scans.len() == 1 { "" } else { "s" }
         ),
         egui::FontId::proportional(12.0),
         crate::theme::MUTED,
     );
-    if response.clicked() {
+    if realistic {
+        let galley = painter.layout(
+            "Room Optics Sim".into(),
+            egui::FontId::proportional(11.0),
+            crate::theme::SIGNAL,
+            (avail.width() - 24.0).max(80.0),
+        );
+        let pos = Pos2::new(
+            (avail.right() - galley.size().x - 12.0).max(avail.left() + 8.0),
+            avail.top() + 8.0,
+        );
+        let pill = Rect::from_min_size(pos, galley.size()).expand2(egui::vec2(6.0, 3.0));
+        painter.rect_filled(pill, 6.0, crate::theme::RAISED.gamma_multiply(0.92));
+        painter.rect_stroke(
+            pill,
+            6.0,
+            Stroke::new(1.0, crate::theme::SIGNAL.gamma_multiply(0.45)),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(pos, galley, crate::theme::SIGNAL);
+    }
+    let handle_used = super::panels::steps::map_views::draw_seen_from_overlay(
+        ui, rect, avail, editor, state, &scans,
+    );
+    if response.clicked() && !handle_used {
         if let Some(pos) = response.interact_pointer_pos() {
             let c = Vec2::new(
                 f64::from((pos.x - rect.min.x) / rect.width()),
                 f64::from((pos.y - rect.min.y) / rect.height()),
             );
-            match surface_at(editor, c) {
+            match surface_at_in_view(editor, &active_view, c) {
                 Some(id) => {
                     editor.selection = Selection::Surface { id, mask: None };
                     editor.extra_selected.clear();

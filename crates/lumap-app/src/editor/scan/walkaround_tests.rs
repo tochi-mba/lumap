@@ -32,6 +32,16 @@ fn walkaround_ui_captures_spots_marks_seat_and_flies_to_seat() {
 
     click_label(&mut h, "I watch from here");
     assert!(h.state().panels.walkaround.spots[0].is_seat);
+    assert_eq!(
+        h.state()
+            .editor
+            .project
+            .viewpoints
+            .first()
+            .map(|v| v.id.as_str()),
+        Some("spot-1"),
+        "marking Walkaround seat should sync into Project::viewpoints"
+    );
 
     click_label(&mut h, "Fly to seat");
     assert_eq!(

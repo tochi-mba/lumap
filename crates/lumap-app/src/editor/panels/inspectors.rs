@@ -22,6 +22,7 @@ pub fn inspector(
     camera: &mut CameraHub,
     state: &mut PanelState,
     comp_ui: &mut crate::editor::canvas::CompanionUiState,
+    current_output: Option<&str>,
     actions: &mut Actions,
 ) {
     let vp_w = ui.ctx().content_rect().width();
@@ -43,11 +44,20 @@ pub fn inspector(
                     );
                     if lock_right_rail {
                         selection_chip(ui, editor, state);
-                        workspace_inspector(ui, editor, state, comp_ui, actions);
+                        workspace_inspector(ui, editor, state, comp_ui, current_output, actions);
                         return;
                     }
                     match editor.selection.clone() {
-                        Selection::None => workspace_inspector(ui, editor, state, comp_ui, actions),
+                        Selection::None => {
+                            workspace_inspector(
+                                ui,
+                                editor,
+                                state,
+                                comp_ui,
+                                current_output,
+                                actions,
+                            );
+                        }
                         Selection::Output(id) => {
                             state.return_to_surface = None;
                             super::steps::setup::projector_inspector(
@@ -171,8 +181,15 @@ fn workspace_inspector(
     editor: &mut Editor,
     state: &mut PanelState,
     comp_ui: &mut crate::editor::canvas::CompanionUiState,
+    current_output: Option<&str>,
     actions: &mut Actions,
 ) {
+    let active_output = || {
+        current_output
+            .filter(|o| editor.project.output(o).is_some())
+            .map(str::to_string)
+            .or_else(|| editor.project.outputs.first().map(|o| o.id.clone()))
+    };
     match state.workspace {
         Workspace::Rig => rig_inspector(ui, editor, actions),
         Workspace::Design if state.design_tab == DesignTab::Library => {
@@ -183,7 +200,7 @@ fn workspace_inspector(
                 "Room effects like Snow that settles cover the whole wall automatically; other \
                  tiles fill the selected surface (or create one if empty).",
             );
-            if let Some(out) = editor.project.outputs.first().map(|o| o.id.clone()) {
+            if let Some(out) = active_output() {
                 if !editor.open_outputs.iter().any(|o| o == &out)
                     && ui.button(format!("Open {out} window")).clicked()
                 {
@@ -198,9 +215,9 @@ fn workspace_inspector(
                 "Select a surface",
                 "Click one on the canvas or in the list, then drag its corners onto the wall.",
             );
-            if let Some(first) = editor.project.outputs.first().map(|o| o.id.clone()) {
+            if let Some(out) = active_output() {
                 if ui.button("Add surface").clicked() {
-                    editor.add_surface(&first);
+                    editor.add_surface(&out);
                 }
             }
             if !editor.project.surfaces.is_empty() {

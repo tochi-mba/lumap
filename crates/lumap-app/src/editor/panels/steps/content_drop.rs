@@ -63,7 +63,9 @@ pub fn canvas_drop(ctx: &egui::Context, editor: &mut Editor, canvas: &CanvasStat
             f64::from((pos.x - rect.min.x) / rect.width().max(1.0)),
             f64::from((pos.y - rect.min.y) / rect.height().max(1.0)),
         );
-        let Some(sid) = crate::editor::room_canvas::surface_at(editor, c) else {
+        let Some(sid) =
+            crate::editor::room_canvas::surface_at_in_view(editor, &canvas.seen_from, c)
+        else {
             return;
         };
         ctx.layer_painter(egui::LayerId::new(

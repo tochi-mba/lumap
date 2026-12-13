@@ -24,6 +24,8 @@ fn rich_cross_referenced_project() -> Project {
         ],
         white_ref: None,
         black_ref: None,
+        camera_id: None,
+        azimuth_deg: None,
     });
     p.sources.push(Source {
         id: "room-fx".into(),
