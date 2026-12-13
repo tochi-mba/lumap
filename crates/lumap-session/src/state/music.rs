@@ -77,9 +77,50 @@ impl Editor {
         self.cue_go(index, now).then_some(index)
     }
 
-    /// Arms the optional pre-show countdown on the first GO if configured, skips to immediate GO
-    /// if a countdown is already running, or fires the cue immediately otherwise.
+    /// True while a GO at `now` would be ignored: the show has a GO guard and the last GO was
+    /// less than that long ago.
+    #[must_use]
+    pub fn go_guard_holds(&self, now: f64) -> bool {
+        let guard = self.project.go_guard;
+        guard > 0.0 && self.last_go.is_some_and(|at| now >= at && now - at < guard)
+    }
+
+    /// GO: the next cue (`index` `None`) or one cue. Arms the optional pre-show countdown on
+    /// the first GO if configured, skips to immediate GO if a countdown is already running, or
+    /// fires the cue immediately otherwise. A GO of the next cue inside the show's GO guard
+    /// after the last one is a doubled press: it is ignored, and the status line says so.
     pub fn cue_go_with_countdown(&mut self, index: Option<usize>, now: f64) -> bool {
+        if index.is_some() {
+            return self.go_or_count(index, now);
+        }
+        if self.go_guard_holds(now) {
+            self.status = format!(
+                "GO ignored: pressed again within {:.1} s (the GO guard)",
+                self.project.go_guard
+            );
+            return false;
+        }
+        let went = self.go_or_count(None, now);
+        if went {
+            self.last_go = Some(now);
+        }
+        went
+    }
+
+    /// Back: fades to the cue before the one that is live, with that cue's own fade. False at
+    /// the first cue and when no cue has gone.
+    pub fn cue_back(&mut self, now: f64) -> bool {
+        self.countdown = None;
+        match self.cues.current {
+            Some(current) if current > 0 => self.cue_go(current - 1, now),
+            _ => {
+                self.status = "Back: already at the first cue".into();
+                false
+            }
+        }
+    }
+
+    fn go_or_count(&mut self, index: Option<usize>, now: f64) -> bool {
         if let Some(cd) = self.countdown.take() {
             return self.cue_go(index.unwrap_or(cd.target_cue), now);
         }
@@ -193,6 +234,7 @@ impl Editor {
             }
         }
         let base = self.base_dir();
+        self.jukebox.set_volume(self.project.music_volume);
         if self.project.blackout {
             if self.jukebox.playing() {
                 self.jukebox.stop();

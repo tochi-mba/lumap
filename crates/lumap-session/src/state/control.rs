@@ -23,6 +23,7 @@ impl Editor {
             .collect();
         let ok = match segs.as_slice() {
             ["cue", "go"] => self.cue_go_with_countdown(None, now),
+            ["cue", "back"] => self.cue_back(now),
             ["cue", "stop"] => {
                 self.cue_stop();
                 true
@@ -236,6 +237,7 @@ impl Editor {
     /// Opens (or closes, with an empty name) the MIDI input port.
     pub fn set_midi_port(&mut self, name: Option<&str>) -> Result<(), String> {
         self.midi = None;
+        self.midi_error = None;
         let Some(name) = name else { return Ok(()) };
         match MidiListener::open(name) {
             Ok(l) => {
@@ -245,15 +247,55 @@ impl Editor {
             }
             Err(e) => {
                 self.status = e.to_string();
+                self.midi_error = Some(e.to_string());
                 Err(e.to_string())
             }
         }
     }
 
-    /// Arms learn mode: the next MIDI message maps to `address`.
+    /// Arms learn mode: the next MIDI message maps to `address`, a fader over 0 to 1.
     pub fn arm_midi_learn(&mut self, address: &str, mode: MidiMode) {
         self.midi_learn = Some((address.to_string(), mode));
+        self.midi_learn_range = None;
         self.status = format!("move a control to map it to {address}");
+    }
+
+    /// Arms learn mode with a fader range: the control at its lowest gives `min`, at its
+    /// highest `max` (`min` above `max` turns it upside down).
+    pub fn arm_midi_learn_ranged(&mut self, address: &str, mode: MidiMode, min: f64, max: f64) {
+        self.arm_midi_learn(address, mode);
+        self.midi_learn_range = Some((min, max));
+    }
+
+    /// Stops waiting for a control to learn.
+    pub fn cancel_midi_learn(&mut self) {
+        self.midi_learn = None;
+        self.midi_learn_range = None;
+    }
+
+    /// Forgets the MIDI mapping at `index` in the list, and only that one: another control
+    /// on the same address stays mapped.
+    pub fn forget_midi(&mut self, index: usize) -> bool {
+        let Some(mapping) = self.project.midi.mappings.get(index).cloned() else {
+            return false;
+        };
+        let done = self.edit_named("Forget MIDI control", move |p| {
+            p.midi.forget_index(index);
+        });
+        if done {
+            self.status = format!("forgot the control for {}", mapping.address);
+        }
+        done
+    }
+
+    /// Sets the fader range of the MIDI mapping at `index` in the list.
+    pub fn set_midi_range(&mut self, index: usize, min: f64, max: f64) -> bool {
+        if index >= self.project.midi.mappings.len() || !(min.is_finite() && max.is_finite()) {
+            return false;
+        }
+        self.edit_named("Change MIDI range", move |p| {
+            p.midi.set_range(index, min, max);
+        })
     }
 
     /// Handles one MIDI event: completes learn mode, or applies the mapped patches.
@@ -261,8 +303,13 @@ impl Editor {
         self.last_midi = Some(event);
         if let Some((address, mode)) = self.midi_learn.take() {
             let key = event.key;
-            self.edit(move |p| p.midi.learn(key, &address, mode));
-            self.status = "mapped".into();
+            let (min, max) = self.midi_learn_range.take().unwrap_or((0.0, 1.0));
+            let learned = self.edit(move |p| p.midi.learn_ranged(key, &address, mode, min, max));
+            self.status = if learned {
+                "mapped".into()
+            } else {
+                "not mapped: the show is locked while it is live".into()
+            };
             return 0;
         }
         let patches = self.project.midi.translate(&event);
@@ -300,6 +347,7 @@ impl Editor {
     /// Sets (or restarts) the OSC server on `port` (`0` disables); binds `0.0.0.0` only when `lan` is true.
     pub fn set_osc_port_with_bind(&mut self, port: u16, lan: bool) -> Result<(), String> {
         self.osc = None;
+        self.osc_error = None;
         if port == 0 {
             return Ok(());
         }
@@ -324,6 +372,7 @@ impl Editor {
                     e.to_string()
                 };
                 self.status.clone_from(&msg);
+                self.osc_error = Some(msg.clone());
                 Err(msg)
             }
         }

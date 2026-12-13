@@ -334,6 +334,16 @@ pub struct Editor {
     pub pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
     /// Active pre-show countdown waiting to fire GO.
     pub countdown: Option<music::ActiveCountdown>,
+    /// When GO (the next cue) was last pressed, on the show clock: what the GO guard measures
+    /// a doubled press from.
+    pub last_go: Option<f64>,
+    /// The fader range the control being learned gets (`None`: the whole 0 to 1).
+    pub midi_learn_range: Option<(f64, f64)>,
+    /// Why the MIDI port that was asked for is not open, until one opens or it is switched off.
+    pub midi_error: Option<String>,
+    /// Why the OSC port that was asked for does not listen, until one does or it is switched
+    /// off.
+    pub osc_error: Option<String>,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -472,6 +482,10 @@ impl Editor {
             remote_assistant: None,
             pending_phone_assistant: Vec::new(),
             countdown: None,
+            last_go: None,
+            midi_learn_range: None,
+            midi_error: None,
+            osc_error: None,
         }
         .with_sources(sources)
     }
@@ -517,6 +531,7 @@ pub mod control;
 pub mod game;
 pub mod groups;
 pub mod keep;
+mod live_checks;
 mod music;
 mod objects;
 mod readiness;
@@ -540,6 +555,9 @@ mod keep_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod music_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod perform_tests;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;
