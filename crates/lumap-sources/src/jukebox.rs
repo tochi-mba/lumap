@@ -26,6 +26,8 @@ struct Sounding {
     checked: bool,
     /// It was asked for before its place on the timeline, to be heard on time.
     early: bool,
+    /// How loud it plays, 0 to 1.
+    volume: f64,
 }
 
 /// A stretch of the music as it was heard in the room: from one start of the music to its
@@ -71,6 +73,8 @@ pub struct Jukebox {
     noting: bool,
     /// The clock time the jukebox last saw.
     last: f64,
+    /// How loud songs play, 0 to 1.
+    volume: f64,
 }
 
 impl Default for Jukebox {
@@ -94,7 +98,48 @@ impl Jukebox {
             heard: Vec::new(),
             noting: false,
             last: 0.0,
+            volume: 1.0,
         }
+    }
+
+    /// How loud songs play, 0 to 1.
+    pub fn volume(&self) -> f64 {
+        self.volume
+    }
+
+    /// Sets how loud songs play, 0 to 1 (anything else is taken as the nearest of the two, and
+    /// not-a-number as 1). Every song that starts from now on plays at it; a song that is
+    /// sounding changes at once when its player can do that while it plays.
+    pub fn set_volume(&mut self, volume: f64) {
+        let volume = if volume.is_nan() {
+            1.0
+        } else {
+            volume.clamp(0.0, 1.0)
+        };
+        if (volume - self.volume).abs() < 1e-9 {
+            return;
+        }
+        self.volume = volume;
+        for s in &mut self.sounding {
+            if s.voice.set_volume(volume) {
+                s.volume = volume;
+            }
+        }
+    }
+
+    /// True while a song sounds at an older level than [`Jukebox::volume`]: its player cannot
+    /// change the level of a song that is already playing, so the new one is heard from the
+    /// next song.
+    pub fn volume_waits(&self) -> bool {
+        self.sounding
+            .iter()
+            .any(|s| (s.volume - self.volume).abs() > 1e-9)
+    }
+
+    /// How loud the songs are right now, left and right, 0 to 1: `None` when the player has
+    /// no meter to read.
+    pub fn levels(&self) -> Option<[f32; 2]> {
+        self.out.levels()
     }
 
     /// True when songs can be played: the player is there. Asked once and remembered until
@@ -227,7 +272,7 @@ impl Jukebox {
                 fade_in: segment.fade_in,
                 fade_out: segment.fade_out,
                 looping: false,
-                volume: 1.0,
+                volume: self.volume,
             };
             match self.out.start(&crate::resolve(&track.path, base), &play) {
                 Ok(voice) => self.sounding.push(Sounding {
@@ -235,6 +280,7 @@ impl Jukebox {
                     voice,
                     checked: false,
                     early: t < segment.start,
+                    volume: self.volume,
                 }),
                 Err(why) => {
                     log::warn!("soundtrack: {why}");
@@ -496,6 +542,82 @@ mod tests {
         j.play(0.0, 5.0);
         j.stop();
         assert!(j.heard(6.0)[0].songs.is_empty());
+    }
+
+    #[test]
+    fn the_level_reaches_a_sounding_song_and_every_song_after_it() {
+        let out = FakeOut::new(0.0);
+        let mut j = Jukebox::new(Arc::new(out.clone()));
+        let s = two_songs();
+        assert_eq!(j.volume(), 1.0);
+        j.set_volume(0.5);
+        j.play(0.0, 0.0);
+        tick(&mut j, &out, &s, 0.0);
+        assert_eq!(out.started()[0].play.volume, 0.5, "it starts at the level");
+        assert!(out.volume_changes().is_empty());
+        // Changed while it sounds: this player can do that, so nothing waits.
+        j.set_volume(0.25);
+        assert_eq!(out.volume_changes(), [0.25]);
+        assert!(!j.volume_waits());
+        j.set_volume(0.25);
+        assert_eq!(
+            out.volume_changes(),
+            [0.25],
+            "the same level is not sent twice"
+        );
+        // Out of range and not-a-number are put right.
+        j.set_volume(7.0);
+        assert_eq!(j.volume(), 1.0);
+        j.set_volume(-1.0);
+        assert_eq!(j.volume(), 0.0);
+        j.set_volume(f64::NAN);
+        assert_eq!(j.volume(), 1.0);
+        // The next song starts at the level set last.
+        j.set_volume(0.75);
+        tick(&mut j, &out, &s, 8.0);
+        assert_eq!(out.started()[1].play.volume, 0.75);
+        // This player has no meter until it is given one.
+        assert_eq!(j.levels(), None);
+        out.set_levels(Some([0.4, 0.2]));
+        assert_eq!(j.levels(), Some([0.4, 0.2]));
+    }
+
+    /// A player like ffplay: its songs keep the level they started with.
+    struct Fixed;
+    struct FixedVoice;
+    impl Voice for FixedVoice {
+        fn position(&self) -> Option<f64> {
+            Some(0.0)
+        }
+        fn finished(&mut self) -> bool {
+            false
+        }
+    }
+    impl AudioOut for Fixed {
+        fn start(&self, _: &Path, _: &Play) -> Result<Box<dyn Voice>, String> {
+            Ok(Box::new(FixedVoice))
+        }
+        fn available(&self) -> bool {
+            true
+        }
+    }
+
+    #[test]
+    fn a_player_that_cannot_change_a_playing_song_says_the_level_waits() {
+        let mut j = Jukebox::new(Arc::new(Fixed));
+        let s = two_songs();
+        j.play(0.0, 0.0);
+        j.tick(&s, Path::new("shows"), 0.0);
+        assert!(!j.volume_waits());
+        j.set_volume(0.3);
+        assert!(j.volume_waits(), "the song that sounds keeps its level");
+        assert_eq!(j.levels(), None, "and this player has no meter");
+        // Back at the level it plays at: nothing waits. Stopped: nothing sounds.
+        j.set_volume(1.0);
+        assert!(!j.volume_waits());
+        j.set_volume(0.3);
+        j.stop();
+        assert!(!j.volume_waits());
     }
 
     #[test]

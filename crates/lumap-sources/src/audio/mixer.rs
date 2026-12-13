@@ -176,6 +176,8 @@ struct MixerChannel {
 pub struct MixerEngine {
     next_id: u64,
     channels: Vec<MixerChannel>,
+    /// The loudest sample of the last rendered block, left and right, 0 to 1.
+    peaks: [f32; 2],
 }
 
 impl MixerEngine {
@@ -262,6 +264,17 @@ impl MixerEngine {
         self.channels.len()
     }
 
+    /// How loud the mix was in the last rendered block: its peak on the left and on the right,
+    /// 0 to 1 (1 is full scale). Silence once nothing is mixed.
+    #[must_use]
+    pub fn peaks(&self) -> [f32; 2] {
+        if self.channels.is_empty() {
+            [0.0; 2]
+        } else {
+            self.peaks
+        }
+    }
+
     /// Renders `frames` interleaved stereo `i16` samples into `out` and prunes silent/ended channels.
     pub fn render_frames(&mut self, frames: usize, out: &mut Vec<i16>) {
         out.clear();
@@ -304,9 +317,13 @@ impl MixerEngine {
             }
         }
         self.channels.retain(|c| !c.finished);
-        for (dst, src) in out.iter_mut().zip(accum.iter()) {
-            *dst = (src.clamp(-1.0, 1.0) * 32767.0).round() as i16;
+        let mut peaks = [0.0_f32; 2];
+        for (i, (dst, src)) in out.iter_mut().zip(accum.iter()).enumerate() {
+            let sample = src.clamp(-1.0, 1.0);
+            peaks[i % CHANNELS] = peaks[i % CHANNELS].max(sample.abs());
+            *dst = (sample * 32767.0).round() as i16;
         }
+        self.peaks = peaks;
     }
 }
 
@@ -448,6 +465,15 @@ impl AudioOut for MixedAudioOut {
     fn available(&self) -> bool {
         self.available
     }
+
+    fn levels(&self) -> Option<[f32; 2]> {
+        Some(
+            self.engine
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .peaks(),
+        )
+    }
 }
 
 struct MixedVoice {
@@ -548,6 +574,49 @@ mod tests {
         let pos_after = voice.position().unwrap();
         assert!(pos_after > pos_before, "{pos_after} <= {pos_before}");
         assert_eq!(out.active_channels(), 1);
+    }
+
+    #[test]
+    fn the_mix_reports_its_left_and_right_peaks_and_silence_when_nothing_plays() {
+        // A clip that is louder on the left than on the right.
+        let mut samples = Vec::new();
+        for _ in 0..4800 {
+            samples.extend([0.5_f32, -0.25]);
+        }
+        let clip = PcmClip {
+            samples: Arc::new(samples),
+        };
+        let out = MixedAudioOut::headless(Arc::new(move |_| Ok(clip.clone())));
+        assert_eq!(out.levels(), Some([0.0, 0.0]), "nothing plays yet");
+        let voice = out
+            .start(
+                Path::new("song.wav"),
+                &Play {
+                    from: 0.0,
+                    end: f64::INFINITY,
+                    fade_in: 0.0,
+                    fade_out: 0.0,
+                    looping: true,
+                    volume: 1.0,
+                },
+            )
+            .unwrap();
+        let _ = out.render_block(480);
+        let [left, right] = out.levels().unwrap();
+        assert!((left - 0.5).abs() < 1e-6 && (right - 0.25).abs() < 1e-6);
+        // Stopped: it fades out, is dropped, and the meter is at rest.
+        drop(voice);
+        let _ = out.render_block(4800);
+        assert_eq!(out.active_channels(), 0);
+        assert_eq!(out.levels(), Some([0.0, 0.0]));
+        // Two clips at once can only reach full scale.
+        let mut mix = MixerEngine::default();
+        mix.add_clip(dc_clip(480, 0.8), true, 1.0, 0.0);
+        mix.add_clip(dc_clip(480, 0.8), true, 1.0, 0.0);
+        let mut buf = Vec::new();
+        mix.render_frames(240, &mut buf);
+        let [left, right] = mix.peaks();
+        assert!((left - 1.0).abs() < 1e-6 && (right - 1.0).abs() < 1e-6);
     }
 
     #[test]

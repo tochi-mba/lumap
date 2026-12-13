@@ -113,6 +113,8 @@ pub struct AmbientSound {
     /// Current presence brightness scale (`0..=1`) and normalized room position `person_xy`.
     presence_level: f64,
     person_xy: Option<[f64; 2]>,
+    /// Whether the player is there, once asked.
+    able: std::sync::OnceLock<bool>,
 }
 
 impl Default for AmbientSound {
@@ -151,7 +153,20 @@ impl AmbientSound {
             trouble: None,
             presence_level: 1.0,
             person_xy: None,
+            able: std::sync::OnceLock::new(),
         }
+    }
+
+    /// True when the room's sounds can be played at all: the player is there. Asked once and
+    /// remembered, so the check before going live can ask every frame.
+    pub fn can_play(&self) -> bool {
+        *self.able.get_or_init(|| self.out.available())
+    }
+
+    /// How loud the room's sounds are right now, left and right, 0 to 1: `None` when the
+    /// player has no meter to read.
+    pub fn levels(&self) -> Option<[f32; 2]> {
+        self.out.levels()
     }
 
     /// Updates room-presence attenuation (`level` in `0..=1`) and optional nearby person coords.
@@ -585,6 +600,35 @@ mod tests {
         fn available(&self) -> bool {
             true
         }
+    }
+
+    #[test]
+    fn it_says_whether_it_can_play_and_reads_the_meter_of_a_player_that_has_one() {
+        // A player with no meter: nothing to read, but it can play.
+        let plain = AmbientSound::new(
+            Arc::new(FakeOut::default()),
+            Arc::new(|_| Ok(())),
+            PathBuf::from("."),
+        );
+        assert!(plain.can_play());
+        assert_eq!(plain.levels(), None);
+        // The mixer has one.
+        let mixed = AmbientSound::new(
+            Arc::new(MixedAudioOut::headless(Arc::new(|_| {
+                Err("nothing to decode".to_string())
+            }))),
+            Arc::new(|_| Ok(())),
+            PathBuf::from("."),
+        );
+        assert!(mixed.can_play());
+        assert_eq!(mixed.levels(), Some([0.0, 0.0]));
+        // A player that is not there.
+        let none = AmbientSound::new(
+            Arc::new(crate::audio::player::FakeOut::broken("no ffplay")),
+            Arc::new(|_| Ok(())),
+            PathBuf::from("."),
+        );
+        assert!(!none.can_play());
     }
 
     #[test]

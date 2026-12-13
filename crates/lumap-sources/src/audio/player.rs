@@ -53,6 +53,12 @@ pub trait AudioOut: Send + Sync {
     /// True when songs can be played at all (the player is there). Asked before a show, so the
     /// check before going live can say so while there is still time to put it right.
     fn available(&self) -> bool;
+    /// How loud what it plays is right now: the peak on the left and on the right, 0 to 1.
+    /// `None` when it cannot tell, as with a player that runs outside lumap and reports no
+    /// levels.
+    fn levels(&self) -> Option<[f32; 2]> {
+        None
+    }
 }
 
 /// The arguments ffplay gets for a [`Play`], without the file.
@@ -209,6 +215,7 @@ struct FakeState {
     started: Vec<Started>,
     stopped: usize,
     volumes: Vec<f64>,
+    levels: Option<[f32; 2]>,
 }
 
 /// A player for tests: it plays nothing, keeps a list of what it was asked to play, and its
@@ -280,6 +287,11 @@ impl FakeOut {
     pub fn volume_changes(&self) -> Vec<f64> {
         self.state().volumes.clone()
     }
+
+    /// Makes the fake report these levels, as a player with a meter does (`None`: no meter).
+    pub fn set_levels(&self, levels: Option<[f32; 2]>) {
+        self.state().levels = levels;
+    }
 }
 
 struct FakeVoice {
@@ -309,6 +321,10 @@ impl AudioOut for FakeOut {
 
     fn available(&self) -> bool {
         self.broken.is_none()
+    }
+
+    fn levels(&self) -> Option<[f32; 2]> {
+        self.state().levels
     }
 }
 
