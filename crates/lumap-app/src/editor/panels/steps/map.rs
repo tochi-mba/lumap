@@ -318,43 +318,7 @@ fn overlays_menu(
             return;
         }
         if has_scan {
-            ui.checkbox(&mut canvas.wall_photo, "Wall photo")
-                .on_hover_text("What this projector sees, from the camera scan");
-            if canvas.wall_photo {
-                ui.horizontal(|ui| {
-                    let lbl = ui.label("Photo opacity");
-                    ui.add(
-                        egui::Slider::new(&mut canvas.wall_opacity, 0.1..=1.0)
-                            .custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
-                    )
-                    .labelled_by(lbl.id);
-                });
-            }
-            ui.checkbox(&mut canvas.focus.preview, "Room preview")
-                .on_hover_text(
-                    "Shows how the picture will really look on the wall: soft where the \
-                     projector is out of focus, shadowed behind objects, and faded by room \
-                     light. The projectors themselves stay sharp",
-                );
-            ui.add_enabled_ui(has_focus, |ui| {
-                ui.checkbox(&mut canvas.focus.map, "Focus map")
-                    .on_hover_text("How sharp this projector's picture is across the room")
-                    .on_disabled_hover_text(
-                        "This scan has no sharpness measurement. Scan this projector again in Rig.",
-                    );
-            });
-            ui.add_enabled_ui(has_unreached, |ui| {
-                ui.checkbox(&mut canvas.show_unreached, "Unreached shadows")
-                    .on_hover_text("Parts of the wall the projector cannot light because something is in the way")
-                    .on_disabled_hover_text("Nothing blocks this projector's light in the scan.");
-            });
-            ui.add_enabled_ui(has_features, |ui| {
-                ui.checkbox(&mut canvas.show_features, "Room features")
-                    .on_hover_text("Ledges, lips, corners and clutter found in the scan")
-                    .on_disabled_hover_text("The scan found no ledges, corners or clutter here.");
-            });
-            ui.checkbox(&mut canvas.show_found, "Found surfaces")
-                .on_hover_text("Flat areas the scan found; click one on the canvas to use it");
+            scan_overlays(ui, canvas, has_focus, has_unreached, has_features);
             ui.separator();
         }
         if comp_on {
@@ -367,6 +331,55 @@ fn overlays_menu(
     menu_resp
         .response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Overlays"));
+}
+
+/// The overlays that come from the current projector's scan.
+fn scan_overlays(
+    ui: &mut egui::Ui,
+    canvas: &mut CanvasState,
+    has_focus: bool,
+    has_unreached: bool,
+    has_features: bool,
+) {
+    ui.checkbox(&mut canvas.wall_photo, "Wall photo")
+        .on_hover_text("What this projector sees, from the camera scan");
+    if canvas.wall_photo {
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Photo opacity");
+            ui.add(
+                egui::Slider::new(&mut canvas.wall_opacity, 0.1..=1.0)
+                    .custom_formatter(|v, _| format!("{:.0}%", v * 100.0)),
+            )
+            .labelled_by(lbl.id);
+        });
+    }
+    ui.checkbox(&mut canvas.focus.preview, "Room preview")
+        .on_hover_text(
+            "Shows how the picture will really look on the wall: soft where the projector is \
+             out of focus, shadowed behind objects, and faded by room light. The projectors \
+             themselves stay sharp",
+        );
+    ui.add_enabled_ui(has_focus, |ui| {
+        ui.checkbox(&mut canvas.focus.map, "Focus map")
+            .on_hover_text("How sharp this projector's picture is across the room")
+            .on_disabled_hover_text(
+                "This scan has no sharpness measurement. Scan this projector again in Rig.",
+            );
+    });
+    ui.add_enabled_ui(has_unreached, |ui| {
+        ui.checkbox(&mut canvas.show_unreached, "Unreached shadows")
+            .on_hover_text(
+                "Parts of the wall the projector cannot light because something is in the way",
+            )
+            .on_disabled_hover_text("Nothing blocks this projector's light in the scan.");
+    });
+    ui.add_enabled_ui(has_features, |ui| {
+        ui.checkbox(&mut canvas.show_features, "Room features")
+            .on_hover_text("Ledges, lips, corners and clutter found in the scan")
+            .on_disabled_hover_text("The scan found no ledges, corners or clutter here.");
+    });
+    ui.checkbox(&mut canvas.show_found, "Found surfaces")
+        .on_hover_text("Flat areas the scan found; click one on the canvas to use it");
 }
 
 /// Mappings menu inside the Map toolbar: save the current spot, recall one, or export/import.
