@@ -232,19 +232,22 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
     settle(&mut h);
 
     assert!(h.state().editor.open_outputs.is_empty());
+    click(&mut h, "Output: Off");
     click(&mut h, "Show on wall");
     assert!(!h.state().editor.open_outputs.is_empty());
-    assert!(h.query_by_label("Projector on").is_some());
+    assert!(h.query_by_label("PREVIEW WINDOW").is_some());
 
-    click(&mut h, "Projector on");
+    click(&mut h, "Close projectors");
+    click(&mut h, "Close output menu");
     assert!(h.state().editor.open_outputs.is_empty());
-    assert!(h.query_by_label("Show on wall").is_some());
+    assert!(h.query_by_label("Output: Off").is_some());
 
     // Two-display check: unplaced outputs automatically place onto free displays when opened.
     let mut project = demo_project();
     project.outputs[0].placement = None;
     project.outputs[1].placement = None;
     let mut placed_h = harness(Editor::new(project, None));
+    click(&mut placed_h, "Output: Off");
     click(&mut placed_h, "Show on wall");
     assert!(!placed_h.state().editor.open_outputs.is_empty());
     assert!(placed_h
@@ -254,6 +257,7 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
         .outputs
         .iter()
         .any(|o| o.placement.is_some()));
+    assert!(placed_h.query_by_label("LIVE: Disp 2").is_some());
 
     design_surfaces(&mut h);
     click(&mut h, "right");
@@ -290,6 +294,7 @@ fn stale_disconnected_placement_auto_replaces_onto_free_projector_and_single_dis
         y: 0,
     });
     let mut h = harness(Editor::new(project, None));
+    click(&mut h, "Output: Off");
     click(&mut h, "Show on wall");
     assert_eq!(
         h.state().editor.project.outputs[0]
@@ -306,12 +311,14 @@ fn stale_disconnected_placement_auto_replaces_onto_free_projector_and_single_dis
     let mut single_h = harness(Editor::new(single_project, None));
     single_h.state_mut().monitors.truncate(1);
     settle(&mut single_h);
+    click(&mut single_h, "Output: Off");
     click(&mut single_h, "Show on wall");
     assert!(
         single_h.state().editor.status.contains("Win+P"),
         "expected Win+P guidance, got {:?}",
         single_h.state().editor.status
     );
+    assert!(single_h.query_by_label("PREVIEW WINDOW").is_some());
 }
 
 #[test]
@@ -362,7 +369,7 @@ fn five_workspace_top_bar_is_single_row_at_800x500_1280x760_and_4k() {
             assert!(rect.max.x <= w + 0.5, "{w}x{h_px}: {lbl} clipped");
         }
         let perform_right = tabs.last().unwrap().1.max.x;
-        for ctrl in ["Menu", "Go live", "Show on wall"] {
+        for ctrl in ["Menu", "Go live", "Output: Off"] {
             let r = h.get_by_label(ctrl).rect();
             assert!(
                 (r.center().y - top_y).abs() <= 2.0,
@@ -480,5 +487,206 @@ fn starter_and_studio_mode_toggle_persists_to_settings() {
     assert_eq!(
         crate::settings::Settings::load().ui_mode,
         crate::settings::UiMode::Starter
+    );
+}
+
+#[test]
+fn output_pill_reports_honest_states_and_popover_controls() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    assert!(h.query_by_label("Output: Off").is_some());
+
+    // Open on single floating preview -> PREVIEW WINDOW (never LIVE fullscreen).
+    h.state_mut().monitors.truncate(1);
+    settle(&mut h);
+    click(&mut h, "Output: Off");
+    click(&mut h, "Show on wall");
+    assert!(h.query_by_label("PREVIEW WINDOW").is_some());
+
+    // Reconnect DISPLAY2 and place left onto it -> LIVE: Disp 2.
+    h.state_mut().monitors = monitors();
+    let disp2 = h.state().monitors[1].clone();
+    h.state_mut().editor.place_output("left", Some(&disp2));
+    settle(&mut h);
+    assert!(h.query_by_label("LIVE: Disp 2").is_some());
+
+    // Test Card & Identify inside popover.
+    click(&mut h, "Identify (1, 2, 3)");
+    assert!(h.state().editor.identify_until.is_some());
+    click(&mut h, "Test Card");
+    assert_eq!(
+        h.state().editor.project.output("left").unwrap().overlay,
+        Some(lumap_core::project::Overlay::Grid)
+    );
+    click(&mut h, "Test Card");
+    assert_eq!(
+        h.state().editor.project.output("left").unwrap().overlay,
+        None
+    );
+
+    // Unplug DISPLAY2 while left stays assigned -> DISCONNECTED.
+    h.state_mut().monitors.truncate(1);
+    settle(&mut h);
+    assert!(h.query_by_label("DISCONNECTED").is_some());
+
+    // Engage Hold Wall (on placed restored monitor) -> HOLDING WALL; Blackout overrides -> BLACKOUT.
+    h.state_mut().monitors = monitors();
+    settle(&mut h);
+    click(&mut h, "Hold Wall");
+    assert!(h.query_by_label("HOLDING WALL").is_some());
+    click(&mut h, "Blackout wall");
+    assert!(h
+        .query_by_role_and_label(Role::Button, "BLACKOUT")
+        .is_some());
+}
+
+#[test]
+fn hold_wall_freezes_output_scene_until_push_to_wall_fade() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    click(&mut h, "Output: Off");
+    click(&mut h, "Show on wall");
+    let baseline = h.state_mut().editor.output_scene("left").unwrap();
+    let surf_id = h.state().editor.project.surfaces_for_output("left")[0]
+        .id
+        .clone();
+
+    click(&mut h, "Hold Wall");
+    assert!(h.state().editor.stage.wall_held);
+
+    // Edit the live canvas (turn off visibility of surface 0 on left) while wall is held.
+    let sid = surf_id;
+    h.state_mut().editor.edit(move |p| {
+        if let Some(s) = p.surface_mut(&sid) {
+            s.visible = false;
+        }
+    });
+    let live_now = crate::editor::scene_for(&mut h.state_mut().editor, "left").unwrap();
+    let held_now = h.state_mut().editor.output_scene("left").unwrap();
+    assert_ne!(
+        live_now.draws.len(),
+        baseline.draws.len(),
+        "live canvas should reflect private edit"
+    );
+    assert_eq!(
+        held_now.draws.len(),
+        baseline.draws.len(),
+        "output_scene must remain frozen while Hold Wall is active"
+    );
+
+    // Push to Wall (Fade) publishes the pending edit and stamps last_push_fade_at.
+    click(&mut h, "Push to Wall (Fade)");
+    assert!(h.state().editor.stage.last_push_fade_at.is_some());
+    let pushed_now = h.state_mut().editor.output_scene("left").unwrap();
+    assert_eq!(pushed_now.draws.len(), live_now.draws.len());
+}
+
+#[test]
+fn stage_view_click_monitor_assigns_projector_and_shows_optical_blends() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Rig");
+    assert!(h.state().canvas.is_stage());
+    assert_eq!(h.state().canvas.stage_monitor_rects.len(), 2);
+
+    // Clicking the second monitor assigns the first unplaced projector ("left") onto DISPLAY2.
+    let disp2_rect = h.state().canvas.stage_monitor_rects[1].1;
+    click_at(&mut h, disp2_rect.center());
+    assert_eq!(h.state().editor.selection, Selection::Output("left".into()));
+    assert_eq!(
+        h.state()
+            .editor
+            .project
+            .output("left")
+            .unwrap()
+            .placement
+            .as_ref()
+            .map(|p| p.monitor.as_str()),
+        Some("DISPLAY2")
+    );
+
+    // Assigning right onto DISPLAY1 creates adjacent extended monitors -> Suggest blends sets 12% seams.
+    h.state_mut().editor.selection = Selection::Output("right".into());
+    settle(&mut h);
+    let disp1_rect = h.state().canvas.stage_monitor_rects[0].1;
+    click_at(&mut h, disp1_rect.center());
+    h.state_mut()
+        .editor
+        .project
+        .output_mut("left")
+        .unwrap()
+        .blend = lumap_core::blend::EdgeBlend::none();
+    h.state_mut()
+        .editor
+        .project
+        .output_mut("right")
+        .unwrap()
+        .blend = lumap_core::blend::EdgeBlend::none();
+    settle(&mut h);
+    click(&mut h, "Suggest blends");
+    assert!(
+        (h.state()
+            .editor
+            .project
+            .output("right")
+            .unwrap()
+            .blend
+            .right
+            .width
+            - 0.12)
+            .abs()
+            < 1e-6
+    );
+    assert!(
+        (h.state()
+            .editor
+            .project
+            .output("left")
+            .unwrap()
+            .blend
+            .left
+            .width
+            - 0.12)
+            .abs()
+            < 1e-6
+    );
+}
+
+#[test]
+fn gamma_bracket_keys_target_selected_output_first() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Rig");
+    h.state_mut().canvas.output = Some("left".into());
+    h.state_mut().editor.selection = Selection::Output("right".into());
+    settle(&mut h);
+
+    let left_before = h.state().editor.project.output("left").unwrap().blend.gamma;
+    let right_before = h
+        .state()
+        .editor
+        .project
+        .output("right")
+        .unwrap()
+        .blend
+        .gamma;
+    h.key_press(Key::CloseBracket);
+    settle(&mut h);
+
+    assert!(
+        (h.state()
+            .editor
+            .project
+            .output("right")
+            .unwrap()
+            .blend
+            .gamma
+            - right_before
+            - 0.05)
+            .abs()
+            < 1e-9
+    );
+    assert!(
+        (h.state().editor.project.output("left").unwrap().blend.gamma - left_before).abs() < 1e-9
     );
 }

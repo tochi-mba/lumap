@@ -510,15 +510,61 @@ impl Project {
             .collect()
     }
 
-    /// Sets blend widths from the overlap of placed outputs; returns how many edges changed.
-    /// Outputs without a placement, or that overlap nothing, are left alone.
+    /// Sets blend widths from overlapping placed outputs, or defaults to 12% facing edges when
+    /// extended OS monitors are adjacent (`<= 32` px gap); returns how many edges changed.
     pub fn suggest_blends(&mut self) -> usize {
+        const ADJACENT_OPTICAL_BLEND: f64 = 0.12;
+        const ADJACENT_GAP_PX: i64 = 32;
         let mut n = 0;
         for (i, edge, width) in crate::blend::suggest_all(&self.placed_rects()) {
             let e = self.outputs[i].blend.edge_mut(edge);
             if (e.width - width).abs() > 1e-9 {
                 e.width = width;
                 n += 1;
+            }
+        }
+        if n > 0 {
+            return n;
+        }
+        let rects = self.placed_rects();
+        for (idx, &(ia, a)) in rects.iter().enumerate() {
+            if !self.outputs[ia].enabled {
+                continue;
+            }
+            for &(ib, b) in &rects[idx + 1..] {
+                if !self.outputs[ib].enabled {
+                    continue;
+                }
+                let oy = (a.y + a.height).min(b.y + b.height) - a.y.max(b.y);
+                let ox = (a.x + a.width).min(b.x + b.width) - a.x.max(b.x);
+                let h_adj = if (a.x + a.width - b.x).abs() <= ADJACENT_GAP_PX && oy > 0 {
+                    Some((crate::blend::Edge::Right, crate::blend::Edge::Left))
+                } else if (b.x + b.width - a.x).abs() <= ADJACENT_GAP_PX && oy > 0 {
+                    Some((crate::blend::Edge::Left, crate::blend::Edge::Right))
+                } else {
+                    None
+                };
+                let edges = h_adj.or_else(|| {
+                    if (a.y + a.height - b.y).abs() <= ADJACENT_GAP_PX && ox > 0 {
+                        Some((crate::blend::Edge::Bottom, crate::blend::Edge::Top))
+                    } else if (b.y + b.height - a.y).abs() <= ADJACENT_GAP_PX && ox > 0 {
+                        Some((crate::blend::Edge::Top, crate::blend::Edge::Bottom))
+                    } else {
+                        None
+                    }
+                });
+                if let Some((edge_a, edge_b)) = edges {
+                    let ea = self.outputs[ia].blend.edge_mut(edge_a);
+                    if ea.width <= 0.0 {
+                        ea.width = ADJACENT_OPTICAL_BLEND;
+                        n += 1;
+                    }
+                    let eb = self.outputs[ib].blend.edge_mut(edge_b);
+                    if eb.width <= 0.0 {
+                        eb.width = ADJACENT_OPTICAL_BLEND;
+                        n += 1;
+                    }
+                }
             }
         }
         n

@@ -160,6 +160,8 @@ impl LumapApp {
             &mut self.panels,
             &self.settings,
             &readiness,
+            &self.monitors,
+            self.editor_monitor.as_deref(),
             &mut actions,
         );
         panels::shell::coach(
@@ -344,6 +346,7 @@ impl LumapApp {
                         &mut self.editor,
                         &mut self.canvas,
                         &self.monitors,
+                        self.editor_monitor.as_deref(),
                         self.surface_format,
                     );
                 } else {

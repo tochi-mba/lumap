@@ -239,7 +239,11 @@ impl LumapApp {
             self.editor.status = "Closed all projector windows (Ctrl+Shift+D).".into();
         }
         if k.gamma_down || k.gamma_up {
-            if let Some(id) = self.canvas.output.clone() {
+            let target_id = match &self.editor.selection {
+                Selection::Output(id) => Some(id.clone()),
+                _ => self.canvas.output.clone(),
+            };
+            if let Some(id) = target_id {
                 let delta = if k.gamma_up { 0.05 } else { -0.05 };
                 self.editor.adjust_blend_gamma(&id, delta);
             }

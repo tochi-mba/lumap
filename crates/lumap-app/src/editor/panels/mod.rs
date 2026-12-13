@@ -212,6 +212,8 @@ pub struct Actions {
     pub quick_open_ambient: bool,
     /// Jump straight to Setup and start a full room scan when projectors exist.
     pub quick_scan_room: bool,
+    /// Open Stage view inside the Rig workspace from the Output Status popover.
+    pub open_stage_view: bool,
     /// Apply a 1-click Ambient Room Preset and show it live.
     pub ambient_preset: Option<crate::editor::state::ambient::AmbientPreset>,
     /// Switch Starter vs Studio disclosure mode (persists to settings).
@@ -371,6 +373,8 @@ pub struct PanelState {
     pub show_unlock_armed: Option<Instant>,
     /// Lab activity log, top-bar pill state, and editor Pause/Resume gate.
     pub lab: crate::editor::lab::activity::LabUiState,
+    /// Whether the top-bar Output Status Pill & Monitor Picker popover is open.
+    pub output_popover_open: bool,
     /// Multi-show playlist configuration and live playback state.
     pub playlist: lumap_core::playlist::PlaylistRunner,
     /// Mirror of `live.camera_hold` for toolbar / floating pill / camera card.
@@ -470,6 +474,7 @@ impl Default for PanelState {
             palette: command_palette::PaletteState::default(),
             show_unlock_armed: None,
             lab: crate::editor::lab::activity::LabUiState::default(),
+            output_popover_open: false,
             playlist: lumap_core::playlist::PlaylistRunner::default(),
             camera_hold: None,
             camera_busy: false,
@@ -636,6 +641,7 @@ mod inspectors;
 mod lab_pill;
 pub mod lab_progress;
 pub mod looks;
+pub mod output_pill;
 pub mod scan;
 mod settings;
 pub mod shell;

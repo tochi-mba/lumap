@@ -45,6 +45,8 @@ pub struct CanvasState {
     pub view: CanvasView,
     /// Screen rects of the outputs drawn by the stage view last frame; tests aim here.
     pub stage_rects: Vec<(String, Rect)>,
+    /// Screen rects of physical monitors drawn by the stage view last frame `(index, rect)`.
+    pub stage_monitor_rects: Vec<(usize, Rect)>,
     /// Output being dragged on the stage and the desktop offset accumulated so far.
     pub stage_drag: Option<(String, egui::Vec2)>,
     /// Draw the projector's-eye photo from the scan over the canvas.
@@ -136,6 +138,7 @@ impl Default for CanvasState {
             readout: None,
             view: CanvasView::Projector,
             stage_rects: Vec::new(),
+            stage_monitor_rects: Vec::new(),
             stage_drag: None,
             wall_photo: true,
             wall_opacity: 0.6,

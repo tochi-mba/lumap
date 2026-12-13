@@ -3,7 +3,7 @@
 //! and quick live controls.
 
 use super::super::state::Readiness;
-use super::super::Editor;
+use super::super::{Editor, MonitorInfo};
 pub use super::shell_chrome::{canvas_toolbar, coach, toasts, Toast};
 use super::{hint_on_hover, param_slider, Actions, PanelState};
 use crate::settings::{Settings, UiMode};
@@ -133,6 +133,8 @@ pub fn top_bar(
     state: &mut PanelState,
     settings: &Settings,
     readiness: &Readiness,
+    monitors: &[MonitorInfo],
+    editor_monitor: Option<&str>,
     actions: &mut Actions,
 ) {
     let vp_w = ui.ctx().content_rect().width();
@@ -170,19 +172,30 @@ pub fn top_bar(
                     }
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    top_controls_items(ui, vp_w, editor, state, settings, actions);
+                    top_controls_items(
+                        ui,
+                        vp_w,
+                        editor,
+                        state,
+                        settings,
+                        monitors,
+                        editor_monitor,
+                        actions,
+                    );
                 });
             });
         });
 }
 
-#[allow(clippy::too_many_lines)]
+#[allow(clippy::too_many_lines, clippy::too_many_arguments)]
 fn top_controls_items(
     ui: &mut egui::Ui,
     vp_w: f32,
     editor: &mut Editor,
     state: &mut PanelState,
     settings: &Settings,
+    monitors: &[MonitorInfo],
+    editor_monitor: Option<&str>,
     actions: &mut Actions,
 ) {
     menu(ui, editor, state, settings, actions);
@@ -198,30 +211,15 @@ fn top_controls_items(
         state.golive = true;
     }
 
-    let projecting = !editor.open_outputs.is_empty();
-    let proj_btn = egui::Button::new(if projecting {
-        RichText::new("Projector on").color(crate::theme::SIGNAL)
-    } else {
-        RichText::new("Show on wall")
-    })
-    .fill(if projecting {
-        crate::theme::SIGNAL.linear_multiply(0.16)
-    } else {
-        Color32::TRANSPARENT
-    });
-    let proj_r = ui.add(proj_btn).on_hover_text(if projecting {
-        "Your workspace preview is live on the projector(s). Click to close projector window(s)."
-    } else {
-        "Show your live workspace preview on the projector while editing (without locking Show mode)."
-    });
-    hint_on_hover(
-        &mut state.info_hint,
-        &proj_r,
-        "Toggle live preview output on your connected projector windows.",
+    super::output_pill::pill_and_popover(
+        ui,
+        vp_w,
+        editor,
+        state,
+        monitors,
+        editor_monitor,
+        actions,
     );
-    if proj_r.clicked() {
-        actions.toggle_projectors = true;
-    }
 
     ui_mode_switch(ui, vp_w, state, actions);
 
@@ -244,47 +242,26 @@ fn top_controls_items(
     }
 
     if vp_w >= 1120.0 {
-        if projecting {
-            let held = editor.stage.wall_held;
-            if held
-                && crate::theme::primary_button(ui, "Push to wall")
-                    .on_hover_text("Publish live canvas edits onto held projector outputs")
-                    .clicked()
-            {
-                editor.push_to_wall();
-            }
-            let hold_btn = egui::Button::new(if held {
-                RichText::new("Wall held").color(crate::theme::WARNING)
-            } else {
-                RichText::new("Hold wall")
-            })
-            .fill(if held {
-                crate::theme::WARNING.linear_multiply(0.18)
-            } else {
-                Color32::TRANSPARENT
-            });
-            if ui
-                .add(hold_btn)
-                .on_hover_text(if held {
-                    "Projectors are frozen on your last snapshot; click to resume live wall updates"
-                } else {
-                    "Freeze live projector output so canvas edits stay private until Push to wall"
-                })
+        if !editor.open_outputs.is_empty()
+            && editor.stage.wall_held
+            && crate::theme::primary_button(ui, "Push to wall")
+                .on_hover_text("Publish live canvas edits onto held projector outputs")
                 .clicked()
-            {
-                editor.set_wall_held(!held);
-            }
+        {
+            editor.push_to_wall_fade();
         }
         let blackout = editor.project.blackout;
         let bo_r = ui
             .add(
                 egui::Button::new(if blackout {
-                    RichText::new("BLACKOUT").color(crate::theme::DANGER_FG)
+                    RichText::new("Blackout")
+                        .strong()
+                        .color(crate::theme::DANGER_FG)
                 } else {
                     RichText::new("Blackout")
                 })
                 .fill(if blackout {
-                    crate::theme::DANGER.linear_multiply(0.2)
+                    crate::theme::DANGER.linear_multiply(0.28)
                 } else {
                     Color32::TRANSPARENT
                 }),

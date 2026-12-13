@@ -689,7 +689,7 @@ fn measure_white_balance_gain_neutralizes_mint_cast_and_undoes() {
     // 0.76 : 1.00 : 0.96 mint-cast white wall photo (152, 200, 192).
     let mint = lumap_vision::Rgba::from_fn(20, 20, |_, _| [152, 200, 192, 255]);
     let gain = measure_white_balance_gain(&mint).unwrap();
-    assert_eq!(gain, [1.0, 0.76, 0.79]);
+    assert_eq!(gain, [1.0, 0.76, 0.8]);
 
     let dark = lumap_vision::Rgba::from_fn(8, 8, |_, _| [10, 10, 10, 255]);
     assert!(measure_white_balance_gain(&dark).is_none());
@@ -731,10 +731,10 @@ fn measure_white_balance_gain_neutralizes_mint_cast_and_undoes() {
     e.scans.put(scan);
 
     let applied = e.measure_output_color_gain("left").unwrap();
-    assert_eq!(applied, [1.0, 0.76, 0.79]);
+    assert_eq!(applied, [1.0, 0.76, 0.8]);
     assert_eq!(
         e.project.output("left").unwrap().color.gain,
-        [1.0, 0.76, 0.79]
+        [1.0, 0.76, 0.8]
     );
     assert!(e.undo());
     assert_eq!(

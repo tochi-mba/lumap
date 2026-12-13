@@ -324,13 +324,14 @@ impl Editor {
         self.project.fresh_id(prefix)
     }
 
-    /// White-balance gains from bright unclipped scan pixels.
+    /// White-balance gains from bright unclipped scan pixels (ambient-subtracted & masked to
+    /// the projector's lit footprint when available).
     pub fn measure_output_color_gain(&mut self, id: &str) -> Result<[f64; 3], String> {
         let scan = self
             .scans
             .get(id)
             .ok_or_else(|| format!("Scan projector {id} first to measure a white photo."))?;
-        let gain = measure_white_balance_gain(&scan.photo).ok_or_else(|| {
+        let gain = measure_white_balance_gain_from_scan(&scan).ok_or_else(|| {
             format!("Projector {id}'s scan photo has no bright unclipped pixels to measure.")
         })?;
         self.edit(move |p| {
@@ -347,27 +348,32 @@ impl Editor {
     }
 }
 
-/// Computes normalised `[R, G, B]` gains (`0.2..=1.0`) from bright unclipped white-lit pixels.
-#[must_use]
-pub fn measure_white_balance_gain(photo: &lumap_vision::Rgba) -> Option<[f64; 3]> {
-    let pixels: Vec<[u8; 4]> = photo
-        .data
-        .chunks_exact(4)
-        .filter_map(|c| {
-            let max_c = c[0].max(c[1]).max(c[2]);
-            (c[3] >= 128 && (48..252).contains(&max_c)).then_some([c[0], c[1], c[2], max_c])
-        })
-        .collect();
-    if pixels.is_empty() {
-        return None;
+fn srgb_to_linear(v: u8) -> f64 {
+    let c = f64::from(v) / 255.0;
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
     }
-    let peak = pixels.iter().map(|p| p[3]).max().unwrap_or(0);
-    let floor = (u16::from(peak) / 3).max(48) as u8;
+}
+
+fn linear_to_srgb(l: f64) -> f64 {
+    let l = l.clamp(0.0, 1.0);
+    if l <= 0.003_130_8 {
+        l * 12.92
+    } else {
+        1.055 * l.powf(1.0 / 2.4) - 0.055
+    }
+}
+
+fn gains_from_linear_samples(samples: &[[f64; 4]]) -> Option<[f64; 3]> {
+    let peak = samples.iter().map(|s| s[3]).fold(0.0_f64, f64::max);
+    let floor = (peak / 3.0).max(0.015);
     let (mut sr, mut sg, mut sb, mut n) = (0.0_f64, 0.0_f64, 0.0_f64, 0u64);
-    for p in pixels.iter().filter(|p| p[3] >= floor) {
-        sr += f64::from(p[0]);
-        sg += f64::from(p[1]);
-        sb += f64::from(p[2]);
+    for s in samples.iter().filter(|s| s[3] >= floor) {
+        sr += s[0];
+        sg += s[1];
+        sb += s[2];
         n += 1;
     }
     if n == 0 {
@@ -375,9 +381,149 @@ pub fn measure_white_balance_gain(photo: &lumap_vision::Rgba) -> Option<[f64; 3]
     }
     let (mr, mg, mb) = (sr / n as f64, sg / n as f64, sb / n as f64);
     let min_c = mr.min(mg).min(mb);
-    if min_c <= 1.0 {
+    if min_c <= 1e-4 {
         return None;
     }
     let round2 = |v: f64| ((v.clamp(0.2, 1.0)) * 100.0).round() / 100.0;
-    Some([round2(min_c / mr), round2(min_c / mg), round2(min_c / mb)])
+    Some([
+        round2(linear_to_srgb(min_c / mr)),
+        round2(linear_to_srgb(min_c / mg)),
+        round2(linear_to_srgb(min_c / mb)),
+    ])
+}
+
+/// Computes normalised `[R, G, B]` gains (`0.2..=1.0`) in linear light from bright unclipped pixels.
+#[must_use]
+pub fn measure_white_balance_gain(photo: &lumap_vision::Rgba) -> Option<[f64; 3]> {
+    let samples: Vec<[f64; 4]> = photo
+        .data
+        .chunks_exact(4)
+        .filter_map(|c| {
+            let max_c = c[0].max(c[1]).max(c[2]);
+            (c[3] >= 128 && (48..252).contains(&max_c)).then(|| {
+                let lr = srgb_to_linear(c[0]);
+                let lg = srgb_to_linear(c[1]);
+                let lb = srgb_to_linear(c[2]);
+                [lr, lg, lb, lr.max(lg).max(lb)]
+            })
+        })
+        .collect();
+    if samples.is_empty() {
+        return None;
+    }
+    gains_from_linear_samples(&samples)
+}
+
+/// Computes white-balance `[R, G, B]` gains from a scan, subtracting `scan.black` in linear
+/// light and masking strictly to the lit `framing.footprint` (falling back to photo-only when no
+/// lit footprint exists).
+#[must_use]
+pub fn measure_white_balance_gain_from_scan(scan: &crate::scan::ScanData) -> Option<[f64; 3]> {
+    let framing = lumap_vision::framing::check(&scan.white, &scan.black);
+    if framing.bounds.is_none() {
+        return measure_white_balance_gain(&scan.photo);
+    }
+    let (pw, ph) = (scan.photo.width, scan.photo.height);
+    let (cw, ch) = (scan.black.width, scan.black.height);
+    if pw == 0 || ph == 0 || cw == 0 || ch == 0 {
+        return None;
+    }
+    let mut samples = Vec::new();
+    for py in 0..ph {
+        for px in 0..pw {
+            let idx = ((py * pw + px) * 4) as usize;
+            let c = &scan.photo.data[idx..idx + 4];
+            let max_c = c[0].max(c[1]).max(c[2]);
+            if c[3] < 128 || !(48..252).contains(&max_c) {
+                continue;
+            }
+            let Some(cam_pt) = scan.map.get(px, py) else {
+                continue;
+            };
+            let (cx, cy) = (
+                (cam_pt.x.round() as i64).clamp(0, i64::from(cw) - 1) as u32,
+                (cam_pt.y.round() as i64).clamp(0, i64::from(ch) - 1) as u32,
+            );
+            if framing.footprint.get(cx, cy) == 0 {
+                continue;
+            }
+            let amb = srgb_to_linear(scan.black.get(cx, cy));
+            let lr = (srgb_to_linear(c[0]) - amb).max(0.0);
+            let lg = (srgb_to_linear(c[1]) - amb).max(0.0);
+            let lb = (srgb_to_linear(c[2]) - amb).max(0.0);
+            let dmax = lr.max(lg).max(lb);
+            if dmax > 0.015 {
+                samples.push([lr, lg, lb, dmax]);
+            }
+        }
+    }
+    if samples.is_empty() {
+        return measure_white_balance_gain(&scan.photo);
+    }
+    gains_from_linear_samples(&samples)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn white_balance_subtracts_ambient_black_and_masks_to_lit_footprint() {
+        let dir = tempfile::tempdir().unwrap();
+        let (w, h) = (24u32, 24u32);
+        let mut corr = lumap_vision::correspondence::Correspondence {
+            cam_w: w,
+            cam_h: h,
+            proj_w: w,
+            proj_h: h,
+            proj: vec![[f32::NAN; 2]; (w * h) as usize],
+            confidence: vec![255; (w * h) as usize],
+            band: Vec::new(),
+        };
+        for y in 0..h {
+            for x in 0..w {
+                corr.proj[(y * w + x) as usize] = [x as f32, y as f32];
+            }
+        }
+        // Left half: unlit wall (black == white == 80) painted bright red in photo -> must be masked out.
+        // Right half: uniform ambient black = 80, projector adds pure white + green cast -> photo = [140, 210, 140].
+        let black = lumap_vision::Gray::from_fn(w, h, |_, _| 80);
+        let white = lumap_vision::Gray::from_fn(w, h, |x, _| if x >= w / 2 { 210 } else { 80 });
+        let photo = lumap_vision::Rgba::from_fn(w, h, |x, _| {
+            if x >= w / 2 {
+                [140, 210, 140, 255]
+            } else {
+                [240, 40, 40, 255]
+            }
+        });
+        let scan = crate::scan::ScanData::build(
+            "left",
+            dir.path().to_path_buf(),
+            "",
+            corr,
+            white,
+            black,
+            &photo,
+            &lumap_vision::graycode::ScanStats {
+                valid_fraction: 1.0,
+                mean_contrast: 0.7,
+                bits_x: 5,
+                bits_y: 5,
+            },
+        );
+        let gain_from_scan = measure_white_balance_gain_from_scan(&scan).unwrap();
+        // Footprint masking ignores the bright red left half (R gain stays 1.0, B stays near 1.0).
+        assert!((gain_from_scan[0] - 1.0).abs() < 1e-9);
+        assert!((gain_from_scan[2] - 1.0).abs() < 1e-9);
+        // Subtracting ambient `black = 80` isolates the green projector cast more strongly than photo-only.
+        let right_only = lumap_vision::Rgba::from_fn(12, 12, |_, _| [140, 210, 140, 255]);
+        let gain_unsubtracted = measure_white_balance_gain(&right_only).unwrap();
+        assert!(
+            gain_from_scan[1] < gain_unsubtracted[1],
+            "expected ambient subtraction to lower green gain ({} < {})",
+            gain_from_scan[1],
+            gain_unsubtracted[1]
+        );
+    }
 }

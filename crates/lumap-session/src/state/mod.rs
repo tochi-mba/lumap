@@ -506,7 +506,7 @@ mod ambient_presets;
 mod companion_runtime;
 mod editor_ops;
 mod objects_layout;
-pub use editor_ops::measure_white_balance_gain;
+pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
 pub mod ambient;
 pub mod ambient_room;
 pub mod command_bus;

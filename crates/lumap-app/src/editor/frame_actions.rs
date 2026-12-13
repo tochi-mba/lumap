@@ -290,6 +290,10 @@ impl LumapApp {
             self.editor.selection = super::Selection::None;
             self.editor.extra_selected.clear();
         }
+        if actions.open_stage_view {
+            self.panels.workspace = panels::shell::Workspace::Rig;
+            self.canvas.view = super::canvas::CanvasView::Stage;
+        }
         if actions.clear_selection {
             self.editor.selection = super::Selection::None;
             self.editor.extra_selected.clear();
