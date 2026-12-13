@@ -40,6 +40,17 @@ impl Clip {
         }
     }
 
+    /// Recomputes constant-rate timestamps after a live `fps` change without reloading frames.
+    pub fn set_constant_fps(&mut self, fps: f64) {
+        let fps = if fps.is_finite() && fps > 0.0 {
+            fps
+        } else {
+            25.0
+        };
+        self.starts = (0..self.frames.len()).map(|i| i as f64 / fps).collect();
+        self.duration = self.frames.len() as f64 / fps;
+    }
+
     /// Frames with explicit per-frame delays in seconds.
     pub fn with_delays(frames: Vec<Arc<Frame>>, delays: &[f64]) -> Self {
         let mut starts = Vec::with_capacity(frames.len());
@@ -159,25 +170,38 @@ pub fn fit_width(frame: Frame) -> Frame {
 pub struct SequenceSource {
     clip: Clip,
     transport: Transport,
+    is_gif: bool,
+    fps: f64,
 }
 
 impl SequenceSource {
     /// Wraps a loaded clip.
     pub fn new(clip: Clip, playback: Playback) -> Self {
+        let fps = if clip.duration > 0.0 && !clip.frames.is_empty() {
+            clip.frames.len() as f64 / clip.duration
+        } else {
+            25.0
+        };
         Self {
             clip,
             transport: Transport::new(playback),
+            is_gif: false,
+            fps,
         }
     }
 
     /// Opens a folder or a `.gif`.
     pub fn open(path: &Path, fps: f64, playback: Playback) -> Result<Self, SourceError> {
-        let clip = if path.is_dir() {
-            Clip::load_folder(path, fps)?
-        } else {
+        let is_gif = !path.is_dir();
+        let clip = if is_gif {
             Clip::load_gif(path)?
+        } else {
+            Clip::load_folder(path, fps)?
         };
-        Ok(Self::new(clip, playback))
+        let mut src = Self::new(clip, playback);
+        src.is_gif = is_gif;
+        src.fps = fps;
+        Ok(src)
     }
 
     /// Current playhead in seconds.
@@ -202,6 +226,31 @@ impl FrameSource for SequenceSource {
     }
     fn set_playback(&mut self, playback: &Playback) {
         self.transport.set_playback(*playback);
+    }
+    fn configure(&mut self, kind: &lumap_core::project::SourceKind) {
+        if let lumap_core::project::SourceKind::Sequence { fps, .. } = kind {
+            if !self.is_gif && fps.is_finite() && *fps > 0.0 && (*fps - self.fps).abs() > 1e-6 {
+                let old_dur = self.clip.duration;
+                let frac = if old_dur > 0.0 {
+                    (self.transport.position / old_dur).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                self.clip.set_constant_fps(*fps);
+                self.fps = *fps;
+                self.transport.position =
+                    (frac * self.clip.duration).clamp(0.0, (self.clip.duration - 1e-6).max(0.0));
+            }
+        }
+    }
+    fn seek(&mut self, seconds: f64) -> Option<f64> {
+        let max_pos = (self.clip.duration - 1e-6).max(0.0);
+        let pos = seconds.clamp(0.0, max_pos);
+        self.transport.position = pos;
+        Some(pos)
+    }
+    fn playhead(&self) -> Option<(f64, Option<f64>)> {
+        Some((self.transport.position, Some(self.clip.duration)))
     }
 }
 

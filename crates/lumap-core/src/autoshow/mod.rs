@@ -420,6 +420,7 @@ impl Stage<'_> {
                 effect,
                 color: room_color(effect),
                 speed: 1.0,
+                text: String::new(),
             },
         };
         let surface = Surface {

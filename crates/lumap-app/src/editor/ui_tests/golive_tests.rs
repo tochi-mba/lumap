@@ -104,6 +104,9 @@ fn go_live_checks_the_show_and_fixes_what_it_can() {
     h.state_mut().pace = crate::editor::pace::Pace::default();
     click(&mut h, "Save the show");
     assert!(path.exists());
+    // Re-reset after save under instrumented builds so >2s frame gaps do not trip busy_fps.
+    h.state_mut().pace = crate::editor::pace::Pace::default();
+    h.step();
     assert!(h
         .query_by_label("Saved, and autosaved while you work")
         .is_some());
@@ -115,6 +118,8 @@ fn go_live_checks_the_show_and_fixes_what_it_can() {
     assert!(!h.state().panels.golive);
     h.state_mut().pace = crate::editor::pace::Pace::default();
     click(&mut h, "Go live");
+    h.state_mut().pace = crate::editor::pace::Pace::default();
+    h.step();
     click(&mut h, "Go live now");
     assert!(h.state().editor.show_mode);
     assert!(!h.state().panels.golive);
@@ -172,6 +177,8 @@ fn a_first_timer_goes_from_the_start_page_to_a_live_show() {
     h.state_mut().pace = crate::editor::pace::Pace::default();
     click(&mut h, "Save the show");
     assert!(path.exists());
+    h.state_mut().pace = crate::editor::pace::Pace::default();
+    h.step();
     assert!(h.query_by_label("Ready to go live").is_some());
     click(&mut h, "Go live now");
     assert!(h.state().editor.show_mode);

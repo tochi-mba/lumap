@@ -222,6 +222,22 @@ pub struct Actions {
     pub new_blank: bool,
     /// Load the 1-projector or 2-projector demo project from the Welcome screen.
     pub load_demo: Option<usize>,
+    /// Relink a file-backed source (`Image`, `Video`, `Sequence`) via a file/folder picker.
+    pub relink_source: Option<String>,
+    /// Browse a local folder (`true`) or text file (`false`) for a `Widget` source id.
+    pub browse_widget_path: Option<(String, bool)>,
+}
+
+/// Active sub-tab in the unified Surface Inspector (`Content` | `Transform` | `Masks & Pins`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SurfaceTab {
+    /// Source selection, inline transport, shared-source indicator, and all source parameters.
+    #[default]
+    Content,
+    /// Visibility, opacity, level, blend, layer order, warp, crop, align, and precise controls.
+    Transform,
+    /// Cut-out masks and named surface pins.
+    MasksPins,
 }
 
 /// Active sub-tab in the left rail of the Design workspace.
@@ -257,6 +273,8 @@ pub struct PanelState {
     pub design_tab: DesignTab,
     /// Sub-tab inside `Workspace::Perform`'s left rail.
     pub perform_tab: PerformTab,
+    /// Active tab inside the right-hand Surface Inspector.
+    pub surface_tab: SurfaceTab,
     /// Additive disclosure mode (`Starter` hides low-frequency tuning; `Studio` expands it).
     pub ui_mode: crate::settings::UiMode,
     /// Ableton-style hover explanation shown in the status bar Info View for this frame.
@@ -317,8 +335,6 @@ pub struct PanelState {
     pub remote_port: u16,
     /// Update mode shown in the show inspector.
     pub update_mode: crate::update::flow::Mode,
-    /// The look chosen in the surface inspector (index into `LOOKS`).
-    pub look: usize,
     /// The Content step's library.
     pub library: steps::content::LibraryState,
     /// The scan sheet is up.
@@ -377,8 +393,6 @@ pub struct PanelState {
     pub mapping_include_scans: bool,
     /// Pending autofocus for the "Save room spot" spot name field.
     pub mapping_focus_pending: bool,
-    /// Surface id to jump back to when viewing a content source opened from Surface Inspector.
-    pub return_to_surface: Option<String>,
     /// Active sub-tab in Step 4, Show.
     pub show_tab: steps::controllers::ShowTab,
     /// Whether the top coach strip has been collapsed/dismissed.
@@ -427,6 +441,7 @@ impl Default for PanelState {
             workspace: shell::Workspace::default(),
             design_tab: DesignTab::default(),
             perform_tab: PerformTab::default(),
+            surface_tab: SurfaceTab::default(),
             ui_mode: crate::settings::UiMode::default(),
             info_hint: None,
             settings_open: false,
@@ -457,7 +472,6 @@ impl Default for PanelState {
             feedback_target: String::new(),
             remote_port: 8080,
             update_mode: crate::update::flow::Mode::default(),
-            look: 0,
             library: steps::content::LibraryState::default(),
             scan_sheet: false,
             scan_careful: false,
@@ -487,7 +501,6 @@ impl Default for PanelState {
             mapping_note: String::new(),
             mapping_include_scans: true,
             mapping_focus_pending: false,
-            return_to_surface: None,
             show_tab: steps::controllers::ShowTab::default(),
             coach_dismissed: false,
             palette: command_palette::PaletteState::default(),
@@ -653,6 +666,32 @@ pub(in crate::editor::panels) fn hint_on_hover(
     }
 }
 
+/// Small `"MIDI"` learn button that arms MIDI learn for `address` when clicked.
+pub(in crate::editor::panels) fn midi_learn_button(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    address: &str,
+    mode: lumap_core::midimap::MidiMode,
+) {
+    let armed = editor
+        .midi_learn
+        .as_ref()
+        .is_some_and(|(a, _)| a == address);
+    let r = ui
+        .selectable_label(armed, if armed { "MIDI…" } else { "MIDI" })
+        .on_hover_text(format!("Click, then move a MIDI control to map {address}"));
+    r.widget_info(move || {
+        egui::WidgetInfo::labeled(
+            egui::accesskit::Role::Button,
+            true,
+            format!("MIDI learn {address}"),
+        )
+    });
+    if r.clicked() {
+        editor.arm_midi_learn(address, mode);
+    }
+}
+
 pub mod assistant;
 pub mod command_palette;
 pub mod follow_wizard;
@@ -666,6 +705,7 @@ pub mod scan;
 mod settings;
 pub mod shell;
 mod shell_chrome;
+mod source_settings;
 mod start;
 pub mod steps;
 

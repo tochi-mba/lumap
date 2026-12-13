@@ -44,6 +44,44 @@ impl LumapApp {
             let songs = self.panels.dialogs.pick_songs();
             self.editor.add_songs(&songs);
         }
+        if let Some(sid) = actions.relink_source {
+            let is_seq_folder = self.editor.project.source(&sid).is_some_and(|s| {
+                matches!(
+                    &s.kind,
+                    lumap_core::project::SourceKind::Sequence { path, .. }
+                        if !path.to_ascii_lowercase().ends_with(".gif")
+                )
+            });
+            let picked = if is_seq_folder {
+                self.panels.dialogs.pick_folder()
+            } else {
+                self.panels.dialogs.pick_media().into_iter().next()
+            };
+            if let Some(p) = picked {
+                let rel = self.editor.relative_path(&p);
+                self.editor.edit_source(&sid, |k| match k {
+                    lumap_core::project::SourceKind::Image { path }
+                    | lumap_core::project::SourceKind::Video { path, .. }
+                    | lumap_core::project::SourceKind::Sequence { path, .. } => *path = rel,
+                    _ => {}
+                });
+            }
+        }
+        if let Some((sid, is_folder)) = actions.browse_widget_path {
+            let picked = if is_folder {
+                self.panels.dialogs.pick_folder()
+            } else {
+                self.panels.dialogs.pick_text_file()
+            };
+            if let Some(p) = picked {
+                let rel = self.editor.relative_path(&p);
+                self.editor.edit_source(&sid, |k| {
+                    if let lumap_core::project::SourceKind::Widget(cfg) = k {
+                        cfg.path = rel;
+                    }
+                });
+            }
+        }
         if actions.export_stage_kit {
             self.export_stage_kit_dialog();
         }

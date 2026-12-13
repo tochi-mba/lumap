@@ -374,6 +374,7 @@ fn bezier_back_to_four_corners_preserves_outer_corners() {
     };
     settle(&mut h);
 
+    click(&mut h, "Transform");
     click(&mut h, "Back to four corners");
     assert_eq!(surface_warp(&h, &sid), WarpKind::Quad(custom_quad));
 }
@@ -737,7 +738,10 @@ fn crop_preview_drags_all_four_corners_and_mask_edge_insert_delete() {
     settle(&mut h);
 
     // Drag top-right corner of the Crop preview box inward.
+    click(&mut h, "Transform");
     click(&mut h, "Crop");
+    h.get_by_label("Crop preview").scroll_to_me();
+    settle(&mut h);
     let crop_rect = h.get_by_label("Crop preview").rect();
     drag(&mut h, crop_rect.right_top(), crop_rect.center());
     let crop = h.state().editor.project.surface("logo").unwrap().crop;

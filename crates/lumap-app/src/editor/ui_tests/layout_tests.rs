@@ -271,6 +271,7 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
         .id
         .clone();
     click(&mut h, &top_before);
+    click(&mut h, "Transform");
     click(&mut h, "Send layer to back");
     let back_after = h
         .state()
@@ -332,13 +333,19 @@ fn right_inspector_and_top_bar_do_not_clip_at_1024x680() {
         mask: None,
     };
     settle(&mut h);
-    for label in ["Go live", "Apply look", "Reset shape"] {
+    for label in ["Go live", "Content", "Transform", "Masks & Pins"] {
         let r = h.get_by_label(label).rect();
         assert!(
             r.min.x >= -0.5 && r.max.x <= 1025.0,
             "{label} clipped horizontally at 1024x680: {r:?}"
         );
     }
+    click(&mut h, "Transform");
+    let r = h.get_by_label("Reset shape").rect();
+    assert!(
+        r.min.x >= -0.5 && r.max.x <= 1025.0,
+        "Reset shape clipped horizontally at 1024x680: {r:?}"
+    );
 }
 
 #[test]

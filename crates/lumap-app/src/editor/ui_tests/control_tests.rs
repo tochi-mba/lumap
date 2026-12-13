@@ -204,6 +204,7 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     };
     settle(&mut h);
     click(&mut h, "Edit in Design");
+    click(&mut h, "Transform");
     click(&mut h, "Precise");
     click(&mut h, "MIDI learn opacity");
     assert_eq!(

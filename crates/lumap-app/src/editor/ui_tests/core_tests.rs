@@ -109,6 +109,7 @@ fn surface_inspector_buttons_edit_the_project() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_surfaces(&mut h);
     click(&mut h, "wall-left");
+    click(&mut h, "Masks & Pins");
     click(&mut h, "+ cut-out");
     assert_eq!(
         h.state()
@@ -139,6 +140,7 @@ fn surface_inspector_buttons_edit_the_project() {
         .masks
         .is_empty());
 
+    click(&mut h, "Transform");
     let orig_warp = surface_warp(&h, "wall-left");
     click(&mut h, "Make it curved");
     assert!(matches!(surface_warp(&h, "wall-left"), WarpKind::Bezier(_)));
@@ -168,7 +170,8 @@ fn surface_inspector_buttons_edit_the_project() {
             .blend_mode,
         lumap_core::project::BlendMode::Screen
     );
-    h.get_all_by_role_and_label(Role::ComboBox, "Content")
+    click(&mut h, "Content");
+    h.get_all_by_role_and_label(Role::ComboBox, "Source")
         .next()
         .unwrap()
         .click();
@@ -184,6 +187,7 @@ fn surface_inspector_buttons_edit_the_project() {
             .source,
         "bars"
     );
+    click(&mut h, "Transform");
 
     // Lock, duplicate, order, align.
     click(&mut h, "Lock");

@@ -97,6 +97,20 @@ impl FrameSource for SpoutReceiver {
     fn is_live(&self) -> bool {
         true
     }
+    fn configure(&mut self, kind: &lumap_core::project::SourceKind) {
+        if let lumap_core::project::SourceKind::Spout { sender } = kind {
+            let next = sender.trim();
+            if next != self.sender.trim() {
+                self.sender = next.to_string();
+                self.connected = false;
+                self.last = None;
+                #[cfg(windows)]
+                {
+                    self.native = native::Native::open(&self.sender, Arc::clone(&self.free_bufs));
+                }
+            }
+        }
+    }
     fn standby(&self) -> Option<crate::Standby> {
         if self.connected {
             None

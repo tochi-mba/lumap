@@ -312,3 +312,87 @@ fn a_look_nobody_shows_rests_and_one_with_no_picture_is_polled_once() {
         "poll is everything"
     );
 }
+
+#[test]
+fn static_and_sequence_configure_live_without_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let seq = dir.path().join("seq");
+    std::fs::create_dir(&seq).unwrap();
+    for i in 0..4u8 {
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([i * 60, 0, 0, 255]))
+            .save(seq.join(format!("{i}.png")))
+            .unwrap();
+    }
+
+    let mut p = Project::default();
+    p.sources.push(Source {
+        id: "pat".into(),
+        kind: SourceKind::TestPattern {
+            pattern: TestPattern::Grid,
+        },
+    });
+    p.sources.push(Source {
+        id: "sol".into(),
+        kind: SourceKind::Solid {
+            color: [1.0, 0.0, 0.0, 1.0],
+        },
+    });
+    p.sources.push(Source {
+        id: "seq".into(),
+        kind: SourceKind::Sequence {
+            path: "seq".into(),
+            fps: 2.0,
+            playback: Playback::default(),
+        },
+    });
+
+    let (mut set, errors) = SourceSet::open(&p, dir.path());
+    assert!(errors.is_empty(), "{errors:?}");
+    set.poll_at(0.0);
+    let grid_frame = Arc::clone(set.frame("pat").unwrap());
+    assert_eq!(set.frame("sol").unwrap().pixel(0, 0), [255, 0, 0, 255]);
+
+    // TestPattern + Solid update cached frames via sync without reload_diff.
+    p.sources[0].kind = SourceKind::TestPattern {
+        pattern: TestPattern::Ramp,
+    };
+    p.sources[1].kind = SourceKind::Solid {
+        color: [0.0, 1.0, 0.0, 1.0],
+    };
+    set.sync(&p);
+    assert_ne!(
+        set.frame("pat").unwrap().rgba,
+        grid_frame.rgba,
+        "TestPattern must update immediately on sync"
+    );
+    assert_eq!(
+        set.frame("sol").unwrap().pixel(0, 0),
+        [0, 255, 0, 255],
+        "Solid colour must update immediately on sync"
+    );
+    let ramp_frame = Arc::clone(set.frame("pat").unwrap());
+    set.sync(&p);
+    assert!(
+        Arc::ptr_eq(set.frame("pat").unwrap(), &ramp_frame),
+        "no-op sync must not regenerate unchanged static TestPattern frames"
+    );
+
+    // Sequence FPS and seek work live without reopening frames.
+    assert_eq!(set.playhead("seq"), Some((0.0, Some(2.0))));
+    assert!(set.seek("seq", 1.0).is_some());
+    p.sources[2].kind = SourceKind::Sequence {
+        path: "seq".into(),
+        fps: 10.0,
+        playback: Playback::default(),
+    };
+    set.sync(&p);
+    let (pos, dur) = set.playhead("seq").unwrap();
+    assert!(
+        (dur.unwrap() - 0.4).abs() < 1e-6,
+        "duration updated for 10 fps: {dur:?}"
+    );
+    assert!(
+        (pos - 0.2).abs() < 1e-4,
+        "relative progress preserved: {pos}"
+    );
+}

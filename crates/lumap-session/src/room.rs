@@ -170,6 +170,7 @@ struct State {
     trace: Option<trace::Trace>,
     world: Option<(physics::Kind, physics::World)>,
     letters: Option<letters::LetterRain>,
+    letters_text: String,
     canvas: Option<paint::Canvas>,
     cleared: u64,
     out: Rgba,
@@ -249,45 +250,9 @@ fn render(
             effect,
             color,
             speed,
+            text,
             ..
-        } => {
-            let t = t * f64::from(*speed);
-            match effect {
-                RoomEffect::Trace => {
-                    let edges = state.edges.clone().unwrap_or_else(|| Gray::new(w, h));
-                    let tr = state.trace.get_or_insert_with(|| trace::Trace::new(&edges));
-                    tr.render(&mut state.out, *color, *speed, t);
-                }
-                RoomEffect::Letters => {
-                    let rain = state
-                        .letters
-                        .get_or_insert_with(|| letters::LetterRain::new(w, h, POEM, 7));
-                    rain.step(dt * f64::from(*speed), &shadow);
-                    rain.render(&mut state.out, *color, (h as f32 / 120.0).max(1.0));
-                }
-                RoomEffect::ShadowFill => fill_shadow(&mut state.out, &shadow, *color, t),
-                RoomEffect::ShadowMonsters => monsters(&mut state.out, &shadow, *color, t),
-                RoomEffect::Snow | RoomEffect::Bounce | RoomEffect::MarbleRun => {
-                    let pk = match effect {
-                        RoomEffect::Snow => physics::Kind::Snow,
-                        RoomEffect::Bounce => physics::Kind::Bounce,
-                        _ => physics::Kind::Marble,
-                    };
-                    if state.world.as_ref().is_none_or(|(k, _)| *k != pk) {
-                        let mut world = physics::World::new(w, h, pk, 11);
-                        if let Some(e) = &state.edges {
-                            world.set_static(&dilate(e));
-                        }
-                        state.world = Some((pk, world));
-                    }
-                    if let Some((_, world)) = &mut state.world {
-                        world.set_dynamic(&shadow);
-                        world.step(dt * f64::from(*speed));
-                        world.render(&mut state.out, *color, t);
-                    }
-                }
-            }
-        }
+        } => render_room_effect(state, &shadow, *effect, *color, *speed, text, dt, t),
         SourceKind::Paint {
             input,
             brush,
@@ -318,6 +283,60 @@ fn render(
         width: w,
         height: h,
         rgba: state.out.data.clone(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_room_effect(
+    state: &mut State,
+    shadow: &Gray,
+    effect: RoomEffect,
+    color: [f32; 4],
+    speed: f32,
+    text: &str,
+    dt: f64,
+    t: f64,
+) {
+    let (w, h) = state.size;
+    let t = t * f64::from(speed);
+    match effect {
+        RoomEffect::Trace => {
+            let edges = state.edges.clone().unwrap_or_else(|| Gray::new(w, h));
+            let tr = state.trace.get_or_insert_with(|| trace::Trace::new(&edges));
+            tr.render(&mut state.out, color, speed, t);
+        }
+        RoomEffect::Letters => {
+            let active = if text.trim().is_empty() { POEM } else { text };
+            if state.letters.is_none() || state.letters_text != active {
+                state.letters = Some(letters::LetterRain::new(w, h, active, 7));
+                state.letters_text = active.to_string();
+            }
+            if let Some(rain) = &mut state.letters {
+                rain.step(dt * f64::from(speed), shadow);
+                rain.render(&mut state.out, color, (h as f32 / 120.0).max(1.0));
+            }
+        }
+        RoomEffect::ShadowFill => fill_shadow(&mut state.out, shadow, color, t),
+        RoomEffect::ShadowMonsters => monsters(&mut state.out, shadow, color, t),
+        RoomEffect::Snow | RoomEffect::Bounce | RoomEffect::MarbleRun => {
+            let pk = match effect {
+                RoomEffect::Snow => physics::Kind::Snow,
+                RoomEffect::Bounce => physics::Kind::Bounce,
+                _ => physics::Kind::Marble,
+            };
+            if state.world.as_ref().is_none_or(|(k, _)| *k != pk) {
+                let mut world = physics::World::new(w, h, pk, 11);
+                if let Some(e) = &state.edges {
+                    world.set_static(&dilate(e));
+                }
+                state.world = Some((pk, world));
+            }
+            if let Some((_, world)) = &mut state.world {
+                world.set_dynamic(shadow);
+                world.step(dt * f64::from(speed));
+                world.render(&mut state.out, color, t);
+            }
+        }
     }
 }
 
@@ -730,6 +749,7 @@ mod tests {
             effect: RoomEffect::Snow,
             color: [1.0; 4],
             speed: 1.0,
+            text: String::new(),
         };
         let mut src = RoomSource::start(
             "snow",

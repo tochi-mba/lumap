@@ -16,6 +16,13 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **Unified Asset Browser & Pick Surface Magic Wand (Phase 3)**:
   - Reorganized Design's Content Library into stable, non-reordering tabs (`All`, `Looks`, `Widgets` with all 16 regular & Ambient widgets, `Room FX` with `WHOLE ROOM` badge, `Creatures & 3D` with `Mote Pet` & 3D Illusions, clean `Project Media` with `Camera` live input, and `Patterns & Solids`), a consolidated `+ Add` menu, and a sticky `"Apply to:"` target bar.
   - Fixed `Tile::Room` / `Tile::Paint` canvas drag-and-drop to route through full-frame `WHOLE ROOM` projection, routed `roomview` edits through `StageArbiter`, and added Lightform-style `Pick Surface` Magic Wand `Tolerance` and `Edge trim` (`-10..+10 px`) controls.
+- **3-Tab Surface Inspector, Live `configure()` & Shared-Source Controls (Phase 3)**:
+  - Unified the Surface Inspector into three tabs (`Content` | `Transform` | `Masks & Pins`) with inline Video/Sequence transport (`Play`/`Pause`, `Restart`, `Loop`, `Position` scrub, `Speed`), extracted shared `source_settings`, removed `"Edit content settings..."` selection jumps and the duplicate Looks section, and added a `"Shared by N surfaces" -> "Make unique"` workflow.
+  - Implemented live `configure()` updates for `TestPattern`, `Solid`, `SequenceSource` `fps` (plus `seek`/`playhead`), and `SpoutReceiver` senders without full `reload_sources()` stalls, and gated `SourceSet::sync` to skip redundant `configure()` work when source parameters did not change.
+  - Added `Pet` (`scale`, `color`, waypoints), `Illusion` (`Anchor X/Y`, `Depth`, `Spin speed`, `color`), `Widget` (`Accent colour`, `Browse...`, 1-step `draft_field`/ComboBox undo), `Notifications` (`Scroll speed`, `Text colour`, `Passes`, `Band aspect`), `Camera device` selector, `Room::Letters` custom text, `Image`/`Video`/`Sequence` `Relink file...`, and `ParamAddress` + MIDI learn parity.
+
+### Fixed
+- Eliminated `main` macOS ephemeral port TOCTOU flake in `show_tests::opening_a_show_keeps_the_controllers_running` and `llvm-cov` `Pace` timing flake in `golive_tests`.
 
 ## [0.11.0] - 2026-12-13
 

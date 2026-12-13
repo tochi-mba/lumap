@@ -392,11 +392,23 @@ impl SourceSet {
                 }
                 continue;
             }
+            let kind_changed = self.opened_kinds.get(&s.id) != Some(&s.kind);
+            if kind_changed {
+                self.opened_kinds.insert(s.id.clone(), s.kind.clone());
+            }
             if let Some(src) = self.sources.get_mut(&s.id) {
                 if let Some(pb) = s.kind.playback() {
                     src.set_playback(pb);
                 }
-                src.configure(&s.kind);
+                if kind_changed {
+                    src.configure(&s.kind);
+                    if !src.is_live() {
+                        self.cache.remove(&s.id);
+                        if let Some(frame) = src.frame(self.time) {
+                            self.cache.insert(s.id.clone(), frame);
+                        }
+                    }
+                }
                 src.configure_project(project);
             }
         }

@@ -34,6 +34,7 @@ fn rich_cross_referenced_project() -> Project {
             effect: RoomEffect::Snow,
             color: [1.0; 4],
             speed: 1.0,
+            text: String::new(),
         },
     });
     p.sources.push(Source {

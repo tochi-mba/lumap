@@ -152,12 +152,11 @@ fn zero_shortcut_full_gui_journey() {
         crate::editor::panels::shell::Workspace::Design
     );
 
-    // Select wall-left, apply a built-in look, and add a surface through real buttons
+    // Select wall-left, apply a built-in look from Library, and add a surface through real buttons
     let initial_surfaces = h.state().editor.project.surfaces.len();
     click(&mut h, "wall-left");
-    click(&mut h, "Look");
+    design_library(&mut h);
     click(&mut h, "Campfire");
-    click(&mut h, "Apply look");
     assert_eq!(
         h.state()
             .editor
@@ -167,6 +166,7 @@ fn zero_shortcut_full_gui_journey() {
             .source,
         "look-campfire"
     );
+    design_surfaces(&mut h);
     click(&mut h, "+ surface");
     assert_eq!(
         h.state().editor.project.surfaces.len(),

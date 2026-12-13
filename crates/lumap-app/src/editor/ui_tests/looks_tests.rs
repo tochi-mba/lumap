@@ -52,10 +52,8 @@ fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_surfaces(&mut h);
     click(&mut h, "wall-left");
-    click(&mut h, "Look");
+    design_library(&mut h);
     click(&mut h, "Night windows");
-    h.get_by_label("Windows lighting up and going dark, like a building at night.");
-    click(&mut h, "Apply look");
     let p = &h.state().editor.project;
     let left = p.surface("wall-left").unwrap();
     assert_eq!(left.source, "look-night-windows");

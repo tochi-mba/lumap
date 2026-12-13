@@ -305,6 +305,20 @@ impl FrameSource for StaticSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
         Some(Arc::clone(&self.0))
     }
+
+    fn configure(&mut self, kind: &SourceKind) {
+        match kind {
+            SourceKind::TestPattern { pattern } => {
+                let (w, h) = PATTERN_SIZE;
+                self.0 = Arc::new(pattern::generate(*pattern, w, h));
+            }
+            SourceKind::Solid { color } => {
+                let c = color.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+                self.0 = Arc::new(Frame::solid(16, 16, c));
+            }
+            _ => {}
+        }
+    }
 }
 
 /// Resolves a project-relative path.

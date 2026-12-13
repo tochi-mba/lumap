@@ -182,6 +182,7 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
                     effect: *effect,
                     color: [1.0, 1.0, 1.0, 1.0],
                     speed: 1.0,
+                    text: String::new(),
                 }
             }
             Tile::Paint(input) => {

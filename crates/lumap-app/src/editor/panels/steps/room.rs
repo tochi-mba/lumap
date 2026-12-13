@@ -2,8 +2,9 @@
 //! paint (light or hand, brush, colour, width, fade, clear) and the live camera.
 
 use super::super::super::{camera::CameraHub, Editor, Selection};
-use super::super::{Actions, PanelState};
+use super::super::{draft_field, midi_learn_button, Actions, PanelState};
 use eframe::egui::{self, RichText};
+use lumap_core::midimap::MidiMode;
 use lumap_core::project::{
     BlendMode, Brush, Crop, PaintInput, RoomEffect, Source, SourceKind, Surface,
 };
@@ -62,6 +63,7 @@ pub fn apply_room_effect(
         effect,
         color: [1.0, 1.0, 1.0, 1.0],
         speed: 1.0,
+        text: String::new(),
     };
     let status = if editor.scans.get(projector).is_some() {
         if effect == RoomEffect::Snow {
@@ -221,6 +223,7 @@ pub fn controls(
             effect,
             color,
             speed,
+            text,
         } => {
             ui.separator();
             scan_note(ui, editor, projector, *effect == RoomEffect::Snow, actions);
@@ -246,6 +249,28 @@ pub fn controls(
                         .weak()
                         .small(),
                 );
+            }
+            if *effect == RoomEffect::Letters {
+                ui.horizontal(|ui| {
+                    let lbl = ui.label("Letters text");
+                    let w = (ui.available_width() - 12.0).clamp(80.0, 190.0);
+                    let (r, done) = draft_field(
+                        ui,
+                        &mut state.draft,
+                        &format!("room-letters:{id}"),
+                        text,
+                        w,
+                        "Default falling poem",
+                    );
+                    r.labelled_by(lbl.id);
+                    if let Some(next_text) = done {
+                        editor.edit_source(id, |k| {
+                            if let SourceKind::Room { text, .. } = k {
+                                *text = next_text;
+                            }
+                        });
+                    }
+                });
             }
             tint_and_speed(ui, editor, id, *color, *speed);
         }
@@ -300,11 +325,14 @@ pub fn controls(
                 super::super::finish_drag(editor, &cr);
             });
             let mut s = *size;
-            let r = ui.add(egui::Slider::new(&mut s, 2.0..=80.0).text("Width (px)"));
-            super::super::apply_source_drag(editor, id, &r, |k| {
-                if let SourceKind::Paint { size, .. } = k {
-                    *size = s;
-                }
+            ui.horizontal(|ui| {
+                let r = ui.add(egui::Slider::new(&mut s, 2.0..=80.0).text("Width (px)"));
+                super::super::apply_source_drag(editor, id, &r, |k| {
+                    if let SourceKind::Paint { size, .. } = k {
+                        *size = s;
+                    }
+                });
+                midi_learn_button(ui, editor, &format!("/source/{id}/size"), MidiMode::Fader);
             });
             let mut f = *fade_seconds;
             let r2 = ui.add(egui::Slider::new(&mut f, 0.0..=30.0).text("Fade after (s, 0 keeps)"));
@@ -339,11 +367,30 @@ pub fn controls(
         }
         SourceKind::Camera { device } => {
             ui.separator();
-            ui.label(if device.is_empty() {
-                "The show's camera, live.".to_string()
+            let mut chosen = device.clone();
+            let display = if chosen.is_empty() {
+                "Show's camera (default)".to_string()
             } else {
-                format!("Camera: {device}")
-            });
+                chosen.clone()
+            };
+            let names: Vec<String> = camera.devices().iter().map(|d| d.name.clone()).collect();
+            egui::ComboBox::from_label("Camera device")
+                .width((ui.available_width() - 96.0).clamp(80.0, 180.0))
+                .truncate()
+                .selected_text(&display)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut chosen, String::new(), "Show's camera (default)");
+                    for name in &names {
+                        ui.selectable_value(&mut chosen, name.clone(), name);
+                    }
+                });
+            if chosen != *device {
+                editor.edit_source(id, |k| {
+                    if let SourceKind::Camera { device } = k {
+                        *device = chosen;
+                    }
+                });
+            }
             camera_standby(ui, editor, id);
         }
         _ => {}
@@ -626,10 +673,13 @@ fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
         super::super::finish_drag(editor, &cr);
     });
     let mut sp = speed;
-    let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Speed"));
-    super::super::apply_source_drag(editor, id, &r, |k| {
-        if let SourceKind::Room { speed, .. } = k {
-            *speed = sp;
-        }
+    ui.horizontal(|ui| {
+        let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Speed"));
+        super::super::apply_source_drag(editor, id, &r, |k| {
+            if let SourceKind::Room { speed, .. } = k {
+                *speed = sp;
+            }
+        });
+        midi_learn_button(ui, editor, &format!("/source/{id}/speed"), MidiMode::Fader);
     });
 }

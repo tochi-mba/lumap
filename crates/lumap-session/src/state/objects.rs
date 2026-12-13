@@ -707,4 +707,33 @@ impl Editor {
             }
         })
     }
+
+    /// Clones `surface_id`'s source into a unique copy in one undo step so parameter edits no
+    /// longer affect sibling surfaces that shared it. Returns the new source id.
+    pub fn make_surface_source_unique(&mut self, surface_id: &str) -> Option<String> {
+        if self.show_mode {
+            return None;
+        }
+        let old_id = self.project.surface(surface_id)?.source.clone();
+        let kind = self.project.source(&old_id)?.kind.clone();
+        let mut new_id = String::new();
+        let sid = surface_id.to_string();
+        let ok = self.edit_named(format!("Make {surface_id} content unique"), |p| {
+            let fresh = p.fresh_id(&old_id);
+            new_id.clone_from(&fresh);
+            p.sources.push(Source {
+                id: fresh.clone(),
+                kind,
+            });
+            if let Some(s) = p.surface_mut(&sid) {
+                s.source = fresh;
+            }
+        });
+        if !ok || new_id.is_empty() {
+            return None;
+        }
+        self.reload_sources();
+        self.status = format!("{surface_id} now uses its own source {new_id}");
+        Some(new_id)
+    }
 }
