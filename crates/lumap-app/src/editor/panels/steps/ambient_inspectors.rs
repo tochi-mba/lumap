@@ -438,9 +438,13 @@ fn pet_controls(
     let (wp_changed, wp_discrete) = pet_waypoints_ui(ui, &mut next.path);
     changed |= wp_changed;
     discrete |= wp_discrete;
+    let (snapped, patrol_r) = super::pet_ledge::controls(ui, editor, id, &mut next);
+    changed |= snapped || patrol_r.changed();
+    discrete |= snapped;
     if changed {
         editor.edit_source_live(id, discrete, |k| *k = SourceKind::Pet(next));
     }
+    finish_drag(editor, &patrol_r);
     finish_drag(editor, &pos_r);
     finish_drag(editor, &scale_r);
     finish_drag(editor, &col_r);

@@ -24,6 +24,7 @@ mod map_inspector;
 pub mod map_views;
 pub mod now_playing;
 pub mod outliner;
+pub mod pet_ledge;
 pub mod playlist;
 pub mod record;
 pub mod room;
