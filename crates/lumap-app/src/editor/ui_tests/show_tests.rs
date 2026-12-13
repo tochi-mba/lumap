@@ -658,7 +658,8 @@ fn source_inspector_transport_and_generator_controls() {
     // Generators from the menu, with the pattern combo.
     h.state_mut().editor.selection = Selection::None;
     settle(&mut h);
-    click(&mut h, "+ generator");
+    click(&mut h, "+ Add");
+    click(&mut h, "Generator");
     h.get_all_by_label("Classic").next().unwrap().click();
     settle(&mut h);
     click(&mut h, "Generator: Plasma");

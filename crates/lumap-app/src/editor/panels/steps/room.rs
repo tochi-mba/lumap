@@ -554,22 +554,24 @@ pub fn library_section(
     .into_iter()
     .filter(|(input, name)| matches_query(query, name, &format!("paint {}", input.label())))
     .collect();
-    let show_cam = matches_query(query, "Camera", "room The camera, live");
-    if !room_fx.is_empty() || !paint_fx.is_empty() || show_cam {
+    if !room_fx.is_empty() || !paint_fx.is_empty() {
         shown_any = true;
         let scans = editor.scans.ready().len();
-        crate::theme::section_header(
-            ui,
-            if scans == 0 {
-                "Room-aware effects · scan needed"
-            } else {
-                "Room-aware effects"
-            },
-        );
+        ui.horizontal_wrapped(|ui| {
+            crate::theme::section_header(
+                ui,
+                if scans == 0 {
+                    "Room FX · scan needed"
+                } else {
+                    "Room FX"
+                },
+            );
+            crate::theme::pill_tone(ui, "WHOLE ROOM", crate::theme::PillTone::Signal);
+        });
         if scans > 0 {
             ui.label(
                 RichText::new(format!(
-                    "{scans} projector scan{} ready · click any effect to put it on the whole scanned wall",
+                    "{scans} projector scan{} ready · click or drag to project across the whole scanned wall",
                     if scans == 1 { "" } else { "s" }
                 ))
                 .weak()
@@ -577,11 +579,9 @@ pub fn library_section(
             );
         } else {
             ui.label(
-                RichText::new(
-                    "Scan in Setup once, then effects like Snow that settles react to real ledges.",
-                )
-                .weak()
-                .small(),
+                RichText::new("Scan in Rig once so Snow, Trace, and Shadows align to real ledges.")
+                    .weak()
+                    .small(),
             );
         }
         grid(ui, |ui| {
@@ -595,13 +595,6 @@ pub fn library_section(
                 let (r, _) = tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
                 if r.clicked() {
                     clicked = Some(Tile::Paint(input));
-                }
-            }
-            if show_cam {
-                let (r, _) =
-                    tile_response(ui, &Tile::Camera, "Camera", "The camera, live", |_| None);
-                if r.clicked() {
-                    clicked = Some(Tile::Camera);
                 }
             }
         });

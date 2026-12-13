@@ -98,6 +98,8 @@ pub fn draw_fallback_preview(painter: &egui::Painter, img: Rect, tile: &Tile) {
         Tile::Room(effect) => draw_room_effect(painter, img, *effect),
         Tile::Paint(input) => draw_paint_input(painter, img, *input),
         Tile::Camera => draw_camera_preview(painter, img),
+        Tile::Pet => draw_pet_preview(painter, img),
+        Tile::Illusion(shape) => draw_illusion_preview(painter, img, *shape),
         Tile::Source(_) => draw_media_placeholder(painter, img),
         _ => {
             painter.rect_filled(img, 4.0, crate::theme::INK);
@@ -314,6 +316,93 @@ fn draw_camera_preview(painter: &egui::Painter, img: Rect) {
         3.0,
         crate::theme::LIVE,
     );
+}
+
+fn draw_pet_preview(painter: &egui::Painter, img: Rect) {
+    painter.rect_filled(img, 4.0, crate::theme::INK);
+    painter.rect_stroke(
+        img,
+        4.0,
+        Stroke::new(1.0, crate::theme::LINE),
+        egui::StrokeKind::Inside,
+    );
+    let c = img.center();
+    let r = img.height() * 0.30;
+    painter.circle_filled(c, r, crate::theme::SIGNAL.linear_multiply(0.24));
+    painter.circle_stroke(c, r, Stroke::new(1.6, crate::theme::SIGNAL));
+    painter.circle_filled(
+        Pos2::new(c.x - r * 0.35, c.y - r * 0.1),
+        2.2,
+        crate::theme::TEXT,
+    );
+    painter.circle_filled(
+        Pos2::new(c.x + r * 0.35, c.y - r * 0.1),
+        2.2,
+        crate::theme::TEXT,
+    );
+}
+
+fn draw_illusion_preview(
+    painter: &egui::Painter,
+    img: Rect,
+    shape: lumap_core::illusion::IllusionShape,
+) {
+    painter.rect_filled(img, 4.0, crate::theme::INK);
+    painter.rect_stroke(
+        img,
+        4.0,
+        Stroke::new(1.0, crate::theme::LINE),
+        egui::StrokeKind::Inside,
+    );
+    let c = img.center();
+    let r = img.height() * 0.32;
+    match shape {
+        lumap_core::illusion::IllusionShape::Globe => {
+            painter.circle_stroke(c, r, Stroke::new(1.5, crate::theme::INFO));
+            painter.rect_stroke(
+                Rect::from_center_size(c, Vec2::new(r * 1.1, r * 2.0)),
+                r * 0.55,
+                Stroke::new(1.0, crate::theme::MUTED),
+                egui::StrokeKind::Inside,
+            );
+        }
+        lumap_core::illusion::IllusionShape::BoxHole => {
+            let outer = Rect::from_center_size(c, Vec2::new(r * 2.2, r * 1.6));
+            let inner = Rect::from_center_size(c, Vec2::new(r * 1.1, r * 0.8));
+            painter.rect_stroke(
+                outer,
+                2.0,
+                Stroke::new(1.5, crate::theme::SIGNAL),
+                egui::StrokeKind::Inside,
+            );
+            painter.rect_stroke(
+                inner,
+                1.0,
+                Stroke::new(1.2, crate::theme::INFO),
+                egui::StrokeKind::Inside,
+            );
+            painter.line_segment(
+                [outer.left_top(), inner.left_top()],
+                Stroke::new(1.0, crate::theme::MUTED),
+            );
+            painter.line_segment(
+                [outer.right_top(), inner.right_top()],
+                Stroke::new(1.0, crate::theme::MUTED),
+            );
+            painter.line_segment(
+                [outer.right_bottom(), inner.right_bottom()],
+                Stroke::new(1.0, crate::theme::MUTED),
+            );
+            painter.line_segment(
+                [outer.left_bottom(), inner.left_bottom()],
+                Stroke::new(1.0, crate::theme::MUTED),
+            );
+        }
+        lumap_core::illusion::IllusionShape::Sprite3d => {
+            painter.circle_filled(c, r * 0.9, crate::theme::INFO.linear_multiply(0.28));
+            painter.circle_filled(c, r * 0.42, crate::theme::TEXT);
+        }
+    }
 }
 
 fn draw_media_placeholder(painter: &egui::Painter, img: Rect) {

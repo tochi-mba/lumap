@@ -13,6 +13,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   - Collapsed canvas modes into three mutually exclusive coordinate spaces (`Output Space`, `Room Camera Space: Main | <Aux> | Audience`, and `Stage Layout`) with an explicit always-visible `Room Optics Sim` badge.
   - Updated `Room Camera Space` to render per-camera photos and exact framing while supporting coalesced Quad and Bezier handle editing honoring surface locks and visibility.
   - Isolated `Overlays` and `Companion` dead-zone overlays per space and target output, unified `AudienceView` / `IllusionViewpoint` / `Walkaround` seats into `Project::viewpoints`, added `"Corners locked by Room View"` + `"Convert to Quad"` conversion in the surface inspector, and routed default `+ surface` actions to `current_projector()`.
+- **Unified Asset Browser & Pick Surface Magic Wand (Phase 3)**:
+  - Reorganized Design's Content Library into stable, non-reordering tabs (`All`, `Looks`, `Widgets` with all 16 regular & Ambient widgets, `Room FX` with `WHOLE ROOM` badge, `Creatures & 3D` with `Mote Pet` & 3D Illusions, clean `Project Media` with `Camera` live input, and `Patterns & Solids`), a consolidated `+ Add` menu, and a sticky `"Apply to:"` target bar.
+  - Fixed `Tile::Room` / `Tile::Paint` canvas drag-and-drop to route through full-frame `WHOLE ROOM` projection, routed `roomview` edits through `StageArbiter`, and added Lightform-style `Pick Surface` Magic Wand `Tolerance` and `Edge trim` (`-10..+10 px`) controls.
 
 ## [0.11.0] - 2026-12-13
 

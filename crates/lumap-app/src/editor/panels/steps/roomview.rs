@@ -53,8 +53,9 @@ pub fn lay(editor: &mut Editor, pick: &str) {
     } else {
         pick.to_string()
     };
-    if let Err(e) = lay_over_room(editor, &content) {
-        editor.status = e;
+    match lay_over_room(editor, &content) {
+        Ok(_) => editor.yield_stage_for_content("room view"),
+        Err(e) => editor.status = e,
     }
 }
 
@@ -117,6 +118,7 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
                     }
                 });
             if chosen != *content {
+                editor.yield_stage_for_content("room view");
                 editor.edit_source(id, |k| {
                     if let SourceKind::RoomView { content } = k {
                         content.clone_from(&chosen);

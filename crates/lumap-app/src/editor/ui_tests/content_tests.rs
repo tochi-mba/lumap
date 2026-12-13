@@ -73,13 +73,13 @@ fn filters_narrow_the_library() {
     assert!(h.query_by_label("Anniversary").is_some());
     assert!(h.query_by_label("Grey ramp").is_none());
     assert!(
-        h.query_by_label("Patterns").is_some(),
+        h.query_by_label("Patterns & Solids").is_some(),
         "the chip is still there"
     );
-    click(&mut h, "Patterns");
+    click(&mut h, "Patterns & Solids");
     assert!(h.query_by_label("Grey ramp").is_some());
     assert!(h.query_by_label("Anniversary").is_none());
-    click(&mut h, "Your media");
+    click(&mut h, "Project Media");
     assert!(h.query_by_label("In this show").is_some());
     assert!(h.query_by_label("Grey ramp").is_none());
     click(&mut h, "All");
@@ -111,7 +111,8 @@ fn dragging_a_tile_onto_a_surface_on_the_canvas_puts_it_there() {
 fn content_in_the_show_opens_its_settings_or_is_removed_when_unused() {
     let mut h = on_content();
     // A new generator is in the show but on no surface: its menu removes it.
-    click(&mut h, "+ generator");
+    click(&mut h, "+ Add");
+    click(&mut h, "Generator");
     h.get_all_by_label("Classic").next().unwrap().click();
     settle(&mut h);
     click(&mut h, "Generator: Plasma");
@@ -123,25 +124,39 @@ fn content_in_the_show_opens_its_settings_or_is_removed_when_unused() {
     click(&mut h, "Remove");
     assert!(h.state().editor.project.source("generator").is_none());
     // Content a surface shows cannot be removed; its menu opens its settings.
-    h.get_by_label("grid").scroll_to_me();
+    click(&mut h, "+ Add");
+    click(&mut h, "Clock");
+    assert!(h.state().editor.project.source("clock").is_some());
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
     settle(&mut h);
-    h.get_by_label("grid").click_secondary();
+    click(&mut h, "clock");
+    h.state_mut().editor.selection = Selection::None;
+    settle(&mut h);
+    h.get_by_label("clock").scroll_to_me();
+    settle(&mut h);
+    h.get_by_label("clock").click_secondary();
     settle(&mut h);
     click(&mut h, "Remove");
     assert!(
-        h.state().editor.project.source("grid").is_some(),
+        h.state().editor.project.source("clock").is_some(),
         "Remove is disabled while a surface shows it"
     );
     h.key_press(Key::Escape);
     settle(&mut h);
-    h.get_by_label("grid").scroll_to_me();
+    h.get_by_label("clock").scroll_to_me();
     settle(&mut h);
-    h.get_by_label("grid").click_secondary();
+    h.get_by_label("clock").click_secondary();
     settle(&mut h);
     click(&mut h, "Settings");
-    assert_eq!(h.state().editor.selection, Selection::Source("grid".into()));
-    assert!(h.query_by_label("Content grid").is_some());
-    assert!(h.state().editor.project.source("grid").is_some());
+    assert_eq!(
+        h.state().editor.selection,
+        Selection::Source("clock".into())
+    );
+    assert!(h.query_by_label("Content clock").is_some());
+    assert!(h.state().editor.project.source("clock").is_some());
 }
 
 #[test]
@@ -213,4 +228,198 @@ fn multi_surface_tile_apply_undoes_in_one_step() {
     click(&mut h, "Undo");
     assert_eq!(source_of(&h, "wall-left"), orig_wall);
     assert_eq!(source_of(&h, "logo"), orig_logo);
+}
+
+#[test]
+fn all_sixteen_widgets_mote_pet_and_3d_illusions_are_creatable_from_gui() {
+    use crate::editor::panels::steps::content::WidgetPreset;
+    use lumap_core::project::SourceKind;
+
+    assert_eq!(WidgetPreset::ALL.len(), 16);
+    let mut h = on_content();
+    click(&mut h, "Widgets");
+    for preset in WidgetPreset::ALL {
+        assert!(
+            h.query_by_label(preset.label()).is_some(),
+            "missing widget tile `{}`",
+            preset.label()
+        );
+    }
+    click(&mut h, "Timer & Pomodoro");
+    let src_id = source_of(&h, "wall-left");
+    assert!(matches!(
+        h.state().editor.project.source(&src_id).map(|s| &s.kind),
+        Some(SourceKind::Widget(_))
+    ));
+
+    click(&mut h, "Creatures & 3D");
+    click(&mut h, "Mote Pet");
+    let pet_src = source_of(&h, "wall-left");
+    assert!(matches!(
+        h.state().editor.project.source(&pet_src).map(|s| &s.kind),
+        Some(SourceKind::Pet(_))
+    ));
+
+    click(&mut h, "3D Globe");
+    let ill_src = source_of(&h, "wall-left");
+    assert!(matches!(
+        h.state().editor.project.source(&ill_src).map(|s| &s.kind),
+        Some(SourceKind::Illusion(_))
+    ));
+}
+
+#[test]
+fn dragging_snow_onto_canvas_creates_full_frame_room_fx_layer() {
+    use lumap_core::project::{RoomEffect, SourceKind};
+    use lumap_core::warp::{Quad, WarpKind};
+
+    let mut h = on_content();
+    let non_full = WarpKind::Quad(Quad {
+        corners: [
+            Vec2::new(0.1, 0.1),
+            Vec2::new(0.6, 0.1),
+            Vec2::new(0.6, 0.6),
+            Vec2::new(0.1, 0.6),
+        ],
+    });
+    h.state_mut().editor.set_warp("wall-left", non_full);
+    h.state_mut().editor.commit();
+    let orig_wall = source_of(&h, "wall-left");
+    settle(&mut h);
+
+    h.get_by_label("Snow that settles").scroll_to_me();
+    settle(&mut h);
+    let tile = h.get_by_label("Snow that settles").rect().center();
+    let target = h.state().canvas.last_rect.unwrap().center();
+    drag(&mut h, tile, target);
+
+    assert_eq!(
+        source_of(&h, "wall-left"),
+        orig_wall,
+        "Room FX drop must not hijack a non-full-frame surface quad"
+    );
+    let room_surf = h
+        .state()
+        .editor
+        .project
+        .surfaces_for_output("left")
+        .into_iter()
+        .find(|s| {
+            s.warp == WarpKind::Quad(Quad::full_frame())
+                && h.state()
+                    .editor
+                    .project
+                    .source(&s.source)
+                    .is_some_and(|src| {
+                        matches!(
+                            src.kind,
+                            SourceKind::Room {
+                                effect: RoomEffect::Snow,
+                                ..
+                            }
+                        )
+                    })
+        });
+    assert!(
+        room_surf.is_some(),
+        "dropping Snow onto canvas must create a full-frame Room FX surface"
+    );
+}
+
+#[test]
+fn magic_wand_pick_surface_creates_surface_from_synthetic_scan_and_trims() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let mut scan = crate::editor::wall::tests::leaning_scan(&left);
+    let (w, hh) = (scan.photo.width, scan.photo.height);
+    let photo = lumap_vision::Rgba::from_fn(w, hh, |x, y| {
+        if x >= w / 4 && x <= (3 * w) / 4 && y >= hh / 4 && y <= (3 * hh) / 4 {
+            [210, 210, 210, 255]
+        } else {
+            [12, 12, 12, 255]
+        }
+    });
+    scan.photo = photo;
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    design_surfaces(&mut h);
+
+    click(&mut h, "Pick Surface");
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Tolerance")
+        .is_some());
+    assert!(h
+        .query_by_role_and_label(Role::Slider, "Edge trim")
+        .is_some());
+    h.state_mut().canvas.wand_trim_px = -2.0;
+
+    let before = h.state().editor.project.surfaces_for_output(&left).len();
+    let center = h.state().canvas.last_rect.unwrap().center();
+    h.event(egui::Event::PointerMoved(center));
+    h.event(egui::Event::PointerButton {
+        pos: center,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    });
+    h.event(egui::Event::PointerButton {
+        pos: center,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: Modifiers::NONE,
+    });
+    settle(&mut h);
+    assert!(
+        h.state().canvas.picked.is_some(),
+        "clicking bright region with Pick Surface must grow an outline"
+    );
+    click(&mut h, "Make a surface");
+    assert_eq!(
+        h.state().editor.project.surfaces_for_output(&left).len(),
+        before + 1
+    );
+}
+
+#[test]
+fn looks_layout_order_never_jumps_when_scan_completes() {
+    let mut h = on_content();
+    h.get_by_label("Northern lights").scroll_to_me();
+    settle(&mut h);
+    let y_before = h.get_by_label("Northern lights").rect().top();
+
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let scan = crate::editor::wall::tests::leaning_scan(&left);
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    settle(&mut h);
+
+    // Even when scan warnings appear in the header, Looks must stay above Room FX and never
+    // reorder below Room FX when a scan arrives.
+    let y_after = h.get_by_label("Northern lights").rect().top();
+    assert!(
+        (y_after - y_before).abs() <= 40.0,
+        "Looks section reordered unexpectedly when scan arrived: {y_before} -> {y_after}"
+    );
+    assert!(h.query_by_label("WHOLE ROOM").is_some());
+}
+
+#[test]
+fn project_media_excludes_internal_looks_and_patterns_and_includes_camera() {
+    let mut h = on_content();
+    click(&mut h, "Campfire");
+    assert!(h.state().editor.project.source("look-campfire").is_some());
+
+    click(&mut h, "Project Media");
+    assert!(
+        h.query_by_label("look-campfire").is_none(),
+        "internal look-* sources must stay out of Project Media"
+    );
+    assert!(
+        h.query_by_label("grid").is_none(),
+        "built-in test patterns must stay out of Project Media"
+    );
+    assert!(
+        h.query_by_label("Camera").is_some(),
+        "Camera live input belongs in Project Media"
+    );
 }

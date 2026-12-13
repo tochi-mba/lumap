@@ -70,8 +70,9 @@ fn the_surface_inspector_applies_the_chosen_look_to_that_surface() {
 fn the_source_menu_groups_generators_by_category() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_library(&mut h);
-    click(&mut h, "+ generator");
-    // Two "Nature"s: the open menu's and the library's filter chip; the menu's comes first.
+    click(&mut h, "+ Add");
+    click(&mut h, "Generator");
+    // Two "Nature"s: the open menu's and the library's category header; take the menu item.
     h.get_all_by_label("Nature").next().unwrap().click();
     settle(&mut h);
     click(&mut h, "Generator: Aurora");

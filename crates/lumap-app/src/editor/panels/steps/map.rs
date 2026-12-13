@@ -183,8 +183,10 @@ pub fn toolbar(
                 });
                 let picking = canvas.tool == super::super::super::canvas::Tool::Pick;
                 if ui
-                    .selectable_label(picking, "Pick an object")
-                    .on_hover_text("Click an object on the wall photo to outline it")
+                    .selectable_label(picking, "Pick Surface")
+                    .on_hover_text(
+                        "Magic Wand: click an object on the wall photo (Tolerance + Edge Trim)",
+                    )
                     .clicked()
                 {
                     canvas.tool = if picking {

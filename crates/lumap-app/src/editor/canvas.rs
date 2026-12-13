@@ -67,7 +67,13 @@ pub struct CanvasState {
     pub unreached_tex: Option<(usize, egui::TextureHandle)>,
     /// What a click on the canvas does.
     pub tool: Tool,
-    /// The outline Pick an object grew, waiting for a choice.
+    /// Colour tolerance (`4..=80`) used by the `Pick Surface` Magic Wand tool.
+    pub wand_tolerance: f64,
+    /// Edge expand/contract trim in projector pixels (`-10..=+10`) for `Pick Surface`.
+    pub wand_trim_px: f64,
+    /// Last seed pixel clicked by `Pick Surface` so slider tweaks re-grow live.
+    pub wand_seed: Option<lumap_core::geom::Vec2>,
+    /// The outline Pick Surface grew, waiting for a choice.
     pub picked: Option<lumap_vision::wand::Outline>,
     /// The found surface clicked, waiting for a choice.
     pub found_pick: Option<usize>,
@@ -151,6 +157,9 @@ impl Default for CanvasState {
             hovered_feature: None,
             unreached_tex: None,
             tool: Tool::Edit,
+            wand_tolerance: 24.0,
+            wand_trim_px: 0.0,
+            wand_seed: None,
             picked: None,
             found_pick: None,
             wall_tex: None,

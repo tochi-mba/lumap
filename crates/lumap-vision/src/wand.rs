@@ -66,3 +66,67 @@ pub fn pick(photo: &Rgba, seed: Vec2, tolerance: f64) -> Option<Outline> {
         area: n as f64,
     })
 }
+
+/// Expands (`trim_px > 0`) or contracts (`trim_px < 0`) a wand `outline` radially from its
+/// centroid and clamps vertices to `[0..=width, 0..=height]`.
+#[must_use]
+pub fn trim_outline(outline: &Outline, trim_px: f64, width: f64, height: f64) -> Outline {
+    if trim_px.abs() < 1e-6 || outline.points.len() < 3 {
+        return outline.clone();
+    }
+    let n = outline.points.len() as f64;
+    let centroid = outline
+        .points
+        .iter()
+        .fold(Vec2::ZERO, |acc, p| acc + *p)
+        .scale(1.0 / n);
+    let max_x = width.max(1.0);
+    let max_y = height.max(1.0);
+    let shift_pt = |p: Vec2| {
+        let dir = p - centroid;
+        let len = dir.length();
+        let moved = if len > 1e-6 {
+            p + dir.scale(trim_px / len)
+        } else {
+            p
+        };
+        Vec2::new(moved.x.clamp(0.0, max_x), moved.y.clamp(0.0, max_y))
+    };
+    let points = outline.points.iter().copied().map(shift_pt).collect();
+    let quad = outline.quad.map(|q| q.map(shift_pt));
+    Outline {
+        points,
+        quad,
+        area: outline.area,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn trim_outline_contracts_and_expands_radially() {
+        let outline = Outline {
+            points: vec![
+                Vec2::new(20.0, 20.0),
+                Vec2::new(60.0, 20.0),
+                Vec2::new(60.0, 60.0),
+                Vec2::new(20.0, 60.0),
+            ],
+            quad: Some([
+                Vec2::new(20.0, 20.0),
+                Vec2::new(60.0, 20.0),
+                Vec2::new(60.0, 60.0),
+                Vec2::new(20.0, 60.0),
+            ]),
+            area: 1600.0,
+        };
+        let shrunk = trim_outline(&outline, -4.0, 100.0, 100.0);
+        assert!(shrunk.points[0].x > outline.points[0].x);
+        assert!(shrunk.quad.is_some_and(|q| q[2].x < 60.0));
+        let grown = trim_outline(&outline, 5.0, 100.0, 100.0);
+        assert!(grown.points[0].x < outline.points[0].x);
+        assert!(grown.quad.is_some_and(|q| q[2].x > 60.0));
+    }
+}

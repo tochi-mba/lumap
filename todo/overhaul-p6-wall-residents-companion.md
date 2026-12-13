@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: companion
 files: [crates/lumap-app/src/editor/panels/steps/companion_ui.rs, crates/lumap-session/src/state/companion.rs, crates/lumap-session/src/state/companion_mic.rs, crates/lumap-core/src/companion/rig.rs, crates/lumap-core/src/companion/safe_map.rs, crates/lumap-core/src/pet.rs, crates/lumap-control/src/mcp.rs]
-depends: [overhaul-p3-unified-asset-browser]
+depends: []
 added: 2026-12-12
 ---
 Connect orphaned Pet/Companion rigging & voice features and replace the 964-line settings wall with a cohesive studio.
