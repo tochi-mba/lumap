@@ -30,6 +30,7 @@ pub struct ActivityEntry {
 
 /// Shared UI & gate state for the top-bar Lab pill, pause button, toasts, and show-mode line.
 #[derive(Debug, Default, Clone)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct LabUiState {
     /// True once `--lab` is active or any lab request has arrived in-process.
     pub active: bool,
@@ -222,13 +223,13 @@ pub(super) fn before_handle(
     }
     if mutating {
         let summary = describe_request(&pending.request);
-        if summary != "wait" {
+        if summary == "wait" {
+            app.panels.lab.last_activity_at = Some(now);
+        } else {
             let msg = app.panels.lab.record(&who, summary, true, None, now);
             if !app.editor.show_mode {
                 push_toast(&mut app.panels.toasts, msg, now);
             }
-        } else {
-            app.panels.lab.last_activity_at = Some(now);
         }
     }
     true

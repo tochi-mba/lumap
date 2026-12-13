@@ -442,6 +442,7 @@ impl Editor {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
     use lumap_core::project::{demo_project, Project};

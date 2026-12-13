@@ -4,7 +4,7 @@ use super::super::panels::steps::ambient_widgets::{
 use super::super::scan::ScanData;
 use super::*;
 use lumap_core::geom::Vec2;
-use lumap_core::project::{SourceKind, Surface, WidgetConfig, WidgetKind};
+use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind};
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_vision::{correspondence::Correspondence, graycode::ScanStats, Gray, Rgba};
 

@@ -42,6 +42,7 @@ pub fn backdrop(ui: &egui::Ui, rect: Rect, scan: &Arc<ScanData>, state: &mut Can
 
 /// Found surfaces and Pick an object. Returns true when the click was theirs, so the canvas
 /// does not also treat it as a selection click.
+#[allow(clippy::too_many_lines)]
 pub fn tools(
     ui: &egui::Ui,
     editor: &mut Editor,

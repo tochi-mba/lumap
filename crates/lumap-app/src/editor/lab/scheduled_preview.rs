@@ -6,7 +6,7 @@
 
 use super::LumapApp;
 use lumap_control::lab::{Pending, Reply};
-pub use lumap_session::lab::scheduled_preview::{ScheduledPreview, ScheduledPreviewQueue};
+pub use lumap_session::lab::scheduled_preview::ScheduledPreviewQueue;
 use serde_json::json;
 
 /// Validates and enqueues a `POST /lab/preview/schedule` request.

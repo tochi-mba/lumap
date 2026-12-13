@@ -1,5 +1,6 @@
 use super::*;
 use lumap_core::midimap::{MidiKey, MidiMode};
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::demo_project;
 use std::io::{Read, Write};
 use std::time::Duration;

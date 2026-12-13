@@ -84,14 +84,14 @@ impl LetterRain {
                 && below < i64::from(obstacles.height)
                 && obstacles.get(px, below as u32) > 0;
             if d.resting && !blocked {
-                d.resting = false
+                d.resting = false;
             }
             if !d.resting {
                 let next = d.y + d.speed * dt;
                 if blocked {
-                    d.resting = true
+                    d.resting = true;
                 } else {
-                    d.y = next
+                    d.y = next;
                 }
             }
         }
@@ -117,7 +117,7 @@ impl LetterRain {
                             let x = d.x as i64 + col * s + xx;
                             let y = d.y as i64 + row as i64 * s + yy;
                             if x >= 0 && y >= 0 && x < i64::from(self.w) && y < i64::from(self.h) {
-                                out.set(x as u32, y as u32, rgba)
+                                out.set(x as u32, y as u32, rgba);
                             }
                         }
                     }

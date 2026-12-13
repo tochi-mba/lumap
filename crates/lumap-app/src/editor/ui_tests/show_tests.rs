@@ -153,7 +153,7 @@ fn text_fields_keep_their_editing_keys() {
     step(&mut h, "2 Map");
     click(&mut h, "right");
     click(&mut h, "logo");
-    let field = h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Name");
+    let field = h.get_by_role_and_label(Role::TextInput, "Name");
     field.focus();
     field.type_text("-renamedXY");
     settle(&mut h);
@@ -231,17 +231,29 @@ fn opening_a_show_keeps_the_controllers_running() {
         Some(true)
     );
     assert_eq!(
-        h.state().editor.osc.as_ref().map(|o| o.local_addr()),
+        h.state()
+            .editor
+            .osc
+            .as_ref()
+            .map(lumap_control::OscServer::local_addr),
         Some(osc)
     );
     assert_eq!(
-        h.state().editor.remote.as_ref().map(|r| r.addr()),
+        h.state()
+            .editor
+            .remote
+            .as_ref()
+            .map(lumap_control::web::RemoteServer::addr),
         Some(remote)
     );
     h.state_mut().perform(Pending::New);
     settle(&mut h);
     assert_eq!(
-        h.state().editor.osc.as_ref().map(|o| o.local_addr()),
+        h.state()
+            .editor
+            .osc
+            .as_ref()
+            .map(lumap_control::OscServer::local_addr),
         Some(osc)
     );
     assert!(h.state().editor.remote.is_some());

@@ -12,7 +12,6 @@ use lumap_core::project::Project;
 use lumap_core::undo::Command;
 use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadState};
 use lumap_sources::live_input::{self, Provider};
-use lumap_sources::timepiece::WallClock as _;
 use lumap_sources::{Frame, FrameSource};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -137,6 +136,7 @@ impl FrameSource for ArcadeFrameSource {
 
 /// Runtime Game Mode bookkeeping held on [`Editor`].
 #[derive(Debug)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct GameRuntime {
     /// Sender name currently bound to [`GAME_SOURCE_ID`] in `Editor::sources`.
     pub bound_sender: Option<String>,

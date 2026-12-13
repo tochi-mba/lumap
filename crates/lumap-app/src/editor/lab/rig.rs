@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 /// How long `{"do": "camera", "hold": true}` keeps the camera open.
-pub const LONGEST_HOLD: Duration = Duration::from_secs(30 * 60);
+pub const LONGEST_HOLD: Duration = Duration::from_mins(30);
 
 /// What the rig had before a show was opened or made.
 struct Rig {
@@ -86,8 +86,10 @@ pub fn new(app: &mut LumapApp, keep: Option<Keep>) -> Value {
         return json!({ "outputs": [] });
     }
     let base = app.editor.base_dir();
-    let mut project = Project::default();
-    project.outputs = app.editor.project.outputs.clone();
+    let mut project = Project {
+        outputs: app.editor.project.outputs.clone(),
+        ..Project::default()
+    };
     for o in &mut project.outputs {
         // The new show has no folder yet: its scans are named where they are.
         if let Some(scan) = &o.scan {
@@ -97,7 +99,10 @@ pub fn new(app: &mut LumapApp, keep: Option<Keep>) -> Value {
         }
     }
     project.camera.device.clone_from(&rig.device);
-    project.camera.draw_device = app.editor.project.camera.draw_device.clone();
+    project
+        .camera
+        .draw_device
+        .clone_from(&app.editor.project.camera.draw_device);
     let kept: Vec<String> = project.outputs.iter().map(|o| o.id.clone()).collect();
     app.record_ends_with_its_show();
     let fresh = Editor::with_cameras(project, None, app.editor.cameras.clone());
@@ -287,7 +292,7 @@ impl LumapApp {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
     use crate::editor::camera::CameraStatus;
@@ -423,7 +428,7 @@ mod tests {
                 id: output.id.clone(),
             });
         super::super::drawn::answer(&mut app, &output.id, pending);
-        let reply = answer.recv_timeout(Duration::from_secs(60)).unwrap();
+        let reply = answer.recv_timeout(Duration::from_mins(1)).unwrap();
         let Reply::Png(png) = reply else {
             panic!("{reply:?}")
         };
@@ -486,7 +491,7 @@ mod tests {
         let e = Editor::with_cameras(p, None, Arc::clone(&cam) as _);
         let mut app = crate::editor::ui_tests::app(e);
         app.camera = crate::editor::camera::CameraHub::new(Arc::clone(&cam) as _);
-        let ctx = eframe::egui::Context::default();
+        let ctx = egui::Context::default();
 
         // Wait until the background camera stream opens cleanly before advancing frame_seq = 1.
         let open_deadline = Instant::now() + Duration::from_secs(3);

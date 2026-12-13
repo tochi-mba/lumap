@@ -60,14 +60,6 @@ pub(crate) fn detect_monitors_with_editor(
     (list, editor_mon)
 }
 
-/// Collects monitor metadata from the host OS window.
-pub(crate) fn detect_monitors(frame: &eframe::Frame) -> Vec<MonitorInfo> {
-    let Some(window) = frame.winit_window() else {
-        return Vec::new();
-    };
-    detect_monitors_with_editor(window).0
-}
-
 impl LumapApp {
     /// Opens every enabled projector that is already placed on a connected display. Returns the
     /// number of placed windows opened.
@@ -143,8 +135,10 @@ impl LumapApp {
                 .first()
                 .and_then(|id| self.editor.project.output(id))
                 .and_then(|o| placed_on(o, &self.monitors))
-                .map(super::panels::steps::setup::display_label)
-                .unwrap_or_else(|| "projector display".into());
+                .map_or_else(
+                    || "projector display".into(),
+                    super::panels::steps::setup::display_label,
+                );
             format!("Projector live fullscreen on {display_desc}")
         } else if placed > 1 {
             format!("Showing live fullscreen on {n} projector(s).")

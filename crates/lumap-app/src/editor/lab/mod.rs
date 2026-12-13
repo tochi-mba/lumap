@@ -46,7 +46,7 @@ const SHOT_TIMEOUT: Duration = Duration::from_secs(5);
 /// instead (2 s after it was asked for).
 const SHOT_FALLBACK: Duration = Duration::from_secs(3);
 /// How long the camera stays open after a lab photo, for the next one.
-pub(super) const AFTER_PHOTO: Duration = Duration::from_secs(60);
+pub(super) const AFTER_PHOTO: Duration = Duration::from_mins(1);
 
 /// Something a request is waiting for.
 pub(super) enum Wait {
@@ -303,6 +303,7 @@ impl LabCore {
         }
     }
 
+    #[allow(clippy::too_many_lines)]
     fn handle(&mut self, app: &mut LumapApp, ctx: &egui::Context, pending: Pending, now: Instant) {
         if app.panels.lab.paused && pending.request.is_mutating() {
             let _ = activity::before_handle(app, &pending, now);
@@ -346,13 +347,14 @@ impl LabCore {
                             return;
                         }
                     },
-                    None => match app.camera_device() {
-                        Some(d) => d,
-                        None => {
+                    None => {
+                        if let Some(d) = app.camera_device() {
+                            d
+                        } else {
                             pending.reply(Reply::Error(409, app.no_camera()));
                             return;
                         }
-                    },
+                    }
                 };
                 if app.camera.is_frozen(&device) {
                     pending.reply(Reply::Error(
@@ -599,11 +601,11 @@ impl LabCore {
                 pending.reply(images::vision_snap(app, &projector, &points, reach, &step));
             }
             LabRequest::CompanionView { patch } => {
-                pending.reply(images::companion_view(app, &patch, now))
+                pending.reply(images::companion_view(app, &patch, now));
             }
             LabRequest::CompanionZones => pending.reply(images::companion_zones(app)),
             LabRequest::CompanionEvents { since } => {
-                pending.reply(images::companion_events(app, since))
+                pending.reply(images::companion_events(app, since));
             }
             LabRequest::Logs { lines, level, grep } => {
                 let lines = crate::logging::recent(lines as usize, level.to_log(), grep.as_deref());
@@ -613,13 +615,13 @@ impl LabCore {
                 })));
             }
             LabRequest::Activity { since } => {
-                pending.reply(activity::activity_reply(&app.panels.lab, since))
+                pending.reply(activity::activity_reply(&app.panels.lab, since));
             }
             LabRequest::AmbientLint { surface, png } => {
-                pending.reply(lint::handle_request(app, &surface, png.as_deref()))
+                pending.reply(lint::handle_request(app, &surface, png.as_deref()));
             }
             LabRequest::LintFrame { projector, png } => {
-                pending.reply(lint::handle_frame_lint(app, &projector, &png))
+                pending.reply(lint::handle_frame_lint(app, &projector, &png));
             }
             LabRequest::GlareCheck {
                 projector,
@@ -784,7 +786,7 @@ impl LabCore {
                         // The window did not paint (minimised, hidden): draw its picture.
                         Some(id) => drawn::answer(app, &id, pending),
                         None => {
-                            pending.reply(Reply::Error(504, "The screenshot never came.".into()))
+                            pending.reply(Reply::Error(504, "The screenshot never came.".into()));
                         }
                     }
                     None

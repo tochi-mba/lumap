@@ -8,23 +8,33 @@ use lumap_core::geom::Vec2;
 /// Shape of a suggestion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SuggestionKind {
+    /// Four-corner perspective quad.
     Quad,
+    /// General simplified polygon.
     Polygon,
+    /// Fitted circle.
     Circle,
 }
 /// A ranked mapping suggestion.
 #[derive(Debug, Clone)]
 pub struct Suggestion {
+    /// Detected shape family.
     pub kind: SuggestionKind,
+    /// Outline control points in projector pixels.
     pub points: Vec<Vec2>,
+    /// Confidence/ranking score in `0..=1`.
     pub score: f64,
+    /// Short human-readable description.
     pub label: String,
 }
 /// Surface-finder limits.
 #[derive(Debug, Clone, Copy)]
 pub struct FindSettings {
+    /// Maximum number of suggestions to return.
     pub max: usize,
+    /// Minimum surface area as a fraction of the projector frame.
     pub min_area_fraction: f64,
+    /// Maximum surface area as a fraction of the projector frame.
     pub max_area_fraction: f64,
 }
 impl Default for FindSettings {
@@ -36,8 +46,8 @@ impl Default for FindSettings {
         }
     }
 }
-fn candidate(points: Vec<Vec2>, area: f64, total: f64, flatness: f64) -> Option<Suggestion> {
-    let fit = shapes::quad_from_outline(&points);
+fn candidate(points: &[Vec2], area: f64, total: f64, flatness: f64) -> Option<Suggestion> {
+    let fit = shapes::quad_from_outline(points);
     if let Some(q) = fit.filter(shapes::is_quad_like) {
         return Some(Suggestion {
             kind: SuggestionKind::Quad,
@@ -46,7 +56,7 @@ fn candidate(points: Vec<Vec2>, area: f64, total: f64, flatness: f64) -> Option<
             label: "Flat face".into(),
         });
     }
-    let simplified = features::simplify(&points, 2.0, true);
+    let simplified = features::simplify(points, 2.0, true);
     (simplified.len() >= 3).then(|| Suggestion {
         kind: SuggestionKind::Polygon,
         points: simplified,
@@ -72,15 +82,15 @@ pub fn find_surfaces(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FindSettings) 
     )
     .into_iter()
     .filter(|f| f.area <= max)
-    .filter_map(|f| candidate(f.outline, f.area, total, f.flatness))
+    .filter_map(|f| candidate(&f.outline, f.area, total, f.flatness))
     .collect();
     let grey = Gray::from_rgba(photo);
     let edges = features::canny(&features::blur(&grey, 1.0), 25.0, 65.0);
     for outline in features::contours(&edges) {
         let area = features::polygon_area(&outline);
         if area >= min && area <= max {
-            if let Some(c) = candidate(outline, area, total, 0.7) {
-                out.push(c)
+            if let Some(c) = candidate(&outline, area, total, 0.7) {
+                out.push(c);
             }
         }
     }

@@ -1,5 +1,6 @@
 use super::*;
 use lumap_core::geom::Vec2;
+use lumap_core::params::ParamValue;
 use lumap_core::project::demo_project;
 use lumap_core::warp::{BezierMesh, Quad};
 use std::time::Duration;
@@ -687,11 +688,11 @@ fn output_window_toggle_and_misc() {
 fn measure_white_balance_gain_neutralizes_mint_cast_and_undoes() {
     // 0.76 : 1.00 : 0.96 mint-cast white wall photo (152, 200, 192).
     let mint = lumap_vision::Rgba::from_fn(20, 20, |_, _| [152, 200, 192, 255]);
-    let gain = super::measure_white_balance_gain(&mint).unwrap();
+    let gain = measure_white_balance_gain(&mint).unwrap();
     assert_eq!(gain, [1.0, 0.76, 0.79]);
 
     let dark = lumap_vision::Rgba::from_fn(8, 8, |_, _| [10, 10, 10, 255]);
-    assert!(super::measure_white_balance_gain(&dark).is_none());
+    assert!(measure_white_balance_gain(&dark).is_none());
 
     let dir = tempfile::tempdir().unwrap();
     let mut e = editor();
@@ -755,7 +756,7 @@ fn stop_builtin_game_evicts_game_source_and_show_mode_routes_master_and_ambient_
     e.enter_show_mode();
     let patch = lumap_core::params::ParamPatch {
         address: lumap_core::params::ParamAddress::parse("/show/master").unwrap(),
-        value: lumap_core::params::ParamValue::Number(0.42),
+        value: ParamValue::Number(0.42),
     };
     assert!(e.handle_control(&patch, 1.0));
     assert!((e.project.master - 0.42).abs() < 1e-6);
@@ -775,15 +776,15 @@ fn frame_scene_cache_reuses_arc_without_marking_remote_dirty() {
 
     let first = super::super::scene_for(&mut e, &out_id).unwrap();
     let second = super::super::scene_for(&mut e, &out_id).unwrap();
-    assert!(std::sync::Arc::ptr_eq(&first, &second));
+    assert!(Arc::ptr_eq(&first, &second));
     assert!(!e.remote_dirty);
 
     let patch = lumap_core::params::ParamPatch {
         address: lumap_core::params::ParamAddress::parse("/show/master").unwrap(),
-        value: lumap_core::params::ParamValue::Number(0.55),
+        value: ParamValue::Number(0.55),
     };
     assert!(e.handle_control(&patch, 2.0));
     assert!(e.remote_dirty);
     let third = super::super::scene_for(&mut e, &out_id).unwrap();
-    assert!(!std::sync::Arc::ptr_eq(&first, &third));
+    assert!(!Arc::ptr_eq(&first, &third));
 }

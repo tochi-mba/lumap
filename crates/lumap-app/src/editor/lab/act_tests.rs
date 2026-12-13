@@ -2,7 +2,7 @@
 //! and live. An action may fail, but it never panics, never answers `ok` for an edit it did
 //! not make, and never changes the show while it is live unless the live policy allows it.
 
-#![allow(clippy::unwrap_used, clippy::too_many_lines)]
+#![allow(clippy::unwrap_used, clippy::too_many_lines, clippy::float_cmp)]
 
 use super::act;
 use crate::editor::{Editor, LumapApp, Selection};

@@ -21,10 +21,13 @@ pub fn lab_dir() -> PathBuf {
 /// Headless lab automation core owning the optional HTTP [`LabServer`], request inbox, and
 /// scheduled preview queue without any UI/egui dependency.
 pub struct LabCore {
+    /// Embedded HTTP lab control server when enabled.
     pub server: Option<LabServer>,
+    /// Queued HTTP requests waiting to be serviced on the session tick.
     pub inbox: Vec<Pending>,
     /// Queued dark-hour scheduled previews (`POST /lab/preview/schedule`).
     pub scheduled_previews: scheduled_preview::ScheduledPreviewQueue,
+    /// Scratch/state folder for lab artifacts and logs.
     pub dir: PathBuf,
     /// The cameras whose names lab answers hide, as last told to the server.
     pub cameras: Vec<(String, String)>,

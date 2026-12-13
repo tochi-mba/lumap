@@ -15,6 +15,7 @@ pub mod preview;
 pub mod reorient;
 pub mod reveal;
 pub mod session;
+mod store;
 pub mod surface;
 pub mod sync;
 pub mod text_bands;

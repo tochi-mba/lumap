@@ -62,14 +62,13 @@ impl Editor {
         if self.show_mode || !self.autosave.due(self.dirty, now) {
             return false;
         }
-        let auto = match &self.path {
-            Some(path) => autosave::autosave_path(path),
-            None => {
-                let Some(draft) = autosave::draft_autosave_path() else {
-                    return false;
-                };
-                draft
-            }
+        let auto = if let Some(path) = &self.path {
+            autosave::autosave_path(path)
+        } else {
+            let Some(draft) = autosave::draft_autosave_path() else {
+                return false;
+            };
+            draft
         };
         match self.project.save(&auto) {
             Ok(()) => {
@@ -141,8 +140,7 @@ impl Editor {
             .project
             .outputs
             .first()
-            .map(|o| Selection::Output(o.id.clone()))
-            .unwrap_or(Selection::None);
+            .map_or(Selection::None, |o| Selection::Output(o.id.clone()));
         let base = self.base_dir();
         self.scans.sync(&self.project, &base);
         self.reload_sources();

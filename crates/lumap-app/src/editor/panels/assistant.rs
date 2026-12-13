@@ -9,6 +9,7 @@ use crate::theme::{INFO, LIVE, MUTED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText};
 
 /// Renders the dockable right-hand Claude Assistant panel while [`AssistantState::open`] is true.
+#[allow(clippy::too_many_lines)]
 pub fn show(
     ui: &mut egui::Ui,
     editor: &mut Editor,

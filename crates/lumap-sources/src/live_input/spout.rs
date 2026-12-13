@@ -135,7 +135,7 @@ mod native {
     //! on the stub crate, so keep it small and obviously correct.
     //!
     //! `spout2::dx::Receiver` holds a raw pointer and is not `Send`, while every
-    //! [`super::FrameSource`] must be. The receiver therefore lives on its own thread, which
+    //! [`crate::FrameSource`] must be. The receiver therefore lives on its own thread, which
     //! owns it from creation to drop, and frames cross to the app over a channel.
     use super::{to_rgba, Frame};
     use std::sync::atomic::{AtomicBool, Ordering};

@@ -229,14 +229,14 @@ fn a_surface_out_of_the_projectors_focus_warns_against_text_and_thin_lines() {
             .unwrap();
         s.warp = WarpKind::Quad(lumap_core::warp::Quad {
             corners: [
-                lumap_core::geom::Vec2::new(0.3, 0.3),
-                lumap_core::geom::Vec2::new(0.7, 0.3),
-                lumap_core::geom::Vec2::new(0.7, 0.7),
-                lumap_core::geom::Vec2::new(0.3, 0.7),
+                Vec2::new(0.3, 0.3),
+                Vec2::new(0.7, 0.3),
+                Vec2::new(0.7, 0.7),
+                Vec2::new(0.3, 0.7),
             ],
         });
         let id = s.id.clone();
-        editor.selection = crate::editor::Selection::Surface {
+        editor.selection = Selection::Surface {
             id: id.clone(),
             mask: None,
         };

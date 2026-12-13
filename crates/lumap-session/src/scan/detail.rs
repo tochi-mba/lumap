@@ -166,7 +166,7 @@ mod tests {
     /// the part of the picture the projector does not light.
     fn stripes(width: u32, inverted: bool, contrast: f64, seed: u32) -> Frame {
         Frame::from_fn(CW, CH, |x, y| {
-            let noise = ((x * 7 + y * 13 + seed * 31) % 5) as f64 - 2.0;
+            let noise = f64::from((x * 7 + y * 13 + seed * 31) % 5) - 2.0;
             let v = if lit(x) {
                 let up = (x / width).is_multiple_of(2) != inverted;
                 105.0 + if up { 95.0 } else { -95.0 } * contrast + noise

@@ -1,7 +1,7 @@
 //! Cached preview textures and dark-themed procedural icons for Content library tiles.
 
 use super::super::super::thumbs::{downscale, fit_rect};
-use super::content::{LibraryState, Tile, PATTERNS, PREVIEW_EVERY, PREVIEW_PX, TILE};
+use super::content::{LibraryState, Tile, PREVIEW_EVERY, PREVIEW_PX, TILE};
 use eframe::egui::{self, Color32, CornerRadius, Pos2, Rect, Sense, Stroke, Vec2};
 use lumap_core::looks::LOOKS;
 use lumap_core::project::{PaintInput, RoomEffect, TestPattern};
@@ -27,7 +27,7 @@ pub fn tile_response(
     let painter = ui.painter_at(rect);
     let hovered = response.hovered() || response.dragged();
     painter.rect_filled(rect, 8.0, crate::theme::RAISED);
-    let img = egui::Rect::from_min_size(
+    let img = Rect::from_min_size(
         rect.min + egui::vec2(4.0, 4.0),
         egui::vec2(TILE - 8.0, TILE * 9.0 / 16.0 - 8.0),
     );
@@ -38,7 +38,7 @@ pub fn tile_response(
             painter.image(
                 id,
                 fitted,
-                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
                 Color32::WHITE,
             );
         }
@@ -105,6 +105,7 @@ pub fn draw_fallback_preview(painter: &egui::Painter, img: Rect, tile: &Tile) {
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn draw_room_effect(painter: &egui::Painter, img: Rect, effect: RoomEffect) {
     painter.rect_filled(img, 4.0, crate::theme::INK);
     painter.rect_stroke(

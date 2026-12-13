@@ -85,6 +85,17 @@ pub fn detect_flash_start_frame(luma_means: &[f64]) -> Option<usize> {
     (1..luma_means.len()).find(|&i| luma_means[i] >= threshold && luma_means[i - 1] < threshold)
 }
 
+struct OpenAngle<'a> {
+    label: &'a str,
+    stream: Arc<dyn CameraStream>,
+    part: PathBuf,
+    done: PathBuf,
+    sink: Box<dyn crate::record::Sink>,
+    last_seen: u64,
+    written: usize,
+    lumas: Vec<f64>,
+}
+
 /// Records simultaneous takes from every stream in `streams` (lifting any single-camera limit),
 /// detects each camera's leading projector flash frame, and computes inter-angle sync offsets.
 pub fn record_multi_angle_take(
@@ -100,17 +111,6 @@ pub fn record_multi_angle_take(
         return Err("No camera streams selected for multi-angle recording.".into());
     }
     std::fs::create_dir_all(dir).map_err(|e| format!("create recordings folder: {e}"))?;
-
-    struct OpenAngle<'a> {
-        label: &'a str,
-        stream: Arc<dyn CameraStream>,
-        part: PathBuf,
-        done: PathBuf,
-        sink: Box<dyn crate::record::Sink>,
-        last_seen: u64,
-        written: usize,
-        lumas: Vec<f64>,
-    }
 
     let mut open = Vec::with_capacity(streams.len());
     for (label, stream) in streams {

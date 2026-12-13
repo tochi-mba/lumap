@@ -37,12 +37,7 @@ pub struct PreflightVerdict {
 #[must_use]
 pub fn preflight_check(editor: &Editor, projector: &str) -> PreflightVerdict {
     let target = if projector.trim().is_empty() {
-        editor
-            .project
-            .outputs
-            .first()
-            .map(|o| o.id.as_str())
-            .unwrap_or("")
+        editor.project.outputs.first().map_or("", |o| o.id.as_str())
     } else {
         projector
     };
@@ -292,7 +287,7 @@ pub fn design_from_prompt(editor: &mut Editor, prompt: &str) -> Result<DesignSum
             created_sources += 1;
         }
         for (i, surf) in p.surfaces.iter_mut().enumerate() {
-            surf.source = src_ids[i % src_ids.len()].clone();
+            surf.source.clone_from(&src_ids[i % src_ids.len()]);
             surf.visible = true;
             surf.opacity = 1.0;
             surf_count += 1;

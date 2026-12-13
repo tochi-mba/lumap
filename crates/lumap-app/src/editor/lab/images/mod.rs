@@ -18,6 +18,7 @@ pub fn stamp() -> String {
 }
 
 /// An RGBA buffer as a fast-compressed PNG reply.
+#[allow(clippy::needless_pass_by_value)]
 pub fn png_reply(width: u32, height: u32, rgba: Vec<u8>) -> Reply {
     use image::codecs::png::{CompressionType, FilterType, PngEncoder};
     use image::{ExtendedColorType, ImageEncoder};
@@ -36,18 +37,23 @@ pub fn png_reply(width: u32, height: u32, rgba: Vec<u8>) -> Reply {
 
 /// A screenshot as a PNG reply.
 pub fn color_image_png(img: &egui::ColorImage) -> Reply {
-    let rgba: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+    let rgba: Vec<u8> = img
+        .pixels
+        .iter()
+        .flat_map(egui::Color32::to_array)
+        .collect();
     png_reply(img.size[0] as u32, img.size[1] as u32, rgba)
 }
 
 /// The show, the editor and the camera, as the lab's `/lab/state`.
+#[allow(clippy::too_many_lines)]
 pub fn state(app: &mut LumapApp) -> Value {
     let e = &app.editor;
     let r = e.readiness();
     let checks: Vec<Value> = e
         .preflight(&app.monitors, app.panels.ffmpeg_ok)
         .into_iter()
-        .map(|c| json!({ "ok": c.ok, "text": c.text, "fix": c.fix.map(|f| f.label()) }))
+        .map(|c| json!({ "ok": c.ok, "text": c.text, "fix": c.fix.map(lumap_session::state::Fix::label) }))
         .collect();
     let projectors: Vec<Value> = e
         .project
@@ -82,7 +88,7 @@ pub fn state(app: &mut LumapApp) -> Value {
                 "enabled": o.enabled,
                 "placement": o.placement.as_ref().map(|p| json!({ "display": p.monitor, "x": p.x, "y": p.y })),
                 "window_open": e.open_outputs.contains(&o.id),
-                "overlay": o.overlay.map(|v| v.label()),
+                "overlay": o.overlay.map(lumap_core::project::Overlay::label),
                 "scan": scan,
             })
         })
@@ -300,7 +306,9 @@ fn pace_story(costs: crate::editor::pace::Costs, sources: &lumap_sources::Source
 /// How a scan in progress is going, as the sheet tells it: what it is doing with the pattern
 /// that is up, how exactly pixels are placed so far, and how clearly each stripe pair read.
 fn scan_story(scan: &crate::editor::scan::ScanSession) -> Value {
-    let precision = scan.preview().and_then(|p| p.precision());
+    let precision = scan
+        .preview()
+        .and_then(lumap_session::scan::preview::Preview::precision);
     let pairs: Vec<Value> = scan
         .pairs()
         .iter()
@@ -390,7 +398,7 @@ pub fn cameras_json(app: &mut LumapApp) -> Value {
 }
 
 /// Rig ownership, active holds, and camera stream readiness/freshness (`GET /lab/rig`).
-pub fn rig_status(app: &mut LumapApp, now: std::time::Instant) -> Value {
+pub fn rig_status(app: &mut LumapApp, now: Instant) -> Value {
     let scan_running = app.scan_running();
     let align_running = app.live.align.busy();
     let closer_running = app.live.closer.progress().is_some();
@@ -816,31 +824,4 @@ fn ring(img: &mut Rgba, c: Vec2, r: f64, colour: [u8; 4]) {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn pictures_encode_and_outlines_stay_inside() {
-        assert!(matches!(png_reply(2, 2, vec![0; 16]), Reply::Png(_)));
-        assert!(matches!(png_reply(2, 2, vec![0; 3]), Reply::Error(500, _)));
-        let mut img = Rgba::new(20, 20);
-        polyline(
-            &mut img,
-            &[
-                Vec2::new(2.0, 2.0),
-                Vec2::new(30.0, 2.0),
-                Vec2::new(2.0, 15.0),
-            ],
-            true,
-            [1, 2, 3, 255],
-        );
-        assert_eq!(img.get(5, 2), [1, 2, 3, 255]);
-        ring(&mut img, Vec2::new(10.0, 10.0), 4.0, [9, 9, 9, 255]);
-        assert_eq!(img.get(14, 10), [9, 9, 9, 255]);
-        polyline(&mut img, &[Vec2::new(1.0, 1.0)], false, [0; 4]);
-        assert!(stamp().parse::<u64>().is_ok());
-        let shot = egui::ColorImage::new([2, 1], vec![egui::Color32::RED; 2]);
-        assert!(matches!(color_image_png(&shot), Reply::Png(_)));
-    }
-}
+mod tests;

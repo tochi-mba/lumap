@@ -1,8 +1,7 @@
 //! Webcams: list the cameras the system has and stream one as frames.
-#![allow(dead_code, clippy::pedantic)]
 //!
 //! The default backend, [`FfmpegCamera`], runs the bundled `ffmpeg` as a sibling process, the
-//! same way videos are decoded: DirectShow on Windows, AVFoundation on macOS, Video4Linux on
+//! same way videos are decoded: `DirectShow` on Windows, `AVFoundation` on macOS, `Video4Linux` on
 //! Linux. Which of those runs is the only platform choice, and it lives here in `live_input`;
 //! the parsers and argument lists for all three are plain functions tested everywhere.
 //!
@@ -19,6 +18,7 @@
 //! content source ([`open_source`]) is built on one.
 
 pub mod actioncam;
+mod actioncam_rtp;
 mod fake;
 mod ffmpeg;
 mod parse;
@@ -51,7 +51,7 @@ pub const PREFERRED_SIZE: (u32, u32) = (1280, 720);
 pub struct CameraInfo {
     /// What the user picks and the project stores ("Integrated Camera").
     pub name: String,
-    /// What ffmpeg opens: the DirectShow name, the AVFoundation index, or `/dev/videoN`.
+    /// What ffmpeg opens: the `DirectShow` name, the `AVFoundation` index, or `/dev/videoN`.
     pub id: String,
 }
 

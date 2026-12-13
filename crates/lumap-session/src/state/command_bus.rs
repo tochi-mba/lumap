@@ -7,7 +7,7 @@ use lumap_core::command::{
     Actor, Command, CommandEnvelope, CommandEvent, CommandMeta, CommandOutcome, LivePolicy, Risk,
 };
 use lumap_core::looks;
-use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::params::{ParamAddress, ParamPatch};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -103,23 +103,21 @@ impl CommandBus {
 #[must_use]
 pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'static str> {
     match action {
-        Action::Step { .. } | Action::Select { .. } | Action::Wait { .. } | Action::Pace { .. } => {
-            None
-        }
-        Action::Go { .. }
+        Action::Step { .. }
+        | Action::Select { .. }
+        | Action::Wait { .. }
+        | Action::Pace { .. }
+        | Action::Go { .. }
         | Action::StopShow
         | Action::Param { .. }
         | Action::Seek { .. }
-        | Action::Recording { .. } => None,
-        Action::Save { .. } | Action::GoLive | Action::LeaveLive => None,
-        Action::OpenWindow { .. } => None,
-        Action::CloseWindow { .. } => Some("A projector's window stays open during the show."),
-        Action::Camera { device, .. } => device
-            .is_some()
-            .then_some("Leave show mode to choose another camera."),
-        Action::CameraRotation { .. } => Some("Leave show mode to turn the camera's picture."),
-        Action::FollowCamera { .. } => None,
-        Action::Ambient { .. }
+        | Action::Recording { .. }
+        | Action::Save { .. }
+        | Action::GoLive
+        | Action::LeaveLive
+        | Action::OpenWindow { .. }
+        | Action::FollowCamera { .. }
+        | Action::Ambient { .. }
         | Action::AmbientPut { .. }
         | Action::AmbientRemove { .. }
         | Action::AmbientClear
@@ -129,7 +127,17 @@ pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'sta
         | Action::SetContent { .. }
         | Action::SaveMapping { .. }
         | Action::ExportMapping { .. }
-        | Action::DeleteMapping { .. } => None,
+        | Action::DeleteMapping { .. }
+        | Action::Game { .. }
+        | Action::Lamp { .. }
+        | Action::Notify { .. }
+        | Action::Rule { .. }
+        | Action::Companion { .. } => None,
+        Action::CloseWindow { .. } => Some("A projector's window stays open during the show."),
+        Action::Camera { device, .. } => device
+            .is_some()
+            .then_some("Leave show mode to choose another camera."),
+        Action::CameraRotation { .. } => Some("Leave show mode to turn the camera's picture."),
         Action::ApplyMapping { .. } | Action::ImportMapping { .. } => {
             Some("Leave show mode to change the room mapping.")
         }
@@ -156,7 +164,15 @@ pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'sta
         | Action::Curve { .. }
         | Action::Mask { .. }
         | Action::IllusionViewpoint { .. } => Some("Leave show mode to change the surfaces."),
-        Action::AddSurface { .. } | Action::RenameSurface { .. } if wall_free => None,
+        Action::AddSurface { .. }
+        | Action::RenameSurface { .. }
+        | Action::Identify
+        | Action::Overlay { .. }
+        | Action::ShowPattern { .. }
+            if wall_free =>
+        {
+            None
+        }
         Action::AddSurface { .. } | Action::RenameSurface { .. } => Some(
             "A show is running: wait for it to end, or leave show mode, to change the surfaces.",
         ),
@@ -166,7 +182,6 @@ pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'sta
         Action::AddSongs { .. } | Action::MakeShow { .. } | Action::ClearShow => {
             Some("Leave show mode to change the music or the made show.")
         }
-        Action::Identify | Action::Overlay { .. } | Action::ShowPattern { .. } if wall_free => None,
         Action::Identify => Some(
             "A show is running: wait for it to end, or leave show mode, to identify the projectors.",
         ),
@@ -174,17 +189,13 @@ pub fn refused_lab_action_live(action: &Action, wall_free: bool) -> Option<&'sta
             "A show is running: wait for it to end, or leave show mode, to put up a pattern.",
         ),
         Action::Undo | Action::Redo => Some("Leave show mode to undo or redo."),
-        Action::Game { .. }
-        | Action::Lamp { .. }
-        | Action::Notify { .. }
-        | Action::Rule { .. }
-        | Action::Companion { .. } => None,
     }
 }
 
 impl Editor {
     /// Centralized typed command funnel enforcing authorization scopes, live Show Mode safety,
     /// hardware optical busy guards, dry-run checks, audit logging, and event broadcast.
+    #[allow(clippy::needless_pass_by_value)]
     pub fn dispatch(&mut self, env: CommandEnvelope, now: f64) -> Result<CommandOutcome, String> {
         let meta = env.command.meta();
         if !env.actor.allows_scope(meta.auth_scope) {

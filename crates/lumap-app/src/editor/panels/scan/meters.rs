@@ -6,7 +6,7 @@
 use super::super::super::scan::{Pair, Phase, Progress, ScanSession, Stage};
 use super::spoken;
 use crate::theme::{INK, LINE, LIVE, MUTED, RAISED, SIGNAL, TEXT};
-use eframe::egui::{self, Color32, Rect, RichText, Stroke};
+use eframe::egui::{self, Rect, RichText, Stroke};
 use lumap_vision::framing::Light;
 use lumap_vision::graycode::{Axis, PatternFrame};
 use std::time::Duration;
@@ -52,7 +52,10 @@ fn pixels(v: f64) -> String {
 
 /// What the scan knows so far, in one line.
 fn headline_text(session: &ScanSession) -> String {
-    match session.preview().and_then(|p| p.precision()) {
+    match session
+        .preview()
+        .and_then(lumap_session::scan::preview::Preview::precision)
+    {
         Some((across, down)) => format!(
             "Every pixel placed to within ±{} px across, ±{} px down",
             pixels(across),
@@ -151,6 +154,7 @@ fn rung_text(rung: Rung) -> String {
 }
 
 /// The ladder: white, black, then the stripes across and down, wide to fine.
+#[allow(clippy::too_many_lines)]
 fn ladder(ui: &mut egui::Ui, session: &ScanSession, progress: &Progress) {
     let (rungs, up) = rungs(session, progress);
     let (across, down) = session.stripes();

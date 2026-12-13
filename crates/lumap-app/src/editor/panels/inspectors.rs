@@ -74,7 +74,7 @@ pub fn inspector(
                         }
                     }
                     Selection::Source(id) => {
-                        source_inspector(ui, editor, &id, camera, state, actions)
+                        source_inspector(ui, editor, &id, camera, state, actions);
                     }
                 }
             });

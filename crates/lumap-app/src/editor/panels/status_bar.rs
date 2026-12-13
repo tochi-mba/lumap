@@ -25,6 +25,7 @@ pub struct StatusBarCtx<'a> {
 }
 
 /// Bottom status strip.
+#[allow(clippy::too_many_lines)]
 pub fn status_bar(ui: &mut egui::Ui, ctx: &StatusBarCtx<'_>, actions: &mut Actions) {
     let StatusBarCtx {
         editor,

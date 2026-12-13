@@ -4,7 +4,8 @@
 use super::polygon::{boundary_distance, centroid, convex_hull, perimeter, polygon_area, simplify};
 use super::prepared::{Prepared, CANNY_LOW};
 use lumap_core::geom::Vec2;
-use std::f64::consts::{FRAC_PI_2, TAU};
+#[cfg(test)]
+use std::f64::consts::TAU;
 
 /// Smallest gradient across a side (Sobel units) that counts as an edge when refining.
 const MIN_EDGE: f64 = 0.6 * CANNY_LOW;
@@ -13,8 +14,10 @@ const ALIGN: f64 = 0.8;
 /// Search step along a normal, in pixels.
 const STEP: f64 = 0.5;
 /// Sides shorter than this are not refined on their own.
+#[cfg(test)]
 const MIN_SIDE: f64 = 6.0;
 /// Rays cast when refining a circle.
+#[cfg(test)]
 const RAYS: usize = 64;
 
 /// The four corners of a quadrilateral in lumap's corner-pin order: top-left, top-right,
@@ -86,23 +89,15 @@ pub fn fit_circle(points: &[Vec2]) -> Option<(Vec2, f64)> {
     (r2 > 0.0 && r2.is_finite() && centre.is_finite()).then(|| (centre, r2.sqrt()))
 }
 
-/// `count` points on a circle, starting at the top and running clockwise on screen.
-pub(crate) fn circle_points(c: Vec2, r: f64, count: usize) -> Vec<Vec2> {
-    (0..count)
-        .map(|k| {
-            let a = -FRAC_PI_2 + TAU * k as f64 / count as f64;
-            c + Vec2::new(a.cos(), a.sin()) * r
-        })
-        .collect()
-}
-
 /// An infinite line through `point` along the unit vector `dir`.
+#[cfg(test)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Line {
     pub point: Vec2,
     pub dir: Vec2,
 }
 
+#[cfg(test)]
 impl Line {
     /// Total-least-squares line through the points (their principal axis).
     pub(crate) fn fit(points: &[Vec2]) -> Option<Self> {
@@ -152,6 +147,7 @@ impl Line {
 /// (at most 8 px), to sub-pixel precision: the peak of the gradient's component along `n`,
 /// counted only where the gradient points along `n`. `None` when no edge is strong enough or the
 /// strongest sits at the end of the range (the real edge is further away).
+#[cfg(test)]
 pub(crate) fn edge_offset(prep: &Prepared, p: Vec2, n: Vec2, range: f64) -> Option<f64> {
     edge_offset_step(prep, p, n, range.min(8.0), Step::Either)
 }
@@ -219,6 +215,7 @@ pub(crate) fn edge_offset_step(
 /// middle 60 % (away from the corners), fitted by total least squares with one round of outlier
 /// rejection. `None` for short or unsupported sides, or when the edge found is not roughly
 /// parallel to the side.
+#[cfg(test)]
 fn fit_side(prep: &Prepared, a: Vec2, b: Vec2, range: f64) -> Option<Line> {
     let len = a.distance(b);
     if len < MIN_SIDE || !len.is_finite() {
@@ -250,6 +247,7 @@ fn fit_side(prep: &Prepared, a: Vec2, b: Vec2, range: f64) -> Option<Line> {
 /// line it lies near (see [`fit_side`]) and each vertex becomes the crossing of its two side
 /// lines; a vertex with one refined side slides onto that line, one with none is pushed along
 /// its normal onto the nearest edge. Anything that finds no edge stays where it was.
+#[cfg(test)]
 pub(crate) fn refine_polygon(prep: &Prepared, poly: &[Vec2], range: f64) -> Vec<Vec2> {
     let n = poly.len();
     if n < 3 || prep.w == 0 {
@@ -277,6 +275,7 @@ pub(crate) fn refine_polygon(prep: &Prepared, poly: &[Vec2], range: f64) -> Vec<
 }
 
 /// A vertex pushed along the normal of the chord between its neighbours onto the nearest edge.
+#[cfg(test)]
 fn push_vertex(prep: &Prepared, prev: Vec2, v: Vec2, next: Vec2, range: f64) -> Option<Vec2> {
     let d = next - prev;
     let len = d.length();
@@ -289,6 +288,7 @@ fn push_vertex(prep: &Prepared, prev: Vec2, v: Vec2, next: Vec2, range: f64) -> 
 
 /// Fraction of points, sampled every two pixels along a closed outline, that sit within two
 /// pixels of an edge running along the outline.
+#[cfg(test)]
 pub(crate) fn edge_support(prep: &Prepared, poly: &[Vec2]) -> f64 {
     let n = poly.len();
     let (mut hit, mut total) = (0usize, 0usize);
@@ -388,6 +388,7 @@ pub(crate) fn is_quad_like(fit: &QuadFit) -> bool {
 
 /// A circle refined onto the photo's edges along 64 rays from `centre`: the new centre and
 /// radius, the fraction of rays that met the edge, and the RMS radial residual of those points.
+#[cfg(test)]
 pub(crate) fn refine_circle(
     prep: &Prepared,
     centre: Vec2,

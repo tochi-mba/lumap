@@ -392,12 +392,11 @@ impl Editor {
 
     /// 6-digit pairing PIN displayed beside the phone remote QR code.
     pub fn remote_pin(&self) -> Option<&str> {
-        self.remote
-            .as_ref()
-            .map(lumap_control::web::RemoteServer::pin)
+        self.remote.as_ref().map(RemoteServer::pin)
     }
 
     /// Drains remote commands and publishes the current state to the page.
+    #[allow(clippy::too_many_lines)]
     pub fn poll_remote(&mut self, now: f64) -> usize {
         let port = match &self.remote {
             Some(r) => r.addr().port(),

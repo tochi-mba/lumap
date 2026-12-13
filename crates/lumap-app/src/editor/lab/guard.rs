@@ -1,16 +1,16 @@
 //! Person-comes-first concurrency guards for lab automation.
 //!
 //! When the person at the editor is dragging, typing in a field, or interacting with a modal,
-//! mutating lab requests wait up to [`BUSY_WAIT`] (and return `409` if still busy). For
+//! mutating lab requests wait up to `BUSY_WAIT` (and return `409` if still busy). For
 //! [`NO_STEAL_WINDOW`] after real platform user input, the presenter avoids switching steps
 //! or selection under the user's hands.
 
 use super::plugin;
 use crate::editor::scan::Phase as ScanPhase;
 use crate::editor::LumapApp;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
-pub use lumap_session::lab::guard::{BUSY_WAIT, NO_STEAL_WINDOW};
+pub use lumap_session::lab::guard::NO_STEAL_WINDOW;
 
 /// Returns why the person at the editor is currently busy, or `None` when idle.
 #[must_use]

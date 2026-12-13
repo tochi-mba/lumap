@@ -86,7 +86,7 @@ pub(crate) fn run(
                     candidate = format!("{id}-copy-{n}");
                     n += 1;
                 }
-                cloned.id = candidate.clone();
+                cloned.id.clone_from(&candidate);
                 e.edit_named(format!("Duplicate cue {id}"), |p| p.cues.push(cloned));
                 return Ok(Some(json!({ "cue": candidate })));
             }
@@ -124,7 +124,7 @@ pub(crate) fn run(
             let next = if *curved {
                 match &existing.warp {
                     WarpKind::Bezier(b) => WarpKind::Bezier(b.clone()),
-                    other => WarpKind::Bezier(
+                    other @ WarpKind::Quad(_) => WarpKind::Bezier(
                         other.to_bezier(cols, rows).map_err(|err| err.to_string())?,
                     ),
                 }
@@ -149,8 +149,8 @@ pub(crate) fn run(
                 .map(|s| s.masks.clone())
                 .ok_or_else(|| format!("No surface {surface}."))?;
             match mask_op.as_str() {
-                "add" => match points {
-                    Some(pts) => {
+                "add" => {
+                    if let Some(pts) = points {
                         if pts.len() < 3 {
                             return Err("A mask outline needs at least 3 points.".into());
                         }
@@ -161,8 +161,7 @@ pub(crate) fn run(
                         });
                         e.set_masks(surface, masks.clone());
                         e.commit();
-                    }
-                    None => {
+                    } else {
                         e.add_mask(surface);
                         masks = e
                             .project
@@ -170,7 +169,7 @@ pub(crate) fn run(
                             .map(|s| s.masks.clone())
                             .unwrap_or_default();
                     }
-                },
+                }
                 "clear" => {
                     masks.clear();
                     e.set_masks(surface, masks.clone());

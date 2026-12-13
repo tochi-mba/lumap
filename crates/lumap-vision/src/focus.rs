@@ -46,7 +46,7 @@ pub fn encode(x: [Option<f64>; 4], y: [Option<f64>; 4]) -> [u8; 4] {
     let mut out = [UNKNOWN; 4];
     for (k, o) in out.iter_mut().enumerate() {
         let v = match (x[k], y[k]) {
-            (Some(a), Some(b)) => (a + b) / 2.0,
+            (Some(a), Some(b)) => f64::midpoint(a, b),
             (Some(a), None) | (None, Some(a)) => a,
             (None, None) => continue,
         };

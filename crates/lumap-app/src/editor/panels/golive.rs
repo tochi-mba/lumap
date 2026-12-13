@@ -9,6 +9,7 @@ use eframe::egui::{self, RichText, Sense, Stroke};
 
 /// The sheet, while `state.golive` is set.
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_lines)]
 pub fn sheet(
     ctx: &egui::Context,
     editor: &mut Editor,

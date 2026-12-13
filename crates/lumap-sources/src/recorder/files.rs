@@ -19,7 +19,7 @@ pub const FLOOR: u64 = 500 * 1024 * 1024;
 /// Under this much the recorder says the disk is filling up.
 pub const LOW: u64 = 2 * 1024 * 1024 * 1024;
 /// A part file untouched for this long belongs to no running recording.
-const LEFTOVER_AGE: Duration = Duration::from_secs(60);
+const LEFTOVER_AGE: Duration = Duration::from_mins(1);
 /// The longest show name a file name carries.
 const NAME_CHARS: usize = 60;
 /// What a film ends in while the music is laid under it, beside the silent one.
@@ -336,7 +336,7 @@ mod tests {
         assert_eq!(leftovers(&fake, dir.path(), SystemTime::now()), 0);
         assert!(part("Dream - take 01").exists());
         // Two minutes on, they are nobody's.
-        let later = SystemTime::now() + Duration::from_secs(120);
+        let later = SystemTime::now() + Duration::from_mins(2);
         assert_eq!(leftovers(&fake, dir.path(), later), 2);
         let read = |name: &str| std::fs::read(dir.path().join(name)).unwrap();
         assert_eq!(read("Dream - take 01.mp4"), b"one");

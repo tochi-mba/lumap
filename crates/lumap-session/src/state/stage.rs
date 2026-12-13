@@ -1,4 +1,4 @@
-//! Single authoritative StageArbiter FSM for projector stage ownership, Hold Wall snapshots,
+//! Single authoritative `StageArbiter` FSM for projector stage ownership, Hold Wall snapshots,
 //! and honest Companion suppression reporting.
 
 use super::game::GamePhase;
@@ -118,7 +118,7 @@ pub struct ModeSwitch {
     pub reason: String,
 }
 
-/// Runtime state for StageArbiter: OBS/Disguise-style Hold Wall snapshots and last switch info.
+/// Runtime state for `StageArbiter`: OBS/Disguise-style Hold Wall snapshots and last switch info.
 #[derive(Debug, Default)]
 pub struct StageArbiter {
     /// When `true`, projector outputs display [`Self::held_scenes`] instead of live canvas edits.

@@ -270,11 +270,7 @@ impl LabServer {
             .create(true)
             .truncate(true)
             .open(&tmp)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
-        }
+        crate::platform::restrict_owner_only(&tmp);
         if let Err(e) = f.write_all(content.as_bytes()).and_then(|()| f.sync_all()) {
             let _ = std::fs::remove_file(&tmp);
             return Err(e);

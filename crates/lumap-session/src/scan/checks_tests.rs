@@ -201,7 +201,7 @@ fn a_camera_that_sends_plain_black_is_given_one_white_not_two() {
         vec![CameraInfo::new(name, name)],
         Arc::new(|_| Frame::solid(CW, CH, [0, 0, 0, 255])),
     ));
-    let mut hub = crate::camera::fakes::listed(CameraHub::new(
+    let mut hub = camera::fakes::listed(CameraHub::new(
         Arc::clone(&cameras) as Arc<dyn CameraBackend>
     ));
     let mut editor = editor_with("p");
@@ -212,9 +212,9 @@ fn a_camera_that_sends_plain_black_is_given_one_white_not_two() {
     // A frame of the app and one of the camera every tenth of a second of scan time, which
     // only runs once the camera has opened (that happens on a thread of its own).
     let (mut at, real) = (t0, Instant::now());
-    while s.problems().is_empty() && at < t0 + Duration::from_secs(120) {
+    while s.problems().is_empty() && at < t0 + Duration::from_mins(2) {
         assert!(
-            real.elapsed() < Duration::from_secs(60),
+            real.elapsed() < Duration::from_mins(1),
             "the camera never opened"
         );
         cameras.advance();

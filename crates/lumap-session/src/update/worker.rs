@@ -28,7 +28,7 @@ pub struct Curl;
 
 impl Curl {
     fn command(url: &str, max_seconds: u32) -> Command {
-        let mut c = Command::new("curl");
+        let mut c = lumap_sources::live_input::background("curl");
         c.args([
             "--fail",
             "--silent",
@@ -42,13 +42,6 @@ impl Curl {
             "Accept: application/vnd.github+json",
             url,
         ]);
-        // curl is a console application; do not flash an extra terminal in the GUI.
-        #[cfg(target_os = "windows")]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            c.creation_flags(CREATE_NO_WINDOW);
-        }
         c
     }
 }

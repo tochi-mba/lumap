@@ -26,6 +26,7 @@ const CAMERA_EVERY: f64 = 0.08;
 
 /// What the sheet keeps from frame to frame.
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct ScanUi {
     /// The layers of the two pictures while a scan runs.
     layers: Option<stage::Layers>,

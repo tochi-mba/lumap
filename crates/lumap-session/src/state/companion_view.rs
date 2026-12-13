@@ -69,31 +69,7 @@ pub(super) fn speak_text_async(text: &str) {
     std::thread::Builder::new()
         .name("lumap-companion-tts".into())
         .spawn(move || {
-            #[cfg(target_os = "windows")]
-            {
-                let script = format!(
-                    "Add-Type -AssemblyName System.Speech; \
-                     $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; \
-                     $s.Speak('{clean}');"
-                );
-                let _ = std::process::Command::new("powershell")
-                    .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
-                    .output();
-            }
-            #[cfg(target_os = "macos")]
-            {
-                let _ = std::process::Command::new("say").arg(&clean).output();
-            }
-            #[cfg(all(unix, not(target_os = "macos")))]
-            {
-                if std::process::Command::new("spd-say")
-                    .arg(&clean)
-                    .output()
-                    .is_err()
-                {
-                    let _ = std::process::Command::new("espeak").arg(&clean).output();
-                }
-            }
+            lumap_sources::live_input::os::speak_text(&clean);
         })
         .ok();
 }
@@ -162,7 +138,7 @@ pub fn snapshot_for_companion_view(
 }
 
 /// Renders a previously captured [`CompanionViewSnapshot`] into an RGBA image.
-pub fn render_snapshot(snap: CompanionViewSnapshot) -> Result<RgbaImage, String> {
+pub fn render_snapshot(snap: &CompanionViewSnapshot) -> Result<RgbaImage, String> {
     let cfg = &snap.cfg;
     let (w, h) = (cfg.width, cfg.height);
     let mut img = if cfg.mode == CompanionViewMode::LiveCamera {
@@ -189,7 +165,7 @@ pub fn render_snapshot(snap: CompanionViewSnapshot) -> Result<RgbaImage, String>
     if let Some(map) = &snap.safe_map {
         apply_zone_mask(&mut img, map, cfg);
     }
-    draw_annotations(&snap, &mut img, cfg);
+    draw_annotations(snap, &mut img, cfg);
     Ok(img)
 }
 
@@ -200,7 +176,7 @@ pub fn render_companion_view(
     cfg: &CompanionVisionConfig,
 ) -> Result<RgbaImage, String> {
     let snap = snapshot_for_companion_view(editor, camera_rgba, cfg)?;
-    render_snapshot(snap)
+    render_snapshot(&snap)
 }
 
 fn apply_room_simulation(
@@ -479,7 +455,7 @@ pub fn maybe_publish_companion_view(
         .name("lumap-companion-view".into())
         .spawn(move || {
             let _guard = BusyGuard(busy);
-            if let Ok(img) = render_snapshot(snap) {
+            if let Ok(img) = render_snapshot(&snap) {
                 if let Ok(png) = encode_png(&img) {
                     if let Ok(mut slot) = target.lock() {
                         *slot = Some(png);

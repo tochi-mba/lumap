@@ -61,7 +61,7 @@ fn centre_of(i: usize, w: usize) -> Vec2 {
 /// edge pixels in the 5×5 window around it. `None` when the window is too sparse or too blobby
 /// (a junction or noise) to give a direction.
 fn edge_normal(edges: &Gray, x: usize, y: usize) -> Option<Vec2> {
-    let (w, h) = (edges.width as i64, edges.height as i64);
+    let (w, h) = (i64::from(edges.width), i64::from(edges.height));
     let (mut sxx, mut sxy, mut syy, mut count) = (0.0, 0.0, 0.0, 0);
     for dy in -2i64..=2 {
         for dx in -2i64..=2 {

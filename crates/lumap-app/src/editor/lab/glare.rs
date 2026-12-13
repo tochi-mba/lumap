@@ -74,12 +74,9 @@ impl Run {
 
     /// Advances the check by one frame. Returns `Some(Ok(json))` or `Some(Err(why))` on finish.
     pub fn tick(&mut self, app: &mut LumapApp, now: Instant) -> Option<Result<Value, String>> {
-        let output = match app.editor.project.output(&self.projector) {
-            Some(o) => o,
-            None => {
-                app.editor.scan_pattern = None;
-                return Some(Err("The projector went away during glare check.".into()));
-            }
+        let Some(output) = app.editor.project.output(&self.projector) else {
+            app.editor.scan_pattern = None;
+            return Some(Err("The projector went away during glare check.".into()));
         };
         let (w, h) = (output.width, output.height);
         let level: u8 = if self.dark.is_none() {
@@ -241,7 +238,7 @@ pub(super) fn start_wait(
 /// Advances `Wait::Glare` one frame.
 pub(super) fn advance_wait(
     app: &mut LumapApp,
-    ctx: &eframe::egui::Context,
+    ctx: &egui::Context,
     pending: lumap_control::lab::Pending,
     mut run: Box<Run>,
     now: Instant,
@@ -276,7 +273,7 @@ mod tests {
             let s = p.surface_mut(&sid).unwrap();
             s.output = pid.clone();
             s.masks.clear();
-            s.warp = lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad {
+            s.warp = WarpKind::Quad(lumap_core::warp::Quad {
                 corners: [
                     Vec2::new(0.2, 0.2),
                     Vec2::new(0.6, 0.2),

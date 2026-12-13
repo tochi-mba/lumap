@@ -55,6 +55,7 @@ pub fn cards(
 }
 
 /// The songs, in playing order.
+#[allow(clippy::too_many_lines)]
 fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
     struct TrackRow {
         path: String,
@@ -312,6 +313,7 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
 }
 
 /// The show that makes itself: how long, the button, and the progress while it listens.
+#[allow(clippy::too_many_lines)]
 fn maker(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     let made = editor.has_made_show();
     let music_empty = editor.project.soundtrack.is_empty();

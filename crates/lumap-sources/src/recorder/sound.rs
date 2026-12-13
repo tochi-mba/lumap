@@ -338,7 +338,7 @@ mod tests {
         let now = Instant::now() + Duration::from_secs(100);
         let take = |file: &str, ago: u64, seconds| Take {
             file: file.into(),
-            t0: now - Duration::from_secs(ago),
+            t0: now.checked_sub(Duration::from_secs(ago)).unwrap(),
             seconds,
             gaps: Vec::new(),
         };

@@ -133,17 +133,16 @@ fn apply_full_frame_effect(
     let mut added_source = false;
     let out = projector.to_string();
     let ok = editor.edit_named(format!("{action_label} on {projector}"), |p| {
-        let source_id = match p.sources.iter().find(|s| s.kind == kind) {
-            Some(existing) => existing.id.clone(),
-            None => {
-                let fresh = p.fresh_id(kind.label());
-                p.sources.push(Source {
-                    id: fresh.clone(),
-                    kind,
-                });
-                added_source = true;
-                fresh
-            }
+        let source_id = if let Some(existing) = p.sources.iter().find(|s| s.kind == kind) {
+            existing.id.clone()
+        } else {
+            let fresh = p.fresh_id(kind.label());
+            p.sources.push(Source {
+                id: fresh.clone(),
+                kind,
+            });
+            added_source = true;
+            fresh
         };
         if let Some(sid) = &existing_surface {
             if let Some(surf) = p.surface_mut(sid) {
@@ -165,7 +164,7 @@ fn apply_full_frame_effect(
             .unwrap_or(-1)
             .saturating_add(1);
         let sid = p.fresh_id("room");
-        chosen_surface = sid.clone();
+        chosen_surface.clone_from(&sid);
         p.surfaces.push(Surface {
             id: sid,
             output: out,
@@ -290,6 +289,7 @@ pub fn controls(
                 let cr = ui
                     .color_edit_button_rgba_unmultiplied(&mut c)
                     .labelled_by(label.id);
+                #[allow(clippy::float_cmp)]
                 if cr.changed() && c != *color {
                     editor.edit_source_live(id, false, |k| {
                         if let SourceKind::Paint { color, .. } = k {
@@ -377,6 +377,7 @@ fn camera_standby(ui: &mut egui::Ui, editor: &Editor, id: &str) {
 
 /// Desk drawing: choose a camera independently of the wall-scan camera and show a mirrored
 /// selfie preview with the tracked fingertips. Leaving this inspector releases it immediately.
+#[allow(clippy::too_many_lines)]
 fn drawing_camera(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -621,6 +622,7 @@ fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
         let cr = ui
             .color_edit_button_rgba_unmultiplied(&mut c)
             .labelled_by(label.id);
+        #[allow(clippy::float_cmp)]
         if cr.changed() && c != color {
             editor.edit_source_live(id, false, |k| {
                 if let SourceKind::Room { color, .. } = k {

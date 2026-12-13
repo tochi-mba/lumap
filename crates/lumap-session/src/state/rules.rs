@@ -4,7 +4,7 @@
 
 use super::Editor;
 use lumap_core::cammap::{CamEvent, CamKey};
-use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
+use lumap_core::params::ParamValue;
 use lumap_core::project::Project;
 use lumap_core::rules::{
     FiredRule, Notification, Rule, RuleAction, RuleContext, RuleEngine, RuleEvent, RuleTrigger,
@@ -111,7 +111,7 @@ impl Editor {
     pub fn remove_rule(&mut self, id: &str) -> bool {
         let target = id.to_string();
         self.edit_rules(format!("Remove rule {id}"), move |rules| {
-            rules.retain(|r| r.id != target)
+            rules.retain(|r| r.id != target);
         })
     }
 
@@ -187,6 +187,7 @@ impl Editor {
     }
 
     /// Evaluates `event` against enabled project rules and executes matching actions.
+    #[allow(clippy::needless_pass_by_value)]
     pub fn dispatch_rule_event(&mut self, event: RuleEvent, now_s: f64) -> usize {
         if self.rules.dispatching || self.project.rules.is_empty() {
             return 0;
@@ -279,7 +280,7 @@ impl Editor {
         })
     }
 
-    /// Checks Ambient visibility, DayPart transitions, and controller button edges for rules.
+    /// Checks Ambient visibility, `DayPart` transitions, and controller button edges for rules.
     pub fn tick_rule_edges(&mut self, now_s: f64, pad_buttons: u16, pad_connected: bool) {
         let showing = self.ambient.showing();
         if let Some(prev) = self.rules.prev_ambient_showing {
@@ -339,7 +340,11 @@ impl Editor {
         Some((text.as_str(), *rgb, fade_in.min(fade_out)))
     }
 
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::too_many_lines
+    )]
     fn execute_rule_actions(&mut self, fired: &FiredRule, now_s: f64, now: Instant) {
         let notice_color = fired.notification.as_ref().and_then(|n| n.color);
         let mut toast_accent = notice_color.unwrap_or([56, 189, 248]);

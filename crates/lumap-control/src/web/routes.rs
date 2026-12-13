@@ -1,0 +1,248 @@
+//! HTTP request parser and command router for the phone web remote.
+
+use super::assistant::{assistant_reply, parse_approve, parse_ask_prompt};
+use super::companion::{companion_events_reply, companion_json_reply, parse_companion_command};
+use super::{
+    CueBody, GameInputBody, LightBody, NotifyBody, ParamBody, RemoteCommand, RemoteState,
+    StylePackBody, PAGE,
+};
+use lumap_core::params::{ParamAddress, ParamPatch};
+/// Combined single-parse HTTP outcome and produced commands for a Phone Remote request.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ParsedWebRequest {
+    /// HTTP status code.
+    pub status: u16,
+    /// Response MIME type.
+    pub mime: &'static str,
+    /// Serialized HTTP response body.
+    pub body: String,
+    /// Validated domain commands emitted on HTTP 200 OK.
+    pub commands: Vec<RemoteCommand>,
+}
+
+/// Parses a request once into both its HTTP reply and any validated [`RemoteCommand`]s.
+#[allow(clippy::too_many_lines)]
+pub fn parse_request(method: &str, url: &str, body: &str, state: &RemoteState) -> ParsedWebRequest {
+    let ok = |commands: Vec<RemoteCommand>| ParsedWebRequest {
+        status: 200,
+        mime: "application/json",
+        body: "{\"ok\":true}".into(),
+        commands,
+    };
+    let reply = |status: u16, mime: &'static str, body: String| ParsedWebRequest {
+        status,
+        mime,
+        body,
+        commands: Vec::new(),
+    };
+    let path = url.split('?').next().unwrap_or("");
+    match (method, path) {
+        ("GET", "/" | "/index.html") => reply(200, "text/html; charset=utf-8", PAGE.to_string()),
+        ("GET", "/api/state") => reply(
+            200,
+            "application/json",
+            serde_json::to_string(state).unwrap_or_else(|_| "{}".into()),
+        ),
+        ("POST", "/api/param") => match serde_json::from_str::<ParamBody>(body) {
+            Ok(b) => match ParamAddress::parse(&b.address) {
+                Ok(address) => ok(vec![RemoteCommand::Param(ParamPatch {
+                    address,
+                    value: b.value,
+                })]),
+                Err(e) => reply(
+                    400,
+                    "application/json",
+                    format!("{{\"error\":{:?}}}", e.to_string()),
+                ),
+            },
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("POST", "/api/cue/go") => {
+            match serde_json::from_str::<CueBody>(if body.trim().is_empty() { "{}" } else { body })
+            {
+                Ok(b) => ok(vec![RemoteCommand::CueGo(b.id)]),
+                Err(e) => reply(
+                    400,
+                    "application/json",
+                    format!("{{\"error\":{:?}}}", e.to_string()),
+                ),
+            }
+        }
+        ("POST", "/api/cue/stop") => ok(vec![RemoteCommand::CueStop]),
+        ("POST", "/remote/assistant/stop") => ok(vec![RemoteCommand::AssistantStop]),
+        ("POST", "/api/notify") => match serde_json::from_str::<NotifyBody>(body) {
+            Ok(n) if n.valid() => ok(vec![RemoteCommand::Notify {
+                topic: n.topic,
+                title: n.title,
+                body: n.body,
+                color: n.color,
+            }]),
+            Ok(_) => reply(
+                400,
+                "application/json",
+                r#"{"error":"give at least topic, title, or body"}"#.into(),
+            ),
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("GET", "/api/companion") => {
+            let (s, m, t) = companion_json_reply(
+                state.companion.as_ref(),
+                &serde_json::json!({
+                    "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                    "enabled": false
+                }),
+            );
+            reply(s, m, t)
+        }
+        ("GET", "/api/companion/zones") => {
+            let (s, m, t) = companion_json_reply(
+                state.companion_zones.as_ref(),
+                &serde_json::json!({
+                    "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                    "surfaces": [],
+                    "dead_zones": [],
+                    "safe_spots": []
+                }),
+            );
+            reply(s, m, t)
+        }
+        ("GET", "/api/companion/events") => {
+            let (s, m, t) = companion_events_reply(
+                state.companion_events.as_ref(),
+                url.split_once('?').map(|(_, q)| q),
+            );
+            reply(s, m, t)
+        }
+        (
+            "POST",
+            p @ ("/api/companion/move"
+            | "/api/companion/say"
+            | "/api/companion/card"
+            | "/api/companion/mood"
+            | "/api/companion/avatar"
+            | "/api/companion/avatar_rig"
+            | "/api/companion/dead_zones"
+            | "/api/companion/vision"
+            | "/api/companion/surfaces"),
+        ) => match parse_companion_command(p, body) {
+            Ok(cmd) => ok(vec![RemoteCommand::Companion(cmd)]),
+            Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),
+        },
+        ("POST", "/api/game/input") => match serde_json::from_str::<GameInputBody>(body) {
+            Ok(g) => match g.validate() {
+                Ok(()) => ok(vec![RemoteCommand::GameInput {
+                    steer: g.steer.map(|s| s.clamp(-1.0, 1.0)),
+                    pointer_x: g.pointer_x.map(|p| p.clamp(0.0, 1.0)),
+                    launch: g.launch,
+                    restart: g.restart,
+                }]),
+                Err(e) => reply(400, "application/json", format!("{{\"error\":{e:?}}}")),
+            },
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("POST", "/api/light") => match serde_json::from_str::<LightBody>(body) {
+            Ok(b) if b.lux.is_finite() && b.lux >= 0.0 => {
+                ok(vec![RemoteCommand::RoomLightLux(b.lux)])
+            }
+            Ok(_) => reply(
+                400,
+                "application/json",
+                r#"{"error":"lux must be a finite number >= 0"}"#.into(),
+            ),
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("POST", "/api/ambient/style_pack") => match serde_json::from_str::<StylePackBody>(body) {
+            Ok(b) => match b.resolve() {
+                Ok(pack) => ok(vec![RemoteCommand::AmbientStylePack(pack)]),
+                Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
+            },
+            Err(e) => reply(
+                400,
+                "application/json",
+                format!("{{\"error\":{:?}}}", e.to_string()),
+            ),
+        },
+        ("GET", "/remote/assistant") => {
+            let (s, m, t) = assistant_reply(
+                state.assistant.as_ref(),
+                url.split_once('?').map(|(_, q)| q),
+            );
+            reply(s, m, t)
+        }
+        ("POST", "/remote/ask") => match parse_ask_prompt(body) {
+            Ok(prompt) => ok(vec![RemoteCommand::AssistantAsk(prompt)]),
+            Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
+        },
+        ("POST", "/remote/assistant/approve") => match parse_approve(body) {
+            Ok((id, allow)) => ok(vec![RemoteCommand::AssistantApprove { id, allow }]),
+            Err(why) => reply(400, "application/json", format!("{{\"error\":{why:?}}}")),
+        },
+        _ => reply(404, "text/plain", "not found".into()),
+    }
+}
+
+/// Parses a request into an HTTP status, mime type, and body. Pure, so the routing is unit-tested.
+pub fn route(
+    method: &str,
+    url: &str,
+    body: &str,
+    state: &RemoteState,
+) -> (u16, &'static str, String) {
+    let parsed = parse_request(method, url, body, state);
+    (parsed.status, parsed.mime, parsed.body)
+}
+
+/// Commands a request produces (only for accepted POSTs).
+pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
+    let parsed = parse_request(method, url, body, &RemoteState::default());
+    if parsed.status == 200 {
+        parsed.commands
+    } else {
+        Vec::new()
+    }
+}
+
+/// Whether a POST may change the show. It must be JSON and, when the browser names where it
+/// came from, come from this page. A web page on another site can send a "simple"
+/// cross-origin POST (`text/plain`, no preflight); requiring `application/json` makes the
+/// browser ask first, and this server never says yes, while the Origin check catches the rest.
+/// GETs only read and pass.
+pub fn post_allowed(
+    method: &str,
+    content_type: Option<&str>,
+    origin: Option<&str>,
+    host: Option<&str>,
+) -> bool {
+    if method != "POST" {
+        return true;
+    }
+    let json = content_type.is_some_and(|c| {
+        c.split(';')
+            .next()
+            .is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json"))
+    });
+    let same_origin = match origin {
+        None => true,
+        Some(o) => {
+            let o_host = o.split_once("://").map_or(o, |(_, rest)| rest);
+            host.is_some_and(|h| o_host.trim_end_matches('/').eq_ignore_ascii_case(h.trim()))
+        }
+    };
+    json && same_origin
+}

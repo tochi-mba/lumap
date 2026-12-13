@@ -5,6 +5,7 @@ use super::super::jukebox::Jukebox;
 use super::super::showmaker::ShowMaker;
 use super::*;
 use lumap_core::cues::Cue;
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::demo_project;
 use lumap_core::soundtrack::{Soundtrack, Track};
 use lumap_sources::audio::player::FakeOut;
@@ -506,7 +507,7 @@ fn make_a_real_show() {
 #[allow(clippy::print_stderr)]
 fn time_a_real_show() {
     let path = PathBuf::from(std::env::var("LUMAP_SHOW_FILE").unwrap());
-    let project = lumap_core::project::Project::load(&path).unwrap();
+    let project = Project::load(&path).unwrap();
     let output = project.outputs[0].id.clone();
     let end = lumap_core::cues::run_seconds(&project.cues).unwrap_or(60.0);
     let out = FakeOut::mute();

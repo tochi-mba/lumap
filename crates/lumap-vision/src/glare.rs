@@ -135,6 +135,7 @@ fn projector_bounds_in_rect(
 
 /// Analyzes `lit_photo - dark_photo` against `corr` and `surfaces` (`(surface_id, proj_norm_quad)`).
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn analyze(
     projector: &str,
     lit_photo: &Gray,
@@ -259,8 +260,8 @@ pub fn analyze(
         (GlareKind::PaleOverdrive, best_pale),
     ] {
         if let Some((rect, mean_luma, peak_luma)) = entry {
-            let cx = (rect[0] + rect[2]) / 2;
-            let cy = (rect[1] + rect[3]) / 2;
+            let cx = u32::midpoint(rect[0], rect[2]);
+            let cy = u32::midpoint(rect[1], rect[3]);
             let owner = corr.get(cx, cy).and_then(|p| {
                 let pn = Vec2::new(
                     p.x / f64::from(corr.proj_w.max(1)),

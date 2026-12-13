@@ -28,6 +28,7 @@ pub struct CamerasUiState {
 const PREVIEW_EVERY: f64 = 0.1;
 
 /// Renders configured camera role rows and the `"+ Add camera"` inline sheet.
+#[allow(clippy::too_many_lines)]
 fn cameras_list_and_add_sheet(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -226,6 +227,7 @@ fn cameras_list_and_add_sheet(
 }
 
 /// The Camera card at the bottom of Setup's projector list.
+#[allow(clippy::too_many_lines)]
 pub fn card(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -507,19 +509,14 @@ fn preview(
     if stale {
         if let Some(f) = stream.latest() {
             let image = crate::editor::thumbs::downscale_rgba(&f.rgba, f.width, f.height, 480);
-            match &mut state.camera_tex {
-                Some((at, tex)) => {
-                    tex.set(image, egui::TextureOptions::LINEAR);
-                    *at = t;
-                }
-                None => {
-                    let tex = ui.ctx().load_texture(
-                        "camera-preview",
-                        image,
-                        egui::TextureOptions::LINEAR,
-                    );
-                    state.camera_tex = Some((t, tex));
-                }
+            if let Some((at, tex)) = &mut state.camera_tex {
+                tex.set(image, egui::TextureOptions::LINEAR);
+                *at = t;
+            } else {
+                let tex =
+                    ui.ctx()
+                        .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
+                state.camera_tex = Some((t, tex));
             }
         }
     }

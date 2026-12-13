@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 /// afresh: longer than the few seconds of black and spinner a phone sends while it connects.
 const FIRST: Duration = Duration::from_secs(8);
 /// That doubles each time opening afresh brings no picture, up to this.
-const SLOWEST: Duration = Duration::from_secs(60);
+const SLOWEST: Duration = Duration::from_mins(1);
 /// How long a sign on black is left up at least (see `lumap_core::feed::is_sign`). A spinner
 /// is a phone still connecting, which on a busy computer takes far longer than `FIRST`, and
 /// opening the stream afresh only makes it start again; a padlock is a phone waiting for its

@@ -8,12 +8,9 @@
 //! wall and the scan sheet paints the same moments over the projector's-eye photo.
 
 use eframe::egui::{self, Color32, Pos2, Rect, Stroke};
-pub use lumap_session::scan::reveal::{
-    ease, moment, Moment, Reveal, DARK, DRAWN, EDGES_AFTER, LENGTH, SWEPT,
-};
+pub use lumap_session::scan::reveal::{ease, Moment, Reveal};
 use lumap_vision::find::Suggestion;
 use lumap_vision::{Gray, Rgba};
-use std::time::{Duration, Instant};
 
 /// The first `share` (0 to 1) of a closed outline, walked from its first point: the points to
 /// draw as an open line. Empty for no share or no outline.
@@ -236,9 +233,11 @@ pub fn paint(
 }
 
 #[cfg(test)]
-#[allow(clippy::float_cmp)]
+#[allow(clippy::float_cmp, clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use lumap_session::scan::reveal::{moment, EDGES_AFTER};
+    use std::time::{Duration, Instant};
 
     #[test]
     fn the_reveal_fades_in_sweeps_draws_and_fades_out() {

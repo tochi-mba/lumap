@@ -141,7 +141,7 @@ fn the_newest_pair_flashes_its_lines_and_its_stripes() {
     let third = steps[3].drape();
     let centre = (0..CW).find(|&x| steps[1].drape().fresh.get(x, mid)[3] == 255);
     let centre = centre.unwrap();
-    assert!(third.grid.get(centre, mid)[3] == 255);
+    assert_eq!(third.grid.get(centre, mid)[3], 255);
     assert!(third.fresh.get(centre, mid)[3] < 255);
 }
 

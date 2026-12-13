@@ -6,6 +6,7 @@ use super::super::record::Ask;
 use super::super::Editor;
 use super::{param_slider, steps, Actions, PanelState};
 use eframe::egui::{self, RichText};
+use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 const ESCAPE_WINDOW: Duration = Duration::from_secs(2);
@@ -289,7 +290,7 @@ pub fn show_mode_screen(
                     if let Some(c) = pace.costs() {
                         if fps > 0.0 && fps < crate::editor::pace::WARN_FPS {
                             let (part, ms) = c.bottleneck();
-                            fps_line.push_str(&format!(" ({part} {ms:.0} ms)"));
+                            let _ = write!(fps_line, " ({part} {ms:.0} ms)");
                         }
                     }
                     let fps_color =

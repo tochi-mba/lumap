@@ -21,6 +21,7 @@ const WHAT: &str = "Films the wall through the camera into a video file beside t
                     The show's music is added when it stops.";
 
 /// The card, in the Show step's left panel.
+#[allow(clippy::too_many_lines)]
 pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions: &mut Actions) {
     let view: View = state.record.clone();
     let view = &view;

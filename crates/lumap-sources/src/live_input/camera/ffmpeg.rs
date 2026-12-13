@@ -1,6 +1,6 @@
 //! Cameras through an `ffmpeg` sibling process.
 //!
-//! Listing runs ffmpeg's device list (DirectShow, AVFoundation) or reads `/dev` (Video4Linux).
+//! Listing runs ffmpeg's device list (`DirectShow`, `AVFoundation`) or reads `/dev` (`Video4Linux`).
 //! Capturing runs `ffmpeg -f <api> -i <camera> -pix_fmt rgba -f rawvideo -`: a thread reads the
 //! stderr banner for the frame size and keeps ffmpeg's last words, another slices stdout into
 //! frames and publishes each to the stream's slot. The process is killed when the stream drops.
@@ -29,38 +29,43 @@ const SILENT: &str = "it did not answer in 30 seconds. If it is a phone, check i
                       and still linked to this computer";
 /// Lines of ffmpeg's stderr kept for error messages.
 const LOG_LINES: usize = 12;
-/// DirectShow's real-time buffer: room for a few raw 720p frames without letting a stalled
+/// `DirectShow`'s real-time buffer: room for a few raw 720p frames without letting a stalled
 /// reader build up seconds of lag.
 const DSHOW_BUFFER: &str = "16M";
-/// AVFoundation's default rate (29.97) is refused by many Mac cameras; ask for 30 instead.
+/// `AVFoundation`'s default rate (29.97) is refused by many Mac cameras; ask for 30 instead.
 const AVFOUNDATION_FPS: u32 = 30;
 
 /// How ffmpeg reaches cameras on one operating system.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Api {
-    /// DirectShow (Windows): `-f dshow -i video=<name>`.
+    /// `DirectShow` (Windows): `-f dshow -i video=<name>`.
     Dshow,
-    /// AVFoundation (macOS): `-f avfoundation -i <index>:none`.
+    /// `AVFoundation` (macOS): `-f avfoundation -i <index>:none`.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     AvFoundation,
-    /// Video4Linux2 (Linux): `-f v4l2 -i /dev/videoN`, with the nodes found in this folder.
+    /// `Video4Linux2` (Linux): `-f v4l2 -i /dev/videoN`, with the nodes found in this folder.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     V4l2(PathBuf),
 }
 
 impl Api {
     /// The capture API of the platform lumap was built for.
     #[cfg(windows)]
+    #[allow(clippy::unnecessary_wraps)]
     pub(super) fn native() -> Option<Self> {
         Some(Self::Dshow)
     }
 
     /// The capture API of the platform lumap was built for.
     #[cfg(target_os = "macos")]
+    #[allow(clippy::unnecessary_wraps)]
     pub(super) fn native() -> Option<Self> {
         Some(Self::AvFoundation)
     }
 
     /// The capture API of the platform lumap was built for.
     #[cfg(target_os = "linux")]
+    #[allow(clippy::unnecessary_wraps)]
     pub(super) fn native() -> Option<Self> {
         Some(Self::V4l2(PathBuf::from("/dev")))
     }
@@ -363,32 +368,29 @@ impl FfmpegStream {
         let stdout = child.stdout.take();
         let answer = size_rx.recv_timeout(START_TIMEOUT);
         let silent = matches!(answer, Err(RecvTimeoutError::Timeout));
-        match (answer, stdout) {
-            (Ok(size), Some(stdout)) => {
-                let slot = Arc::new(Slot::default());
-                let reader_slot = Arc::clone(&slot);
-                let _ = std::thread::Builder::new()
-                    .name("lumap-camera".into())
-                    .spawn(move || read_frames(stdout, size, &reader_slot, &log, drain));
-                Ok(Self {
-                    name: camera.name.clone(),
-                    size,
-                    slot,
-                    child: Mutex::new(child),
-                })
+        if let (Ok(size), Some(stdout)) = (answer, stdout) {
+            let slot = Arc::new(Slot::default());
+            let reader_slot = Arc::clone(&slot);
+            let _ = std::thread::Builder::new()
+                .name("lumap-camera".into())
+                .spawn(move || read_frames(stdout, size, &reader_slot, &log, drain));
+            Ok(Self {
+                name: camera.name.clone(),
+                size,
+                slot,
+                child: Mutex::new(child),
+            })
+        } else {
+            let _ = child.kill();
+            let _ = child.wait();
+            if let Some(drain) = drain {
+                let _ = drain.join();
             }
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                if let Some(drain) = drain {
-                    let _ = drain.join();
-                }
-                Err(if silent {
-                    SILENT.to_string()
-                } else {
-                    last_words(&log)
-                })
-            }
+            Err(if silent {
+                SILENT.to_string()
+            } else {
+                last_words(&log)
+            })
         }
     }
 }

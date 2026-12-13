@@ -71,6 +71,7 @@ pub fn settings_window(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn settings_body(
     ui: &mut egui::Ui,
     state: &mut PanelState,

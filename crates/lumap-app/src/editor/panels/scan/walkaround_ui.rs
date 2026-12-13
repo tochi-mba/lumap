@@ -77,6 +77,7 @@ fn sample_spot_frames(editor: &Editor, hub: &mut CameraHub) -> (Gray, Gray, Corr
 }
 
 /// Renders the Walkaround (1 camera) controls & 3D orbitable room preview inside Setup.
+#[allow(clippy::too_many_lines)]
 pub fn section(ui: &mut egui::Ui, editor: &Editor, hub: &mut CameraHub, state: &mut PanelState) {
     ui.separator();
     egui::CollapsingHeader::new("Walkaround (1 camera)")

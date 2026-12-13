@@ -1,12 +1,4 @@
 //! The egui editor and show player.
-#![allow(
-    dead_code,
-    unused_imports,
-    unused_qualifications,
-    clippy::pedantic,
-    clippy::type_complexity,
-    clippy::unwrap_used
-)]
 
 mod canvas;
 mod displays;
@@ -14,6 +6,7 @@ mod displays;
 mod e2e_tests;
 mod focus_view;
 mod frame;
+mod frame_actions;
 mod handles;
 mod idle;
 mod journal;
@@ -21,8 +14,10 @@ mod lab;
 pub(crate) mod light_bridge;
 mod live;
 mod live_camera;
+mod live_gamepad;
 mod moved;
 mod outputs;
+mod outputs_paint;
 mod panels;
 mod placed_check;
 mod playlist;
@@ -40,7 +35,7 @@ mod wall;
 pub use lumap_session::resume::{resume, Resumed};
 pub use lumap_session::{
     ambient_sound, assistant, assistant_loop, assistant_tools, camera, follow, game_sfx, helpers,
-    jukebox, levels, pace, room, room_view, showmaker, square, state, vision,
+    levels, pace, room, room_view, square, state, vision,
 };
 
 use crate::watchdog::{Heartbeat, Watchdog};
@@ -193,6 +188,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
 }
 
 /// The eframe application.
+#[allow(clippy::struct_excessive_bools)]
 pub struct LumapApp {
     editor: Editor,
     monitors: Vec<MonitorInfo>,
@@ -253,8 +249,6 @@ pub struct LumapApp {
     last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
     /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len())` used to prune GPU caches.
     last_prune_key: (u64, usize, usize, usize),
-    /// Last timestamp Content-step library thumbnails were all polled (~5 Hz throttle).
-    last_library_poll: Option<Instant>,
 }
 
 impl LumapApp {
@@ -328,7 +322,6 @@ impl LumapApp {
             last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
             last_resume: None,
             last_prune_key: (0, 0, 0, 0),
-            last_library_poll: None,
         }
         .on_first_open_step()
     }

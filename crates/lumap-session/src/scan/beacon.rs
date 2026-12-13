@@ -82,6 +82,7 @@ impl BeaconScan {
 /// Advances `slot` one frame when a controller beacon scan is running. Returns `true` on the
 /// frame the beacon finishes (either located or failed/cancelled) so callers can immediately keep
 /// the lightbar off or start a deferred scan reveal.
+#[allow(clippy::too_many_lines)]
 pub fn tick(
     slot: &mut Option<BeaconScan>,
     editor: &mut Editor,
@@ -111,11 +112,10 @@ pub fn tick(
                 ));
                 *slot = None;
                 return true;
-            } else {
-                editor.game.beacon_view = Some(BeaconView::Running(
-                    "1/3 Starting camera & turning controller LED off…",
-                ));
             }
+            editor.game.beacon_view = Some(BeaconView::Running(
+                "1/3 Starting camera & turning controller LED off…",
+            ));
         }
         return false;
     };

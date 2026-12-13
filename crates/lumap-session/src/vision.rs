@@ -235,6 +235,7 @@ struct HandRunner {
 }
 
 impl HandRunner {
+    #[cfg_attr(not(feature = "hands"), allow(clippy::needless_pass_by_value))]
     fn new(models: Option<std::path::PathBuf>) -> Self {
         #[cfg(feature = "hands")]
         {

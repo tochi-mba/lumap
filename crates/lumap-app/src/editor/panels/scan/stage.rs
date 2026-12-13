@@ -67,6 +67,7 @@ fn refresh(ui: &egui::Ui, session: &ScanSession, index: usize, layers: &mut Opti
 }
 
 /// The two pictures, and under them what the pointer is on.
+#[allow(clippy::too_many_lines)]
 pub(super) fn show(
     ui: &mut egui::Ui,
     session: &ScanSession,
@@ -126,23 +127,20 @@ pub(super) fn show(
     // The wall through the projector, developing.
     let painter = ui.painter_at(right);
     dots(&painter, projector);
-    match layers {
-        Some(l) => {
-            painter.image(l.developed.id(), projector, uv(), Color32::WHITE);
-        }
-        None => {
-            let waiting = match session.pattern() {
-                Some(PatternFrame::White | PatternFrame::Black) => "Finding the projector's light",
-                _ => "Nothing placed yet",
-            };
-            painter.text(
-                projector.center(),
-                egui::Align2::CENTER_CENTER,
-                waiting,
-                egui::FontId::proportional(13.0),
-                MUTED,
-            );
-        }
+    if let Some(l) = layers {
+        painter.image(l.developed.id(), projector, uv(), Color32::WHITE);
+    } else {
+        let waiting = match session.pattern() {
+            Some(PatternFrame::White | PatternFrame::Black) => "Finding the projector's light",
+            _ => "Nothing placed yet",
+        };
+        painter.text(
+            projector.center(),
+            egui::Align2::CENTER_CENTER,
+            waiting,
+            egui::FontId::proportional(13.0),
+            MUTED,
+        );
     }
     painter.rect_stroke(
         projector,
@@ -208,7 +206,7 @@ pub(super) fn show(
 
 /// A span of projector pixels as its middle, give or take half its width.
 fn give_or_take(span: (u32, u32)) -> String {
-    let middle = (span.0 + span.1) / 2;
+    let middle = u32::midpoint(span.0, span.1);
     let half = (span.1.saturating_sub(span.0)).div_ceil(2);
     if half <= 1 {
         format!("{middle}")

@@ -222,8 +222,8 @@ fn closing_lumap_waits_for_the_recording_to_be_finished() {
 
 /// Gives the show one long song and a player that makes no sound of its own.
 fn with_music(h: &mut Harness<'static, LumapApp>) {
-    use crate::editor::jukebox::Jukebox;
     use lumap_core::soundtrack::Track;
+    use lumap_session::jukebox::Jukebox;
     use lumap_sources::audio::player::FakeOut;
     let editor = &mut h.state_mut().editor;
     editor.jukebox = Jukebox::new(Arc::new(FakeOut::new(0.0)));

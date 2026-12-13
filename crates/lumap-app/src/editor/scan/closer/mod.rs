@@ -25,6 +25,7 @@ use lumap_core::geom::Vec2;
 use lumap_vision::doubt::{self, Input, Job, Limits};
 use run::Run;
 use serde_json::{json, Value};
+use std::fmt::Write as _;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
@@ -297,7 +298,7 @@ fn said(outcome: &Result<CloseupNote, String>) -> String {
         Ok(n) => {
             let mut s = format!("{} readings in", n.improved + n.filled);
             if n.flagged > 0 {
-                s.push_str(&format!(", {} disagreed", n.flagged));
+                let _ = write!(s, ", {} disagreed", n.flagged);
             }
             s
         }

@@ -118,7 +118,7 @@ fn lab_progress_card_stop_and_camera_hold_busy_pills_work() {
     assert!(h.state().editor.scan_pattern.is_none());
 
     // Camera hold pill & release button.
-    h.state_mut().live.camera_hold = Some(Instant::now() + Duration::from_secs(1200));
+    h.state_mut().live.camera_hold = Some(Instant::now() + Duration::from_mins(20));
     settle(&mut h);
     assert!(h.query_by_label("Let it go").is_some());
     click(&mut h, "Let it go");
@@ -161,7 +161,7 @@ fn presenter_navigates_in_editor_and_stays_silent_in_show_mode() {
 
     // Enter Show Mode: presenter must remain inactive on subsequent lab edits.
     h.state_mut().editor.enter_show_mode();
-    h.state_mut().panels.lab.presenter = Default::default();
+    h.state_mut().panels.lab.presenter = crate::editor::lab::presenter::PresenterState::default();
     h.state_mut().lab.plugin_handle().lock().unwrap().person_at = None;
     settle(&mut h);
 

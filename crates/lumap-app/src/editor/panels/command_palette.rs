@@ -8,7 +8,6 @@ use super::steps::controllers::ShowTab;
 use super::{Actions, PanelState};
 use eframe::egui::{self, RichText};
 use std::path::PathBuf;
-use std::time::Instant;
 
 /// State of the `Ctrl+K` command palette modal.
 #[derive(Debug, Default, Clone)]
@@ -114,6 +113,7 @@ fn fuzzy_score(query: &str, haystack: &str) -> Option<i32> {
     Some(score)
 }
 
+#[allow(clippy::too_many_lines)]
 fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
     let mut items = Vec::new();
     for s in Step::ALL {
@@ -339,6 +339,7 @@ fn execute(
 }
 
 /// Renders the global `Ctrl+K` command palette modal when open.
+#[allow(clippy::too_many_lines)]
 pub fn palette_modal(
     ctx: &egui::Context,
     editor: &mut Editor,

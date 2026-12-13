@@ -11,6 +11,7 @@ pub mod feedback;
 pub mod lab;
 pub mod mcp;
 pub mod midi;
+mod platform;
 pub mod web;
 
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};

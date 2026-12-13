@@ -313,7 +313,7 @@ impl Input<'_> {
                 let bent = [(s, 0), (0, s)].iter().any(|(dx, dy)| {
                     match (at(xi - dx, yi - dy), at(xi + dx, yi + dy)) {
                         (Some(a), Some(b)) => {
-                            let mid = Vec2::new((a.x + b.x) / 2.0, (a.y + b.y) / 2.0);
+                            let mid = Vec2::new(f64::midpoint(a.x, b.x), f64::midpoint(a.y, b.y));
                             mid.distance(c) > ROUGH
                         }
                         _ => false,

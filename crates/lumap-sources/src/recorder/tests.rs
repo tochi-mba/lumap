@@ -602,7 +602,9 @@ fn a_recording_stuck_in_its_encoder_is_ended_by_force_and_keeps_its_file() {
     std::thread::sleep(Duration::from_millis(150));
     let now = Instant::now();
     assert!(rec.stop(Duration::ZERO, now));
-    assert!(rec.poll(now + HANG - Duration::from_secs(1)).is_none());
+    assert!(rec
+        .poll((now + HANG).checked_sub(Duration::from_secs(1)).unwrap())
+        .is_none());
     assert_eq!(fake.kills(), 0);
     // Fifteen seconds on, its encoder is ended, which frees it.
     assert!(rec.poll(now + HANG).is_none() || fake.kills() == 1);

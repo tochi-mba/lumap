@@ -40,7 +40,11 @@ fn px_luma(frame: &Rgba, x: u32, y: u32) -> f32 {
 
 /// Inspects a projector-space RGBA frame against edge blends and available scan maps.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::too_many_lines
+)]
 pub fn check_wall_frame(input: &WallLintInput<'_>) -> Vec<LintFinding> {
     let (w, h) = (input.frame.width, input.frame.height);
     if w == 0 || h == 0 || input.frame.data.len() < (w * h * 4) as usize {

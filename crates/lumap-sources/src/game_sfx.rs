@@ -1,11 +1,3 @@
-// TODO(overhaul-p1-file-splits-lint-hygiene): split and tighten lints once crates stabilize.
-#![allow(
-    missing_docs,
-    clippy::pedantic,
-    clippy::unwrap_used,
-    dead_code,
-    unused_imports
-)]
 //! Synthesized retro 8-bit/arcade sound effects for built-in Room Breaker.
 //!
 //! Each [`ArcadeSfx`] variant is synthesized in pure Rust as a tiny mono 16-bit PCM WAV clip,
@@ -40,6 +32,7 @@ struct ToneSeg {
     amp: f32,
 }
 
+#[allow(clippy::too_many_lines)]
 fn recipe(sfx: ArcadeSfx) -> &'static [ToneSeg] {
     match sfx {
         ArcadeSfx::PaddleBounce => &[ToneSeg {

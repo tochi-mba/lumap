@@ -19,7 +19,7 @@ impl MotionDetector {
     /// Updates from a camera frame while ignoring global exposure changes.
     pub fn update(&mut self, f: &Gray) {
         if f.width != self.motion.width || f.height != self.motion.height {
-            *self = Self::new(f.width, f.height)
+            *self = Self::new(f.width, f.height);
         }
         let mean = f.data.iter().map(|&v| f32::from(v)).sum::<f32>() / f.data.len().max(1) as f32;
         for (i, &v) in f.data.iter().enumerate() {
@@ -27,12 +27,12 @@ impl MotionDetector {
             if self.ready {
                 let d = (normal - self.background[i]).abs();
                 self.motion.data[i] = (d * 5.0).clamp(0.0, 255.0) as u8;
-                self.background[i] = self.background[i] * 0.985 + normal * 0.015
+                self.background[i] = self.background[i] * 0.985 + normal * 0.015;
             } else {
                 self.background[i] = normal;
             }
         }
-        self.ready = true
+        self.ready = true;
     }
     /// Motion amount inside a normalised polygon.
     pub fn zone(&self, poly: &[Vec2], sensitivity: f64) -> f64 {
@@ -49,7 +49,7 @@ impl MotionDetector {
                 );
                 if inside(p, poly) {
                     sum += f64::from(self.motion.get(x, y)) / 255.0;
-                    n += 1
+                    n += 1;
                 }
             }
         }
@@ -69,7 +69,7 @@ fn inside(p: Vec2, poly: &[Vec2]) -> bool {
     for i in 0..poly.len() {
         let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
         if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
-            yes = !yes
+            yes = !yes;
         }
     }
     yes

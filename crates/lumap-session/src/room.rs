@@ -211,8 +211,8 @@ fn render_loop(
         *latest.lock().unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(frame));
         let spent = now.elapsed();
         let budget = Duration::from_secs_f64(1.0 / FPS);
-        if spent < budget {
-            std::thread::sleep(budget - spent);
+        if let Some(rest) = budget.checked_sub(spent) {
+            std::thread::sleep(rest);
         }
     }
 }

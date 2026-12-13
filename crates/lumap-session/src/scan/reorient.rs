@@ -8,6 +8,7 @@ use lumap_vision::{Gray, Rgba};
 
 /// Reorients `scan` from `scan.stats.view` into `new_view` by permuting `corr`, `white`, `black`,
 /// `sharp`, `camera.png`, and `troubles` areas in place of rescanning.
+#[allow(clippy::too_many_lines)]
 pub fn reorient_scan(scan: &ScanData, new_view: CameraView) -> Result<ScanData, String> {
     let old_view = scan.stats.view;
     if old_view.crop != new_view.crop {

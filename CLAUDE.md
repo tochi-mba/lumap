@@ -108,10 +108,11 @@ and will not do now. `todo.py check` is part of `cargo xtask ci`.
 
 ## Platforms
 
-- Platform code lives in exactly two places: `lumap-sources::live_input` (Spout today, Syphon
-  planned; `awake.rs` holds the displays on while a projector window is open) and
-  `lumap-render::gpu::preferred_backends`. No `cfg(windows)` / `cfg(target_os)`
-  anywhere else; a new platform concern gets a thin module there with a trait or an enum.
+- Platform code lives in exactly three places: `lumap-sources::live_input` (Spout today, Syphon
+  planned; `awake.rs` holds the displays on while a projector window is open; `os.rs` holds
+  file-manager and TTS launchers), `lumap-render::gpu::preferred_backends`, and
+  `lumap-control::platform` (Unix file-mode and HTTP socket helpers). No `cfg(windows)` / `cfg(target_os)` / `cfg(unix)`
+  anywhere else in production code (enforced by `cargo xtask check-platforms-isolation`); a new platform concern gets a thin module there with a trait or an enum.
 - `docs/platforms.json` is the capability matrix; `cargo xtask platforms` renders
   `docs/platforms.md` and `check-platforms` (in `xtask ci` and CI's lint job) fails when the
   Markdown is stale or a `supported` cell names no existing test or file. Change the json, never

@@ -10,6 +10,7 @@ use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadSource, GamepadS
 use std::time::Instant;
 
 /// Draws the controller status header, live vector graphic, vibration controls, and Room Lamp.
+#[allow(clippy::too_many_lines)]
 pub fn widget(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     let pad = editor.game.gamepad_state;
     let rumbling = editor

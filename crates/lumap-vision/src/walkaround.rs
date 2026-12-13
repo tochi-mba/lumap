@@ -440,7 +440,7 @@ pub fn suggest_next_pose(spots: &[WalkaroundSpot]) -> NextPoseSuggestion {
 
     NextPoseSuggestion {
         azimuth_deg: best_az,
-        label: format!("{dir} (~{:+.0}Â°)", best_az),
+        label: format!("{dir} (~{best_az:+.0}Â°)"),
         reason: format!(
             "{:.0}% of projector grid has < 2 views; a {:+.0}Â° spot resolves side occlusion and depth.",
             doubt_fraction * 100.0,
@@ -523,7 +523,7 @@ pub fn fuse_walkaround_faces(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
     use crate::graycode::{DecodeSettings, Decoder, GrayCode};

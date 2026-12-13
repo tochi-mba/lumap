@@ -204,13 +204,9 @@ mod tests {
     use lumap_core::project::{demo_project, SourceKind, TestPattern};
 
     fn fake_editor() -> Editor {
-        let cam: std::sync::Arc<dyn lumap_sources::live_input::camera::CameraBackend> =
-            std::sync::Arc::new(lumap_sources::live_input::camera::FakeCamera::solid(
-                "cam",
-                4,
-                4,
-                [0, 0, 0, 255],
-            ));
+        let cam: Arc<dyn lumap_sources::live_input::camera::CameraBackend> = Arc::new(
+            lumap_sources::live_input::camera::FakeCamera::solid("cam", 4, 4, [0, 0, 0, 255]),
+        );
         Editor::with_cameras(demo_project(), None, cam)
     }
 

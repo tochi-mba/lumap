@@ -1,4 +1,4 @@
-//! Project-aware ComboBox pickers and relative time formatting for Step 4 Automations.
+//! Project-aware `ComboBox` pickers and relative time formatting for Step 4 Automations.
 
 use eframe::egui;
 use lumap_core::cammap::Gesture;
@@ -103,7 +103,7 @@ pub fn format_relative_fired(
     if s < 2.0 {
         "fired just now".to_string()
     } else if s < 60.0 {
-        format!("fired {:.0}s ago", s)
+        format!("fired {s:.0}s ago")
     } else if s < 3600.0 {
         format!("fired {:.0}m ago", (s / 60.0).floor())
     } else {

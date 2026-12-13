@@ -6,6 +6,7 @@
 //! for each camera pixel, the projector pixel it sees) and `scan.toml` (sizes, camera, quality).
 //! Plain files, so a scan can be inspected and copied with the show.
 
+use super::store::{load_gray, load_rgba, save_gray, save_rgba, stretches};
 use lumap_core::camview::CameraView;
 use lumap_vision::correspondence::{Correspondence, ProjectorMap};
 use lumap_vision::graycode::ScanStats;
@@ -13,7 +14,6 @@ use lumap_vision::{features, find, photo, room_features, screen, snap, unreached
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 
 /// Everything one projector's scan gives.
@@ -614,16 +614,13 @@ impl ScanData {
         for y in 0..h {
             for x in 0..w {
                 let i = y as usize * w as usize + x as usize;
-                match from(x, y) {
-                    Some(j) => {
-                        corr.proj[i] = self.corr.proj[j];
-                        corr.confidence[i] = self.corr.confidence[j];
-                        corr.set_band(i, self.corr.band(j));
-                    }
-                    None => {
-                        corr.proj[i] = [f32::NAN, f32::NAN];
-                        corr.confidence[i] = 0;
-                    }
+                if let Some(j) = from(x, y) {
+                    corr.proj[i] = self.corr.proj[j];
+                    corr.confidence[i] = self.corr.confidence[j];
+                    corr.set_band(i, self.corr.band(j));
+                } else {
+                    corr.proj[i] = [f32::NAN, f32::NAN];
+                    corr.confidence[i] = 0;
                 }
             }
         }
@@ -703,265 +700,4 @@ impl ScanData {
     }
 }
 
-/// Each found surface's stretch over the main wall's.
-fn stretches(
-    map: &ProjectorMap,
-    found: &[find::Suggestion],
-    wall: Option<&screen::Wall>,
-    corr: &Correspondence,
-) -> Vec<Option<f64>> {
-    use lumap_vision::square;
-    let middle =
-        lumap_core::geom::Vec2::new(f64::from(corr.proj_w) / 2.0, f64::from(corr.proj_h) / 2.0);
-    let Some(base) = wall.and_then(|w| square::stretch(&w.map, middle)) else {
-        return vec![None; found.len()];
-    };
-    found
-        .iter()
-        .map(|s| {
-            let (plane, _) = square::face(map, &s.points)?;
-            let n = s.points.len().max(1) as f64;
-            let centre = s
-                .points
-                .iter()
-                .fold(lumap_core::geom::Vec2::default(), |a, p| a + *p)
-                .scale(1.0 / n);
-            square::stretch(&plane, centre).map(|v| ((v / base) * 100.0).round() / 100.0)
-        })
-        .collect()
-}
-
-fn save_rgba(path: &Path, img: &Rgba) -> Result<(), String> {
-    let expected = (img.width as usize)
-        .saturating_mul(img.height as usize)
-        .saturating_mul(4);
-    if img.data.len() != expected {
-        return Err("image has the wrong size".to_string());
-    }
-    image::save_buffer(
-        path,
-        &img.data,
-        img.width,
-        img.height,
-        image::ExtendedColorType::Rgba8,
-    )
-    .map_err(|e| e.to_string())
-}
-
-fn save_gray(path: &Path, img: &Gray) -> Result<(), String> {
-    let expected = (img.width as usize).saturating_mul(img.height as usize);
-    if img.data.len() != expected {
-        return Err("image has the wrong size".to_string());
-    }
-    image::save_buffer(
-        path,
-        &img.data,
-        img.width,
-        img.height,
-        image::ExtendedColorType::L8,
-    )
-    .map_err(|e| e.to_string())
-}
-
-fn load_gray(path: &Path) -> Result<Gray, String> {
-    let g = image::open(path).map_err(|e| e.to_string())?.into_luma8();
-    Ok(Gray {
-        width: g.width(),
-        height: g.height(),
-        data: g.into_raw(),
-    })
-}
-
-fn load_rgba(path: &Path) -> Result<Rgba, String> {
-    let g = image::open(path).map_err(|e| e.to_string())?.into_rgba8();
-    Ok(Rgba {
-        width: g.width(),
-        height: g.height(),
-        data: g.into_raw(),
-    })
-}
-
-/// A scan being loaded or ready.
-enum Slot {
-    Loading(PathBuf),
-    Ready(Arc<ScanData>),
-    Failed(String),
-    /// Taken with the camera set upright another way: kept on disk, not used, until the camera
-    /// is turned back or the projector scanned again.
-    Turned(PathBuf, CameraView),
-}
-
-/// Why a scan taken with the camera turned another way is not used.
-pub const TURNED: &str = "The camera has been turned since this projector was scanned: scan again.";
-
-/// The scans of a show's projectors, loaded in the background from their folders.
-#[derive(Default)]
-pub struct ScanStore {
-    slots: HashMap<String, Slot>,
-    inbox: Option<(
-        Sender<(String, PathBuf, Result<ScanData, String>)>,
-        Receiver<(String, PathBuf, Result<ScanData, String>)>,
-    )>,
-    /// How the show's camera is set upright now.
-    view: CameraView,
-}
-
-impl ScanStore {
-    /// Makes the store match the show: starts loading scans it names and has not got, and
-    /// forgets scans of projectors that are gone or point elsewhere.
-    pub fn sync(&mut self, project: &lumap_core::Project, base: &Path) {
-        let view = project.camera.view;
-        let expected_slots = project.outputs.iter().filter(|o| o.scan.is_some()).count();
-        if self.view == view && expected_slots == 0 && self.slots.is_empty() {
-            return;
-        }
-        let wanted: HashMap<String, PathBuf> = project
-            .outputs
-            .iter()
-            .filter_map(|o| {
-                o.scan
-                    .as_deref()
-                    .map(|s| (o.id.clone(), lumap_sources::resolve(s, base)))
-            })
-            .collect();
-        self.view = view;
-        self.slots.retain(|id, slot| match (wanted.get(id), slot) {
-            (Some(path), Slot::Ready(d)) => &d.folder == path && d.stats.view == view,
-            (Some(path), Slot::Turned(p, v)) => p == path && *v != view,
-            (Some(path), Slot::Loading(p)) => p == path,
-            (Some(_), Slot::Failed(_)) => true,
-            (None, _) => false,
-        });
-        for (id, path) in wanted {
-            if self.slots.contains_key(&id) {
-                continue;
-            }
-            let (tx, _) = self.inbox.get_or_insert_with(channel);
-            let tx = tx.clone();
-            self.slots.insert(id.clone(), Slot::Loading(path.clone()));
-            std::thread::spawn(move || {
-                let result = ScanData::load(&id, &path);
-                let _ = tx.send((id, path, result));
-            });
-        }
-        self.receive();
-    }
-
-    /// Takes in scans that finished loading.
-    pub fn receive(&mut self) {
-        let Some((_, rx)) = &self.inbox else { return };
-        while let Ok((id, path, result)) = rx.try_recv() {
-            let current = matches!(self.slots.get(&id), Some(Slot::Loading(p)) if *p == path);
-            if current {
-                self.slots.insert(
-                    id,
-                    match result {
-                        Ok(d) if d.stats.view != self.view => {
-                            log::warn!("{}: {TURNED}", path.display());
-                            Slot::Turned(path, d.stats.view)
-                        }
-                        Ok(d) => Slot::Ready(Arc::new(d)),
-                        Err(e) => {
-                            log::warn!("the scan in {} did not load: {e}", path.display());
-                            Slot::Failed(e)
-                        }
-                    },
-                );
-            }
-        }
-    }
-
-    /// Adopts a scan just taken.
-    pub fn put(&mut self, data: ScanData) {
-        self.slots
-            .insert(data.projector.clone(), Slot::Ready(Arc::new(data)));
-    }
-
-    /// Shifts every ready scan by a camera move (see [`ScanData::shifted`]) on threads of
-    /// their own; each is loading until it is done. Returns how many.
-    pub fn shift_all(&mut self, dx: f64, dy: f64) -> usize {
-        let ready: Vec<Arc<ScanData>> = self.ready();
-        let (tx, _) = self.inbox.get_or_insert_with(channel);
-        for scan in &ready {
-            let tx = tx.clone();
-            let scan = Arc::clone(scan);
-            self.slots
-                .insert(scan.projector.clone(), Slot::Loading(scan.folder.clone()));
-            std::thread::spawn(move || {
-                let result = scan.shifted(dx, dy);
-                let _ = tx.send((scan.projector.clone(), scan.folder.clone(), result));
-            });
-        }
-        ready.len()
-    }
-
-    /// Reorients ready scans in-place on worker threads when the camera view is rotated or
-    /// mirrored without changing its crop, so scans stay in use across turns. Returns how many.
-    pub fn reorient_all(&mut self, new_view: CameraView) -> usize {
-        self.view = new_view;
-        let targets: Vec<(String, PathBuf, Arc<ScanData>)> = self
-            .slots
-            .iter()
-            .filter_map(|(id, slot)| match slot {
-                Slot::Ready(scan)
-                    if scan.stats.view.crop == new_view.crop && scan.stats.view != new_view =>
-                {
-                    Some((id.clone(), scan.folder.clone(), Arc::clone(scan)))
-                }
-                _ => None,
-            })
-            .collect();
-        if targets.is_empty() {
-            return 0;
-        }
-        let (tx, _) = self.inbox.get_or_insert_with(channel);
-        let count = targets.len();
-        for (id, folder, scan) in targets {
-            let tx = tx.clone();
-            self.slots.insert(id.clone(), Slot::Loading(folder.clone()));
-            std::thread::spawn(move || {
-                let result = super::reorient::reorient_scan(&scan, new_view);
-                let _ = tx.send((id, folder, result));
-            });
-        }
-        count
-    }
-
-    /// True while any scan is loading (or being shifted).
-    pub fn any_loading(&self) -> bool {
-        self.slots.values().any(|s| matches!(s, Slot::Loading(_)))
-    }
-
-    /// A projector's scan, when ready.
-    pub fn get(&self, projector: &str) -> Option<Arc<ScanData>> {
-        match self.slots.get(projector) {
-            Some(Slot::Ready(d)) => Some(Arc::clone(d)),
-            _ => None,
-        }
-    }
-
-    /// Why a projector's scan could not load.
-    pub fn error(&self, projector: &str) -> Option<&str> {
-        match self.slots.get(projector) {
-            Some(Slot::Failed(e)) => Some(e),
-            Some(Slot::Turned(..)) => Some(TURNED),
-            _ => None,
-        }
-    }
-
-    /// True while a scan is still loading.
-    pub fn loading(&self, projector: &str) -> bool {
-        matches!(self.slots.get(projector), Some(Slot::Loading(_)))
-    }
-
-    /// Every ready scan.
-    pub fn ready(&self) -> Vec<Arc<ScanData>> {
-        self.slots
-            .values()
-            .filter_map(|s| match s {
-                Slot::Ready(d) => Some(Arc::clone(d)),
-                _ => None,
-            })
-            .collect()
-    }
-}
+pub use super::store::{ScanStore, TURNED};

@@ -1,9 +1,9 @@
-//! Live end-to-end tests covering HTTP Phone Remote, HTTP LabServer, UDP OSC,
+//! Live end-to-end tests covering HTTP Phone Remote, HTTP `LabServer`, UDP OSC,
 //! crash recovery, GPU-loss resume, and multi-output software rendering.
 
 #![allow(clippy::unwrap_used, clippy::float_cmp)]
 
-use super::{Editor, LumapApp};
+use super::Editor;
 use eframe::egui;
 use lumap_control::web::RemoteCommand;
 use lumap_core::companion::CompanionMood;
@@ -13,6 +13,7 @@ use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
 use lumap_render::software;
 use lumap_sources::SourceSet;
 use serde_json::{json, Value};
+use std::fmt::Write as _;
 use std::io::{Read, Write};
 use std::net::{TcpStream, UdpSocket};
 use std::path::PathBuf;
@@ -33,11 +34,11 @@ fn http_request(
         .unwrap();
     let mut req = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n");
     for (k, v) in extra_headers {
-        req.push_str(&format!("{k}: {v}\r\n"));
+        let _ = write!(req, "{k}: {v}\r\n");
     }
     if let Some(b) = body {
         req.push_str("Content-Type: application/json\r\n");
-        req.push_str(&format!("Content-Length: {}\r\n\r\n{}", b.len(), b));
+        let _ = write!(req, "Content-Length: {}\r\n\r\n{}", b.len(), b);
     } else {
         req.push_str("\r\n");
     }
@@ -303,7 +304,7 @@ fn autosave_recovery_gpu_resume_and_multi_output_lifecycle() {
     crashed.master = 0.77;
     crashed.save(&auto_path).unwrap();
 
-    let t_old = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_100);
+    let t_old = SystemTime::UNIX_EPOCH + Duration::from_mins(28_333_335);
     let t_new = SystemTime::UNIX_EPOCH + Duration::from_secs(1_700_000_200);
     std::fs::File::options()
         .write(true)

@@ -61,6 +61,7 @@ pub struct PresenterState {
 
 impl PresenterState {
     /// True while a highlight ring is pending resolution or actively fading.
+    #[cfg(test)]
     #[must_use]
     pub fn busy(&self) -> bool {
         self.pending.is_some() || self.active.is_some()
@@ -69,6 +70,7 @@ impl PresenterState {
 
 /// Maps any parameter address accepted by [`Project::get_param`] to its UI step, selection, and control.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
     let segs: Vec<&str> = addr.segments().iter().map(String::as_str).collect();
     match segs.as_slice() {
@@ -193,6 +195,7 @@ pub fn place_for_address(addr: &ParamAddress, project: &Project) -> Place {
 
 /// Maps every [`Action`] variant exhaustively to its UI [`Place`] (returns `None` when exempt).
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn place_for_action(action: &Action, project: &Project) -> Option<Place> {
     let tab = |step: Step, label: &str| Place {
         step: Some(step),

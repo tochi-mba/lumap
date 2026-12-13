@@ -5,7 +5,7 @@ use super::{activity, Wait};
 use crate::editor::LumapApp;
 use lumap_control::lab::{Pending, Reply};
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Live summary displayed in the floating progress card above corner toasts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -138,7 +138,7 @@ pub(super) fn record_stopped(ui: &mut activity::LabUiState, now: Instant) {
 /// Starts `POST /lab/locate_controller` cleanly.
 pub(super) fn start_beacon(
     app: &mut LumapApp,
-    ctx: &eframe::egui::Context,
+    ctx: &egui::Context,
     pending: Pending,
     now: Instant,
 ) -> Option<Wait> {
@@ -162,7 +162,7 @@ pub(super) fn start_beacon(
 /// Advances `Wait::Beacon` one frame.
 pub(super) fn advance_beacon(
     app: &LumapApp,
-    ctx: &eframe::egui::Context,
+    ctx: &egui::Context,
     pending: Pending,
 ) -> Option<Wait> {
     if app.live.beacon.is_some() {
@@ -185,7 +185,7 @@ pub(super) fn advance_beacon(
 /// Advances the long-running JSON/photo waits (`Closeup`, `Placed`, `Preview`, `Check`, `Scan`).
 pub(super) fn advance_run_wait(
     app: &mut LumapApp,
-    ctx: &eframe::egui::Context,
+    ctx: &egui::Context,
     wait: Wait,
     now: Instant,
 ) -> Option<Wait> {
@@ -280,6 +280,7 @@ pub(super) fn advance_run_wait(
 }
 
 /// Advances one tick of a pending `GET /lab/camera.png` wait until fresh settled frames arrive.
+#[allow(clippy::too_many_lines)]
 pub(super) fn step_camera(app: &mut LumapApp, wait: Wait, now: Instant) -> Option<Wait> {
     let Wait::Camera {
         device,

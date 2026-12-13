@@ -1,11 +1,3 @@
-// TODO(overhaul-p1-file-splits-lint-hygiene): split and tighten lints once crates stabilize.
-#![allow(
-    missing_docs,
-    clippy::pedantic,
-    clippy::unwrap_used,
-    dead_code,
-    unused_imports
-)]
 //! The ambient scene's sounds, playing: each piece with a sound is heard from where it is on
 //! the wall, as near or far as it is, while the scene is up and the room is not muted.
 //!
@@ -264,7 +256,7 @@ impl AmbientSound {
 
     /// Ticks ambient audio with continuous visual `mix` (fading in/out with GO and blackout),
     /// live glitch-free volume updates, and smooth day-part crossfades.
-    #[allow(clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments, clippy::too_many_lines)]
     pub fn tick_mix(
         &mut self,
         project: &Project,

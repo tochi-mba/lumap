@@ -2,7 +2,6 @@
 //! auto-sizing helper so widgets fit crisp onto any surface on click or drag-and-drop.
 
 use super::super::super::thumbs::downscale;
-use super::super::super::Editor;
 use eframe::egui;
 use lumap_core::project::{
     BannerLook, ClockFace, DeviceStatus, NowPlaying, PictureFrame, Project, SourceKind,
@@ -138,15 +137,6 @@ impl WidgetPreset {
                 style: BannerLook::default().style,
             },
         }
-    }
-}
-
-/// Applies `preset` to `surface`, reusing a matching existing source or creating a fresh one.
-pub fn apply_widget(editor: &mut Editor, preset: WidgetPreset, surface: &str) -> String {
-    let kind = preset.source_kind(&editor.project, surface);
-    match editor.project.sources.iter().find(|s| s.kind == kind) {
-        Some(existing) => existing.id.clone(),
-        None => editor.add_source(kind),
     }
 }
 

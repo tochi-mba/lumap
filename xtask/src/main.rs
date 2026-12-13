@@ -15,8 +15,8 @@ mod coverage;
 /// Longest a source file may be; longer ones get split into modules.
 pub const MAX_FILE_LINES: usize = 1000;
 
-/// Source files (Rust, WGSL, HTML, TOML, Markdown, YAML) under `dir` that exceed
-/// [`MAX_FILE_LINES`], as `path: lines`.
+/// Source files (Rust, WGSL, HTML, TOML, Markdown, YAML, JS, CSS, Python, PowerShell, Inno,
+/// JSON) under `dir` that exceed [`MAX_FILE_LINES`], as `path: lines`.
 pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
     let mut out = Vec::new();
     let mut stack = vec![dir.to_path_buf()];
@@ -35,7 +35,20 @@ pub fn long_files(dir: &Path) -> anyhow::Result<Vec<String>> {
             }
             let counted = matches!(
                 path.extension().and_then(|e| e.to_str()),
-                Some("rs" | "wgsl" | "html" | "toml" | "md" | "yml" | "yaml")
+                Some(
+                    "rs" | "wgsl"
+                        | "html"
+                        | "toml"
+                        | "md"
+                        | "yml"
+                        | "yaml"
+                        | "js"
+                        | "css"
+                        | "py"
+                        | "ps1"
+                        | "iss"
+                        | "json"
+                )
             ) && name != "Cargo.lock";
             if counted {
                 let lines = std::fs::read_to_string(&path)
@@ -97,6 +110,7 @@ fn has_subcommand(name: &str) -> bool {
 fn ci() -> anyhow::Result<()> {
     check_file_lengths()?;
     platforms(false)?;
+    run_platforms_isolation()?;
     run("fmt", cargo(&["fmt", "--all", "--check"]))?;
     run(
         "clippy",
@@ -436,6 +450,118 @@ fn platforms(write: bool) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Approved production path prefixes under `dir` where OS `cfg(...)` gates are allowed.
+const APPROVED_PLATFORM_PREFIXES: &[&str] = &[
+    "crates/lumap-sources/src/live_input/",
+    "crates/lumap-render/src/gpu",
+    "crates/lumap-control/src/platform.rs",
+];
+
+fn is_test_only_rs(rel: &str) -> bool {
+    rel.ends_with("_tests.rs")
+        || rel.ends_with("/tests.rs")
+        || rel.contains("/tests/")
+        || rel.contains("/ui_tests/")
+}
+
+fn contains_os_cfg(line: &str) -> bool {
+    let trimmed = line.trim();
+    if trimmed.starts_with("//")
+        || trimmed == r#"#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]"#
+    {
+        return false;
+    }
+    let Some(pos) = trimmed.find("cfg(").or_else(|| trimmed.find("cfg_attr(")) else {
+        return false;
+    };
+    let rest = &trimmed[pos..];
+    rest.contains("windows") || rest.contains("unix") || rest.contains("target_os")
+}
+
+/// Scans non-test `.rs` files under `dir/crates` for `cfg(...windows|unix|target_os...)` outside
+/// the approved platform boundaries (`lumap-sources::live_input`, `lumap-render::gpu`, and
+/// `lumap-control::platform`). Returns violations formatted as `path:line: content`.
+pub fn check_platforms_isolation(dir: &Path) -> anyhow::Result<Vec<String>> {
+    let crates_dir = dir.join("crates");
+    if !crates_dir.exists() {
+        return Ok(Vec::new());
+    }
+    let mut violations = Vec::new();
+    let mut stack = vec![crates_dir];
+    while let Some(d) = stack.pop() {
+        for entry in std::fs::read_dir(&d).with_context(|| format!("reading {}", d.display()))? {
+            let path = entry?.path();
+            if path.is_dir() {
+                if path.file_name().is_some_and(|n| n != "target") {
+                    stack.push(path);
+                }
+                continue;
+            }
+            if path.extension().and_then(|e| e.to_str()) != Some("rs") {
+                continue;
+            }
+            let rel = path
+                .strip_prefix(dir)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .replace('\\', "/");
+            if is_test_only_rs(&rel)
+                || APPROVED_PLATFORM_PREFIXES
+                    .iter()
+                    .any(|p| rel.starts_with(p))
+            {
+                continue;
+            }
+            let src = std::fs::read_to_string(&path)
+                .with_context(|| format!("reading {}", path.display()))?;
+            let mut in_cfg_test = false;
+            let mut brace_depth: i32 = 0;
+            let mut test_depth: i32 = 0;
+            let mut pending_cfg_test = false;
+            for (idx, line) in src.lines().enumerate() {
+                let trimmed = line.trim();
+                if in_cfg_test {
+                    brace_depth += line.matches('{').count() as i32;
+                    brace_depth -= line.matches('}').count() as i32;
+                    if brace_depth < test_depth {
+                        in_cfg_test = false;
+                    }
+                } else {
+                    if trimmed.starts_with("#[cfg(test)]") {
+                        pending_cfg_test = true;
+                    } else if contains_os_cfg(line) {
+                        violations.push(format!("{rel}:{}: {trimmed}", idx + 1));
+                    }
+                    brace_depth += line.matches('{').count() as i32;
+                    if pending_cfg_test && line.contains('{') {
+                        in_cfg_test = true;
+                        pending_cfg_test = false;
+                        test_depth = brace_depth - line.matches('}').count() as i32;
+                    }
+                    brace_depth -= line.matches('}').count() as i32;
+                    if pending_cfg_test && line.ends_with(';') {
+                        pending_cfg_test = false;
+                    }
+                    if in_cfg_test && brace_depth < test_depth {
+                        in_cfg_test = false;
+                    }
+                }
+            }
+        }
+    }
+    violations.sort();
+    Ok(violations)
+}
+
+fn run_platforms_isolation() -> anyhow::Result<()> {
+    let bad = check_platforms_isolation(&root())?;
+    if !bad.is_empty() {
+        bail!("platform cfg outside approved modules:\n{}", bad.join("\n"));
+    }
+    println!("==> platform isolation ok");
+    Ok(())
+}
+
 fn main() -> anyhow::Result<()> {
     let task = std::env::args().nth(1).unwrap_or_default();
     match task.as_str() {
@@ -444,6 +570,7 @@ fn main() -> anyhow::Result<()> {
         "site" => site(),
         "platforms" => platforms(true),
         "check-platforms" => platforms(false),
+        "check-platforms-isolation" => run_platforms_isolation(),
         "icon" => run(
             "icon",
             cargo(&[
@@ -464,7 +591,7 @@ fn main() -> anyhow::Result<()> {
             let json = std::fs::read_to_string(&path).with_context(|| format!("reading {path}"))?;
             coverage::check(&json)
         }
-        _ => bail!("usage: cargo xtask <ci|file-lengths|site|platforms|check-platforms|icon|coverage|check-coverage FILE>"),
+        _ => bail!("usage: cargo xtask <ci|file-lengths|site|platforms|check-platforms|check-platforms-isolation|icon|coverage|check-coverage FILE>"),
     }
 }
 
@@ -479,13 +606,48 @@ mod tests {
         std::fs::create_dir_all(dir.join("target")).unwrap();
         std::fs::write(dir.join("short.rs"), "fn a() {}\n").unwrap();
         std::fs::write(dir.join("long.rs"), "//\n".repeat(MAX_FILE_LINES + 1)).unwrap();
+        std::fs::write(dir.join("long.js"), "//\n".repeat(MAX_FILE_LINES + 1)).unwrap();
+        std::fs::write(dir.join("long.py"), "#\n".repeat(MAX_FILE_LINES + 1)).unwrap();
         std::fs::write(dir.join("long.png"), "x\n".repeat(MAX_FILE_LINES + 1)).unwrap();
         std::fs::write(dir.join("target").join("gen.rs"), "x\n".repeat(2000)).unwrap();
         let found = long_files(&dir).unwrap();
-        assert_eq!(found.len(), 1, "{found:?}");
-        assert!(found[0].ends_with(&format!("long.rs: {}", MAX_FILE_LINES + 1)));
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(found
+            .iter()
+            .any(|p| p.ends_with(&format!("long.js: {}", MAX_FILE_LINES + 1))));
+        assert!(found
+            .iter()
+            .any(|p| p.ends_with(&format!("long.py: {}", MAX_FILE_LINES + 1))));
+        assert!(found
+            .iter()
+            .any(|p| p.ends_with(&format!("long.rs: {}", MAX_FILE_LINES + 1))));
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(long_files(&root()).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn platform_isolation_catches_leaks_and_tree_is_clean() {
+        let dir = std::env::temp_dir().join(format!("xtask-iso-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("crates/lumap-app/src")).unwrap();
+        std::fs::create_dir_all(dir.join("crates/lumap-sources/src/live_input")).unwrap();
+        std::fs::write(
+            dir.join("crates/lumap-app/src/leak.rs"),
+            "#[cfg(target_os = \"windows\")]\nfn bad() {}\n#[cfg(test)]\nmod tests {\n  #[cfg(unix)]\n  fn ok_in_test() {}\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("crates/lumap-sources/src/live_input/ok.rs"),
+            "#[cfg(windows)]\nfn allowed() {}\n",
+        )
+        .unwrap();
+        let bad = check_platforms_isolation(&dir).unwrap();
+        assert_eq!(bad.len(), 1, "{bad:?}");
+        assert!(bad[0].starts_with("crates/lumap-app/src/leak.rs:1:"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(
+            check_platforms_isolation(&root()).unwrap(),
+            Vec::<String>::new()
+        );
     }
 
     #[test]

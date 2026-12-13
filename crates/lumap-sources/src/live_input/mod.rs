@@ -14,6 +14,9 @@ pub mod notice_frame;
 pub mod notice_pictures;
 pub mod notices;
 pub mod now_playing;
+pub mod os;
+#[cfg(feature = "spout")]
+pub mod spout;
 pub mod startup;
 
 /// A command for a console program (ffmpeg, ffprobe) that never opens a console window. lumap is
@@ -93,7 +96,7 @@ pub fn open(
 ) -> Result<Box<dyn FrameSource>, SourceError> {
     match provider {
         #[cfg(feature = "spout")]
-        Provider::Spout => Ok(Box::new(crate::spout::SpoutReceiver::new(sender))),
+        Provider::Spout => Ok(Box::new(spout::SpoutReceiver::new(sender))),
         _ => {
             let _ = sender;
             Err(SourceError::Unavailable(id.to_string(), provider.name()))

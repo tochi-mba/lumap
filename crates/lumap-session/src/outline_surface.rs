@@ -13,6 +13,7 @@ use lumap_vision::wand::Outline;
 pub const GUARD: f64 = 4.0;
 
 /// Whether, and against which scan, a new surface's sides are kept off depth edges.
+#[derive(Clone, Copy)]
 pub struct Guard<'a> {
     /// The scan whose steps and size are used.
     pub scan: &'a ScanData,
@@ -133,18 +134,15 @@ pub fn add_all_as_one(
 
 /// Adds a surface for a picked outline (a quad when it has four clear corners).
 pub fn add_outline(editor: &mut Editor, output: &str, o: &Outline, guard: Guard<'_>) {
-    match &o.quad {
-        Some(q) => {
-            let c = guard.apply(q);
-            let quad = Quad {
-                corners: [c[0], c[1], c[2], c[3]],
-            };
-            editor.add_surface_shaped(output, "object", WarpKind::Quad(quad), Vec::new());
-        }
-        None => {
-            let pts = guard.apply(&o.points);
-            let _ = add_bounded(editor, output, "object", &pts, true);
-        }
+    if let Some(q) = &o.quad {
+        let c = guard.apply(q);
+        let quad = Quad {
+            corners: [c[0], c[1], c[2], c[3]],
+        };
+        editor.add_surface_shaped(output, "object", WarpKind::Quad(quad), Vec::new());
+    } else {
+        let pts = guard.apply(&o.points);
+        let _ = add_bounded(editor, output, "object", &pts, true);
     }
 }
 

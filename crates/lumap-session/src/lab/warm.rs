@@ -104,6 +104,7 @@ pub fn judge(picture: Option<&Frame>, now: Instant, deadline: Instant) -> Warm {
 }
 
 #[cfg(test)]
+#[allow(clippy::float_cmp)]
 mod tests {
     use super::*;
 

@@ -132,6 +132,7 @@ fn middle(mut values: Vec<u32>) -> u32 {
 /// pictures with the projector white and black; `unread` has, for every camera pixel, how
 /// many of its finest stripe pairs went unread on the worse axis, or [`UNLIT`] where the
 /// projector does not light it (or too faintly to read at all).
+#[allow(clippy::too_many_lines)]
 pub fn troubles(white: &Gray, black: &Gray, unread: &[u8]) -> Vec<Trouble> {
     let (w, h) = (white.width, white.height);
     if w == 0 || h == 0 || unread.len() != white.data.len() || black.data.len() != unread.len() {

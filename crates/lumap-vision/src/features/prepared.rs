@@ -1,7 +1,9 @@
 //! The smoothed photo, its gradient and its Canny edges, computed once and shared by the facets,
 //! the surface finder, the wand and snapping.
 
-use super::filters::{blur, canny_from_gradient, magnitude, sobel};
+use super::filters::{blur, sobel};
+#[cfg(test)]
+use super::filters::{canny_from_gradient, magnitude};
 use crate::image::{Gray, Rgba};
 use lumap_core::geom::Vec2;
 
@@ -12,41 +14,63 @@ pub(crate) const SIGMA: f64 = 1.0;
 /// through 7; webcam noise and the projector's fall-off stay far below.
 pub(crate) const CANNY_LOW: f64 = 20.0;
 /// See [`CANNY_LOW`].
+#[cfg(test)]
 pub(crate) const CANNY_HIGH: f64 = 45.0;
 
 /// A photo analysed for edges. Every buffer is `w * h`, row-major.
 pub(crate) struct Prepared {
     pub w: usize,
     pub h: usize,
-    /// Smoothed red, green and blue; empty for a grey-only analysis.
+    #[cfg(test)]
     pub rgb: [Vec<u8>; 3],
-    /// Smoothed luma.
-    pub luma: Gray,
     pub gx: Vec<f32>,
     pub gy: Vec<f32>,
+    #[cfg(test)]
     pub mag: Vec<f32>,
     /// Canny edges of the smoothed luma (255 on edges).
+    #[cfg(test)]
     pub edges: Gray,
 }
 
 impl Prepared {
-    /// Full analysis: colour, luma, gradient and edges.
+    /// Full analysis: colour, luma, gradient and edges (for tests).
+    #[cfg(test)]
     pub(crate) fn new(photo: &Rgba) -> Self {
         Self::build(photo, true)
     }
 
-    /// Luma, gradient and edges only (no colour channels).
+    /// Luma and gradient only.
     pub(crate) fn grey(photo: &Rgba) -> Self {
         Self::build(photo, false)
     }
 
+    #[cfg(not(test))]
+    fn build(photo: &Rgba, _colour: bool) -> Self {
+        if !photo.is_consistent() || photo.width == 0 || photo.height == 0 {
+            return Self {
+                w: 0,
+                h: 0,
+                gx: Vec::new(),
+                gy: Vec::new(),
+            };
+        }
+        let luma = blur(&Gray::from_rgba(photo), SIGMA);
+        let (gx, gy) = sobel(&luma);
+        Self {
+            w: photo.width as usize,
+            h: photo.height as usize,
+            gx,
+            gy,
+        }
+    }
+
+    #[cfg(test)]
     fn build(photo: &Rgba, colour: bool) -> Self {
         if !photo.is_consistent() || photo.width == 0 || photo.height == 0 {
             return Self {
                 w: 0,
                 h: 0,
                 rgb: [Vec::new(), Vec::new(), Vec::new()],
-                luma: Gray::default(),
                 gx: Vec::new(),
                 gy: Vec::new(),
                 mag: Vec::new(),
@@ -77,28 +101,11 @@ impl Prepared {
             w,
             h,
             rgb,
-            luma,
             gx,
             gy,
             mag,
             edges,
         }
-    }
-
-    /// Smoothed colour of pixel `i`.
-    pub(crate) fn colour(&self, i: usize) -> [f32; 3] {
-        [
-            f32::from(self.rgb[0][i]),
-            f32::from(self.rgb[1][i]),
-            f32::from(self.rgb[2][i]),
-        ]
-    }
-
-    /// Euclidean distance between the smoothed colours of two pixels.
-    pub(crate) fn colour_distance(&self, i: usize, j: usize) -> f32 {
-        let (a, b) = (self.colour(i), self.colour(j));
-        let (dr, dg, db) = (a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-        (dr * dr + dg * dg + db * db).sqrt()
     }
 
     /// Bilinear gradient at a continuous position.

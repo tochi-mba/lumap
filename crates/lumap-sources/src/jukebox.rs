@@ -1,11 +1,3 @@
-// TODO(overhaul-p1-file-splits-lint-hygiene): split and tighten lints once crates stabilize.
-#![allow(
-    missing_docs,
-    clippy::pedantic,
-    clippy::unwrap_used,
-    dead_code,
-    unused_imports
-)]
 //! The show's music, playing: the right song sounding at the right place for wherever the cue
 //! list is, started a moment early so it is heard on time, and the cues told to wait when the
 //! sound runs behind them. Headless: it plays through an [`AudioOut`], which tests fake.

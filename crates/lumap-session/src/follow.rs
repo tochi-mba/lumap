@@ -7,13 +7,13 @@ use lumap_core::geom::Vec2;
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
 use lumap_vision::follow::{
-    self, apply_refit_shift, classify_slide, propose_redesign, CandidateFace, RedesignProposal,
+    apply_refit_shift, classify_slide, propose_redesign, CandidateFace, RedesignProposal,
     SlideVerdict,
 };
 use std::time::{Duration, Instant};
 
 /// Periodic background check interval while an ambient scene is running.
-pub const WATCH_EVERY: Duration = Duration::from_secs(180);
+pub const WATCH_EVERY: Duration = Duration::from_mins(3);
 
 /// Alert surfaced in the GUI (and on the wall status) when a projector moves > 20 px or drops a face.
 #[derive(Debug, Clone, PartialEq)]
@@ -245,7 +245,7 @@ pub fn refit_from_alert(editor: &mut Editor, alert: &MovedAlert) {
                 WarpKind::Quad(q) => q.corners,
                 WarpKind::Bezier(b) => b.outer_quad().corners,
             };
-            follow::apply_refit_shift(&mut corners, dx, dy, pw, ph);
+            apply_refit_shift(&mut corners, dx, dy, pw, ph);
             s.warp = WarpKind::Quad(lumap_core::warp::Quad { corners });
         }
         for pc in &mut p.ambient.pieces {

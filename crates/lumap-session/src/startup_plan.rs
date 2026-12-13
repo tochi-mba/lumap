@@ -44,7 +44,7 @@ impl RestorePlan {
 pub fn apply_restore_plan(editor: &mut crate::state::Editor, plan: &RestorePlan) {
     if let Some(cam) = &plan.camera {
         if editor.project.camera.device.trim().is_empty() {
-            editor.project.camera.device = cam.clone();
+            editor.project.camera.device.clone_from(cam);
         }
     }
     editor.ambient_hour = Some(plan.ambient_hour);

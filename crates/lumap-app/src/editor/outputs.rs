@@ -1,99 +1,18 @@
 //! Output windows: one borderless, always-on-top viewport per open output.
 
 use super::handles::{self, HandleState, Mapping};
-use super::scan::{reveal, ScanData};
-use super::{monitor_at, physical_to_points, scene_for, Editor, MonitorInfo};
+use super::scan::reveal;
+use super::{monitor_at, physical_to_points, Editor, MonitorInfo};
 use eframe::egui::{self, Sense};
-use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
-use lumap_render::gpu::GpuRenderer;
-use lumap_render::Scene;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+pub use super::outputs_paint::paint_scene;
 /// Paints a scene into the current egui render pass through the shared [`GpuRenderer`].
-pub struct ScenePaint {
-    /// Composite key (`output:<id>` or `preview:<id>`).
-    pub key: String,
-    /// What to draw.
-    pub scene: Arc<Scene>,
-    /// Target size in physical pixels.
-    pub size: [u32; 2],
-    /// Surface format of the window being drawn into.
-    pub format: wgpu::TextureFormat,
-}
-
-impl CallbackTrait for ScenePaint {
-    fn prepare(
-        &self,
-        _device: &wgpu::Device,
-        _queue: &wgpu::Queue,
-        _screen: &ScreenDescriptor,
-        encoder: &mut wgpu::CommandEncoder,
-        resources: &mut CallbackResources,
-    ) -> Vec<wgpu::CommandBuffer> {
-        if let Some(renderer) = resources.get_mut::<GpuRenderer>() {
-            renderer.prepare(
-                &self.key,
-                &self.scene,
-                self.size[0],
-                self.size[1],
-                self.format,
-                encoder,
-            );
-        }
-        Vec::new()
-    }
-
-    fn paint(
-        &self,
-        _info: egui::PaintCallbackInfo,
-        pass: &mut wgpu::RenderPass<'static>,
-        resources: &CallbackResources,
-    ) {
-        if let Some(renderer) = resources.get::<GpuRenderer>() {
-            renderer.paint(&self.key, self.format, pass);
-        }
-    }
-}
-
-/// Adds a scene paint callback covering `rect`.
-pub fn paint_scene(
-    ui: &egui::Ui,
-    rect: egui::Rect,
-    key: String,
-    scene: Arc<Scene>,
-    format: wgpu::TextureFormat,
-) {
-    let ppp = ui.ctx().pixels_per_point();
-    let max_w = scene.width.max(1);
-    let max_h = scene.height.max(1);
-    let bucket = |px: f32, max_v: u32| -> u32 {
-        let v = (px.round().max(1.0) as u32).min(max_v);
-        if key.starts_with("output:") {
-            v
-        } else {
-            v.saturating_add(63)
-                .checked_div(64)
-                .unwrap_or(1)
-                .saturating_mul(64)
-                .clamp(1, max_v)
-        }
-    };
-    let size = [
-        bucket(rect.width() * ppp, max_w),
-        bucket(rect.height() * ppp, max_h),
-    ];
-    ui.painter().add(egui_wgpu::Callback::new_paint_callback(
-        rect,
-        ScenePaint {
-            key,
-            scene,
-            size,
-            format,
-        },
-    ));
-}
+use super::outputs_paint::{
+    draw_countdown, draw_hand_cursor, draw_wall_toast, paint_pattern, paint_reveal,
+};
 
 /// Where and how big an output window should be, in egui points.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -181,6 +100,7 @@ pub fn window_spec(output: &lumap_core::project::Output, monitors: &[MonitorInfo
 pub const CURSOR_HIDE_AFTER: Duration = Duration::from_secs(2);
 
 /// Per-window interaction state.
+#[allow(clippy::struct_excessive_bools)]
 pub struct OutputUiState {
     /// Handle interaction on the wall.
     pub handles: HandleState,
@@ -234,100 +154,6 @@ pub fn cursor_idle(state: &mut OutputUiState, pos: Option<egui::Pos2>, now: Inst
         state.last_move = now;
     }
     now.duration_since(state.last_move) >= CURSOR_HIDE_AFTER
-}
-
-/// Draws a scan pattern pixel for pixel over the whole window.
-fn paint_pattern(
-    ui: &egui::Ui,
-    rect: egui::Rect,
-    id: &str,
-    frame: &Arc<lumap_sources::Frame>,
-    cache: &mut Option<(usize, egui::TextureHandle)>,
-) {
-    let key = Arc::as_ptr(frame) as usize;
-    if cache.as_ref().is_none_or(|(k, _)| *k != key) {
-        let image = egui::ColorImage::from_rgba_unmultiplied(
-            [frame.width as usize, frame.height as usize],
-            &frame.rgba,
-        );
-        let tex = ui.ctx().load_texture(
-            format!("scan-pattern:{id}"),
-            image,
-            egui::TextureOptions::NEAREST,
-        );
-        *cache = Some((key, tex));
-    }
-    if let Some((_, tex)) = cache {
-        ui.painter().image(
-            tex.id(),
-            rect,
-            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
-            egui::Color32::WHITE,
-        );
-    }
-}
-
-/// Draws one moment of the reveal over the whole window: what this projector's scan found, on
-/// the real wall it was found on.
-fn paint_reveal(
-    ui: &egui::Ui,
-    rect: egui::Rect,
-    id: &str,
-    moment: reveal::Moment,
-    scan: &Arc<ScanData>,
-    controller: Option<[f32; 2]>,
-    cache: &mut Option<(usize, egui::TextureHandle)>,
-) {
-    let key = Arc::as_ptr(scan) as usize;
-    if cache.as_ref().is_none_or(|(k, _)| *k != key) {
-        let glow = reveal::glow(&scan.edges, 960);
-        if glow.width == 0 || glow.height == 0 {
-            return;
-        }
-        let image = egui::ColorImage::from_rgba_unmultiplied(
-            [glow.width as usize, glow.height as usize],
-            &glow.data,
-        );
-        let tex = ui.ctx().load_texture(
-            format!("scan-reveal:{id}"),
-            image,
-            egui::TextureOptions::LINEAR,
-        );
-        *cache = Some((key, tex));
-    }
-    if let Some((_, tex)) = cache {
-        let size = (scan.photo.width, scan.photo.height);
-        let found = &scan.found;
-        reveal::paint(
-            ui.painter(),
-            rect,
-            moment,
-            tex.id(),
-            found,
-            size,
-            1.0,
-            controller,
-        );
-    }
-}
-
-/// A ring where a tracked hand points, in normalised projector coordinates, with a filled
-/// centre while it pinches.
-fn draw_hand_cursor(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    cursor: (lumap_core::geom::Vec2, bool),
-) {
-    let (p, pinching) = cursor;
-    let at = egui::pos2(
-        rect.min.x + p.x as f32 * rect.width(),
-        rect.min.y + p.y as f32 * rect.height(),
-    );
-    let r = rect.height() * 0.018;
-    painter.circle_stroke(at, r, egui::Stroke::new(3.0, crate::theme::SIGNAL));
-    if pinching {
-        painter.circle_filled(at, r * 0.45, crate::theme::SIGNAL);
-    }
 }
 
 /// True when `output` is bound to a named physical monitor that is not currently connected.
@@ -542,8 +368,7 @@ pub fn show_output_windows(
                     reveal_controller,
                     &mut state.reveal,
                 );
-                ui.ctx()
-                    .request_repaint_after(std::time::Duration::from_millis(16));
+                ui.ctx().request_repaint_after(Duration::from_millis(16));
             }
             if !editor.project.blackout {
                 if let Some(p) = hand {
@@ -553,17 +378,14 @@ pub fn show_output_windows(
             if !editor.project.blackout && scan.is_none() && !beacon_running && revealed.is_none() {
                 if let Some((bridge, mix)) = super::light_bridge::active_for_output(editor, &id) {
                     super::light_bridge::paint(ui.painter(), rect, &bridge, mix);
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(16));
+                    ui.ctx().request_repaint_after(Duration::from_millis(16));
                 }
                 if let Some((rem, total, msg)) = editor.countdown_remaining(editor.sources.time()) {
                     draw_countdown(ui.painter(), rect, rem, total, msg);
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(16));
+                    ui.ctx().request_repaint_after(Duration::from_millis(16));
                 } else if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
                     draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(16));
+                    ui.ctx().request_repaint_after(Duration::from_millis(16));
                 }
             }
             if editing {
@@ -702,286 +524,6 @@ pub fn show_output_windows(
     }
 }
 
-/// Renders a dark-glass notification banner along the top edge of an active projector window.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn draw_wall_toast(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    text: &str,
-    accent: [u8; 3],
-    alpha: f32,
-) {
-    let a = (alpha.clamp(0.0, 1.0) * 235.0).round() as u8;
-    if a == 0 || rect.width() < 80.0 {
-        return;
-    }
-    let font = egui::FontId::proportional((rect.height() * 0.026).clamp(14.0, 26.0));
-    let pad = egui::vec2(18.0, 10.0);
-    let max_text_w = (rect.width() * 0.72 - pad.x * 2.0)
-        .max(rect.width() - 60.0)
-        .max(80.0);
-    let galley = painter.layout(
-        text.to_string(),
-        font,
-        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
-        max_text_w,
-    );
-    let box_size = galley.size() + pad * 2.0;
-    let max_w = (rect.width() - 24.0).max(box_size.x.min(rect.width() * 0.78));
-    let pill = egui::Rect::from_center_size(
-        egui::pos2(
-            rect.center().x,
-            rect.min.y + rect.height() * 0.08 + box_size.y * 0.5,
-        ),
-        egui::vec2(box_size.x.min(max_w), box_size.y),
-    );
-    painter.rect_filled(
-        pill,
-        egui::CornerRadius::same(12),
-        egui::Color32::from_rgba_unmultiplied(12, 12, 16, a),
-    );
-    painter.rect_stroke(
-        pill,
-        egui::CornerRadius::same(12),
-        egui::Stroke::new(
-            2.0,
-            egui::Color32::from_rgba_unmultiplied(accent[0], accent[1], accent[2], a),
-        ),
-        egui::StrokeKind::Inside,
-    );
-    painter.galley(
-        pill.min + pad,
-        galley,
-        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
-    );
-}
-
-/// Renders a dark-backdrop pre-show countdown ring + remaining seconds on projector outputs.
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn draw_countdown(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    remaining_secs: f64,
-    total_secs: f64,
-    message: &str,
-) {
-    if rect.width() < 80.0 || rect.height() < 60.0 {
-        return;
-    }
-    painter.rect_filled(
-        rect,
-        0.0,
-        egui::Color32::from_rgba_unmultiplied(8, 10, 9, 210),
-    );
-    let c = rect.center();
-    let r = (rect.height() * 0.16).clamp(24.0, 96.0);
-    painter.circle_stroke(
-        c,
-        r,
-        egui::Stroke::new((r * 0.11).max(3.0), egui::Color32::from_rgb(38, 44, 41)),
-    );
-    let frac = (remaining_secs / total_secs.max(0.1)).clamp(0.0, 1.0);
-    let segs = 48usize;
-    let lit_segs = ((frac * segs as f64).round() as usize).min(segs);
-    if lit_segs > 0 {
-        let pts: Vec<egui::Pos2> = (0..=lit_segs)
-            .map(|i| {
-                let a =
-                    -std::f32::consts::FRAC_PI_2 + (i as f32 / segs as f32) * std::f32::consts::TAU;
-                egui::pos2(c.x + r * a.cos(), c.y + r * a.sin())
-            })
-            .collect();
-        painter.add(egui::Shape::line(
-            pts,
-            egui::Stroke::new((r * 0.12).max(3.5), crate::theme::SIGNAL),
-        ));
-    }
-    let digits = format!("{}", remaining_secs.ceil().max(0.0) as u32);
-    painter.text(
-        c,
-        egui::Align2::CENTER_CENTER,
-        digits,
-        egui::FontId::proportional((r * 0.95).max(20.0)),
-        egui::Color32::WHITE,
-    );
-    if !message.is_empty() {
-        painter.text(
-            egui::pos2(c.x, c.y + r + (rect.height() * 0.05).max(18.0)),
-            egui::Align2::CENTER_TOP,
-            message,
-            egui::FontId::proportional((rect.height() * 0.038).clamp(14.0, 32.0)),
-            crate::theme::SIGNAL,
-        );
-    }
-}
-
 #[cfg(test)]
-#[allow(clippy::float_cmp)]
-mod tests {
-    use super::*;
-    use lumap_core::project::{Output, Placement};
-
-    fn output(placement: Option<Placement>) -> Output {
-        Output {
-            id: "o".into(),
-            width: 1920,
-            height: 1080,
-            enabled: true,
-            blend: lumap_core::blend::EdgeBlend::none(),
-            color: lumap_core::project::ColorAdjust::default(),
-            placement,
-            overlay: None,
-            scan: None,
-        }
-    }
-
-    #[test]
-    fn a_fullscreen_window_is_told_it_has_no_frame_for_a_few_frames_after() {
-        assert!(!fills_the_display(false, false, 5), "not fullscreen");
-        assert!(
-            !fills_the_display(true, true, 0),
-            "the frame it is asked for"
-        );
-        assert!(fills_the_display(true, false, 1));
-        assert!(fills_the_display(true, false, FILL_FRAMES));
-        assert!(
-            !fills_the_display(true, false, FILL_FRAMES + 1),
-            "then left alone"
-        );
-    }
-
-    #[test]
-    fn cursor_hides_after_idle_and_returns_on_movement() {
-        let mut s = OutputUiState::default();
-        let t = Instant::now();
-        assert!(!cursor_idle(&mut s, Some(egui::Pos2::new(1.0, 1.0)), t));
-        assert!(cursor_idle(
-            &mut s,
-            Some(egui::Pos2::new(1.0, 1.0)),
-            t + Duration::from_secs(3)
-        ));
-        assert!(!cursor_idle(
-            &mut s,
-            Some(egui::Pos2::new(2.0, 1.0)),
-            t + Duration::from_secs(3)
-        ));
-        assert!(
-            !cursor_idle(&mut s, None, t + Duration::from_secs(4)),
-            "leaving the window counts as movement"
-        );
-    }
-
-    #[test]
-    fn placed_outputs_are_locked_full_size_windows() {
-        let monitors = vec![MonitorInfo {
-            name: "m".into(),
-            x: 1920,
-            y: 0,
-            width: 1920,
-            height: 1080,
-            scale: 2.0,
-        }];
-        let spec = window_spec(
-            &output(Some(Placement {
-                monitor: "m".into(),
-                x: 1920,
-                y: 0,
-            })),
-            &monitors,
-        );
-        // On a connected display: fullscreen there, opened a quarter of the way in.
-        assert_eq!(
-            spec,
-            WindowSpec {
-                pos: Some([1200.0, 135.0]),
-                size: [960.0, 540.0],
-                locked: true,
-                fullscreen: true,
-            }
-        );
-        // Windows renumbered the display: the one that starts where it started is it.
-        let renamed = window_spec(
-            &output(Some(Placement {
-                monitor: "renumbered".into(),
-                x: 1920,
-                y: 0,
-            })),
-            &monitors,
-        );
-        assert!(renamed.fullscreen, "{renamed:?}");
-        // A display that is not connected: the window keeps the saved place and size.
-        let spec = window_spec(
-            &output(Some(Placement {
-                monitor: "gone".into(),
-                x: 3840,
-                y: 0,
-            })),
-            &monitors,
-        );
-        assert!(spec.locked && !spec.fullscreen);
-        // Placed by the first display's scale (2.0), as no display holds the point.
-        assert_eq!(spec.pos, Some([1920.0, 0.0]));
-        let spec = window_spec(
-            &output(Some(Placement {
-                monitor: String::new(),
-                x: 10,
-                y: 10,
-            })),
-            &[],
-        );
-        assert_eq!(spec.pos, Some([10.0, 10.0]));
-        assert!(spec.locked);
-    }
-
-    #[test]
-    fn unplaced_outputs_are_small_previews() {
-        let spec = window_spec(&output(None), &[]);
-        assert_eq!(
-            spec,
-            WindowSpec {
-                pos: None,
-                size: [480.0, 270.0],
-                locked: false,
-                fullscreen: false,
-            }
-        );
-        let mut tall = output(None);
-        tall.width = 100;
-        tall.height = 1000;
-        assert_eq!(window_spec(&tall, &[]).size[1], 4800.0);
-    }
-
-    fn mon(name: &str, x: i32, y: i32, width: u32, height: u32, scale: f64) -> MonitorInfo {
-        MonitorInfo {
-            name: name.into(),
-            x,
-            y,
-            width,
-            height,
-            scale,
-        }
-    }
-
-    #[test]
-    fn initial_pos_for_root_scale_handles_mixed_dpi_and_negative_monitors() {
-        let proj = mon(r"\\.\DISPLAY2", 1920, 0, 1920, 1080, 1.0);
-        // Root window on 150% DPI laptop: physical 2400 = 1600 logical points.
-        let p = initial_pos_for_root_scale(&proj, 1.5);
-        assert!((p[0] - 1600.0).abs() < 1e-3 && (p[1] - 180.0).abs() < 1e-3);
-        let left_of_primary = mon(r"\\.\DISPLAY3", -1280, -100, 1280, 720, 1.0);
-        let p2 = initial_pos_for_root_scale(&left_of_primary, 1.25);
-        assert!((p2[0] - (-960.0 / 1.25)).abs() < 1e-3 && (p2[1] - (80.0 / 1.25)).abs() < 1e-3);
-    }
-
-    #[test]
-    fn waiting_for_monitor_detects_unplugged_named_display_without_triggering_floating() {
-        let monitors = [mon(r"\\.\DISPLAY1", 0, 0, 1920, 1080, 1.5)];
-        let unplugged = output(Some(Placement {
-            monitor: r"\\.\DISPLAY2".into(),
-            x: 1920,
-            y: 0,
-        }));
-        assert!(waiting_for_monitor(&unplugged, &monitors));
-        assert!(!waiting_for_monitor(&output(None), &monitors));
-    }
-}
+#[path = "outputs_tests.rs"]
+mod tests;

@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 /// What the list said, and what the settings make of it for the open show.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct View {
     /// The system's name ("Windows"), or `None` where lumap cannot start with it yet.
     pub system: Option<&'static str>,
@@ -33,6 +34,7 @@ pub struct View {
 pub struct StartUp {
     list: Arc<dyn StartWithComputer>,
     /// What the list holds: `None` until read, then the command or `Some(None)` for nothing.
+    #[allow(clippy::option_option)]
     registered: Option<Option<String>>,
     job: Option<Receiver<Result<Option<String>, String>>>,
     problem: Option<String>,
@@ -92,6 +94,7 @@ impl StartUp {
     }
 
     /// Runs a write of `change` (if any) and a read on a thread.
+    #[allow(clippy::option_option)]
     fn spawn(&mut self, change: Option<Option<String>>) {
         let list = Arc::clone(&self.list);
         let (tx, rx) = std::sync::mpsc::channel();

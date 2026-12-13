@@ -4,7 +4,7 @@
 //! its normal `<projector>/` scan directory untouched while each auxiliary view writes into
 //! `<projector>/views/<camera_id>/` (`scan.toml`, `white.png`, `black.png`, `cam2proj.png`).
 
-use super::data::{ScanData, ScanInfo};
+use super::data::ScanInfo;
 use lumap_core::project::{CameraRole, CameraSlot};
 use lumap_sources::live_input::camera::CameraStream;
 use lumap_sources::Frame;
@@ -210,9 +210,9 @@ pub fn frame_to_gray(frame: &Frame) -> Gray {
 
 /// Persists auxiliary camera views under `<projector_folder>/views/<camera_id>/`, leaving Main's
 /// root files unchanged.
-pub fn save_aux_views(
+pub fn save_aux_views<S: std::hash::BuildHasher>(
     projector_folder: &Path,
-    views: &HashMap<String, AuxScanView>,
+    views: &HashMap<String, AuxScanView, S>,
 ) -> Result<(), String> {
     for (id, view) in views {
         let dir = projector_folder.join("views").join(id);
@@ -262,7 +262,9 @@ pub fn load_aux_views(projector_folder: &Path) -> HashMap<String, AuxScanView> {
         let Ok(meta) = toml::from_str::<StoredAuxMeta>(&raw_toml) else {
             continue;
         };
-        let Ok(map_img) = image::open(dir.join("cam2proj.png")).map(|i| i.into_rgba16()) else {
+        let Ok(map_img) =
+            image::open(dir.join("cam2proj.png")).map(image::DynamicImage::into_rgba16)
+        else {
             continue;
         };
         let (pw, ph) = meta.stats.projector_size;
@@ -275,10 +277,14 @@ pub fn load_aux_views(projector_folder: &Path) -> HashMap<String, AuxScanView> {
         ) else {
             continue;
         };
-        let Ok(white_luma) = image::open(dir.join("white.png")).map(|i| i.into_luma8()) else {
+        let Ok(white_luma) =
+            image::open(dir.join("white.png")).map(image::DynamicImage::into_luma8)
+        else {
             continue;
         };
-        let Ok(black_luma) = image::open(dir.join("black.png")).map(|i| i.into_luma8()) else {
+        let Ok(black_luma) =
+            image::open(dir.join("black.png")).map(image::DynamicImage::into_luma8)
+        else {
             continue;
         };
         let map = corr.invert();
@@ -352,6 +358,7 @@ pub fn merge_views(scan: &super::ScanData) -> Option<lumap_vision::merge::Merged
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+    use crate::scan::ScanData;
     use lumap_core::project::CameraKind;
 
     fn fake_camera_from_patterns(
@@ -404,7 +411,7 @@ mod tests {
             multi.add_frame(&slot.id, i, af);
         }
 
-        let valid_count = |c: &lumap_vision::correspondence::Correspondence| {
+        let valid_count = |c: &Correspondence| {
             c.proj
                 .iter()
                 .filter(|p| p[0].is_finite() && p[1].is_finite())

@@ -57,6 +57,7 @@ pub struct Run {
 impl Run {
     /// Checks the check can run and makes it: every surface asked about that can be checked,
     /// and why each of the rest cannot. An error when none can, or the wall is not free.
+    #[allow(clippy::too_many_lines)]
     pub fn start(
         app: &LumapApp,
         surfaces: &[String],
@@ -114,18 +115,17 @@ impl Run {
                 skipped.push(Surface::skipped(&s.id, projector, why));
                 continue;
             };
-            let wall = match walls.iter().position(|w| w.id == projector) {
-                Some(w) => w,
-                None => {
-                    walls.push(Wall {
-                        id: projector.to_string(),
-                        size,
-                        scan,
-                        sets: Vec::new(),
-                        photo: None,
-                    });
-                    walls.len() - 1
-                }
+            let wall = if let Some(w) = walls.iter().position(|w| w.id == projector) {
+                w
+            } else {
+                walls.push(Wall {
+                    id: projector.to_string(),
+                    size,
+                    scan,
+                    sets: Vec::new(),
+                    photo: None,
+                });
+                walls.len() - 1
             };
             on.push(wall);
             targets.push(Target {

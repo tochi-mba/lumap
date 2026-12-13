@@ -60,7 +60,7 @@ impl LumapApp {
                 }
                 Some(Ok(report)) => {
                     if report.moved == Some(true) {
-                        self.editor.status = report.say.clone();
+                        self.editor.status.clone_from(&report.say);
                     }
                     upsert_report(&mut self.live.placed_reports, report);
                 }

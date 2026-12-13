@@ -2,7 +2,7 @@
 //! image attachments, notes persistence, and offline fake-client evaluation (`assistant-agent-loop`).
 
 use super::assistant::AssistantEvent;
-use super::assistant_tools::{append_note, load_notes};
+use super::assistant_tools::append_note;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 
@@ -472,6 +472,7 @@ impl AgentLoop {
     }
 
     /// Runs the multi-turn loop until `EndTurn`, turn limit, error, or budget exceeded.
+    #[allow(clippy::too_many_lines)]
     pub fn run<C, E, A>(
         &self,
         user_prompt: &str,

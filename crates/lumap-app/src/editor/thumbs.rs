@@ -11,19 +11,18 @@ pub const THUMB_SIZE: u32 = 160;
 /// Minimum interval between re-downscaling live changing frames for the same source thumbnail.
 const LIVE_THUMB_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
 
+type ThumbCacheEntry = (
+    (usize, u32, u32, u64),
+    egui::TextureHandle,
+    (u32, u32),
+    std::time::Instant,
+);
+
 /// Caches one texture per source, re-uploaded only when the frame changes (throttled to <= 4 Hz
 /// for large live frames so 1080p thumbnails never stall the UI thread).
 #[derive(Default)]
 pub struct Thumbnails {
-    textures: HashMap<
-        String,
-        (
-            (usize, u32, u32, u64),
-            egui::TextureHandle,
-            (u32, u32),
-            std::time::Instant,
-        ),
-    >,
+    textures: HashMap<String, ThumbCacheEntry>,
 }
 
 /// Lightweight content fingerprint so a freed-and-reused [`Arc<Frame>`] pointer at the same

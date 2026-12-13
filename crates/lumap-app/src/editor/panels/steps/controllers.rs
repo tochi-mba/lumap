@@ -3,7 +3,7 @@
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, Color32, RichText};
 use lumap_core::midimap::{MidiKey, MidiMode};
 
 /// Every OSC address lumap answers, for the Addresses list.

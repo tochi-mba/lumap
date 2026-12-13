@@ -22,7 +22,7 @@ pub enum SeenFrom {
 }
 
 impl SeenFrom {
-    /// Human-readable ComboBox label.
+    /// Human-readable `ComboBox` label.
     #[must_use]
     pub fn label(&self) -> String {
         match self {
@@ -160,7 +160,7 @@ pub fn drag_surface_corner_in_view(
     editor.set_warp(surface_id, WarpKind::Quad(q))
 }
 
-/// `"Seen from"` ComboBox in Step 2 Map toolbar.
+/// `"Seen from"` `ComboBox` in Step 2 Map toolbar.
 pub fn seen_from_combo(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -236,7 +236,7 @@ pub fn draw_seen_from_overlay(
         .filter(|s| s.output == output_id)
         .filter_map(|s| match &s.warp {
             WarpKind::Quad(q) => Some((s.id.clone(), q.corners)),
-            _ => None,
+            WarpKind::Bezier(_) => None,
         })
         .collect();
 
@@ -334,7 +334,7 @@ mod tests {
 
         let before = match &editor.project.surface(&surf_id).unwrap().warp {
             WarpKind::Quad(q) => q.corners[0],
-            _ => panic!("expected quad"),
+            WarpKind::Bezier(_) => panic!("expected quad"),
         };
 
         assert!(drag_surface_corner_in_view(
@@ -362,13 +362,13 @@ mod tests {
 
         let after = match &editor.project.surface(&surf_id).unwrap().warp {
             WarpKind::Quad(q) => q.corners[0],
-            _ => panic!("expected quad"),
+            WarpKind::Bezier(_) => panic!("expected quad"),
         };
         assert_ne!(after, before);
         assert!(editor.undo(), "expected one coalesced undo step");
         let reverted = match &editor.project.surface(&surf_id).unwrap().warp {
             WarpKind::Quad(q) => q.corners[0],
-            _ => panic!("expected quad"),
+            WarpKind::Bezier(_) => panic!("expected quad"),
         };
         assert_eq!(reverted, before);
         assert!(

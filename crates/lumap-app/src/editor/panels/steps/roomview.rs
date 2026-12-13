@@ -102,6 +102,7 @@ pub fn library_section(ui: &mut egui::Ui, editor: &mut Editor) {
 }
 
 /// Controls for a `RoomView` or `RoomEdges` source; nothing for other kinds.
+#[allow(clippy::too_many_lines)]
 pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceKind) {
     match kind {
         SourceKind::RoomView { content } => {
@@ -197,6 +198,7 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
                 let cr = ui
                     .color_edit_button_rgba_unmultiplied(&mut c)
                     .labelled_by(label.id);
+                #[allow(clippy::float_cmp)]
                 if cr.changed() && c != *color {
                     editor.edit_source_live(id, false, |k| {
                         if let SourceKind::RoomEdges { color, .. } = k {

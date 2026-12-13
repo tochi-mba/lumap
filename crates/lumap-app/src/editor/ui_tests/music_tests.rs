@@ -2,14 +2,14 @@
 
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::too_many_lines)]
 
-use super::super::jukebox::Jukebox;
-use super::super::showmaker::ShowMaker;
 use super::super::LumapApp;
 use super::*;
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use lumap_core::project::demo_project;
+use lumap_session::jukebox::Jukebox;
+use lumap_session::showmaker::ShowMaker;
 use lumap_sources::audio::player::FakeOut;
 use lumap_sources::audio::FakeEar;
 use std::path::PathBuf;

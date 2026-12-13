@@ -7,8 +7,11 @@ use lumap_core::geom::Vec2;
 /// A selected object outline.
 #[derive(Debug, Clone)]
 pub struct Outline {
+    /// Boundary vertices in projector pixels.
     pub points: Vec<Vec2>,
+    /// Fitted quadrilateral corners when rectangular.
     pub quad: Option<[Vec2; 4]>,
+    /// Region area in projector square pixels.
     pub area: f64,
 }
 /// Grows a colour-similar region and returns its bounding outline.

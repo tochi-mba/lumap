@@ -165,7 +165,7 @@ mod tests {
         for (i, f) in code.frames().iter().enumerate() {
             let p = code.render(f);
             let photo = Gray::from_fn(w, h, |x, y| {
-                let noise = ((x * 7 + y * 13 + i as u32 * 5) % 3) as f64 - 1.0;
+                let noise = f64::from((x * 7 + y * 13 + i as u32 * 5) % 3) - 1.0;
                 let v = f64::from(ambient)
                     + f64::from(gain) * f64::from(p.get(x, y)) / 255.0
                     + noise * 0.5;
@@ -180,7 +180,8 @@ mod tests {
     fn a_washed_out_wall_reads_only_carefully() {
         // Pale paint at 180 with the projector black, which adds ten levels: what the rig's
         // white door measured in the morning.
-        let normal = photographed(&GrayCode::new(256, 64), 180, 10).finish(&Default::default());
+        let normal =
+            photographed(&GrayCode::new(256, 64), 180, 10).finish(&DecodeSettings::default());
         assert!(
             normal.stats.valid_fraction < 0.01,
             "{}",

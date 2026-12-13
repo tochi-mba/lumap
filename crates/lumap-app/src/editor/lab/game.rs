@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 
 /// Runs a `game` or `lamp` lab action and returns the updated `game` state block.
+#[allow(clippy::too_many_lines)]
 pub fn act(app: &mut LumapApp, action: &Action) -> Result<Option<Value>, String> {
     let e = &mut app.editor;
     match action {
@@ -190,7 +191,7 @@ pub fn automations_state(app: &LumapApp) -> Value {
                 "name": r.name,
                 "enabled": r.enabled,
                 "trigger": r.trigger.summary(),
-                "actions": r.actions.iter().map(|a| a.summary()).collect::<Vec<_>>(),
+                "actions": r.actions.iter().map(lumap_core::rules::RuleAction::summary).collect::<Vec<_>>(),
                 "cooldown": r.cooldown_seconds,
             })
         })

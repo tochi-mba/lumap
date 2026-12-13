@@ -6,6 +6,7 @@
 pub use lumap_core::feed::{is_blank, is_dead, is_sign, liveliness, BLANK};
 
 #[cfg(test)]
+#[allow(clippy::float_cmp)]
 mod tests {
     use super::*;
     use crate::Rgba;

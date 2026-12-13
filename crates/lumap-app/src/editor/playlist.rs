@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 /// Actions triggered by the Show playlist UI card.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub enum PlaylistAction {
     /// Add the currently open saved show file to the playlist.
     AddCurrent,
@@ -127,7 +127,7 @@ impl LumapApp {
                         self.reset_placed_check();
                         next.adopt_services(&mut self.editor);
                         next.show_mode = self.editor.show_mode;
-                        next.open_outputs = self.editor.open_outputs.clone();
+                        next.open_outputs.clone_from(&self.editor.open_outputs);
                         self.editor = next;
                         self.canvas.reset_view();
                         self.panels.home = false;

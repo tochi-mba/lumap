@@ -190,7 +190,7 @@ fn clicking_snow_that_settles_creates_full_frame_room_layer_and_low_fps_scan_sta
     let surf = &e.project.surfaces[0];
     assert_eq!(
         surf.warp,
-        lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad::full_frame())
+        WarpKind::Quad(lumap_core::warp::Quad::full_frame())
     );
     let src = e.project.source(&surf.source).unwrap();
     assert!(matches!(

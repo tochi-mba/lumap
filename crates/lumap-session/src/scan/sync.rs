@@ -37,7 +37,7 @@ pub(super) const FIRST_WAIT: Duration = Duration::from_millis(2500);
 /// camera can see) is photographed after at least this much more than the lag.
 const LAG_MARGIN: Duration = Duration::from_millis(250);
 /// The most a jittery camera can stretch that margin.
-const JITTER_CAP: Duration = Duration::from_millis(2000);
+const JITTER_CAP: Duration = Duration::from_secs(2);
 /// Lags measured before their spread means anything.
 const JITTER_SAMPLES: usize = 5;
 /// What the projector lit must dim to, against how the rest of the picture dimmed, for its

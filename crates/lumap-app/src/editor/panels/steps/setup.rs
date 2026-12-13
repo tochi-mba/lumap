@@ -50,7 +50,7 @@ pub fn projector_list(
     editor: &mut Editor,
     monitors: &[MonitorInfo],
     camera: &mut crate::editor::camera::CameraHub,
-    state: &mut super::super::PanelState,
+    state: &mut PanelState,
     actions: &mut Actions,
 ) {
     let vp_w = ui.ctx().content_rect().width();
@@ -313,7 +313,7 @@ pub fn projector_inspector(
         }
     });
     ui.label(
-        egui::RichText::new(
+        RichText::new(
             "Sharpness crisps up a projector a little out of focus. Focus the lens first.",
         )
         .weak()

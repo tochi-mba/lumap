@@ -4,7 +4,7 @@
 use super::super::LumapApp;
 use lumap_control::lab::Reply;
 pub use lumap_session::lab::lint::{
-    decode_png_rgba, findings_json, lint_surface, refresh_all_ambient, source_is_text_or_clock,
+    decode_png_rgba, findings_json, lint_surface, refresh_all_ambient,
 };
 use serde_json::json;
 

@@ -40,6 +40,8 @@ mod route_action_tests;
 #[cfg(test)]
 mod route_tests;
 #[cfg(test)]
+mod route_wire_tests;
+#[cfg(test)]
 mod tests;
 
 pub use routes::route;

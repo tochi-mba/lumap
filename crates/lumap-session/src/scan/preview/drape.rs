@@ -203,7 +203,7 @@ impl Preview {
                         continue;
                     }
                     // The coarsest boundary between the two bands: their first differing stripe.
-                    let high = 31 - (pa ^ pb).leading_zeros();
+                    let high = (pa ^ pb).ilog2();
                     let level = m - high;
                     let line = &mut lines[y * w + x];
                     if line.level == 0 || level < line.level {

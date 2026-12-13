@@ -5,6 +5,7 @@ use super::{Actions, PanelState, PendingChoice, SHORTCUTS};
 use eframe::egui::{self, RichText};
 
 /// Modal prompts: autosave recovery, unsaved changes and the cheat sheet.
+#[allow(clippy::too_many_lines)]
 pub fn dialogs(
     ctx: &egui::Context,
     editor: &mut Editor,

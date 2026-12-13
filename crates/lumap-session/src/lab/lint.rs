@@ -8,6 +8,7 @@ use lumap_vision::ambient_lint::{self, LintFinding, LintInput};
 use lumap_vision::Rgba;
 use serde_json::{json, Value};
 
+/// Returns `true` for text, clock, notification, and status sources that need legibility checks.
 pub fn source_is_text_or_clock(kind: &SourceKind) -> bool {
     matches!(
         kind,
@@ -19,6 +20,7 @@ pub fn source_is_text_or_clock(kind: &SourceKind) -> bool {
     )
 }
 
+/// Decodes raw PNG bytes into a [`Rgba`] image buffer for ambient frame linting.
 pub fn decode_png_rgba(bytes: &[u8]) -> Result<Rgba, String> {
     let img = image::load_from_memory(bytes)
         .map_err(|e| format!("bad PNG for ambient/lint: {e}"))?
@@ -51,18 +53,17 @@ pub fn lint_surface(
         .project
         .source(src_id)
         .ok_or_else(|| format!("No source {src_id}."))?;
-    let frame = match override_frame {
-        Some(f) => f,
-        None => {
-            let f = editor
-                .sources
-                .frame(src_id)
-                .ok_or_else(|| format!("No rendered frame yet for source {src_id}."))?;
-            Rgba {
-                width: f.width,
-                height: f.height,
-                data: f.rgba.clone(),
-            }
+    let frame = if let Some(f) = override_frame {
+        f
+    } else {
+        let f = editor
+            .sources
+            .frame(src_id)
+            .ok_or_else(|| format!("No rendered frame yet for source {src_id}."))?;
+        Rgba {
+            width: f.width,
+            height: f.height,
+            data: f.rgba.clone(),
         }
     };
     let quad = match &surf.warp {

@@ -1,6 +1,7 @@
 use super::ambient::{Content, Put};
 use super::*;
 use lumap_core::ambient::Phase;
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{day_part, demo_project, BlendMode, ClockFace, OWN_SOURCE};
 
 fn editor() -> Editor {
@@ -444,13 +445,13 @@ fn shape_of_supports_quad_bezier_and_clamps_extremes() {
     let Ok(mesh) = lumap_core::warp::BezierMesh::flat(1, 1) else {
         panic!("1x1 bezier");
     };
-    let bz = lumap_core::warp::WarpKind::Bezier(mesh);
+    let bz = WarpKind::Bezier(mesh);
     e.edit(|p| {
         if let Some(s) = p.surface_mut(&sid) {
             s.warp = bz;
         }
     });
-    let aspect = crate::state::ambient::shape_of(&e.project, &sid).unwrap();
+    let aspect = ambient::shape_of(&e.project, &sid).unwrap();
     assert!((0.1..=20.0).contains(&aspect));
 }
 

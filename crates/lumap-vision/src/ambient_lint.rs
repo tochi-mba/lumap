@@ -93,6 +93,7 @@ fn intersect_norm(a: [f64; 4], b: [f64; 4]) -> Option<[f64; 4]> {
 /// Checks an ambient frame for border bleed, clipped/dim text bands, clutter/ledge/pale caps,
 /// and strokes smearing across structural room ledges.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn check(input: &LintInput<'_>) -> Vec<LintFinding> {
     let mut out = Vec::new();
     let (w, h) = (input.frame.width, input.frame.height);
@@ -101,8 +102,8 @@ pub fn check(input: &LintInput<'_>) -> Vec<LintFinding> {
     }
 
     // 1. Border bleed: outer 2% rim (at least 1 px) must stay near black (<= 0.08 luma).
-    let bx = ((f32::from(w.min(u16::MAX as u32) as u16) * 0.02).ceil() as u32).max(1);
-    let by = ((f32::from(h.min(u16::MAX as u32) as u16) * 0.02).ceil() as u32).max(1);
+    let bx = ((f32::from(w.min(u32::from(u16::MAX)) as u16) * 0.02).ceil() as u32).max(1);
+    let by = ((f32::from(h.min(u32::from(u16::MAX)) as u16) * 0.02).ceil() as u32).max(1);
     let mut border_hot = 0usize;
     let mut border_total = 0usize;
     let mut border_peak = 0.0_f32;
@@ -195,7 +196,7 @@ pub fn check(input: &LintInput<'_>) -> Vec<LintFinding> {
         let mut region_peak = 0.0_f32;
         let mut lit_above = false;
         let mut lit_below = false;
-        let mid_y = (py0 + py1) / 2;
+        let mid_y = u32::midpoint(py0, py1);
         for y in py0..py1 {
             for x in px0..px1 {
                 let l = px_luma(input.frame, x, y);

@@ -798,7 +798,10 @@ fn align_waiting(app: &LumapApp, done: &mut [Value]) -> bool {
     if a.busy() {
         return true;
     }
-    let mut result = a.report.as_ref().map_or(Value::Null, |r| r.to_json());
+    let mut result = a
+        .report
+        .as_ref()
+        .map_or(Value::Null, super::super::scan::align::Report::to_json);
     if let Some(obj) = result.as_object_mut() {
         obj.insert("worst_by_round".into(), json!(a.history));
     }

@@ -356,6 +356,7 @@ impl AssistantState {
     }
 
     /// Opens the panel and starts an assistant run with the current undo checkpoint and show lock.
+    #[allow(clippy::needless_pass_by_value)]
     pub fn start_run(&mut self, editor: &Editor, settings: &AssistantSettings, prompt: String) {
         let trimmed = prompt.trim().to_string();
         if trimmed.is_empty() {

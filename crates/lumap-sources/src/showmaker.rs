@@ -1,11 +1,3 @@
-// TODO(overhaul-p1-file-splits-lint-hygiene): split and tighten lints once crates stabilize.
-#![allow(
-    missing_docs,
-    clippy::pedantic,
-    clippy::unwrap_used,
-    dead_code,
-    unused_imports
-)]
 //! The slow parts of a show's music, off the editor's thread: asking what a picked file is
 //! (how long, what it is called) and listening to every song for its tempo, bars and loud
 //! passages. The editor starts a job and polls for its report; it never waits for a file.

@@ -5,7 +5,7 @@ use super::super::finish_drag;
 use eframe::egui::{self, RichText};
 use lumap_core::project::{
     BannerEntrance, BannerLook, BannerStyle, ClockFace, FrameHarmony, PictureFrame, SourceKind,
-    NOTICE_IMAGE_PEAK, PICTURE_SCALE_RANGE,
+    PICTURE_SCALE_RANGE,
 };
 
 /// A clock's settings in the content inspector: its face, seconds, 12 or 24 hours and colour.

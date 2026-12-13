@@ -23,6 +23,7 @@ pub enum CanvasView {
 }
 
 /// Canvas state.
+#[allow(clippy::struct_excessive_bools)]
 pub struct CanvasState {
     /// Handle interaction.
     pub handles: HandleState,

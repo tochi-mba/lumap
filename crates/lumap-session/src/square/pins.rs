@@ -46,7 +46,7 @@ pub fn next_name(editor: &Editor, surface: &str) -> String {
             .surface(surface)
             .is_some_and(|s| s.pins.iter().any(|p| p.name == n))
     };
-    (1..)
+    (1..=usize::MAX)
         .map(|i| format!("pin {i}"))
         .find(|n| !taken(n))
         .unwrap_or_default()

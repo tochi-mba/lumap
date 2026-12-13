@@ -493,6 +493,7 @@ fn cut_outs(
 }
 
 /// Corner positions in pixels, draw order, mesh size and MIDI learn.
+#[allow(clippy::too_many_lines)]
 fn precise(
     ui: &mut egui::Ui,
     editor: &mut Editor,

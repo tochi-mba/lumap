@@ -3,19 +3,29 @@ use lumap_core::geom::Vec2;
 /// A projector boundary that is outside the camera image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edge {
+    /// Left boundary.
     Left,
+    /// Right boundary.
     Right,
+    /// Top boundary.
     Top,
+    /// Bottom boundary.
     Bottom,
 }
 /// Projector coordinates for every camera pixel.
 #[derive(Debug, Clone)]
 pub struct Correspondence {
+    /// Camera image width in pixels.
     pub cam_w: u32,
+    /// Camera image height in pixels.
     pub cam_h: u32,
+    /// Projector image width in pixels.
     pub proj_w: u32,
+    /// Projector image height in pixels.
     pub proj_h: u32,
+    /// Mapped `[px, py]` projector pixel per camera pixel (`NaN` when invalid).
     pub proj: Vec<[f32; 2]>,
+    /// Confidence in `0..=255` per camera pixel.
     pub confidence: Vec<u8>,
     /// For every camera pixel, how many of its finest stripe pairs went unread: its reading
     /// is the middle of a band `2^band` projector pixels wide. Empty when every reading is
@@ -231,14 +241,14 @@ impl Correspondence {
         for (i, p) in data.chunks_exact(4).enumerate() {
             if p[3] == 0 {
                 proj.push([f32::NAN; 2]);
-                confidence.push(0)
+                confidence.push(0);
             } else {
                 band[i] = u8::try_from(65535 - p[3]).unwrap_or(u8::MAX);
                 proj.push([
-                    p[0] as f32 * proj_w as f32 / 65535.0,
-                    p[1] as f32 * proj_h as f32 / 65535.0,
+                    f32::from(p[0]) * proj_w as f32 / 65535.0,
+                    f32::from(p[1]) * proj_h as f32 / 65535.0,
                 ]);
-                confidence.push((p[2] / 257) as u8)
+                confidence.push((p[2] / 257) as u8);
             }
         }
         Some(Self {
@@ -302,8 +312,11 @@ impl Correspondence {
 /// Camera coordinates for every projector pixel.
 #[derive(Debug, Clone)]
 pub struct ProjectorMap {
+    /// Projector image width in pixels.
     pub proj_w: u32,
+    /// Projector image height in pixels.
     pub proj_h: u32,
+    /// Mapped `[cx, cy]` camera pixel per projector pixel (`NaN` when unseen).
     pub cam: Vec<[f32; 2]>,
     /// For every projector pixel, whether its value was filled in rather than read: no
     /// camera reading lands on it or close by. Empty when every value is a reading.
@@ -496,8 +509,8 @@ const OUTLIER: f64 = 6.0;
 /// The coarser level's value at a finer pixel: bilinear between the four nearest coarse
 /// pixels, so a filled gap is a smooth ramp rather than steps; unfilled ones are left out.
 fn upsample(coarse: &[[f64; 2]], w: usize, h: usize, x: usize, y: usize) -> [f64; 2] {
-    let fx = ((x as f64 + 0.5) / 2.0 - 0.5).clamp(0.0, (w - 1) as f64);
-    let fy = ((y as f64 + 0.5) / 2.0 - 0.5).clamp(0.0, (h - 1) as f64);
+    let fx = (f64::midpoint(x as f64, 0.5) - 0.5).clamp(0.0, (w - 1) as f64);
+    let fy = (f64::midpoint(y as f64, 0.5) - 0.5).clamp(0.0, (h - 1) as f64);
     let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
     let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
     let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);

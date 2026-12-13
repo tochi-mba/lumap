@@ -108,7 +108,7 @@ fn the_library_lays_the_edges_of_the_room_over_every_scanned_projector() {
         .collect();
     assert_eq!(outputs, ["left", "right"]);
     // The room view's own panel: what it shows and each projector's share.
-    h.state_mut().editor.selection = crate::editor::Selection::Source("room-room-edges".into());
+    h.state_mut().editor.selection = Selection::Source("room-room-edges".into());
     settle(&mut h);
     h.get_by_label("Shows");
     h.get_by_label("left: its scan is not in yet");

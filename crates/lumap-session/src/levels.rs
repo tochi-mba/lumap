@@ -111,7 +111,7 @@ pub fn balance(editor: &mut Editor) -> Result<Vec<Balanced>, String> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
 

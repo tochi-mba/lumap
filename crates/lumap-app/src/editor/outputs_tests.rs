@@ -1,0 +1,167 @@
+#![allow(clippy::unwrap_used, clippy::float_cmp)]
+use super::*;
+use lumap_core::project::{Output, Placement};
+
+fn output(placement: Option<Placement>) -> Output {
+    Output {
+        id: "o".into(),
+        width: 1920,
+        height: 1080,
+        enabled: true,
+        blend: lumap_core::blend::EdgeBlend::none(),
+        color: lumap_core::project::ColorAdjust::default(),
+        placement,
+        overlay: None,
+        scan: None,
+    }
+}
+
+#[test]
+fn a_fullscreen_window_is_told_it_has_no_frame_for_a_few_frames_after() {
+    assert!(!fills_the_display(false, false, 5), "not fullscreen");
+    assert!(
+        !fills_the_display(true, true, 0),
+        "the frame it is asked for"
+    );
+    assert!(fills_the_display(true, false, 1));
+    assert!(fills_the_display(true, false, FILL_FRAMES));
+    assert!(
+        !fills_the_display(true, false, FILL_FRAMES + 1),
+        "then left alone"
+    );
+}
+
+#[test]
+fn cursor_hides_after_idle_and_returns_on_movement() {
+    let mut s = OutputUiState::default();
+    let t = Instant::now();
+    assert!(!cursor_idle(&mut s, Some(egui::Pos2::new(1.0, 1.0)), t));
+    assert!(cursor_idle(
+        &mut s,
+        Some(egui::Pos2::new(1.0, 1.0)),
+        t + Duration::from_secs(3)
+    ));
+    assert!(!cursor_idle(
+        &mut s,
+        Some(egui::Pos2::new(2.0, 1.0)),
+        t + Duration::from_secs(3)
+    ));
+    assert!(
+        !cursor_idle(&mut s, None, t + Duration::from_secs(4)),
+        "leaving the window counts as movement"
+    );
+}
+
+#[test]
+fn placed_outputs_are_locked_full_size_windows() {
+    let monitors = vec![MonitorInfo {
+        name: "m".into(),
+        x: 1920,
+        y: 0,
+        width: 1920,
+        height: 1080,
+        scale: 2.0,
+    }];
+    let spec = window_spec(
+        &output(Some(Placement {
+            monitor: "m".into(),
+            x: 1920,
+            y: 0,
+        })),
+        &monitors,
+    );
+    // On a connected display: fullscreen there, opened a quarter of the way in.
+    assert_eq!(
+        spec,
+        WindowSpec {
+            pos: Some([1200.0, 135.0]),
+            size: [960.0, 540.0],
+            locked: true,
+            fullscreen: true,
+        }
+    );
+    // Windows renumbered the display: the one that starts where it started is it.
+    let renamed = window_spec(
+        &output(Some(Placement {
+            monitor: "renumbered".into(),
+            x: 1920,
+            y: 0,
+        })),
+        &monitors,
+    );
+    assert!(renamed.fullscreen, "{renamed:?}");
+    // A display that is not connected: the window keeps the saved place and size.
+    let spec = window_spec(
+        &output(Some(Placement {
+            monitor: "gone".into(),
+            x: 3840,
+            y: 0,
+        })),
+        &monitors,
+    );
+    assert!(spec.locked && !spec.fullscreen);
+    // Placed by the first display's scale (2.0), as no display holds the point.
+    assert_eq!(spec.pos, Some([1920.0, 0.0]));
+    let spec = window_spec(
+        &output(Some(Placement {
+            monitor: String::new(),
+            x: 10,
+            y: 10,
+        })),
+        &[],
+    );
+    assert_eq!(spec.pos, Some([10.0, 10.0]));
+    assert!(spec.locked);
+}
+
+#[test]
+fn unplaced_outputs_are_small_previews() {
+    let spec = window_spec(&output(None), &[]);
+    assert_eq!(
+        spec,
+        WindowSpec {
+            pos: None,
+            size: [480.0, 270.0],
+            locked: false,
+            fullscreen: false,
+        }
+    );
+    let mut tall = output(None);
+    tall.width = 100;
+    tall.height = 1000;
+    assert_eq!(window_spec(&tall, &[]).size[1], 4800.0);
+}
+
+fn mon(name: &str, x: i32, y: i32, width: u32, height: u32, scale: f64) -> MonitorInfo {
+    MonitorInfo {
+        name: name.into(),
+        x,
+        y,
+        width,
+        height,
+        scale,
+    }
+}
+
+#[test]
+fn initial_pos_for_root_scale_handles_mixed_dpi_and_negative_monitors() {
+    let proj = mon(r"\\.\DISPLAY2", 1920, 0, 1920, 1080, 1.0);
+    // Root window on 150% DPI laptop: physical 2400 = 1600 logical points.
+    let p = initial_pos_for_root_scale(&proj, 1.5);
+    assert!((p[0] - 1600.0).abs() < 1e-3 && (p[1] - 180.0).abs() < 1e-3);
+    let left_of_primary = mon(r"\\.\DISPLAY3", -1280, -100, 1280, 720, 1.0);
+    let p2 = initial_pos_for_root_scale(&left_of_primary, 1.25);
+    assert!((p2[0] - (-960.0 / 1.25)).abs() < 1e-3 && (p2[1] - (80.0 / 1.25)).abs() < 1e-3);
+}
+
+#[test]
+fn waiting_for_monitor_detects_unplugged_named_display_without_triggering_floating() {
+    let monitors = [mon(r"\\.\DISPLAY1", 0, 0, 1920, 1080, 1.5)];
+    let unplugged = output(Some(Placement {
+        monitor: r"\\.\DISPLAY2".into(),
+        x: 1920,
+        y: 0,
+    }));
+    assert!(waiting_for_monitor(&unplugged, &monitors));
+    assert!(!waiting_for_monitor(&output(None), &monitors));
+}

@@ -1,6 +1,7 @@
 use super::ambient::{Content, Put};
 use super::keep::{kept_when_live, SETTLE_SECONDS};
 use super::*;
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{demo_project, Source};
 use lumap_sources::live_input::camera::FakeCamera;
 
@@ -12,7 +13,7 @@ fn patch(a: &str, v: ParamValue) -> ParamPatch {
 }
 
 /// The demo show, saved, and an editor on it.
-fn saved() -> (tempfile::TempDir, std::path::PathBuf, Editor) {
+fn saved() -> (tempfile::TempDir, PathBuf, Editor) {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("room.lumap.toml");
     demo_project().save(&path).unwrap();

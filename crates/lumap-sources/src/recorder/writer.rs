@@ -14,6 +14,7 @@ use super::sound::{Sound, Take};
 use crate::live_input::camera::CameraStream;
 use crate::record::{fit, plain, Encoders, Killer, Sink, FPS};
 use crate::Frame;
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
@@ -81,23 +82,25 @@ impl Outcome {
         );
         let mut line = format!("Recorded {} to {name}", clock(self.seconds));
         if self.files.len() > 1 {
-            line.push_str(&format!(" and {} more file(s)", self.files.len() - 1));
+            let _ = write!(line, " and {} more file(s)", self.files.len() - 1);
         }
         line.push('.');
         if let Some(why) = &self.problem {
-            line.push_str(&format!(" It stopped early: {why}."));
+            let _ = write!(line, " It stopped early: {why}.");
         }
         if self.no_picture >= 1.0 {
-            line.push_str(&format!(
+            let _ = write!(
+                line,
                 " The camera sent no picture for {} of it.",
                 clock(self.no_picture)
-            ));
+            );
         }
         if self.missing >= 1.0 {
-            line.push_str(&format!(
+            let _ = write!(
+                line,
                 " {} is missing: the computer was too busy to keep up.",
                 clock(self.missing)
-            ));
+            );
         }
         for note in &self.notes {
             line.push(' ');
@@ -106,9 +109,12 @@ impl Outcome {
         match &self.sound {
             Sound::None => {}
             Sound::Added => line.push_str(" The show's music is in it."),
-            Sound::Failed(why) => line.push_str(&format!(
-                " The music could not be added ({why}), so the video is silent."
-            )),
+            Sound::Failed(why) => {
+                let _ = write!(
+                    line,
+                    " The music could not be added ({why}), so the video is silent."
+                );
+            }
         }
         line
     }

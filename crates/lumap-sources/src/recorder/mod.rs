@@ -1,11 +1,3 @@
-// TODO(overhaul-p1-file-splits-lint-hygiene): split and tighten lints once crates stabilize.
-#![allow(
-    missing_docs,
-    clippy::pedantic,
-    clippy::unwrap_used,
-    dead_code,
-    unused_imports
-)]
 //! Recording the show through the camera.
 //!
 //! The show's camera films the wall into a video file beside the show. The camera is the one

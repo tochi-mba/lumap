@@ -235,7 +235,9 @@ fn a_careful_scan_is_chosen_beside_scan_the_room_and_goes_with_the_next_scan() {
         };
         h.state_mut().run_scan_action(&actions, Instant::now());
         h.run_steps(2);
-        h.state().scan_session().map(|s| s.care())
+        h.state()
+            .scan_session()
+            .map(lumap_session::scan::ScanSession::care)
     };
     assert_eq!(scan(&mut h), Some(Care::Always));
     click(&mut h, "Stop scanning");
