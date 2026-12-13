@@ -4,7 +4,9 @@ use lumap_core::geom::Vec2;
 /// The feature snapped to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SnapKind {
+    /// Snapped to a detected corner.
     Corner,
+    /// Snapped onto an edge segment.
     Edge,
 }
 const CELL_SIZE: f64 = 16.0;

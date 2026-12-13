@@ -19,7 +19,7 @@ use lumap_core::project::demo_project;
 use lumap_core::warp::WarpKind;
 use std::path::PathBuf;
 
-fn monitors() -> Vec<MonitorInfo> {
+pub(super) fn monitors() -> Vec<MonitorInfo> {
     vec![
         MonitorInfo {
             name: "DISPLAY1".into(),
@@ -42,13 +42,13 @@ fn monitors() -> Vec<MonitorInfo> {
 
 /// Tests that write `settings.toml` share one file (the config dir is process-wide), so each
 /// of them holds this lock for its whole body.
-fn settings_guard() -> std::sync::MutexGuard<'static, ()> {
+pub(super) fn settings_guard() -> std::sync::MutexGuard<'static, ()> {
     static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
     LOCK.lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-fn config_dir() -> PathBuf {
+pub(super) fn config_dir() -> PathBuf {
     static DIR: std::sync::OnceLock<tempfile::TempDir> = std::sync::OnceLock::new();
     let dir = DIR.get_or_init(|| {
         let d = tempfile::tempdir().unwrap();
@@ -74,7 +74,7 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
         start_up: false,
     };
     let mut app = LumapApp::new(editor, &launch, monitors(), wgpu::TextureFormat::Rgba8Unorm);
-    app.editor.autosave = crate::autosave::Autosave::new(std::time::Duration::from_secs(3600));
+    app.editor.autosave = crate::autosave::Autosave::new(std::time::Duration::from_hours(1));
     app.panels.dialogs = Box::new(FakeDialogs::default());
     // A fake camera, so no test touches a real webcam or lists the machine's devices: for the
     // editor's own camera use and for camera content alike.
@@ -101,7 +101,7 @@ pub(crate) fn app(editor: Editor) -> LumapApp {
     app
 }
 
-fn harness(editor: Editor) -> Harness<'static, LumapApp> {
+pub(super) fn harness(editor: Editor) -> Harness<'static, LumapApp> {
     let mut h = Harness::builder()
         .with_size(egui::Vec2::new(1400.0, 900.0))
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app(editor));
@@ -112,40 +112,52 @@ fn harness(editor: Editor) -> Harness<'static, LumapApp> {
 
 /// Runs a few frames. Show mode and live sources repaint continuously, so a fixed number of
 /// steps is used instead of waiting for the UI to settle.
-fn settle(h: &mut Harness<'static, LumapApp>) {
+pub(super) fn settle(h: &mut Harness<'static, LumapApp>) {
     h.run_steps(3);
 }
 
-fn click(h: &mut Harness<'static, LumapApp>, label: &str) {
-    // Inspectors scroll; bring the control into view before clicking it.
+pub(super) fn click(h: &mut Harness<'static, LumapApp>, label: &str) {
+    // Inspectors scroll; bring the control into view and let ScrollArea settle before clicking.
     h.get_by_label(label).scroll_to_me();
-    settle(h);
+    h.run_steps(6);
     h.get_by_label(label).click();
     settle(h);
 }
 
-/// Clicks a step tab: "1 Setup", "2 Map", "3 Content" or "4 Show".
-fn step(h: &mut Harness<'static, LumapApp>, tab: &str) {
+/// Clicks a top-bar workspace tab: `"Rig"`, `"Design"`, `"Ambient"`, `"Interactive"`, or `"Perform"`.
+pub(super) fn workspace(h: &mut Harness<'static, LumapApp>, tab: &str) {
     click(h, tab);
 }
 
-fn menu(h: &mut Harness<'static, LumapApp>, menu: &str, item: &str) {
+/// Switches to `Design` and activates the `Surfaces` left-rail tab.
+pub(super) fn design_surfaces(h: &mut Harness<'static, LumapApp>) {
+    click(h, "Design");
+    click(h, "Surfaces");
+}
+
+/// Switches to `Design` and activates the `Library` left-rail tab.
+pub(super) fn design_library(h: &mut Harness<'static, LumapApp>) {
+    click(h, "Design");
+    click(h, "Library");
+}
+
+pub(super) fn menu(h: &mut Harness<'static, LumapApp>, menu: &str, item: &str) {
     click(h, menu);
     click(h, item);
 }
 
-fn fake(h: &mut Harness<'static, LumapApp>, f: impl FnOnce(&mut FakeDialogs)) {
+pub(super) fn fake(h: &mut Harness<'static, LumapApp>, f: impl FnOnce(&mut FakeDialogs)) {
     let mut d = FakeDialogs::default();
     f(&mut d);
     h.state_mut().panels.dialogs = Box::new(d);
 }
 
-fn surface_warp(h: &Harness<'static, LumapApp>, id: &str) -> WarpKind {
+pub(super) fn surface_warp(h: &Harness<'static, LumapApp>, id: &str) -> WarpKind {
     h.state().editor.project.surface(id).unwrap().warp.clone()
 }
 
 /// A primary click at a screen position (press, release, settle).
-fn click_at(h: &mut Harness<'static, LumapApp>, pos: egui::Pos2) {
+pub(super) fn click_at(h: &mut Harness<'static, LumapApp>, pos: egui::Pos2) {
     h.hover_at(pos);
     settle(h);
     h.drag_at(pos);
@@ -154,7 +166,7 @@ fn click_at(h: &mut Harness<'static, LumapApp>, pos: egui::Pos2) {
     settle(h);
 }
 
-fn drag(h: &mut Harness<'static, LumapApp>, from: egui::Pos2, to: egui::Pos2) {
+pub(super) fn drag(h: &mut Harness<'static, LumapApp>, from: egui::Pos2, to: egui::Pos2) {
     h.hover_at(from);
     settle(h);
     h.drag_at(from);
@@ -167,634 +179,6 @@ fn drag(h: &mut Harness<'static, LumapApp>, from: egui::Pos2, to: egui::Pos2) {
     settle(h);
 }
 
-#[test]
-fn closing_with_unsaved_work_never_discards_after_cancelled_save() {
-    let _lock = settings_guard();
-    let _config = config_dir();
-    let mut h = harness(Editor::new(demo_project(), None));
-    h.state_mut().editor.dirty = true;
-    h.state_mut().request(Pending::Close);
-    settle(&mut h);
-    h.get_by_label("Unsaved changes");
-    click(&mut h, "Save and quit");
-    assert_eq!(h.state().editor.pending, Some(Pending::Close));
-    assert!(h.state().editor.dirty);
-    assert!(!h.state().close_confirmed);
-    click(&mut h, "Cancel");
-    assert_eq!(h.state().editor.pending, None);
-    assert!(h.state().editor.dirty);
-    assert!(!h.state().close_confirmed);
-}
-
-#[test]
-fn saving_before_exit_must_succeed_before_app_closes() {
-    let _lock = settings_guard();
-    let dir = tempfile::tempdir().unwrap();
-    let target = dir.path().join("my-show.lumap.toml");
-    let mut h = harness(Editor::new(demo_project(), None));
-    h.state_mut().editor.dirty = true;
-    h.state_mut().request(Pending::Close);
-    fake(&mut h, |d| d.save = Some(dir.path().to_path_buf()));
-    settle(&mut h);
-    click(&mut h, "Save and quit");
-    assert_eq!(
-        h.state().editor.pending,
-        Some(Pending::Close),
-        "failed save keeps prompt"
-    );
-    assert!(h.state().panels.error.is_some());
-    assert!(!h.state().close_confirmed);
-
-    fake(&mut h, |d| d.save = Some(target.clone()));
-    click(&mut h, "Save and quit");
-    assert!(target.is_file());
-    assert!(!h.state().editor.dirty);
-    assert!(h.state().close_confirmed);
-}
-
-#[test]
-fn installing_with_unsaved_work_requires_confirmation() {
-    let _lock = settings_guard();
-    let mut h = harness(Editor::new(demo_project(), None));
-    h.state_mut().editor.dirty = true;
-    h.state_mut().request(Pending::InstallUpdate);
-    settle(&mut h);
-    h.get_by_label("Save and install");
-    h.get_by_label("Install without saving");
-    click(&mut h, "Cancel");
-    assert_eq!(h.state().editor.pending, None);
-    assert!(!h.state().updater.closing);
-}
-
-#[test]
-fn starting_a_new_show_uses_a_blank_project() {
-    let _lock = settings_guard();
-    let mut h = harness(Editor::new(demo_project(), None));
-    menu(&mut h, "Menu", "New show");
-    assert!(h.state().editor.project.outputs.is_empty());
-    assert!(h.state().editor.project.surfaces.is_empty());
-}
-
-#[test]
-fn panels_render_and_selection_drives_the_inspector() {
-    let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "1 Setup");
-    assert!(h.query_by_label("+ projector").is_some());
-    click(&mut h, "left");
-    assert_eq!(h.state().editor.selection, Selection::Output("left".into()));
-    assert!(h.query_by_label("Projector left").is_some());
-    step(&mut h, "2 Map");
-    click(&mut h, "right");
-    click(&mut h, "logo");
-    assert_eq!(
-        h.state().editor.selection,
-        Selection::Surface {
-            id: "logo".into(),
-            mask: None
-        }
-    );
-    assert!(h.query_by_label("Surface logo").is_some());
-    assert!(h.state().canvas.last_rect.is_some());
-    assert_eq!(h.state().canvas.output.as_deref(), Some("right"));
-    // Shift-click extends the selection and the status bar says so.
-    h.get_by_label("wall-right")
-        .click_modifiers(Modifiers::SHIFT);
-    settle(&mut h);
-    assert_eq!(h.state().editor.selected_surfaces().len(), 2);
-    assert!(h.query_by_label("2 surfaces selected").is_some());
-    // With nothing selected, each step's inspector says where to start.
-    h.key_press(Key::Escape);
-    settle(&mut h);
-    assert!(h.query_by_label("Select a surface").is_some());
-    step(&mut h, "4 Show");
-    assert!(h.query_by_label("Control").is_some());
-}
-
-#[test]
-fn surface_inspector_buttons_edit_the_project() {
-    let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
-    click(&mut h, "wall-left");
-    click(&mut h, "+ cut-out");
-    assert_eq!(
-        h.state()
-            .editor
-            .project
-            .surface("wall-left")
-            .unwrap()
-            .masks
-            .len(),
-        1
-    );
-    click(&mut h, "Add point");
-    assert_eq!(
-        h.state().editor.project.surface("wall-left").unwrap().masks[0]
-            .points
-            .len(),
-        5
-    );
-    click(&mut h, "Hide what is inside (off: show only inside)");
-    assert!(!h.state().editor.project.surface("wall-left").unwrap().masks[0].subtract);
-    click(&mut h, "Delete cut-out");
-    assert!(h
-        .state()
-        .editor
-        .project
-        .surface("wall-left")
-        .unwrap()
-        .masks
-        .is_empty());
-
-    let orig_warp = surface_warp(&h, "wall-left");
-    click(&mut h, "Make it curved");
-    assert!(matches!(surface_warp(&h, "wall-left"), WarpKind::Bezier(_)));
-    click(&mut h, "Flatten the curve");
-    click(&mut h, "Back to four corners");
-    assert_eq!(surface_warp(&h, "wall-left"), orig_warp);
-    click(&mut h, "Visible");
-    assert!(
-        !h.state()
-            .editor
-            .project
-            .surface("wall-left")
-            .unwrap()
-            .visible
-    );
-    click(&mut h, "Visible");
-
-    h.get_by_value("Normal").click();
-    settle(&mut h);
-    click(&mut h, "Light (screen)");
-    assert_eq!(
-        h.state()
-            .editor
-            .project
-            .surface("wall-left")
-            .unwrap()
-            .blend_mode,
-        lumap_core::project::BlendMode::Screen
-    );
-    h.get_all_by_role_and_label(Role::ComboBox, "Content")
-        .next()
-        .unwrap()
-        .click();
-    settle(&mut h);
-    h.get_all_by_label("bars").last().unwrap().click();
-    settle(&mut h);
-    assert_eq!(
-        h.state()
-            .editor
-            .project
-            .surface("wall-left")
-            .unwrap()
-            .source,
-        "bars"
-    );
-
-    // Lock, duplicate, order, align.
-    click(&mut h, "Lock");
-    assert!(h.state().editor.is_locked("wall-left"));
-    click(&mut h, "Unlock");
-    click(&mut h, "Duplicate");
-    assert_eq!(
-        h.state().editor.selection,
-        Selection::Surface {
-            id: "wall-left-copy".into(),
-            mask: None
-        }
-    );
-    click(&mut h, "Send backward");
-    click(&mut h, "Bring forward");
-    h.state_mut().editor.set_warp(
-        "wall-left-copy",
-        WarpKind::Quad(lumap_core::warp::Quad {
-            corners: [
-                Vec2::new(0.1, 0.2),
-                Vec2::new(0.9, 0.1),
-                Vec2::new(0.8, 0.9),
-                Vec2::new(0.2, 0.8),
-            ],
-        }),
-    );
-    h.state_mut().editor.commit();
-    settle(&mut h);
-    let before = surface_warp(&h, "wall-left-copy");
-    menu(&mut h, "Align", "Flip horizontal");
-    assert_ne!(surface_warp(&h, "wall-left-copy"), before);
-    for item in [
-        "Flip vertical",
-        "Rotate 90°",
-        "Centre",
-        "Match the content's shape",
-        "Fit the projector",
-    ] {
-        menu(&mut h, "Align", item);
-    }
-    assert_eq!(surface_warp(&h, "wall-left-copy"), WarpKind::default());
-    click(&mut h, "Reset shape");
-
-    click(&mut h, "Delete surface");
-    assert!(h.state().editor.project.surface("wall-left-copy").is_none());
-    assert_eq!(h.state().editor.selection, Selection::None);
-    click(&mut h, "Undo");
-    assert!(h.state().editor.project.surface("wall-left-copy").is_some());
-    click(&mut h, "Redo");
-    assert!(h.state().editor.project.surface("wall-left-copy").is_none());
-}
-
-#[test]
-fn the_show_name_keeps_what_is_typed_and_follows_undo() {
-    let mut h = harness(Editor::new(demo_project(), None));
-    let before = h.state().editor.project.name.clone();
-    let field = h.get_by_role_and_label(Role::TextInput, "Show");
-    field.focus();
-    field.type_text(" at the pier");
-    settle(&mut h);
-    assert_eq!(
-        h.state().editor.project.name,
-        before,
-        "nothing changes while typing"
-    );
-    h.key_press(Key::Enter);
-    settle(&mut h);
-    assert_eq!(
-        h.state().editor.project.name,
-        format!("{before} at the pier")
-    );
-    click(&mut h, "Undo");
-    assert_eq!(h.state().editor.project.name, before);
-    assert_eq!(
-        h.get_by_role_and_label(Role::TextInput, "Show").value(),
-        Some(before),
-        "the field shows the name again after undo"
-    );
-}
-
-#[test]
-fn inline_rename_through_the_inspector() {
-    let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
-    click(&mut h, "right");
-    click(&mut h, "logo");
-    let field = h.get_by_role_and_label(Role::TextInput, "Name");
-    field.focus();
-    field.type_text("-renamed");
-    settle(&mut h);
-    h.key_press(Key::Enter);
-    settle(&mut h);
-    assert!(
-        h.state().editor.project.surface("logo-renamed").is_some(),
-        "{:?}",
-        h.state()
-            .editor
-            .project
-            .surfaces
-            .iter()
-            .map(|s| &s.id)
-            .collect::<Vec<_>>()
-    );
-    assert_eq!(
-        h.state().editor.selection,
-        Selection::Surface {
-            id: "logo-renamed".into(),
-            mask: None
-        }
-    );
-    // An invalid id is reported and nothing changes.
-    let field = h.get_by_role_and_label(Role::TextInput, "Name");
-    field.focus();
-    field.type_text("?bad");
-    settle(&mut h);
-    h.key_press(Key::Enter);
-    settle(&mut h);
-    assert!(h.state().panels.error.is_some());
-    click(&mut h, "Dismiss");
-    assert!(h.state().panels.error.is_none());
-}
-
-#[test]
-fn output_inspector_places_and_opens_windows() {
-    let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "1 Setup");
-    click(&mut h, "left");
-    assert!(h.query_by_label("Projector left").is_some());
-    assert!(
-        h.get_all_by_label("Floating window").count() >= 2,
-        "the card and the display picker both say where it is"
-    );
-    click(&mut h, "Open window");
-    assert_eq!(h.state().editor.open_outputs, ["left"]);
-    settle(&mut h);
-    assert!(
-        h.query_by_label("window open").is_some(),
-        "the card shows the open window"
-    );
-    assert!(h.state().editor.window_positions.contains_key("left"));
-    click(&mut h, "Precise");
-    click(&mut h, "Use current window position");
-    assert!(h
-        .state()
-        .editor
-        .project
-        .output("left")
-        .unwrap()
-        .placement
-        .is_some());
-    click(&mut h, "Display");
-    // The open picker's option is the newest "Floating window" on screen.
-    h.get_all_by_label("Floating window")
-        .last()
-        .unwrap()
-        .click();
-    settle(&mut h);
-    assert!(h
-        .state()
-        .editor
-        .project
-        .output("left")
-        .unwrap()
-        .placement
-        .is_none());
-    click(&mut h, "Display");
-    click(&mut h, "Display 2 · 1280×720");
-    let o = h.state().editor.project.output("left").unwrap().clone();
-    assert_eq!(
-        o.placement.as_ref().map(|p| p.monitor.as_str()),
-        Some("DISPLAY2")
-    );
-    assert_eq!(
-        (o.width, o.height),
-        (1280, 720),
-        "it takes the display's size"
-    );
-    click(&mut h, "Identify on the projector");
-    assert!(h.state().editor.identify_until.is_some());
-    settle(&mut h);
-    click(&mut h, "Close window");
-    assert!(h.state().editor.open_outputs.is_empty());
-    click(&mut h, "On in show mode");
-    assert!(!h.state().editor.project.output("left").unwrap().enabled);
-    assert!(h.query_by_label("off in show").is_some());
-    h.get_all_by_value("Smooth").next().unwrap().click();
-    settle(&mut h);
-    click(&mut h, "Soft");
-    assert_eq!(
-        h.state()
-            .editor
-            .project
-            .output("left")
-            .unwrap()
-            .blend
-            .left
-            .curve,
-        lumap_core::blend::BlendCurve::Cosine
-    );
-    // Precise size: scrub the width like a user would.
-    h.get_by_role_and_label(Role::SpinButton, "Width")
-        .scroll_to_me();
-    settle(&mut h);
-    let width = h.get_by_role_and_label(Role::SpinButton, "Width").rect();
-    drag(
-        &mut h,
-        width.center(),
-        width.center() + egui::vec2(30.0, 0.0),
-    );
-    assert!(h.state().editor.project.output("left").unwrap().width > 1280);
-    click(&mut h, "Delete projector");
-    assert!(h.state().editor.project.output("left").is_none());
-}
-
-#[test]
-fn show_inspector_and_media_dialog() {
-    let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "3 Content");
-    click(&mut h, "Add Spout receiver");
-    assert!(h
-        .state()
-        .editor
-        .project
-        .sources
-        .iter()
-        .any(|s| s.id == "spout"));
-    h.get_all_by_label("Blackout").next().unwrap().click();
-    settle(&mut h);
-    assert!(h.state().editor.project.blackout);
-    let dir = tempfile::tempdir().unwrap();
-    let img = dir.path().join("pic.png");
-    image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 9, 9, 255]))
-        .save(&img)
-        .unwrap();
-    fake(&mut h, |d| d.media = vec![img.clone()]);
-    click(&mut h, "Add media…");
-    assert!(h
-        .state()
-        .editor
-        .project
-        .sources
-        .iter()
-        .any(|s| s.id == "pic"));
-}
-
-#[test]
-fn canvas_drag_moves_a_corner_and_keys_nudge_it() {
-    let _settings = settings_guard();
-    let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
-    click(&mut h, "wall-left");
-    h.state_mut().canvas.handles.snap = false;
-    let rect = h.state().canvas.last_rect.unwrap();
-    let map = Mapping { rect };
-    let WarpKind::Quad(q) = surface_warp(&h, "wall-left") else {
-        panic!()
-    };
-    let start = map.to_screen(q.corners[2]);
-    let end = start + egui::Vec2::new(-40.0, -30.0);
-    drag(&mut h, start, end);
-    let WarpKind::Quad(moved) = surface_warp(&h, "wall-left") else {
-        panic!()
-    };
-    let want = map.to_norm(end);
-    assert!(
-        moved.corners[2].distance(want) < 0.01,
-        "{:?} vs {want:?}",
-        moved.corners[2]
-    );
-    assert_eq!(
-        h.state().editor.history.undo_len(),
-        1,
-        "one drag is one undo step"
-    );
-
-    // Click a handle to make it active, then nudge with the keyboard (plain, Shift, Alt).
-    let pos = map.to_screen(moved.corners[2]);
-    h.hover_at(pos);
-    h.drag_at(pos);
-    h.drop_at(pos);
-    settle(&mut h);
-    assert!(h.state().canvas.readout.is_some());
-    h.key_press(Key::ArrowRight);
-    settle(&mut h);
-    let WarpKind::Quad(n1) = surface_warp(&h, "wall-left") else {
-        panic!()
-    };
-    assert!(n1.corners[2].x > moved.corners[2].x);
-    h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowRight);
-    settle(&mut h);
-    let WarpKind::Quad(n2) = surface_warp(&h, "wall-left") else {
-        panic!()
-    };
-    assert!((n2.corners[2].x - n1.corners[2].x) > 5.0 * (n1.corners[2].x - moved.corners[2].x));
-    h.key_press_modifiers(Modifiers::ALT, Key::ArrowDown);
-    settle(&mut h);
-    let WarpKind::Quad(n3) = surface_warp(&h, "wall-left") else {
-        panic!()
-    };
-    assert!(
-        n3.corners[2].y > n2.corners[2].y
-            && (n3.corners[2].y - n2.corners[2].y) < (n1.corners[2].x - moved.corners[2].x)
-    );
-
-    // Shift-drag on empty canvas moves everything.
-    let mid = map.to_screen(Vec2::new(0.5, 0.5));
-    h.event_modifiers(egui::Event::PointerMoved(mid), Modifiers::SHIFT);
-    h.event_modifiers(
-        egui::Event::PointerButton {
-            pos: mid,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: Modifiers::SHIFT,
-        },
-        Modifiers::SHIFT,
-    );
-    settle(&mut h);
-    h.event_modifiers(
-        egui::Event::PointerMoved(mid + egui::Vec2::new(20.0, 0.0)),
-        Modifiers::SHIFT,
-    );
-    settle(&mut h);
-    h.event_modifiers(
-        egui::Event::PointerButton {
-            pos: mid + egui::Vec2::new(20.0, 0.0),
-            button: egui::PointerButton::Primary,
-            pressed: false,
-            modifiers: Modifiers::SHIFT,
-        },
-        Modifiers::SHIFT,
-    );
-    settle(&mut h);
-    let WarpKind::Quad(shifted) = surface_warp(&h, "wall-left") else {
-        panic!()
-    };
-    assert!(shifted.corners[0].x > n3.corners[0].x);
-
-    // Masks get handles too (projected through the surface warp from UV to output space).
-    h.state_mut().editor.add_mask("wall-left");
-    settle(&mut h);
-    let warp = surface_warp(&h, "wall-left");
-    let m = h.state().editor.project.surface("wall-left").unwrap().masks[0].clone();
-    let p0 = map.to_screen(warp.uv_to_output(m.points[0]));
-    drag(&mut h, p0, p0 + egui::Vec2::new(15.0, 15.0));
-    assert!(
-        h.state().editor.project.surface("wall-left").unwrap().masks[0].points[0].x > m.points[0].x
-    );
-
-    // Bezier handles draw and drag as well.
-    h.state_mut().editor.selection = Selection::Surface {
-        id: "wall-left".into(),
-        mask: None,
-    };
-    h.state_mut().editor.set_warp(
-        "wall-left",
-        WarpKind::Bezier(lumap_core::warp::BezierMesh::flat(2, 2).unwrap()),
-    );
-    h.state_mut().editor.commit();
-    settle(&mut h);
-    let p = map.to_screen(Vec2::new(0.5, 0.5));
-    drag(&mut h, p, p + egui::Vec2::new(5.0, 5.0));
-    let WarpKind::Bezier(b) = surface_warp(&h, "wall-left") else {
-        panic!()
-    };
-    assert!(b
-        .control_points
-        .iter()
-        .any(|c| (c.x - 0.5).abs() > 1e-6 && (c.x - 0.5).abs() < 0.1));
-}
-
-#[test]
-fn snapping_locking_and_click_to_select_on_the_canvas() {
-    let _settings = settings_guard();
-    let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
-    click(&mut h, "right");
-    click(&mut h, "wall-right");
-    let rect = h.state().canvas.last_rect.unwrap();
-    let map = Mapping { rect };
-    // Snap is on: dragging a corner close to the output edge lands exactly on it.
-    h.state_mut().canvas.handles.snap = true;
-    h.state_mut().editor.set_warp(
-        "wall-right",
-        WarpKind::Quad(lumap_core::warp::Quad {
-            corners: [
-                Vec2::new(0.1, 0.1),
-                Vec2::new(0.9, 0.1),
-                Vec2::new(0.9, 0.9),
-                Vec2::new(0.1, 0.9),
-            ],
-        }),
-    );
-    h.state_mut().editor.commit();
-    settle(&mut h);
-    let start = map.to_screen(Vec2::new(0.1, 0.1));
-    let target = map.to_screen(Vec2::new(0.005, 0.1));
-    drag(&mut h, start, target);
-    let WarpKind::Quad(q) = surface_warp(&h, "wall-right") else {
-        panic!()
-    };
-    assert_eq!(q.corners[0].x, 0.0, "snapped to the left edge");
-
-    // A locked surface ignores drags but still gets selected by clicking inside it.
-    h.state_mut().editor.set_locked("wall-right", true);
-    settle(&mut h);
-    let before = surface_warp(&h, "wall-right");
-    let c = map.to_screen(Vec2::new(0.9, 0.1));
-    drag(&mut h, c, c + egui::Vec2::new(-30.0, 30.0));
-    assert_eq!(surface_warp(&h, "wall-right"), before);
-    // Click on the logo (drawn above wall-right) selects it.
-    let logo_centre = map.to_screen(surface_warp(&h, "logo").centre());
-    h.hover_at(logo_centre);
-    h.drag_at(logo_centre);
-    h.drop_at(logo_centre);
-    settle(&mut h);
-    assert_eq!(
-        h.state().editor.selection,
-        Selection::Surface {
-            id: "logo".into(),
-            mask: None
-        }
-    );
-    // Grid toggles draw without breaking anything; zoom changes the rect.
-    h.key_press(Key::G);
-    settle(&mut h);
-    assert!(h.state().canvas.show_grid);
-    h.hover_at(rect.center());
-    h.event(egui::Event::MouseWheel {
-        unit: egui::MouseWheelUnit::Point,
-        delta: egui::Vec2::new(0.0, 120.0),
-        phase: egui::TouchPhase::Move,
-        source: egui::MouseWheelSource::Wheel,
-        modifiers: Modifiers::NONE,
-    });
-    settle(&mut h);
-    assert!(h.state().canvas.zoom > 1.0, "{}", h.state().canvas.zoom);
-    assert!(h.state().canvas.last_rect.unwrap().width() > rect.width());
-    h.key_press(Key::Num0);
-    settle(&mut h);
-    assert_eq!(h.state().canvas.zoom, 1.0);
-    h.key_press(Key::S);
-    settle(&mut h);
-    assert!(!h.state().canvas.handles.snap);
-}
-
 mod a11y_tests;
 mod align_tests;
 mod ambient_tests;
@@ -802,9 +186,11 @@ mod ambient_widget_tests;
 mod batch4_tests;
 mod batch5_tests;
 mod camera_tests;
+mod canvas_tests;
 mod companion_tests;
 mod content_tests;
 mod control_tests;
+mod core_tests;
 mod game_tests;
 mod golive_tests;
 mod journey_tests;
@@ -846,20 +232,20 @@ fn render_doc_screenshots() {
     h.run_steps(4);
     h.render().unwrap().save(out.join("editor.png")).unwrap();
     std::fs::create_dir_all(out.join("steps")).unwrap();
-    for step in super::panels::shell::Step::ALL {
-        h.state_mut().panels.step = step;
-        // Setup shows a projector being set up; the other steps show the surfaces.
-        h.state_mut().editor.selection = match step {
-            super::panels::shell::Step::Setup => Selection::Output("left".into()),
-            super::panels::shell::Step::Map | super::panels::shell::Step::Content => {
-                Selection::Surface {
-                    id: "wall-left".into(),
-                    mask: None,
-                }
-            }
-            super::panels::shell::Step::Show => Selection::None,
+    for ws in super::panels::shell::Workspace::ALL {
+        h.state_mut().panels.workspace = ws;
+        // Rig shows a projector being set up; Design shows surfaces.
+        h.state_mut().editor.selection = match ws {
+            super::panels::shell::Workspace::Rig => Selection::Output("left".into()),
+            super::panels::shell::Workspace::Design => Selection::Surface {
+                id: "wall-left".into(),
+                mask: None,
+            },
+            super::panels::shell::Workspace::Ambient
+            | super::panels::shell::Workspace::Interactive
+            | super::panels::shell::Workspace::Perform => Selection::None,
         };
-        if step == super::panels::shell::Step::Show {
+        if ws == super::panels::shell::Workspace::Perform {
             // A look on every surface and a short running order, the first cue running.
             let e = &mut h.state_mut().editor;
             let look = lumap_core::looks::find("Northern lights").unwrap();
@@ -884,7 +270,7 @@ fn render_doc_screenshots() {
             }
         }
         h.run_steps(4);
-        let name = step.label().to_lowercase();
+        let name = ws.label().to_lowercase();
         h.render()
             .unwrap()
             .save(out.join("steps").join(format!("{name}.png")))
@@ -905,7 +291,10 @@ fn render_doc_screenshots() {
 #[test]
 fn setup_cards_list_projectors_and_add_or_create_them() {
     let mut h = harness(Editor::new(lumap_core::project::Project::default(), None));
-    assert_eq!(h.state().panels.step, super::panels::shell::Step::Setup);
+    assert_eq!(
+        h.state().panels.workspace,
+        super::panels::shell::Workspace::Rig
+    );
     assert!(h.query_by_label("No projectors yet").is_some());
     click(&mut h, "+ projector");
     assert_eq!(h.state().editor.project.outputs.len(), 1);

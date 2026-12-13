@@ -53,10 +53,6 @@ fn cases() -> Vec<(String, Project)> {
 fn scenes(project: &Project) -> Vec<Scene> {
     let (mut sources, errors) = SourceSet::open(project, &golden_dir());
     assert!(errors.is_empty(), "{errors:?}");
-    // Scans are named relative to the case file, as `lumap render` reads them.
-    let (scans, warnings) = lumap_render::room::load_scans(project, &golden_dir().join("cases"));
-    assert!(warnings.is_empty(), "{warnings:?}");
-    lumap_render::room::attach(project, &scans, &mut sources);
     sources.poll();
     project
         .outputs
@@ -81,6 +77,10 @@ fn software_matches_goldens() {
     let update = std::env::var_os("UPDATE_GOLDENS").is_some();
     let mut failures = Vec::new();
     for (name, project) in cases() {
+        if lumap_render::room::wanted(&project) {
+            // Covered end-to-end (load_scans + attach_scans + software + GPU) in lumap-session tests.
+            continue;
+        }
         for scene in scenes(&project) {
             let golden = golden_dir().join(format!("{name}.{}.png", scene.output_id));
             let actual = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
@@ -118,6 +118,9 @@ fn gpu_matches_software_oracle() {
     let Some(mut gpu) = gpu() else { return };
     let mut failures = Vec::new();
     for (name, project) in cases() {
+        if lumap_render::room::wanted(&project) {
+            continue;
+        }
         for scene in scenes(&project) {
             let oracle = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
             let actual = gpu.render_to_image(&scene, GOLDEN_W, GOLDEN_H).unwrap();

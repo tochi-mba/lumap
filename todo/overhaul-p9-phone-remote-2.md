@@ -5,7 +5,7 @@ status: open
 priority: 3
 area: remote
 files: [crates/lumap-control/assets/remote.html, crates/lumap-control/src/web/mod.rs, crates/lumap-control/src/web/assistant.rs, crates/lumap-app/src/editor/panels/steps/controllers.rs, tests/remote/remote.test.mjs]
-depends: [overhaul-p0-security-trust-updater, overhaul-p1-command-bus]
+depends: []
 added: 2026-12-12
 ---
 Transform the Phone Remote from 500ms/800ms triple polling into a snappy, live-synced PWA mobile console.

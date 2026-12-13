@@ -26,6 +26,7 @@ pub const CRATE_FLOORS: &[(&str, u64)] = &[
     ("lumap-sources", 6_000),
     ("lumap-control", 7_000),
     ("lumap-render", 7_000),
+    ("lumap-session", 6_000),
     ("lumap-app", 6_000),
 ];
 
@@ -338,6 +339,7 @@ mod tests {
             mk("crates/lumap-sources/src/lib.rs", 3_800, 5_000),
             mk("crates/lumap-control/src/lib.rs", 3_800, 5_000),
             mk("crates/lumap-render/src/lib.rs", 3_800, 5_000),
+            mk("crates/lumap-session/src/lib.rs", 3_500, 5_000),
             mk("crates/lumap-app/src/lib.rs", 3_500, 5_000),
         ];
         assert!(problems(&passing).is_empty(), "{:?}", problems(&passing));

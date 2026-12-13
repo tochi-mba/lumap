@@ -3,6 +3,7 @@
 use super::*;
 use crate::params::{ParamAddress, ParamPatch};
 use crate::project::demo_project;
+use crate::Project;
 
 fn with_pieces() -> Project {
     let mut p = demo_project();

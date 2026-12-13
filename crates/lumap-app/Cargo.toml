@@ -15,10 +15,10 @@ path = "src/main.rs"
 
 [features]
 default = []
-# Spout receiver (Windows). Forwarded to lumap-sources.
-spout = ["lumap-sources/spout"]
-# Bundled MediaPipe hand models through lumap-vision.
-hands = ["lumap-vision/hands"]
+# Spout receiver (Windows). Forwarded to lumap-sources and lumap-session.
+spout = ["lumap-sources/spout", "lumap-session/spout"]
+# Bundled MediaPipe hand models through lumap-vision and lumap-session.
+hands = ["lumap-vision/hands", "lumap-session/hands"]
 
 [dependencies]
 lumap-core.workspace = true
@@ -26,6 +26,7 @@ lumap-render.workspace = true
 lumap-sources.workspace = true
 lumap-control.workspace = true
 lumap-vision.workspace = true
+lumap-session.workspace = true
 wgpu.workspace = true
 winit.workspace = true
 eframe.workspace = true

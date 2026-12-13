@@ -182,9 +182,8 @@ fn actioncam_backend_reports_clear_busy_error_when_another_client_holds_camera()
         gpsocket_port: gp_port,
         ..Default::default()
     });
-    let err = match backend.open("actioncam://127.0.0.1", &CaptureSettings::default()) {
-        Ok(_) => panic!("expected busy error"),
-        Err(e) => e,
+    let Err(err) = backend.open("actioncam://127.0.0.1", &CaptureSettings::default()) else {
+        panic!("expected busy error")
     };
     assert!(
         err.to_string().contains(ACTIONCAM_BUSY_MSG),

@@ -14,6 +14,8 @@ use lumap_core::warp::WarpKind;
 pub const GRAB_RADIUS: f32 = 10.0;
 /// Pixel distance within which snapping engages.
 pub const SNAP_RADIUS: f32 = 8.0;
+/// Window within which consecutive arrow-key nudges on the same handle coalesce into one undo step.
+pub const NUDGE_COALESCE_WINDOW: std::time::Duration = std::time::Duration::from_millis(600);
 
 /// Which handle is being dragged.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,6 +39,8 @@ pub struct HandleState {
     pub grid: u32,
     /// The projector's scan: corners snap to the real corners and edges it found.
     pub wall: Option<std::sync::Arc<super::scan::ScanData>>,
+    /// Last arrow-key nudge handle & timestamp for coalescing rapid nudges.
+    pub last_nudge: Option<(Handle, std::time::Instant)>,
 }
 
 /// Maps normalised output space onto a screen rectangle.
@@ -199,15 +203,8 @@ pub fn contains(warp: &WarpKind, p: Vec2) -> bool {
 
 /// Colour used to outline and identify an output, by its index in the project.
 pub fn output_color(index: usize) -> Color32 {
-    const PALETTE: [Color32; 6] = [
-        Color32::from_rgb(90, 200, 255),
-        Color32::from_rgb(255, 170, 60),
-        Color32::from_rgb(120, 230, 120),
-        Color32::from_rgb(255, 110, 180),
-        Color32::from_rgb(220, 220, 90),
-        Color32::from_rgb(180, 140, 255),
-    ];
-    PALETTE[index % PALETTE.len()]
+    let palette = crate::theme::TOKENS.surface_accents;
+    palette[index % palette.len()]
 }
 
 /// Draws the grid, the outlines of every surface on the output (selected one highlighted),
@@ -306,6 +303,7 @@ pub fn interact(
     }
     if response.dragged() {
         if let (Some(h), Some(pos)) = (state.active, pointer) {
+            state.last_nudge = None;
             let delta = map.delta(response.drag_delta());
             let mut p = map.to_norm(pos);
             if state.snap && !alt {
@@ -317,19 +315,27 @@ pub fn interact(
     }
     if response.drag_stopped() {
         state.active = None;
+        state.last_nudge = None;
         editor.commit();
     }
     if response.clicked() {
         if let Some(h) = pointer.and_then(|pos| pick(map, &list, pos, GRAB_RADIUS)) {
+            if state.active != Some(h) {
+                flush_expired_nudge(editor, state, std::time::Instant::now());
+                state.last_nudge = None;
+            }
             state.active = Some(h);
         } else {
+            flush_expired_nudge(editor, state, std::time::Instant::now());
             state.active = None;
+            state.last_nudge = None;
             handle_select_click(editor, response, map, &surfaces);
         }
     }
 
     // Arrow-key nudging of the active handle: 1 px, Shift ×10, Alt ×0.1.
     let mut readout = None;
+    let now = std::time::Instant::now();
     if let Some(h) = state.active {
         let step = if shift {
             10.0
@@ -367,15 +373,53 @@ pub fn interact(
             .unwrap_or_default();
         if dx != 0.0 || dy != 0.0 {
             let delta = Vec2::new(f64::from(dx) / output_px.0, f64::from(dy) / output_px.1);
-            apply_move(editor, &id, &warp, mask_ref, h, current + delta, delta);
-            editor.commit();
+            nudge_handle(editor, state, &id, &warp, mask_ref, h, current, delta, now);
+        } else {
+            flush_expired_nudge(editor, state, now);
         }
         readout = Some((
             h,
             Vec2::new(current.x * output_px.0, current.y * output_px.1),
         ));
+    } else {
+        flush_expired_nudge(editor, state, now);
     }
     readout
+}
+
+/// Applies one arrow-key nudge and coalesces rapid consecutive presses on the same handle within
+/// [`NUDGE_COALESCE_WINDOW`].
+#[allow(clippy::too_many_arguments)]
+pub fn nudge_handle(
+    editor: &mut Editor,
+    state: &mut HandleState,
+    surface: &str,
+    warp: &WarpKind,
+    mask: Option<&Mask>,
+    h: Handle,
+    current: Vec2,
+    delta: Vec2,
+    now: std::time::Instant,
+) {
+    if let Some((prev_h, prev_at)) = state.last_nudge {
+        if prev_h != h || now.saturating_duration_since(prev_at) > NUDGE_COALESCE_WINDOW {
+            editor.commit();
+        }
+    }
+    apply_move(editor, surface, warp, mask, h, current + delta, delta);
+    state.last_nudge = Some((h, now));
+}
+
+/// Commits any pending nudge step once [`NUDGE_COALESCE_WINDOW`] has elapsed or the handle changed.
+pub fn flush_expired_nudge(editor: &mut Editor, state: &mut HandleState, now: std::time::Instant) {
+    if let Some((prev_h, prev_at)) = state.last_nudge {
+        if state.active != Some(prev_h)
+            || now.saturating_duration_since(prev_at) > NUDGE_COALESCE_WINDOW
+        {
+            editor.commit();
+            state.last_nudge = None;
+        }
+    }
 }
 
 /// A plain click on a surface's outline selects it (topmost first); Shift extends.
@@ -530,9 +574,9 @@ pub fn draw_wireframe(
     }
     for (i, m) in masks.iter().enumerate() {
         let c = if selected_mask == Some(i) {
-            Color32::from_rgb(255, 160, 60)
+            crate::theme::WARNING
         } else {
-            Color32::from_rgba_unmultiplied(255, 160, 60, 110)
+            crate::theme::WARNING.linear_multiply(0.45)
         };
         let n = m.points.len();
         for k in 0..n {
@@ -582,193 +626,5 @@ pub fn draw_identify(
 }
 
 #[cfg(test)]
-#[allow(clippy::float_cmp, clippy::unwrap_used)]
-mod tests {
-    use super::*;
-    use lumap_core::warp::{BezierMesh, Quad};
-
-    fn map() -> Mapping {
-        Mapping {
-            rect: Rect::from_min_size(Pos2::new(10.0, 20.0), EVec2::new(200.0, 100.0)),
-        }
-    }
-
-    #[test]
-    fn mapping_round_trips() {
-        let m = map();
-        let p = Vec2::new(0.25, 0.5);
-        let s = m.to_screen(p);
-        assert_eq!(s, Pos2::new(60.0, 70.0));
-        let back = m.to_norm(s);
-        assert!((back.x - 0.25).abs() < 1e-6 && (back.y - 0.5).abs() < 1e-6);
-        let d = m.delta(EVec2::new(20.0, 10.0));
-        assert!((d.x - 0.1).abs() < 1e-6 && (d.y - 0.1).abs() < 1e-6);
-        let zero = Mapping {
-            rect: Rect::from_min_size(Pos2::ZERO, EVec2::ZERO),
-        };
-        assert!(zero.to_norm(Pos2::new(1.0, 1.0)).is_finite());
-    }
-
-    #[test]
-    fn handles_and_picking() {
-        let quad = WarpKind::Quad(Quad::full_frame());
-        let list = handles(&quad, None);
-        assert_eq!(list.len(), 4);
-        assert_eq!(
-            handles(&WarpKind::Bezier(BezierMesh::flat(1, 1).unwrap()), None).len(),
-            16
-        );
-        let mask = Mask::hole(vec![
-            Vec2::new(0.1, 0.1),
-            Vec2::new(0.9, 0.1),
-            Vec2::new(0.5, 0.9),
-        ]);
-        assert_eq!(handles(&quad, Some(&mask)).len(), 3);
-        let m = Mapping {
-            rect: Rect::from_min_size(Pos2::ZERO, EVec2::new(100.0, 100.0)),
-        };
-        assert_eq!(
-            pick(&m, &list, Pos2::new(97.0, 2.0), GRAB_RADIUS),
-            Some(Handle::Warp(1))
-        );
-        assert_eq!(pick(&m, &list, Pos2::new(50.0, 50.0), GRAB_RADIUS), None);
-        assert_eq!(
-            pick(&m, &list, Pos2::new(50.0, 50.0), 1000.0),
-            Some(Handle::Warp(0))
-        );
-    }
-
-    #[test]
-    fn snapping() {
-        let m = Mapping {
-            rect: Rect::from_min_size(Pos2::ZERO, EVec2::new(1000.0, 500.0)),
-        };
-        let s = snap(&m, Vec2::new(0.004, 0.49), 0, SNAP_RADIUS);
-        assert_eq!(s, Vec2::new(0.0, 0.5), "edge and centre within 8 px");
-        let s = snap(&m, Vec2::new(0.3, 0.3), 0, SNAP_RADIUS);
-        assert_eq!(s, Vec2::new(0.3, 0.3), "nothing near");
-        let s = snap(&m, Vec2::new(0.303, 0.3), 10, SNAP_RADIUS);
-        assert_eq!(s.x, 0.3, "grid line at 0.3");
-        assert_eq!(
-            snap(&m, Vec2::new(0.303, 0.3), 10, 0.0),
-            Vec2::new(0.303, 0.3),
-            "zero radius never snaps"
-        );
-    }
-
-    #[test]
-    fn moves() {
-        let quad = WarpKind::Quad(Quad::full_frame());
-        let (w, m) = moved(
-            &quad,
-            None,
-            Handle::Warp(2),
-            Vec2::new(0.8, 0.9),
-            Vec2::ZERO,
-        );
-        assert!(m.is_none());
-        let WarpKind::Quad(q) = w.unwrap() else {
-            panic!()
-        };
-        assert_eq!(q.corners[2], Vec2::new(0.8, 0.9));
-        let (w, _) = moved(&quad, None, Handle::All, Vec2::ZERO, Vec2::new(0.1, 0.0));
-        let WarpKind::Quad(q) = w.unwrap() else {
-            panic!()
-        };
-        assert_eq!(q.corners[0], Vec2::new(0.1, 0.0));
-        let bez = WarpKind::Bezier(BezierMesh::flat(1, 1).unwrap());
-        let (w, _) = moved(&bez, None, Handle::Warp(5), Vec2::new(0.5, 0.5), Vec2::ZERO);
-        let WarpKind::Bezier(b) = w.unwrap() else {
-            panic!()
-        };
-        assert_eq!(b.control_points[5], Vec2::new(0.5, 0.5));
-        let (w, _) = moved(&bez, None, Handle::Warp(99), Vec2::ZERO, Vec2::ZERO);
-        assert_eq!(w, Some(bez.clone()));
-        let mask = Mask::hole(vec![
-            Vec2::new(0.1, 0.1),
-            Vec2::new(0.9, 0.1),
-            Vec2::new(0.5, 0.9),
-        ]);
-        let (w, m) = moved(
-            &quad,
-            Some(&mask),
-            Handle::Mask(1),
-            Vec2::new(0.4, 0.4),
-            Vec2::ZERO,
-        );
-        assert!(w.is_none());
-        assert_eq!(m.unwrap().points[1], Vec2::new(0.4, 0.4));
-        let (_, m) = moved(
-            &quad,
-            Some(&mask),
-            Handle::Mask(9),
-            Vec2::new(0.4, 0.4),
-            Vec2::ZERO,
-        );
-        assert_eq!(m.unwrap(), mask);
-        let (_, m) = moved(
-            &quad,
-            Some(&mask),
-            Handle::All,
-            Vec2::ZERO,
-            Vec2::new(0.1, 0.1),
-        );
-        assert_eq!(m.unwrap().points[0], Vec2::new(0.2, 0.2));
-        assert_eq!(
-            moved(&quad, None, Handle::Mask(0), Vec2::ZERO, Vec2::ZERO),
-            (None, None)
-        );
-    }
-
-    #[test]
-    fn containment_and_colours() {
-        let q = WarpKind::Quad(Quad {
-            corners: [
-                Vec2::new(0.2, 0.2),
-                Vec2::new(0.8, 0.2),
-                Vec2::new(0.8, 0.8),
-                Vec2::new(0.2, 0.8),
-            ],
-        });
-        assert!(contains(&q, Vec2::new(0.5, 0.5)));
-        assert!(!contains(&q, Vec2::new(0.1, 0.5)));
-        let b = WarpKind::Bezier(BezierMesh::flat(2, 2).unwrap());
-        assert!(contains(&b, Vec2::new(0.5, 0.5)));
-        assert!(!contains(&b, Vec2::new(1.5, 0.5)));
-        assert_ne!(output_color(0), output_color(1));
-        assert_eq!(output_color(0), output_color(6));
-    }
-
-    #[test]
-    fn mask_handles_project_and_drag_in_surface_uv_space() {
-        let shrunk = WarpKind::Quad(Quad {
-            corners: [
-                Vec2::new(0.2, 0.2),
-                Vec2::new(0.6, 0.2),
-                Vec2::new(0.6, 0.6),
-                Vec2::new(0.2, 0.6),
-            ],
-        });
-        let mask = Mask::hole(vec![
-            Vec2::new(0.25, 0.25),
-            Vec2::new(0.75, 0.25),
-            Vec2::new(0.5, 0.75),
-        ]);
-        let hs = handles(&shrunk, Some(&mask));
-        // UV (0.25, 0.25) inside [0.2..0.6]x[0.2..0.6] lands at output (0.3, 0.3).
-        assert!((hs[0].1.x - 0.3).abs() < 1e-6);
-        assert!((hs[0].1.y - 0.3).abs() < 1e-6);
-
-        // Dragging handle 0 in output space to (0.4, 0.4) lands at UV (0.5, 0.5).
-        let (_, m) = moved(
-            &shrunk,
-            Some(&mask),
-            Handle::Mask(0),
-            Vec2::new(0.4, 0.4),
-            Vec2::ZERO,
-        );
-        let pt = m.unwrap().points[0];
-        assert!((pt.x - 0.5).abs() < 1e-6);
-        assert!((pt.y - 0.5).abs() < 1e-6);
-    }
-}
+#[path = "handles_tests.rs"]
+mod tests;

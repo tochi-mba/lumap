@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 /// One widget, as the lab's `/lab/ui/tree` reports it.
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Widget {
-    /// Role, e.g. "Button", "TextInput".
+    /// Role, e.g. "Button", "`TextInput`".
     pub role: String,
     /// Accessible name (what tests click by).
     pub label: String,
@@ -31,8 +31,8 @@ impl Widget {
     /// Centre of the widget.
     pub fn centre(&self) -> Pos2 {
         Pos2::new(
-            (self.rect[0] + self.rect[2]) / 2.0,
-            (self.rect[1] + self.rect[3]) / 2.0,
+            f32::midpoint(self.rect[0], self.rect[2]),
+            f32::midpoint(self.rect[1], self.rect[3]),
         )
     }
 }
@@ -259,7 +259,7 @@ fn button(pos: Pos2, pressed: bool) -> Event {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
 

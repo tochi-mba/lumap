@@ -4,7 +4,7 @@ title: Migrate Jukebox to MixedAudioOut, add drag-drop audio, persisted Score ti
 status: open
 priority: 3
 area: show
-files: [crates/lumap-app/src/editor/jukebox.rs, crates/lumap-app/src/editor/showmaker.rs, crates/lumap-app/src/editor/state/music.rs, crates/lumap-app/src/editor/panels/steps/soundtrack.rs, crates/lumap-app/src/editor/panels/steps/playlist.rs, crates/lumap-core/src/playlist.rs, crates/lumap-sources/src/audio/mixer.rs]
+files: [crates/lumap-sources/src/jukebox.rs, crates/lumap-sources/src/showmaker.rs, crates/lumap-session/src/state/music.rs, crates/lumap-app/src/editor/panels/steps/soundtrack.rs, crates/lumap-app/src/editor/panels/steps/playlist.rs, crates/lumap-core/src/playlist.rs, crates/lumap-sources/src/audio/mixer.rs]
 depends: [overhaul-p7-perform-console-livelock]
 added: 2026-12-12
 ---

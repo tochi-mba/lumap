@@ -162,8 +162,8 @@ impl Report {
                     .map(|(i, c)| {
                         let name = names.get(i).cloned().unwrap_or_default();
                         let moved = s.shifts.get(i).map_or(0.0, Shift::largest);
-                        match c.reading() {
-                            Some(r) => json!({
+                        if let Some(r) = c.reading() {
+                            json!({
                                 "side": i, "name": name, "measured": true,
                                 "offset": round1(r.median),
                                 "ends": r.ends.map(|(a, b)| [round1(a), round1(b)]),
@@ -171,12 +171,11 @@ impl Report {
                                 "samples": r.samples.len(),
                                 "within": r.worst <= self.tolerance,
                                 "move_px": round1(moved),
-                            }),
-                            None => {
-                                let why = c.why().unwrap_or(align::Why::NoLine);
-                                json!({ "side": i, "name": name, "measured": false,
-                                        "why": why.code(), "reason": why.text() })
-                            }
+                            })
+                        } else {
+                            let why = c.why().unwrap_or(align::Why::NoLine);
+                            json!({ "side": i, "name": name, "measured": false,
+                                    "why": why.code(), "reason": why.text() })
                         }
                     })
                     .collect();
@@ -218,7 +217,7 @@ pub struct Align {
     /// The worst side of each round, for the auto mode's story.
     pub history: Vec<f64>,
     /// The sheet's picture of each projector's photo.
-    pub textures: Vec<(String, eframe::egui::TextureHandle)>,
+    pub textures: Vec<(String, egui::TextureHandle)>,
     /// Which projector's photo the sheet shows.
     pub shown: usize,
     /// The tolerance, camera pixels.

@@ -61,8 +61,8 @@ fn push_unique(out: &mut Vec<CameraInfo>, name: &str, id: &str) {
 ///
 /// Reads both layouts ffmpeg has used: the current one, where each device line ends in its
 /// media types (`"Integrated Camera" (video)`), and the older one, where devices sit under
-/// "DirectShow video devices" and "DirectShow audio devices" headings. Audio devices, devices
-/// with no video, and the "Alternative name" lines are skipped. On DirectShow the name is also
+/// "`DirectShow` video devices" and "`DirectShow` audio devices" headings. Audio devices, devices
+/// with no video, and the "Alternative name" lines are skipped. On `DirectShow` the name is also
 /// the id ffmpeg opens (`-i video=<name>`).
 pub fn parse_dshow(stderr: &str) -> Vec<CameraInfo> {
     let mut out = Vec::new();
@@ -97,7 +97,7 @@ pub fn parse_dshow(stderr: &str) -> Vec<CameraInfo> {
 
 /// Cameras in the stderr of `ffmpeg -f avfoundation -list_devices true -i ""`.
 ///
-/// Only the "AVFoundation video devices" section counts, and the screens it also lists
+/// Only the "`AVFoundation` video devices" section counts, and the screens it also lists
 /// ("Capture screen 0") are left out because they are not cameras. The id is the device's
 /// index, which ffmpeg opens as `-i <index>:none`.
 pub fn parse_avfoundation(stderr: &str) -> Vec<CameraInfo> {
@@ -127,7 +127,7 @@ pub fn parse_avfoundation(stderr: &str) -> Vec<CameraInfo> {
     out
 }
 
-/// The number in `.../videoN`, if the path names a Video4Linux node.
+/// The number in `.../videoN`, if the path names a `Video4Linux` node.
 fn video_node_number(path: &str) -> Option<u64> {
     let name = path.rsplit(['/', '\\']).next()?;
     let digits = name.strip_prefix("video")?;

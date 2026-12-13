@@ -2,9 +2,10 @@
 //! look stored as a new cue, and one card per cue that you click to select, drag by its dots to
 //! reorder and right-click for more.
 
+use super::super::super::canvas::CanvasState;
 use super::super::super::state::Transport;
 use super::super::super::Editor;
-use super::super::{draft_field, Actions, PanelState};
+use super::super::{draft_field, Actions, PanelState, PerformTab};
 use eframe::egui::{self, RichText, Sense, Stroke};
 use lumap_core::cues::start_times;
 use lumap_core::soundtrack::clock;
@@ -36,20 +37,36 @@ pub fn run_line(t: &Transport) -> String {
     }
 }
 
-/// The left panel on Show.
+/// The left panel on Show (Perform): switchable between Cues and the Scene Outliner.
 pub fn cue_list(
     ui: &mut egui::Ui,
     editor: &mut Editor,
+    canvas: &CanvasState,
     state: &mut PanelState,
     actions: &mut Actions,
     now: f64,
 ) {
     let vp = ui.ctx().content_rect();
     egui::Panel::left("lumap-cues")
-        .default_size((vp.width() * 0.26).clamp(230.0, 310.0))
-        .size_range(210.0..=(vp.width() * 0.42).max(240.0))
+        .default_size((vp.width() * 0.22).clamp(165.0, 300.0))
+        .size_range(155.0..=(vp.width() * 0.38).max(190.0))
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
+            ui.horizontal(|ui| {
+                let cues_active = state.perform_tab == PerformTab::Cues;
+                if ui.selectable_label(cues_active, "Cues").clicked() {
+                    state.perform_tab = PerformTab::Cues;
+                }
+                let layers_active = state.perform_tab == PerformTab::Layers;
+                if ui.selectable_label(layers_active, "Layers").clicked() {
+                    state.perform_tab = PerformTab::Layers;
+                }
+            });
+            ui.separator();
+            if state.perform_tab == PerformTab::Layers {
+                super::outliner::scene_outliner(ui, editor, canvas, state, 28.0);
+                return;
+            }
             ui.horizontal_wrapped(|ui| {
                 ui.heading("Cues");
                 let n = editor.project.cues.len();
@@ -111,6 +128,7 @@ pub fn cue_list(
 }
 
 /// GO, as big as the panel is wide, with what it will fade to under it, and the running fade.
+#[allow(clippy::too_many_lines)]
 fn go_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
     let cues = &editor.project.cues;
     let next = editor.cues.next_index(cues.len());
@@ -185,7 +203,7 @@ fn go_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
         }
     });
     if cd_changed {
-        editor.edit(move |p| p.countdown = cd);
+        editor.edit_named("Edit countdown", move |p| p.countdown = cd);
     }
     let running = editor.transport(now);
     if let Some(t) = &running {
@@ -305,6 +323,7 @@ fn store_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
 
 /// One cue: grip, number, title, when it goes (or its fade), its own GO; the selected one
 /// opens to edit. `at` is its time on the show's timeline when the list runs itself up to it.
+#[allow(clippy::too_many_lines)]
 fn card(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -382,7 +401,7 @@ fn card(
                         egui::WidgetInfo::labeled(egui::Role::ColorWell, true, color_label.clone())
                     });
                     if sw_r.changed() {
-                        editor.edit(move |p| {
+                        editor.edit_named("Edit cue lamp colour", move |p| {
                             if let Some(c) = p.cues.get_mut(i) {
                                 c.values.insert(
                                     "/lightbar/r".into(),
@@ -543,7 +562,7 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
             .labelled_by(label.id)
             .changed()
         {
-            editor.edit(move |p| {
+            editor.edit_named("Edit cue fade", move |p| {
                 if let Some(c) = p.cues.get_mut(i) {
                     c.fade_seconds = fade;
                 }
@@ -558,7 +577,7 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
             .on_hover_text("The next cue goes without GO, this long after this one")
             .changed()
         {
-            editor.edit(move |p| {
+            editor.edit_named("Toggle cue follow", move |p| {
                 if let Some(c) = p.cues.get_mut(i) {
                     c.follow_seconds = follows.then_some(wait);
                 }
@@ -577,7 +596,7 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
                 .labelled_by(label.id)
                 .changed()
             {
-                editor.edit(move |p| {
+                editor.edit_named("Edit cue follow", move |p| {
                     if let Some(c) = p.cues.get_mut(i) {
                         c.follow_seconds = Some(wait);
                     }

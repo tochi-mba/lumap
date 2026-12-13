@@ -1,0 +1,232 @@
+//! Shared inspector widgets, source descriptions, shortcut reference table, and drop overlay.
+
+use super::super::Editor;
+use super::PanelState;
+use eframe::egui::{self, Color32};
+use lumap_core::project::{SourceKind, TestPattern};
+
+pub(in crate::editor::panels) fn describe(kind: &SourceKind) -> String {
+    match kind {
+        SourceKind::TestPattern { pattern } => match pattern {
+            TestPattern::Grid => "grid test pattern".to_string(),
+            TestPattern::Bars => "colour bars test pattern".to_string(),
+            TestPattern::Checker => "checker test pattern".to_string(),
+            TestPattern::Ramp => "grey ramp test pattern".to_string(),
+        },
+        SourceKind::Solid { color } => {
+            format!("solid {:.2} {:.2} {:.2}", color[0], color[1], color[2])
+        }
+        SourceKind::Image { path } => format!("image {path}"),
+        SourceKind::Spout { sender } => format!(
+            "spout {}",
+            if sender.is_empty() {
+                "(active)"
+            } else {
+                sender
+            }
+        ),
+        SourceKind::Video { path, playback } => format!(
+            "video {path}{}",
+            if playback.paused { " (paused)" } else { "" }
+        ),
+        SourceKind::Sequence { path, .. } => format!("sequence {path}"),
+        SourceKind::Generator { pattern, .. } => format!("{} generator", pattern.label()),
+        SourceKind::Camera { device } => format!(
+            "camera {}",
+            if device.is_empty() {
+                "(the show's camera)"
+            } else {
+                device
+            }
+        ),
+        SourceKind::Room {
+            projector, effect, ..
+        } => format!("{} on {projector}", effect.label()),
+        SourceKind::Paint {
+            projector, brush, ..
+        } => format!("{} paint on {projector}", brush.label()),
+        SourceKind::Clock { face, .. } => format!("clock, {}", face.label().to_lowercase()),
+        SourceKind::Notifications { .. } => "the computer's notifications".to_string(),
+        SourceKind::NoticeGlow { .. } => "a glow at each notification".to_string(),
+        SourceKind::DeviceStatus(d) => format!("device status, {}", d.style.name()),
+        SourceKind::NowPlaying(np) => format!("now playing, {}", np.style.name()),
+        SourceKind::RoomView { content } => format!("{content} over the room"),
+        SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
+        SourceKind::Pet(pet) => format!("Mote pet ({})", pet.pose.label()),
+        SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
+        SourceKind::Widget(w) => format!("{} widget", w.kind.label()),
+    }
+}
+
+/// A one-line field that edits a copy of `current` and hands back the new text once, when the
+/// field loses focus (Enter, Tab or a click elsewhere) with something changed. Until something
+/// is typed the field shows `current`, so undo and changes made elsewhere show up. `key` says
+/// whose copy `draft` holds; one field is typed in at a time, so the panels share one draft.
+pub(in crate::editor::panels) fn draft_field(
+    ui: &mut egui::Ui,
+    draft: &mut Option<(String, String)>,
+    key: &str,
+    current: &str,
+    width: f32,
+    hint: &str,
+) -> (egui::Response, Option<String>) {
+    let mine = draft.as_ref().is_some_and(|(k, _)| k == key);
+    let mut text = match draft {
+        Some((_, t)) if mine => t.clone(),
+        _ => current.to_string(),
+    };
+    let w = width.min(ui.available_width().max(40.0));
+    let r = ui.add(
+        egui::TextEdit::singleline(&mut text)
+            .desired_width(w)
+            .hint_text(hint),
+    );
+    if r.changed() {
+        *draft = Some((key.to_string(), text.clone()));
+    }
+    let mut done = None;
+    if r.lost_focus() && mine {
+        if text != current {
+            done = Some(text);
+        }
+        *draft = None;
+    }
+    (r, done)
+}
+
+/// Inline id editor shared by the inspectors. Returns true when a rename happened.
+pub(in crate::editor::panels) fn rename_box(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    id: &str,
+) -> bool {
+    let mut renamed = false;
+    ui.horizontal(|ui| {
+        let label = ui.label("Name");
+        let editing = state.rename.as_ref().is_some_and(|(orig, _)| orig == id);
+        let mut text = if editing {
+            state
+                .rename
+                .as_ref()
+                .map(|(_, t)| t.clone())
+                .unwrap_or_default()
+        } else {
+            id.to_string()
+        };
+        let w = (ui.available_width() - 8.0).clamp(80.0, 220.0);
+        let r = ui
+            .add(egui::TextEdit::singleline(&mut text).desired_width(w))
+            .labelled_by(label.id);
+        if r.changed() {
+            state.rename = Some((id.to_string(), text.clone()));
+        }
+        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        if (enter || (r.lost_focus() && editing)) && text != id {
+            let clean: String = text.split_whitespace().collect::<Vec<_>>().join("-");
+            if clean != id {
+                match editor.rename(id, &clean) {
+                    Ok(()) => {
+                        state.error = None;
+                        renamed = true;
+                    }
+                    Err(e) => state.error = Some(e),
+                }
+            }
+            state.rename = None;
+        }
+    });
+    renamed
+}
+
+/// The cheat sheet, grouped the way the work goes: everywhere, then step by step.
+pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Everywhere",
+        &[
+            ("Ctrl+K", "Command palette (jump to anything)"),
+            (
+                "1–5 / Ctrl+1–5",
+                "Rig / Design / Ambient / Interactive / Perform",
+            ),
+            ("Ctrl+Z", "Undo"),
+            ("Ctrl+Y / Ctrl+Shift+Z", "Redo"),
+            ("Ctrl+N / Ctrl+O", "New / open show"),
+            ("Ctrl+S / Ctrl+Shift+S", "Save / save as"),
+            ("B", "Blackout"),
+            ("A", "Show or hide the ambient scene"),
+            ("M", "Ambient sound on and off"),
+            ("R", "Record the show (twice to stop when live)"),
+            ("? / F1", "This list"),
+        ],
+    ),
+    (
+        "Rig",
+        &[
+            ("I", "Identify: flash each projector's name on its wall"),
+            ("T", "Stage view: every placed projector on the desktop"),
+            (
+                "Alt+[ / Alt+]",
+                "Blend gamma of the shown projector down / up (gamma match)",
+            ),
+        ],
+    ),
+    (
+        "Design",
+        &[
+            (
+                "Drag handle",
+                "Move a corner, control point or cut-out point",
+            ),
+            ("Shift+drag", "Move the whole surface or cut-out"),
+            (
+                "Arrows",
+                "Nudge the active handle by 1 px (Shift ×10, Alt ×0.1)",
+            ),
+            ("Click surface", "Select it (Shift adds to the selection)"),
+            ("Scroll / middle-drag", "Zoom and pan the canvas, 0 fits"),
+            ("G / S", "Grid / snapping"),
+            ("L", "Lock or unlock the selected surface"),
+            (
+                "Ctrl+[ / Ctrl+]",
+                "Send surface backward / bring forward (Shift: back / front)",
+            ),
+            ("Ctrl+D", "Duplicate the selected surface"),
+            ("Delete / Backspace", "Delete the selection"),
+        ],
+    ),
+    (
+        "Perform",
+        &[
+            ("Space", "GO: fade to the next cue"),
+            ("F10", "Go live without the check"),
+            ("Escape twice", "Leave show mode"),
+        ],
+    ),
+    (
+        "Built-in game mode",
+        &[
+            ("Left / Right or A / D", "Move paddle / ship"),
+            ("Space", "Launch ball / fire"),
+            ("R", "Restart game"),
+            ("Escape", "Stop game"),
+        ],
+    ),
+];
+
+/// Overlay while files hover over the window.
+pub fn drop_overlay(ctx: &egui::Context) {
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::unique("drop-overlay"),
+    ));
+    let rect = ctx.content_rect();
+    painter.rect_filled(rect, 0.0, Color32::from_black_alpha(140));
+    painter.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "Drop to add to the show",
+        egui::FontId::new(28.0, crate::theme::strong_family()),
+        crate::theme::TEXT,
+    );
+}

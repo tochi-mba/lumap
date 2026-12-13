@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 /// Renders the top-bar Lab pill (using `SIGNAL` tone) and, when clicked open, the activity
 /// popover with Pause/Resume and the last 50 recorded lab entries.
+#[allow(clippy::too_many_lines)]
 pub fn pill_and_popover(ui: &mut egui::Ui, state: &mut PanelState, now: Instant) {
     if !state.lab.active {
         return;

@@ -6,21 +6,12 @@ use super::scan::{self, Kind, Phase, ScanSession};
 use super::vision::{self, ShadowInput, Vision, Wants};
 use super::{panels, Editor, LumapApp};
 use eframe::egui;
-use lumap_core::cammap::{CamEvent, CamKey, Gesture};
+use lumap_core::cammap::{CamEvent, CamKey};
 use lumap_core::geom::Vec2;
-use lumap_core::midimap::MidiMode;
-use lumap_core::project::SourceKind;
-use lumap_core::warp::WarpKind;
+use lumap_core::style_pack::{PackStyle, RoomColour};
 use lumap_sources::live_input::awake::Awake;
-use lumap_vision::Gray;
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
-
-/// How often shadow inputs (what each projector shows, as the camera should see it) refresh.
-const SHADOW_EVERY: Duration = Duration::from_millis(150);
-/// How close (normalised) a pinch must be to a corner to grab it.
-const GRAB: f64 = 0.04;
 
 /// What a use of the camera hears while it is held off.
 pub const BUSY: &str =
@@ -28,6 +19,7 @@ pub const BUSY: &str =
 
 /// Camera state the app keeps between frames.
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct LiveState {
     /// Last camera readings, for Camera learn edges.
     pub(super) previous: Vec<CamEvent>,
@@ -103,11 +95,9 @@ pub struct LiveState {
     /// Multi-show playlist coordinator state.
     pub(crate) playlist: super::playlist::PlaylistState,
     /// Latest camera glare / stray-light reports keyed by projector id.
-    pub(crate) glare_reports: std::collections::HashMap<String, lumap_vision::glare::GlareReport>,
+    pub(crate) glare_reports: HashMap<String, lumap_vision::glare::GlareReport>,
     /// Moved-projector alert and redesign proposals when an anchored piece fell off.
     pub(crate) moved_alert: Option<super::follow::MovedAlert>,
-    /// Periodic projector-follow timer state.
-    pub(crate) follow_watch: super::follow::FollowWatch,
     /// Dockable Claude assistant sidecar bridge state.
     pub(crate) assistant: super::assistant::AssistantState,
     /// Non-blocking microphone wake-word & STT bridge for AI Companion.
@@ -115,7 +105,7 @@ pub struct LiveState {
     /// Non-blocking retro game sound-effect synthesizer/player for Room Breaker.
     pub(crate) game_sfx: super::game_sfx::GameSfxPlayer,
     /// Cached perceptual wall colour `(scan_ptr, RoomColour)` for `sync_ambient_room_light`.
-    pub(crate) room_colour_cache: Option<(usize, lumap_core::style_pack::RoomColour)>,
+    pub(crate) room_colour_cache: Option<(usize, RoomColour)>,
 }
 
 impl LumapApp {
@@ -185,33 +175,6 @@ impl LumapApp {
                 }
             }
         }
-    }
-
-    /// Resolves the device name configured for `role` (`Main`, `SecondView`, `AudienceView`,
-    /// `Drawing`, `FilmOnly`), returning `None` if unassigned or held busy.
-    pub(crate) fn camera_for_role(
-        &mut self,
-        role: lumap_core::project::CameraRole,
-    ) -> Option<String> {
-        let slot_match = self
-            .editor
-            .project
-            .camera
-            .views
-            .iter()
-            .find(|v| v.role == role)
-            .map(|v| (v.id.clone(), v.kind.device_name().to_string()));
-        if let Some((id, dev)) = slot_match {
-            if self.camera_is_busy(&id) || self.camera_is_busy(&dev) {
-                return None;
-            }
-            return self.camera.resolve_kept(&dev);
-        }
-        let chosen = self.editor.project.camera.camera_for(role)?;
-        if self.camera_is_busy(&chosen) {
-            return None;
-        }
-        self.camera.resolve_kept(&chosen)
     }
 
     /// The show's camera (its choice, or the first one), if there is a camera at all. `None`
@@ -371,6 +334,7 @@ impl LumapApp {
     }
 
     /// Ticks the running scan; when it ends, adopts it into the show and records the outcome.
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn tick_scan(&mut self, now: Instant) {
         self.editor
             .scans
@@ -455,7 +419,7 @@ impl LumapApp {
                 }))
             }
             Phase::Failed(e) => {
-                self.editor.status = e.clone();
+                self.editor.status.clone_from(&e);
                 Err(e)
             }
             Phase::Cancelled => Err("The scan was cancelled.".into()),
@@ -598,9 +562,9 @@ impl LumapApp {
         self.watch_camera(now);
         self.followed_camera();
         self.tick_vision(now);
-        let shared = self.vision.as_ref().map(vision::Vision::shared);
+        let shared = self.vision.as_ref().map(Vision::shared);
         self.room.sync(&mut self.editor, shared.as_ref());
-        self.panels.seen = self.vision.as_ref().map(vision::Vision::seen);
+        self.panels.seen = self.vision.as_ref().map(Vision::seen);
         let now_secs = self.editor.sources.time();
         self.editor
             .tick_companion(now, now_secs, self.panels.seen.as_ref());
@@ -763,7 +727,6 @@ impl LumapApp {
             .map(|r| LightAdaptation::for_luma(r.luma));
         self.editor.sources.set_room_light(adapt);
 
-        use lumap_core::style_pack::{PackStyle, RoomColour};
         let room_colour = self.editor.scans.ready().into_iter().next().and_then(|s| {
             let ptr = std::sync::Arc::as_ptr(&s) as usize;
             if let Some((_, colour)) = self.live.room_colour_cache.filter(|(c, _)| *c == ptr) {

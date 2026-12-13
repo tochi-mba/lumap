@@ -1,0 +1,554 @@
+//! Editor state and every edit operation, kept free of egui so it can be tested headless.
+
+use crate::autosave::{self, Autosave};
+use lumap_control::feedback::OscFeedback;
+use lumap_control::midi::MidiListener;
+use lumap_control::web::RemoteServer;
+use lumap_control::OscServer;
+use lumap_core::project::{Crop, Playback, Project, SourceKind};
+use lumap_core::undo::{Command, History};
+use lumap_core::{
+    cues::CueRunner,
+    mask::Mask,
+    midimap::{MidiEvent, MidiMode},
+    warp::WarpKind,
+};
+use lumap_render::scene::MaskCache;
+use lumap_sources::live_input::camera::{self, CameraBackend};
+use lumap_sources::SourceSet;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Instant;
+
+/// What the inspector shows.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Selection {
+    /// Nothing; the show panel is shown.
+    #[default]
+    None,
+    /// An output.
+    Output(String),
+    /// A surface, and optionally one of its masks.
+    Surface {
+        /// Surface id.
+        id: String,
+        /// Selected mask index.
+        mask: Option<usize>,
+    },
+    /// A source.
+    Source(String),
+}
+
+/// Replaces a surface's whole warp or mask list; coalesces while a handle is dragged.
+#[derive(Debug, Clone)]
+pub struct SetGeometry {
+    /// Surface id.
+    pub surface: String,
+    /// Which geometry.
+    pub what: GeometryKind,
+    /// Before.
+    pub before: Geometry,
+    /// After.
+    pub after: Geometry,
+}
+
+/// Which part of a surface a [`SetGeometry`] edits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GeometryKind {
+    /// The warp.
+    Warp,
+    /// The masks.
+    Masks,
+    /// The source crop.
+    Crop,
+}
+
+/// Payload of a [`SetGeometry`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum Geometry {
+    /// A warp.
+    Warp(WarpKind),
+    /// A mask list.
+    Masks(Vec<Mask>),
+    /// A crop rectangle.
+    Crop(Crop),
+}
+
+impl Command<Project> for SetGeometry {
+    fn apply(&self, p: &mut Project) {
+        if let Some(s) = p.surface_mut(&self.surface) {
+            match &self.after {
+                Geometry::Warp(w) => s.warp.clone_from(w),
+                Geometry::Masks(m) => s.masks.clone_from(m),
+                Geometry::Crop(c) => s.crop = *c,
+            }
+        }
+    }
+    fn revert(&self, p: &mut Project) {
+        if let Some(s) = p.surface_mut(&self.surface) {
+            match &self.before {
+                Geometry::Warp(w) => s.warp.clone_from(w),
+                Geometry::Masks(m) => s.masks.clone_from(m),
+                Geometry::Crop(c) => s.crop = *c,
+            }
+        }
+    }
+    fn coalesce_key(&self) -> Option<String> {
+        Some(format!("geometry:{}:{:?}", self.surface, self.what))
+    }
+    fn merge(&mut self, later: &dyn Command<Project>) -> bool {
+        match later.as_any().downcast_ref::<Self>() {
+            Some(l) if l.surface == self.surface && l.what == self.what => {
+                self.after = l.after.clone();
+                true
+            }
+            _ => false,
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Snapshot command for structural edits (add/remove things): stores whole projects.
+#[derive(Debug, Clone)]
+pub struct Snapshot {
+    pub(super) before: Arc<Project>,
+    pub(super) after: Arc<Project>,
+}
+
+/// Replaces one source's kind in place; coalesces slider/colour drags until [`Editor::commit`].
+#[derive(Debug, Clone)]
+struct SetSourceKind {
+    id: String,
+    before: SourceKind,
+    after: SourceKind,
+}
+
+impl Command<Project> for SetSourceKind {
+    fn apply(&self, p: &mut Project) {
+        if let Some(s) = p.sources.iter_mut().find(|s| s.id == self.id) {
+            s.kind.clone_from(&self.after);
+        }
+    }
+    fn revert(&self, p: &mut Project) {
+        if let Some(s) = p.sources.iter_mut().find(|s| s.id == self.id) {
+            s.kind.clone_from(&self.before);
+        }
+    }
+    fn coalesce_key(&self) -> Option<String> {
+        Some(format!("source:{}", self.id))
+    }
+    fn merge(&mut self, later: &dyn Command<Project>) -> bool {
+        match later.as_any().downcast_ref::<Self>() {
+            Some(l) if l.id == self.id => {
+                self.after.clone_from(&l.after);
+                true
+            }
+            _ => false,
+        }
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+impl Command<Project> for Snapshot {
+    fn apply(&self, p: &mut Project) {
+        *p = (*self.after).clone();
+    }
+    fn revert(&self, p: &mut Project) {
+        *p = (*self.before).clone();
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
+
+/// Source kind for a file or folder picked or dropped, by extension.
+pub fn source_kind_for(path: &Path) -> Option<SourceKind> {
+    let text = path.to_string_lossy().into_owned();
+    if path.is_dir() {
+        return Some(SourceKind::Sequence {
+            path: text,
+            fps: 25.0,
+            playback: Playback::default(),
+        });
+    }
+    let ext = path.extension()?.to_string_lossy().to_ascii_lowercase();
+    match ext.as_str() {
+        "png" | "jpg" | "jpeg" => Some(SourceKind::Image { path: text }),
+        "gif" => Some(SourceKind::Sequence {
+            path: text,
+            fps: 25.0,
+            playback: Playback::default(),
+        }),
+        "mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v" | "mpg" | "mpeg" | "wmv" => {
+            Some(SourceKind::Video {
+                path: text,
+                playback: Playback::default(),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// File extensions the media dialog offers.
+pub const MEDIA_EXTENSIONS: &[&str] = &[
+    "png", "jpg", "jpeg", "gif", "mp4", "mov", "mkv", "webm", "avi", "m4v", "mpg", "mpeg", "wmv",
+];
+
+/// The editor's model.
+#[allow(clippy::struct_excessive_bools)]
+pub struct Editor {
+    /// Current project.
+    pub project: Project,
+    /// Where it lives, once saved.
+    pub path: Option<PathBuf>,
+    /// Undo history.
+    pub history: History<Project>,
+    /// Inspector selection.
+    pub selection: Selection,
+    /// Unsaved changes.
+    pub dirty: bool,
+    /// Locked show mode.
+    pub show_mode: bool,
+    /// Autosave timer.
+    pub autosave: Autosave,
+    /// OSC server when enabled.
+    pub osc: Option<OscServer>,
+    /// Last status line.
+    pub status: String,
+    /// Opened sources.
+    pub sources: SourceSet,
+    /// Where camera content finds its cameras: the platform's, or stand-ins in tests.
+    pub cameras: Arc<dyn CameraBackend>,
+    /// Mask raster cache for scene building.
+    pub mask_cache: MaskCache,
+    /// Output windows the user has opened (ids).
+    pub open_outputs: Vec<String>,
+    /// Time of the last Escape press in show mode (double-tap exits).
+    pub escape_armed: Option<Instant>,
+    /// Patches received from OSC since the last frame, for display.
+    pub last_patch: Option<String>,
+    /// An autosave newer than the project, offered for recovery.
+    pub recovery: Option<PathBuf>,
+    /// Last known outer position (points) of each open output window.
+    pub window_positions: std::collections::HashMap<String, (f32, f32)>,
+    /// Outputs flash their id and colour until this instant.
+    pub identify_until: Option<Instant>,
+    /// Additional surfaces selected with Shift-click (the primary is in `selection`).
+    pub extra_selected: Vec<String>,
+    /// An action waiting for the user to decide about unsaved changes.
+    pub pending: Option<Pending>,
+    /// Handles are drawn on the output windows while editing.
+    pub edit_on_wall: bool,
+    /// Cue playback.
+    pub cues: CueRunner,
+    /// Selected cue in the cue list.
+    pub selected_cue: Option<usize>,
+    /// Open MIDI port.
+    pub midi: Option<MidiListener>,
+    /// Address (and mode) waiting for the next MIDI message to map it.
+    pub midi_learn: Option<(String, MidiMode)>,
+    /// Last MIDI message seen, for display.
+    pub last_midi: Option<MidiEvent>,
+    /// OSC feedback destination.
+    pub feedback: Option<OscFeedback>,
+    /// A controller, a key or a button asked to start or stop the recording; the app takes it.
+    pub record_ask: Option<crate::record::Ask>,
+    /// A recording is under way (the app says so each frame), for the phone remote.
+    pub recording: bool,
+    /// Phone remote server.
+    pub remote: Option<RemoteServer>,
+    /// Projector scans, loaded in the background.
+    pub scans: super::scan::ScanStore,
+    /// While a scan runs: the projector showing a pattern, and the pattern. Every other open
+    /// projector shows black.
+    pub scan_pattern: Option<(String, Arc<lumap_sources::Frame>)>,
+    /// After a scan lands: the reveal playing on the scanned projectors.
+    pub reveal: Option<super::scan::reveal::Reveal>,
+    /// Counts the patterns a scan has put up, so a projector window can say which one it drew.
+    pub scan_generation: u64,
+    /// What the scanned projector's window has drawn on its display: the pattern's generation
+    /// and how many frames it has drawn it for, once the window fills its display.
+    pub scan_shown: Option<ScanShown>,
+    /// Where a tracked hand points on each projector (normalised) and whether it pinches.
+    pub hand_cursor: std::collections::HashMap<String, (lumap_core::geom::Vec2, bool)>,
+    /// A camera zone or gesture waiting to be learned: the address and the mode.
+    pub cam_learn: Option<(String, MidiMode)>,
+    /// Bumped whenever every source is reopened, so the app can attach live room content.
+    pub sources_epoch: u64,
+    /// What the show's room views have been handed (see [`super::room_view`]).
+    pub room_views: super::room_view::RoomViews,
+    /// The show's music, playing.
+    pub jukebox: super::jukebox::Jukebox,
+    /// The ambient scene's sounds, playing.
+    pub ambient_sound: super::ambient_sound::AmbientSound,
+    /// Reads picked songs and listens to the music for a show, in the background.
+    pub maker: super::showmaker::ShowMaker,
+    /// When the ambient scene plays (the scene itself is in the project).
+    pub ambient: lumap_core::ambient::Flow,
+    /// Since when the ambient scene has been fully on and nobody has touched anything.
+    pub ambient_on_since: Option<f64>,
+    /// The hour of the day (0 to 24) the ambient scene is at: `None` while no piece has hours
+    /// of its own.
+    pub ambient_time: Option<f64>,
+    /// An hour held in place of the clock's ("show me the night scene"), until let go.
+    pub ambient_hour: Option<f64>,
+    /// Projector settings changed while live, on their way to the show file.
+    pub kept: keep::Kept,
+    /// Game Mode runtime state.
+    pub game: game::GameRuntime,
+    /// Authoritative projector stage ownership and Hold Wall snapshot runtime.
+    pub stage: stage::StageArbiter,
+    /// Centralized typed command dispatch bus, audit log, and event stream.
+    pub bus: command_bus::CommandBus,
+    /// IFTTT rules & incoming notification runtime state.
+    pub rules: rules::RuleRuntime,
+    /// Spatial AI Companion runtime (`lumap.companion.v1`).
+    pub companion: companion::CompanionRuntime,
+    /// Latest power & battery status snapshot evaluated against user settings.
+    pub power: crate::settings::PowerStatus,
+    /// Per-frame rendered scene cache keyed by output id (active during UI render pass only).
+    pub frame_scenes: Option<std::collections::HashMap<String, Arc<lumap_render::Scene>>>,
+    /// Show time (`sources.time()`) of the last HTTP remote snapshot publish.
+    remote_published_at: Option<f64>,
+    /// Bound port of the `RemoteServer` on the last publish (resets throttle if replaced).
+    remote_published_port: Option<u16>,
+    /// Marks local edits / control changes so `poll_remote` publishes immediately.
+    pub remote_dirty: bool,
+    /// Fixed wall-clock seconds read once from `LUMAP_CLOCK_TIME`, avoiding per-frame env lookups.
+    pub(super) fixed_clock_secs: Option<f64>,
+    /// Cache of last solar ephemeris lookup.
+    pub(super) sun_cache:
+        std::sync::Mutex<Option<(SunCacheKey, Option<lumap_core::sun::SunTimes>)>>,
+    /// Measured room luminance from scan black frame, dark camera frame, or phone light sensor.
+    pub room_light: Option<lumap_sources::room_light::RoomLightReading>,
+    /// Per-piece ambient frame lint findings from `/lab/ambient/lint` and `ambient_put`.
+    pub ambient_lint:
+        std::collections::HashMap<String, Vec<lumap_vision::ambient_lint::LintFinding>>,
+    /// Phone remote assistant snapshot and queued commands.
+    pub remote_assistant: Option<serde_json::Value>,
+    /// Pending assistant prompts queued by the phone remote UI.
+    pub pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
+    /// Active pre-show countdown waiting to fire GO.
+    pub countdown: Option<music::ActiveCountdown>,
+}
+
+/// Cache key for solar ephemeris lookups.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct SunCacheKey {
+    pub day: i64,
+    pub offset: i32,
+    pub lat_bits: u64,
+    pub lon_bits: u64,
+}
+
+/// Something the user asked for that would lose unsaved changes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pending {
+    /// Quit the application.
+    Close,
+    /// Install a verified update, restarting the editor.
+    InstallUpdate,
+    /// Start a new project.
+    New,
+    /// Start a new project while keeping the existing outputs, scans, and open windows.
+    NewKeepOutputs,
+    /// Open this project.
+    Open(PathBuf),
+}
+
+/// Geometry operations offered by the Align menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlignOp {
+    /// Mirror left/right.
+    FlipHorizontal,
+    /// Mirror top/bottom.
+    FlipVertical,
+    /// Quarter turn clockwise.
+    RotateQuarter,
+    /// Cover the whole output.
+    FitOutput,
+    /// Move to the output centre.
+    Centre,
+    /// Largest centred rectangle with the source's aspect ratio.
+    MatchSourceAspect,
+}
+
+impl Editor {
+    /// Creates an editor around a project.
+    pub fn new(project: Project, path: Option<PathBuf>) -> Self {
+        Self::with_cameras(project, path, camera::backend())
+    }
+
+    /// [`Editor::new`] with camera content reaching its cameras through `cameras`.
+    ///
+    /// No camera is opened here, however slow: camera content starts its camera on a thread of
+    /// its own and is black until the first picture arrives.
+    pub fn with_cameras(
+        project: Project,
+        path: Option<PathBuf>,
+        cameras: Arc<dyn CameraBackend>,
+    ) -> Self {
+        let base = path
+            .as_deref()
+            .and_then(Path::parent)
+            .unwrap_or(Path::new("."))
+            .to_path_buf();
+        let (mut sources, errors) = SourceSet::open_with(&project, &base, &cameras);
+        sources.poll();
+        let status = if errors.is_empty() {
+            String::from("ready")
+        } else {
+            format!("{} piece(s) of content failed to open", errors.len())
+        };
+        Self {
+            project,
+            path,
+            history: History::default(),
+            selection: Selection::None,
+            dirty: false,
+            show_mode: false,
+            autosave: Autosave::new(autosave::DEFAULT_INTERVAL),
+            osc: None,
+            status,
+            sources: SourceSet::open(&Project::default(), &base).0,
+            cameras,
+            mask_cache: MaskCache::default(),
+            open_outputs: Vec::new(),
+            escape_armed: None,
+            last_patch: None,
+            recovery: None,
+            window_positions: std::collections::HashMap::new(),
+            identify_until: None,
+            extra_selected: Vec::new(),
+            pending: None,
+            edit_on_wall: true,
+            cues: CueRunner::default(),
+            selected_cue: None,
+            midi: None,
+            midi_learn: None,
+            last_midi: None,
+            feedback: None,
+            record_ask: None,
+            recording: false,
+            remote: None,
+            scans: super::scan::ScanStore::default(),
+            scan_pattern: None,
+            reveal: None,
+            scan_generation: 0,
+            scan_shown: None,
+            hand_cursor: std::collections::HashMap::new(),
+            cam_learn: None,
+            sources_epoch: 0,
+            room_views: super::room_view::RoomViews::default(),
+            jukebox: super::jukebox::Jukebox::default(),
+            ambient_sound: super::ambient_sound::AmbientSound::default(),
+            maker: super::showmaker::ShowMaker::default(),
+            ambient: lumap_core::ambient::Flow::new(),
+            ambient_on_since: None,
+            ambient_time: None,
+            ambient_hour: None,
+            kept: keep::Kept::default(),
+            game: game::GameRuntime::default(),
+            stage: stage::StageArbiter::default(),
+            bus: command_bus::CommandBus::default(),
+            rules: rules::RuleRuntime::default(),
+            companion: companion::CompanionRuntime::default(),
+            power: crate::settings::PowerStatus::default(),
+            frame_scenes: None,
+            remote_published_at: None,
+            remote_published_port: None,
+            remote_dirty: true,
+            fixed_clock_secs: std::env::var(lumap_sources::timepiece::FIXED_TIME_VAR)
+                .ok()
+                .as_deref()
+                .and_then(lumap_sources::timepiece::parse_time),
+            sun_cache: std::sync::Mutex::new(None),
+            room_light: None,
+            ambient_lint: std::collections::HashMap::new(),
+            remote_assistant: None,
+            pending_phone_assistant: Vec::new(),
+            countdown: None,
+        }
+        .with_sources(sources)
+    }
+
+    fn with_sources(mut self, sources: SourceSet) -> Self {
+        self.sources = sources;
+        self.sync_game_source();
+        self.sync_companion_source();
+        self
+    }
+
+    /// Opens a project file.
+    pub fn open(path: &Path) -> Result<Self, lumap_core::project::ProjectError> {
+        Self::open_with(path, camera::backend())
+    }
+
+    /// [`Editor::open`] with camera content reaching its cameras through `cameras`.
+    pub fn open_with(
+        path: &Path,
+        cameras: Arc<dyn CameraBackend>,
+    ) -> Result<Self, lumap_core::project::ProjectError> {
+        let project = Project::load(path)?;
+        Ok(Self::with_cameras(
+            project,
+            Some(path.to_path_buf()),
+            cameras,
+        ))
+    }
+}
+
+mod ambient_presets;
+mod companion_runtime;
+mod editor_ops;
+mod objects_layout;
+pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
+pub mod ambient;
+pub mod ambient_room;
+pub mod command_bus;
+pub mod companion;
+pub mod companion_mic;
+pub mod companion_view;
+pub mod control;
+pub mod game;
+pub mod groups;
+pub mod keep;
+mod music;
+mod objects;
+mod readiness;
+pub mod reconcile;
+pub mod rules;
+mod session;
+pub mod stage;
+pub use music::{Transport, CROSSFADE};
+pub use readiness::{Check, Fix, PlacedReport, Readiness};
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod ambient_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod control_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod keep_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod music_tests;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod tests;
+
+/// A scan pattern a projector window has put on its display.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanShown {
+    /// The projector.
+    pub projector: String,
+    /// The pattern's [`Editor::scan_generation`].
+    pub generation: u64,
+    /// Frames the window has drawn it for, filling its display.
+    pub frames: u32,
+}

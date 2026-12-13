@@ -1,6 +1,6 @@
 //! Camera tests.
 
-#![allow(clippy::expect_used)]
+#![allow(clippy::expect_used, clippy::unwrap_used)]
 
 use super::parse::explain;
 use super::source::CameraSource;
@@ -333,7 +333,12 @@ fn camera_content_that_will_not_open_is_tried_again_ever_less_often_and_comes_ba
     let mut at = third;
     for n in 4..7 {
         at += SLOWEST_RETRY;
-        phone.frames(&mut source, at - Duration::from_millis(1), n - 1, away);
+        phone.frames(
+            &mut source,
+            at.checked_sub(Duration::from_millis(1)).unwrap(),
+            n - 1,
+            away,
+        );
         assert_eq!(phone.attempts(), n - 1);
         phone.frames(&mut source, at, n, away);
         assert_eq!(phone.attempts(), n);

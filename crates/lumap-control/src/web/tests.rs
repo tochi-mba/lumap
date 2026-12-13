@@ -4,14 +4,26 @@ use super::*;
 use std::io::Write;
 use std::net::TcpStream;
 
-fn http(addr: SocketAddr, method: &str, path: &str, body: &str) -> (u16, String) {
-    http_with(
-        addr,
-        method,
-        path,
-        body,
-        "Content-Type: application/json\r\n",
-    )
+fn http_auth(addr: SocketAddr, token: &str, method: &str, path: &str, body: &str) -> (u16, String) {
+    let hdrs = format!("Authorization: Bearer {token}\r\nContent-Type: application/json\r\n");
+    http_with(addr, method, path, body, &hdrs)
+}
+
+fn http_with_raw(
+    addr: SocketAddr,
+    method: &str,
+    path: &str,
+    body: &str,
+    headers: &str,
+) -> (u16, String, String) {
+    let mut s = TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    write!(s, "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
+    let mut text = String::new();
+    s.read_to_string(&mut text).unwrap();
+    let (head, resp_body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let status: u16 = head.split_whitespace().nth(1).unwrap().parse().unwrap();
+    (status, head.to_string(), resp_body.to_string())
 }
 
 fn http_with(
@@ -21,13 +33,7 @@ fn http_with(
     body: &str,
     headers: &str,
 ) -> (u16, String) {
-    let mut s = TcpStream::connect(addr).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    write!(s, "{method} {path} HTTP/1.1\r\nHost: {addr}\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();
-    let mut text = String::new();
-    s.read_to_string(&mut text).unwrap();
-    let status: u16 = text.split_whitespace().nth(1).unwrap().parse().unwrap();
-    let body = text.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+    let (status, _, body) = http_with_raw(addr, method, path, body, headers);
     (status, body)
 }
 
@@ -140,17 +146,21 @@ fn server_round_trip() {
         fade: 2.0,
     });
     server.publish(state);
-    let (status, page) = http(addr, "GET", "/", "");
+    let tok = server.token().to_string();
+    let (status, page) = http_auth(addr, &tok, "GET", "/", "");
     assert_eq!(status, 200);
     assert!(page.contains("lumap remote"));
-    let (status, json) = http(addr, "GET", "/api/state", "");
+    // Unauthenticated API calls fail with 401.
+    assert_eq!(http_with(addr, "GET", "/api/state", "", "").0, 401);
+    let (status, json) = http_auth(addr, &tok, "GET", "/api/state", "");
     assert_eq!(status, 200);
     let parsed: RemoteState = serde_json::from_str(&json).unwrap();
     assert_eq!(parsed.name, "Test show");
     assert_eq!(parsed.cues[0].id, "c1");
     assert_eq!(
-        http(
+        http_auth(
             addr,
+            &tok,
             "POST",
             "/api/param",
             r#"{"address":"/show/master","value":0.25}"#
@@ -158,9 +168,12 @@ fn server_round_trip() {
         .0,
         200
     );
-    assert_eq!(http(addr, "POST", "/api/cue/go", r#"{"id":"c1"}"#).0, 200);
-    assert_eq!(http(addr, "POST", "/api/param", "nope").0, 400);
-    assert_eq!(http(addr, "GET", "/missing", "").0, 404);
+    assert_eq!(
+        http_auth(addr, &tok, "POST", "/api/cue/go", r#"{"id":"c1"}"#).0,
+        200
+    );
+    assert_eq!(http_auth(addr, &tok, "POST", "/api/param", "nope").0, 400);
+    assert_eq!(http_auth(addr, &tok, "GET", "/missing", "").0, 404);
     std::thread::sleep(Duration::from_millis(100));
     let cmds = server.drain();
     assert_eq!(cmds.len(), 2, "{cmds:?}");
@@ -209,15 +222,85 @@ fn only_json_from_this_page_may_post() {
 fn cross_site_posts_change_nothing() {
     let server = RemoteServer::bind(0).unwrap();
     let addr = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    let tok = server.token().to_string();
     let body = r#"{"address":"/show/master","value":0.3}"#;
-    let plain = "Content-Type: text/plain\r\n";
-    assert_eq!(http_with(addr, "POST", "/api/param", body, plain).0, 403);
-    let foreign = "Content-Type: application/json\r\nOrigin: http://evil.example\r\n";
-    assert_eq!(http_with(addr, "POST", "/api/cue/go", "", foreign).0, 403);
-    let own = format!("Content-Type: application/json\r\nOrigin: http://{addr}\r\n");
+    let plain = format!("Authorization: Bearer {tok}\r\nContent-Type: text/plain\r\n");
+    assert_eq!(http_with(addr, "POST", "/api/param", body, &plain).0, 403);
+    let foreign = format!(
+        "Authorization: Bearer {tok}\r\nContent-Type: application/json\r\nOrigin: http://evil.example\r\n"
+    );
+    assert_eq!(http_with(addr, "POST", "/api/cue/go", "", &foreign).0, 403);
+    let own = format!(
+        "Authorization: Bearer {tok}\r\nContent-Type: application/json\r\nOrigin: http://{addr}\r\n"
+    );
     assert_eq!(http_with(addr, "POST", "/api/param", body, &own).0, 200);
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(server.drain().len(), 1, "only the page's own POST counts");
+}
+
+#[test]
+fn pin_pairing_cookie_and_rate_limit() {
+    let server = RemoteServer::bind(0).unwrap();
+    let addr = SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    assert_eq!(http_with(addr, "GET", "/api/state", "", "").0, 401);
+    assert_eq!(
+        http_with(addr, "GET", "/api/companion/view.png", "", "").0,
+        401
+    );
+
+    // Pairing with token returns Set-Cookie: HttpOnly; SameSite=Strict and authenticates API calls.
+    let pair_body = serde_json::json!({ "token": server.token() }).to_string();
+    let (st, head, _) = http_with_raw(
+        addr,
+        "POST",
+        "/api/pair",
+        &pair_body,
+        "Content-Type: application/json\r\n",
+    );
+    assert_eq!(st, 200);
+    let cookie_line = head
+        .lines()
+        .find(|l| l.to_ascii_lowercase().starts_with("set-cookie:"))
+        .unwrap();
+    assert!(cookie_line.contains("HttpOnly") && cookie_line.contains("SameSite=Strict"));
+    let cookie_kv = cookie_line
+        .split_once(':')
+        .unwrap()
+        .1
+        .split(';')
+        .next()
+        .unwrap()
+        .trim();
+    let (api_st, _) = http_with(
+        addr,
+        "GET",
+        "/api/state",
+        "",
+        &format!("Cookie: {cookie_kv}\r\n"),
+    );
+    assert_eq!(api_st, 200);
+
+    // 5 failed PIN attempts trigger 429 Too Many Requests on subsequent attempts.
+    for _ in 0..5 {
+        let (st, _) = http_with(
+            addr,
+            "POST",
+            "/api/pair",
+            r#"{"pin":"000000"}"#,
+            "Content-Type: application/json\r\n",
+        );
+        assert!(st == 401 || st == 200);
+    }
+    if server.pin() != "000000" {
+        let (st, _) = http_with(
+            addr,
+            "POST",
+            "/api/pair",
+            r#"{"pin":"000000"}"#,
+            "Content-Type: application/json\r\n",
+        );
+        assert_eq!(st, 429);
+    }
 }
 
 #[test]

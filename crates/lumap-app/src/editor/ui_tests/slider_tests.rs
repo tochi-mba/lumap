@@ -52,7 +52,7 @@ fn generator_speed_slider_retains_dragged_value_with_one_undo_step() {
 fn cutout_feather_slider_retains_dragged_value_with_one_undo_step() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     h.state_mut().editor.selection = Selection::Surface {
         id: "wall-left".into(),
         mask: None,
@@ -97,7 +97,7 @@ fn now_playing_brightness_drag_does_not_flood_undo_stack() {
 fn surface_inspector_jumps_to_content_settings_and_returns_to_surface() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     h.state_mut().editor.selection = Selection::Surface {
         id: "wall-left".into(),
         mask: None,

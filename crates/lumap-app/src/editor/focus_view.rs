@@ -314,7 +314,7 @@ fn legend(painter: &egui::Painter, clip: Rect) {
     let rows = [
         (Color32::TRANSPARENT, format!("sharp: under {soft:.0} px")),
         (
-            colour(Some(((soft + blurred) / 2.0) as f32)),
+            colour(Some(f64::midpoint(soft, blurred) as f32)),
             format!("{}, {soft:.0} to {blurred:.0} px", Band::Soft.say()),
         ),
         (

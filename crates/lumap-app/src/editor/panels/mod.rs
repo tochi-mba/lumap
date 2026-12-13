@@ -2,161 +2,18 @@
 //! settings window, the status bar, each step's panels, the inspector, the check before going
 //! live, the dialogs and the show-mode screen.
 
-use super::canvas::CanvasState;
 use super::thumbs::Thumbnails;
 use super::Editor;
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self};
 use lumap_core::params::ParamValue;
-use lumap_core::project::{SourceKind, TestPattern};
-use std::path::{Path, PathBuf};
+use lumap_core::project::SourceKind;
+use std::path::PathBuf;
 use std::time::Instant;
 
-/// Native file dialogs, behind a trait so tests can script them.
-pub trait FileDialogs {
-    /// Choose a project to open.
-    fn pick_project(&mut self) -> Option<PathBuf>;
-    /// Choose where to save a project.
-    fn save_project(&mut self, suggested: Option<&Path>) -> Option<PathBuf>;
-    /// Choose media files to add as sources.
-    fn pick_media(&mut self) -> Vec<PathBuf>;
-    /// Choose a folder of image frames.
-    fn pick_folder(&mut self) -> Option<PathBuf>;
-    /// Choose songs for the show's music.
-    fn pick_songs(&mut self) -> Vec<PathBuf>;
-    /// Choose a `.lumap-map.toml` room mapping to import.
-    fn pick_mapping(&mut self) -> Option<PathBuf>;
-    /// Choose where to export a `.lumap-map.toml` room mapping.
-    fn save_mapping(&mut self, suggested_name: &str) -> Option<PathBuf>;
-    /// Choose an audio file for an ambient piece.
-    fn pick_sound(&mut self) -> Option<PathBuf>;
-    /// Choose a JSON track file for an ambient piece's moving sound.
-    fn pick_track(&mut self) -> Option<PathBuf>;
-    /// Choose an `ffmpeg` executable.
-    fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
-        None
-    }
-}
-
-/// The real dialogs.
-#[derive(Debug, Default)]
-pub struct NativeDialogs;
-
-impl FileDialogs for NativeDialogs {
-    fn pick_project(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("lumap project", &["toml"])
-            .pick_file()
-    }
-    fn save_project(&mut self, suggested: Option<&Path>) -> Option<PathBuf> {
-        let mut d = rfd::FileDialog::new().add_filter("lumap project", &["toml"]);
-        if let Some(p) = suggested {
-            if let Some(dir) = p.parent() {
-                d = d.set_directory(dir);
-            }
-            if let Some(name) = p.file_name() {
-                d = d.set_file_name(name.to_string_lossy());
-            }
-        } else {
-            d = d.set_file_name("show.lumap.toml");
-        }
-        d.save_file()
-    }
-    fn pick_media(&mut self) -> Vec<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("media", super::state::MEDIA_EXTENSIONS)
-            .pick_files()
-            .unwrap_or_default()
-    }
-    fn pick_folder(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new().pick_folder()
-    }
-    fn pick_songs(&mut self) -> Vec<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("songs", &lumap_sources::audio::EXTENSIONS)
-            .pick_files()
-            .unwrap_or_default()
-    }
-    fn pick_mapping(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("lumap mapping", &["toml"])
-            .pick_file()
-    }
-    fn save_mapping(&mut self, suggested_name: &str) -> Option<PathBuf> {
-        let slug = crate::mappings::slugify(suggested_name);
-        rfd::FileDialog::new()
-            .add_filter("lumap mapping", &["toml"])
-            .set_file_name(format!("{slug}.lumap-map.toml"))
-            .save_file()
-    }
-    fn pick_sound(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("sound", &lumap_sources::audio::EXTENSIONS)
-            .pick_file()
-    }
-    fn pick_track(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new()
-            .add_filter("track json", &["json"])
-            .pick_file()
-    }
-    fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
-        rfd::FileDialog::new().pick_file()
-    }
-}
-
-/// Scripted dialogs for tests.
+mod dialogs_io;
 #[cfg(test)]
-#[derive(Debug, Default)]
-pub struct FakeDialogs {
-    /// Returned by the next `pick_project`.
-    pub project: Option<PathBuf>,
-    /// Returned by the next `save_project`.
-    pub save: Option<PathBuf>,
-    /// Returned by the next `pick_media`.
-    pub media: Vec<PathBuf>,
-    /// Returned by the next `pick_folder`.
-    pub folder: Option<PathBuf>,
-    /// Returned by the next `pick_songs`.
-    pub songs: Vec<PathBuf>,
-    /// Returned by the next `pick_mapping`.
-    pub mapping_open: Option<PathBuf>,
-    /// Returned by the next `save_mapping`.
-    pub mapping_save: Option<PathBuf>,
-    /// Returned by the next `pick_sound`.
-    pub sound: Option<PathBuf>,
-    /// Returned by the next `pick_track`.
-    pub track: Option<PathBuf>,
-}
-
-#[cfg(test)]
-impl FileDialogs for FakeDialogs {
-    fn pick_project(&mut self) -> Option<PathBuf> {
-        self.project.take()
-    }
-    fn save_project(&mut self, _suggested: Option<&Path>) -> Option<PathBuf> {
-        self.save.take()
-    }
-    fn pick_media(&mut self) -> Vec<PathBuf> {
-        std::mem::take(&mut self.media)
-    }
-    fn pick_folder(&mut self) -> Option<PathBuf> {
-        self.folder.take()
-    }
-    fn pick_songs(&mut self) -> Vec<PathBuf> {
-        std::mem::take(&mut self.songs)
-    }
-    fn pick_mapping(&mut self) -> Option<PathBuf> {
-        self.mapping_open.take()
-    }
-    fn save_mapping(&mut self, _suggested_name: &str) -> Option<PathBuf> {
-        self.mapping_save.take()
-    }
-    fn pick_sound(&mut self) -> Option<PathBuf> {
-        self.sound.take()
-    }
-    fn pick_track(&mut self) -> Option<PathBuf> {
-        self.track.take()
-    }
-}
+pub use dialogs_io::FakeDialogs;
+pub use dialogs_io::{FileDialogs, NativeDialogs};
 
 /// The user's explicit choice when an unsaved project blocks an action.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -225,6 +82,8 @@ pub struct Actions {
     pub remote_port: Option<u16>,
     /// OSC listening port (0 stops it).
     pub osc_port: Option<u16>,
+    /// Update OSC LAN binding preference (`false` = `127.0.0.1` only).
+    pub osc_lan: Option<bool>,
     /// A click on the update banner or the Check now button.
     pub update: Option<crate::update::Request>,
     /// A new update mode from the show inspector.
@@ -353,8 +212,36 @@ pub struct Actions {
     pub quick_open_ambient: bool,
     /// Jump straight to Setup and start a full room scan when projectors exist.
     pub quick_scan_room: bool,
+    /// Open Stage view inside the Rig workspace from the Output Status popover.
+    pub open_stage_view: bool,
     /// Apply a 1-click Ambient Room Preset and show it live.
     pub ambient_preset: Option<crate::editor::state::ambient::AmbientPreset>,
+    /// Switch Starter vs Studio disclosure mode (persists to settings).
+    pub set_ui_mode: Option<crate::settings::UiMode>,
+    /// Start a blank room from the Welcome screen (leaving Home once pending resolves).
+    pub new_blank: bool,
+    /// Load the 1-projector or 2-projector demo project from the Welcome screen.
+    pub load_demo: Option<usize>,
+}
+
+/// Active sub-tab in the left rail of the Design workspace.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum DesignTab {
+    /// Surface layers, groups, masks, and alignment overlays.
+    #[default]
+    Surfaces,
+    /// Media, looks, generators, and room-aware presets library.
+    Library,
+}
+
+/// Active sub-tab in the left rail of the Perform workspace.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PerformTab {
+    /// Show cue list, soundtrack, and recording controls.
+    #[default]
+    Cues,
+    /// Persistent hierarchical Scene Outliner for live tweaking.
+    Layers,
 }
 
 /// Transient UI state for the panels.
@@ -364,8 +251,16 @@ pub struct PanelState {
     pub dialogs: Box<dyn FileDialogs>,
     /// The start page is up instead of the editor.
     pub home: bool,
-    /// The step the editor is on.
-    pub step: shell::Step,
+    /// Active top-level workspace (`Rig | Design | Ambient | Interactive | Perform`).
+    pub workspace: shell::Workspace,
+    /// Sub-tab inside `Workspace::Design`'s unified left rail.
+    pub design_tab: DesignTab,
+    /// Sub-tab inside `Workspace::Perform`'s left rail.
+    pub perform_tab: PerformTab,
+    /// Additive disclosure mode (`Starter` hides low-frequency tuning; `Studio` expands it).
+    pub ui_mode: crate::settings::UiMode,
+    /// Ableton-style hover explanation shown in the status bar Info View for this frame.
+    pub info_hint: Option<String>,
     /// The Settings window is open.
     pub settings_open: bool,
     /// Messages in the corner.
@@ -394,6 +289,8 @@ pub struct PanelState {
     pub golive: bool,
     /// OSC port field.
     pub osc_port: u16,
+    /// Accept OSC from other LAN devices (`0.0.0.0`) rather than loopback only.
+    pub osc_lan: bool,
     /// Thumbnail textures.
     pub thumbs: Thumbnails,
     /// Whether ffmpeg was found at startup.
@@ -492,6 +389,10 @@ pub struct PanelState {
     pub show_unlock_armed: Option<Instant>,
     /// Lab activity log, top-bar pill state, and editor Pause/Resume gate.
     pub lab: crate::editor::lab::activity::LabUiState,
+    /// Whether the top-bar Output Status Pill & Monitor Picker popover is open.
+    pub output_popover_open: bool,
+    /// Leave the Welcome screen after the current Unsaved Changes prompt resolves.
+    pub leave_home_after_pending: bool,
     /// Multi-show playlist configuration and live playback state.
     pub playlist: lumap_core::playlist::PlaylistRunner,
     /// Mirror of `live.camera_hold` for toolbar / floating pill / camera card.
@@ -523,7 +424,11 @@ impl Default for PanelState {
         Self {
             dialogs: Box::new(NativeDialogs),
             home: false,
-            step: shell::Step::default(),
+            workspace: shell::Workspace::default(),
+            design_tab: DesignTab::default(),
+            perform_tab: PerformTab::default(),
+            ui_mode: crate::settings::UiMode::default(),
+            info_hint: None,
             settings_open: false,
             toasts: Vec::new(),
             last_status: String::new(),
@@ -538,6 +443,7 @@ impl Default for PanelState {
             draft: None,
             golive: false,
             osc_port: 9000,
+            osc_lan: false,
             thumbs: Thumbnails::default(),
             ffmpeg_ok: ffmpeg_tools.available(),
             ffmpeg_origin,
@@ -587,6 +493,8 @@ impl Default for PanelState {
             palette: command_palette::PaletteState::default(),
             show_unlock_armed: None,
             lab: crate::editor::lab::activity::LabUiState::default(),
+            output_popover_open: false,
+            leave_home_after_pending: false,
             playlist: lumap_core::playlist::PlaylistRunner::default(),
             camera_hold: None,
             camera_busy: false,
@@ -628,7 +536,7 @@ impl std::fmt::Debug for PanelState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PanelState")
             .field("home", &self.home)
-            .field("step", &self.step)
+            .field("workspace", &self.workspace)
             .field("help", &self.help)
             .finish_non_exhaustive()
     }
@@ -708,218 +616,41 @@ pub use show_mode::show_mode_screen;
 pub(super) use status_bar::update_banner;
 pub use status_bar::{status_bar, StatusBarCtx};
 
-fn describe(kind: &SourceKind) -> String {
-    match kind {
-        SourceKind::TestPattern { pattern } => match pattern {
-            TestPattern::Grid => "grid test pattern".to_string(),
-            TestPattern::Bars => "colour bars test pattern".to_string(),
-            TestPattern::Checker => "checker test pattern".to_string(),
-            TestPattern::Ramp => "grey ramp test pattern".to_string(),
-        },
-        SourceKind::Solid { color } => {
-            format!("solid {:.2} {:.2} {:.2}", color[0], color[1], color[2])
-        }
-        SourceKind::Image { path } => format!("image {path}"),
-        SourceKind::Spout { sender } => format!(
-            "spout {}",
-            if sender.is_empty() {
-                "(active)"
-            } else {
-                sender
-            }
-        ),
-        SourceKind::Video { path, playback } => format!(
-            "video {path}{}",
-            if playback.paused { " (paused)" } else { "" }
-        ),
-        SourceKind::Sequence { path, .. } => format!("sequence {path}"),
-        SourceKind::Generator { pattern, .. } => format!("{} generator", pattern.label()),
-        SourceKind::Camera { device } => format!(
-            "camera {}",
-            if device.is_empty() {
-                "(the show's camera)"
-            } else {
-                device
-            }
-        ),
-        SourceKind::Room {
-            projector, effect, ..
-        } => format!("{} on {projector}", effect.label()),
-        SourceKind::Paint {
-            projector, brush, ..
-        } => format!("{} paint on {projector}", brush.label()),
-        SourceKind::Clock { face, .. } => format!("clock, {}", face.label().to_lowercase()),
-        SourceKind::Notifications { .. } => "the computer's notifications".to_string(),
-        SourceKind::NoticeGlow { .. } => "a glow at each notification".to_string(),
-        SourceKind::DeviceStatus(d) => format!("device status, {}", d.style.name()),
-        SourceKind::NowPlaying(np) => format!("now playing, {}", np.style.name()),
-        SourceKind::RoomView { content } => format!("{content} over the room"),
-        SourceKind::RoomEdges { projector, .. } => format!("edges of the room from {projector}"),
-        SourceKind::Pet(pet) => format!("Mote pet ({})", pet.pose.label()),
-        SourceKind::Illusion(il) => format!("3D illusion ({})", il.shape.label()),
-        SourceKind::Widget(w) => format!("{} widget", w.kind.label()),
-    }
-}
+mod widgets;
+pub(in crate::editor::panels) use widgets::{describe, draft_field, rename_box};
+pub use widgets::{drop_overlay, SHORTCUTS};
 
-/// A one-line field that edits a copy of `current` and hands back the new text once, when the
-/// field loses focus (Enter, Tab or a click elsewhere) with something changed. Until something
-/// is typed the field shows `current`, so undo and changes made elsewhere show up. `key` says
-/// whose copy `draft` holds; one field is typed in at a time, so the panels share one draft.
-fn draft_field(
+/// Render a collapsible Studio-only tuning section (`Starter` hides or collapses low-frequency controls,
+/// `Studio` opens it inline by default). Users can still toggle the section manually in either mode.
+pub(in crate::editor::panels) fn studio_section(
     ui: &mut egui::Ui,
-    draft: &mut Option<(String, String)>,
-    key: &str,
-    current: &str,
-    width: f32,
-    hint: &str,
-) -> (egui::Response, Option<String>) {
-    let mine = draft.as_ref().is_some_and(|(k, _)| k == key);
-    let mut text = match draft {
-        Some((_, t)) if mine => t.clone(),
-        _ => current.to_string(),
-    };
-    let w = width.min(ui.available_width().max(40.0));
-    let r = ui.add(
-        egui::TextEdit::singleline(&mut text)
-            .desired_width(w)
-            .hint_text(hint),
-    );
-    if r.changed() {
-        *draft = Some((key.to_string(), text.clone()));
-    }
-    let mut done = None;
-    if r.lost_focus() && mine {
-        if text != current {
-            done = Some(text);
-        }
-        *draft = None;
-    }
-    (r, done)
+    id: &str,
+    title: &str,
+    ui_mode: crate::settings::UiMode,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) {
+    let default_open = ui_mode.is_studio();
+    let r = egui::CollapsingHeader::new(
+        egui::RichText::new(title)
+            .size(11.0)
+            .color(crate::theme::MUTED),
+    )
+    .id_salt(("studio-sec", id, ui_mode.is_studio()))
+    .default_open(default_open)
+    .show(ui, add_contents);
+    r.header_response
+        .on_hover_text("Expanded automatically in Studio mode");
 }
 
-/// Inline id editor shared by the inspectors. Returns true when a rename happened.
-fn rename_box(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, id: &str) -> bool {
-    let mut renamed = false;
-    ui.horizontal(|ui| {
-        let label = ui.label("Name");
-        let editing = state.rename.as_ref().is_some_and(|(orig, _)| orig == id);
-        let mut text = if editing {
-            state
-                .rename
-                .as_ref()
-                .map(|(_, t)| t.clone())
-                .unwrap_or_default()
-        } else {
-            id.to_string()
-        };
-        let w = (ui.available_width() - 8.0).clamp(80.0, 220.0);
-        let r = ui
-            .add(egui::TextEdit::singleline(&mut text).desired_width(w))
-            .labelled_by(label.id);
-        if r.changed() {
-            state.rename = Some((id.to_string(), text.clone()));
-        }
-        let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        if (enter || (r.lost_focus() && editing)) && text != id {
-            let clean: String = text.split_whitespace().collect::<Vec<_>>().join("-");
-            if clean != id {
-                match editor.rename(id, &clean) {
-                    Ok(()) => {
-                        state.error = None;
-                        renamed = true;
-                    }
-                    Err(e) => state.error = Some(e),
-                }
-            }
-            state.rename = None;
-        }
-    });
-    renamed
-}
-
-/// The cheat sheet, grouped the way the work goes: everywhere, then step by step.
-pub const SHORTCUTS: &[(&str, &[(&str, &str)])] = &[
-    (
-        "Everywhere",
-        &[
-            ("Ctrl+K", "Command palette (jump to anything)"),
-            ("1 / 2 / 3 / 4", "Setup / Map / Content / Show"),
-            ("Ctrl+Z", "Undo"),
-            ("Ctrl+Y / Ctrl+Shift+Z", "Redo"),
-            ("Ctrl+N / Ctrl+O", "New / open show"),
-            ("Ctrl+S / Ctrl+Shift+S", "Save / save as"),
-            ("B", "Blackout"),
-            ("A", "Show or hide the ambient scene"),
-            ("M", "Ambient sound on and off"),
-            ("R", "Record the show (twice to stop when live)"),
-            ("? / F1", "This list"),
-        ],
-    ),
-    (
-        "1 Setup",
-        &[
-            ("I", "Identify: flash each projector's name on its wall"),
-            ("T", "Stage view: every placed projector on the desktop"),
-            (
-                "[ / ]",
-                "Blend gamma of the shown projector down / up (gamma match)",
-            ),
-        ],
-    ),
-    (
-        "2 Map",
-        &[
-            (
-                "Drag handle",
-                "Move a corner, control point or cut-out point",
-            ),
-            ("Shift+drag", "Move the whole surface or cut-out"),
-            (
-                "Arrows",
-                "Nudge the active handle by 1 px (Shift ×10, Alt ×0.1)",
-            ),
-            ("Click surface", "Select it (Shift adds to the selection)"),
-            ("Scroll / middle-drag", "Zoom and pan the canvas, 0 fits"),
-            ("G / S", "Grid / snapping"),
-            ("L", "Lock or unlock the selected surface"),
-            ("Ctrl+D", "Duplicate the selected surface"),
-            ("Delete / Backspace", "Delete the selection"),
-        ],
-    ),
-    (
-        "4 Show",
-        &[
-            ("Space", "GO: fade to the next cue"),
-            ("F10", "Go live without the check"),
-            ("Escape twice", "Leave show mode"),
-        ],
-    ),
-    (
-        "Built-in game mode",
-        &[
-            ("Left / Right or A / D", "Move paddle / ship"),
-            ("Space", "Launch ball / fire"),
-            ("R", "Restart game"),
-            ("Escape", "Stop game"),
-        ],
-    ),
-];
-
-/// Overlay while files hover over the window.
-pub fn drop_overlay(ctx: &egui::Context) {
-    let painter = ctx.layer_painter(egui::LayerId::new(
-        egui::Order::Foreground,
-        egui::Id::unique("drop-overlay"),
-    ));
-    let rect = ctx.content_rect();
-    painter.rect_filled(rect, 0.0, Color32::from_black_alpha(140));
-    painter.text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "Drop to add to the show",
-        egui::FontId::new(28.0, crate::theme::strong_family()),
-        crate::theme::TEXT,
-    );
+/// Records an Ableton-style hover explanation into `info_hint` when `response` is hovered.
+pub(in crate::editor::panels) fn hint_on_hover(
+    info_hint: &mut Option<String>,
+    response: &egui::Response,
+    text: impl Into<String>,
+) {
+    if response.hovered() || response.has_focus() {
+        *info_hint = Some(text.into());
+    }
 }
 
 pub mod assistant;
@@ -930,9 +661,11 @@ mod inspectors;
 mod lab_pill;
 pub mod lab_progress;
 pub mod looks;
+pub mod output_pill;
 pub mod scan;
 mod settings;
 pub mod shell;
+mod shell_chrome;
 mod start;
 pub mod steps;
 

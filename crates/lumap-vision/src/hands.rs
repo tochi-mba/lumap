@@ -1,4 +1,4 @@
-//! MediaPipe palm detection and hand landmarks through pure-Rust `tract` inference.
+//! `MediaPipe` palm detection and hand landmarks through pure-Rust `tract` inference.
 use crate::{gestures::HandPose, Rgba};
 use lumap_core::geom::Vec2;
 use std::{path::Path, sync::Arc};
@@ -56,9 +56,9 @@ impl HandTracker {
                 continue;
             };
             if v.len() >= self.anchors.len() * 18 {
-                boxes = Some(v.iter().copied().collect::<Vec<_>>())
+                boxes = Some(v.iter().copied().collect::<Vec<_>>());
             } else if v.len() >= self.anchors.len() {
-                scores = Some(v.iter().copied().collect::<Vec<_>>())
+                scores = Some(v.iter().copied().collect::<Vec<_>>());
             }
         }
         let (Some(scores), Some(boxes)) = (scores, boxes) else {
@@ -84,13 +84,13 @@ impl HandTracker {
                 w: w.max(h) * 1.6,
                 h: w.max(h) * 1.6,
                 score,
-            })
+            });
         }
         palms.sort_by(|a, b| b.score.total_cmp(&a.score));
         let mut kept: Vec<Palm> = Vec::new();
         for p in palms {
             if kept.iter().all(|q| iou(p, *q) < 0.3) {
-                kept.push(p)
+                kept.push(p);
             }
             if kept.len() == 2 {
                 break;
@@ -109,9 +109,9 @@ impl HandTracker {
         for o in &out {
             let v = o.to_plain_array_view::<f32>().ok()?;
             if v.len() >= 63 {
-                coords = Some(v.iter().copied().collect::<Vec<_>>())
+                coords = Some(v.iter().copied().collect::<Vec<_>>());
             } else {
-                scalars.extend(v.iter().copied())
+                scalars.extend(v.iter().copied());
             }
         }
         let c = coords?;
@@ -126,7 +126,7 @@ impl HandTracker {
             l.x = f64::from((rect.0 + nx * rect.2) * frame.width as f32);
             l.y = f64::from((rect.1 + ny * rect.3) * frame.height as f32);
         }
-        let handedness = scalars.last().copied().map(sigmoid).unwrap_or(0.5);
+        let handedness = scalars.last().copied().map_or(0.5, sigmoid);
         Some(HandPose {
             landmarks,
             handedness: f64::from(handedness),
@@ -156,7 +156,7 @@ fn anchors() -> Vec<Anchor> {
                         out.push(Anchor {
                             x: (x as f32 + 0.5) / grid as f32,
                             y: (y as f32 + 0.5) / grid as f32,
-                        })
+                        });
                     }
                 }
             }
@@ -180,7 +180,7 @@ fn image_tensor(frame: &Rgba, size: usize, rect: Option<(f32, f32, f32, f32)>) -
             let p = frame.get(sx, sy);
             let i = (y * size + x) * 3;
             for c in 0..3 {
-                data[i + c] = f32::from(p[c]) / 127.5 - 1.0
+                data[i + c] = f32::from(p[c]) / 127.5 - 1.0;
             }
         }
     }

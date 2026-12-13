@@ -1,0 +1,514 @@
+//! A scan as it runs. For each projector: show white, black and every Gray-code stripe pattern
+//! (each with its inverse) full-screen while the other projectors stay black; for each pattern
+//! wait until the camera has had time to see it, then take the median of a few fresh frames and
+//! hand it to the decoder. A worker thread decodes, analyses and saves each projector's scan
+//! while the next projector is photographed.
+//!
+//! Three kinds share the machinery: a full scan, a quick drift check (only the coarse stripes,
+//! about two seconds a projector) and a re-align (a full scan whose result moves every surface
+//! on the projector from where the old scan saw it to where the new one does). A full scan or
+//! a re-align can be careful (see `careful`): slower, for a room the daylight washes out.
+
+use super::data::ScanData;
+use super::detail::Detail;
+use super::sync::{self, thumbnail, Watch};
+use crate::camera::{self, CameraHub};
+use crate::state::Editor;
+use careful::Care;
+use lumap_sources::Frame;
+use lumap_vision::graycode::{Decoder, GrayCode, PatternFrame};
+use lumap_vision::{Gray, Rgba};
+use std::path::PathBuf;
+use std::sync::mpsc::Receiver;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+/// The least time a pattern stays up before frames count.
+const SETTLE: Duration = Duration::from_millis(150);
+/// The longest wait for the picture to hold still after it changed (auto-exposure settling: a
+/// phone's camera takes a couple of seconds after a big change in light).
+const STEADY_WAIT: Duration = Duration::from_secs(3);
+/// After a change shows up, the least time before the picture can count as still: phones smooth
+/// their video over time, so a new pattern fades in over several frames that each look nearly
+/// like the last.
+const AFTER_CHANGE: Duration = Duration::from_millis(450);
+/// Frames in a row that must agree before the picture counts as still.
+const STEADY_FRAMES: u32 = 2;
+/// How long the camera must have been sending pictures before the first pattern: a phone used
+/// as a webcam shows a loading spinner, then black, while its stream starts.
+const WARM_UP: Duration = Duration::from_millis(2500);
+/// Fresh frames whose median makes one photo.
+const FRAMES_PER_PATTERN: usize = 3;
+/// No new camera frame for this long ends the scan. A phone's stream can stop for several
+/// seconds on a busy computer and pick up again, so this is not short.
+const STALL: Duration = Duration::from_secs(15);
+/// White up this long without the camera showing it is worth telling the user about.
+const OVERDUE: Duration = Duration::from_secs(5);
+/// How long a scan waits for a picture that went blank part-way (a phone that paused or lost
+/// its connection) to come back.
+const BLANK_DROP: Duration = Duration::from_secs(30);
+/// How long the projector is black before the first white, once the camera shows a picture.
+/// After it, white arriving is light coming on: a change no camera misses however late it
+/// shows it, and one that nothing shown before the scan can pass for.
+const LEAD_IN: Duration = Duration::from_millis(1500);
+/// How long that white may take to show. A phone streamed to a computer busy with other work
+/// has been seen 24 seconds behind. A camera that does not show it has missed the black before
+/// it (frozen, or behind by more than the black lasted) or sees nothing: black then stays up
+/// this long, or until the camera shows the light go out, and only a camera that shows
+/// neither is called blind to the projector.
+const WHITE_WAIT: Duration = Duration::from_secs(30);
+/// The least black gets to show after white did: it is waited for twice the camera's lag, and
+/// never less than this.
+const BLIND_WAIT: Duration = Duration::from_secs(10);
+/// How long a stripe pattern that is sure to show in the camera's picture is waited for before
+/// it is photographed unseen. A phone's stream on a busy computer freezes for seconds at a
+/// time; a photo taken while it is frozen shows the pattern before. A camera that runs further
+/// behind than this gets two and a half times its lag.
+const PATIENCE: Duration = Duration::from_secs(20);
+/// How long a scan waits for a camera that has said why it will not start. It is tried again
+/// after 2, 4 and 8 seconds: long enough to unlock a phone, short enough to say so while
+/// someone is still there.
+const CAMERA_START: Duration = Duration::from_secs(20);
+/// How long it waits for one that is still starting. A phone streamed to a busy computer has
+/// taken well over ten seconds, and a camera is given thirty to answer.
+const CAMERA_SLOW: Duration = Duration::from_secs(45);
+/// Stripes a drift check uses per axis.
+const DRIFT_BITS: u32 = 4;
+/// A camera that moved more than this (see `realign::camera_moved`) needs a new scan.
+pub const CAMERA_MOVED: f64 = 0.25;
+
+/// What a scan is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A full scan: the projector's-eye photo, surfaces found, blends measured.
+    Full,
+    /// A quick check that projectors are still where they were scanned.
+    Drift,
+    /// A full scan that then moves every surface to follow its projector.
+    Realign,
+}
+
+/// Where a scan has got to.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Phase {
+    /// Photographing patterns.
+    Showing,
+    /// Every photo taken; workers decoding.
+    Decoding,
+    /// Finished; results ready to adopt.
+    Done,
+    /// Stopped by a problem, explained.
+    Failed(String),
+    /// Stopped by the user.
+    Cancelled,
+    /// Paused before the stripes: the camera's view needs fixing first (the advice, worst
+    /// first). The projector stays white so the camera can be aimed.
+    Adjust(Vec<String>),
+}
+
+/// Progress for the scan sheet and the lab.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Progress {
+    /// Projector being photographed.
+    pub projector: String,
+    /// Its position, from 0.
+    pub index: usize,
+    /// How many projectors.
+    pub of: usize,
+    /// Patterns photographed for this projector.
+    pub frame: usize,
+    /// Patterns in all for this projector.
+    pub frames: usize,
+    /// Where the scan is.
+    pub phase: Phase,
+    /// This projector is scanned carefully (slower, for daylight).
+    pub careful: bool,
+}
+
+/// How far a projector drifted since its scan.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DriftReport {
+    /// The projector.
+    pub projector: String,
+    /// Mean movement in projector pixels.
+    pub mean: f64,
+    /// Largest movement in projector pixels.
+    pub max: f64,
+    /// 0 = the camera sees the same room, 1 = a different view.
+    pub camera_moved: f64,
+}
+
+/// What to do with a fresh camera frame while a pattern is up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ready {
+    /// Not yet: the camera does not show the pattern, or is still settling.
+    Wait,
+    /// Photograph it.
+    Collect,
+    /// The camera does not see this projector at all.
+    Blind,
+}
+
+type WorkerResult = Result<Finished, String>;
+
+/// A worker's answer.
+enum Finished {
+    Scan(Box<ScanData>),
+    Drift(DriftReport),
+}
+
+/// One scan in progress.
+#[allow(clippy::struct_excessive_bools)]
+pub struct ScanSession {
+    /// What it is for.
+    pub kind: Kind,
+    camera: String,
+    projectors: Vec<(String, u32, u32)>,
+    current: usize,
+    code: Option<GrayCode>,
+    decoder: Option<Decoder>,
+    frame: usize,
+    shown: bool,
+    shown_at: Instant,
+    seen_at_show: u64,
+    collected: Vec<Arc<Frame>>,
+    collected_seen: u64,
+    last_seen: u64,
+    last_new_frame: Instant,
+    white_color: Option<Rgba>,
+    /// What the camera saw when the pattern went up (a small grey thumbnail).
+    reference: Option<Vec<u8>>,
+    /// The previous fresh frame's thumbnail, for the holding-still test.
+    previous: Option<Vec<u8>>,
+    /// When the camera started showing the new pattern.
+    changed_at: Option<Instant>,
+    /// The camera's lag behind the projector: the median of every clear change measured.
+    lag: Option<Duration>,
+    /// Each lag measured so far.
+    lags: Vec<Duration>,
+    /// Frames in a row the picture has held still.
+    still: u32,
+    /// When the black before this projector's white went up.
+    led: Option<Instant>,
+    /// The camera did not show the last white: black stays up until it shows the light go out.
+    lead_sure: bool,
+    /// Fresh white→black visibility proofs attempted for the current projector.
+    visibility_retries: u8,
+    /// When the camera was first seen sending pictures in this scan.
+    live_since: Option<Instant>,
+    /// Since when the scan has waited for its camera to start.
+    camera_wait: Option<Instant>,
+    /// Why it has not started, when the camera said why.
+    camera_problem: Option<String>,
+    /// The camera's photos of the projector white and black.
+    white_gray: Option<Gray>,
+    black_gray: Option<Gray>,
+    /// The framing check of those photos.
+    framing: Option<lumap_vision::framing::Framing>,
+    /// Scan even though the framing check found problems.
+    accept_framing: bool,
+    /// Where the projector's light lands in the camera's picture: all that is watched for
+    /// stripes arriving and holding still.
+    watch: Option<Watch>,
+    /// The same place pixel by pixel: sees the stripes too fine for a thumbnail arrive.
+    detail: Option<Detail>,
+    /// Since when the camera has sent a blank picture instead of the room.
+    blank_since: Option<Instant>,
+    /// True while holding black on the projector waiting for a sleeping camera's first real frame.
+    waiting_real: bool,
+    /// When the camera last showed a sign in place of the room (see `sign_up`).
+    sign_at: Option<Instant>,
+    /// This pattern's wait began again after a blank picture: the camera may have changed to
+    /// it unseen, so there may be no change left to wait for.
+    after_blank: bool,
+    /// The white photo showed enough of the room for a blank picture to mean a lost camera.
+    white_lively: bool,
+    /// The contrast of the last stripe pair photographed on each axis (X, Y).
+    pair_contrast: [Option<f64>; 2],
+    /// The pair being photographed is a second attempt.
+    reshot: bool,
+    /// When this projector's first pattern went up, and what happened along the way.
+    began: Instant,
+    /// Whether to scan carefully: when asked, or when the room turns out bright.
+    care: Care,
+    /// The projector being photographed is scanned carefully.
+    careful: bool,
+    /// What the white and black photos said of the room's light, once they did.
+    light: Option<lumap_vision::careful::Light>,
+    /// The projectors scanned carefully so far.
+    carefully: Vec<String>,
+    /// The pattern from which, and when, the time left is paced: a projector that turns
+    /// careful part-way is paced by its careful photos alone.
+    pace: Option<(usize, Instant)>,
+    tally: sync::Tally,
+    /// The photo of the last stripe pattern, waiting for its inverse.
+    last_pattern: Option<Gray>,
+    /// The picture the scan sheet fills in.
+    preview: Option<super::preview::Preview>,
+    /// What the sheet tells of this projector's scan.
+    story: story::Story,
+    workers: Vec<Receiver<WorkerResult>>,
+    scans: Vec<ScanData>,
+    drifts: Vec<DriftReport>,
+    /// Projectors that could not be scanned, and why.
+    problems: Vec<String>,
+    restore_open: Vec<String>,
+    phase: Phase,
+    root: PathBuf,
+    aux_slots: Vec<lumap_core::project::CameraSlot>,
+    multicam: Option<super::multicam::MultiCamCapture>,
+}
+
+impl ScanSession {
+    /// Starts scanning `projectors` (ids) with `camera`, keeping the results under `root`.
+    pub fn start(
+        kind: Kind,
+        editor: &Editor,
+        projectors: &[String],
+        camera: &str,
+        root: PathBuf,
+        now: Instant,
+    ) -> Self {
+        let projectors = projectors
+            .iter()
+            .filter_map(|id| {
+                editor
+                    .project
+                    .output(id)
+                    .map(|o| (o.id.clone(), o.width, o.height))
+            })
+            .collect::<Vec<_>>();
+        let phase = if projectors.is_empty() {
+            Phase::Failed("There is no projector to scan.".into())
+        } else {
+            Phase::Showing
+        };
+        Self {
+            kind,
+            camera: camera.to_string(),
+            projectors,
+            current: 0,
+            code: None,
+            decoder: None,
+            frame: 0,
+            shown: false,
+            shown_at: now,
+            seen_at_show: 0,
+            collected: Vec::new(),
+            collected_seen: 0,
+            last_seen: 0,
+            last_new_frame: now,
+            white_color: None,
+            reference: None,
+            previous: None,
+            changed_at: None,
+            lag: None,
+            lags: Vec::new(),
+            still: 0,
+            led: None,
+            lead_sure: false,
+            visibility_retries: 0,
+            live_since: None,
+            camera_wait: None,
+            camera_problem: None,
+            white_gray: None,
+            black_gray: None,
+            framing: None,
+            accept_framing: false,
+            watch: None,
+            detail: None,
+            blank_since: None,
+            waiting_real: false,
+            sign_at: None,
+            after_blank: false,
+            white_lively: false,
+            pair_contrast: [None; 2],
+            reshot: false,
+            began: now,
+            care: Care::Auto,
+            careful: false,
+            light: None,
+            carefully: Vec::new(),
+            pace: None,
+            tally: sync::Tally::default(),
+            last_pattern: None,
+            preview: None,
+            story: story::Story::default(),
+            workers: Vec::new(),
+            scans: Vec::new(),
+            drifts: Vec::new(),
+            problems: Vec::new(),
+            restore_open: editor.open_outputs.clone(),
+            phase,
+            root,
+            aux_slots: editor
+                .project
+                .camera
+                .view_cameras()
+                .into_iter()
+                .cloned()
+                .collect(),
+            multicam: None,
+        }
+    }
+
+    /// Where it is.
+    pub fn phase(&self) -> &Phase {
+        &self.phase
+    }
+
+    /// True once it stopped, for whatever reason.
+    pub fn finished(&self) -> bool {
+        matches!(
+            self.phase,
+            Phase::Done | Phase::Failed(_) | Phase::Cancelled
+        )
+    }
+
+    /// Progress for the sheet.
+    pub fn progress(&self) -> Progress {
+        let (projector, frames) = self
+            .projectors
+            .get(self.current.min(self.projectors.len().saturating_sub(1)))
+            .map_or((String::new(), 0), |(id, w, h)| {
+                (id.clone(), self.code_for(*w, *h).frames().len())
+            });
+        Progress {
+            projector,
+            index: self.current.min(self.projectors.len()),
+            of: self.projectors.len(),
+            frame: self.frame,
+            frames,
+            phase: self.phase.clone(),
+            careful: self.careful,
+        }
+    }
+
+    /// Drift reports of a finished drift check.
+    pub fn drifts(&self) -> &[DriftReport] {
+        &self.drifts
+    }
+
+    /// What the framing check found for the projector being scanned.
+    pub fn framing(&self) -> Option<&lumap_vision::framing::Framing> {
+        self.framing.as_ref()
+    }
+
+    /// The picture filling in as stripes are read.
+    pub fn preview(&self) -> Option<&super::preview::Preview> {
+        self.preview.as_ref()
+    }
+
+    /// After fixing the camera: photographs white and black again and checks again.
+    pub fn retry(&mut self) {
+        if matches!(self.phase, Phase::Adjust(_)) {
+            self.phase = Phase::Showing;
+            self.code = None;
+            self.decoder = None;
+            self.shown = false;
+            self.framing = None;
+            self.preview = None;
+        }
+    }
+
+    /// Forces the scan into `Phase::Adjust` for headless UI layout regression tests.
+    #[doc(hidden)]
+    pub fn set_adjust_for_test(&mut self, advice: Vec<String>) {
+        self.phase = Phase::Adjust(advice);
+    }
+
+    /// Scans with the camera as it is, problems and all.
+    pub fn accept(&mut self) {
+        if matches!(self.phase, Phase::Adjust(_)) {
+            self.accept_framing = true;
+            self.phase = Phase::Showing;
+            self.shown = false;
+            self.led = None;
+        }
+    }
+
+    /// Projectors that could not be scanned, and why (the others still were).
+    pub fn problems(&self) -> &[String] {
+        &self.problems
+    }
+
+    /// The camera's measured lag behind the projectors.
+    pub fn lag(&self) -> Option<Duration> {
+        self.lag
+    }
+
+    /// How unevenly the camera lags (see `sync::jitter`).
+    pub fn jitter(&self) -> Duration {
+        sync::jitter(&self.lags)
+    }
+
+    /// True while the camera sends a blank picture instead of the room and the scan waits.
+    pub fn camera_blank(&self) -> bool {
+        self.blank_since.is_some() && self.phase == Phase::Showing
+    }
+
+    /// True while the scan waits for its camera to start.
+    pub fn camera_starting(&self) -> bool {
+        self.camera_wait.is_some() && self.phase == Phase::Showing
+    }
+
+    /// True while waiting for a camera's first real room picture (starting, black, or sign).
+    pub fn waiting_for_camera(&self) -> bool {
+        self.phase == Phase::Showing
+            && (self.camera_blank()
+                || self.camera_starting()
+                || self.live_since.is_none()
+                || self.waiting_real)
+    }
+
+    /// Why the camera has not started, while the scan waits for it and the camera said why.
+    pub fn camera_problem(&self) -> Option<&str> {
+        self.camera_problem.as_deref()
+    }
+
+    /// Stops it, putting the projectors back the way they were.
+    pub fn cancel(&mut self, editor: &mut Editor) {
+        if !self.finished() {
+            self.phase = Phase::Cancelled;
+        }
+        self.restore(editor);
+    }
+
+    fn code_for(&self, w: u32, h: u32) -> GrayCode {
+        match self.kind {
+            Kind::Drift => GrayCode::coarse(w, h, DRIFT_BITS),
+            Kind::Full | Kind::Realign if self.careful => lumap_vision::careful::code(w, h),
+            Kind::Full | Kind::Realign => GrayCode::new(w, h),
+        }
+    }
+
+    fn fail(&mut self, editor: &mut Editor, why: &str) {
+        self.phase = Phase::Failed(why.to_string());
+        self.restore(editor);
+    }
+
+    fn restore(&mut self, editor: &mut Editor) {
+        editor.scan_pattern = None;
+        editor.open_outputs.clone_from(&self.restore_open);
+    }
+}
+
+#[path = "adopt.rs"]
+mod adopt;
+#[path = "careful.rs"]
+pub mod careful;
+#[path = "checks.rs"]
+mod checks;
+#[path = "session_tick.rs"]
+mod session_tick;
+#[path = "story.rs"]
+pub mod story;
+#[path = "workers.rs"]
+mod workers;
+
+#[cfg(test)]
+#[path = "session_more_tests.rs"]
+mod more_tests;
+#[cfg(test)]
+#[path = "session_tests.rs"]
+mod tests;

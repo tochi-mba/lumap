@@ -10,7 +10,7 @@ use lumap_core::project::demo_project;
 
 fn on_content() -> Harness<'static, LumapApp> {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     h
 }
 
@@ -180,10 +180,10 @@ fn room_features_search_matches_ledges_without_room_effect_match() {
             id: "bookshelf-lip".into(),
             kind: lumap_vision::room_features::FeatureKind::Ledge,
             outline: vec![
-                lumap_core::geom::Vec2::new(0.1, 0.2),
-                lumap_core::geom::Vec2::new(0.5, 0.2),
-                lumap_core::geom::Vec2::new(0.5, 0.25),
-                lumap_core::geom::Vec2::new(0.1, 0.25),
+                Vec2::new(0.1, 0.2),
+                Vec2::new(0.5, 0.2),
+                Vec2::new(0.5, 0.25),
+                Vec2::new(0.1, 0.25),
             ],
             normal: [0.0, -1.0],
             keep_dark: false,

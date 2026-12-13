@@ -48,7 +48,9 @@ const DIRS: [(i64, i64); 8] = [
 /// The gaps of a scan's map, filled.
 #[derive(Debug, Clone)]
 pub struct Filled {
+    /// Camera width in pixels.
     pub cam_w: u32,
+    /// Camera height in pixels.
     pub cam_h: u32,
     /// For every camera pixel, its filled projector position: NaN where the camera read it, or
     /// where it is left empty.

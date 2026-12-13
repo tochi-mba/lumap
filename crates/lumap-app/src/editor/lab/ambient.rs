@@ -35,6 +35,7 @@ pub fn param(e: &mut Editor, address: &str, value: ParamValue) -> Result<(), Str
 }
 
 /// Runs one of the ambient and content actions.
+#[allow(clippy::too_many_lines)]
 pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
     match action {
         Action::Ambient {
@@ -139,19 +140,16 @@ pub fn act(e: &mut Editor, action: &Action) -> Result<Option<Value>, String> {
                 app.as_deref().unwrap_or("lumap"),
                 body.as_deref().unwrap_or(""),
             );
-            match image.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
-                Some(path) => {
-                    let path = std::path::PathBuf::from(path);
-                    if !path.is_file() {
-                        return Err(format!("No picture file at {}.", path.display()));
-                    }
-                    lumap_sources::live_input::notices::push_with_image(app, title, body, path);
-                    Ok(Some(json!({ "image": "reading" })))
+            if let Some(path) = image.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+                let path = std::path::PathBuf::from(path);
+                if !path.is_file() {
+                    return Err(format!("No picture file at {}.", path.display()));
                 }
-                None => {
-                    lumap_sources::live_input::notices::push(app, title, body);
-                    Ok(None)
-                }
+                lumap_sources::live_input::notices::push_with_image(app, title, body, path);
+                Ok(Some(json!({ "image": "reading" })))
+            } else {
+                lumap_sources::live_input::notices::push(app, title, body);
+                Ok(None)
             }
         }
         Action::AmbientKeepWall => match e.ambient_keep_wall() {

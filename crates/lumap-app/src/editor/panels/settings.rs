@@ -37,7 +37,7 @@ pub fn settings_window(
     let mut open = true;
     let vp = ctx.content_rect();
     let width = (vp.width() - 48.0).clamp(300.0, 440.0);
-    let scroll_max_h = (vp.height() - 120.0).clamp(220.0, 760.0);
+    let scroll_max_h = (vp.height() - 150.0).clamp(200.0, 720.0);
     let default_pos = egui::pos2(
         vp.left() + ((vp.width() - width) * 0.5).max(16.0),
         vp.top() + 24.0,
@@ -48,19 +48,17 @@ pub fn settings_window(
         .resizable(false)
         .default_pos(default_pos)
         .default_width(width)
+        .default_height(scroll_max_h + 72.0)
         .max_width(width)
         .show(ctx, |ui| {
-            if vp.height() >= 760.0 {
-                settings_body(ui, state, settings, actions, check);
-            } else {
-                egui::ScrollArea::vertical()
-                    .id_salt("lumap-settings-scroll")
-                    .auto_shrink([false, true])
-                    .max_height(scroll_max_h)
-                    .show(ui, |ui| {
-                        settings_body(ui, state, settings, actions, check);
-                    });
-            }
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-settings-scroll")
+                .auto_shrink([false, true])
+                .min_scrolled_height(scroll_max_h)
+                .max_height(scroll_max_h)
+                .show(ui, |ui| {
+                    settings_body(ui, state, settings, actions, check);
+                });
             ui.add_space(8.0);
             if ui.button("Close settings").clicked() {
                 state.settings_open = false;
@@ -71,6 +69,7 @@ pub fn settings_window(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn settings_body(
     ui: &mut egui::Ui,
     state: &mut PanelState,
@@ -279,7 +278,11 @@ fn start_with_the_computer(ui: &mut egui::Ui, state: &mut PanelState) {
     };
     ui.label(RichText::new(note).weak().small());
     if let Some(problem) = &view.problem {
-        ui.label(RichText::new(problem).color(crate::theme::LIVE).small());
+        ui.label(
+            RichText::new(problem)
+                .color(crate::theme::DANGER_FG)
+                .small(),
+        );
     }
 }
 

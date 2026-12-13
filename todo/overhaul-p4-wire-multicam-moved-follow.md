@@ -4,7 +4,7 @@ title: Wire multi-camera move diagnosis and automatic Projector Follow / Redesig
 status: open
 priority: 2
 area: vision
-files: [crates/lumap-app/src/editor/moved.rs, crates/lumap-app/src/editor/follow.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/panels/follow_wizard.rs]
+files: [crates/lumap-app/src/editor/moved.rs, crates/lumap-session/src/follow.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/panels/follow_wizard.rs]
 depends: [overhaul-p4-actioncam-multicam-sync]
 added: 2026-12-12
 ---

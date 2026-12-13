@@ -3,12 +3,13 @@
 
 use super::super::state::{Check, Fix, PlacedReport};
 use super::super::{Editor, MonitorInfo};
-use super::shell::Step;
-use super::{Actions, PanelState};
+use super::shell::Workspace;
+use super::{Actions, DesignTab, PanelState};
 use eframe::egui::{self, RichText, Sense, Stroke};
 
 /// The sheet, while `state.golive` is set.
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_lines)]
 pub fn sheet(
     ctx: &egui::Context,
     editor: &mut Editor,
@@ -87,7 +88,7 @@ pub fn sheet(
             );
             ui.add_space(10.0);
             let text_w = (modal_w - 170.0).max(120.0);
-            let mut draw_checks = |ui: &mut egui::Ui| {
+            let draw_checks = |ui: &mut egui::Ui| {
                 // Mark, sentence (wrapping in its own column), fix: the button never covers the text.
                 egui::Grid::new("lumap-golive-checks")
                     .num_columns(3)
@@ -118,17 +119,13 @@ pub fn sheet(
                         }
                     });
             };
-            if vp.height() >= 640.0 {
-                draw_checks(ui);
-            } else {
-                let max_scroll_h = (vp.height() - 180.0).clamp(160.0, 360.0);
-                egui::ScrollArea::vertical()
-                    .id_salt("lumap-golive-scroll")
-                    .auto_shrink([false, true])
-                    .min_scrolled_height(max_scroll_h.min(checks.len() as f32 * 34.0 + 16.0))
-                    .max_height(max_scroll_h)
-                    .show(ui, draw_checks);
-            }
+            let max_scroll_h = (vp.height() - 180.0).clamp(160.0, 420.0);
+            egui::ScrollArea::vertical()
+                .id_salt("lumap-golive-scroll")
+                .auto_shrink([false, true])
+                .min_scrolled_height(max_scroll_h.min(checks.len() as f32 * 34.0 + 16.0))
+                .max_height(max_scroll_h)
+                .show(ui, draw_checks);
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 if ready {
@@ -182,18 +179,21 @@ fn apply(
     monitors: &[MonitorInfo],
     actions: &mut Actions,
 ) {
-    let go_to = |step: Step, state: &mut PanelState| {
-        state.step = step;
+    let go_to = |ws: Workspace, design_tab: Option<DesignTab>, state: &mut PanelState| {
+        state.workspace = ws;
+        if let Some(tab) = design_tab {
+            state.design_tab = tab;
+        }
         state.golive = false;
     };
     match fix {
         Fix::Place => {
             editor.place_on_free_displays(monitors);
         }
-        Fix::Setup => go_to(Step::Setup, state),
-        Fix::Map => go_to(Step::Map, state),
-        Fix::Content => go_to(Step::Content, state),
-        Fix::Music => go_to(Step::Show, state),
+        Fix::Setup => go_to(Workspace::Rig, None, state),
+        Fix::Map => go_to(Workspace::Design, Some(DesignTab::Surfaces), state),
+        Fix::Content => go_to(Workspace::Design, Some(DesignTab::Library), state),
+        Fix::Music => go_to(Workspace::Perform, None, state),
         Fix::Settings => {
             state.settings_open = true;
             state.golive = false;

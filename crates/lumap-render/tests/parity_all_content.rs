@@ -6,6 +6,7 @@
 use image::RgbaImage;
 use lumap_core::geom::Vec2;
 use lumap_core::looks::LOOKS;
+use lumap_core::optics::{BlurField, RoomOptics};
 use lumap_core::project::{
     BlendMode, ColorAdjust, Crop, GeneratorCategory, GeneratorKind, Output, Project, Source,
     SourceKind, Surface,
@@ -18,7 +19,6 @@ use lumap_render::gpu::{GpuContext, GpuRenderer};
 use lumap_render::scene::{Scene, DEFAULT_MESH_DENSITY};
 use lumap_render::software;
 use lumap_sources::SourceSet;
-use lumap_vision::focus::{BlurField, RoomOptics};
 use std::path::Path;
 use std::sync::Arc;
 

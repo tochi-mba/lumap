@@ -235,6 +235,7 @@ pub fn surface_at(editor: &Editor, c: Vec2) -> Option<String> {
 
 /// Draws the whole-room view in `avail`. False when no projector has a scan yet, and nothing
 /// was drawn.
+#[allow(clippy::too_many_lines)]
 pub fn show(ui: &mut egui::Ui, editor: &mut Editor, state: &mut CanvasState, avail: Rect) -> bool {
     let scans: Vec<(String, Arc<ScanData>)> = editor
         .project
@@ -457,7 +458,7 @@ mod tests {
         let mut proj = Vec::new();
         for y in 0..ch {
             for x in 0..cw {
-                proj.push([(x as f32 + 0.5) / 2.0, (y as f32 + 0.5) / 2.0]);
+                proj.push([f32::midpoint(x as f32, 0.5), f32::midpoint(y as f32, 0.5)]);
             }
         }
         Correspondence {

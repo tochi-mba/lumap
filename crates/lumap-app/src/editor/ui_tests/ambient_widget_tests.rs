@@ -4,7 +4,7 @@ use super::super::panels::steps::ambient_widgets::{
 use super::super::scan::ScanData;
 use super::*;
 use lumap_core::geom::Vec2;
-use lumap_core::project::{SourceKind, Surface, WidgetConfig, WidgetKind};
+use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind};
 use lumap_core::warp::{Quad, WarpKind};
 use lumap_vision::{correspondence::Correspondence, graycode::ScanStats, Gray, Rgba};
 
@@ -14,8 +14,7 @@ fn ambient_widget_gallery_adds_widget_to_surface_and_refuses_blurry_or_tiny_spot
     let target_surface = project.surfaces[0].id.clone();
 
     let mut h = harness(Editor::new(project, None));
-    click(&mut h, "4 Show");
-    click(&mut h, "Room");
+    workspace(&mut h, "Ambient");
     settle(&mut h);
 
     // Click "Add Timer & Pomodoro" directly in the Ambient Widget Gallery.

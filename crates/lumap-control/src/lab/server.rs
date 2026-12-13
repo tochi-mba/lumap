@@ -6,17 +6,15 @@ use super::alias::hide;
 use super::routes::{dispatch, Dispatch, Refusal};
 use super::{LabRequest, Pace, Pending, Reply};
 use serde_json::json;
-use std::collections::hash_map::RandomState;
 use std::ffi::OsString;
-use std::hash::{BuildHasher, Hasher};
 use std::io::Read;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 /// The port `lumap --lab` listens on unless `--lab-port` says otherwise.
 pub const DEFAULT_PORT: u16 = 7414;
@@ -134,6 +132,7 @@ pub struct LabServer {
     rx: Receiver<Pending>,
     shared: Arc<Shared>,
     server: Arc<tiny_http::Server>,
+    session_path: Arc<Mutex<Option<PathBuf>>>,
     workers: Vec<JoinHandle<()>>,
 }
 
@@ -163,24 +162,41 @@ impl LabServer {
         let (queue, rx) = channel();
         let shared = Arc::new(Shared::default());
         let worker = Worker {
-            server: Arc::clone(&server),
             token: token.as_str().into(),
             port: addr.port(),
             config,
             queue,
             shared: Arc::clone(&shared),
         };
-        let started = (0..WORKERS)
+        let (work_tx, work_rx) = channel::<tiny_http::Request>();
+        let work_rx = Arc::new(Mutex::new(work_rx));
+        let mut started = (0..WORKERS)
             .map(|i| {
                 let worker = worker.clone();
-                (config.spawn)(format!("lumap-lab-{i}"), Box::new(move || worker.serve()))
+                let rx_w = Arc::clone(&work_rx);
+                (config.spawn)(
+                    format!("lumap-lab-{i}"),
+                    Box::new(move || worker.serve(&rx_w)),
+                )
             })
             .collect::<std::io::Result<Vec<_>>>();
+        if let Ok(ref mut threads) = started {
+            let accept_worker = worker;
+            let accept_server = Arc::clone(&server);
+            match (config.spawn)(
+                "lumap-lab-accept".into(),
+                Box::new(move || accept_worker.accept_loop(&accept_server, &work_tx)),
+            ) {
+                Ok(h) => threads.push(h),
+                Err(e) => started = Err(e),
+            }
+        }
         let workers = match started {
             Ok(workers) => workers,
             Err(e) => {
                 // Workers that did start leave on these.
-                for _ in 0..WORKERS {
+                shared.stop.store(true, Ordering::SeqCst);
+                for _ in 0..=WORKERS {
                     server.unblock();
                 }
                 return Err(format!("cannot start the lab's threads: {e}"));
@@ -193,6 +209,7 @@ impl LabServer {
             rx,
             shared,
             server,
+            session_path: Arc::new(Mutex::new(None)),
             workers,
         })
     }
@@ -234,24 +251,57 @@ impl LabServer {
         self.rx.try_iter().collect()
     }
 
-    /// Writes `session.json` (`url`, `port`, `token` and `pid`) into `dir`, creating the
-    /// folder, and returns the file's path.
+    /// Writes `session.json` (`url`, `port`, `token` and `pid`) atomically into `dir` (`0600` on
+    /// Unix), creating the folder, and returns the file's path.
     pub fn write_session(&self, dir: &Path) -> std::io::Result<PathBuf> {
+        use std::io::Write;
         std::fs::create_dir_all(dir)?;
         let path = dir.join("session.json");
+        let tmp = dir.join(format!(".session.{}.tmp", std::process::id()));
         let session = json!({
             "url": self.url(),
             "port": self.addr.port(),
             "token": self.token,
             "pid": std::process::id(),
         });
-        std::fs::write(&path, format!("{session:#}\n"))?;
+        let content = format!("{session:#}\n");
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&tmp)?;
+        crate::platform::restrict_owner_only(&tmp);
+        if let Err(e) = f.write_all(content.as_bytes()).and_then(|()| f.sync_all()) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(e);
+        }
+        drop(f);
+        if let Err(err) = std::fs::rename(&tmp, &path) {
+            if err.kind() == std::io::ErrorKind::AlreadyExists {
+                let _ = std::fs::remove_file(&path);
+                if let Err(err2) = std::fs::rename(&tmp, &path) {
+                    let _ = std::fs::remove_file(&tmp);
+                    return Err(err2);
+                }
+            } else {
+                let _ = std::fs::remove_file(&tmp);
+                return Err(err);
+            }
+        }
+        if let Ok(mut slot) = self.session_path.lock() {
+            *slot = Some(path.clone());
+        }
         Ok(path)
     }
 }
 
 impl Drop for LabServer {
     fn drop(&mut self) {
+        if let Ok(mut slot) = self.session_path.lock() {
+            if let Some(path) = slot.take() {
+                let _ = std::fs::remove_file(path);
+            }
+        }
         self.shared.stop.store(true, Ordering::SeqCst);
         for _ in &self.workers {
             self.server.unblock();
@@ -285,7 +335,6 @@ pub(crate) fn session_dir_from(var: &dyn Fn(&str) -> Option<OsString>) -> Option
 /// One server thread's view of the lab.
 #[derive(Clone)]
 struct Worker {
-    server: Arc<tiny_http::Server>,
     token: Arc<str>,
     port: u16,
     config: Config,
@@ -294,9 +343,46 @@ struct Worker {
 }
 
 impl Worker {
-    /// Serves until the server is unblocked for shutdown.
-    fn serve(self) {
-        while let Ok(request) = self.server.recv() {
+    /// Accepts requests on a dedicated fast loop so `GET /lab/ping` answers immediately even if
+    /// all worker threads are busy waiting on long-running app operations.
+    fn accept_loop(self, server: &tiny_http::Server, work_tx: &Sender<tiny_http::Request>) {
+        while let Ok(request) = server.recv() {
+            if self.shared.stop.load(Ordering::SeqCst) {
+                break;
+            }
+            if request.method().as_str().eq_ignore_ascii_case("GET")
+                && request.url().split('?').next() == Some("/lab/ping")
+            {
+                let headers: Vec<(String, String)> = request
+                    .headers()
+                    .iter()
+                    .map(|h| (h.field.as_str().to_string(), h.value.to_string()))
+                    .collect();
+                let reply = match authorize(&headers, &self.token, self.port) {
+                    Ok(()) => Reply::Json(self.ping()),
+                    Err((status, msg)) => Reply::Error(status, msg),
+                };
+                respond(request, reply);
+                continue;
+            }
+            if work_tx.send(request).is_err() {
+                break;
+            }
+        }
+    }
+
+    /// Serves queued requests until the accept channel closes on shutdown.
+    fn serve(self, rx: &Arc<Mutex<Receiver<tiny_http::Request>>>) {
+        loop {
+            let next = {
+                let Ok(guard) = rx.lock() else {
+                    break;
+                };
+                guard.recv()
+            };
+            let Ok(request) = next else {
+                break;
+            };
             self.handle(request);
         }
     }
@@ -497,21 +583,22 @@ pub(crate) fn read_body(
     }
 }
 
-/// A random 128-bit token as 32 hex digits: two `SipHash` hashes, each keyed by a fresh
-/// [`RandomState`] (which the OS seeds), over the time, the process id and a counter.
+/// A cryptographic 128-bit token as 32 hex digits via `getrandom`.
 pub(crate) fn new_token() -> String {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let half = |which: u8| {
-        let mut hasher = RandomState::new().build_hasher();
-        hasher.write_u128(nanos);
-        hasher.write_u32(std::process::id());
-        hasher.write_u64(COUNTER.fetch_add(1, Ordering::Relaxed));
-        hasher.write_u8(which);
-        hasher.finish()
-    };
-    format!("{:016x}{:016x}", half(0), half(1))
+    let mut bytes = [0u8; 16];
+    if getrandom::fill(&mut bytes).is_err() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        for (i, slot) in bytes.iter_mut().enumerate() {
+            *slot = ((nanos >> ((i % 16) * 8)) ^ u128::from(std::process::id())) as u8;
+        }
+    }
+    let mut out = String::with_capacity(32);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(out, "{b:02x}");
+    }
+    out
 }

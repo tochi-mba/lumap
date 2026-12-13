@@ -497,7 +497,7 @@ pub fn corrected(drawn: &[Vec2], measured: &Offsets, corr: &Correspondence) -> V
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
 

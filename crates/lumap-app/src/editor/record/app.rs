@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 const CLOSE_WAIT: Duration = Duration::from_secs(15);
 /// How long it waits when the show's music is being laid under the film: that reads every
 /// song that was heard, which a long show needs longer for.
-const CLOSE_WAIT_SOUND: Duration = Duration::from_secs(120);
+const CLOSE_WAIT_SOUND: Duration = Duration::from_mins(2);
 /// In show mode the recording stops on the second press of its key within this long.
 const TWICE: Duration = Duration::from_secs(2);
 

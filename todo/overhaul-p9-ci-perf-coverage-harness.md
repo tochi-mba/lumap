@@ -4,8 +4,8 @@ title: Wire all JS/Py/Windows-ffmpeg/updater tests into CI & xtask, raise covera
 status: open
 priority: 3
 area: ci
-files: [.github/workflows/ci.yml, xtask/src/main.rs, xtask/src/coverage.rs, crates/lumap-app/src/editor/ui_tests/a11y_tests.rs, crates/lumap-app/src/editor/pace.rs]
-depends: [overhaul-p1-file-splits-lint-hygiene, overhaul-p8-decoupled-3plane-engine]
+files: [.github/workflows/ci.yml, xtask/src/main.rs, xtask/src/coverage.rs, crates/lumap-app/src/editor/ui_tests/a11y_tests.rs, crates/lumap-session/src/pace.rs]
+depends: [overhaul-p8-decoupled-3plane-engine]
 added: 2026-12-12
 ---
 Close CI blind spots, stale coverage baselines, untested modals/SourceKinds, and performance regressions.

@@ -19,6 +19,7 @@ pub fn migrate(doc: &mut toml::Table) -> Result<(), ProjectError> {
         };
         match version {
             0 => migrate_0_to_1(doc),
+            1 => migrate_1_to_2(doc),
             v if v == SCHEMA_VERSION => return Ok(()),
             v if v > SCHEMA_VERSION => {
                 return Err(ProjectError::TooNew {
@@ -54,4 +55,11 @@ fn migrate_0_to_1(doc: &mut toml::Table) {
         }
     }
     doc.insert("schema_version".into(), toml::Value::Integer(1));
+}
+
+/// Schema 2 introduces unified stage arbitration, typed commands, extended cross-reference
+/// validation, and round-trip preservation of unknown forward fields (`Project::extra`).
+/// All v1 files load cleanly as v2 without dropping fields.
+fn migrate_1_to_2(doc: &mut toml::Table) {
+    doc.insert("schema_version".into(), toml::Value::Integer(2));
 }

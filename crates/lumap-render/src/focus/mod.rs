@@ -1,7 +1,7 @@
 //! The focus preview: a picture blurred the way the projector's focus will blur it in the room.
 //!
 //! The scan measures how far the projector's picture is smeared at each place
-//! ([`lumap_vision::focus::BlurField`], projector pixels). This blurs a rendered picture by that
+//! ([`lumap_core::optics::BlurField`], projector pixels). This blurs a rendered picture by that
 //! radius pixel by pixel, cheaply: a mip pyramid of the picture (each level the average of 2×2
 //! of the one before), read at the level whose texels are as wide as the blur, with a few taps
 //! around the pixel to round the boxes off. Where the blur is under half a pixel the picture
@@ -14,7 +14,7 @@
 pub mod gpu;
 
 use image::RgbaImage;
-use lumap_vision::focus::{BlurField, RoomOptics};
+use lumap_core::optics::{BlurField, RoomOptics};
 
 /// The largest blur radius kept in the radius texture, projector pixels.
 pub const MAX_RADIUS: f32 = 64.0;

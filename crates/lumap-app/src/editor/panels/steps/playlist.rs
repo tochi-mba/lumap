@@ -7,6 +7,7 @@ use eframe::egui::{self, RichText};
 use lumap_core::playlist::PlaylistPhase;
 
 /// Collapsible card in `ShowTab::Show` for running multiple shows in sequence.
+#[allow(clippy::too_many_lines)]
 pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Actions) {
     let runner = &mut state.playlist;
     let pill_text = match &runner.phase {

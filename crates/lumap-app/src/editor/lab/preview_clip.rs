@@ -93,12 +93,10 @@ impl Run {
         now: Instant,
     ) -> Option<Result<serde_json::Value, String>> {
         let proj = self.projector.clone();
-        let preview_frame = app
-            .editor
-            .sources
-            .frame(&self.source)
-            .map(|f| (**f).clone())
-            .unwrap_or_else(|| Frame::solid(64, 36, [215, 255, 63, 255]));
+        let preview_frame = app.editor.sources.frame(&self.source).map_or_else(
+            || Frame::solid(64, 36, [215, 255, 63, 255]),
+            |f| (**f).clone(),
+        );
         let shot = self
             .taker
             .take_frame(app, now, &proj, || preview_frame.clone())

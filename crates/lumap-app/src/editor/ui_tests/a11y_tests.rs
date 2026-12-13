@@ -2,7 +2,7 @@
 //! and screen readers all find controls by it. The walk visits each step, each kind of
 //! selection and the sections they fold away, and fails on any control without a name.
 
-use super::{click, harness, settle, step};
+use super::{click, design_library, design_surfaces, harness, settle, workspace};
 use crate::editor::{Editor, Selection};
 use eframe::egui::accesskit::Role;
 use egui_kittest::kittest::NodeT;
@@ -64,36 +64,36 @@ fn every_control_has_a_name() {
         }
     };
 
-    for tab in ["1 Setup", "2 Map", "3 Content", "4 Show"] {
-        step(&mut h, tab);
+    for tab in ["Rig", "Design", "Ambient", "Interactive", "Perform"] {
+        workspace(&mut h, tab);
         h.state_mut().editor.selection = Selection::None;
         settle(&mut h);
         look(&h, tab);
     }
     // A projector, with its folded sections open.
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     click(&mut h, "left");
     click(&mut h, "Precise");
     look(&h, "projector");
     // A surface, with Crop and Precise open.
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "wall-left");
     click(&mut h, "Crop");
     click(&mut h, "Precise");
     look(&h, "surface");
     // Each kind of content with controls of its own.
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     for id in ["bars", "plasma", "paint"] {
         h.state_mut().editor.selection = Selection::Source(id.into());
         settle(&mut h);
         look(&h, id);
     }
-    // A cue chosen in the list, plus all Step 4 sub-tabs.
-    step(&mut h, "4 Show");
+    // A cue chosen in the Perform workspace, plus both Perform sub-tabs.
+    workspace(&mut h, "Perform");
     h.state_mut().editor.selected_cue = Some(0);
     settle(&mut h);
     look(&h, "cue");
-    for subtab in ["Show", "Room", "Interactive", "Control"] {
+    for subtab in ["Show", "Control"] {
         click(&mut h, subtab);
         h.state_mut().editor.selection = Selection::None;
         settle(&mut h);

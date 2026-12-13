@@ -4,7 +4,7 @@ title: Build GUI Export Complete Game Kit (stage v2, Baked Warps, URP/HDRP) and 
 status: open
 priority: 3
 area: game
-files: [crates/lumap-core/src/game.rs, crates/lumap-core/src/game_warp.rs, crates/lumap-app/src/cli.rs, crates/lumap-app/src/editor/panels/steps/game.rs]
+files: [crates/lumap-core/src/game/mod.rs, crates/lumap-core/src/game_warp.rs, crates/lumap-app/src/cli.rs, crates/lumap-app/src/editor/panels/steps/game.rs]
 depends: [overhaul-p6-arcade-launcher-ux]
 added: 2026-12-12
 ---

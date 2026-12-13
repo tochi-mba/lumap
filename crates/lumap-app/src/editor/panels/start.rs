@@ -98,8 +98,8 @@ fn header(ui: &mut egui::Ui) {
     );
     ui.label(
         RichText::new(
-            "Map light onto walls, objects and stages with one projector or many. Four steps: \
-             set up your projectors, map the surfaces, choose what they show, go live.",
+            "Map light onto walls, objects and stages with one projector or many across five \
+             workspaces: Rig, Design, Ambient, Interactive, and Perform.",
         )
         .weak(),
     );
@@ -126,57 +126,29 @@ fn start_card(
     actions: &mut Actions,
 ) {
     card(ui, |ui| {
-        crate::theme::section_header(ui, "Start a show");
         if let Some(name) = current_show {
             if crate::theme::primary_button(ui, &format!("Continue editing {name}")).clicked() {
                 actions.leave_home = true;
             }
-            ui.add_space(8.0);
+            ui.add_space(10.0);
         }
-        let extra = monitors.len().saturating_sub(1);
-        if extra > 0 {
-            ui.label(format!(
-                "{} displays found. lumap makes a projector for each extra display, with a test \
-                 grid on it so you can see where it lands.",
-                monitors.len()
-            ));
-            ui.add_space(6.0);
-            ui.horizontal_wrapped(|ui| {
-                let btn = if current_show.is_none() {
-                    crate::theme::primary_button(ui, &format!("Create {extra} projector(s)"))
-                } else {
-                    ui.button(format!("Create {extra} projector(s)"))
-                };
-                if btn.clicked() {
-                    actions.create_outputs = true;
-                }
-                if ui.small_button("Rescan displays").clicked() {
-                    actions.rescan_displays = true;
-                }
-            });
-        } else {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new(
-                        "Only one display found. Plug in a projector and click Rescan, or map on \
-                         this screen for now.",
-                    )
-                    .weak(),
-                );
-                if ui.small_button("Rescan displays").clicked() {
-                    actions.rescan_displays = true;
-                }
-            });
-        }
-        ui.add_space(8.0);
+
+        new_empty_room_section(ui, monitors, current_show.is_none(), actions);
+
+        ui.add_space(10.0);
+        crate::theme::section_header(ui, "2. Explore Demo");
         ui.horizontal_wrapped(|ui| {
             if ui.button("Start from the demo").clicked() {
-                actions.leave_home = true;
+                actions.load_demo = Some(2);
             }
-            if ui.button("New blank show").clicked() {
-                actions.new = true;
-                actions.leave_home = true;
+            if ui.button("1-Projector Demo").clicked() {
+                actions.load_demo = Some(1);
             }
+        });
+
+        ui.add_space(10.0);
+        crate::theme::section_header(ui, "3. Open / Recent / Saved Room Spot");
+        ui.horizontal_wrapped(|ui| {
             if ui.button("Open a show…").clicked() {
                 actions.open = true;
             }
@@ -185,39 +157,99 @@ fn start_card(
                 actions.leave_home = true;
             }
         });
+
         ui.add_space(10.0);
-        crate::theme::section_header(ui, "Quick launch");
+        quick_launch_row(ui, actions);
+    });
+}
+
+fn new_empty_room_section(
+    ui: &mut egui::Ui,
+    monitors: &[MonitorInfo],
+    highlight_create: bool,
+    actions: &mut Actions,
+) {
+    crate::theme::section_header(ui, "1. New Empty Room");
+    let extra = monitors.len().saturating_sub(1);
+    if extra > 0 {
+        ui.label(
+            RichText::new(format!(
+                "{} displays detected — create one projector per extra display or start blank.",
+                monitors.len()
+            ))
+            .weak()
+            .small(),
+        );
+        ui.add_space(4.0);
         ui.horizontal_wrapped(|ui| {
-            if ui
-                .button("Play Room Breaker")
-                .on_hover_text("Jump straight into Step 4 Interactive and play on your stage")
-                .clicked()
-            {
-                actions.quick_play_game = true;
+            let btn = if highlight_create {
+                crate::theme::primary_button(ui, &format!("Create {extra} projector(s)"))
+            } else {
+                ui.button(format!("Create {extra} projector(s)"))
+            };
+            if btn.clicked() {
+                actions.create_outputs = true;
             }
-            if ui
-                .button("Set up Ambient room")
-                .on_hover_text("Open 1-click Ambient presets and between-shows wall widgets")
-                .clicked()
-            {
-                actions.quick_open_ambient = true;
+            if ui.button("New Empty Room").clicked() {
+                actions.new_blank = true;
             }
-            if ui
-                .button("Snow on wall")
-                .on_hover_text("Open the editor and drop Snow that settles on your projector")
-                .clicked()
-            {
-                actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
-                actions.leave_home = true;
-            }
-            if ui
-                .button("Scan my room")
-                .on_hover_text("Go to Setup and scan the room with your camera")
-                .clicked()
-            {
-                actions.quick_scan_room = true;
+            if ui.small_button("Rescan displays").clicked() {
+                actions.rescan_displays = true;
             }
         });
+    } else {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(
+                    "Only one display found. Plug in a projector and click Rescan, or start blank now.",
+                )
+                .weak()
+                .small(),
+            );
+        });
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("New Empty Room").clicked() {
+                actions.new_blank = true;
+            }
+            if ui.small_button("Rescan displays").clicked() {
+                actions.rescan_displays = true;
+            }
+        });
+    }
+}
+
+fn quick_launch_row(ui: &mut egui::Ui, actions: &mut Actions) {
+    crate::theme::section_header(ui, "Quick launch");
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Play Room Breaker")
+            .on_hover_text("Jump straight into Interactive workspace and play on your stage")
+            .clicked()
+        {
+            actions.quick_play_game = true;
+        }
+        if ui
+            .button("Set up Ambient room")
+            .on_hover_text("Open 1-click Ambient presets and between-shows wall widgets")
+            .clicked()
+        {
+            actions.quick_open_ambient = true;
+        }
+        if ui
+            .button("Snow on wall")
+            .on_hover_text("Open the editor and drop Snow that settles on your projector")
+            .clicked()
+        {
+            actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
+        }
+        if ui
+            .button("Scan my room")
+            .on_hover_text("Go to Setup and scan the room with your camera")
+            .clicked()
+        {
+            actions.quick_scan_room = true;
+        }
     });
 }
 

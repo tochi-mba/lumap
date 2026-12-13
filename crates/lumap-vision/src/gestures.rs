@@ -1,7 +1,7 @@
 //! Hand gestures from the 21 landmarks of a tracked hand: the pinch that puts the pen down, an
 //! open hand, a fist, a point, a thumbs-up and quick sideways swipes. Pure and model-free: the
 //! landmarks come from the hand tracker (the `hands` module, feature `hands`) or from anything
-//! else that uses MediaPipe's landmark order, which is how the tests drive it.
+//! else that uses `MediaPipe`'s landmark order, which is how the tests drive it.
 //!
 //! Every reading is a confidence in `0..=1` for lumap's camera map, where `0.5` and up counts as
 //! pressed. Poses and the pinch switch with hysteresis, so a hand resting near a threshold does
@@ -55,7 +55,7 @@ const TRAIL: usize = 32;
 /// One tracked hand.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HandPose {
-    /// The 21 landmarks in camera pixels, in MediaPipe's order: 0 wrist; 1 to 4 the thumb (CMC,
+    /// The 21 landmarks in camera pixels, in `MediaPipe`'s order: 0 wrist; 1 to 4 the thumb (CMC,
     /// MCP, IP, tip); 5 to 8 the index finger (knuckle, PIP, DIP, tip); 9 to 12 the middle
     /// finger, 13 to 16 the ring finger and 17 to 20 the little finger, in the same order.
     pub landmarks: [Vec2; 21],
@@ -103,12 +103,11 @@ impl GestureClassifier {
     /// [`Gesture::ALL`] order. Everything reads zero without a hand (or with a degenerate one),
     /// and the next hand starts afresh.
     pub fn update(&mut self, hand: Option<&HandPose>, t: f64) -> Vec<GestureReading> {
-        let readings = match hand.and_then(Shape::measure) {
-            Some(shape) => self.classify(&shape, t),
-            None => {
-                self.forget();
-                [0.0; 7]
-            }
+        let readings = if let Some(shape) = hand.and_then(Shape::measure) {
+            self.classify(&shape, t)
+        } else {
+            self.forget();
+            [0.0; 7]
         };
         Gesture::ALL
             .iter()

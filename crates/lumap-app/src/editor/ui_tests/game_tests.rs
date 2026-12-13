@@ -13,8 +13,7 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_stage_kit() {
         ..FakeDialogs::default()
     });
 
-    step(&mut h, "4 Show");
-    click(&mut h, "Interactive");
+    workspace(&mut h, "Interactive");
     assert!(h.query_by_label("Interactive").is_some());
     assert!(h.query_by_label("Game Mode").is_some());
     assert!(h.query_by_label("Enable Spout receiver").is_some());
@@ -54,8 +53,7 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_stage_kit() {
 fn the_game_card_plays_restarts_and_stops_room_breaker() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
-    click(&mut h, "Interactive");
+    workspace(&mut h, "Interactive");
 
     click(&mut h, "Play Room Breaker");
     assert!(h.state().editor.builtin_game_active());
@@ -73,8 +71,7 @@ fn the_game_card_plays_restarts_and_stops_room_breaker() {
 fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
-    click(&mut h, "Interactive");
+    workspace(&mut h, "Interactive");
 
     assert!(h.query_by_label("No controller detected").is_some());
     assert!(h.query_by_label("Vibration").is_some());
@@ -86,8 +83,8 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     assert_eq!(queued, Some(lumap_core::game::RumblePulse::MAX));
     assert!(h.query_by_label("Rumble").is_some());
 
-    // Unified Room Lamp card lives on the Room tab.
-    click(&mut h, "Room");
+    // Unified Room Lamp card lives on the Ambient workspace.
+    workspace(&mut h, "Ambient");
     assert!(h.query_by_label("Room Lamp").is_some());
 
     // Quick Lightbar colour chips update project state & queue HID packet.
@@ -125,7 +122,7 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     assert!(h.query_all_by_label("Pulse speed").next().is_some());
 
     // Simulate a DS4Windows controller connected over DSU/UDP with direct HID open.
-    click(&mut h, "Interactive");
+    workspace(&mut h, "Interactive");
     {
         use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadSource, GamepadState};
         let pad = GamepadState {
@@ -146,8 +143,8 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     assert!(h.query_by_label("Bat High").is_some());
     assert!(h.query_by_label("Locate in room").is_some());
 
-    // Step 1 (Setup -> Camera) shows "Also locate controller light" when controller is connected.
-    step(&mut h, "1 Setup");
+    // Rig (Camera) shows "Also locate controller light" when controller is connected.
+    workspace(&mut h, "Rig");
     assert!(h.query_by_label("Also locate controller light").is_some());
     assert!(h.query_by_label("Locate controller").is_some());
 }
@@ -155,8 +152,7 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
 #[test]
 fn the_automations_card_adds_ifttt_rule_and_triggers_rumble_on_notification() {
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
-    click(&mut h, "Interactive");
+    workspace(&mut h, "Interactive");
 
     click(&mut h, "+ Notify -> Rumble");
     assert_eq!(h.state().editor.project.rules.len(), 1);
@@ -177,8 +173,7 @@ fn the_automations_card_adds_ifttt_rule_and_triggers_rumble_on_notification() {
 fn room_breaker_launches_via_button_and_space_and_exits_when_applying_snow() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
-    click(&mut h, "Interactive");
+    workspace(&mut h, "Interactive");
 
     click(&mut h, "Play Room Breaker");
     assert!(h.state().editor.builtin_game_active());
@@ -197,8 +192,8 @@ fn room_breaker_launches_via_button_and_space_and_exits_when_applying_snow() {
         "Space must launch the waiting ball"
     );
 
-    // Switching to Step 3 still shows the top Exit game bar, and applying Snow exits Game Mode.
-    step(&mut h, "3 Content");
+    // Switching to Design Library still shows the top Exit game bar, and applying Snow exits Game Mode.
+    design_library(&mut h);
     assert!(h.query_by_label("Exit game").is_some());
     click(&mut h, "Snow that settles");
     assert!(!h.state().editor.builtin_game_active());

@@ -1,0 +1,660 @@
+//! Edits to outputs, surfaces, sources and masks.
+
+use super::{AlignOp, Editor, Selection};
+use lumap_core::geom::Vec2;
+use lumap_core::mask::Mask;
+use lumap_core::params::ParamValue;
+use lumap_core::project::{Crop, Output, Overlay, Source, SourceKind, Surface, TestPattern};
+use lumap_core::warp::{Quad, WarpKind};
+
+impl Editor {
+    /// Sets or clears the calibration overlay of an output.
+    pub fn set_overlay(&mut self, id: &str, overlay: Option<Overlay>) -> bool {
+        let label = format!("Set overlay on {id}");
+        let id = id.to_string();
+        self.edit_named(label, move |p| {
+            if let Some(o) = p.output_mut(&id) {
+                o.overlay = overlay;
+            }
+        })
+    }
+
+    /// Sets blend widths from the overlap of placed outputs. Returns how many edges changed.
+    pub fn suggest_blends(&mut self) -> usize {
+        let mut n = 0;
+        self.edit_named("Suggest edge blends", |p| n = p.suggest_blends());
+        self.status = if n == 0 {
+            "No placed projectors overlap".into()
+        } else {
+            format!("set {n} blend edges from the overlaps")
+        };
+        n
+    }
+
+    /// Nudges an output's blend gamma (the gamma match tool), clamped to `1..=3`.
+    pub fn adjust_blend_gamma(&mut self, id: &str, delta: f64) -> bool {
+        let address = format!("/output/{id}/blend/gamma");
+        let Some(ParamValue::Number(g)) = self.get_param(&address) else {
+            return false;
+        };
+        let next = ((g + delta).clamp(1.0, 3.0) * 100.0).round() / 100.0;
+        let ok = self.set_param(&address, ParamValue::Number(next));
+        self.commit();
+        ok
+    }
+
+    /// Moves a placed output on the virtual desktop by whole pixels.
+    pub fn move_placement(&mut self, id: &str, dx: i32, dy: i32) -> bool {
+        if dx == 0 && dy == 0 {
+            return false;
+        }
+        let label = format!("Move projector {id}");
+        let id = id.to_string();
+        self.edit_named(label, move |p| {
+            if let Some(o) = p.output_mut(&id) {
+                if let Some(pl) = &mut o.placement {
+                    pl.x = pl.x.saturating_add(dx);
+                    pl.y = pl.y.saturating_add(dy);
+                }
+            }
+        })
+    }
+
+    /// Adds an output and selects it.
+    pub fn add_output(&mut self) {
+        let id = self.fresh_id("output");
+        let new_id = id.clone();
+        self.edit_named(format!("Add projector {id}"), |p| {
+            p.outputs.push(Output {
+                id: new_id,
+                width: 1920,
+                height: 1080,
+                enabled: true,
+                blend: lumap_core::blend::EdgeBlend::none(),
+                color: lumap_core::project::ColorAdjust::default(),
+                placement: None,
+                overlay: None,
+                scan: None,
+            });
+        });
+        self.selection = Selection::Output(id);
+    }
+
+    /// The content a new surface shows: the show's first, or a grid added for it when the show
+    /// has none. `None` while the show is live, when nothing may be added.
+    fn content_for_new_surface(&mut self) -> Option<String> {
+        if self.show_mode {
+            return None;
+        }
+        if self.project.sources.is_empty() {
+            self.add_source(SourceKind::TestPattern {
+                pattern: TestPattern::Grid,
+            });
+        }
+        self.project.sources.first().map(|s| s.id.clone())
+    }
+
+    /// Adds a surface on `output` using the first source (or a grid pattern if none), selects
+    /// it and returns its id. `None` while the show is live.
+    pub fn add_surface(&mut self, output: &str) -> Option<String> {
+        self.add_surface_named(output, None, None, false).ok()
+    }
+
+    /// Adds a surface on `output`, optionally named (`base` or `"surface"`) and with starting quad
+    /// `corners`. When `allow_live` is true, also permitted while live if no show is running.
+    pub fn add_surface_named(
+        &mut self,
+        output: &str,
+        name: Option<&str>,
+        corners: Option<[[f64; 2]; 4]>,
+        allow_live: bool,
+    ) -> Result<String, String> {
+        if self.project.output(output).is_none() {
+            return Err(format!("No projector {output}."));
+        }
+        if self.show_mode && (!allow_live || !self.wall_can_be_borrowed()) {
+            return Err(if self.show_mode {
+                "A show is running: wait for it to end, or leave show mode, to add a surface."
+                    .into()
+            } else {
+                "locked in show mode".into()
+            });
+        }
+        let base = match name {
+            Some(raw) => {
+                let trimmed = raw.trim();
+                if !lumap_core::project::is_valid_id(trimmed) {
+                    return Err("a surface name is letters, digits, - and _ only".into());
+                }
+                trimmed
+            }
+            None => "surface",
+        };
+        if let Some(cs) = corners {
+            if cs.iter().flatten().any(|v| !v.is_finite()) {
+                return Err("corners must be finite numbers".into());
+            }
+        }
+        let warp = corners.map_or_else(WarpKind::default, |c| {
+            WarpKind::Quad(Quad {
+                corners: c.map(|[x, y]| Vec2::new(x, y)),
+            })
+        });
+        let id = self.fresh_id(base);
+        let new_id = id.clone();
+        let output = output.to_string();
+        let mut added_source = false;
+        let ok = self.edit_even_live(allow_live, |p| {
+            if p.sources.is_empty() {
+                let kind = SourceKind::TestPattern {
+                    pattern: TestPattern::Grid,
+                };
+                let sid = p.fresh_id(kind.label());
+                p.sources.push(Source { id: sid, kind });
+                added_source = true;
+            }
+            let Some(source) = p.sources.first().map(|s| s.id.clone()) else {
+                return;
+            };
+            let z = p.next_z_for_output(&output);
+            p.surfaces.push(Surface {
+                id: new_id,
+                output: output.clone(),
+                source,
+                z,
+                visible: true,
+                opacity: 1.0,
+                level: 1.0,
+                source_quad: None,
+                pins: Vec::new(),
+                blend_mode: lumap_core::project::BlendMode::Normal,
+                crop: Crop::default(),
+                warp,
+                masks: Vec::new(),
+                locked: false,
+                face_anchor: None,
+            });
+            p.normalize_surface_order(&output);
+        });
+        if !ok {
+            return Err("The surface could not be added.".into());
+        }
+        self.history.name_top(format!("Add surface {id}"));
+        if added_source {
+            self.open_new_sources();
+        }
+        self.selection = Selection::Surface {
+            id: id.clone(),
+            mask: None,
+        };
+        Ok(id)
+    }
+
+    /// Creates a surface snapped to a scanned physical room feature and lights it with white
+    /// light in a single undo step. Returns the new surface id.
+    pub fn put_light_on_feature(
+        &mut self,
+        output: &str,
+        feat_id: &str,
+        corners: [[f64; 2]; 4],
+    ) -> Result<String, String> {
+        if self.project.output(output).is_none() {
+            return Err(format!("No projector {output}."));
+        }
+        if self.show_mode && !self.wall_can_be_borrowed() {
+            return Err(
+                "A show is running: wait for it to end, or leave show mode, to add a surface."
+                    .into(),
+            );
+        }
+        if corners.iter().flatten().any(|v| !v.is_finite()) {
+            return Err("corners must be finite numbers".into());
+        }
+        let base = if lumap_core::project::is_valid_id(feat_id.trim()) {
+            feat_id.trim()
+        } else {
+            "feature"
+        };
+        let warp = WarpKind::Quad(Quad {
+            corners: corners.map(|[x, y]| Vec2::new(x, y)),
+        });
+        let id = self.fresh_id(base);
+        let new_id = id.clone();
+        let output = output.to_string();
+        let mut added_source = false;
+        let ok = self.edit_even_live(true, |p| {
+            let white_kind = SourceKind::Solid {
+                color: [1.0, 1.0, 1.0, 1.0],
+            };
+            let white_id = if let Some(s) = p.sources.iter().find(|s| s.kind == white_kind) {
+                s.id.clone()
+            } else {
+                let sid = p.fresh_id(white_kind.label());
+                p.sources.push(Source {
+                    id: sid.clone(),
+                    kind: white_kind,
+                });
+                added_source = true;
+                sid
+            };
+            let z = p.next_z_for_output(&output);
+            p.surfaces.push(Surface {
+                id: new_id,
+                output: output.clone(),
+                source: white_id,
+                z,
+                visible: true,
+                opacity: 1.0,
+                level: 1.0,
+                source_quad: None,
+                pins: Vec::new(),
+                blend_mode: lumap_core::project::BlendMode::Normal,
+                crop: Crop::default(),
+                warp,
+                masks: Vec::new(),
+                locked: false,
+                face_anchor: None,
+            });
+            p.normalize_surface_order(&output);
+        });
+        if !ok {
+            return Err("The surface could not be added.".into());
+        }
+        self.history.name_top(format!("Put light on {id}"));
+        if added_source {
+            self.open_new_sources();
+        }
+        self.selection = Selection::Surface {
+            id: id.clone(),
+            mask: None,
+        };
+        self.extra_selected.clear();
+        Ok(id)
+    }
+
+    /// Renames a surface, updating ambient pieces and selection. When `allow_live` is true, also
+    /// permitted while live if no show is running.
+    pub fn rename_surface_live(
+        &mut self,
+        old: &str,
+        new: &str,
+        allow_live: bool,
+    ) -> Result<String, String> {
+        if self.show_mode && (!allow_live || !self.wall_can_be_borrowed()) {
+            return Err(if self.show_mode {
+                "A show is running: wait for it to end, or leave show mode, to rename a surface."
+                    .into()
+            } else {
+                "locked in show mode".into()
+            });
+        }
+        if self.project.surface(old).is_none() {
+            return Err(format!("No surface {old}."));
+        }
+        let new = new.trim().to_string();
+        if new == old {
+            return Ok(new);
+        }
+        let mut after = self.project.clone();
+        after.rename_surface(old, &new).map_err(|e| e.to_string())?;
+        let prev_sel = self.selection.clone();
+        let prev_extra = self.extra_selected.clone();
+        if let Selection::Surface { id, mask } = &self.selection {
+            if id == old {
+                self.selection = Selection::Surface {
+                    id: new.clone(),
+                    mask: *mask,
+                };
+            }
+        }
+        for id in &mut self.extra_selected {
+            if id == old {
+                id.clone_from(&new);
+            }
+        }
+        if !self.edit_even_live_named(
+            allow_live,
+            Some(format!("Rename {old} to {new}")),
+            move |p| *p = after,
+        ) {
+            self.selection = prev_sel;
+            self.extra_selected = prev_extra;
+            return Err("The surface could not be renamed.".into());
+        }
+        Ok(new)
+    }
+
+    /// Adds a surface on `output` with a shape (and cut-outs) found on the wall, showing the
+    /// show's first content, and selects it. One undo step. Returns its id, or `None` while the
+    /// show is live.
+    pub fn add_surface_shaped(
+        &mut self,
+        output: &str,
+        name: &str,
+        warp: WarpKind,
+        masks: Vec<Mask>,
+    ) -> Option<String> {
+        let source = self.content_for_new_surface()?;
+        let base = if lumap_core::project::is_valid_id(name) {
+            name
+        } else {
+            "surface"
+        };
+        let id = self.fresh_id(base);
+        let new_id = id.clone();
+        let output = output.to_string();
+        self.edit_named(format!("Add surface {id}"), |p| {
+            let z = p.next_z_for_output(&output);
+            p.surfaces.push(Surface {
+                id: new_id,
+                output: output.clone(),
+                source,
+                z,
+                visible: true,
+                opacity: 1.0,
+                level: 1.0,
+                source_quad: None,
+                pins: Vec::new(),
+                blend_mode: lumap_core::project::BlendMode::Normal,
+                crop: Crop::default(),
+                warp,
+                masks,
+                locked: false,
+                face_anchor: None,
+            });
+            p.normalize_surface_order(&output);
+        });
+        self.selection = Selection::Surface {
+            id: id.clone(),
+            mask: None,
+        };
+        Some(id)
+    }
+
+    /// Adds a source.
+    pub fn add_source(&mut self, kind: SourceKind) -> String {
+        let id = self.fresh_id(kind.label());
+        let new_id = id.clone();
+        self.edit_named(format!("Add source {id}"), |p| {
+            p.sources.push(Source { id: new_id, kind });
+        });
+        id
+    }
+
+    /// Removes whatever is selected (a mask, a surface or an output with its surfaces),
+    /// plus every extra Shift-selected surface.
+    pub fn delete_selection(&mut self) {
+        // Show mode locks the project; without this a deleted output's window would still
+        // close (the edit is refused, the window list is not).
+        if self.show_mode {
+            return;
+        }
+        if !self.extra_selected.is_empty() {
+            let mut ids = self.extra_selected.clone();
+            if let Selection::Surface { id, mask: None } = &self.selection {
+                ids.push(id.clone());
+            }
+            self.edit_named(format!("Delete {} surfaces", ids.len()), |p| {
+                p.surfaces.retain(|s| !ids.contains(&s.id));
+                p.prune_groups();
+            });
+            self.extra_selected.clear();
+            if matches!(&self.selection, Selection::Surface { mask: None, .. }) {
+                self.selection = Selection::None;
+            }
+            return;
+        }
+        match self.selection.clone() {
+            Selection::None => {}
+            Selection::Source(id) => {
+                if self.project.source_in_use(&id) {
+                    self.status = format!("{id} is still used by a surface or a room view");
+                    return;
+                }
+                self.edit_named(format!("Delete source {id}"), |p| {
+                    p.sources.retain(|s| s.id != id);
+                });
+                self.selection = Selection::None;
+            }
+            Selection::Output(id) => {
+                self.edit_named(format!("Delete projector {id}"), |p| {
+                    p.outputs.retain(|o| o.id != id);
+                    p.surfaces.retain(|s| s.output != id);
+                    p.prune_groups();
+                });
+                self.open_outputs.retain(|o| *o != id);
+                self.selection = Selection::None;
+            }
+            Selection::Surface { id, mask: Some(i) } => {
+                if let Some(mut masks) = self.project.surface(&id).map(|s| s.masks.clone()) {
+                    if i < masks.len() {
+                        masks.remove(i);
+                        self.set_masks(&id, masks);
+                        self.commit();
+                    }
+                }
+                self.selection = Selection::Surface { id, mask: None };
+            }
+            Selection::Surface { id, mask: None } => {
+                self.edit_named(format!("Delete surface {id}"), |p| {
+                    p.surfaces.retain(|s| s.id != id);
+                    p.prune_groups();
+                });
+                self.selection = Selection::None;
+            }
+        }
+    }
+
+    /// Adds a rectangular hole mask to a surface and selects it.
+    pub fn add_mask(&mut self, surface: &str) {
+        let Some(mut masks) = self.project.surface(surface).map(|s| s.masks.clone()) else {
+            return;
+        };
+        masks.push(Mask {
+            points: vec![
+                Vec2::new(0.3, 0.3),
+                Vec2::new(0.7, 0.3),
+                Vec2::new(0.7, 0.7),
+                Vec2::new(0.3, 0.7),
+            ],
+            feather: 0.02,
+            subtract: true,
+        });
+        let index = masks.len() - 1;
+        self.set_masks(surface, masks);
+        self.commit();
+        self.selection = Selection::Surface {
+            id: surface.into(),
+            mask: Some(index),
+        };
+    }
+
+    /// Surfaces that count as selected: the primary plus the Shift-selected extras.
+    pub fn selected_surfaces(&self) -> Vec<String> {
+        let mut ids = self.extra_selected.clone();
+        if let Selection::Surface { id, .. } = &self.selection {
+            if !ids.contains(id) {
+                ids.insert(0, id.clone());
+            }
+        }
+        ids
+    }
+
+    /// Selects a surface; with `extend` it joins the current selection instead.
+    pub fn select_surface(&mut self, id: &str, extend: bool) {
+        if extend {
+            if let Selection::Surface { id: current, .. } = &self.selection {
+                if current == id {
+                    return;
+                }
+                let current = current.clone();
+                if !self.extra_selected.contains(&current) {
+                    self.extra_selected.push(current);
+                }
+            }
+            self.extra_selected.retain(|s| s != id);
+            self.selection = Selection::Surface {
+                id: id.to_string(),
+                mask: None,
+            };
+        } else {
+            self.extra_selected.clear();
+            self.selection = Selection::Surface {
+                id: id.to_string(),
+                mask: None,
+            };
+        }
+    }
+
+    /// Duplicates a surface and selects the copy.
+    pub fn duplicate_surface(&mut self, id: &str) -> Option<String> {
+        if self.show_mode || self.project.surface(id).is_none() {
+            return None;
+        }
+        let mut new_id = None;
+        let id = id.to_string();
+        self.edit_named(format!("Duplicate {id}"), |p| {
+            new_id = p.duplicate_surface(&id);
+        });
+        if let Some(n) = &new_id {
+            self.selection = Selection::Surface {
+                id: n.clone(),
+                mask: None,
+            };
+            self.extra_selected.clear();
+        }
+        new_id
+    }
+
+    /// Locks or unlocks a surface.
+    pub fn set_locked(&mut self, id: &str, locked: bool) {
+        let label = format!("{} {id}", if locked { "Lock" } else { "Unlock" });
+        let id = id.to_string();
+        self.edit_named(label, |p| {
+            if let Some(s) = p.surface_mut(&id) {
+                s.locked = locked;
+            }
+        });
+    }
+
+    /// True when the surface exists and is locked.
+    pub fn is_locked(&self, id: &str) -> bool {
+        self.project.surface(id).is_some_and(|s| s.locked)
+    }
+
+    /// Renames the selected kind of item, keeping the selection on it.
+    pub fn rename(&mut self, old: &str, new: &str) -> Result<(), String> {
+        if self.show_mode {
+            return Err("locked in show mode".into());
+        }
+        let new = new.trim().to_string();
+        if new == old {
+            return Ok(());
+        }
+        let before = self.project.clone();
+        let result = if self.project.surface(old).is_some() {
+            self.project.rename_surface(old, &new)
+        } else if self.project.output(old).is_some() {
+            self.project.rename_output(old, &new)
+        } else if self.project.source(old).is_some() {
+            self.project.rename_source(old, &new)
+        } else {
+            return Err(format!("nothing is called {old:?}"));
+        };
+        match result {
+            Ok(()) => {
+                let after = std::mem::replace(&mut self.project, before);
+                self.selection = match self.selection.clone() {
+                    Selection::Surface { id, mask } if id == old => Selection::Surface {
+                        id: new.clone(),
+                        mask,
+                    },
+                    Selection::Output(id) if id == old => Selection::Output(new.clone()),
+                    Selection::Source(id) if id == old => Selection::Source(new.clone()),
+                    other => other,
+                };
+                for id in &mut self.extra_selected {
+                    if id == old {
+                        id.clone_from(&new);
+                    }
+                }
+                for o in &mut self.open_outputs {
+                    if *o == old {
+                        o.clone_from(&new);
+                    }
+                }
+                self.edit_named(format!("Rename {old} to {new}"), move |p| *p = after);
+                Ok(())
+            }
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// Moves a surface one step up (`+1`) or down (`-1`) in draw order among its output's
+    /// surfaces, renumbering `z` so the order is unambiguous.
+    pub fn move_surface(&mut self, id: &str, delta: i32) {
+        let Some(output) = self.project.surface(id).map(|s| s.output.clone()) else {
+            return;
+        };
+        let mut ordered: Vec<String> = self
+            .project
+            .surfaces_for_output(&output)
+            .iter()
+            .map(|s| s.id.clone())
+            .collect();
+        let Some(i) = ordered.iter().position(|s| s == id) else {
+            return;
+        };
+        let j = (i as i32 + delta).clamp(0, ordered.len() as i32 - 1) as usize;
+        if i == j {
+            return;
+        }
+        let moved = ordered.remove(i);
+        ordered.insert(j, moved);
+        self.edit_named(format!("Reorder {id}"), |p| {
+            for (z, sid) in ordered.iter().enumerate() {
+                if let Some(s) = p.surface_mut(sid) {
+                    s.z = z as i32;
+                }
+            }
+        });
+    }
+
+    /// Sends a surface to the top or bottom of its output's stack.
+    pub fn send_surface(&mut self, id: &str, to_front: bool) {
+        let n = self.project.surfaces.len() as i32;
+        self.move_surface(id, if to_front { n } else { -n });
+    }
+
+    /// Applies an Align operation to a surface's warp.
+    pub fn align(&mut self, id: &str, op: AlignOp) -> bool {
+        let Some(surface) = self.project.surface(id).cloned() else {
+            return false;
+        };
+        let Some(output) = self.project.output(&surface.output) else {
+            return false;
+        };
+        let output_aspect = f64::from(output.width.max(1)) / f64::from(output.height.max(1));
+        let warp = match op {
+            AlignOp::FlipHorizontal => surface.warp.flip_horizontal(),
+            AlignOp::FlipVertical => surface.warp.flip_vertical(),
+            AlignOp::RotateQuarter => surface.warp.rotate_quarter(output_aspect),
+            AlignOp::FitOutput => WarpKind::default(),
+            AlignOp::Centre => surface.warp.centred(),
+            AlignOp::MatchSourceAspect => {
+                let source_aspect = self
+                    .sources
+                    .frame(&surface.source)
+                    .map_or(output_aspect, |f| {
+                        f64::from(f.width.max(1)) / f64::from(f.height.max(1))
+                    });
+                let crop_aspect =
+                    source_aspect * surface.crop.w.max(1e-6) / surface.crop.h.max(1e-6);
+                WarpKind::fit_aspect(crop_aspect, output_aspect)
+            }
+        };
+        let ok = self.set_warp(id, warp);
+        self.commit();
+        ok
+    }
+}

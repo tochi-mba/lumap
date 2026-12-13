@@ -35,7 +35,7 @@ fn show_step(camera: &str) -> (Harness<'static, LumapApp>, FakeEncoders, tempfil
         .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
-    step(&mut h, "4 Show");
+    workspace(&mut h, "Perform");
     (h, fake, dir)
 }
 
@@ -222,8 +222,8 @@ fn closing_lumap_waits_for_the_recording_to_be_finished() {
 
 /// Gives the show one long song and a player that makes no sound of its own.
 fn with_music(h: &mut Harness<'static, LumapApp>) {
-    use crate::editor::jukebox::Jukebox;
     use lumap_core::soundtrack::Track;
+    use lumap_session::jukebox::Jukebox;
     use lumap_sources::audio::player::FakeOut;
     let editor = &mut h.state_mut().editor;
     editor.jukebox = Jukebox::new(Arc::new(FakeOut::new(0.0)));
@@ -244,6 +244,9 @@ fn a_recording_of_a_show_with_music_is_saved_with_the_music() {
     click(&mut h, "Record the show");
     until(&mut h, Phase::Recording);
     assert_eq!(h.state().record_state()["adding_sound"], false);
+    // Ensure the recorder's start timestamp strictly precedes toggle_music even on slow CI runners.
+    std::thread::sleep(Duration::from_millis(50));
+    h.run_steps(1);
     // The music starts while it records, and plays until after the stop.
     let clock = h.state().editor.sources.time();
     assert!(h.state_mut().editor.toggle_music(clock));

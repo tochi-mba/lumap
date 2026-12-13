@@ -4,6 +4,20 @@ use super::{panels, LumapApp, Pending, Selection};
 use eframe::egui;
 use std::time::{Duration, Instant};
 
+/// Active modal layer checked in strict top-to-bottom precedence for Esc & shortcut blocking.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ActiveModal {
+    Recovery,
+    PendingChanges,
+    Palette,
+    Help,
+    Settings,
+    SaveMapping,
+    GoLive,
+    ScanSheet,
+    MovedWizard,
+}
+
 /// Keys pressed this frame.
 #[derive(Debug, Default, Clone, Copy)]
 #[allow(clippy::struct_excessive_bools)]
@@ -33,11 +47,50 @@ struct Shortcuts {
     stage: bool,
     gamma_down: bool,
     gamma_up: bool,
+    order_front: bool,
+    order_back: bool,
+    order_up: bool,
+    order_down: bool,
     close_outputs: bool,
-    step: Option<panels::shell::Step>,
+    workspace: Option<panels::shell::Workspace>,
 }
 
 impl LumapApp {
+    /// Returns the topmost open modal, or `None` when no blocking modal is active.
+    pub(crate) fn active_modal(&self) -> Option<ActiveModal> {
+        if self.editor.recovery.is_some() {
+            Some(ActiveModal::Recovery)
+        } else if self.editor.pending.is_some() {
+            Some(ActiveModal::PendingChanges)
+        } else if self.panels.palette.open {
+            Some(ActiveModal::Palette)
+        } else if self.panels.help {
+            Some(ActiveModal::Help)
+        } else if self.panels.settings_open {
+            Some(ActiveModal::Settings)
+        } else if self.panels.save_mapping_open {
+            Some(ActiveModal::SaveMapping)
+        } else if self.panels.golive {
+            Some(ActiveModal::GoLive)
+        } else if self.panels.scan_sheet && self.scan.is_some() {
+            Some(ActiveModal::ScanSheet)
+        } else if self
+            .live
+            .moved_alert
+            .as_ref()
+            .is_some_and(|a| a.wizard_open)
+            || self
+                .panels
+                .moved_alert
+                .as_ref()
+                .is_some_and(|a| a.wizard_open)
+        {
+            Some(ActiveModal::MovedWizard)
+        } else {
+            None
+        }
+    }
+
     #[allow(clippy::too_many_lines)]
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
@@ -76,37 +129,71 @@ impl LumapApp {
         }
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
+        let active_modal = self.active_modal();
         if k.escape {
-            if self.panels.help || self.panels.settings_open {
-                self.panels.help = false;
-                self.panels.settings_open = false;
-                return;
-            }
-            if self.editor.pending.is_some() {
-                self.editor.pending = None;
-                return;
-            }
-            if self.panels.golive {
-                self.panels.golive = false;
-                return;
-            }
-            if self.panels.save_mapping_open {
-                self.panels.save_mapping_open = false;
-                self.panels.mapping_focus_pending = false;
-                return;
-            }
-            if self.panels.palette.open {
-                self.panels.palette.open = false;
-                self.panels.palette.focus_pending = false;
-                return;
+            match active_modal {
+                Some(ActiveModal::Help) => {
+                    self.panels.help = false;
+                    return;
+                }
+                Some(ActiveModal::Settings) => {
+                    self.panels.settings_open = false;
+                    return;
+                }
+                Some(ActiveModal::PendingChanges) => {
+                    self.editor.pending = None;
+                    self.panels.leave_home_after_pending = false;
+                    return;
+                }
+                Some(ActiveModal::GoLive) => {
+                    self.panels.golive = false;
+                    return;
+                }
+                Some(ActiveModal::SaveMapping) => {
+                    self.panels.save_mapping_open = false;
+                    self.panels.mapping_focus_pending = false;
+                    return;
+                }
+                Some(ActiveModal::Palette) => {
+                    self.panels.palette.open = false;
+                    self.panels.palette.focus_pending = false;
+                    return;
+                }
+                Some(ActiveModal::MovedWizard) => {
+                    if let Some(alert) = &mut self.live.moved_alert {
+                        alert.wizard_open = false;
+                    }
+                    if let Some(alert) = &mut self.panels.moved_alert {
+                        alert.wizard_open = false;
+                    }
+                    return;
+                }
+                Some(ActiveModal::ScanSheet) => {
+                    if self
+                        .scan
+                        .as_ref()
+                        .is_some_and(lumap_session::scan::ScanSession::finished)
+                        && !self.live.closer.busy()
+                    {
+                        self.close_scan();
+                    }
+                    return;
+                }
+                Some(ActiveModal::Recovery) => return,
+                None => {
+                    if self.panels.output_popover_open || self.panels.lab.popover_open {
+                        self.panels.output_popover_open = false;
+                        self.panels.lab.popover_open = false;
+                        return;
+                    }
+                }
             }
         }
-        let modal_open = self.editor.pending.is_some()
-            || self.editor.recovery.is_some()
-            || self.panels.golive
-            || self.panels.save_mapping_open
-            || self.panels.settings_open
-            || self.panels.palette.open;
+        if k.palette && !live && matches!(active_modal, None | Some(ActiveModal::Palette)) {
+            self.panels.palette.toggle();
+            return;
+        }
+        let modal_open = active_modal.is_some();
         if self.panels.home {
             if !live && !modal_open {
                 if k.open {
@@ -116,16 +203,15 @@ impl LumapApp {
                     self.request(Pending::New);
                 }
             }
-            if k.help && !typing && !modal_open {
+            if k.help && !typing && (!modal_open || active_modal == Some(ActiveModal::Help)) {
                 self.panels.help = !self.panels.help;
             }
             return;
         }
-        if k.palette && !self.panels.home && !live {
-            self.panels.palette.toggle();
-            return;
-        }
         if modal_open {
+            if k.help && !typing && active_modal == Some(ActiveModal::Help) {
+                self.panels.help = false;
+            }
             return;
         }
         if !typing && !live {
@@ -239,17 +325,34 @@ impl LumapApp {
             self.editor.status = "Closed all projector windows (Ctrl+Shift+D).".into();
         }
         if k.gamma_down || k.gamma_up {
-            if let Some(id) = self.canvas.output.clone() {
+            let target_id = match &self.editor.selection {
+                Selection::Output(id) => Some(id.clone()),
+                _ => self.canvas.output.clone(),
+            };
+            if let Some(id) = target_id {
                 let delta = if k.gamma_up { 0.05 } else { -0.05 };
                 self.editor.adjust_blend_gamma(&id, delta);
+            }
+        }
+        if k.order_front || k.order_back || k.order_up || k.order_down {
+            if let Selection::Surface { id, .. } = self.editor.selection.clone() {
+                if k.order_front {
+                    self.editor.send_surface(&id, true);
+                } else if k.order_back {
+                    self.editor.send_surface(&id, false);
+                } else if k.order_up {
+                    self.editor.move_surface(&id, 1);
+                } else if k.order_down {
+                    self.editor.move_surface(&id, -1);
+                }
             }
         }
         if k.reset_view {
             self.canvas.reset_view();
         }
-        if let Some(step) = k.step {
+        if let Some(ws) = k.workspace {
             if !self.panels.home {
-                self.panels.step = step;
+                self.panels.workspace = ws;
             }
         }
     }
@@ -269,6 +372,11 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
     let new = i.consume_key(Modifiers::COMMAND, Key::N);
     let palette = i.consume_key(Modifiers::COMMAND, Key::K);
     let close_outputs = i.consume_key(shift_cmd, Key::D);
+    let workspace_cmd = [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
+        .into_iter()
+        .zip(panels::shell::Workspace::ALL)
+        .find(|(k, _)| i.consume_key(Modifiers::COMMAND, *k))
+        .map(|(_, ws)| ws);
     if typing {
         return Shortcuts {
             save,
@@ -277,6 +385,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             new,
             palette,
             close_outputs,
+            workspace: workspace_cmd,
             ..Shortcuts::default()
         };
     }
@@ -289,6 +398,7 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             new,
             show,
             close_outputs,
+            workspace: workspace_cmd,
             escape: i.consume_key(Modifiers::NONE, Key::Escape),
             blackout: i.consume_key(Modifiers::NONE, Key::B),
             help: i.consume_key(Modifiers::NONE, Key::Questionmark)
@@ -299,6 +409,10 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
     }
     let redo = i.consume_key(shift_cmd, Key::Z) || i.consume_key(Modifiers::COMMAND, Key::Y);
     let undo = !redo && i.consume_key(Modifiers::COMMAND, Key::Z);
+    let order_front = i.consume_key(shift_cmd, Key::CloseBracket);
+    let order_back = i.consume_key(shift_cmd, Key::OpenBracket);
+    let order_up = !order_front && i.consume_key(Modifiers::COMMAND, Key::CloseBracket);
+    let order_down = !order_back && i.consume_key(Modifiers::COMMAND, Key::OpenBracket);
     Shortcuts {
         undo,
         redo,
@@ -326,13 +440,19 @@ fn read_keys(i: &mut egui::InputState, typing: bool, game_active: bool) -> Short
             || i.consume_key(Modifiers::SHIFT, Key::Slash)
             || i.consume_key(Modifiers::NONE, Key::F1),
         reset_view: i.consume_key(Modifiers::NONE, Key::Num0),
-        step: [Key::Num1, Key::Num2, Key::Num3, Key::Num4]
-            .into_iter()
-            .zip(panels::shell::Step::ALL)
-            .find(|(k, _)| i.consume_key(Modifiers::NONE, *k))
-            .map(|(_, step)| step),
+        workspace: workspace_cmd.or_else(|| {
+            [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5]
+                .into_iter()
+                .zip(panels::shell::Workspace::ALL)
+                .find(|(k, _)| i.consume_key(Modifiers::NONE, *k))
+                .map(|(_, ws)| ws)
+        }),
         stage: i.consume_key(Modifiers::NONE, Key::T),
-        gamma_down: i.consume_key(Modifiers::NONE, Key::OpenBracket),
-        gamma_up: i.consume_key(Modifiers::NONE, Key::CloseBracket),
+        gamma_down: i.consume_key(Modifiers::ALT, Key::OpenBracket),
+        gamma_up: i.consume_key(Modifiers::ALT, Key::CloseBracket),
+        order_front,
+        order_back,
+        order_up,
+        order_down,
     }
 }

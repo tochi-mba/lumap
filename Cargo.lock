@@ -2238,6 +2238,7 @@ dependencies = [
  "lumap-control",
  "lumap-core",
  "lumap-render",
+ "lumap-session",
  "lumap-sources",
  "lumap-vision",
  "predicates",
@@ -2254,6 +2255,7 @@ dependencies = [
 name = "lumap-control"
 version = "0.10.0"
 dependencies = [
+ "getrandom 0.3.4",
  "log",
  "lumap-core",
  "midir",
@@ -2271,6 +2273,7 @@ name = "lumap-core"
 version = "0.10.0"
 dependencies = [
  "proptest",
+ "schemars",
  "serde",
  "serde_json",
  "tempfile",
@@ -2287,13 +2290,32 @@ dependencies = [
  "log",
  "lumap-core",
  "lumap-sources",
- "lumap-vision",
  "pollster 0.4.0",
  "proptest",
  "tempfile",
  "thiserror 2.0.21",
- "toml 0.9.12+spec-1.1.0",
  "wgpu",
+]
+
+[[package]]
+name = "lumap-session"
+version = "0.10.0"
+dependencies = [
+ "anyhow",
+ "dirs",
+ "fs4",
+ "image",
+ "log",
+ "lumap-control",
+ "lumap-core",
+ "lumap-render",
+ "lumap-sources",
+ "lumap-vision",
+ "proptest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml 0.9.12+spec-1.1.0",
 ]
 
 [[package]]
@@ -2301,9 +2323,11 @@ name = "lumap-sources"
 version = "0.10.0"
 dependencies = [
  "ab_glyph",
+ "fs4",
  "image",
  "log",
  "lumap-core",
+ "serde_json",
  "spout2-rs",
  "tempfile",
  "thiserror 2.0.21",
@@ -3727,6 +3751,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "schemars"
+version = "0.8.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3fbf2ae1b8bc8e02df939598064d22402220cd5bbcca1c76f7d6a310974d5615"
+dependencies = [
+ "dyn-clone",
+ "schemars_derive",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "schemars_derive"
+version = "0.8.22"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32e265784ad618884abaea0600a9adf15393368d840e0222d101a072f3f7534d"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "serde_derive_internals",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "scoped-tls"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3797,6 +3845,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "serde_derive_internals"
+version = "0.29.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "18d26a20a969b9e3fdf2fc2d9f21eda6c40e2de84c9408bb5d3b05d499aae711"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

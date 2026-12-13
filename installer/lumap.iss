@@ -153,16 +153,41 @@ end;
 
 procedure EnvRemovePath(Path: String);
 var
-  Paths: String;
+  Paths, Rest, Seg, ResultPaths, TargetUpper: String;
   P: Integer;
+  Changed: Boolean;
 begin
   if not RegQueryStringValue(HKCU, EnvironmentKey, 'Path', Paths) then
     exit;
-  P := Pos(';' + Uppercase(Path) + ';', ';' + Uppercase(Paths) + ';');
-  if P = 0 then
-    exit;
-  Delete(Paths, P - 1, Length(Path) + 1);
-  RegWriteExpandStringValue(HKCU, EnvironmentKey, 'Path', Paths);
+  TargetUpper := RemoveBackslashUnlessRoot(Uppercase(Path));
+  Rest := Paths;
+  ResultPaths := '';
+  Changed := False;
+  while Rest <> '' do
+  begin
+    P := Pos(';', Rest);
+    if P = 0 then
+    begin
+      Seg := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Seg := Copy(Rest, 1, P - 1);
+      Delete(Rest, 1, P);
+    end;
+    if Seg <> '' then
+    begin
+      if RemoveBackslashUnlessRoot(Uppercase(Seg)) = TargetUpper then
+        Changed := True
+      else if ResultPaths = '' then
+        ResultPaths := Seg
+      else
+        ResultPaths := ResultPaths + ';' + Seg;
+    end;
+  end;
+  if Changed then
+    RegWriteExpandStringValue(HKCU, EnvironmentKey, 'Path', ResultPaths);
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

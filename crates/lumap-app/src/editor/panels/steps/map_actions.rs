@@ -1,0 +1,393 @@
+//! Pin inputs, surface context menus, canvas floating action bar, and Map step tests.
+
+use super::super::super::canvas::{CanvasState, CanvasView};
+use super::super::super::handles::{handles, Mapping};
+use super::super::super::{AlignOp, Editor, Selection};
+use super::super::PanelState;
+use eframe::egui::{self, Stroke};
+use lumap_core::project::Surface;
+use lumap_core::warp::WarpKind;
+
+/// The surface's named pins: rename or remove each.
+pub(super) fn pins_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
+    let names: Vec<String> = editor
+        .project
+        .surface(id)
+        .map(|s| s.pins.iter().map(|p| p.name.clone()).collect())
+        .unwrap_or_default();
+    if names.is_empty() {
+        return;
+    }
+    crate::theme::section_header(ui, "Pins");
+    for name in names {
+        ui.horizontal(|ui| {
+            let key = ui.scope_id().with(("pin", id, &name));
+            let mut text = ui
+                .data_mut(|d| d.get_temp::<String>(key))
+                .unwrap_or_else(|| name.clone());
+            let label = ui.label("Pin");
+            let r = ui
+                .add(egui::TextEdit::singleline(&mut text).desired_width(120.0))
+                .labelled_by(label.id);
+            if r.lost_focus() && text != name {
+                if let Err(e) = crate::editor::square::pins::rename(editor, id, &name, &text) {
+                    editor.status = e;
+                }
+                ui.data_mut(|d| d.remove::<String>(key));
+            } else if r.changed() {
+                ui.data_mut(|d| d.insert_temp(key, text));
+            }
+            ui.push_id(("pin-rm", id, &name), |ui| {
+                let rm_btn = ui.button("Remove");
+                let rm_label = format!("Remove {name}");
+                rm_btn.widget_info(move || {
+                    egui::WidgetInfo::labeled(egui::Role::Button, true, rm_label.clone())
+                });
+                if rm_btn.clicked() {
+                    crate::editor::square::pins::unpin(editor, id, &name);
+                }
+            });
+        });
+    }
+}
+
+/// One picture across surfaces: the selected ones, or the whole room.
+fn picture_menu(ui: &mut egui::Ui, editor: &mut Editor, sid: &str, scanned: bool) {
+    use crate::editor::square::picture::{lay, own, Frame};
+    let mut group = editor.selected_surfaces();
+    if !group.iter().any(|s| s == sid) {
+        group.push(sid.to_string());
+    }
+    let shared = editor
+        .project
+        .surface(sid)
+        .is_some_and(|s| s.source_quad.is_some());
+    if scanned {
+        let source = editor.project.surface(sid).map(|s| s.source.clone());
+        if group.len() > 1
+            && ui
+                .button(format!("Share one picture ({} surfaces)", group.len()))
+                .on_hover_text(
+                    "This surface's content, laid across all of them as the camera sees them",
+                )
+                .clicked()
+        {
+            if let Err(e) = lay(editor, &group, Frame::Together, source.as_deref()) {
+                editor.status = e;
+            }
+            ui.close();
+        }
+        if ui
+            .button("Across the room")
+            .on_hover_text(
+                "This surface's content laid over the camera's whole view, every surface showing the part where it stands",
+            )
+            .clicked()
+        {
+            if let Err(e) = lay(editor, &[], Frame::Room, source.as_deref()) {
+                editor.status = e;
+            }
+            ui.close();
+        }
+    }
+    if shared && ui.button("A picture of its own").clicked() {
+        own(editor, &[sid.to_string()]);
+        ui.close();
+    }
+    if scanned || shared {
+        ui.separator();
+    }
+}
+
+/// Right-click on a layer.
+pub(super) fn surface_context_menu(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    sid: &str,
+    locked: bool,
+) {
+    let quad = editor
+        .project
+        .surface(sid)
+        .is_some_and(|s| matches!(s.warp, WarpKind::Quad(_)));
+    let scanned = editor
+        .project
+        .surface(sid)
+        .is_some_and(|s| editor.scans.get(&s.output).is_some());
+    if quad && scanned {
+        for (label, checker) in [
+            ("Square to the object", false),
+            ("Square, with a checkerboard", true),
+        ] {
+            if ui
+                .button(label)
+                .on_hover_text(
+                    "Move the corners so the picture is a rectangle on the face it lies on, as the camera sees it",
+                )
+                .clicked()
+            {
+                if let Err(e) = crate::editor::square::square_surface(editor, sid, checker) {
+                    editor.status = e;
+                }
+                ui.close();
+            }
+        }
+        ui.separator();
+    }
+    picture_menu(ui, editor, sid, scanned);
+    if ui.button("Duplicate  (Ctrl+D)").clicked() {
+        editor.duplicate_surface(sid);
+        ui.close();
+    }
+    if ui
+        .button(if locked { "Unlock  (L)" } else { "Lock  (L)" })
+        .clicked()
+    {
+        editor.set_locked(sid, !locked);
+        ui.close();
+    }
+    if ui.button("Bring to front").clicked() {
+        editor.send_surface(sid, true);
+        ui.close();
+    }
+    if ui.button("Send to back").clicked() {
+        editor.send_surface(sid, false);
+        ui.close();
+    }
+    surface_group_menu_items(ui, editor, sid);
+    if ui.button("Reset warp to full frame").clicked() {
+        editor.set_warp(sid, WarpKind::default());
+        editor.commit();
+        ui.close();
+    }
+    if crate::theme::danger_button(ui, "Delete this surface").clicked() {
+        editor.selection = Selection::Surface {
+            id: sid.to_string(),
+            mask: None,
+        };
+        editor.extra_selected.clear();
+        editor.delete_selection();
+        ui.close();
+    }
+}
+
+fn surface_group_menu_items(ui: &mut egui::Ui, editor: &mut Editor, sid: &str) {
+    let Some(output) = editor.project.surface(sid).map(|s| s.output.clone()) else {
+        return;
+    };
+    let current_group = editor.project.group_of_surface(sid).map(|g| g.id.clone());
+    let output_groups: Vec<(String, String)> = editor
+        .project
+        .groups
+        .iter()
+        .filter(|g| g.output == output)
+        .map(|g| (g.id.clone(), g.name.clone()))
+        .collect();
+    if ui.button("New group from selection").clicked() {
+        let mut members: Vec<String> = editor
+            .selected_surfaces()
+            .into_iter()
+            .filter(|id| {
+                editor
+                    .project
+                    .surface(id)
+                    .is_some_and(|s| s.output == output)
+            })
+            .collect();
+        if !members.iter().any(|m| m == sid) {
+            members.push(sid.to_string());
+        }
+        let n = output_groups.len() + 1;
+        editor.create_group(&output, &format!("Group {n}"), &members);
+        ui.close();
+    }
+    if let Some(gid) = current_group.as_deref() {
+        if ui.button("Remove from group").clicked() {
+            editor.set_surface_group(sid, None);
+            ui.close();
+        }
+        let others: Vec<_> = output_groups.iter().filter(|(id, _)| id != gid).collect();
+        if !others.is_empty() {
+            ui.menu_button("Move to group", |ui| {
+                for (id, name) in others {
+                    if ui.button(name).clicked() {
+                        editor.set_surface_group(sid, Some(id));
+                        ui.close();
+                    }
+                }
+            });
+        }
+    } else if !output_groups.is_empty() {
+        ui.menu_button("Add to group", |ui| {
+            for (id, name) in &output_groups {
+                if ui.button(name).clicked() {
+                    editor.set_surface_group(sid, Some(id));
+                    ui.close();
+                }
+            }
+        });
+    }
+    ui.separator();
+}
+
+/// The small action bar beside the selected surface on the canvas.
+pub fn action_bar(
+    ctx: &egui::Context,
+    editor: &mut Editor,
+    canvas: &CanvasState,
+    state: &PanelState,
+) {
+    let Selection::Surface { id, .. } = editor.selection.clone() else {
+        return;
+    };
+    if canvas.view != CanvasView::Projector {
+        return;
+    }
+    let Some(rect) = canvas.last_rect else {
+        return;
+    };
+    let Some(surface) = editor.project.surface(&id).cloned() else {
+        return;
+    };
+    if canvas.output.as_deref() != Some(surface.output.as_str()) {
+        return;
+    }
+    let map = Mapping { rect };
+    let points: Vec<egui::Pos2> = handles(&surface.warp, None)
+        .into_iter()
+        .map(|(_, p)| map.to_screen(p))
+        .collect();
+    let bbox = egui::Rect::from_points(&points);
+    let vp = ctx.content_rect();
+    let above = bbox.top() - 40.0 > rect.top().min(bbox.top());
+    let raw_anchor = if above {
+        egui::pos2(bbox.left(), bbox.top() - 40.0)
+    } else {
+        egui::pos2(bbox.left(), bbox.bottom() + 8.0)
+    };
+    let anchor = egui::pos2(
+        raw_anchor
+            .x
+            .clamp(vp.left() + 8.0, (vp.right() - 280.0).max(vp.left() + 8.0)),
+        raw_anchor
+            .y
+            .clamp(vp.top() + 8.0, (vp.bottom() - 44.0).max(vp.top() + 8.0)),
+    );
+    egui::Area::new(egui::Id::unique("lumap-surface-actions"))
+        .fixed_pos(anchor)
+        .constrain_to(vp.shrink(8.0))
+        .show(ctx, |ui| {
+            egui::Frame::new()
+                .fill(crate::theme::RAISED)
+                .stroke(Stroke::new(1.0, crate::theme::LINE))
+                .corner_radius(egui::CornerRadius::same(10))
+                .inner_margin(egui::Margin::symmetric(8, 4))
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| actions(ui, editor, state, &id, &surface));
+                });
+        });
+}
+
+fn actions(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &PanelState,
+    id: &str,
+    surface: &Surface,
+) {
+    if ui
+        .button(if surface.locked { "Unlock" } else { "Lock" })
+        .on_hover_text("No handles, no accidental drags (L)")
+        .clicked()
+    {
+        editor.set_locked(id, !surface.locked);
+    }
+    if ui.button("Duplicate").on_hover_text("Ctrl+D").clicked() {
+        editor.duplicate_surface(id);
+    }
+    if ui
+        .button("Flip")
+        .on_hover_text("Mirror left and right")
+        .clicked()
+    {
+        editor.align(id, AlignOp::FlipHorizontal);
+    }
+    if ui
+        .button("Rotate")
+        .on_hover_text("A quarter turn")
+        .clicked()
+    {
+        editor.align(id, AlignOp::RotateQuarter);
+    }
+    if ui
+        .button("Fit")
+        .on_hover_text("Cover the whole projector")
+        .clicked()
+    {
+        editor.align(id, AlignOp::FitOutput);
+    }
+    if ui.button("Front").on_hover_text("Bring to front").clicked() {
+        editor.send_surface(id, true);
+    }
+    if ui.button("Back").on_hover_text("Send to back").clicked() {
+        editor.send_surface(id, false);
+    }
+    let curved = matches!(surface.warp, WarpKind::Bezier(_));
+    if ui
+        .button(if curved { "Corners" } else { "Curve" })
+        .on_hover_text(if curved {
+            "Back to four corners"
+        } else {
+            "Bend the surface onto a curved object"
+        })
+        .clicked()
+    {
+        let warp = match &surface.warp {
+            WarpKind::Bezier(b) => Ok(WarpKind::Quad(b.outer_quad())),
+            WarpKind::Quad(_) => surface
+                .warp
+                .to_bezier(state.mesh_cols.max(1), state.mesh_rows.max(1))
+                .map(WarpKind::Bezier),
+        };
+        if let Ok(w) = warp {
+            editor.set_warp(id, w);
+            editor.commit();
+        }
+    }
+    if crate::theme::danger_button(ui, "Delete").clicked() {
+        editor.selection = Selection::Surface {
+            id: id.to_string(),
+            mask: None,
+        };
+        editor.extra_selected.clear();
+        editor.delete_selection();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::editor::panels::steps::map::{blend_label, current_projector};
+    use lumap_core::project::{demo_project, BlendMode};
+
+    #[test]
+    fn blend_modes_have_plain_words_and_the_canvas_follows_the_selection() {
+        assert_eq!(blend_label(BlendMode::Add), "Brighten (add)");
+        assert_eq!(blend_label(BlendMode::Multiply), "Darken (multiply)");
+        let mut e = Editor::new(demo_project(), None);
+        let mut canvas = CanvasState::default();
+        assert_eq!(current_projector(&e, &canvas).as_deref(), Some("left"));
+        canvas.output = Some("right".into());
+        assert_eq!(current_projector(&e, &canvas).as_deref(), Some("right"));
+        e.selection = Selection::Surface {
+            id: "wall-left".into(),
+            mask: None,
+        };
+        assert_eq!(current_projector(&e, &canvas).as_deref(), Some("left"));
+        canvas.output = Some("gone".into());
+        e.selection = Selection::None;
+        assert_eq!(current_projector(&e, &canvas).as_deref(), Some("left"));
+        let empty = Editor::new(lumap_core::project::Project::default(), None);
+        assert_eq!(current_projector(&empty, &canvas), None);
+    }
+}

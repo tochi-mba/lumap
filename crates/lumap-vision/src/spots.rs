@@ -4,9 +4,13 @@ use lumap_core::geom::Vec2;
 /// Detection limits.
 #[derive(Debug, Clone)]
 pub struct SpotSettings {
+    /// Minimum luma brightness above background.
     pub min_brightness: u8,
+    /// Minimum spot component area in pixels.
     pub min_area: u32,
+    /// Maximum spot component area in pixels.
     pub max_area: u32,
+    /// Optional target RGB colour to weight toward.
     pub prefer_color: Option<[u8; 3]>,
 }
 impl Default for SpotSettings {
@@ -22,7 +26,9 @@ impl Default for SpotSettings {
 /// A detected spot.
 #[derive(Debug, Clone, Copy)]
 pub struct Spot {
+    /// Detected spot centroid in camera pixels.
     pub pos: Vec2,
+    /// Peak integrated brightness score.
     pub strength: f64,
 }
 /// Adaptive low-pass filter using the One Euro rule.
@@ -31,8 +37,11 @@ pub struct OneEuro {
     value: Option<f64>,
     derivative: f64,
     last_t: Option<f64>,
+    /// Minimum cutoff frequency in Hz.
     pub min_cutoff: f64,
+    /// Speed coefficient (higher reduces lag on fast motion).
     pub beta: f64,
+    /// Derivative filter cutoff frequency in Hz.
     pub d_cutoff: f64,
 }
 impl OneEuro {
@@ -98,7 +107,7 @@ impl SpotTracker {
     /// Clears history.
     pub fn reset(&mut self) {
         self.background.clear();
-        self.last = None
+        self.last = None;
     }
     /// Analyses one frame and chooses the strongest compact connected blob.
     pub fn update(&mut self, f: &Rgba, expected: Option<&Gray>, t: f64) -> Option<Spot> {
@@ -154,7 +163,7 @@ impl SpotTracker {
                         let j = yy as usize * f.width as usize + xx as usize;
                         if self.hot[j] && !self.seen[j] {
                             self.seen[j] = true;
-                            self.stack.push(j)
+                            self.stack.push(j);
                         }
                     }
                 }
@@ -162,7 +171,7 @@ impl SpotTracker {
             if count >= self.s.min_area as usize && count <= self.s.max_area as usize {
                 let score = weight / (count as f64).sqrt();
                 if best.is_none_or(|b| score > b.0) {
-                    best = Some((score, Vec2::new(sx / weight, sy / weight), count))
+                    best = Some((score, Vec2::new(sx / weight, sy / weight), count));
                 }
             }
         }
@@ -191,7 +200,7 @@ pub struct BeaconHit {
     pub confidence: f64,
 }
 
-/// Locates a compact lit optical beacon (such as the DualShock 4 lightbar turned white) by
+/// Locates a compact lit optical beacon (such as the `DualShock` 4 lightbar turned white) by
 /// subtracting a baseline `dark` frame from a `lit` frame of the same camera size. Static lights
 /// and walls cancel out; the strongest compact compact positive delta blob (`2..=2400` px) wins.
 pub fn locate_beacon(dark: &Rgba, lit: &Rgba) -> Option<BeaconHit> {

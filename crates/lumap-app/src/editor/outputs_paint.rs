@@ -1,0 +1,298 @@
+//! Wall rendering callbacks, test/scan pattern painting, countdowns, and wall toasts for outputs.
+
+use super::scan::{reveal, ScanData};
+use eframe::egui::{self};
+use eframe::egui_wgpu::{self, CallbackResources, CallbackTrait, ScreenDescriptor};
+use lumap_render::gpu::GpuRenderer;
+use lumap_render::Scene;
+use std::sync::Arc;
+
+pub struct ScenePaint {
+    /// Composite key (`output:<id>` or `preview:<id>`).
+    pub key: String,
+    /// What to draw.
+    pub scene: Arc<Scene>,
+    /// Target size in physical pixels.
+    pub size: [u32; 2],
+    /// Surface format of the window being drawn into.
+    pub format: wgpu::TextureFormat,
+}
+
+impl CallbackTrait for ScenePaint {
+    fn prepare(
+        &self,
+        _device: &wgpu::Device,
+        _queue: &wgpu::Queue,
+        _screen: &ScreenDescriptor,
+        encoder: &mut wgpu::CommandEncoder,
+        resources: &mut CallbackResources,
+    ) -> Vec<wgpu::CommandBuffer> {
+        if let Some(renderer) = resources.get_mut::<GpuRenderer>() {
+            renderer.prepare(
+                &self.key,
+                &self.scene,
+                self.size[0],
+                self.size[1],
+                self.format,
+                encoder,
+            );
+        }
+        Vec::new()
+    }
+
+    fn paint(
+        &self,
+        _info: egui::PaintCallbackInfo,
+        pass: &mut wgpu::RenderPass<'static>,
+        resources: &CallbackResources,
+    ) {
+        if let Some(renderer) = resources.get::<GpuRenderer>() {
+            renderer.paint(&self.key, self.format, pass);
+        }
+    }
+}
+
+/// Adds a scene paint callback covering `rect`.
+pub fn paint_scene(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    key: String,
+    scene: Arc<Scene>,
+    format: wgpu::TextureFormat,
+) {
+    let ppp = ui.ctx().pixels_per_point();
+    let max_w = scene.width.max(1);
+    let max_h = scene.height.max(1);
+    let bucket = |px: f32, max_v: u32| -> u32 {
+        let v = (px.round().max(1.0) as u32).min(max_v);
+        if key.starts_with("output:") {
+            v
+        } else {
+            v.saturating_add(63)
+                .checked_div(64)
+                .unwrap_or(1)
+                .saturating_mul(64)
+                .clamp(1, max_v)
+        }
+    };
+    let size = [
+        bucket(rect.width() * ppp, max_w),
+        bucket(rect.height() * ppp, max_h),
+    ];
+    ui.painter().add(egui_wgpu::Callback::new_paint_callback(
+        rect,
+        ScenePaint {
+            key,
+            scene,
+            size,
+            format,
+        },
+    ));
+}
+
+/// Draws a scan pattern pixel for pixel over the whole window.
+pub(super) fn paint_pattern(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    id: &str,
+    frame: &Arc<lumap_sources::Frame>,
+    cache: &mut Option<(usize, egui::TextureHandle)>,
+) {
+    let key = Arc::as_ptr(frame) as usize;
+    if cache.as_ref().is_none_or(|(k, _)| *k != key) {
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [frame.width as usize, frame.height as usize],
+            &frame.rgba,
+        );
+        let tex = ui.ctx().load_texture(
+            format!("scan-pattern:{id}"),
+            image,
+            egui::TextureOptions::NEAREST,
+        );
+        *cache = Some((key, tex));
+    }
+    if let Some((_, tex)) = cache {
+        ui.painter().image(
+            tex.id(),
+            rect,
+            egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+            egui::Color32::WHITE,
+        );
+    }
+}
+
+/// Draws one moment of the reveal over the whole window: what this projector's scan found, on
+/// the real wall it was found on.
+pub(super) fn paint_reveal(
+    ui: &egui::Ui,
+    rect: egui::Rect,
+    id: &str,
+    moment: reveal::Moment,
+    scan: &Arc<ScanData>,
+    controller: Option<[f32; 2]>,
+    cache: &mut Option<(usize, egui::TextureHandle)>,
+) {
+    let key = Arc::as_ptr(scan) as usize;
+    if cache.as_ref().is_none_or(|(k, _)| *k != key) {
+        let glow = reveal::glow(&scan.edges, 960);
+        if glow.width == 0 || glow.height == 0 {
+            return;
+        }
+        let image = egui::ColorImage::from_rgba_unmultiplied(
+            [glow.width as usize, glow.height as usize],
+            &glow.data,
+        );
+        let tex = ui.ctx().load_texture(
+            format!("scan-reveal:{id}"),
+            image,
+            egui::TextureOptions::LINEAR,
+        );
+        *cache = Some((key, tex));
+    }
+    if let Some((_, tex)) = cache {
+        let size = (scan.photo.width, scan.photo.height);
+        let found = &scan.found;
+        reveal::paint(
+            ui.painter(),
+            rect,
+            moment,
+            tex.id(),
+            found,
+            size,
+            1.0,
+            controller,
+        );
+    }
+}
+
+/// A ring where a tracked hand points, in normalised projector coordinates, with a filled
+/// centre while it pinches.
+pub(super) fn draw_hand_cursor(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    cursor: (lumap_core::geom::Vec2, bool),
+) {
+    let (p, pinching) = cursor;
+    let at = egui::pos2(
+        rect.min.x + p.x as f32 * rect.width(),
+        rect.min.y + p.y as f32 * rect.height(),
+    );
+    let r = rect.height() * 0.018;
+    painter.circle_stroke(at, r, egui::Stroke::new(3.0, crate::theme::SIGNAL));
+    if pinching {
+        painter.circle_filled(at, r * 0.45, crate::theme::SIGNAL);
+    }
+}
+
+/// Renders a dark-glass notification banner along the top edge of an active projector window.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub(super) fn draw_wall_toast(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    text: &str,
+    accent: [u8; 3],
+    alpha: f32,
+) {
+    let a = (alpha.clamp(0.0, 1.0) * 235.0).round() as u8;
+    if a == 0 || rect.width() < 80.0 {
+        return;
+    }
+    let font = egui::FontId::proportional((rect.height() * 0.026).clamp(14.0, 26.0));
+    let pad = egui::vec2(18.0, 10.0);
+    let max_text_w = (rect.width() * 0.72 - pad.x * 2.0)
+        .max(rect.width() - 60.0)
+        .max(80.0);
+    let galley = painter.layout(
+        text.to_string(),
+        font,
+        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
+        max_text_w,
+    );
+    let box_size = galley.size() + pad * 2.0;
+    let max_w = (rect.width() - 24.0).max(box_size.x.min(rect.width() * 0.78));
+    let pill = egui::Rect::from_center_size(
+        egui::pos2(
+            rect.center().x,
+            rect.min.y + rect.height() * 0.08 + box_size.y * 0.5,
+        ),
+        egui::vec2(box_size.x.min(max_w), box_size.y),
+    );
+    painter.rect_filled(
+        pill,
+        egui::CornerRadius::same(12),
+        egui::Color32::from_rgba_unmultiplied(12, 12, 16, a),
+    );
+    painter.rect_stroke(
+        pill,
+        egui::CornerRadius::same(12),
+        egui::Stroke::new(
+            2.0,
+            egui::Color32::from_rgba_unmultiplied(accent[0], accent[1], accent[2], a),
+        ),
+        egui::StrokeKind::Inside,
+    );
+    painter.galley(
+        pill.min + pad,
+        galley,
+        egui::Color32::from_rgba_unmultiplied(245, 245, 248, a),
+    );
+}
+
+/// Renders a dark-backdrop pre-show countdown ring + remaining seconds on projector outputs.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub(super) fn draw_countdown(
+    painter: &egui::Painter,
+    rect: egui::Rect,
+    remaining_secs: f64,
+    total_secs: f64,
+    message: &str,
+) {
+    if rect.width() < 80.0 || rect.height() < 60.0 {
+        return;
+    }
+    painter.rect_filled(
+        rect,
+        0.0,
+        egui::Color32::from_rgba_unmultiplied(8, 10, 9, 210),
+    );
+    let c = rect.center();
+    let r = (rect.height() * 0.16).clamp(24.0, 96.0);
+    painter.circle_stroke(
+        c,
+        r,
+        egui::Stroke::new((r * 0.11).max(3.0), crate::theme::LINE),
+    );
+    let frac = (remaining_secs / total_secs.max(0.1)).clamp(0.0, 1.0);
+    let segs = 48usize;
+    let lit_segs = ((frac * segs as f64).round() as usize).min(segs);
+    if lit_segs > 0 {
+        let pts: Vec<egui::Pos2> = (0..=lit_segs)
+            .map(|i| {
+                let a =
+                    -std::f32::consts::FRAC_PI_2 + (i as f32 / segs as f32) * std::f32::consts::TAU;
+                egui::pos2(c.x + r * a.cos(), c.y + r * a.sin())
+            })
+            .collect();
+        painter.add(egui::Shape::line(
+            pts,
+            egui::Stroke::new((r * 0.12).max(3.5), crate::theme::SIGNAL),
+        ));
+    }
+    let digits = format!("{}", remaining_secs.ceil().max(0.0) as u32);
+    painter.text(
+        c,
+        egui::Align2::CENTER_CENTER,
+        digits,
+        egui::FontId::proportional((r * 0.95).max(20.0)),
+        egui::Color32::WHITE,
+    );
+    if !message.is_empty() {
+        painter.text(
+            egui::pos2(c.x, c.y + r + (rect.height() * 0.05).max(18.0)),
+            egui::Align2::CENTER_TOP,
+            message,
+            egui::FontId::proportional((rect.height() * 0.038).clamp(14.0, 32.0)),
+            crate::theme::SIGNAL,
+        );
+    }
+}

@@ -151,6 +151,16 @@
   <button id="record">Record</button>
 </header>
 
+<section id="pin-overlay" class="card" hidden style="max-width:420px;margin:18px auto;">
+  <h2>Enter pairing PIN</h2>
+  <p class="empty">Type the 6-digit PIN shown under Phone remote in lumap (or scan the QR code).</p>
+  <div class="row">
+    <input type="password" id="pin-input" inputmode="numeric" maxlength="6" placeholder="6-digit PIN" aria-label="Pairing PIN">
+    <button id="pin-submit" class="primary">Pair</button>
+  </div>
+  <div id="pin-error" class="empty"></div>
+</section>
+
 <nav class="tabs" role="tablist">
   <button class="tab active" data-tab="show" role="tab" aria-selected="true">Show</button>
   <button class="tab" data-tab="room" role="tab" aria-selected="false">Room</button>
@@ -686,7 +696,14 @@ function render() {
 async function poll() {
   try {
     const r = await fetch('/api/state');
+    if (r.status === 401) {
+      document.getElementById('pin-overlay').hidden = false;
+      document.getElementById('status').textContent = 'locked — enter PIN';
+      setTimeout(poll, 1500);
+      return;
+    }
     const s = await r.json();
+    document.getElementById('pin-overlay').hidden = true;
     state.params = s.params || {};
     state.cues = s.cues || [];
     state.current = s.current ?? null;
@@ -701,6 +718,33 @@ async function poll() {
   }
   setTimeout(poll, 500);
 }
+
+async function submitPin() {
+  const inp = document.getElementById('pin-input');
+  const err = document.getElementById('pin-error');
+  err.textContent = '';
+  try {
+    const res = await fetch('/api/pair', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ pin: inp.value.trim() })
+    });
+    if (res.ok) {
+      inp.value = '';
+      document.getElementById('pin-overlay').hidden = true;
+      poll();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      err.textContent = data.error || 'Incorrect PIN';
+    }
+  } catch (e) {
+    err.textContent = 'Connection failed';
+  }
+}
+document.getElementById('pin-submit').addEventListener('click', submitPin);
+document.getElementById('pin-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') submitPin();
+});
 
 function bindSlider(id, address, pctId) {
   const el = document.getElementById(id);

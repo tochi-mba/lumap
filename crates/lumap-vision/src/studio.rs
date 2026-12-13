@@ -4,27 +4,41 @@ use lumap_core::geom::{Homography, Vec2};
 /// One planar room face in projector coordinates.
 #[derive(Debug, Clone)]
 pub struct Face {
+    /// Planar polygon in projector coordinates.
     pub outline: Vec<Vec2>,
+    /// Homography mapping projector pixels onto the simulated camera.
     pub to_camera: Homography,
+    /// Surface reflectance albedo in `0..=1`.
     pub albedo: f64,
 }
 /// Projected room geometry; later faces occlude earlier ones.
 #[derive(Debug, Clone)]
 pub struct Room {
+    /// Simulated projector width in pixels.
     pub proj_w: u32,
+    /// Simulated projector height in pixels.
     pub proj_h: u32,
+    /// Planar room faces ordered back-to-front by paint order.
     pub faces: Vec<Face>,
 }
 /// Synthetic camera properties.
 #[derive(Debug, Clone, Copy)]
 pub struct CameraModel {
+    /// Sensor width in pixels.
     pub width: u32,
+    /// Sensor height in pixels.
     pub height: u32,
+    /// Optical blur standard deviation in pixels.
     pub blur: f64,
+    /// Additive sensor noise standard deviation.
     pub noise: f64,
+    /// Response curve gamma.
     pub gamma: f64,
+    /// Ambient light floor in `0..=1`.
     pub ambient: f64,
+    /// Edge vignette falloff strength.
     pub vignette: f64,
+    /// Deterministic noise PRNG seed.
     pub seed: u64,
 }
 impl Default for CameraModel {
@@ -144,7 +158,7 @@ fn inside(p: Vec2, poly: &[Vec2]) -> bool {
     for i in 0..poly.len() {
         let (a, b) = (poly[i], poly[(i + 1) % poly.len()]);
         if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x {
-            yes = !yes
+            yes = !yes;
         }
     }
     yes
@@ -209,7 +223,7 @@ fn blur(image: &Rgba, radius: f64) -> Rgba {
                         for (c, total) in sum.iter_mut().enumerate() {
                             *total += u32::from(image.data[i + c]);
                         }
-                        n += 1
+                        n += 1;
                     }
                 }
             }
@@ -217,9 +231,9 @@ fn blur(image: &Rgba, radius: f64) -> Rgba {
             for (c, &total) in sum.iter().enumerate() {
                 let average = f64::from(total) / f64::from(n);
                 out.data[i + c] =
-                    ((1.0 - mix) * f64::from(image.data[i + c]) + mix * average).round() as u8
+                    ((1.0 - mix) * f64::from(image.data[i + c]) + mix * average).round() as u8;
             }
-            out.data[i + 3] = 255
+            out.data[i + 3] = 255;
         }
     }
     out

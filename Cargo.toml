@@ -19,10 +19,12 @@ lumap-render = { path = "crates/lumap-render" }
 lumap-sources = { path = "crates/lumap-sources" }
 lumap-control = { path = "crates/lumap-control" }
 lumap-vision = { path = "crates/lumap-vision" }
+lumap-session = { path = "crates/lumap-session" }
 
 # Serialisation and project files
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
+schemars = "0.8"
 toml = "0.9"
 
 # Errors and logging
@@ -51,6 +53,7 @@ rosc = "0.11"
 midir = "0.11"
 tiny_http = "0.12"
 qrcode = { version = "0.14", default-features = false }
+getrandom = "0.3"
 
 # CLI and desktop integration
 clap = { version = "4.5", features = ["derive"] }
@@ -99,6 +102,9 @@ codegen-units = 1
 strip = true
 opt-level = 3
 panic = "abort"
+
+[profile.dev]
+debug = "line-tables-only"
 
 [profile.dev.package."*"]
 # Keep dependency code fast in debug builds so image/golden tests do not crawl.

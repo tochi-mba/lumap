@@ -119,7 +119,8 @@ pub fn compare(then: &View<'_>, now: &View<'_>, camera: (f64, f64)) -> Option<Pl
                 || p.dx.hypot(p.dy) > MOVED_PX
                 || (p.size - 1.0).abs() > SIZE_CHANGE,
         );
-    } else if let Some(s) = crate::shift::estimate(then.lift, now.lift, REACH).filter(|s| s.sure())
+    } else if let Some(s) =
+        crate::shift::estimate(then.lift, now.lift, REACH).filter(super::shift::Shift::sure)
     {
         // Only part of it is seen: where it is, has it shifted?
         p.dx = s.dx - camera.0;

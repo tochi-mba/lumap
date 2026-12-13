@@ -130,7 +130,7 @@ fn contours_trace_outer_boundaries_clockwise_in_raster_order() {
     for y in 4..9 {
         for x in 5..10 {
             let hole = (6..9).contains(&x) && (5..8).contains(&y);
-            g.set(x, y, if hole { 0 } else { 1 });
+            g.set(x, y, u8::from(!hole));
         }
     }
     let cs = contours(&g);

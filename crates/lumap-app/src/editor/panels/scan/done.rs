@@ -222,6 +222,7 @@ fn controller_beacon_banner(
 }
 
 /// One projector's results: the picture, and beside it the facts.
+#[allow(clippy::too_many_lines)]
 fn result(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -562,6 +563,7 @@ fn found(painter: &egui::Painter, picture: Rect, scan: &ScanData, age: f32) -> b
 }
 
 /// The facts of one projector's scan.
+#[allow(clippy::too_many_lines)]
 fn facts(
     ui: &mut egui::Ui,
     session: &ScanSession,

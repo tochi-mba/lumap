@@ -4,7 +4,7 @@ title: Wire all 7 missing RuleTriggers, fix FlashSurface/ShowSurface, and build 
 status: open
 priority: 2
 area: rules
-files: [crates/lumap-core/src/rules/mod.rs, crates/lumap-core/src/rules/presets.rs, crates/lumap-app/src/editor/state/rules.rs, crates/lumap-app/src/editor/panels/steps/rules_ui.rs, crates/lumap-app/src/editor/panels/steps/rules_pickers.rs, crates/lumap-app/src/editor/state/keep.rs]
+files: [crates/lumap-core/src/rules/mod.rs, crates/lumap-core/src/rules/presets.rs, crates/lumap-session/src/state/rules.rs, crates/lumap-app/src/editor/panels/steps/rules_ui.rs, crates/lumap-app/src/editor/panels/steps/rules_pickers.rs, crates/lumap-session/src/state/keep.rs]
 depends: [overhaul-p5-presence-manual-override, overhaul-p5-unified-notices-widgets]
 added: 2026-12-12
 ---

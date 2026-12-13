@@ -165,7 +165,7 @@ pub fn stretch(plane: &Homography, at: Vec2) -> Option<f64> {
     let dy = plane.unmap(at + Vec2::new(0.0, 1.0))? - c;
     // Singular values of the 2x2 [dx dy]: the square roots of J^T J's eigenvalues.
     let (a, b, d) = (dx.dot(dx), dx.dot(dy), dy.dot(dy));
-    let mean = (a + d) / 2.0;
+    let mean = f64::midpoint(a, d);
     let spread = (((a - d) / 2.0).powi(2) + b * b).sqrt();
     let (big, small) = (mean + spread, (mean - spread).max(0.0));
     (small > 1e-12 && big.is_finite()).then(|| (big / small).sqrt())

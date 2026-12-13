@@ -7,8 +7,11 @@ use lumap_core::geom::Vec2;
 /// Drift summary in projector pixels.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Drift {
+    /// Mean displacement across sampled projector points, in pixels.
     pub mean: f64,
+    /// Peak displacement observed, in pixels.
     pub max: f64,
+    /// Fraction of sampled projector points matched between scans.
     pub valid_fraction: f64,
 }
 /// Maps an old projector point through the fixed camera reference into the new scan.
@@ -33,8 +36,8 @@ pub fn drift(old: &ProjectorMap, new: &Correspondence) -> Drift {
     Drift {
         mean: if n == 0 { 0.0 } else { sum / f64::from(n) },
         max,
-        valid_fraction: n as f64
-            / ((old.proj_w.div_ceil(8) * old.proj_h.div_ceil(8)).max(1)) as f64,
+        valid_fraction: f64::from(n)
+            / f64::from((old.proj_w.div_ceil(8) * old.proj_h.div_ceil(8)).max(1)),
     }
 }
 /// Brightness-invariant view difference in `0..=1`.
@@ -49,7 +52,7 @@ pub fn camera_moved(a: &Gray, b: &Gray) -> f64 {
         let (dx, dy) = (f64::from(x) - ma, f64::from(y) - mb);
         dot += dx * dy;
         aa += dx * dx;
-        bb += dy * dy
+        bb += dy * dy;
     }
     if aa == 0.0 || bb == 0.0 {
         0.0

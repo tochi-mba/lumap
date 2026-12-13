@@ -22,7 +22,7 @@ pub enum SeenFrom {
 }
 
 impl SeenFrom {
-    /// Human-readable ComboBox label.
+    /// Human-readable `ComboBox` label.
     #[must_use]
     pub fn label(&self) -> String {
         match self {
@@ -152,17 +152,15 @@ pub fn drag_surface_corner_in_view(
     let Some(proj_norm) = view_norm_to_projector_norm(&scan, seen_from, new_view_norm) else {
         return false;
     };
-    editor.edit(move |p| {
-        if let Some(s) = p.surface_mut(surface_id) {
-            if let WarpKind::Quad(ref mut q) = s.warp {
-                q.corners[corner_idx] = proj_norm;
-            }
-        }
-    });
-    true
+    let Some(WarpKind::Quad(mut q)) = editor.project.surface(surface_id).map(|s| s.warp.clone())
+    else {
+        return false;
+    };
+    q.corners[corner_idx] = proj_norm;
+    editor.set_warp(surface_id, WarpKind::Quad(q))
 }
 
-/// `"Seen from"` ComboBox in Step 2 Map toolbar.
+/// `"Seen from"` `ComboBox` in Step 2 Map toolbar.
 pub fn seen_from_combo(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -238,7 +236,7 @@ pub fn draw_seen_from_overlay(
         .filter(|s| s.output == output_id)
         .filter_map(|s| match &s.warp {
             WarpKind::Quad(q) => Some((s.id.clone(), q.corners)),
-            _ => None,
+            WarpKind::Bezier(_) => None,
         })
         .collect();
 
@@ -288,6 +286,94 @@ pub fn draw_seen_from_overlay(
                     drag_surface_corner_in_view(editor, &sid, idx, &canvas.seen_from, vn);
                 }
             }
+            if resp.drag_stopped() {
+                editor.commit();
+            }
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::project::demo_project;
+    use lumap_vision::{graycode::ScanStats, Gray, Rgba};
+
+    #[test]
+    fn drag_surface_corner_in_view_coalesces_until_commit() {
+        let mut editor = Editor::new(demo_project(), None);
+        let out_id = editor.project.outputs[0].id.clone();
+        let surf_id = editor.project.surfaces[0].id.clone();
+        let (w, h) = (32u32, 24u32);
+        let proj = (0..h)
+            .flat_map(|y| (0..w).map(move |x| [x as f32, y as f32]))
+            .collect();
+        let corr = Correspondence {
+            cam_w: w,
+            cam_h: h,
+            proj_w: w,
+            proj_h: h,
+            proj,
+            confidence: vec![220; (w * h) as usize],
+            band: Vec::new(),
+        };
+        let scan_dir = std::env::temp_dir().join("lumap-map-views-coalesce-test");
+        let scan = ScanData::build(
+            &out_id,
+            scan_dir.clone(),
+            "Main Cam",
+            corr,
+            Gray::from_fn(w, h, |_, _| 200),
+            Gray::from_fn(w, h, |_, _| 20),
+            &Rgba::new(w, h),
+            &ScanStats::default(),
+        );
+        editor.project.outputs[0].scan = Some(scan_dir.display().to_string());
+        editor.scans.put(scan);
+
+        let before = match &editor.project.surface(&surf_id).unwrap().warp {
+            WarpKind::Quad(q) => q.corners[0],
+            WarpKind::Bezier(_) => panic!("expected quad"),
+        };
+
+        assert!(drag_surface_corner_in_view(
+            &mut editor,
+            &surf_id,
+            0,
+            &SeenFrom::MainCamera,
+            Vec2::new(0.25, 0.25),
+        ));
+        assert!(drag_surface_corner_in_view(
+            &mut editor,
+            &surf_id,
+            0,
+            &SeenFrom::MainCamera,
+            Vec2::new(0.45, 0.35),
+        ));
+        assert!(drag_surface_corner_in_view(
+            &mut editor,
+            &surf_id,
+            0,
+            &SeenFrom::MainCamera,
+            Vec2::new(0.60, 0.50),
+        ));
+        editor.commit();
+
+        let after = match &editor.project.surface(&surf_id).unwrap().warp {
+            WarpKind::Quad(q) => q.corners[0],
+            WarpKind::Bezier(_) => panic!("expected quad"),
+        };
+        assert_ne!(after, before);
+        assert!(editor.undo(), "expected one coalesced undo step");
+        let reverted = match &editor.project.surface(&surf_id).unwrap().warp {
+            WarpKind::Quad(q) => q.corners[0],
+            WarpKind::Bezier(_) => panic!("expected quad"),
+        };
+        assert_eq!(reverted, before);
+        assert!(
+            !editor.undo(),
+            "repeated view drags before commit should collapse to a single undo step"
+        );
     }
 }

@@ -84,7 +84,7 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
     );
 
     let mut h = harness(editor);
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     h.get_by_role_and_label(Role::ComboBox, "Seen from").click();
     settle(&mut h);
     click(&mut h, "Camera: side");
@@ -95,7 +95,7 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
 
     let before = match surface_warp(&h, &surf_id) {
         WarpKind::Quad(q) => q.corners[0],
-        _ => panic!("expected quad"),
+        WarpKind::Bezier(_) => panic!("expected quad"),
     };
     assert!(drag_surface_corner_in_view(
         &mut h.state_mut().editor,
@@ -106,7 +106,7 @@ fn seen_from_side_view_drags_surface_corner_and_hatches_aux_only_areas() {
     ));
     let after = match surface_warp(&h, &surf_id) {
         WarpKind::Quad(q) => q.corners[0],
-        _ => panic!("expected quad"),
+        WarpKind::Bezier(_) => panic!("expected quad"),
     };
     assert!(
         after.distance(before) > 0.05,

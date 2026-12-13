@@ -214,6 +214,7 @@ fn build_local_translation(
 
 /// Merges every camera view onto a common `(proj_w, proj_h)` grid.
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn merge_projector_views(views: &[CameraViewInput<'_>]) -> MergedProjectorMap {
     let (pw, ph) = views
         .first()
@@ -515,7 +516,7 @@ pub fn evaluate_second_camera_addition(
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests {
     use super::*;
 

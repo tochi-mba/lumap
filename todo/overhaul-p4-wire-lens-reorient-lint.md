@@ -4,7 +4,7 @@ title: Wire merge_projector_views, LensDistortion undistort, wall_lint preflight
 status: open
 priority: 2
 area: vision
-files: [crates/lumap-vision/src/lens.rs, crates/lumap-vision/src/homography.rs, crates/lumap-vision/src/wall_lint.rs, crates/lumap-app/src/editor/scan/data.rs, crates/lumap-app/src/editor/scan/reorient.rs, crates/lumap-app/src/editor/state/readiness.rs]
+files: [crates/lumap-vision/src/lens.rs, crates/lumap-vision/src/homography.rs, crates/lumap-vision/src/wall_lint.rs, crates/lumap-session/src/scan/data.rs, crates/lumap-session/src/scan/reorient.rs, crates/lumap-session/src/state/readiness.rs]
 depends: [overhaul-p4-actioncam-multicam-sync]
 added: 2026-12-12
 ---

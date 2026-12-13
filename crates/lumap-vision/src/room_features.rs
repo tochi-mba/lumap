@@ -78,6 +78,7 @@ struct VertRun {
 /// Extracts horizontal ledges, paired thin lips, orthogonal corners, and cluttered zones from the
 /// projector-space `edges` bitmap (and optional `map` context).
 #[must_use]
+#[allow(clippy::too_many_lines)]
 pub fn extract(white: &Gray, black: &Gray, edges: &Gray, map: &ProjectorMap) -> Vec<RoomFeature> {
     let _ = (white, black, map);
     let (w, h) = (edges.width, edges.height);

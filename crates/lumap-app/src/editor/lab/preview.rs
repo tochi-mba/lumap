@@ -101,7 +101,7 @@ mod tests {
         buf
     }
 
-    fn ready_app() -> crate::editor::LumapApp {
+    fn ready_app() -> LumapApp {
         let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));
         app.editor.open_outputs = vec!["left".into()];
         let cam_dev = app.camera_device().unwrap();

@@ -33,7 +33,7 @@ impl Trace {
                             let j = yy as usize * w + xx as usize;
                             if !seen[j] && edges.data[j] > 0 {
                                 seen[j] = true;
-                                stack.push(j)
+                                stack.push(j);
                             }
                         }
                     }
@@ -121,7 +121,7 @@ impl Trace {
                 let x = p.x as u32;
                 let y = p.y as u32;
                 if x < self.w && y < self.h {
-                    out.set(x, y, [rgb[0], rgb[1], rgb[2], alpha as u8])
+                    out.set(x, y, [rgb[0], rgb[1], rgb[2], alpha as u8]);
                 }
             }
         }

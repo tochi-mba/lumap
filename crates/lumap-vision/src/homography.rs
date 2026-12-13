@@ -3,8 +3,11 @@ use lumap_core::geom::{Homography, Mat3, Vec2};
 /// Deterministic RANSAC controls.
 #[derive(Debug, Clone, Copy)]
 pub struct RansacSettings {
+    /// Maximum reprojection error in pixels to count as an inlier.
     pub threshold: f64,
+    /// Maximum RANSAC iterations.
     pub iterations: u32,
+    /// Deterministic PRNG seed.
     pub seed: u64,
 }
 impl Default for RansacSettings {
@@ -95,7 +98,7 @@ pub fn ransac(pairs: &[(Vec2, Vec2)], s: &RansacSettings) -> Option<(Homography,
             .map(|&(a, b)| h.map(a).is_some_and(|p| p.distance(b) <= s.threshold))
             .collect();
         if mask.iter().filter(|&&v| v).count() > best.iter().filter(|&&v| v).count() {
-            best = mask
+            best = mask;
         }
     }
     if best.iter().filter(|&&v| v).count() < 4 {

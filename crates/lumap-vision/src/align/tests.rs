@@ -66,6 +66,7 @@ fn quad_sides(c: [Vec2; 4]) -> Vec<Side> {
         .collect()
 }
 
+#[allow(clippy::unnecessary_wraps)]
 fn same(p: Vec2) -> Option<Vec2> {
     Some(p)
 }

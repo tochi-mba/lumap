@@ -32,8 +32,6 @@
 
 mod actions;
 pub mod alias;
-mod batch4_routes;
-mod preview_route;
 mod routes;
 mod server;
 
@@ -41,6 +39,8 @@ mod server;
 mod route_action_tests;
 #[cfg(test)]
 mod route_tests;
+#[cfg(test)]
+mod route_wire_tests;
 #[cfg(test)]
 mod tests;
 

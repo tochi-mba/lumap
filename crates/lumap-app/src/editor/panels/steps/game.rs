@@ -49,7 +49,7 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
                     .on_hover_text("Launch the ball from the paddle (Space or Enter)")
                     .clicked()
             {
-                if let Some(fid) = ui.ctx().memory(|m| m.focused()) {
+                if let Some(fid) = ui.ctx().memory(egui::Memory::focused) {
                     ui.ctx().memory_mut(|m| m.surrender_focus(fid));
                 }
                 editor.launch_builtin_game();
@@ -109,7 +109,7 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
                 )
                 .clicked()
             {
-                if let Some(fid) = ui.ctx().memory(|m| m.focused()) {
+                if let Some(fid) = ui.ctx().memory(egui::Memory::focused) {
                     ui.ctx().memory_mut(|m| m.surrender_focus(fid));
                 }
                 editor.start_builtin_game();

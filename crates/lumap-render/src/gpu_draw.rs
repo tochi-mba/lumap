@@ -1,0 +1,372 @@
+//! Draw resource caching, mesh upload, and blend-state helpers for [`GpuRenderer`].
+
+use super::gpu::{
+    CachedDraw, CachedMask, CachedMesh, CachedTexture, GpuRenderer, SurfaceUniforms, TextureUpdate,
+    Vertex,
+};
+use crate::scene::SurfaceDraw;
+use lumap_core::project::BlendMode;
+use std::collections::HashMap;
+use std::sync::Arc;
+use wgpu::util::DeviceExt;
+
+impl GpuRenderer {
+    pub(super) fn create_and_write_texture(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        label: &str,
+        (width, height): (u32, u32),
+        format: wgpu::TextureFormat,
+        bytes_per_pixel: u32,
+        data: &[u8],
+    ) -> wgpu::Texture {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        Self::write_texture_bytes(queue, &texture, width, height, bytes_per_pixel, data);
+        texture
+    }
+
+    fn write_texture_bytes(
+        queue: &wgpu::Queue,
+        texture: &wgpu::Texture,
+        width: u32,
+        height: u32,
+        bytes_per_pixel: u32,
+        data: &[u8],
+    ) {
+        let expected = (width as usize)
+            .saturating_mul(height as usize)
+            .saturating_mul(bytes_per_pixel as usize);
+        if width == 0 || height == 0 || data.len() < expected {
+            log::error!(
+                "skipping malformed GPU texture upload: {width}x{height}x{bytes_per_pixel} with {} bytes",
+                data.len()
+            );
+            return;
+        }
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            &data[..expected],
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * bytes_per_pixel),
+                rows_per_image: Some(height),
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+    }
+
+    fn alloc_gen(&mut self) -> u64 {
+        let g = self.next_gen;
+        self.next_gen = self.next_gen.saturating_add(1).max(1);
+        g
+    }
+
+    fn source_view(&mut self, draw: &SurfaceDraw) -> (wgpu::TextureView, u64) {
+        let f = &draw.frame;
+        let expected = (f.width as usize)
+            .saturating_mul(f.height as usize)
+            .saturating_mul(4);
+        if f.width == 0 || f.height == 0 || f.rgba.len() < expected {
+            log::error!(
+                "ignoring malformed frame on source {}: {}x{} with {} bytes",
+                draw.source_id,
+                f.width,
+                f.height,
+                f.rgba.len()
+            );
+            if let Some(c) = self.textures.get(&draw.source_id) {
+                return (c.view.clone(), c.gen);
+            }
+            return (self.white_mask_view.clone(), 0);
+        }
+        let action = match self.textures.get(&draw.source_id) {
+            Some(c) if Arc::ptr_eq(&c.frame, f) => TextureUpdate::Reuse,
+            Some(c) if c.width == f.width && c.height == f.height => TextureUpdate::WriteInPlace,
+            _ => TextureUpdate::Recreate,
+        };
+        match action {
+            TextureUpdate::Reuse => {}
+            TextureUpdate::WriteInPlace => {
+                if let Some(c) = self.textures.get_mut(&draw.source_id) {
+                    Self::write_texture_bytes(
+                        &self.queue,
+                        &c.texture,
+                        f.width,
+                        f.height,
+                        4,
+                        &f.rgba,
+                    );
+                    c.frame = Arc::clone(f);
+                }
+            }
+            TextureUpdate::Recreate => {
+                let gen = self.alloc_gen();
+                let texture = Self::create_and_write_texture(
+                    &self.device,
+                    &self.queue,
+                    "lumap source",
+                    (f.width, f.height),
+                    wgpu::TextureFormat::Rgba8Unorm,
+                    4,
+                    &f.rgba,
+                );
+                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+                self.textures.insert(
+                    draw.source_id.clone(),
+                    CachedTexture {
+                        texture,
+                        view,
+                        width: f.width,
+                        height: f.height,
+                        gen,
+                        frame: Arc::clone(f),
+                    },
+                );
+            }
+        }
+        let cached = &self.textures[&draw.source_id];
+        (cached.view.clone(), cached.gen)
+    }
+
+    fn mask_view(&mut self, draw: &SurfaceDraw) -> (wgpu::TextureView, u64) {
+        let m = &draw.mask;
+        if m.size == 1 && m.data.as_slice() == [255] {
+            return (self.white_mask_view.clone(), 0);
+        }
+        let action = match self.masks.get(&draw.id) {
+            Some(c) if Arc::ptr_eq(&c.mask, m) => TextureUpdate::Reuse,
+            Some(c) if c.size == m.size => TextureUpdate::WriteInPlace,
+            _ => TextureUpdate::Recreate,
+        };
+        match action {
+            TextureUpdate::Reuse => {}
+            TextureUpdate::WriteInPlace => {
+                if let Some(c) = self.masks.get_mut(&draw.id) {
+                    Self::write_texture_bytes(&self.queue, &c.texture, m.size, m.size, 1, &m.data);
+                    c.mask = Arc::clone(m);
+                }
+            }
+            TextureUpdate::Recreate => {
+                let gen = self.alloc_gen();
+                let texture = Self::create_and_write_texture(
+                    &self.device,
+                    &self.queue,
+                    "lumap mask",
+                    (m.size, m.size),
+                    wgpu::TextureFormat::R8Unorm,
+                    1,
+                    &m.data,
+                );
+                let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+                self.masks.insert(
+                    draw.id.clone(),
+                    CachedMask {
+                        texture,
+                        view,
+                        size: m.size,
+                        gen,
+                        mask: Arc::clone(m),
+                    },
+                );
+            }
+        }
+        let cached = &self.masks[&draw.id];
+        (cached.view.clone(), cached.gen)
+    }
+
+    /// The vertex and index buffers of a draw's mesh, uploaded only when it changed. `None`
+    /// for a mesh with nothing to draw, or one that folds over itself.
+    fn mesh_buffers(&mut self, draw: &SurfaceDraw) -> Option<(wgpu::Buffer, wgpu::Buffer)> {
+        if let Some(c) = self.meshes.get(&draw.id) {
+            if Arc::ptr_eq(&c.mesh, &draw.mesh) || *c.mesh == *draw.mesh {
+                return Some((c.vertices.clone(), c.indices.clone()));
+            }
+        }
+        if draw.mesh.indices.is_empty() || !draw.mesh.is_well_formed() {
+            self.meshes.remove(&draw.id);
+            return None;
+        }
+        let vertices: Vec<Vertex> = draw
+            .mesh
+            .positions
+            .iter()
+            .zip(&draw.mesh.texcoords)
+            .map(|(p, t)| Vertex {
+                pos: [p.x as f32, p.y as f32],
+                uvw: [t[0] as f32, t[1] as f32, t[2] as f32],
+            })
+            .collect();
+        let vb = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("lumap vertices"),
+                contents: bytemuck::cast_slice(&vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+        let ib = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("lumap indices"),
+                contents: bytemuck::cast_slice(&draw.mesh.indices),
+                usage: wgpu::BufferUsages::INDEX,
+            });
+        self.meshes.insert(
+            draw.id.clone(),
+            CachedMesh {
+                mesh: Arc::clone(&draw.mesh),
+                vertices: vb.clone(),
+                indices: ib.clone(),
+            },
+        );
+        Some((vb, ib))
+    }
+
+    pub(super) fn prepare_draw(
+        &mut self,
+        key: &str,
+        draw: &SurfaceDraw,
+    ) -> Option<(wgpu::Buffer, wgpu::Buffer, u32, wgpu::BindGroup, BlendMode)> {
+        let (vb, ib) = self.mesh_buffers(draw)?;
+        let uniforms = SurfaceUniforms {
+            crop: [
+                draw.crop.x as f32,
+                draw.crop.y as f32,
+                draw.crop.w as f32,
+                draw.crop.h as f32,
+            ],
+            opacity: draw.opacity as f32,
+            level: draw.level as f32,
+            mapped: if draw.source_map.is_some() { 1.0 } else { 0.0 },
+            _pad: 0.0,
+            map: {
+                let m = draw
+                    .source_map
+                    .unwrap_or([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+                [
+                    [m[0] as f32, m[1] as f32, m[2] as f32, 0.0],
+                    [m[3] as f32, m[4] as f32, m[5] as f32, 0.0],
+                    [m[6] as f32, m[7] as f32, m[8] as f32, 0.0],
+                ]
+            },
+        };
+        let (src_view, src_gen) = self.source_view(draw);
+        let (mask_view, mask_gen) = self.mask_view(draw);
+        if let Some(cached) = self.draws.get_mut(key).and_then(|m| m.get_mut(&draw.id)) {
+            if cached.src_gen == src_gen && cached.mask_gen == mask_gen {
+                if cached.last != uniforms {
+                    self.queue
+                        .write_buffer(&cached.uniforms, 0, bytemuck::bytes_of(&uniforms));
+                    cached.last = uniforms;
+                }
+                return Some((
+                    vb,
+                    ib,
+                    draw.mesh.indices.len() as u32,
+                    cached.bind_group.clone(),
+                    draw.blend_mode,
+                ));
+            }
+        }
+        let ub = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("lumap surface uniforms"),
+                contents: bytemuck::bytes_of(&uniforms),
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            });
+        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("lumap surface"),
+            layout: &self.surface_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: ub.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::TextureView(&src_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: wgpu::BindingResource::TextureView(&mask_view),
+                },
+            ],
+        });
+        let cached = CachedDraw {
+            uniforms: ub,
+            last: uniforms,
+            bind_group: bind_group.clone(),
+            src_gen,
+            mask_gen,
+        };
+        if let Some(target_draws) = self.draws.get_mut(key) {
+            target_draws.insert(draw.id.clone(), cached);
+        } else {
+            let mut target_draws = HashMap::new();
+            target_draws.insert(draw.id.clone(), cached);
+            self.draws.insert(key.to_string(), target_draws);
+        }
+        Some((
+            vb,
+            ib,
+            draw.mesh.indices.len() as u32,
+            bind_group,
+            draw.blend_mode,
+        ))
+    }
+}
+
+/// Blend state that reproduces [`crate::software::blend_pixel`] for premultiplied sources.
+pub(super) fn blend_state(mode: BlendMode) -> wgpu::BlendState {
+    use wgpu::{BlendComponent, BlendFactor, BlendOperation};
+    let comp = |src, dst| BlendComponent {
+        src_factor: src,
+        dst_factor: dst,
+        operation: BlendOperation::Add,
+    };
+    let alpha = comp(BlendFactor::One, BlendFactor::OneMinusSrcAlpha);
+    match mode {
+        BlendMode::Normal => wgpu::BlendState {
+            color: comp(BlendFactor::One, BlendFactor::OneMinusSrcAlpha),
+            alpha,
+        },
+        BlendMode::Add => wgpu::BlendState {
+            color: comp(BlendFactor::One, BlendFactor::One),
+            alpha,
+        },
+        BlendMode::Multiply => wgpu::BlendState {
+            color: comp(BlendFactor::Dst, BlendFactor::OneMinusSrcAlpha),
+            alpha,
+        },
+        BlendMode::Screen => wgpu::BlendState {
+            color: comp(BlendFactor::One, BlendFactor::OneMinusSrc),
+            alpha,
+        },
+    }
+}

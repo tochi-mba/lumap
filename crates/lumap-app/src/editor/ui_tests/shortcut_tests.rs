@@ -13,7 +13,7 @@ fn editor_shortcuts_are_blocked_on_home_and_behind_modals() {
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().panels.home = true;
     settle(&mut h);
-    let step_before = h.state().panels.step;
+    let step_before = h.state().panels.workspace;
 
     h.key_press(Key::B);
     h.key_press(Key::F10);
@@ -21,7 +21,7 @@ fn editor_shortcuts_are_blocked_on_home_and_behind_modals() {
     settle(&mut h);
     assert!(!h.state().editor.project.blackout);
     assert!(!h.state().editor.show_mode);
-    assert_eq!(h.state().panels.step, step_before);
+    assert_eq!(h.state().panels.workspace, step_before);
 
     h.state_mut().panels.home = false;
     settle(&mut h);
@@ -154,4 +154,93 @@ fn show_mode_escape_banner_and_two_tap_unlock_work() {
     assert!(h.state().panels.show_unlock_armed.is_some());
     click(&mut h, "Tap again to unlock editor");
     assert!(!h.state().editor.show_mode);
+}
+
+#[test]
+fn ctrl_k_opens_command_palette_on_home_and_shows_disabled_reasons() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.home = true;
+    settle(&mut h);
+
+    h.key_press_modifiers(Modifiers::COMMAND, Key::K);
+    settle(&mut h);
+    assert!(h.state().panels.palette.open);
+    assert!(h.query_by_label("Command palette").is_some());
+
+    h.state_mut().panels.palette.query = "Push canvas edits".into();
+    settle(&mut h);
+    assert!(h
+        .query_by_label_contains("Engage Hold Wall first")
+        .is_some());
+
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.palette.open);
+    assert!(h.state().panels.home);
+}
+
+#[test]
+fn active_modal_blocks_shortcuts_behind_help_scan_and_moved_wizard() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let ws_before = h.state().panels.workspace;
+
+    // 1. Help modal blocks Blackout / F10 / workspace keys; Escape dismisses.
+    h.state_mut().panels.help = true;
+    settle(&mut h);
+    h.key_press(Key::B);
+    h.key_press(Key::F10);
+    h.key_press(Key::Num5);
+    settle(&mut h);
+    assert!(!h.state().editor.project.blackout);
+    assert!(!h.state().editor.show_mode);
+    assert_eq!(h.state().panels.workspace, ws_before);
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.help);
+
+    // 2. MovedWizard blocks shortcuts; Escape closes wizard cleanly.
+    h.state_mut().live.moved_alert = Some(crate::editor::follow::MovedAlert {
+        projector: "left".into(),
+        dx_proj: 25.0,
+        dy_proj: 0.0,
+        px: 25.0,
+        missing_faces: Vec::new(),
+        stopped_pieces: Vec::new(),
+        proposals: Vec::new(),
+        wizard_open: true,
+    });
+    settle(&mut h);
+    h.key_press(Key::B);
+    h.key_press(Key::F10);
+    settle(&mut h);
+    assert!(!h.state().editor.project.blackout);
+    assert!(!h.state().editor.show_mode);
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h
+        .state()
+        .panels
+        .moved_alert
+        .as_ref()
+        .is_some_and(|a| a.wizard_open));
+
+    // 3. ScanSheet blocks underlying shortcuts.
+    h.state_mut()
+        .start_scan(
+            crate::editor::scan::Kind::Full,
+            Some("left"),
+            std::time::Instant::now(),
+        )
+        .unwrap();
+    settle(&mut h);
+    assert!(h.state().scan.is_some());
+    h.key_press(Key::B);
+    h.key_press(Key::F10);
+    settle(&mut h);
+    assert!(!h.state().editor.project.blackout);
+    assert!(!h.state().editor.show_mode);
+    h.state_mut().cancel_scan();
+    settle(&mut h);
 }

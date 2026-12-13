@@ -109,8 +109,6 @@ pub(crate) struct Scene {
     pub top: [Vec2; 4],
     pub left: [Vec2; 4],
     pub right: [Vec2; 4],
-    pub frame_outer: [Vec2; 4],
-    pub frame_inner: [Vec2; 4],
     pub disc: (Vec2, f64),
 }
 
@@ -159,16 +157,9 @@ pub(crate) fn scene() -> &'static Scene {
             top,
             left,
             right,
-            frame_outer,
-            frame_inner,
             disc,
         }
     })
-}
-
-/// The same wall with nothing on it.
-pub(crate) fn plain_wall() -> Rgba {
-    paint(W, H, wall, &[])
 }
 
 /// Largest distance between matching corners.

@@ -1,0 +1,39 @@
+[package]
+name = "lumap-session"
+description = "Headless session, editor state, calibration, automation, and updater logic for lumap"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# Spout receiver (Windows). Forwarded to lumap-sources.
+spout = ["lumap-sources/spout"]
+# Bundled MediaPipe hand models through lumap-vision.
+hands = ["lumap-vision/hands"]
+
+[dependencies]
+lumap-core.workspace = true
+lumap-sources.workspace = true
+lumap-control.workspace = true
+lumap-vision.workspace = true
+lumap-render.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+anyhow.workspace = true
+log.workspace = true
+image.workspace = true
+dirs.workspace = true
+fs4.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+proptest.workspace = true
+
+[lints]
+workspace = true

@@ -105,7 +105,6 @@ fn cached_widget_surface_spot(
     #[derive(Clone)]
     struct CachedSpot {
         scan_ptr: usize,
-        surface_id: String,
         warp: Option<lumap_core::warp::WarpKind>,
         out_size: Option<(u32, u32)>,
         result: Result<(), String>,
@@ -131,7 +130,6 @@ fn cached_widget_surface_spot(
             key,
             CachedSpot {
                 scan_ptr,
-                surface_id: surface_id.to_string(),
                 warp,
                 out_size,
                 result: result.clone(),
@@ -148,7 +146,7 @@ pub fn add_widget_to_surface(
     cfg: WidgetConfig,
 ) -> Result<String, String> {
     check_widget_surface_spot(editor, surface_id)?;
-    let piece_id = editor.project.fresh_id(&format!("widget-{}", surface_id));
+    let piece_id = editor.project.fresh_id(&format!("widget-{surface_id}"));
     editor.ambient_put(Put {
         id: piece_id.clone(),
         surface: surface_id.to_string(),
@@ -163,6 +161,7 @@ pub fn add_widget_to_surface(
 
 /// Renders the Widget Gallery inside the Ambient card with mini previews, local/internet badges,
 /// focus-map spot status, and one-click `"Add <label>"` actions.
+#[allow(clippy::too_many_lines)]
 pub fn gallery_ui(ui: &mut egui::Ui, editor: &mut Editor) {
     if editor.project.surfaces.is_empty() {
         return;

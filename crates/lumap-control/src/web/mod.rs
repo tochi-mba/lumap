@@ -4,7 +4,6 @@
 //! /api/state` from it and turns `POST /api/param` and `POST /api/cue/go` into
 //! [`RemoteCommand`]s the app drains. Vanilla JS, no CDN, works on any phone browser.
 
-use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::io::Read;
@@ -14,6 +13,10 @@ use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+#[cfg(test)]
+use lumap_core::params::ParamAddress;
+use lumap_core::params::{ParamPatch, ParamValue};
 
 /// The page served at `/`.
 pub const PAGE: &str = include_str!("../../assets/remote.html");
@@ -168,7 +171,7 @@ pub enum RemoteCommand {
 }
 
 #[derive(Debug, Deserialize)]
-struct LightBody {
+pub(super) struct LightBody {
     lux: f32,
 }
 
@@ -210,13 +213,13 @@ impl GameInputBody {
 }
 
 #[derive(Debug, Deserialize)]
-struct ParamBody {
+pub(super) struct ParamBody {
     address: String,
     value: ParamValue,
 }
 
 #[derive(Debug, Deserialize, Default)]
-struct CueBody {
+pub(super) struct CueBody {
     #[serde(default)]
     id: Option<String>,
 }
@@ -239,274 +242,20 @@ impl NotifyBody {
 }
 
 mod assistant;
+pub mod auth;
 mod companion;
-use assistant::{assistant_reply, parse_approve, parse_ask_prompt};
-use companion::{
-    companion_events_reply, companion_json_reply, companion_view_response, parse_companion_command,
-};
-/// Parses a request into a command. Pure, so the routing is unit-tested.
-#[allow(clippy::too_many_lines)]
-pub fn route(
-    method: &str,
-    url: &str,
-    body: &str,
-    state: &RemoteState,
-) -> (u16, &'static str, String) {
-    let path = url.split('?').next().unwrap_or("");
-    match (method, path) {
-        ("GET", "/" | "/index.html") => (200, "text/html; charset=utf-8", PAGE.to_string()),
-        ("GET", "/api/state") => (
-            200,
-            "application/json",
-            serde_json::to_string(state).unwrap_or_else(|_| "{}".into()),
-        ),
-        ("POST", "/api/param") => match serde_json::from_str::<ParamBody>(body) {
-            Ok(b) => match ParamAddress::parse(&b.address) {
-                Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
-                Err(e) => (
-                    400,
-                    "application/json",
-                    format!("{{\"error\":{:?}}}", e.to_string()),
-                ),
-            },
-            Err(e) => (
-                400,
-                "application/json",
-                format!("{{\"error\":{:?}}}", e.to_string()),
-            ),
-        },
-        ("POST", "/api/cue/go") => {
-            match serde_json::from_str::<CueBody>(if body.trim().is_empty() { "{}" } else { body })
-            {
-                Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
-                Err(e) => (
-                    400,
-                    "application/json",
-                    format!("{{\"error\":{:?}}}", e.to_string()),
-                ),
-            }
-        }
-        ("POST", "/api/cue/stop" | "/remote/assistant/stop") => {
-            (200, "application/json", "{\"ok\":true}".into())
-        }
-        ("POST", "/api/notify") => match serde_json::from_str::<NotifyBody>(body) {
-            Ok(n) if n.valid() => (200, "application/json", "{\"ok\":true}".into()),
-            Ok(_) => (
-                400,
-                "application/json",
-                r#"{"error":"give at least topic, title, or body"}"#.into(),
-            ),
-            Err(e) => (
-                400,
-                "application/json",
-                format!("{{\"error\":{:?}}}", e.to_string()),
-            ),
-        },
-        ("GET", "/api/companion") => companion_json_reply(
-            state.companion.as_ref(),
-            &serde_json::json!({
-                "protocol": lumap_core::companion::PROTOCOL_VERSION,
-                "enabled": false
-            }),
-        ),
-        ("GET", "/api/companion/zones") => companion_json_reply(
-            state.companion_zones.as_ref(),
-            &serde_json::json!({
-                "protocol": lumap_core::companion::PROTOCOL_VERSION,
-                "surfaces": [],
-                "dead_zones": [],
-                "safe_spots": []
-            }),
-        ),
-        ("GET", "/api/companion/events") => companion_events_reply(
-            state.companion_events.as_ref(),
-            url.split_once('?').map(|(_, q)| q),
-        ),
-        (
-            "POST",
-            p @ ("/api/companion/move"
-            | "/api/companion/say"
-            | "/api/companion/card"
-            | "/api/companion/mood"
-            | "/api/companion/avatar"
-            | "/api/companion/avatar_rig"
-            | "/api/companion/dead_zones"
-            | "/api/companion/vision"
-            | "/api/companion/surfaces"),
-        ) => match parse_companion_command(p, body) {
-            Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
-            Err(e) => (400, "application/json", format!("{{\"error\":{e:?}}}")),
-        },
-        ("POST", "/api/game/input") => match serde_json::from_str::<GameInputBody>(body) {
-            Ok(g) => match g.validate() {
-                Ok(()) => (200, "application/json", "{\"ok\":true}".into()),
-                Err(e) => (400, "application/json", format!("{{\"error\":{e:?}}}")),
-            },
-            Err(e) => (
-                400,
-                "application/json",
-                format!("{{\"error\":{:?}}}", e.to_string()),
-            ),
-        },
-        ("POST", "/api/light") => match serde_json::from_str::<LightBody>(body) {
-            Ok(b) if b.lux.is_finite() && b.lux >= 0.0 => {
-                (200, "application/json", "{\"ok\":true}".into())
-            }
-            Ok(_) => (
-                400,
-                "application/json",
-                r#"{"error":"lux must be a finite number >= 0"}"#.into(),
-            ),
-            Err(e) => (
-                400,
-                "application/json",
-                format!("{{\"error\":{:?}}}", e.to_string()),
-            ),
-        },
-        ("POST", "/api/ambient/style_pack") => match serde_json::from_str::<StylePackBody>(body) {
-            Ok(b) => match b.resolve() {
-                Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
-                Err(why) => (400, "application/json", format!("{{\"error\":{why:?}}}")),
-            },
-            Err(e) => (
-                400,
-                "application/json",
-                format!("{{\"error\":{:?}}}", e.to_string()),
-            ),
-        },
-        ("GET", "/remote/assistant") => assistant_reply(
-            state.assistant.as_ref(),
-            url.split_once('?').map(|(_, q)| q),
-        ),
-        ("POST", "/remote/ask") => match parse_ask_prompt(body) {
-            Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
-            Err(why) => (400, "application/json", format!("{{\"error\":{why:?}}}")),
-        },
-        ("POST", "/remote/assistant/approve") => match parse_approve(body) {
-            Ok(_) => (200, "application/json", "{\"ok\":true}".into()),
-            Err(why) => (400, "application/json", format!("{{\"error\":{why:?}}}")),
-        },
-        _ => (404, "text/plain", "not found".into()),
-    }
+use auth::RemoteAuth;
+use companion::companion_view_response;
+
+#[derive(Debug, Deserialize, Default)]
+#[serde(default)]
+struct PairBody {
+    pin: Option<String>,
+    token: Option<String>,
 }
 
-/// Whether a POST may change the show. It must be JSON and, when the browser names where it
-/// came from, come from this page. A web page on another site can send a "simple"
-/// cross-origin POST (`text/plain`, no preflight); requiring `application/json` makes the
-/// browser ask first, and this server never says yes, while the Origin check catches the rest.
-/// GETs only read and pass.
-pub fn post_allowed(
-    method: &str,
-    content_type: Option<&str>,
-    origin: Option<&str>,
-    host: Option<&str>,
-) -> bool {
-    if method != "POST" {
-        return true;
-    }
-    let json = content_type.is_some_and(|c| {
-        c.split(';')
-            .next()
-            .is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json"))
-    });
-    let same_origin = match origin {
-        None => true,
-        Some(o) => {
-            let o_host = o.split_once("://").map_or(o, |(_, rest)| rest);
-            host.is_some_and(|h| o_host.trim_end_matches('/').eq_ignore_ascii_case(h.trim()))
-        }
-    };
-    json && same_origin
-}
-
-/// Commands a request produces (only for accepted POSTs).
-pub fn commands(method: &str, url: &str, body: &str) -> Vec<RemoteCommand> {
-    let path = url.split('?').next().unwrap_or("");
-    match (method, path) {
-        ("POST", "/api/param") => serde_json::from_str::<ParamBody>(body)
-            .ok()
-            .and_then(|b| {
-                ParamAddress::parse(&b.address).ok().map(|a| {
-                    RemoteCommand::Param(ParamPatch {
-                        address: a,
-                        value: b.value,
-                    })
-                })
-            })
-            .into_iter()
-            .collect(),
-        ("POST", "/api/cue/go") => {
-            serde_json::from_str::<CueBody>(if body.trim().is_empty() { "{}" } else { body })
-                .ok()
-                .map(|b| RemoteCommand::CueGo(b.id))
-                .into_iter()
-                .collect()
-        }
-        ("POST", "/api/cue/stop") => vec![RemoteCommand::CueStop],
-        ("POST", "/api/notify") => serde_json::from_str::<NotifyBody>(body)
-            .ok()
-            .filter(NotifyBody::valid)
-            .map(|n| RemoteCommand::Notify {
-                topic: n.topic,
-                title: n.title,
-                body: n.body,
-                color: n.color,
-            })
-            .into_iter()
-            .collect(),
-        (
-            "POST",
-            p @ ("/api/companion/move"
-            | "/api/companion/say"
-            | "/api/companion/card"
-            | "/api/companion/mood"
-            | "/api/companion/avatar"
-            | "/api/companion/avatar_rig"
-            | "/api/companion/dead_zones"
-            | "/api/companion/vision"
-            | "/api/companion/surfaces"),
-        ) => parse_companion_command(p, body)
-            .ok()
-            .map(RemoteCommand::Companion)
-            .into_iter()
-            .collect(),
-        ("POST", "/api/game/input") => serde_json::from_str::<GameInputBody>(body)
-            .ok()
-            .filter(|g| g.validate().is_ok())
-            .map(|g| RemoteCommand::GameInput {
-                steer: g.steer.map(|s| s.clamp(-1.0, 1.0)),
-                pointer_x: g.pointer_x.map(|p| p.clamp(0.0, 1.0)),
-                launch: g.launch,
-                restart: g.restart,
-            })
-            .into_iter()
-            .collect(),
-        ("POST", "/api/light") => serde_json::from_str::<LightBody>(body)
-            .ok()
-            .filter(|b| b.lux.is_finite() && b.lux >= 0.0)
-            .map(|b| RemoteCommand::RoomLightLux(b.lux))
-            .into_iter()
-            .collect(),
-        ("POST", "/api/ambient/style_pack") => serde_json::from_str::<StylePackBody>(body)
-            .ok()
-            .and_then(|b| b.resolve().ok())
-            .map(RemoteCommand::AmbientStylePack)
-            .into_iter()
-            .collect(),
-        ("POST", "/remote/ask") => parse_ask_prompt(body)
-            .ok()
-            .map(RemoteCommand::AssistantAsk)
-            .into_iter()
-            .collect(),
-        ("POST", "/remote/assistant/approve") => parse_approve(body)
-            .ok()
-            .map(|(id, allow)| RemoteCommand::AssistantApprove { id, allow })
-            .into_iter()
-            .collect(),
-        ("POST", "/remote/assistant/stop") => vec![RemoteCommand::AssistantStop],
-        _ => Vec::new(),
-    }
-}
+mod routes;
+pub use routes::{commands, parse_request, post_allowed, route, ParsedWebRequest};
 
 fn respond_mcp(
     allowed: bool,
@@ -536,9 +285,78 @@ fn respond_mcp(
     response
 }
 
+fn handle_pair(
+    auth: &RemoteAuth,
+    allowed: bool,
+    body: &str,
+) -> (u16, &'static str, String, Option<String>) {
+    if !allowed {
+        return (403, "text/plain", "forbidden".into(), None);
+    }
+    let now = Instant::now();
+    if auth.is_rate_limited(now) {
+        return (
+            429,
+            "application/json",
+            "{\"error\":\"too many pairing attempts; wait 30 seconds\"}".into(),
+            None,
+        );
+    }
+    let Ok(parsed) = serde_json::from_str::<PairBody>(body) else {
+        return (
+            400,
+            "application/json",
+            "{\"error\":\"expected JSON body\"}".into(),
+            None,
+        );
+    };
+    let ok = parsed.pin.as_deref().is_some_and(|p| auth.verify_pin(p))
+        || parsed
+            .token
+            .as_deref()
+            .is_some_and(|t| auth.verify_token(t));
+    if ok {
+        auth.reset_failures();
+        (
+            200,
+            "application/json",
+            "{\"ok\":true}".into(),
+            Some(auth.set_session_cookie_header()),
+        )
+    } else {
+        auth.record_failure(now);
+        (
+            401,
+            "application/json",
+            "{\"error\":\"invalid pin\"}".into(),
+            None,
+        )
+    }
+}
+
+fn send_http_text(
+    request: tiny_http::Request,
+    status: u16,
+    mime: &str,
+    text: String,
+    set_cookie: Option<String>,
+) {
+    let mut response = tiny_http::Response::from_string(text).with_status_code(status);
+    if let Ok(h) = tiny_http::Header::from_bytes("Content-Type", mime) {
+        response = response.with_header(h);
+    }
+    if let Some(cookie) = set_cookie {
+        if let Ok(h) = tiny_http::Header::from_bytes("Set-Cookie", cookie.as_bytes()) {
+            response = response.with_header(h);
+        }
+    }
+    let _ = request.respond(response);
+}
+
 /// The running server.
 pub struct RemoteServer {
     addr: SocketAddr,
+    auth: Arc<RemoteAuth>,
     state: Arc<Mutex<Arc<RemoteState>>>,
     companion_view_png: Arc<Mutex<Option<Vec<u8>>>>,
     last_view_request: Arc<AtomicU64>,
@@ -555,23 +373,106 @@ impl std::fmt::Debug for RemoteServer {
     }
 }
 
+fn handle_remote_request(
+    mut request: tiny_http::Request,
+    auth: &RemoteAuth,
+    state: &Mutex<Arc<RemoteState>>,
+    view: &Mutex<Option<Vec<u8>>>,
+    view_req: &AtomicU64,
+    tx: &Sender<RemoteCommand>,
+) {
+    let mut body = String::new();
+    let _ = request
+        .as_reader()
+        .take(64 * 1024)
+        .read_to_string(&mut body);
+    let method = request.method().as_str().to_ascii_uppercase();
+    let url = request.url().to_string();
+    let path = url.split('?').next().unwrap_or("");
+    let headers: Vec<(String, String)> = request
+        .headers()
+        .iter()
+        .map(|h| {
+            (
+                h.field.as_str().as_str().to_string(),
+                h.value.as_str().to_string(),
+            )
+        })
+        .collect();
+    let hdr = |name: &str| {
+        headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    };
+    let allowed = post_allowed(&method, hdr("Content-Type"), hdr("Origin"), hdr("Host"));
+    if method == "GET" && (path == "/" || path == "/index.html") {
+        let cookie = auth
+            .matches_query_token(&url)
+            .then(|| auth.set_session_cookie_header());
+        send_http_text(
+            request,
+            200,
+            "text/html; charset=utf-8",
+            PAGE.into(),
+            cookie,
+        );
+        return;
+    }
+    if method == "POST" && path == "/api/pair" {
+        let (st, mime, text, cookie) = handle_pair(auth, allowed, &body);
+        send_http_text(request, st, mime, text, cookie);
+        return;
+    }
+    if !auth.is_authorized(&headers, &url) {
+        send_http_text(
+            request,
+            401,
+            "application/json",
+            "{\"error\":\"authentication required\"}".into(),
+            None,
+        );
+        return;
+    }
+    if method == "GET" && path == "/api/companion/view.png" {
+        view_req.store(unix_secs().max(1), Ordering::Relaxed);
+        let _ = request.respond(companion_view_response(view));
+        return;
+    }
+    let snapshot = state.lock().map(|s| Arc::clone(&*s)).unwrap_or_default();
+    if method == "POST" && path == "/api/companion/mcp" {
+        let response = respond_mcp(allowed, &body, &snapshot, view, view_req, tx);
+        let _ = request.respond(response);
+        return;
+    }
+    let (status, mime, text) = if allowed {
+        let parsed = parse_request(&method, &url, &body, &snapshot);
+        if parsed.status == 200 {
+            for c in parsed.commands {
+                let _ = tx.send(c);
+            }
+        }
+        (parsed.status, parsed.mime, parsed.body)
+    } else {
+        log::warn!("phone remote: refused a {method} {url} from another page");
+        (403, "text/plain", "forbidden".into())
+    };
+    send_http_text(request, status, mime, text, None);
+}
+
 impl RemoteServer {
     /// Binds `0.0.0.0:port` (`0` picks a free port) and serves on a background thread.
     pub fn bind(port: u16) -> Result<Self, String> {
         let server = tiny_http::Server::http(("0.0.0.0", port)).map_err(|e| e.to_string())?;
-        // On Windows the IP arm is the only one, which clippy would rather see as a `let`.
-        #[cfg_attr(not(unix), allow(clippy::infallible_destructuring_match))]
-        let addr = match server.server_addr() {
-            tiny_http::ListenAddr::IP(a) => a,
-            #[cfg(unix)]
-            tiny_http::ListenAddr::Unix(_) => return Err("unix socket".into()),
-        };
+        let addr = crate::platform::listen_addr_ip(server.server_addr())?;
+        let auth = Arc::new(RemoteAuth::new());
         let state = Arc::new(Mutex::new(Arc::new(RemoteState::default())));
         let companion_view_png = Arc::new(Mutex::new(None::<Vec<u8>>));
         let last_view_request = Arc::new(AtomicU64::new(0));
         let (tx, rx): (Sender<RemoteCommand>, Receiver<RemoteCommand>) = channel();
         let stop = Arc::new(AtomicBool::new(false));
-        let (state_t, view_t, view_req_t, stop_t) = (
+        let (auth_t, state_t, view_t, view_req_t, stop_t) = (
+            Arc::clone(&auth),
             Arc::clone(&state),
             Arc::clone(&companion_view_png),
             Arc::clone(&last_view_request),
@@ -581,66 +482,17 @@ impl RemoteServer {
             .name("lumap-remote".into())
             .spawn(move || {
                 while !stop_t.load(Ordering::Relaxed) {
-                    let Ok(Some(mut request)) = server.recv_timeout(Duration::from_millis(100))
-                    else {
+                    let Ok(Some(request)) = server.recv_timeout(Duration::from_millis(100)) else {
                         continue;
                     };
-                    let mut body = String::new();
-                    let _ = request
-                        .as_reader()
-                        .take(64 * 1024)
-                        .read_to_string(&mut body);
-                    let method = request.method().as_str().to_ascii_uppercase();
-                    let url = request.url().to_string();
-                    if method == "GET" && url.split('?').next() == Some("/api/companion/view.png") {
-                        view_req_t.store(unix_secs().max(1), Ordering::Relaxed);
-                        let _ = request.respond(companion_view_response(&view_t));
-                        continue;
-                    }
-                    let header = |name: &str| {
-                        request
-                            .headers()
-                            .iter()
-                            .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
-                            .map(|h| h.value.as_str().to_string())
-                    };
-                    let allowed = post_allowed(
-                        &method,
-                        header("Content-Type").as_deref(),
-                        header("Origin").as_deref(),
-                        header("Host").as_deref(),
-                    );
-                    let snapshot = state_t.lock().map(|s| Arc::clone(&*s)).unwrap_or_default();
-                    if method == "POST" && url.split('?').next() == Some("/api/companion/mcp") {
-                        let response =
-                            respond_mcp(allowed, &body, &snapshot, &view_t, &view_req_t, &tx);
-                        let _ = request.respond(response);
-                        continue;
-                    }
-                    let (status, mime, text) = if allowed {
-                        route(&method, &url, &body, &snapshot)
-                    } else {
-                        log::warn!("phone remote: refused a {method} {url} from another page");
-                        (403, "text/plain", "forbidden".into())
-                    };
-                    if status == 200 {
-                        for c in commands(&method, &url, &body) {
-                            let _ = tx.send(c);
-                        }
-                    }
-                    let header = tiny_http::Header::from_bytes("Content-Type", mime).ok();
-                    let mut response =
-                        tiny_http::Response::from_string(text).with_status_code(status);
-                    if let Some(h) = header {
-                        response = response.with_header(h);
-                    }
-                    let _ = request.respond(response);
+                    handle_remote_request(request, &auth_t, &state_t, &view_t, &view_req_t, &tx);
                 }
             })
             .map_err(|e| e.to_string())?;
         log::info!("phone remote on http://{addr}");
         Ok(Self {
             addr,
+            auth,
             state,
             companion_view_png,
             last_view_request,
@@ -653,6 +505,16 @@ impl RemoteServer {
     /// Bound address.
     pub fn addr(&self) -> SocketAddr {
         self.addr
+    }
+
+    /// Cryptographic bearer/QR token required to control this session.
+    pub fn token(&self) -> &str {
+        self.auth.token()
+    }
+
+    /// 6-digit numeric PIN displayed alongside the QR code for manual browser pairing.
+    pub fn pin(&self) -> &str {
+        self.auth.pin()
     }
 
     /// Publishes a new snapshot for the page.

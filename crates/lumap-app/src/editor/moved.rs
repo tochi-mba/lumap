@@ -209,6 +209,7 @@ impl LumapApp {
 }
 
 /// Measures one camera's image shift and ambient brightness delta against its scan baseline.
+#[cfg(test)]
 pub fn observe_camera(
     camera_id: &str,
     scan_white: &lumap_vision::Gray,
@@ -234,6 +235,7 @@ pub fn observe_camera(
 }
 
 /// Disambiguates projector move, single-camera move, or daylight across multiple cameras.
+#[cfg(test)]
 pub fn diagnose_multicam_move(
     observations: &[lumap_vision::placed::CameraObservation],
 ) -> lumap_vision::placed::MoveCause {
@@ -309,7 +311,7 @@ mod tests {
         assert_eq!(store.shift_all(-5.0, 2.0), 1);
         assert!(store.any_loading());
         // Shifting is seconds of work on a thread: a debug build under load takes its time.
-        let deadline = Instant::now() + Duration::from_secs(60);
+        let deadline = Instant::now() + Duration::from_mins(1);
         while store.any_loading() && Instant::now() < deadline {
             store.receive();
             std::thread::sleep(Duration::from_millis(20));

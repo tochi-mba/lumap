@@ -1,0 +1,72 @@
+#![allow(clippy::unwrap_used)]
+use super::*;
+use proptest::prelude::*;
+
+#[test]
+fn command_and_query_schemas_are_generated_and_round_trip() {
+    let cmd_schema = command_schema_json();
+    assert!(cmd_schema.is_object());
+    let cmd_text = cmd_schema.to_string();
+    assert!(cmd_text.contains("toggle_blackout"));
+    assert!(cmd_text.contains("set_wall_held"));
+
+    let q_schema = query_schema_json();
+    assert!(q_schema.is_object());
+    assert!(q_schema.to_string().contains("stage_state"));
+
+    let env = CommandEnvelope::new(
+        Actor::Palette,
+        Command::SetParam {
+            address: "/show/master".into(),
+            value: ParamValue::Number(0.5),
+        },
+    );
+    let raw = serde_json::to_string(&env).unwrap();
+    let back: CommandEnvelope = serde_json::from_str(&raw).unwrap();
+    assert_eq!(back, env);
+    assert_eq!(back.command.meta().id, "param.set");
+
+    let q = Query::CompanionEvents { since: Some(42) };
+    let q_raw = serde_json::to_string(&q).unwrap();
+    let q_back: Query = serde_json::from_str(&q_raw).unwrap();
+    assert_eq!(q_back, q);
+}
+
+#[test]
+fn actor_scopes_and_policies_are_consistent() {
+    assert!(!Actor::Osc.allows_scope(AuthScope::LocalUi));
+    assert!(Actor::Osc.allows_scope(AuthScope::ExternalControl));
+    assert!(Actor::PhoneRemote.allows_scope(AuthScope::PhoneRemote));
+    assert!(!Actor::PhoneRemote.allows_scope(AuthScope::LocalUi));
+    assert!(Actor::Lab.allows_scope(AuthScope::LocalUi));
+    assert!(Command::ScanAll.meta().camera_sensitive);
+    assert_eq!(Command::Undo.meta().live_policy, LivePolicy::RefusedLive);
+}
+
+proptest! {
+    #[test]
+    fn proptest_command_envelope_round_trip(
+        addr in "[a-z0-9_/-]{1,24}",
+        cents in -100_000_i32..=100_000_i32,
+        topic in "[a-zA-Z0-9_-]{1,16}",
+        title in ".*",
+    ) {
+        let cmd = Command::SetParam {
+            address: format!("/{addr}"),
+            value: ParamValue::Number(f64::from(cents) / 100.0),
+        };
+        let env = CommandEnvelope::new(Actor::Osc, cmd);
+        let json = serde_json::to_string(&env).unwrap();
+        let decoded: CommandEnvelope = serde_json::from_str(&json).unwrap();
+        prop_assert_eq!(decoded, env);
+
+        let note = Command::DispatchNotification {
+            topic,
+            title,
+            body: String::new(),
+        };
+        let note_raw = serde_json::to_string(&note).unwrap();
+        let note_dec: Command = serde_json::from_str(&note_raw).unwrap();
+        prop_assert_eq!(note_dec, note);
+    }
+}

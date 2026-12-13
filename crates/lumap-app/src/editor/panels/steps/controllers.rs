@@ -3,7 +3,7 @@
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
-use eframe::egui::{self, Color32, RichText, Stroke};
+use eframe::egui::{self, Color32, RichText};
 use lumap_core::midimap::{MidiKey, MidiMode};
 
 /// Every OSC address lumap answers, for the Addresses list.
@@ -75,61 +75,47 @@ const KEYS: &[(&str, &str)] = &[
     ("Esc Esc", "Leave show mode"),
 ];
 
-/// The four sub-tabs organising Step 4, Show.
+/// The two sub-tabs organising Perform's right-hand deck (`Show` and `Control`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ShowTab {
-    /// Soundtrack and Show Maker.
+    /// Soundtrack, Show Maker, and show playlist.
     #[default]
     Show,
-    /// Between-shows Ambient scene and unified Room Lamp.
-    Room,
-    /// AI Companion, Automations, and Spout / Room Breaker Game Mode.
-    Interactive,
     /// Live control inputs: Keyboard, Phone remote, OSC, Camera, MIDI.
     Control,
 }
 
 impl ShowTab {
     /// Every tab in left-to-right display order.
-    pub const ALL: [Self; 4] = [Self::Show, Self::Room, Self::Interactive, Self::Control];
+    pub const ALL: [Self; 2] = [Self::Show, Self::Control];
 
     /// Visible tab label.
     #[must_use]
     pub const fn label(self) -> &'static str {
         match self {
             Self::Show => "Show",
-            Self::Room => "Room",
-            Self::Interactive => "Interactive",
             Self::Control => "Control",
         }
     }
 }
 
-/// The right-hand panel on Show with nothing selected: 4 scannable sub-tabs (`Show`, `Room`,
-/// `Interactive`, `Control`).
+/// The right-hand panel in Perform: `Show` (Soundtrack & Playlist) and `Control` (Keyboard,
+/// Phone remote, OSC, Camera, MIDI).
 pub fn panel(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
+    _comp_ui: &mut crate::editor::canvas::CompanionUiState,
     actions: &mut Actions,
 ) {
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         let show_on = editor.show_running() || !editor.project.soundtrack.is_empty();
-        let room_on = editor.ambient.showing()
-            || !editor.project.ambient.pieces.is_empty()
-            || editor.project.game.lightbar.lamp_mode != lumap_core::game::LampMode::Off;
-        let interactive_on = editor.builtin_game_active()
-            || editor.project.game.enabled
-            || editor.project.companion.enabled
-            || !editor.project.rules.is_empty();
         let control_on = editor.osc.is_some() || editor.remote_url().is_some();
         for tab in ShowTab::ALL {
             let active = state.show_tab == tab;
             let lit = match tab {
                 ShowTab::Show => show_on,
-                ShowTab::Room => room_on,
-                ShowTab::Interactive => interactive_on,
                 ShowTab::Control => control_on,
             };
             let text = RichText::new(tab.label()).strong();
@@ -160,43 +146,8 @@ pub fn panel(
             super::soundtrack::cards(ui, editor, state, actions);
             super::playlist::playlist_card(ui, state, actions);
         }
-        ShowTab::Room => room_tab(ui, editor, actions),
-        ShowTab::Interactive => interactive_tab(ui, editor, state, actions),
         ShowTab::Control => control_tab(ui, editor, state, actions),
     }
-}
-
-fn room_tab(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
-    ui.heading("Between shows");
-    ui.add_space(6.0);
-    let (ambient_pill, ambient_on) = super::ambient::pill(editor);
-    card(ui, "Ambient", &ambient_pill, ambient_on, |ui| {
-        super::ambient::card(ui, editor, actions);
-    });
-    let (lamp_pill, lamp_on) = super::lamp_ui::pill(editor);
-    card(ui, "Room Lamp", &lamp_pill, lamp_on, |ui| {
-        super::lamp_ui::card(ui, editor, actions);
-    });
-}
-
-fn interactive_tab(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
-    let (comp_pill, comp_on) = super::companion_ui::pill(editor);
-    card(ui, "AI Companion", &comp_pill, comp_on, |ui| {
-        super::companion_ui::card(ui, editor, state, actions);
-    });
-    let (rules_pill, rules_on) = super::rules_ui::pill(editor);
-    card(ui, "Automations", &rules_pill, rules_on, |ui| {
-        super::rules_ui::card(ui, editor, state, actions);
-    });
-    let (game_pill, game_on) = super::game::pill(editor);
-    card(ui, "Game Mode", &game_pill, game_on, |ui| {
-        super::game::card(ui, editor, state, actions);
-    });
 }
 
 fn control_tab(
@@ -230,7 +181,7 @@ fn control_tab(
         "Phone remote",
         if remote.is_some() { "On" } else { "Off" },
         remote.is_some(),
-        |ui| phone(ui, remote.as_deref(), state, actions),
+        |ui| phone(ui, remote.as_deref(), editor.remote_pin(), state, actions),
     );
     let osc = editor.osc.as_ref().map(|s| s.local_addr().port());
     let osc_pill = osc.map_or_else(|| "Off".to_string(), |p| format!("Port {p}"));
@@ -255,52 +206,35 @@ fn control_tab(
     );
 }
 
-/// A collapsible Step 4 card: toggle chevron, strong title, live status pill, and body.
-pub(super) fn card(
+/// A collapsible workspace card: vector toggle chevron, strong title, live status pill, and body.
+pub(in crate::editor) fn card(
     ui: &mut egui::Ui,
     name: &str,
     status: &str,
     on: bool,
     body: impl FnOnce(&mut egui::Ui),
 ) {
-    let key = ui.make_persistent_id(("lumap-step4-card-open", name));
-    let mut open = ui.data_mut(|d| d.get_temp::<bool>(key).unwrap_or(true));
-    crate::theme::card_frame().show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.horizontal(|ui| {
-            let toggle = ui
-                .small_button(if open { "v" } else { ">" })
-                .on_hover_text(if open { "Collapse" } else { "Expand" });
-            toggle.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Toggle {name}"))
-            });
-            if toggle.clicked() {
-                open = !open;
-                ui.data_mut(|d| d.insert_temp(key, open));
-            }
-            ui.label(RichText::new(name).family(crate::theme::strong_family()));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                crate::theme::pill_tone(
-                    ui,
-                    status,
-                    if on {
-                        crate::theme::PillTone::Signal
-                    } else {
-                        crate::theme::PillTone::Neutral
-                    },
-                );
-            });
-        });
-        if open {
-            ui.add_space(4.0);
-            body(ui);
-        }
-    });
-    ui.add_space(8.0);
+    crate::theme::SectionCollapsingHeader::new(("lumap-step4-card-open", name), name)
+        .default_open(true)
+        .status_pill(
+            status,
+            if on {
+                crate::theme::PillTone::Signal
+            } else {
+                crate::theme::PillTone::Neutral
+            },
+        )
+        .show(ui, body);
 }
 
-/// The phone remote: a port, start and stop, and the address with a QR code to scan.
-fn phone(ui: &mut egui::Ui, url: Option<&str>, state: &mut PanelState, actions: &mut Actions) {
+/// The phone remote: a port, start and stop, pairing PIN, and the address with a QR code.
+fn phone(
+    ui: &mut egui::Ui,
+    url: Option<&str>,
+    pin: Option<&str>,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
     ui.horizontal_wrapped(|ui| {
         let label = ui.label("Remote port");
         ui.add(egui::DragValue::new(&mut state.remote_port).range(0..=65535))
@@ -322,6 +256,13 @@ fn phone(ui: &mut egui::Ui, url: Option<&str>, state: &mut PanelState, actions: 
         return;
     };
     ui.label(RichText::new(url).monospace().color(crate::theme::SIGNAL));
+    if let Some(pin) = pin {
+        ui.label(
+            RichText::new(format!("Pairing PIN: {pin}"))
+                .monospace()
+                .strong(),
+        );
+    }
     ui.label(
         RichText::new("Scan with a phone on the same Wi-Fi:")
             .weak()
@@ -388,6 +329,20 @@ fn osc_card(
             actions.osc_port = Some(state.osc_port);
         }
     });
+    let mut osc_lan = state.osc_lan;
+    if ui
+        .checkbox(&mut osc_lan, "Accept OSC from other devices on LAN")
+        .on_hover_text(
+            "Off binds 127.0.0.1 only (same computer); on binds 0.0.0.0 for TouchOSC / hardware controllers on Wi-Fi",
+        )
+        .changed()
+    {
+        state.osc_lan = osc_lan;
+        actions.osc_lan = Some(osc_lan);
+        if port.is_some() {
+            actions.osc_port = Some(state.osc_port);
+        }
+    }
     ui.horizontal_wrapped(|ui| {
         let label = ui.label("Feedback host:port");
         let w = (ui.available_width() - 12.0).clamp(90.0, 150.0);
@@ -407,20 +362,18 @@ fn osc_card(
         |f| format!("Sending changes to {}", f.target()),
     );
     ui.label(RichText::new(feedback).weak().small());
-    egui::CollapsingHeader::new("OSC addresses")
-        .default_open(false)
-        .show(ui, |ui| {
-            egui::Grid::new("lumap-osc-addresses")
-                .num_columns(2)
-                .spacing(egui::vec2(10.0, 3.0))
-                .show(ui, |ui| {
-                    for (address, what) in OSC_ADDRESSES {
-                        ui.label(RichText::new(*address).monospace().small());
-                        ui.label(RichText::new(*what).weak().small());
-                        ui.end_row();
-                    }
-                });
-        });
+    super::super::studio_section(ui, "osc-addresses", "OSC addresses", state.ui_mode, |ui| {
+        egui::Grid::new("lumap-osc-addresses")
+            .num_columns(2)
+            .spacing(egui::vec2(10.0, 3.0))
+            .show(ui, |ui| {
+                for (address, what) in OSC_ADDRESSES {
+                    ui.label(RichText::new(*address).monospace().small());
+                    ui.label(RichText::new(*what).weak().small());
+                    ui.end_row();
+                }
+            });
+    });
 }
 
 /// "CC 7 · channel 1", "Note 60 · channel 10": channels counted from one, as on the hardware.

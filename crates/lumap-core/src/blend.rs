@@ -331,6 +331,26 @@ pub fn suggest_all(rects: &[(usize, PlacedRect)]) -> Vec<(usize, Edge, f64)> {
 mod tests {
 
     #[test]
+    fn adjacent_extended_monitors_get_optical_blend_suggestion() {
+        let mut p = crate::project::demo_project();
+        p.outputs[0].blend = EdgeBlend::none();
+        p.outputs[1].blend = EdgeBlend::none();
+        p.outputs[0].placement = Some(crate::project::Placement {
+            monitor: "DISPLAY1".into(),
+            x: 0,
+            y: 0,
+        });
+        p.outputs[1].placement = Some(crate::project::Placement {
+            monitor: "DISPLAY2".into(),
+            x: 1920,
+            y: 0,
+        });
+        assert_eq!(p.suggest_blends(), 2);
+        assert!((p.outputs[0].blend.right.width - 0.12).abs() < 1e-9);
+        assert!((p.outputs[1].blend.left.width - 0.12).abs() < 1e-9);
+    }
+
+    #[test]
     fn curves_have_plain_menu_labels() {
         assert_eq!(
             BlendCurve::ALL.map(BlendCurve::label),

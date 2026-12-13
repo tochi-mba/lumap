@@ -11,8 +11,7 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
         ..FakeDialogs::default()
     });
 
-    step(&mut h, "4 Show");
-    click(&mut h, "Interactive");
+    workspace(&mut h, "Interactive");
     assert!(h.query_by_label("AI Companion").is_some());
     assert!(!h.state().editor.project.companion.enabled);
 
@@ -59,7 +58,8 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
         Some("Hello room!")
     );
 
-    // Toggle granular AI vision masking options directly from the Step 4 panel.
+    // Toggle granular AI vision masking options directly from the Interactive panel.
+    settle(&mut h);
     click(&mut h, "Leave out blurry zones");
     click(&mut h, "Outline mapped surfaces");
     assert!(h.state().editor.project.companion.vision.mask_blurry_zones);
@@ -89,8 +89,7 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
 fn companion_disclosure_surface_block_picker_and_speech_clear() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
-    step(&mut h, "4 Show");
-    click(&mut h, "Interactive");
+    workspace(&mut h, "Interactive");
     assert!(h.query_by_label("Companion setup (disabled)").is_some());
 
     click(&mut h, "Enable AI Companion");

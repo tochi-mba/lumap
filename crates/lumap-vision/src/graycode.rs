@@ -3,17 +3,25 @@ use crate::{correspondence::Correspondence, Gray};
 /// Stripe axis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Axis {
+    /// Horizontal stripes (columns).
     X,
+    /// Vertical stripes (rows).
     Y,
 }
 /// One projected frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PatternFrame {
+    /// Solid white reference frame.
     White,
+    /// Solid black reference frame.
     Black,
+    /// One Gray-code stripe bit frame.
     Bit {
+        /// Stripe axis.
         axis: Axis,
+        /// Zero-based bit index (0 = finest).
         bit: u32,
+        /// Whether pattern intensity is inverted.
         inverted: bool,
     },
 }
@@ -146,16 +154,24 @@ impl Default for DecodeSettings {
 /// Quality summary.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ScanStats {
+    /// Fraction of camera pixels with a decoded projector mapping.
     pub valid_fraction: f64,
+    /// Mean white-minus-black contrast across lit pixels.
     pub mean_contrast: f64,
+    /// Horizontal Gray-code bit planes decoded.
     pub bits_x: u32,
+    /// Vertical Gray-code bit planes decoded.
     pub bits_y: u32,
 }
 /// Finished scan.
 pub struct Scan {
+    /// Decoded camera-to-projector correspondence map.
     pub correspondence: Correspondence,
+    /// Camera image under solid white projection.
     pub white: Gray,
+    /// Camera image under solid black projection.
     pub black: Gray,
+    /// Summary statistics of the decode.
     pub stats: ScanStats,
     /// For every camera pixel, how many of its finest stripe pairs went unread on the worse
     /// axis; [`crate::trouble::UNLIT`] where the projector does not light it.
@@ -184,7 +200,7 @@ impl Decoder {
     /// Adds a frame in any order.
     pub fn add(&mut self, i: usize, p: &Gray) {
         if i < self.photos.len() && p.width == self.cw && p.height == self.ch {
-            self.photos[i] = Some(p.clone())
+            self.photos[i] = Some(p.clone());
         }
     }
     /// Whether every frame arrived.
@@ -192,6 +208,7 @@ impl Decoder {
         self.photos.iter().all(Option::is_some)
     }
     /// Decodes all camera pixels.
+    #[allow(clippy::too_many_lines)]
     pub fn finish(&self, s: &DecodeSettings) -> Scan {
         let white = self
             .photos
@@ -335,7 +352,7 @@ impl Decoder {
                 proj[i] = [gx, gy];
                 confidence[i] = contrast;
                 band[i] = coarsest.min(254) as u8;
-                valid += 1
+                valid += 1;
             }
         }
         let correspondence = Correspondence {
@@ -543,9 +560,9 @@ mod tests {
         // Depth-discontinuity mixture of x=100 (G=0101_0110) and x=156 (G=1101_0010):
         // bit 7 is 50/50, bit 6 is 1, bit 5 is 0, bit 4 is 1 (contradicts a bit-7 edge!).
         let mix = |bit: u32| -> (u8, u8) {
-            let a = (((100u32 ^ 50) >> bit) & 1) * 200;
-            let b = (((156u32 ^ 78) >> bit) & 1) * 200;
-            let on = ((a + b) / 2) as u8;
+            let a = (((0x64u32 ^ 0x32) >> bit) & 1) * 200;
+            let b = (((0x9cu32 ^ 0x4e) >> bit) & 1) * 200;
+            let on = u32::midpoint(a, b) as u8;
             (on, 200 - on)
         };
         let r = decode_axis(0, 8, 40, |step| mix(7 - step as u32));

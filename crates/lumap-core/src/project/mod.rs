@@ -16,7 +16,7 @@ use std::path::Path;
 pub use generators::GeneratorCategory;
 
 /// The schema version written by this build.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Errors from loading, saving or editing a project.
 #[derive(Debug, thiserror::Error)]
@@ -43,294 +43,8 @@ pub enum ProjectError {
     BadValue(String, ParamValue),
 }
 
-/// Where a surface's pixels come from.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum SourceKind {
-    /// Built-in calibration pattern.
-    TestPattern {
-        /// Pattern name.
-        pattern: TestPattern,
-    },
-    /// Flat colour, RGBA in `[0,1]`.
-    Solid {
-        /// Colour.
-        color: [f32; 4],
-    },
-    /// Still image file, relative to the project file when not absolute.
-    Image {
-        /// Path to a PNG or JPEG.
-        path: String,
-    },
-    /// Live texture from a Spout sender (Windows only).
-    Spout {
-        /// Sender name; empty means the active sender.
-        #[serde(default)]
-        sender: String,
-    },
-    /// A video file decoded through `ffmpeg`.
-    Video {
-        /// Path, relative to the project file when not absolute.
-        path: String,
-        /// Transport settings.
-        #[serde(default)]
-        playback: Playback,
-    },
-    /// A folder of numbered image frames, or an animated GIF.
-    Sequence {
-        /// Folder or `.gif` path, relative to the project file when not absolute.
-        path: String,
-        /// Frames per second for folders (GIFs carry their own timing).
-        #[serde(default = "default_fps")]
-        fps: f64,
-        /// Transport settings.
-        #[serde(default)]
-        playback: Playback,
-    },
-    /// A live camera.
-    Camera {
-        /// The device as the camera list names it; empty means the show's camera.
-        #[serde(default)]
-        device: String,
-    },
-    /// An effect drawn from a projector's scan of the room and the live camera.
-    Room {
-        /// The projector whose scan it draws from.
-        projector: String,
-        /// Which effect.
-        effect: RoomEffect,
-        /// Tint colour, RGBA in `[0,1]`.
-        #[serde(default = "default_white")]
-        color: [f32; 4],
-        /// Animation speed multiplier.
-        #[serde(default = "default_one_f32")]
-        speed: f32,
-    },
-    /// Strokes painted on the wall with a light or a hand, seen through the camera.
-    Paint {
-        /// The projector whose wall is painted on.
-        projector: String,
-        /// What draws.
-        #[serde(default)]
-        input: PaintInput,
-        /// How strokes look.
-        #[serde(default)]
-        brush: Brush,
-        /// Stroke colour, RGBA in `[0,1]` (the rainbow brush ignores it).
-        #[serde(default = "default_white")]
-        color: [f32; 4],
-        /// Stroke width in projector pixels.
-        #[serde(default = "default_brush_size")]
-        size: f32,
-        /// Seconds a stroke takes to fade away; `0` keeps strokes until cleared.
-        #[serde(default)]
-        fade_seconds: f32,
-    },
-    /// Content laid out on the room as the camera sees it. Its content source is stretched
-    /// over the camera's whole picture of the room; every projector whose output has a scan
-    /// shows its own share, warped through the scan's camera-to-projector map. A surface that
-    /// shows a room view draws through that map instead of its own corners.
-    RoomView {
-        /// The source shown, in camera space (any kind but another room view).
-        content: String,
-    },
-    /// The edges of the room, found in a projector's scan photo of the room with the projector
-    /// dark (`black.png`), in camera space: content for a room view. A soft light runs along
-    /// them.
-    RoomEdges {
-        /// The projector whose scan photo the edges are found in.
-        projector: String,
-        /// Line colour, RGBA in `[0,1]`.
-        #[serde(default = "default_white")]
-        color: [f32; 4],
-        /// How fast the light runs along the edges; `0` holds them still.
-        #[serde(default = "default_one_f32")]
-        speed: f32,
-    },
-    /// A procedural animated pattern.
-    Generator {
-        /// Which pattern.
-        pattern: GeneratorKind,
-        /// Animation speed multiplier.
-        #[serde(default = "default_one_f32")]
-        speed: f32,
-        /// Tint colour, RGBA in `[0,1]`.
-        #[serde(default = "default_white")]
-        color: [f32; 4],
-    },
-    /// The time of day, drawn as a clock. Clear where nothing is drawn.
-    Clock {
-        /// Hands or digits.
-        #[serde(default)]
-        face: ClockFace,
-        /// Whether seconds are shown.
-        #[serde(default = "default_true")]
-        seconds: bool,
-        /// Twenty-four hour digits; otherwise 1 to 12.
-        #[serde(default = "default_true")]
-        hours24: bool,
-        /// Colour, RGBA in `[0,1]`.
-        #[serde(default = "default_white")]
-        color: [f32; 4],
-        /// A soft halo of the same colour round every stroke, 0 (none) to 1: a lit sign
-        /// rather than a printed one.
-        #[serde(default, skip_serializing_if = "clockface::no_glow")]
-        glow: f32,
-        /// Digits drawn three times as wide as tall, filling a wide place (a shelf, the
-        /// space under a counter) instead of a square; hands ignore it.
-        #[serde(default, skip_serializing_if = "clockface::not")]
-        wide: bool,
-    },
-    /// The computer's own notifications as they arrive, scrolling across in large letters on
-    /// a dark band. Clear while there is nothing new to show.
-    Notifications {
-        /// How fast the words go by, in band heights a second.
-        #[serde(default = "notice::default_notice_speed")]
-        speed: f32,
-        /// The letters' colour, RGBA in `[0,1]`.
-        #[serde(default = "default_white")]
-        color: [f32; 4],
-        /// How many times each notification goes across.
-        #[serde(default = "notice::default_notice_passes")]
-        passes: u32,
-        /// How many times as wide as tall the band is: the shape of the place it sits (a door's
-        /// top rail is long and thin), so the letters keep their own shape.
-        #[serde(default = "notice::default_notice_wide")]
-        wide: f32,
-        /// Show the picture a notification carries (a message's photo or GIF) as a rounded
-        /// thumbnail ahead of its words. Off keeps pictures off the wall, for privacy.
-        #[serde(default = "default_true", skip_serializing_if = "notice::is_true")]
-        images: bool,
-        /// The brightest a picture gets, 0 to 1 of the letters' colour, so a white photo cannot
-        /// flood the room.
-        #[serde(
-            default = "notice::default_notice_image_peak",
-            skip_serializing_if = "notice::is_notice_image_peak"
-        )]
-        image_peak: f32,
-        /// The picture's size, frame, frame colour rule and whether the words take the frame's
-        /// colour: `picture_scale`, `frame`, `frame_harmony`, `text_follows_frame`.
-        #[serde(flatten)]
-        picture: PictureFrame,
-        /// How the words are drawn: `style`, `entrance`, `plate`, `app_colours`.
-        #[serde(flatten)]
-        banner: BannerLook,
-    },
-    /// No words, only light, for a far-off or out-of-focus place: each notification swells from
-    /// the centre in rings, breathes while the banner scrolls it, then fades. Clear while idle.
-    /// `speed`, `passes` and `wide` are the banner's, so the two keep time.
-    NoticeGlow {
-        /// The light's colour, RGBA in `[0,1]`; the banner's warm amber when not given.
-        #[serde(default = "notice::default_notice_amber")]
-        color: [f32; 4],
-        /// The brightest it gets, 0 to 1, so it never floods the room.
-        #[serde(default = "notice::default_notice_peak")]
-        peak: f32,
-        /// The banner's speed, in band heights a second.
-        #[serde(default = "notice::default_notice_speed")]
-        speed: f32,
-        /// The banner's passes.
-        #[serde(default = "notice::default_notice_passes")]
-        passes: u32,
-        /// The banner's width over its height.
-        #[serde(default = "notice::default_notice_wide")]
-        wide: f32,
-        /// Whether the banner shows pictures (they make its words take longer to cross).
-        #[serde(default = "default_true", skip_serializing_if = "notice::is_true")]
-        images: bool,
-        /// The banner's style (a plain line is wider or narrower than a rich one).
-        #[serde(default, skip_serializing_if = "BannerStyle::is_rich")]
-        style: BannerStyle,
-    },
-    /// The laptop's battery, its Wi-Fi and the phone's battery, drawn live as icons.
-    DeviceStatus(DeviceStatus),
-    /// Currently playing track, spectrum visualizer, and system speaker volume.
-    NowPlaying(NowPlaying),
-    /// Built-in procedural room pet (Mote) animated along a feature path.
-    Pet(crate::pet::PetConfig),
-    /// Live 3D illusion object (`Globe`, `BoxHole`, `Sprite3d`) rendered for a viewpoint.
-    Illusion(crate::illusion::IllusionConfig),
-    /// Live ambient wall widget (timer, countdown, moon/sun, photo frame, quote, to-do, board, weather).
-    Widget(WidgetConfig),
-}
-
-impl SourceKind {
-    /// Transport settings, for the kinds that play.
-    pub fn playback(&self) -> Option<&Playback> {
-        match self {
-            Self::Video { playback, .. } | Self::Sequence { playback, .. } => Some(playback),
-            _ => None,
-        }
-    }
-
-    /// Mutable transport settings.
-    pub fn playback_mut(&mut self) -> Option<&mut Playback> {
-        match self {
-            Self::Video { playback, .. } | Self::Sequence { playback, .. } => Some(playback),
-            _ => None,
-        }
-    }
-
-    /// The file or folder path, for file-backed kinds.
-    pub fn path(&self) -> Option<&str> {
-        match self {
-            Self::Image { path } | Self::Video { path, .. } | Self::Sequence { path, .. } => {
-                Some(path)
-            }
-            _ => None,
-        }
-    }
-
-    /// Short human label for the kind.
-    pub fn label(&self) -> &'static str {
-        match self {
-            Self::TestPattern { .. } => "pattern",
-            Self::Solid { .. } => "solid",
-            Self::Image { .. } => "image",
-            Self::Spout { .. } => "spout",
-            Self::Camera { .. } => "camera",
-            Self::Room { .. } => "room",
-            Self::Paint { .. } => "paint",
-            Self::RoomView { .. } => "room-view",
-            Self::RoomEdges { .. } => "room-edges",
-            Self::Video { .. } => "video",
-            Self::Sequence { .. } => "sequence",
-            Self::Generator { .. } => "generator",
-            Self::Clock { .. } => "clock",
-            Self::Notifications { .. } => "notifications",
-            Self::NoticeGlow { .. } => "notice-glow",
-            Self::DeviceStatus(_) => "device-status",
-            Self::NowPlaying(_) => "now-playing",
-            Self::Pet(_) => "pet",
-            Self::Illusion(_) => "illusion",
-            Self::Widget(_) => "widget",
-        }
-    }
-
-    /// True when this source renders text or crisp panel UI that a full-wall backdrop must stay
-    /// dim underneath (`Clock`, `Notifications`, `DeviceStatus`, `NowPlaying`, `Widget`).
-    #[must_use]
-    pub const fn is_text_bearing(&self) -> bool {
-        matches!(
-            self,
-            Self::Clock { .. }
-                | Self::Notifications { .. }
-                | Self::DeviceStatus(_)
-                | Self::NowPlaying(_)
-                | Self::Widget(_)
-        )
-    }
-}
-
-/// A named pixel source.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Source {
-    /// Unique id, used by surfaces and parameter addresses.
-    pub id: String,
-    /// What it is.
-    #[serde(flatten)]
-    pub kind: SourceKind,
-}
+mod source_def;
+pub use source_def::{Source, SourceKind};
 
 mod output;
 pub use output::{ColorAdjust, Output, Overlay, Placement};
@@ -518,6 +232,12 @@ pub struct Project {
     /// Named audience viewpoints storing camera<->projector pairs for live 3D illusions.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub viewpoints: Vec<crate::illusion::IllusionViewpoint>,
+    /// Named collapsible surface groups for the hierarchical Scene Outliner.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<SurfaceGroup>,
+    /// Preserved top-level fields unknown to this build so load -> save never drops data.
+    #[serde(flatten, default, skip_serializing_if = "toml::Table::is_empty")]
+    pub extra: toml::Table,
 }
 
 impl Default for Project {
@@ -540,6 +260,8 @@ impl Default for Project {
             companion: crate::companion::CompanionConfig::default(),
             countdown: crate::cues::ShowCountdown::default(),
             viewpoints: Vec::new(),
+            groups: Vec::new(),
+            extra: toml::Table::new(),
         }
     }
 }
@@ -591,11 +313,47 @@ impl Project {
         Ok(project)
     }
 
-    /// Serialises to TOML text with the current schema version.
+    /// Serialises to TOML text with the current schema version, preserving any unknown fields in `extra`.
     pub fn to_toml(&self) -> Result<String, ProjectError> {
         let mut copy = self.clone();
         copy.schema_version = SCHEMA_VERSION;
-        toml::to_string_pretty(&copy).map_err(|e| ProjectError::Parse(e.to_string()))
+        let extra = std::mem::take(&mut copy.extra);
+        let base = toml::to_string_pretty(&copy).map_err(|e| ProjectError::Parse(e.to_string()))?;
+        if extra.is_empty() {
+            return Ok(base);
+        }
+        let mut scalars = toml::Table::new();
+        let mut tables = toml::Table::new();
+        for (k, v) in extra {
+            let is_table = matches!(&v, toml::Value::Table(_))
+                || matches!(&v, toml::Value::Array(arr) if arr.iter().any(|item| matches!(item, toml::Value::Table(_))));
+            if is_table {
+                tables.insert(k, v);
+            } else {
+                scalars.insert(k, v);
+            }
+        }
+        let (first, rest) = base.split_once('\n').unwrap_or((base.as_str(), ""));
+        let mut out = String::with_capacity(base.len() + 64);
+        out.push_str(first);
+        out.push('\n');
+        if !scalars.is_empty() {
+            let s =
+                toml::to_string_pretty(&scalars).map_err(|e| ProjectError::Parse(e.to_string()))?;
+            out.push_str(&s);
+        }
+        if !rest.is_empty() {
+            out.push_str(rest);
+        }
+        if !tables.is_empty() {
+            if !out.ends_with('\n') {
+                out.push('\n');
+            }
+            let t =
+                toml::to_string_pretty(&tables).map_err(|e| ProjectError::Parse(e.to_string()))?;
+            out.push_str(&t);
+        }
+        Ok(out)
     }
 
     /// Loads from a file.
@@ -650,63 +408,34 @@ impl Project {
         self.outputs.iter().find(|o| o.id == id)
     }
 
-    /// Renames a surface. Fails when the new id is invalid or taken.
+    /// Renames a surface and every cross-reference to it. Fails when invalid or taken.
     pub fn rename_surface(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
-        self.check_new_id(new, old)?;
-        let s = self
-            .surface_mut(old)
-            .ok_or_else(|| ProjectError::UnknownParam(old.to_string()))?;
-        s.id = new.to_string();
-        self.ambient.surface_renamed(old, new);
-        if self.game.surface_id.as_deref() == Some(old) {
-            self.game.surface_id = Some(new.to_string());
-        }
-        Ok(())
+        self.rewrite_id(IdKind::Surface, old, new)
     }
 
-    /// Renames an output and every surface that references it.
+    /// Renames an output and every surface, source, companion, or parameter referencing it.
     pub fn rename_output(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
-        self.check_new_id(new, old)?;
-        let o = self
-            .output_mut(old)
-            .ok_or_else(|| ProjectError::UnknownParam(old.to_string()))?;
-        o.id = new.to_string();
-        for s in &mut self.surfaces {
-            if s.output == old {
-                s.output = new.to_string();
-            }
-        }
-        Ok(())
+        self.rewrite_id(IdKind::Output, old, new)
     }
 
-    /// Renames a source and every surface that references it.
+    /// Renames a source and every surface, ambient layer, room view, or parameter referencing it.
     pub fn rename_source(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
-        self.check_new_id(new, old)?;
-        let src = self
-            .sources
-            .iter_mut()
-            .find(|s| s.id == old)
-            .ok_or_else(|| ProjectError::UnknownParam(old.to_string()))?;
-        src.id = new.to_string();
-        for s in &mut self.surfaces {
-            if s.source == old {
-                s.source = new.to_string();
-            }
-        }
-        self.ambient.source_renamed(old, new);
-        Ok(())
+        self.rewrite_id(IdKind::Source, old, new)
     }
 
-    fn check_new_id(&self, new: &str, old: &str) -> Result<(), ProjectError> {
-        if !is_valid_id(new) {
-            return Err(ProjectError::Parse(format!(
-                "id {new:?} must match [A-Za-z0-9_-]+"
-            )));
-        }
-        if new != old && self.id_in_use(new) {
-            return Err(ProjectError::Parse(format!("id {new:?} is already used")));
-        }
-        Ok(())
+    /// Renames a cue and every rule or `/cue/<id>/...` address referencing it.
+    pub fn rename_cue(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
+        self.rewrite_id(IdKind::Cue, old, new)
+    }
+
+    /// Renames a camera zone and every camera mapping or rule referencing it.
+    pub fn rename_zone(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
+        self.rewrite_id(IdKind::Zone, old, new)
+    }
+
+    /// Renames a 3D illusion viewpoint and every illusion source referencing it.
+    pub fn rename_viewpoint(&mut self, old: &str, new: &str) -> Result<(), ProjectError> {
+        self.rewrite_id(IdKind::Viewpoint, old, new)
     }
 
     /// True when any source, output or surface has this id.
@@ -737,16 +466,39 @@ impl Project {
             .unwrap_or(base)
     }
 
-    /// Copies a surface under a fresh id, placed just above the original in draw order.
-    /// Returns the new id.
+    /// Copies a surface under a fresh id, placed just above the original in draw order with
+    /// gapless integer `z` ordering on its output. Returns the new id.
     pub fn duplicate_surface(&mut self, id: &str) -> Option<String> {
         let original = self.surface(id)?.clone();
+        let output = original.output.clone();
         let new_id = self.fresh_id(&format!("{id}-copy"));
+        let mut ordered: Vec<String> = self
+            .surfaces_for_output(&output)
+            .into_iter()
+            .map(|s| s.id.clone())
+            .collect();
+        let insert_at = ordered
+            .iter()
+            .position(|sid| sid == id)
+            .map_or(ordered.len(), |i| i + 1);
+        ordered.insert(insert_at, new_id.clone());
+
         let mut copy = original;
         copy.id.clone_from(&new_id);
-        copy.z += 1;
         copy.locked = false;
         self.surfaces.push(copy);
+        for (z, sid) in ordered.iter().enumerate() {
+            if let Some(s) = self.surface_mut(sid) {
+                s.z = z as i32;
+            }
+        }
+        if let Some(group_idx) = self
+            .groups
+            .iter()
+            .position(|g| g.members.iter().any(|m| m == id))
+        {
+            self.groups[group_idx].members.push(new_id.clone());
+        }
         Some(new_id)
     }
 
@@ -785,15 +537,61 @@ impl Project {
             .collect()
     }
 
-    /// Sets blend widths from the overlap of placed outputs; returns how many edges changed.
-    /// Outputs without a placement, or that overlap nothing, are left alone.
+    /// Sets blend widths from overlapping placed outputs, or defaults to 12% facing edges when
+    /// extended OS monitors are adjacent (`<= 32` px gap); returns how many edges changed.
     pub fn suggest_blends(&mut self) -> usize {
+        const ADJACENT_OPTICAL_BLEND: f64 = 0.12;
+        const ADJACENT_GAP_PX: i64 = 32;
         let mut n = 0;
         for (i, edge, width) in crate::blend::suggest_all(&self.placed_rects()) {
             let e = self.outputs[i].blend.edge_mut(edge);
             if (e.width - width).abs() > 1e-9 {
                 e.width = width;
                 n += 1;
+            }
+        }
+        if n > 0 {
+            return n;
+        }
+        let rects = self.placed_rects();
+        for (idx, &(ia, a)) in rects.iter().enumerate() {
+            if !self.outputs[ia].enabled {
+                continue;
+            }
+            for &(ib, b) in &rects[idx + 1..] {
+                if !self.outputs[ib].enabled {
+                    continue;
+                }
+                let oy = (a.y + a.height).min(b.y + b.height) - a.y.max(b.y);
+                let ox = (a.x + a.width).min(b.x + b.width) - a.x.max(b.x);
+                let h_adj = if (a.x + a.width - b.x).abs() <= ADJACENT_GAP_PX && oy > 0 {
+                    Some((crate::blend::Edge::Right, crate::blend::Edge::Left))
+                } else if (b.x + b.width - a.x).abs() <= ADJACENT_GAP_PX && oy > 0 {
+                    Some((crate::blend::Edge::Left, crate::blend::Edge::Right))
+                } else {
+                    None
+                };
+                let edges = h_adj.or_else(|| {
+                    if (a.y + a.height - b.y).abs() <= ADJACENT_GAP_PX && ox > 0 {
+                        Some((crate::blend::Edge::Bottom, crate::blend::Edge::Top))
+                    } else if (b.y + b.height - a.y).abs() <= ADJACENT_GAP_PX && ox > 0 {
+                        Some((crate::blend::Edge::Top, crate::blend::Edge::Bottom))
+                    } else {
+                        None
+                    }
+                });
+                if let Some((edge_a, edge_b)) = edges {
+                    let ea = self.outputs[ia].blend.edge_mut(edge_a);
+                    if ea.width <= 0.0 {
+                        ea.width = ADJACENT_OPTICAL_BLEND;
+                        n += 1;
+                    }
+                    let eb = self.outputs[ib].blend.edge_mut(edge_b);
+                    if eb.width <= 0.0 {
+                        eb.width = ADJACENT_OPTICAL_BLEND;
+                        n += 1;
+                    }
+                }
             }
         }
         n
@@ -890,16 +688,19 @@ fn default_white() -> [f32; 4] {
 }
 
 mod ambient;
+mod ambient_ops;
 pub mod ambient_sound;
 mod camera;
 mod clockface;
 mod demo;
 mod device;
 mod generators;
+mod groups;
 mod migrate;
 mod notice;
 mod now_playing;
 mod params;
+mod rewrite;
 mod source_types;
 mod validate;
 pub mod widget;
@@ -913,6 +714,7 @@ pub use camera::{
 pub use clockface::ClockFace;
 pub use demo::demo_project;
 pub use device::{DeviceStatus, StatusLayout, StatusStyle, STATUS_PEAK, STATUS_WIDE};
+pub use groups::SurfaceGroup;
 pub use migrate::migrate;
 pub use notice::{
     BannerEntrance, BannerLook, BannerStyle, FrameHarmony, PictureFrame, NOTICE_IMAGE_PEAK,
@@ -921,9 +723,16 @@ pub use notice::{
 pub use now_playing::{
     NowPlaying, NowPlayingStyle, NOW_PLAYING_PEAK, NOW_PLAYING_WIDE, NOW_PLAYING_WIDE_RANGE,
 };
+pub use rewrite::IdKind;
 pub use source_types::{GeneratorKind, Playback, TestPattern};
 pub use widget::{WidgetConfig, WidgetKind, WidgetStyle};
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]
+mod rewrite_tests;
+#[cfg(test)]
+#[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]
 mod tests;
+#[cfg(test)]
+#[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]
+mod tests_features;

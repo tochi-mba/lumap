@@ -50,13 +50,13 @@ pub fn projector_list(
     editor: &mut Editor,
     monitors: &[MonitorInfo],
     camera: &mut crate::editor::camera::CameraHub,
-    state: &mut super::super::PanelState,
+    state: &mut PanelState,
     actions: &mut Actions,
 ) {
     let vp_w = ui.ctx().content_rect().width();
     egui::Panel::left("lumap-left")
-        .default_size((vp_w * 0.22).clamp(200.0, 260.0))
-        .size_range(185.0..=(vp_w * 0.38).max(220.0))
+        .default_size((vp_w * 0.22).clamp(165.0, 260.0))
+        .size_range(155.0..=(vp_w * 0.36).max(190.0))
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
             egui::ScrollArea::vertical().show(ui, |ui| {
@@ -216,8 +216,65 @@ pub fn projector_inspector(
         return;
     };
 
+    placement_section(ui, editor, id, &output, monitors, actions);
+    let scanned = editor.scans.get(id).is_some();
+    colour_and_white_balance_section(ui, editor, id, &output, scanned, state);
+    edge_blending_section(ui, editor, id, &output, scanned, actions);
+
+    crate::theme::section_header(ui, "Calibration");
+    let mut overlay = output.overlay;
+    ui.horizontal_wrapped(|ui| {
+        ui.selectable_value(&mut overlay, None, "Off");
+        for k in Overlay::ALL {
+            ui.selectable_value(&mut overlay, Some(k), k.label());
+        }
+    });
+    if overlay != output.overlay {
+        editor.set_overlay(id, overlay);
+    }
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button("Gamma match")
+            .on_hover_text("Grey steps on this projector; match them across the seam with [ and ]")
+            .clicked()
+        {
+            editor.set_overlay(id, Some(Overlay::GreySteps));
+        }
+        ui.label(
+            RichText::new("Overlays never show in show mode.")
+                .weak()
+                .small(),
+        );
+    });
+
+    super::setup_checks::section(ui, editor, state, id, scanned, actions);
+
+    ui.add_space(6.0);
+    super::super::studio_section(
+        ui,
+        &format!("setup-precise-{id}"),
+        "Precise",
+        state.ui_mode,
+        |ui| precise(ui, editor, state, id, &output, monitors),
+    );
+
+    ui.add_space(10.0);
+    if crate::theme::danger_button(ui, "Delete projector").clicked() {
+        editor.selection = Selection::Output(id.to_string());
+        editor.delete_selection();
+    }
+}
+
+fn placement_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    output: &Output,
+    monitors: &[MonitorInfo],
+    actions: &mut Actions,
+) {
     crate::theme::section_header(ui, "Placement");
-    let current = placement_label(&output, monitors);
+    let current = placement_label(output, monitors);
     ui.horizontal_wrapped(|ui| {
         let mut choice: Option<Option<&MonitorInfo>> = None;
         egui::ComboBox::from_label("Display")
@@ -231,7 +288,7 @@ pub fn projector_inspector(
                 {
                     choice = Some(None);
                 }
-                let matched_idx = super::super::super::displays::placed_on_index(&output, monitors)
+                let matched_idx = super::super::super::displays::placed_on_index(output, monitors)
                     .map(|(idx, _)| idx);
                 for (idx, m) in monitors.iter().enumerate() {
                     let on = matched_idx == Some(idx);
@@ -251,7 +308,7 @@ pub fn projector_inspector(
             actions.rescan_displays = true;
         }
     });
-    let on_primary_or_only = super::super::super::displays::placed_on_index(&output, monitors)
+    let on_primary_or_only = super::super::super::displays::placed_on_index(output, monitors)
         .is_some_and(|(idx, _)| idx == 0);
     if on_primary_or_only {
         let msg = if monitors.len() <= 1 {
@@ -276,55 +333,92 @@ pub fn projector_inspector(
             &format!("/output/{id}/enabled"),
         );
     });
+}
 
-    crate::theme::section_header(ui, "Picture");
-    for (label, key, range) in [
-        ("Brightness", "brightness", 0.0..=2.0),
-        ("Contrast", "contrast", 0.0..=2.0),
-        ("Gamma", "gamma", 0.5..=2.5),
-        ("Sharpness", "sharpen", 0.0..=1.0),
-        ("Red gain", "gain/r", 0.0..=2.0),
-        ("Green gain", "gain/g", 0.0..=2.0),
-        ("Blue gain", "gain/b", 0.0..=2.0),
-    ] {
-        param_slider(ui, editor, label, &format!("/output/{id}/{key}"), range);
-    }
-    let scanned = editor.scans.get(id).is_some();
+fn colour_and_white_balance_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    output: &Output,
+    scanned: bool,
+    state: &mut PanelState,
+) {
+    let default_colour = output.color.gain.iter().all(|v| (*v - 1.0).abs() < 1e-4)
+        && (output.color.brightness - 1.0).abs() < 1e-4
+        && (output.color.contrast - 1.0).abs() < 1e-4
+        && (output.color.gamma - 1.0).abs() < 1e-4
+        && output.color.sharpen <= 1e-4;
     let unit_gain = output.color.gain.iter().all(|v| (*v - 1.0).abs() < 1e-4);
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(scanned, egui::Button::new("Measure from white photo"))
-            .on_hover_text(
-                "Sample the scan's white-lit wall photo and balance R/G/B gain to remove cast",
-            )
-            .on_disabled_hover_text("Scan this projector first to measure a white photo")
-            .clicked()
-        {
-            if let Err(err) = editor.measure_output_color_gain(id) {
-                state.error = Some(err);
+    ui.add_space(4.0);
+    crate::theme::SectionCollapsingHeader::new(("setup-colour-wb", id), "Colour & white balance")
+        .default_open(state.ui_mode.is_studio())
+        .status_pill(
+            if default_colour { "Default" } else { "Tuned" },
+            if default_colour {
+                crate::theme::PillTone::Neutral
+            } else {
+                crate::theme::PillTone::Signal
+            },
+        )
+        .show(ui, |ui| {
+            for (label, key, range) in [
+                ("Brightness", "brightness", 0.0..=2.0),
+                ("Contrast", "contrast", 0.0..=2.0),
+                ("Gamma", "gamma", 0.5..=2.5),
+                ("Sharpness", "sharpen", 0.0..=1.0),
+                ("Red gain", "gain/r", 0.0..=2.0),
+                ("Green gain", "gain/g", 0.0..=2.0),
+                ("Blue gain", "gain/b", 0.0..=2.0),
+            ] {
+                param_slider(ui, editor, label, &format!("/output/{id}/{key}"), range);
             }
-        }
-        if !unit_gain && ui.button("Reset colour").clicked() {
-            editor.edit(move |p| {
-                if let Some(o) = p.output_mut(id) {
-                    o.color.gain = [1.0, 1.0, 1.0];
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(scanned, egui::Button::new("Measure from white photo"))
+                    .on_hover_text(
+                        "Sample the scan's white-lit wall photo in linear light (subtracting ambient black & masking to lit footprint) to balance R/G/B gain",
+                    )
+                    .on_disabled_hover_text("Scan this projector first to measure a white photo")
+                    .clicked()
+                {
+                    if let Err(err) = editor.measure_output_color_gain(id) {
+                        state.error = Some(err);
+                    }
+                }
+                if !unit_gain && ui.button("Reset colour").clicked() {
+                    let owned_id = id.to_string();
+                    editor.edit(move |p| {
+                        if let Some(o) = p.output_mut(&owned_id) {
+                            o.color.gain = [1.0, 1.0, 1.0];
+                        }
+                    });
                 }
             });
-        }
-    });
-    ui.label(
-        egui::RichText::new(
-            "Sharpness crisps up a projector a little out of focus. Focus the lens first.",
-        )
-        .weak()
-        .small(),
-    );
+            ui.label(
+                RichText::new(
+                    "Sharpness crisps up a projector a little out of focus. Focus the lens first.",
+                )
+                .weak()
+                .small(),
+            );
+        });
+}
 
+fn edge_blending_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    output: &Output,
+    _scanned: bool,
+    actions: &mut Actions,
+) {
     crate::theme::section_header(ui, "Edge blending");
     ui.horizontal_wrapped(|ui| {
         if ui
             .button("Suggest blends")
-            .on_hover_text("Set blend widths from where placed projectors overlap")
+            .on_hover_text(
+                "Set blend widths from overlapping projectors or 12% facing seams on adjacent displays",
+            )
             .clicked()
         {
             editor.suggest_blends();
@@ -398,45 +492,66 @@ pub fn projector_inspector(
         &format!("/output/{id}/blend/gamma"),
         1.0..=3.0,
     );
+    blend_curve_preview(ui, &output.blend);
+}
 
-    crate::theme::section_header(ui, "Calibration");
-    let mut overlay = output.overlay;
-    ui.horizontal_wrapped(|ui| {
-        ui.selectable_value(&mut overlay, None, "Off");
-        for k in Overlay::ALL {
-            ui.selectable_value(&mut overlay, Some(k), k.label());
-        }
-    });
-    if overlay != output.overlay {
-        editor.set_overlay(id, overlay);
+fn blend_curve_preview(ui: &mut egui::Ui, blend: &lumap_core::blend::EdgeBlend) {
+    let active_curve = [blend.right, blend.left, blend.bottom, blend.top]
+        .into_iter()
+        .find(|e| e.width > 0.0)
+        .map_or(blend.right.curve, |e| e.curve);
+    let gamma = blend.gamma.clamp(0.5, 4.0);
+    let inv_gamma = 1.0 / gamma;
+    let w = ui.available_width().clamp(120.0, 260.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 52.0), Sense::hover());
+    let p = ui.painter_at(rect);
+    p.rect_filled(rect, 4.0, crate::theme::INK);
+    p.rect_stroke(
+        rect,
+        4.0,
+        Stroke::new(1.0, crate::theme::LINE),
+        egui::StrokeKind::Inside,
+    );
+
+    let plot = rect.shrink2(egui::vec2(6.0, 6.0));
+    let steps = 24usize;
+    let mut pts_a = Vec::with_capacity(steps + 1);
+    let mut pts_b = Vec::with_capacity(steps + 1);
+    for i in 0..=steps {
+        let t = i as f64 / steps as f64;
+        let fa = active_curve.eval(1.0 - t).powf(inv_gamma) as f32;
+        let fb = active_curve.eval(t).powf(inv_gamma) as f32;
+        let x = plot.min.x + plot.width() * t as f32;
+        pts_a.push(egui::pos2(
+            x,
+            plot.max.y - plot.height() * fa.clamp(0.0, 1.0),
+        ));
+        pts_b.push(egui::pos2(
+            x,
+            plot.max.y - plot.height() * fb.clamp(0.0, 1.0),
+        ));
     }
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Gamma match")
-            .on_hover_text("Grey steps on this projector; match them across the seam with [ and ]")
-            .clicked()
-        {
-            editor.set_overlay(id, Some(Overlay::GreySteps));
-        }
-        ui.label(
-            RichText::new("Overlays never show in show mode.")
-                .weak()
-                .small(),
-        );
-    });
-
-    super::setup_checks::section(ui, editor, state, id, scanned, actions);
-
-    ui.add_space(6.0);
-    egui::CollapsingHeader::new("Precise")
-        .id_salt(("precise-projector", id))
-        .show(ui, |ui| precise(ui, editor, state, id, &output, monitors));
-
-    ui.add_space(10.0);
-    if crate::theme::danger_button(ui, "Delete projector").clicked() {
-        editor.selection = Selection::Output(id.to_string());
-        editor.delete_selection();
-    }
+    p.line_segment(
+        [plot.left_top(), plot.right_top()],
+        Stroke::new(1.0, crate::theme::LINE),
+    );
+    p.add(egui::Shape::line(
+        pts_a,
+        Stroke::new(1.5, crate::theme::SIGNAL),
+    ));
+    p.add(egui::Shape::line(
+        pts_b,
+        Stroke::new(1.5, crate::theme::INFO),
+    ));
+    ui.label(
+        RichText::new(format!(
+            "Seam curve: {} · γ {:.2} (A+B = 1.0 linear)",
+            active_curve.label(),
+            gamma
+        ))
+        .weak()
+        .small(),
+    );
 }
 
 /// Size and position in pixels, for when dragging is not exact enough.

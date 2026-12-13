@@ -4,7 +4,7 @@ title: Wire Takes Browser and Beat-Cut ffmpeg montage export + soundtrack mux in
 status: open
 priority: 3
 area: record
-files: [crates/lumap-app/src/editor/record/cut_music.rs, crates/lumap-app/src/editor/record/sound.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
+files: [crates/lumap-sources/src/recorder/cut_music.rs, crates/lumap-sources/src/recorder/sound.rs, crates/lumap-app/src/editor/panels/steps/record.rs]
 depends: [overhaul-p7-multicam-record-card-pull, overhaul-p7-mixer-autoshow-setlists]
 added: 2026-12-12
 ---

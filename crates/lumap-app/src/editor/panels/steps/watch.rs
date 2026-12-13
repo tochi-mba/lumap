@@ -227,17 +227,14 @@ fn picture(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, zones
     {
         let image =
             crate::editor::thumbs::downscale_rgba(&frame.rgba, frame.width, frame.height, 480);
-        match &mut state.camera_tex {
-            Some((at, tex)) => {
-                tex.set(image, egui::TextureOptions::LINEAR);
-                *at = t;
-            }
-            None => {
-                let tex =
-                    ui.ctx()
-                        .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
-                state.camera_tex = Some((t, tex));
-            }
+        if let Some((at, tex)) = &mut state.camera_tex {
+            tex.set(image, egui::TextureOptions::LINEAR);
+            *at = t;
+        } else {
+            let tex = ui
+                .ctx()
+                .load_texture("camera-preview", image, egui::TextureOptions::LINEAR);
+            state.camera_tex = Some((t, tex));
         }
     }
     let Some((_, tex)) = &state.camera_tex else {
@@ -303,7 +300,7 @@ fn add_zone(editor: &mut Editor, min: Vec2, max: Vec2) {
         .iter()
         .map(|z| z.id.clone())
         .collect();
-    let id = (1..)
+    let id = (1..=usize::MAX)
         .map(|i| {
             if i == 1 {
                 "zone".to_string()

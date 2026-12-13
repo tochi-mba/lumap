@@ -91,6 +91,7 @@ impl Taker {
     }
 
     /// True while waiting for a cold/sleeping camera's first real picture before projecting.
+    #[cfg(test)]
     #[must_use]
     pub fn waiting_for_camera(&self) -> bool {
         self.warming_since.is_some()

@@ -1,45 +1,166 @@
-//! Visual style: the REX Technologies palette on a dark theme tuned for a dim control booth,
-//! the embedded Inter typeface, a few branded widgets, and the window icon.
+//! Visual style: the REX Technologies `DesignTokens` on a dark theme tuned for a dim control
+//! booth, the embedded Inter typeface + bundled tabular monospace, crisp vector icons, shared
+//! studio primitives, and the window icon.
 //!
-//! The palette is the one every REX product site uses (ink, panel, raised, line, text, muted,
-//! signal, live), so the app and its website read as one thing. Signal is the only accent:
-//! selection, handles, the active cue, primary buttons. Live is reserved for show mode,
-//! blackout and anything destructive. Everything here is pure data so it is testable without
-//! a window: [`visuals`] returns the egui visuals, [`fonts`] the font definitions and [`icon`]
-//! draws the icon into an RGBA buffer.
+//! [`SIGNAL`] (lime) is strictly reserved for selection, active focus, handles, and primary CTA;
+//! [`WARNING`] (amber) for unsaved/FPS cautions and Hold Wall; [`LIVE`] (coral) for broadcasting,
+//! recording, and learn mode; [`DANGER`] / [`DANGER_FG`] (crimson) for errors, panic blackout, and
+//! lost projectors. [`visuals`] returns the egui visuals, [`fonts`] the font definitions, and
+//! [`icon`] draws the window icon into an RGBA buffer.
+
+pub mod icons;
+pub mod primitives;
+
+#[cfg(test)]
+mod tests;
+
+pub use primitives::{
+    card_frame, danger_button, empty_state, interactive_pill, interactive_pill_mono,
+    interactive_pill_solid, keycap, modal_frame, pill, pill_tone, primary_button,
+    primary_button_enabled, section_header, toast_frame, workspace_tab, PillTone,
+    SectionCollapsingHeader,
+};
 
 use eframe::egui::{
-    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Response, RichText,
-    Stroke, TextStyle, Ui,
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, RichText, Stroke,
+    TextStyle,
 };
 use std::sync::Arc;
 
+/// Unified palette, typography metrics, and spacing tokens for lumap.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct DesignTokens {
+    /// Page background, the darkest tone.
+    pub ink: Color32,
+    /// Panels and cards.
+    pub panel: Color32,
+    /// Windows, menus, and raised interactive controls.
+    pub raised: Color32,
+    /// Hover fill for buttons and list rows.
+    pub hover: Color32,
+    /// Hairlines and subtle borders.
+    pub line: Color32,
+    /// Primary body text.
+    pub text: Color32,
+    /// Secondary muted text and labels.
+    pub muted: Color32,
+    /// Active focus, selection, handles, and primary CTA accent.
+    pub signal: Color32,
+    /// Caution / degraded state: unsaved indicator, FPS < 30, Hold Wall, eco/battery.
+    pub warning: Color32,
+    /// On-air broadcasting state: Show Mode live, recording, learn active.
+    pub live: Color32,
+    /// Error / panic state border & fill: errors, FPS < 20, panic blackout, lost projector.
+    pub danger: Color32,
+    /// High-contrast crimson foreground for error text on `panel` and `raised` surfaces.
+    pub danger_fg: Color32,
+    /// Informational accent: topics, camera hints, tags.
+    pub info: Color32,
+    /// Unreached camera shadow diagnostic tint.
+    pub overlay_shadow: Color32,
+    /// Room-clutter / feature diagnostic tint.
+    pub overlay_clutter: Color32,
+    /// Repeating per-projector canvas outline palette.
+    pub surface_accents: [Color32; 6],
+    /// Fixed top workspace bar height in points.
+    pub top_bar_height: f32,
+    /// Bottom info/telemetry status bar height in points.
+    pub status_bar_height: f32,
+    /// Standard compact row height for outliners and property rows.
+    pub row_height: f32,
+    /// Vertical gap between stacked cards/sections.
+    pub section_gap: f32,
+    /// Standard spacing between sibling items.
+    pub item_gap: f32,
+    /// Card inner margin in points.
+    pub card_padding: i8,
+    /// Modal inner margin in points.
+    pub modal_padding: i8,
+    /// Small control corner radius.
+    pub radius_sm: u8,
+    /// Card / toast corner radius.
+    pub radius_md: u8,
+    /// Modal window corner radius.
+    pub radius_lg: u8,
+    /// Pill / status chip corner radius.
+    pub radius_pill: u8,
+}
+
+impl DesignTokens {
+    /// Canonical lumap dark studio palette and layout scale.
+    pub const fn dark() -> Self {
+        Self {
+            ink: Color32::from_rgb(8, 10, 9),
+            panel: Color32::from_rgb(17, 21, 18),
+            raised: Color32::from_rgb(24, 30, 25),
+            hover: Color32::from_rgb(34, 42, 36),
+            line: Color32::from_rgb(41, 48, 42),
+            text: Color32::from_rgb(242, 245, 238),
+            muted: Color32::from_rgb(133, 141, 131),
+            signal: Color32::from_rgb(215, 255, 63),
+            warning: Color32::from_rgb(240, 180, 41),
+            live: Color32::from_rgb(255, 119, 77),
+            danger: Color32::from_rgb(229, 72, 77),
+            danger_fg: Color32::from_rgb(245, 98, 103),
+            info: Color32::from_rgb(96, 178, 255),
+            overlay_shadow: Color32::from_rgb(185, 72, 230),
+            overlay_clutter: Color32::from_rgb(245, 165, 66),
+            surface_accents: [
+                Color32::from_rgb(90, 200, 255),
+                Color32::from_rgb(255, 170, 60),
+                Color32::from_rgb(120, 230, 120),
+                Color32::from_rgb(255, 110, 180),
+                Color32::from_rgb(220, 220, 90),
+                Color32::from_rgb(180, 140, 255),
+            ],
+            top_bar_height: 40.0,
+            status_bar_height: 26.0,
+            row_height: 24.0,
+            section_gap: 8.0,
+            item_gap: 6.0,
+            card_padding: 10,
+            modal_padding: 16,
+            radius_sm: 6,
+            radius_md: 10,
+            radius_lg: 12,
+            radius_pill: 10,
+        }
+    }
+}
+
+/// Global studio design tokens.
+pub const TOKENS: DesignTokens = DesignTokens::dark();
+
 /// Page background, the darkest tone.
-pub const INK: Color32 = Color32::from_rgb(8, 10, 9);
+pub const INK: Color32 = TOKENS.ink;
 /// Panels and cards.
-pub const PANEL: Color32 = Color32::from_rgb(17, 21, 18);
+pub const PANEL: Color32 = TOKENS.panel;
 /// Windows, menus and widgets that sit on a panel.
-pub const RAISED: Color32 = Color32::from_rgb(24, 30, 25);
+pub const RAISED: Color32 = TOKENS.raised;
 /// Hairlines and borders.
-pub const LINE: Color32 = Color32::from_rgb(41, 48, 42);
+pub const LINE: Color32 = TOKENS.line;
 /// Body text.
-pub const TEXT: Color32 = Color32::from_rgb(242, 245, 238);
+pub const TEXT: Color32 = TOKENS.text;
 /// Secondary text.
-pub const MUTED: Color32 = Color32::from_rgb(133, 141, 131);
-/// The accent: selection, handles, the active cue, primary actions.
-pub const SIGNAL: Color32 = Color32::from_rgb(215, 255, 63);
-/// Show mode, blackout, destructive actions, errors.
-pub const LIVE: Color32 = Color32::from_rgb(255, 119, 77);
+pub const MUTED: Color32 = TOKENS.muted;
+/// Active focus, selection, handles, the active cue, primary actions.
+pub const SIGNAL: Color32 = TOKENS.signal;
+/// Show mode, recording, learning active.
+pub const LIVE: Color32 = TOKENS.live;
 /// Hover surface fill for interactive buttons and menus.
-pub const HOVER: Color32 = Color32::from_rgb(34, 42, 36);
-/// Non-fatal scan or readiness warning.
-pub const WARNING: Color32 = Color32::from_rgb(245, 185, 66);
+pub const HOVER: Color32 = TOKENS.hover;
+/// Caution / non-fatal warning: unsaved indicator, FPS < 30, Hold Wall.
+pub const WARNING: Color32 = TOKENS.warning;
+/// Crimson error / panic / destructive border & fill.
+pub const DANGER: Color32 = TOKENS.danger;
+/// High-contrast crimson text foreground for error labels on `PANEL`/`RAISED`.
+pub const DANGER_FG: Color32 = TOKENS.danger_fg;
 /// Informational tag accent (topics, camera overlay hints).
-pub const INFO: Color32 = Color32::from_rgb(96, 178, 255);
+pub const INFO: Color32 = TOKENS.info;
 /// Unreached camera shadow diagnostic tint.
-pub const OVERLAY_SHADOW: Color32 = Color32::from_rgb(185, 72, 230);
+pub const OVERLAY_SHADOW: Color32 = TOKENS.overlay_shadow;
 /// Room-clutter / feature diagnostic tint.
-pub const OVERLAY_CLUTTER: Color32 = Color32::from_rgb(245, 165, 66);
+pub const OVERLAY_CLUTTER: Color32 = TOKENS.overlay_clutter;
 
 /// Accent used for selection, handles and the active cue (the signal colour).
 pub const ACCENT: Color32 = SIGNAL;
@@ -50,9 +171,25 @@ pub const CANVAS_BG: Color32 = INK;
 pub const FONT_BODY: &str = "Inter";
 /// Name under which `Inter SemiBold` is registered with egui.
 pub const FONT_STRONG: &str = "Inter SemiBold";
+
 /// The proportional family that resolves to `Inter SemiBold`.
 pub fn strong_family() -> FontFamily {
     FontFamily::Name(Arc::from(FONT_STRONG))
+}
+
+/// Tabular monospace font family (bundled `Hack` via `eframe`'s `default_fonts`).
+pub fn mono_family() -> FontFamily {
+    FontFamily::Monospace
+}
+
+/// Body-sized tabular monospace [`RichText`] for numeric readouts, ports, and timecodes.
+pub fn mono_text(text: impl Into<String>) -> RichText {
+    RichText::new(text.into()).monospace()
+}
+
+/// Small tabular monospace [`RichText`] for compact telemetry pills and shortcut keycaps.
+pub fn mono_small(text: impl Into<String>) -> RichText {
+    RichText::new(text.into()).small().monospace()
 }
 
 /// The lumap dark theme.
@@ -69,8 +206,8 @@ pub fn visuals() -> egui::Visuals {
     v.selection.bg_fill = SIGNAL.linear_multiply(0.25);
     v.selection.stroke = Stroke::new(1.0, SIGNAL);
     v.hyperlink_color = SIGNAL;
-    v.warn_fg_color = SIGNAL;
-    v.error_fg_color = LIVE;
+    v.warn_fg_color = WARNING;
+    v.error_fg_color = DANGER_FG;
     v.widgets.noninteractive.bg_fill = PANEL;
     v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
     v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
@@ -97,9 +234,9 @@ pub fn visuals() -> egui::Visuals {
         &mut v.widgets.active,
         &mut v.widgets.open,
     ] {
-        w.corner_radius = CornerRadius::same(6);
+        w.corner_radius = CornerRadius::same(TOKENS.radius_sm);
     }
-    v.window_corner_radius = CornerRadius::same(12);
+    v.window_corner_radius = CornerRadius::same(TOKENS.radius_lg);
     v.menu_corner_radius = CornerRadius::same(8);
     v.window_shadow.spread = 0;
     v.popup_shadow.spread = 0;
@@ -107,8 +244,8 @@ pub fn visuals() -> egui::Visuals {
     v
 }
 
-/// Inter (OFL 1.1, `assets/fonts/`) ahead of egui's own fonts, which stay as fallbacks for
-/// the glyphs Inter lacks.
+/// Inter (OFL 1.1, `assets/fonts/`) ahead of egui's own proportional fonts, keeping egui's
+/// bundled tabular monospace font registered under [`FontFamily::Monospace`].
 pub fn fonts() -> FontDefinitions {
     let mut f = FontDefinitions::default();
     f.font_data.insert(
@@ -143,7 +280,7 @@ pub fn apply(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
     ctx.set_visuals(visuals());
     ctx.all_styles_mut(|style| {
-        style.spacing.item_spacing = egui::vec2(8.0, 6.0);
+        style.spacing.item_spacing = egui::vec2(8.0, TOKENS.item_gap);
         style.spacing.button_padding = egui::vec2(10.0, 4.0);
         style.spacing.slider_width = 160.0;
         style.spacing.interact_size.y = 22.0;
@@ -157,197 +294,10 @@ pub fn apply(ctx: &egui::Context) {
             (TextStyle::Body, FontId::new(13.0, FontFamily::Proportional)),
             (TextStyle::Button, FontId::new(13.0, strong_family())),
             (TextStyle::Heading, FontId::new(17.0, strong_family())),
-            (
-                TextStyle::Monospace,
-                FontId::new(12.5, FontFamily::Monospace),
-            ),
+            (TextStyle::Monospace, FontId::new(12.5, mono_family())),
         ]
         .into();
     });
-}
-
-/// A small section label with a hairline under it: the site's eyebrow. The text is the
-/// widget's accessible name, unchanged, so tests and screen readers see the plain title.
-pub fn section_header(ui: &mut Ui, title: &str) -> Response {
-    ui.add_space(6.0);
-    let r = ui.add(egui::Label::new(
-        RichText::new(title)
-            .size(11.0)
-            .family(strong_family())
-            .color(MUTED),
-    ));
-    let rect = ui.available_rect_before_wrap();
-    let y = ui.cursor().top() + 2.0;
-    ui.painter()
-        .hline(rect.x_range(), y, Stroke::new(1.0, LINE));
-    ui.add_space(6.0);
-    r
-}
-
-/// Visual weight for [`pill_tone`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PillTone {
-    /// Idle or informational readout.
-    Neutral,
-    /// Active, ready, connected, or ON state (signal lime).
-    Signal,
-    /// Show mode, blackout, recording, learning, or error (live coral).
-    Live,
-    /// Non-fatal caution or scan quality notice (amber).
-    Warning,
-}
-
-/// The one button in a group that does the main thing: signal fill, ink text.
-pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(
-        egui::Button::new(RichText::new(text).color(INK).family(strong_family()))
-            .fill(SIGNAL)
-            .stroke(Stroke::NONE),
-    )
-}
-
-/// A primary button that dims cleanly to a raised neutral fill when `enabled` is false.
-pub fn primary_button_enabled(ui: &mut Ui, enabled: bool, text: &str) -> Response {
-    let btn = if enabled {
-        egui::Button::new(RichText::new(text).color(INK).family(strong_family()))
-            .fill(SIGNAL)
-            .stroke(Stroke::NONE)
-    } else {
-        egui::Button::new(RichText::new(text).color(MUTED).family(strong_family()))
-            .fill(RAISED)
-            .stroke(Stroke::new(1.0, LINE))
-    };
-    ui.add_enabled(enabled, btn)
-}
-
-/// A button for something hard to undo: live outline, live text.
-pub fn danger_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(
-        egui::Button::new(RichText::new(text).color(LIVE).family(strong_family()))
-            .fill(Color32::TRANSPARENT)
-            .stroke(Stroke::new(1.0, LIVE)),
-    )
-}
-
-/// Shared panel card frame.
-pub fn card_frame() -> egui::Frame {
-    egui::Frame::new()
-        .fill(PANEL)
-        .stroke(Stroke::new(1.0, LINE))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(egui::Margin::same(10))
-}
-
-/// Shared modal surface frame.
-pub fn modal_frame() -> egui::Frame {
-    egui::Frame::new()
-        .fill(RAISED)
-        .stroke(Stroke::new(1.0, LINE))
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(egui::Margin::same(16))
-}
-
-/// A small status chip styled by [`PillTone`].
-pub fn pill_tone(ui: &mut Ui, text: &str, tone: PillTone) -> Response {
-    let (fg, bg, line) = match tone {
-        PillTone::Neutral => (MUTED, RAISED, LINE),
-        PillTone::Signal => (SIGNAL, SIGNAL.linear_multiply(0.14), SIGNAL),
-        PillTone::Live => (LIVE, LIVE.linear_multiply(0.18), LIVE),
-        PillTone::Warning => (WARNING, WARNING.linear_multiply(0.14), WARNING),
-    };
-    egui::Frame::new()
-        .fill(bg)
-        .stroke(Stroke::new(1.0, line))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(egui::Margin::symmetric(8, 2))
-        .show(ui, |ui| ui.label(RichText::new(text).small().color(fg)))
-        .inner
-}
-
-/// A small status chip. `live` paints it in the live colour (show mode, blackout, learning).
-pub fn pill(ui: &mut Ui, text: &str, live: bool) -> Response {
-    pill_tone(
-        ui,
-        text,
-        if live {
-            PillTone::Live
-        } else {
-            PillTone::Neutral
-        },
-    )
-}
-
-/// One of the numbered step tabs in the top bar ("1 Setup"). The current step is filled with
-/// signal; a finished step that is not current carries a small signal tick, painted so no
-/// glyph font is needed. The accessible name is the text, for example "2 Map".
-pub fn step_tab(ui: &mut Ui, number: usize, label: &str, current: bool, done: bool) -> Response {
-    let text = format!("{number} {label}");
-    let (fg, fill, stroke) = if current {
-        (INK, SIGNAL, Stroke::NONE)
-    } else {
-        (TEXT, Color32::TRANSPARENT, Stroke::new(1.0, LINE))
-    };
-    let r = ui
-        .scope(|ui| {
-            ui.spacing_mut().button_padding = egui::vec2(14.0, 4.0);
-            ui.add(
-                egui::Button::new(RichText::new(text).color(fg).family(strong_family()))
-                    .fill(fill)
-                    .stroke(stroke)
-                    .corner_radius(CornerRadius::same(13))
-                    .min_size(egui::vec2(0.0, 26.0)),
-            )
-        })
-        .inner;
-    if done && !current {
-        // Painted inside the pill's fixed right padding so switching steps never shifts widths.
-        let c = egui::pos2(r.rect.right() - 8.5, r.rect.center().y);
-        let tick = [
-            c + egui::vec2(-3.0, 0.0),
-            c + egui::vec2(-0.8, 2.2),
-            c + egui::vec2(3.2, -2.2),
-        ];
-        ui.painter().line(tick.to_vec(), Stroke::new(1.8, SIGNAL));
-    }
-    r
-}
-
-/// A short message in the corner: info in the raised colour, errors outlined in live.
-pub fn toast_frame(error: bool) -> egui::Frame {
-    egui::Frame::new()
-        .fill(RAISED)
-        .stroke(Stroke::new(1.0, if error { LIVE } else { LINE }))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(egui::Margin::symmetric(14, 10))
-}
-
-/// What an empty list says: a title in text and a hint in muted.
-pub fn empty_state(ui: &mut Ui, title: &str, hint: &str) {
-    ui.add_space(8.0);
-    ui.label(RichText::new(title).family(strong_family()));
-    ui.label(RichText::new(hint).weak().small());
-    ui.add_space(8.0);
-}
-
-/// WCAG relative luminance of a colour, in sRGB.
-#[cfg(test)]
-fn luminance(c: Color32) -> f64 {
-    let channel = |v: u8| {
-        let s = f64::from(v) / 255.0;
-        if s <= 0.039_28 {
-            s / 12.92
-        } else {
-            ((s + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * channel(c.r()) + 0.7152 * channel(c.g()) + 0.0722 * channel(c.b())
-}
-
-/// WCAG contrast ratio between two opaque colours.
-#[cfg(test)]
-pub fn contrast(a: Color32, b: Color32) -> f64 {
-    let (la, lb) = (luminance(a), luminance(b));
-    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
 
 /// Draws the app icon: a projector beam (a light wedge in signal) on an ink rounded square,
@@ -406,121 +356,5 @@ pub fn icon_data(size: u32) -> egui::IconData {
         rgba: icon(n),
         width: n,
         height: n,
-    }
-}
-
-#[cfg(test)]
-#[allow(clippy::float_cmp)]
-mod tests {
-    use super::*;
-    use egui_kittest::kittest::Queryable;
-    use egui_kittest::Harness;
-
-    #[test]
-    fn icon_has_a_transparent_corner_an_opaque_centre_and_a_bright_lens() {
-        let n = 64;
-        let px = icon(n);
-        assert_eq!(px.len(), (n * n * 4) as usize);
-        let at = |x: u32, y: u32| {
-            let i = ((y * n + x) * 4) as usize;
-            [px[i], px[i + 1], px[i + 2], px[i + 3]]
-        };
-        assert_eq!(at(0, 0)[3], 0, "corner is outside the rounded square");
-        assert_eq!(at(32, 32)[3], 255);
-        assert_eq!(
-            at(16, 32),
-            [TEXT.r(), TEXT.g(), TEXT.b(), 255],
-            "lens is text white"
-        );
-        let beam = at(40, 32);
-        assert!(
-            beam[1] > beam[0] && beam[0] > beam[2] && beam[1] > 200,
-            "beam is signal: {beam:?}"
-        );
-        let dark = at(40, 4);
-        assert!(dark[1] < 40, "outside the beam stays ink: {dark:?}");
-        let d = icon_data(4);
-        assert_eq!((d.width, d.height), (8, 8), "tiny sizes are clamped");
-        assert_eq!(d.rgba.len(), 8 * 8 * 4);
-    }
-
-    #[test]
-    fn theme_applies_to_a_context_with_inter_and_the_rex_palette() {
-        let ctx = egui::Context::default();
-        apply(&ctx);
-        apply(&ctx);
-        let style = ctx.global_style();
-        assert_eq!(style.visuals.selection.stroke.color, SIGNAL);
-        assert_eq!(style.visuals.panel_fill, PANEL);
-        assert_eq!(style.visuals.override_text_color, Some(TEXT));
-        assert_eq!(style.text_styles[&TextStyle::Body].size, 13.0);
-        assert_eq!(
-            style.text_styles[&TextStyle::Heading].family,
-            strong_family()
-        );
-        assert!(visuals().dark_mode);
-        let f = fonts();
-        assert!(f.font_data.contains_key(FONT_BODY) && f.font_data.contains_key(FONT_STRONG));
-        assert_eq!(f.families[&FontFamily::Proportional][0], FONT_BODY);
-        assert_eq!(f.families[&strong_family()][0], FONT_STRONG);
-        assert!(
-            f.families[&strong_family()].len() > 1,
-            "fallbacks follow the strong face"
-        );
-        assert_eq!(ACCENT, SIGNAL);
-        assert_eq!(CANVAS_BG, INK);
-    }
-
-    #[test]
-    fn the_palette_reads_in_a_dim_booth() {
-        assert!(contrast(TEXT, PANEL) >= 7.0, "{}", contrast(TEXT, PANEL));
-        assert!(contrast(TEXT, RAISED) >= 7.0);
-        assert!(contrast(INK, SIGNAL) >= 7.0, "{}", contrast(INK, SIGNAL));
-        assert!(contrast(MUTED, PANEL) >= 4.5, "{}", contrast(MUTED, PANEL));
-        assert!(contrast(LIVE, INK) >= 4.5, "{}", contrast(LIVE, INK));
-        assert!(contrast(SIGNAL, INK) > contrast(MUTED, INK));
-        assert_eq!(contrast(TEXT, TEXT), 1.0);
-    }
-
-    #[test]
-    fn branded_widgets_keep_their_text_as_the_accessible_name() {
-        let mut clicks = Vec::new();
-        let mut h = Harness::new_ui(|ui| {
-            apply(ui.ctx());
-            section_header(ui, "Outputs");
-            if primary_button(ui, "GO").clicked() {
-                clicks.push("GO");
-            }
-            if danger_button(ui, "Discard").clicked() {
-                clicks.push("Discard");
-            }
-            pill(ui, "OSC 9000", false);
-            pill(ui, "BLACKOUT", true);
-            pill_tone(ui, "Ready", PillTone::Signal);
-            pill_tone(ui, "Daylight", PillTone::Warning);
-            let _ = primary_button_enabled(ui, false, "Disabled Save");
-            card_frame().show(ui, |ui| ui.label("Card body"));
-            modal_frame().show(ui, |ui| ui.label("Modal body"));
-            empty_state(ui, "No cues yet", "Store a cue to keep this look.");
-        });
-        h.run();
-        h.get_by_label("Outputs");
-        h.get_by_label("OSC 9000");
-        h.get_by_label("BLACKOUT");
-        h.get_by_label("Ready");
-        h.get_by_label("Daylight");
-        h.get_by_label("Disabled Save");
-        h.get_by_label("Card body");
-        h.get_by_label("Modal body");
-        assert!(contrast(WARNING, INK) >= 4.5);
-        assert!(contrast(INFO, INK) >= 4.5);
-        h.get_by_label("No cues yet");
-        h.get_by_label("Store a cue to keep this look.");
-        h.get_by_label("GO").click();
-        h.run();
-        h.get_by_label("Discard").click();
-        h.run();
-        drop(h);
-        assert_eq!(clicks, ["GO", "Discard"]);
     }
 }

@@ -156,6 +156,7 @@ const DIM: u8 = 28;
 const HOLES: f64 = 0.06;
 
 /// Checks a camera's framing from its photos of the projector white and black.
+#[allow(clippy::too_many_lines)]
 pub fn check(white: &Gray, black: &Gray) -> Framing {
     let (w, h) = (white.width, white.height);
     let empty = Framing {
@@ -221,8 +222,8 @@ pub fn check(white: &Gray, black: &Gray) -> Framing {
         }
         hits.len()
     };
-    let span_x = (x1 - x0 + 1) as f64;
-    let span_y = (y1 - y0 + 1) as f64;
+    let span_x = f64::from(x1 - x0 + 1);
+    let span_y = f64::from(y1 - y0 + 1);
     let mut cut = Vec::new();
     if touching(0..band_x, 0..h, false) as f64 > span_y * EDGE_TOUCH {
         cut.push(Side::Left);
@@ -417,6 +418,7 @@ fn clean(mask: &Gray) -> Gray {
 }
 
 #[cfg(test)]
+#[allow(clippy::float_cmp)]
 mod tests {
     use super::*;
 

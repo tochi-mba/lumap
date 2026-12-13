@@ -4,8 +4,8 @@ title: Upgrade lumap-render to linear Rgba16Float single-composite graph with in
 status: open
 priority: 3
 area: render
-files: [crates/lumap-render/src/gpu.rs, crates/lumap-render/src/gpu_context.rs, crates/lumap-render/src/shaders/surface.wgsl, crates/lumap-render/src/shaders/post.wgsl, crates/lumap-render/src/focus/gpu.rs, crates/lumap-app/src/editor/room_canvas.rs, crates/lumap-app/src/editor/state/companion_view.rs]
-depends: [overhaul-p1-headless-session-crate, overhaul-p4-wire-stereo-touch-beam]
+files: [crates/lumap-render/src/gpu.rs, crates/lumap-render/src/gpu_context.rs, crates/lumap-render/src/shaders/surface.wgsl, crates/lumap-render/src/shaders/post.wgsl, crates/lumap-render/src/focus/gpu.rs, crates/lumap-app/src/editor/room_canvas.rs, crates/lumap-session/src/state/companion_view.rs]
+depends: [overhaul-p4-wire-stereo-touch-beam]
 added: 2026-12-12
 ---
 Eliminate duplicate GPU rasterizations, gamma-space blend artifacts, and 200ms CPU Whole-Room / Companion render threads.

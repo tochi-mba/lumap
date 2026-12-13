@@ -1,59 +1,42 @@
 //! The egui editor and show player.
-#![allow(
-    dead_code,
-    unused_imports,
-    unused_qualifications,
-    clippy::pedantic,
-    clippy::type_complexity,
-    clippy::unwrap_used
-)]
 
-mod ambient_sound;
-pub mod assistant;
-pub mod assistant_loop;
-pub mod assistant_tools;
-mod camera;
 mod canvas;
 mod displays;
 #[cfg(test)]
 mod e2e_tests;
 mod focus_view;
-pub mod follow;
 mod frame;
-mod game_sfx;
+mod frame_actions;
 mod handles;
-mod helpers;
 mod idle;
 mod journal;
-mod jukebox;
 mod lab;
-mod levels;
 pub(crate) mod light_bridge;
 mod live;
 mod live_camera;
+mod live_gamepad;
 mod moved;
 mod outputs;
-mod pace;
+mod outputs_paint;
 mod panels;
 mod placed_check;
 mod playlist;
 mod record;
-mod resume;
-mod room;
 pub(crate) mod room_canvas;
-mod room_view;
 pub(crate) mod scan;
 mod shortcuts;
-mod showmaker;
-mod square;
 mod stage;
 mod startup;
-mod state;
 mod thumbs;
 #[cfg(test)]
 mod ui_tests;
-mod vision;
 mod wall;
+
+pub use lumap_session::resume::{resume, Resumed};
+pub use lumap_session::{
+    ambient_sound, assistant, assistant_loop, assistant_tools, camera, follow, game_sfx, helpers,
+    levels, pace, room, room_view, square, state, vision,
+};
 
 use crate::watchdog::{Heartbeat, Watchdog};
 use eframe::egui;
@@ -65,7 +48,6 @@ use std::time::{Duration, Instant};
 
 pub use displays::MonitorInfo;
 pub use helpers::{apply_ffmpeg_path, monitor_at, physical_to_points, scene_for};
-pub use resume::{resume, Resumed};
 pub use state::{AlignOp, Editor, Pending, Selection};
 
 use crate::settings::Settings;
@@ -119,7 +101,14 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
             editor
         }
         None if launch.new_show => Editor::new(Project::default(), None),
-        None => Editor::new(demo_project(), None),
+        None => {
+            let mut editor = Editor::new(demo_project(), None);
+            if let Some(draft) = crate::autosave::recoverable_draft() {
+                editor.status = format!("autosave found: {}", draft.display());
+                editor.recovery = Some(draft);
+            }
+            editor
+        }
     };
     let mut launch_for_app = launch.clone();
     // With no show to go live with, the editor opens instead of the demo going live.
@@ -199,6 +188,7 @@ pub fn run(launch: &Launch) -> anyhow::Result<ExitCode> {
 }
 
 /// The eframe application.
+#[allow(clippy::struct_excessive_bools)]
 pub struct LumapApp {
     editor: Editor,
     monitors: Vec<MonitorInfo>,
@@ -225,8 +215,8 @@ pub struct LumapApp {
     updater: crate::update::Updater,
     /// The theme (fonts included) has been applied to the context.
     themed: bool,
-    /// The step the canvas was last arranged for (stage view in Setup, the canvas elsewhere).
-    arranged_for: Option<panels::shell::Step>,
+    /// The workspace the canvas view was last arranged for (stage in Rig, canvas elsewhere).
+    arranged_for: Option<panels::shell::Workspace>,
     /// The show's camera.
     camera: camera::CameraHub,
     /// A scan in progress, or just finished.
@@ -259,8 +249,6 @@ pub struct LumapApp {
     last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
     /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len())` used to prune GPU caches.
     last_prune_key: (u64, usize, usize, usize),
-    /// Last timestamp Content-step library thumbnails were all polled (~5 Hz throttle).
-    last_library_poll: Option<Instant>,
 }
 
 impl LumapApp {
@@ -270,14 +258,23 @@ impl LumapApp {
         monitors: Vec<MonitorInfo>,
         surface_format: wgpu::TextureFormat,
     ) -> Self {
-        editor.set_osc_port(launch.osc_port.unwrap_or(Settings::default().osc_port));
+        let osc_port = launch.osc_port.unwrap_or(Settings::default().osc_port);
+        if let Err(e) = editor.set_osc_port_with_bind(osc_port, false) {
+            log::warn!("osc: {e}");
+        }
         if let Some(port) = launch.remote_port {
             if let Err(e) = editor.set_remote_port(port) {
                 log::warn!("remote: {e}");
             }
         }
         if launch.start_up {
-            editor.start_up();
+            if let Some(p) = editor.path.clone() {
+                let hour = editor.local_hour();
+                let plan = startup::RestorePlan::from_saved(&p, &editor.project, hour);
+                startup::apply_restore_plan(&mut editor, &plan);
+            } else {
+                editor.start_up();
+            }
         } else if launch.show || launch.resumed.as_ref().is_some_and(|r| r.show) {
             editor.enter_show_mode();
         }
@@ -325,34 +322,35 @@ impl LumapApp {
             last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
             last_resume: None,
             last_prune_key: (0, 0, 0, 0),
-            last_library_poll: None,
         }
-        .on_first_open_step()
+        .on_initial_workspace()
     }
 
-    /// Moves to the first step the show still needs.
-    fn on_first_open_step(mut self) -> Self {
-        self.go_to_first_open_step();
+    /// Opens the workspace that matches the project's readiness.
+    fn on_initial_workspace(mut self) -> Self {
+        self.set_initial_workspace();
         self
     }
 
-    /// Puts the editor on the first step the show still needs: Setup for an empty show,
-    /// Content for a mapped one with only test patterns, and so on.
-    fn go_to_first_open_step(&mut self) {
-        self.panels.step = panels::shell::Step::first_open(&self.editor.readiness());
+    /// Selects `Rig` until at least one projector is ready, otherwise `Design`.
+    fn set_initial_workspace(&mut self) {
+        self.panels.workspace = panels::shell::Workspace::initial(&self.editor.readiness());
     }
 
-    /// Arranges the canvas for the step when the step changes: the stage view in Setup, the
-    /// mapping canvas everywhere else. T still toggles it within a step.
-    fn arrange_for_step(&mut self) {
-        let step = self.panels.step;
-        if self.arranged_for != Some(step) {
-            self.canvas.view = if step == panels::shell::Step::Setup {
-                canvas::CanvasView::Stage
-            } else {
-                canvas::CanvasView::Projector
-            };
-            self.arranged_for = Some(step);
+    /// Arranges the canvas view when switching workspaces: enters Stage view for `Rig` unless
+    /// currently in `WholeRoom`, and returns from `Stage` to `Projector` in other workspaces while
+    /// preserving `WholeRoom`.
+    fn arrange_for_workspace(&mut self) {
+        let ws = self.panels.workspace;
+        if self.arranged_for != Some(ws) {
+            if ws == panels::shell::Workspace::Rig {
+                if self.canvas.view != canvas::CanvasView::WholeRoom {
+                    self.canvas.view = canvas::CanvasView::Stage;
+                }
+            } else if self.canvas.view == canvas::CanvasView::Stage {
+                self.canvas.view = canvas::CanvasView::Projector;
+            }
+            self.arranged_for = Some(ws);
         }
     }
 
@@ -412,6 +410,15 @@ impl LumapApp {
         }
         if settings.osc_port != 0 {
             self.panels.osc_port = settings.osc_port;
+            self.panels.osc_lan = settings.osc_lan;
+            if let Err(e) = self
+                .editor
+                .set_osc_port_with_bind(settings.osc_port, settings.osc_lan)
+            {
+                log::warn!("osc: {e}");
+            }
+        } else {
+            self.panels.osc_lan = settings.osc_lan;
         }
         if settings.remote_port != 0 {
             self.panels.remote_port = settings.remote_port;
@@ -428,6 +435,7 @@ impl LumapApp {
         self.editor.autosave =
             crate::autosave::Autosave::new(Duration::from_secs(settings.autosave_seconds.max(2)));
         self.panels.update_mode = settings.update.mode;
+        self.panels.ui_mode = settings.ui_mode;
         self.settings = settings;
         if let Some(news) = self.updater.startup(&mut self.settings.update) {
             self.editor.status = news;
@@ -504,7 +512,7 @@ impl LumapApp {
                     self.editor = e;
                     self.canvas.reset_view();
                     self.panels.home = false;
-                    self.go_to_first_open_step();
+                    self.set_initial_workspace();
                     self.note_recent();
                 }
                 Err(e) => self.panels.error = Some(format!("{}: {e}", path.display())),
@@ -553,7 +561,8 @@ impl LumapApp {
                 match self.editor.apply_mapping_file(&path) {
                     Ok(_) => {
                         self.panels.home = false;
-                        self.panels.step = panels::shell::Step::Map;
+                        self.panels.workspace = panels::shell::Workspace::Design;
+                        self.panels.design_tab = panels::DesignTab::Surfaces;
                     }
                     Err(e) => self.panels.error = Some(e),
                 }

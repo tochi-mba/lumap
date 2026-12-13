@@ -1,7 +1,7 @@
 //! Surface inspector panel, cut-out masks, and precise corner/mesh controls.
 
 use super::super::super::{AlignOp, Editor, Selection};
-use super::super::shell::Step;
+use super::super::shell::Workspace;
 use super::super::{param_slider, param_toggle, rename_box, Actions, PanelState};
 use super::map::{blend_label, pins_section};
 use crate::editor::scan::align::sheet as align_sheet;
@@ -89,6 +89,7 @@ pub fn surface_panel(
             }
         });
     if source != surface.source {
+        editor.yield_stage_for_content("surface source");
         let sid = id.to_string();
         editor.edit(move |p| {
             if let Some(s) = p.surface_mut(&sid) {
@@ -155,20 +156,25 @@ pub fn surface_panel(
                 (
                     "Front",
                     "Bring layer to front",
-                    "Bring in front of all layers",
+                    "Bring in front of all layers (Ctrl+Shift+])",
                     (true, 0),
                 ),
-                ("Up", "Move layer up", "Move one layer forward", (false, 1)),
+                (
+                    "Up",
+                    "Move layer up",
+                    "Move one layer forward (Ctrl+])",
+                    (false, 1),
+                ),
                 (
                     "Down",
                     "Move layer down",
-                    "Move one layer behind",
+                    "Move one layer behind (Ctrl+[)",
                     (false, -1),
                 ),
                 (
                     "Back",
                     "Send layer to back",
-                    "Send behind all layers",
+                    "Send behind all layers (Ctrl+Shift+[)",
                     (false, 0),
                 ),
             ] {
@@ -345,20 +351,6 @@ pub fn surface_panel(
 
     crate::theme::section_header(ui, "Arrange");
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Bring forward")
-            .on_hover_text("Draw this surface above the next one")
-            .clicked()
-        {
-            editor.move_surface(id, 1);
-        }
-        if ui
-            .button("Send backward")
-            .on_hover_text("Draw this surface below the next one")
-            .clicked()
-        {
-            editor.move_surface(id, -1);
-        }
         ui.menu_button("Align", |ui| {
             for (label, op) in [
                 ("Flip horizontal", AlignOp::FlipHorizontal),
@@ -393,7 +385,7 @@ pub fn surface_panel(
         .id_salt(("precise-surface", id))
         .show(ui, |ui| precise(ui, editor, state, id, &surface));
 
-    if matches!(state.step, Step::Map | Step::Setup) {
+    if matches!(state.workspace, Workspace::Design | Workspace::Rig) {
         crate::theme::section_header(ui, "Verify & refine");
         ui.horizontal_wrapped(|ui| {
             align_sheet::start_button(ui, actions, Some(id));
@@ -492,6 +484,7 @@ fn cut_outs(
 }
 
 /// Corner positions in pixels, draw order, mesh size and MIDI learn.
+#[allow(clippy::too_many_lines)]
 fn precise(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -558,13 +551,6 @@ fn precise(
             });
         }
     }
-    param_slider(
-        ui,
-        editor,
-        "Order (z)",
-        &format!("/surface/{id}/z"),
-        -10.0..=10.0,
-    );
     if state.mesh_cols == 0 {
         state.mesh_cols = 2;
         state.mesh_rows = 2;

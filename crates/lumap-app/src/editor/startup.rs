@@ -6,6 +6,7 @@
 //! never opens them never asks.
 
 use super::LumapApp;
+pub use lumap_session::startup_plan::{apply_restore_plan, RestorePlan};
 use lumap_sources::live_input::startup::{show_command, StartWithComputer};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -13,6 +14,7 @@ use std::sync::Arc;
 
 /// What the list said, and what the settings make of it for the open show.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct View {
     /// The system's name ("Windows"), or `None` where lumap cannot start with it yet.
     pub system: Option<&'static str>,
@@ -32,6 +34,7 @@ pub struct View {
 pub struct StartUp {
     list: Arc<dyn StartWithComputer>,
     /// What the list holds: `None` until read, then the command or `Some(None)` for nothing.
+    #[allow(clippy::option_option)]
     registered: Option<Option<String>>,
     job: Option<Receiver<Result<Option<String>, String>>>,
     problem: Option<String>,
@@ -91,6 +94,7 @@ impl StartUp {
     }
 
     /// Runs a write of `change` (if any) and a read on a thread.
+    #[allow(clippy::option_option)]
     fn spawn(&mut self, change: Option<Option<String>>) {
         let list = Arc::clone(&self.list);
         let (tx, rx) = std::sync::mpsc::channel();
@@ -121,65 +125,6 @@ impl StartUp {
             other: registered.is_some() && !this_show,
             saved: show.is_some(),
             problem: self.problem.clone(),
-        }
-    }
-}
-
-/// A deterministic restore plan built from a saved show file on disk: which outputs should
-/// reopen on their remembered displays, the current local hour for ambient day parts, and the
-/// configured room camera to reconnect.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RestorePlan {
-    /// Saved show file path.
-    pub show: PathBuf,
-    /// Enabled output ids to reopen onto their saved display placements.
-    pub outputs: Vec<String>,
-    /// Local clock hour (`0.0..24.0`) to restore ambient day-part matching at.
-    pub ambient_hour: f64,
-    /// Remembered camera device id/name to reconnect when available.
-    pub camera: Option<String>,
-}
-
-impl RestorePlan {
-    /// Computes the restore plan from `project` saved at `show` at local `hour`.
-    #[must_use]
-    pub fn from_saved(path: &Path, project: &lumap_core::project::Project, hour: f64) -> Self {
-        let outputs = project
-            .outputs
-            .iter()
-            .filter(|o| o.enabled && o.placement.is_some())
-            .map(|o| o.id.clone())
-            .collect();
-        let camera =
-            (!project.camera.device.trim().is_empty()).then(|| project.camera.device.clone());
-        Self {
-            show: path.to_path_buf(),
-            outputs,
-            ambient_hour: hour.rem_euclid(24.0),
-            camera,
-        }
-    }
-}
-
-/// Applies `plan` to an opened [`super::Editor`], reopening its remembered outputs, restoring
-/// its ambient hour, and keeping its camera assignment ready to reconnect.
-pub fn apply_restore_plan(editor: &mut super::Editor, plan: &RestorePlan) {
-    if let Some(cam) = &plan.camera {
-        if editor.project.camera.device.trim().is_empty() {
-            editor.project.camera.device = cam.clone();
-        }
-    }
-    editor.ambient_hour = Some(plan.ambient_hour);
-    editor.start_up();
-    if !plan.outputs.is_empty() {
-        let restored: Vec<String> = plan
-            .outputs
-            .iter()
-            .filter(|id| editor.project.outputs.iter().any(|o| o.id == **id))
-            .cloned()
-            .collect();
-        if !restored.is_empty() {
-            editor.open_outputs = restored;
         }
     }
 }
@@ -320,31 +265,5 @@ mod tests {
         let v = none.view(None);
         assert_eq!(v.system, None);
         assert!(!v.busy);
-    }
-
-    #[test]
-    fn restore_plan_reopens_outputs_ambient_and_camera() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("room.lumap.toml");
-        let mut proj = lumap_core::project::demo_project();
-        proj.outputs[0].placement = Some(lumap_core::project::Placement {
-            monitor: "DISPLAY2".into(),
-            x: 1920,
-            y: 0,
-        });
-        proj.camera.device = "Camo Virtual Camera".into();
-        proj.save(&path).unwrap();
-
-        let loaded = lumap_core::project::Project::load(&path).unwrap();
-        let plan = RestorePlan::from_saved(&path, &loaded, 21.5);
-        assert_eq!(plan.outputs, vec![loaded.outputs[0].id.clone()]);
-        assert_eq!(plan.camera.as_deref(), Some("Camo Virtual Camera"));
-        assert!((plan.ambient_hour - 21.5).abs() < 1e-9);
-
-        let mut editor = super::super::Editor::open(&path).unwrap();
-        apply_restore_plan(&mut editor, &plan);
-        assert_eq!(editor.open_outputs, vec![loaded.outputs[0].id.clone()]);
-        assert!(editor.show_mode);
-        assert_eq!(editor.ambient_hour, Some(21.5));
     }
 }

@@ -7,16 +7,12 @@
 // Normal Windows launches never open a companion console window.
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-mod autosave;
 mod cli;
 mod editor;
 mod logging;
-pub mod mappings;
-mod recover;
-mod settings;
 mod theme;
-mod update;
-mod watchdog;
+pub use lumap_session::mappings;
+pub(crate) use lumap_session::{autosave, recover, settings, update, watchdog};
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -180,8 +176,11 @@ enum Command {
     /// Run a stdio MCP server forwarding Companion tool calls to a running lumap Remote server.
     McpCompanion {
         /// Host:port (or http:// URL) of the running lumap Phone Remote server.
-        #[arg(long, default_value = "127.0.0.1:9001")]
+        #[arg(long, default_value = "127.0.0.1:8080")]
         remote: String,
+        /// Optional bearer token (defaults to `LUMAP_REMOTE_TOKEN` or `?token=` in URL).
+        #[arg(long)]
+        token: Option<String>,
     },
     /// Claude room assistant CLI (`fix-scan`, `chat`, `eval`, `prompts`).
     Assistant(cli::AssistantArgs),
@@ -268,7 +267,9 @@ fn main() -> ExitCode {
             out,
             baked_warp,
         }) => cli::export_stage(&project, &out, baked_warp),
-        Some(Command::McpCompanion { remote }) => cli::mcp_companion(&remote),
+        Some(Command::McpCompanion { remote, token }) => {
+            cli::mcp_companion(&remote, token.as_deref())
+        }
         Some(Command::Assistant(assistant)) => cli::assistant(&assistant),
     };
     match result {

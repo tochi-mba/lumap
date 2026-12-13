@@ -4,8 +4,11 @@ use lumap_core::geom::Vec2;
 /// Shadow thresholds.
 #[derive(Debug, Clone, Copy)]
 pub struct ShadowSettings {
+    /// Observed-to-expected brightness ratio below which a pixel counts as shadowed.
     pub ratio: f64,
+    /// Minimum grey-level drop below expected brightness.
     pub margin: u8,
+    /// Minimum connected shadow component area in pixels.
     pub min_area: u32,
 }
 impl Default for ShadowSettings {
@@ -81,14 +84,14 @@ fn clean_blobs(mut clean: Gray, min_area: u32) -> Gray {
                     let j = yy as usize * clean.width as usize + xx as usize;
                     if clean.data[j] > 0 && !seen[j] {
                         seen[j] = true;
-                        stack.push(j)
+                        stack.push(j);
                     }
                 }
             }
         }
         if blob.len() < min_area as usize {
             for i in blob {
-                clean.data[i] = 0
+                clean.data[i] = 0;
             }
         }
     }

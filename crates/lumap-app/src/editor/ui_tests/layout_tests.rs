@@ -15,13 +15,13 @@ fn step_tabs_and_step4_subtabs_fit_1280x720_without_overflow() {
     crate::theme::apply(&h.ctx);
     h.run_steps(3);
 
-    for tab in ["1 Setup", "2 Map", "3 Content", "4 Show"] {
-        step(&mut h, tab);
+    for tab in ["Rig", "Design", "Ambient", "Interactive", "Perform"] {
+        workspace(&mut h, tab);
         let r = h.get_by_label(tab).rect();
         assert!(r.max.x <= 1280.5 && r.max.y <= 720.5, "{tab} out of bounds");
     }
 
-    for subtab in ["Show", "Room", "Interactive", "Control"] {
+    for subtab in ["Show", "Control"] {
         h.get_by_role_and_label(Role::Button, subtab).scroll_to_me();
         settle(&mut h);
         h.get_by_role_and_label(Role::Button, subtab).click();
@@ -29,18 +29,18 @@ fn step_tabs_and_step4_subtabs_fit_1280x720_without_overflow() {
         let r = h.get_by_role_and_label(Role::Button, subtab).rect();
         assert!(
             r.min.x >= 0.0 && r.max.x <= 1280.5 && r.max.y <= 720.5,
-            "Step 4 sub-tab {subtab} overflowed 1280x720"
+            "Perform sub-tab {subtab} overflowed 1280x720"
         );
     }
 
-    // Selecting a surface in Step 4 reveals the `← Back to Show` breadcrumb.
+    // Selecting a surface in Perform preserves the deck and offers an Edit in Design chip.
     h.state_mut().editor.selection = Selection::Surface {
         id: "wall-left".into(),
         mask: None,
     };
     settle(&mut h);
-    assert!(h.query_by_label("← Back to Show").is_some());
-    click(&mut h, "← Back to Show");
+    assert!(h.query_by_label("Edit in Design").is_some());
+    click(&mut h, "Clear");
     assert_eq!(h.state().editor.selection, Selection::None);
 }
 
@@ -64,11 +64,11 @@ fn coach_bar_and_status_quick_actions_work() {
     click(&mut h, snap_label);
     assert_ne!(h.state().canvas.handles.snap, initial_snap);
 
-    // Clicking OSC pill opens Step 4 Control tab.
+    // Clicking OSC pill opens Perform Control tab.
     click(&mut h, "OSC off");
     assert_eq!(
-        h.state().panels.step,
-        crate::editor::panels::shell::Step::Show
+        h.state().panels.workspace,
+        crate::editor::panels::shell::Workspace::Perform
     );
     assert_eq!(
         h.state().panels.show_tab,
@@ -90,8 +90,8 @@ fn responsive_steps_and_dialogs_fit_800x500_900x640_1024x680() {
     let _settings = settings_guard();
     for (w, h_px) in [(800.0, 500.0), (900.0, 640.0), (1024.0, 680.0)] {
         let mut h = harness_sized(Editor::new(demo_project(), None), w, h_px);
-        for tab in ["1 Setup", "2 Map", "3 Content", "4 Show"] {
-            step(&mut h, tab);
+        for tab in ["Rig", "Design", "Ambient", "Interactive", "Perform"] {
+            workspace(&mut h, tab);
             let r = h.get_by_label(tab).rect();
             assert!(
                 r.min.x >= 0.0 && r.max.x <= w + 1.0 && r.max.y <= h_px + 1.0,
@@ -182,7 +182,7 @@ fn clicking_snow_that_settles_creates_full_frame_room_layer_and_low_fps_scan_sta
     let mut project = demo_project();
     project.surfaces.clear();
     let mut h = harness(Editor::new(project, None));
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     click(&mut h, "Snow that settles");
 
     let e = &h.state().editor;
@@ -190,7 +190,7 @@ fn clicking_snow_that_settles_creates_full_frame_room_layer_and_low_fps_scan_sta
     let surf = &e.project.surfaces[0];
     assert_eq!(
         surf.warp,
-        lumap_core::warp::WarpKind::Quad(lumap_core::warp::Quad::full_frame())
+        WarpKind::Quad(lumap_core::warp::Quad::full_frame())
     );
     let src = e.project.source(&surf.source).unwrap();
     assert!(matches!(
@@ -202,6 +202,7 @@ fn clicking_snow_that_settles_creates_full_frame_room_layer_and_low_fps_scan_sta
     ));
 
     // Low editor FPS (e.g. 8 fps) should warn & pause previews rather than blocking Scan.
+    h.state_mut().pace = crate::editor::pace::Pace::default();
     let mut at = std::time::Instant::now();
     for _ in 0..25 {
         h.state_mut().pace.begin(at, false);
@@ -231,19 +232,22 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
     settle(&mut h);
 
     assert!(h.state().editor.open_outputs.is_empty());
+    click(&mut h, "Output: Off");
     click(&mut h, "Show on wall");
     assert!(!h.state().editor.open_outputs.is_empty());
-    assert!(h.query_by_label("Projector on").is_some());
+    assert!(h.query_by_label("PREVIEW WINDOW").is_some());
 
-    click(&mut h, "Projector on");
+    click(&mut h, "Close projectors");
+    click(&mut h, "Close output menu");
     assert!(h.state().editor.open_outputs.is_empty());
-    assert!(h.query_by_label("Show on wall").is_some());
+    assert!(h.query_by_label("Output: Off").is_some());
 
     // Two-display check: unplaced outputs automatically place onto free displays when opened.
     let mut project = demo_project();
     project.outputs[0].placement = None;
     project.outputs[1].placement = None;
     let mut placed_h = harness(Editor::new(project, None));
+    click(&mut placed_h, "Output: Off");
     click(&mut placed_h, "Show on wall");
     assert!(!placed_h.state().editor.open_outputs.is_empty());
     assert!(placed_h
@@ -253,8 +257,9 @@ fn top_bar_projector_toggle_and_layer_order_buttons_work() {
         .outputs
         .iter()
         .any(|o| o.placement.is_some()));
+    assert!(placed_h.query_by_label("LIVE: Disp 2").is_some());
 
-    step(&mut h, "2 Map");
+    design_surfaces(&mut h);
     click(&mut h, "right");
     let top_before = h
         .state()
@@ -289,6 +294,7 @@ fn stale_disconnected_placement_auto_replaces_onto_free_projector_and_single_dis
         y: 0,
     });
     let mut h = harness(Editor::new(project, None));
+    click(&mut h, "Output: Off");
     click(&mut h, "Show on wall");
     assert_eq!(
         h.state().editor.project.outputs[0]
@@ -305,19 +311,21 @@ fn stale_disconnected_placement_auto_replaces_onto_free_projector_and_single_dis
     let mut single_h = harness(Editor::new(single_project, None));
     single_h.state_mut().monitors.truncate(1);
     settle(&mut single_h);
+    click(&mut single_h, "Output: Off");
     click(&mut single_h, "Show on wall");
     assert!(
         single_h.state().editor.status.contains("Win+P"),
         "expected Win+P guidance, got {:?}",
         single_h.state().editor.status
     );
+    assert!(single_h.query_by_label("PREVIEW WINDOW").is_some());
 }
 
 #[test]
 fn right_inspector_and_top_bar_do_not_clip_at_1024x680() {
     let _settings = settings_guard();
     let mut h = harness_sized(Editor::new(demo_project(), None), 1024.0, 680.0);
-    step(&mut h, "3 Content");
+    design_library(&mut h);
     let first_surf = h.state().editor.project.surfaces[0].id.clone();
     h.state_mut().editor.selection = Selection::Surface {
         id: first_surf,
@@ -331,4 +339,411 @@ fn right_inspector_and_top_bar_do_not_clip_at_1024x680() {
             "{label} clipped horizontally at 1024x680: {r:?}"
         );
     }
+}
+
+#[test]
+fn five_workspace_top_bar_is_single_row_at_800x500_1280x760_and_4k() {
+    let _settings = settings_guard();
+    for (w, h_px) in [
+        (800.0, 500.0),
+        (1280.0, 760.0),
+        (1400.0, 900.0),
+        (3840.0, 2160.0),
+    ] {
+        let h = harness_sized(Editor::new(demo_project(), None), w, h_px);
+        let tabs: Vec<(&str, egui::Rect)> = ["Rig", "Design", "Ambient", "Interactive", "Perform"]
+            .into_iter()
+            .map(|lbl| (lbl, h.get_by_label(lbl).rect()))
+            .collect();
+        let top_y = tabs[0].1.center().y;
+        assert!(
+            tabs[0].1.max.y <= 43.0,
+            "{w}x{h_px}: top bar taller than 40px ({:?})",
+            tabs[0].1
+        );
+        for (lbl, rect) in &tabs {
+            assert!(
+                (rect.center().y - top_y).abs() <= 2.0,
+                "{w}x{h_px}: {lbl} wrapped off single row: {rect:?}"
+            );
+            assert!(rect.max.x <= w + 0.5, "{w}x{h_px}: {lbl} clipped");
+        }
+        let perform_right = tabs.last().unwrap().1.max.x;
+        for ctrl in ["Menu", "Go live", "Output: Off"] {
+            let r = h.get_by_label(ctrl).rect();
+            assert!(
+                (r.center().y - top_y).abs() <= 2.0,
+                "{w}x{h_px}: {ctrl} wrapped off single row: {r:?}"
+            );
+            assert!(
+                r.min.x >= perform_right - 0.5,
+                "{w}x{h_px}: {ctrl} ({r:?}) overlaps Perform tab (max.x={perform_right})"
+            );
+            assert!(r.max.x <= w + 0.5, "{w}x{h_px}: {ctrl} clipped");
+        }
+    }
+}
+
+#[test]
+fn copilot_drawer_slides_over_without_shrinking_canvas() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    let canvas_before = h.state().canvas.last_rect.unwrap().width();
+
+    click(&mut h, "Co-Pilot");
+    assert!(h.state().live.assistant.open);
+    assert!(h.query_by_label("Lumap Co-Pilot").is_some());
+    assert!(h.query_by_label("Close Co-Pilot").is_some());
+    let canvas_with_drawer = h.state().canvas.last_rect.unwrap().width();
+    assert!(
+        (canvas_before - canvas_with_drawer).abs() < 0.5,
+        "Co-Pilot drawer must overlay instead of shrinking canvas: before={canvas_before}, after={canvas_with_drawer}"
+    );
+
+    click(&mut h, "Close Co-Pilot");
+    assert!(!h.state().live.assistant.open);
+}
+
+#[test]
+fn ctrl_number_switches_workspaces_and_preserves_whole_room() {
+    use crate::editor::canvas::CanvasView;
+    use crate::editor::panels::shell::Workspace;
+
+    let _settings = settings_guard();
+
+    let mut h = harness(Editor::new(demo_project(), None));
+    let left = h.state().editor.project.outputs[0].id.clone();
+    let scan = crate::editor::wall::tests::leaning_scan(&left);
+    h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
+    h.state_mut().editor.scans.put(scan);
+    design_surfaces(&mut h);
+    h.state_mut().canvas.view = CanvasView::WholeRoom;
+    settle(&mut h);
+
+    for (key, expected) in [
+        (Key::Num1, Workspace::Rig),
+        (Key::Num2, Workspace::Design),
+        (Key::Num3, Workspace::Ambient),
+        (Key::Num4, Workspace::Interactive),
+        (Key::Num5, Workspace::Perform),
+    ] {
+        h.key_press_modifiers(Modifiers::COMMAND, key);
+        settle(&mut h);
+        assert_eq!(h.state().panels.workspace, expected);
+        assert_eq!(
+            h.state().canvas.view,
+            CanvasView::WholeRoom,
+            "switching to {expected:?} must preserve WholeRoom view"
+        );
+    }
+}
+
+#[test]
+fn canvas_selection_does_not_hijack_ambient_interactive_or_perform_right_rails() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+
+    for (ws_label, expected_control) in [
+        ("Ambient", "Room Lamp"),
+        ("Interactive", "Enable AI Companion"),
+        ("Perform", "Store this look"),
+    ] {
+        workspace(&mut h, ws_label);
+        assert!(
+            h.query_all_by_label(expected_control).next().is_some(),
+            "{ws_label} right rail was hijacked (missing `{expected_control}`)"
+        );
+        assert!(h.query_by_label("Edit in Design").is_some());
+    }
+
+    click(&mut h, "Edit in Design");
+    assert_eq!(
+        h.state().panels.workspace,
+        crate::editor::panels::shell::Workspace::Design
+    );
+}
+
+#[test]
+fn starter_and_studio_mode_toggle_persists_to_settings() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    assert_eq!(h.state().panels.ui_mode, crate::settings::UiMode::Starter);
+
+    click(&mut h, "Studio");
+    assert_eq!(h.state().panels.ui_mode, crate::settings::UiMode::Studio);
+    assert_eq!(
+        crate::settings::Settings::load().ui_mode,
+        crate::settings::UiMode::Studio
+    );
+
+    click(&mut h, "Starter");
+    assert_eq!(h.state().panels.ui_mode, crate::settings::UiMode::Starter);
+    assert_eq!(
+        crate::settings::Settings::load().ui_mode,
+        crate::settings::UiMode::Starter
+    );
+}
+
+#[test]
+fn output_pill_reports_honest_states_and_popover_controls() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    assert!(h.query_by_label("Output: Off").is_some());
+
+    // Open on single floating preview -> PREVIEW WINDOW (never LIVE fullscreen).
+    h.state_mut().monitors.truncate(1);
+    settle(&mut h);
+    click(&mut h, "Output: Off");
+    click(&mut h, "Show on wall");
+    assert!(h.query_by_label("PREVIEW WINDOW").is_some());
+
+    // Reconnect DISPLAY2 and place left onto it -> LIVE: Disp 2.
+    h.state_mut().monitors = monitors();
+    let disp2 = h.state().monitors[1].clone();
+    h.state_mut().editor.place_output("left", Some(&disp2));
+    settle(&mut h);
+    assert!(h.query_by_label("LIVE: Disp 2").is_some());
+
+    // Test Card & Identify inside popover.
+    click(&mut h, "Identify (1, 2, 3)");
+    assert!(h.state().editor.identify_until.is_some());
+    click(&mut h, "Test Card");
+    assert_eq!(
+        h.state().editor.project.output("left").unwrap().overlay,
+        Some(lumap_core::project::Overlay::Grid)
+    );
+    click(&mut h, "Test Card");
+    assert_eq!(
+        h.state().editor.project.output("left").unwrap().overlay,
+        None
+    );
+
+    // Unplug DISPLAY2 while left stays assigned -> DISCONNECTED.
+    h.state_mut().monitors.truncate(1);
+    settle(&mut h);
+    assert!(h.query_by_label("DISCONNECTED").is_some());
+
+    // Engage Hold Wall (on placed restored monitor) -> HOLDING WALL; Blackout overrides -> BLACKOUT.
+    h.state_mut().monitors = monitors();
+    settle(&mut h);
+    click(&mut h, "Hold Wall");
+    assert!(h.query_by_label("HOLDING WALL").is_some());
+    click(&mut h, "Blackout wall");
+    assert!(h
+        .query_by_role_and_label(Role::Button, "BLACKOUT")
+        .is_some());
+}
+
+#[test]
+fn hold_wall_freezes_output_scene_until_push_to_wall_fade() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    click(&mut h, "Output: Off");
+    click(&mut h, "Show on wall");
+    let baseline = h.state_mut().editor.output_scene("left").unwrap();
+    let surf_id = h.state().editor.project.surfaces_for_output("left")[0]
+        .id
+        .clone();
+
+    click(&mut h, "Hold Wall");
+    assert!(h.state().editor.stage.wall_held);
+
+    // Edit the live canvas (turn off visibility of surface 0 on left) while wall is held.
+    let sid = surf_id;
+    h.state_mut().editor.edit(move |p| {
+        if let Some(s) = p.surface_mut(&sid) {
+            s.visible = false;
+        }
+    });
+    let live_now = crate::editor::scene_for(&mut h.state_mut().editor, "left").unwrap();
+    let held_now = h.state_mut().editor.output_scene("left").unwrap();
+    assert_ne!(
+        live_now.draws.len(),
+        baseline.draws.len(),
+        "live canvas should reflect private edit"
+    );
+    assert_eq!(
+        held_now.draws.len(),
+        baseline.draws.len(),
+        "output_scene must remain frozen while Hold Wall is active"
+    );
+
+    // Push to Wall (Fade) publishes the pending edit and stamps last_push_fade_at.
+    click(&mut h, "Push to Wall (Fade)");
+    assert!(h.state().editor.stage.last_push_fade_at.is_some());
+    let pushed_now = h.state_mut().editor.output_scene("left").unwrap();
+    assert_eq!(pushed_now.draws.len(), live_now.draws.len());
+}
+
+#[test]
+fn stage_view_click_monitor_assigns_projector_and_shows_optical_blends() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Rig");
+    assert!(h.state().canvas.is_stage());
+    assert_eq!(h.state().canvas.stage_monitor_rects.len(), 2);
+
+    // Clicking the second monitor assigns the first unplaced projector ("left") onto DISPLAY2.
+    let disp2_rect = h.state().canvas.stage_monitor_rects[1].1;
+    click_at(&mut h, disp2_rect.center());
+    assert_eq!(h.state().editor.selection, Selection::Output("left".into()));
+    assert_eq!(
+        h.state()
+            .editor
+            .project
+            .output("left")
+            .unwrap()
+            .placement
+            .as_ref()
+            .map(|p| p.monitor.as_str()),
+        Some("DISPLAY2")
+    );
+
+    // Assigning right onto DISPLAY1 creates adjacent extended monitors -> Suggest blends sets 12% seams.
+    h.state_mut().editor.selection = Selection::Output("right".into());
+    settle(&mut h);
+    let disp1_rect = h.state().canvas.stage_monitor_rects[0].1;
+    click_at(&mut h, disp1_rect.center());
+    h.state_mut()
+        .editor
+        .project
+        .output_mut("left")
+        .unwrap()
+        .blend = lumap_core::blend::EdgeBlend::none();
+    h.state_mut()
+        .editor
+        .project
+        .output_mut("right")
+        .unwrap()
+        .blend = lumap_core::blend::EdgeBlend::none();
+    settle(&mut h);
+    click(&mut h, "Suggest blends");
+    assert!(
+        (h.state()
+            .editor
+            .project
+            .output("right")
+            .unwrap()
+            .blend
+            .right
+            .width
+            - 0.12)
+            .abs()
+            < 1e-6
+    );
+    assert!(
+        (h.state()
+            .editor
+            .project
+            .output("left")
+            .unwrap()
+            .blend
+            .left
+            .width
+            - 0.12)
+            .abs()
+            < 1e-6
+    );
+}
+
+#[test]
+fn gamma_bracket_keys_target_selected_output_first() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Rig");
+    h.state_mut().canvas.output = Some("left".into());
+    h.state_mut().editor.selection = Selection::Output("right".into());
+    settle(&mut h);
+
+    let left_before = h.state().editor.project.output("left").unwrap().blend.gamma;
+    let right_before = h
+        .state()
+        .editor
+        .project
+        .output("right")
+        .unwrap()
+        .blend
+        .gamma;
+    h.key_press_modifiers(Modifiers::ALT, Key::CloseBracket);
+    settle(&mut h);
+
+    assert!(
+        (h.state()
+            .editor
+            .project
+            .output("right")
+            .unwrap()
+            .blend
+            .gamma
+            - right_before
+            - 0.05)
+            .abs()
+            < 1e-9
+    );
+    assert!(
+        (h.state().editor.project.output("left").unwrap().blend.gamma - left_before).abs() < 1e-9
+    );
+}
+
+#[test]
+fn settings_window_scrolls_unconditionally_at_1280x760() {
+    let _settings = settings_guard();
+    let mut h = harness_sized(Editor::new(demo_project(), None), 1280.0, 760.0);
+    menu(&mut h, "Menu", "Settings…");
+    let close_rect = h.get_by_label("Close settings").rect();
+    assert!(
+        close_rect.max.y <= 760.0,
+        "Close settings button clipped at 1280x760: {close_rect:?}"
+    );
+    click(&mut h, "Close settings");
+    assert!(!h.state().panels.settings_open);
+}
+
+#[test]
+fn welcome_3_paths_dedup_demo_snow_on_wall_and_unsaved_new_room() {
+    use crate::editor::panels::{shell::Workspace, DesignTab};
+
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().panels.home = true;
+    settle(&mut h);
+    assert!(h.query_by_label("Start from the demo").is_some());
+    assert!(h.query_by_label("1-Projector Demo").is_some());
+    assert!(h.query_by_label("New Empty Room").is_some());
+    assert!(
+        h.query_by_label("Continue editing Two projector demo")
+            .is_none(),
+        "fresh demo launch must not duplicate Continue + Start demo"
+    );
+
+    // Clicking New Empty Room when dirty prompts Unsaved changes and stays on Home on Cancel.
+    h.state_mut().editor.dirty = true;
+    settle(&mut h);
+    click(&mut h, "New Empty Room");
+    assert!(h.query_by_label("Unsaved changes").is_some());
+    assert!(h.state().panels.home);
+    click(&mut h, "Cancel");
+    assert!(h.state().panels.home);
+    assert!(!h.state().editor.project.outputs.is_empty());
+
+    // Discarding proceeds to a clean blank room and enters the editor.
+    click(&mut h, "New Empty Room");
+    click(&mut h, "Create without saving");
+    assert!(!h.state().panels.home);
+    assert!(h.state().editor.project.outputs.is_empty());
+
+    // From a 0-output Welcome screen, Snow on wall auto-creates an output and lands in Design Library.
+    h.state_mut().panels.home = true;
+    settle(&mut h);
+    click(&mut h, "Snow on wall");
+    assert!(!h.state().panels.home);
+    assert_eq!(h.state().editor.project.outputs.len(), 1);
+    assert_eq!(h.state().panels.workspace, Workspace::Design);
+    assert_eq!(h.state().panels.design_tab, DesignTab::Library);
 }

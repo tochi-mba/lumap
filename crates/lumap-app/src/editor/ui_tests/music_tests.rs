@@ -2,14 +2,14 @@
 
 #![allow(clippy::unwrap_used, clippy::float_cmp, clippy::too_many_lines)]
 
-use super::super::jukebox::Jukebox;
-use super::super::showmaker::ShowMaker;
 use super::super::LumapApp;
 use super::*;
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use egui_kittest::Harness;
 use lumap_core::project::demo_project;
+use lumap_session::jukebox::Jukebox;
+use lumap_session::showmaker::ShowMaker;
 use lumap_sources::audio::player::FakeOut;
 use lumap_sources::audio::FakeEar;
 use std::path::PathBuf;
@@ -22,7 +22,7 @@ fn on_show() -> (Harness<'static, LumapApp>, FakeOut) {
     let mut h = harness(Editor::new(demo_project(), None));
     h.state_mut().editor.jukebox = Jukebox::new(Arc::new(out.clone()));
     h.state_mut().editor.maker = ShowMaker::new(Arc::new(FakeEar::default()));
-    step(&mut h, "4 Show");
+    workspace(&mut h, "Perform");
     (h, out)
 }
 
@@ -213,14 +213,14 @@ fn a_cue_is_told_to_go_on_by_itself_and_the_check_names_missing_songs() {
     assert_eq!(h.state().editor.project.cues[0].follow_seconds, None);
     // Songs whose files are gone are named before going live, with the way to the music.
     add_songs(&mut h, &["sunrise.flac"]);
-    step(&mut h, "1 Setup");
+    workspace(&mut h, "Rig");
     click(&mut h, "Go live");
     assert!(h
         .query_by_label("The music has lost a file: sunrise")
         .is_some());
     click(&mut h, "Open the music");
     assert_eq!(
-        h.state().panels.step,
-        crate::editor::panels::shell::Step::Show
+        h.state().panels.workspace,
+        crate::editor::panels::shell::Workspace::Perform
     );
 }

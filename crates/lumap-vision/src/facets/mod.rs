@@ -7,16 +7,23 @@ use lumap_core::geom::Vec2;
 /// A coherent photographed face.
 #[derive(Debug, Clone)]
 pub struct Facet {
+    /// Closed clockwise boundary polygon in projector pixels.
     pub outline: Vec<Vec2>,
+    /// Area in projector square pixels.
     pub area: f64,
+    /// Mean RGB colour across the facet.
     pub mean: [u8; 3],
+    /// Luminance/colour flatness score in `0..=1`.
     pub flatness: f64,
 }
 /// Region-growing controls.
 #[derive(Debug, Clone, Copy)]
 pub struct FacetSettings {
+    /// Colour quantisation bucket width for region growing.
     pub color_tolerance: f64,
+    /// Minimum pixel area to keep a region.
     pub min_area: f64,
+    /// Gradient boundary weight.
     pub edge_weight: f64,
 }
 impl Default for FacetSettings {
@@ -84,7 +91,7 @@ pub fn segment(photo: &Rgba, corr: Option<&[[f32; 2]]>, s: &FacetSettings) -> Ve
                 m.get(i)
                     .is_some_and(|p| p[0].is_finite() && p[1].is_finite())
             }) {
-                valid += 1
+                valid += 1;
             }
         }
         let mean = sum.map(|v| (v / ids.len() as u64) as u8);
