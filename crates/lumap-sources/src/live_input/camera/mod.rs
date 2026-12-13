@@ -116,7 +116,7 @@ pub trait CameraBackend: Send + Sync {
 
 /// Combined platform backend routing `actioncam://` keys to [`ActionCamBackend`] and all
 /// other camera devices to [`FfmpegCamera`].
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct CompositeCameraBackend {
     ffmpeg: FfmpegCamera,
     actioncam: ActionCamBackend,

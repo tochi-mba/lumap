@@ -43,7 +43,7 @@ pub struct FramingCheck {
 pub struct WalkaroundSpot {
     /// Unique spot identifier (`"spot-1"`, etc.).
     pub id: String,
-    /// Human-readable label (`"Front -35Â°"`, etc.).
+    /// Human-readable label (`"Front, 35 degrees left"`, etc.).
     pub label: String,
     /// Nominal room azimuth in degrees relative to the projector axis (`-90..=+90`).
     pub azimuth_deg: f32,
@@ -68,7 +68,7 @@ pub struct WalkaroundSpot {
 pub struct NextPoseSuggestion {
     /// Suggested azimuth angle in degrees (`-60..=+60`).
     pub azimuth_deg: f32,
-    /// Plain description (`"Move left (~-35Â°)"`, etc.).
+    /// Plain description (`"Walk to your left (about 35 degrees around)"`, etc.).
     pub label: String,
     /// Why this next pose reduces doubt / unseen surfaces.
     pub reason: String,
@@ -260,7 +260,7 @@ impl WalkaroundState {
         self.preview.rebuild_from_spots(&self.spots, &suggestion);
         self.next_pose = Some(suggestion.clone());
         self.status = format!(
-            "{} spot(s) scanned Â· {}",
+            "{} spot(s) scanned - next: {}",
             self.spots.len(),
             suggestion.label
         );
@@ -389,7 +389,7 @@ pub fn suggest_next_pose(spots: &[WalkaroundSpot]) -> NextPoseSuggestion {
     if spots.is_empty() {
         return NextPoseSuggestion {
             azimuth_deg: 0.0,
-            label: "Front center (0Â°)".into(),
+            label: "Stand in front of the wall, facing it".into(),
             reason: "Scan straight-on first so every surface has a crisp baseline.".into(),
             doubt_fraction: 1.0,
         };
@@ -431,20 +431,26 @@ pub fn suggest_next_pose(spots: &[WalkaroundSpot]) -> NextPoseSuggestion {
         .unwrap_or(35.0);
 
     let dir = if best_az < -5.0 {
-        "Move left"
+        "Walk to your left"
     } else if best_az > 5.0 {
-        "Move right"
+        "Walk to your right"
     } else {
-        "Return near center"
+        "Go back to the middle"
     };
 
     NextPoseSuggestion {
         azimuth_deg: best_az,
-        label: format!("{dir} (~{best_az:+.0}Â°)"),
+        label: format!("{dir} (about {:.0} degrees around)", best_az.abs()),
         reason: format!(
-            "{:.0}% of projector grid has < 2 views; a {:+.0}Â° spot resolves side occlusion and depth.",
+            "{:.0}% of the wall has only been seen from one place. One more photo from {} lets lumap see around objects and judge depth.",
             doubt_fraction * 100.0,
-            best_az
+            if best_az < -5.0 {
+                "the left"
+            } else if best_az > 5.0 {
+                "the right"
+            } else {
+                "the middle"
+            }
         ),
         doubt_fraction,
     }
