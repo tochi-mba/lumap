@@ -271,33 +271,58 @@ fn seat_row(ui: &mut egui::Ui, editor: &mut Editor, wk: &mut WalkaroundState) {
     });
 }
 
+/// How a legend entry is drawn.
+#[derive(Clone, Copy)]
+enum Mark {
+    Dot,
+    Ring,
+    Line,
+}
+
 /// What every mark in the room map means.
 fn legend(ui: &mut egui::Ui) {
-    let item = |ui: &mut egui::Ui, col: Color32, ring: bool, text: &str| {
+    let item = |ui: &mut egui::Ui, col: Color32, mark: Mark, text: &str| {
         let (r, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-        if ring {
-            ui.painter()
-                .circle_stroke(r.center(), 4.0, Stroke::new(1.5, col));
-        } else {
-            ui.painter().circle_filled(r.center(), 4.0, col);
+        match mark {
+            Mark::Dot => {
+                ui.painter().circle_filled(r.center(), 4.0, col);
+            }
+            Mark::Ring => {
+                ui.painter()
+                    .circle_stroke(r.center(), 4.0, Stroke::new(1.5, col));
+            }
+            Mark::Line => {
+                ui.painter()
+                    .line_segment([r.left_center(), r.right_center()], Stroke::new(1.5, col));
+            }
         }
         ui.label(RichText::new(text).small());
     };
     ui.horizontal_wrapped(|ui| {
-        item(ui, crate::theme::SIGNAL, false, "Photo spot");
-        item(ui, crate::theme::WARNING, false, "Your seat");
-        item(ui, GHOST, true, "Go here next");
-        item(ui, PROJECTOR_LINE, false, "Projector light");
+        item(ui, WALL_LINE, Mark::Line, "Wall");
+        item(ui, PROJECTOR_LINE, Mark::Line, "Projector light");
+        item(ui, crate::theme::SIGNAL, Mark::Dot, "Photo spot");
+        item(ui, crate::theme::TEXT, Mark::Ring, "Last photo");
+        item(ui, crate::theme::WARNING, Mark::Dot, "Your seat");
+        item(ui, GHOST, Mark::Ring, "Go here next");
     });
     ui.horizontal_wrapped(|ui| {
-        item(ui, crate::theme::WARNING, false, "Wall seen once");
-        item(ui, crate::theme::SIGNAL, false, "Seen twice");
-        item(ui, crate::theme::INFO, false, "Seen 3+ times");
+        item(ui, crate::theme::WARNING, Mark::Dot, "Wall seen once");
+        item(ui, crate::theme::SIGNAL, Mark::Dot, "Seen twice");
+        item(ui, crate::theme::INFO, Mark::Dot, "Seen 3+ times");
     });
 }
 
 const GHOST: Color32 = Color32::from_rgba_premultiplied(176, 176, 176, 180);
 const PROJECTOR_LINE: Color32 = Color32::from_rgba_premultiplied(99, 132, 168, 110);
+const WALL_LINE: Color32 = Color32::from_rgba_premultiplied(150, 150, 150, 150);
+/// The wall's corners in the room map's own units.
+const WALL_CORNERS: [[f32; 3]; 4] = [
+    [-1.1, 0.7, 0.0],
+    [1.1, 0.7, 0.0],
+    [1.1, -0.7, 0.0],
+    [-1.1, -0.7, 0.0],
+];
 
 fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
     let w = ui.available_width().clamp(160.0, 320.0);
@@ -338,19 +363,17 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
         painter.circle_filled(to_px(pt), 2.2, color);
     }
 
-    // Projector light: lines from the projector onto the wall corners.
+    // The wall as an outline, and the projector's light reaching its corners.
     let proj_origin = to_px([0.0, 0.25, 2.2]);
-    for c in [
-        [-1.1, 0.7, 0.0],
-        [1.1, 0.7, 0.0],
-        [1.1, -0.7, 0.0],
-        [-1.1, -0.7, 0.0],
-    ] {
-        painter.line_segment([proj_origin, to_px(c)], Stroke::new(1.0, PROJECTOR_LINE));
+    for (i, c) in WALL_CORNERS.iter().enumerate() {
+        let next = WALL_CORNERS[(i + 1) % WALL_CORNERS.len()];
+        painter.line_segment([to_px(*c), to_px(next)], Stroke::new(1.0, WALL_LINE));
+        painter.line_segment([proj_origin, to_px(*c)], Stroke::new(1.0, PROJECTOR_LINE));
     }
 
-    // Photo spots and seats.
-    for (_, pos, _, is_seat) in &wk.preview.frustums {
+    // Photo spots and seats; the newest photo wears a ring so "where I just stood" is clear.
+    let newest = wk.preview.frustums.len().saturating_sub(1);
+    for (i, (_, pos, _, is_seat)) in wk.preview.frustums.iter().enumerate() {
         let p = to_px(*pos);
         let col = if *is_seat {
             crate::theme::WARNING
@@ -359,6 +382,9 @@ fn draw_3d_preview(ui: &mut egui::Ui, wk: &mut WalkaroundState) {
         };
         painter.circle_filled(p, 4.5, col);
         painter.line_segment([p, to_px([0.0, 0.0, 0.0])], Stroke::new(1.0, col));
+        if i == newest {
+            painter.circle_stroke(p, 7.5, Stroke::new(1.5, crate::theme::TEXT));
+        }
     }
 
     // Where to stand next.

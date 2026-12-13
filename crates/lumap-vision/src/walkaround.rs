@@ -68,7 +68,7 @@ pub struct WalkaroundSpot {
 pub struct NextPoseSuggestion {
     /// Suggested azimuth angle in degrees (`-60..=+60`).
     pub azimuth_deg: f32,
-    /// Plain description (`"Walk to your left (about 35 degrees around)"`, etc.).
+    /// Plain walking directions (`"Walk about 2 big steps to your left, ..."`).
     pub label: String,
     /// Why this next pose reduces doubt / unseen surfaces.
     pub reason: String,
@@ -383,6 +383,26 @@ pub fn check_spot_before_scan(white: &Gray, black: &Gray, lag_samples_ms: &[u32]
     }
 }
 
+/// One big walking step, in degrees around the wall, for a camera about 2 m from it.
+const STEP_DEG: f32 = 21.5;
+
+/// Plain walking directions from the last photo spot (`from` degrees) to the next (`to`).
+fn walk_instruction(from: f32, to: f32) -> String {
+    let turn = to - from;
+    if to.abs() <= 5.0 {
+        return "Go back to the middle, in front of the wall, aim the camera at it, then take \
+                the next photo"
+            .into();
+    }
+    let steps = (turn.abs() / STEP_DEG).round().max(1.0);
+    let side = if turn < 0.0 { "left" } else { "right" };
+    let plural = if steps > 1.0 { "s" } else { "" };
+    format!(
+        "Walk about {steps:.0} big step{plural} to your {side}, aim the camera at the wall, then \
+         take the next photo"
+    )
+}
+
 /// Suggests where to place the single camera next based on covered projector angles and doubt.
 #[must_use]
 pub fn suggest_next_pose(spots: &[WalkaroundSpot]) -> NextPoseSuggestion {
@@ -430,17 +450,10 @@ pub fn suggest_next_pose(spots: &[WalkaroundSpot]) -> NextPoseSuggestion {
         })
         .unwrap_or(35.0);
 
-    let dir = if best_az < -5.0 {
-        "Walk to your left"
-    } else if best_az > 5.0 {
-        "Walk to your right"
-    } else {
-        "Go back to the middle"
-    };
-
+    let from = spots.last().map_or(0.0, |s| s.azimuth_deg);
     NextPoseSuggestion {
         azimuth_deg: best_az,
-        label: format!("{dir} (about {:.0} degrees around)", best_az.abs()),
+        label: walk_instruction(from, best_az),
         reason: format!(
             "{:.0}% of the wall has only been seen from one place. One more photo from {} lets lumap see around objects and judge depth.",
             doubt_fraction * 100.0,
@@ -598,6 +611,37 @@ mod tests {
         let good = check_spot_before_scan(&night_white, &night_black, &[980, 1000, 1020]);
         assert!(good.good_spot, "warnings: {:?}", good.warnings);
         assert_eq!(good.measured_lag_ms, 1000);
+    }
+
+    #[test]
+    fn next_spot_is_given_as_walking_directions() {
+        // From the middle to 35 degrees right is about 1.2 m: two big steps.
+        let right = walk_instruction(0.0, 35.0);
+        assert!(
+            right.starts_with("Walk about 2 big steps to your right"),
+            "{right}"
+        );
+        // From 35 degrees left across to 35 degrees right is further: three steps.
+        let across = walk_instruction(-35.0, 35.0);
+        assert!(
+            across.starts_with("Walk about 3 big steps to your right"),
+            "{across}"
+        );
+        let left = walk_instruction(0.0, -55.0);
+        assert!(
+            left.starts_with("Walk about 3 big steps to your left"),
+            "{left}"
+        );
+        // A short hop is one step, with no plural.
+        let hop = walk_instruction(35.0, 55.0);
+        assert!(
+            hop.starts_with("Walk about 1 big step to your right"),
+            "{hop}"
+        );
+        assert!(walk_instruction(35.0, 0.0).starts_with("Go back to the middle"));
+        for text in [right, across, left, hop] {
+            assert!(text.is_ascii() && text.ends_with("take the next photo"));
+        }
     }
 
     #[test]
