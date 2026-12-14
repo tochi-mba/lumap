@@ -52,6 +52,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **3D illusions**: use their depth (globe, box hole, layered sprite), are round at 16:9, rest when still, fit viewpoints by least squares, and walkaround spots no longer reuse a stale or made-up scan map.
 - The room lamp's one-message colour `/lightbar/rgb` is listed among the OSC addresses; the *Pin a point* tooltip says what a pin really is; a wide Perform window shows one `Master` fader, not two.
 - A made show's *Candlelight* scene puts the library look's own candle on the smaller surfaces and a low hearth glow on the biggest one, instead of a bed of flame everywhere.
+- The Candlelight scene of a made show puts the look's own candle on the small surfaces and a slow hearth on the wall, in place of one fire everywhere.
+- A MIDI controller that is pulled out and plugged in again is opened again by itself, once, and the status line says so.
+- A source shown through a source quad that is simply the whole picture keeps the shape of its surface, so it draws exactly what no quad draws.
+- Dropped audio files join the music at once, and the Music card marks the song that is sounding.
+- Ambient pieces keep to a zone of their surface and can show in several parts of the day; an ambient piece's Settings lead back to Ambient.
+- Room effects carry intensity, audio, clutter and camera settings with parameter addresses, and a controller reaches every projector of a whole-room effect.
 
 ## [0.12.0] - 2026-12-13
 

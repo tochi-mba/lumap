@@ -68,7 +68,8 @@ fn a_tile_goes_on_the_selected_surface_or_on_the_whole_projector() {
 fn filters_narrow_the_library() {
     let mut h = on_content();
     assert!(h.query_by_label("Anniversary").is_some());
-    assert!(h.query_by_label("Romance (1)").is_some());
+    // Hearts and the candle.
+    assert!(h.query_by_label("Romance (2)").is_some());
     click(&mut h, "Looks");
     assert!(h.query_by_label("Anniversary").is_some());
     assert!(h.query_by_label("Grey ramp").is_none());

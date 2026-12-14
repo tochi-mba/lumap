@@ -41,6 +41,17 @@ fn shape_of(project: &Project, surface: &Surface) -> Option<(f64, f64)> {
         .then_some((wide * tall, aspect))
 }
 
+/// Whether `surface` takes a slanted part of its source. A source quad that is simply the whole
+/// of the source is no slant: it draws exactly what no quad does, so it has the same shape.
+fn takes_a_slanted_part(surface: &Surface) -> bool {
+    const WHOLE: [(f64, f64); 4] = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+    surface.source_quad.is_some_and(|quad| {
+        quad.iter()
+            .zip(WHOLE)
+            .any(|(p, (x, y))| (p.x - x).abs() > 1e-9 || (p.y - y).abs() > 1e-9)
+    })
+}
+
 /// How many times as wide as it is tall the place the source `source` is shown in is: the
 /// shape of the largest surface that shows it, measured in the pixels of its output and
 /// allowing for the part of the source the surface crops to (two projectors that each show
@@ -50,7 +61,7 @@ pub fn shown_aspect(project: &Project, source: &str) -> Option<f64> {
     project
         .surfaces
         .iter()
-        .filter(|surface| surface.source == source && surface.source_quad.is_none())
+        .filter(|surface| surface.source == source && !takes_a_slanted_part(surface))
         .filter_map(|surface| shape_of(project, surface))
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, aspect)| aspect)
@@ -140,7 +151,11 @@ mod tests {
         p.surfaces.truncate(1);
         p.surfaces[0].source_quad = Some(half);
         assert_eq!(shown_aspect(&p, "grid"), None);
+        // The whole of the picture as a quad is no slant: the shape is the one no quad gives.
+        p.surfaces[0].source_quad = Some(Quad::full_frame().corners);
+        assert_eq!(shown_aspect(&p, "grid"), Some(still));
         p.surfaces[0].source_quad = None;
+        assert_eq!(shown_aspect(&p, "grid"), Some(still));
         p.surfaces[0].warp = WarpKind::Quad(Quad {
             corners: [Vec2::new(0.5, 0.5); 4],
         });
