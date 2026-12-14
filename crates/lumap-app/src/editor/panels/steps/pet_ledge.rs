@@ -47,6 +47,59 @@ fn projector_to_source(surface: &Surface, crop: Crop, p: [f64; 2]) -> Option<[f6
     Some([crop.x + uv.x * crop.w, crop.y + uv.y * crop.h])
 }
 
+/// Where `surface` shows the source point `p` (the source's own `[0, 1]^2`) on its projector,
+/// in normalised projector coordinates; `None` when that part of the source is not shown.
+fn source_to_projector(surface: &Surface, crop: Crop, p: [f64; 2]) -> Option<[f64; 2]> {
+    let at = Vec2::new(p[0], p[1]);
+    let uv = if let Some(quad) = surface.source_quad {
+        Homography::unit_square_to(quad).ok()?.unmap(at)?
+    } else {
+        if crop.w.abs() < 1e-9 || crop.h.abs() < 1e-9 {
+            return None;
+        }
+        Vec2::new((at.x - crop.x) / crop.w, (at.y - crop.y) / crop.h)
+    };
+    if !(uv.x.is_finite() && uv.y.is_finite()) {
+        return None;
+    }
+    let out = surface.warp.uv_to_output(uv);
+    Some([out.x, out.y])
+}
+
+/// The projector that shows pet source `id` and a mapping both ways between the pet's picture
+/// and that projector, for drawing and dragging its path on the canvas.
+pub struct PetView {
+    /// Output id of the surface that shows the pet.
+    pub output: String,
+    surface: Surface,
+    crop: Crop,
+}
+
+impl PetView {
+    /// The pet's view, when a surface shows it.
+    #[must_use]
+    pub fn of(editor: &Editor, id: &str) -> Option<Self> {
+        let (surface, crop) = surface_showing(editor, id)?;
+        Some(Self {
+            output: surface.output.clone(),
+            surface: surface.clone(),
+            crop,
+        })
+    }
+
+    /// Source point to projector point.
+    #[must_use]
+    pub fn to_projector(&self, p: [f64; 2]) -> Option<[f64; 2]> {
+        source_to_projector(&self.surface, self.crop, p)
+    }
+
+    /// Projector point to source point (`None` off the surface).
+    #[must_use]
+    pub fn to_source(&self, p: [f64; 2]) -> Option<[f64; 2]> {
+        projector_to_source(&self.surface, self.crop, p)
+    }
+}
+
 /// The scanned ledges under the surface that shows pet source `id`, longest walk first, or why
 /// there are none to offer.
 pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static str> {
@@ -79,6 +132,28 @@ pub fn ledge_paths(editor: &Editor, id: &str) -> Result<Vec<LedgePath>, &'static
     }
     found.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.label.cmp(&b.1.label)));
     Ok(found.into_iter().map(|(_, ledge)| ledge).collect())
+}
+
+/// The button that sends Mote over every scanned ledge.
+pub const ROAM_ALL: &str = "Roam every ledge";
+
+/// One path over every ledge: each walked left to right, ledges taken in order of where they
+/// start across the wall, so a patrol roams them all and back by itself.
+#[must_use]
+pub fn roam_path(ledges: &[LedgePath]) -> Vec<[f64; 2]> {
+    let mut runs: Vec<Vec<[f64; 2]>> = ledges
+        .iter()
+        .filter(|l| !l.path.is_empty())
+        .map(|l| {
+            let mut p = l.path.clone();
+            if p.first().map(|a| a[0]) > p.last().map(|b| b[0]) {
+                p.reverse();
+            }
+            p
+        })
+        .collect();
+    runs.sort_by(|a, b| a[0][0].total_cmp(&b[0][0]));
+    runs.concat()
 }
 
 /// The patrol speed slider and the ledge picker of the pet inspector. Returns whether a ledge
@@ -121,6 +196,23 @@ pub fn controls(
     {
         picked = Some(0);
     }
+    let mut roam = false;
+    if ledges.len() > 1
+        && ui
+            .button(ROAM_ALL)
+            .on_hover_text(format!(
+                "One patrol over all {} ledges, left to right and back, hopping across the gaps.",
+                ledges.len()
+            ))
+            .clicked()
+    {
+        roam = true;
+    }
+    if roam {
+        cfg.path = roam_path(&ledges);
+        editor.status = format!("Mote roams {} ledges", ledges.len());
+        return (true, patrol);
+    }
     if ledges.len() > 1 {
         let current = ledges
             .iter()
@@ -145,4 +237,24 @@ pub fn controls(
     cfg.path.clone_from(&ledge.path);
     editor.status = format!("Mote's path follows {}", ledge.label);
     (true, patrol)
+}
+
+#[cfg(test)]
+mod roam_tests {
+    use super::*;
+
+    #[test]
+    fn roaming_walks_every_ledge_left_to_right() {
+        let ledge = |label: &str, path: Vec<[f64; 2]>| LedgePath {
+            label: label.into(),
+            path,
+        };
+        let path = roam_path(&[
+            ledge("Ledge b", vec![[0.9, 0.5], [0.6, 0.5]]),
+            ledge("Ledge a", vec![[0.1, 0.8], [0.4, 0.8]]),
+            ledge("Empty", Vec::new()),
+        ]);
+        assert_eq!(path, vec![[0.1, 0.8], [0.4, 0.8], [0.6, 0.5], [0.9, 0.5]]);
+        assert!(roam_path(&[]).is_empty());
+    }
 }

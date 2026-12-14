@@ -8,6 +8,8 @@
 //! Exposes read/inspect tools (`companion_state`, `companion_zones`, `companion_view`,
 //! `companion_events`) and action tools (`companion_move`, `companion_say`, `companion_card`,
 //! `companion_mood`) so any MCP client can see the room and drive the companion with zero boilerplate.
+//! Set-up tools (`companion_avatar`, `companion_avatar_rig`, `companion_vision`,
+//! `companion_surfaces`, `companion_dead_zones`) live in [`crate::mcp_config`].
 //! The `show` and `studio` profiles ([`McpProfile`]) add tools generated from the canonical
 //! command and query schemas (`?profile=` on the endpoint, `--profile` on the bridge).
 
@@ -124,6 +126,7 @@ pub fn tool_definitions() -> Value {
     ]);
     if let Some(list) = tools.as_array_mut() {
         list.extend(ambient_tool_definitions());
+        list.extend(crate::mcp_config::config_tool_definitions());
     }
     tools
 }
@@ -362,7 +365,8 @@ fn call_tool(
             )),
             Err((_, answer)) => Err(answer.to_string()),
         },
-        other => Err(format!("unknown MCP tool {other:?}")),
+        other => crate::mcp_config::call_config_tool(other, args)
+            .unwrap_or_else(|| Err(format!("unknown MCP tool {other:?}"))),
     }
 }
 
@@ -802,7 +806,7 @@ mod tests {
             .collect();
         assert_eq!(lines.len(), 5);
         assert_eq!(lines[0]["result"]["protocolVersion"], MCP_PROTOCOL_VERSION);
-        assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 10);
+        assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 15);
         assert!(lines[2]["result"]["content"][0]["text"]
             .as_str()
             .unwrap()

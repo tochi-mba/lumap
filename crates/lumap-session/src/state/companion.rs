@@ -10,7 +10,7 @@ use super::Editor;
 use lumap_core::companion::{
     CompanionCard, CompanionCommand, CompanionConfig, CompanionEvent, CompanionEventKind,
     CompanionMood, DeadZone, DeadZoneReason, PlacementResult, SafeMap, SafeSpot, SpeechBubble,
-    COMPANION_SOURCE_ID, PROTOCOL_VERSION,
+    SurfaceShape, COMPANION_SOURCE_ID, PROTOCOL_VERSION,
 };
 use lumap_core::params::ParamValue;
 use lumap_sources::companion::{CompanionFrameSource, CompanionRenderState};
@@ -167,6 +167,17 @@ impl Editor {
             .collect()
     }
 
+    /// True outlines (quads and Bezier edges) of the visible mapped surfaces on `out_id`.
+    #[must_use]
+    pub fn companion_surface_shapes(&self, out_id: &str) -> Vec<SurfaceShape> {
+        self.project
+            .surfaces_for_output(out_id)
+            .into_iter()
+            .filter(|s| s.visible)
+            .map(super::companion_runtime::surface_shape)
+            .collect()
+    }
+
     /// Rebuilds the spatial legibility [`SafeMap`] from the active projector's scan optics, mapped
     /// surface bounding rects, scanned clutter features, and user dead zones.
     pub fn rebuild_companion_safe_map(&mut self) {
@@ -175,7 +186,7 @@ impl Editor {
             self.companion.safe_spots.clear();
             return;
         };
-        let surfaces = self.companion_surface_rects(&out_id);
+        let surfaces = self.companion_surface_shapes(&out_id);
 
         let scan = self.scans.get(&out_id);
         let optics = scan.as_ref().map(|s| s.room_optics());
@@ -190,7 +201,7 @@ impl Editor {
             })
             .unwrap_or_default();
         let map = match &optics {
-            Some(opt) => SafeMap::build_with_clutter(
+            Some(opt) => SafeMap::build_shapes(
                 &self.project.companion,
                 &surfaces,
                 if self.scans.get(&out_id).is_some_and(|s| s.sharp.width > 0) {
@@ -201,7 +212,7 @@ impl Editor {
                 Some((opt.blur.width, opt.blur.height, &opt.light)),
                 &clutter_rects,
             ),
-            None => SafeMap::build_with_clutter(
+            None => SafeMap::build_shapes(
                 &self.project.companion,
                 &surfaces,
                 None,
@@ -225,13 +236,13 @@ impl Editor {
         self.companion.zones_json_cache = None;
     }
 
-    pub(super) fn companion_map_hash(&self, surfaces: &[(String, [f32; 4])]) -> u64 {
+    pub(super) fn companion_map_hash(&self, surfaces: &[SurfaceShape]) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
         let c = &self.project.companion;
-        for (id, r) in surfaces {
-            id.hash(&mut h);
-            for v in r {
+        for s in surfaces {
+            s.id.hash(&mut h);
+            for v in s.bounds.iter().chain(s.outline.iter().flatten()) {
                 v.to_bits().hash(&mut h);
             }
         }

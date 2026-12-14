@@ -137,6 +137,10 @@ pub struct Actions {
     pub pick_companion_avatar: bool,
     /// Export the standardized `lumap.companion.v1` SDK bundle.
     pub export_companion_sdk: bool,
+    /// Pick an image for this part of the companion's animated face.
+    pub pick_companion_rig: Option<steps::companion_rig_ui::RigSlot>,
+    /// Open (`Some(true)`) or close the companion's push-to-talk microphone.
+    pub companion_push_to_talk: Option<bool>,
     /// Start (`Some(true)`) or cancel (`Some(false)`) controller lightbar location scan.
     pub locate_controller: Option<bool>,
     /// Pick an audio file for this ambient piece id.

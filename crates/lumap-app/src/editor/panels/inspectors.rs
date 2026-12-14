@@ -242,8 +242,16 @@ fn workspace_inspector(
             });
         }
         Workspace::Interactive => {
-            ui.heading("Companion");
+            ui.heading(super::steps::residents::HEADING);
             ui.add_space(4.0);
+            let (pets_pill, pets_on) = super::steps::residents::pill(editor);
+            super::steps::controllers::card(
+                ui,
+                super::steps::residents::CREATURES,
+                &pets_pill,
+                pets_on,
+                |ui| super::steps::residents::card(ui, editor),
+            );
             let (comp_pill, comp_on) = super::steps::companion_ui::pill(editor);
             super::steps::controllers::card(ui, "AI Companion", &comp_pill, comp_on, |ui| {
                 super::steps::companion_ui::card(ui, editor, state, comp_ui, actions);

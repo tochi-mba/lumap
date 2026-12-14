@@ -278,14 +278,14 @@ mod tests {
                 .unwrap()
                 .len()
         };
-        assert_eq!(list(McpProfile::Companion), 10);
+        assert_eq!(list(McpProfile::Companion), 15);
         assert_eq!(
             list(McpProfile::Show),
-            10 + generated_tools(McpProfile::Show).len()
+            15 + generated_tools(McpProfile::Show).len()
         );
         assert_eq!(
             list(McpProfile::Studio),
-            10 + generated_tools(McpProfile::Studio).len()
+            15 + generated_tools(McpProfile::Studio).len()
         );
         let out = crate::mcp::handle_json_rpc_profile(
             r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"lumap_toggle_blackout","arguments":{}}}"#,

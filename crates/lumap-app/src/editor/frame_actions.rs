@@ -92,6 +92,12 @@ impl LumapApp {
         if actions.export_companion_sdk {
             self.export_companion_sdk_dialog();
         }
+        if let Some(slot) = actions.pick_companion_rig {
+            self.pick_companion_rig_dialog(slot);
+        }
+        if let Some(open) = actions.companion_push_to_talk {
+            self.live.companion_mic.set_push_to_talk(open);
+        }
         if let Some(piece_id) = actions.ambient_sound_pick {
             if let Some(path) = self.panels.dialogs.pick_sound() {
                 let stored = std::path::PathBuf::from(self.editor.relative_path(&path));
