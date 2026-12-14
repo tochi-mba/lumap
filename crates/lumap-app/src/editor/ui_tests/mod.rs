@@ -124,6 +124,10 @@ pub(super) fn click(h: &mut Harness<'static, LumapApp>, label: &str) {
     // that is still moving.
     h.get_by_label(label).scroll_to_me();
     h.run_steps(20);
+    // A long panel lays its wrapped text out again once it has scrolled, which moves the
+    // control a second time: bring it into view again where it has come to rest.
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(6);
     h.get_by_label(label).click();
     settle(h);
 }

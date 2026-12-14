@@ -678,6 +678,9 @@ fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
     let open = |h: &mut Harness<'static, LumapApp>, name: &str| {
         h.get_by_label(&format!("Delete zone {name}"))
             .scroll_to_me();
+        h.run_steps(20);
+        h.get_by_label(&format!("Delete zone {name}"))
+            .scroll_to_me();
         h.run_steps(6);
         let at = h.get_by_role_and_label(Role::Label, name).rect().center();
         right_click_at(h, at);

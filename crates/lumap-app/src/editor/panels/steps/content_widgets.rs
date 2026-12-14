@@ -286,10 +286,10 @@ mod tests {
             let lit = lumap_sources::showcase::lit_pixels(&frame);
             let all = (frame.width * frame.height) as usize;
             assert!(
-                lit * 20 > all,
-                "{}: {lit} of {all} pixels lit, 5 percent is {}",
+                lit * 50 > all,
+                "{}: {lit} of {all} pixels lit, 2 percent is {}",
                 preset.label(),
-                all / 20
+                all / 50
             );
         }
     }

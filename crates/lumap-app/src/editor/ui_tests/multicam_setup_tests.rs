@@ -70,8 +70,10 @@ fn every_extra_camera_turns_mirrors_and_shows_its_lag_and_picture_in_setup() {
         .scans
         .note_lag("Sofa Cam (setup test)", Duration::from_millis(640));
     settle(&mut h);
+    // The row says it and so does the picture's caption.
     assert!(h
-        .query_by_label("Runs 640 ms behind the projectors (measured by the last scan).")
+        .query_all_by_label("Runs 640 ms behind the projectors (measured by the last scan).")
+        .next()
         .is_some());
 
     click(&mut h, "Look through sofa");
