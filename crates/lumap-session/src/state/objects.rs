@@ -173,6 +173,7 @@ impl Editor {
                 masks: Vec::new(),
                 locked: false,
                 face_anchor: None,
+                nicknames: Vec::new(),
             });
             p.normalize_surface_order(&output);
         });
@@ -254,6 +255,7 @@ impl Editor {
                 masks: Vec::new(),
                 locked: false,
                 face_anchor: None,
+                nicknames: Vec::new(),
             });
             p.normalize_surface_order(&output);
         });
@@ -361,6 +363,7 @@ impl Editor {
                 masks,
                 locked: false,
                 face_anchor: None,
+                nicknames: Vec::new(),
             });
             p.normalize_surface_order(&output);
         });

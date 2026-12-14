@@ -546,6 +546,7 @@ mod editor_ops;
 mod objects_layout;
 pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
 pub mod ambient;
+pub mod ambient_ask;
 pub mod ambient_presence;
 pub mod ambient_room;
 pub mod ambient_studio;

@@ -343,6 +343,7 @@ fn ensure_a_surface(p: &mut Project) {
         masks: Vec::new(),
         locked: false,
         face_anchor: None,
+        nicknames: Vec::new(),
     });
 }
 

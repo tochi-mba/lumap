@@ -41,7 +41,8 @@ pub fn build_companion_sdk(
             "GET /api/companion": "Read current position, mood, camera person coordinates, mapped surfaces, safe_spots, vision settings, and dead_zones.",
             "GET /api/companion/view.png": "Fetch rendered simulated wall / clean projector / masked PNG frame showing what lumap exposes to the AI.",
             "GET /api/companion/zones": "Fetch per-surface legibility stats, blurry/shadow rect clusters, and active zone policies.",
-            "GET /api/companion/events": "Poll incremental room events (person_entered, person_left, placement_clamped, notification, speech_finished, vision_changed) with ?since=<seq>.",
+            "GET /api/companion/events": "Poll incremental room events (person_entered, person_left, placement_clamped, notification, speech_finished, vision_changed, ambient_changed) with ?since=<seq>.",
+            "GET /api/companion/ambient": "The ambient scene in plain words: pieces (id, surface, shows, zone, visible), surfaces (id, name, nicknames, number, position, size), can_put (widgets, looks, illusions such as the globe, soundscapes), may_change / why_not. Needs no camera.",
             "POST /api/companion/vision": "Update granular AI vision simulation, zone masking, fill style, and overlays.",
             "POST /api/companion/surfaces": "{ allow?: string[], block?: string[], clear?: bool }",
             "POST /api/companion/move": "{ x?: 0..1, y?: 0..1, surface?: string, size?: [w, h], instant?: bool }",
@@ -49,7 +50,8 @@ pub fn build_companion_sdk(
             "POST /api/companion/card": "{ title: string, body?: string, bullets?: string[], progress?: 0..1, clear?: bool }",
             "POST /api/companion/mood": "{ mood: neutral|happy|thinking|listening|speaking|alert|sleepy }",
             "POST /api/companion/avatar": "{ path: string }",
-            "POST /api/companion/dead_zones": "{ label?: string, rect?: [x, y, w, h], reason?: string, remove?: string, clear?: bool }"
+            "POST /api/companion/dead_zones": "{ label?: string, rect?: [x, y, w, h], reason?: string, remove?: string, clear?: bool }",
+            "POST /api/companion/ambient": "{ op: put|remove|replace|move|set|show|hide, what?: { widget|look|illusion|soundscape|name: string }, place?: string, piece?: string, shows?: string, to?: string, zone?: string, all?: bool, visible?: bool, day_parts?: string[] } -> 200 { ok, will } | 409 { error, candidates } (unclear: ask the person) | 403 (a show has the room, or not allowed)"
         },
         "osc_addresses": [
             "/companion/enabled",
@@ -113,6 +115,14 @@ class CompanionClient:
     def set_surface_policy(self, *, allow: list[str] | None = None, block: list[str] | None = None, clear: bool = False) -> dict:
         return self._req("POST", "/api/companion/surfaces", {{k: v for k, v in {{"allow": allow, "block": block, "clear": clear}}.items() if v is not None}})
 
+    def ambient(self) -> dict:
+        return self._req("GET", "/api/companion/ambient")
+
+    def change_ambient(self, op: str, **fields) -> dict:
+        """e.g. change_ambient("remove", shows="the clock"), change_ambient("put", what={{"illusion": "globe"}}, place="surface 2").
+        An unclear place or piece raises urllib.error.HTTPError 409 whose body lists the candidates."""
+        return self._req("POST", "/api/companion/ambient", {{"op": op, **fields}})
+
     def view_png(self) -> bytes:
         with urllib.request.urlopen(f"{{self.base_url}}/api/companion/view.png", timeout=5) as resp:
             return resp.read()
@@ -160,6 +170,11 @@ export class CompanionClient {{
   events(since = 0) {{ return this._req("GET", `/api/companion/events?since=${{since}}`); }}
   setVision(patch) {{ return this._req("POST", "/api/companion/vision", patch); }}
   setSurfacePolicy(policy) {{ return this._req("POST", "/api/companion/surfaces", policy); }}
+  ambient() {{ return this._req("GET", "/api/companion/ambient"); }}
+  // e.g. changeAmbient("remove", {{ shows: "the clock" }}); an unclear place answers {{ error, candidates }}.
+  changeAmbient(op, fields = {{}}) {{
+    return this._req("POST", "/api/companion/ambient", {{ op, ...fields }});
+  }}
   async viewPng() {{
     const res = await fetch(`${{this.baseUrl}}/api/companion/view.png`);
     return new Uint8Array(await res.arrayBuffer());
@@ -178,7 +193,13 @@ export class CompanionClient {{
          ## Quick start (Python)\n\n\
          ```bash\n\
          python lumap_companion.py\n\
-         ```\n"
+         ```\n\n\
+         ## Changing the ambient scene\n\n\
+         `GET /api/companion/ambient` names every piece and surface; `POST` one request:\n\
+         `{{\"op\": \"remove\", \"shows\": \"the clock\"}}`,\n\
+         `{{\"op\": \"put\", \"what\": {{\"illusion\": \"globe\"}}, \"place\": \"surface 2\"}}`.\n\
+         A place may be a surface id, name, nickname, number or position (\"the wall in front\");\n\
+         an unclear one comes back (409) with its candidates. No camera needed.\n"
     );
 
     vec![
@@ -205,13 +226,19 @@ mod tests {
         assert_eq!(files.len(), 4);
         assert!(files.iter().any(|(n, c)| n == "companion_protocol.json"
             && c.contains(PROTOCOL_VERSION)
-            && c.contains("/api/companion/events")));
+            && c.contains("/api/companion/events")
+            && c.contains("POST /api/companion/ambient")));
         assert!(files.iter().any(|(n, c)| n == "lumap_companion.py"
             && c.contains("class CompanionClient")
-            && c.contains("def events(")));
+            && c.contains("def events(")
+            && c.contains("def change_ambient(")));
         assert!(files.iter().any(|(n, c)| n == "lumap_companion.mjs"
             && c.contains("export class CompanionClient")
             && c.contains("events(")
-            && c.contains("setVision")));
+            && c.contains("setVision")
+            && c.contains("changeAmbient(")));
+        assert!(files
+            .iter()
+            .any(|(n, c)| n == "README.md" && c.contains("the clock")));
     }
 }

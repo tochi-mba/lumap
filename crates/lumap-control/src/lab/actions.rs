@@ -652,6 +652,14 @@ pub enum Action {
         /// Automatically enlarge speech bubble font slightly on softer walls (`legibility < 0.75`).
         #[serde(default)]
         adaptive_text_scale: Option<bool>,
+        /// Whether the companion's AI may change the ambient scene (on by default).
+        #[serde(default)]
+        allow_ambient_edits: Option<bool>,
+        /// Change the ambient scene by name, as the companion's AI would (`POST
+        /// /api/companion/ambient`): `{"op": "remove", "shows": "the clock"}`,
+        /// `{"op": "put", "what": {"illusion": "globe"}, "place": "surface 2"}`.
+        #[serde(default)]
+        ambient: Option<Box<lumap_core::companion::ambient::AmbientRequest>>,
     },
     /// Snap a quad surface's sides onto the strongest scanned camera edges within `reach` pixels.
     SnapEdges {

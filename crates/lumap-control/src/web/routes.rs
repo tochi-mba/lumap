@@ -159,6 +159,34 @@ fn parse_routes(
             );
             reply(s, m, t)
         }
+        ("GET", "/api/companion/ambient") => {
+            let (s, m, t) = companion_json_reply(
+                state.companion_ambient.as_ref(),
+                &serde_json::json!({
+                    "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                    "may_change": false,
+                    "why_not": "the companion is off",
+                    "surfaces": [],
+                    "pieces": [],
+                    "can_put": []
+                }),
+            );
+            reply(s, m, t)
+        }
+        ("POST", "/api/companion/ambient") => {
+            let parsed = serde_json::from_str::<serde_json::Value>(body)
+                .map_err(|e| (400, serde_json::json!({ "error": e.to_string() })))
+                .and_then(|v| super::companion_ambient_change(&v, state));
+            match parsed {
+                Ok((answer, op)) => ParsedWebRequest {
+                    status: 200,
+                    mime: "application/json",
+                    body: answer.to_string(),
+                    commands: vec![RemoteCommand::CompanionAmbient(op)],
+                },
+                Err((status, answer)) => reply(status, "application/json", answer.to_string()),
+            }
+        }
         ("GET", "/api/companion/events") => {
             let (s, m, t) = companion_events_reply(
                 state.companion_events.as_ref(),

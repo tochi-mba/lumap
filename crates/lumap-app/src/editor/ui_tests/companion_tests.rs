@@ -64,6 +64,14 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
     click(&mut h, "Outline mapped surfaces");
     assert!(h.state().editor.project.companion.vision.mask_blurry_zones);
     assert!(h.state().editor.project.companion.vision.annotate_surfaces);
+    // The AI may change the ambient scene until the person says no.
+    assert!(h.state().editor.project.companion.allow_ambient_edits);
+    h.get_by_label("Let the AI change the ambient scene")
+        .scroll_to_me();
+    settle(&mut h);
+    click(&mut h, "Let the AI change the ambient scene");
+    assert!(!h.state().editor.project.companion.allow_ambient_edits);
+    assert!(!h.state().editor.ambient_listing(true).may_change);
 
     // Export the standardized SDK bundle. Re-scroll if an async vision preview
     // image finishes rendering and shifts the button between scroll and click.

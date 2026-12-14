@@ -75,6 +75,10 @@ pub struct RemoteState {
     /// Live AI Companion incremental events feed (`/api/companion/events`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion_events: Option<serde_json::Value>,
+    /// The ambient scene as the companion's AI sees it (`/api/companion/ambient`): an
+    /// [`lumap_core::companion::ambient::AmbientListing`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion_ambient: Option<serde_json::Value>,
     /// Live Game Mode snapshot for the phone gamepad view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub game: Option<RemoteGame>,
@@ -170,6 +174,9 @@ pub enum RemoteCommand {
     },
     /// AI Companion control command (`lumap.companion.v1`).
     Companion(lumap_core::companion::CompanionCommand),
+    /// A change to the ambient scene from the companion's AI, its names already made exact
+    /// against the published listing (`POST /api/companion/ambient`).
+    CompanionAmbient(lumap_core::companion::ambient::AmbientOp),
     /// Phone Remote Gamepad touch controller input.
     GameInput {
         /// Horizontal paddle velocity steer (`-1.0..=1.0`).
@@ -282,6 +289,7 @@ pub mod roles;
 mod stream;
 pub mod wire;
 use auth::RemoteAuth;
+pub(crate) use companion::companion_ambient_change;
 use companion::companion_view_response;
 pub use nics::{lan_interfaces, lan_ip, rescan_lan_interfaces, LanInterface, NicKind};
 pub use roles::RemoteRole;

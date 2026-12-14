@@ -578,6 +578,7 @@ impl Editor {
                     }
                 }
                 RemoteCommand::Companion(cmd) => self.apply_companion_command(cmd),
+                RemoteCommand::CompanionAmbient(op) => self.apply_companion_ambient(&op),
                 RemoteCommand::GameInput {
                     steer,
                     pointer_x,
@@ -631,6 +632,11 @@ impl Editor {
             } else {
                 (None, None, None)
             };
+            let companion_ambient = self
+                .project
+                .companion
+                .enabled
+                .then(|| self.ambient_listing_json(true));
             if let Some(r) = &self.remote {
                 let has_sound = self
                     .project
@@ -719,6 +725,7 @@ impl Editor {
                     companion,
                     companion_zones,
                     companion_events,
+                    companion_ambient,
                     game,
                     assistant: self.remote_assistant.clone(),
                 });

@@ -288,6 +288,11 @@ fn companion_action_wire_format_and_validation() {
             "mood": "happy",
             "follow_camera": "beside_user",
             "add_dead_zone": {"label": "TV", "rect": [0.0, 0.0, 0.25, 0.3], "reason": "window"}
+        },
+        {
+            "do": "companion",
+            "allow_ambient_edits": true,
+            "ambient": {"op": "put", "what": {"illusion": "globe"}, "place": "the shelf"}
         }
     ]);
     let parsed: Vec<Action> = serde_json::from_value(ok).unwrap();

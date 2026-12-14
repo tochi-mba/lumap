@@ -37,7 +37,7 @@ pub struct McpOutcome {
 /// Returns the MCP tool manifest (`tools/list`).
 #[must_use]
 pub fn tool_definitions() -> Value {
-    json!([
+    let mut tools = json!([
         {
             "name": "companion_state",
             "description": "Read current AI Companion placement, mood, active speech, card, and surface info.",
@@ -121,7 +121,51 @@ pub fn tool_definitions() -> Value {
                 }
             }
         }
-    ])
+    ]);
+    if let Some(list) = tools.as_array_mut() {
+        list.extend(ambient_tool_definitions());
+    }
+    tools
+}
+
+/// The ambient-scene tools of the `companion` profile.
+fn ambient_tool_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": "companion_ambient",
+            "description": "Read the ambient scene (what the room shows between shows): its pieces and what each shows in plain words, the room's surfaces (id, name, nicknames, number, position, size) and what can be put up (widgets, looks, 3D illusions such as the globe, soundscapes). Needs no camera.",
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+        }),
+        json!({
+            "name": "companion_ambient_change",
+            "description": "Change the ambient scene the way a person asks: op put {what, place, zone?}, remove {piece | shows | place, all?}, replace {piece | shows | place, what}, move {piece | shows | place, to, zone?}, set {piece | shows | place, visible?, day_parts?}, show, hide. A place is a surface id, name, nickname, \"surface 2\" or a position (\"the wall in front\", \"left\"); what is {widget | look | illusion | soundscape | name}, e.g. {\"illusion\": \"globe\"}. An unclear place or piece comes back with its candidates: ask the person which. Each change is one undo step; refused while a show runs or when the person has not allowed it.",
+            "inputSchema": {
+                "type": "object",
+                "required": ["op"],
+                "properties": {
+                    "op": { "type": "string", "enum": ["put", "remove", "replace", "move", "set", "show", "hide"] },
+                    "what": {
+                        "type": "object",
+                        "properties": {
+                            "widget": { "type": "string" },
+                            "look": { "type": "string" },
+                            "illusion": { "type": "string" },
+                            "soundscape": { "type": "string" },
+                            "name": { "type": "string" }
+                        }
+                    },
+                    "place": { "type": "string" },
+                    "zone": { "type": "string" },
+                    "piece": { "type": "string" },
+                    "shows": { "type": "string" },
+                    "to": { "type": "string" },
+                    "all": { "type": "boolean" },
+                    "visible": { "type": "boolean" },
+                    "day_parts": { "type": "array", "items": { "type": "string" } }
+                }
+            }
+        }),
+    ]
 }
 
 /// The tools a client sees in `profile`: the companion tools, then the generated ones.
@@ -301,6 +345,23 @@ fn call_tool(
         "companion_move" | "companion_say" | "companion_card" | "companion_mood" => {
             call_action_tool(name, args)
         }
+        "companion_ambient" => {
+            let val = state.companion_ambient.clone().unwrap_or_else(|| {
+                json!({
+                    "protocol": lumap_core::companion::PROTOCOL_VERSION,
+                    "may_change": false,
+                    "why_not": "the companion is off",
+                })
+            });
+            Ok((text_result(&val), Vec::new()))
+        }
+        "companion_ambient_change" => match crate::web::companion_ambient_change(args, state) {
+            Ok((answer, op)) => Ok((
+                text_result(&answer),
+                vec![RemoteCommand::CompanionAmbient(op)],
+            )),
+            Err((_, answer)) => Err(answer.to_string()),
+        },
         other => Err(format!("unknown MCP tool {other:?}")),
     }
 }
@@ -741,7 +802,7 @@ mod tests {
             .collect();
         assert_eq!(lines.len(), 5);
         assert_eq!(lines[0]["result"]["protocolVersion"], MCP_PROTOCOL_VERSION);
-        assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 8);
+        assert_eq!(lines[1]["result"]["tools"].as_array().unwrap().len(), 10);
         assert!(lines[2]["result"]["content"][0]["text"]
             .as_str()
             .unwrap()
