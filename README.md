@@ -109,7 +109,7 @@ clocks, notifications), and ambient generators.
 ## Game Mode & Developer Kits
 
 - **Build projection-mapped games (Unity / Spout + Stage Kit):** Export `stage.json` and
-  `stage_template.png` via **4 Show → Game Mode → Export Stage Kit…** (or
+  `stage_template.png` via **Interactive → Game Mode → For game developers → Export the room for game engines (Stage Kit)...** (or
   `lumap export-stage show.lumap.toml --out Assets/StreamingAssets`). Render your game to a flat
   sRGB Spout texture over pure `#000000` black — lumap handles all projector `source_quad` warps,
   focus protection (`keep_game_focus`), Ambient fallback, camera Vision OSC events

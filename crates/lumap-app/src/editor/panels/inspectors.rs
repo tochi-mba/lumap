@@ -290,7 +290,6 @@ fn source_inspector(
                 .small(),
         );
     }
-    super::source_settings::source_transport(ui, editor, id, &source.kind);
     super::source_settings::source_settings(ui, editor, id, camera, state, actions, &source.kind);
     ui.separator();
     let used_surfaces = editor
@@ -312,11 +311,9 @@ fn source_inspector(
         .add_enabled_ui(!in_use, |ui| {
             crate::theme::danger_button(ui, "Remove from the show")
         })
-        .inner;
-    if remove_resp
-        .on_disabled_hover_text("In use by a surface, ambient piece, or room view")
-        .clicked()
-    {
+        .inner
+        .on_disabled_hover_text("In use by a surface, ambient piece, or room view");
+    if remove_resp.clicked() {
         editor.selection = Selection::Source(id.to_string());
         editor.delete_selection();
     }

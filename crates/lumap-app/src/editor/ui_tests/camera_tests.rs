@@ -521,7 +521,7 @@ fn optical_scan_active_warm_grace_studio_modal_and_quick_snow() {
         .keep_camera_held(now + std::time::Duration::from_secs(16));
     assert!(h.state().live.camera_warm_until.is_none());
 
-    // 3. Calibration Studio opens from Rig, shows Step 0 Pre-Flight, switches tabs, closes on Esc.
+    // 3. Calibration Studio opens from Rig on its checklist, switches tabs, closes on Esc.
     let scan = crate::editor::scan::ScanData::build(
         "left",
         dir.path().join("scan-left"),
@@ -556,12 +556,18 @@ fn optical_scan_active_warm_grace_studio_modal_and_quick_snow() {
     h.state_mut().editor.project.outputs[0].scan = Some(scan.folder.to_string_lossy().into());
     h.state_mut().editor.scans.put(scan);
     workspace(&mut h, "Rig");
-    click(&mut h, "Calibration Studio");
+    // With a scan, the camera card's one entry opens straight on the checklist.
+    click(
+        &mut h,
+        crate::editor::panels::steps::camera::CHECK_AND_FINE_TUNE,
+    );
     assert!(h.state().panels.scan_sheet);
-    assert!(h.query_by_label("Start Quick Scan").is_some());
-    click(&mut h, "Verify & Refine");
     assert!(h.query_by_label("Sharpen unsure spots").is_some());
     assert!(h.query_by_label("Check glare").is_some());
+    click(&mut h, "Quick Scan");
+    assert!(h.query_by_label("Start Quick Scan").is_some());
+    click(&mut h, crate::editor::panels::scan::studio::CHECKLIST);
+    assert!(h.query_by_label("Sharpen unsure spots").is_some());
     h.key_press(Key::Escape);
     settle(&mut h);
     assert!(!h.state().panels.scan_sheet);
@@ -587,4 +593,69 @@ fn optical_scan_active_warm_grace_studio_modal_and_quick_snow() {
     let ctx = h.ctx.clone();
     h.state_mut().run_actions(actions, &ctx);
     assert!(!h.state().editor.open_outputs.is_empty());
+}
+
+#[test]
+fn the_camera_card_has_one_way_into_the_checks_and_one_locate_row() {
+    use crate::editor::panels::scan::StudioTab;
+    use crate::editor::panels::steps::camera::CHECK_AND_FINE_TUNE;
+    use crate::editor::panels::steps::locate_ui::{Status, CONTROLLER_OFF, LOCATE};
+    use egui_kittest::kittest::NodeT;
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Rig");
+    assert!(h.query_by_label("Scan the room").is_some());
+    for gone in [
+        "Calibration Studio",
+        "Check projector drift",
+        "Verify & Refine\u{2026}",
+    ] {
+        assert!(
+            h.query_by_label(gone).is_none(),
+            "{gone} is folded into {CHECK_AND_FINE_TUNE}"
+        );
+    }
+    // No controller and no location: the card says nothing about one.
+    assert!(h.query_by_label(LOCATE).is_none());
+
+    // Nothing scanned yet: the one entry opens on the camera check and the scan.
+    click(&mut h, CHECK_AND_FINE_TUNE);
+    assert!(h.state().panels.scan_sheet);
+    assert_eq!(h.state().panels.scan_ui.tab, StudioTab::QuickScan);
+    assert!(h.query_by_label("Start Quick Scan").is_some());
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.scan_sheet);
+
+    // A controller turns on: the row says it is not located yet, and the button is live.
+    h.state_mut().editor.game.gamepad_state.connected = true;
+    settle(&mut h);
+    assert!(h.query_by_label(Status::NotLocated.label()).is_some());
+    assert!(!h.get_by_label(LOCATE).accesskit_node().is_disabled());
+
+    // Off again, with a place found earlier: the row says where, and why it cannot look again.
+    h.state_mut().editor.game.gamepad_state.connected = false;
+    h.state_mut().editor.project.game.controller_location =
+        Some(lumap_core::haptics::ControllerLocation {
+            camera_pos: [0.5, 0.5],
+            projector: Some("left".into()),
+            projector_pos: Some([0.5, 0.5]),
+            stage_pos: [0.25, 0.5],
+            surface_id: None,
+            confidence: 0.9,
+        });
+    settle(&mut h);
+    assert!(h.query_by_label(Status::Located.label()).is_some());
+    assert!(h
+        .query_by_label("Controller located in left (25%, 50%)")
+        .is_some());
+    assert!(h.get_by_label(LOCATE).accesskit_node().is_disabled());
+    assert!(h.query_by_label(CONTROLLER_OFF).is_none());
+    h.get_by_label(LOCATE).scroll_to_me();
+    h.run_steps(6);
+    h.get_by_label(LOCATE).hover();
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label(CONTROLLER_OFF).count() >= 1,
+        "a greyed-out Locate controller says the controller is off"
+    );
 }

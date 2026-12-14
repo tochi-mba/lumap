@@ -9,6 +9,9 @@ use crate::settings::Settings;
 use crate::theme::{INFO, LIVE, MUTED, SIGNAL, WARNING};
 use eframe::egui::{self, RichText};
 
+/// Why the buttons that change the room are greyed out during a show.
+const SHOW_IS_LIVE: &str = "The show is live: Claude cannot change the room until it ends.";
+
 /// Renders the slide-over Lumap Co-Pilot drawer while [`AssistantState::open`] is true.
 #[allow(clippy::too_many_lines)]
 pub fn show(
@@ -96,10 +99,16 @@ pub fn show(
                     let can_ask = settings.assistant.enabled
                         && !assistant.running
                         && !assistant.prompt.trim().is_empty();
-                    if (ui.add_enabled(can_ask, egui::Button::new("Ask")).clicked()
-                        || (can_ask && enter))
-                        && settings.assistant.enabled
-                    {
+                    let ask = ui
+                        .add_enabled(can_ask, egui::Button::new("Ask"))
+                        .on_disabled_hover_text(if !settings.assistant.enabled {
+                            "Co-Pilot is turned off in Menu > Settings."
+                        } else if assistant.running {
+                            "Claude is still working on the last question."
+                        } else {
+                            "Type a question first."
+                        });
+                    if (ask.clicked() || (can_ask && enter)) && settings.assistant.enabled {
                         let prompt = assistant.prompt.clone();
                         assistant.start_run(editor, &settings.assistant, prompt);
                     }
@@ -113,6 +122,11 @@ pub fn show(
                             !live_read_only && !assistant.prompt.trim().is_empty(),
                             egui::Button::new("Design from prompt").small(),
                         )
+                        .on_disabled_hover_text(if live_read_only {
+                            SHOW_IS_LIVE
+                        } else {
+                            "Type what the room should look like first."
+                        })
                         .clicked()
                     {
                         let p = assistant.prompt.clone();
@@ -136,6 +150,11 @@ pub fn show(
                             assistant.can_undo(editor) && !live_read_only,
                             egui::Button::new("Undo Claude's changes"),
                         )
+                        .on_disabled_hover_text(if live_read_only {
+                            SHOW_IS_LIVE
+                        } else {
+                            "Claude has changed nothing in this show yet."
+                        })
                         .clicked()
                     {
                         assistant.undo_changes(editor);
@@ -228,6 +247,7 @@ pub fn show(
                                         !live_read_only,
                                         egui::Button::new("Allow photos & approve"),
                                     )
+                                    .on_disabled_hover_text(SHOW_IS_LIVE)
                                     .clicked()
                                 {
                                     let mut next = settings.assistant.clone();
@@ -238,6 +258,7 @@ pub fn show(
                                 }
                             } else if ui
                                 .add_enabled(!live_read_only, egui::Button::new("Approve"))
+                                .on_disabled_hover_text(SHOW_IS_LIVE)
                                 .clicked()
                             {
                                 assistant.decide_approval(true, live_read_only);

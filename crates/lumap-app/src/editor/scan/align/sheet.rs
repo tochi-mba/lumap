@@ -17,6 +17,13 @@ const PHOTO_WIDTH: f32 = 640.0;
 /// side is from the real edge and offers the corrections.
 pub const CHECK_ONE: &str = "Check alignment";
 
+/// Why the sheet's buttons are greyed out while the camera is at work.
+const CHECK_RUNNING: &str = "A check is running: wait for its result.";
+
+/// Why there is nothing to apply.
+const NOTHING_TO_APPLY: &str =
+    "Nothing to apply: the corrections are already in, or no side could be measured.";
+
 /// The button that checks every surface, or the one surface `surface`.
 pub fn start_button(ui: &mut egui::Ui, actions: &mut Actions, surface: Option<&str>) {
     let (label, hint, surfaces) = match surface {
@@ -111,12 +118,18 @@ fn body(ui: &mut egui::Ui, align: &mut Align, actions: &mut Actions) {
         if ui
             .add_enabled(apply, egui::Button::new("Apply corrections"))
             .on_hover_text("Move the corners by what was measured, as one undo step")
+            .on_disabled_hover_text(if idle {
+                NOTHING_TO_APPLY
+            } else {
+                CHECK_RUNNING
+            })
             .clicked()
         {
             actions.align = Some(Ask::Apply);
         }
         if ui
             .add_enabled(idle, egui::Button::new("Check again"))
+            .on_disabled_hover_text(CHECK_RUNNING)
             .clicked()
         {
             actions.align = Some(Ask::Again);
@@ -130,6 +143,13 @@ fn body(ui: &mut egui::Ui, align: &mut Align, actions: &mut Actions) {
                 "Apply, check again, and repeat until every side is within the tolerance \
                  ({AUTO_ROUNDS} rounds at most)"
             ))
+            .on_disabled_hover_text(if !idle {
+                CHECK_RUNNING
+            } else if report.aligned() {
+                "Every side is already within the tolerance."
+            } else {
+                NOTHING_TO_APPLY
+            })
             .clicked()
         {
             actions.align = Some(Ask::Auto);

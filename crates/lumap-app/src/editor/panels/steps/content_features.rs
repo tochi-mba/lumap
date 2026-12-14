@@ -4,7 +4,25 @@
 use super::super::super::canvas::CanvasState;
 use super::super::super::Editor;
 use eframe::egui::{self, RichText};
-use lumap_vision::room_features::RoomFeature;
+use lumap_vision::room_features::{FeatureKind, RoomFeature};
+
+/// A room feature's name as people say it: "Ledge 2 on left", not "ledge-2".
+#[must_use]
+pub fn friendly_name(feature: &RoomFeature, projector: &str) -> String {
+    let kind = match feature.kind {
+        FeatureKind::Clutter => "Clutter",
+        other => other.label(),
+    };
+    let number = feature
+        .id
+        .rsplit('-')
+        .next()
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    match number {
+        Some(n) => format!("{kind} {n} on {projector}"),
+        None => format!("{kind} on {projector}"),
+    }
+}
 
 /// Physical room features (ledges, lips, corners, clutter) extracted from ready scans, shown
 /// as snap targets and `"Put light here"` shortcuts in the Content library.
@@ -23,7 +41,7 @@ pub fn section(
             let proj = scan.projector.clone();
             scan.features
                 .iter()
-                .filter(|f| super::content::matches_query(query, &f.id, f.kind.label()))
+                .filter(|f| super::content::matches_query(query, &friendly_name(f, &proj), &f.id))
                 .cloned()
                 .map(|f| (proj.clone(), f))
                 .collect::<Vec<_>>()
@@ -47,7 +65,8 @@ pub fn section(
         for (proj, feat) in items {
             let resp = ui
                 .horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(format!("{} · {}", feat.kind.label(), feat.id)).small());
+                    ui.label(RichText::new(friendly_name(feat, proj)).small())
+                        .on_hover_text(format!("{} ({})", feat.kind.label(), feat.id));
                     if feat.keep_dark {
                         crate::theme::pill(ui, "keep dark", false);
                     } else if ui.small_button("Put light here").clicked() {
@@ -81,7 +100,7 @@ pub fn section(
         if let Some(corners) = feature_quad(&feat.outline) {
             match editor.put_light_on_feature(&proj, &feat.id, corners) {
                 Ok(_) => {
-                    editor.status = format!("Put light on {} ({})", feat.id, feat.kind.label());
+                    editor.status = format!("Put light on {}", friendly_name(&feat, &proj));
                 }
                 Err(why) => {
                     editor.status = why;
@@ -197,5 +216,37 @@ pub(super) fn best_text_hint(ui: &mut egui::Ui, editor: &mut Editor) {
             mask: None,
         };
         editor.extra_selected.clear();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{friendly_name, FeatureKind, RoomFeature};
+
+    fn feature(id: &str, kind: FeatureKind) -> RoomFeature {
+        RoomFeature {
+            id: id.into(),
+            kind,
+            outline: Vec::new(),
+            normal: [0.0, -1.0],
+            keep_dark: kind == FeatureKind::Clutter,
+            score: 1.0,
+        }
+    }
+
+    #[test]
+    fn room_features_are_named_the_way_people_say_them() {
+        assert_eq!(
+            friendly_name(&feature("ledge-2", FeatureKind::Ledge), "left"),
+            "Ledge 2 on left"
+        );
+        assert_eq!(
+            friendly_name(&feature("clutter-1", FeatureKind::Clutter), "right"),
+            "Clutter 1 on right"
+        );
+        assert_eq!(
+            friendly_name(&feature("corner", FeatureKind::Corner), "left"),
+            "Corner on left"
+        );
     }
 }

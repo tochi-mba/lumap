@@ -9,6 +9,10 @@ use lumap_core::game::{
     MAX_RATE_HZ, MAX_RUMBLE_MS,
 };
 
+/// Why the rumble buttons are greyed out.
+const VIBRATION_OFF: &str =
+    "Tick Vibration in the controller's settings (and clear Blackout) to feel these.";
+
 /// Shared rumble preset choices `(label, spec, pulse)` used by both Room Lamp and Automations.
 pub const RUMBLE_CHOICES: &[(&str, &str, RumblePulse)] = &[
     ("Tap", "tap", RumblePulse::TAP),
@@ -200,39 +204,24 @@ fn ambient_schedule_row(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Ac
         }
     });
     if chosen == AmbientLampMode::LightBridge {
-        if let Some(loc) = &editor.project.game.controller_location {
-            if let (Some(proj), Some(_)) = (&loc.projector, loc.projector_pos) {
-                ui.label(
-                    RichText::new(format!(
-                        "Linked to controller on {proj} — light flows between room surfaces and the controller."
-                    ))
-                    .weak()
-                    .small(),
-                );
-            } else {
-                ui.horizontal_wrapped(|ui| {
-                    ui.label(
-                        RichText::new("Controller seen outside scanned projector beams; re-locate inside a projector beam for wall hand-off.")
-                            .weak()
-                            .small(),
-                    );
-                    if ui.small_button("Locate for Light Bridge").clicked() {
-                        actions.locate_controller = Some(true);
-                    }
-                });
-            }
-        } else {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new("Locate controller with the camera so projector light can enter and leave it.")
-                        .weak()
-                        .small(),
-                );
-                if ui.small_button("Locate for Light Bridge").clicked() {
-                    actions.locate_controller = Some(true);
-                }
-            });
-        }
+        let note = match &editor.project.game.controller_location {
+            Some(loc) => match (&loc.projector, loc.projector_pos) {
+                (Some(proj), Some(_)) => format!(
+                    "Linked to the controller on {proj}: light flows between room surfaces and                      the controller."
+                ),
+                _ => "The controller was found outside every projector's light: locate it                       again inside one so light can pass to the wall."
+                    .to_string(),
+            },
+            None => "Locate the controller with the camera so projector light can enter and                      leave it."
+                .to_string(),
+        };
+        ui.label(RichText::new(note).weak().small());
+        super::locate_ui::row(
+            ui,
+            editor,
+            actions,
+            "The Light Bridge passes light between it and the wall.",
+        );
     }
 }
 
@@ -309,6 +298,7 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
                 let vib = editor.project.game.vibration && !editor.project.blackout;
                 if ui
                     .add_enabled(vib, egui::Button::new("Fire custom"))
+                    .on_disabled_hover_text(VIBRATION_OFF)
                     .clicked()
                 {
                     editor.trigger_rumble(RumblePulse::with_rate(
@@ -322,7 +312,11 @@ fn granular_lab(ui: &mut egui::Ui, editor: &mut Editor) {
                     editor.trigger_rumble(RumblePulse::STOP);
                 }
                 for &(name, _, preset) in RUMBLE_CHOICES {
-                    if ui.add_enabled(vib, egui::Button::new(name)).clicked() {
+                    if ui
+                        .add_enabled(vib, egui::Button::new(name))
+                        .on_disabled_hover_text(VIBRATION_OFF)
+                        .clicked()
+                    {
                         editor.game.custom_left = preset.left;
                         editor.game.custom_right = preset.right;
                         editor.game.custom_ms = preset.duration_ms;

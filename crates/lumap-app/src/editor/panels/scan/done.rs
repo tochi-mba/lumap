@@ -145,8 +145,10 @@ fn action_buttons(
         }
         if !scanned.is_empty()
             && ui
-                .button("Sharpen unsure spots")
-                .on_hover_text("Opt-in fine close-up pass over low-confidence regions of the scan")
+                .button(super::studio::SHARPEN)
+                .on_hover_text(
+                    "Use this when small or fiddly areas were not mapped precisely: a close-up                      pass over the scan's unsure places",
+                )
                 .clicked()
         {
             actions.closer_unsure = true;
@@ -166,77 +168,47 @@ fn controller_beacon_banner(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    use super::super::super::scan::beacon::{describe_location, BeaconView};
-    let connected = editor.game.gamepad_state.connected;
-    let running = matches!(editor.game.beacon_view, Some(BeaconView::Running(_)));
-    if !connected
-        && editor.project.game.controller_location.is_none()
-        && editor.game.beacon_view.is_none()
-    {
+    use super::super::steps::locate_ui::{self, Status};
+    let now = locate_ui::status(editor);
+    let failed = editor.game.beacon_view.is_some()
+        && now != Status::Locating
+        && !state.scan_ui.dismiss_beacon;
+    // Asked once: a controller that is on and not located yet, until the user skips it.
+    let offer = now == Status::NotLocated && !failed && !state.scan_ui.dismiss_beacon;
+    if !failed && !offer && !matches!(now, Status::Locating | Status::Located) {
         return;
-    }
-    if running {
-        ui.ctx().request_repaint();
     }
     egui::Frame::new()
         .fill(crate::theme::RAISED)
-        .stroke(Stroke::new(1.0, if running { SIGNAL } else { crate::theme::LINE }))
+        .stroke(Stroke::new(
+            1.0,
+            if now == Status::Locating {
+                SIGNAL
+            } else {
+                crate::theme::LINE
+            },
+        ))
         .corner_radius(egui::CornerRadius::same(8))
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            match &editor.game.beacon_view {
-                Some(BeaconView::Running(msg)) => {
-                    ui.horizontal_wrapped(|ui| {
-                        crate::theme::pill(ui, "Locating controller", true);
-                        ui.label(RichText::new(*msg).small());
-                        if ui.small_button("Cancel locate").clicked() {
-                            actions.locate_controller = Some(false);
-                        }
-                    });
-                }
-                Some(BeaconView::Failed(why)) => {
-                    ui.label(RichText::new(why).color(LIVE).small());
-                    ui.horizontal_wrapped(|ui| {
-                        if connected && ui.small_button("Retry controller light").clicked() {
-                            actions.locate_controller = Some(true);
-                        }
-                        if ui.small_button("Skip controller").clicked() {
-                            actions.locate_controller = Some(false);
-                            state.scan_ui.dismiss_beacon = true;
-                        }
-                    });
-                }
-                None => {
-                    if let Some(loc) = &editor.project.game.controller_location {
-                        ui.horizontal_wrapped(|ui| {
-                            crate::theme::pill_tone(
-                                ui,
-                                "Controller pinned",
-                                crate::theme::PillTone::Signal,
-                            );
-                            ui.label(RichText::new(describe_location(loc)).small());
-                            if connected && ui.small_button("Re-locate controller").clicked() {
-                                actions.locate_controller = Some(true);
-                            }
-                        });
-                    } else if connected && !state.scan_ui.dismiss_beacon {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(
-                                RichText::new(
-                                    "Controller connected — also locate its position in the room using its lightbar?",
-                                )
-                                .small(),
-                            );
-                            if crate::theme::primary_button(ui, "Scan controller light").clicked() {
-                                actions.locate_controller = Some(true);
-                            }
-                            if ui.button("Skip controller").clicked() {
-                                state.scan_ui.dismiss_beacon = true;
-                            }
-                        });
-                    }
-                }
+            if offer {
+                ui.label(
+                    RichText::new(
+                        "A controller is on: lumap can also find where it sits in the room,                          from its light.",
+                    )
+                    .small(),
+                );
+            }
+            locate_ui::row(
+                ui,
+                editor,
+                actions,
+                "Games and the Light Bridge use where it sits.",
+            );
+            if (offer || failed) && ui.small_button("Skip controller").clicked() {
+                actions.locate_controller = Some(false);
+                state.scan_ui.dismiss_beacon = true;
             }
         });
 }

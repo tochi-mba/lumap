@@ -9,6 +9,9 @@ use super::super::{Actions, PanelState};
 use eframe::egui::{self, RichText, Stroke};
 use std::time::Instant;
 
+/// The camera card's one way into the Calibration Studio's checks, beside "Scan the room".
+pub const CHECK_AND_FINE_TUNE: &str = "Check & fine-tune...";
+
 /// Inline UI state for Setup's multi-camera list & Add camera sheet.
 #[derive(Debug, Default, Clone)]
 pub struct CamerasUiState {
@@ -386,27 +389,21 @@ pub fn card(
             actions.scan = Some((Kind::Full, None));
         }
         if ui
-            .button("Calibration Studio")
-            .on_hover_text("Open Room Calibration Studio (Pre-Flight, Quick Scan, Verify & Refine)")
+            .button(CHECK_AND_FINE_TUNE)
+            .on_hover_text(if scanned > 0 {
+                "Opens the Calibration Studio on its checklist: drift, edges, position, glare \
+                 and close-ups, each with a note on when to use it"
+            } else {
+                "Opens the Calibration Studio: check the camera and the room, then scan. The \
+                 checklist of fine-tuning checks opens here once a projector is scanned"
+            })
             .clicked()
         {
-            actions.open_calibration_studio = Some(super::super::scan::StudioTab::QuickScan);
-        }
-        if scanned > 0 {
-            if ui
-                .button("Check projector drift")
-                .on_hover_text("A two-second check per projector")
-                .clicked()
-            {
-                actions.scan = Some((Kind::Drift, None));
-            }
-            if ui
-                .button("Verify & Refine…")
-                .on_hover_text("Open Drift, Outline Alignment, Position, Glare & Close-ups")
-                .clicked()
-            {
-                actions.open_calibration_studio = Some(super::super::scan::StudioTab::Verify);
-            }
+            actions.open_calibration_studio = Some(if scanned > 0 {
+                super::super::scan::StudioTab::Verify
+            } else {
+                super::super::scan::StudioTab::QuickScan
+            });
         }
     });
     let has_placed = editor
@@ -440,49 +437,24 @@ fn controller_scan_controls(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
-    use super::super::super::scan::beacon::{describe_location, BeaconView};
-    let connected = editor.game.gamepad_state.connected;
-    if !connected
-        && editor.project.game.controller_location.is_none()
-        && editor.game.beacon_view.is_none()
-    {
+    // The scan sheet shows the same row over this card: one on screen at a time.
+    if state.scan_sheet || !super::locate_ui::worth_showing(editor) {
         return;
     }
     ui.add_space(4.0);
-    if connected {
-        ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut state.locate_after_scan, "Also locate controller light")
-                .on_hover_text(
-                    "Turns the controller lightbar off then white right after scanning to pin its \
-                     exact room location.",
-                );
-            if matches!(editor.game.beacon_view, Some(BeaconView::Running(_))) {
-                if ui.small_button("Stop locate").clicked() {
-                    actions.locate_controller = Some(false);
-                }
-            } else if ui
-                .small_button("Locate controller")
-                .on_hover_text("Run just the ~1 second optical beacon scan for the controller")
-                .clicked()
-            {
-                actions.locate_controller = Some(true);
-            }
-        });
+    if editor.game.gamepad_state.connected {
+        ui.checkbox(&mut state.locate_after_scan, "Also locate controller light")
+            .on_hover_text(
+                "Turns the controller lightbar off then white right after scanning to pin its \
+                 exact room location.",
+            );
     }
-    match &editor.game.beacon_view {
-        Some(BeaconView::Running(msg)) => {
-            ui.ctx().request_repaint();
-            ui.label(RichText::new(*msg).color(crate::theme::SIGNAL).small());
-        }
-        Some(BeaconView::Failed(why)) => {
-            ui.label(RichText::new(why).color(crate::theme::LIVE).small());
-        }
-        None => {
-            if let Some(loc) = &editor.project.game.controller_location {
-                ui.label(RichText::new(describe_location(loc)).weak().small());
-            }
-        }
-    }
+    super::locate_ui::row(
+        ui,
+        editor,
+        actions,
+        "Games and the Light Bridge use where it sits.",
+    );
 }
 
 /// Says the cameras are being listed. The list arrives from a thread of its own, and the hub

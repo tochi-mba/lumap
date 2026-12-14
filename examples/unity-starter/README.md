@@ -5,7 +5,7 @@ Play games live across your calibrated projection-mapped surfaces on the same Wi
 ## 1. Export your room layout from lumap
 
 1. Calibrate your projectors and map your surfaces in **lumap** (`Setup` → `Map`).
-2. Go to **4 Show** → **Game Mode** and click **Export Stage Kit…** (or run from CLI):
+2. Go to **Interactive** → **Game Mode** → **For game developers** and click **Export the room for game engines (Stage Kit)...** (or run from CLI):
    ```sh
    lumap export-stage examples/atelier-room-game.lumap.toml --out Assets/StreamingAssets
    ```
@@ -34,7 +34,7 @@ Play games live across your calibrated projection-mapped surfaces on the same Wi
 
 ## 4. Optional: React to the room camera (OSC)
 
-With **Stream camera events over OSC** enabled in lumap (default port `9001`), `LumapVisionOsc` fires UnityEvents for:
+With **Send what the camera sees to the game (OSC)** enabled in lumap (default port `9001`), `LumapVisionOsc` fires UnityEvents for:
 - `/lumap/zone/<id>` (`float` `0..1`): motion/presence inside a camera zone.
 - `/lumap/point/0` (`x, y, strength`): tracked flashlight or laser dot in normalized camera coordinates.
 - `/lumap/hand/0` (`x, y, pinching`): tracked hand pinch point when hand tracking is active.

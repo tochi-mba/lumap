@@ -841,10 +841,12 @@ pub fn palette_modal(
                                         } else {
                                             RichText::new(&item.label)
                                         };
-                                        let resp = ui.add_enabled(
-                                            disabled.is_none(),
-                                            egui::Button::selectable(selected, label_txt),
-                                        );
+                                        let resp = ui
+                                            .add_enabled(
+                                                disabled.is_none(),
+                                                egui::Button::selectable(selected, label_txt),
+                                            )
+                                            .on_disabled_hover_text(disabled.unwrap_or_default());
                                         ui.with_layout(
                                             egui::Layout::right_to_left(egui::Align::Center),
                                             |ui| {

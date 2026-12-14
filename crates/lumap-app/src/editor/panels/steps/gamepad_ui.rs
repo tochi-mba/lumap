@@ -136,49 +136,12 @@ fn deadzone_row(ui: &mut egui::Ui, editor: &mut Editor) {
 }
 
 fn location_row(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
-    use super::super::super::scan::beacon::{describe_location, BeaconView};
-    let conn = editor.game.gamepad_state.connected;
-    if !conn
-        && editor.project.game.controller_location.is_none()
-        && editor.game.beacon_view.is_none()
-    {
-        return;
-    }
-    ui.horizontal_wrapped(|ui| match &editor.game.beacon_view {
-        Some(BeaconView::Running(msg)) => {
-            ui.label(RichText::new(*msg).color(crate::theme::SIGNAL).small());
-            if ui.small_button("Cancel locate").clicked() {
-                actions.locate_controller = Some(false);
-            }
-        }
-        Some(BeaconView::Failed(why)) => {
-            ui.label(RichText::new(why).color(crate::theme::LIVE).small());
-            if conn && ui.small_button("Locate in room").clicked() {
-                actions.locate_controller = Some(true);
-            }
-        }
-        None => {
-            if let Some(loc) = &editor.project.game.controller_location {
-                ui.label(RichText::new(describe_location(loc)).weak().small());
-            } else {
-                ui.label(
-                    RichText::new("Room position not scanned yet")
-                        .weak()
-                        .small(),
-                );
-            }
-            if conn
-                && ui
-                    .small_button("Locate in room")
-                    .on_hover_text(
-                        "Flash the controller white for 1 second so the webcam finds where it sits",
-                    )
-                    .clicked()
-            {
-                actions.locate_controller = Some(true);
-            }
-        }
-    });
+    super::locate_ui::row(
+        ui,
+        editor,
+        actions,
+        "Room Breaker and the Light Bridge use where it sits.",
+    );
 }
 
 fn lightbar_blink_on(flash: (u8, u8), time_s: f64) -> bool {
@@ -209,7 +172,8 @@ fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
         let slider = ui
             .add_enabled(vib, egui::Slider::new(&mut pct, 0..=100).suffix("%"))
             .labelled_by(lbl.id)
-            .on_hover_text("Scales rumble strength for Room Breaker and /game/rumble");
+            .on_hover_text("Scales rumble strength for Room Breaker and /game/rumble")
+            .on_disabled_hover_text("Tick Vibration to set its strength.");
         if slider.changed() {
             editor.game_settings_live(false, |g| g.vibration_percent = pct);
         }
@@ -222,6 +186,11 @@ fn vibration_row(ui: &mut egui::Ui, editor: &mut Editor) {
                 egui::Button::new("Test rumble"),
             )
             .on_hover_text("Fire full-power 500ms dual-motor vibration test")
+            .on_disabled_hover_text(if vib {
+                "Blackout is on: clear it to test the rumble."
+            } else {
+                "Tick Vibration to test it."
+            })
             .clicked()
         {
             editor.trigger_rumble(RumblePulse::MAX);

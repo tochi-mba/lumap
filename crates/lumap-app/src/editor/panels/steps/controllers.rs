@@ -5,6 +5,51 @@ use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use eframe::egui::{self, Color32, RichText};
 
+/// The OSC card's title: what it is for first, the protocol's name after.
+pub const OSC_CARD: &str = "Control from other apps (OSC)";
+/// Starts the OSC listener.
+pub const OSC_START: &str = "Start listening";
+/// Stops it.
+pub const OSC_STOP: &str = "Stop listening";
+/// Lets other devices on the network reach it.
+pub const OSC_LAN: &str = "Accept messages from other devices on this network";
+/// Sends every change back to a control surface.
+pub const FEEDBACK_APPLY: &str = "Send changes back";
+/// The example address the card offers to copy.
+pub const OSC_EXAMPLE: &str = "/cue/go";
+/// Copies [`OSC_EXAMPLE`].
+pub const OSC_COPY: &str = "Copy /cue/go";
+
+/// Where the count of OSC messages that changed something is kept, frame to frame.
+fn osc_seen_id() -> egui::Id {
+    egui::Id::unique("lumap-osc-messages-applied")
+}
+
+/// Counts `n` more OSC messages that changed something, for the card's status line.
+pub fn count_osc(ctx: &egui::Context, n: usize) {
+    if n > 0 {
+        ctx.data_mut(|d| *d.get_temp_mut_or_default::<usize>(osc_seen_id()) += n);
+    }
+}
+
+/// How many OSC messages have changed something since lumap started.
+fn osc_seen(ctx: &egui::Context) -> usize {
+    ctx.data(|d| d.get_temp::<usize>(osc_seen_id()))
+        .unwrap_or(0)
+}
+
+/// The OSC card's status line: off, or the port and what has come in.
+#[must_use]
+pub fn osc_status(port: Option<u16>, applied: usize) -> String {
+    match port {
+        None => "Not listening. Start listening to take messages from TouchOSC, QLab, \
+                 Companion and the like."
+            .to_string(),
+        Some(p) if applied == 1 => format!("Listening on port {p}: 1 message received"),
+        Some(p) => format!("Listening on port {p}: {applied} messages received"),
+    }
+}
+
 /// Every OSC address lumap answers, for the Addresses list.
 const OSC_ADDRESSES: &[(&str, &str)] = &[
     ("/cue/go", "GO the next cue"),
@@ -191,7 +236,7 @@ fn control_tab(
     );
     let osc = editor.osc.as_ref().map(|s| s.local_addr().port());
     let osc_pill = osc.map_or_else(|| "Off".to_string(), |p| format!("Port {p}"));
-    card(ui, "OSC", &osc_pill, osc.is_some(), |ui| {
+    card(ui, OSC_CARD, &osc_pill, osc.is_some(), |ui| {
         osc_card(ui, editor, osc, state, actions);
     });
     let watching = state.seen.is_some();
@@ -392,7 +437,8 @@ pub(in crate::editor::panels) fn qr_code(ui: &mut egui::Ui, url: &str) {
     );
 }
 
-/// OSC: the listening port, where changes are echoed to, and every address.
+/// OSC: what it is for, the listening port and its status, an address to copy, where
+/// changes are echoed to, and every address.
 fn osc_card(
     ui: &mut egui::Ui,
     editor: &Editor,
@@ -400,23 +446,53 @@ fn osc_card(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    ui.label(
+        RichText::new(
+            "Lets lighting desks, show controllers and phone apps press GO, black out or move \
+             a fader by sending OSC messages over the network.",
+        )
+        .weak()
+        .small(),
+    );
     ui.horizontal(|ui| {
         let label = ui.label("OSC port");
         ui.add(egui::DragValue::new(&mut state.osc_port).range(1..=65535))
             .labelled_by(label.id);
         if port.is_some() {
-            if ui.button("Stop OSC").clicked() {
+            if ui.button(OSC_STOP).clicked() {
                 actions.osc_port = Some(0);
             }
-        } else if ui.button("Listen").clicked() {
+        } else if ui
+            .button(OSC_START)
+            .on_hover_text("Open the OSC port so other apps can reach lumap")
+            .clicked()
+        {
             actions.osc_port = Some(state.osc_port);
+        }
+    });
+    ui.label(RichText::new(osc_status(port, osc_seen(ui.ctx()))).small());
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new("Try it: send").weak().small());
+        ui.label(RichText::new(OSC_EXAMPLE).monospace().small());
+        ui.label(
+            RichText::new("with no arguments to press GO.")
+                .weak()
+                .small(),
+        );
+        if ui
+            .small_button(OSC_COPY)
+            .on_hover_text("Copy the address to paste into your OSC app")
+            .clicked()
+        {
+            ui.ctx().copy_text(OSC_EXAMPLE.to_string());
         }
     });
     let mut osc_lan = state.osc_lan;
     if ui
-        .checkbox(&mut osc_lan, "Accept OSC from other devices on LAN")
+        .checkbox(&mut osc_lan, OSC_LAN)
         .on_hover_text(
-            "Off binds 127.0.0.1 only (same computer); on binds 0.0.0.0 for TouchOSC / hardware controllers on Wi-Fi",
+            "Off: only apps on this computer can send (127.0.0.1). On: other devices on the \
+             Wi-Fi can too, such as TouchOSC on a tablet or a hardware controller (0.0.0.0)",
         )
         .changed()
     {
@@ -436,7 +512,14 @@ fn osc_card(
         )
         .labelled_by(label.id)
         .on_hover_text("Every change is sent back here, so a control surface stays in step");
-        if ui.button("Apply feedback").clicked() {
+        if ui
+            .button(FEEDBACK_APPLY)
+            .on_hover_text(
+                "Send every change (from the screen, cues, MIDI or the phone) back to this \
+                 address, so a TouchOSC or Lemur layout follows lumap. Empty turns it off",
+            )
+            .clicked()
+        {
             actions.feedback = Some(state.feedback_target.trim().to_string());
         }
     });

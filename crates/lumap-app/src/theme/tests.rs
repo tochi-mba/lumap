@@ -188,7 +188,7 @@ fn branded_widgets_and_studio_primitives_keep_accessible_names_and_toggle() {
             .show(ui, |ui| {
                 ui.label("MIDI body");
             });
-        let _ = primary_button_enabled(ui, false, "Disabled Save");
+        let _ = primary_button_enabled(ui, false, "Disabled Save", "Nothing to save yet.");
         card_frame().show(ui, |ui| ui.label("Card body"));
         modal_frame().show(ui, |ui| ui.label("Modal body"));
         empty_state(ui, "No cues yet", "Store a cue to keep this look.");

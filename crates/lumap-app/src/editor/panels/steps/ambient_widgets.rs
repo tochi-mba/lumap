@@ -252,7 +252,10 @@ pub fn gallery_ui(ui: &mut egui::Ui, editor: &mut Editor) {
                                 .add_enabled_ui(spot_status.is_ok(), |ui| {
                                     ui.small_button(format!("Add {}", kind.label()))
                                 })
-                                .inner;
+                                .inner
+                                .on_disabled_hover_text(
+                                    spot_status.clone().err().unwrap_or_default(),
+                                );
                             if btn.clicked() {
                                 match add_widget_to_surface(editor, &target, cfg) {
                                     Ok(id) => {

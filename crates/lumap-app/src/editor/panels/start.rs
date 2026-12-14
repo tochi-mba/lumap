@@ -1,4 +1,5 @@
-//! The start page: what lumap shows before a show is open, or from Menu ▸ Home.
+//! The start page: what lumap shows before a show is open, or from Menu > Home. Three paths:
+//! try the demo, set up my room (projector, scan, effect), or open a show.
 
 use super::super::MonitorInfo;
 use super::{Actions, PanelState};
@@ -19,7 +20,21 @@ pub struct StartPageCtx<'a> {
     pub check: &'a CheckUi,
     /// Banner state for available updates.
     pub banner: &'a Banner,
+    /// How far the open show is through setting up a room: a projector, a scan, an effect.
+    /// All false for a fresh demo or an empty show.
+    pub progress: [bool; 3],
 }
+
+/// The demo, the one way to try lumap with nothing plugged in.
+pub const TRY_DEMO: &str = "Start from the demo";
+/// The option beside it for the simplest demo.
+pub const ONE_PROJECTOR: &str = "One projector only";
+/// The one button that looks for displays again.
+pub const RESCAN: &str = "Rescan displays";
+/// The three path headings, in order.
+pub const PATHS: [&str; 3] = ["Try it", "Set up my room", "Open a show"];
+/// The steps of setting up a room, as the progress row names them.
+pub const STEPS: [&str; 3] = ["1. Projector", "2. Scan", "3. Effect"];
 
 /// Draws the start page over the whole window.
 pub fn start_page(
@@ -34,6 +49,7 @@ pub fn start_page(
         current_show,
         check,
         banner,
+        progress,
     } = *ctx;
     let saved_mappings = state.saved_mappings.clone();
     let vp_w = ui.ctx().content_rect().width();
@@ -51,7 +67,7 @@ pub fn start_page(
                     ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                         header(ui);
                         ui.add_space(20.0);
-                        start_card(ui, monitors, current_show, actions);
+                        start_card(ui, monitors, current_show, progress, actions);
                         if !saved_mappings.is_empty() {
                             ui.add_space(16.0);
                             spots_card(ui, &saved_mappings, actions);
@@ -123,6 +139,7 @@ fn start_card(
     ui: &mut egui::Ui,
     monitors: &[MonitorInfo],
     current_show: Option<&str>,
+    progress: [bool; 3],
     actions: &mut Actions,
 ) {
     card(ui, |ui| {
@@ -132,125 +149,196 @@ fn start_card(
             }
             ui.add_space(10.0);
         }
-
-        new_empty_room_section(ui, monitors, current_show.is_none(), actions);
-
-        ui.add_space(10.0);
-        crate::theme::section_header(ui, "2. Explore Demo");
+        try_it(ui, monitors, actions);
+        ui.add_space(12.0);
+        set_up_my_room(ui, monitors, current_show.is_none(), progress, actions);
+        ui.add_space(12.0);
+        crate::theme::section_header(ui, PATHS[2]);
+        ui.label(
+            RichText::new(
+                "A show you saved, or your own videos and pictures. Recent shows are below.",
+            )
+            .weak()
+            .small(),
+        );
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Start from the demo").clicked() {
-                actions.load_demo = Some(2);
-            }
-            if ui.button("1-Projector Demo").clicked() {
-                actions.load_demo = Some(1);
-            }
-        });
-
-        ui.add_space(10.0);
-        crate::theme::section_header(ui, "3. Open / Recent / Saved Room Spot");
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Open a show…").clicked() {
+            if ui.button("Open a show...").clicked() {
                 actions.open = true;
             }
-            if ui.button("Add media…").clicked() {
+            if ui
+                .button("Add media…")
+                .on_hover_text("Start a new show with your own videos or pictures")
+                .clicked()
+            {
                 actions.add_media = true;
                 actions.leave_home = true;
             }
         });
-
-        ui.add_space(10.0);
-        quick_launch_row(ui, actions);
     });
 }
 
-fn new_empty_room_section(
+/// Path 1: the demo. With no projector plugged in it plays in the Wall Sim preview.
+fn try_it(ui: &mut egui::Ui, monitors: &[MonitorInfo], actions: &mut Actions) {
+    crate::theme::section_header(ui, PATHS[0]);
+    let no_projector = monitors.len() <= 1;
+    ui.label(
+        RichText::new(if no_projector {
+            "No projector needed: a ready-made room with surfaces and looks plays in the Wall Sim \
+             preview window."
+        } else {
+            "No setup needed: a ready-made room with surfaces and looks, on the displays you have."
+        })
+        .weak()
+        .small(),
+    );
+    let one_key = ui.make_persistent_id("lumap-welcome-one-projector");
+    let mut one: bool = ui.data(|d| d.get_temp(one_key)).unwrap_or(false);
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .button(TRY_DEMO)
+            .on_hover_text("Two projectors side by side with blended edges, or one if ticked")
+            .clicked()
+        {
+            actions.load_demo = Some(if one { 1 } else { 2 });
+            if no_projector {
+                actions.open_wall_sim = Some(true);
+            }
+        }
+        if ui
+            .checkbox(&mut one, ONE_PROJECTOR)
+            .on_hover_text("The simplest demo: one projector on one wall")
+            .changed()
+        {
+            ui.data_mut(|d| d.insert_temp(one_key, one));
+        }
+    });
+}
+
+/// Path 2: projector, scan, effect, with where the open show is on that road.
+fn set_up_my_room(
     ui: &mut egui::Ui,
     monitors: &[MonitorInfo],
     highlight_create: bool,
+    progress: [bool; 3],
     actions: &mut Actions,
 ) {
-    crate::theme::section_header(ui, "1. New Empty Room");
+    crate::theme::section_header(ui, PATHS[1]);
+    progress_and_displays(ui, monitors, progress, actions);
     let extra = monitors.len().saturating_sub(1);
-    if extra > 0 {
-        ui.label(
-            RichText::new(format!(
-                "{} displays detected — create one projector per extra display or start blank.",
-                monitors.len()
-            ))
-            .weak()
-            .small(),
-        );
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            let btn = if highlight_create {
-                crate::theme::primary_button(ui, &format!("Create {extra} projector(s)"))
+    egui::Grid::new("lumap-welcome-setup")
+        .num_columns(2)
+        .spacing([10.0, 6.0])
+        .show(ui, |ui| {
+            if extra > 0 {
+                let text = format!("Create {extra} projector(s)");
+                let btn = if highlight_create {
+                    crate::theme::primary_button(ui, &text)
+                } else {
+                    ui.button(text)
+                };
+                if btn.clicked() {
+                    actions.create_outputs = true;
+                }
+                needs(ui, "1. One projector for each display besides this one.");
             } else {
-                ui.button(format!("Create {extra} projector(s)"))
-            };
-            if btn.clicked() {
-                actions.create_outputs = true;
+                if ui.button("New Empty Room").clicked() {
+                    actions.new_blank = true;
+                }
+                needs(
+                    ui,
+                    "1. Only this screen is connected: plug in your projector and press Rescan \
+                     displays, or start empty and add it later.",
+                );
             }
-            if ui.button("New Empty Room").clicked() {
-                actions.new_blank = true;
+            ui.end_row();
+            if ui.button("Scan my room").clicked() {
+                actions.quick_scan_room = true;
             }
-            if ui.small_button("Rescan displays").clicked() {
-                actions.rescan_displays = true;
-            }
-        });
-    } else {
-        ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(
-                    "Only one display found. Plug in a projector and click Rescan, or start blank now.",
-                )
-                .weak()
-                .small(),
+            needs(
+                ui,
+                "2. Needs a projector and a camera. The projector shows stripes for about 20 \
+                 seconds while the camera learns the room.",
             );
-        });
-        ui.add_space(4.0);
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("New Empty Room").clicked() {
-                actions.new_blank = true;
+            ui.end_row();
+            if ui.button("Snow on wall").clicked() {
+                actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
             }
-            if ui.small_button("Rescan displays").clicked() {
-                actions.rescan_displays = true;
+            needs(
+                ui,
+                "3. Needs nothing to start: snow falls on your projector now, and settles on \
+                 ledges and objects once the room is scanned.",
+            );
+            ui.end_row();
+            if ui.button("Set up Ambient room").clicked() {
+                actions.quick_open_ambient = true;
             }
+            needs(
+                ui,
+                "3. Needs nothing to start: calm looks, clocks and widgets for when no show runs.",
+            );
+            ui.end_row();
+            if ui.button("Play Room Breaker").clicked() {
+                actions.quick_play_game = true;
+            }
+            needs(
+                ui,
+                "3. A bat-and-ball game on your surfaces. No projector? It plays in the preview \
+                 window.",
+            );
+            ui.end_row();
         });
+    if extra > 0 && ui.small_button("New Empty Room").clicked() {
+        actions.new_blank = true;
     }
 }
 
-fn quick_launch_row(ui: &mut egui::Ui, actions: &mut Actions) {
-    crate::theme::section_header(ui, "Quick launch");
+/// Where the open show is on the road to a room, and the displays, said once with one Rescan.
+fn progress_and_displays(
+    ui: &mut egui::Ui,
+    monitors: &[MonitorInfo],
+    progress: [bool; 3],
+    actions: &mut Actions,
+) {
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Play Room Breaker")
-            .on_hover_text("Jump straight into Interactive workspace and play on your stage")
-            .clicked()
-        {
-            actions.quick_play_game = true;
-        }
-        if ui
-            .button("Set up Ambient room")
-            .on_hover_text("Open 1-click Ambient presets and between-shows wall widgets")
-            .clicked()
-        {
-            actions.quick_open_ambient = true;
-        }
-        if ui
-            .button("Snow on wall")
-            .on_hover_text("Open the editor and drop Snow that settles on your projector")
-            .clicked()
-        {
-            actions.quick_room_effect = Some(lumap_core::project::RoomEffect::Snow);
-        }
-        if ui
-            .button("Scan my room")
-            .on_hover_text("Go to Setup and scan the room with your camera")
-            .clicked()
-        {
-            actions.quick_scan_room = true;
+        for (step, done) in STEPS.iter().zip(progress) {
+            let tone = if done {
+                crate::theme::PillTone::Signal
+            } else {
+                crate::theme::PillTone::Neutral
+            };
+            crate::theme::pill_tone(ui, step, tone).on_hover_text(if done {
+                "Done in the open show"
+            } else {
+                "Still to do"
+            });
         }
     });
+    ui.add_space(4.0);
+    // The displays, said once, with the one Rescan.
+    ui.horizontal_wrapped(|ui| {
+        let list = monitors
+            .iter()
+            .map(|m| format!("{} ({} x {})", m.name, m.width, m.height))
+            .collect::<Vec<_>>()
+            .join(", ");
+        ui.label(
+            RichText::new(format!("Displays found: {}. {list}", monitors.len()))
+                .weak()
+                .small(),
+        );
+        if ui
+            .small_button(RESCAN)
+            .on_hover_text("Look again for projectors and screens you just plugged in")
+            .clicked()
+        {
+            actions.rescan_displays = true;
+        }
+    });
+}
+
+/// What a start-page action needs first, beside its button.
+fn needs(ui: &mut egui::Ui, text: &str) {
+    ui.add(egui::Label::new(RichText::new(text).weak().small()).wrap());
 }
 
 fn spots_card(

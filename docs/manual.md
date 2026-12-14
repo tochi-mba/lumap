@@ -5,8 +5,14 @@ else, in the order a show comes together.
 
 ## 1. Outputs and projectors
 
-An **output** is one projector. Create them from the welcome screen (*Create N output(s) with a test
-grid* makes one per secondary display, placed and full size) or with *+ output* in the tree.
+The welcome screen offers three paths: **Try it** (*Start from the demo*, or tick *One projector
+only*; with no projector plugged in it plays in the Wall Sim preview), **Set up my room**
+(projector, scan, effect, with a row that shows which steps the open show has done, and what
+each action needs beside it) and **Open a show**. It lists the displays it found once, with
+one *Rescan displays*.
+
+An **output** is one projector. Create them from the welcome screen (*Create N projector(s)*
+makes one per secondary display, placed and full size) or with *+ output* in the tree.
 
 - **Placement** ties an output to a monitor. *Fill monitor …* sets size and position from the
   OS; *Use current window position* takes the preview window where you dragged it. Placed
@@ -226,8 +232,9 @@ makes it again from what is kept, *Listen again* listens afresh.
 
 ### OSC
 
-The OSC card in step 4, Show: set the port and *Listen* (lumap remembers it, 9000 at first),
-*Stop OSC* to close it. `--osc-port` overrides the remembered port for one run (`0` disables).
+The *Control from other apps (OSC)* card in Perform, Control: set the port and *Start
+listening* (lumap remembers it, 9000 at first), *Stop listening* to close it. The card says
+how many messages have changed something, and *Copy /cue/go* copies an address to try. `--osc-port` overrides the remembered port for one run (`0` disables).
 OSC keeps running when you open or start another show. Values that are not finite numbers
 (NaN, infinity) are refused. The card's *OSC addresses* list
 every address. One message per parameter, the first argument is the value; a message with no
@@ -247,7 +254,8 @@ arguments means `true`.
 /record/start                 /record/stop              /record/toggle    /record/active bool
 ```
 
-**OSC feedback**: type `host:port` into *Feedback host:port* on the OSC card and *Apply*.
+**OSC feedback**: type `host:port` into *Feedback host:port* on the OSC card and *Send
+changes back*.
 Every change (from the UI, cues, MIDI or the remote) is sent back as the same address and
 value, so a TouchOSC or Lemur layout follows the app.
 
@@ -629,6 +637,12 @@ shows white, black and stripe patterns while the others stay black: about twenty
 Keep the camera still and stay out of the light. Lights on or off, lumap measures the room's light and adjusts to it, and the scan sheet says what it sees. The result per projector is kept in `<show>.scan/<projector>/`
 (`photo.png`, `camera.png`, `white.png`, `black.png`, `cam2proj.png`, `scan.toml`) and the
 projector remembers its folder (`scan = "…"` in the project file).
+Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on its checklist
+(before any scan, on the camera check and Quick Scan): *Check projector drift*, *Check
+alignment*, *Check position*, *Check glare* and *Sharpen unsure spots*, each with a line on
+when to use it. A connected controller gets one row wherever it is shown (this card, the scan
+results, the controller card, the Light Bridge): *Located*, *Not located yet* or *Controller
+off*, and one *Locate controller* button.
 *Check alignment* runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
 has said why it will not open, 45 for one that is still starting (a phone on a busy computer

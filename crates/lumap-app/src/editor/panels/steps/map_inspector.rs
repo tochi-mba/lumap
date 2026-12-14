@@ -185,7 +185,6 @@ fn surface_content_tab(
         .source(&surface.source)
         .map(|s| s.kind.clone())
     {
-        super::super::source_settings::source_transport(ui, editor, &surface.source, &src_kind);
         super::super::source_settings::source_settings(
             ui,
             editor,
@@ -360,7 +359,10 @@ fn verify(
         if has_scan {
             if ui
                 .button(crate::editor::scan::closer::sheet::SCAN_CLOSER)
-                .on_hover_text("Re-scan just this surface's area in fine detail")
+                .on_hover_text(
+                    "Use this when this one surface's edges look rough: re-scans just its area \
+                     close up. Sharpen unsure spots (Rig > Check & fine-tune) does the whole room.",
+                )
                 .clicked()
             {
                 if state.closeup_slow {

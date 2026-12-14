@@ -21,6 +21,7 @@ pub mod game;
 pub mod gamepad_ui;
 pub mod lamp_ui;
 pub mod made_filter;
+pub mod locate_ui;
 pub mod map;
 pub mod map_actions;
 mod map_inspector;

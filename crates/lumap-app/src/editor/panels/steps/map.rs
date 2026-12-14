@@ -23,8 +23,11 @@ pub const ADD_MENU: &str = "Add to canvas";
 pub const TOOLS_MENU: &str = "Tools";
 
 /// Why a tool that works on the wall photo is greyed out.
-const NEEDS_SCAN: &str =
+pub const NEEDS_SCAN: &str =
     "Scan this projector in Rig first: this works on the wall photo from the scan.";
+
+/// Why "Add cut-out" is greyed out.
+pub const CUT_OUT_NEEDS_SURFACE: &str = "Select a surface first: a cut-out belongs to one surface.";
 
 /// The Fit view button's tooltip. The key is spelled out: a bare "(0)" read as a count.
 pub const FIT_VIEW_HINT: &str =
@@ -171,7 +174,7 @@ fn add_menu(ui: &mut egui::Ui, editor: &mut Editor, current: Option<&str>, has_s
         if ui
             .add_enabled(selected.is_some(), egui::Button::new("Add cut-out"))
             .on_hover_text("A shape that hides (or alone shows) part of the selected surface")
-            .on_disabled_hover_text("Select a surface first: a cut-out belongs to one surface.")
+            .on_disabled_hover_text(CUT_OUT_NEEDS_SURFACE)
             .clicked()
         {
             if let Some(id) = selected {
@@ -224,9 +227,12 @@ fn tools_menu(
     scan: Option<&Arc<ScanData>>,
 ) {
     let menu = ui.menu_button(tools_title(canvas.tool), |ui| {
+        // Each tool says why it waits; the group says it too, between them.
         ui.add_enabled_ui(scan.is_some(), |ui| {
             scan_tools(ui, editor, canvas, scan.map(|s| s.found.len()));
-        });
+        })
+        .response
+        .on_disabled_hover_text(NEEDS_SCAN);
         ui.separator();
         ui.menu_button("Mappings", |ui| {
             super::super::shell::room_spots_menu_items(

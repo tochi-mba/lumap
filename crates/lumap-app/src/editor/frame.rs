@@ -42,7 +42,9 @@ impl LumapApp {
             Some(&self.editor.game.gamepad_state),
         );
         let clock = self.editor.sources.time();
-        if self.editor.poll_osc() > 0 {
+        let applied = self.editor.poll_osc();
+        if applied > 0 {
+            panels::steps::controllers::count_osc(ctx, applied);
             ctx.request_repaint();
         }
         self.editor.poll_midi(clock);
@@ -139,6 +141,19 @@ impl LumapApp {
                 current_show: current_show.as_deref(),
                 check: &check,
                 banner: &banner,
+                progress: if current_show.is_some() {
+                    [
+                        !self.editor.project.outputs.is_empty(),
+                        !self.editor.scans.ready().is_empty(),
+                        self.editor
+                            .project
+                            .surfaces
+                            .iter()
+                            .any(|s| !s.source.is_empty()),
+                    ]
+                } else {
+                    [false; 3]
+                },
             },
             &mut self.panels,
             &mut actions,

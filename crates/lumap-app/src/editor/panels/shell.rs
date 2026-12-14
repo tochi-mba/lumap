@@ -10,6 +10,13 @@ use crate::settings::{Settings, UiMode};
 use eframe::egui::{self, Color32, RichText};
 use std::time::Instant;
 
+/// Why Undo is greyed out.
+pub const NOTHING_TO_UNDO: &str = "Nothing to undo yet.";
+/// Why Redo is greyed out.
+pub const NOTHING_TO_REDO: &str = "Nothing to redo: Redo brings back what Undo took away.";
+/// Why Menu > Recent shows is greyed out.
+pub const NO_RECENT_SHOWS: &str = "No recent shows yet: shows you open or save are listed here.";
+
 /// The five non-linear studio workspaces replacing the old 4-step wizard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Workspace {
@@ -328,6 +335,7 @@ fn top_controls_items(
         if ui
             .add_enabled(editor.history.can_redo(), egui::Button::new("Redo"))
             .on_hover_text(redo_hover)
+            .on_disabled_hover_text(NOTHING_TO_REDO)
             .clicked()
         {
             editor.redo();
@@ -339,6 +347,7 @@ fn top_controls_items(
         if ui
             .add_enabled(editor.history.can_undo(), egui::Button::new("Undo"))
             .on_hover_text(undo_hover)
+            .on_disabled_hover_text(NOTHING_TO_UNDO)
             .clicked()
         {
             editor.undo();
@@ -515,7 +524,9 @@ fn menu(
                         ui.close();
                     }
                 }
-            });
+            })
+            .response
+            .on_disabled_hover_text(NO_RECENT_SHOWS);
         });
         if ui.button("Save").on_hover_text("Ctrl+S").clicked() {
             actions.save = true;

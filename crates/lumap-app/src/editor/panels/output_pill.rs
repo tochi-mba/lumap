@@ -13,6 +13,10 @@ use eframe::egui::{self, RichText, Stroke};
 use lumap_core::project::Overlay;
 use std::time::Instant;
 
+/// Why "Push to Wall (Fade)" is greyed out.
+pub const NOTHING_HELD: &str =
+    "Nothing is held. Press Hold Wall first, edit in private, then push the changes here.";
+
 /// High-level state surfaced on the top-bar Output Status Pill.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OutputStatus {
@@ -335,6 +339,7 @@ fn popover_wall_actions(
         if ui
             .add_enabled(held, egui::Button::new("Push to Wall (Fade)").small())
             .on_hover_text("Crossfade private canvas changes onto held projector outputs")
+            .on_disabled_hover_text(NOTHING_HELD)
             .clicked()
         {
             editor.push_to_wall_fade();
