@@ -66,16 +66,13 @@ pub struct Settings {
     /// Offline Simulated Wall Mini-Window defaults (`EmbeddedPip` vs detached viewport, lighting).
     #[serde(default)]
     pub wall_sim: WallSimSettings,
-<<<<<<< HEAD
     /// The setlist saved or opened last, offered as "Open last setlist".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_setlist: Option<PathBuf>,
-=======
     /// Where each controller's sticks rest on this machine (`[lx, ly, rx, ry]`), by pad id
     /// (`mac:...` or `slot:N`), measured by "Centre sticks" and taken off before the deadzone.
     #[serde(default)]
     pub stick_rests: std::collections::BTreeMap<String, [f32; 4]>,
->>>>>>> worktree-agent-a74450a126bdeab1f
 }
 
 /// Host mode for the Offline Simulated Wall Mini-Window.
@@ -449,11 +446,8 @@ impl Default for Settings {
             assistant: AssistantSettings::default(),
             ui_mode: UiMode::Starter,
             wall_sim: WallSimSettings::default(),
-<<<<<<< HEAD
             last_setlist: None,
-=======
             stick_rests: std::collections::BTreeMap::new(),
->>>>>>> worktree-agent-a74450a126bdeab1f
         }
     }
 }
