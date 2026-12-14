@@ -151,7 +151,7 @@ impl SurfaceShape {
 }
 
 /// Even-odd point-in-polygon test.
-fn polygon_contains(poly: &[[f32; 2]], u: f32, v: f32) -> bool {
+pub(crate) fn polygon_contains(poly: &[[f32; 2]], u: f32, v: f32) -> bool {
     let mut inside = false;
     let mut j = poly.len() - 1;
     for i in 0..poly.len() {
@@ -715,6 +715,7 @@ mod tests {
             label: "Bedroom window".into(),
             rect: [0.0, 0.0, 0.25, 1.0],
             reason: DeadZoneReason::Window,
+            outline: Vec::new(),
         });
 
         let surfaces = vec![("wall".into(), [0.0, 0.0, 1.0, 1.0])];
@@ -788,6 +789,26 @@ mod tests {
             None,
         );
         assert_eq!(boxed.cells[corner], CellState::Clear);
+    }
+
+    #[test]
+    fn an_outlined_dead_zone_blocks_its_outline_not_its_box() {
+        let mut cfg = CompanionConfig::default();
+        cfg.dead_zones.push(DeadZone {
+            rect: [0.0, 0.0, 1.0, 1.0],
+            outline: vec![[0.5, 0.0], [1.0, 0.5], [0.5, 1.0], [0.0, 0.5]],
+            ..DeadZone::default()
+        });
+        let wall = [("wall".to_string(), [0.0, 0.0, 1.0, 1.0])];
+        let map = SafeMap::build(&cfg, &wall, None, None);
+        // Inside the box, outside the diamond: still usable.
+        assert_eq!(map.cell_at(0.02, 0.02), CellState::Clear);
+        assert_eq!(map.cell_at(0.98, 0.98), CellState::Clear);
+        assert_eq!(map.cell_at(0.5, 0.5), CellState::UserDeadZone);
+        // The same zone as a plain rectangle blocks the whole box.
+        cfg.dead_zones[0].outline.clear();
+        let boxed = SafeMap::build(&cfg, &wall, None, None);
+        assert_eq!(boxed.cell_at(0.02, 0.02), CellState::UserDeadZone);
     }
 
     #[test]

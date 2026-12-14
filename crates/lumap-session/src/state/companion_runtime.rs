@@ -456,6 +456,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn blocking_a_diamond_surface_keeps_out_the_diamond_not_its_box() {
+        use lumap_core::companion::{CellState, DeadZoneReason, SafeMap, SurfaceShape};
+        use lumap_core::geom::Vec2;
+        use lumap_core::warp::{Quad, WarpKind};
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let id = e.project.surfaces[0].id.clone();
+        e.project.surfaces[0].warp = WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.5, 0.0),
+                Vec2::new(1.0, 0.5),
+                Vec2::new(0.5, 1.0),
+                Vec2::new(0.0, 0.5),
+            ],
+        });
+        assert!(e.companion_block_surface(&id, DeadZoneReason::UserBlocked));
+        let zone = e.project.companion.dead_zones.last().unwrap().clone();
+        assert_eq!(zone.outline.len(), 4);
+        assert!(zone.contains(0.5, 0.5));
+        // Inside the diamond's box, outside the diamond: not blocked.
+        assert!(!zone.contains(0.05, 0.05));
+        let wall = SurfaceShape::rect("wall", [0.0, 0.0, 1.0, 1.0]);
+        let map = SafeMap::build_shapes(&e.project.companion, &[wall], None, None, &[]);
+        assert_eq!(map.cell_at(0.05, 0.05), CellState::Clear);
+        assert_eq!(map.cell_at(0.5, 0.5), CellState::UserDeadZone);
+    }
+
+    #[test]
     fn mcp_kit_lists_every_tool_rigs_and_client_files_without_the_token() {
         let files = mcp_kit_files("http://192.168.1.5:8080/");
         let get = |name: &str| {
