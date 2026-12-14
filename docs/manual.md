@@ -430,6 +430,9 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   shows it, while editing too, to see it on the wall; *Auto Between Shows* or *Off* sends it
   away.
   `/ambient/hold 1` keeps it off until `/ambient/hold 0`.
+- **Who is in the room.** *Presence* (*Wake on camera motion*) rests the scene to a dim clock,
+  darkens an empty room and greets whoever walks in; a change by hand is a *Manual override*
+  until *Resume Auto*. See [Presence and the manual override](presence.md).
 - **Its own brightness.** *Ambient brightness* is the scene's level; the show's master and
   the cues do not touch it, so a show that ends dark still hands over to a lit room.
 - **While live.** Everything on the card works in show mode, and is written into the show

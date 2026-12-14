@@ -148,7 +148,8 @@ pub enum RuleTrigger {
     },
     /// Wi-Fi connection dropped.
     WifiLost,
-    /// Room has been empty (no camera motion) for at least `minutes`.
+    /// Room has been empty (no camera motion) for `minutes`: fires once per empty spell, when
+    /// it reaches that minute.
     RoomEmpty {
         /// Quiet duration in minutes.
         #[serde(default = "default_empty_minutes")]
@@ -320,8 +321,10 @@ impl RuleTrigger {
             }
             (Self::WifiLost, RuleEvent::WifiLost)
             | (Self::ProjectorMoved, RuleEvent::ProjectorMoved) => true,
+            // The room sends one event per whole minute of an empty spell, so `==` fires a
+            // rule once per spell rather than every minute after its own.
             (Self::RoomEmpty { minutes: need }, RuleEvent::RoomEmpty { minutes }) => {
-                *minutes >= *need
+                *minutes == *need
             }
             (
                 Self::MusicChanged { playing, song },

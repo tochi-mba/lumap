@@ -186,3 +186,13 @@ fn conditions_and_show_guard_control_rule_firing() {
         1
     );
 }
+
+#[test]
+fn room_empty_fires_once_per_spell_at_its_own_minute() {
+    let trigger = RuleTrigger::RoomEmpty { minutes: 15 };
+    let at = |minutes| RuleEvent::RoomEmpty { minutes };
+    assert!(!trigger.matches(&at(14)));
+    assert!(trigger.matches(&at(15)));
+    assert!(!trigger.matches(&at(16)), "not again every minute after");
+    assert!(!trigger.matches(&RuleEvent::WifiLost));
+}

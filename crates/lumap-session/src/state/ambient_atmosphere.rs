@@ -407,6 +407,7 @@ impl Editor {
             self.ambient_show(true);
         }
         self.invalidate_frame_scenes();
+        self.take_over(&format!("the {} atmosphere was chosen", preset.label()));
         self.status = format!("Atmosphere \"{}\" is on", preset.label());
         true
     }

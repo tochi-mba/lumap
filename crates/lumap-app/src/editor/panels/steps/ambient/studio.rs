@@ -41,6 +41,7 @@ pub(super) fn room_switch(ui: &mut egui::Ui, editor: &mut Editor) {
     if let Some(mode) = chosen {
         editor.set_room_mode(mode);
     }
+    super::presence::override_line(ui, editor);
 }
 
 /// The Atmosphere cards: each a whole scene in one click.

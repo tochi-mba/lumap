@@ -86,6 +86,51 @@ impl Project {
         hour: Option<f64>,
         today: Option<crate::sun::SunTimes>,
     ) -> Self {
+        self.with_ambient_present(
+            mix,
+            hour,
+            today,
+            &crate::presence::PresenceOutput::default(),
+        )
+    }
+
+    /// The pieces drawn while room presence is `presence`: all of them, or only the clocks
+    /// while it rests clock-only (when the scene has a clock; a scene without one rests as a
+    /// dim glow of everything instead).
+    #[must_use]
+    pub fn ambient_pieces_present(
+        &self,
+        hour: Option<f64>,
+        today: Option<crate::sun::SunTimes>,
+        presence: &crate::presence::PresenceOutput,
+    ) -> Vec<(&Piece, &Surface)> {
+        let mut active = self.ambient_pieces_at_with_sun(hour, today);
+        if presence.clock_only {
+            let is_clock = |p: &Piece| {
+                self.source(&p.source)
+                    .is_some_and(|s| matches!(s.kind, super::SourceKind::Clock { .. }))
+            };
+            if active.iter().any(|(p, _)| is_clock(p)) {
+                active.retain(|(p, _)| is_clock(p));
+            }
+        }
+        active
+    }
+
+    /// [`Self::with_ambient_at_with_sun`] while room presence is `presence`: the pieces are
+    /// drawn at its [`crate::presence::PresenceOutput::shown_level`] (dim while resting, black
+    /// while dark, lifted by a greeting), and only the clocks stay while it rests clock-only.
+    /// The show under it stays faded out by `mix`: an empty room goes dark, it does not get the
+    /// show back.
+    #[must_use]
+    pub fn with_ambient_present(
+        &self,
+        mix: f64,
+        hour: Option<f64>,
+        today: Option<crate::sun::SunTimes>,
+        presence: &crate::presence::PresenceOutput,
+    ) -> Self {
+        let scale = presence.shown_level();
         let mix = if mix.is_finite() {
             mix.clamp(0.0, 1.0)
         } else {
@@ -101,7 +146,7 @@ impl Project {
             .collect();
         let top = self.surfaces.iter().map(|s| s.z).max().unwrap_or(0);
         let mut next_z = top.saturating_add(1);
-        let active = self.ambient_pieces_at_with_sun(hour, today);
+        let active = self.ambient_pieces_present(hour, today, presence);
         for &(piece, on) in &active {
             // A piece with a zone is drawn on that part of its surface, with its whole picture.
             let on = &match piece.zone {
@@ -125,7 +170,7 @@ impl Project {
                 z: next_z,
                 visible: true,
                 opacity: piece.opacity.clamp(0.0, 1.0) * mix,
-                level: (on.level * self.ambient.level).clamp(0.0, 1.0),
+                level: (on.level * self.ambient.level * scale).clamp(0.0, 1.0),
                 blend_mode: piece.blend_mode,
                 locked: true,
                 masks: masks.clone(),
@@ -142,7 +187,7 @@ impl Project {
                     z: next_z,
                     visible: true,
                     opacity: (piece.opacity * layer.opacity).clamp(0.0, 1.0) * mix,
-                    level: (on.level * self.ambient.level).clamp(0.0, 1.0),
+                    level: (on.level * self.ambient.level * scale).clamp(0.0, 1.0),
                     blend_mode: layer.blend_mode,
                     locked: true,
                     masks: masks.clone(),

@@ -127,6 +127,12 @@ impl Flow {
         self.presence.last_pos()
     }
 
+    /// Seconds since the camera last saw somebody in the room.
+    #[must_use]
+    pub fn presence_quiet_for(&self, now: f64) -> f64 {
+        self.presence.quiet_for(now)
+    }
+
     /// Advances the room-presence state machine from a cheap camera motion magnitude.
     pub fn tick_presence(
         &mut self,

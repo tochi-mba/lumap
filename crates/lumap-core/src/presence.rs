@@ -1,7 +1,14 @@
 //! Camera-motion-driven ambient room presence: wake with a greeting wave when someone enters,
 //! stay active while people move around, fade down to a quiet clock-only rest look when empty,
 //! and go dark after extended absence to save the projector lamp.
+//!
+//! Like a smart home's motion sensor it is debounced (a single noisy frame never wakes a dark
+//! room: motion has to last [`PresenceConfig::wake_secs`]) and has hysteresis (waking needs
+//! [`PresenceConfig::motion_threshold`], staying awake only the lower
+//! [`PresenceConfig::stay_threshold`], so someone sitting still with small movements is not
+//! dimmed on). The editor's manual override pauses what this decides.
 
+use crate::params::ParamValue;
 use serde::{Deserialize, Serialize};
 
 /// Settings controlling when ambient content rests, dims dark, and wakes on camera motion.
@@ -22,6 +29,14 @@ pub struct PresenceConfig {
     pub fade_secs: f64,
     /// Greeting pulse duration in seconds when waking from rest/dark.
     pub greet_secs: f64,
+    /// Lower motion score (`0.0..=1.0`) that keeps an awake room awake: the hysteresis under
+    /// `motion_threshold`, so small movements of someone already there still count.
+    pub stay_threshold: f64,
+    /// Seconds motion has to last before a resting or dark room wakes (debounce).
+    pub wake_secs: f64,
+    /// Seconds the room must be empty before a manual override ends by itself and automation
+    /// resumes; `0` keeps an override until it is released by hand.
+    pub override_expiry_secs: f64,
 }
 
 impl Default for PresenceConfig {
@@ -34,6 +49,9 @@ impl Default for PresenceConfig {
             rest_level: 0.28,
             fade_secs: 4.0,
             greet_secs: 3.0,
+            stay_threshold: 0.03,
+            wake_secs: 0.4,
+            override_expiry_secs: 600.0,
         }
     }
 }
@@ -43,6 +61,52 @@ impl PresenceConfig {
     #[must_use]
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// Reads `/ambient/presence/<what>`.
+    #[must_use]
+    pub fn param(&self, what: &str) -> Option<ParamValue> {
+        use ParamValue::Number;
+        Some(match what {
+            "enabled" => ParamValue::Bool(self.enabled),
+            "motion_threshold" => Number(self.motion_threshold),
+            "stay_threshold" => Number(self.stay_threshold),
+            "wake_secs" => Number(self.wake_secs),
+            "rest_after_secs" => Number(self.rest_after_secs),
+            "dark_after_secs" => Number(self.dark_after_secs),
+            "rest_level" => Number(self.rest_level),
+            "fade_secs" => Number(self.fade_secs),
+            "greet_secs" => Number(self.greet_secs),
+            "override_expiry_secs" => Number(self.override_expiry_secs),
+            _ => return None,
+        })
+    }
+
+    /// Writes `/ambient/presence/<what>`, each value kept to its range. `None`: no such
+    /// address; `Some(false)`: the value is the wrong type or not a finite number.
+    pub fn apply(&mut self, what: &str, value: &ParamValue) -> Option<bool> {
+        if what == "enabled" {
+            return Some(value.as_bool().map(|v| self.enabled = v).is_some());
+        }
+        let (field, lo, hi) = match what {
+            "motion_threshold" => (&mut self.motion_threshold, 0.005, 0.5),
+            "stay_threshold" => (&mut self.stay_threshold, 0.0, 0.5),
+            "wake_secs" => (&mut self.wake_secs, 0.0, 10.0),
+            "rest_after_secs" => (&mut self.rest_after_secs, 1.0, 86_400.0),
+            "dark_after_secs" => (&mut self.dark_after_secs, 2.0, 86_400.0),
+            "rest_level" => (&mut self.rest_level, 0.05, 0.9),
+            "fade_secs" => (&mut self.fade_secs, 0.05, 120.0),
+            "greet_secs" => (&mut self.greet_secs, 0.5, 15.0),
+            "override_expiry_secs" => (&mut self.override_expiry_secs, 0.0, 86_400.0),
+            _ => return None,
+        };
+        Some(
+            value
+                .as_f64()
+                .filter(|v| v.is_finite())
+                .map(|v| *field = v.clamp(lo, hi))
+                .is_some(),
+        )
     }
 }
 
@@ -71,6 +135,17 @@ impl PresenceState {
             Self::Dark => "dark",
         }
     }
+
+    /// The word the status badge shows.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Active => "Active",
+            Self::Greeting => "Greeting",
+            Self::Resting => "Resting",
+            Self::Dark => "Dark",
+        }
+    }
 }
 
 /// Per-frame output from [`PresenceFlow::tick`].
@@ -84,6 +159,16 @@ pub struct PresenceOutput {
     pub greeting_strength: f64,
     /// True when non-clock ambient backdrops/art should rest so only the clock stays visible.
     pub clock_only: bool,
+}
+
+impl PresenceOutput {
+    /// How bright the ambient scene is drawn (`0.0..=1.0`): the faded level, lifted by the
+    /// greeting pulse so someone walking into a dark room is answered at once rather than
+    /// after the whole fade.
+    #[must_use]
+    pub fn shown_level(&self) -> f64 {
+        self.level_scale.max(self.greeting_strength).clamp(0.0, 1.0)
+    }
 }
 
 impl Default for PresenceOutput {
@@ -107,6 +192,8 @@ pub struct PresenceFlow {
     greet_until: Option<f64>,
     greet_dur: f64,
     last_pos: Option<[f64; 2]>,
+    /// Since when motion strong enough to wake has lasted, while asleep (the debounce).
+    wake_since: Option<f64>,
 }
 
 impl Default for PresenceFlow {
@@ -119,6 +206,7 @@ impl Default for PresenceFlow {
             greet_until: None,
             greet_dur: 3.0,
             last_pos: None,
+            wake_since: None,
         }
     }
 }
@@ -138,6 +226,9 @@ impl PresenceFlow {
             self.level = 1.0;
             self.greet_until = None;
             self.last_tick = Some(now);
+            // The quiet spell starts again once it is switched back on (or the camera returns).
+            self.last_motion_at = None;
+            self.wake_since = None;
             return PresenceOutput::default();
         }
         let dt = self
@@ -150,7 +241,7 @@ impl PresenceFlow {
         let dark_after = cfg.dark_after_secs.max(rest_after + 1.0);
         let fade_secs = cfg.fade_secs.max(0.05);
 
-        let detected = motion.is_finite() && motion >= thresh;
+        let detected = self.detected(now, motion, thresh, cfg);
         if detected {
             if let Some(p) = pos {
                 self.last_pos = Some([p[0].clamp(0.0, 1.0), p[1].clamp(0.0, 1.0)]);
@@ -211,6 +302,33 @@ impl PresenceFlow {
         }
     }
 
+    /// Whether `motion` counts as somebody there: an awake room stays awake on the lower
+    /// `stay_threshold`; a resting or dark one wakes only once `motion_threshold` has lasted
+    /// `wake_secs`.
+    fn detected(&mut self, now: f64, motion: f64, thresh: f64, cfg: &PresenceConfig) -> bool {
+        if !motion.is_finite() {
+            self.wake_since = None;
+            return false;
+        }
+        let asleep = matches!(self.state, PresenceState::Resting | PresenceState::Dark);
+        if !asleep {
+            self.wake_since = None;
+            return motion >= cfg.stay_threshold.clamp(0.0, thresh);
+        }
+        if motion < thresh {
+            self.wake_since = None;
+            return false;
+        }
+        let since = *self.wake_since.get_or_insert(now);
+        now - since >= cfg.wake_secs.clamp(0.0, 10.0)
+    }
+
+    /// Seconds since the camera last saw somebody (`0` before anything was seen).
+    #[must_use]
+    pub fn quiet_for(&self, now: f64) -> f64 {
+        self.last_motion_at.map_or(0.0, |t| (now - t).max(0.0))
+    }
+
     /// Last detected person coordinates in normalized room space `[0, 1]^2`.
     #[must_use]
     pub fn last_pos(&self) -> Option<[f64; 2]> {
@@ -233,6 +351,8 @@ mod tests {
             rest_level: 0.25,
             fade_secs: 2.0,
             greet_secs: 4.0,
+            wake_secs: 0.0,
+            ..PresenceConfig::default()
         };
         let mut flow = PresenceFlow::default();
 
@@ -268,5 +388,242 @@ mod tests {
         let o_active = flow.tick(35.0, 0.0, None, &cfg);
         assert_eq!(o_active.state, PresenceState::Active);
         assert_eq!(o_active.greeting_strength, 0.0);
+    }
+
+    fn quick() -> PresenceConfig {
+        PresenceConfig {
+            enabled: true,
+            motion_threshold: 0.1,
+            stay_threshold: 0.03,
+            wake_secs: 1.0,
+            rest_after_secs: 10.0,
+            dark_after_secs: 20.0,
+            fade_secs: 1.0,
+            ..PresenceConfig::default()
+        }
+    }
+
+    #[test]
+    fn a_single_noisy_frame_never_wakes_a_dark_room_but_lasting_motion_does() {
+        let cfg = quick();
+        let mut flow = PresenceFlow::default();
+        let _ = flow.tick(0.0, 0.0, None, &cfg);
+        let dark = flow.tick(25.0, 0.0, None, &cfg);
+        assert_eq!(dark.state, PresenceState::Dark);
+        assert_eq!(flow.quiet_for(25.0), 25.0);
+        // One flicker, then nothing: still dark, and the debounce starts again.
+        assert_eq!(flow.tick(26.0, 0.5, None, &cfg).state, PresenceState::Dark);
+        assert_eq!(flow.tick(26.5, 0.0, None, &cfg).state, PresenceState::Dark);
+        assert_eq!(flow.tick(27.0, 0.5, None, &cfg).state, PresenceState::Dark);
+        // Motion that lasts a second wakes it with a greeting.
+        let woke = flow.tick(28.0, 0.5, Some([0.2, 0.8]), &cfg);
+        assert_eq!(woke.state, PresenceState::Greeting);
+        assert_eq!(flow.quiet_for(28.0), 0.0);
+        // Below the wake threshold nothing wakes, however long it lasts.
+        let mut other = PresenceFlow::default();
+        let _ = other.tick(0.0, 0.0, None, &cfg);
+        let _ = other.tick(15.0, 0.0, None, &cfg);
+        for t in 16..20 {
+            let o = other.tick(f64::from(t), 0.05, None, &cfg);
+            assert_eq!(o.state, PresenceState::Resting, "t = {t}");
+        }
+    }
+
+    #[test]
+    fn small_movements_keep_an_awake_room_awake_below_the_wake_threshold() {
+        let cfg = quick();
+        let mut flow = PresenceFlow::default();
+        let _ = flow.tick(0.0, 0.5, None, &cfg);
+        // Someone sitting still: 0.05 is under the wake threshold but over the stay one.
+        for t in 1..40 {
+            let o = flow.tick(f64::from(t), 0.05, None, &cfg);
+            assert_eq!(o.state, PresenceState::Active, "t = {t}");
+        }
+        // Not even that: it rests after the quiet delay.
+        let _ = flow.tick(40.0, 0.0, None, &cfg);
+        assert_eq!(
+            flow.tick(51.0, 0.0, None, &cfg).state,
+            PresenceState::Resting
+        );
+        // A NaN from a broken camera is no motion.
+        assert_eq!(
+            flow.tick(52.0, f64::NAN, None, &cfg).state,
+            PresenceState::Resting
+        );
+    }
+
+    #[test]
+    fn switching_it_off_wakes_the_room_and_restarts_the_quiet_spell() {
+        let cfg = quick();
+        let off = PresenceConfig {
+            enabled: false,
+            ..cfg.clone()
+        };
+        let mut flow = PresenceFlow::default();
+        let _ = flow.tick(0.0, 0.0, None, &cfg);
+        assert_eq!(flow.tick(25.0, 0.0, None, &cfg).state, PresenceState::Dark);
+        let o = flow.tick(26.0, 0.0, None, &off);
+        assert_eq!(o, PresenceOutput::default());
+        assert_eq!(flow.quiet_for(26.0), 0.0);
+        // Back on (the camera came back): the wait starts now, not from long ago.
+        assert_eq!(
+            flow.tick(27.0, 0.0, None, &cfg).state,
+            PresenceState::Active
+        );
+        assert_eq!(
+            flow.tick(36.0, 0.0, None, &cfg).state,
+            PresenceState::Active
+        );
+        assert_eq!(
+            flow.tick(38.0, 0.0, None, &cfg).state,
+            PresenceState::Resting
+        );
+    }
+
+    #[test]
+    fn the_greeting_lifts_the_shown_level_and_states_have_words() {
+        let out = PresenceOutput {
+            state: PresenceState::Greeting,
+            level_scale: 0.2,
+            greeting_strength: 0.9,
+            clock_only: false,
+        };
+        assert!((out.shown_level() - 0.9).abs() < 1e-12);
+        assert!((PresenceOutput::default().shown_level() - 1.0).abs() < 1e-12);
+        for s in [
+            PresenceState::Active,
+            PresenceState::Greeting,
+            PresenceState::Resting,
+            PresenceState::Dark,
+        ] {
+            assert!(s.label().is_ascii());
+            assert_eq!(s.label().to_ascii_lowercase(), s.name());
+        }
+    }
+
+    #[test]
+    fn every_setting_has_an_address_kept_to_its_range() {
+        let mut cfg = PresenceConfig::default();
+        let names = [
+            "enabled",
+            "motion_threshold",
+            "stay_threshold",
+            "wake_secs",
+            "rest_after_secs",
+            "dark_after_secs",
+            "rest_level",
+            "fade_secs",
+            "greet_secs",
+            "override_expiry_secs",
+        ];
+        for name in names {
+            assert!(cfg.param(name).is_some(), "{name}");
+        }
+        assert_eq!(cfg.param("colour"), None);
+        assert_eq!(cfg.apply("enabled", &ParamValue::Bool(true)), Some(true));
+        assert!(cfg.enabled);
+        assert_eq!(
+            cfg.apply("rest_level", &ParamValue::Number(5.0)),
+            Some(true)
+        );
+        assert!((cfg.rest_level - 0.9).abs() < 1e-12, "clamped");
+        assert_eq!(
+            cfg.apply("override_expiry_secs", &ParamValue::Number(0.0)),
+            Some(true)
+        );
+        assert_eq!(cfg.override_expiry_secs, 0.0);
+        assert_eq!(
+            cfg.apply("fade_secs", &ParamValue::Number(f64::NAN)),
+            Some(false)
+        );
+        assert_eq!(
+            cfg.apply("fade_secs", &ParamValue::Text("slow".into())),
+            Some(false)
+        );
+        assert_eq!(cfg.apply("colour", &ParamValue::Number(1.0)), None);
+        assert!(!cfg.is_empty());
+        // Through the project's own addresses.
+        let mut p = crate::project::demo_project();
+        let address = crate::params::ParamAddress::parse("/ambient/presence/dark_after_secs");
+        let address = address.unwrap_or_else(|e| panic!("{e}"));
+        p.apply_patch(&crate::params::ParamPatch {
+            address: address.clone(),
+            value: ParamValue::Number(120.0),
+        })
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(p.get_param(&address), Some(ParamValue::Number(120.0)));
+    }
+
+    #[test]
+    fn resting_clock_only_keeps_the_clocks_and_dark_draws_the_pieces_black() {
+        use crate::project::{ClockFace, Piece, Source, SourceKind};
+        let mut p = crate::project::demo_project();
+        let surface = p.surfaces[0].id.clone();
+        p.sources.push(Source {
+            id: "rest-clock".into(),
+            kind: SourceKind::Clock {
+                face: ClockFace::Digital,
+                seconds: false,
+                hours24: true,
+                color: [1.0; 4],
+                glow: 0.0,
+                wide: false,
+            },
+        });
+        let other = p.sources[0].id.clone();
+        assert!(!matches!(p.sources[0].kind, SourceKind::Clock { .. }));
+        p.ambient.pieces = vec![
+            Piece::new("art", &surface, &other),
+            Piece::new("clock", &surface, "rest-clock"),
+        ];
+        let resting = PresenceOutput {
+            state: PresenceState::Resting,
+            level_scale: 0.25,
+            greeting_strength: 0.0,
+            clock_only: true,
+        };
+        let ids = |q: &crate::project::Project| -> Vec<String> {
+            q.surfaces
+                .iter()
+                .filter(|s| s.id.starts_with("ambient-piece-"))
+                .map(|s| s.id.clone())
+                .collect()
+        };
+        let all = p.with_ambient_present(1.0, None, None, &PresenceOutput::default());
+        assert_eq!(ids(&all), ["ambient-piece-art", "ambient-piece-clock"]);
+        let rest = p.with_ambient_present(1.0, None, None, &resting);
+        assert_eq!(ids(&rest), ["ambient-piece-clock"]);
+        let clock = rest
+            .surfaces
+            .iter()
+            .find(|s| s.id == "ambient-piece-clock")
+            .unwrap_or_else(|| panic!("the clock stays"));
+        let full = all
+            .surfaces
+            .iter()
+            .find(|s| s.id == "ambient-piece-clock")
+            .unwrap_or_else(|| panic!("the clock is drawn"));
+        assert!((clock.level - full.level * 0.25).abs() < 1e-9);
+        // A scene without a clock rests as a dim glow of everything.
+        p.ambient.pieces.retain(|piece| piece.id == "art");
+        assert_eq!(
+            ids(&p.with_ambient_present(1.0, None, None, &resting)),
+            ["ambient-piece-art"]
+        );
+        // Dark: drawn black, and the show under it stays faded out.
+        let dark = PresenceOutput {
+            state: PresenceState::Dark,
+            level_scale: 0.0,
+            greeting_strength: 0.0,
+            clock_only: false,
+        };
+        let black = p.with_ambient_present(1.0, None, None, &dark);
+        for s in &black.surfaces {
+            if s.id.starts_with("ambient-piece-") {
+                assert_eq!(s.level, 0.0);
+            } else {
+                assert_eq!(s.opacity, 0.0, "{}", s.id);
+            }
+        }
     }
 }

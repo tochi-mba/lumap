@@ -15,6 +15,7 @@ use lumap_core::project::{
 
 mod inspector;
 mod pieces;
+mod presence;
 mod room_canvas;
 mod studio;
 pub(in crate::editor) use room_canvas::canvas_pick;
@@ -194,6 +195,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
             editor.ambient_clear();
         }
     });
+    presence::card(ui, editor);
     ui.add_space(4.0);
     crate::theme::section_header(ui, "Room canvas");
     room_canvas::show(ui, editor);

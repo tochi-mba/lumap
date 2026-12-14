@@ -64,17 +64,19 @@ pub fn scene_for_companion(
         )
         .ok();
     }
-    // The ambient scene is mixed in on a copy; the show itself is never changed by it.
+    // The ambient scene is mixed in on a copy; the show itself is never changed by it. Room
+    // presence dims its pieces (or keeps only the clocks) on that copy.
     let mix = if game.phase == super::state::game::GamePhase::Fallback {
         1.0
     } else {
-        editor.ambient_mix()
+        editor.ambient_wall_mix()
     };
     let sun = editor.today_sun();
+    let presence = editor.presence_look();
     let mixed = (mix > 0.0).then(|| {
         editor
             .project
-            .with_ambient_at_with_sun(mix, editor.ambient_time, sun)
+            .with_ambient_present(mix, editor.ambient_time, sun, &presence)
     });
     let base: &Project = mixed.as_ref().unwrap_or(&editor.project);
     let with_comp = (include_self && editor.companion_active_on(output)).then(|| {

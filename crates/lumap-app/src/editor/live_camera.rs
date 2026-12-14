@@ -15,6 +15,29 @@ use std::time::{Duration, Instant};
 const SHADOW_EVERY: Duration = Duration::from_millis(150);
 const GRAB: f64 = 0.04;
 
+/// How old the vision worker's last report may be and still say who is in the room. A camera
+/// that froze (a phone webcam does) says nothing, so the room is not darkened on a picture
+/// that stopped changing.
+const PRESENCE_FRESH: Duration = Duration::from_secs(3);
+
+/// Room presence's reading from the worker's report `seen` at `now`, while presence `wanted`
+/// it: `None` when the report is stale or has no motion measured, which leaves the room to be
+/// run by hand.
+pub(super) fn presence_reading(
+    seen: &vision::Seen,
+    wanted: bool,
+    now: Instant,
+) -> Option<crate::editor::state::ambient_presence::PresenceReading> {
+    let fresh = seen
+        .at
+        .is_some_and(|at| now.saturating_duration_since(at) <= PRESENCE_FRESH);
+    let room = seen.presence.filter(|_| wanted && fresh)?;
+    Some(crate::editor::state::ambient_presence::PresenceReading {
+        motion: room.energy,
+        at: room.centre.map(|c| [c.x, c.y]),
+    })
+}
+
 impl LumapApp {
     /// Ensures the UDP OSC sender for Game Mode is open when enabled and configured.
     fn ensure_game_osc(&mut self, require_vision_stream: bool) -> bool {
@@ -574,6 +597,31 @@ mod tests {
     use crate::editor::Editor;
     use lumap_core::game::{ControllerLocation, LampMode};
     use lumap_core::project::demo_project;
+
+    #[test]
+    fn presence_reads_only_a_fresh_report_that_measured_the_room() {
+        let t0 = Instant::now();
+        let seen = vision::Seen {
+            presence: Some(vision::RoomMotion {
+                energy: 0.4,
+                centre: Some(Vec2::new(0.25, 0.75)),
+            }),
+            at: Some(t0),
+            ..vision::Seen::default()
+        };
+        let r = presence_reading(&seen, true, t0 + Duration::from_secs(1)).unwrap();
+        assert!((r.motion - 0.4).abs() < 1e-12);
+        assert_eq!(r.at, Some([0.25, 0.75]));
+        // A frozen camera's old report says nothing; nor does one presence did not ask for.
+        assert!(presence_reading(&seen, true, t0 + Duration::from_secs(10)).is_none());
+        assert!(presence_reading(&seen, false, t0).is_none());
+        let unmeasured = vision::Seen {
+            at: Some(t0),
+            ..vision::Seen::default()
+        };
+        assert!(presence_reading(&unmeasured, true, t0).is_none());
+        assert!(presence_reading(&vision::Seen::default(), true, t0).is_none());
+    }
 
     #[test]
     fn resolve_lightbar_enforces_scan_dark_hold_and_sweep_synced_reveal() {

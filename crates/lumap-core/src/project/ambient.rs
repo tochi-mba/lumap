@@ -459,6 +459,7 @@ impl Ambient {
             ["level"] => Some(Number(self.level)),
             ["sound"] => Some(Bool(self.sound)),
             ["sound_level"] => Some(Number(self.sound_level)),
+            ["presence", what] => self.presence.param(what),
             ["style_pack"] => Some(ParamValue::Text(
                 self.style_pack
                     .map_or_else(String::new, |p| p.name().to_string()),
@@ -503,6 +504,7 @@ impl Ambient {
                     .map(|v| self.sound_level = v.clamp(0.0, 1.0))
                     .is_some(),
             ),
+            ["presence", what] => self.presence.apply(what, value),
             ["style_pack"] => match value {
                 ParamValue::Text(t) => {
                     let trimmed = t.trim();

@@ -50,7 +50,7 @@ impl Editor {
             ["cue", id, "go"] => self.cue_go_id(id, now),
             ["paint", id, "clear"] => super::super::room::clear_paint(id),
             ["record", verb] => self.record_control(verb, &patch.value),
-            ["ambient", verb @ ("on" | "toggle" | "hold")] => {
+            ["ambient", verb @ ("on" | "toggle" | "hold" | "resume" | "override")] => {
                 self.ambient_control(verb, &patch.value, now)
             }
             ["game", "rumble"] => self.game_rumble_control(&patch.value),
@@ -102,6 +102,9 @@ impl Editor {
             },
         };
         if ok {
+            if super::ambient_presence::takes_over(&patch.address.to_string()) {
+                self.take_over("changed from a controller");
+            }
             self.ambient_on_since = None;
             self.last_patch = Some(format!("{} = {}", patch.address, plain(&patch.value)));
             self.invalidate_frame_scenes();

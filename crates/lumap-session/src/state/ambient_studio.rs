@@ -78,11 +78,26 @@ impl Editor {
     }
 
     /// Sets the room's switch. On Now needs something to show; it says so and does nothing
-    /// otherwise. Auto and Off send a scene shown by hand away. Returns whether it changed.
+    /// otherwise. Auto and Off send a scene shown by hand away. On Now and Off are the room
+    /// taken over by hand (the manual override); Auto hands it back to the automation.
+    /// Returns whether it changed.
     pub fn set_room_mode(&mut self, mode: RoomMode) -> bool {
+        if mode == RoomMode::Auto {
+            self.release_takeover();
+        }
         if mode == self.room_mode() {
             return false;
         }
+        if !self.switch_room(mode) {
+            return false;
+        }
+        if mode != RoomMode::Auto {
+            self.take_over(&format!("{} on the room switch", mode.label()));
+        }
+        true
+    }
+
+    fn switch_room(&mut self, mode: RoomMode) -> bool {
         match mode {
             RoomMode::OnNow => {
                 if !self.current_ambient_drawable() {

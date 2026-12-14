@@ -634,8 +634,21 @@ impl LumapApp {
     }
 
     /// Runs the vision worker while something wants it and feeds its reports to Camera learn,
-    /// gestures, paint clearing and the hand cursor.
+    /// gestures, paint clearing, the hand cursor and room presence. Presence reads the same
+    /// worker on the hub's one camera stream; with no fresh picture it gets nothing and the
+    /// room is run by hand.
     pub(crate) fn tick_vision(&mut self, now: Instant) {
+        let presence = self.editor.presence_wants_camera();
+        let reading = self.watch_vision(now, presence);
+        let clock = self.editor.sources.time();
+        self.editor.feed_presence(clock, reading);
+    }
+
+    fn watch_vision(
+        &mut self,
+        now: Instant,
+        presence: bool,
+    ) -> Option<crate::editor::state::ambient_presence::PresenceReading> {
         self.flush_phone_gamepad_osc();
         let (spot, hand_paint, shadows) = self.room.needs_camera();
         let setup = &self.editor.project.camera;
@@ -671,20 +684,21 @@ impl LumapApp {
             || shadows
             || game_vision
             || companion_vision
+            || presence
             || (!zones.is_empty() && (!setup.map.mappings.is_empty() || learning || meters));
         if !wanted || self.optical_scan_active() {
             self.vision = None;
             self.editor.hand_cursor.clear();
-            return;
+            return None;
         }
         let hands = hands || companion_vision;
         let Some(device) = self.camera.resolve(&vision_device) else {
             self.vision = None;
-            return;
+            return None;
         };
         let Some(stream) = self.camera.ensure(&device, now) else {
             self.vision = None;
-            return;
+            return None;
         };
         if self
             .vision
@@ -699,18 +713,20 @@ impl LumapApp {
             Vec::new()
         };
         let lit = self.spot_inputs(now);
-        let Some(v) = &self.vision else { return };
+        let v = self.vision.as_ref()?;
         v.want(Wants {
             spot,
             zones,
             shadows: shadow_inputs,
             hands,
             lit,
+            presence,
         });
         let seen = v.seen();
         self.camera_events(&seen);
         self.hand_cursor(&seen);
         self.stream_game_vision(&seen);
+        super::live_camera::presence_reading(&seen, presence, now)
     }
 
     /// Updates `editor.room_light` from dark camera photos or scan black frames and syncs
