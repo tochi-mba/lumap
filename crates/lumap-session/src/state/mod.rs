@@ -262,7 +262,7 @@ pub struct Editor {
     pub recording: bool,
     /// When the projectors' sync flash for a recording began, while it shows
     /// (`lumap_sources::recorder::multicam::flash_lit`).
-    pub sync_flash: Option<std::time::Instant>,
+    pub sync_flash: Option<Instant>,
     /// Phone remote server.
     pub remote: Option<RemoteServer>,
     /// Projector scans, loaded in the background.

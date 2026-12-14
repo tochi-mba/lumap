@@ -490,7 +490,7 @@ impl Editor {
     /// This is the game's one step of a frame: call it once a frame, from one place. Anything
     /// else with input for the game queues it.
     pub fn tick_builtin_game(&mut self, now: Instant, input: ArcadeInput) {
-        let Some(arcade) = &self.game.arcade else {
+        let Some(arcade) = self.game.arcade.clone() else {
             return;
         };
         let dt = self

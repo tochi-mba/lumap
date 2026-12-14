@@ -528,10 +528,7 @@ impl SourceSet {
 
     /// Opens the meter [`SourceSet::listen_outside`] keeps on `feed` instead of the system's
     /// (a test's fake). [`SourceSet::listen_outside`] with `true` keeps it.
-    pub fn listen_outside_with(
-        &mut self,
-        feed: Box<dyn live_input::now_playing::MediaFeed>,
-    ) {
+    pub fn listen_outside_with(&mut self, feed: Box<dyn live_input::now_playing::MediaFeed>) {
         self.outside.open_with(feed);
     }
 
