@@ -15,6 +15,8 @@ namespace Lumap.GameMode
     /// - <c>/lumap/zone/&lt;id&gt;</c> (float 0..1)
     /// - <c>/lumap/point/0</c> (x, y, strength — normalised 0..1)
     /// - <c>/lumap/hand/0</c> (x, y, pinching — normalised 0..1)
+    /// - <c>/lumap/gamepad/steer</c> (-1..1), <c>/lumap/gamepad/pointer</c> (0..1),
+    ///   <c>/lumap/gamepad/launch</c> and <c>/lumap/gamepad/restart</c> from the phone remote's gamepad
     /// </summary>
     public class LumapVisionOsc : MonoBehaviour
     {
@@ -30,6 +32,20 @@ namespace Lumap.GameMode
         public ZoneEvent onZoneChanged = new ZoneEvent();
         public PointEvent onPointMoved = new PointEvent();
         public PointEvent onHandMoved = new PointEvent();
+
+        [Serializable]
+        public class AxisEvent : UnityEvent<float> { }
+
+        [Header("Phone remote gamepad")]
+        public AxisEvent onGamepadSteer = new AxisEvent();
+        public AxisEvent onGamepadPointer = new AxisEvent();
+        public UnityEvent onGamepadLaunch = new UnityEvent();
+        public UnityEvent onGamepadRestart = new UnityEvent();
+
+        /// <summary>Latest phone steer (-1..1), held until the next message.</summary>
+        public float GamepadSteer { get; private set; }
+        /// <summary>Latest phone touch-pad position along the picture (0..1).</summary>
+        public float GamepadPointer { get; private set; } = 0.5f;
 
         readonly ConcurrentQueue<(string addr, float[] args)> _queue = new ConcurrentQueue<(string, float[])>();
         UdpClient _client;
@@ -74,6 +90,24 @@ namespace Lumap.GameMode
                 else if (msg.addr == "/lumap/hand/0" && msg.args.Length >= 3)
                 {
                     onHandMoved?.Invoke(new Vector2(msg.args[0], msg.args[1]), msg.args[2]);
+                }
+                else if (msg.addr == "/lumap/gamepad/steer" && msg.args.Length >= 1)
+                {
+                    GamepadSteer = Mathf.Clamp(msg.args[0], -1f, 1f);
+                    onGamepadSteer?.Invoke(GamepadSteer);
+                }
+                else if (msg.addr == "/lumap/gamepad/pointer" && msg.args.Length >= 1)
+                {
+                    GamepadPointer = Mathf.Clamp01(msg.args[0]);
+                    onGamepadPointer?.Invoke(GamepadPointer);
+                }
+                else if (msg.addr == "/lumap/gamepad/launch")
+                {
+                    onGamepadLaunch?.Invoke();
+                }
+                else if (msg.addr == "/lumap/gamepad/restart")
+                {
+                    onGamepadRestart?.Invoke();
                 }
             }
         }

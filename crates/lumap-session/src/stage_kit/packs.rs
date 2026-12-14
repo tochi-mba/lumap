@@ -1,0 +1,214 @@
+//! The engine starter packs inside the Complete Game Kit: the Unity scripts and shaders for the
+//! Built-in, URP and HDRP pipelines, and the Godot 4 scripts and shader. The files are the ones
+//! in `examples/unity-starter` and `examples/godot-starter`, built in, so the kit and the
+//! examples never drift apart.
+
+use lumap_core::game::{StageKit, UNITY_BAKED_WARP_SHADER};
+
+/// Which parts of the Complete Game Kit to write beside `stage.json` and `stage_template.png`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct KitPacks {
+    /// Each projector's baked warp and edge blend (`baked_warp.json`, `warp_*.png`, `blend_*.png`).
+    pub baked_warp: bool,
+    /// Unity's Built-in render pipeline.
+    pub unity_builtin: bool,
+    /// Unity's Universal Render Pipeline.
+    pub unity_urp: bool,
+    /// Unity's High Definition Render Pipeline.
+    pub unity_hdrp: bool,
+    /// Godot 4.
+    pub godot: bool,
+}
+
+impl KitPacks {
+    /// Everything.
+    pub const ALL: Self = Self {
+        baked_warp: true,
+        unity_builtin: true,
+        unity_urp: true,
+        unity_hdrp: true,
+        godot: true,
+    };
+    /// `stage.json` and the template only.
+    pub const NONE: Self = Self {
+        baked_warp: false,
+        unity_builtin: false,
+        unity_urp: false,
+        unity_hdrp: false,
+        godot: false,
+    };
+
+    /// True when any Unity pipeline is chosen (the shared scripts come with each).
+    #[must_use]
+    pub fn unity(self) -> bool {
+        self.unity_builtin || self.unity_urp || self.unity_hdrp
+    }
+}
+
+impl Default for KitPacks {
+    fn default() -> Self {
+        Self::ALL
+    }
+}
+
+/// The Unity scripts every pipeline uses.
+const UNITY_SCRIPTS: [(&str, &str); 5] = [
+    (
+        "unity/LumapStage.cs",
+        include_str!("../../../../examples/unity-starter/LumapStage.cs"),
+    ),
+    (
+        "unity/LumapVisionOsc.cs",
+        include_str!("../../../../examples/unity-starter/LumapVisionOsc.cs"),
+    ),
+    (
+        "unity/LumapHaptics.cs",
+        include_str!("../../../../examples/unity-starter/LumapHaptics.cs"),
+    ),
+    (
+        "unity/LumapBakedWarpBinder.cs",
+        include_str!("../../../../examples/unity-starter/LumapBakedWarpBinder.cs"),
+    ),
+    (
+        "unity/LumapRoomBreaker.cs",
+        include_str!("../../../../examples/unity-starter/LumapRoomBreaker.cs"),
+    ),
+];
+
+/// The Godot 4 files.
+const GODOT_FILES: [(&str, &str); 4] = [
+    (
+        "godot/lumap_stage.gd",
+        include_str!("../../../../examples/godot-starter/lumap_stage.gd"),
+    ),
+    (
+        "godot/lumap_osc.gd",
+        include_str!("../../../../examples/godot-starter/lumap_osc.gd"),
+    ),
+    (
+        "godot/lumap_baked_warp.gdshader",
+        include_str!("../../../../examples/godot-starter/lumap_baked_warp.gdshader"),
+    ),
+    (
+        "godot/README.md",
+        include_str!("../../../../examples/godot-starter/README.md"),
+    ),
+];
+
+/// The URP baked warp shader.
+const URP_SHADER: &str =
+    include_str!("../../../../examples/unity-starter/urp/LumapBakedWarpURP.shader");
+/// The HDRP baked warp shader.
+const HDRP_SHADER: &str =
+    include_str!("../../../../examples/unity-starter/hdrp/LumapBakedWarpHDRP.shader");
+/// The Unity starter's guide.
+const UNITY_README: &str = include_str!("../../../../examples/unity-starter/README.md");
+
+/// Every starter file `packs` asks for, as `(path in the kit, contents)`, the kit's own
+/// `README.md` (written for `kit`) first.
+#[must_use]
+pub fn pack_files(packs: KitPacks, kit: &StageKit) -> Vec<(String, String)> {
+    let mut files = vec![("README.md".to_string(), readme(packs, kit))];
+    if packs.unity() {
+        files.push(("unity/README.md".into(), UNITY_README.into()));
+        files.extend(
+            UNITY_SCRIPTS
+                .iter()
+                .map(|(p, c)| ((*p).to_string(), (*c).to_string())),
+        );
+    }
+    if packs.unity_builtin {
+        files.push((
+            "unity/builtin/LumapBakedWarp.shader".into(),
+            UNITY_BAKED_WARP_SHADER.into(),
+        ));
+    }
+    if packs.unity_urp {
+        files.push((
+            "unity/urp/LumapBakedWarpURP.shader".into(),
+            URP_SHADER.into(),
+        ));
+    }
+    if packs.unity_hdrp {
+        files.push((
+            "unity/hdrp/LumapBakedWarpHDRP.shader".into(),
+            HDRP_SHADER.into(),
+        ));
+    }
+    if packs.godot {
+        files.extend(
+            GODOT_FILES
+                .iter()
+                .map(|(p, c)| ((*p).to_string(), (*c).to_string())),
+        );
+    }
+    files
+}
+
+/// The kit's front page: what is in it, for this room.
+fn readme(packs: KitPacks, kit: &StageKit) -> String {
+    let mut parts = Vec::new();
+    if packs.baked_warp {
+        parts.push(
+            "- `baked_warp.json`, `warp_<projector>.png`, `blend_<projector>.png`: each \
+             projector's warp and edge blend, to play mapped without lumap running."
+                .to_string(),
+        );
+    }
+    if packs.unity() {
+        let mut pipes = Vec::new();
+        if packs.unity_builtin {
+            pipes.push("`unity/builtin` (Built-in)");
+        }
+        if packs.unity_urp {
+            pipes.push("`unity/urp` (URP 14+)");
+        }
+        if packs.unity_hdrp {
+            pipes.push("`unity/hdrp` (HDRP 14+)");
+        }
+        parts.push(format!(
+            "- `unity/`: the scripts (see `unity/README.md`), and the baked warp shader for {}.",
+            pipes.join(", ")
+        ));
+    }
+    if packs.godot {
+        parts.push("- `godot/`: Godot 4 scripts and shader (see `godot/README.md`).".to_string());
+    }
+    let roles: Vec<String> = kit
+        .surfaces
+        .iter()
+        .map(|s| {
+            let how = if s.role_auto {
+                "from its name"
+            } else {
+                "chosen"
+            };
+            format!("- `{}`: {} ({how})", s.id, s.role)
+        })
+        .collect();
+    format!(
+        "# {name}: Complete Game Kit\n\n\
+         Made by lumap for a game that plays on this room's mapped surfaces.\n\n\
+         - `stage.json` (version {version}): the stage canvas ({w}x{h}), every surface's \
+         corners, masks and role, the room features, the readable places and the controller.\n\
+         - `stage_template.png`: the surfaces to scale, to line a scene up on.\n\
+         {parts}\n\n\
+         ## This room\n\n\
+         Render the game at {w}x{h} and send it over Spout as `{sender}`. lumap sends what the \
+         camera sees and the phone gamepad to UDP port {port} (`/lumap/zone/*`, \
+         `/lumap/point/0`, `/lumap/hand/0`, `/lumap/gamepad/*`) and listens for `/game/rumble` \
+         and `/game/lightbar` on its own OSC port (9000 unless changed). A light bar colour from \
+         the game lasts while it runs; `/game/lightbar release` gives the light back to the \
+         Room Lamp.\n\n\
+         Surface roles:\n\n{roles}\n",
+        name = kit.project_name,
+        version = kit.version,
+        w = kit.canvas_width,
+        h = kit.canvas_height,
+        parts = parts.join("\n"),
+        sender = kit.spout_sender,
+        port = kit.osc_port,
+        roles = roles.join("\n"),
+    )
+}

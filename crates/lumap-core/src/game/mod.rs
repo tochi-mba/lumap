@@ -22,7 +22,7 @@ use crate::params::ParamValue;
 use crate::project::{Crop, Issue, Output, Project, Surface};
 use crate::warp::WarpKind;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Default Spout sender name expected from a game.
 pub const DEFAULT_SPOUT_SENDER: &str = "lumap-game";
@@ -74,6 +74,10 @@ pub struct GameConfig {
     /// Controllers with none take the free player seats in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub controller_roles: Vec<RoleBinding>,
+    /// The role a game gives each surface, by surface id, where the show chose one; the others
+    /// take the role their name suggests ([`infer_surface_role`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub surface_roles: BTreeMap<String, String>,
 }
 
 impl Default for GameConfig {
@@ -93,6 +97,7 @@ impl Default for GameConfig {
             lightbar: LightbarConfig::default(),
             controller_location: None,
             controller_roles: Vec::new(),
+            surface_roles: BTreeMap::new(),
         }
     }
 }
@@ -101,6 +106,31 @@ impl GameConfig {
     /// True when no Game Mode settings differ from defaults; omitted from `.lumap.toml`.
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The role a game gives the surface `id`: the one the show chose, else the one its name
+    /// suggests.
+    #[must_use]
+    pub fn surface_role(&self, id: &str) -> String {
+        self.surface_roles
+            .get(id)
+            .filter(|r| !r.trim().is_empty())
+            .cloned()
+            .unwrap_or_else(|| infer_surface_role(id).to_string())
+    }
+
+    /// Gives the surface `id` the role `role`; `None` (or the role its name suggests anyway)
+    /// goes back to the suggested one.
+    pub fn set_surface_role(&mut self, id: &str, role: Option<&str>) {
+        match role.map(str::trim).filter(|r| !r.is_empty()) {
+            Some(r) if r != infer_surface_role(id) => {
+                self.surface_roles
+                    .insert(id.to_string(), r.to_ascii_lowercase());
+            }
+            _ => {
+                self.surface_roles.remove(id);
+            }
+        }
     }
 
     /// Reads `/game/...`.
@@ -173,7 +203,7 @@ impl GameConfig {
 /// Exported room layout (`stage.json`) consumed by Unity and other game engines.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StageKit {
-    /// Format version (`1`).
+    /// Format version ([`STAGE_KIT_VERSION`]; files from older lumaps say `1`).
     pub version: u32,
     /// Human-readable project name.
     pub project_name: String,
@@ -192,6 +222,15 @@ pub struct StageKit {
     /// Controller's optically scanned room location, if calibrated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_location: Option<ControllerLocation>,
+    /// The same location, flat and always present, for readers like Unity's `JsonUtility`.
+    #[serde(default)]
+    pub controller: StageController,
+    /// What the room scan found: ledges, lips, corners, clutter to keep dark.
+    #[serde(default)]
+    pub room_features: Vec<StageFeature>,
+    /// Where on the wall text and characters stay readable, when the companion has mapped it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safe_map: Option<StageSafeMap>,
 }
 
 /// One physical surface in the exported `stage.json`.
@@ -203,12 +242,22 @@ pub struct StageSurface {
     pub name: String,
     /// Output (projector) id this surface lives on.
     pub output_id: String,
-    /// Semantic role inferred from the surface id (`"wall"`, `"floor"`, `"door"`, etc.).
+    /// Semantic role (`"wall"`, `"floor"`, `"door"`, etc.): the one the show chose, else the
+    /// one the surface's name suggests.
     pub role: String,
+    /// True when `role` is only what the surface's name suggests.
+    #[serde(default)]
+    pub role_auto: bool,
     /// Axis-aligned `[x, y, width, height]` in normalised `0..=1` stage coordinates (top-left origin).
     pub bounds: [f32; 4],
     /// Four corners `[top-left, top-right, bottom-right, bottom-left]` in normalised `0..=1` stage coordinates.
     pub corners: [[f32; 2]; 4],
+    /// `corners` as `x0, y0, x1, y1, x2, y2, x3, y3`, for readers without nested arrays.
+    #[serde(default)]
+    pub corners_flat: [f32; 8],
+    /// The surface's masks on the stage canvas.
+    #[serde(default)]
+    pub masks: Vec<StageMask>,
     /// Rectified physical aspect ratio (`width / height`) so games avoid stretching sprites or UI.
     pub aspect_ratio: f32,
 }
@@ -291,7 +340,7 @@ pub(crate) fn stage_output_rects(project: &Project) -> (HashMap<String, [f64; 4]
 }
 
 /// Output-local `[0, 1]` quad corners for a surface.
-fn surface_corners(surface: &Surface) -> [Vec2; 4] {
+pub(crate) fn surface_corners(surface: &Surface) -> [Vec2; 4] {
     match &surface.warp {
         WarpKind::Quad(q) => q.corners,
         WarpKind::Bezier(b) => [
@@ -398,9 +447,12 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
             id: s.id.clone(),
             name: s.id.clone(),
             output_id: s.output.clone(),
-            role: infer_surface_role(&s.id).to_string(),
+            role: project.game.surface_role(&s.id),
+            role_auto: !project.game.surface_roles.contains_key(&s.id),
             bounds,
             corners,
+            corners_flat: flatten_corners(&corners),
+            masks: stage_masks(project, s, only.is_some()),
             aspect_ratio: rectified_aspect(local, ow, oh),
         });
     }
@@ -415,7 +467,7 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         project.game.spout_sender.clone()
     };
     StageKit {
-        version: 1,
+        version: STAGE_KIT_VERSION,
         project_name,
         canvas_width,
         canvas_height,
@@ -424,6 +476,9 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         osc_port: project.game.osc_port,
         surfaces,
         controller_location: project.game.controller_location.clone(),
+        controller: StageController::of(project.game.controller_location.as_ref()),
+        room_features: Vec::new(),
+        safe_map: None,
     }
 }
 
@@ -578,8 +633,15 @@ impl Project {
 }
 
 mod backdrop;
+mod stage_v2;
 mod template;
+pub use stage_v2::{
+    cell_name, flatten_corners, stage_feature, stage_masks, StageController, StageFeature,
+    StageMask, StageSafeMap, StageSafeSpot, STAGE_KIT_VERSION, SURFACE_ROLES,
+};
 pub use template::render_stage_template_rgba;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_v2;

@@ -264,6 +264,31 @@ fn new_with_a_look_puts_it_on_every_surface_and_looks_lists_them() {
 }
 
 #[test]
+fn export_stage_complete_writes_the_whole_game_kit() {
+    let dir = tempfile::tempdir().unwrap();
+    let project_path = demo(dir.path());
+    let kit_dir = dir.path().join("game-kit");
+    lumap()
+        .args([
+            "export-stage",
+            project_path.to_str().unwrap(),
+            "--out",
+            kit_dir.to_str().unwrap(),
+            "--complete",
+        ])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("complete game kit"));
+    assert!(kit_dir.join("stage.json").exists());
+    assert!(kit_dir.join("baked_warp.json").exists());
+    assert!(kit_dir.join("unity/urp/LumapBakedWarpURP.shader").exists());
+    assert!(kit_dir
+        .join("unity/hdrp/LumapBakedWarpHDRP.shader")
+        .exists());
+    assert!(kit_dir.join("godot/lumap_stage.gd").exists());
+}
+
+#[test]
 fn mapping_stage_ambient_and_icon_cli_subcommands_work_end_to_end() {
     let dir = tempfile::tempdir().unwrap();
     let project_path = demo(dir.path());

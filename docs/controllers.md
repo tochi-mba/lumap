@@ -5,6 +5,9 @@ controller lumap sees under **Controllers and roles**, one small card each: its 
 battery, a role menu, an *Identify* button, and its two sticks inside the deadzone ring with
 both trigger fills.
 
+A game of your own sets the light bar and rumble over OSC; see
+[The Complete Game Kit](game-dev-kit.md) for the engine side.
+
 ## Where controllers come from
 
 - **DS4Windows** shows each pad twice: as an Xbox (XInput) controller, which carries the

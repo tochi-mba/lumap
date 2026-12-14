@@ -67,7 +67,7 @@ fn game_config_round_trips_and_answers_params() {
 fn build_stage_kit_maps_multi_projector_demo_and_json_round_trips() {
     let p = demo_project();
     let kit = build_stage_kit(&p);
-    assert_eq!(kit.version, 1);
+    assert_eq!(kit.version, STAGE_KIT_VERSION);
     assert_eq!(kit.canvas_width, 3840);
     assert_eq!(kit.canvas_height, 1080);
     assert_eq!(kit.color_space, "sRGB");

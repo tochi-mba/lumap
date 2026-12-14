@@ -87,6 +87,20 @@ pub fn available() -> Vec<Provider> {
         .collect()
 }
 
+/// The Spout senders on this machine as a running receiver last listed them; empty without
+/// Spout (other platforms, or a build without the `spout` feature) or with no receiver open.
+#[must_use]
+pub fn spout_senders() -> Vec<String> {
+    #[cfg(feature = "spout")]
+    {
+        spout::senders()
+    }
+    #[cfg(not(feature = "spout"))]
+    {
+        Vec::new()
+    }
+}
+
 /// Opens a live input, or says why it cannot be opened here. The error names the platform the
 /// protocol belongs to, so a project written on a PC reads sensibly on a Mac and back.
 pub fn open(

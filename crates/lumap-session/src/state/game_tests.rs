@@ -102,8 +102,10 @@ fn trigger_rumble_scales_and_respects_toggle_and_blackout() {
     assert_eq!(e.game.active_lightbar, [56, 189, 248]);
     assert_eq!(e.game.pending_lightbar.take(), Some(([56, 189, 248], 0, 0)));
     assert!(e.game_lightbar_control(&ParamValue::Text("10, 20, 30, 15, 20".into())));
-    assert_eq!(e.project.game.lightbar.flash_on, 15);
-    assert_eq!(e.project.game.lightbar.flash_off, 20);
+    // The game holds the light bar while it runs; the show's lamp settings stay as they were.
+    assert_eq!(e.game.dev.osc_lightbar, Some(([10, 20, 30], 15, 20)));
+    assert_eq!(e.project.game.lightbar.flash_on, 0);
+    assert_eq!(e.project.game.lightbar.flash_off, 0);
 }
 
 #[test]

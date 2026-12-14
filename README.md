@@ -112,9 +112,12 @@ that plays (`/source/<id>/audio_reactive`).
 
 ## Game Mode & Developer Kits
 
-- **Build projection-mapped games (Unity / Spout + Stage Kit):** Export `stage.json` and
-  `stage_template.png` via **Interactive → Game Mode → For game developers → Export the room for game engines (Stage Kit)...** (or
-  `lumap export-stage show.lumap.toml --out Assets/StreamingAssets`). Render your game to a flat
+- **Build projection-mapped games (Unity / Godot over Spout + the Complete Game Kit):** Export
+  `stage.json` (v2: flat corners, masks, roles, room features, readable places, the controller),
+  `stage_template.png`, each projector's baked warp, and Unity Built-in / URP / HDRP and Godot 4
+  starter packs via **Interactive → Game Mode → For game developers → Export Complete Game
+  Kit...** (or `lumap export-stage show.lumap.toml --out Assets/StreamingAssets --complete`;
+  see [docs/game-dev-kit.md](docs/game-dev-kit.md)). Render your game to a flat
   sRGB Spout texture over pure `#000000` black — lumap handles all projector `source_quad` warps,
   focus protection (`keep_game_focus`), Ambient fallback, camera Vision OSC events
   (`/lumap/zone/<id>`, `/lumap/point/0`, `/lumap/hand/0` on port `9001`), and DS4Windows/Sony

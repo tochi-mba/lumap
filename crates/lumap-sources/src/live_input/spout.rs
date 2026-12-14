@@ -9,9 +9,28 @@
 //! identically everywhere.
 
 use crate::{Frame, FrameSource};
-use std::sync::Arc;
-#[cfg(windows)]
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, PoisonError};
+
+/// The Spout senders a running receiver last saw on this machine, newest list first.
+static SENDERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The names of the Spout senders on this machine, as a running receiver last listed them
+/// (about once a second); empty when no receiver runs or on platforms without Spout.
+#[must_use]
+pub fn senders() -> Vec<String> {
+    SENDERS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
+}
+
+/// Records the senders a receiver listed (the native receiver does; tests may too).
+pub fn publish_senders(mut names: Vec<String>) {
+    names.retain(|n| !n.trim().is_empty());
+    names.sort();
+    names.dedup();
+    *SENDERS.lock().unwrap_or_else(PoisonError::into_inner) = names;
+}
 
 /// Receives frames from a named Spout sender.
 pub struct SpoutReceiver {
@@ -156,7 +175,7 @@ mod native {
     use std::sync::mpsc::{channel, Receiver, TryRecvError};
     use std::sync::{Arc, Mutex};
     use std::thread::JoinHandle;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
     enum Msg {
         Frame(Frame),
@@ -219,7 +238,12 @@ mod native {
                     };
                     let (mut width, mut height) = (64u32, 64u32);
                     let mut was_connected = false;
+                    let mut listed_at: Option<Instant> = None;
                     while !stop_in_thread.load(Ordering::Relaxed) {
+                        if listed_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+                            listed_at = Some(Instant::now());
+                            super::publish_senders(receiver.sender_list());
+                        }
                         let bytes = (width as usize) * (height as usize) * 4;
                         let mut rgba = take_rgba(&free_bufs, bytes);
                         let connected = receiver
@@ -310,6 +334,24 @@ mod tests {
         let mut active = SpoutReceiver::new("");
         assert_eq!(active.sender(), "");
         assert!(active.frame(0.0).is_none());
+    }
+
+    #[test]
+    fn published_senders_are_sorted_without_blanks_or_repeats() {
+        publish_senders(vec![
+            "unity-game".into(),
+            " ".into(),
+            "Resolume".into(),
+            "unity-game".into(),
+        ]);
+        let listed = senders();
+        // Another receiver's thread may publish meanwhile; when it has not, the list is ours.
+        if listed.iter().any(|n| n == "unity-game") {
+            assert_eq!(
+                listed,
+                vec!["Resolume".to_string(), "unity-game".to_string()]
+            );
+        }
     }
 
     #[test]

@@ -131,8 +131,8 @@ pub struct Actions {
     pub export_mapping: bool,
     /// Import a mapping file via a file dialog onto the current show.
     pub import_mapping: bool,
-    /// Export the Game Mode Stage Kit (`stage.json` + `stage_template.png`).
-    pub export_stage_kit: bool,
+    /// Export the Complete Game Kit with these packs (asks for a folder).
+    pub export_game_kit: Option<lumap_session::stage_kit::KitPacks>,
     /// Pick an uploaded face image for the AI Companion.
     pub pick_companion_avatar: bool,
     /// Export the standardized `lumap.companion.v1` SDK bundle.
@@ -322,6 +322,8 @@ pub struct PanelState {
     pub draft: Option<(String, String)>,
     /// The check before going live is open.
     pub golive: bool,
+    /// The Complete Game Kit dialog is open, with the packs ticked in it.
+    pub game_kit: Option<lumap_session::stage_kit::KitPacks>,
     /// OSC port field.
     pub osc_port: u16,
     /// Accept OSC from other LAN devices (`0.0.0.0`) rather than loopback only.
@@ -494,6 +496,7 @@ impl Default for PanelState {
             rename: None,
             draft: None,
             golive: false,
+            game_kit: None,
             osc_port: 9000,
             osc_lan: false,
             thumbs: Thumbnails::default(),
