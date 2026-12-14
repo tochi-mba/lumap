@@ -110,6 +110,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Four art clock faces. Words is a word clock: eleven letters by ten with the words of the time lit to the five minutes and a corner dot for each minute past. Split flap puts the hours, minutes and seconds on dim tiles with a hinge that flip over in 180 ms. Sun horizon shows today's arc of daylight for the show's place (worked out offline) with the sun or moon on it and the time underneath. Bauhaus is a Swiss poster: an oversized hour, a hairline cross, a quarter-circle hour wedge, a minute bar and a seconds sweep. Split flap and Bauhaus can go wide. Every face drops its faint marks in a bright room. Clocks now have live addresses: `/source/<id>/face`, `seconds`, `hours24`, `wide`, `glow` and `color/r|g|b|a`. Three new style packs: Horology, Cinema (warm tungsten with no blue) and Synthwave.
 
+- Master and Blackout menus: *Fade master to black* and *Fade master back*, a 3 s ramp on the show clock that stops when the fader is touched.
+
+- The parameter menu (Reset, Copy OSC path, Learn MIDI) on the ambient level, piece opacity, visible and backdrop, layer opacity, and the banner, glow, pet, illusion, status and now-playing sliders; Reset goes to a fresh source's defaults.
+
+- Camera zones: Rename (renames everything tied to the zone, as one undo step) and Test fire. The companion's dead zones get Rename and Delete. A song's menu gets *Listen to this song again*, which keeps what was already heard in the other songs.
+
+- Phone remote: Pause/Resume and a position bar to scrub the show (Full and Show links); the Room tab shows what presence sees, the manual override's line and Resume Auto (Full and Room links).
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
@@ -146,6 +154,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A copy of an automation gets its own id; before, it shared the original's.
 
 - A click on the Ambient room canvas's chips (clocks, bars, looks, sounds) did nothing; a long piece name in Ambient ran under its brightness slider, which took the clicks and right-clicks meant for the name.
+
+- The Ambient and Interactive panel's hidden scroll bar took clicks meant for controls at its right edge (layer Remove, the piece inspector's Done, the day strip's last cell).
 
 ## [0.12.0] - 2026-12-13
 
