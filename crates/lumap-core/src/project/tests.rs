@@ -174,6 +174,21 @@ fn params_get_and_set() {
         Some(ParamValue::Number(1.0)),
         "clamped"
     );
+    // The songs' level and the GO guard are parameters too, clamped to what they can be.
+    assert_eq!(get(&p, "/music/volume"), Some(ParamValue::Number(1.0)));
+    set(&mut p, "/music/volume", ParamValue::Number(0.4)).unwrap();
+    assert_eq!(get(&p, "/music/volume"), Some(ParamValue::Number(0.4)));
+    set(&mut p, "/music/volume", ParamValue::Number(-3.0)).unwrap();
+    assert_eq!(p.music_volume, 0.0);
+    assert_eq!(get(&p, "/show/go_guard"), Some(ParamValue::Number(0.0)));
+    set(&mut p, "/show/go_guard", ParamValue::Number(0.5)).unwrap();
+    assert_eq!(get(&p, "/show/go_guard"), Some(ParamValue::Number(0.5)));
+    set(&mut p, "/show/go_guard", ParamValue::Number(99.0)).unwrap();
+    assert_eq!(p.go_guard, MAX_GO_GUARD);
+    assert!(set(&mut p, "/music/volume", ParamValue::Bool(true)).is_err());
+    assert!(set(&mut p, "/show/go_guard", ParamValue::Number(f64::NAN)).is_err());
+    p.music_volume = 1.0;
+    p.go_guard = 0.0;
 
     set(
         &mut p,
@@ -590,6 +605,23 @@ fn fresh_ids_and_duplicates() {
     assert_eq!(p.duplicate_surface("logo").unwrap(), "logo-copy-2");
     assert!(p.duplicate_surface("ghost").is_none());
     assert!(p.is_valid());
+}
+
+#[test]
+fn the_music_level_and_go_guard_are_only_written_when_they_are_set() {
+    // A show that never touched them saves as before, and an older file loads with them off.
+    let p = demo_project();
+    let text = p.to_toml().unwrap();
+    assert!(!text.contains("music_volume") && !text.contains("go_guard"));
+    let back = Project::from_toml(&text).unwrap();
+    assert_eq!((back.music_volume, back.go_guard), (1.0, 0.0));
+
+    let mut p = demo_project();
+    p.music_volume = 0.5;
+    p.go_guard = 0.75;
+    let text = p.to_toml().unwrap();
+    assert!(text.contains("music_volume = 0.5") && text.contains("go_guard = 0.75"));
+    assert_eq!(Project::from_toml(&text).unwrap(), p);
 }
 
 #[test]

@@ -173,6 +173,14 @@ fn is_one(v: &f64) -> bool {
     (*v - 1.0).abs() < 1e-12
 }
 
+#[allow(clippy::trivially_copy_pass_by_ref)]
+fn is_no_guard(v: &f64) -> bool {
+    v.abs() < 1e-12
+}
+
+/// The longest GO guard, in seconds.
+pub const MAX_GO_GUARD: f64 = 5.0;
+
 /// A complete show.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Project {
@@ -187,6 +195,13 @@ pub struct Project {
     /// Master brightness multiplier applied to all outputs.
     #[serde(default = "default_one")]
     pub master: f64,
+    /// How loud the show's songs play, 0 to 1 (`/music/volume`).
+    #[serde(default = "default_one", skip_serializing_if = "is_one")]
+    pub music_volume: f64,
+    /// Seconds a second GO is ignored after one, so a doubled press cannot skip a cue
+    /// (`/show/go_guard`). 0 switches the guard off.
+    #[serde(default, skip_serializing_if = "is_no_guard")]
+    pub go_guard: f64,
     /// Sources.
     #[serde(default)]
     pub sources: Vec<Source>,
@@ -247,6 +262,8 @@ impl Default for Project {
             name: String::new(),
             blackout: false,
             master: 1.0,
+            music_volume: 1.0,
+            go_guard: 0.0,
             sources: Vec::new(),
             outputs: Vec::new(),
             surfaces: Vec::new(),

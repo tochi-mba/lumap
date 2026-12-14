@@ -28,6 +28,8 @@ impl Project {
         match segs {
             ["show", "blackout"] => Some(Bool(self.blackout)),
             ["show", "master"] => Some(Number(self.master)),
+            ["show", "go_guard"] => Some(Number(self.go_guard)),
+            ["music", "volume"] => Some(Number(self.music_volume)),
             ["ambient", rest @ ..] => self.ambient.param(rest),
             ["game", rest @ ..] => self.game.param(rest),
             ["lightbar", rest @ ..] => self.game.lightbar.param(rest),
@@ -190,6 +192,8 @@ impl Project {
         match segs {
             ["show", "blackout"] => self.blackout = boolean()?,
             ["show", "master"] => self.master = num()?.clamp(0.0, 1.0),
+            ["show", "go_guard"] => self.go_guard = num()?.clamp(0.0, super::MAX_GO_GUARD),
+            ["music", "volume"] => self.music_volume = num()?.clamp(0.0, 1.0),
             ["ambient", rest @ ..] => match self.ambient.apply(rest, &patch.value) {
                 Some(true) => {}
                 Some(false) => return Err(bad()),

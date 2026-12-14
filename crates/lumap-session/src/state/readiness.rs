@@ -92,6 +92,14 @@ pub enum Fix {
     Rescan,
     /// Check through the camera that a scanned projector is still where it was scanned.
     CheckPosition,
+    /// Lift the blackout.
+    BlackoutOff,
+    /// Bring the master back to full.
+    MasterFull,
+    /// Open the controllers (OSC, MIDI) on Perform.
+    Control,
+    /// Open the ambient room, where its sounds are.
+    Ambient,
 }
 
 impl Fix {
@@ -110,6 +118,10 @@ impl Fix {
             Self::Realign => "Re-align",
             Self::Rescan => "Scan again",
             Self::CheckPosition => "Check position",
+            Self::BlackoutOff => "Lift the blackout",
+            Self::MasterFull => "Master to full",
+            Self::Control => "Open Control",
+            Self::Ambient => "Open Ambient",
         }
     }
 }
@@ -137,7 +149,7 @@ pub struct Check {
 }
 
 impl Check {
-    fn ok(text: impl Into<String>) -> Self {
+    pub(super) fn ok(text: impl Into<String>) -> Self {
         Self {
             ok: true,
             text: text.into(),
@@ -145,7 +157,7 @@ impl Check {
         }
     }
 
-    fn fix(text: impl Into<String>, fix: Fix) -> Self {
+    pub(super) fn fix(text: impl Into<String>, fix: Fix) -> Self {
         Self {
             ok: false,
             text: text.into(),
@@ -155,7 +167,7 @@ impl Check {
 }
 
 /// "left", "left and right", "left, right and top".
-fn names(ids: &[String]) -> String {
+pub(super) fn names(ids: &[String]) -> String {
     match ids {
         [] => String::new(),
         [one] => one.clone(),
@@ -164,7 +176,7 @@ fn names(ids: &[String]) -> String {
 }
 
 /// "1 projector", "2 projectors".
-fn count(n: usize, one: &str, many: &str) -> String {
+pub(super) fn count(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", if n == 1 { one } else { many })
 }
 

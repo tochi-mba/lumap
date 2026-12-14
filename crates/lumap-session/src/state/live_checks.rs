@@ -1,0 +1,530 @@
+//! The lines of the check before going live that are about the night itself rather than the
+//! show's making: a blackout left on, the master pulled down, media that is no longer on the
+//! disk, sound that has no player, controllers that are not listening, a computer that is
+//! saving power, and cameras that send no picture.
+
+use super::readiness::{count, names};
+use super::{Check, Editor, Fix};
+use lumap_sources::camera_hub::CameraStatus;
+
+/// The MIDI line: a port that would not open, controls mapped with no port open, a controller
+/// that has been unplugged since, or ready. `None` when MIDI is not used at all. `ports` are
+/// the MIDI inputs the computer has now, when they are known.
+pub fn midi_check(
+    open: Option<&str>,
+    error: Option<&str>,
+    mapped: usize,
+    ports: Option<&[String]>,
+) -> Option<Check> {
+    if let Some(error) = error {
+        return Some(Check::fix(
+            format!("The MIDI port did not open: {error}"),
+            Fix::Control,
+        ));
+    }
+    let controls = count(mapped, "control", "controls");
+    match open {
+        None if mapped == 0 => None,
+        None => Some(Check::fix(
+            format!("{controls} mapped, but no MIDI port is open"),
+            Fix::Control,
+        )),
+        Some(name) if ports.is_some_and(|all| !all.iter().any(|p| p == name)) => Some(Check::fix(
+            format!("The MIDI controller {name} is no longer connected"),
+            Fix::Control,
+        )),
+        Some(name) => Some(Check::ok(format!("MIDI ready: {name}, {controls} mapped"))),
+    }
+}
+
+impl Editor {
+    /// Blackout and master: a wall that would stay dark when the show goes live.
+    pub fn preflight_levels(&self) -> Vec<Check> {
+        let mut out = Vec::new();
+        if self.project.blackout {
+            out.push(Check::fix(
+                "Blackout is on: the wall stays dark until it is lifted",
+                Fix::BlackoutOff,
+            ));
+        }
+        if self.project.master <= 0.001 {
+            out.push(Check::fix(
+                "The master is at 0: nothing will be seen",
+                Fix::MasterFull,
+            ));
+        }
+        if out.is_empty() {
+            out.push(Check::ok(format!(
+                "Blackout is off and the master is at {:.0} %",
+                self.project.master * 100.0
+            )));
+        }
+        out
+    }
+
+    /// Pictures, films and sequences that a surface shows and that are no longer on the disk.
+    /// `None` when no surface shows a file.
+    pub fn preflight_files(&self) -> Option<Check> {
+        let base = self.base_dir();
+        let shown: Vec<(&str, &str)> = self
+            .project
+            .sources
+            .iter()
+            .filter(|s| self.project.surfaces.iter().any(|f| f.source == s.id))
+            .filter_map(|s| s.kind.path().map(|path| (s.id.as_str(), path)))
+            .collect();
+        if shown.is_empty() {
+            return None;
+        }
+        let missing: Vec<String> = shown
+            .iter()
+            .filter(|(_, path)| !lumap_sources::resolve(path, &base).exists())
+            .map(|(id, path)| format!("{path} ({id})"))
+            .collect();
+        Some(if missing.is_empty() {
+            Check::ok(format!(
+                "{} on the disk",
+                count(shown.len(), "media file is", "media files are")
+            ))
+        } else {
+            Check::fix(
+                format!("Missing on the disk: {}", names(&missing)),
+                Fix::Content,
+            )
+        })
+    }
+
+    /// The room's own sounds, when the ambient scene has any and they are switched on: a sound
+    /// whose file is gone, a player that is not there, or ready.
+    pub fn preflight_ambient_sound(&self) -> Option<Check> {
+        let ambient = &self.project.ambient;
+        if !ambient.sound {
+            return None;
+        }
+        let base = self.base_dir();
+        let sounds: Vec<(&str, &std::path::Path)> = ambient
+            .pieces
+            .iter()
+            .filter_map(|p| p.sound.as_ref().map(|s| (p.id.as_str(), s.path.as_path())))
+            .collect();
+        if sounds.is_empty() {
+            return None;
+        }
+        let missing: Vec<String> = sounds
+            .iter()
+            .filter(|(_, path)| {
+                let path = path.to_string_lossy();
+                !lumap_sources::resolve(&path, &base).is_file()
+            })
+            .map(|(id, _)| (*id).to_string())
+            .collect();
+        Some(if !missing.is_empty() {
+            Check::fix(
+                format!("An ambient sound has lost its file: {}", names(&missing)),
+                Fix::Ambient,
+            )
+        } else if !self.ambient_sound.can_play() {
+            Check::fix(
+                "The ambient sound needs ffplay beside ffmpeg, and lumap cannot find it",
+                Fix::Settings,
+            )
+        } else {
+            Check::ok(format!(
+                "Ambient sound ready: {}",
+                count(sounds.len(), "sound", "sounds")
+            ))
+        })
+    }
+
+    /// OSC: a port that would not open, or listening. `None` when OSC is switched off.
+    pub fn preflight_osc(&self) -> Option<Check> {
+        if let Some(error) = &self.osc_error {
+            return Some(Check::fix(
+                format!("OSC is not listening: {error}"),
+                Fix::Control,
+            ));
+        }
+        self.osc.as_ref().map(|server| {
+            Check::ok(format!(
+                "OSC listening on port {}",
+                server.local_addr().port()
+            ))
+        })
+    }
+
+    /// MIDI: a port that would not open, controls mapped with no port open, a controller that
+    /// has been unplugged since, or ready. `ports` are the MIDI inputs the computer has now,
+    /// when known.
+    pub fn preflight_midi(&self, ports: Option<&[String]>) -> Option<Check> {
+        midi_check(
+            self.midi
+                .as_ref()
+                .map(lumap_control::midi::MidiListener::name),
+            self.midi_error.as_deref(),
+            self.project.midi.mappings.len(),
+            ports,
+        )
+    }
+
+    /// Power saving: `None` unless Eco is on or the laptop's battery is low.
+    pub fn preflight_power(&self) -> Option<Check> {
+        let power = &self.power;
+        if power.laptop_low {
+            let left = power
+                .laptop_percent
+                .map_or_else(String::new, |p| format!(" at {p} %"));
+            return Some(Check::fix(
+                format!("The laptop is on battery{left}: plug it in before the show"),
+                Fix::Settings,
+            ));
+        }
+        power.eco_active.then(|| {
+            Check::fix(
+                format!(
+                    "Eco is on ({}): the ambient picture is dimmed and previews are slowed",
+                    power.reason
+                ),
+                Fix::Settings,
+            )
+        })
+    }
+
+    /// The cameras, when the show uses more than one: every camera that failed or froze is
+    /// named. `status` says what a camera device is doing. A camera nothing asks for is idle,
+    /// not broken.
+    pub fn preflight_cameras(&self, status: impl Fn(&str) -> CameraStatus) -> Option<Check> {
+        let slots = self.project.camera.all_slots();
+        if slots.len() < 2 {
+            return None;
+        }
+        let bad: Vec<String> = slots
+            .iter()
+            .filter_map(|slot| match status(slot.kind.device_name()) {
+                CameraStatus::Failed(_) => Some(format!("{} (no picture)", slot.name)),
+                CameraStatus::Frozen { .. } => Some(format!("{} (frozen)", slot.name)),
+                _ => None,
+            })
+            .collect();
+        Some(if bad.is_empty() {
+            Check::ok(format!(
+                "{} set up",
+                count(slots.len(), "camera", "cameras")
+            ))
+        } else {
+            Check::fix(format!("Camera trouble: {}", names(&bad)), Fix::Setup)
+        })
+    }
+
+    /// Every line of this file's checks, in the order the sheet shows them.
+    pub fn preflight_live(
+        &self,
+        midi_ports: Option<&[String]>,
+        camera: impl Fn(&str) -> CameraStatus,
+    ) -> Vec<Check> {
+        let mut out = self.preflight_levels();
+        out.extend(self.preflight_files());
+        out.extend(self.preflight_ambient_sound());
+        out.extend(self.preflight_osc());
+        out.extend(self.preflight_midi(midi_ports));
+        out.extend(self.preflight_power());
+        out.extend(self.preflight_cameras(camera));
+        out
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::midimap::{MidiKey, MidiMode};
+    use lumap_core::project::ambient_sound::PieceSound;
+    use lumap_core::project::{
+        demo_project, CameraKind, CameraRole, CameraSlot, Piece, Source, SourceKind,
+    };
+
+    fn editor() -> Editor {
+        Editor::new(demo_project(), None)
+    }
+
+    #[test]
+    fn a_dark_wall_is_caught_before_the_show() {
+        let mut e = editor();
+        let ok = e.preflight_levels();
+        assert_eq!(ok.len(), 1);
+        assert!(ok[0].ok);
+        assert_eq!(ok[0].text, "Blackout is off and the master is at 100 %");
+
+        e.project.blackout = true;
+        let checks = e.preflight_levels();
+        assert_eq!(checks.len(), 1);
+        assert!(!checks[0].ok);
+        assert_eq!(checks[0].fix, Some(Fix::BlackoutOff));
+        assert_eq!(Fix::BlackoutOff.label(), "Lift the blackout");
+
+        e.project.master = 0.0;
+        let checks = e.preflight_levels();
+        assert_eq!(checks.len(), 2, "both are said");
+        assert_eq!(checks[1].text, "The master is at 0: nothing will be seen");
+        assert_eq!(checks[1].fix, Some(Fix::MasterFull));
+        assert_eq!(Fix::MasterFull.label(), "Master to full");
+
+        // A master that is low but not out is a choice, and is said as it is.
+        e.project.blackout = false;
+        e.project.master = 0.4;
+        assert_eq!(
+            e.preflight_levels()[0].text,
+            "Blackout is off and the master is at 40 %"
+        );
+    }
+
+    #[test]
+    fn media_that_left_the_disk_is_named() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = editor();
+        assert_eq!(e.preflight_files(), None, "the demo shows no files");
+        e.path = Some(dir.path().join("show.lumap.toml"));
+        std::fs::write(dir.path().join("here.png"), b"png").unwrap();
+        e.project.sources.push(Source {
+            id: "here".into(),
+            kind: SourceKind::Image {
+                path: "here.png".into(),
+            },
+        });
+        e.project.sources.push(Source {
+            id: "gone".into(),
+            kind: SourceKind::Image {
+                path: "gone.png".into(),
+            },
+        });
+        // A file no surface shows is nobody's problem.
+        assert_eq!(e.preflight_files(), None);
+        e.project.surfaces[0].source = "here".into();
+        let check = e.preflight_files().unwrap();
+        assert!(check.ok);
+        assert_eq!(check.text, "1 media file is on the disk");
+        e.project.surfaces[1].source = "gone".into();
+        let check = e.preflight_files().unwrap();
+        assert!(!check.ok);
+        assert_eq!(check.text, "Missing on the disk: gone.png (gone)");
+        assert_eq!(check.fix, Some(Fix::Content));
+        std::fs::write(dir.path().join("gone.png"), b"png").unwrap();
+        assert_eq!(
+            e.preflight_files().unwrap().text,
+            "2 media files are on the disk"
+        );
+    }
+
+    #[test]
+    fn ambient_sound_needs_its_files_and_a_player() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut e = editor();
+        e.path = Some(dir.path().join("show.lumap.toml"));
+        assert_eq!(e.preflight_ambient_sound(), None, "no piece makes a sound");
+        let surface = e.project.surfaces[0].id.clone();
+        let source = e.project.sources[0].id.clone();
+        let mut piece = Piece::new("bird", &surface, &source);
+        piece.sound = Some(PieceSound::new("chirp.wav"));
+        e.project.ambient.put(piece);
+        e.project.ambient.sound = true;
+        let check = e.preflight_ambient_sound().unwrap();
+        assert_eq!(check.text, "An ambient sound has lost its file: bird");
+        assert_eq!(check.fix, Some(Fix::Ambient));
+        assert_eq!(Fix::Ambient.label(), "Open Ambient");
+
+        std::fs::write(dir.path().join("chirp.wav"), b"riff").unwrap();
+        let fake = lumap_sources::audio::player::FakeOut::new(0.0);
+        e.ambient_sound = lumap_sources::ambient_sound::AmbientSound::new(
+            std::sync::Arc::new(fake),
+            std::sync::Arc::new(|_| Ok(())),
+            dir.path().to_path_buf(),
+        );
+        let check = e.preflight_ambient_sound().unwrap();
+        assert!(check.ok, "{check:?}");
+        assert_eq!(check.text, "Ambient sound ready: 1 sound");
+
+        // No player: Settings is where ffmpeg and ffplay are set.
+        e.ambient_sound = lumap_sources::ambient_sound::AmbientSound::new(
+            std::sync::Arc::new(lumap_sources::audio::player::FakeOut::broken("no ffplay")),
+            std::sync::Arc::new(|_| Ok(())),
+            dir.path().to_path_buf(),
+        );
+        let check = e.preflight_ambient_sound().unwrap();
+        assert_eq!(check.fix, Some(Fix::Settings));
+        assert!(check.text.contains("ffplay"));
+
+        // Switched off: the room is meant to be silent.
+        e.project.ambient.sound = false;
+        assert_eq!(e.preflight_ambient_sound(), None);
+    }
+
+    #[test]
+    fn osc_that_would_not_listen_is_said() {
+        let mut e = editor();
+        assert_eq!(e.preflight_osc(), None, "off is a choice");
+        let port = e.start_ephemeral_osc();
+        let check = e.preflight_osc().unwrap();
+        assert!(check.ok);
+        assert_eq!(check.text, format!("OSC listening on port {port}"));
+
+        // A second server on the port the first one holds cannot listen: it is remembered.
+        let mut other = editor();
+        let err = other.set_osc_port_with_bind(port, false).unwrap_err();
+        assert_eq!(other.osc_error.as_deref(), Some(err.as_str()));
+        let check = other.preflight_osc().unwrap();
+        assert!(!check.ok);
+        assert!(
+            check.text.starts_with("OSC is not listening: "),
+            "{check:?}"
+        );
+        assert_eq!(check.fix, Some(Fix::Control));
+        assert_eq!(Fix::Control.label(), "Open Control");
+        // Switching it off forgets the trouble.
+        other.set_osc_port_with_bind(0, false).unwrap();
+        assert_eq!(other.osc_error, None);
+        assert_eq!(other.preflight_osc(), None);
+    }
+
+    #[test]
+    fn midi_that_is_mapped_but_not_there_is_said() {
+        let ports = vec!["Pad".to_string(), "Keys".to_string()];
+        assert_eq!(midi_check(None, None, 0, Some(&ports)), None);
+        let check = midi_check(None, None, 2, None).unwrap();
+        assert_eq!(check.text, "2 controls mapped, but no MIDI port is open");
+        assert_eq!(check.fix, Some(Fix::Control));
+        let check = midi_check(None, Some("no such port"), 0, None).unwrap();
+        assert_eq!(check.text, "The MIDI port did not open: no such port");
+        let check = midi_check(Some("Pad"), None, 1, Some(&ports)).unwrap();
+        assert!(check.ok);
+        assert_eq!(check.text, "MIDI ready: Pad, 1 control mapped");
+        // Unplugged since it was opened.
+        let check = midi_check(Some("Fader box"), None, 1, Some(&ports)).unwrap();
+        assert!(!check.ok);
+        assert_eq!(
+            check.text,
+            "The MIDI controller Fader box is no longer connected"
+        );
+        // The ports are not known: an open port is taken at its word.
+        assert!(midi_check(Some("Fader box"), None, 1, None).unwrap().ok);
+
+        // Through the editor: a mapping with no port, and a port that would not open.
+        let mut e = editor();
+        assert_eq!(e.preflight_midi(None), None);
+        e.project.midi.learn(
+            MidiKey::Cc {
+                channel: 0,
+                controller: 7,
+            },
+            "/show/master",
+            MidiMode::Fader,
+        );
+        assert_eq!(
+            e.preflight_midi(None).unwrap().text,
+            "1 control mapped, but no MIDI port is open"
+        );
+        assert!(e
+            .set_midi_port(Some("a port lumap's tests never have"))
+            .is_err());
+        assert!(e.midi_error.is_some());
+        assert!(e
+            .preflight_midi(None)
+            .unwrap()
+            .text
+            .starts_with("The MIDI port did not open: "));
+        e.set_midi_port(None).unwrap();
+        assert_eq!(e.midi_error, None);
+    }
+
+    #[test]
+    fn power_saving_is_said_only_when_it_is_on() {
+        let mut e = editor();
+        assert_eq!(e.preflight_power(), None);
+        e.power.eco_active = true;
+        e.power.reason = "Energy Saver";
+        let check = e.preflight_power().unwrap();
+        assert!(!check.ok);
+        assert_eq!(
+            check.text,
+            "Eco is on (Energy Saver): the ambient picture is dimmed and previews are slowed"
+        );
+        assert_eq!(check.fix, Some(Fix::Settings));
+        e.power.laptop_low = true;
+        e.power.laptop_percent = Some(18);
+        assert_eq!(
+            e.preflight_power().unwrap().text,
+            "The laptop is on battery at 18 %: plug it in before the show"
+        );
+        e.power.laptop_percent = None;
+        assert_eq!(
+            e.preflight_power().unwrap().text,
+            "The laptop is on battery: plug it in before the show"
+        );
+    }
+
+    fn slot(id: &str, role: CameraRole) -> CameraSlot {
+        CameraSlot {
+            id: id.into(),
+            name: id.into(),
+            kind: CameraKind::Device {
+                device: format!("{id} device"),
+            },
+            role,
+            view: lumap_core::camview::CameraView::default(),
+        }
+    }
+
+    #[test]
+    fn cameras_that_send_no_picture_are_named_when_the_show_has_several() {
+        let mut e = editor();
+        let off = |_: &str| CameraStatus::Off;
+        assert_eq!(e.preflight_cameras(off), None, "no camera");
+        e.project.camera.views = vec![slot("main", CameraRole::Main)];
+        assert_eq!(
+            e.preflight_cameras(off),
+            None,
+            "one camera has its own checks"
+        );
+        e.project
+            .camera
+            .views
+            .push(slot("side", CameraRole::SecondView));
+        let check = e.preflight_cameras(off).unwrap();
+        assert!(check.ok);
+        assert_eq!(check.text, "2 cameras set up");
+        let check = e
+            .preflight_cameras(|device| match device {
+                "side device" => CameraStatus::Failed("gone".into()),
+                _ => CameraStatus::Frozen {
+                    name: device.into(),
+                    same_frames: 40,
+                },
+            })
+            .unwrap();
+        assert!(!check.ok);
+        assert_eq!(
+            check.text,
+            "Camera trouble: main (frozen) and side (no picture)"
+        );
+        assert_eq!(check.fix, Some(Fix::Setup));
+    }
+
+    #[test]
+    fn the_live_lines_come_in_order_and_only_when_they_apply() {
+        let mut e = editor();
+        let off = |_: &str| CameraStatus::Off;
+        let checks = e.preflight_live(None, off);
+        assert_eq!(checks.len(), 1, "{checks:?}");
+        assert!(checks[0].ok);
+        e.project.blackout = true;
+        e.osc_error = Some("port 9000 is taken".into());
+        e.power.eco_active = true;
+        let texts: Vec<String> = e
+            .preflight_live(None, off)
+            .into_iter()
+            .map(|c| c.text)
+            .collect();
+        assert_eq!(texts.len(), 3, "{texts:?}");
+        assert!(texts[0].starts_with("Blackout is on"));
+        assert!(texts[1].starts_with("OSC is not listening: port 9000 is taken"));
+        assert!(texts[2].starts_with("Eco is on"));
+    }
+}

@@ -308,7 +308,11 @@ impl Editor {
             }
             Command::GoCue { id: None } => {
                 if !self.cue_go_with_countdown(None, now) {
-                    return Err("No next cue".into());
+                    return Err(if self.go_guard_holds(now) {
+                        "GO held by the GO guard".into()
+                    } else {
+                        "No next cue".into()
+                    });
                 }
             }
             Command::StopShow => self.cue_stop(),
