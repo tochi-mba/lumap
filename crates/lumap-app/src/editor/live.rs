@@ -199,10 +199,13 @@ impl LumapApp {
             .iter()
             .find(|v| v.role == lumap_core::project::CameraRole::Main)
         {
-            if self.camera_is_busy(&slot.id) || self.camera_is_busy(slot.kind.device_name()) {
+            // Opened by the key every feature shares: an action camera keeps the Wi-Fi
+            // adapter it binds to.
+            let key = slot.hub_key();
+            if self.camera_is_busy(&slot.id) || self.camera_is_busy(&key) {
                 return None;
             }
-            return self.camera.resolve_kept(slot.kind.device_name());
+            return self.camera.resolve_kept(&key);
         }
         let chosen = self.editor.project.camera.device.clone();
         if !chosen.is_empty() && self.camera_is_busy(&chosen) {
@@ -812,3 +815,7 @@ impl LumapApp {
         self.editor.sources.set_style_pack(scene_pack, overrides);
     }
 }
+
+#[cfg(test)]
+#[path = "live_tests.rs"]
+mod tests;

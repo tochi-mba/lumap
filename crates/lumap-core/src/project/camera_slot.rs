@@ -137,19 +137,13 @@ pub struct CameraSlot {
 }
 
 impl CameraSlot {
-    /// The name the camera hub opens this camera by, so every feature shares its one stream.
-    ///
-    /// An extra camera is opened by [`CameraKind::stream_key`] (an action camera with the
-    /// adapter it binds to). A slot in the `Main` role is opened the way the app opens the main
-    /// camera, by [`CameraKind::device_name`]: the platform backend takes a bare IPv4 address
-    /// for an action camera too, so both reach the same stream.
+    /// The name the camera hub opens this camera by, so every feature shares its one stream:
+    /// [`CameraKind::stream_key`], whatever the slot's role. A device is opened by its name;
+    /// an action camera by its `actioncam://` address with the Wi-Fi adapter it binds to, so
+    /// on a computer with two adapters its stream and keep-alive go out of the right one.
     #[must_use]
     pub fn hub_key(&self) -> String {
-        if self.role == CameraRole::Main {
-            self.kind.device_name().to_string()
-        } else {
-            self.kind.stream_key()
-        }
+        self.kind.stream_key()
     }
 
     /// True for a Wi-Fi action camera.
@@ -206,8 +200,24 @@ mod tests {
             side.hub_key(),
             "actioncam://192.168.100.1:8080?bind=192.168.100.30"
         );
-        // The main camera is opened the way the app opens it: by its address.
-        let main = slot(cam(ACTIONCAM_ADDRESS, None), CameraRole::Main);
-        assert_eq!(main.hub_key(), "192.168.100.1");
+        // The main camera is opened the same way, keeping the adapter it binds to.
+        let main = slot(
+            cam(ACTIONCAM_ADDRESS, Some("192.168.100.30")),
+            CameraRole::Main,
+        );
+        assert_eq!(
+            main.hub_key(),
+            "actioncam://192.168.100.1:8080?bind=192.168.100.30"
+        );
+        let unbound = slot(cam(ACTIONCAM_ADDRESS, None), CameraRole::Main);
+        assert_eq!(unbound.hub_key(), "actioncam://192.168.100.1:8080");
+        // A main device is still opened by its name.
+        let webcam = slot(
+            CameraKind::Device {
+                device: "USB Cam".into(),
+            },
+            CameraRole::Main,
+        );
+        assert_eq!(webcam.hub_key(), "USB Cam");
     }
 }
