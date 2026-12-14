@@ -187,3 +187,36 @@ fn the_os_peak_reaches_the_beat_bus_only_while_the_panel_is_drawn() {
     src.frame(3.0).unwrap();
     assert_eq!(src.outside_peak(), None, "a muted speaker plays nothing");
 }
+
+#[test]
+fn the_outside_meter_reads_only_while_open_and_says_nothing_when_muted() {
+    let mut meter = OutsideMeter::default();
+    assert!(!meter.is_open());
+    assert_eq!(meter.read(), None, "closed: nothing is read");
+    let reader = Arc::new(FakeMedia::new(MediaReading {
+        peak: 0.6,
+        ..MediaReading::default()
+    }));
+    meter.open_with(Box::new(Direct::new(reader.clone())));
+    assert!(meter.is_open());
+    // Opening again keeps the feed it has.
+    meter.set_open(true);
+    assert!((meter.read().unwrap() - 0.6).abs() < 1e-6);
+    reader.set(MediaReading {
+        peak: f32::NAN,
+        ..MediaReading::default()
+    });
+    assert_eq!(meter.read(), Some(0.0), "a broken reading is silence");
+    reader.set(sample_reading(true, true));
+    assert_eq!(meter.read(), None, "a muted speaker plays nothing");
+    meter.set_open(false);
+    assert!(!meter.is_open());
+    assert_eq!(meter.read(), None);
+    assert_eq!(
+        outside_level(&MediaReading {
+            peak: 3.0,
+            ..MediaReading::default()
+        }),
+        Some(1.0)
+    );
+}

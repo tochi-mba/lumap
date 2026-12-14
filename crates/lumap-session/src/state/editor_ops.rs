@@ -95,14 +95,16 @@ impl Editor {
     }
 
     /// Hears the songs and the ambient sounds at `now` (or, while they are silent, the music
-    /// the computer plays outside lumap, as a Now Playing widget meters it) and tells every
+    /// the computer plays outside lumap, as a Now Playing widget meters it, or with the show's
+    /// `outside_music` switch on the system meter itself) and tells every
     /// source what the music is doing: the looks whose `audio_reactive` switch is on move with
     /// it. While a song the show maker listened to is heard, its own beats are the looks'
     /// beats, as they are the room effects'. Silent when nothing plays
     /// ([`lumap_sources::AudioPulse::QUIET`]).
     pub fn hear_music(&mut self, now: std::time::Instant) {
         let levels = [self.jukebox.levels(), self.ambient_sound.levels()];
-        let outside = self.sources.outside_peak();
+        self.sources.listen_outside(self.project.outside_music);
+        let outside = self.sources.hear_outside();
         let secs = self.pulse.clock(now);
         let known = self.heard_song_beat(secs);
         let pulse = self.pulse.follow(levels, outside, known, now);
@@ -110,6 +112,13 @@ impl Editor {
         let bands = [self.jukebox.bands(), self.ambient_sound.bands()];
         self.sources
             .set_audio_bands(crate::pulse::bands_heard(levels, bands));
+    }
+
+    /// Switches whether the looks move with music played in other apps even with no Now
+    /// Playing widget on the wall (one undo step; the meter opens or closes on the next frame).
+    /// Returns whether it changed.
+    pub fn set_outside_music(&mut self, on: bool) -> bool {
+        self.project.outside_music != on && self.edit(|p| p.outside_music = on)
     }
 
     /// The beat of the song the jukebox is heard playing, at `now` on the beat bus's clock
@@ -516,6 +525,66 @@ pub fn measure_white_balance_gain_from_scan(scan: &crate::scan::ScanData) -> Opt
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    /// Hears 241 frames at 60 a second of music played outside lumap, a beat on its meter
+    /// every half second, from `t0` on, and counts the beats the looks are told.
+    fn outside_beats(
+        e: &mut Editor,
+        reader: &lumap_sources::live_input::now_playing::FakeMedia,
+        t0: std::time::Instant,
+    ) -> usize {
+        use lumap_sources::live_input::now_playing::MediaReading;
+        let mut hits = 0;
+        let mut was = 0.0;
+        for k in 0..241u32 {
+            let peak = if k > 0 && k % 30 == 0 { 0.8 } else { 0.1 };
+            reader.set(MediaReading {
+                peak,
+                ..MediaReading::default()
+            });
+            e.hear_music(t0 + std::time::Duration::from_secs_f64(f64::from(k) / 60.0));
+            let hit = e.sources.audio_pulse().beat_hit;
+            if hit > was + 0.5 {
+                hits += 1;
+            }
+            was = hit;
+        }
+        hits
+    }
+
+    #[test]
+    fn music_from_other_apps_moves_the_looks_with_no_widget_only_while_the_switch_is_on() {
+        use lumap_sources::live_input::now_playing::{Direct, FakeMedia, MediaReading};
+        use std::sync::Arc;
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        let reader = Arc::new(FakeMedia::new(MediaReading::default()));
+        let t0 = std::time::Instant::now();
+        let later = |s: u64| t0 + std::time::Duration::from_secs(s);
+        // Off (the default): a meter left open is closed, and the looks hear nothing.
+        e.sources
+            .listen_outside_with(Box::new(Direct::new(reader.clone())));
+        assert_eq!(outside_beats(&mut e, &reader, later(1)), 0);
+        assert!(!e.sources.listens_outside(), "the reader closes while off");
+        assert_eq!(e.sources.audio_pulse(), lumap_sources::AudioPulse::QUIET);
+
+        // On, with no Now Playing widget anywhere: the meter alone beats the looks.
+        // (The fake goes in first, so the switch keeps it rather than opening the system's.)
+        e.sources
+            .listen_outside_with(Box::new(Direct::new(reader.clone())));
+        assert!(e.set_outside_music(true));
+        assert!(!e.set_outside_music(true), "already on");
+        let hits = outside_beats(&mut e, &reader, later(10));
+        // A beat every half second for four seconds (and perhaps one as the music starts).
+        assert!((7..=9).contains(&hits), "a beat every half second: {hits}");
+        assert!(e.sources.listens_outside());
+
+        // Off again: the reader closes on the next frame.
+        assert!(e.set_outside_music(false));
+        e.hear_music(later(20));
+        assert!(!e.sources.listens_outside());
+        assert!(e.undo(), "the switch is one undo step");
+        assert!(e.project.outside_music);
+    }
 
     #[test]
     fn white_balance_subtracts_ambient_black_and_masks_to_lit_footprint() {

@@ -202,6 +202,11 @@ pub struct Project {
     /// How loud the show's songs play, 0 to 1 (`/music/volume`).
     #[serde(default = "default_one", skip_serializing_if = "is_one")]
     pub music_volume: f64,
+    /// Move the audio-reactive looks with music played in other apps (Spotify, a browser) as
+    /// the computer's sound meter hears it, even with no Now Playing widget on the wall
+    /// (`/music/outside`). Off by default: on Windows the meter runs a hidden PowerShell.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub outside_music: bool,
     /// Seconds a second GO is ignored after one, so a doubled press cannot skip a cue
     /// (`/show/go_guard`). 0 switches the guard off.
     #[serde(default, skip_serializing_if = "is_no_guard")]
@@ -271,6 +276,7 @@ impl Default for Project {
             blackout: false,
             master: 1.0,
             music_volume: 1.0,
+            outside_music: false,
             go_guard: 0.0,
             sources: Vec::new(),
             outputs: Vec::new(),

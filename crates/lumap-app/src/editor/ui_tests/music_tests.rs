@@ -322,3 +322,24 @@ fn a_cue_is_told_to_go_on_by_itself_and_the_check_names_missing_songs() {
         crate::editor::panels::shell::Workspace::Perform
     );
 }
+
+#[test]
+fn the_music_card_switches_the_looks_to_music_from_other_apps() {
+    use crate::editor::panels::steps::soundtrack::OUTSIDE_MUSIC;
+    use lumap_sources::live_input::now_playing::{Direct, FakeMedia, MediaReading};
+    let _settings = settings_guard();
+    let (mut h, _out) = on_show();
+    // A fake meter stands in for the system's, so the test never reads the real one.
+    let reader = Arc::new(FakeMedia::new(MediaReading::default()));
+    h.state_mut()
+        .editor
+        .sources
+        .listen_outside_with(Box::new(Direct::new(reader)));
+    assert!(!h.state().editor.project.outside_music);
+    click(&mut h, OUTSIDE_MUSIC);
+    assert!(h.state().editor.project.outside_music);
+    assert!(h.state().editor.sources.listens_outside());
+    click(&mut h, OUTSIDE_MUSIC);
+    assert!(!h.state().editor.project.outside_music);
+    assert!(!h.state().editor.sources.listens_outside());
+}
