@@ -23,7 +23,7 @@ const GREEN: [u8; 3] = [74, 222, 128];
 const BLUE: [u8; 3] = [56, 189, 248];
 const PINK: [u8; 3] = [244, 114, 182];
 
-type Quad = [[f32; 2]; 4];
+pub(super) type Quad = [[f32; 2]; 4];
 
 /// Which way round a quad's corners go: 1 or -1.
 fn turn_of(quad: &Quad) -> f32 {
@@ -62,27 +62,46 @@ fn span(lo: f32, hi: f32, pad: f32, limit: u32) -> std::ops::Range<i32> {
 
 /// The picture being drawn: RGBA bytes, opaque, starting black. Pixel `(x, y)` covers the
 /// square from `(x, y)` to `(x + 1, y + 1)`.
-struct Canvas<'a> {
+pub(super) struct Canvas<'a> {
     buf: &'a mut [u8],
-    w: u32,
-    h: u32,
+    pub(super) w: u32,
+    pub(super) h: u32,
     /// The quad (in pixels, with its turn) that what is drawn is kept inside, if any.
-    clip: Option<(Quad, f32)>,
+    pub(super) clip: Option<(Quad, f32)>,
 }
 
-impl Canvas<'_> {
+impl<'a> Canvas<'a> {
+    /// `out` (`width * height * 4` RGBA bytes) cleared to opaque pure black, ready to draw
+    /// on; `None` when it is too small for that size.
+    pub(super) fn over_black(out: &'a mut [u8], width: u32, height: u32) -> Option<Self> {
+        let w = width.max(1);
+        let h = height.max(1);
+        if out.len() < (w * h * 4) as usize {
+            return None;
+        }
+        for px in out.chunks_exact_mut(4) {
+            px.copy_from_slice(&[0, 0, 0, 255]);
+        }
+        Some(Self {
+            buf: out,
+            w,
+            h,
+            clip: None,
+        })
+    }
+
     /// One pixel is this many times what it is on a 540 pixel tall picture.
-    fn unit(&self) -> f32 {
+    pub(super) fn unit(&self) -> f32 {
         self.h as f32 / 540.0
     }
 
-    fn at(&self, p: [f32; 2]) -> [f32; 2] {
+    pub(super) fn at(&self, p: [f32; 2]) -> [f32; 2] {
         [p[0] * self.w as f32, p[1] * self.h as f32]
     }
 
     /// Keeps what is drawn from now on inside `quad`. A quad folded over itself has no inside
     /// to keep to, and nothing is kept in.
-    fn keep_to(&mut self, quad: Quad) {
+    pub(super) fn keep_to(&mut self, quad: Quad) {
         let turn = turn_of(&quad);
         let folded = (0..4).any(|i| {
             let (a, b, c) = (quad[i], quad[(i + 1) % 4], quad[(i + 2) % 4]);
@@ -149,7 +168,7 @@ impl Canvas<'_> {
     }
 
     /// A filled ellipse with a soft edge.
-    fn disc(&mut self, c: [f32; 2], r: [f32; 2], rgb: [u8; 3], alpha: f32) {
+    pub(super) fn disc(&mut self, c: [f32; 2], r: [f32; 2], rgb: [u8; 3], alpha: f32) {
         let least = r[0].min(r[1]);
         self.around(c, r, 1.0, |canvas, x, y, out| {
             let cover = ((1.0 - out) * least + 0.5).clamp(0.0, 1.0);
@@ -158,14 +177,14 @@ impl Canvas<'_> {
     }
 
     /// Light that is brightest at `c` and gone at radii `r`.
-    fn glow(&mut self, c: [f32; 2], r: [f32; 2], rgb: [u8; 3], gain: f32) {
+    pub(super) fn glow(&mut self, c: [f32; 2], r: [f32; 2], rgb: [u8; 3], gain: f32) {
         self.around(c, r, 0.0, |canvas, x, y, out| {
             canvas.light(x, y, rgb, (1.0 - out).max(0.0).powi(2) * gain);
         });
     }
 
     /// The outline of an ellipse, `half` pixels either side of it.
-    fn ring(&mut self, c: [f32; 2], r: [f32; 2], half: f32, rgb: [u8; 3], alpha: f32) {
+    pub(super) fn ring(&mut self, c: [f32; 2], r: [f32; 2], half: f32, rgb: [u8; 3], alpha: f32) {
         let least = r[0].min(r[1]);
         self.around(c, r, half + 1.0, |canvas, x, y, out| {
             let off = (out - 1.0).abs() * least;
@@ -174,7 +193,7 @@ impl Canvas<'_> {
     }
 
     /// A line from `a` to `b`, `half` pixels either side of it, with round ends.
-    fn line(&mut self, a: [f32; 2], b: [f32; 2], half: f32, rgb: [u8; 3], alpha: f32) {
+    pub(super) fn line(&mut self, a: [f32; 2], b: [f32; 2], half: f32, rgb: [u8; 3], alpha: f32) {
         let edge = [b[0] - a[0], b[1] - a[1]];
         let len2 = (edge[0] * edge[0] + edge[1] * edge[1]).max(1e-6);
         for y in span(a[1].min(b[1]), a[1].max(b[1]), half + 1.0, self.h) {
@@ -188,7 +207,7 @@ impl Canvas<'_> {
     }
 
     /// The four sides of a quad as lines.
-    fn outline(&mut self, quad: Quad, half: f32, rgb: [u8; 3], alpha: f32) {
+    pub(super) fn outline(&mut self, quad: Quad, half: f32, rgb: [u8; 3], alpha: f32) {
         for i in 0..4 {
             self.line(quad[i], quad[(i + 1) % 4], half, rgb, alpha);
         }
@@ -196,7 +215,7 @@ impl Canvas<'_> {
 
     /// A filled convex quad whose cover falls from full `feather` pixels inside its edge to
     /// nothing `feather` pixels outside: half a pixel for a clean edge, more for a halo.
-    fn quad(&mut self, quad: Quad, feather: f32, rgb: [u8; 3], alpha: f32) {
+    pub(super) fn quad(&mut self, quad: Quad, feather: f32, rgb: [u8; 3], alpha: f32) {
         let turn = turn_of(&quad);
         let xs = quad.map(|c| c[0]);
         let ys = quad.map(|c| c[1]);
@@ -215,7 +234,7 @@ impl Canvas<'_> {
     /// `cx` (moved in from the picture's sides if it would run off them) with its top at
     /// `top`. The cells of a letter are joined into round-ended strokes, so the words read as
     /// writing from across a room rather than as loose squares.
-    fn text(&mut self, cx: f32, top: f32, scale: i32, text: &str, rgb: [u8; 3]) {
+    pub(super) fn text(&mut self, cx: f32, top: f32, scale: i32, text: &str, rgb: [u8; 3]) {
         let (letters, units) = hud_font::layout(text);
         let s = scale as f32;
         let wide = units as f32 * s;
@@ -244,19 +263,8 @@ impl RoomBreaker {
     /// Renders the full game frame into `out` (`width * height * 4` RGBA8 bytes) over pure
     /// `#000000` black so unlit projector pixels never wash out the room.
     pub fn render_rgba(&self, width: u32, height: u32, out: &mut [u8]) {
-        let w = width.max(1);
-        let h = height.max(1);
-        if out.len() < (w * h * 4) as usize {
+        let Some(mut canvas) = Canvas::over_black(out, width, height) else {
             return;
-        }
-        for px in out.chunks_exact_mut(4) {
-            px.copy_from_slice(&[0, 0, 0, 255]);
-        }
-        let mut canvas = Canvas {
-            buf: out,
-            w,
-            h,
-            clip: None,
         };
         let pulse = 0.5 + 0.5 * (self.clock * 4.5).sin();
         let door_unlocked = !self.bricks.iter().any(|b| b.alive);
@@ -453,6 +461,6 @@ impl RoomBreaker {
 
 /// How many pixels each cell of a letter is on a picture `height` tall: letters seven cells,
 /// 35 pixels high at 540, to be read from across the room; never under two pixels a cell.
-fn hud_scale(height: u32) -> i32 {
+pub(super) fn hud_scale(height: u32) -> i32 {
     ((height as f32 / 108.0).round() as i32).max(2)
 }

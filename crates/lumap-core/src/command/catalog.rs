@@ -27,6 +27,7 @@ pub fn variant_name(cmd: &Command) -> &'static str {
         Command::ApplyAtmosphere { .. } => "apply_atmosphere",
         Command::PlayRoomBreaker => "play_room_breaker",
         Command::StopRoomBreaker => "stop_room_breaker",
+        Command::PlayRoomGame { .. } => "play_room_game",
         Command::ToggleGameMode { .. } => "toggle_game_mode",
         Command::ApplyRoomEffect { .. } => "apply_room_effect",
         Command::SetCompanionEnabled { .. } => "set_companion_enabled",
@@ -83,6 +84,9 @@ pub fn command_examples() -> Vec<Command> {
         },
         Command::PlayRoomBreaker,
         Command::StopRoomBreaker,
+        Command::PlayRoomGame {
+            game: "light_chase".into(),
+        },
         Command::ToggleGameMode { enabled: true },
         Command::ApplyRoomEffect {
             effect: RoomEffect::Trace,

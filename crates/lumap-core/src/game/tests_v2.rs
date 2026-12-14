@@ -165,3 +165,66 @@ fn a_version_1_stage_json_still_reads() {
     assert_eq!(kit.surfaces[0].corners_flat, [0.0; 8]);
     assert!(!kit.surfaces[0].role_auto);
 }
+
+#[test]
+fn the_unity_starters_stage_json_is_what_the_atelier_show_exports() {
+    // examples/unity-starter/stage.json is the atelier game show's export: when the format
+    // or the show changes, export it again (`lumap export-stage examples/atelier-room-game.
+    // lumap.toml --out <dir> --complete`) and copy its stage.json over.
+    let text = include_str!("../../../../examples/atelier-room-game.lumap.toml");
+    let want = build_stage_kit(&Project::from_toml(text).unwrap());
+    let file: StageKit = serde_json::from_str(include_str!(
+        "../../../../examples/unity-starter/stage.json"
+    ))
+    .unwrap();
+    assert_eq!(file.version, STAGE_KIT_VERSION);
+    assert_eq!(
+        (
+            &file.project_name,
+            file.canvas_width,
+            file.canvas_height,
+            &file.color_space,
+            &file.spout_sender,
+            file.osc_port,
+        ),
+        (
+            &want.project_name,
+            want.canvas_width,
+            want.canvas_height,
+            &want.color_space,
+            &want.spout_sender,
+            want.osc_port,
+        )
+    );
+    assert_eq!(file.controller, want.controller);
+    assert_eq!(file.controller_location, want.controller_location);
+    assert_eq!(file.room_features, want.room_features);
+    assert_eq!(file.safe_map, want.safe_map);
+    assert_eq!(file.surfaces.len(), want.surfaces.len());
+    let near = |a: &[f32], b: &[f32], tol: f32| {
+        a.len() == b.len() && a.iter().zip(b).all(|(x, y)| (x - y).abs() <= tol)
+    };
+    for (got, exp) in file.surfaces.iter().zip(&want.surfaces) {
+        assert_eq!(
+            (&got.id, &got.name, &got.output_id, &got.role, got.role_auto),
+            (&exp.id, &exp.name, &exp.output_id, &exp.role, exp.role_auto)
+        );
+        assert!(near(&got.bounds, &exp.bounds, 1e-5), "{}", got.id);
+        assert!(
+            near(got.corners.as_flattened(), exp.corners.as_flattened(), 1e-5),
+            "{}",
+            got.id
+        );
+        assert!(
+            near(&got.corners_flat, &exp.corners_flat, 1e-5),
+            "{}",
+            got.id
+        );
+        assert!(
+            near(&[got.aspect_ratio], &[exp.aspect_ratio], 1e-4),
+            "{}",
+            got.id
+        );
+        assert_eq!(got.masks, exp.masks, "{}", got.id);
+    }
+}

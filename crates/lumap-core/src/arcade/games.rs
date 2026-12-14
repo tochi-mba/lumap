@@ -1,0 +1,224 @@
+//! What every built-in room game is to the editor: the [`RoomGame`] trait (a step with the
+//! frame's input, a picture drawn over black onto the mapped surfaces, the sound and rumble it
+//! asks for) and the picker's list of games, [`GameKind`].
+
+use super::{ArcadeHud, ArcadeInput, ArcadeSfx, Difficulty, LightChase, RoomBreaker};
+use crate::game::{RumblePulse, StageKit};
+
+/// A built-in game played on the room's mapped surfaces. The editor holds the running one as
+/// a `Box<dyn RoomGame>`, steps it once a frame, draws it into the game source, and plays the
+/// sound effects and rumble it asks for.
+pub trait RoomGame: Send + std::fmt::Debug {
+    /// Which game it is.
+    fn kind(&self) -> GameKind;
+    /// Plays `dt` seconds (held to a 20th of one) with this frame's `input`.
+    fn step(&mut self, dt: f32, input: ArcadeInput);
+    /// Starts it again from the beginning, on the same surfaces.
+    fn restart(&mut self);
+    /// Draws the game over pure black into `out` (`width * height * 4` RGBA bytes).
+    fn render_rgba(&self, width: u32, height: u32, out: &mut [u8]);
+    /// The size in pixels to draw it at: square pixels on the wall.
+    fn frame_size(&self) -> (u32, u32);
+    /// A number that changes whenever what [`Self::render_rgba`] draws may have.
+    fn revision(&self) -> u64;
+    /// How many times [`Self::step`] has run.
+    fn steps(&self) -> u64;
+    /// The score, the round and what the player is to be told, for the editor's card.
+    fn hud(&self) -> ArcadeHud;
+    /// Takes the rumble Player 1's controller is to feel.
+    fn take_rumble(&mut self) -> Option<RumblePulse>;
+    /// Takes the rumble Player 2's controller is to feel (none in a one-player game).
+    fn take_second_rumble(&mut self) -> Option<RumblePulse> {
+        None
+    }
+    /// Takes the sound effects to play.
+    fn take_sfx(&mut self) -> Vec<ArcadeSfx>;
+    /// Plays at `difficulty` from now on (a change starts it again).
+    fn set_difficulty(&mut self, difficulty: Difficulty);
+    /// How hard it plays.
+    fn difficulty(&self) -> Difficulty;
+    /// Where the player is along the picture, 0 to 1: the score is written there.
+    fn home_x(&self) -> f32;
+    /// Where Player 1 is across the picture, 0 to 1: Room Breaker's paddle, Light Chase's
+    /// cursor.
+    fn paddle_x(&self) -> f32;
+}
+
+/// The built-in games the picker offers.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum GameKind {
+    /// Bricks on the walls, portals and a door to unlock.
+    #[default]
+    RoomBreaker,
+    /// A light runs from surface to surface; catch it with your cursor, two pads race.
+    LightChase,
+}
+
+impl GameKind {
+    /// Every game, in the picker's order.
+    pub const ALL: [Self; 2] = [Self::RoomBreaker, Self::LightChase];
+
+    /// The name a command or OSC uses (`room_breaker`, `light_chase`).
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::RoomBreaker => "room_breaker",
+            Self::LightChase => "light_chase",
+        }
+    }
+
+    /// The name people read.
+    #[must_use]
+    pub const fn title(self) -> &'static str {
+        match self {
+            Self::RoomBreaker => "Room Breaker",
+            Self::LightChase => "Light Chase",
+        }
+    }
+
+    /// What it is, in a line, for the launcher's tile.
+    #[must_use]
+    pub const fn blurb(self) -> &'static str {
+        match self {
+            Self::RoomBreaker => "Bricks on your walls, warp portals, a door to unlock.",
+            Self::LightChase => {
+                "A light runs across your surfaces: catch it. The pad buzzes as you close in; two \
+                 pads race."
+            }
+        }
+    }
+
+    /// How it is played, for the status line when it starts.
+    #[must_use]
+    pub const fn how_to_play(self) -> &'static str {
+        match self {
+            Self::RoomBreaker => "Space to launch, A/D or Arrows to steer",
+            Self::LightChase => "Space to start, Arrows, WASD or the stick to chase the light",
+        }
+    }
+
+    /// The game called `text`: its name or its title, any case, spaces or dashes for the
+    /// underscore.
+    #[must_use]
+    pub fn parse(text: &str) -> Option<Self> {
+        let t = text.trim().to_ascii_lowercase().replace([' ', '-'], "_");
+        Self::ALL.into_iter().find(|k| k.name() == t)
+    }
+
+    /// A new game of this kind on the surfaces in `kit`, at `difficulty`.
+    #[must_use]
+    pub fn build(self, kit: &StageKit, difficulty: Difficulty) -> Box<dyn RoomGame> {
+        match self {
+            Self::RoomBreaker => {
+                Box::new(RoomBreaker::from_stage_kit(kit).with_difficulty(difficulty))
+            }
+            Self::LightChase => {
+                Box::new(LightChase::from_stage_kit(kit).with_difficulty(difficulty))
+            }
+        }
+    }
+}
+
+impl RoomGame for RoomBreaker {
+    fn kind(&self) -> GameKind {
+        GameKind::RoomBreaker
+    }
+    fn step(&mut self, dt: f32, input: ArcadeInput) {
+        RoomBreaker::step(self, dt, input);
+    }
+    fn restart(&mut self) {
+        RoomBreaker::restart(self);
+    }
+    fn render_rgba(&self, width: u32, height: u32, out: &mut [u8]) {
+        RoomBreaker::render_rgba(self, width, height, out);
+    }
+    fn frame_size(&self) -> (u32, u32) {
+        RoomBreaker::frame_size(self)
+    }
+    fn revision(&self) -> u64 {
+        RoomBreaker::revision(self)
+    }
+    fn steps(&self) -> u64 {
+        RoomBreaker::steps(self)
+    }
+    fn hud(&self) -> ArcadeHud {
+        RoomBreaker::hud(self)
+    }
+    fn take_rumble(&mut self) -> Option<RumblePulse> {
+        RoomBreaker::take_rumble(self)
+    }
+    fn take_sfx(&mut self) -> Vec<ArcadeSfx> {
+        RoomBreaker::take_sfx(self)
+    }
+    fn set_difficulty(&mut self, difficulty: Difficulty) {
+        RoomBreaker::set_difficulty(self, difficulty);
+    }
+    fn difficulty(&self) -> Difficulty {
+        RoomBreaker::difficulty(self)
+    }
+    fn home_x(&self) -> f32 {
+        RoomBreaker::home_x(self)
+    }
+    fn paddle_x(&self) -> f32 {
+        RoomBreaker::paddle_x(self)
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::game::build_stage_kit;
+    use crate::project::demo_project;
+
+    #[test]
+    fn games_are_named_parsed_and_described() {
+        for kind in GameKind::ALL {
+            assert_eq!(GameKind::parse(kind.name()), Some(kind));
+            assert_eq!(GameKind::parse(kind.title()), Some(kind));
+            assert!(!kind.blurb().is_empty() && !kind.how_to_play().is_empty());
+        }
+        assert_eq!(GameKind::parse(" LIGHT-chase "), Some(GameKind::LightChase));
+        assert_eq!(GameKind::parse("pong"), None);
+        assert_eq!(GameKind::default(), GameKind::RoomBreaker);
+    }
+
+    #[test]
+    fn every_game_plays_behind_the_trait() {
+        let kit = build_stage_kit(&demo_project());
+        for kind in GameKind::ALL {
+            let mut game = kind.build(&kit, Difficulty::Arcade);
+            assert_eq!(game.kind(), kind);
+            assert_eq!(game.hud().game, kind);
+            assert_eq!(game.difficulty(), Difficulty::Arcade);
+            let before = game.revision();
+            game.step(
+                0.02,
+                ArcadeInput {
+                    launch: true,
+                    right: true,
+                    ..ArcadeInput::default()
+                },
+            );
+            assert_eq!(game.steps(), 1);
+            assert!(game.revision() > before);
+            let (w, h) = game.frame_size();
+            assert!(w > 0 && h == 540);
+            let mut buf = vec![7u8; (w * h * 4) as usize];
+            game.render_rgba(w, h, &mut buf);
+            assert_eq!(&buf[0..4], &[0, 0, 0, 255], "{kind:?} draws over black");
+            assert!((0.0..=1.0).contains(&game.home_x()));
+            assert!((0.0..=1.0).contains(&game.paddle_x()));
+            let _ = game.take_rumble();
+            let _ = game.take_sfx();
+            game.set_difficulty(Difficulty::Chill);
+            assert_eq!(game.difficulty(), Difficulty::Chill);
+            game.restart();
+            assert!(game.hud().waiting_launch, "{kind:?} waits for Launch again");
+            assert!(!game.hud().game_over);
+        }
+        let mut breaker = GameKind::RoomBreaker.build(&kit, Difficulty::Normal);
+        assert_eq!(breaker.take_second_rumble(), None, "one player");
+        assert_eq!(breaker.hud().seconds_left, None);
+    }
+}

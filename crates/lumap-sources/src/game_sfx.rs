@@ -4,13 +4,15 @@
 //! cached lazily in a temp folder, and dispatched asynchronously through [`AudioOut`] with a
 //! per-event debounce and bounded voice polyphony so gameplay stays locked at 60 fps. The
 //! player has its own volume and mute, apart from the show's sound, and takes its folder of
-//! clips away with it when it is dropped.
+//! clips away with it when it is dropped. The effects play on the room's speakers or, chosen
+//! with [`SfxRoute::Controller`], on the speaker of a controller plugged in by USB.
 
 use crate::audio::mixer::MixedAudioOut;
-use crate::audio::player::{AudioOut, Ffplay, Play, Voice};
+use crate::audio::player::{controller_speaker, AudioOut, Ffplay, Play, Voice};
 use lumap_core::arcade::ArcadeSfx;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -247,9 +249,41 @@ pub fn synth_wav(sfx: ArcadeSfx) -> Vec<u8> {
     wav
 }
 
+/// Where the built-in games' sound effects play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SfxRoute {
+    /// The default output, with the show's sound: the room's speakers.
+    #[default]
+    RoomSpeakers,
+    /// The speaker in the controller. Only a pad plugged in by USB has one Windows can play
+    /// on; over Bluetooth, or with no pad, the effects stay on the room speakers.
+    Controller,
+}
+
+impl SfxRoute {
+    /// Every route, in the order a menu shows them.
+    pub const ALL: [Self; 2] = [Self::RoomSpeakers, Self::Controller];
+
+    /// The route's name in a menu.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::RoomSpeakers => "Room speakers",
+            Self::Controller => "Controller (USB only)",
+        }
+    }
+}
+
 /// Non-blocking player for synthesized Room Breaker sound effects.
 pub struct GameSfxPlayer {
     out: Arc<dyn AudioOut>,
+    /// The player that lists the outputs and plays on a chosen one (ffplay for real).
+    devices: Arc<dyn AudioOut>,
+    route: SfxRoute,
+    /// The controller's speaker and a player on it, once a lookup found one.
+    pad_out: Option<(String, Arc<dyn AudioOut>)>,
+    /// The outputs a lookup on its thread is listing, while it does.
+    lookup: Option<Receiver<Vec<String>>>,
     cache_dir: PathBuf,
     clips: HashMap<ArcadeSfx, PathBuf>,
     last_played: HashMap<ArcadeSfx, Instant>,
@@ -289,6 +323,7 @@ impl Default for GameSfxPlayer {
             out,
             std::env::temp_dir().join(format!("lumap-game-sfx-{}", std::process::id())),
         )
+        .with_device_player(Arc::new(Ffplay))
     }
 }
 
@@ -296,7 +331,11 @@ impl GameSfxPlayer {
     /// Creates an SFX player backed by `out` and caching generated WAV files in `cache_dir`.
     pub fn new(out: Arc<dyn AudioOut>, cache_dir: PathBuf) -> Self {
         Self {
+            devices: Arc::clone(&out),
             out,
+            route: SfxRoute::RoomSpeakers,
+            pad_out: None,
+            lookup: None,
             cache_dir,
             clips: HashMap::new(),
             last_played: HashMap::new(),
@@ -304,6 +343,87 @@ impl GameSfxPlayer {
             volume: DEFAULT_SFX_VOLUME,
             muted: false,
         }
+    }
+
+    /// Lists the outputs and plays on a chosen one through `devices` instead of the player
+    /// effects normally play through (lumap's own mixer cannot choose an output; ffplay can).
+    #[must_use]
+    pub fn with_device_player(mut self, devices: Arc<dyn AudioOut>) -> Self {
+        self.devices = devices;
+        self
+    }
+
+    /// Chooses where effects play. Choosing the controller looks for its speaker again on a
+    /// thread (a pad may have been plugged in since); until one is found they play on the room
+    /// speakers. What is sounding stops when the route changes.
+    pub fn set_route(&mut self, route: SfxRoute) {
+        if route == self.route {
+            return;
+        }
+        self.route = route;
+        self.voices.clear();
+        self.pad_out = None;
+        self.lookup = None;
+        if route == SfxRoute::Controller {
+            let devices = Arc::clone(&self.devices);
+            let (tx, rx) = std::sync::mpsc::channel();
+            let spawned = std::thread::Builder::new()
+                .name("lumap-sfx-outputs".into())
+                .spawn(move || {
+                    let _ = tx.send(devices.output_devices());
+                });
+            if spawned.is_ok() {
+                self.lookup = Some(rx);
+            }
+        }
+    }
+
+    /// Where effects are to play.
+    #[must_use]
+    pub fn route(&self) -> SfxRoute {
+        self.route
+    }
+
+    /// The controller speaker the effects play on, when the route is the controller and one
+    /// was found.
+    #[must_use]
+    pub fn controller_device(&self) -> Option<&str> {
+        self.pad_out.as_ref().map(|(name, _)| name.as_str())
+    }
+
+    /// Takes in what the lookup of the outputs found, once it has answered.
+    pub fn poll_outputs(&mut self) {
+        let Some(rx) = &self.lookup else {
+            return;
+        };
+        match rx.try_recv() {
+            Ok(names) => {
+                self.lookup = None;
+                self.pad_out = controller_speaker(&names).and_then(|name| {
+                    let out = self.devices.on_device(name)?;
+                    Some((name.to_string(), out))
+                });
+            }
+            Err(TryRecvError::Disconnected) => self.lookup = None,
+            Err(TryRecvError::Empty) => {}
+        }
+    }
+
+    /// A line on where the effects play, for the controller route: still looking, the
+    /// controller's speaker, or none found and why. `None` on the room speakers.
+    #[must_use]
+    pub fn route_note(&self) -> Option<String> {
+        if self.route == SfxRoute::RoomSpeakers {
+            return None;
+        }
+        Some(match (&self.lookup, self.controller_device()) {
+            (Some(_), _) => "Looking for the controller's speaker...".to_string(),
+            (None, Some(name)) => format!("Game sounds play on {name}"),
+            (None, None) => "No controller speaker found: plug the pad in by USB (over Bluetooth \
+                             it has none Windows can play on). Game sounds stay on the room \
+                             speakers."
+                .to_string(),
+        })
     }
 
     /// Sets how loud effects play from now on, 0 to 1 (anything else is held to that range;
@@ -349,12 +469,17 @@ impl GameSfxPlayer {
     /// Plays `events` through the audio backend, honouring `muted` (the blackout), the player's
     /// own mute, a volume of nothing, 35 ms per-variant debounce, and max 4 concurrent voices.
     pub fn play_all(&mut self, events: &[ArcadeSfx], muted: bool, now: Instant) {
+        self.poll_outputs();
         if muted || self.muted || self.volume <= 0.0 {
             self.voices.clear();
             return;
         }
         self.reap();
-        if events.is_empty() || !self.out.available() {
+        let out = match (&self.pad_out, self.route) {
+            (Some((_, pad)), SfxRoute::Controller) => Arc::clone(pad),
+            _ => Arc::clone(&self.out),
+        };
+        if events.is_empty() || !out.available() {
             return;
         }
         for &sfx in events {
@@ -379,7 +504,7 @@ impl GameSfxPlayer {
                 looping: false,
                 volume: self.volume,
             };
-            if let Ok(voice) = self.out.start(&path, &play) {
+            if let Ok(voice) = out.start(&path, &play) {
                 self.voices.push(voice);
                 self.last_played.insert(sfx, now);
             }
@@ -531,5 +656,88 @@ mod tests {
         // A player that never played leaves nothing to clean and does not fail.
         drop(GameSfxPlayer::new(fake, dir.clone()));
         assert!(!dir.exists());
+    }
+
+    /// Waits (a few seconds at most) for the player's lookup of the outputs to answer.
+    fn wait_for_outputs(player: &mut GameSfxPlayer) {
+        for _ in 0..500 {
+            player.poll_outputs();
+            if player.lookup.is_none() {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("the outputs were never listed");
+    }
+
+    #[test]
+    fn game_sounds_go_to_the_controllers_speaker_when_it_is_chosen_and_plugged_in() {
+        let dir = std::env::temp_dir().join(format!("lumap-sfx-route-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let fake = Arc::new(FakeOut::with_devices(&[
+            "Speakers (Room)",
+            "Speakers (Wireless Controller)",
+        ]));
+        let mut player = GameSfxPlayer::new(fake.clone(), dir.clone());
+        assert_eq!(player.route(), SfxRoute::RoomSpeakers);
+        assert_eq!(player.route_note(), None);
+        let t0 = Instant::now();
+        player.play_all(&[ArcadeSfx::BrickBreak], false, t0);
+        assert_eq!(
+            fake.started()[0].device,
+            None,
+            "the room speakers by default"
+        );
+
+        player.set_route(SfxRoute::Controller);
+        player.set_route(SfxRoute::Controller);
+        wait_for_outputs(&mut player);
+        assert_eq!(
+            player.controller_device(),
+            Some("Speakers (Wireless Controller)")
+        );
+        assert!(player.route_note().unwrap().contains("Wireless Controller"));
+        player.play_all(&[ArcadeSfx::PowerUp], false, t0 + Duration::from_secs(1));
+        assert_eq!(
+            fake.started()[1].device.as_deref(),
+            Some("Speakers (Wireless Controller)")
+        );
+
+        // Back to the room: what played on the pad stops, and the room plays again.
+        player.set_route(SfxRoute::RoomSpeakers);
+        assert_eq!(player.controller_device(), None);
+        assert_eq!(fake.stopped(), 2);
+        player.play_all(&[ArcadeSfx::WaveClear], false, t0 + Duration::from_secs(2));
+        assert_eq!(fake.started()[2].device, None);
+        assert_eq!(
+            SfxRoute::ALL.map(SfxRoute::label),
+            ["Room speakers", "Controller (USB only)"]
+        );
+        drop(player);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn with_no_controller_speaker_game_sounds_stay_in_the_room_and_say_why() {
+        let dir = std::env::temp_dir().join(format!("lumap-sfx-nopad-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let fake = Arc::new(FakeOut::new(0.0));
+        let lister = Arc::new(FakeOut::with_devices(&["Speakers (Room)"]));
+        let mut player =
+            GameSfxPlayer::new(fake.clone(), dir.clone()).with_device_player(lister.clone());
+        player.set_route(SfxRoute::Controller);
+        assert!(player.route_note().is_some());
+        wait_for_outputs(&mut player);
+        assert_eq!(player.controller_device(), None);
+        assert!(player
+            .route_note()
+            .unwrap()
+            .contains("plug the pad in by USB"));
+        player.play_all(&[ArcadeSfx::DoorUnlock], false, Instant::now());
+        assert_eq!(fake.started().len(), 1);
+        assert_eq!(fake.started()[0].device, None);
+        assert!(lister.started().is_empty(), "nothing went to the lister");
+        drop(player);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

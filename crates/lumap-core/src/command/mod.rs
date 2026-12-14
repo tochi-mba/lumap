@@ -225,6 +225,12 @@ pub enum Command {
     PlayRoomBreaker,
     /// Exit the built-in Room Breaker session.
     StopRoomBreaker,
+    /// Play one of the built-in room games on the mapped surfaces (`room_breaker`,
+    /// `light_chase`), replacing any built-in game already running.
+    PlayRoomGame {
+        /// The game's name (`room_breaker`, `light_chase`, or its title), any case.
+        game: String,
+    },
     /// Toggle external Spout Game Mode receiver.
     ToggleGameMode {
         /// Enable or disable external Spout Game Mode.

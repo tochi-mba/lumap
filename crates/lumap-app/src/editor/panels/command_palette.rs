@@ -443,6 +443,14 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         ),
         ("Play Room Breaker", CommandOp::PlayRoomBreaker, None, None),
         (
+            "Play Light Chase",
+            CommandOp::Bus(lumap_core::command::Command::PlayRoomGame {
+                game: lumap_core::arcade::GameKind::LightChase.name().into(),
+            }),
+            None,
+            None,
+        ),
+        (
             "Stop Room Breaker",
             CommandOp::Bus(lumap_core::command::Command::StopRoomBreaker),
             None,
