@@ -170,7 +170,8 @@ fn a_zone_goes_where_the_projector_is_sharp() {
         Sharpness::new(4, 4, cells)
     };
     lay_atmosphere(&mut e.project, AmbientPreset::CalmNight, &top);
-    let clock = e.project.ambient.piece(PIECE_IDS[1]).unwrap();
+    // The clock's piece: the first two ids are the day and the night look.
+    let clock = e.project.ambient.piece(PIECE_IDS[2]).unwrap();
     let z = clock.zone.unwrap();
     // The orbit clock wants to sit at y 0.3; soft below the top quarter, it rises.
     let mut soft = one_surface_room();
@@ -178,7 +179,7 @@ fn a_zone_goes_where_the_projector_is_sharp() {
     let anywhere = soft
         .project
         .ambient
-        .piece(PIECE_IDS[1])
+        .piece(PIECE_IDS[2])
         .unwrap()
         .zone
         .unwrap();

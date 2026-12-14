@@ -166,6 +166,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A click on the Ambient room canvas's chips (clocks, bars, looks, sounds) did nothing; a long piece name in Ambient ran under its brightness slider, which took the clicks and right-clicks meant for the name.
 
 - The Ambient and Interactive panel's hidden scroll bar took clicks meant for controls at its right edge (layer Remove, the piece inspector's Done, the day strip's last cell).
+- A rule tried with its *Test* button acts as a rule, not as a person: its first action (an
+  atmosphere that dims the room, say) no longer starts the manual override that then refused
+  the rule's own next actions.
 
 ## [0.12.0] - 2026-12-13
 

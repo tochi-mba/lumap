@@ -18,6 +18,7 @@ fn the_ambient_card_adds_pieces_shows_them_and_works_while_live() {
 
     // The first choices are a clock on the first surface.
     click(&mut h, "Add to ambient");
+    said_where(&mut h, "Add to ambient", 1);
     let p = h.state().editor.project.clone();
     assert_eq!(p.ambient.pieces.len(), 1);
     let piece = &p.ambient.pieces[0];
@@ -72,12 +73,52 @@ fn the_ambient_card_adds_pieces_shows_them_and_works_while_live() {
     assert!(!(showing && after), "A toggled it");
 }
 
+/// When a click that should have left `want` pieces in the scene did not, says where the
+/// control and its neighbours are, what the editor said, and whether a second click works.
+fn said_where(h: &mut Harness<'static, LumapApp>, label: &str, want: usize) {
+    let made = h.state().editor.project.ambient.pieces.len();
+    if made >= want {
+        return;
+    }
+    let status = h.state().editor.status.clone();
+    let at = whereabouts(
+        h,
+        &[
+            label,
+            "Go live",
+            "Hide coach bar",
+            "Room: On Now",
+            "Warm room",
+            "Fireside and seasons",
+            "Use what is on the wall",
+            "Wake on camera motion",
+            "Room canvas",
+            "Ambient content",
+            "Add to ambient",
+            "Widget gallery",
+            "Adapt to room light",
+            "Resize panel",
+        ],
+    );
+    click(h, label);
+    let again = h.state().editor.project.ambient.pieces.len();
+    let after = whereabouts(h, &[label, "Resize panel"]);
+    h.get_by_label(label).click_accesskit();
+    h.run_steps(3);
+    let by_action = h.state().editor.project.ambient.pieces.len();
+    panic!(
+        "the click on {label:?} left {made} pieces (status {status:?}); a second click {again}; \
+         the accessible action {by_action}. Before: {at}. After the second: {after}"
+    );
+}
+
 #[test]
 fn removing_a_piece_from_the_card_leaves_the_others() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Ambient");
     click(&mut h, "Use what is on the wall");
+    said_where(&mut h, "Use what is on the wall", 2);
     let pieces = h.state().editor.project.ambient.pieces.clone();
     assert!(pieces.len() >= 2);
     click(&mut h, &format!("Remove {}", pieces[0].id));

@@ -161,14 +161,14 @@ fn snapping_drops_slivers_joins_what_meets_and_stops_at_the_film_s_end() {
     let out = snap(
         &[
             seg(0, 0.2, 2.4),
-            seg(0, 2.4, 2.6),
-            seg(0, 2.6, 4.2),
+            seg(0, 2.6, 2.9),
+            seg(0, 3.1, 4.2),
             seg(1, 4.2, 9.9),
         ],
         1.0,
         9.5,
     );
-    // 0..2, then the sliver 2.4..2.6 (3..3) goes, then 3..4 does not meet 0..2; camera 1
+    // 0..2, then the sliver 2.6..2.9 (3..3) goes, then 3..4 does not meet 0..2; camera 1
     // runs to the film's end.
     assert_eq!(out.len(), 3);
     assert!(near(out[0].in_secs, 0.0) && near(out[0].out_secs, 2.0));

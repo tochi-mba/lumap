@@ -468,7 +468,7 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 10);
+        assert_eq!(wire.as_object().unwrap().len(), 11);
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["assistant"], Value::Null);
         assert_eq!(wire["current"], Value::Null);
