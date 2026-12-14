@@ -5,6 +5,7 @@
 use crate::audio::listen::Heard;
 use crate::audio::{Ear, Ffmpeg};
 use lumap_core::autoshow::{Score, Song};
+use lumap_core::beatmap::SongBeat;
 use lumap_core::soundtrack::{Soundtrack, Track};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -37,6 +38,9 @@ pub enum Report {
         seconds: f64,
         /// One line per song that could not be heard (the show treats it as steady).
         failed: Vec<String>,
+        /// What was heard in each song that could be, in its own seconds, for the project to
+        /// keep: the show can then be made again without listening.
+        beats: Vec<SongBeat>,
     },
 }
 
@@ -139,10 +143,25 @@ impl ShowMaker {
                     }
                 }
             }
+            let beats = whole
+                .tracks
+                .iter()
+                .zip(&heard)
+                .filter_map(|(track, h)| {
+                    let h = h.as_ref()?;
+                    Some(SongBeat {
+                        path: track.path.clone(),
+                        bpm: h.bpm,
+                        bars: h.bars.clone(),
+                        energy: h.energy.clone(),
+                    })
+                })
+                .collect();
             let report = Report::Score {
                 score: score(&whole, &heard),
                 seconds,
                 failed,
+                beats,
             };
             let _ = tx.send(Message::Done(job, report));
         });
@@ -328,6 +347,7 @@ mod tests {
             score,
             seconds,
             failed,
+            beats,
         }] = reports.as_slice()
         else {
             panic!("{reports:?}");
@@ -341,6 +361,13 @@ mod tests {
         assert_eq!(score.songs[0].bars.len(), 30);
         assert!(score.songs[1].bars.is_empty());
         assert_eq!(failed.len(), 1);
+        // What was heard in the song that could be is reported for the project to keep, in
+        // the song's own seconds: the same bars the score has, for a song that starts at 0.
+        assert_eq!(beats.len(), 1);
+        assert_eq!(beats[0].path, "a.flac");
+        assert_eq!(beats[0].bars.len(), 30);
+        assert_eq!(beats[0].bars[..], score.songs[0].bars[..]);
+        assert_eq!(beats[0].bpm, score.songs[0].bpm);
         assert_eq!(name(Path::new("/music/a.flac")), "a.flac");
         assert_eq!(name(Path::new("/")), "/");
         assert!(!ShowMaker::default().busy());

@@ -1,0 +1,80 @@
+//! The beat the show is made to, put right by hand: a song's tempo halved, doubled or tapped
+//! in, whether making the show keeps your own surfaces lit, and whether the made show still
+//! matches its music. Each change is one undo step on the project's
+//! [`lumap_core::beatmap::Beatmap`].
+
+use super::Editor;
+use lumap_core::beatmap::SongBeat;
+
+impl Editor {
+    /// What was heard in song `track` of the soundtrack, when it has been listened to.
+    #[must_use]
+    pub fn song_beat(&self, track: usize) -> Option<&SongBeat> {
+        let path = &self.project.soundtrack.tracks.get(track)?.path;
+        self.project.beatmap.song(path)
+    }
+
+    /// Changes what was heard in song `track` as one undo step. False when the editor is
+    /// locked, the song was not heard, or nothing changes.
+    fn edit_beat(&mut self, track: usize, f: impl FnOnce(&SongBeat) -> SongBeat) -> bool {
+        if self.show_mode {
+            return false;
+        }
+        let Some(old) = self.song_beat(track).cloned() else {
+            return false;
+        };
+        let new = f(&old);
+        if new == old {
+            return false;
+        }
+        let bpm = new.bpm;
+        let ok = self.edit_named("Change the tempo", move |p| p.beatmap.set(new));
+        if ok {
+            self.status = format!("{bpm:.0} BPM. Make the show again to follow it.");
+        }
+        ok
+    }
+
+    /// Halves (`0.5`) or doubles (`2`) the tempo of song `track`: what to do when the show
+    /// maker heard it twice too fast or too slow.
+    pub fn scale_bpm(&mut self, track: usize, factor: f64) -> bool {
+        self.edit_beat(track, |b| b.scaled(factor))
+    }
+
+    /// Sets the tempo of song `track` to `bpm` (a tapped one): its bars are laid out evenly
+    /// at it.
+    pub fn set_bpm(&mut self, track: usize, bpm: f64) -> bool {
+        self.edit_beat(track, |b| b.at_bpm(bpm))
+    }
+
+    /// Whether making the show leaves your own surfaces as they are (one undo step).
+    pub fn set_keep_surfaces(&mut self, keep: bool) -> bool {
+        if self.show_mode || self.project.beatmap.keep_surfaces == keep {
+            return false;
+        }
+        self.edit_named("Keep my surface content", move |p| {
+            p.beatmap.keep_surfaces = keep;
+        })
+    }
+
+    /// True when the made show was made from music, a tempo or a choice that has changed
+    /// since: it wants making again.
+    #[must_use]
+    pub fn made_show_stale(&self) -> bool {
+        self.has_made_show() && self.project.beatmap.stale(&self.project.soundtrack)
+    }
+
+    /// Plays the music from `at` seconds on its timeline, to hear that place: the beat strip's
+    /// playhead. A show that runs is moved there instead, cues and all. False without songs.
+    pub fn play_music_from(&mut self, at: f64, now: f64) -> bool {
+        if !at.is_finite() || self.project.soundtrack.is_empty() {
+            return false;
+        }
+        if self.show_running() || self.show_paused() {
+            return self.seek_show(at, now);
+        }
+        let at = at.clamp(0.0, self.project.soundtrack.seconds());
+        self.jukebox.play(at, now);
+        true
+    }
+}

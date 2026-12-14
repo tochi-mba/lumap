@@ -666,6 +666,8 @@ impl Editor {
                     "/lightbar/effect".into(),
                     ParamValue::Text(self.project.game.lightbar.effect.slug().to_string()),
                 );
+                // A made show's layers are driven by its own cues: no faders for them.
+                params.retain(|address, _| !lumap_core::autoshow::is_made_address(address));
                 r.publish(RemoteState {
                     name: self.project.name.clone(),
                     params,

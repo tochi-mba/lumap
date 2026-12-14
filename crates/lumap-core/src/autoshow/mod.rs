@@ -106,6 +106,15 @@ pub fn is_made(id: &str) -> bool {
     id.starts_with(PREFIX)
 }
 
+/// True for the parameter address of something a made show added: `/surface/show-.../...`
+/// and `/source/show-.../...`. Lists meant for people (the phone remote's faders) leave them
+/// out, as the made show's own cues drive them.
+#[must_use]
+pub fn is_made_address(address: &str) -> bool {
+    let mut parts = address.trim_start_matches('/').split('/');
+    matches!(parts.next(), Some("surface" | "source")) && parts.next().is_some_and(is_made)
+}
+
 /// Takes a made show out again: its surfaces, content and cues. Returns how many things went.
 pub fn clear(project: &mut Project) -> usize {
     let before = project.surfaces.len() + project.sources.len() + project.cues.len();
@@ -534,6 +543,19 @@ pub fn build_with(
     score: Option<&Score>,
     soft: &[String],
 ) -> Result<Made, String> {
+    build_keeping(project, seconds, score, soft, false)
+}
+
+/// [`build_with`], and with `keep_surfaces` the scenes leave the levels of your own surfaces
+/// alone: the made looks go on top of what they show instead of turning them off (and the
+/// last cue darkens only what the show made).
+pub fn build_keeping(
+    project: &mut Project,
+    seconds: f64,
+    score: Option<&Score>,
+    soft: &[String],
+    keep_surfaces: bool,
+) -> Result<Made, String> {
     let mut draft = project.clone();
     clear(&mut draft);
     let canvases = canvases(&draft, soft);
@@ -570,11 +592,15 @@ pub fn build_with(
     // layer is known, so each scene can turn the others off.
     let lit = lighting(&mut stage, &moments);
     let layers = stage.layers.clone();
-    let own: Vec<String> = stage
-        .canvases
-        .iter()
-        .map(|c| c.surface.id.clone())
-        .collect();
+    let own: Vec<String> = if keep_surfaces {
+        Vec::new()
+    } else {
+        stage
+            .canvases
+            .iter()
+            .map(|c| c.surface.id.clone())
+            .collect()
+    };
     let (cues, scenes) = cue_list(&moments, &lit, &own, &layers);
     let made = Made {
         cues: cues.len(),

@@ -597,6 +597,7 @@ pub fn library_contents(
                     .filter(|s| {
                         !s.id.starts_with(OWN_SOURCE)
                             && !s.id.starts_with("look-")
+                            && (state.show_made || !lumap_core::autoshow::is_made(&s.id))
                             && !matches!(s.kind, SourceKind::TestPattern { .. } | SourceKind::Solid { .. })
                     })
                     .filter_map(|s| {

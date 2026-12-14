@@ -52,6 +52,7 @@ pub fn cards(
 ) {
     music(ui, editor, state, actions);
     maker(ui, editor, state);
+    super::beat_strip::card_ui(ui, editor, state);
 }
 
 /// The songs, in playing order.

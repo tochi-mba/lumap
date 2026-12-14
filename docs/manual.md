@@ -190,7 +190,19 @@ Everything the show maker adds is named `show-...`. Making the show again replac
 and leaves the surfaces, content and cues you made yourself alone (your cues stay after the
 made ones), and it is one undo step. *Remove made show* takes it out again. The hits are
 folded under their scene in the running order: the **+** on a scene lists its own, and *List
-hits too* lists them all. Folded or not, they run.
+hits too* lists them all. Folded or not, they run. The made layers and looks are driven by
+the made cues, so Map's layers, Content's media, the command palette and the phone remote's
+faders leave them out; tick *Show made show layers* above Map's layers to list them.
+
+What lumap heard in each song is kept in the project, so making the show again (or after
+reopening the file) needs no listening. The **Beat & energy** card draws it along the music:
+one column a bar, as tall as the bar is loud; click or drag it to hear the music from there.
+For the song selected in the Music card (or the one playing) it shows the tempo: **x0.5** and
+**x2** fix a tempo heard twice too fast or too slow, and **Tap BPM** takes it from four or more
+taps along with the beat. *Keep my surface content* makes the show put its looks on top of
+what your own surfaces show instead of turning them off. When the music, a tempo or that
+choice has changed since the show was made, the card says *Out of date*: **Rebuild show**
+makes it again from what is kept, *Listen again* listens afresh.
 
 ### OSC
 

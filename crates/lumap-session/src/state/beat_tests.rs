@@ -1,0 +1,154 @@
+//! The kept beat through the editor: a show made once is made again without listening, the
+//! tempo is put right by hand, the made show says when it is out of date, and your own
+//! surfaces can be kept lit.
+
+use super::super::jukebox::Jukebox;
+use super::super::showmaker::ShowMaker;
+use super::*;
+use lumap_core::autoshow;
+use lumap_core::project::demo_project;
+use lumap_core::soundtrack::Track;
+use lumap_sources::audio::player::FakeOut;
+use lumap_sources::audio::FakeEar;
+use std::time::Duration;
+
+/// The demo with one minute-long song, a fake player and a fake ear (120 BPM, a bar every two
+/// seconds).
+fn editor() -> Editor {
+    let mut e = Editor::new(demo_project(), None);
+    e.jukebox = Jukebox::new(Arc::new(FakeOut::new(0.0)));
+    e.maker = ShowMaker::new(Arc::new(FakeEar::default()));
+    e.project.soundtrack.tracks = vec![Track {
+        path: "one.flac".into(),
+        title: String::new(),
+        seconds: 60.0,
+    }];
+    e
+}
+
+fn settle(e: &mut Editor) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    e.poll_maker();
+    while e.maker.busy() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
+        e.poll_maker();
+    }
+    assert!(!e.maker.busy(), "the show maker never finished");
+}
+
+#[test]
+fn what_was_heard_is_kept_and_the_show_is_made_again_without_listening() {
+    let mut e = editor();
+    assert!(e.song_beat(0).is_none() && !e.made_show_stale());
+    e.make_show(60.0);
+    assert!(e.maker.busy(), "the first time it listens");
+    settle(&mut e);
+    assert!(e.has_made_show());
+    let beat = e.song_beat(0).unwrap().clone();
+    assert_eq!(beat.bpm, 120.0);
+    assert_eq!(beat.bars.len(), 30);
+    assert!(e.project.beatmap.made_from.is_some());
+    assert!(!e.made_show_stale());
+    let made = e.project.cues.clone();
+    // Again: at once, from what was kept, and the same show.
+    e.make_show(60.0);
+    assert!(!e.maker.busy());
+    assert!(e.status.starts_with("The show is made"), "{}", e.status);
+    assert_eq!(e.project.cues, made);
+    // Asked to listen again, it does.
+    e.listen_and_make(60.0);
+    assert!(e.maker.busy());
+    settle(&mut e);
+    assert_eq!(e.project.cues, made);
+    // Kept in the file: a reopened project makes it without listening too.
+    let text = e.project.to_toml().unwrap();
+    let mut reopened = editor();
+    reopened.project = Project::from_toml(&text).unwrap();
+    reopened.make_show(60.0);
+    assert!(!reopened.maker.busy() && reopened.has_made_show());
+}
+
+#[test]
+fn a_tempo_put_right_by_hand_makes_the_made_show_out_of_date() {
+    let mut e = editor();
+    assert!(!e.scale_bpm(0, 2.0), "nothing heard yet");
+    e.make_show(60.0);
+    settle(&mut e);
+    // Doubled: twice the bars, and the show no longer matches.
+    assert!(e.scale_bpm(0, 2.0));
+    assert_eq!(e.song_beat(0).unwrap().bpm, 240.0);
+    assert_eq!(e.song_beat(0).unwrap().bars.len(), 60);
+    assert!(e.status.starts_with("240 BPM"), "{}", e.status);
+    assert!(e.made_show_stale());
+    assert!(!e.scale_bpm(0, 2.0), "480 is too fast");
+    // One undo step: back in step.
+    assert!(e.undo());
+    assert_eq!(e.song_beat(0).unwrap().bpm, 120.0);
+    assert!(!e.made_show_stale());
+    // Halved, then tapped in.
+    assert!(e.scale_bpm(0, 0.5));
+    assert_eq!(e.song_beat(0).unwrap().bpm, 60.0);
+    assert!(e.set_bpm(0, 96.0));
+    assert_eq!(e.song_beat(0).unwrap().bpm, 96.0);
+    assert!(!e.set_bpm(0, 1000.0) && !e.set_bpm(0, f64::NAN));
+    assert!(!e.scale_bpm(5, 2.0), "no such song");
+    assert!(e.made_show_stale());
+    // Made again: in step, at the new tempo.
+    e.make_show(60.0);
+    assert!(!e.maker.busy() && !e.made_show_stale());
+    // Taking the show out leaves nothing to be out of date.
+    assert!(e.scale_bpm(0, 2.0));
+    assert!(e.clear_show());
+    assert!(e.project.beatmap.made_from.is_none() && !e.made_show_stale());
+    // Locked while live.
+    e.show_mode = true;
+    assert!(!e.scale_bpm(0, 0.5) && !e.set_bpm(0, 120.0));
+    assert!(!e.set_keep_surfaces(true));
+}
+
+#[test]
+fn keeping_your_surfaces_lit_is_kept_and_followed_by_the_next_make() {
+    let mut e = editor();
+    e.make_show(60.0);
+    settle(&mut e);
+    let own: Vec<String> = e
+        .project
+        .surfaces
+        .iter()
+        .filter(|s| !autoshow::is_made(&s.id))
+        .map(|s| format!("/surface/{}/opacity", s.id))
+        .collect();
+    let sets_own = |e: &Editor| {
+        e.project
+            .cues
+            .iter()
+            .any(|c| own.iter().any(|a| c.values.contains_key(a)))
+    };
+    assert!(sets_own(&e), "by default the scenes turn your surfaces off");
+    assert!(e.set_keep_surfaces(true));
+    assert!(!e.set_keep_surfaces(true), "already");
+    assert!(e.made_show_stale());
+    e.make_show(60.0);
+    assert!(!e.made_show_stale());
+    assert!(!sets_own(&e), "kept: no cue touches them");
+    assert!(e.undo() && e.undo());
+    assert!(!e.project.beatmap.keep_surfaces);
+}
+
+#[test]
+fn the_playhead_plays_the_music_from_where_it_is_put() {
+    let mut e = editor();
+    assert!(!e.play_music_from(f64::NAN, 0.0));
+    assert!(e.play_music_from(12.0, 5.0));
+    assert!(e.jukebox.playing());
+    assert_eq!(e.jukebox.position(5.0), Some(12.0));
+    // Music that plays is moved there.
+    assert!(e.play_music_from(20.0, 6.0));
+    assert_eq!(e.jukebox.position(6.0), Some(20.0));
+    // Past the end is the end.
+    e.jukebox.stop();
+    assert!(e.play_music_from(500.0, 7.0));
+    assert_eq!(e.jukebox.position(7.0), Some(60.0));
+    e.project.soundtrack.tracks.clear();
+    assert!(!e.play_music_from(3.0, 8.0), "no songs");
+}

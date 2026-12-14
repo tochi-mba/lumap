@@ -12,6 +12,7 @@
 //! - [`cues`]: stored looks, the crossfade engine between them and lists that run themselves.
 //! - [`soundtrack`]: the songs a show plays along its cue list, and when each one sounds.
 //! - [`autoshow`]: a whole show made from the surfaces and, when there is music, its bars.
+//! - [`beatmap`]: what was heard in the songs, kept so the show can be made again.
 //! - [`camview`]: the camera's picture cropped, turned and flipped upright.
 //! - [`midimap`]: MIDI messages mapped onto parameter addresses.
 //! - [`mapping`]: reusable projector placements, surface warps, masks and scans ("room spots").
@@ -23,6 +24,7 @@
 pub mod ambient;
 pub mod arcade;
 pub mod autoshow;
+pub mod beatmap;
 pub mod blend;
 pub mod cammap;
 pub mod camview;

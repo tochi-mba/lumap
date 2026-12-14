@@ -385,3 +385,48 @@ fn a_soft_surface_gets_broad_looks_and_no_thin_lines() {
     let other = soft.surfaces[1].id.clone();
     assert_eq!(thin(&soft, &other), thin(&sharp, &other));
 }
+
+#[test]
+fn the_addresses_of_made_things_are_told_apart() {
+    assert!(is_made_address("/surface/show-left-flash/opacity"));
+    assert!(is_made_address("/source/show-disco-120/speed"));
+    assert!(!is_made_address("/surface/logo/opacity"));
+    assert!(
+        !is_made_address("/cue/show-001-first-light/go"),
+        "a cue is GO'd, not a fader"
+    );
+    assert!(!is_made_address("/show/master"));
+    assert!(!is_made_address(""));
+}
+
+#[test]
+fn keeping_your_surfaces_leaves_their_levels_out_of_every_cue() {
+    let mut p = scanned_demo();
+    let before = p.clone();
+    let made = build_keeping(&mut p, 60.0, None, &[], true).unwrap();
+    assert_eq!(made.cues, p.cues.len());
+    for cue in &p.cues {
+        for s in &before.surfaces {
+            assert!(
+                !cue.values.contains_key(&opacity(&s.id)),
+                "{} sets {}",
+                cue.name,
+                s.id
+            );
+        }
+    }
+    // The made layers still come and go, and the show ends dark on them.
+    assert!(p.cues[0]
+        .values
+        .values()
+        .any(|v| *v == ParamValue::Number(1.0)));
+    let dark = p.cues.last().unwrap();
+    assert_eq!(dark.name, "Dark");
+    assert!(!dark.values.is_empty());
+    // Not keeping them is what build does.
+    let mut q = scanned_demo();
+    build_keeping(&mut q, 60.0, None, &[], false).unwrap();
+    let mut r = scanned_demo();
+    build(&mut r, 60.0, None).unwrap();
+    assert_eq!(q, r);
+}

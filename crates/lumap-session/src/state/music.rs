@@ -462,6 +462,7 @@ impl Editor {
         self.edit(|p| {
             f(&mut p.soundtrack);
             p.soundtrack.length = None;
+            p.beatmap.retain_songs_of(&p.soundtrack);
         })
     }
 
@@ -513,10 +514,23 @@ impl Editor {
         }
         if self.project.soundtrack.is_empty() {
             self.finish_show(seconds, None);
+        } else if self.project.beatmap.covers(&self.project.soundtrack) {
+            // Every song was heard before: what was kept is the score, at once.
+            let score = self.project.beatmap.score(&self.project.soundtrack);
+            self.finish_show(seconds, Some(&score));
         } else {
-            let base = self.base_dir();
-            self.maker.listen(&self.project.soundtrack, &base, seconds);
+            self.listen_and_make(seconds);
         }
+    }
+
+    /// Makes the show after listening to every song again, whatever was heard before (a song
+    /// whose file changed, a tempo put right by hand that should be heard afresh).
+    pub fn listen_and_make(&mut self, seconds: f64) {
+        if self.show_mode || self.project.soundtrack.is_empty() {
+            return;
+        }
+        let base = self.base_dir();
+        self.maker.listen(&self.project.soundtrack, &base, seconds);
     }
 
     /// Takes the made show out again: its layers, looks and cues. Yours stay.
@@ -528,6 +542,7 @@ impl Editor {
         self.edit(|p| {
             autoshow::clear(p);
             p.soundtrack.length = None;
+            p.beatmap.made_from = None;
         });
         self.reload_sources();
         self.cues = CueRunner::default();
@@ -553,7 +568,8 @@ impl Editor {
             })
             .map(|s| s.id.clone())
             .collect();
-        let made = match autoshow::build_with(&mut draft, seconds, score, &soft) {
+        let keep = draft.beatmap.keep_surfaces;
+        let made = match autoshow::build_keeping(&mut draft, seconds, score, &soft, keep) {
             Ok(made) => made,
             Err(why) => {
                 self.status = why;
@@ -564,6 +580,9 @@ impl Editor {
         if !draft.soundtrack.is_empty() && made.seconds < draft.soundtrack.seconds() - 0.5 {
             draft.soundtrack.length = Some(made.seconds);
         }
+        // What it was made from, so the editor can tell when the music has changed since.
+        draft.beatmap.made_from =
+            (!draft.soundtrack.is_empty()).then(|| draft.beatmap.fingerprint(&draft.soundtrack));
         self.cue_stop();
         if !self.edit(move |p| *p = draft) {
             return false;
@@ -605,7 +624,16 @@ impl Editor {
                     score,
                     seconds,
                     failed,
+                    beats,
                 } => {
+                    // Kept with the project whether or not the show can be made: the next
+                    // make needs no listening.
+                    if !beats.is_empty() {
+                        for beat in beats {
+                            self.project.beatmap.set(beat);
+                        }
+                        self.dirty = true;
+                    }
                     if self.finish_show(seconds, Some(&score)) {
                         if let Some(why) = failed.first() {
                             self.status = format!("{} But {why}", self.status);

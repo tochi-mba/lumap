@@ -226,6 +226,10 @@ pub struct Project {
         skip_serializing_if = "crate::soundtrack::Soundtrack::is_empty"
     )]
     pub soundtrack: crate::soundtrack::Soundtrack,
+    /// What was heard in the songs (tempo, bars, loudness) and what the made show was built
+    /// from, so the show can be made again without listening and says when it is out of date.
+    #[serde(default, skip_serializing_if = "crate::beatmap::Beatmap::is_empty")]
+    pub beatmap: crate::beatmap::Beatmap,
     /// What the room shows when no show is running.
     #[serde(default, skip_serializing_if = "Ambient::is_empty")]
     pub ambient: Ambient,
@@ -271,6 +275,7 @@ impl Default for Project {
             midi: crate::midimap::MidiMap::default(),
             camera: CameraSetup::default(),
             soundtrack: crate::soundtrack::Soundtrack::default(),
+            beatmap: crate::beatmap::Beatmap::default(),
             ambient: Ambient::default(),
             game: crate::game::GameConfig::default(),
             rules: Vec::new(),

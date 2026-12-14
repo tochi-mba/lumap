@@ -396,6 +396,9 @@ pub struct PanelState {
     pub show_to_music: bool,
     /// The running order lists the hits of a made show too, not only its scenes.
     pub show_hits: bool,
+    /// Map, Content and the command palette list a made show's own layers and looks too
+    /// (they are hidden by default: the made show's cues drive them).
+    pub show_made: bool,
     /// The live cue the running order last scrolled to.
     pub cue_scrolled: Option<usize>,
     /// The recorder, as the panels show it.
@@ -526,6 +529,7 @@ impl Default for PanelState {
             show_minutes: 10.0,
             show_to_music: true,
             show_hits: false,
+            show_made: false,
             cue_scrolled: None,
             record: crate::editor::record::View::default(),
             record_every: None,

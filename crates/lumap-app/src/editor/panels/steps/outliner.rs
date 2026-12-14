@@ -24,11 +24,12 @@ enum OutlinerEntry {
     Surface { id: String, depth: usize },
 }
 
-fn build_entries(editor: &Editor, output: &str) -> Vec<OutlinerEntry> {
+fn build_entries(editor: &Editor, output: &str, show_made: bool) -> Vec<OutlinerEntry> {
     let ordered: Vec<String> = editor
         .project
         .surfaces_for_output(output)
         .into_iter()
+        .filter(|s| show_made || !lumap_core::autoshow::is_made(&s.id))
         .map(|s| s.id.clone())
         .collect();
     let mut emitted_groups = HashSet::new();
@@ -74,7 +75,7 @@ pub fn scene_outliner(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     canvas: &CanvasState,
-    _state: &mut PanelState,
+    state: &mut PanelState,
     reserve_bottom: f32,
 ) {
     ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
@@ -150,7 +151,8 @@ pub fn scene_outliner(
         );
     }
 
-    let entries = build_entries(editor, &out);
+    super::made_filter::toggle(ui, editor, state, &out);
+    let entries = build_entries(editor, &out, state.show_made);
     egui::ScrollArea::vertical()
         .id_salt("lumap-layers-scroll")
         .auto_shrink([false, false])

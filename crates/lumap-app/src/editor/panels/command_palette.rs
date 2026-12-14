@@ -527,7 +527,8 @@ fn collect_items(editor: &Editor, state: &PanelState) -> Vec<CommandItem> {
         }
         items.push(item);
     }
-    for s in &editor.project.surfaces {
+    let made = |id: &str| !state.show_made && lumap_core::autoshow::is_made(id);
+    for s in editor.project.surfaces.iter().filter(|s| !made(&s.id)) {
         items.push(CommandItem::new(
             "Surface",
             format!("Select surface {}", s.id),
