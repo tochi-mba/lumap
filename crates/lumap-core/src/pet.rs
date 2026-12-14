@@ -206,7 +206,8 @@ fn patrol(home: f64, travel: f64, t: f64) -> (f64, f64, bool) {
 impl PetConfig {
     /// The path's usable waypoints: the finite ones, kept inside the frame, or the default
     /// ledge `(0.12, 0.78) .. (0.88, 0.78)` when fewer than two are left.
-    fn waypoints(&self) -> Vec<[f64; 2]> {
+    #[must_use]
+    pub fn waypoints(&self) -> Vec<[f64; 2]> {
         let pts: Vec<[f64; 2]> = self
             .path
             .iter()

@@ -27,7 +27,7 @@ impl PrivacyTier {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Private => "Private",
-            Self::AskFirst => "Push to talk",
+            Self::AskFirst => "Ask first",
             Self::Open => "Open room",
         }
     }

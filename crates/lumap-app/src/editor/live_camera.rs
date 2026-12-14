@@ -510,6 +510,26 @@ impl LumapApp {
             );
         }
     }
+
+    /// Prompts for an image file and puts it in `slot` of the companion's animated face.
+    pub(crate) fn pick_companion_rig_dialog(
+        &mut self,
+        slot: panels::steps::companion_rig_ui::RigSlot,
+    ) {
+        if let Some(path) = self.panels.dialogs.pick_media().into_iter().next() {
+            let mut rig = self
+                .editor
+                .project
+                .companion
+                .avatar_rig
+                .clone()
+                .unwrap_or_else(|| slot.empty_rig());
+            slot.set(&mut rig, path.display().to_string());
+            self.editor.apply_companion_command(
+                lumap_core::companion::CompanionCommand::SetAvatarRig(Some(rig)),
+            );
+        }
+    }
 }
 
 pub(super) fn surface_projector_box(

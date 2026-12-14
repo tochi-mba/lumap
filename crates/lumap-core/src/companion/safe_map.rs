@@ -358,6 +358,14 @@ impl SafeMap {
         (blur, shadow, user)
     }
 
+    /// What the grid says about the projector point `(u, v)` (`0..1`).
+    #[must_use]
+    pub fn cell_at(&self, u: f32, v: f32) -> CellState {
+        let u = if u.is_finite() { u } else { 0.5 };
+        let v = if v.is_finite() { v } else { 0.5 };
+        self.cells[self.cell_index(u, v)]
+    }
+
     fn cell_index(&self, u: f32, v: f32) -> usize {
         let ix = ((u.clamp(0.0, 0.999_9) * self.width as f32) as usize).min(self.width - 1);
         let iy = ((v.clamp(0.0, 0.999_9) * self.height as f32) as usize).min(self.height - 1);
@@ -763,6 +771,8 @@ mod tests {
         let middle = map.cell_index(0.5, 0.5);
         assert_eq!(map.cells[corner], CellState::Unmapped);
         assert_eq!(map.cells[middle], CellState::Clear);
+        assert_eq!(map.cell_at(0.02, 0.02), CellState::Unmapped);
+        assert_eq!(map.cell_at(f32::NAN, 0.5), CellState::Clear);
         assert_eq!(map.surface_name(middle), Some("diamond"));
         assert_eq!(map.surface_name(corner), None);
         // Asked for the corner, the companion is moved onto the diamond.

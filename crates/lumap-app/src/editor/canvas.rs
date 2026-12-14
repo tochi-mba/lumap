@@ -98,6 +98,7 @@ pub struct CanvasState {
 
 /// UI-only toggles for rendering and editing the AI Companion overlay on the canvas.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct CompanionUiState {
     /// Visualize blur, shadow, and user dead zones on the editor canvas.
     pub show_dead_zones: bool,
@@ -107,6 +108,12 @@ pub struct CompanionUiState {
     pub dead_zone_drag_start: Option<[f32; 2]>,
     /// Show the collapsible live AI vision preview inside the Companion card.
     pub show_ai_view_preview: bool,
+    /// The Companion Studio tab that is open (selection on the canvas never changes it).
+    pub studio_tab: crate::editor::panels::steps::companion_studio::StudioTab,
+    /// Studio thresholds (the blur limit and light floor) instead of the Simple strictness.
+    pub studio_thresholds: bool,
+    /// The studio's Talk now button is on: the push-to-talk microphone is open.
+    pub push_to_talk: bool,
 }
 
 impl Default for CompanionUiState {
@@ -116,6 +123,9 @@ impl Default for CompanionUiState {
             draw_dead_zone: false,
             dead_zone_drag_start: None,
             show_ai_view_preview: false,
+            studio_tab: crate::editor::panels::steps::companion_studio::StudioTab::default(),
+            studio_thresholds: false,
+            push_to_talk: false,
         }
     }
 }
@@ -405,14 +415,15 @@ pub fn show(
         draw_unreached(ui, rect, avail, scan, state);
         draw_features(&painter, rect, scan, state);
     }
-    let companion_consumed = super::panels::steps::companion_ui::canvas_overlay(
-        ui,
-        rect,
-        avail,
-        editor,
-        &mut state.companion,
-        &output_id,
-    );
+    let companion_consumed =
+        super::panels::steps::companion_ui::canvas_overlay(
+            ui,
+            rect,
+            avail,
+            editor,
+            &mut state.companion,
+            &output_id,
+        ) | super::panels::steps::pet_canvas::waypoint_overlay(ui, rect, avail, editor, &output_id);
     state.handles.wall.clone_from(&scan);
     painter.rect_stroke(
         rect,
