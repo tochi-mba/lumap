@@ -1,8 +1,13 @@
 //! The Day agenda's events for one local day: typed `HH:MM-HH:MM Title` lines, or the events
 //! of a local iCalendar (`.ics`) file, repeating ones included (daily, weekly on given days,
-//! monthly and yearly; `INTERVAL`, `COUNT` and `UNTIL` are honoured, exceptions are not).
+//! monthly and yearly; `INTERVAL`, `COUNT`, `UNTIL` and `EXDATE` are honoured). A time with a
+//! `TZID` is moved from that zone by the `VTIMEZONE` block of the same file (the `STANDARD` or
+//! `DAYLIGHT` part in force on its date); a zone the file does not describe is the room's own.
+
+mod tz;
 
 use super::kinds::days_from_civil;
+use tz::{Zone, Zones};
 
 /// Minutes in a day.
 pub const DAY: i64 = 1440;
@@ -61,6 +66,20 @@ pub fn typed_events(text: &str) -> Vec<Event> {
 /// An iCalendar date or date-time as local minutes since the epoch, and whether it was a date
 /// alone. A time ending in `Z` is UTC and is moved by `utc_offset`; any other is taken as local.
 fn ics_time(value: &str, utc_offset: i32) -> Option<(i64, bool)> {
+    let (at, date, utc) = wall_time(value)?;
+    Some((
+        if utc {
+            at + i64::from(utc_offset) / 60
+        } else {
+            at
+        },
+        date,
+    ))
+}
+
+/// An iCalendar date or date-time as minutes since the epoch on its own clock, whether it was
+/// a date alone, and whether it was UTC (ending in `Z`).
+fn wall_time(value: &str) -> Option<(i64, bool, bool)> {
     let v = value.trim();
     let digits = |r: std::ops::Range<usize>| v.get(r).and_then(|s| s.parse::<u32>().ok());
     let (y, m, d) = (digits(0..4)?, digits(4..6)?, digits(6..8)?);
@@ -69,7 +88,7 @@ fn ics_time(value: &str, utc_offset: i32) -> Option<(i64, bool)> {
     }
     let day = days_from_civil(i64::from(y), m, d);
     if v.len() == 8 {
-        return Some((day * DAY, true));
+        return Some((day * DAY, true, false));
     }
     if v.as_bytes().get(8) != Some(&b'T') {
         return None;
@@ -78,11 +97,41 @@ fn ics_time(value: &str, utc_offset: i32) -> Option<(i64, bool)> {
     if h > 23 || min > 59 {
         return None;
     }
-    let mut at = day * DAY + i64::from(h * 60 + min);
-    if v.ends_with('Z') {
-        at += i64::from(utc_offset) / 60;
-    }
-    Some((at, false))
+    Some((day * DAY + i64::from(h * 60 + min), false, v.ends_with('Z')))
+}
+
+/// A date or date-time and the clock it is on.
+#[derive(Debug, Clone, PartialEq)]
+struct Stamp {
+    /// Minutes since the epoch on its own clock.
+    at: i64,
+    /// A date alone.
+    date: bool,
+    /// The clock: a date alone is always the room's.
+    zone: Zone,
+}
+
+/// The `TZID` parameter of a property's head (`DTSTART;TZID="Europe/London"`).
+fn tzid(head: &str) -> Option<String> {
+    head.split(';').skip(1).find_map(|param| {
+        let (k, v) = param.split_once('=')?;
+        k.trim()
+            .eq_ignore_ascii_case("TZID")
+            .then(|| v.trim().trim_matches('"').to_string())
+    })
+}
+
+/// A property's date or date-time, on the clock its head and value name.
+fn stamp(head: &str, value: &str) -> Option<Stamp> {
+    let (at, date, utc) = wall_time(value)?;
+    let zone = if utc {
+        Zone::Utc
+    } else if date {
+        Zone::Floating
+    } else {
+        tzid(head).map_or(Zone::Floating, Zone::Named)
+    };
+    Some(Stamp { at, date, zone })
 }
 
 /// An iCalendar duration (`PT1H30M`, `P1D`) in minutes.
@@ -216,11 +265,27 @@ impl Repeat {
 /// One `VEVENT`'s fields.
 #[derive(Default)]
 struct Raw {
-    start: Option<(i64, bool)>,
-    end: Option<i64>,
+    start: Option<Stamp>,
+    end: Option<Stamp>,
     duration: Option<i64>,
     title: String,
     repeat: Option<Repeat>,
+    /// The times (`EXDATE`) it does not happen after all.
+    except: Vec<Stamp>,
+}
+
+impl Raw {
+    /// Whether an `EXDATE` cancels the time that starts at `wall` minutes on the event's own
+    /// clock (`local` on the room's): a date cancels that whole day, a date-time that moment.
+    fn cancels(&self, wall: i64, local: i64, zones: &Zones) -> bool {
+        self.except.iter().any(|x| {
+            if x.date {
+                x.at.div_euclid(DAY) == wall.div_euclid(DAY)
+            } else {
+                zones.local(x.at, &x.zone) == local
+            }
+        })
+    }
 }
 
 /// The lines of an iCalendar text with folded lines joined.
@@ -235,10 +300,10 @@ fn unfold(text: &str) -> Vec<String> {
     lines
 }
 
-fn raw_events(text: &str, utc_offset: i32) -> Vec<Raw> {
+fn raw_events(lines: &[String], utc_offset: i32) -> Vec<Raw> {
     let mut out = Vec::new();
     let mut current: Option<Raw> = None;
-    for line in unfold(text) {
+    for line in lines {
         let Some((head, value)) = line.split_once(':') else {
             continue;
         };
@@ -256,8 +321,11 @@ fn raw_events(text: &str, utc_offset: i32) -> Vec<Raw> {
             continue;
         };
         match name.as_str() {
-            "DTSTART" => r.start = ics_time(value, utc_offset),
-            "DTEND" => r.end = ics_time(value, utc_offset).map(|(t, _)| t),
+            "DTSTART" => r.start = stamp(head, value),
+            "DTEND" => r.end = stamp(head, value),
+            "EXDATE" => r
+                .except
+                .extend(value.split(',').filter_map(|v| stamp(head, v))),
             "DURATION" => r.duration = ics_duration(value),
             "SUMMARY" => {
                 r.title = value
@@ -276,44 +344,58 @@ fn raw_events(text: &str, utc_offset: i32) -> Vec<Raw> {
 /// cut to the day, in a time zone `utc_offset` seconds east of UTC.
 #[must_use]
 pub fn ics_events(text: &str, day: i64, utc_offset: i32) -> Vec<Event> {
-    let (lo, hi) = (day * DAY, (day + 1) * DAY);
-    let mut out = Vec::new();
-    for raw in raw_events(text, utc_offset) {
-        let Some((start, all_day)) = raw.start else {
-            continue;
-        };
-        let length = raw
-            .end
-            .map(|e| e - start)
-            .or(raw.duration)
-            .unwrap_or(if all_day { DAY } else { 0 })
-            .max(if all_day { DAY } else { 0 });
-        let first = start.div_euclid(DAY);
-        // A repeat is tried on this day and the day before, for one that runs past midnight.
-        let starts: Vec<i64> = match &raw.repeat {
-            Some(rep) => [day - 1, day]
-                .into_iter()
-                .filter(|d| rep.falls_on(first, *d))
-                .map(|d| d * DAY + start.rem_euclid(DAY))
-                .collect(),
-            None => vec![start],
-        };
-        for s in starts {
-            let e = s + length.max(TYPED_LENGTH.into());
-            let point_in_day = length == 0 && (lo..hi).contains(&s);
-            if (s < hi && e > lo) || point_in_day {
-                out.push(Event {
-                    start: (s.max(lo) - lo) as u32,
-                    end: (e.min(hi) - lo) as u32,
-                    title: raw.title.trim().to_string(),
-                    all_day,
-                });
-            }
-        }
-    }
+    let lines = unfold(text);
+    let zones = Zones::read(&lines, utc_offset);
+    let mut out: Vec<Event> = raw_events(&lines, utc_offset)
+        .iter()
+        .flat_map(|raw| on_day(raw, &zones, day))
+        .collect();
     out.sort_by_key(|e| (!e.all_day, e.start, e.end));
     out.truncate(MOST);
     out
+}
+
+/// The times one event happens on local day `day`, each cut to the day.
+fn on_day(raw: &Raw, zones: &Zones, day: i64) -> Vec<Event> {
+    let Some(st) = &raw.start else {
+        return Vec::new();
+    };
+    let (lo, hi) = (day * DAY, (day + 1) * DAY);
+    let local = |t: i64| zones.local(t, &st.zone);
+    let start = local(st.at);
+    let least = if st.date { DAY } else { 0 };
+    let length = raw
+        .end
+        .as_ref()
+        .map(|e| zones.local(e.at, &e.zone) - start)
+        .or(raw.duration)
+        .unwrap_or(least)
+        .max(least);
+    let first = st.at.div_euclid(DAY);
+    // A repeat is tried round this day: one that runs past midnight, or that its time zone
+    // moves across midnight, still counts.
+    let walls: Vec<i64> = match &raw.repeat {
+        Some(rep) => (day - 2..=day + 1)
+            .filter(|d| rep.falls_on(first, *d))
+            .map(|d| d * DAY + st.at.rem_euclid(DAY))
+            .collect(),
+        None => vec![st.at],
+    };
+    walls
+        .into_iter()
+        .filter(|w| !raw.cancels(*w, local(*w), zones))
+        .filter_map(|w| {
+            let s = local(w);
+            let e = s + length.max(TYPED_LENGTH.into());
+            let point_in_day = length == 0 && (lo..hi).contains(&s);
+            ((s < hi && e > lo) || point_in_day).then(|| Event {
+                start: (s.max(lo) - lo) as u32,
+                end: (e.min(hi) - lo) as u32,
+                title: raw.title.trim().to_string(),
+                all_day: st.date,
+            })
+        })
+        .collect()
 }
 
 /// The events of an agenda text on local day `day`: an iCalendar text's events, or typed
@@ -441,5 +523,100 @@ mod tests {
         assert_eq!(ics_duration("1H"), None);
         assert_eq!(ics_time("20261314T000000", 0), None);
         assert_eq!(ics_time("20261214X0900", 0), None);
+        assert_eq!(
+            ics_time("20261214T090000Z", 3600),
+            Some((monday() * DAY + 600, false))
+        );
+        assert_eq!(
+            tzid("DTSTART;TZID=\"Europe/London\""),
+            Some("Europe/London".into())
+        );
+        assert_eq!(tzid("DTSTART;VALUE=DATE"), None);
+    }
+
+    fn titles_on(text: &str, day: i64, utc_offset: i32) -> Vec<(String, u32, u32)> {
+        ics_events(text, day, utc_offset)
+            .into_iter()
+            .map(|e| (e.title, e.start, e.end))
+            .collect()
+    }
+
+    #[test]
+    fn exdate_cancels_repeats_by_date_time_or_by_date() {
+        let ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20261207T090000\r\n\
+            DTEND:20261207T093000\r\nRRULE:FREQ=DAILY\r\n\
+            EXDATE:20261214T090000,20261216T090000\r\nEXDATE;VALUE=DATE:20261218\r\n\
+            SUMMARY:Daily\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let daily = |d: i64| titles_on(ics, monday() + d, 0);
+        assert!(daily(0).is_empty(), "Monday was cancelled");
+        assert_eq!(daily(1), vec![("Daily".to_string(), 540, 570)]);
+        assert!(daily(2).is_empty(), "two cancelled on one line");
+        assert_eq!(daily(3).len(), 1);
+        assert!(daily(4).is_empty(), "a date cancels the whole day");
+        assert_eq!(daily(5).len(), 1);
+        // An EXDATE at another time of day cancels nothing; one on a single event cancels it.
+        let other = ics.replace("20261214T090000,", "20261214T100000,");
+        assert_eq!(titles_on(&other, monday(), 0).len(), 1);
+        let single = "BEGIN:VEVENT\r\nDTSTART:20261214T090000\r\nSUMMARY:Once\r\n\
+            EXDATE:20261214T090000\r\nEND:VEVENT\r\n";
+        assert!(titles_on(single, monday(), 0).is_empty());
+    }
+
+    const NEW_YORK: &str = "BEGIN:VCALENDAR\r\nBEGIN:VTIMEZONE\r\nTZID:America/New_York\r\n\
+        BEGIN:DAYLIGHT\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\n\
+        DTSTART:19700308T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\r\nEND:DAYLIGHT\r\n\
+        BEGIN:STANDARD\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\n\
+        DTSTART:19701101T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\nEND:STANDARD\r\n\
+        END:VTIMEZONE\r\n";
+
+    #[test]
+    fn a_tzid_time_moves_by_its_zones_offset_on_that_date() {
+        let ics = format!(
+            "{NEW_YORK}BEGIN:VEVENT\r\nDTSTART;TZID=America/New_York:20261214T090000\r\n\
+             DTEND;TZID=America/New_York:20261214T100000\r\nSUMMARY:Winter call\r\n\
+             END:VEVENT\r\nBEGIN:VEVENT\r\nDTSTART;TZID=\"America/New_York\":20260615T090000\r\n\
+             DURATION:PT1H\r\nSUMMARY:Summer call\r\nEND:VEVENT\r\n\
+             BEGIN:VEVENT\r\nDTSTART;TZID=Asia/Nowhere:20261214T090000\r\nDURATION:PT1H\r\n\
+             SUMMARY:Unknown zone\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        // In a room on UTC: 09:00 in New York is 14:00 in December (EST) and 13:00 in June.
+        let dec = titles_on(&ics, monday(), 0);
+        assert!(
+            dec.contains(&("Winter call".to_string(), 840, 900)),
+            "{dec:?}"
+        );
+        // A zone the file does not describe is the room's own clock.
+        assert!(
+            dec.contains(&("Unknown zone".to_string(), 540, 600)),
+            "{dec:?}"
+        );
+        let june = titles_on(&ics, days_from_civil(2026, 6, 15), 0);
+        assert_eq!(june, vec![("Summer call".to_string(), 780, 840)]);
+        // An hour east of UTC, the same call is an hour later.
+        let east = titles_on(&ics, monday(), 3600);
+        assert!(
+            east.contains(&("Winter call".to_string(), 900, 960)),
+            "{east:?}"
+        );
+    }
+
+    #[test]
+    fn a_weekly_repeat_keeps_its_zones_clock_across_the_change_of_hour() {
+        // Mondays at 09:00 in New York: 13:00 UTC on 26 October (daylight), 14:00 UTC from
+        // 2 November (standard; the clocks went back on Sunday 1 November 2026).
+        let ics = format!(
+            "{NEW_YORK}BEGIN:VEVENT\r\nDTSTART;TZID=America/New_York:20261026T090000\r\n\
+             DURATION:PT30M\r\nRRULE:FREQ=WEEKLY\r\n\
+             EXDATE;TZID=America/New_York:20261109T090000\r\nEXDATE:20261116T140000Z\r\n\
+             SUMMARY:Sync\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        let day = |m: u32, d: u32| titles_on(&ics, days_from_civil(2026, m, d), 0);
+        assert_eq!(day(10, 26), vec![("Sync".to_string(), 780, 810)]);
+        assert_eq!(day(11, 2), vec![("Sync".to_string(), 840, 870)]);
+        // Cancelled by its own zone's time, and by the same moment written in UTC.
+        assert!(day(11, 9).is_empty());
+        assert!(day(11, 16).is_empty());
+        assert_eq!(day(11, 23).len(), 1);
+        assert!(day(10, 27).is_empty(), "Mondays only");
     }
 }

@@ -363,6 +363,8 @@ pub struct Editor {
     /// Why the OSC port that was asked for does not listen, until one does or it is switched
     /// off.
     pub osc_error: Option<String>,
+    /// A timed Master fade to black or back, while one runs, and the level it goes back to.
+    pub master_fade: master_fade::MasterRamp,
 }
 
 /// Cache key for solar ephemeris lookups.
@@ -512,6 +514,7 @@ impl Editor {
             midi_learn_range: None,
             midi_error: None,
             osc_error: None,
+            master_fade: master_fade::MasterRamp::default(),
         }
         .with_sources(sources)
     }
@@ -556,6 +559,7 @@ pub mod ambient_presence;
 pub mod ambient_room;
 pub mod ambient_studio;
 mod beat;
+mod camera_zones;
 pub mod command_bus;
 pub mod companion;
 pub mod companion_mic;
@@ -569,11 +573,13 @@ pub mod groups;
 pub mod keep;
 pub mod lamp_glow;
 mod live_checks;
+pub mod master_fade;
 mod music;
 pub mod notify;
 mod objects;
 pub mod pads;
 mod readiness;
+mod rebuild_song;
 pub mod reconcile;
 pub mod rules;
 mod rules_watch;
@@ -581,6 +587,7 @@ pub mod selection;
 mod session;
 mod source_group;
 pub mod stage;
+pub mod stick_rest;
 pub mod widget_publish;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Check, Fix, PlacedReport, Readiness};

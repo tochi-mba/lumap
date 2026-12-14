@@ -100,6 +100,50 @@ fn preview_dry_runs_and_shows_diff_and_ghost_without_changing_anything() {
 }
 
 #[test]
+fn an_mcp_preview_is_answered_on_the_editor_thread_and_changes_nothing() {
+    use lumap_control::mcp::{handle_json_rpc_profile, McpProfile};
+    use lumap_control::web::{RemoteCommand, RemoteState};
+    let mut editor = Editor::new(demo_project(), None);
+    let (project, undo, dirty) = (
+        editor.project.clone(),
+        editor.history.undo_len(),
+        editor.dirty,
+    );
+    let body = r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"lumap_preview","arguments":{"command":{"cmd":"set_param","address":"/surface/logo/opacity","value":0.25}}}}"#;
+    let outcome = handle_json_rpc_profile(body, &RemoteState::default(), None, McpProfile::Show);
+    // Nothing is answered on the MCP thread: the preview goes to the editor.
+    assert!(outcome.response.is_none());
+    assert!(matches!(&outcome.commands[..], [RemoteCommand::Preview(_)]));
+    let response = outcome
+        .deliver(|c| match c {
+            RemoteCommand::Preview(req) => editor.answer_preview(req, 0.0),
+            other => panic!("unexpected {other:?}"),
+        })
+        .unwrap();
+    assert_eq!(response["id"], json!(9));
+    let text = response["result"]["content"][0]["text"].as_str().unwrap();
+    let answer: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(answer["ok"], json!(true));
+    assert!(answer["refused"].is_null());
+    assert_eq!(answer["command"], json!("param.set"));
+    assert!(answer["diff"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|d| d["path"] == "surfaces[logo].opacity" && d["after"] == "0.25"));
+    let ghost = answer["ghost"].as_array().unwrap();
+    assert_eq!(ghost.len(), 1);
+    assert_eq!(ghost[0]["surface"], json!("logo"));
+    assert_eq!(ghost[0]["kind"], json!("changed"));
+    // The show, its undo history and its unsaved flag are as they were.
+    assert_eq!(editor.project, project);
+    assert_eq!(editor.history.undo_len(), undo);
+    assert_eq!(editor.dirty, dirty);
+    let last = editor.bus.recent_audit().back().unwrap();
+    assert!(last.dry_run && last.actor == Actor::Mcp);
+}
+
+#[test]
 fn the_bus_refuses_structural_steps_while_a_show_runs() {
     let mut editor = Editor::new(demo_project(), None);
     editor.store_cue("Opening", 0.0);

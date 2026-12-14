@@ -3,8 +3,10 @@
 use super::*;
 use lumap_core::ambient::zones::GAP;
 use lumap_core::game::{AmbientLampMode, LampEffect};
-use lumap_core::project::demo_project;
+use lumap_core::haptics::breath::BreathPace;
+use lumap_core::project::{demo_project, ClockFace, WidgetKind};
 use lumap_core::style_pack::StylePack;
+use lumap_core::sun::{SunSchedule, SunTimes};
 use lumap_sources::soundscape::Soundscape;
 
 /// The demo show with only its first surface: a room mapped as one wall.
@@ -170,7 +172,8 @@ fn a_zone_goes_where_the_projector_is_sharp() {
         Sharpness::new(4, 4, cells)
     };
     lay_atmosphere(&mut e.project, AmbientPreset::CalmNight, &top);
-    let clock = e.project.ambient.piece(PIECE_IDS[1]).unwrap();
+    // The clock's piece: the first two ids are the day and the night look.
+    let clock = e.project.ambient.piece(PIECE_IDS[2]).unwrap();
     let z = clock.zone.unwrap();
     // The orbit clock wants to sit at y 0.3; soft below the top quarter, it rises.
     let mut soft = one_surface_room();
@@ -178,7 +181,7 @@ fn a_zone_goes_where_the_projector_is_sharp() {
     let anywhere = soft
         .project
         .ambient
-        .piece(PIECE_IDS[1])
+        .piece(PIECE_IDS[2])
         .unwrap()
         .zone
         .unwrap();
@@ -310,32 +313,175 @@ fn every_atmosphere_goes_up_in_one_undo_step_and_the_show_stays_whole() {
 }
 
 #[test]
-fn the_loft_shows_sun_shafts_by_day_and_a_nebula_by_night_with_the_lamp_on_the_day() {
+fn the_loft_shows_sun_shafts_by_day_and_a_nebula_by_night_on_each_days_sun() {
     let mut e = one_surface_room();
-    let when = When {
-        season: Season::Summer,
-        day: Hours {
-            from: 5.5,
-            until: 21.25,
-        },
-    };
-    lay_atmosphere_when(&mut e.project, AmbientPreset::LivingLoft, &flat, when);
+    lay_atmosphere(&mut e.project, AmbientPreset::LivingLoft, &flat);
     let p = &e.project;
+    assert_eq!(
+        p.ambient.sun_schedule,
+        SunSchedule::Solar,
+        "kept by the sun"
+    );
     let (day, night) = (&p.ambient.pieces[0], &p.ambient.pieces[1]);
-    let hours = (day.hours.unwrap(), night.hours.unwrap());
-    assert!(hours.0.holds(12.0) && !hours.0.holds(23.0) && hours.0.holds(5.5));
-    assert!(hours.1.holds(23.0) && hours.1.holds(3.0) && !hours.1.holds(12.0));
-    assert!(!hours.1.holds(5.5) && hours.1.holds(21.25));
-    let shows = |id: &str| p.source(id).map(|s| s.kind.clone());
+    let shows = |hour: f64, sun: Option<SunTimes>| -> Vec<String> {
+        p.ambient_pieces_at_with_sun(Some(hour), sun)
+            .iter()
+            .filter(|(q, _)| q.backdrop)
+            .map(|(q, _)| q.id.clone())
+            .collect()
+    };
+    let june = Some(SunTimes {
+        sunrise: 4.75,
+        sunset: 21.3,
+    });
+    let december = Some(SunTimes {
+        sunrise: 8.1,
+        sunset: 15.9,
+    });
+    // One backdrop at every hour of either day, never none and never both.
+    for sun in [june, december, None] {
+        for k in 0..96 {
+            let hour = f64::from(k) / 4.0;
+            assert_eq!(shows(hour, sun).len(), 1, "{hour} {sun:?}");
+        }
+    }
+    let (d, n) = (vec![day.id.clone()], vec![night.id.clone()]);
+    assert_eq!(shows(12.0, december), d);
+    assert_eq!(shows(23.0, december), n);
+    // The same hours fall either side of the day as the sun moves through the year.
+    assert_eq!(shows(17.0, june), d);
+    assert_eq!(shows(17.0, december), n);
+    assert_eq!(shows(6.5, june), d);
+    assert_eq!(shows(6.5, december), n);
+    // With no sun to go by, the named parts keep their usual hours.
+    assert_eq!(shows(12.0, None), d);
+    assert_eq!(shows(19.0, None), n);
+
+    let drawn = |id: &str| p.source(id).map(|s| s.kind.clone());
     let sun = lumap_core::looks::find("Sun shafts").unwrap().source_kind();
     let nebula = lumap_core::looks::find("Solar nebula")
         .unwrap()
         .source_kind();
-    assert_eq!(shows(&day.source), Some(sun));
-    assert_eq!(shows(&night.source), Some(nebula));
+    assert_eq!(drawn(&day.source), Some(sun));
+    assert_eq!(drawn(&night.source), Some(nebula));
     assert_eq!(p.game.lightbar.ambient_lamp, AmbientLampMode::DayCycle);
-    // The sun's times are on the wall beside the clock.
-    assert!(p.ambient.piece(PIECE_IDS[5]).is_some());
+    // The day's agenda is on the wall beside a sun horizon clock.
+    assert!(p.ambient.piece(PIECE_IDS[8]).is_some());
+    let clock = p.ambient.piece(PIECE_IDS[2]).unwrap();
+    assert!(matches!(
+        drawn(&clock.source),
+        Some(SourceKind::Clock {
+            face: ClockFace::SolarHorizon,
+            ..
+        })
+    ));
+}
+
+#[test]
+fn the_suites_put_up_the_art_clocks_the_room_widgets_and_the_style_packs() {
+    type Wants = &'static [(WidgetKind, &'static str)];
+    let cases: [(AmbientPreset, ClockFace, Wants, StylePack); 5] = [
+        (
+            AmbientPreset::LivingLoft,
+            ClockFace::SolarHorizon,
+            &[(WidgetKind::DayAgenda, "")],
+            StylePack::Gallery,
+        ),
+        (
+            AmbientPreset::ListeningLounge,
+            ClockFace::Analog,
+            &[
+                (WidgetKind::AudioScope, "vinyl"),
+                (WidgetKind::KineticType, ""),
+            ],
+            StylePack::Horology,
+        ),
+        (
+            AmbientPreset::Sanctuary,
+            ClockFace::Word,
+            &[(WidgetKind::BreathPacer, "coherent")],
+            StylePack::Organic,
+        ),
+        (
+            AmbientPreset::CommandStudio,
+            ClockFace::Bauhaus,
+            &[(WidgetKind::SystemHud, ""), (WidgetKind::StatusTiles, "")],
+            StylePack::Synthwave,
+        ),
+        (
+            AmbientPreset::SeasonalHearth,
+            ClockFace::SplitFlip,
+            &[(WidgetKind::HabitGrid, "")],
+            StylePack::Cinema,
+        ),
+    ];
+    for (preset, face, widgets, pack) in cases {
+        let mut e = one_surface_room();
+        lay_atmosphere(&mut e.project, preset, &flat);
+        let p = &e.project;
+        assert_eq!(p.ambient.style_pack, Some(pack), "{preset:?}");
+        let kinds: Vec<SourceKind> = p
+            .ambient
+            .pieces
+            .iter()
+            .filter_map(|q| p.source(&q.source))
+            .map(|s| s.kind.clone())
+            .collect();
+        let faces: Vec<ClockFace> = kinds
+            .iter()
+            .filter_map(|k| match k {
+                SourceKind::Clock { face, .. } => Some(*face),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(faces, vec![face], "{preset:?}");
+        for (kind, mode) in widgets {
+            let cfg = kinds
+                .iter()
+                .find_map(|k| match k {
+                    SourceKind::Widget(c) if c.kind == *kind => Some(c),
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("{preset:?} has no {kind:?}"));
+            if !mode.is_empty() {
+                assert_eq!(cfg.mode_name(), *mode, "{preset:?}");
+            }
+        }
+    }
+    // The stand-ins are gone: no now-playing bar in the vinyl room, no device line, timer or
+    // pulse clock in the studio, no quote under the breath.
+    for (preset, gone) in [
+        (AmbientPreset::ListeningLounge, PIECE_IDS[3]),
+        (AmbientPreset::CommandStudio, PIECE_IDS[4]),
+        (AmbientPreset::CommandStudio, PIECE_IDS[7]),
+        (AmbientPreset::Sanctuary, PIECE_IDS[6]),
+        (AmbientPreset::LivingLoft, PIECE_IDS[5]),
+    ] {
+        let mut e = one_surface_room();
+        lay_atmosphere(&mut e.project, preset, &flat);
+        assert!(e.project.ambient.piece(gone).is_none(), "{preset:?} {gone}");
+    }
+}
+
+#[test]
+fn the_studio_lamp_flashes_when_a_status_tile_needs_eyes() {
+    let mut e = one_surface_room();
+    assert!(e.apply_ambient_preset(AmbientPreset::CommandStudio));
+    e.eval_lamp(0.0);
+    assert_eq!(
+        e.rules.notice_lightbar, None,
+        "the tiles as they were put up"
+    );
+    let tiles = format!("{OWN_SOURCE}{}", PIECE_IDS[13]);
+    let source = e.project.sources.iter_mut().find(|s| s.id == tiles);
+    let Some(SourceKind::Widget(cfg)) = source.map(|s| &mut s.kind) else {
+        panic!("the studio has status tiles");
+    };
+    cfg.text = cfg
+        .text
+        .replacen("Front door: Locked", "Front door: Open", 1);
+    e.eval_lamp(0.1);
+    assert!(e.rules.notice_lightbar.is_some(), "the desk lamp flashed");
 }
 
 #[test]
@@ -346,12 +492,9 @@ fn the_hearth_carries_the_season_as_a_layer() {
         (Season::Winter, "Frost crystal"),
     ] {
         let mut e = one_surface_room();
-        let when = When {
-            season,
-            ..When::default()
-        };
+        let when = When { season };
         let made = lay_atmosphere_when(&mut e.project, AmbientPreset::SeasonalHearth, &flat, when);
-        assert_eq!(made, 3, "embers, a clock and what is playing");
+        assert_eq!(made, 4, "embers, a clock, a habit grid and what is playing");
         let hearth = &e.project.ambient.pieces[0];
         assert_eq!(hearth.layers.len(), 1);
         let layer = &hearth.layers[0];
@@ -368,7 +511,6 @@ fn the_hearth_carries_the_season_as_a_layer() {
     let mut e = one_surface_room();
     let winter = When {
         season: Season::Winter,
-        ..When::default()
     };
     lay_atmosphere_when(&mut e.project, AmbientPreset::SeasonalHearth, &flat, winter);
     let count = e.project.sources.len();
@@ -383,6 +525,8 @@ fn the_sanctuary_breathes_and_the_listening_room_glows_with_the_music() {
     let lamp = e.project.game.lightbar;
     assert_eq!(lamp.effect, LampEffect::BreathSync);
     assert!(lamp.breath_rumble, "the controller can feel each breath");
+    // The lamp and the rumble breathe with the coherent pacer on the wall.
+    assert_eq!(e.wall_breath_pace(), Some(BreathPace::Coherent));
     let sound = e.project.ambient.pieces[0].sound.as_ref().unwrap();
     assert_eq!(Soundscape::of(&sound.path), Some(Soundscape::Tanpura));
 

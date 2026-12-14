@@ -3,8 +3,12 @@
 //!
 //! Every system tells it differently, so this is the one place that knows how. On Windows a
 //! hidden PowerShell child asks WMI's performance classes every two seconds (their names are
-//! the same in every language, unlike the performance counters) and prints one line; on Linux
-//! lumap reads `/proc` and `/sys` itself; elsewhere there is nothing yet and the HUD says so.
+//! the same in every language, unlike the performance counters) and prints one line, the
+//! warmest ACPI thermal zone included (a class any user may read, unlike
+//! `MSAcpi_ThermalZoneTemperature`); on macOS lumap runs `top`, `vm_stat`, `sysctl`, `iostat`
+//! and `ioreg` and reads what they print (no temperature: macOS gives one only to an
+//! administrator); on Linux lumap reads `/proc` and `/sys` itself; elsewhere there is nothing
+//! and the HUD says so.
 //! Reading happens on one shared thread that stops when no widget has asked for a while; a
 //! widget only ever takes the latest reading and never waits. [`FakeTelemetry`] serves tests.
 //! Nothing read here leaves the machine.
@@ -85,8 +89,17 @@ fn percent(token: &str) -> Option<f32> {
     (v.is_finite() && v >= 0.0).then(|| v.min(100.0))
 }
 
-/// Reads a line of the Windows script: `lumap-telemetry <cpu> <memory> <disk> <gpu>`, `-1` for
-/// what WMI did not say.
+/// A thermal zone's temperature in kelvin (as WMI gives it) in degrees Celsius; `None` for
+/// what cannot be a room computer's temperature (WMI's `-1` for unknown included).
+#[must_use]
+pub fn kelvin_celsius(token: &str) -> Option<f32> {
+    let k: f64 = token.trim().parse().ok()?;
+    let c = k - 273.15;
+    (k > 0.0 && (-40.0..=150.0).contains(&c)).then_some(c as f32)
+}
+
+/// Reads a line of the Windows script: `lumap-telemetry <cpu> <memory> <disk> <gpu> <kelvin>`,
+/// `-1` for what WMI did not say (an older line without the temperature reads too).
 #[must_use]
 pub fn parse_windows_line(line: &str) -> Option<Reading> {
     let mut parts = line.split_whitespace();
@@ -102,7 +115,7 @@ pub fn parse_windows_line(line: &str) -> Option<Reading> {
         memory: percent(values[1]),
         disk: percent(values[2]),
         gpu: percent(values[3]),
-        thermal_c: None,
+        thermal_c: values.get(4).and_then(|v| kelvin_celsius(v)),
     })
 }
 
@@ -119,7 +132,9 @@ fn windows_script() -> String {
            $d = (Get-CimInstance Win32_PerfFormattedData_PerfDisk_PhysicalDisk -Filter 'Name=''_Total''').PercentDiskTime;\
            $e = @(Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine | Where-Object {{ $_.Name -like '*engtype_3D' }});\
            $g = $null; if ($e.Count -gt 0) {{ $g = ($e | Measure-Object -Property UtilizationPercentage -Sum).Sum }};\
-           [Console]::Out.WriteLine('lumap-telemetry ' + (N $c) + ' ' + (N $m) + ' ' + (N $d) + ' ' + (N $g));\
+           $z = @(Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation);\
+           $t = $null; if ($z.Count -gt 0) {{ $t = ($z | Measure-Object -Property Temperature -Maximum).Maximum }};\
+           [Console]::Out.WriteLine('lumap-telemetry ' + (N $c) + ' ' + (N $m) + ' ' + (N $d) + ' ' + (N $g) + ' ' + (N $t));\
            [Console]::Out.Flush();\
            Start-Sleep -Seconds {every}\
          }}"
@@ -209,6 +224,103 @@ pub fn thermal_celsius(text: &str) -> Option<f32> {
     (-40.0..=150.0).contains(&c).then_some(c as f32)
 }
 
+/// Processor load from `top -l 2 -n 0 -s 1` on macOS: 100 less the idle share of the last
+/// `CPU usage:` line (the first sample counts from boot).
+#[must_use]
+pub fn mac_top_busy(text: &str) -> Option<f32> {
+    let line = text
+        .lines()
+        .rev()
+        .find(|l| l.trim_start().starts_with("CPU usage:"))?;
+    let idle = line.split(',').find(|part| part.contains("idle"))?;
+    let number = idle.trim().split('%').next()?.trim();
+    let idle: f32 = number.parse().ok()?;
+    (0.0..=100.0)
+        .contains(&idle)
+        .then(|| (100.0 - idle).clamp(0.0, 100.0))
+}
+
+/// Memory in use from macOS `vm_stat`, in percent: active, wired and compressed pages of
+/// `total_bytes` (`sysctl -n hw.memsize`), or of every page `vm_stat` names when that is not
+/// known.
+#[must_use]
+pub fn mac_vm_used(text: &str, total_bytes: Option<u64>) -> Option<f32> {
+    let page: f64 = text
+        .lines()
+        .next()?
+        .split("page size of")
+        .nth(1)?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()?;
+    let pages = |name: &str| {
+        text.lines()
+            .find(|l| l.starts_with(name))
+            .and_then(|l| l.rsplit(':').next())
+            .and_then(|v| v.trim().trim_end_matches('.').parse::<f64>().ok())
+            .unwrap_or(0.0)
+    };
+    let used = pages("Pages active:")
+        + pages("Pages wired down:")
+        + pages("Pages occupied by compressor:");
+    let total = match total_bytes {
+        Some(bytes) if bytes > 0 => bytes as f64,
+        _ => {
+            page * (used
+                + pages("Pages free:")
+                + pages("Pages inactive:")
+                + pages("Pages speculative:"))
+        }
+    };
+    (total > 0.0 && page > 0.0).then(|| (100.0 * used * page / total).clamp(0.0, 100.0) as f32)
+}
+
+/// What a Mac disk moves at full speed, in megabytes a second: macOS does not say how busy a
+/// disk is, so the HUD shows its throughput as a share of this.
+pub const MAC_DISK_FULL_MBPS: f64 = 500.0;
+
+/// Disk load from macOS `iostat -d -c 2 -w 1`, in percent: the megabytes a second of every
+/// disk in the last sample, as a share of [`MAC_DISK_FULL_MBPS`].
+#[must_use]
+pub fn mac_iostat_load(text: &str) -> Option<f32> {
+    let header = text.lines().position(|l| l.contains("MB/s"))?;
+    let cols: Vec<&str> = text.lines().nth(header)?.split_whitespace().collect();
+    let row: Vec<f64> = text
+        .lines()
+        .skip(header + 1)
+        .filter(|l| !l.trim().is_empty())
+        .last()?
+        .split_whitespace()
+        .map(str::parse)
+        .collect::<Result<_, _>>()
+        .ok()?;
+    if row.len() != cols.len() {
+        return None;
+    }
+    let mbps: f64 = cols
+        .iter()
+        .zip(&row)
+        .filter(|(c, _)| **c == "MB/s")
+        .map(|(_, v)| *v)
+        .sum();
+    Some((100.0 * mbps / MAC_DISK_FULL_MBPS).clamp(0.0, 100.0) as f32)
+}
+
+/// Graphics load from macOS `ioreg -r -d 1 -w 0 -c IOAccelerator`: the busiest graphics
+/// processor's `"Device Utilization %"`.
+#[must_use]
+pub fn mac_ioreg_gpu(text: &str) -> Option<f32> {
+    text.split("\"Device Utilization %\"=")
+        .skip(1)
+        .filter_map(|rest| {
+            let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+            digits.parse::<f32>().ok()
+        })
+        .fold(None, |m: Option<f32>, v| Some(m.map_or(v, |m| m.max(v))))
+        .map(|v| v.min(100.0))
+}
+
 #[derive(Default)]
 struct Shared {
     reading: Reading,
@@ -285,6 +397,50 @@ fn run_windows() {
     }
 }
 
+/// What a child prints, or `None` when it could not run.
+fn printed(child: std::io::Result<std::process::Child>) -> Option<String> {
+    let out = child.ok()?.wait_with_output().ok()?;
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Starts `program` with `args`, its output kept, nothing on screen.
+fn start(program: &str, args: &[&str]) -> std::io::Result<std::process::Child> {
+    super::background(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+}
+
+fn run_mac() {
+    let total =
+        printed(start("sysctl", &["-n", "hw.memsize"])).and_then(|t| t.trim().parse::<u64>().ok());
+    loop {
+        // The two that sample for a second run side by side.
+        let top = start("top", &["-l", "2", "-n", "0", "-s", "1"]);
+        let io = start("iostat", &["-d", "-c", "2", "-w", "1"]);
+        let vm = printed(start("vm_stat", &[]));
+        let gpu = printed(start(
+            "ioreg",
+            &["-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"],
+        ));
+        publish(Reading {
+            cpu: printed(top).and_then(|t| mac_top_busy(&t)),
+            memory: vm.and_then(|t| mac_vm_used(&t, total)),
+            gpu: gpu.and_then(|t| mac_ioreg_gpu(&t)),
+            disk: printed(io).and_then(|t| mac_iostat_load(&t)),
+            thermal_c: None,
+        });
+        if stop_if_idle() {
+            return;
+        }
+        std::thread::sleep(EVERY);
+    }
+}
+
 fn read(path: &str) -> Option<String> {
     std::fs::read_to_string(path).ok()
 }
@@ -335,8 +491,7 @@ impl SystemTelemetry {
     #[must_use]
     pub fn supported() -> bool {
         match System::current() {
-            System::Windows => true,
-            System::MacOs => false,
+            System::Windows | System::MacOs => true,
             System::Other => std::path::Path::new("/proc/stat").exists(),
         }
     }
@@ -356,7 +511,8 @@ impl TelemetryFeed for SystemTelemetry {
                 .name("lumap-telemetry".into())
                 .spawn(|| match System::current() {
                     System::Windows => run_windows(),
-                    System::MacOs | System::Other => run_proc(),
+                    System::MacOs => run_mac(),
+                    System::Other => run_proc(),
                 });
             if spawned.is_err() {
                 lock().running = false;
@@ -382,6 +538,13 @@ mod tests {
         assert_eq!(r.memory, Some(61.0));
         assert_eq!(r.disk, Some(100.0), "disk time over 100 is capped");
         assert_eq!(r.gpu, None, "-1 is unknown");
+        assert_eq!(r.thermal_c, None, "an older line has no temperature");
+        let warm = parse_windows_line("lumap-telemetry 5 6 7 8 318\r\n").unwrap();
+        assert!((warm.thermal_c.unwrap() - 44.85).abs() < 1e-3, "{warm:?}");
+        let unknown = parse_windows_line("lumap-telemetry 5 6 7 8 -1").unwrap();
+        assert_eq!(unknown.thermal_c, None, "no thermal zone class");
+        assert!(kelvin_celsius("3000").is_none() && kelvin_celsius("0").is_none());
+        assert!(windows_script().contains("ThermalZoneInformation"));
         assert!(parse_windows_line("lumap-telemetry 1 2").is_none());
         assert!(parse_windows_line("WARNING: something").is_none());
         assert!(parse_windows_line("").is_none());
@@ -417,6 +580,55 @@ mod tests {
         assert!(disk_busy_between(&[], &a, 10.0).is_none());
         assert!((thermal_celsius("48500\n").unwrap() - 48.5).abs() < 1e-4);
         assert!(thermal_celsius("999999").is_none() && thermal_celsius("hot").is_none());
+    }
+
+    const TOP: &str = "Processes: 512 total, 3 running, 509 sleeping, 2201 threads\n\
+        2026/12/14 10:00:00\n\
+        CPU usage: 9.52% user, 14.28% sys, 76.19% idle \n\
+        SharedLibs: 512M resident, 90M data, 40M linkedit.\n\
+        Processes: 512 total, 2 running, 510 sleeping, 2199 threads\n\
+        2026/12/14 10:00:01\n\
+        CPU usage: 3.10% user, 4.40% sys, 92.50% idle \n";
+
+    const VM_STAT: &str = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\n\
+        Pages free:                               10000.\n\
+        Pages active:                            200000.\n\
+        Pages inactive:                          150000.\n\
+        Pages speculative:                         5000.\n\
+        Pages throttled:                              0.\n\
+        Pages wired down:                         80000.\n\
+        Pages purgeable:                           3000.\n\
+        Pages occupied by compressor:             55000.\n";
+
+    const IOSTAT: &str = "              disk0               disk4 \n\
+        \x20   KB/t  tps  MB/s     KB/t  tps  MB/s \n\
+        \x20  20.47   31  0.62     0.00    0  0.00 \n\
+        \x20 256.00  400 100.00    64.00   80 25.00 \n";
+
+    #[test]
+    fn mac_children_read_into_loads() {
+        // The last sample counts: 92.5 % idle is 7.5 % busy.
+        let cpu = mac_top_busy(TOP).unwrap();
+        assert!((cpu - 7.5).abs() < 1e-3, "{cpu}");
+        assert!(mac_top_busy("Processes: 1 total\n").is_none());
+        // Active, wired and compressed: 335000 pages of 16 KiB of 8 GiB.
+        let mem = mac_vm_used(VM_STAT, Some(8 * 1024 * 1024 * 1024)).unwrap();
+        let want = 100.0 * 335_000.0 * 16_384.0 / (8.0 * 1024.0 * 1024.0 * 1024.0);
+        assert!((f64::from(mem) - want).abs() < 1e-3, "{mem} {want}");
+        // Without hw.memsize, of every page vm_stat names: 335000 of 500000.
+        let guess = mac_vm_used(VM_STAT, None).unwrap();
+        assert!((guess - 67.0).abs() < 1e-3, "{guess}");
+        assert!(mac_vm_used("Pages free: 1.\n", None).is_none());
+        // 125 MB/s across both disks of a 500 MB/s disk: a quarter.
+        let disk = mac_iostat_load(IOSTAT).unwrap();
+        assert!((disk - 25.0).abs() < 1e-3, "{disk}");
+        assert!(mac_iostat_load("disk0\n").is_none());
+        let ioreg = "+-o AGXAcceleratorG13X  <class AGXAcceleratorG13X>\n\
+            \x20   \"PerformanceStatistics\" = {\"Renderer Utilization %\"=9,\
+            \"Device Utilization %\"=12,\"Tiler Utilization %\"=4}\n\
+            +-o Other\n    \"PerformanceStatistics\" = {\"Device Utilization %\"=31}\n";
+        assert_eq!(mac_ioreg_gpu(ioreg), Some(31.0));
+        assert_eq!(mac_ioreg_gpu("nothing"), None);
     }
 
     #[test]

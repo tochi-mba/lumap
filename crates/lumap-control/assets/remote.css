@@ -40,6 +40,9 @@ main, .topbar, .tabs, .pin-card { max-width: 680px; margin-left: auto; margin-ri
 .rex-tag { color: var(--ink); background: var(--signal); }
 .role-tag { color: var(--muted); border: 1px solid var(--line); }
 #status { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.awake { color: var(--muted); font-size: 11px; white-space: nowrap; }
+/* The silent clip that keeps the screen on over plain http: on the page, but not to be seen. */
+.keep-awake { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; }
 
 /* The link to lumap dropped: a slim pill that never covers a control. */
 .net-banner {

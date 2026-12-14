@@ -94,13 +94,18 @@ impl Editor {
         self.sources.poll_shown(|id| shown.contains(id));
     }
 
-    /// Hears the songs and the ambient sounds at `now` and tells every source what the music
-    /// is doing: the looks whose `audio_reactive` switch is on move with it. Silent when
-    /// nothing plays ([`lumap_sources::AudioPulse::QUIET`]).
+    /// Hears the songs and the ambient sounds at `now` (or, while they are silent, the music
+    /// the computer plays outside lumap, as a Now Playing widget meters it) and tells every
+    /// source what the music is doing: the looks whose `audio_reactive` switch is on move with
+    /// it. Silent when nothing plays ([`lumap_sources::AudioPulse::QUIET`]).
     pub fn hear_music(&mut self, now: std::time::Instant) {
         let levels = [self.jukebox.levels(), self.ambient_sound.levels()];
-        let pulse = self.pulse.follow(levels, now);
+        let outside = self.sources.outside_peak();
+        let pulse = self.pulse.follow(levels, outside, now);
         self.sources.set_audio_pulse(pulse);
+        let bands = [self.jukebox.bands(), self.ambient_sound.bands()];
+        self.sources
+            .set_audio_bands(crate::pulse::bands_heard(levels, bands));
     }
 
     /// True while something moves by itself and needs every frame: a fade, a list that runs
@@ -114,6 +119,7 @@ impl Editor {
         self.cues.is_fading()
             || self.show_running()
             || self.countdown.is_some()
+            || self.master_fading()
             || self.maker.busy()
             || companion_moving
             || self.builtin_game_active()
@@ -162,24 +168,37 @@ impl Editor {
         let Some(before) = self.project.get_param(&addr) else {
             return false;
         };
+        // A hand on the Master fader stops a timed Master fade where it is.
+        if address == "/show/master" {
+            self.cancel_master_fade();
+        }
         if before == value {
             return true;
         }
+        let patch = ParamPatch {
+            address: addr,
+            value,
+        };
+        // Asked before the change lands: it reaches a whole-room effect on every projector,
+        // as one undo step.
+        let kin = self.kin_patches(&patch);
         if let Some(fb) = &self.feedback {
-            fb.send(&ParamPatch {
-                address: addr,
-                value: value.clone(),
-            });
+            for p in std::iter::once(&patch).chain(&kin) {
+                fb.send(p);
+            }
         }
-        self.history.push_named(
-            &mut self.project,
-            format!("Change {address}"),
-            Box::new(SetValue {
-                key: address.to_string(),
-                before,
-                after: value,
-            }),
-        );
+        let command: Box<dyn lumap_core::undo::Command<lumap_core::project::Project>> =
+            if kin.is_empty() {
+                Box::new(SetValue {
+                    key: address.to_string(),
+                    before,
+                    after: patch.value,
+                })
+            } else {
+                Box::new(self.kin_command(&patch, before, &kin))
+            };
+        self.history
+            .push_named(&mut self.project, format!("Change {address}"), command);
         self.dirty = true;
         self.invalidate_frame_scenes();
         true

@@ -5,10 +5,13 @@
 //! The view is slim on purpose. The companion's zone report and event feed and the
 //! assistant's step history have routes of their own; the page never read them from the
 //! state, so they are not in it. Values that only jitter (a countdown's fraction of a second,
-//! a moving dot's sixth decimal) are rounded, so a quiet show sends nothing.
+//! a moving dot's sixth decimal) are rounded, so a quiet show sends nothing. The style packs
+//! the Room tab offers never change while lumap runs, so they go in the first state and in no
+//! change after it.
 
 use super::roles::RemoteRole;
-use super::{RemoteAmbient, RemoteState};
+use super::{RemoteAmbient, RemoteState, RemoteTransport};
+use lumap_core::style_pack::StylePack;
 use serde_json::{json, Map, Value};
 
 /// The keys of the companion's snapshot the page draws.
@@ -43,7 +46,15 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
         "cues": cues,
         "current": if show { json!(state.current) } else { Value::Null },
         "recording": show && state.recording,
-        "ambient": state.ambient.filter(|_| room).map_or(Value::Null, |a| wire_ambient(&a)),
+        "transport": state
+            .transport
+            .filter(|_| show)
+            .map_or(Value::Null, |t| wire_transport(&t)),
+        "ambient": state
+            .ambient
+            .as_ref()
+            .filter(|_| room)
+            .map_or(Value::Null, wire_ambient),
         "companion": state.companion.as_ref().filter(|_| room).map_or(Value::Null, wire_companion),
         "game": state
             .game
@@ -55,7 +66,16 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
             .as_ref()
             .filter(|_| role == RemoteRole::Full)
             .map_or(Value::Null, wire_assistant),
+        "style_packs": if room { style_packs() } else { Value::Null },
     })
+}
+
+/// Every style pack the core has, in its order, as `{name, label}` for the Room tab's menu.
+fn style_packs() -> Value {
+    StylePack::ALL
+        .iter()
+        .map(|p| json!({ "name": p.name(), "label": p.label() }))
+        .collect()
 }
 
 /// The ambient scene for the page: the countdown in whole seconds, and no light reading.
@@ -70,6 +90,26 @@ fn wire_ambient(a: &RemoteAmbient) -> Value {
         "sound": a.sound,
         "sound_level": a.sound_level,
         "style_pack": a.style_pack,
+        "presence_state": a.presence_state,
+        "override": a.override_on,
+        "override_line": a.override_line,
+    })
+}
+
+/// A running show's place for the page, in whole seconds, so a playing show sends one change
+/// a second and not one a frame.
+fn wire_transport(t: &RemoteTransport) -> Value {
+    let whole = |s: f64| {
+        if s.is_finite() {
+            s.max(0.0).floor()
+        } else {
+            0.0
+        }
+    };
+    json!({
+        "paused": t.paused,
+        "position": whole(t.position),
+        "length": t.length.filter(|s| s.is_finite() && *s > 0.0).map(f64::ceil),
     })
 }
 
@@ -279,6 +319,60 @@ mod tests {
     }
 
     #[test]
+    fn a_running_show_and_an_override_reach_the_roles_that_run_them() {
+        let mut state = busy();
+        state.transport = Some(RemoteTransport {
+            paused: true,
+            position: 65.7,
+            length: Some(179.2),
+        });
+        state.ambient = Some(RemoteAmbient {
+            presence_state: Some("resting".into()),
+            override_on: true,
+            override_line: Some("Manual override active -- automation paused (fader).".into()),
+            ..RemoteAmbient::default()
+        });
+        let full = wire_state(&state, RemoteRole::Full);
+        // Whole seconds, so a playing show changes the state once a second.
+        assert_eq!(
+            full["transport"],
+            json!({ "paused": true, "position": 65.0, "length": 180.0 })
+        );
+        assert_eq!(full["ambient"]["presence_state"], "resting");
+        assert_eq!(full["ambient"]["override"], true);
+        assert!(full["ambient"]["override_line"]
+            .as_str()
+            .unwrap()
+            .starts_with("Manual override"));
+        let show = wire_state(&state, RemoteRole::Show);
+        assert_eq!(show["transport"]["paused"], true);
+        assert_eq!(show["ambient"], Value::Null);
+        let room = wire_state(&state, RemoteRole::Room);
+        assert_eq!(
+            room["transport"],
+            Value::Null,
+            "the room does not run the show"
+        );
+        assert_eq!(room["ambient"]["override"], true);
+        // A show with no end has no bar's end; nothing running is nothing at all.
+        state.transport = Some(RemoteTransport {
+            paused: false,
+            position: f64::NAN,
+            length: None,
+        });
+        let open = wire_state(&state, RemoteRole::Full);
+        assert_eq!(
+            open["transport"],
+            json!({ "paused": false, "position": 0.0, "length": null })
+        );
+        state.transport = None;
+        assert_eq!(
+            wire_state(&state, RemoteRole::Full)["transport"],
+            Value::Null
+        );
+    }
+
+    #[test]
     fn the_full_view_is_slim() {
         let wire = wire_state(&busy(), RemoteRole::Full);
         let mut keys: Vec<&str> = wire
@@ -300,7 +394,9 @@ mod tests {
                 "name",
                 "params",
                 "recording",
-                "role"
+                "role",
+                "style_packs",
+                "transport"
             ],
             "no companion_zones, no companion_events"
         );
@@ -329,6 +425,12 @@ mod tests {
         assert_eq!(wire["assistant"]["latest_seq"], 2);
         assert_eq!(wire["assistant"]["pending_approval"]["uses_photo"], true);
         assert_eq!(wire["game"]["score"], 120);
+        // The style packs: every one the core has, a name and a label each, and nothing more.
+        let packs = wire["style_packs"].as_array().unwrap();
+        assert_eq!(packs.len(), StylePack::ALL.len());
+        assert_eq!(packs[0], json!({ "name": "minimal", "label": "Minimal" }));
+        assert!(packs.iter().all(|p| p.as_object().unwrap().len() == 2));
+        assert!(serde_json::to_string(packs).unwrap().len() < 600);
         let text = serde_json::to_string(&wire).unwrap();
         for bloat in ["companion_zones", "companion_events", "safe_spots", "Asked"] {
             assert!(!text.contains(bloat), "{bloat} is still in the state");
@@ -343,7 +445,7 @@ mod tests {
         assert_eq!(show["recording"], true);
         assert!(show["params"].get("/ambient/level").is_none());
         assert!(show["params"].get("/show/master").is_some());
-        for key in ["ambient", "companion", "game", "assistant"] {
+        for key in ["ambient", "companion", "game", "assistant", "style_packs"] {
             assert_eq!(show[key], Value::Null, "show sees {key}");
         }
 
@@ -352,6 +454,10 @@ mod tests {
         assert_eq!(room["current"], Value::Null);
         assert_eq!(room["recording"], false);
         assert!(room["ambient"].is_object() && room["companion"].is_object());
+        assert_eq!(
+            room["style_packs"].as_array().unwrap().len(),
+            StylePack::ALL.len()
+        );
         assert_eq!(room["game"], Value::Null);
         assert_eq!(room["assistant"], Value::Null);
         assert!(room["params"].get("/show/master").is_none());
@@ -385,7 +491,7 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 10);
+        assert_eq!(wire.as_object().unwrap().len(), 12);
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["assistant"], Value::Null);
         assert_eq!(wire["current"], Value::Null);

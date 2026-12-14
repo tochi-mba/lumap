@@ -92,6 +92,7 @@ proptest! {
             label: "Fuzz".into(),
             rect: [zx, zy, 0.25, 0.25],
             reason: DeadZoneReason::UserBlocked,
+            outline: Vec::new(),
         });
         let map = SafeMap::build(
             &cfg,

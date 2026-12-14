@@ -2242,6 +2242,7 @@ dependencies = [
  "lumap-sources",
  "lumap-vision",
  "predicates",
+ "proptest",
  "rfd",
  "serde",
  "serde_json",
@@ -2327,6 +2328,7 @@ dependencies = [
  "image",
  "log",
  "lumap-core",
+ "proptest",
  "serde_json",
  "spout2-rs",
  "tempfile",
@@ -5648,6 +5650,7 @@ name = "xtask"
 version = "0.13.0"
 dependencies = [
  "anyhow",
+ "lumap-core",
  "serde",
  "serde_json",
 ]

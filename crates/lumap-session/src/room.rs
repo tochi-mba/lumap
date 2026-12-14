@@ -643,6 +643,17 @@ fn backlit(effect: RoomEffect) -> bool {
     matches!(effect, RoomEffect::ShadowFill | RoomEffect::ShadowMonsters)
 }
 
+/// The beat of the song the jukebox is heard playing, at clock time `now` of the room's
+/// ear, when the show maker listened to it; `None` while no listened song is heard, so the
+/// ear guesses from the level. The jukebox says where a song is only once its sound has been
+/// heard and the cues put in step with it, so a song that starts late never beats early.
+fn song_beat(editor: &super::Editor, now: f64) -> Option<signals::KnownBeat> {
+    let (track, into) = editor.jukebox.heard_place()?;
+    let path = &editor.project.soundtrack.tracks.get(track)?.path;
+    let song = editor.project.beatmap.song(path)?;
+    signals::known_beat(song, into, now)
+}
+
 /// The live room and paint sources the app has attached, by source id.
 #[derive(Default)]
 pub struct Runtime {
@@ -704,6 +715,7 @@ impl Runtime {
             .map(|[l, r]| l.max(r))
             .fold(0.0, f32::max);
         self.ear.hear(level, secs);
+        self.ear.know(song_beat(editor, secs));
         // The room pad: the room-lamp controller, else Player 1 (see `state::pads`).
         let pad = editor.room_pad();
         let pressure = if pad.connected {

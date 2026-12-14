@@ -176,7 +176,7 @@ impl Editor {
         if scan_landed > 0 {
             self.invalidate_frame_scenes();
         }
-        let moved = self.tick_cues(now);
+        let moved = self.tick_cues(now) + usize::from(self.tick_master_fade(now));
         let before = self.ambient.mix();
         let after = self.tick_ambient(now);
         let presence = usize::from(self.presence_moved());

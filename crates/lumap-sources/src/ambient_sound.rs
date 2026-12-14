@@ -172,6 +172,12 @@ impl AmbientSound {
         self.out.levels()
     }
 
+    /// How loud each frequency band of the room's sounds is right now: `None` when the
+    /// player has no samples to look at.
+    pub fn bands(&self) -> Option<crate::bands::Bands> {
+        self.out.bands()
+    }
+
     /// Updates room-presence attenuation (`level` in `0..=1`) and optional nearby person coords.
     pub fn set_presence(&mut self, level: f64, person_xy: Option<[f64; 2]>) {
         self.presence_level = if level.is_finite() {

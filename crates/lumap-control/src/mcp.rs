@@ -34,6 +34,23 @@ pub struct McpOutcome {
     pub response: Option<Value>,
     /// Typed commands queued for the live companion editor.
     pub commands: Vec<RemoteCommand>,
+    /// A `lumap_preview` call waiting for the editor's answer: [`McpOutcome::deliver`] fills
+    /// `response` from it.
+    pub preview: Option<crate::mcp_preview::PreviewWait>,
+}
+
+impl McpOutcome {
+    /// Hands the queued commands to `send` (the editor's queue) and returns the response to send
+    /// back, waiting up to [`crate::mcp_preview::PREVIEW_TIMEOUT`] for a preview's answer.
+    pub fn deliver(self, mut send: impl FnMut(RemoteCommand)) -> Option<Value> {
+        for c in self.commands {
+            send(c);
+        }
+        match self.preview {
+            Some(wait) => Some(wait.finish(crate::mcp_preview::PREVIEW_TIMEOUT)),
+            None => self.response,
+        }
+    }
 }
 
 /// Returns the MCP tool manifest (`tools/list`).
@@ -209,6 +226,7 @@ pub fn handle_json_rpc_profile(
                     &format!("Parse error: {e}"),
                 )),
                 commands: Vec::new(),
+                preview: None,
             };
         }
     };
@@ -223,6 +241,7 @@ pub fn handle_json_rpc_profile(
                 "Invalid Request: missing method",
             )),
             commands: Vec::new(),
+            preview: None,
         };
     };
 
@@ -232,6 +251,7 @@ pub fn handle_json_rpc_profile(
             status: 202,
             response: None,
             commands: Vec::new(),
+            preview: None,
         };
     };
 
@@ -251,16 +271,19 @@ pub fn handle_json_rpc_profile(
                 }),
             )),
             commands: Vec::new(),
+            preview: None,
         },
         "ping" => McpOutcome {
             status: 200,
             response: Some(rpc_ok(&id_val, &json!({}))),
             commands: Vec::new(),
+            preview: None,
         },
         "tools/list" => McpOutcome {
             status: 200,
             response: Some(rpc_ok(&id_val, &json!({ "tools": tool_list(profile) }))),
             commands: Vec::new(),
+            preview: None,
         },
         "tools/call" => handle_tools_call(&id_val, &params, state, view_png, profile),
         other => McpOutcome {
@@ -271,6 +294,7 @@ pub fn handle_json_rpc_profile(
                 &format!("Method not found: {other}"),
             )),
             commands: Vec::new(),
+            preview: None,
         },
     }
 }
@@ -287,12 +311,16 @@ fn handle_tools_call(
             status: 200,
             response: Some(rpc_error(id_val, -32602, "tools/call requires string name")),
             commands: Vec::new(),
+            preview: None,
         };
     };
     let args = params
         .get("arguments")
         .cloned()
         .unwrap_or_else(|| json!({}));
+    if name == crate::mcp_preview::PREVIEW_TOOL {
+        return start_preview(id_val, &args, profile);
+    }
     let called = match crate::mcp_tools::call_generated(profile, name, &args, state) {
         Ok(Some(done)) => Ok(done),
         Ok(None) => call_tool(name, &args, state, view_png),
@@ -303,6 +331,7 @@ fn handle_tools_call(
             status: 200,
             response: Some(rpc_ok(id_val, &result)),
             commands,
+            preview: None,
         },
         Err(why) => McpOutcome {
             status: 200,
@@ -314,6 +343,31 @@ fn handle_tools_call(
                 }),
             )),
             commands: Vec::new(),
+            preview: None,
+        },
+    }
+}
+
+/// Queues a `lumap_preview` for the editor, or answers at once why it cannot be previewed.
+fn start_preview(id_val: &Value, args: &Value, profile: McpProfile) -> McpOutcome {
+    match crate::mcp_preview::parse(profile, args) {
+        Ok(cmd) => {
+            let (queued, wait) = crate::mcp_preview::start(id_val, cmd);
+            McpOutcome {
+                status: 200,
+                response: None,
+                commands: vec![queued],
+                preview: Some(wait),
+            }
+        }
+        Err(why) => McpOutcome {
+            status: 200,
+            response: Some(rpc_ok(
+                id_val,
+                &json!({"isError": true, "content": [{ "type": "text", "text": why }]}),
+            )),
+            commands: Vec::new(),
+            preview: None,
         },
     }
 }
@@ -603,10 +657,7 @@ where
             continue;
         }
         let outcome = handle_json_rpc_pure(trimmed, state, view_png);
-        for cmd in outcome.commands {
-            sink(cmd);
-        }
-        if let Some(resp) = outcome.response {
+        if let Some(resp) = outcome.deliver(&mut sink) {
             let text = serde_json::to_string(&resp).unwrap_or_else(|_| "{}".into());
             writeln!(writer, "{text}")?;
             writer.flush()?;

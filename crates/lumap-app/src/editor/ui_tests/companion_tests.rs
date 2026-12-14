@@ -122,6 +122,13 @@ fn companion_disclosure_surface_block_picker_and_speech_clear() {
         !h.state().editor.project.companion.dead_zones.is_empty(),
         "inline surface picker should add a dead zone"
     );
+    // The zone is the surface's own outline (a corner-pin's four corners), drawn on the canvas.
+    let zone = h.state().editor.project.companion.dead_zones[0].clone();
+    assert_eq!(zone.outline.len(), 4);
+    settle(&mut h);
+    assert!(h
+        .query_by_label(&format!("Move dead zone {}", zone.label))
+        .is_some());
 
     // Send speech bubble clears draft input afterwards.
     // The card grew groups: bring the box into view before typing into it.

@@ -24,6 +24,7 @@
       <span id="role-tag" class="role-tag" hidden></span>
     </div>
     <small id="status">connecting...</small>
+    <small id="awake" class="awake"></small>
   </div>
   <button id="record" data-roles="full show">Record</button>
 </header>
@@ -62,6 +63,17 @@
         <span id="master-pct" class="pct">100%</span>
       </div>
     </div>
+    <div class="card" id="transport-card" data-roles="full show" hidden>
+      <h2>Show position <span id="transport-time"></span></h2>
+      <div class="row">
+        <label for="transport-position">Position</label>
+        <input type="range" id="transport-position" min="0" max="1" step="1" value="0">
+        <span id="transport-length" class="pct"></span>
+      </div>
+      <div class="chips">
+        <button id="transport-pause" class="chip">Pause show</button>
+      </div>
+    </div>
     <div class="card">
       <h2>Cues <span id="cue-count"></span></h2>
       <div id="cues"></div>
@@ -88,6 +100,13 @@
   <section id="tab-room" class="tab-panel" hidden>
     <div class="card" id="ambient-card" data-roles="full room">
       <h2>Ambient between shows <span id="ambient-state"></span></h2>
+      <div class="row" id="ambient-presence-row" hidden>
+        <span id="ambient-presence" class="empty"></span>
+      </div>
+      <div class="row" id="ambient-override-row" hidden>
+        <span id="ambient-override-line" class="empty"></span>
+        <button id="ambient-resume" class="chip">Resume Auto</button>
+      </div>
       <div class="chips">
         <button id="ambient-hold" class="chip" hidden>Hold on wall</button>
         <button id="ambient-enabled" class="chip" hidden>Auto between shows</button>
@@ -107,12 +126,6 @@
         <label for="ambient-style-pack">Style pack</label>
         <select id="ambient-style-pack">
           <option value="none">Default</option>
-          <option value="minimal">Minimal</option>
-          <option value="neon">Neon</option>
-          <option value="retro_lcd">Retro LCD</option>
-          <option value="organic">Organic</option>
-          <option value="ink_on_paper">Ink on paper</option>
-          <option value="gallery">Gallery</option>
         </select>
       </div>
       <div id="ambient-empty" class="empty">No ambient pieces in this show yet.</div>
@@ -279,6 +292,7 @@
 </footer>
 
 <script src="/remote.js"></script>
+<script src="/remote-companion.js"></script>
 <script src="/remote-ask.js"></script>
 </body>
 </html>

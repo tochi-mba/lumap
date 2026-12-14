@@ -2,9 +2,50 @@
 //! source for each projector: a slider dragged on one of them moves them all, as one undo step.
 
 use super::Editor;
-use lumap_core::params::{ParamAddress, ParamPatch};
+use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{Project, SourceKind};
-use lumap_core::undo::Command;
+use lumap_core::undo::{Command, KeyedValues};
+
+/// Sets one parameter on every member of a whole-room family as one undo step; a drag's
+/// steps run together like those of a single parameter.
+#[derive(Debug, Clone)]
+pub(super) struct SetKinValues {
+    /// Each member's address, its value before and its value after.
+    pub(super) edits: Vec<(String, ParamValue, ParamValue)>,
+}
+
+impl Command<Project> for SetKinValues {
+    fn apply(&self, p: &mut Project) {
+        for (key, _, after) in &self.edits {
+            p.set_keyed(key, after);
+        }
+    }
+    fn revert(&self, p: &mut Project) {
+        for (key, before, _) in &self.edits {
+            p.set_keyed(key, before);
+        }
+    }
+    fn coalesce_key(&self) -> Option<String> {
+        let keys: Vec<&str> = self.edits.iter().map(|e| e.0.as_str()).collect();
+        Some(format!("kin:{}", keys.join(",")))
+    }
+    fn merge(&mut self, later: &dyn Command<Project>) -> bool {
+        let Some(later) = later.as_any().downcast_ref::<Self>() else {
+            return false;
+        };
+        let same = later.edits.len() == self.edits.len()
+            && later.edits.iter().zip(&self.edits).all(|(a, b)| a.0 == b.0);
+        if same {
+            for (mine, theirs) in self.edits.iter_mut().zip(&later.edits) {
+                mine.2.clone_from(&theirs.2);
+            }
+        }
+        same
+    }
+    fn as_any(&self) -> &dyn std::any::Any {
+        self
+    }
+}
 
 /// Replaces several sources' kinds in place; a drag's steps run together like those of the
 /// single-source edit.
@@ -78,6 +119,24 @@ impl Editor {
                 value: patch.value.clone(),
             })
             .collect()
+    }
+
+    /// The undo step that sets `patch` (whose value was `before`) on its source and on the
+    /// rest of its whole-room family (`kin`, from [`Editor::kin_patches`]): one step for
+    /// all of them. A member whose value cannot be read is passed over.
+    pub(super) fn kin_command(
+        &self,
+        patch: &ParamPatch,
+        before: ParamValue,
+        kin: &[ParamPatch],
+    ) -> SetKinValues {
+        let mut edits = vec![(patch.address.to_string(), before, patch.value.clone())];
+        for k in kin {
+            if let Some(was) = self.project.get_param(&k.address) {
+                edits.push((k.address.to_string(), was, k.value.clone()));
+            }
+        }
+        SetKinValues { edits }
     }
 
     /// Edits the kinds of the sources `ids` the same way, as one undo step, and pushes the
@@ -210,7 +269,7 @@ mod tests {
                 kind: snow("left", 0.5),
             });
         }));
-        let set = |e: &mut Editor, address: &str, value: lumap_core::params::ParamValue| {
+        let set = |e: &mut Editor, address: &str, value: ParamValue| {
             let address = ParamAddress::parse(address).unwrap();
             e.handle_control(&ParamPatch { address, value }, 0.0)
         };
@@ -241,6 +300,50 @@ mod tests {
     }
 
     #[test]
+    fn an_undoable_change_on_one_member_moves_the_whole_room_in_one_step() {
+        use lumap_core::params::ParamValue::Number;
+        let mut e = Editor::new(demo_project(), None);
+        assert!(e.edit(|p| {
+            for (id, projector) in [("snow-l", "left"), ("snow-r", "right")] {
+                p.sources.push(Source {
+                    id: id.into(),
+                    kind: snow(projector, 1.0),
+                });
+            }
+            p.sources.push(Source {
+                id: "alone".into(),
+                kind: snow("left", 3.0),
+            });
+        }));
+        let steps = e.history.undo_len();
+        // A drag on one member's speed: every member follows, and it is one step back.
+        for speed in [1.5, 2.0, 2.5] {
+            assert!(e.set_param("/source/snow-r/speed", Number(speed)));
+        }
+        e.commit();
+        assert_eq!(e.history.undo_len(), steps + 1);
+        assert_eq!(e.get_param("/source/snow-l/speed"), Some(Number(2.5)));
+        assert_eq!(e.get_param("/source/snow-r/speed"), Some(Number(2.5)));
+        assert_eq!(e.get_param("/source/alone/speed"), Some(Number(3.0)));
+        assert_eq!(crate::room::whole::family(&e.project, "snow-l").len(), 2);
+        assert!(e.undo());
+        assert_eq!(e.get_param("/source/snow-l/speed"), Some(Number(1.0)));
+        assert_eq!(e.get_param("/source/snow-r/speed"), Some(Number(1.0)));
+        assert!(e.redo());
+        assert_eq!(e.get_param("/source/snow-l/speed"), Some(Number(2.5)));
+        // Another parameter is a step of its own, and still reaches the whole family.
+        assert!(e.set_param("/source/snow-l/intensity", Number(0.25)));
+        e.commit();
+        assert_eq!(e.history.undo_len(), steps + 2);
+        assert_eq!(e.get_param("/source/snow-r/intensity"), Some(Number(0.25)));
+        // A source on one projector alone changes alone.
+        assert!(e.set_param("/source/alone/speed", Number(4.0)));
+        e.commit();
+        assert_eq!(e.get_param("/source/alone/speed"), Some(Number(4.0)));
+        assert_eq!(e.get_param("/source/snow-l/speed"), Some(Number(2.5)));
+    }
+
+    #[test]
     fn only_a_parameter_of_a_family_is_passed_on() {
         let mut e = Editor::new(demo_project(), None);
         assert!(e.edit(|p| {
@@ -258,7 +361,7 @@ mod tests {
         let kin = |e: &Editor, address: &str| -> Vec<String> {
             let patch = ParamPatch {
                 address: ParamAddress::parse(address).unwrap(),
-                value: lumap_core::params::ParamValue::Number(0.5),
+                value: ParamValue::Number(0.5),
             };
             e.kin_patches(&patch)
                 .iter()

@@ -31,6 +31,8 @@ pub enum PlaylistAction {
     SaveSetlist,
     /// Open a `.lumap-setlist.toml` setlist in place of the playlist.
     OpenSetlist,
+    /// Open the setlist saved or opened last, without a dialog.
+    OpenLastSetlist,
 }
 
 /// Runtime timing & recording tracking held on `LiveState` for multi-show playlist playback.
@@ -98,6 +100,7 @@ impl LumapApp {
             }
             PlaylistAction::SaveSetlist => self.save_setlist(),
             PlaylistAction::OpenSetlist => self.open_setlist(),
+            PlaylistAction::OpenLastSetlist => self.open_last_setlist(),
         }
         self.sync_setlist_countdown();
     }
@@ -112,6 +115,7 @@ impl LumapApp {
         match super::setlist::save_setlist(&playlist, &path) {
             Ok(written) => {
                 self.editor.status = format!("Setlist saved: {}", written.display());
+                self.remember_setlist(&written);
             }
             Err(why) => self.panels.error = Some(why),
         }
@@ -126,13 +130,46 @@ impl LumapApp {
         let Some(path) = self.panels.dialogs.pick_setlist() else {
             return;
         };
-        match super::setlist::load_setlist(&path) {
+        self.open_setlist_at(&path);
+    }
+
+    /// Opens the setlist saved or opened last. Not while the playlist runs.
+    fn open_last_setlist(&mut self) {
+        if self.panels.playlist.phase.is_active() {
+            self.editor.status = "Stop the playlist before opening another setlist.".into();
+            return;
+        }
+        let Some(path) = self.settings.last_setlist.clone() else {
+            self.editor.status = "No setlist has been saved or opened yet.".into();
+            return;
+        };
+        self.panels.last_setlist = super::setlist::LastSetlist::of(Some(&path));
+        if !self.panels.last_setlist.there {
+            self.editor.status = format!("The last setlist is gone: {}", path.display());
+            return;
+        }
+        self.open_setlist_at(&path);
+    }
+
+    /// Reads the setlist at `path` in place of the playlist.
+    fn open_setlist_at(&mut self, path: &std::path::Path) {
+        match super::setlist::load_setlist(path) {
             Ok(playlist) => {
                 let count = playlist.entries.len();
                 self.editor.status = format!("Setlist {}: {count} shows.", playlist.name);
                 self.panels.playlist = lumap_core::playlist::PlaylistRunner::new(playlist);
+                self.remember_setlist(path);
             }
             Err(why) => self.panels.error = Some(why),
+        }
+    }
+
+    /// Keeps `path` in the settings as the last setlist.
+    fn remember_setlist(&mut self, path: &std::path::Path) {
+        self.panels.last_setlist = super::setlist::LastSetlist::of(Some(path));
+        if self.settings.last_setlist.as_deref() != Some(path) {
+            self.settings.last_setlist = Some(path.to_path_buf());
+            self.settings.save();
         }
     }
 
@@ -279,6 +316,7 @@ mod tests {
     #[test]
     fn a_setlist_is_saved_opened_again_and_counts_down_on_the_projectors() {
         use crate::editor::panels::FakeDialogs;
+        let _settings = crate::editor::ui_tests::settings_guard();
         let dir = tempfile::tempdir().unwrap();
         let show = write_show(dir.path(), "a.lumap.toml", "Show A", false);
         let mut app = crate::editor::ui_tests::app(Editor::new(demo_project(), None));

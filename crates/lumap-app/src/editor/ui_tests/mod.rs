@@ -128,6 +128,21 @@ pub(super) fn click(h: &mut Harness<'static, LumapApp>, label: &str) {
     settle(h);
 }
 
+/// Where things are on screen, for the message of a click that did nothing: each label's
+/// rectangles (none when it is not in the tree) and the layer under the first one's centre.
+pub(super) fn whereabouts(h: &Harness<'static, LumapApp>, labels: &[&str]) -> String {
+    use std::fmt::Write as _;
+    let mut out = format!("screen {:?}", h.ctx.content_rect());
+    for label in labels {
+        let rects: Vec<egui::Rect> = h.query_all_by_label(label).map(|n| n.rect()).collect();
+        let _ = write!(out, "; {label}: {rects:?}");
+        if let Some(r) = rects.first() {
+            let _ = write!(out, " on {:?}", h.ctx.layer_id_at(r.center()));
+        }
+    }
+    out
+}
+
 /// Clicks a top-bar workspace tab: `"Rig"`, `"Design"`, `"Ambient"`, `"Interactive"`, or `"Perform"`.
 pub(super) fn workspace(h: &mut Harness<'static, LumapApp>, tab: &str) {
     click(h, tab);
@@ -227,6 +242,8 @@ mod record_tests;
 mod residents_tests;
 mod rig_menu_tests;
 mod room_fx_tests;
+mod scroll_bar_tests;
+mod setlist_recent_tests;
 mod setup_tests;
 mod shortcut_tests;
 mod show_tests;

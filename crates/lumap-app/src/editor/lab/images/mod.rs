@@ -196,6 +196,7 @@ pub fn state(app: &mut LumapApp) -> Value {
         "fps": app.fps(),
         "busy": app.pace.is_busy(),
         "pace": app.pace.costs().map(|c| pace_story(c, &app.editor.sources)),
+        "perf": app.pace.percentiles().map(|p| json!({ "p50_ms": p.p50_ms, "p95_ms": p.p95_ms, "p99_ms": p.p99_ms, "frames": p.frames })),
         "paused": app.panels.lab.paused,
         "client": app.panels.lab.client_name,
         "scheduled_previews": app.lab.core.scheduled_previews.list_json(),

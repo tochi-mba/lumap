@@ -17,6 +17,11 @@ physical wall using `source_quad` perspective warps.
 - Every surface includes `bounds` (`[x, y, w, h]` normalised 0..1), `corners` (4 normalised quad
   points), and `aspect_ratio` (rectified physical ratio so sprites/UI never stretch).
 
+- Room Breaker's difficulty is `/game/difficulty` (`chill` default, `normal`, `arcade`;
+  `lumap-core::arcade::Difficulty`). Most people at a show want Chill: leave it there unless the
+  user asks for a harder game. `RoomBreaker::from_stage_kit` alone plays Normal (the arcade
+  tests' numbers); the editor applies the show's difficulty with `with_difficulty`.
+
 ## 2. Pure Black & No Edge Bleed
 
 Projector light falls wherever pixels are non-black. In both the built-in arcade renderer and any
@@ -64,7 +69,7 @@ non-blocking UDP OSC to `osc_host:osc_port`:
   1..4, Room lamp, Show remote, Off), kept by id in `[[game.controller_roles]]`. Room effects,
   the light bar, locating and Tesla-arc rumble follow the room pad (room lamp, else Player 1);
   rules follow the show remote (else Player 1). Shaped rumble: `/game/rumble "clip:heartbeat"`
-  (`HapticClip` presets). Sticks arrive raw; `/game/deadzone` is the only deadzone. DualSense
+  (`HapticClip` presets). Sticks arrive raw; each pad's rest measured by *Centre sticks* (settings file, by pad id) is taken off in `set_pads` (`gamepad/rest.rs`), then `/game/deadzone` is the only deadzone. DualSense
   (`PID_0CE6`/`0DF2`) light bar reports are built in Rust (`gamepad/dualsense.rs`).
 - **Granular dual-motor vibration, Hz pulse rate & lightbar control:**
   - `RumblePulse` (`crates/lumap-core/src/haptics.rs`) supports independent `left`/`right` motors
@@ -89,7 +94,7 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     colour dot in the Cue list). `resolve_lamp` (`crates/lumap-core/src/haptics.rs`) enforces
     `Blackout > Game > Off > Manual > Ambient > Show Cue`, supports `Solid` / `Breathe` / `Candle`
     / `Pulse` / `AudioPulse` (music glow, smoothed to 3 Hz; `resolve_lamp_heard`) /
-    `BreathSync` (5.5 s in, 5.5 s out; `/lightbar/breath_rumble` adds a faint swell at each
+    `BreathSync` (5.5 s in, 5.5 s out, or the rhythm of the Breath pacer widget on the wall, from `lumap_core::haptics::breath`; `/lightbar/breath_rumble` adds a faint swell at each
     turn, `/game/rumble breath_in|breath_out|milestone`) effects plus `AmbientLampMode::DayCycle` and `AmbientLampMode::LightBridge`
     (`crates/lumap-core/src/light_bridge.rs` + `crates/lumap-app/src/editor/light_bridge.rs`: an
     animated comet orb glides across projector surfaces into the optically located controller,

@@ -152,3 +152,30 @@ fn the_playhead_plays_the_music_from_where_it_is_put() {
     e.project.soundtrack.tracks.clear();
     assert!(!e.play_music_from(3.0, 8.0), "no songs");
 }
+
+#[test]
+fn one_song_is_listened_to_again_and_the_others_kept() {
+    let mut e = editor();
+    e.project.soundtrack.tracks.push(Track {
+        path: "two.flac".into(),
+        title: String::new(),
+        seconds: 60.0,
+    });
+    assert!(!e.listen_to_song(5, 60.0), "no such song");
+    e.make_show(120.0);
+    settle(&mut e);
+    // The first song's tempo put right by hand stays when only the second is heard again.
+    assert!(e.scale_bpm(0, 2.0));
+    assert!(e.listen_to_song(1, 120.0));
+    assert!(e.maker.busy());
+    settle(&mut e);
+    assert_eq!(
+        e.song_beat(0).unwrap().bpm,
+        240.0,
+        "the kept song was not heard again"
+    );
+    assert_eq!(e.song_beat(1).unwrap().bpm, 120.0);
+    assert!(e.has_made_show());
+    e.show_mode = true;
+    assert!(!e.listen_to_song(0, 120.0), "locked live");
+}

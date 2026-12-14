@@ -5,7 +5,7 @@ use super::game_dev::at_brightness;
 use super::Editor;
 use lumap_core::arcade::{ArcadeHud, ArcadeInput, ArcadeSfx, RoomBreaker};
 use lumap_core::game::{build_stage_kit, GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID};
-use lumap_core::haptics::resolve_lamp_heard;
+use lumap_core::haptics::resolve_lamp_moving;
 use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
 use lumap_core::params::ParamValue;
 use lumap_core::project::Project;
@@ -223,6 +223,8 @@ pub struct GameRuntime {
     pub pending_sfx: Vec<ArcadeSfx>,
     /// Every connected controller, its role, and the rumble and clip queued for each.
     pub pads: super::pads::PadRoster,
+    /// Where each pad's sticks rest, the centring under way and the drift watch.
+    pub sticks: super::stick_rest::StickCare,
     /// The running built-in game is held still (switching to the map tools pauses it).
     pub paused: bool,
     /// The built-in game's sound effects are switched off (apart from the blackout's mute).
@@ -278,6 +280,7 @@ impl Default for GameRuntime {
             pending_game_osc: Vec::new(),
             pending_sfx: Vec::new(),
             pads: super::pads::PadRoster::default(),
+            sticks: super::stick_rest::StickCare::default(),
             paused: false,
             sfx_muted: false,
             #[allow(clippy::cast_possible_truncation)]
@@ -345,7 +348,9 @@ impl Editor {
             // is not where it is along the picture.
             kit.controller_location = None;
         }
-        let arcade = Arc::new(Mutex::new(RoomBreaker::from_stage_kit(&kit)));
+        let arcade = Arc::new(Mutex::new(
+            RoomBreaker::from_stage_kit(&kit).with_difficulty(self.project.game.difficulty),
+        ));
         self.game.arcade = Some(Arc::clone(&arcade));
         self.game.last_tick = Some(Instant::now());
         self.game.ticks = 0;
@@ -556,6 +561,8 @@ impl Editor {
         }
         let (pulse, hud, mut sfx) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
+            // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
+            guard.set_difficulty(self.project.game.difficulty);
             guard.step(dt, input);
             (guard.take_rumble(), guard.hud(), guard.take_sfx())
         };
@@ -638,6 +645,7 @@ impl Editor {
 
     /// Resolves the live Room Lamp colour, blink state, and owner for this frame.
     pub fn eval_lamp(&mut self, time_s: f64) -> ([u8; 3], u8, u8) {
+        self.flash_on_tile_alert();
         let now = Instant::now();
         if !self.project.blackout {
             if let Some((rgb, blink, until)) = self.rules.notice_lightbar {
@@ -672,15 +680,18 @@ impl Editor {
             self.project.game.lightbar,
             self.light_bridge_readiness().is_ready(),
         );
-        let glow = self.lamp_glow(time_s);
+        let motion = lumap_core::haptics::LampMotion {
+            glow: self.lamp_glow(time_s),
+            pace: self.wall_breath_pace(),
+        };
         #[allow(clippy::cast_possible_truncation)]
-        let raw_eval = resolve_lamp_heard(
+        let raw_eval = resolve_lamp_moving(
             self.project.blackout,
             reactive,
             self.ambient_mix() as f32,
             self.lamp_hour(),
             time_s,
-            glow,
+            motion,
             &lamp,
         );
         let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.power.controller_dim);
@@ -802,7 +813,7 @@ impl Editor {
         let start = pad.buttons.has(GamepadButtons::OPTIONS);
         input.left |= pad.buttons.has(GamepadButtons::DPAD_LEFT);
         input.right |= pad.buttons.has(GamepadButtons::DPAD_RIGHT);
-        // The hub hands sticks on raw: this is the one deadzone.
+        // Sticks come centred on their measured rest (`set_pads`): this is the one deadzone.
         let dz = f32::from(self.project.game.stick_deadzone) / 100.0;
         let lx = live_input::gamepad::apply_deadzone(pad.left_x, dz);
         if lx.abs() > input.axis_x.abs() {

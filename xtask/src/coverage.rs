@@ -1,8 +1,9 @@
-//! Coverage gate: keep the measured post-camera baseline while tests expand.
+//! Coverage gate: keep the measured baseline while tests expand.
 //!
-//! The first full main-branch report after the merge (2026-10-30) covered 20,831/27,541
-//! lines (75.63%). A 100% per-file gate with no exclusions is unachievable on this tree.
-//! Keep both meaningful coverage thresholds and a report-completeness safeguard.
+//! The last full report read before these floors were set (CI run 49271264311, 2026-12-14)
+//! covered 134,048/155,555 lines (86.17 %) and 230,349/265,054 regions (86.91 %). The
+//! workspace floors are what `CLAUDE.md` promises (85 %), below what was measured. The gate
+//! prints each crate's own lines so its floor can be raised from a measured number.
 
 use anyhow::Context;
 use serde_json::Value;
@@ -12,12 +13,13 @@ use serde_json::Value;
 /// forward slashes.
 pub const EXCLUDED: &[&str] = &[];
 
-/// Baseline line coverage (75.50%); raise it as tests expand.
-pub const MIN_LINE_BPS: u64 = 7_550;
-/// Baseline region coverage (73.50%); raise it as tests expand.
-pub const MIN_REGION_BPS: u64 = 7_350;
-/// Prevent a truncated coverage report from accidentally passing.
-pub const MIN_MEASURED_LINES: u64 = 27_000;
+/// Workspace line coverage floor (85.00 %, as `CLAUDE.md` promises; 86.17 % measured).
+pub const MIN_LINE_BPS: u64 = 8_500;
+/// Workspace region coverage floor (85.00 %; 86.91 % measured).
+pub const MIN_REGION_BPS: u64 = 8_500;
+/// Prevent a truncated coverage report from accidentally passing: about 90 % of the 155,555
+/// lines measured.
+pub const MIN_MEASURED_LINES: u64 = 140_000;
 /// Per-crate minimum line coverage floors (basis points). When a report includes files from a
 /// crate, that crate's total line coverage must stay at or above its floor.
 pub const CRATE_FLOORS: &[(&str, u64)] = &[
@@ -118,6 +120,35 @@ fn below(metric: Metric, minimum_bps: u64) -> bool {
         || u128::from(metric.covered) * 10_000 < u128::from(minimum_bps) * u128::from(metric.count)
 }
 
+/// The lines of one crate's non-excluded files, summed.
+pub fn crate_lines(files: &[FileCoverage], crate_name: &str) -> Metric {
+    let prefix = format!("crates/{crate_name}/");
+    files
+        .iter()
+        .filter(|f| f.path.starts_with(&prefix) && !EXCLUDED.contains(&f.path.as_str()))
+        .fold(
+            Metric {
+                count: 0,
+                covered: 0,
+            },
+            |mut acc, f| {
+                acc.count += f.lines.count;
+                acc.covered += f.lines.covered;
+                acc
+            },
+        )
+}
+
+/// Basis points of `metric` covered (0 when nothing was counted).
+fn bps(metric: Metric) -> u64 {
+    if metric.count == 0 {
+        0
+    } else {
+        u64::try_from(u128::from(metric.covered) * 10_000 / u128::from(metric.count))
+            .unwrap_or(u64::MAX)
+    }
+}
+
 /// Problems with the report: regression below baseline, insufficient instrumentation, or
 /// stale exclusions. Branches are gated when the llvm-cov target instruments them.
 pub fn problems(files: &[FileCoverage]) -> Vec<String> {
@@ -150,21 +181,7 @@ pub fn problems(files: &[FileCoverage]) -> Vec<String> {
         ));
     }
     for &(crate_name, min_bps) in CRATE_FLOORS {
-        let prefix = format!("crates/{crate_name}/");
-        let crate_lines = files
-            .iter()
-            .filter(|f| f.path.starts_with(&prefix) && !EXCLUDED.contains(&f.path.as_str()))
-            .fold(
-                Metric {
-                    count: 0,
-                    covered: 0,
-                },
-                |mut acc, f| {
-                    acc.count += f.lines.count;
-                    acc.covered += f.lines.covered;
-                    acc
-                },
-            );
+        let crate_lines = crate_lines(files, crate_name);
         if crate_lines.count > 0 && below(crate_lines, min_bps) {
             out.push(format!(
                 "{crate_name}: {}/{} lines covered, below {}.{:02}% crate floor",
@@ -198,6 +215,19 @@ pub fn check(json: &str) -> anyhow::Result<()> {
         branches.count,
         EXCLUDED.len()
     );
+    for &(crate_name, min_bps) in CRATE_FLOORS {
+        let m = crate_lines(&files, crate_name);
+        let got = bps(m);
+        println!(
+            "  {crate_name}: {}/{} lines, {}.{:02}% (floor {}.{:02}%)",
+            m.covered,
+            m.count,
+            got / 100,
+            got % 100,
+            min_bps / 100,
+            min_bps % 100
+        );
+    }
     let p = problems(&files);
     anyhow::ensure!(p.is_empty(), "coverage baseline not met:\n{}", p.join("\n"));
     println!("coverage baseline satisfied; increase thresholds as tests expand");
@@ -276,15 +306,19 @@ mod tests {
                 },
             }]
         }
-        let baseline = measured((20_831, 27_541), (34_000, 46_000));
+        // The report the floors were read from passes.
+        let baseline = measured((134_048, 155_555), (230_349, 265_054));
         assert!(problems(&baseline).is_empty(), "{:?}", problems(&baseline));
-        assert!(problems(&measured((20_000, 27_541), (34_000, 46_000)))
+        // 83.6 % of lines.
+        assert!(problems(&measured((130_000, 155_555), (230_349, 265_054)))
             .iter()
             .any(|p| p.starts_with("lines:")));
-        assert!(problems(&measured((20_831, 27_541), (33_000, 46_000)))
+        // 83.0 % of regions.
+        assert!(problems(&measured((134_048, 155_555), (220_000, 265_054)))
             .iter()
             .any(|p| p.starts_with("regions:")));
-        assert!(problems(&measured((20_831, 26_000), (34_000, 46_000)))
+        // 86.3 % of too few lines.
+        assert!(problems(&measured((120_000, 139_000), (230_349, 265_054)))
             .iter()
             .any(|p| p.starts_with("incomplete")));
     }
@@ -326,26 +360,29 @@ mod tests {
             lines: Metric { count, covered },
             regions: Metric {
                 count: 10_000,
-                covered: 8_000,
+                covered: 9_000,
             },
             branches: Metric {
                 count: 0,
                 covered: 0,
             },
         };
+        // 175,000 lines in all; 157,000 covered (89.7 %).
         let passing = vec![
-            mk("crates/lumap-core/src/lib.rs", 4_900, 5_000),
-            mk("crates/lumap-vision/src/lib.rs", 3_600, 5_000),
-            mk("crates/lumap-sources/src/lib.rs", 3_800, 5_000),
-            mk("crates/lumap-control/src/lib.rs", 3_800, 5_000),
-            mk("crates/lumap-render/src/lib.rs", 3_800, 5_000),
-            mk("crates/lumap-session/src/lib.rs", 3_500, 5_000),
-            mk("crates/lumap-app/src/lib.rs", 3_500, 5_000),
+            mk("crates/lumap-core/src/lib.rs", 24_500, 25_000),
+            mk("crates/lumap-vision/src/lib.rs", 20_000, 25_000),
+            mk("crates/lumap-sources/src/lib.rs", 22_500, 25_000),
+            mk("crates/lumap-control/src/lib.rs", 22_500, 25_000),
+            mk("crates/lumap-render/src/lib.rs", 22_500, 25_000),
+            mk("crates/lumap-session/src/lib.rs", 22_500, 25_000),
+            mk("crates/lumap-app/src/lib.rs", 22_500, 25_000),
         ];
         assert!(problems(&passing).is_empty(), "{:?}", problems(&passing));
+        assert_eq!(bps(crate_lines(&passing, "lumap-core")), 9_800);
+        assert_eq!(bps(crate_lines(&passing, "lumap-nobody")), 0);
 
         let mut regressed = passing;
-        regressed[1].lines.covered = 3_000; // 60% < 70% lumap-vision floor, while workspace stays 22,800/30,000 = 76.0% >= 75.5%
+        regressed[1].lines.covered = 16_250; // 65% < 70% lumap-vision floor, while workspace stays 153,250/175,000 = 87.6% >= 85%
         let errs = problems(&regressed);
         assert!(
             errs.iter().any(|e| e.starts_with("lumap-vision:")),

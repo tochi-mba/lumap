@@ -8,8 +8,8 @@ use super::context_menu_tests::{item, right_click_at};
 use super::*;
 use crate::editor::panels::param_menu::{
     clear_camera_label, clear_midi_label, copied_status, hold_label, reset_label, CAMERA_LEARN,
-    COPY_OSC, IDENTIFY_ALL, MASTER_TO_BLACK, MIDI_LEARN, STAGE_LAYOUT, STOP_MIDI_LEARN,
-    TOGGLE_BLACKOUT,
+    COPY_OSC, FADE_BACK, FADE_TO_BLACK, IDENTIFY_ALL, MASTER_TO_BLACK, MIDI_LEARN, STAGE_LAYOUT,
+    STOP_MIDI_LEARN, TOGGLE_BLACKOUT,
 };
 use egui_kittest::kittest::NodeT;
 use lumap_core::cammap::{CamKey, CamMapping};
@@ -230,4 +230,269 @@ fn the_top_bars_blackout_and_output_pill_have_menus() {
     settle(&mut h);
     item(&mut h, STAGE_LAYOUT);
     assert_eq!(h.state().panels.workspace.label(), "Rig");
+}
+
+#[test]
+fn a_banners_sliders_have_the_parameter_menu_and_reset_to_a_fresh_banner() {
+    use lumap_core::project::{BannerLook, PictureFrame, SourceKind};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    h.state_mut().editor.selection = Selection::Surface {
+        id: "wall-left".into(),
+        mask: None,
+    };
+    settle(&mut h);
+    click(&mut h, "Content");
+    let id = h.state_mut().editor.add_source(SourceKind::Notifications {
+        speed: 6.0,
+        color: [1.0; 4],
+        passes: 5,
+        wide: 4.0,
+        images: true,
+        image_peak: 0.6,
+        picture: PictureFrame::default(),
+        banner: BannerLook::default(),
+    });
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    settle(&mut h);
+    let banner = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Notifications { speed, passes, .. } => (f64::from(*speed), *passes),
+        _ => unreachable!(),
+    };
+
+    let before = undo_len(&h);
+    menu_on(&mut h, Role::Slider, "Scroll speed");
+    assert!(
+        (banner(&h).0 - 6.0).abs() < 1e-6,
+        "the right-click opens the menu without moving the slider, got {:?}",
+        banner(&h)
+    );
+    item(&mut h, &reset_label("2.50"));
+    assert!((banner(&h).0 - 2.5).abs() < 1e-6, "got {:?}", banner(&h));
+    assert_eq!(undo_len(&h), before + 1, "one undo step");
+
+    menu_on(&mut h, Role::Slider, "Passes");
+    assert_eq!(banner(&h).1, 5, "the right-click leaves the passes be");
+    item(&mut h, COPY_OSC);
+    assert_eq!(
+        h.state().editor.status,
+        copied_status(&format!("/source/{id}/passes"))
+    );
+}
+
+/// Where a running Master fade is headed, if one runs.
+fn fading_to(h: &Harness<'static, LumapApp>) -> Option<f64> {
+    h.state().editor.master_fade.fade.map(|f| f.to)
+}
+
+#[test]
+fn masters_and_blackouts_menus_start_a_timed_fade_to_black_and_back() {
+    let _settings = settings_guard();
+    let mut h = on_perform();
+    h.state_mut().editor.project.master = 0.8;
+    settle(&mut h);
+
+    menu_on(&mut h, Role::Slider, "Master");
+    item(&mut h, FADE_TO_BLACK);
+    // The show clock keeps running between frames, so the fade may be part way or over.
+    assert!(
+        fading_to(&h).is_some_and(|to| to.abs() < 1e-9) || master(&h).abs() < 1e-9,
+        "a fade to black runs, got {:?} at {}",
+        fading_to(&h),
+        master(&h)
+    );
+    assert!(
+        (h.state().editor.master_fade.restore.unwrap() - 0.8).abs() < 1e-9,
+        "it remembers where Master was"
+    );
+    // Run it to its end on the show clock.
+    h.state_mut().editor.tick_master_fade(1e12);
+    assert!(master(&h).abs() < 1e-9, "got {}", master(&h));
+    assert!(!h.state().editor.project.blackout, "Blackout is untouched");
+    settle(&mut h);
+
+    // Blackout's menu brings it back to where it was.
+    menu_on(&mut h, Role::Button, "Blackout");
+    item(&mut h, FADE_BACK);
+    assert!(
+        fading_to(&h).is_some_and(|to| (to - 0.8).abs() < 1e-9) || (master(&h) - 0.8).abs() < 1e-9,
+        "a fade back runs, got {:?} at {}",
+        fading_to(&h),
+        master(&h)
+    );
+    h.state_mut().editor.tick_master_fade(1e12);
+    assert!((master(&h) - 0.8).abs() < 1e-9, "got {}", master(&h));
+}
+
+/// The source inspector of a new source of `kind`, in the Library.
+fn inspect(h: &mut Harness<'static, LumapApp>, kind: lumap_core::project::SourceKind) -> String {
+    let id = h.state_mut().editor.add_source(kind);
+    h.state_mut().editor.selection = Selection::Source(id.clone());
+    design_library(h);
+    id
+}
+
+fn widget(h: &Harness<'static, LumapApp>, id: &str) -> lumap_core::project::WidgetConfig {
+    match &h.state().editor.project.source(id).unwrap().kind {
+        lumap_core::project::SourceKind::Widget(w) => w.clone(),
+        other => panic!("not a widget: {other:?}"),
+    }
+}
+
+#[test]
+fn the_widget_inspectors_sliders_have_the_parameter_menu_and_its_newer_controls_work() {
+    use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = inspect(
+        &mut h,
+        SourceKind::Widget(WidgetConfig {
+            peak: 0.4,
+            ..WidgetConfig::preset(WidgetKind::AudioScope)
+        }),
+    );
+
+    // The brightness cap: the right-click opens the menu and leaves the cap be; Reset goes to
+    // a fresh widget's cap, as one undo step.
+    let before = undo_len(&h);
+    menu_on(&mut h, Role::Slider, "Widget brightness cap");
+    assert!(
+        (widget(&h, &id).peak - 0.4).abs() < 1e-6,
+        "got {}",
+        widget(&h, &id).peak
+    );
+    item(&mut h, &reset_label("1.00"));
+    assert!(
+        (widget(&h, &id).peak - 1.0).abs() < 1e-6,
+        "got {}",
+        widget(&h, &id).peak
+    );
+    assert_eq!(undo_len(&h), before + 1, "one undo step");
+    menu_on(&mut h, Role::Slider, "Widget brightness cap");
+    item(&mut h, COPY_OSC);
+    assert_eq!(
+        h.state().editor.status,
+        copied_status(&format!("/source/{id}/peak"))
+    );
+
+    // The Audio scope's look.
+    assert_eq!(widget(&h, &id).mode_name(), "vinyl");
+    click(&mut h, "Widget mode");
+    click(&mut h, "Radial spectrum");
+    assert_eq!(widget(&h, &id).mode, "radial");
+
+    // A timer's minutes have the menu too.
+    h.state_mut().editor.edit_source(&id, |k| {
+        *k = SourceKind::Widget(WidgetConfig {
+            minutes: 40,
+            ..WidgetConfig::preset(WidgetKind::TimerPomodoro)
+        });
+    });
+    settle(&mut h);
+    menu_on(&mut h, Role::Slider, "Minutes");
+    assert_eq!(
+        widget(&h, &id).minutes,
+        40,
+        "the right-click leaves the minutes be"
+    );
+    item(&mut h, MIDI_LEARN);
+    assert_eq!(
+        h.state().editor.midi_learn,
+        Some((format!("/source/{id}/minutes"), MidiMode::Fader))
+    );
+    h.state_mut().editor.cancel_midi_learn();
+
+    // A Habit grid checks today in, and takes it back.
+    h.state_mut().editor.edit_source(&id, |k| {
+        *k = SourceKind::Widget(WidgetConfig::preset(WidgetKind::HabitGrid));
+    });
+    settle(&mut h);
+    click(&mut h, "Check in today");
+    assert_eq!(widget(&h, &id).checkins.len(), 1);
+    click(&mut h, "Undo today's check-in");
+    assert!(widget(&h, &id).checkins.is_empty());
+}
+
+#[test]
+fn a_colour_buttons_menu_resets_all_four_parts_in_one_step_and_copies_their_paths() {
+    use crate::editor::panels::param_menu::colour::{
+        copied_colour_status, COPY_COLOUR_OSC, RESET_COLOUR,
+    };
+    use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = inspect(
+        &mut h,
+        SourceKind::Widget(WidgetConfig {
+            color: [0.1, 0.2, 0.3, 0.4],
+            ..WidgetConfig::preset(WidgetKind::QuoteOfDay)
+        }),
+    );
+    let fresh = WidgetConfig::preset(WidgetKind::QuoteOfDay).color;
+    let before = undo_len(&h);
+    menu_on(&mut h, Role::ColorWell, "Accent colour");
+    item(&mut h, RESET_COLOUR);
+    let now = widget(&h, &id).color;
+    assert!(
+        now.iter()
+            .zip(fresh.iter())
+            .all(|(a, b)| (a - b).abs() < 1e-6),
+        "got {now:?}"
+    );
+    assert_eq!(undo_len(&h), before + 1, "one undo step for all four parts");
+    assert!(h.state_mut().editor.undo());
+    let back = widget(&h, &id).color;
+    assert!(
+        (back[0] - 0.1).abs() < 1e-6 && (back[3] - 0.4).abs() < 1e-6,
+        "got {back:?}"
+    );
+    settle(&mut h);
+
+    menu_on(&mut h, Role::ColorWell, "Accent colour");
+    item(&mut h, COPY_COLOUR_OSC);
+    assert_eq!(h.state().editor.status, copied_colour_status(&id));
+}
+
+#[test]
+fn a_clocks_glow_slider_has_the_parameter_menu() {
+    use lumap_core::project::SourceKind;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    let id = inspect(
+        &mut h,
+        SourceKind::Clock {
+            face: lumap_core::project::ClockFace::default(),
+            seconds: true,
+            hours24: true,
+            color: [1.0; 4],
+            glow: 0.6,
+            wide: false,
+        },
+    );
+    let glow = |h: &Harness<'static, LumapApp>| match &h
+        .state()
+        .editor
+        .project
+        .source(&id)
+        .unwrap()
+        .kind
+    {
+        SourceKind::Clock { glow, .. } => *glow,
+        _ => unreachable!(),
+    };
+    menu_on(&mut h, Role::Slider, "Clock glow");
+    assert!(
+        (glow(&h) - 0.6).abs() < 1e-6,
+        "the right-click leaves the glow be"
+    );
+    item(&mut h, &reset_label("0.00"));
+    assert!(glow(&h).abs() < 1e-6, "got {}", glow(&h));
 }

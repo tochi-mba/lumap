@@ -9,6 +9,9 @@
 //! as a [`Score`] someone else listened for.
 
 mod looks;
+mod rebuild;
+
+pub use rebuild::rebuild_song;
 
 use crate::cues::Cue;
 use crate::params::ParamValue;
@@ -726,3 +729,7 @@ fn cue_list(
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::float_cmp)]
 mod tests;
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::float_cmp)]
+mod rebuild_tests;

@@ -311,8 +311,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 );
             }
             let embers = Arc::new(embers);
+            let kept = Arc::clone(&embers);
             let wide = c.w as usize;
-            c.paint(color, move |x, y| {
+            let drawn = c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
                 let base = still.at((x, y), (u, v));
                 let lum = (base[0] + base[1] + base[2]) / 3.0;
@@ -337,7 +338,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                     ],
                     rim.min(c.vignette(u, v)),
                 )
-            })
+            });
+            super::scratch::give_layer(kept);
+            drawn
         }
         GeneratorKind::KyotoWindow => {
             static GRID: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
@@ -365,10 +368,11 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 });
             }
             let streaks = Arc::new(streaks);
+            let kept = Arc::clone(&streaks);
             let wide = c.w as usize;
             let bokeh_a = 0.65 + 0.35 * (phase + 0.3).sin();
             let bokeh_b = 0.65 + 0.35 * (phase + 0.9).cos();
-            c.paint(color, move |x, y| {
+            let drawn = c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
                 let base = still.at((x, y), (u, v));
                 let in_glass = smoothstep(0.15, 0.20, u)
@@ -395,7 +399,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                     ],
                     clip.min(c.vignette(u, v)),
                 )
-            })
+            });
+            super::scratch::give_layer(kept);
+            drawn
         }
         GeneratorKind::CathedralCorridor => {
             static GRID: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
@@ -684,6 +690,35 @@ mod tests {
             assert!(
                 lit_inside > 200,
                 "{lit_inside} lit pixels of the moon on {w}x{h}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_scenes_with_light_layers_reuse_them_and_draw_the_same() {
+        for kind in [
+            GeneratorKind::AstrolabeVault,
+            GeneratorKind::KyotoWindow,
+            GeneratorKind::AbyssalHallway,
+            GeneratorKind::OrbitalAirlock,
+            GeneratorKind::PaperForest,
+            GeneratorKind::StopmotionVillage,
+        ] {
+            // Small enough to be drawn on this thread alone, so nothing else holds a layer.
+            let draw = || render(kind, 2.5, Canvas::new(64, 64), [1.0; 4]).unwrap();
+            let first = draw();
+            let expected = first.clone();
+            super::super::scratch::give_rgba(first.rgba);
+            let made = super::super::scratch::made();
+            for _ in 0..3 {
+                let again = draw();
+                assert_eq!(again, expected, "{kind:?}");
+                super::super::scratch::give_rgba(again.rgba);
+            }
+            assert_eq!(
+                super::super::scratch::made(),
+                made,
+                "{kind:?} makes no new buffers"
             );
         }
     }

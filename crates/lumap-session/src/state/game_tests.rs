@@ -208,8 +208,10 @@ fn the_built_in_game_is_drawn_in_the_shape_of_what_it_is_shown_on() {
     let home = e.game.arcade.as_ref().unwrap().lock().unwrap().home_x();
     assert!((home - 0.5).abs() < 1e-6, "{home}");
 
-    // On the whole stage the game is laid out in front of the controller.
+    // On the whole stage the game is laid out in front of the controller (at Normal, whose
+    // paddle fits there; Chill's wider one stops a little further in).
     e.project.game.surface_id = None;
+    e.project.game.difficulty = lumap_core::arcade::Difficulty::Normal;
     e.start_builtin_game();
     let home = e.game.arcade.as_ref().unwrap().lock().unwrap().home_x();
     assert!((home - 0.9).abs() < 1e-6, "{home}");

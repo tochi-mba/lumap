@@ -248,7 +248,7 @@ impl Editor {
         }
         for z in &c.dead_zones {
             (z.id.as_str(), z.reason as u8).hash(&mut h);
-            for v in z.rect {
+            for v in z.rect.iter().chain(z.outline.iter().flatten()) {
                 v.to_bits().hash(&mut h);
             }
         }
@@ -356,10 +356,21 @@ impl Editor {
         true
     }
 
-    /// Blocks a mapped surface's rectangle as a user dead zone.
+    /// Blocks a mapped surface as a user dead zone: its true outline (a tilted quad's corners,
+    /// points round a curved surface's edge) inside its bounding rectangle, so the bare wall
+    /// round it stays usable.
     pub fn companion_block_surface(&mut self, surface_id: &str, reason: DeadZoneReason) -> bool {
-        let Some(rect) = self.project.surface(surface_id).and_then(surface_norm_rect) else {
+        let Some(surface) = self.project.surface(surface_id) else {
             return false;
+        };
+        let Some(rect) = surface_norm_rect(surface) else {
+            return false;
+        };
+        let shape = super::companion_runtime::surface_shape(surface);
+        let (rect, outline) = if shape.outline.len() >= 3 {
+            (shape.bounds, shape.outline)
+        } else {
+            (rect, Vec::new())
         };
         let label = format!("Block {surface_id}");
         self.companion_settings(|c| {
@@ -369,6 +380,7 @@ impl Editor {
                 label,
                 rect,
                 reason,
+                outline,
             });
         })
     }
@@ -534,6 +546,7 @@ impl Editor {
                             rect[3].clamp(0.01, 1.0),
                         ],
                         reason,
+                        outline: Vec::new(),
                     });
                 });
             }

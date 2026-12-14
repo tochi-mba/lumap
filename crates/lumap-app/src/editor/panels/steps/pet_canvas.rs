@@ -61,9 +61,13 @@ pub fn waypoint_overlay(
         .map(|w| view.to_projector(*w).map(to_screen))
         .collect();
     let line = Stroke::new(1.6, crate::theme::SIGNAL);
-    for pair in screen.windows(2) {
+    // A gap between two ledges, which Mote leaps, is a faint line.
+    let leap = Stroke::new(1.0, crate::theme::SIGNAL.gamma_multiply(0.4));
+    let gaps = pet.waypoint_gaps();
+    for (k, pair) in screen.windows(2).enumerate() {
         if let [Some(a), Some(b)] = pair {
-            painter.line_segment([*a, *b], line);
+            let stroke = if gaps.contains(&k) { leap } else { line };
+            painter.line_segment([*a, *b], stroke);
         }
     }
     let mut moved: Option<(usize, [f64; 2])> = None;
@@ -115,10 +119,7 @@ pub fn waypoint_overlay(
     }
     if let Some((i, p)) = moved {
         let mut next = pet.clone();
-        next.path = waypoints;
-        if let Some(w) = next.path.get_mut(i) {
-            *w = p;
-        }
+        next.move_waypoint(i, p);
         if next != pet {
             editor.edit_source_live(&id, false, |k| *k = SourceKind::Pet(next));
         }

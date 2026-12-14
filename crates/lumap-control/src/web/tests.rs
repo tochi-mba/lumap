@@ -308,6 +308,7 @@ fn page_never_builds_markup_from_names() {
     for (name, text) in [
         ("remote.html", PAGE),
         ("remote.js", PAGE_JS),
+        ("remote-companion.js", PAGE_COMPANION_JS),
         ("remote-ask.js", PAGE_ASK_JS),
     ] {
         for unsafe_sink in [
@@ -319,8 +320,8 @@ fn page_never_builds_markup_from_names() {
             assert!(!text.contains(unsafe_sink), "{name} uses {unsafe_sink}");
         }
     }
-    // Nothing runs inline, so the page's scripts are exactly the two files it names.
-    assert_eq!(PAGE.matches("<script").count(), 2);
+    // Nothing runs inline, so the page's scripts are exactly the three files it names.
+    assert_eq!(PAGE.matches("<script").count(), 3);
     assert!(!PAGE.contains("<style") && !PAGE.contains(" style=\""));
 }
 
@@ -622,7 +623,8 @@ fn phone_remote_page_exposes_lamp_color_effects_and_blackout_note() {
     }
 }
 
-/// A show with a Status tiles widget `home` and a Habit grid `move`, as the app publishes it.
+/// A show with a Status tiles widget `home`, a Habit grid `move` and a Message board `note`, as
+/// the app publishes it.
 fn widget_show() -> RemoteState {
     let mut state = RemoteState {
         today: "2026-12-14".into(),
@@ -632,6 +634,7 @@ fn widget_show() -> RemoteState {
         ("/source/home/tile/0", "Front door: Locked"),
         ("/source/home/tile/1", ""),
         ("/source/move/checkin", ""),
+        ("/source/note/text", "Hello"),
     ] {
         state.params.insert(k.into(), ParamValue::Text(v.into()));
     }
@@ -710,5 +713,63 @@ fn a_habit_post_checks_in_today_or_a_given_day_and_can_take_it_back() {
     let room = parse_request_as(RemoteRole::Room, "POST", "/api/widget/habit", "{}", &state);
     assert_eq!(room.status, 403);
     let show = parse_request_as(RemoteRole::Show, "POST", "/api/widget/habit", "{}", &state);
+    assert_eq!(show.status, 200);
+}
+
+#[test]
+fn a_message_post_rewrites_the_first_or_named_board() {
+    let state = widget_show();
+    let post = |body: &str| parse_request("POST", "/api/widget/message", body, &state);
+    let (address, value) = one_patch(&post(r#"{"text":"Back at six\nKeys on the hook "}"#));
+    assert_eq!(address, "/source/note/text");
+    assert_eq!(
+        value,
+        ParamValue::Text("Back at six\nKeys on the hook".into()),
+        "line breaks kept, the ends trimmed"
+    );
+    let (address, value) = one_patch(&post(r#"{"source":"hall","text":""}"#));
+    assert_eq!(address, "/source/hall/text");
+    assert_eq!(value, ParamValue::Text(String::new()), "empty clears it");
+    let long = format!(r#"{{"text":"{}"}}"#, "a".repeat(401));
+    for bad in [
+        "{}",
+        r#"{"text":7}"#,
+        r#"{"text":"x","colour":"red"}"#,
+        r#"{"source":"bad id","text":"x"}"#,
+        long.as_str(),
+        "nonsense",
+    ] {
+        let parsed = post(bad);
+        assert_eq!(parsed.status, 400, "{bad}");
+        assert!(parsed.commands.is_empty());
+    }
+    let full = format!(r#"{{"text":"{}"}}"#, "a".repeat(400));
+    assert_eq!(post(&full).status, 200, "400 characters fit");
+    // No Message board in the show: nothing to set.
+    let empty = parse_request(
+        "POST",
+        "/api/widget/message",
+        r#"{"text":"x"}"#,
+        &RemoteState::default(),
+    );
+    assert_eq!(empty.status, 400);
+    assert!(empty.body.contains("no widget"));
+    // Same rules as any source parameter: not the room link; the show and full links may.
+    let body = r#"{"text":"x"}"#;
+    let room = parse_request_as(
+        RemoteRole::Room,
+        "POST",
+        "/api/widget/message",
+        body,
+        &state,
+    );
+    assert_eq!(room.status, 403);
+    let show = parse_request_as(
+        RemoteRole::Show,
+        "POST",
+        "/api/widget/message",
+        body,
+        &state,
+    );
     assert_eq!(show.status, 200);
 }

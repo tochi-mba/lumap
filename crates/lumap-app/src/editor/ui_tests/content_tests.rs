@@ -233,11 +233,11 @@ fn multi_surface_tile_apply_undoes_in_one_step() {
 }
 
 #[test]
-fn all_sixteen_widgets_mote_pet_and_3d_illusions_are_creatable_from_gui() {
+fn all_twenty_widgets_mote_pet_and_3d_illusions_are_creatable_from_gui() {
     use crate::editor::panels::steps::content::WidgetPreset;
     use lumap_core::project::SourceKind;
 
-    assert_eq!(WidgetPreset::ALL.len(), 16);
+    assert_eq!(WidgetPreset::ALL.len(), 20);
     let mut h = on_content();
     click(&mut h, "Widgets");
     for preset in WidgetPreset::ALL {

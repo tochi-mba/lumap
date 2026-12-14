@@ -537,6 +537,11 @@ impl LumapApp {
         self.panels.room_light = self.editor.room_light;
         self.panels.glare_reports = self.live.glare_reports.clone();
         self.panels.moved_alert = self.live.moved_alert.clone();
+        // The last setlist is looked for on the disk only when its path changes.
+        if self.panels.last_setlist.path != self.settings.last_setlist {
+            self.panels.last_setlist =
+                super::setlist::LastSetlist::of(self.settings.last_setlist.as_deref());
+        }
         self.sync_wall_sim_runtime(now);
         self.tick_copilot(now, clock);
         self.tick_playlist(now);

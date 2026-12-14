@@ -54,7 +54,7 @@ pub fn section(ui: &mut egui::Ui, editor: &mut Editor) {
 }
 
 fn device_card(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView, dz: f32) {
-    egui::Frame::new()
+    let card = egui::Frame::new()
         .fill(crate::theme::PANEL)
         .stroke(Stroke::new(1.0, crate::theme::LINE))
         .corner_radius(CornerRadius::same(6))
@@ -101,6 +101,7 @@ fn device_card(ui: &mut egui::Ui, editor: &mut Editor, pad: &PadView, dz: f32) {
             });
             live_view(ui, pad, dz);
         });
+    super::controller_menu::remember_pad_card(ui.ctx(), &pad.id, card.response.rect);
 }
 
 /// Both sticks inside their deadzone ring and both trigger fills, drawn small.

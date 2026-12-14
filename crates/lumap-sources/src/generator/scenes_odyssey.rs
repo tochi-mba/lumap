@@ -221,8 +221,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 c.light(&mut bubbles, (bx, by), br, 0.45 * come_and_go(by, 0.1));
             }
             let bubbles = Arc::new(bubbles);
+            let kept = Arc::clone(&bubbles);
             let wide = c.w as usize;
-            c.paint(color, move |x, y| {
+            let drawn = c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
                 let base = still.at((x, y), (u, v));
                 let ray =
@@ -238,7 +239,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                     ],
                     c.vignette(u, v),
                 )
-            })
+            });
+            super::scratch::give_layer(kept);
+            drawn
         }
         GeneratorKind::OrbitalAirlock => {
             static GRID: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
@@ -253,8 +256,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 c.light(&mut stars, (sx, sy), 0.004, tw * 0.45);
             }
             let stars = Arc::new(stars);
+            let kept = Arc::clone(&stars);
             let wide = c.w as usize;
-            c.paint(color, move |x, y| {
+            let drawn = c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
                 let base = still.at((x, y), (u, v));
                 let flare = (-((u - sun_u) / 0.24).powi(2) - ((v - 0.58) / 0.14).powi(2)).exp();
@@ -269,7 +273,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                     ],
                     c.vignette(u, v),
                 )
-            })
+            });
+            super::scratch::give_layer(kept);
+            drawn
         }
         GeneratorKind::EscherStairwell => {
             static GRID: OnceLock<Vec<[f32; 3]>> = OnceLock::new();
@@ -493,8 +499,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 });
             }
             let paper = Arc::new(paper);
+            let kept = Arc::clone(&paper);
             let wide = c.w as usize;
-            c.paint(color, move |x, y| {
+            let drawn = c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
                 let base = tex.sample((u + sway * (1.0 - v)).clamp(0.0, 1.0), v, false);
                 let core = (-((u - 0.5) / 0.26).powi(2) - ((v - 0.55) / 0.30).powi(2)).exp();
@@ -509,7 +516,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                     *part += (gold - *part) * folded;
                 }
                 settle(rgb, c.vignette(u, v))
-            })
+            });
+            super::scratch::give_layer(kept);
+            drawn
         }
         GeneratorKind::UkiyoeStorm => {
             let tex = ukiyoe_storm_tex();
@@ -601,8 +610,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                 c.light(&mut flies, at, r, lit);
             }
             let flies = Arc::new(flies);
+            let kept = Arc::clone(&flies);
             let wide = c.w as usize;
-            c.paint(color, move |x, y| {
+            let drawn = c.paint(color, move |x, y| {
                 let (u, v) = c.uv(x, y);
                 let base = still.at((x, y), (u, v));
                 let warm = (-((u - 0.35) / 0.22).powi(2) - ((v - 0.58) / 0.22).powi(2)).exp();
@@ -619,7 +629,9 @@ pub(super) fn render(kind: GeneratorKind, t: f64, c: Canvas, color: [f32; 4]) ->
                     ],
                     c.vignette(u, v),
                 )
-            })
+            });
+            super::scratch::give_layer(kept);
+            drawn
         }
         _ => return None,
     };

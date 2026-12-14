@@ -69,9 +69,13 @@ fn card(ui: &mut egui::Ui, preset: AmbientPreset, width: f32, actions: &mut Acti
         .corner_radius(egui::CornerRadius::same(6))
         .inner_margin(egui::Margin::symmetric(6, 4))
         .show(ui, |ui| {
-            ui.set_width(width - 12.0);
+            // The frame adds its margin (6 a side) and its line (1 a side) to this: a card is
+            // `width` wide, so two and the gap fit the panel exactly. Two pixels more each and
+            // the grid was wider than its panel, which then grew a little every frame and
+            // moved everything under the pointer.
+            ui.set_width(width - 14.0);
             if ui
-                .button(preset.label())
+                .add(egui::Button::new(preset.label()).wrap())
                 .on_hover_text(format!(
                     "{} Lays the pieces out so they never overlap, holds the room lamp at its \
                      shade and plays its sound. One undo step; works live.",
@@ -140,7 +144,14 @@ pub fn live_room(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions, 
             )
             .labelled_by(label.id)
             .on_hover_text("How bright the whole ambient scene is.");
-        if r.changed() {
+        crate::editor::panels::param_menu::param_menu(
+            &r,
+            editor,
+            "/ambient/level",
+            Some((0.0, 1.0)),
+            crate::editor::panels::steps::surface_values::percent_text,
+        );
+        if crate::editor::panels::param_menu::moved(&r) {
             editor.ambient_settings_live(false, |a| a.level = pct / 100.0);
         }
         if r.drag_stopped() || (r.changed() && !r.dragged()) {

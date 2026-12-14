@@ -599,3 +599,27 @@ fn the_computers_own_player_is_not_made_until_it_is_needed() {
     j.forget();
     assert!(matches!(&j.player, Player::System(made) if made.get().is_none()));
 }
+
+#[test]
+fn the_song_heard_is_where_its_sound_is_once_it_is_heard() {
+    let out = FakeOut::new(0.25);
+    let mut j = Jukebox::new(Arc::new(out.clone()));
+    let s = two_songs();
+    assert_eq!(j.heard_place(), None, "nothing plays");
+    j.play(0.0, 100.0);
+    tick(&mut j, &out, &s, 100.0);
+    tick(&mut j, &out, &s, 100.1);
+    assert_eq!(j.heard_place(), None, "asked for, not heard yet");
+    tick(&mut j, &out, &s, 100.5);
+    let (track, into) = j.heard_place().unwrap();
+    assert_eq!(track, 0);
+    assert!(
+        (into - 0.25).abs() < 1e-9,
+        "the sound came a quarter late: {into}"
+    );
+    tick(&mut j, &out, &s, 103.0);
+    let (_, into) = j.heard_place().unwrap();
+    assert!((into - 2.75).abs() < 1e-9, "{into}");
+    assert!(j.pause(103.0));
+    assert_eq!(j.heard_place(), None, "held");
+}

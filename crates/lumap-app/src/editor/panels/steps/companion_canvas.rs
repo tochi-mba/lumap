@@ -116,12 +116,30 @@ pub fn canvas_overlay(
             )
         });
         let hovered = body_resp.hovered() || body_resp.dragged();
-        painter.rect_stroke(
-            zr,
-            3.0,
-            Stroke::new(if hovered { 2.2 } else { 1.5 }, crate::theme::LIVE),
-            egui::StrokeKind::Inside,
-        );
+        let stroke = Stroke::new(if hovered { 2.2 } else { 1.5 }, crate::theme::LIVE);
+        if z.has_outline() {
+            // A blocked surface keeps out its own outline: draw that, with a faint frame for the
+            // handles that move and resize it.
+            let pts: Vec<Pos2> = z
+                .outline
+                .iter()
+                .map(|p| {
+                    Pos2::new(
+                        rect.min.x + p[0] * rect.width(),
+                        rect.min.y + p[1] * rect.height(),
+                    )
+                })
+                .collect();
+            painter.add(egui::Shape::closed_line(pts, stroke));
+            painter.rect_stroke(
+                zr,
+                3.0,
+                Stroke::new(1.0, crate::theme::LIVE.gamma_multiply(0.35)),
+                egui::StrokeKind::Inside,
+            );
+        } else {
+            painter.rect_stroke(zr, 3.0, stroke, egui::StrokeKind::Inside);
+        }
         painter.text(
             zr.min + Vec2::new(4.0, 4.0),
             Align2::LEFT_TOP,
@@ -180,7 +198,7 @@ pub fn canvas_overlay(
     if let Some((id, new_rect)) = updated_rect {
         editor.companion_settings_live(false, |c| {
             if let Some(z) = c.dead_zones.iter_mut().find(|z| z.id == id) {
-                z.rect = new_rect;
+                z.set_rect(new_rect);
             }
         });
     }

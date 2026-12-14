@@ -15,6 +15,9 @@ use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use lumap_core::project::{ColorAdjust, Project, RoomTuning, SourceKind};
 use std::time::Instant;
 
+pub mod colour;
+pub(in crate::editor::panels) use colour::colour_menu;
+
 /// Arms MIDI learn for the parameter.
 pub const MIDI_LEARN: &str = "MIDI Learn";
 /// Stops waiting for a MIDI control, once armed.
@@ -27,6 +30,14 @@ pub const STOP_CAMERA_LEARN: &str = "Stop Camera Learn";
 pub const COPY_OSC: &str = "Copy OSC path";
 /// Sets Master to nothing at once: every projector black, Blackout untouched.
 pub const MASTER_TO_BLACK: &str = "Master to 0% (black)";
+/// Starts Master down to black over a few seconds.
+pub const FADE_TO_BLACK: &str = "Fade master to black";
+/// Starts Master back up to where the last fade to black left it.
+pub const FADE_BACK: &str = "Fade master back";
+/// Why "Fade master to black" is greyed out.
+pub const BLACK_ALREADY: &str = "Master is at 0% already.";
+/// Why "Fade master back" is greyed out.
+pub const BACK_ALREADY: &str = "Master is where it was before it faded to black.";
 /// Blackout's menu: the same as pressing it.
 pub const TOGGLE_BLACKOUT: &str = "Toggle blackout (B)";
 /// Opens every projector window that has a display.
@@ -103,6 +114,20 @@ pub fn param_default(project: &Project, address: &str) -> Option<ParamValue> {
     let addr = ParamAddress::parse(address).ok()?;
     let segs: Vec<&str> = addr.segments().iter().map(String::as_str).collect();
     match segs.as_slice() {
+        ["ambient", "piece", id, rest @ ..] => {
+            let piece = project.ambient.pieces.iter().find(|p| p.id == *id)?;
+            match rest {
+                ["opacity"] => Some(ParamValue::Number(1.0)),
+                ["visible"] => Some(ParamValue::Bool(true)),
+                ["backdrop"] => Some(ParamValue::Bool(false)),
+                ["layer", lid, "opacity"] => piece
+                    .layers
+                    .iter()
+                    .any(|l| l.id == *lid)
+                    .then_some(ParamValue::Number(1.0)),
+                _ => None,
+            }
+        }
         ["show" | "music" | "ambient" | "game" | "lightbar", ..] => {
             Project::default().get_param(&addr)
         }
@@ -121,9 +146,56 @@ pub fn param_default(project: &Project, address: &str) -> Option<ParamValue> {
             project.surface(id).map(|_| ParamValue::Number(1.0))
         }
         ["surface", id, "visible"] => project.surface(id).map(|_| ParamValue::Bool(true)),
-        ["source", id, rest @ ..] => source_default(&project.source(id)?.kind, rest),
+        ["source", id, rest @ ..] => {
+            let kind = &project.source(id)?.kind;
+            source_default(kind, rest).or_else(|| fresh_number(kind, &addr))
+        }
         _ => None,
     }
+}
+
+/// The kind a new source of `kind`'s sort starts as: the built-in configs' own defaults, and
+/// for the rest every field at its file default (`None` for a kind with fields a file must
+/// give).
+fn fresh_kind(kind: &SourceKind) -> Option<SourceKind> {
+    match kind {
+        SourceKind::Pet(_) => Some(SourceKind::Pet(lumap_core::pet::PetConfig::default())),
+        SourceKind::Illusion(_) => Some(SourceKind::Illusion(
+            lumap_core::illusion::IllusionConfig::default(),
+        )),
+        // A fresh widget of the same kind, its kind's own words and first look.
+        SourceKind::Widget(w) => Some(SourceKind::Widget(
+            lumap_core::project::WidgetConfig::preset(w.kind),
+        )),
+        SourceKind::DeviceStatus(_) => Some(SourceKind::DeviceStatus(
+            lumap_core::project::DeviceStatus::default(),
+        )),
+        SourceKind::NowPlaying(_) => Some(SourceKind::NowPlaying(
+            lumap_core::project::NowPlaying::default(),
+        )),
+        _ => {
+            let value = serde_json::to_value(kind).ok()?;
+            let tag = value.get("kind")?.clone();
+            serde_json::from_value(serde_json::json!({ "kind": tag })).ok()
+        }
+    }
+}
+
+/// A source's number at `addr` as a fresh source of its kind has it (a banner's speed, a
+/// pet's scale, a widget's minutes). Numbers only: a fresh source's words or switches are not
+/// something to go back to.
+fn fresh_number(kind: &SourceKind, addr: &ParamAddress) -> Option<ParamValue> {
+    let source = lumap_core::project::Source {
+        id: addr.segments().get(1)?.clone(),
+        kind: fresh_kind(kind)?,
+    };
+    let fresh = Project {
+        sources: vec![source],
+        ..Project::default()
+    };
+    fresh
+        .get_param(addr)
+        .filter(|v| matches!(v, ParamValue::Number(_)))
 }
 
 fn source_default(kind: &SourceKind, rest: &[&str]) -> Option<ParamValue> {
@@ -183,6 +255,14 @@ pub fn moved(r: &egui::Response) -> bool {
         })
 }
 
+/// Puts `value` back to `was` when `r` changed only because the right button opened the menu
+/// (see [`moved`]), for a control whose edit is found by comparing values afterwards.
+pub fn hold<T>(r: &egui::Response, value: &mut T, was: T) {
+    if r.changed() && !moved(r) {
+        *value = was;
+    }
+}
+
 /// Attaches the shared parameter menu to `r`, the response of a slider or a toggle bound to
 /// `address`. `range` is the slider's (so MIDI learn spans what the slider spans; `None` for a
 /// toggle) and `fmt` shows a number the way the slider does.
@@ -224,8 +304,12 @@ fn param_items(
             .on_hover_text("Master to nothing at once; Reset brings it back to 100%")
             .clicked()
     {
+        editor.cancel_master_fade();
         set_now(editor, address, ParamValue::Number(0.0));
         ui.close();
+    }
+    if address == "/show/master" {
+        master_fade_items(ui, editor);
     }
     ui.separator();
     let switch = editor
@@ -405,10 +489,47 @@ pub(in crate::editor::panels) fn blackout_menu(r: &egui::Response, editor: &mut 
             .on_hover_text("Master to nothing at once; Blackout stays as it is")
             .clicked()
         {
+            editor.cancel_master_fade();
             set_now(editor, "/show/master", ParamValue::Number(0.0));
             ui.close();
         }
+        master_fade_items(ui, editor);
     });
+}
+
+/// "Fade master to black" and "Fade master back": a timed Master ramp on the show clock, live
+/// in show mode, stopped by a hand on the fader.
+fn master_fade_items(ui: &mut egui::Ui, editor: &mut Editor) {
+    let master = editor
+        .get_param("/show/master")
+        .and_then(|v| v.as_f64())
+        .unwrap_or(1.0);
+    let secs = lumap_session::state::master_fade::MASTER_FADE_SECONDS;
+    if ui
+        .add_enabled(master > 1e-9, egui::Button::new(FADE_TO_BLACK))
+        .on_hover_text(format!(
+            "Master down to 0% over {secs:.0} seconds; move the fader to stop it"
+        ))
+        .on_disabled_hover_text(BLACK_ALREADY)
+        .clicked()
+    {
+        let now = editor.sources.time();
+        editor.fade_master_to_black(now);
+        ui.close();
+    }
+    let back = editor.master_fade.restore.unwrap_or(1.0);
+    if ui
+        .add_enabled((back - master).abs() > 1e-9, egui::Button::new(FADE_BACK))
+        .on_hover_text(format!(
+            "Master back up over {secs:.0} seconds to where it was before it faded to black"
+        ))
+        .on_disabled_hover_text(BACK_ALREADY)
+        .clicked()
+    {
+        let now = editor.sources.time();
+        editor.fade_master_back(now);
+        ui.close();
+    }
 }
 
 /// Blackout menu's Hold Wall item, named apart from the output menu's "Hold Wall".
@@ -554,6 +675,100 @@ mod tests {
     }
 
     #[test]
+    fn an_ambient_piece_defaults_to_full_shown_and_not_a_backdrop() {
+        let mut p = demo_project();
+        let mut piece = lumap_core::project::Piece::new("glow", "wall-left", "grid");
+        piece.opacity = 0.3;
+        piece.visible = false;
+        piece.backdrop = true;
+        let mut layer = lumap_core::project::PieceLayer::new("layer-1", "grid");
+        layer.opacity = 0.2;
+        piece.layers.push(layer);
+        p.ambient.pieces.push(piece);
+        let d = |key: &str| param_default(&p, &format!("/ambient/piece/glow/{key}"));
+        assert!((num(d("opacity")) - 1.0).abs() < 1e-9);
+        assert_eq!(d("visible"), Some(ParamValue::Bool(true)));
+        assert_eq!(d("backdrop"), Some(ParamValue::Bool(false)));
+        assert!((num(d("layer/layer-1/opacity")) - 1.0).abs() < 1e-9);
+        assert_eq!(d("layer/nobody/opacity"), None);
+        assert_eq!(d("blend"), None);
+        assert_eq!(param_default(&p, "/ambient/piece/nobody/opacity"), None);
+        // The scene's own level still comes from a fresh show.
+        assert!((num(param_default(&p, "/ambient/level")) - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_banner_a_pet_a_widget_and_the_panels_default_to_a_fresh_source_of_their_kind() {
+        use lumap_core::project::{BannerLook, PictureFrame, Source, WidgetConfig};
+        let mut p = demo_project();
+        let mut add = |id: &str, kind: SourceKind| {
+            p.sources.push(Source {
+                id: id.into(),
+                kind,
+            });
+        };
+        add(
+            "banner",
+            SourceKind::Notifications {
+                speed: 7.0,
+                color: [0.1; 4],
+                passes: 5,
+                wide: 9.0,
+                images: false,
+                image_peak: 0.1,
+                picture: PictureFrame::default(),
+                banner: BannerLook::default(),
+            },
+        );
+        let pet = lumap_core::pet::PetConfig {
+            scale: 0.4,
+            ..lumap_core::pet::PetConfig::default()
+        };
+        add("pet", SourceKind::Pet(pet));
+        let widget = WidgetConfig {
+            minutes: 50,
+            ..WidgetConfig::default()
+        };
+        add("timer", SourceKind::Widget(widget));
+        add(
+            "status",
+            SourceKind::DeviceStatus(lumap_core::project::DeviceStatus::default()),
+        );
+        add(
+            "playing",
+            SourceKind::NowPlaying(lumap_core::project::NowPlaying::default()),
+        );
+        let d = |a: &str| param_default(&p, a).and_then(|v| v.as_f64());
+        let near = |a: Option<f64>, b: f64| a.is_some_and(|a| (a - b).abs() < 1e-6);
+        assert!(near(d("/source/banner/speed"), 2.5));
+        assert!(near(d("/source/banner/passes"), 2.0));
+        assert!(near(d("/source/banner/wide"), 4.0));
+        assert!(near(
+            d("/source/banner/image_peak"),
+            f64::from(lumap_core::project::NOTICE_IMAGE_PEAK)
+        ));
+        // Words and switches of a fresh source are not something to go back to.
+        assert_eq!(param_default(&p, "/source/banner/images"), None);
+        assert!(near(
+            d("/source/pet/scale"),
+            lumap_core::pet::PetConfig::default().scale
+        ));
+        assert!(near(
+            d("/source/timer/minutes"),
+            f64::from(WidgetConfig::default().minutes)
+        ));
+        assert_eq!(param_default(&p, "/source/timer/title"), None);
+        assert!(near(
+            d("/source/status/peak"),
+            f64::from(lumap_core::project::STATUS_PEAK)
+        ));
+        assert!(near(
+            d("/source/playing/peak"),
+            f64::from(lumap_core::project::NOW_PLAYING_PEAK)
+        ));
+    }
+
+    #[test]
     fn values_are_shown_the_way_their_control_shows_them() {
         assert_eq!(shown(&ParamValue::Number(1.0), plain), "1.00");
         assert_eq!(shown(&ParamValue::Bool(true), plain), "On");
@@ -594,6 +809,8 @@ mod tests {
             STOP_CAMERA_LEARN,
             COPY_OSC,
             MASTER_TO_BLACK,
+            FADE_TO_BLACK,
+            FADE_BACK,
             TOGGLE_BLACKOUT,
             OPEN_PLACED,
             IDENTIFY_ALL,

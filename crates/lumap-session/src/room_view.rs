@@ -98,6 +98,34 @@ pub fn audience_preview_photo(scan: &ScanData) -> Option<(&str, &Gray)> {
         .map(|(id, aux)| (id.as_str(), &aux.white))
 }
 
+/// A source handed to the editor's sources with a token: while the show's sources keep it,
+/// the token's count says so.
+struct Held {
+    inner: Box<dyn lumap_sources::FrameSource>,
+    _alive: Arc<()>,
+}
+
+impl lumap_sources::FrameSource for Held {
+    fn frame(&mut self, t: f64) -> Option<Arc<lumap_sources::Frame>> {
+        self.inner.frame(t)
+    }
+    fn is_live(&self) -> bool {
+        self.inner.is_live()
+    }
+    fn rests(&self) -> bool {
+        self.inner.rests()
+    }
+    fn rest(&mut self, t: f64) {
+        self.inner.rest(t);
+    }
+    fn set_playback(&mut self, playback: &lumap_core::project::Playback) {
+        self.inner.set_playback(playback);
+    }
+    fn configure(&mut self, kind: &SourceKind) {
+        self.inner.configure(kind);
+    }
+}
+
 /// What has been handed to the editor's sources, so it is only done again when a scan or the
 /// sources change.
 #[derive(Default)]
@@ -107,8 +135,10 @@ pub struct RoomViews {
     /// By output: the scan its mesh was built from, and how many cells it drew and left out
     /// at depth steps.
     meshes: HashMap<String, (Arc<ScanData>, usize, usize)>,
-    /// By room-edges source: the projector and scan its picture came from.
-    edges: HashMap<String, (String, Arc<ScanData>)>,
+    /// By room-edges source: the projector and scan its picture came from, and a token its
+    /// live source holds, so a source the show's sources were gone through without touching
+    /// is known to be still there.
+    edges: HashMap<String, (String, Arc<ScanData>, Arc<()>)>,
     /// The edges found in each projector's scan.
     found: HashMap<String, (Arc<ScanData>, Arc<Gray>)>,
 }
@@ -118,7 +148,10 @@ impl RoomViews {
     pub fn sync(&mut self, editor: &mut Editor) {
         if self.epoch != Some(editor.sources_epoch) {
             self.meshes.clear();
-            self.edges.clear();
+            // A room-edges source that came through untouched still draws (it holds its
+            // token) and keeps going; one that was opened again is attached anew below.
+            self.edges
+                .retain(|_, (_, _, alive)| Arc::strong_count(alive) > 1);
             self.epoch = Some(editor.sources_epoch);
         }
         let any_view = editor
@@ -173,7 +206,7 @@ impl RoomViews {
         self.edges.retain(|id, _| wanted.iter().any(|w| &w.0 == id));
         for (id, projector, color, speed) in wanted {
             let scan = editor.scans.get(&projector);
-            let had = self.edges.get(&id).is_some_and(|(p, s)| {
+            let had = self.edges.get(&id).is_some_and(|(p, s, _)| {
                 *p == projector && scan.as_ref().is_some_and(|n| Arc::ptr_eq(s, n))
             });
             if had {
@@ -193,20 +226,24 @@ impl RoomViews {
                 continue;
             };
             let lines = self.lines(&projector, &scan);
+            let alive = Arc::new(());
             editor.sources.insert(
                 id.clone(),
-                Box::new(RoomEdgesSource::new(
-                    lines.width,
-                    lines.height,
-                    &lines.data,
-                    color,
-                    speed,
-                )),
+                Box::new(Held {
+                    inner: Box::new(RoomEdgesSource::new(
+                        lines.width,
+                        lines.height,
+                        &lines.data,
+                        color,
+                        speed,
+                    )),
+                    _alive: Arc::clone(&alive),
+                }),
             );
-            self.edges.insert(id, (projector, scan));
+            self.edges.insert(id, (projector, scan, alive));
         }
         self.found
-            .retain(|p, _| self.edges.values().any(|(q, _)| q == p));
+            .retain(|p, _| self.edges.values().any(|(q, _, _)| q == p));
     }
 
     /// The edges in a projector's scan, found once per scan.
@@ -432,6 +469,13 @@ mod tests {
         // Nothing changed: nothing is made again.
         views.sync(&mut e);
         assert!(Arc::ptr_eq(&mesh, e.sources.room_mesh("left").unwrap()));
+        // An unrelated reload leaves the running edges source alone: its picture is still
+        // the one it drew, not taken away by a new source put in its place.
+        let drawn = Arc::clone(e.sources.frame(&edges).unwrap());
+        e.reload_sources();
+        views.sync(&mut e);
+        let kept = e.sources.frame(&edges).unwrap();
+        assert!(Arc::ptr_eq(&drawn, kept));
         // Incremental source reloads keep existing room meshes intact; clearing one re-feeds it.
         e.reload_sources();
         assert!(e.sources.room_mesh("left").is_some());

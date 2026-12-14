@@ -261,7 +261,12 @@ impl Editor {
         let fired = self.rules.engine.trigger_one(&rule, sample.clone(), now_s);
         let now = Instant::now();
         self.rules.last_fired_ui.insert(fired.rule_id.clone(), now);
+        // A tested rule acts as a rule, not as a person: without this its own first action (an
+        // atmosphere that dims the room, say) counted as a hand on the scene, the manual
+        // override began, and the rule's next actions were refused by it.
+        let was = std::mem::replace(&mut self.rules.dispatching, true);
         self.execute_rule_actions(&fired, now_s, now);
+        self.rules.dispatching = was;
         if let Some(n) = sample {
             self.rules.recent.push_front(NotificationRecord {
                 topic: n.topic,

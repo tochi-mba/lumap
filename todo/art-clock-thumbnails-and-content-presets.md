@@ -8,4 +8,4 @@ files: [crates/lumap-app/src/editor/panels/steps/content_widgets.rs, docs/images
 depends: []
 added: 2026-12-14
 ---
-The four art clock faces (Words, Split flap, Sun horizon, Bauhaus) are in the Ambient piece menu and the Clock face combo, but not in the content library's widget presets (WidgetPreset, whose count a UI test pins at 16), and no doc screenshot shows them. Add presets with a good colour and glow for each (Split flap and Bauhaus wide on a shelf), update the count test, and rerun render_doc_screenshots. Done: each face can be dropped from the library and docs/images shows one.
+Rerun the ignored `render_doc_screenshots` UI test (DX12 locally) so `docs/images` shows the art clocks: the four art faces (Word clock, Split flap clock, Sun horizon clock, Bauhaus clock) are now Content Library widget presets (`WidgetPreset` in `crates/lumap-app/src/editor/panels/steps/content_widgets.rs`), but no committed doc screenshot shows them. Done: the regenerated images are committed and at least one shows an art clock tile or an art clock on the wall.

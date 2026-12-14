@@ -71,7 +71,9 @@ impl DeadZoneReason {
     }
 }
 
-/// Rectangular keep-out region in normalised projector coordinates (`[x, y, width, height]` in `0..1`).
+/// Keep-out region in normalised projector coordinates: a rectangle (`[x, y, width, height]` in
+/// `0..1`), and optionally the true outline inside it (a blocked surface's tilted quad or curved
+/// edge), so blocking a surface does not also block the bare wall round it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DeadZone {
@@ -79,10 +81,14 @@ pub struct DeadZone {
     pub id: String,
     /// Human-readable label shown on the canvas & in lists.
     pub label: String,
-    /// Normalised `[x, y, w, h]` (top-left origin).
+    /// Normalised `[x, y, w, h]` (top-left origin); the outline's bounding box when it has one.
     pub rect: [f32; 4],
     /// Why this area is off-limits.
     pub reason: DeadZoneReason,
+    /// Outline polygon in order round the edge (normalised). With fewer than three points the
+    /// rectangle is the zone.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub outline: Vec<[f32; 2]>,
 }
 
 impl Default for DeadZone {
@@ -92,19 +98,30 @@ impl Default for DeadZone {
             label: "Dead zone".into(),
             rect: [0.0, 0.0, 0.2, 0.2],
             reason: DeadZoneReason::UserBlocked,
+            outline: Vec::new(),
         }
     }
 }
 
 impl DeadZone {
-    /// True if normalised point `(x, y)` lies inside this rectangle.
+    /// True when the zone is its outline rather than its rectangle.
+    #[must_use]
+    pub fn has_outline(&self) -> bool {
+        self.outline.len() >= 3
+    }
+
+    /// True if normalised point `(x, y)` lies inside this zone: inside its outline when it has
+    /// one, inside its rectangle otherwise.
     #[must_use]
     pub fn contains(&self, x: f32, y: f32) -> bool {
         let [rx, ry, rw, rh] = self.rect;
-        rw > 0.0 && rh > 0.0 && x >= rx && x <= rx + rw && y >= ry && y <= ry + rh
+        let in_rect = rw > 0.0 && rh > 0.0 && x >= rx && x <= rx + rw && y >= ry && y <= ry + rh;
+        in_rect && (!self.has_outline() || super::safe_map::polygon_contains(&self.outline, x, y))
     }
 
     /// True if the screen centered at `(cx, cy)` with `size = [w, h]` overlaps this dead zone.
+    /// With an outline: when a corner or the centre of the screen is inside it, or one of its
+    /// points is inside the screen.
     #[must_use]
     pub fn overlaps_centered(&self, cx: f32, cy: f32, size: [f32; 2]) -> bool {
         let [rx, ry, rw, rh] = self.rect;
@@ -113,7 +130,35 @@ impl DeadZone {
         }
         let hw = size[0].max(0.02) * 0.5;
         let hh = size[1].max(0.02) * 0.5;
-        cx + hw > rx && cx - hw < rx + rw && cy + hh > ry && cy - hh < ry + rh
+        let boxes_meet = cx + hw > rx && cx - hw < rx + rw && cy + hh > ry && cy - hh < ry + rh;
+        if !boxes_meet || !self.has_outline() {
+            return boxes_meet;
+        }
+        let probes = [
+            [cx, cy],
+            [cx - hw, cy - hh],
+            [cx + hw, cy - hh],
+            [cx + hw, cy + hh],
+            [cx - hw, cy + hh],
+        ];
+        probes.iter().any(|p| self.contains(p[0], p[1]))
+            || self
+                .outline
+                .iter()
+                .any(|p| (p[0] - cx).abs() < hw && (p[1] - cy).abs() < hh)
+    }
+
+    /// Moves or resizes the zone's rectangle to `rect`, carrying its outline along (each point
+    /// keeps its place relative to the rectangle).
+    pub fn set_rect(&mut self, rect: [f32; 4]) {
+        let old = self.rect;
+        if old[2] > 0.0 && old[3] > 0.0 {
+            for p in &mut self.outline {
+                p[0] = rect[0] + (p[0] - old[0]) / old[2] * rect[2];
+                p[1] = rect[1] + (p[1] - old[1]) / old[3] * rect[3];
+            }
+        }
+        self.rect = rect;
     }
 }
 
@@ -359,5 +404,58 @@ impl CompanionVisionConfig {
         self.width = self.width.clamp(160, 1920);
         self.height = self.height.clamp(90, 1080);
         self
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    fn diamond() -> DeadZone {
+        DeadZone {
+            rect: [0.2, 0.2, 0.4, 0.4],
+            outline: vec![[0.4, 0.2], [0.6, 0.4], [0.4, 0.6], [0.2, 0.4]],
+            ..DeadZone::default()
+        }
+    }
+
+    #[test]
+    fn an_outlined_zone_keeps_out_its_outline_not_its_box() {
+        let z = diamond();
+        assert!(z.has_outline());
+        assert!(z.contains(0.4, 0.4));
+        // Inside the box, outside the diamond.
+        assert!(!z.contains(0.22, 0.22));
+        assert!(!z.contains(0.58, 0.58));
+        // A plain rectangle is all of its box.
+        let plain = DeadZone {
+            rect: z.rect,
+            ..DeadZone::default()
+        };
+        assert!(!plain.has_outline() && plain.contains(0.22, 0.22));
+        // A small screen in the box's corner misses the diamond; one on its middle does not.
+        assert!(!z.overlaps_centered(0.23, 0.23, [0.04, 0.04]));
+        assert!(plain.overlaps_centered(0.23, 0.23, [0.04, 0.04]));
+        assert!(z.overlaps_centered(0.4, 0.4, [0.04, 0.04]));
+        // A screen bigger than the diamond, round it: a point of the diamond is inside it.
+        assert!(z.overlaps_centered(0.4, 0.4, [0.5, 0.5]));
+        assert!(!z.overlaps_centered(0.9, 0.9, [0.04, 0.04]));
+    }
+
+    #[test]
+    fn moving_and_resizing_carries_the_outline() {
+        let mut z = diamond();
+        z.set_rect([0.4, 0.2, 0.4, 0.4]);
+        assert!((z.outline[0][0] - 0.6).abs() < 1e-6 && (z.outline[0][1] - 0.2).abs() < 1e-6);
+        z.set_rect([0.4, 0.2, 0.2, 0.8]);
+        // The diamond's right point stays at the box's right edge and halfway down.
+        assert!((z.outline[1][0] - 0.6).abs() < 1e-6 && (z.outline[1][1] - 0.6).abs() < 1e-6);
+        assert!(z.contains(0.5, 0.6) && !z.contains(0.42, 0.25));
+        // Old files have no outline and keep reading as rectangles.
+        let old: DeadZone =
+            serde_json::from_str(r#"{"id":"w","label":"Window","rect":[0,0,0.5,0.5]}"#).unwrap();
+        assert!(old.outline.is_empty() && old.contains(0.1, 0.1));
+        assert!(!serde_json::to_string(&old).unwrap().contains("outline"));
     }
 }

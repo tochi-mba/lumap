@@ -15,6 +15,12 @@ pub const FORGET: &str = "Forget this control";
 pub const RESET_SENSITIVITY: &str = "Reset its sensitivity";
 /// Deletes a camera zone, as its "Delete zone" does.
 pub const DELETE_ZONE: &str = "Delete this zone";
+/// The zone menu's name field.
+pub const NEW_ZONE_NAME: &str = "New zone name";
+/// Renames the zone to what is typed in [`NEW_ZONE_NAME`].
+pub const RENAME_ZONE: &str = "Rename this zone";
+/// Fires what is learned for the zone, as motion in it would.
+pub const TEST_FIRE: &str = "Test fire this zone";
 
 /// Why "Press it once" is greyed out for a mapping in `mode`, or `None` when it can press.
 #[must_use]
@@ -109,6 +115,29 @@ pub fn zone(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
         });
         ui.close();
     }
+    let tied = editor
+        .project
+        .camera
+        .map
+        .mappings
+        .iter()
+        .filter(|m| matches!(&m.key, lumap_core::cammap::CamKey::Zone { zone } if zone == id))
+        .count();
+    if ui
+        .button(TEST_FIRE)
+        .on_hover_text(format!(
+            "Fire what is learned for it ({tied} tied) and its rules, as if someone walked \
+             through it"
+        ))
+        .clicked()
+    {
+        let now = editor.sources.time();
+        editor.test_fire_zone(id, now);
+        ui.close();
+    }
+    if rename_zone_row(ui, editor, id) {
+        ui.close();
+    }
     ui.separator();
     if ui
         .button(RichText::new(DELETE_ZONE).color(crate::theme::LIVE))
@@ -124,6 +153,48 @@ pub fn zone(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
     }
 }
 
+/// The zone menu's name field and its button. True once the zone was renamed.
+fn rename_zone_row(ui: &mut egui::Ui, editor: &mut Editor, id: &str) -> bool {
+    let key = ui.make_persistent_id(("lumap-rename-zone", id));
+    let mut name: String = ui.data(|d| d.get_temp(key)).unwrap_or_default();
+    let live = editor.show_mode;
+    let mut renamed = false;
+    ui.add_enabled_ui(!live, |ui| {
+        ui.horizontal(|ui| {
+            let label = ui.label(NEW_ZONE_NAME);
+            let field = ui
+                .add(
+                    egui::TextEdit::singleline(&mut name)
+                        .desired_width(120.0)
+                        .hint_text(id),
+                )
+                .labelled_by(label.id)
+                .on_disabled_hover_text(LOCKED);
+            let enter = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let press = ui
+                .small_button(RENAME_ZONE)
+                .on_hover_text("Rename it and the camera ties and rules that name it, as one step")
+                .on_disabled_hover_text(LOCKED)
+                .clicked();
+            if (press || enter) && !name.trim().is_empty() {
+                match editor.rename_camera_zone(id, &name) {
+                    Ok(()) => renamed = true,
+                    Err(e) => editor.status = format!("could not rename zone {id}: {e}"),
+                }
+            }
+        });
+    });
+    if renamed {
+        ui.data_mut(|d| d.remove::<String>(key));
+    } else {
+        ui.data_mut(|d| d.insert_temp(key, name));
+    }
+    renamed
+}
+
+/// Why renaming a zone is greyed out.
+const LOCKED: &str = "The show is live: zones are renamed in the editor.";
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,5 +207,9 @@ mod tests {
         assert!(press_blocked(MidiMode::Button, true).is_some());
         assert_ne!(FORGET, "Forget");
         assert_ne!(DELETE_ZONE, "Delete zone");
+        for label in [NEW_ZONE_NAME, RENAME_ZONE, TEST_FIRE] {
+            assert!(label.is_ascii());
+            assert_ne!(label, "Delete zone");
+        }
     }
 }

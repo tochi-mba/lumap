@@ -1,7 +1,7 @@
 // The phone remote's page, driven without a browser: what the tests beside this file stand on.
 //
-// remote.html is parsed into a small fake DOM, then remote.js and remote-ask.js run in it in
-// the order the page loads them. A fake clock, a fake event stream and a fake fetch stand in
+// remote.html is parsed into a small fake DOM, then remote.js, remote-companion.js and
+// remote-ask.js run in it in the order the page loads them. A fake clock, a fake event stream and a fake fetch stand in
 // for time and for lumap, so every test is exact and none waits.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,8 +15,22 @@ const asset = name => fs.readFileSync(
 export const HTML = asset('remote.html');
 export const CSS = asset('remote.css');
 export const JS = asset('remote.js');
+export const COMPANION_JS = asset('remote-companion.js');
 export const ASK_JS = asset('remote-ask.js');
 export const TABS = ['show', 'room', 'companion', 'game', 'ask'];
+
+// Every style pack lumap-core has, `{name, label}` in its order, read from the Rust source so
+// a pack added there is one these tests expect on the page.
+const PACK_SOURCE = fs.readFileSync(
+  fileURLToPath(new URL('../../crates/lumap-core/src/style_pack.rs', import.meta.url)),
+  'utf8',
+);
+const between = (from, to) => PACK_SOURCE.slice(PACK_SOURCE.indexOf(from), PACK_SOURCE.indexOf(to));
+const arms = text => new Map([...text.matchAll(/Self::(\w+) => "([^"]+)"/g)].map(m => [m[1], m[2]]));
+const PACK_NAMES = arms(between('pub const fn name(self)', 'pub const fn label(self)'));
+const PACK_LABELS = arms(between('pub const fn label(self)', 'pub fn parse('));
+export const STYLE_PACKS = [...between('pub const ALL', 'pub const fn name(self)').matchAll(/Self::(\w+),/g)]
+  .map(([, variant]) => ({ name: PACK_NAMES.get(variant), label: PACK_LABELS.get(variant) }));
 
 // ---- a DOM just big enough for the page ----------------------------------------------
 
@@ -293,6 +307,7 @@ export function showState(over = {}) {
     },
     game: { active: true, builtin: true, score: 420, lives: 3, wave: 2, waiting_launch: false, game_over: false },
     assistant: assistant(),
+    style_packs: STYLE_PACKS,
     ...over,
   };
 }
@@ -308,7 +323,7 @@ export function load(options = {}) {
   const net = { down: false, state: showState(), replies: new Map() };
   const answers = { confirm: true };
   const seen = {
-    vibrations: [], wake: [], sentinels: [], confirms: [], replaced: [], recognitions: [], sensors: [],
+    vibrations: [], wake: [], sentinels: [], confirms: [], replaced: [], recognitions: [], sensors: [], videos: [],
   };
   const heard = { document: new Map(), window: new Map() };
   const listen = map => (type, listener) => {
@@ -401,12 +416,30 @@ export function load(options = {}) {
     };
   };
 
+  // A <video> plays when asked (a phone lets a muted clip play from a tap) and says so.
+  class FakeVideo extends El {
+    constructor() {
+      super('video');
+      this.paused = true;
+      seen.videos.push(this);
+    }
+
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+
+    pause() {
+      this.paused = true;
+    }
+  }
+
   const document = {
     hidden: false,
     body,
     getElementById: id => descendants(root).find(el => el.id === id) || null,
     querySelectorAll: selector => select(root, selector),
-    createElement: tag => new El(tag),
+    createElement: tag => (tag === 'video' ? new FakeVideo() : new El(tag)),
     addEventListener: listen(heard.document),
   };
   const navigator = { language: 'en-GB' };
@@ -454,6 +487,7 @@ export function load(options = {}) {
   if (options.sensor) sandbox.AmbientLightSensor = FakeSensor;
   const context = vm.createContext(sandbox);
   vm.runInContext(JS, context, { filename: 'remote.js' });
+  vm.runInContext(COMPANION_JS, context, { filename: 'remote-companion.js' });
   vm.runInContext(ASK_JS, context, { filename: 'remote-ask.js' });
 
   const $ = id => {

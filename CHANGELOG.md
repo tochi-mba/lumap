@@ -16,7 +16,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   parks a task that `next` must not hand out, `set` changes a priority, status, area or title,
   `note` leaves a dated line on a task, and `check` refuses near-twin areas.
 
-## [0.13.0] - 2026-12-13
+## [0.13.0] - 2026-12-14
 
 ### Added
 - **Unified Room Calibration Studio & Scan Isolation (Phase 4)**:
@@ -120,6 +120,38 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Four art clock faces. Words is a word clock: eleven letters by ten with the words of the time lit to the five minutes and a corner dot for each minute past. Split flap puts the hours, minutes and seconds on dim tiles with a hinge that flip over in 180 ms. Sun horizon shows today's arc of daylight for the show's place (worked out offline) with the sun or moon on it and the time underneath. Bauhaus is a Swiss poster: an oversized hour, a hairline cross, a quarter-circle hour wedge, a minute bar and a seconds sweep. Split flap and Bauhaus can go wide. Every face drops its faint marks in a bright room. Clocks now have live addresses: `/source/<id>/face`, `seconds`, `hours24`, `wide`, `glow` and `color/r|g|b|a`. Three new style packs: Horology, Cinema (warm tungsten with no blue) and Synthwave.
 
+- Master and Blackout menus: *Fade master to black* and *Fade master back*, a 3 s ramp on the show clock that stops when the fader is touched.
+
+- The parameter menu (Reset, Copy OSC path, Learn MIDI) on the ambient level, piece opacity, visible and backdrop, layer opacity, and the banner, glow, pet, illusion, status and now-playing sliders; Reset goes to a fresh source's defaults.
+
+- Camera zones: Rename (renames everything tied to the zone, as one undo step) and Test fire. The companion's dead zones get Rename and Delete. A song's menu gets *Listen to this song again*, which keeps what was already heard in the other songs.
+
+- Phone remote: Pause/Resume and a position bar to scrub the show (Full and Show links); the Room tab shows what presence sees, the manual override's line and Resume Auto (Full and Room links).
+- The phone remote can rewrite a Message board on the wall (`POST /api/widget/message`; the Show and Full links may, the Room link may not), its style pack menu lists every pack lumap has, and after the first tap the phone's screen stays on, over plain Wi-Fi too.
+- While the Co-Pilot waits for approval, the surfaces its step would change are drawn as a translucent ghost in place on the Map canvas and the Stage view: signal for added or changed, live for removed.
+- The MCP `show` and `studio` profiles gain `lumap_preview`: ask what a command would do (the verdict, the change line by line, the outline of each touched surface) without changing the show, its undo history or its unsaved flag.
+- When Mote roams every ledge it leaps in an arc across the gaps between them instead of walking through the air.
+- A song's right-click menu has *Rebuild cues on this track*: it makes only that song's cues again, to what was heard in it now, and leaves the other songs' cues and your own as they are (one undo step).
+- *Delete this take* on a take's right-click menu asks first: the dialog names the film and its size, says it cannot be undone, keeps *Keep it* as the default, and deletes the take's beat cut only when you tick it. A take that is being recorded or cut cannot be deleted.
+- The controller card's right-click menu sets the role of the controller you opened it on (Player 1 to 4, Room lamp, Show remote, Off), with its current role ticked.
+- *Open last setlist* on the Show playlist card and in LIVE LOCK reopens the setlist you saved or opened last.
+- Every source colour is live at `/source/<id>/color/r`, `g`, `b` and `a`. Right-clicking a colour button resets it to a new source's colour in one undo step, or copies its four OSC paths.
+- A generator's inspector has *Move with the music*, with the parameter menu and a MIDI learn chip in Studio.
+- The Content Library offers the Word, Split flap, Sun horizon and Bauhaus clocks as live widgets; Split flap and Bauhaus are wide, for a shelf. Library tiles show clocks at a fixed moment, a full to-do list and a sample photo in the photo frame.
+- `cargo xtask check-docs` (in `cargo xtask ci` and CI's lint job) checks the documents' counts, the update and power defaults and the CLI command lists against the code, and validates every project snippet in the README, the guides and the site.
+- New guides: Workspaces and Perform (`docs/workspaces.md`), Camera vision (`docs/vision.md`), and Widgets, clocks and looks (`docs/widgets.md`). The installer now installs every user guide and the Unity and Godot starter packs.
+- Music played outside lumap moves audio-reactive looks through the Now Playing meter, room effects beat on a listened song's own beats and follow its bars, and the Audio scope draws sixteen frequency bands of what lumap's mixer plays.
+- `/lab/state` reports `perf`: the median, 95th and 99th percentile of recent frame times.
+- CI runs the phone remote's page tests, the Windows jobs run the video, sound and recording tests against the pinned ffmpeg the installer ships and the installer's update-in-place test, and there are property tests for lyrics, agendas, recording file names, settings and setlists, an accessibility check of every content inspector and dialog, and a scene-build time budget.
+- *Centre sticks* on the controller card: let go of the controller for a second and lumap learns where each stick rests and takes that off from then on, before the deadzone, so a worn stick no longer nudges the paddle by itself. The card notices a drifting stick by itself ("Left stick drifts (rests at +0.15)") and puts the button beside the warning. The rest is kept per controller on this computer.
+- Room Breaker difficulty (Chill, Normal, Arcade; `/game/difficulty`). Chill, the new default, starts the ball slower, caps its speed, speeds up only per wave, gives a wide paddle and five lives, draws a faint line where the ball will land, and eases the paddle along from the stick. Normal plays as before; Arcade is faster with a narrower paddle.
+- The living-room atmospheres use the new pieces. Sunlit loft has a sun horizon clock and your day's agenda, and its day and night looks follow each day's sunrise and sunset. Vinyl listening room has a turning vinyl platter and kinetic lyrics in the Horology style. Breath and sanctuary has a word clock and a coherent breath pacer. Studio telemetry has a Bauhaus clock, the System HUD and status tiles in the Synthwave style. Fireside and seasons has a split-flap clock and a habit grid in the Cinema style.
+- The room lamp's Paced breath and the breath rumble follow the Breath pacer on the wall (box, 4-7-8 or coherent), so the wall, lamp and controller breathe together. With no pacer on the wall, the lamp keeps its own 5.5 s breath.
+- The room lamp flashes once when a Status tiles badge turns to something that needs attention (never during a blackout).
+- The Day agenda honours cancelled repeats (EXDATE) and reads times in named time zones through the calendar file's own time-zone block, winter or summer time as on that date.
+- The System HUD shows a temperature on Windows without administrator rights where the machine has an ACPI thermal zone, and reads processor, memory, graphics and disk on macOS.
+- Audio-reactive looks move to music played in other apps while a Now Playing widget is on screen and lumap's own music is silent.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
@@ -156,6 +188,22 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A copy of an automation gets its own id; before, it shared the original's.
 
 - A click on the Ambient room canvas's chips (clocks, bars, looks, sounds) did nothing; a long piece name in Ambient ran under its brightness slider, which took the clicks and right-clicks meant for the name.
+
+- The Ambient and Interactive panel's hidden scroll bar took clicks meant for controls at its right edge (layer Remove, the piece inspector's Done, the day strip's last cell).
+- A rule tried with its *Test* button acts as a rule, not as a person: its first action (an
+  atmosphere that dims the room, say) no longer starts the manual override that then refused
+  the rule's own next actions.
+- A Photo frame's folder and a To-do, Day agenda or lyrics file are read in the background: a slow disk or a sleeping network drive no longer freezes the wall.
+- *Block surface* on a tilted or curved surface keeps the companion off the surface's own outline only, not its whole bounding box, so the bare wall around it stays usable.
+- No scroll bar covers the right edge of a panel any more: every scroll area's bar sits beside its content, so controls laid at a panel's right edge take a click.
+- The widget inspector's Minutes, Seconds per photo and brightness cap sliders have the right-click parameter menu, and so has the Clock glow slider.
+- The manual, README, site and portfolio card describe lumap as it is: five workspaces instead of four steps, 61 generator patterns in nine groups, the five-tab phone remote, every CLI command, the real update and power defaults, today's scan button names, and which camera pictures can leave the computer.
+- The Ambient panel no longer creeps wider frame by frame: the Atmospheres cards were four pixels wider than the panel, which kept growing and moved its controls out from under a click.
+- The scan's *Switch camera* menu has an accessible name; workflow actions are pinned to exact commits; the coverage gate enforces the promised 85 % and prints each crate's coverage.
+- The controller card lit a stick and printed its value without the deadzone, so a resting stick looked pushed; it now shows the value the game reads, with the raw value small beside it. *Controller connected* no longer draws underneath the source pill at narrow widths.
+- Changing a parameter of a whole-room effect from the command palette, the Co-Pilot or the parameter menu changes every projector's copy, as one undo step.
+- Room-edges sources keep running when other sources are reloaded, instead of being attached again.
+- The photographic scenes (Astrolabe vault, Kyoto window, Abyssal hallway, Orbital airlock, Paper forest, Stop-motion village) no longer allocate a new light layer every frame.
 
 ## [0.12.0] - 2026-12-13
 

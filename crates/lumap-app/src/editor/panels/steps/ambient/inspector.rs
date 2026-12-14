@@ -70,21 +70,35 @@ pub(super) fn show(ui: &mut egui::Ui, editor: &mut Editor) {
 fn look_row(ui: &mut egui::Ui, editor: &mut Editor, piece: &Piece) {
     ui.horizontal_wrapped(|ui| {
         let mut visible = piece.visible;
-        if ui
+        let r = ui
             .checkbox(&mut visible, "Piece visible")
-            .on_hover_text("Hide it without taking it out (/ambient/piece/<id>/visible).")
-            .changed()
-        {
+            .on_hover_text("Hide it without taking it out (/ambient/piece/<id>/visible).");
+        if r.changed() {
             edit(editor, &piece.id, |p| p.visible = visible);
         }
+        let address = format!("/ambient/piece/{}/visible", piece.id);
+        crate::editor::panels::param_menu::param_menu(
+            &r,
+            editor,
+            &address,
+            None,
+            crate::editor::panels::param_menu::plain,
+        );
         let mut backdrop = piece.backdrop;
-        if ui
+        let r = ui
             .checkbox(&mut backdrop, "Piece backdrop")
-            .on_hover_text("Clears behind clocks, banners and panels that share its surface.")
-            .changed()
-        {
+            .on_hover_text("Clears behind clocks, banners and panels that share its surface.");
+        if r.changed() {
             edit(editor, &piece.id, |p| p.backdrop = backdrop);
         }
+        let address = format!("/ambient/piece/{}/backdrop", piece.id);
+        crate::editor::panels::param_menu::param_menu(
+            &r,
+            editor,
+            &address,
+            None,
+            crate::editor::panels::param_menu::plain,
+        );
         let mut blend = piece.blend_mode;
         egui::ComboBox::from_label("Piece blend")
             .selected_text(blend_label(blend))
@@ -313,7 +327,14 @@ fn layer_row(ui: &mut egui::Ui, editor: &mut Editor, piece: &Piece, layer: &Piec
             )
             .labelled_by(r.id)
             .on_hover_text("How strong this layer is over the piece");
-        if s.changed() {
+        crate::editor::panels::param_menu::param_menu(
+            &s,
+            editor,
+            &format!("/ambient/piece/{}/layer/{}/opacity", piece.id, layer.id),
+            Some((0.0, 1.0)),
+            crate::editor::panels::steps::surface_values::percent_text,
+        );
+        if crate::editor::panels::param_menu::moved(&s) {
             set(editor, false, &|l| {
                 l.opacity = (pct / 100.0).clamp(0.0, 1.0);
             });

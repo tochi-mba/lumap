@@ -2,7 +2,8 @@
 //! palette, Perform or the LIVE LOCK console.
 //!
 //! An atmosphere is a look behind everything (a backdrop that clears behind text; a day look
-//! and a night look, or the season drifting over it, for the living-room suites), a few
+//! and a night look on the sun's hours, or the season drifting over it, for the living-room
+//! suites), a few
 //! widgets (a clock, what is playing, the room's devices, a panel), the room lamp (a shade,
 //! how it follows the day and how it moves), a style pack and a built-in soundscape. What each
 //! is made of is in [`super::ambient_recipes`]. On a room mapped as one surface the widgets get
@@ -10,15 +11,13 @@
 //! go onto the others. It is one undo step, and it works live: a room that is always on is
 //! always live.
 
+use super::ambient_recipes::{day_and_night_spans, Backdrop, Placed, SEASON_LAYER};
 pub use super::ambient_recipes::{month_of_day, AmbientPreset, Season, When, PIECE_IDS};
-use super::ambient_recipes::{Backdrop, Placed, SEASON_LAYER};
 use super::Editor;
 use lumap_core::ambient::zones::{lay_out, Sharpness, Want};
 use lumap_core::geom::Vec2;
 use lumap_core::project::ambient_sound::PieceSound;
-use lumap_core::project::{
-    BlendMode, Hours, Piece, PieceLayer, Project, Source, SourceKind, OWN_SOURCE,
-};
+use lumap_core::project::{BlendMode, Piece, PieceLayer, Project, Source, SourceKind, OWN_SOURCE};
 use std::collections::HashMap;
 
 /// A piece showing a source made for it: the source goes in, replacing one of the same id.
@@ -39,8 +38,8 @@ fn look_kind(name: &str, fallback: [f32; 4]) -> SourceKind {
     )
 }
 
-/// Replaces the ambient scene of `p` with `preset`'s, on the surfaces `p` has, for a day in
-/// autumn with the sun up from 7 to 19 ([`When::default`]). See [`lay_atmosphere_when`].
+/// Replaces the ambient scene of `p` with `preset`'s, on the surfaces `p` has, in autumn
+/// ([`When::default`]). See [`lay_atmosphere_when`].
 #[cfg(test)]
 pub fn lay_atmosphere(
     p: &mut Project,
@@ -51,9 +50,10 @@ pub fn lay_atmosphere(
 }
 
 /// Replaces the ambient scene of `p` with `preset`'s, on the surfaces `p` has. `sharp` says
-/// where each surface (by id) is sharp; `when` gives the season and the hours of daylight. The
-/// scene is switched on to come between shows, and the room lamp takes the atmosphere's shade,
-/// mode and effect while it shows. Returns how many pieces it made.
+/// where each surface (by id) is sharp; `when` gives the season. The scene is switched on to
+/// come between shows (its hours following the sun when the atmosphere's do), and the room
+/// lamp takes the atmosphere's shade, mode and effect while it shows. Returns how many pieces
+/// it made.
 pub fn lay_atmosphere_when(
     p: &mut Project,
     preset: AmbientPreset,
@@ -70,6 +70,9 @@ pub fn lay_atmosphere_when(
     p.ambient.adapt_to_room_light = true;
     p.ambient.level = recipe.level;
     p.ambient.style_pack = Some(recipe.pack);
+    if recipe.by_the_sun {
+        p.ambient.sun_schedule = lumap_core::sun::SunSchedule::Solar;
+    }
     let lamp = &mut p.game.lightbar;
     lamp.ambient_lamp = recipe.lamp_mode;
     lamp.ambient_rgb = recipe.lamp;
@@ -131,7 +134,8 @@ pub fn lay_atmosphere_when(
 }
 
 /// The look behind everything on `surface`, with the atmosphere's `sound`: one piece, a day
-/// piece and a night piece on `when`'s hours, or one piece with the season as a layer over it.
+/// piece and a night piece (on the named parts of the day, so they follow the sun when the
+/// scene does), or one piece with the season as a layer over it.
 /// Returns how many pieces it made.
 #[allow(clippy::too_many_arguments)] // a recipe's backdrop, taken apart where it is laid
 fn lay_backdrop(
@@ -145,28 +149,22 @@ fn lay_backdrop(
 ) -> usize {
     let looks = backdrop.looks(when.season);
     let pieces = backdrop.pieces();
+    let (day, night) = day_and_night_spans();
     for (i, name) in looks.iter().take(pieces).enumerate() {
         let id = PIECE_IDS[i];
-        let hours = match (backdrop, i) {
-            (Backdrop::DayNight { .. }, 0) => Some(when.day),
-            (Backdrop::DayNight { .. }, _) => Some(Hours {
-                from: when.day.until,
-                until: when.day.from,
-            }),
-            _ => None,
+        let mut piece = Piece {
+            opacity,
+            blend_mode: BlendMode::Normal,
+            backdrop: true,
+            sound: sound.cloned(),
+            ..Piece::new(id, surface, &format!("{OWN_SOURCE}{id}"))
         };
-        put_own(
-            p,
-            Piece {
-                opacity,
-                blend_mode: BlendMode::Normal,
-                backdrop: true,
-                hours,
-                sound: sound.cloned(),
-                ..Piece::new(id, surface, &format!("{OWN_SOURCE}{id}"))
-            },
-            look_kind(name, fallback),
-        );
+        match (backdrop, i) {
+            (Backdrop::DayNight { .. }, 0) => piece.set_spans(&day),
+            (Backdrop::DayNight { .. }, _) => piece.set_spans(&night),
+            _ => {}
+        }
+        put_own(p, piece, look_kind(name, fallback));
     }
     if let (Backdrop::Seasonal(_), Some(season)) = (backdrop, looks.get(1)) {
         let source = format!("{OWN_SOURCE}{}-{SEASON_LAYER}", PIECE_IDS[0]);
@@ -265,9 +263,8 @@ impl Editor {
             .collect()
     }
 
-    /// The season here today and today's hours of daylight: the sun's own when the ambient
-    /// schedule follows the sun, else 7 to 19. South of the equator (by the room's location)
-    /// the seasons turn the other way.
+    /// The season here today. South of the equator (by the room's location) the seasons turn
+    /// the other way.
     #[must_use]
     pub fn atmosphere_when(&self) -> When {
         let secs = std::time::SystemTime::now()
@@ -280,18 +277,8 @@ impl Editor {
             .ambient
             .location
             .is_some_and(|l| l.latitude < 0.0);
-        let day = self
-            .today_sun()
-            .filter(|s| s.sunrise.is_finite() && s.sunset.is_finite())
-            .map(|s| Hours {
-                from: s.sunrise.rem_euclid(24.0),
-                until: s.sunset.rem_euclid(24.0),
-            })
-            .filter(|h| (h.until - h.from).rem_euclid(24.0) > 1.0)
-            .unwrap_or(When::default().day);
         When {
             season: Season::of_month(month_of_day(local_day), southern),
-            day,
         }
     }
 

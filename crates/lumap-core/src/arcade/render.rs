@@ -12,6 +12,7 @@
 //! beside it.
 
 use super::hud_font;
+use super::tuning::landing_x;
 use super::types::{Brick, SurfaceZone};
 use super::{PowerKind, RoomBreaker, BALL_RADIUS, CAPSULE_RADIUS, PADDLE_HALF_H, PADDLE_Y};
 
@@ -267,6 +268,9 @@ impl RoomBreaker {
         // What flies and what is read, anywhere on the stage.
         canvas.clip = None;
         self.draw_pieces(&mut canvas);
+        if self.tuning.landing_line {
+            self.draw_landing(&mut canvas);
+        }
         self.draw_balls(&mut canvas);
         self.draw_hud(&mut canvas, door_unlocked);
     }
@@ -381,6 +385,32 @@ impl RoomBreaker {
         canvas.quad(quad, (6.0 * unit).max(1.0), col, 0.35);
         canvas.quad(quad, 0.5, col, 1.0);
         canvas.outline(quad, (0.8 * unit).max(0.5), WHITE, 0.85);
+    }
+
+    /// A faint line from each falling ball to where it will cross the paddle's row, and a
+    /// faint ring there (Chill's aim help). A ball that will bounce off a side wall first gets
+    /// the ring alone.
+    fn draw_landing(&self, canvas: &mut Canvas<'_>) {
+        let unit = canvas.unit();
+        let row = PADDLE_Y - PADDLE_HALF_H - BALL_RADIUS;
+        let r = self.round(canvas, BALL_RADIUS * 1.4);
+        for b in self.balls.iter().filter(|b| !b.stuck) {
+            let Some(x) = landing_x(b.x, b.y, b.vx, b.vy, self.aspect) else {
+                continue;
+            };
+            let at = canvas.at([x, row]);
+            let straight = (b.x + b.vx * (row - b.y) / b.vy / self.aspect - x).abs() < 1e-4;
+            if straight {
+                canvas.line(
+                    canvas.at([b.x, b.y]),
+                    at,
+                    (0.6 * unit).max(0.5),
+                    WHITE,
+                    0.14,
+                );
+            }
+            canvas.ring(at, r, (0.8 * unit).max(0.5), WHITE, 0.4);
+        }
     }
 
     fn draw_balls(&self, canvas: &mut Canvas<'_>) {

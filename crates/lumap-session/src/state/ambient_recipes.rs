@@ -19,20 +19,21 @@ pub enum AmbientPreset {
     CalmNight,
     /// Rain on the glass behind a clock with digits and the devices; rain on the window.
     RainyDay,
-    /// Sun shafts by day and a nebula by night behind an orbit clock and the sun's times; the
-    /// lamp follows the day, and a morning breeze with birds.
+    /// Sun shafts by day and a nebula by night (on the sun's hours, each day) behind a sun
+    /// horizon clock and the day's agenda; the lamp follows the day, and a morning breeze with
+    /// birds.
     LivingLoft,
-    /// Ink flow behind what is playing and a clock with hands; the lamp glows with the music,
-    /// and no sound of its own over the record.
+    /// Ink flow behind a turning vinyl platter, the lyrics and a clock with hands; the lamp
+    /// glows with the music, and no sound of its own over the record.
     ListeningLounge,
-    /// A slow nebula behind a clock with hands and a line of words; the lamp breathes 5.5 s in
-    /// and 5.5 s out (the controller can feel each turn), over a tanpura drone.
+    /// A slow nebula behind a word clock and a breath pacer; the lamp breathes with the pacer
+    /// (5.5 s in, 5.5 s out) and the controller can feel each turn, over a tanpura drone.
     Sanctuary,
-    /// Topographic contours behind a pulse clock, a focus timer and the devices; a cool desk
-    /// lamp and a focus hum.
+    /// Topographic contours behind a Bauhaus clock, the computer's gauges and the home's status
+    /// tiles; a cool desk lamp that flashes when a tile needs eyes, and a focus hum.
     CommandStudio,
     /// Hearth embers with the season drifting over them (blossom, lanterns or frost) behind a
-    /// clock with digits and what is playing; a candle lamp and a fire.
+    /// split-flap clock, a habit grid and what is playing; a candle lamp and a fire.
     SeasonalHearth,
 }
 
@@ -42,8 +43,8 @@ pub(super) enum Widget {
     Clock(ClockFace),
     Music,
     Status,
-    /// One of the widget gallery's panels.
-    Panel(WidgetKind),
+    /// One of the widget gallery's panels, drawn in a look of its kind (empty for its first).
+    Panel(WidgetKind, &'static str),
 }
 
 /// One widget, how tall it is on its surface (0 to 1), how wide for its height, and where its
@@ -97,6 +98,9 @@ pub(super) struct Recipe {
     pub(super) breath_rumble: bool,
     pub(super) pack: StylePack,
     pub(super) sound: Option<Soundscape>,
+    /// The scene's hours follow the sun (its day and night looks keep to sunrise and sunset
+    /// each day, not the day it was put up).
+    pub(super) by_the_sun: bool,
 }
 
 /// What a recipe is unless it says otherwise: a fixed shade held steady, no sound.
@@ -112,10 +116,11 @@ const PLAIN: Recipe = Recipe {
     breath_rumble: false,
     pack: StylePack::Minimal,
     sound: None,
+    by_the_sun: false,
 };
 
 /// The ids an atmosphere's pieces have, the looks first.
-pub const PIECE_IDS: [&str; 8] = [
+pub const PIECE_IDS: [&str; 15] = [
     "atmo-look",
     "atmo-night",
     "atmo-clock",
@@ -124,6 +129,13 @@ pub const PIECE_IDS: [&str; 8] = [
     "atmo-sun",
     "atmo-words",
     "atmo-timer",
+    "atmo-agenda",
+    "atmo-scope",
+    "atmo-lyrics",
+    "atmo-breath",
+    "atmo-hud",
+    "atmo-tiles",
+    "atmo-habit",
 ];
 
 /// The id of the layer that carries the season over a look.
@@ -168,12 +180,12 @@ impl AmbientPreset {
             Self::CalmNight => "Stars, an orbit clock, a violet lamp, a night garden.",
             Self::RainyDay => "Rain on the glass, a clock with digits, devices, the rain.",
             Self::LivingLoft => {
-                "Sun shafts by day, a nebula by night, the sun's times, a morning breeze."
+                "Sun shafts by day, a nebula by night, a sun clock, your day, a morning breeze."
             }
-            Self::ListeningLounge => "Ink flow, what is playing, a lamp that glows with the music.",
-            Self::Sanctuary => "A slow nebula, words, a lamp to breathe with, a tanpura.",
-            Self::CommandStudio => "Contours, a pulse clock, a focus timer, devices, a hum.",
-            Self::SeasonalHearth => "Embers with the season over them, a clock, a candle lamp.",
+            Self::ListeningLounge => "Ink flow, a vinyl platter, lyrics, a lamp that glows along.",
+            Self::Sanctuary => "A slow nebula, a word clock, a pacer the lamp breathes with.",
+            Self::CommandStudio => "Contours, a Bauhaus clock, gauges, status tiles, a hum.",
+            Self::SeasonalHearth => "Embers with the season over them, a split-flap clock, habits.",
         }
     }
 
@@ -239,6 +251,7 @@ impl AmbientPreset {
     }
 
     /// The living-room suites: more than one look, a lamp that moves.
+    #[allow(clippy::too_many_lines)] // one recipe a suite, side by side
     fn suite(self) -> Recipe {
         match self {
             Self::LivingLoft => Recipe {
@@ -249,8 +262,18 @@ impl AmbientPreset {
                 fallback: [1.0, 0.85, 0.6, 1.0],
                 look_opacity: 0.7,
                 widgets: &[
-                    (Widget::Clock(ClockFace::Orbit), 0.34, 1.0, [0.78, 0.3]),
-                    (Widget::Panel(WidgetKind::MoonSun), 0.18, 2.0, [0.24, 0.8]),
+                    (
+                        Widget::Clock(ClockFace::SolarHorizon),
+                        0.34,
+                        1.0,
+                        [0.78, 0.3],
+                    ),
+                    (
+                        Widget::Panel(WidgetKind::DayAgenda, ""),
+                        0.24,
+                        1.56,
+                        [0.26, 0.74],
+                    ),
                 ],
                 level: 0.85,
                 lamp: [255, 214, 160],
@@ -259,13 +282,25 @@ impl AmbientPreset {
                 breath_rumble: false,
                 pack: StylePack::Gallery,
                 sound: Some(Soundscape::MorningWind),
+                by_the_sun: true,
             },
             Self::ListeningLounge => Recipe {
                 backdrop: Backdrop::One("Ink flow"),
                 fallback: [0.15, 0.1, 0.25, 1.0],
                 look_opacity: 0.6,
                 widgets: &[
-                    (Widget::Music, 0.22, 3.2, [0.5, 0.72]),
+                    (
+                        Widget::Panel(WidgetKind::AudioScope, "vinyl"),
+                        0.3,
+                        1.56,
+                        [0.3, 0.68],
+                    ),
+                    (
+                        Widget::Panel(WidgetKind::KineticType, ""),
+                        0.2,
+                        2.5,
+                        [0.72, 0.74],
+                    ),
                     (Widget::Clock(ClockFace::Analog), 0.26, 1.0, [0.82, 0.26]),
                 ],
                 level: 0.75,
@@ -273,16 +308,22 @@ impl AmbientPreset {
                 lamp_mode: AmbientLampMode::Fixed,
                 effect: LampEffect::AudioPulse,
                 breath_rumble: false,
-                pack: StylePack::Gallery,
+                pack: StylePack::Horology,
                 sound: None,
+                by_the_sun: false,
             },
             Self::Sanctuary => Recipe {
                 backdrop: Backdrop::One("Solar nebula"),
                 fallback: [0.1, 0.08, 0.2, 1.0],
                 look_opacity: 0.5,
                 widgets: &[
-                    (Widget::Clock(ClockFace::Analog), 0.26, 1.0, [0.5, 0.36]),
-                    (Widget::Panel(WidgetKind::QuoteOfDay), 0.16, 4.0, [0.5, 0.8]),
+                    (Widget::Clock(ClockFace::Word), 0.28, 1.0, [0.26, 0.4]),
+                    (
+                        Widget::Panel(WidgetKind::BreathPacer, "coherent"),
+                        0.34,
+                        1.56,
+                        [0.68, 0.6],
+                    ),
                 ],
                 level: 0.6,
                 lamp: [90, 200, 180],
@@ -291,35 +332,48 @@ impl AmbientPreset {
                 breath_rumble: true,
                 pack: StylePack::Organic,
                 sound: Some(Soundscape::Tanpura),
+                by_the_sun: false,
             },
             Self::CommandStudio => Recipe {
                 backdrop: Backdrop::One("Topo contours"),
                 fallback: [0.05, 0.15, 0.2, 1.0],
                 look_opacity: 0.35,
                 widgets: &[
-                    (Widget::Clock(ClockFace::Pulse), 0.3, 1.0, [0.2, 0.3]),
+                    (Widget::Clock(ClockFace::Bauhaus), 0.3, 1.0, [0.18, 0.3]),
                     (
-                        Widget::Panel(WidgetKind::TimerPomodoro),
-                        0.24,
-                        1.6,
-                        [0.78, 0.32],
+                        Widget::Panel(WidgetKind::SystemHud, ""),
+                        0.28,
+                        1.56,
+                        [0.72, 0.28],
                     ),
-                    (Widget::Status, 0.1, 3.5, [0.5, 0.9]),
+                    (
+                        Widget::Panel(WidgetKind::StatusTiles, ""),
+                        0.3,
+                        1.56,
+                        [0.5, 0.74],
+                    ),
                 ],
                 level: 0.9,
                 lamp: [220, 235, 255],
                 lamp_mode: AmbientLampMode::Fixed,
                 effect: LampEffect::Solid,
                 breath_rumble: false,
-                pack: StylePack::Neon,
+                pack: StylePack::Synthwave,
                 sound: Some(Soundscape::Focus),
+                by_the_sun: false,
             },
             _ => Recipe {
                 backdrop: Backdrop::Seasonal("Hearth embers"),
                 fallback: [1.0, 0.45, 0.15, 1.0],
                 look_opacity: 0.9,
                 widgets: &[
-                    (Widget::Clock(ClockFace::Digital), 0.24, 2.4, [0.5, 0.24]),
+                    (Widget::Clock(ClockFace::SplitFlip), 0.24, 2.4, [0.5, 0.22]),
+                    (
+                        Widget::Panel(WidgetKind::HabitGrid, ""),
+                        0.22,
+                        1.56,
+                        [0.2, 0.56],
+                    ),
                     (Widget::Music, 0.14, 3.2, [0.5, 0.86]),
                 ],
                 level: 0.8,
@@ -327,8 +381,9 @@ impl AmbientPreset {
                 lamp_mode: AmbientLampMode::Fixed,
                 effect: LampEffect::Candle,
                 breath_rumble: false,
-                pack: StylePack::Organic,
+                pack: StylePack::Cinema,
                 sound: Some(Soundscape::Hearth),
+                by_the_sun: false,
             },
         }
     }
@@ -371,9 +426,18 @@ impl Widget {
             Self::Clock(_) => PIECE_IDS[2],
             Self::Music => PIECE_IDS[3],
             Self::Status => PIECE_IDS[4],
-            Self::Panel(WidgetKind::MoonSun) => PIECE_IDS[5],
-            Self::Panel(WidgetKind::QuoteOfDay) => PIECE_IDS[6],
-            Self::Panel(_) => PIECE_IDS[7],
+            Self::Panel(kind, _) => match kind {
+                WidgetKind::MoonSun => PIECE_IDS[5],
+                WidgetKind::QuoteOfDay => PIECE_IDS[6],
+                WidgetKind::DayAgenda => PIECE_IDS[8],
+                WidgetKind::AudioScope => PIECE_IDS[9],
+                WidgetKind::KineticType => PIECE_IDS[10],
+                WidgetKind::BreathPacer => PIECE_IDS[11],
+                WidgetKind::SystemHud => PIECE_IDS[12],
+                WidgetKind::StatusTiles => PIECE_IDS[13],
+                WidgetKind::HabitGrid => PIECE_IDS[14],
+                _ => PIECE_IDS[7],
+            },
         }
     }
 
@@ -386,7 +450,8 @@ impl Widget {
                 hours24: true,
                 color: [1.0; 4],
                 glow: 0.0,
-                wide: face == ClockFace::Digital,
+                // Digits always go wide; another face that can, when its place is wide.
+                wide: face == ClockFace::Digital || (face.can_go_wide() && wide >= 2.0),
             },
             Self::Music => SourceKind::NowPlaying(NowPlaying {
                 wide: wide as f32,
@@ -396,7 +461,15 @@ impl Widget {
                 wide: wide as f32,
                 ..DeviceStatus::default()
             }),
-            Self::Panel(kind) => SourceKind::Widget(WidgetConfig::preset(kind)),
+            Self::Panel(kind, mode) => {
+                let mut cfg = WidgetConfig::preset(kind);
+                if !mode.is_empty() {
+                    cfg.mode = mode.to_string();
+                }
+                // A place much wider than tall gets the wide drawing.
+                cfg.wide = wide >= 2.2;
+                SourceKind::Widget(cfg)
+            }
         }
     }
 }
@@ -455,23 +528,33 @@ pub fn month_of_day(days: i64) -> u32 {
     (if mp < 10 { mp + 3 } else { mp - 9 }) as u32
 }
 
-/// When an atmosphere is put up: the season, and the hours of daylight a day look keeps to.
+/// When an atmosphere is put up: the season.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct When {
     /// The season now.
     pub season: Season,
-    /// From sunrise to sunset.
-    pub day: Hours,
 }
 
 impl Default for When {
     fn default() -> Self {
         Self {
             season: Season::Autumn,
-            day: Hours {
-                from: 7.0,
-                until: 19.0,
-            },
         }
     }
+}
+
+/// The named parts of the day a day look keeps to (morning to golden hour: sunrise to sunset
+/// when the scene follows the sun) and the ones its night look keeps to (dusk to dawn). Kept by
+/// name, they are worked out from each day's sun as it comes.
+pub(super) fn day_and_night_spans() -> (Vec<Hours>, Vec<Hours>) {
+    let hours = |names: &[&str]| -> Vec<Hours> {
+        names
+            .iter()
+            .filter_map(|n| lumap_core::project::day_part(n).map(|p| p.hours))
+            .collect()
+    };
+    (
+        hours(&["morning", "midday", "afternoon", "golden"]),
+        hours(&["dusk", "evening", "night", "dawn"]),
+    )
 }

@@ -64,6 +64,14 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
                 ))
         })
         .inner;
+    super::super::param_menu::param_menu(
+        &peak_resp,
+        editor,
+        &format!("/source/{id}/peak"),
+        Some((0.0, 1.0)),
+        super::super::param_menu::plain,
+    );
+    super::super::param_menu::hold(&peak_resp, &mut d.peak, now.peak);
     let continuous =
         peak_resp.changed() || color_resp.as_ref().is_some_and(egui::Response::changed);
     let discrete_changed = d != *now && !continuous;
@@ -73,5 +81,6 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
     finish_drag(editor, &peak_resp);
     if let Some(cr) = &color_resp {
         finish_drag(editor, cr);
+        super::super::param_menu::colour_menu(cr, editor, id);
     }
 }

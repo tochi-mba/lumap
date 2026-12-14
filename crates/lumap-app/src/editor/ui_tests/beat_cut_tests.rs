@@ -157,3 +157,49 @@ fn a_cut_under_way_can_be_cancelled_and_leaves_nothing() {
         .collect();
     assert_eq!(left.len(), 2, "only the take and its beat map: {left:?}");
 }
+
+#[test]
+fn a_take_is_deleted_only_after_the_dialog_is_confirmed() {
+    use super::context_menu_tests::{item, right_click_at};
+    use crate::editor::panels::confirm_delete;
+    use crate::editor::panels::steps::{music_menus, record_cut};
+    let (mut h, _fake, dir, film) = studio();
+    click(&mut h, HEADER);
+    settle(&mut h);
+    let line = record_cut::film_label(&film);
+    let open_menu = |h: &mut Harness<'static, LumapApp>| {
+        h.get_by_label(&line).scroll_to_me();
+        h.run_steps(6);
+        let at = h.get_by_label(&line).rect().center();
+        right_click_at(h, at);
+        item(h, music_menus::DELETE_TAKE);
+    };
+
+    // The dialog names the take's film and says it cannot be undone; keeping it keeps it.
+    open_menu(&mut h);
+    assert!(h.query_by_label("Delete Take 01?").is_some());
+    assert!(h.query_by_label("Dream - take 01.mp4").is_some());
+    assert!(h.query_by_label(confirm_delete::NO_UNDO).is_some());
+    assert!(
+        h.query_by_label(record_cut::DELETE_CUT_TOO).is_none(),
+        "no cut"
+    );
+    click(&mut h, confirm_delete::CANCEL);
+    assert!(h.state().panels.cut.delete.is_none());
+    assert!(film.is_file());
+    assert!(h.query_by_label(confirm_delete::NO_UNDO).is_none());
+
+    // Confirmed, the film and its beat map go and the takes list is read again.
+    open_menu(&mut h);
+    click(&mut h, confirm_delete::DELETE);
+    settle(&mut h);
+    assert!(!film.is_file());
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    assert!(h.state().panels.cut.takes.is_empty());
+    assert!(h
+        .query_by_label_contains("No takes of this show yet")
+        .is_some());
+    assert!(h
+        .query_by_label_contains("Take 01 is deleted (2 files).")
+        .is_some());
+}
