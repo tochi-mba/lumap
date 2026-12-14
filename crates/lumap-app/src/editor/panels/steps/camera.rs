@@ -152,7 +152,9 @@ fn card_body(
             problem.as_deref(),
             !names.is_empty(),
         ) {
-            super::super::scan::preflight::recovery_card(ui, &rec, &names, editor, hub, actions);
+            super::super::scan::preflight::recovery_card(
+                ui, &rec, &names, &device, editor, hub, actions,
+            );
         }
     }
     ui.horizontal_wrapped(|ui| {

@@ -6,10 +6,12 @@ use super::Editor;
 use lumap_core::geom::Vec2;
 use lumap_core::project::FaceAnchor;
 use lumap_core::warp::WarpKind;
+use lumap_vision::correspondence::Correspondence;
 use lumap_vision::follow::{
     apply_refit_shift, classify_slide, propose_redesign, CandidateFace, RedesignProposal,
     SlideVerdict,
 };
+use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 /// Periodic background check interval while an ambient scene is running.
@@ -41,6 +43,134 @@ pub struct MovedAlert {
 pub struct FollowWatch {
     /// Next check instant when ambient is active and scanned projectors are open.
     pub next_check: Option<Instant>,
+    /// Which projector's turn it is to be checked (counts up; taken modulo how many there are).
+    pub turn: usize,
+    /// Per projector, the scan (its address in memory) and the slide its surfaces already
+    /// follow, in projector pixels.
+    pub followed: HashMap<String, (usize, (f64, f64))>,
+    /// The slide an alert stands for (projector, scan, slide): settled once the alert is
+    /// answered, whichever way.
+    pub pending: Option<(String, usize, (f64, f64))>,
+}
+
+impl FollowWatch {
+    /// True when a quiet check is due: `active` while the ambient scene is on the wall. The
+    /// first check comes [`WATCH_EVERY`] after the scene came up, and the next that long after
+    /// each; a scene that goes away starts the wait again.
+    pub fn due(&mut self, active: bool, now: Instant) -> bool {
+        if !active {
+            self.next_check = None;
+            return false;
+        }
+        match self.next_check {
+            None => {
+                self.next_check = Some(now + WATCH_EVERY);
+                false
+            }
+            Some(at) if now >= at => {
+                self.next_check = Some(now + WATCH_EVERY);
+                true
+            }
+            Some(_) => false,
+        }
+    }
+
+    /// The part of a measured `total` slide of `projector` (projector pixels, against the scan
+    /// `scan_id` names) not already followed: a check measures against the scan, and the
+    /// surfaces were moved once already for what an earlier check found.
+    #[must_use]
+    pub fn unfollowed(&self, projector: &str, scan_id: usize, total: (f64, f64)) -> (f64, f64) {
+        match self.followed.get(projector) {
+            Some(&(id, (dx, dy))) if id == scan_id => (total.0 - dx, total.1 - dy),
+            _ => total,
+        }
+    }
+
+    /// Remembers that `projector`'s surfaces now follow a `total` slide against scan `scan_id`.
+    pub fn followed_now(&mut self, projector: &str, scan_id: usize, total: (f64, f64)) {
+        self.followed
+            .insert(projector.to_string(), (scan_id, total));
+    }
+}
+
+/// How far `projector`'s picture slid in its own pixels (`out` is its size), from how far its
+/// light moved in the camera's picture (`dx_cam`, `dy_cam`): the scan's camera-to-projector map
+/// `corr`, differenced across the box it lights (`lit`), turns one into the other. `None` when
+/// the map has nothing to measure with there.
+#[must_use]
+pub fn projector_slide(
+    corr: &Correspondence,
+    lit: Option<[u32; 4]>,
+    dx_cam: f64,
+    dy_cam: f64,
+    out: (u32, u32),
+) -> Option<(f64, f64)> {
+    const STEP: u32 = 4;
+    let [left, top, right, bottom] = lit.unwrap_or([0, 0, corr.cam_w, corr.cam_h]);
+    let stride = (right.saturating_sub(left).max(bottom.saturating_sub(top)) / 24).max(1) as usize;
+    let (mut xx, mut xy, mut yx, mut yy, mut n) = (0.0, 0.0, 0.0, 0.0, 0u32);
+    let step = f64::from(STEP);
+    for y in (top..bottom).step_by(stride) {
+        for x in (left..right).step_by(stride) {
+            let (Some(p), Some(across), Some(down)) =
+                (corr.get(x, y), corr.get(x + STEP, y), corr.get(x, y + STEP))
+            else {
+                continue;
+            };
+            xx += (across.x - p.x) / step;
+            yx += (across.y - p.y) / step;
+            xy += (down.x - p.x) / step;
+            yy += (down.y - p.y) / step;
+            n += 1;
+        }
+    }
+    if n == 0 {
+        return None;
+    }
+    let n = f64::from(n);
+    let (xx, xy, yx, yy) = (xx / n, xy / n, yx / n, yy / n);
+    let sx = f64::from(out.0) / f64::from(corr.proj_w.max(1));
+    let sy = f64::from(out.1) / f64::from(corr.proj_h.max(1));
+    Some((
+        (xx * dx_cam + xy * dy_cam) * sx,
+        (yx * dx_cam + yy * dy_cam) * sy,
+    ))
+}
+
+/// The anchored surfaces of `projector` (a room face, or a piece of the ambient scene) whose
+/// middle a slide of `(dx_proj, dy_proj)` projector pixels pushes off its picture: their faces
+/// are no longer lit, so moving them back cannot follow the room. Named by their face,
+/// or by the surface when it has none.
+#[must_use]
+pub fn fallen_faces(editor: &Editor, projector: &str, dx_proj: f64, dy_proj: f64) -> Vec<String> {
+    let Some(out) = editor.project.output(projector) else {
+        return Vec::new();
+    };
+    let sx = dx_proj / f64::from(out.width.max(1));
+    let sy = dy_proj / f64::from(out.height.max(1));
+    let p = &editor.project;
+    p.surfaces
+        .iter()
+        .filter(|s| s.output == projector)
+        .filter(|s| s.face_anchor.is_some() || p.ambient.pieces.iter().any(|pc| pc.surface == s.id))
+        .filter(|s| {
+            let corners = match &s.warp {
+                WarpKind::Quad(q) => q.corners,
+                WarpKind::Bezier(b) => b.outer_quad().corners,
+            };
+            // Where its middle lands now: off the picture, the face is gone from it.
+            let (x, y) = corners
+                .iter()
+                .fold((0.0, 0.0), |(x, y), c| (x + c.x / 4.0, y + c.y / 4.0));
+            let (x, y) = (x - sx, y - sy);
+            !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y)
+        })
+        .map(|s| {
+            s.face_anchor
+                .as_ref()
+                .map_or_else(|| s.id.clone(), |a| a.name.clone())
+        })
+        .collect()
 }
 
 /// Outcome of evaluating a projector's slide during ambient follow.
@@ -282,4 +412,110 @@ pub fn apply_redesign(editor: &mut Editor, alert: &MovedAlert) {
         }
     });
     editor.status = format!("Redesigned {} ambient placement(s)", proposals.len());
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::project::{demo_project, Piece};
+    use lumap_core::warp::Quad;
+
+    #[test]
+    fn a_check_is_due_every_few_minutes_while_the_scene_is_up() {
+        let mut w = FollowWatch::default();
+        let t0 = Instant::now();
+        // Not before the scene has been up a while, and not at all while it is away.
+        assert!(!w.due(true, t0));
+        assert!(!w.due(true, t0 + WATCH_EVERY / 2));
+        assert!(w.due(true, t0 + WATCH_EVERY));
+        assert!(!w.due(true, t0 + WATCH_EVERY + Duration::from_secs(1)));
+        assert!(!w.due(false, t0 + WATCH_EVERY * 3));
+        assert_eq!(
+            w.next_check, None,
+            "the scene went away: the wait starts again"
+        );
+        assert!(!w.due(true, t0 + WATCH_EVERY * 3));
+        assert!(w.due(true, t0 + WATCH_EVERY * 4));
+    }
+
+    #[test]
+    fn a_slide_already_followed_is_not_followed_twice() {
+        let mut w = FollowWatch::default();
+        assert_eq!(w.unfollowed("left", 1, (12.0, -3.0)), (12.0, -3.0));
+        w.followed_now("left", 1, (12.0, -3.0));
+        assert_eq!(w.unfollowed("left", 1, (12.0, -3.0)), (0.0, 0.0));
+        assert_eq!(w.unfollowed("left", 1, (15.0, -3.0)), (3.0, 0.0));
+        // A new scan measures from scratch; another projector has followed nothing.
+        assert_eq!(w.unfollowed("left", 2, (15.0, -3.0)), (15.0, -3.0));
+        assert_eq!(w.unfollowed("right", 1, (4.0, 0.0)), (4.0, 0.0));
+    }
+
+    /// A map that lights camera pixels 40..160 across and 20..100 down with a 160 by 90
+    /// projector: 4/3 projector pixels a camera pixel across, 9/8 down.
+    fn linear_map() -> Correspondence {
+        let (cw, ch) = (200u32, 120u32);
+        let mut proj = vec![[f32::NAN; 2]; (cw * ch) as usize];
+        for y in 20..100 {
+            for x in 40..160 {
+                proj[(y * cw + x) as usize] =
+                    [(x - 40) as f32 * 4.0 / 3.0, (y - 20) as f32 * 9.0 / 8.0];
+            }
+        }
+        Correspondence {
+            cam_w: cw,
+            cam_h: ch,
+            proj_w: 160,
+            proj_h: 90,
+            proj,
+            confidence: vec![255; (cw * ch) as usize],
+            band: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_slide_in_the_camera_is_turned_into_projector_pixels_through_the_scan() {
+        let corr = linear_map();
+        let lit = Some([40, 20, 160, 100]);
+        let (dx, dy) = projector_slide(&corr, lit, 9.0, -4.0, (160, 90)).unwrap();
+        assert!((dx - 12.0).abs() < 1e-3, "{dx}");
+        assert!((dy + 4.5).abs() < 1e-3, "{dy}");
+        // The projector's own size scales it to the output's pixels.
+        let (dx, _) = projector_slide(&corr, lit, 9.0, 0.0, (1920, 1080)).unwrap();
+        assert!((dx - 144.0).abs() < 1e-2, "{dx}");
+        // Nothing mapped there: nothing to measure with.
+        assert!(projector_slide(&corr, Some([0, 0, 30, 10]), 9.0, 0.0, (160, 90)).is_none());
+    }
+
+    fn editor_with_a_piece() -> Editor {
+        let mut p = demo_project();
+        let src = p.sources[0].id.clone();
+        let s = p.surfaces.iter_mut().find(|s| s.id == "wall-left").unwrap();
+        s.warp = WarpKind::Quad(Quad {
+            corners: [
+                Vec2::new(0.8, 0.4),
+                Vec2::new(0.95, 0.4),
+                Vec2::new(0.95, 0.6),
+                Vec2::new(0.8, 0.6),
+            ],
+        });
+        p.ambient.put(Piece::new("leaves", "wall-left", &src));
+        Editor::new(p, None)
+    }
+
+    #[test]
+    fn a_face_whose_middle_leaves_the_picture_has_fallen() {
+        let e = editor_with_a_piece();
+        // Its middle is at 0.875 across: 1920 * 0.1 px to the left keeps it on the picture.
+        assert!(fallen_faces(&e, "left", 192.0, 0.0).is_empty());
+        assert!(fallen_faces(&e, "left", 0.0, 300.0).is_empty());
+        // Pushed right by more than the eighth left, it is off.
+        assert_eq!(
+            fallen_faces(&e, "left", -300.0, 0.0),
+            vec!["wall-left".to_string()]
+        );
+        // Another projector's surfaces are not looked at.
+        assert!(fallen_faces(&e, "right", -300.0, 0.0).is_empty());
+        assert!(fallen_faces(&e, "nowhere", -300.0, 0.0).is_empty());
+    }
 }
