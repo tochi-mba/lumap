@@ -187,6 +187,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - No scroll bar covers the right edge of a panel any more: every scroll area's bar sits beside its content, so controls laid at a panel's right edge take a click.
 - The widget inspector's Minutes, Seconds per photo and brightness cap sliders have the right-click parameter menu, and so has the Clock glow slider.
 - The manual, README, site and portfolio card describe lumap as it is: five workspaces instead of four steps, 61 generator patterns in nine groups, the five-tab phone remote, every CLI command, the real update and power defaults, today's scan button names, and which camera pictures can leave the computer.
+- The Ambient panel no longer creeps wider frame by frame: the Atmospheres cards were four pixels wider than the panel, which kept growing and moved its controls out from under a click.
 
 ## [0.12.0] - 2026-12-13
 
