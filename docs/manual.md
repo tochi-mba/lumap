@@ -129,11 +129,12 @@ drive them.
 Where two projectors overlap, each must fade out across the overlap so the light adds up to
 one projector's worth.
 
-1. Place both outputs (section 1) so their rectangles overlap on the desktop by the amount
+1. Place both projectors (section 1) so their rectangles overlap on the desktop by the amount
    the projectors actually overlap on the wall.
 2. Press **Suggest blends** in Rig's right panel (with no projector selected). lumap sets
-   left/right (or top/bottom) blend widths from the overlap; with one projector there is no
-   neighbour, so nothing changes, and the projector's *Edge blending* starts folded away.
+   left/right (or top/bottom) blend widths from the overlap. Until two projectors are placed the
+   button is greyed out, and hovering it says why: "Blends need two projectors that overlap".
+   With one projector the projector's *Edge blending* starts folded away.
 3. In each projector's *Calibration*, set **Test pattern** to *Blend check (white)*: flat
    white, so any band or seam is the blend's fault. Adjust the widths and curves until the seam
    is invisible. The graph under the sliders draws this projector fading out across the overlap
@@ -329,8 +330,8 @@ Layout*.
 | *Full remote* | everything, including **Ask** | |
 | *Show operator* (`?role=show`) | cues, **GO**, blackout, master, outputs, surfaces, recording | room, companion, game, Ask |
 | *Room remote* (`?role=room`) | ambient, room lamp, notices, companion, blackout | cues, master, Ask |
-| *Guest remote* (`?role=guest`) | the room lamp and the game pad | everything else |
-| *Game pad* (`?role=game`) | the game pad | everything else |
+| *Guest remote* (`?role=guest`) | the room lamp, the game pad and its difficulty | everything else |
+| *Game pad* (`?role=game`) | the game pad and its difficulty | everything else |
 
 *Copy remote URL* puts the link on the clipboard for a message. The pairing PIN, typed into the page instead of scanning, always pairs the full remote. Stopping the remote makes new tokens, so every old link stops working.
 
@@ -341,12 +342,12 @@ Layout*.
 - **Show** (thumb bar: **GO**, **Stop fade**): master level, while a show runs **Pause show** / **Resume show** and a position bar to scrub it (`/cue/pause`, `/cue/resume`, `/cue/seek`), cue list with per-cue **GO**, plus enable toggles and level sliders for every projector output and mapped surface.
 - **Room** (thumb bar: ambient on or off, lamp on or off): **Hold on wall**, **Auto between shows**, what presence sees (Active, Greeting, Resting, Dark), the manual override's line with **Resume Auto** (`/ambient/resume`), ambient level, sound volume and style pack, **Room lamp** mode, effect, level and colour (the colour is sent as one value, `/lightbar/rgb`), and a quick **Automations** notice (`POST /api/notify`).
 - **Companion** (thumb bar: Companion on or off, *Clear card*): moods, quick speech (`Say`), cards, the wall pad to move it (dead zones shown), and a live view of what it sees.
-- **Game** (thumb bar: **Left**, **Launch**, **Right**): Room Breaker score, lives and wave, a paddle slider and *Restart game* (`POST /api/game/input`, forwarded over OSC for external games).
+- **Game** (thumb bar: **Left**, **Launch**, **Right**): Room Breaker score, lives and wave, the difficulty (**Chill**, **Normal**, **Arcade**; `/game/difficulty`, the same on every phone), a paddle slider and *Restart game* (`POST /api/game/input`, forwarded over OSC for external games).
 - **Ask** (thumb bar: **Stop**, **Undo**): the Claude room assistant. Type and press Enter, or tap a ready-made question. A spinner shows while it works, a bar shows the session's cost against its budget, and a notice says when the show is live and Claude can only look. A step that needs your approval says what it is and warns when it would send a camera photo; with photos turned off in lumap it can only be skipped. **Stop** ends the run, **Undo** takes back everything the last run changed (never during a show).
 
 **Hold to Blackout** sits at the right of the thumb bar on every tab but Game: hold it for a little over half a second to black out, and again to release. A brush does nothing, so the show cannot be blacked out from a pocket.
 
-On a phone the browser only offers some things to pages served over HTTPS, and lumap's remote is plain HTTP on your own network. So over Wi-Fi the page keeps the screen on by looping a silent clip from your first tap (the top bar says *Screen stays on*, or *Tap once to keep the screen on* until you tap), but *Hold to talk* does not appear on the Ask tab and the phone's light sensor is not read. A short vibration answers taps on Android; iPhones have none. The page can be added to the phone's home screen; opened from there it may ask for the pairing PIN once.
+On a phone the browser only offers some things to pages served over HTTPS, and lumap's remote is plain HTTP on your own network. Chrome still offers speech recognition to a plain page but cannot hear there, so the page hides *Hold to talk* unless it is secure. So over Wi-Fi the page keeps the screen on by looping a silent clip from your first tap (the top bar says *Screen stays on*, or *Tap once to keep the screen on* until you tap), but *Hold to talk* does not appear on the Ask tab and the phone's light sensor is not read. A short vibration answers taps on Android; iPhones have none. The page can be added to the phone's home screen; opened from there it may ask for the pairing PIN once.
 
 API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `POST /api/cue/go {id?}`, `POST /api/cue/stop {}`); POSTs must send `Content-Type: application/json` from the same origin, blocking cross-site tabs. `GET /api/v1/events` is the live connection: a `text/event-stream` that sends `state` once, then `patch` with only what changed, `ask` with the assistant's new steps, and `ping` every three seconds. Every request carries the link's token (the page keeps it in a cookie; scripts send `Authorization: Bearer <token>`), and each token is held to its role.
 

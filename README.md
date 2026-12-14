@@ -226,6 +226,8 @@ See `examples/two-projector-demo.lumap.toml` and `examples/atelier-room-game.lum
 
 - [Documentation Hub (Web)](https://tochi-mba.github.io/lumap/docs.html) — Quickstart, Scanning, Ambient, Game Dev Guide, Controllers & Haptics, AI Companion SDK, Automations, CLI & TOML reference
 - [Full Editor Manual](docs/manual.md)
+- [Troubleshooting](docs/troubleshooting.md), [System requirements](docs/requirements.md) and how to get help
+- [Glossary](docs/glossary.md) and [How to write a docs page](docs/STYLE.md)
 - [Workspaces and Perform](docs/workspaces.md), [Camera vision](docs/vision.md), [Widgets, clocks and looks](docs/widgets.md)
 - [Ambient](docs/ambient.md), [Automations](docs/automations.md), [Controllers](docs/controllers.md), [Recording and the beat cut](docs/recording.md)
 - [The Complete Game Kit](docs/game-dev-kit.md) and the [Godot starter](examples/godot-starter/README.md)

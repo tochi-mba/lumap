@@ -99,7 +99,7 @@
           <a href="#companion" data-doc-link><strong>06 · AI Companion SDK</strong><span>SafeMap, vision masks, Python/Node</span></a>
           <a href="#automations" data-doc-link><strong>07 · Automations &amp; Control</strong><span>Rules, Phone Remote, OSC, MIDI</span></a>
           <a href="#reference" data-doc-link><strong>08 · CLI, TOML &amp; Lab API</strong><span>Commands, shortcuts, schema, /lab</span></a>
-          <a href="#troubleshooting" data-doc-link><strong>09 · Show-Day Troubleshooting</strong><span>Bleed, DS4 colors, focus, drift</span></a>
+          <a href="#troubleshooting" data-doc-link><strong>09 · Show-Day Troubleshooting</strong><span>Nothing on the wall, video, camera, remote, drift</span></a>
         </nav>
       </aside>
 
@@ -480,28 +480,28 @@ warp = { kind = "quad", corners = [{ x = 0.08, y = 0.06 }, { x = 0.92, y = 0.08 
 
         <article class="docs-section" id="troubleshooting" data-doc-section>
           <p class="eyebrow signal">09 · Show-Day Rescue</p>
-          <h2>Troubleshooting &amp; Show-Day Checklist</h2>
-          <p>Common hardware and setup answers so nothing surprises you when doors open:</p>
+          <h2>Troubleshoot</h2>
+          <p>The five things operators run into most. Every symptom, with the exact message lumap shows, is on the <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md">troubleshooting page</a>; what the computer needs is on the <a href="https://github.com/tochi-mba/lumap/blob/main/docs/requirements.md">system requirements</a> page.</p>
           <div class="faq">
             <details open>
-              <summary>Projected game washes out the room with a grey rectangle instead of pure black</summary>
-              <p>Projectors emit light for every non-zero pixel. Verify Unity's Camera <strong>Clear Flags</strong> is set to <strong>Solid Color</strong> with <code>#000000</code> (all zero alpha/RGB) — avoid default skyboxes or dark-grey LUT lifts.</p>
+              <summary>Nothing on the wall</summary>
+              <p>Click the output pill on the right of the top bar: <em>Output: Off</em> means no projector window is open, so choose <strong>Show on wall</strong>. If the bar above the canvas says <em>BLACKOUT</em>, press <kbd>B</kbd>. Press <kbd>I</kbd> to flash each projector's name on its wall. <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md#nothing-on-the-wall">More</a>.</p>
             </details>
             <details>
-              <summary>DualShock 4 lightbar stays blue instead of showing Lumap or Room Lamp colours</summary>
-              <p>Open DS4Windows profile settings and set <strong>Lightbar Mode</strong> to <strong>Passthru</strong>. Keep DS4Windows' own optional OSC server/sender disabled (or off ports <code>9000</code>/<code>9001</code>) so lumap binds cleanly.</p>
+              <summary>A video will not play</summary>
+              <p>The inspector says <em>ffmpeg was not found, so this video cannot play.</em> Press <strong>Open Settings</strong> and point <strong>ffmpeg path</strong> at <code>ffmpeg.exe</code>, or reinstall lumap, which brings its own. <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md#a-video-will-not-play">More</a>.</p>
             </details>
             <details>
-              <summary>A projector or camera got bumped before the show starts</summary>
-              <p>Do not re-drag every corner by hand: run <strong>Check with the camera</strong> in the go-live check and press <strong>Re-align</strong> to flash reference frames and snap warps back automatically (if the camera only moved slightly, lumap compensates for that too).</p>
+              <summary>The camera will not start</summary>
+              <p>Close other apps that use the camera, check Windows' camera privacy setting (Settings, Privacy &amp; security, Camera), and keep a phone unlocked with its camera app open. Then press <strong>Retry camera</strong>. <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md#starting-the-camera-never-ends">More</a>.</p>
             </details>
             <details>
-              <summary>Text or AI Companion speech bubbles look blurry on a foreground surface</summary>
-              <p>Turn on <strong>Focus map</strong> and <strong>Room features</strong> in Design's <em>Overlays</em>: surfaces close to the lens or angled sharply report their minimum readable pixel height, and AI Companion's <code>SafeMap</code> automatically moves to the sharpest safe anchor.</p>
+              <summary>The phone remote's page will not open</summary>
+              <p>Put the phone on the same network as the computer, turn off any VPN, pick the right <strong>Remote network</strong> under <strong>Phone remote</strong>, and let lumap through Windows Firewall. <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md#the-phone-remotes-page-will-not-open">More</a>.</p>
             </details>
             <details>
-              <summary>Sharing a <code>.lumap.toml</code> file publicly or in git</summary>
-              <p>Run <code>lumap validate show.lumap.toml</code> before committing and strip any personal <code>[camera] device = "..."</code> line if sharing show files externally.</p>
+              <summary>A projector or camera got bumped before the show</summary>
+              <p>Do not re-drag every corner by hand: press <kbd>F10</kbd> and use <strong>Check with the camera</strong>, then <strong>Re-align</strong>. If only the camera moved, <strong>Re-align</strong> in the status bar moves the scans without projecting anything. <a href="https://github.com/tochi-mba/lumap/blob/main/docs/troubleshooting.md#a-projector-was-bumped">More</a>.</p>
             </details>
           </div>
         </article>
