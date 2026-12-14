@@ -1,12 +1,19 @@
 use super::*;
-use crate::editor::panels::steps::game::{DEV_SECTION, SPOUT_TOGGLE, STAGE_KIT, STREAM_VISION};
+use crate::editor::panels::steps::arcade_banner::{EXIT, MUTE_SFX, PAUSE, PAUSED_PILL, RESUME};
+use crate::editor::panels::steps::game::{
+    CONNECT_OWN_GAME, DEV_SECTION, PLAY_ROOM_BREAKER, SPOUT_TOGGLE, STREAM_VISION,
+};
+use crate::editor::panels::steps::game_dev_ui::{AUTO_SYNC, CLEAR_MONITOR, OSC_MONITOR};
+use crate::editor::panels::steps::game_kit::{
+    role_label, GAME_KIT, KIT_CLOSE, KIT_EXPORT, KIT_HDRP, KIT_TITLE,
+};
 use crate::editor::panels::steps::locate_ui::{Status, LOCATE};
 use lumap_core::game::GAME_SOURCE_ID;
 use lumap_sources::{Frame, StaticSource};
 use std::sync::Arc;
 
 #[test]
-fn the_game_card_toggles_mode_tracks_live_spout_and_exports_stage_kit() {
+fn the_game_card_toggles_mode_tracks_live_spout_and_exports_the_complete_game_kit() {
     let _settings = settings_guard();
     let dir = tempfile::tempdir().unwrap();
     let mut h = harness(Editor::new(demo_project(), None));
@@ -41,11 +48,58 @@ fn the_game_card_toggles_mode_tracks_live_spout_and_exports_stage_kit() {
     assert!(h.query_by_label("Live").is_some());
     assert!(h.query_by_label_contains("Receiving Spout").is_some());
 
-    // Export Stage Kit -> writes stage.json and stage_template.png via FakeDialogs.
-    click(&mut h, STAGE_KIT);
-    assert!(dir.path().join("stage.json").is_file());
-    assert!(dir.path().join("stage_template.png").is_file());
-    assert!(h.query_by_label_contains("Stage Kit saved to").is_some());
+    // The feed's size shows while the game's picture arrives.
+    assert!(h.query_by_label_contains("Feed 4x4").is_some());
+    // Auto-sync waits for a first export.
+    assert!(h.query_by_label(AUTO_SYNC).is_some());
+    click(&mut h, AUTO_SYNC);
+    assert!(!h.state().editor.game.dev.auto_sync);
+
+    // The Complete Game Kit dialog opens with every pack ticked and closes again.
+    click(&mut h, GAME_KIT);
+    assert!(h.query_by_label(KIT_TITLE).is_some());
+    click(&mut h, KIT_CLOSE);
+    assert!(h.state().panels.game_kit.is_none());
+
+    // Untick HDRP, make the logo a portal, export: stage.json v2, the template, the baked warps
+    // and the chosen starter packs land in the folder FakeDialogs picks.
+    click(&mut h, GAME_KIT);
+    click(&mut h, KIT_HDRP);
+    click(&mut h, &role_label("logo"));
+    click(&mut h, "portal");
+    assert_eq!(h.state().editor.project.game.surface_role("logo"), "portal");
+    click(&mut h, KIT_EXPORT);
+    for rel in [
+        "stage.json",
+        "stage_template.png",
+        "baked_warp.json",
+        "warp_left.png",
+        "blend_right.png",
+        "unity/LumapStage.cs",
+        "unity/builtin/LumapBakedWarp.shader",
+        "unity/urp/LumapBakedWarpURP.shader",
+        "godot/lumap_baked_warp.gdshader",
+    ] {
+        assert!(dir.path().join(rel).is_file(), "{rel} missing");
+    }
+    assert!(!dir.path().join("unity/hdrp").exists());
+    let json = std::fs::read_to_string(dir.path().join("stage.json")).unwrap();
+    assert!(json.contains("\"portal\""));
+    assert!(h.state().panels.game_kit.is_none());
+    assert!(h.query_by_label_contains("Game kit saved to").is_some());
+    click(&mut h, AUTO_SYNC);
+    assert!(h.state().editor.game.dev.auto_sync);
+
+    // The OSC monitor lists what came in.
+    h.state_mut().editor.note_osc(
+        lumap_session::state::game_dev::OscDir::In,
+        "/game/rumble",
+        "\"brick\"".into(),
+    );
+    click(&mut h, OSC_MONITOR);
+    assert!(h.query_by_label_contains("/game/rumble").is_some());
+    click(&mut h, CLEAR_MONITOR);
+    assert!(h.query_by_label_contains("/game/rumble").is_none());
 
     // Toggle checkboxes.
     click(&mut h, "Keep game window focused");
@@ -162,7 +216,8 @@ fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
 #[test]
 fn the_automations_card_adds_ifttt_rule_and_triggers_rumble_on_notification() {
     let mut h = harness(Editor::new(demo_project(), None));
-    workspace(&mut h, "Interactive");
+    // Automations sit beside the Ambient studio, above the Room Lamp.
+    workspace(&mut h, "Ambient");
 
     click(&mut h, "+ Notify -> Rumble");
     assert_eq!(h.state().editor.project.rules.len(), 1);
@@ -188,7 +243,7 @@ fn room_breaker_launches_via_button_and_space_and_exits_when_applying_snow() {
     click(&mut h, "Play Room Breaker");
     assert!(h.state().editor.builtin_game_active());
     assert!(h.query_by_label("Launch ball").is_some());
-    assert!(h.query_by_label("Exit game").is_some());
+    assert!(h.query_by_label(EXIT).is_some());
 
     // Pressing Space launches the ball instead of activating a focused button (like Stop game).
     h.key_press(Key::Space);
@@ -202,10 +257,89 @@ fn room_breaker_launches_via_button_and_space_and_exits_when_applying_snow() {
         "Space must launch the waiting ball"
     );
 
-    // Switching to Design Library still shows the top Exit game bar, and applying Snow exits Game Mode.
+    // Switching to Design Library still shows the top Exit to wall bar, pauses the game, and
+    // applying Snow exits Game Mode.
     design_library(&mut h);
-    assert!(h.query_by_label("Exit game").is_some());
+    assert!(h.query_by_label(EXIT).is_some());
+    assert!(h.state().editor.builtin_game_paused());
+    assert!(h.query_by_label(PAUSED_PILL).is_some());
     click(&mut h, "Snow that settles");
     assert!(!h.state().editor.builtin_game_active());
     assert!(!h.state().editor.project.game.enabled);
+}
+
+#[test]
+fn the_play_banner_pauses_mutes_and_gives_the_wall_back() {
+    use crate::editor::state::stage::WallOwner;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    // The launcher offers each game as a tile with its own button.
+    assert!(h.query_by_label(CONNECT_OWN_GAME).is_some());
+    click(&mut h, PLAY_ROOM_BREAKER);
+    assert_eq!(h.state().editor.stage_state().owner, WallOwner::Arcade);
+    assert!(h.query_by_label_contains("Wave: 1").is_some());
+
+    click(&mut h, MUTE_SFX);
+    assert!(h.state().editor.game.sfx_muted);
+    click(&mut h, MUTE_SFX);
+    assert!(!h.state().editor.game.sfx_muted);
+
+    click(&mut h, PAUSE);
+    assert!(h.state().editor.builtin_game_paused());
+    let ticks = h.state().editor.game.ticks;
+    settle(&mut h);
+    assert_eq!(
+        h.state().editor.game.ticks,
+        ticks,
+        "a paused game is not stepped"
+    );
+    click(&mut h, RESUME);
+    assert!(!h.state().editor.builtin_game_paused());
+    settle(&mut h);
+    assert!(h.state().editor.game.ticks > ticks);
+
+    // A handle on the wall would sit over the game: none while it plays.
+    h.state_mut().editor.edit_on_wall = true;
+    assert!(!h.state().editor.edit_on_wall_active());
+
+    click(&mut h, EXIT);
+    assert!(!h.state().editor.builtin_game_active());
+    assert_eq!(h.state().editor.stage_state().owner, WallOwner::Show);
+    assert!(h.state().editor.edit_on_wall_active());
+    assert!(h.query_by_label(EXIT).is_none());
+    assert!(h.query_by_label(PLAY_ROOM_BREAKER).is_some());
+}
+
+#[test]
+fn dragging_on_the_canvas_steers_the_paddle() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, PLAY_ROOM_BREAKER);
+    let paddle = |h: &Harness<'static, LumapApp>| {
+        h.state()
+            .editor
+            .game
+            .arcade
+            .as_ref()
+            .unwrap()
+            .lock()
+            .unwrap()
+            .paddle_x()
+    };
+    let start = paddle(&h);
+    assert!((start - 0.5).abs() < 1e-3, "{start}");
+    // The canvas shows the left projector: its left edge is the stage's left end.
+    let rect = h.state().canvas.last_rect.unwrap();
+    let from = rect.lerp_inside(egui::vec2(0.5, 0.6));
+    let to = rect.lerp_inside(egui::vec2(0.05, 0.6));
+    drag(&mut h, from, to);
+    assert!(h.state().editor.game.last_manual_input.is_some());
+    let moved = paddle(&h);
+    assert!(moved < start - 0.01, "{start} -> {moved}");
+    assert!(
+        h.state().editor.builtin_game_active(),
+        "a drag does not end the game"
+    );
 }

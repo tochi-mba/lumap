@@ -93,7 +93,15 @@ fn the_music_heard_meanwhile_is_laid_under_the_film_before_the_recording_is_over
     assert_eq!(outcome.files, vec![file.clone()]);
     assert!(outcome.summary().ends_with("The show's music is in it."));
     assert!(std::fs::read(&file).unwrap().ends_with(FAKE_SOUND));
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    // Beside it only its beat map: the music's timeline in the film, for a beat cut. The film
+    // began a quarter of an hour into the music, less the camera's lag.
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    let map = beats::BeatMap::read(&file).unwrap();
+    assert!(map.sound);
+    assert_eq!(map.spans.len(), 1);
+    assert!(map.spans[0].film.abs() < 1e-9);
+    assert!(map.spans[0].music > 880.0 && map.spans[0].music < 900.0);
+    assert_eq!(map.clips.len(), 1);
     assert_eq!((rec.phase(), rec.sounding()), (Phase::Off, false));
     assert_eq!(rec.last().map(|l| &l.sound), Some(&Sound::Added));
     // What was laid under it: the song from where it was when the film began (a quarter of
@@ -145,7 +153,10 @@ fn when_the_music_cannot_be_added_the_silent_film_is_kept_and_the_reason_said() 
     let file = dir.path().join("Dream - take 01.mp4");
     assert_eq!(outcome.files, vec![file.clone()]);
     assert!(file.is_file() && !std::fs::read(&file).unwrap().ends_with(FAKE_SOUND));
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    // Its beat map says the film is silent, so a beat cut lays the songs under itself.
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    let map = beats::BeatMap::read(&file).unwrap();
+    assert!(!map.sound && !map.clips.is_empty());
     assert!(outcome
         .summary()
         .ends_with("The music could not be added (the disk is full), so the video is silent."));

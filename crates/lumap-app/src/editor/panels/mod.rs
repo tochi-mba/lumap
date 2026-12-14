@@ -131,12 +131,16 @@ pub struct Actions {
     pub export_mapping: bool,
     /// Import a mapping file via a file dialog onto the current show.
     pub import_mapping: bool,
-    /// Export the Game Mode Stage Kit (`stage.json` + `stage_template.png`).
-    pub export_stage_kit: bool,
+    /// Export the Complete Game Kit with these packs (asks for a folder).
+    pub export_game_kit: Option<lumap_session::stage_kit::KitPacks>,
     /// Pick an uploaded face image for the AI Companion.
     pub pick_companion_avatar: bool,
     /// Export the standardized `lumap.companion.v1` SDK bundle.
     pub export_companion_sdk: bool,
+    /// Pick an image for this part of the companion's animated face.
+    pub pick_companion_rig: Option<steps::companion_rig_ui::RigSlot>,
+    /// Open (`Some(true)`) or close the companion's push-to-talk microphone.
+    pub companion_push_to_talk: Option<bool>,
     /// Start (`Some(true)`) or cancel (`Some(false)`) controller lightbar location scan.
     pub locate_controller: Option<bool>,
     /// Pick an audio file for this ambient piece id.
@@ -322,6 +326,8 @@ pub struct PanelState {
     pub draft: Option<(String, String)>,
     /// The check before going live is open.
     pub golive: bool,
+    /// The Complete Game Kit dialog is open, with the packs ticked in it.
+    pub game_kit: Option<lumap_session::stage_kit::KitPacks>,
     /// OSC port field.
     pub osc_port: u16,
     /// Accept OSC from other LAN devices (`0.0.0.0`) rather than loopback only.
@@ -406,6 +412,8 @@ pub struct PanelState {
     pub record: crate::editor::record::View,
     /// "Record every show" was just switched on or off.
     pub record_every: Option<bool>,
+    /// The takes browser and the beat cut.
+    pub cut: steps::record_cut::CutPanel,
     /// Recordings folder field.
     pub record_folder: String,
     /// A new recordings folder to remember and use.
@@ -494,6 +502,7 @@ impl Default for PanelState {
             rename: None,
             draft: None,
             golive: false,
+            game_kit: None,
             osc_port: 9000,
             osc_lan: false,
             thumbs: Thumbnails::default(),
@@ -535,6 +544,7 @@ impl Default for PanelState {
             cue_scrolled: None,
             record: crate::editor::record::View::default(),
             record_every: None,
+            cut: steps::record_cut::CutPanel::default(),
             record_folder: String::new(),
             record_folder_set: None,
             start_up: crate::editor::startup::View::default(),

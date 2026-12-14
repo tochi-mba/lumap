@@ -2,7 +2,9 @@
 //!
 //! Each [`ArcadeSfx`] variant is synthesized in pure Rust as a tiny mono 16-bit PCM WAV clip,
 //! cached lazily in a temp folder, and dispatched asynchronously through [`AudioOut`] with a
-//! per-event debounce and bounded voice polyphony so gameplay stays locked at 60 fps.
+//! per-event debounce and bounded voice polyphony so gameplay stays locked at 60 fps. The
+//! player has its own volume and mute, apart from the show's sound, and takes its folder of
+//! clips away with it when it is dropped.
 
 use crate::audio::mixer::MixedAudioOut;
 use crate::audio::player::{AudioOut, Ffplay, Play, Voice};
@@ -15,7 +17,8 @@ use std::time::{Duration, Instant};
 const SAMPLE_RATE: u32 = 22_050;
 const DEBOUNCE: Duration = Duration::from_millis(35);
 const MAX_VOICES: usize = 4;
-const SFX_VOLUME: f64 = 0.72;
+/// How loud the sound effects play when nobody has set a volume.
+pub const DEFAULT_SFX_VOLUME: f64 = 0.72;
 
 #[derive(Clone, Copy)]
 enum WaveShape {
@@ -251,6 +254,23 @@ pub struct GameSfxPlayer {
     clips: HashMap<ArcadeSfx, PathBuf>,
     last_played: HashMap<ArcadeSfx, Instant>,
     voices: Vec<Box<dyn Voice>>,
+    /// How loud a new effect starts, 0 to 1.
+    volume: f64,
+    /// Whether the effects are switched off (blackout mutes them as well).
+    muted: bool,
+}
+
+impl Drop for GameSfxPlayer {
+    /// Stops what is still sounding and removes the clips written to the temp folder, so a
+    /// session leaves nothing behind in it. Removing is best effort: a clip a player still
+    /// holds open on Windows stays until the next start, which writes the same names again.
+    fn drop(&mut self) {
+        self.voices.clear();
+        for path in self.clips.values() {
+            let _ = std::fs::remove_file(path);
+        }
+        let _ = std::fs::remove_dir(&self.cache_dir);
+    }
 }
 
 impl Default for GameSfxPlayer {
@@ -281,7 +301,44 @@ impl GameSfxPlayer {
             clips: HashMap::new(),
             last_played: HashMap::new(),
             voices: Vec::new(),
+            volume: DEFAULT_SFX_VOLUME,
+            muted: false,
         }
+    }
+
+    /// Sets how loud effects play from now on, 0 to 1 (anything else is held to that range;
+    /// a value that is no number leaves the volume as it was). Effects already sounding keep
+    /// theirs: they last a fraction of a second.
+    pub fn set_volume(&mut self, volume: f64) {
+        if volume.is_finite() {
+            self.volume = volume.clamp(0.0, 1.0);
+        }
+    }
+
+    /// How loud effects play, 0 to 1.
+    #[must_use]
+    pub fn volume(&self) -> f64 {
+        self.volume
+    }
+
+    /// Switches the effects off or on. Switching them off silences what is sounding now.
+    pub fn set_muted(&mut self, muted: bool) {
+        self.muted = muted;
+        if muted {
+            self.voices.clear();
+        }
+    }
+
+    /// Whether the effects are switched off.
+    #[must_use]
+    pub fn muted(&self) -> bool {
+        self.muted
+    }
+
+    /// The folder the synthesized clips are written to.
+    #[must_use]
+    pub fn cache_dir(&self) -> &std::path::Path {
+        &self.cache_dir
     }
 
     /// Drops finished voices without starting any new ones.
@@ -289,10 +346,10 @@ impl GameSfxPlayer {
         self.voices.retain_mut(|v| !v.finished());
     }
 
-    /// Plays `events` through the audio backend, honouring `muted`, 35 ms per-variant debounce,
-    /// and max 4 concurrent voices.
+    /// Plays `events` through the audio backend, honouring `muted` (the blackout), the player's
+    /// own mute, a volume of nothing, 35 ms per-variant debounce, and max 4 concurrent voices.
     pub fn play_all(&mut self, events: &[ArcadeSfx], muted: bool, now: Instant) {
-        if muted {
+        if muted || self.muted || self.volume <= 0.0 {
             self.voices.clear();
             return;
         }
@@ -320,7 +377,7 @@ impl GameSfxPlayer {
                 fade_in: 0.0,
                 fade_out: 0.0,
                 looping: false,
-                volume: SFX_VOLUME,
+                volume: self.volume,
             };
             if let Ok(voice) = self.out.start(&path, &play) {
                 self.voices.push(voice);
@@ -410,5 +467,69 @@ mod tests {
         assert_eq!(fake.started().len(), 6);
         assert_eq!(player.voices.len(), 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_players_own_mute_and_volume_decide_what_sounds_and_how_loud() {
+        let dir = std::env::temp_dir().join(format!("lumap-sfx-mute-{}", std::process::id()));
+        let fake = Arc::new(FakeOut::new(0.0));
+        let mut player = GameSfxPlayer::new(fake.clone(), dir.clone());
+        let t0 = Instant::now();
+        assert!((player.volume() - DEFAULT_SFX_VOLUME).abs() < 1e-9);
+        assert!(!player.muted());
+
+        player.set_volume(0.25);
+        player.play_all(&[ArcadeSfx::BrickBreak], false, t0);
+        assert_eq!(fake.started().len(), 1);
+        assert!((fake.started()[0].play.volume - 0.25).abs() < 1e-9);
+
+        // Muted: what sounds stops, and nothing new starts, blackout or not.
+        player.set_muted(true);
+        assert!(player.muted());
+        assert_eq!(player.voices.len(), 0);
+        player.play_all(&[ArcadeSfx::PowerUp], false, t0 + Duration::from_secs(1));
+        assert_eq!(fake.started().len(), 1);
+        player.set_muted(false);
+        player.play_all(&[ArcadeSfx::PowerUp], false, t0 + Duration::from_secs(2));
+        assert_eq!(fake.started().len(), 2);
+
+        // A volume of nothing is silence too; out of range is held, no number is ignored.
+        player.set_volume(0.0);
+        player.play_all(&[ArcadeSfx::WaveClear], false, t0 + Duration::from_secs(3));
+        assert_eq!(fake.started().len(), 2);
+        player.set_volume(4.0);
+        assert!((player.volume() - 1.0).abs() < 1e-9);
+        player.set_volume(f64::NAN);
+        assert!((player.volume() - 1.0).abs() < 1e-9);
+        player.set_volume(-1.0);
+        assert!(player.volume().abs() < 1e-9);
+        drop(player);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dropping_the_player_takes_its_clips_out_of_the_temp_folder() {
+        let dir = std::env::temp_dir().join(format!("lumap-sfx-drop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let fake = Arc::new(FakeOut::new(0.0));
+        let mut player = GameSfxPlayer::new(fake.clone(), dir.clone());
+        player.play_all(
+            &[ArcadeSfx::PaddleBounce, ArcadeSfx::LifeLost],
+            false,
+            Instant::now(),
+        );
+        let clips: Vec<PathBuf> = fake.started().iter().map(|s| s.path.clone()).collect();
+        assert_eq!(clips.len(), 2);
+        assert!(clips.iter().all(|c| c.exists()));
+        assert_eq!(player.cache_dir(), dir.as_path());
+
+        drop(player);
+        assert!(clips.iter().all(|c| !c.exists()), "no clip is left behind");
+        assert!(!dir.exists(), "nor the folder they were in");
+        assert_eq!(fake.stopped(), 2, "and what was sounding stopped");
+
+        // A player that never played leaves nothing to clean and does not fail.
+        drop(GameSfxPlayer::new(fake, dir.clone()));
+        assert!(!dir.exists());
     }
 }

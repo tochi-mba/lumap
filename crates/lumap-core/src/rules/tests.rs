@@ -35,7 +35,7 @@ fn all_presets_round_trip_through_project_toml() {
         rules: Rule::presets(),
         ..Project::default()
     };
-    assert_eq!(p.rules.len(), 11);
+    assert_eq!(p.rules.len(), 13);
     for id in [
         "sunset_evening",
         "messages_hallway",
@@ -81,6 +81,7 @@ fn fake_triggers_and_clock_events_fire_matching_presets() {
         hour: 21,
         ambient_on: true,
         show_running: false,
+        sun_up: false,
     };
     assert_eq!(
         engine
@@ -102,6 +103,7 @@ fn fake_triggers_and_clock_events_fire_matching_presets() {
                 &RuleEvent::BatteryLow {
                     percent: 15,
                     charging: false,
+                    from: Some(21),
                 },
                 &idle,
                 20.0,
@@ -116,6 +118,7 @@ fn fake_triggers_and_clock_events_fire_matching_presets() {
             &RuleEvent::BatteryLow {
                 percent: 10,
                 charging: true,
+                from: None,
             },
             &idle,
             90.0,
@@ -159,11 +162,15 @@ fn conditions_and_show_guard_control_rule_firing() {
         hour: 21,
         ambient_on: false,
         show_running: true,
+        sun_up: false,
     };
     assert!(engine
         .evaluate_with_context(
             &[rule.clone()],
-            &RuleEvent::RoomEmpty { minutes: 60 },
+            &RuleEvent::RoomEmpty {
+                minutes: 60,
+                from: 59
+            },
             &running,
             300.0,
         )
@@ -178,7 +185,10 @@ fn conditions_and_show_guard_control_rule_firing() {
         engine
             .evaluate_with_context(
                 &[rule],
-                &RuleEvent::RoomEmpty { minutes: 60 },
+                &RuleEvent::RoomEmpty {
+                    minutes: 60,
+                    from: 59
+                },
                 &running,
                 400.0
             )
@@ -188,11 +198,196 @@ fn conditions_and_show_guard_control_rule_firing() {
 }
 
 #[test]
-fn room_empty_fires_once_per_spell_at_its_own_minute() {
-    let trigger = RuleTrigger::RoomEmpty { minutes: 15 };
-    let at = |minutes| RuleEvent::RoomEmpty { minutes };
-    assert!(!trigger.matches(&at(14)));
-    assert!(trigger.matches(&at(15)));
-    assert!(!trigger.matches(&at(16)), "not again every minute after");
-    assert!(!trigger.matches(&RuleEvent::WifiLost));
+#[allow(clippy::too_many_lines)]
+fn every_trigger_matches_its_own_event_and_nothing_else() {
+    let pairs: Vec<(RuleTrigger, RuleEvent)> = vec![
+        (
+            RuleTrigger::Notification { topic: "*".into() },
+            RuleEvent::Notification(Notification::new("a", "b", "")),
+        ),
+        (
+            RuleTrigger::CueGo { cue: "c1".into() },
+            RuleEvent::CueGo {
+                id: "c1".into(),
+                name: "One".into(),
+            },
+        ),
+        (
+            RuleTrigger::AmbientChanged { on: true },
+            RuleEvent::AmbientChanged { on: true },
+        ),
+        (
+            RuleTrigger::CameraZone {
+                zone: "door".into(),
+            },
+            RuleEvent::CameraZone {
+                zone: "DOOR".into(),
+            },
+        ),
+        (
+            RuleTrigger::HandGesture {
+                gesture: "pinch".into(),
+            },
+            RuleEvent::HandGesture {
+                gesture: "pinch".into(),
+            },
+        ),
+        (
+            RuleTrigger::GamepadButton {
+                button: "south".into(),
+            },
+            RuleEvent::GamepadButton {
+                button: "south".into(),
+            },
+        ),
+        (
+            RuleTrigger::DayPart {
+                part: "evening".into(),
+            },
+            RuleEvent::DayPart {
+                part: "evening".into(),
+            },
+        ),
+        (
+            RuleTrigger::SunEvent {
+                event: "sunrise".into(),
+            },
+            RuleEvent::SunEvent {
+                event: "sunrise".into(),
+            },
+        ),
+        (
+            RuleTrigger::Schedule {
+                weekday: None,
+                hour: 7,
+                minute: 30,
+            },
+            RuleEvent::ClockTick {
+                weekday: "Tuesday".into(),
+                hour: 7,
+                minute: 30,
+            },
+        ),
+        (
+            RuleTrigger::BatteryLow { threshold_pct: 20 },
+            RuleEvent::BatteryLow {
+                percent: 20,
+                charging: false,
+                from: None,
+            },
+        ),
+        (RuleTrigger::WifiLost, RuleEvent::WifiLost),
+        (
+            RuleTrigger::RoomEmpty { minutes: 5 },
+            RuleEvent::RoomEmpty {
+                minutes: 6,
+                from: 4,
+            },
+        ),
+        (
+            RuleTrigger::MusicChanged {
+                playing: Some(false),
+                song: String::new(),
+            },
+            RuleEvent::MusicChanged {
+                playing: false,
+                song: "x".into(),
+            },
+        ),
+        (RuleTrigger::ProjectorMoved, RuleEvent::ProjectorMoved),
+        (
+            RuleTrigger::Presence {
+                state: "resting".into(),
+            },
+            RuleEvent::Presence {
+                state: "resting".into(),
+            },
+        ),
+        (RuleTrigger::RoomActive, RuleEvent::RoomActive),
+    ];
+    for (i, (trigger, _)) in pairs.iter().enumerate() {
+        for (j, (_, event)) in pairs.iter().enumerate() {
+            assert_eq!(
+                trigger.matches(event),
+                i == j,
+                "{} vs {event:?}",
+                trigger.summary()
+            );
+        }
+        assert!(!trigger.kind_label().is_empty());
+    }
+}
+
+#[test]
+fn battery_and_quiet_room_fire_once_at_the_crossing() {
+    let low = RuleTrigger::BatteryLow { threshold_pct: 20 };
+    let at = |percent, from| RuleEvent::BatteryLow {
+        percent,
+        charging: false,
+        from,
+    };
+    assert!(low.matches(&at(19, Some(21))));
+    assert!(!low.matches(&at(18, Some(19))), "already low: no repeat");
+    assert!(!low.matches(&at(25, Some(30))));
+    let empty = RuleTrigger::RoomEmpty { minutes: 60 };
+    let quiet = |minutes, from| RuleEvent::RoomEmpty { minutes, from };
+    assert!(empty.matches(&quiet(60, 59)));
+    assert!(empty.matches(&quiet(62, 58)), "skipped minutes still cross");
+    assert!(!empty.matches(&quiet(61, 60)));
+    assert!(!empty.matches(&quiet(30, 29)));
+}
+
+#[test]
+fn new_summaries_read_plainly() {
+    assert_eq!(
+        RuleTrigger::Presence { state: "*".into() }.summary(),
+        "Presence changes"
+    );
+    assert_eq!(
+        RuleTrigger::Presence {
+            state: "dark".into()
+        }
+        .summary(),
+        "Room turns dark"
+    );
+    assert_eq!(RuleTrigger::RoomActive.summary(), "Someone comes in");
+    assert_eq!(RuleCondition::SunIs { up: false }.summary(), "After sunset");
+    assert_eq!(
+        RuleAction::AmbientPreset {
+            preset: "Warm room".into()
+        }
+        .summary(),
+        "Atmosphere Warm room"
+    );
+    assert_eq!(
+        RuleAction::StylePack {
+            pack: crate::style_pack::StylePack::Neon
+        }
+        .summary(),
+        "Style pack Neon"
+    );
+    assert_eq!(
+        RuleAction::AmbientPieceVisible {
+            piece: "clock".into(),
+            visible: false
+        }
+        .summary(),
+        "Hide piece clock"
+    );
+    assert_eq!(
+        RuleAction::CreatureAct {
+            creature: String::new(),
+            pose: "greet".into()
+        }
+        .summary(),
+        "Pet greet"
+    );
+    assert_eq!(
+        RuleAction::CreatureAct {
+            creature: "mote".into(),
+            pose: "sit".into()
+        }
+        .summary(),
+        "Pet mote sit"
+    );
 }

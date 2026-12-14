@@ -1,0 +1,416 @@
+//! The three lane editors inside an Automations card: `WHEN` (the trigger and its
+//! settings), `AND IF` (the show guard and conditions, each with whether it holds right now),
+//! and `THEN DO` (the actions, in `rules_actions.rs`).
+
+use super::rules_actions::edit_actions;
+use super::rules_pickers::{
+    cue_picker, gesture_picker, song_picker, weekday_picker, zone_picker, RulePickContext,
+};
+use eframe::egui::{self, RichText};
+use lumap_core::project::DAY_PARTS;
+use lumap_core::rules::{trace, Rule, RuleCondition, RuleContext, RuleTrigger};
+
+const PAD_BUTTONS: &[(&str, &str)] = &[
+    ("Cross / A", "south"),
+    ("Circle / B", "east"),
+    ("Square / X", "west"),
+    ("Triangle / Y", "north"),
+    ("L1 / LB", "l1"),
+    ("R1 / RB", "r1"),
+    ("Options / Start", "options"),
+    ("Share / Back", "share"),
+];
+
+/// How many kinds of trigger there are.
+pub const TRIGGER_KINDS: usize = 16;
+
+/// Presence states a rule can wait for, as `(value, label)`.
+const PRESENCE_STATES: &[(&str, &str)] = &[
+    ("*", "Any change"),
+    ("active", "Active"),
+    ("greeting", "Greeting"),
+    ("resting", "Resting"),
+    ("dark", "Dark"),
+];
+
+/// Edits a whole rule; true when anything changed. `room` is the room now, for the live
+/// pass or fail beside each `AND IF` check.
+pub(super) fn edit_rule_body(
+    ui: &mut egui::Ui,
+    rule: &mut Rule,
+    ctx: &RulePickContext,
+    room: &RuleContext,
+) -> bool {
+    let before = rule.clone();
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Rule name");
+        let w = (ui.available_width() - 8.0).clamp(90.0, 180.0);
+        ui.add(egui::TextEdit::singleline(&mut rule.name).desired_width(w))
+            .labelled_by(lbl.id);
+    });
+
+    lane_heading(ui, "WHEN");
+    edit_trigger(ui, &rule.id, &mut rule.trigger, ctx);
+    lane_heading(ui, "AND IF");
+    let checks = trace::checks(rule, room);
+    edit_conditions(ui, rule, &checks);
+    lane_heading(ui, "THEN DO");
+    edit_actions(ui, &rule.id, &mut rule.actions, ctx);
+
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Cooldown");
+        ui.add(
+            egui::DragValue::new(&mut rule.cooldown_seconds)
+                .range(0.0..=3600.0)
+                .speed(0.1)
+                .suffix(" s"),
+        )
+        .labelled_by(lbl.id);
+    });
+    *rule != before
+}
+
+fn lane_heading(ui: &mut egui::Ui, word: &str) {
+    ui.add_space(2.0);
+    ui.label(
+        RichText::new(word)
+            .small()
+            .strong()
+            .color(crate::theme::SIGNAL),
+    );
+}
+
+/// The combo's position for a trigger.
+#[must_use]
+pub(super) const fn trigger_kind_index(t: &RuleTrigger) -> usize {
+    match t {
+        RuleTrigger::Notification { .. } => 0,
+        RuleTrigger::CueGo { .. } => 1,
+        RuleTrigger::AmbientChanged { .. } => 2,
+        RuleTrigger::CameraZone { .. } => 3,
+        RuleTrigger::HandGesture { .. } => 4,
+        RuleTrigger::GamepadButton { .. } => 5,
+        RuleTrigger::DayPart { .. } => 6,
+        RuleTrigger::SunEvent { .. } => 7,
+        RuleTrigger::Schedule { .. } => 8,
+        RuleTrigger::BatteryLow { .. } => 9,
+        RuleTrigger::WifiLost => 10,
+        RuleTrigger::RoomEmpty { .. } => 11,
+        RuleTrigger::MusicChanged { .. } => 12,
+        RuleTrigger::ProjectorMoved => 13,
+        RuleTrigger::Presence { .. } => 14,
+        RuleTrigger::RoomActive => 15,
+    }
+}
+
+/// A new trigger of kind `idx` with sensible settings for this show.
+#[must_use]
+pub(super) fn default_trigger_for_index(idx: usize, ctx: &RulePickContext) -> RuleTrigger {
+    match idx {
+        1 => RuleTrigger::CueGo { cue: String::new() },
+        2 => RuleTrigger::AmbientChanged { on: true },
+        3 => RuleTrigger::CameraZone {
+            zone: ctx.default_zone(),
+        },
+        4 => RuleTrigger::HandGesture {
+            gesture: "pinch".into(),
+        },
+        5 => RuleTrigger::GamepadButton {
+            button: "north".into(),
+        },
+        6 => RuleTrigger::DayPart {
+            part: "evening".into(),
+        },
+        7 => RuleTrigger::SunEvent {
+            event: "sunset".into(),
+        },
+        8 => RuleTrigger::Schedule {
+            weekday: Some("Friday".into()),
+            hour: 21,
+            minute: 0,
+        },
+        9 => RuleTrigger::BatteryLow { threshold_pct: 20 },
+        10 => RuleTrigger::WifiLost,
+        11 => RuleTrigger::RoomEmpty { minutes: 60 },
+        12 => RuleTrigger::MusicChanged {
+            playing: Some(true),
+            song: String::new(),
+        },
+        13 => RuleTrigger::ProjectorMoved,
+        14 => RuleTrigger::Presence {
+            state: "resting".into(),
+        },
+        15 => RuleTrigger::RoomActive,
+        _ => RuleTrigger::Notification { topic: "*".into() },
+    }
+}
+
+fn edit_trigger(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    trigger: &mut RuleTrigger,
+    ctx: &RulePickContext,
+) {
+    ui.horizontal_wrapped(|ui| {
+        let mut kind = trigger_kind_index(trigger);
+        egui::ComboBox::from_id_salt(("rule-trig-kind", rule_id))
+            .selected_text(trigger.kind_label())
+            .show_ui(ui, |ui| {
+                for i in 0..TRIGGER_KINDS {
+                    let label = default_trigger_for_index(i, ctx).kind_label();
+                    ui.selectable_value(&mut kind, i, label);
+                }
+            })
+            .response
+            .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "When"));
+        if kind != trigger_kind_index(trigger) {
+            *trigger = default_trigger_for_index(kind, ctx);
+        }
+        edit_trigger_params(ui, rule_id, trigger, ctx);
+    });
+}
+
+fn combo_of(
+    ui: &mut egui::Ui,
+    salt: (&str, &str),
+    name: &'static str,
+    value: &mut String,
+    options: &[(&str, &str)],
+) {
+    let shown = options
+        .iter()
+        .find(|(v, _)| v.eq_ignore_ascii_case(value.trim()))
+        .map_or(value.as_str(), |(_, l)| *l)
+        .to_string();
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(shown)
+        .show_ui(ui, |ui| {
+            for &(v, l) in options {
+                if ui
+                    .selectable_label(value.eq_ignore_ascii_case(v), l)
+                    .clicked()
+                {
+                    *value = v.to_string();
+                }
+            }
+        })
+        .response
+        .widget_info(move || egui::WidgetInfo::labeled(egui::Role::ComboBox, true, name));
+}
+
+fn edit_trigger_params(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    trigger: &mut RuleTrigger,
+    ctx: &RulePickContext,
+) {
+    match trigger {
+        RuleTrigger::Notification { topic } => {
+            let lbl = ui.label("Topic");
+            ui.add(egui::TextEdit::singleline(topic).desired_width(95.0))
+                .labelled_by(lbl.id)
+                .on_hover_text("* matches every notification");
+        }
+        RuleTrigger::CueGo { cue } => {
+            cue_picker(ui, ("rule-trig-cue", rule_id), cue, ctx, "Any cue GO");
+        }
+        RuleTrigger::AmbientChanged { on } => {
+            ui.checkbox(on, "When turning on");
+        }
+        RuleTrigger::CameraZone { zone } => zone_picker(ui, rule_id, zone, ctx),
+        RuleTrigger::HandGesture { gesture } => gesture_picker(ui, rule_id, gesture),
+        RuleTrigger::GamepadButton { button } => {
+            combo_of(
+                ui,
+                ("rule-pad-btn", rule_id),
+                "Controller button",
+                button,
+                &swap(PAD_BUTTONS),
+            );
+        }
+        RuleTrigger::DayPart { part } => {
+            let parts: Vec<(&str, &str)> = DAY_PARTS.iter().map(|d| (d.name, d.label)).collect();
+            combo_of(
+                ui,
+                ("rule-day-part", rule_id),
+                "Part of the day",
+                part,
+                &parts,
+            );
+        }
+        RuleTrigger::SunEvent { event } => {
+            let events = [("sunset", "Sunset"), ("sunrise", "Sunrise")];
+            combo_of(ui, ("rule-sun-event", rule_id), "Sun event", event, &events);
+        }
+        RuleTrigger::Schedule {
+            weekday,
+            hour,
+            minute,
+        } => {
+            weekday_picker(ui, rule_id, weekday);
+            ui.add(egui::DragValue::new(hour).range(0..=23).suffix(" h"))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Hour"));
+            ui.add(egui::DragValue::new(minute).range(0..=59).suffix(" m"))
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Minute"));
+        }
+        RuleTrigger::BatteryLow { threshold_pct } => {
+            ui.add(
+                egui::DragValue::new(threshold_pct)
+                    .range(1..=100)
+                    .suffix(" %"),
+            )
+            .widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Battery threshold")
+            });
+        }
+        RuleTrigger::RoomEmpty { minutes } => {
+            ui.add(egui::DragValue::new(minutes).range(1..=720).suffix(" min"))
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Empty minutes")
+                });
+        }
+        RuleTrigger::MusicChanged { playing, song } => {
+            music_state(ui, rule_id, playing);
+            song_picker(ui, rule_id, song, ctx);
+        }
+        RuleTrigger::Presence { state } => {
+            combo_of(
+                ui,
+                ("rule-presence", rule_id),
+                "Presence state",
+                state,
+                PRESENCE_STATES,
+            );
+        }
+        RuleTrigger::WifiLost | RuleTrigger::ProjectorMoved | RuleTrigger::RoomActive => {
+            ui.label(RichText::new(hint(trigger)).small().weak());
+        }
+    }
+}
+
+/// `(label, value)` pairs as `(value, label)`.
+fn swap<'a>(pairs: &[(&'a str, &'a str)]) -> Vec<(&'a str, &'a str)> {
+    pairs.iter().map(|&(l, v)| (v, l)).collect()
+}
+
+/// Where a trigger with no settings comes from, said plainly.
+#[must_use]
+pub(super) const fn hint(trigger: &RuleTrigger) -> &'static str {
+    match trigger {
+        RuleTrigger::WifiLost => "When this computer's Wi-Fi drops.",
+        RuleTrigger::ProjectorMoved => "When the camera finds the rig no longer fits its scan.",
+        RuleTrigger::RoomActive => "When the camera sees someone in a room empty a minute or more.",
+        _ => "",
+    }
+}
+
+fn music_state(ui: &mut egui::Ui, rule_id: &str, playing: &mut Option<bool>) {
+    let label = |p: Option<bool>| match p {
+        None => "Any change",
+        Some(true) => "Starts",
+        Some(false) => "Stops",
+    };
+    egui::ComboBox::from_id_salt(("rule-music-state", rule_id))
+        .selected_text(label(*playing))
+        .show_ui(ui, |ui| {
+            for p in [None, Some(true), Some(false)] {
+                ui.selectable_value(playing, p, label(p));
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Music state"));
+}
+
+fn mark(holds: bool) -> RichText {
+    if holds {
+        RichText::new("[ok]").small().color(crate::theme::SIGNAL)
+    } else {
+        RichText::new("[no]").small().weak()
+    }
+}
+
+fn edit_conditions(ui: &mut egui::Ui, rule: &mut Rule, checks: &[(String, bool)]) {
+    let rule_id = rule.id.clone();
+    ui.horizontal_wrapped(|ui| {
+        if !rule.run_during_show {
+            if let Some((_, holds)) = checks.first() {
+                ui.label(mark(*holds));
+            }
+        }
+        ui.checkbox(
+            &mut rule.run_during_show,
+            "Run during show (rules pause while a show plays unless checked)",
+        );
+    });
+    let offset = usize::from(!rule.run_during_show);
+    let mut del_cond: Option<usize> = None;
+    for (i, cond) in rule.conditions.iter_mut().enumerate() {
+        ui.horizontal_wrapped(|ui| {
+            if let Some((_, holds)) = checks.get(i + offset) {
+                ui.label(mark(*holds));
+            }
+            edit_condition(ui, cond);
+            ui.push_id(("cond-del", &rule_id, i), |ui| {
+                let del = ui.small_button("x").on_hover_text("Remove this condition");
+                let name = format!("Remove condition {}", i + 1);
+                del.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+                if del.clicked() {
+                    del_cond = Some(i);
+                }
+            });
+        });
+    }
+    if let Some(i) = del_cond {
+        rule.conditions.remove(i);
+    }
+    ui.horizontal_wrapped(|ui| {
+        let adds = [
+            (
+                "+ If between hours",
+                RuleCondition::TimeBetween {
+                    start_hour: 18,
+                    end_hour: 23,
+                },
+            ),
+            ("+ If ambient", RuleCondition::AmbientIs { on: true }),
+            (
+                "+ If show running",
+                RuleCondition::ShowRunning { running: true },
+            ),
+            ("+ If after sunset", RuleCondition::SunIs { up: false }),
+        ];
+        for (label, cond) in adds {
+            if ui.small_button(label).clicked() {
+                rule.conditions.push(cond);
+            }
+        }
+    });
+}
+
+fn edit_condition(ui: &mut egui::Ui, cond: &mut RuleCondition) {
+    match cond {
+        RuleCondition::TimeBetween {
+            start_hour,
+            end_hour,
+        } => {
+            ui.add(egui::DragValue::new(start_hour).range(0..=23).suffix(":00"))
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Start hour")
+                });
+            ui.label("to");
+            ui.add(egui::DragValue::new(end_hour).range(0..=23).suffix(":00"))
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "End hour")
+                });
+        }
+        RuleCondition::AmbientIs { on } => {
+            ui.checkbox(on, "Ambient is on");
+        }
+        RuleCondition::ShowRunning { running } => {
+            ui.checkbox(running, "Show is running");
+        }
+        RuleCondition::SunIs { up } => {
+            ui.checkbox(up, "Sun is up (off: after sunset)");
+        }
+    }
+}

@@ -11,6 +11,7 @@
 //! warped to fit it; anything of its art outside the quad would land unwarped on the wall
 //! beside it.
 
+use super::hud_font;
 use super::types::{Brick, SurfaceZone};
 use super::{PowerKind, RoomBreaker, BALL_RADIUS, CAPSULE_RADIUS, PADDLE_HALF_H, PADDLE_Y};
 
@@ -209,33 +210,30 @@ impl Canvas<'_> {
         }
     }
 
-    /// `text` in the 3 by 5 pixel letters, each of their pixels `scale` wide, centred on `cx`
-    /// (moved in from the picture's sides if it would run off them) with its top at `top`.
+    /// `text` in the HUD letters ([`hud_font`]), each letter cell `scale` pixels, centred on
+    /// `cx` (moved in from the picture's sides if it would run off them) with its top at
+    /// `top`. The cells of a letter are joined into round-ended strokes, so the words read as
+    /// writing from across a room rather than as loose squares.
     fn text(&mut self, cx: f32, top: f32, scale: i32, text: &str, rgb: [u8; 3]) {
-        let pitch = 4 * scale;
-        let wide = text.chars().count() as i32 * pitch - scale;
-        let room = self.w as i32 - wide;
-        let left = if room > 2 * pitch {
-            (cx.round() as i32 - wide / 2).clamp(pitch, room - pitch)
+        let (letters, units) = hud_font::layout(text);
+        let s = scale as f32;
+        let wide = units as f32 * s;
+        let room = self.w as f32 - wide;
+        let margin = 4.0 * s;
+        let left = if room > 2.0 * margin {
+            (cx - wide / 2.0).clamp(margin, room - margin).round()
         } else {
-            room / 2
+            (room / 2.0).round()
         };
-        let top = top.round() as i32;
-        for (n, ch) in text.chars().enumerate() {
-            let glyph = crate::game::glyph_3x5(ch);
-            for (row, bits) in glyph.iter().enumerate() {
-                for col in 0..3 {
-                    if (bits >> (2 - col)) & 1 == 0 {
-                        continue;
-                    }
-                    let x0 = left + n as i32 * pitch + col * scale;
-                    let y0 = top + row as i32 * scale;
-                    for y in y0..y0 + scale {
-                        for x in x0..x0 + scale {
-                            self.blend(x, y, rgb, 1.0);
-                        }
-                    }
-                }
+        let top = top.round();
+        let half = 0.5 * s * 0.9;
+        for (glyph, first, at) in letters {
+            let x0 = left + (at - first) as f32 * s;
+            let centre = |(row, col): (i32, i32)| {
+                [x0 + (col as f32 + 0.5) * s, top + (row as f32 + 0.5) * s]
+            };
+            for (a, b) in hud_font::strokes(glyph) {
+                self.line(centre(a), centre(b), half, rgb, 1.0);
             }
         }
     }
@@ -403,7 +401,7 @@ impl RoomBreaker {
     /// where the player is.
     fn draw_hud(&self, canvas: &mut Canvas<'_>, door_unlocked: bool) {
         let scale = hud_scale(canvas.h);
-        let line = 7.0 * scale as f32;
+        let line = 10.0 * scale as f32;
         let cx = self.home_x() * canvas.w as f32;
         let top = 0.03 * canvas.h as f32;
         let hud = format!(
@@ -412,10 +410,10 @@ impl RoomBreaker {
         );
         canvas.text(cx, top, scale, &hud, [236, 240, 245]);
         if self.game_over {
-            let middle = 0.5 * canvas.h as f32 - 2.5 * scale as f32;
+            let middle = 0.5 * canvas.h as f32 - 3.5 * scale as f32;
             canvas.text(cx, middle, scale, "GAME OVER - PRESS R", SIGNAL);
         } else if self.balls.iter().any(|b| b.stuck) {
-            let above = (PADDLE_Y - 0.08) * canvas.h as f32 - 2.5 * scale as f32;
+            let above = (PADDLE_Y - 0.08) * canvas.h as f32 - 3.5 * scale as f32;
             canvas.text(cx, above, scale, "SPACE TO LAUNCH", GOLD);
         } else if door_unlocked && !self.doors.is_empty() {
             canvas.text(cx, top + line, scale, "DOOR UNLOCKED - HIT DOOR", GOLD);
@@ -423,8 +421,8 @@ impl RoomBreaker {
     }
 }
 
-/// How many pixels wide each pixel of a letter is on a picture `height` tall: letters 30
-/// pixels high at 540, and never under 10.
+/// How many pixels each cell of a letter is on a picture `height` tall: letters seven cells,
+/// 35 pixels high at 540, to be read from across the room; never under two pixels a cell.
 fn hud_scale(height: u32) -> i32 {
-    ((height as f32 / 90.0).round() as i32).max(2)
+    ((height as f32 / 108.0).round() as i32).max(2)
 }

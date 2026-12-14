@@ -309,8 +309,7 @@ pub fn show_output_windows(
         state.handles.grid = grid;
         state.handles.wall = editor.scans.get(&id);
         let editing = !editor.project.blackout
-            && !editor.show_mode
-            && editor.edit_on_wall
+            && editor.edit_on_wall_active()
             && scan.is_none()
             && revealed.is_none();
         let mut child_escape = false;
@@ -386,6 +385,10 @@ pub fn show_output_windows(
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
                 } else if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {
                     draw_wall_toast(ui.painter(), rect, msg, accent, alpha);
+                    ui.ctx().request_repaint_after(Duration::from_millis(16));
+                }
+                // A rule's surface flash is in the scene; keep frames coming while it pulses.
+                if !editor.rules.flashes.is_empty() {
                     ui.ctx().request_repaint_after(Duration::from_millis(16));
                 }
             }

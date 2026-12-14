@@ -12,6 +12,7 @@
 //! through a brick.
 
 mod geom;
+mod hud_font;
 mod render;
 
 mod types;
@@ -205,6 +206,12 @@ impl RoomBreaker {
             width.clamp(FRAME_HEIGHT / 2, FRAME_HEIGHT * 4) & !1,
             FRAME_HEIGHT,
         )
+    }
+
+    /// Where the paddle's middle is across the picture, 0 to 1.
+    #[must_use]
+    pub fn paddle_x(&self) -> f32 {
+        self.paddle_x
     }
 
     /// How many times [`Self::step`] has run.

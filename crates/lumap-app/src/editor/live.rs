@@ -80,6 +80,9 @@ pub struct LiveState {
     pub(super) game_osc: Option<(String, u16, lumap_control::feedback::OscFeedback)>,
     /// Live `DS4Windows` / `XInput` controller hub + vibration output.
     pub(crate) gamepad: Option<lumap_sources::live_input::gamepad::GamepadHub>,
+    /// Since when nothing has needed the controller hub: it is kept a while (no helper restart
+    /// on every step change) and dropped after `live_gamepad::HUB_LINGER`.
+    pub(crate) gamepad_idle_since: Option<Instant>,
     /// Optical controller lightbar beacon locator when running.
     pub(crate) beacon: Option<scan::beacon::BeaconScan>,
     /// Start controller beacon localisation automatically once the current room scan lands.
@@ -574,9 +577,9 @@ impl LumapApp {
         self.room.set_sim_pointer(self.wall_sim.sim_pointer.clone());
         let shared = self.vision.as_ref().map(Vision::shared);
         self.room.sync(&mut self.editor, shared.as_ref());
-        // A Tesla arc that struck the controller taps it.
+        // A Tesla arc that struck the controller taps it: the room pad (see `state::pads`).
         if let Some(tap) = lumap_session::room::light_fx::take_rumble() {
-            self.editor.trigger_rumble(tap);
+            self.editor.trigger_room_rumble(tap);
         }
         self.panels.seen = self.vision.as_ref().map(Vision::seen);
         let now_secs = self.editor.sources.time();
@@ -621,6 +624,7 @@ impl LumapApp {
             None
         };
         self.tick_record(now);
+        self.tick_cut();
         self.keep_camera_held(now);
         self.camera.tick();
     }

@@ -14,6 +14,7 @@ use lumap_core::project::{
 };
 
 mod inspector;
+pub mod piece_menu;
 mod pieces;
 mod presence;
 mod room_canvas;
@@ -72,6 +73,13 @@ pub(super) fn choices(editor: &Editor) -> Vec<(String, Content)> {
         ("Clock with digits".to_string(), clock(ClockFace::Digital)),
         ("Orbit clock".to_string(), clock(ClockFace::Orbit)),
         ("Pulse clock".to_string(), clock(ClockFace::Pulse)),
+        ("Word clock".to_string(), clock(ClockFace::Word)),
+        ("Split flap clock".to_string(), clock(ClockFace::SplitFlip)),
+        (
+            "Sun horizon clock".to_string(),
+            clock(ClockFace::SolarHorizon),
+        ),
+        ("Bauhaus clock".to_string(), clock(ClockFace::Bauhaus)),
         (
             "Notifications banner".to_string(),
             Content::Kind(SourceKind::Notifications {

@@ -1,8 +1,7 @@
 //! Inspectors for ambient-oriented clock, notifications glow, and banner sources.
 
 use super::super::super::Editor;
-use super::super::{draft_area, draft_field, finish_drag, midi_learn_button, Actions, PanelState};
-use super::ambient_widgets::{timer_controls, widget_text_hint};
+use super::super::{finish_drag, midi_learn_button};
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{
@@ -32,28 +31,46 @@ pub fn clock_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &S
             for f in ClockFace::ALL {
                 ui.selectable_value(&mut chosen, f, f.label());
             }
-        });
+        })
+        .response
+        .on_hover_text(format!(
+            "Words, Split flap, Sun horizon and Bauhaus are the art faces. OSC: /source/{id}/face"
+        ));
     let mut secs = *seconds;
-    ui.checkbox(&mut secs, "Show seconds");
+    ui.add_enabled(
+        chosen.shows_seconds(),
+        egui::Checkbox::new(&mut secs, "Show seconds"),
+    )
+    .on_hover_text(format!("OSC: /source/{id}/seconds"))
+    .on_disabled_hover_text("A word clock reads in words, to the minute: it has no seconds.");
     let mut h24 = *hours24;
     ui.add_enabled(
-        matches!(chosen, ClockFace::Digital | ClockFace::Pulse),
+        chosen.writes_the_hour(),
         egui::Checkbox::new(&mut h24, "24 hours"),
     )
-    .on_disabled_hover_text("Only the Digital and Pulse faces write the hour as digits.");
+    .on_hover_text(format!("OSC: /source/{id}/hours24"))
+    .on_disabled_hover_text(
+        "Only the faces that write the hour as a number (Digits, Pulse, Split flap, Sun horizon \
+         and Bauhaus) have 12 or 24 hours.",
+    );
     let mut is_wide = *wide;
     ui.add_enabled(
-        chosen == ClockFace::Digital,
+        chosen.can_go_wide(),
         egui::Checkbox::new(&mut is_wide, "Wide digits"),
     )
-    .on_hover_text("For a wide place: the digits fill it instead of sitting in a square.")
-    .on_disabled_hover_text("Only the Digital face can spread its digits wide.");
+    .on_hover_text(format!(
+        "For a wide place: the clock fills it instead of sitting in a square. OSC: /source/{id}/wide"
+    ))
+    .on_disabled_hover_text(
+        "Only Digits, Pulse, Split flap and Bauhaus can spread wide; the other faces stay square.",
+    );
     let mut halo = *glow;
     let halo_resp = ui
         .horizontal(|ui| {
             let label = ui.label("Clock glow");
             ui.add(egui::Slider::new(&mut halo, 0.0..=1.0).show_value(false))
                 .labelled_by(label.id)
+                .on_hover_text(format!("OSC: /source/{id}/glow"))
         })
         .inner;
     let mut c = *color;
@@ -128,21 +145,27 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
     test_notification_button(ui);
 }
 
-/// Puts a sample notification on the wall, to see the banner and the glow at work.
+/// Puts a sample notification on the wall, to see the banner and the glow at work, and says
+/// whether this computer's own notifications are read.
 fn test_notification_button(ui: &mut egui::Ui) {
+    use lumap_sources::live_input::notices::{self, NoticeFeed};
     if ui
         .button("Send test notification")
         .on_hover_text(
-            "Puts a sample message on every notification banner and glow, as a message from              the computer, OSC /notify or the phone remote would.",
+            "Sends a sample message down the same road as a message from the computer, OSC \
+             /notify or the phone remote: every notification banner and glow shows it and \
+             notification rules for the app lumap fire.",
         )
         .clicked()
     {
-        lumap_sources::live_input::notices::push(
+        notices::simulate(
             "lumap",
             "Test notification",
             "This is how a message looks on the wall.",
+            None,
         );
     }
+    ui.small(notices::SystemFeed.state().says());
 }
 
 /// A notifications banner's timing, colour, words and pictures.
@@ -614,205 +637,6 @@ fn illusion_controls(
     for r in [&r_resp, &ax_r, &ay_r, &dp_r, &sp_r, &col_r] {
         finish_drag(editor, r);
     }
-}
-
-/// Live inspector controls for [`SourceKind::Widget`].
-pub fn widget_controls(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    id: &str,
-    kind: &SourceKind,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
-    use lumap_core::project::{WidgetKind, WidgetStyle};
-    let SourceKind::Widget(cfg) = kind else {
-        return;
-    };
-    ui.separator();
-    let mut next = cfg.clone();
-    let mut changed = false;
-    let mut discrete = false;
-
-    egui::ComboBox::from_label("Widget kind")
-        .selected_text(next.kind.label())
-        .show_ui(ui, |ui| {
-            for k in WidgetKind::ALL {
-                if ui.selectable_value(&mut next.kind, k, k.label()).changed() {
-                    changed = true;
-                    discrete = true;
-                }
-            }
-        });
-    egui::ComboBox::from_label("Widget style")
-        .selected_text(next.style.label())
-        .show_ui(ui, |ui| {
-            for s in WidgetStyle::ALL {
-                if ui.selectable_value(&mut next.style, s, s.label()).changed() {
-                    changed = true;
-                    discrete = true;
-                }
-            }
-        });
-    let w = (ui.available_width() - 12.0).clamp(80.0, 190.0);
-    ui.horizontal(|ui| {
-        let lbl = ui.label("Title");
-        let (r, done) = draft_field(
-            ui,
-            &mut state.draft,
-            &format!("widget-title:{id}"),
-            &next.title,
-            w,
-            "Widget title",
-        );
-        r.labelled_by(lbl.id);
-        if let Some(t) = done {
-            next.title = t;
-            changed = true;
-            discrete = true;
-        }
-    });
-    let lbl = ui.label("Text");
-    let (r, done) = draft_area(
-        ui,
-        &mut state.draft,
-        &format!("widget-text:{id}"),
-        &next.text,
-        w + 40.0,
-        widget_text_hint(next.kind),
-    );
-    r.labelled_by(lbl.id)
-        .on_hover_text(format!("OSC: /source/{id}/text"));
-    if let Some(t) = done {
-        next.text = t;
-        changed = true;
-        discrete = true;
-    }
-    if ui
-        .checkbox(&mut next.wide, "Wide widget layout")
-        .on_hover_text(format!(
-            "For a long low surface: the widget is drawn about two and a half times as wide as \
-             it is tall. OSC: /source/{id}/wide"
-        ))
-        .changed()
-    {
-        changed = true;
-        discrete = true;
-    }
-    let col_r = ui
-        .horizontal(|ui| {
-            let lbl = ui.label("Accent colour");
-            ui.color_edit_button_rgba_unmultiplied(&mut next.color)
-                .labelled_by(lbl.id)
-        })
-        .inner;
-    changed |= col_r.changed();
-    if widget_kind_controls(ui, editor, id, &mut next, &mut discrete, state, actions, w) {
-        changed = true;
-    }
-    if changed {
-        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next));
-    }
-    finish_drag(editor, &col_r);
-}
-
-#[allow(clippy::too_many_arguments)]
-fn widget_kind_controls(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    id: &str,
-    next: &mut lumap_core::project::WidgetConfig,
-    discrete: &mut bool,
-    state: &mut PanelState,
-    actions: &mut Actions,
-    w: f32,
-) -> bool {
-    use lumap_core::project::WidgetKind;
-    let mut changed = false;
-    if next.kind == WidgetKind::TimerPomodoro {
-        let mut mins = next.minutes as f32;
-        let r = ui
-            .horizontal(|ui| {
-                let r = ui.add(egui::Slider::new(&mut mins, 1.0..=90.0).text("Minutes"));
-                midi_learn_button(
-                    ui,
-                    editor,
-                    &format!("/source/{id}/minutes"),
-                    MidiMode::Fader,
-                );
-                r
-            })
-            .inner;
-        if r.changed() {
-            next.minutes = mins.round().max(1.0) as u32;
-            changed = true;
-        }
-        finish_drag(editor, &r);
-        changed |= timer_controls(ui, editor, id, next, discrete);
-    } else if next.kind == WidgetKind::Countdown {
-        ui.horizontal(|ui| {
-            let lbl = ui.label("Target date");
-            let (r, done) = draft_field(
-                ui,
-                &mut state.draft,
-                &format!("widget-date:{id}"),
-                &next.target_date,
-                w,
-                "YYYY-MM-DD or YYYY-MM-DD HH:MM",
-            );
-            r.labelled_by(lbl.id);
-            if let Some(d) = done {
-                next.target_date = d;
-                changed = true;
-                *discrete = true;
-            }
-        });
-    } else if matches!(next.kind, WidgetKind::PhotoFrame | WidgetKind::TodoList) {
-        ui.horizontal(|ui| {
-            let lbl = ui.label("Local folder / file");
-            let (r, done) = draft_field(
-                ui,
-                &mut state.draft,
-                &format!("widget-path:{id}"),
-                &next.path,
-                (w - 56.0).max(56.0),
-                "Path to folder or file",
-            );
-            r.labelled_by(lbl.id);
-            if let Some(p) = done {
-                next.path = p;
-                changed = true;
-                *discrete = true;
-            }
-            if ui.small_button("Browse...").clicked() {
-                actions.browse_widget_path =
-                    Some((id.to_string(), next.kind == WidgetKind::PhotoFrame));
-            }
-        });
-        if next.kind == WidgetKind::PhotoFrame {
-            let mut secs = next.photo_seconds;
-            let r = ui
-                .add(egui::Slider::new(&mut secs, 2.0..=120.0).text("Seconds per photo"))
-                .on_hover_text(format!(
-                    "How long each photo stays before the next fades in. OSC: \
-                     /source/{id}/photo_seconds"
-                ));
-            if r.changed() {
-                next.photo_seconds = secs;
-                changed = true;
-            }
-            finish_drag(editor, &r);
-        }
-    }
-    if next.kind.supports_internet()
-        && ui
-            .checkbox(&mut next.allow_internet, "Allow internet fetch (opt-in)")
-            .changed()
-    {
-        changed = true;
-        *discrete = true;
-    }
-    changed
 }
 
 /// How a banner draws its words: its style, its entrance, its plate and its app colours.

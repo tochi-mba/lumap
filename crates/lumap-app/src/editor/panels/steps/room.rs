@@ -620,6 +620,7 @@ pub fn library_section(
     editor: &mut Editor,
     canvas: &mut crate::editor::canvas::CanvasState,
     query: &str,
+    menu: &mut super::library_menu::LibraryMenu,
 ) -> (bool, Option<super::content::Tile>) {
     use super::content::{grid, matches_query, Tile};
     use super::content_previews::tile_response;
@@ -679,12 +680,14 @@ pub fn library_section(
                 if r.clicked() {
                     clicked = Some(Tile::Room(e));
                 }
+                menu.attach(&r, editor, &Tile::Room(e));
             }
             for (input, name) in paint_fx {
                 let (r, _) = tile_response(ui, &Tile::Paint(input), name, input.label(), |_| None);
                 if r.clicked() {
                     clicked = Some(Tile::Paint(input));
                 }
+                menu.attach(&r, editor, &Tile::Paint(input));
             }
         });
         if query.is_empty() {

@@ -83,7 +83,8 @@ pub fn command_takes_over(command: &lumap_core::command::Command) -> bool {
     match command {
         Command::SetAmbientEnabled { .. }
         | Command::ShowAmbient { .. }
-        | Command::ToggleAmbient => true,
+        | Command::ToggleAmbient
+        | Command::ApplyAtmosphere { .. } => true,
         Command::SetParam { address, .. } => takes_over(address),
         _ => false,
     }
@@ -175,7 +176,9 @@ impl Editor {
         while self.presence.empty_minutes < minutes {
             self.presence.empty_minutes += 1;
             let minutes = self.presence.empty_minutes;
-            self.dispatch_rule_event(RuleEvent::RoomEmpty { minutes }, now);
+            // One minute at a time, so a rule fires at the crossing of its own minute.
+            let from = minutes - 1;
+            self.dispatch_rule_event(RuleEvent::RoomEmpty { minutes, from }, now);
         }
     }
 
@@ -193,7 +196,7 @@ impl Editor {
                 .filter(|r| r.enabled)
                 .flat_map(|r| &r.actions)
                 .any(|action| match action {
-                    RuleAction::Ambient { .. } => true,
+                    RuleAction::Ambient { .. } | RuleAction::AmbientPreset { .. } => true,
                     RuleAction::Param { address, .. } => takes_over(address),
                     _ => false,
                 })

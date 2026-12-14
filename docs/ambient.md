@@ -18,7 +18,9 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
 - **The clock.** Its settings are in the content inspector: hands or digits, seconds, 12 or
   24 hours, its colour, a *Clock glow* (a soft halo round the strokes, like a lit sign) and
   *Wide digits*, which draws the digits three times as wide as tall so they fill a shelf or
-  the dark space under a counter instead of sitting small in a square. Put a clock where the
+  the dark space under a counter instead of sitting small in a square (the Digital, Pulse,
+  Split flap and Bauhaus faces; a 12-hour 9:41 sits in the middle). In a bright room every face drops its faint
+  marks (minor ticks and dots, the seconds digits) and thickens the rest. Put a clock where the
   projector is in focus and the surface is dark: that is where it can be read.
 - **Two modern faces.** *Orbit* is a dial of hour dots and two hands, with the minute counting
   down round the rim as a ring of dots that a bright one eats, one a second; the whole ring
@@ -26,6 +28,28 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   that ticks and tocks (both dots swell every ten seconds) and a row of twelve dots under it
   that goes out five seconds at a time. Neither shows seconds as numbers, so they read from
   across the room. They are square: give them a square place.
+- **Four art faces.** *Words* is a word clock: eleven letters by ten with the words of the time
+  lit (IT IS TEN PAST NINE) to the five minutes, the other letters faint, and a dot in a corner
+  for each minute past; it reads to the minute, so it has no seconds. *Split flap* puts the
+  hours and minutes (and the seconds, on a third tile) on big dim tiles with a hinge across
+  each, and a tile flips over in under a fifth of a second when its number changes. *Sun
+  horizon* lays the day along a horizon: today's arc of daylight from sunrise to sunset (worked
+  out offline for the place under *Day parts*, or guessed from the time zone), taller and wider
+  in summer, the sun riding it by day and the moon a ring on the faint dip below by night, with
+  sunrise, sunset and the time written. *Bauhaus* is a Swiss poster: an oversized hour, a
+  hairline cross through a dial, a quarter-circle wedge that turns with the hour, a bar for the
+  minute and a thin sweep for the seconds. Split flap and Bauhaus can go wide; Words and Sun
+  horizon stay square. In a bright room the word clock's faint letters, the night dip and the
+  twilight ticks, the tiles' dim card (only its edge stays) and the seconds sweep are left out.
+  Every clock setting is live: `/source/<id>/face` (a name such as `split_flip`, or the place in
+  the menu from 0), `seconds`, `hours24`, `wide`, `glow` and `color/r|g|b|a`, from OSC, MIDI or a
+  cue. A clock held still with `LUMAP_CLOCK_TIME` also holds its date at the March equinox.
+- **Style packs.** A style pack recolours every ambient piece at once: *Minimal*, *Neon*, *Retro
+  LCD*, *Organic*, *Ink on paper*, *Gallery*, and three more. *Horology* is champagne figures
+  and burnished brass on black, a watchmaker's dial; *Cinema* is warm tungsten with no blue in
+  it and no glow, for a dark room with a film on; *Synthwave* is ice-white with ultraviolet and
+  magenta-amber bloom. Every pack keeps its light well apart from the scanned wall colour, dark
+  wall or pale.
 - **One switch.** The top of the Ambient workspace has the room's one switch: *On Now* (on the
   wall now, until switched or a GO), *Auto Between Shows* (it comes by itself whenever the
   room is quiet while live) and *Off* (it stays away until asked for).
@@ -37,14 +61,47 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   surface the widgets each get their own part of it, never overlapping, placed where the
   projector is sharp (from its scan); with more surfaces they go onto the others. An
   atmosphere replaces the scene as one undo step and works live, from the LIVE LOCK console
-  and Perform's *Room ambient* too, with the scene's *Ambient theme* and brightness.
+  and Perform's *Room ambient* too, with the scene's *Ambient theme* and brightness. Every
+  atmosphere is also in the command palette (`Ctrl+K`, *Ambient preset: ...*).
+- **Living-room suites.** Five more atmospheres move with the room:
+  - *Sunlit loft*: *Sun shafts* from sunrise to sunset and *Solar nebula* through the night
+    (two backdrops on the day's hours: today's sun when the schedule follows the sun, else 7 to
+    19, fixed when it is put up), an *Orbit* clock and the sun's times (*Moon & sun* panel),
+    the *Gallery* style, the room lamp following the time of day, and *Morning wind* (a breeze
+    that gusts and settles, and birds now and then).
+  - *Vinyl listening room*: *Ink flow* behind what is playing and a clock with hands, the
+    *Gallery* style, and the lamp's *Music glow*: it swells with the music lumap plays,
+    smoothed so it never moves faster than three times a second, and keeps a low ember in a
+    quiet room. It has no sound of its own, so the record plays alone.
+  - *Breath and sanctuary*: a dim *Solar nebula* behind a clock with hands and a line of words,
+    the *Organic* style, the lamp's *Paced breath* (brighter for 5.5 s while breathing in,
+    dimmer for 5.5 s while breathing out) with *Feel each breath* on (a faint swell of the
+    controller's heavy motor at each turn, only while the ambient scene has the lamp;
+    `/lightbar/breath_rumble`), and *Tanpura drone* (four strings plucked in turn, ringing into
+    each other).
+  - *Studio telemetry*: dim *Topo contours* behind a *Pulse* clock, a focus timer and the
+    devices, the *Neon* style, a cool steady desk lamp and the focus hum.
+  - *Fireside and seasons*: *Hearth embers* with the season drifting over them as a layer
+    (*Cherry blossoms* in spring, *Sky lanterns* in summer and autumn, *Frost crystal* in
+    winter, the other way round south of the equator by the room's location), a clock with
+    digits and what is playing, the *Organic* style, a candle-flicker lamp and the fire.
+
+  An atmosphere sets the room lamp's ambient shade, how it follows the day and its effect
+  (the first four hold their shade steady), so choosing one after another leaves no effect of
+  the last behind. The controller can also be sent the gentle rumbles by name over OSC:
+  `/game/rumble breath_in`, `breath_out` and `milestone` (two soft taps).
 - **The room canvas.** Under the switch is the room as one projector sees it, its surfaces
   outlined and the pieces on them. A click picks the piece under it, never the show's surface
   beneath (on the main canvas too, while the Ambient workspace is open). Drag a picked piece
   that keeps to a part of its surface to move it. Drag a chip onto the room: a clock or a bar
   becomes a new piece in a free, sharp part of the surface it lands on; a look replaces what
   the piece there shows; a sound is given to the piece there. A click on a chip drops it in
-  the middle of the picked piece's surface.
+  the middle of the picked piece's surface. Right-click a piece, on the canvas or on its card
+  under *Pieces on your wall*, for *Preview piece now* (the scene on the wall, the piece
+  picked), *Edit piece...* (it opens in the inspector), *Duplicate piece*, *Turn piece off* (or
+  on) and *Remove from ambient*, one undo step each. Right-click a Controller Lamp tile of the
+  Room Lamp for shade presets (*Warm 2700K*, *Cool Daylight*, *Neon Cyan*), *Sync with scene*
+  (Follow Show again), *Test rumble + flash* and *Extinguish* (Lamp Off).
 - **The piece inspector.** The picked piece opens under the canvas: *Piece visible*, *Piece
   backdrop*, *Piece blend*, *Bring forward* and *Send back* (its place in the stack), *Whole
   surface* for a piece in a part of one, *Piece sound* (silent, a built-in sound, or its own
@@ -159,7 +216,8 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   notification mid-glow swells again from where the light already is. `peak` caps how bright
   it gets (0.6 when not given, live as `/source/<id>/peak`), `color` is its colour (the
   banner's amber when not given), and `speed`, `passes`, `wide`, `images` and `style` (`/source/<id>/style`)
-  must be the banner's so the two keep time (the menu copies them from the show's banner). It is clear while idle.
+  must be the banner's so the two keep time (the menu copies them from the show's banner; when
+  the show has a notifications banner the glow keeps that banner's time whatever its own say). It is clear while idle.
 - **Now playing.** *Now playing, atelier* (or *minimal*, *neon*, *retro*) in Step 3's *Widgets*
   library or Step 4's Ambient menu (`"content": {"kind": "now_playing", "style": "atelier"}`),
   displays the active track playing on the computer (title, artist, app, album art thumbnail, and
@@ -203,3 +261,37 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
 
 A clock shows the computer's local time and follows summer time. A piece whose surface or
 content was deleted goes with it, in the same undo step.
+
+Wall widgets: *Moon & sun* works out sunrise and sunset for the Ambient scene's location (the
+time zone's guess only when none is set). A *Message board* can be rewritten from the phone
+remote's Show tab. The *Weather forecast* card shows what was typed until *Allow internet
+fetch* is on and a *Weather place* is typed: then it fetches the forecast for that place from
+Open-Meteo every half hour (only the place's name is sent) and says so plainly when it cannot.
+
+Room and studio widgets, all light on black with nothing drawn behind them and nothing fetched
+from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>/peak`, 0.05 to
+1) for a dark room, and the ones with several looks a *Widget mode* (`/source/<id>/mode`).
+
+- **Audio scope** moves with the music lumap hears (the beat bus): a *Vinyl platter* turning
+  with the track's title on its label, a *Radial spectrum*, an *Oscilloscope* trace or a pair of
+  *VU meters* with peak hold. It draws 24 times a second.
+- **Habit grid** keeps twelve weeks of check-ins with the current and best streak. *Check in
+  today* in the inspector, OSC `/source/<id>/checkin` (`YYYY-MM-DD`; a leading `-` takes a day
+  back), or `POST /api/widget/habit` with `{}` (today where the show is), `{"date": ...}`,
+  `{"undo": true}` or `{"source": id}`.
+- **Day agenda** shows today's events on a timeline with a glowing needle at now and *NEXT
+  UP*. Type `09:00-10:00 Title` lines, or choose a `.ics` file (repeats, all-day events and
+  time zones written as UTC are read; excluded dates are not yet).
+- **System HUD** shows this computer's CPU, memory, graphics (or the output's frame rate) and
+  disk (or temperature) as four arcs with half a minute of history. On Windows it is read every
+  two seconds through PowerShell and CIM, on Linux from `/proc` and `/sys`; the readings stay
+  on the machine, and the reading stops 20 seconds after nothing shows the widget.
+- **Status tiles** are six badges (`Label: Value`, 3 x 2 or 2 x 3); a value like *Open*,
+  *Offline* or *Low* makes its badge's dot glow. Set one with OSC `/source/<id>/tile/<0-5>` or
+  `POST /api/widget/tile` `{"tile": 0, "text": "Door: Open"}` (or `"label"` and `"value"`;
+  `"source"` for a widget other than the first), from Home Assistant or a shortcut.
+- **Breath pacer** opens and closes a flower of light to *Box* (4-4-4-4), *4-7-8* or
+  *Coherent* (5.5 in, 5.5 out) breathing, naming each stage and its seconds.
+- **Kinetic lyrics** sings `[mm:ss.xx]` lines (typed, or a `.lrc` file, or a folder of them
+  matched to the song by name) in time with the track the computer's media session is playing,
+  or round by themselves when nothing plays. Untimed lines take four seconds each.

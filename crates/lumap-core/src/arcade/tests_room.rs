@@ -23,8 +23,11 @@ fn kit(width: u32, height: u32, surfaces: &[(&str, [[f32; 2]; 4])]) -> StageKit 
             name: (*role).to_string(),
             output_id: "left".to_string(),
             role: (*role).to_string(),
+            role_auto: false,
             bounds: geom::bounds(corners),
             corners: *corners,
+            corners_flat: crate::game::flatten_corners(corners),
+            masks: Vec::new(),
             aspect_ratio: 1.0,
         })
         .collect();
@@ -703,7 +706,8 @@ fn the_picture_has_soft_edges_a_glow_and_a_score_sized_to_it() {
         rows.len()
     };
     let small = render(&game, 320, 180);
-    assert_eq!((score_rows(&big, w), score_rows(&small, 320)), (30, 10));
+    // The HUD font's strokes are round-ended, so its rows are a little over 7 cells tall.
+    assert_eq!((score_rows(&big, w), score_rows(&small, 320)), (33, 12));
 
     // Too small to hold the score, too short a buffer, no size at all: nothing breaks.
     let tiny = render(&game, 48, 27);

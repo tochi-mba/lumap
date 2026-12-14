@@ -185,7 +185,9 @@ pub(in crate::editor::panels) fn source_settings(
             super::steps::ambient_inspectors::pet_or_illusion_controls(ui, editor, id, kind);
         }
         SourceKind::Widget(_) => {
-            super::steps::ambient_inspectors::widget_controls(ui, editor, id, kind, state, actions);
+            super::steps::ambient_widget_inspector::widget_controls(
+                ui, editor, id, kind, state, actions,
+            );
         }
     }
 }

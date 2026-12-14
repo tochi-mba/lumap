@@ -5,7 +5,13 @@
 //! it starts and then prints each new one as a line: an id, the app, and the toast's XML, both in
 //! base64. lumap reads the lines on a thread into a short log that banners read from. Nothing is
 //! ever written down: the words go to the wall and nowhere else (never to the log file).
-//! Other systems have no helper yet: their banners only show what [`push`] gives them.
+//! Other systems have no helper yet ([`FeedState::Unsupported`]): their banners show what lumap
+//! itself is sent (OSC `/notify`, `/api/notify`, the phone remote, rules).
+//!
+//! Two queues: the system's toasts land in an inbox ([`NoticeFeed::take`]) and only reach the
+//! wall's log ([`push`], read by banners and glows through [`since`]) once the editor's one
+//! notification road has decided they may (de-duplicated, rate limited, quiet during a show).
+//! The editor's own pushes never come back through the inbox, so nothing can loop.
 //!
 //! A toast that names a picture (a message's photo) is held back until the picture is read, on
 //! a thread of its own and for a few seconds at most (see [`super::notice_pictures`]), so the
@@ -18,6 +24,7 @@ use std::collections::VecDeque;
 use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 /// One notification.
@@ -40,11 +47,192 @@ const KEEP: usize = 20;
 /// The most of the kept notifications that keep their pictures (the rest keep their words).
 const KEEP_PICTURES: usize = 4;
 
+/// A notification on its way in, before lumap has decided whether the wall shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Incoming {
+    /// The app that sent it, as short as it can be said.
+    pub app: String,
+    /// Its first line.
+    pub title: String,
+    /// The rest.
+    pub body: String,
+    /// The picture it carries, if any.
+    pub picture: Option<Picture>,
+    /// A sample someone asked for (a test button, the lab), not one the system had.
+    pub by_hand: bool,
+}
+
+impl Incoming {
+    /// A notification with words only.
+    #[must_use]
+    pub fn words(app: &str, title: &str, body: &str) -> Self {
+        Self {
+            app: app.trim().to_string(),
+            title: title.trim().to_string(),
+            body: body.trim().to_string(),
+            picture: None,
+            by_hand: false,
+        }
+    }
+}
+
+/// Whether this computer's own notifications are being read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum FeedState {
+    /// Nothing has asked for them yet (no banner, glow or notification rule).
+    #[default]
+    Idle,
+    /// The reader runs: new ones arrive as they come.
+    Listening,
+    /// This system has no reader (only Windows has one so far).
+    Unsupported,
+    /// The reader would not start.
+    Failed,
+}
+
+impl FeedState {
+    /// One line for the inspector.
+    #[must_use]
+    pub fn says(self) -> &'static str {
+        match self {
+            Self::Idle => "Computer notifications: read once a banner, glow or rule needs them.",
+            Self::Listening => "Computer notifications: listening.",
+            Self::Unsupported => {
+                "Computer notifications are not read on this system yet: OSC /notify, \
+                 /api/notify and the phone remote still reach the wall."
+            }
+            Self::Failed => {
+                "Computer notifications: the reader would not start. OSC /notify, /api/notify \
+                 and the phone remote still reach the wall."
+            }
+        }
+    }
+}
+
+/// Where the editor takes the computer's notifications from: [`SystemFeed`] in the app,
+/// [`FakeFeed`] in tests.
+pub trait NoticeFeed {
+    /// Starts reading if it has not yet.
+    fn want(&self);
+    /// Everything that came in since the last call, oldest first.
+    fn take(&self) -> Vec<Incoming>;
+    /// Whether it reads anything.
+    fn state(&self) -> FeedState;
+}
+
+/// The computer's own notifications (and the samples [`simulate`] sends as if they were).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemFeed;
+
+impl NoticeFeed for SystemFeed {
+    fn want(&self) {
+        if let Ok(mut l) = log().lock() {
+            start(&mut l);
+        }
+    }
+
+    fn take(&self) -> Vec<Incoming> {
+        log()
+            .lock()
+            .map(|mut l| l.inbox.drain(..).collect())
+            .unwrap_or_default()
+    }
+
+    fn state(&self) -> FeedState {
+        log().lock().map_or(FeedState::Failed, |l| l.state)
+    }
+}
+
+/// A feed for tests: hands out what it was sent.
+#[derive(Debug, Default)]
+pub struct FakeFeed {
+    inbox: Mutex<VecDeque<Incoming>>,
+    wanted: AtomicBool,
+    state: FeedState,
+}
+
+impl FakeFeed {
+    /// A fake that says it is in `state`.
+    #[must_use]
+    pub fn new(state: FeedState) -> Self {
+        Self {
+            state,
+            ..Self::default()
+        }
+    }
+
+    /// Queues one, as if the system had just shown it.
+    pub fn send(&self, n: Incoming) {
+        if let Ok(mut q) = self.inbox.lock() {
+            q.push_back(n);
+        }
+    }
+
+    /// Whether anything asked it to start.
+    #[must_use]
+    pub fn wanted(&self) -> bool {
+        self.wanted.load(Ordering::Relaxed)
+    }
+}
+
+impl NoticeFeed for FakeFeed {
+    fn want(&self) {
+        self.wanted.store(true, Ordering::Relaxed);
+    }
+
+    fn take(&self) -> Vec<Incoming> {
+        self.inbox
+            .lock()
+            .map(|mut q| q.drain(..).collect())
+            .unwrap_or_default()
+    }
+
+    fn state(&self) -> FeedState {
+        self.state
+    }
+}
+
 #[derive(Default)]
 struct Log {
     notices: VecDeque<Notice>,
     seq: u64,
     started: bool,
+    /// The system's notifications waiting for the editor's decision.
+    inbox: VecDeque<Incoming>,
+    state: FeedState,
+}
+
+/// Starts the system's reader the first time it is wanted.
+fn start(l: &mut Log) {
+    if !l.started {
+        l.started = true;
+        l.state = listen();
+    }
+}
+
+/// Queues one for the editor's decision; a flood keeps only the newest.
+fn queue(n: Incoming) {
+    if let Ok(mut l) = log().lock() {
+        push_inbox(&mut l, n);
+    }
+}
+
+fn push_inbox(l: &mut Log, n: Incoming) {
+    l.inbox.push_back(n);
+    while l.inbox.len() > KEEP {
+        l.inbox.pop_front();
+    }
+}
+
+/// Sends a sample notification down the same road as the computer's own (the inspector's test
+/// button, the lab's `notice`): the editor decides whether the wall shows it and which rules it
+/// fires. A picture at `image` is read in the background first, as a real toast's is.
+pub fn simulate(app: &str, title: &str, body: &str, image: Option<PathBuf>) {
+    let mut n = Incoming::words(app, title, body);
+    n.by_hand = true;
+    wait_then(Arc::new(pictures::Disk), image, move |picture| {
+        queue(Incoming { picture, ..n });
+    });
 }
 
 fn log() -> &'static Mutex<Log> {
@@ -129,10 +317,7 @@ pub fn since(seq: u64) -> Vec<Notice> {
     let Ok(mut l) = log().lock() else {
         return Vec::new();
     };
-    if !l.started {
-        l.started = true;
-        listen();
-    }
+    start(&mut l);
     l.notices.iter().filter(|n| n.seq > seq).cloned().collect()
 }
 
@@ -208,9 +393,9 @@ impl System {
     }
 }
 
-fn listen() {
+fn listen() -> FeedState {
     let Some((program, args)) = System::current().notice_helper(std::process::id()) else {
-        return;
+        return FeedState::Unsupported;
     };
     let child = super::background(program)
         .args(args)
@@ -220,10 +405,10 @@ fn listen() {
         .spawn();
     let Ok(mut child) = child else {
         log::warn!("the notification reader would not start: the banner shows nothing new");
-        return;
+        return FeedState::Failed;
     };
     let Some(out) = child.stdout.take() else {
-        return;
+        return FeedState::Failed;
     };
     let spawned = std::thread::Builder::new()
         .name("lumap-notices".into())
@@ -236,14 +421,19 @@ fn listen() {
                         .image
                         .as_deref()
                         .and_then(|src| pictures::resolve(src, &t.app_id, local.as_deref()));
-                    wait_then_add(disk.clone(), t.app, t.title, t.body, path);
+                    let n = Incoming::words(&t.app, &t.title, &t.body);
+                    wait_then(disk.clone(), path, move |picture| {
+                        queue(Incoming { picture, ..n });
+                    });
                 }
             }
             let _ = child.wait();
         });
     if spawned.is_err() {
         log::warn!("the notification reader has no thread: the banner shows nothing new");
+        return FeedState::Failed;
     }
+    FeedState::Listening
 }
 
 /// One toast as the helper prints it.
@@ -545,6 +735,41 @@ mod tests {
         assert!(l.notices.back().unwrap().picture.is_some());
         assert_eq!(l.notices.back().map(|n| n.seq), Some((KEEP + 5) as u64));
         assert_eq!(l.notices.front().map(|n| n.title.as_str()), Some("n5"));
+    }
+
+    #[test]
+    fn the_inbox_keeps_the_newest_and_never_reaches_the_wall_by_itself() {
+        let mut l = Log::default();
+        for i in 0..(KEEP + 3) {
+            push_inbox(&mut l, Incoming::words("App", &format!("n{i}"), ""));
+        }
+        assert_eq!(l.inbox.len(), KEEP);
+        assert_eq!(l.inbox.front().map(|n| n.title.as_str()), Some("n3"));
+        assert!(
+            l.notices.is_empty(),
+            "the editor decides what the wall shows"
+        );
+        assert_eq!(l.state, FeedState::Idle);
+    }
+
+    #[test]
+    fn a_fake_feed_hands_out_what_it_was_sent_once() {
+        let fake = FakeFeed::new(FeedState::Unsupported);
+        assert!(!fake.wanted());
+        fake.want();
+        assert!(fake.wanted());
+        fake.send(Incoming::words(" Mail ", " Hi ", " there "));
+        let got = fake.take();
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].app.as_str(), got[0].title.as_str()), ("Mail", "Hi"));
+        assert_eq!(got[0].body, "there");
+        assert!(!got[0].by_hand);
+        assert!(fake.take().is_empty());
+        assert_eq!(fake.state(), FeedState::Unsupported);
+        assert!(FeedState::Unsupported.says().contains("/notify"));
+        assert!(FeedState::Failed.says().contains("would not start"));
+        assert!(FeedState::Listening.says().contains("listening"));
+        assert!(FeedState::Idle.says().contains("rule"));
     }
 
     #[test]

@@ -1,5 +1,6 @@
 //! Step 4, Show: the Game Mode card. Play the built-in Room Breaker arcade game right on
-//! your mapped surfaces, or export a Stage Kit for Unity and external engines over Spout + OSC.
+//! your mapped surfaces, or export the Complete Game Kit for Unity, Godot and other engines
+//! over Spout + OSC.
 
 use super::super::super::state::game::GamePhase;
 use super::super::super::Editor;
@@ -27,14 +28,14 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, acti
     );
     ui.add_space(4.0);
 
-    // Clicking "Play Room Breaker" surrenders focus so Space/Arrows drive the game cleanly.
+    // Starting or restarting the game lets go of the focus so Space/Arrows drive it cleanly.
     builtin_section(ui, editor, actions);
     ui.add_space(6.0);
     super::gamepad_ui::widget(ui, editor, actions);
     ui.add_space(6.0);
     ui.separator();
     ui.add_space(4.0);
-    external_section(ui, editor, state, actions);
+    external_section(ui, editor, state);
 }
 
 /// Built-in Room Breaker launcher and live HUD.
@@ -49,10 +50,8 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
                     .on_hover_text("Launch the ball from the paddle (Space or Enter)")
                     .clicked()
             {
-                if let Some(fid) = ui.ctx().memory(egui::Memory::focused) {
-                    ui.ctx().memory_mut(|m| m.surrender_focus(fid));
-                }
                 editor.launch_builtin_game();
+                editor.game.release_focus = true;
             }
             if crate::theme::danger_button(ui, "Stop game")
                 .on_hover_text("Stop Room Breaker (or press Esc)")
@@ -101,47 +100,125 @@ fn builtin_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions
                 ui.label(RichText::new(prompt).weak().small());
             });
     } else {
-        ui.horizontal_wrapped(|ui| {
-            if crate::theme::primary_button(ui, "Play Room Breaker")
-                .on_hover_text(
-                    "Launch the built-in room-aware breakout game across your mapped walls, \
-                     portals, and doors",
-                )
-                .clicked()
-            {
-                if let Some(fid) = ui.ctx().memory(egui::Memory::focused) {
-                    ui.ctx().memory_mut(|m| m.surrender_focus(fid));
-                }
-                editor.start_builtin_game();
-                if editor.open_outputs.is_empty() {
-                    actions.open_placed_outputs = true;
-                }
-            }
-        });
-        ui.label(
-            RichText::new("Built-in arcade mode: bricks on walls, warp portals, unlockable door.")
-                .weak()
-                .small(),
-        );
+        launcher(ui, editor, actions);
     }
+    sfx_volume(ui, editor);
+}
+
+/// Starts Room Breaker.
+pub const PLAY_ROOM_BREAKER: &str = "Play Room Breaker";
+/// Switches Game Mode (Spout) on from the launcher.
+pub const CONNECT_OWN_GAME: &str = "Connect your own game";
+/// The game sound effects' loudness.
+pub const SFX_VOLUME: &str = "Game sound volume";
+
+/// One game in the Arcade launcher.
+struct Tile {
+    /// The game's name.
+    name: &'static str,
+    /// What it is, in a line.
+    blurb: &'static str,
+}
+
+/// Every game the launcher offers: the built-in ones, then your own over Spout.
+const TILES: [Tile; 2] = [
+    Tile {
+        name: "Room Breaker",
+        blurb: "Bricks on your walls, warp portals, a door to unlock.",
+    },
+    Tile {
+        name: "Your own game",
+        blurb: "Unity or another engine, drawn on your walls over Spout.",
+    },
+];
+
+/// The Arcade launcher: a tile for each game, each with its one button.
+fn launcher(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    ui.horizontal_wrapped(|ui| {
+        for (i, tile) in TILES.iter().enumerate() {
+            egui::Frame::new()
+                .fill(crate::theme::RAISED)
+                .stroke(egui::Stroke::new(1.0, crate::theme::LINE))
+                .corner_radius(egui::CornerRadius::same(6))
+                .inner_margin(egui::Margin::same(8))
+                .show(ui, |ui| {
+                    ui.set_width(190.0);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(tile.name).family(crate::theme::strong_family()));
+                        ui.label(RichText::new(tile.blurb).weak().small());
+                        ui.add_space(4.0);
+                        if i == 0 {
+                            play_button(ui, editor, actions);
+                        } else {
+                            connect_button(ui, editor);
+                        }
+                    });
+                });
+        }
+    });
+}
+
+fn play_button(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+    if crate::theme::primary_button(ui, PLAY_ROOM_BREAKER)
+        .on_hover_text(
+            "Launch the built-in room-aware breakout game across your mapped walls, portals, \
+             and doors",
+        )
+        .clicked()
+    {
+        // Starting it lets go of the keyboard focus, so Space and the arrows reach the game.
+        editor.start_builtin_game();
+        if editor.open_outputs.is_empty() {
+            actions.open_placed_outputs = true;
+        }
+    }
+}
+
+fn connect_button(ui: &mut egui::Ui, editor: &mut Editor) {
+    let on = editor.project.game.enabled;
+    let resp = ui
+        .add_enabled(!on, egui::Button::new(CONNECT_OWN_GAME))
+        .on_hover_text("Show the picture your game sends over Spout across your surfaces")
+        .on_disabled_hover_text(
+            "Game Mode (Spout) is already on: switch it off under For game developers",
+        );
+    if resp.clicked() {
+        editor.toggle_game_mode(true);
+    }
+}
+
+/// How loud the game's sound effects are, beside whichever launcher or score shows.
+fn sfx_volume(ui: &mut egui::Ui, editor: &mut Editor) {
+    ui.horizontal(|ui| {
+        let label = ui.label(RichText::new(SFX_VOLUME).small());
+        let mut volume = editor.game.sfx_volume;
+        let muted = editor.game.sfx_muted;
+        if ui
+            .add_enabled(
+                !muted,
+                egui::Slider::new(&mut volume, 0.0..=1.0).show_value(false),
+            )
+            .labelled_by(label.id)
+            .on_hover_text(
+                "How loud Room Breaker's sound effects play, apart from the show's sound",
+            )
+            .on_disabled_hover_text("Game sound is muted: Mute SFX in the bar over the canvas")
+            .changed()
+        {
+            editor.set_game_sfx_volume(volume);
+        }
+    });
 }
 
 /// The fold the game-engine controls live in: open in Studio mode, closed in Starter.
 pub const DEV_SECTION: &str = "For game developers";
 /// Takes a game's picture over Spout and maps it across the room.
 pub const SPOUT_TOGGLE: &str = "Show a game's picture on the walls (Spout)";
-/// Writes the room's layout for a game engine.
-pub const STAGE_KIT: &str = "Export the room for game engines (Stage Kit)...";
 /// Sends the camera's zones, points and hands to the game.
 pub const STREAM_VISION: &str = "Send what the camera sees to the game (OSC)";
 
 /// External game engines (Unity and the like): one plain line, then the controls in a fold.
-fn external_section(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
+fn external_section(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     ui.label(
         RichText::new(
             "Making your own game in Unity or another engine? It can draw on your walls and \
@@ -152,18 +229,13 @@ fn external_section(
     );
     let mode = state.ui_mode;
     super::super::studio_section(ui, "game-developers", DEV_SECTION, mode, |ui| {
-        external_body(ui, editor, state, actions);
+        external_body(ui, editor, state);
     });
 }
 
-/// External game engine (Unity / Spout + Stage Kit + Vision OSC) controls.
+/// External game engine (Unity / Godot over Spout, the Complete Game Kit, Vision OSC) controls.
 #[allow(clippy::too_many_lines)]
-fn external_body(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
+fn external_body(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
     let standing = editor.game_standing();
     let cfg = editor.project.game.clone();
     let mut enabled = cfg.enabled;
@@ -178,16 +250,7 @@ fn external_body(
         {
             editor.toggle_game_mode(enabled);
         }
-        if ui
-            .button(STAGE_KIT)
-            .on_hover_text(
-                "Writes stage.json (where every surface is) and stage_template.png, so a Unity \
-                 or other game lines its picture up with your room",
-            )
-            .clicked()
-        {
-            actions.export_stage_kit = true;
-        }
+        super::game_kit::open_button(ui, state);
     });
 
     if cfg.enabled && !standing.builtin_active {
@@ -226,15 +289,17 @@ fn external_body(
             }
             GamePhase::Off => {}
         }
+        super::game_dev_ui::feed_readout(ui, editor);
     }
 
     if let Some(dir) = &standing.last_export {
         ui.label(
-            RichText::new(format!("Stage Kit saved to {}", dir.display()))
+            RichText::new(format!("Game kit saved to {}", dir.display()))
                 .weak()
                 .small(),
         );
     }
+    super::game_dev_ui::auto_sync(ui, editor);
 
     ui.add_space(4.0);
     egui::Grid::new("lumap-game-settings")
@@ -294,6 +359,7 @@ fn external_body(
             }
             ui.end_row();
         });
+    super::game_dev_ui::sender_picker(ui, editor);
 
     let mut fallback = cfg.fallback_to_ambient;
     if ui
@@ -324,4 +390,5 @@ fn external_body(
     {
         editor.game_settings(|g| g.stream_vision = stream_vision);
     }
+    super::game_dev_ui::monitor(ui, editor);
 }

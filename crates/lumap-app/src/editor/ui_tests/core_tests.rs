@@ -105,6 +105,29 @@ fn panels_render_and_selection_drives_the_inspector() {
 }
 
 #[test]
+fn surface_inspector_names_what_the_room_calls_a_surface() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    // The logo is on the right projector.
+    click(&mut h, "right");
+    click(&mut h, "logo");
+    let field = h.get_by_role_and_label(Role::TextInput, "Also called");
+    field.focus();
+    field.type_text("the shelf, the shelf , above the desk");
+    settle(&mut h);
+    h.key_press(Key::Enter);
+    settle(&mut h);
+    assert_eq!(
+        h.state().editor.project.surface("logo").unwrap().nicknames,
+        ["the shelf", "above the desk"]
+    );
+    assert_eq!(
+        h.state().editor.history.undo_label(),
+        Some("Nicknames of logo")
+    );
+}
+
+#[test]
 fn surface_inspector_buttons_edit_the_project() {
     let mut h = harness(Editor::new(demo_project(), None));
     design_surfaces(&mut h);

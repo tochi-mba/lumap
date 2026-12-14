@@ -2,7 +2,10 @@
 
 use super::*;
 use lumap_core::ambient::zones::GAP;
+use lumap_core::game::{AmbientLampMode, LampEffect};
 use lumap_core::project::demo_project;
+use lumap_core::style_pack::StylePack;
+use lumap_sources::soundscape::Soundscape;
 
 /// The demo show with only its first surface: a room mapped as one wall.
 fn one_surface_room() -> Editor {
@@ -17,22 +20,64 @@ fn flat(_: &str) -> Sharpness {
 }
 
 #[test]
-fn every_atmosphere_has_a_name_a_line_a_sound_and_a_lamp() {
+fn every_atmosphere_has_a_name_a_line_a_lamp_and_looks_lumap_has() {
+    let seasons = [
+        Season::Spring,
+        Season::Summer,
+        Season::Autumn,
+        Season::Winter,
+    ];
     for preset in AmbientPreset::ALL {
         assert!(preset.label().is_ascii() && !preset.label().is_empty());
         assert!(preset.blurb().is_ascii() && !preset.blurb().is_empty());
-        assert!(Soundscape::ALL.contains(&preset.soundscape()));
         assert!(StylePack::ALL.contains(&preset.style_pack()));
         assert_ne!(preset.lamp(), [0, 0, 0]);
-        // The look it names is one lumap has, so its fallback colour is never what shows.
+        // Every look it names, in every season, is one lumap has, so its fallback colour is
+        // never what shows.
+        for season in seasons {
+            for look in preset.recipe().backdrop.looks(season) {
+                assert!(lumap_core::looks::find(look).is_some(), "{preset:?} {look}");
+            }
+        }
+        // Its widgets each have their own piece id, apart from the looks'.
+        let mut ids: Vec<&str> = PIECE_IDS[..preset.recipe().backdrop.pieces()].to_vec();
+        ids.extend(preset.recipe().widgets.iter().map(|w| w.0.id()));
+        let unique: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(unique.len(), ids.len(), "{preset:?}");
+    }
+    let labels: std::collections::HashSet<_> =
+        AmbientPreset::ALL.iter().map(|p| p.label()).collect();
+    assert_eq!(labels.len(), AmbientPreset::ALL.len());
+    // Every built-in sound is some atmosphere's; the listening room keeps quiet for the music.
+    for scape in Soundscape::ALL {
         assert!(
-            lumap_core::looks::find(preset.recipe().look).is_some(),
-            "{preset:?}"
+            AmbientPreset::ALL
+                .iter()
+                .any(|p| p.soundscape() == Some(scape)),
+            "{scape:?}"
         );
     }
-    let sounds: std::collections::HashSet<_> =
-        AmbientPreset::ALL.iter().map(|p| p.soundscape()).collect();
-    assert_eq!(sounds.len(), AmbientPreset::ALL.len(), "each its own sound");
+    assert_eq!(AmbientPreset::ListeningLounge.soundscape(), None);
+}
+
+#[test]
+fn the_seasons_follow_the_calendar_and_turn_round_in_the_south() {
+    assert_eq!(month_of_day(0), 1, "1 January 1970");
+    assert_eq!(month_of_day(20_801), 12, "14 December 2026");
+    assert_eq!(month_of_day(19_782), 2, "29 February 2024");
+    assert_eq!(month_of_day(19_783), 3, "1 March 2024");
+    assert_eq!(month_of_day(-1), 12, "31 December 1969");
+    assert_eq!(Season::of_month(4, false), Season::Spring);
+    assert_eq!(Season::of_month(7, false), Season::Summer);
+    assert_eq!(Season::of_month(10, false), Season::Autumn);
+    assert_eq!(Season::of_month(1, false), Season::Winter);
+    assert_eq!(Season::of_month(12, false), Season::Winter);
+    assert_eq!(Season::of_month(1, true), Season::Summer);
+    assert_eq!(Season::of_month(4, true), Season::Autumn);
+    assert_eq!(Season::of_month(7, true), Season::Winter);
+    assert_eq!(Season::of_month(10, true), Season::Spring);
+    assert_eq!(Season::Winter.look(), "Frost crystal");
+    assert_eq!(Season::Spring.look(), "Cherry blossoms");
 }
 
 #[test]
@@ -42,19 +87,21 @@ fn on_one_surface_the_widgets_get_zones_that_never_overlap_over_a_backdrop() {
         let wall = e.project.surfaces[0].id.clone();
         let made = lay_atmosphere(&mut e.project, preset, &flat);
         let a = &e.project.ambient;
+        let looks = preset.recipe().backdrop.pieces();
         assert_eq!(made, a.pieces.len(), "{preset:?}");
-        assert_eq!(made, 1 + preset.recipe().widgets.len(), "{preset:?}");
+        assert_eq!(made, looks + preset.recipe().widgets.len(), "{preset:?}");
         assert!(a.pieces.iter().all(|piece| piece.surface == wall));
 
-        // The look is behind everything, the whole surface, a backdrop, with the sound.
-        let look = &a.pieces[0];
-        assert_eq!(look.id, PIECE_IDS[0]);
-        assert!(look.backdrop && look.zone.is_none());
-        let sound = look.sound.as_ref().unwrap();
-        assert_eq!(Soundscape::of(&sound.path), Some(preset.soundscape()));
+        // The looks are behind everything, the whole surface, backdrops, with the sound.
+        for (i, look) in a.pieces[..looks].iter().enumerate() {
+            assert_eq!(look.id, PIECE_IDS[i]);
+            assert!(look.backdrop && look.zone.is_none());
+            let sound = look.sound.as_ref().map(|s| Soundscape::of(&s.path));
+            assert_eq!(sound, preset.soundscape().map(Some), "{preset:?}");
+        }
 
         // Each widget keeps to its own zone, inside the surface, clear of the others.
-        let zones: Vec<_> = a.pieces[1..].iter().map(|p| p.zone.unwrap()).collect();
+        let zones: Vec<_> = a.pieces[looks..].iter().map(|p| p.zone.unwrap()).collect();
         for (i, z) in zones.iter().enumerate() {
             assert!(z.x >= GAP - 1e-9 && z.right() <= 1.0 - GAP + 1e-9, "{z:?}");
             assert!(z.y >= GAP - 1e-9 && z.bottom() <= 1.0 - GAP + 1e-9, "{z:?}");
@@ -80,8 +127,9 @@ fn on_one_surface_the_widgets_get_zones_that_never_overlap_over_a_backdrop() {
         assert!(a.enabled);
         assert_eq!(a.style_pack, Some(preset.style_pack()));
         let lamp = e.project.game.lightbar;
-        assert_eq!(lamp.ambient_lamp, AmbientLampMode::Fixed);
+        assert_eq!(lamp.ambient_lamp, preset.lamp_mode());
         assert_eq!(lamp.ambient_rgb, preset.lamp());
+        assert_eq!(lamp.effect, preset.lamp_effect());
         assert_eq!(
             lamp.rgb,
             demo_project().game.lightbar.rgb,
@@ -231,6 +279,119 @@ fn an_empty_show_gets_a_projector_and_a_surface_in_the_same_step() {
     assert!(e.undo());
     assert!(e.project.outputs.is_empty() && e.project.surfaces.is_empty());
     assert!(e.project.ambient.pieces.is_empty());
+}
+
+#[test]
+fn every_atmosphere_goes_up_in_one_undo_step_and_the_show_stays_whole() {
+    for preset in AmbientPreset::ALL {
+        let mut e = one_surface_room();
+        let before_lamp = e.project.game.lightbar;
+        let steps = e.history.undo_len();
+        assert!(e.apply_ambient_preset(preset), "{preset:?}");
+        assert_eq!(e.history.undo_len(), steps + 1, "{preset:?}");
+        let label = format!("Apply {} atmosphere", preset.label());
+        assert_eq!(e.history.undo_label(), Some(label.as_str()));
+        assert!(
+            e.project.validate().iter().all(|i| !i.error),
+            "{preset:?}: {:?}",
+            e.project.validate()
+        );
+        // Every piece and layer shows a source that is there.
+        for piece in &e.project.ambient.pieces {
+            assert!(e.project.source(&piece.source).is_some(), "{piece:?}");
+            for layer in &piece.layers {
+                assert!(e.project.source(&layer.source).is_some(), "{layer:?}");
+            }
+        }
+        assert!(e.undo());
+        assert!(e.project.ambient.pieces.is_empty(), "{preset:?}");
+        assert_eq!(e.project.game.lightbar, before_lamp, "{preset:?}");
+    }
+}
+
+#[test]
+fn the_loft_shows_sun_shafts_by_day_and_a_nebula_by_night_with_the_lamp_on_the_day() {
+    let mut e = one_surface_room();
+    let when = When {
+        season: Season::Summer,
+        day: Hours {
+            from: 5.5,
+            until: 21.25,
+        },
+    };
+    lay_atmosphere_when(&mut e.project, AmbientPreset::LivingLoft, &flat, when);
+    let p = &e.project;
+    let (day, night) = (&p.ambient.pieces[0], &p.ambient.pieces[1]);
+    let hours = (day.hours.unwrap(), night.hours.unwrap());
+    assert!(hours.0.holds(12.0) && !hours.0.holds(23.0) && hours.0.holds(5.5));
+    assert!(hours.1.holds(23.0) && hours.1.holds(3.0) && !hours.1.holds(12.0));
+    assert!(!hours.1.holds(5.5) && hours.1.holds(21.25));
+    let shows = |id: &str| p.source(id).map(|s| s.kind.clone());
+    let sun = lumap_core::looks::find("Sun shafts").unwrap().source_kind();
+    let nebula = lumap_core::looks::find("Solar nebula")
+        .unwrap()
+        .source_kind();
+    assert_eq!(shows(&day.source), Some(sun));
+    assert_eq!(shows(&night.source), Some(nebula));
+    assert_eq!(p.game.lightbar.ambient_lamp, AmbientLampMode::DayCycle);
+    // The sun's times are on the wall beside the clock.
+    assert!(p.ambient.piece(PIECE_IDS[5]).is_some());
+}
+
+#[test]
+fn the_hearth_carries_the_season_as_a_layer() {
+    for (season, look) in [
+        (Season::Spring, "Cherry blossoms"),
+        (Season::Autumn, "Sky lanterns"),
+        (Season::Winter, "Frost crystal"),
+    ] {
+        let mut e = one_surface_room();
+        let when = When {
+            season,
+            ..When::default()
+        };
+        let made = lay_atmosphere_when(&mut e.project, AmbientPreset::SeasonalHearth, &flat, when);
+        assert_eq!(made, 3, "embers, a clock and what is playing");
+        let hearth = &e.project.ambient.pieces[0];
+        assert_eq!(hearth.layers.len(), 1);
+        let layer = &hearth.layers[0];
+        let drawn = e.project.source(&layer.source).unwrap().kind.clone();
+        assert_eq!(
+            drawn,
+            lumap_core::looks::find(look).unwrap().source_kind(),
+            "{season:?}"
+        );
+        assert!(layer.visible && layer.opacity > 0.0 && layer.opacity < 1.0);
+        assert_eq!(e.project.game.lightbar.effect, LampEffect::Candle);
+    }
+    // A second hearth replaces the first season's layer source rather than adding one.
+    let mut e = one_surface_room();
+    let winter = When {
+        season: Season::Winter,
+        ..When::default()
+    };
+    lay_atmosphere_when(&mut e.project, AmbientPreset::SeasonalHearth, &flat, winter);
+    let count = e.project.sources.len();
+    lay_atmosphere_when(&mut e.project, AmbientPreset::SeasonalHearth, &flat, winter);
+    assert_eq!(e.project.sources.len(), count);
+}
+
+#[test]
+fn the_sanctuary_breathes_and_the_listening_room_glows_with_the_music() {
+    let mut e = one_surface_room();
+    assert!(e.apply_ambient_preset(AmbientPreset::Sanctuary));
+    let lamp = e.project.game.lightbar;
+    assert_eq!(lamp.effect, LampEffect::BreathSync);
+    assert!(lamp.breath_rumble, "the controller can feel each breath");
+    let sound = e.project.ambient.pieces[0].sound.as_ref().unwrap();
+    assert_eq!(Soundscape::of(&sound.path), Some(Soundscape::Tanpura));
+
+    // The next atmosphere sets the lamp its own way, the breath rumble with it.
+    assert!(e.apply_ambient_preset(AmbientPreset::ListeningLounge));
+    let lamp = e.project.game.lightbar;
+    assert_eq!(lamp.effect, LampEffect::AudioPulse);
+    assert!(!lamp.breath_rumble);
+    assert!(e.project.ambient.pieces.iter().all(|p| p.sound.is_none()));
 }
 
 #[test]

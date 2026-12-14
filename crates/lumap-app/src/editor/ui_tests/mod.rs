@@ -140,9 +140,13 @@ pub(super) fn design_surfaces(h: &mut Harness<'static, LumapApp>) {
 }
 
 /// Switches to `Design` and activates the `Library` left-rail tab.
+/// Every look category is shown (the All view folds all but the first), so a test can reach
+/// any look tile by name; `content_tests` drives the fold itself.
 pub(super) fn design_library(h: &mut Harness<'static, LumapApp>) {
     click(h, "Design");
     click(h, "Library");
+    h.state_mut().panels.library.more_looks = true;
+    settle(h);
 }
 
 pub(super) fn menu(h: &mut Harness<'static, LumapApp>, menu: &str, item: &str) {
@@ -185,13 +189,16 @@ pub(super) fn drag(h: &mut Harness<'static, LumapApp>, from: egui::Pos2, to: egu
 
 mod a11y_tests;
 mod align_tests;
+mod ambient_rule_menu_tests;
 mod ambient_tests;
 mod ambient_widget_tests;
 mod batch4_tests;
 mod batch5_tests;
+mod beat_cut_tests;
 mod bus_tests;
 mod camera_tests;
 mod canvas_tests;
+mod companion_studio_tests;
 mod companion_tests;
 mod content_tests;
 mod context_menu_tests;
@@ -205,14 +212,19 @@ mod lab_batch3_tests;
 mod lab_pill_tests;
 mod lamp_tests;
 mod layout_tests;
+mod library_menu_tests;
 mod looks_tests;
 mod map_tests;
 mod map_toolbar_tests;
+mod mask_pin_menu_tests;
 mod multicam_map_tests;
 mod music_tests;
 mod now_playing_tests;
+mod pads_tests;
 mod param_menu_tests;
+mod perform_menu_tests;
 mod record_tests;
+mod residents_tests;
 mod rig_menu_tests;
 mod room_fx_tests;
 mod setup_tests;

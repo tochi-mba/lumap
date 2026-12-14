@@ -414,9 +414,33 @@ pub fn list_mappings() -> ExitCode {
 pub use lumap_session::stage_kit::{write_baked_warp_kit, write_stage_kit};
 
 /// `lumap export-stage`: writes `stage.json` and `stage_template.png` for a game engine, plus
-/// optional baked warp PNGs, blend masks, and `LumapBakedWarp.shader` when `baked_warp` is true.
-pub fn export_stage(project_path: &Path, out: &Path, baked_warp: bool) -> anyhow::Result<ExitCode> {
+/// optional baked warp PNGs, blend masks, and `LumapBakedWarp.shader` when `baked_warp` is true,
+/// or the whole Complete Game Kit (baked warps and every engine starter pack) when `complete`.
+pub fn export_stage(
+    project_path: &Path,
+    out: &Path,
+    baked_warp: bool,
+    complete: bool,
+) -> anyhow::Result<ExitCode> {
     let project = load(project_path)?;
+    if complete {
+        let kit = lumap_core::game::build_stage_kit(&project);
+        let report = lumap_session::stage_kit::write_game_kit(
+            &project,
+            &kit,
+            out,
+            lumap_session::stage_kit::KitPacks::ALL,
+        )?;
+        println!(
+            "exported the complete game kit to {} ({} file(s), {} projector warp(s), {}x{})",
+            out.display(),
+            report.files.len(),
+            report.baked_outputs,
+            kit.canvas_width,
+            kit.canvas_height,
+        );
+        return Ok(ExitCode::SUCCESS);
+    }
     let kit = write_stage_kit(&project, out)?;
     if baked_warp {
         let manifest = write_baked_warp_kit(&project, out)?;

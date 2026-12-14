@@ -1,5 +1,7 @@
-//! The local files widgets read: a folder of photos and a to-do text file, cached so a widget
-//! redrawn every second does not list a folder or decode a photo every second.
+//! The local files widgets read: a folder of photos, a to-do text file, an `.ics` calendar and
+//! `.lrc` lyrics, cached so a widget redrawn every second (or a dozen times a second) does not
+//! list a folder, read a file or decode a photo every time. A file is only re-read when its
+//! modified time changes, checked at most every two seconds.
 
 use crate::Frame;
 use std::path::{Path, PathBuf};
@@ -17,6 +19,7 @@ const RECHECK: Duration = Duration::from_secs(2);
 pub type Photo = Arc<(u32, u32, Vec<u8>)>;
 
 struct Listing {
+    /// The folder and the extensions listed, as one key.
     folder: String,
     at: Instant,
     paths: Vec<PathBuf>,
@@ -35,29 +38,34 @@ struct TodoFile {
     text: Option<String>,
 }
 
-static LISTING: OnceLock<Mutex<Option<Listing>>> = OnceLock::new();
-static DECODED: OnceLock<Mutex<Vec<Decoded>>> = OnceLock::new();
-static TODO: OnceLock<Mutex<Option<TodoFile>>> = OnceLock::new();
+/// How many folder listings and text files are kept (a few widgets reading at once).
+const FILES_KEPT: usize = 8;
 
-/// Whether `path` names a photo a widget can show.
-fn is_photo(path: &Path) -> bool {
+static LISTING: OnceLock<Mutex<Vec<Listing>>> = OnceLock::new();
+static DECODED: OnceLock<Mutex<Vec<Decoded>>> = OnceLock::new();
+static TEXT: OnceLock<Mutex<Vec<TodoFile>>> = OnceLock::new();
+
+/// Whether `path` ends in one of `exts` (lower case).
+fn has_extension(path: &Path, exts: &[&str]) -> bool {
     path.extension().is_some_and(|ext| {
         let ext = ext.to_string_lossy().to_ascii_lowercase();
-        matches!(ext.as_str(), "png" | "jpg" | "jpeg")
+        exts.contains(&ext.as_str())
     })
 }
 
-/// The photos in `folder`, sorted by name (empty when there is no such folder).
-pub fn photo_paths(folder: &str) -> Vec<PathBuf> {
+/// The files in `folder` ending in one of `exts` (lower case), sorted by name (empty when
+/// there is no such folder).
+pub fn listing(folder: &str, exts: &[&str]) -> Vec<PathBuf> {
     let folder = folder.trim();
     if folder.is_empty() {
         return Vec::new();
     }
-    let cache = LISTING.get_or_init(|| Mutex::new(None));
+    let key = format!("{folder}\n{}", exts.join(","));
+    let cache = LISTING.get_or_init(|| Mutex::new(Vec::new()));
     let now = Instant::now();
     if let Ok(guard) = cache.lock() {
-        if let Some(l) = guard.as_ref() {
-            if l.folder == folder && now.saturating_duration_since(l.at) < RECHECK {
+        if let Some(l) = guard.iter().find(|l| l.folder == key) {
+            if now.saturating_duration_since(l.at) < RECHECK {
                 return l.paths.clone();
             }
         }
@@ -67,19 +75,28 @@ pub fn photo_paths(folder: &str) -> Vec<PathBuf> {
             entries
                 .filter_map(Result::ok)
                 .map(|e| e.path())
-                .filter(|p| is_photo(p))
+                .filter(|p| has_extension(p, exts))
                 .collect()
         })
         .unwrap_or_default();
     paths.sort();
     if let Ok(mut guard) = cache.lock() {
-        *guard = Some(Listing {
-            folder: folder.to_string(),
+        guard.retain(|l| l.folder != key);
+        if guard.len() >= FILES_KEPT {
+            guard.remove(0);
+        }
+        guard.push(Listing {
+            folder: key,
             at: now,
             paths: paths.clone(),
         });
     }
     paths
+}
+
+/// The photos in `folder`, sorted by name (empty when there is no such folder).
+pub fn photo_paths(folder: &str) -> Vec<PathBuf> {
+    listing(folder, &["png", "jpg", "jpeg"])
 }
 
 /// The photo at `path`, decoded and shrunk to at most [`PHOTO_SIDE`] on its longest side;
@@ -146,23 +163,29 @@ pub fn shrink(frame: &Frame, side: u32) -> (u32, u32, Vec<u8>) {
 
 /// The text of the to-do file at `path`, re-read when it changes; `None` when it cannot be read.
 pub fn todo_text(path: &str) -> Option<String> {
+    text_file(path)
+}
+
+/// The text of the file at `path` (a to-do list, an `.ics` calendar, `.lrc` lyrics), re-read
+/// when it changes; `None` when it cannot be read.
+pub fn text_file(path: &str) -> Option<String> {
     let path = path.trim();
     if path.is_empty() {
         return None;
     }
-    let cache = TODO.get_or_init(|| Mutex::new(None));
+    let cache = TEXT.get_or_init(|| Mutex::new(Vec::new()));
     let now = Instant::now();
     if let Ok(guard) = cache.lock() {
-        if let Some(t) = guard.as_ref() {
-            if t.path == path && now.saturating_duration_since(t.at) < RECHECK {
+        if let Some(t) = guard.iter().find(|t| t.path == path) {
+            if now.saturating_duration_since(t.at) < RECHECK {
                 return t.text.clone();
             }
         }
     }
     let modified = std::fs::metadata(path).ok().and_then(|m| m.modified().ok());
     if let Ok(mut guard) = cache.lock() {
-        if let Some(t) = guard.as_mut() {
-            if t.path == path && t.modified == modified {
+        if let Some(t) = guard.iter_mut().find(|t| t.path == path) {
+            if t.modified == modified {
                 t.at = now;
                 return t.text.clone();
             }
@@ -170,7 +193,11 @@ pub fn todo_text(path: &str) -> Option<String> {
     }
     let text = std::fs::read_to_string(path).ok();
     if let Ok(mut guard) = cache.lock() {
-        *guard = Some(TodoFile {
+        guard.retain(|t| t.path != path);
+        if guard.len() >= FILES_KEPT {
+            guard.remove(0);
+        }
+        guard.push(TodoFile {
             path: path.to_string(),
             at: now,
             modified,
@@ -211,5 +238,32 @@ mod tests {
         assert!(photo(Path::new("this/photo/is/not/here.png")).is_none());
         assert_eq!(todo_text(""), None);
         assert_eq!(todo_text("this/file/is/not/here.txt"), None);
+        assert!(listing("this/folder/is/not/here", &["lrc"]).is_empty());
+        assert!(has_extension(Path::new("a/Song.LRC"), &["lrc"]));
+        assert!(!has_extension(Path::new("a/song.mp3"), &["lrc"]));
+    }
+
+    #[test]
+    fn text_files_are_read_and_kept_per_path() {
+        let dir = std::env::temp_dir().join(format!("lumap-widget-files-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let a = dir.join("a.ics");
+        let b = dir.join("b.lrc");
+        std::fs::write(&a, "BEGIN:VCALENDAR").unwrap();
+        std::fs::write(&b, "[00:01]One").unwrap();
+        let (pa, pb) = (
+            a.to_string_lossy().to_string(),
+            b.to_string_lossy().to_string(),
+        );
+        assert_eq!(text_file(&pa).as_deref(), Some("BEGIN:VCALENDAR"));
+        assert_eq!(text_file(&pb).as_deref(), Some("[00:01]One"));
+        assert_eq!(
+            text_file(&pa).as_deref(),
+            Some("BEGIN:VCALENDAR"),
+            "both kept"
+        );
+        let found = listing(&dir.to_string_lossy(), &["lrc"]);
+        assert_eq!(found, vec![b.clone()]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

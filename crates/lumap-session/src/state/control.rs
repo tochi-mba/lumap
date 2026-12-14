@@ -66,7 +66,13 @@ impl Editor {
                 };
                 if !text.is_empty() || segs.len() > 1 {
                     let notice = lumap_core::rules::Notification::new(topic, &text, "");
-                    self.dispatch_notification(notice, now);
+                    // A rule's own /notify patch is marked as such, so it cannot set rules off.
+                    let origin = if self.rule_is_acting() {
+                        super::notify::NoticeOrigin::Rule
+                    } else {
+                        super::notify::NoticeOrigin::Osc
+                    };
+                    self.receive_notice(origin, notice, None, now);
                 }
                 true
             }
@@ -260,6 +266,70 @@ impl Editor {
         self.edit_named("Rename cue", move |p| {
             if let Some(c) = p.cues.get_mut(index) {
                 c.name = name;
+            }
+        })
+    }
+
+    /// Copies cue `index` (its look, fade and follow) to just after it, under a fresh id, and
+    /// selects the copy. Returns the copy's id.
+    pub fn duplicate_cue(&mut self, index: usize) -> Option<String> {
+        let source = self.project.cues.get(index)?.clone();
+        let taken =
+            |id: &str| self.project.id_in_use(id) || self.project.cues.iter().any(|c| c.id == id);
+        let id = (2..self.project.cues.len() + 3)
+            .map(|n| format!("{}-{n}", source.id))
+            .find(|id| !taken(id))?;
+        let copy = Cue {
+            id: id.clone(),
+            name: if source.name.is_empty() {
+                String::new()
+            } else {
+                format!("{} copy", source.name)
+            },
+            ..source
+        };
+        let at = index + 1;
+        self.edit_named(format!("Duplicate cue {id}"), move |p| {
+            p.cues.insert(at, copy);
+        })
+        .then(|| {
+            self.selected_cue = Some(at);
+            id
+        })
+    }
+
+    /// Sets how long GO takes to fade into cue `index` (`0` cuts). False when nothing changes.
+    pub fn set_cue_fade(&mut self, index: usize, seconds: f64) -> bool {
+        if !seconds.is_finite()
+            || self
+                .project
+                .cues
+                .get(index)
+                .is_none_or(|c| (c.fade_seconds - seconds.max(0.0)).abs() < 1e-9)
+        {
+            return false;
+        }
+        let seconds = seconds.max(0.0);
+        self.edit_named("Edit cue fade", move |p| {
+            if let Some(c) = p.cues.get_mut(index) {
+                c.fade_seconds = seconds;
+            }
+        })
+    }
+
+    /// Turns cue `index`'s follow-on on (the next cue goes by itself, after its fade or a
+    /// second, whichever is longer) or off again.
+    pub fn toggle_cue_follow(&mut self, index: usize) -> bool {
+        let Some(cue) = self.project.cues.get(index) else {
+            return false;
+        };
+        let next = match cue.follow_seconds {
+            Some(_) => None,
+            None => Some(cue.fade_seconds.max(1.0)),
+        };
+        self.edit_named("Toggle cue follow", move |p| {
+            if let Some(c) = p.cues.get_mut(index) {
+                c.follow_seconds = next;
             }
         })
     }
@@ -560,7 +630,7 @@ impl Editor {
                     if color.is_some() {
                         let mut n = lumap_core::rules::Notification::new(&topic, &title, &body);
                         n.color = color;
-                        self.dispatch_notification(n, now);
+                        self.receive_notice(super::notify::NoticeOrigin::Web, n, None, now);
                         true
                     } else {
                         self.dispatch(
@@ -578,6 +648,7 @@ impl Editor {
                     }
                 }
                 RemoteCommand::Companion(cmd) => self.apply_companion_command(cmd),
+                RemoteCommand::CompanionAmbient(op) => self.apply_companion_ambient(&op),
                 RemoteCommand::GameInput {
                     steer,
                     pointer_x,
@@ -631,6 +702,11 @@ impl Editor {
             } else {
                 (None, None, None)
             };
+            let companion_ambient = self
+                .project
+                .companion
+                .enabled
+                .then(|| self.ambient_listing_json(true));
             if let Some(r) = &self.remote {
                 let has_sound = self
                     .project
@@ -658,6 +734,13 @@ impl Editor {
                     }
                 });
                 let mut params = capture(&self.project);
+                // What each Message board says, so the page can show and change it; and the
+                // badges and check-ins the widget routes find their widget by.
+                for s in &self.project.sources {
+                    if let lumap_core::project::SourceKind::Widget(w) = &s.kind {
+                        params.extend(super::widget_publish::widget_params(&s.id, w));
+                    }
+                }
                 // Not in a cue's snapshot, but the page draws them: without the blackout
                 // the phone could turn it on and never see it to turn it off.
                 params.insert(
@@ -719,8 +802,12 @@ impl Editor {
                     companion,
                     companion_zones,
                     companion_events,
+                    companion_ambient,
                     game,
                     assistant: self.remote_assistant.clone(),
+                    today: lumap_sources::widget::habit::today(
+                        &lumap_sources::widget::WidgetTime::now(0.0, 0.0),
+                    ),
                 });
             }
         }

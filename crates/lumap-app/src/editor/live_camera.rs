@@ -12,8 +12,18 @@ use lumap_vision::Gray;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use lumap_session::state::game_dev::OscDir;
+
 const SHADOW_EVERY: Duration = Duration::from_millis(150);
 const GRAB: f64 = 0.04;
+
+/// OSC float arguments as the monitor shows them.
+fn floats_text(args: &[f32]) -> String {
+    args.iter()
+        .map(|a| format!("{a:.3}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 /// How old the vision worker's last report may be and still say who is in the room. A camera
 /// that froze (a phone webcam does) says nothing, so the room is not darkened on a picture
@@ -75,6 +85,7 @@ impl LumapApp {
             for (addr, args) in pending {
                 sender.send_floats(&addr, &args);
                 self.editor.game.osc_sent += 1;
+                self.editor.note_osc(OscDir::Out, &addr, floats_text(&args));
             }
         }
     }
@@ -112,17 +123,19 @@ impl LumapApp {
         let Some((_, _, sender)) = &self.live.game_osc else {
             return;
         };
+        let mut sent: Vec<(String, Vec<f32>)> = Vec::new();
         for (id, value) in &seen.zones {
-            sender.send_floats(&format!("/lumap/zone/{id}"), &[*value as f32]);
+            let addr = format!("/lumap/zone/{id}");
+            sender.send_floats(&addr, &[*value as f32]);
             self.editor.game.osc_sent += 1;
+            sent.push((addr, vec![*value as f32]));
         }
         if w > 0.0 && h > 0.0 {
             if let Some((pos, strength)) = seen.spot {
-                sender.send_floats(
-                    "/lumap/point/0",
-                    &[(pos.x / w) as f32, (pos.y / h) as f32, strength as f32],
-                );
+                let args = [(pos.x / w) as f32, (pos.y / h) as f32, strength as f32];
+                sender.send_floats("/lumap/point/0", &args);
                 self.editor.game.osc_sent += 1;
+                sent.push(("/lumap/point/0".into(), args.to_vec()));
             }
             if let Some(hand) = seen.hands.first() {
                 let tip = lumap_vision::gestures::pinch_point(hand);
@@ -130,16 +143,18 @@ impl LumapApp {
                     .gestures
                     .iter()
                     .any(|g| g.gesture == Gesture::Pinch && g.value >= 0.5);
-                sender.send_floats(
-                    "/lumap/hand/0",
-                    &[
-                        (tip.x / w) as f32,
-                        (tip.y / h) as f32,
-                        if pinching { 1.0 } else { 0.0 },
-                    ],
-                );
+                let args = [
+                    (tip.x / w) as f32,
+                    (tip.y / h) as f32,
+                    if pinching { 1.0 } else { 0.0 },
+                ];
+                sender.send_floats("/lumap/hand/0", &args);
                 self.editor.game.osc_sent += 1;
+                sent.push(("/lumap/hand/0".into(), args.to_vec()));
             }
+        }
+        for (addr, args) in sent {
+            self.editor.note_osc(OscDir::Out, &addr, floats_text(&args));
         }
     }
 
@@ -250,6 +265,7 @@ impl LumapApp {
         let clock = self.editor.sources.time();
         let cam_edges = map.edges(&self.live.previous, &events);
         self.editor.dispatch_camera_rules(&cam_edges, clock);
+        self.editor.note_room_levels(&events, clock);
         for e in cam_edges {
             for patch in map.translate(&e) {
                 self.editor.handle_control(&patch, clock);
@@ -310,7 +326,7 @@ impl LumapApp {
                 on = Some((scan.projector.clone(), n));
             }
         }
-        if !(self.canvas.hands_map && self.editor.edit_on_wall && !self.editor.show_mode) {
+        if !(self.canvas.hands_map && self.editor.edit_on_wall_active()) {
             return;
         }
         let Some((projector, n)) = on else {
@@ -483,11 +499,12 @@ impl LumapApp {
         self.close_scan();
     }
 
-    /// Prompts for a folder and exports the Game Mode Stage Kit there.
-    pub(crate) fn export_stage_kit_dialog(&mut self) {
+    /// Prompts for a folder and exports the Complete Game Kit there.
+    pub(crate) fn export_game_kit_dialog(&mut self, packs: lumap_session::stage_kit::KitPacks) {
         if let Some(dir) = self.panels.dialogs.pick_folder() {
-            if let Err(e) = self.editor.export_stage_kit(&dir) {
-                self.panels.error = Some(e.to_string());
+            match self.editor.export_game_kit(&dir, packs) {
+                Ok(_) => self.panels.game_kit = None,
+                Err(e) => self.panels.error = Some(e.to_string()),
             }
         }
     }
@@ -506,6 +523,26 @@ impl LumapApp {
         if let Some(path) = self.panels.dialogs.pick_media().into_iter().next() {
             self.editor.apply_companion_command(
                 lumap_core::companion::CompanionCommand::SetAvatar(path.display().to_string()),
+            );
+        }
+    }
+
+    /// Prompts for an image file and puts it in `slot` of the companion's animated face.
+    pub(crate) fn pick_companion_rig_dialog(
+        &mut self,
+        slot: panels::steps::companion_rig_ui::RigSlot,
+    ) {
+        if let Some(path) = self.panels.dialogs.pick_media().into_iter().next() {
+            let mut rig = self
+                .editor
+                .project
+                .companion
+                .avatar_rig
+                .clone()
+                .unwrap_or_else(|| slot.empty_rig());
+            slot.set(&mut rig, path.display().to_string());
+            self.editor.apply_companion_command(
+                lumap_core::companion::CompanionCommand::SetAvatarRig(Some(rig)),
             );
         }
     }

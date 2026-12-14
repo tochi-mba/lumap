@@ -57,6 +57,8 @@ fn a_recording_is_fragmented_flushed_and_described() {
     assert!(has(["-pix_fmt", "rgba"]) && has(["-i", "-"]));
     assert!(has(["-c:v", "libopenh264"]) && has(["-b:v", "8000k"]));
     assert!(has(["-flush_packets", "1"]) && has(["-g", "60"]));
+    // A keyframe on every second, where a beat cut may cut.
+    assert!(has(["-force_key_frames", "expr:gte(t,n_forced*1)"]));
     assert!(has(["-metadata", "title=a show"]) && has(["-f", "mp4"]));
     assert!(args.iter().any(|a| a.contains("frag_keyframe")));
     assert_eq!(args.last().unwrap(), &out.to_string_lossy());

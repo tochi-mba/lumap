@@ -283,7 +283,19 @@ fn live_udp_osc_drives_rules_haptics_and_companion() {
     }
     assert_eq!(ed.rules.recent.len(), 1);
     assert!(ed.game.pending_rumble.is_some());
-    assert_eq!(ed.project.game.lightbar.rgb, [0xff, 0x33, 0x66]);
+    // The game's light bar holds while it runs, apart from the show's own lamp settings.
+    assert_eq!(ed.game.dev.osc_lightbar, Some(([0xff, 0x33, 0x66], 0, 0)));
+    assert_eq!(
+        ed.project.game.lightbar.rgb,
+        lumap_core::haptics::DEFAULT_LIGHTBAR_RGB
+    );
+    assert!(ed.game.dev.monitor.received >= 4);
+    assert!(ed
+        .game
+        .dev
+        .monitor
+        .lines()
+        .any(|l| l.address == "/game/lightbar" && l.args.contains("ff3366")));
     assert_eq!(
         ed.companion.speech.as_ref().map(|s| s.text.as_str()),
         Some("Hello OSC")

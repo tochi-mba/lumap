@@ -8,10 +8,11 @@ use super::super::super::{Editor, Selection};
 use super::super::{describe, Actions, PanelState};
 pub use super::content_drop::canvas_drop;
 pub(super) use super::content_drop::grid;
-use super::content_drop::{filters, header_add_menu, source_menu};
+use super::content_drop::{filters, header_add_menu};
 use super::content_previews::{look_preview, pattern_preview, tile_response};
-use super::content_widgets;
 pub use super::content_widgets::WidgetPreset;
+use super::library_menu::LibraryMenu;
+use super::{content_drop, content_widgets};
 use eframe::egui::{self, RichText};
 use lumap_core::illusion::{IllusionConfig, IllusionShape};
 use lumap_core::looks::LOOKS;
@@ -29,6 +30,15 @@ pub const TILE: f32 = 96.0;
 pub(super) const PREVIEW_EVERY: f64 = 0.12;
 /// At most this many previews are redrawn per frame; the rest keep their last picture.
 const PREVIEWS_PER_FRAME: usize = 3;
+
+/// The All view's button that shows the look categories after the first.
+pub const MORE_LOOKS: &str = "Show every look";
+/// The same button once they are shown: back to the first category only.
+pub const FEWER_LOOKS: &str = "Show fewer looks";
+/// The `+ Add` submenu holding the inputs most shows never need.
+pub const ADVANCED: &str = "Advanced";
+/// The header of Project Media's fold holding the Spout receiver row.
+pub const SPOUT_FOLD: &str = "Video from another app (Spout)";
 
 /// What a tile puts on a surface.
 #[derive(Debug, Clone, PartialEq)]
@@ -82,6 +92,8 @@ pub struct LibraryState {
     pub filter: Filter,
     /// Case-insensitive text filter across looks, widgets, effects, media, and patterns.
     pub search: String,
+    /// The All view shows every look category, not only the first.
+    pub more_looks: bool,
     /// Look previews: when each was last drawn, and its texture.
     pub(super) previews: HashMap<usize, (f64, egui::TextureHandle)>,
     /// Pattern previews, drawn once.
@@ -115,6 +127,50 @@ pub const PATTERNS: [(&str, TestPattern); 4] = [
 /// Puts a tile on one surface as a single undo step.
 pub fn apply_tile(editor: &mut Editor, tile: &Tile, surface: &str) {
     apply_tile_to_surfaces(editor, tile, &[surface.to_string()]);
+}
+
+/// The content a tile makes for surface `sid`: `None` for a look or content already in the
+/// show (they need no new source), and for a room effect or paint on a surface that is gone.
+pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<SourceKind> {
+    let projector = || editor.project.surface(sid).map(|s| s.output.clone());
+    Some(match tile {
+        Tile::Widget(preset) => preset.source_kind(&editor.project, sid),
+        Tile::Pattern(p) => SourceKind::TestPattern { pattern: *p },
+        Tile::White => SourceKind::Solid {
+            color: [1.0, 1.0, 1.0, 1.0],
+        },
+        Tile::Room(effect) => SourceKind::Room {
+            projector: projector()?,
+            effect: *effect,
+            color: [1.0, 1.0, 1.0, 1.0],
+            speed: 1.0,
+            text: String::new(),
+            tuning: lumap_core::project::RoomTuning::default(),
+        },
+        Tile::Paint(input) => SourceKind::Paint {
+            projector: projector()?,
+            input: *input,
+            brush: lumap_core::project::Brush::Neon,
+            color: [0.84, 1.0, 0.25, 1.0],
+            size: 12.0,
+            fade_seconds: 0.0,
+        },
+        Tile::Pet => SourceKind::Pet(PetConfig::default()),
+        Tile::Illusion(shape) => SourceKind::Illusion(IllusionConfig {
+            shape: *shape,
+            viewpoint: editor
+                .project
+                .viewpoints
+                .first()
+                .map(|v| v.id.clone())
+                .unwrap_or_default(),
+            ..IllusionConfig::default()
+        }),
+        Tile::Camera => SourceKind::Camera {
+            device: String::new(),
+        },
+        Tile::Look(_) | Tile::Source(_) => return None,
+    })
 }
 
 /// Puts `tile` onto every surface in `surfaces` inside a single undo step.
@@ -167,58 +223,10 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
         _ => {}
     }
 
-    let mut per_surface_kind: Vec<(String, SourceKind)> = Vec::with_capacity(surfaces.len());
-    for sid in surfaces {
-        let kind = match &tile {
-            Tile::Widget(preset) => preset.source_kind(&editor.project, sid),
-            Tile::Pattern(p) => SourceKind::TestPattern { pattern: *p },
-            Tile::White => SourceKind::Solid {
-                color: [1.0, 1.0, 1.0, 1.0],
-            },
-            Tile::Room(effect) => {
-                let Some(projector) = editor.project.surface(sid).map(|s| s.output.clone()) else {
-                    continue;
-                };
-                SourceKind::Room {
-                    projector,
-                    effect: *effect,
-                    color: [1.0, 1.0, 1.0, 1.0],
-                    speed: 1.0,
-                    text: String::new(),
-                    tuning: lumap_core::project::RoomTuning::default(),
-                }
-            }
-            Tile::Paint(input) => {
-                let Some(projector) = editor.project.surface(sid).map(|s| s.output.clone()) else {
-                    continue;
-                };
-                SourceKind::Paint {
-                    projector,
-                    input: *input,
-                    brush: lumap_core::project::Brush::Neon,
-                    color: [0.84, 1.0, 0.25, 1.0],
-                    size: 12.0,
-                    fade_seconds: 0.0,
-                }
-            }
-            Tile::Pet => SourceKind::Pet(PetConfig::default()),
-            Tile::Illusion(shape) => SourceKind::Illusion(IllusionConfig {
-                shape: *shape,
-                viewpoint: editor
-                    .project
-                    .viewpoints
-                    .first()
-                    .map(|v| v.id.clone())
-                    .unwrap_or_default(),
-                ..IllusionConfig::default()
-            }),
-            Tile::Camera => SourceKind::Camera {
-                device: String::new(),
-            },
-            Tile::Look(_) | Tile::Source(_) => continue,
-        };
-        per_surface_kind.push((sid.clone(), kind));
-    }
+    let per_surface_kind: Vec<(String, SourceKind)> = surfaces
+        .iter()
+        .filter_map(|sid| tile_kind(editor, &tile, sid).map(|kind| (sid.clone(), kind)))
+        .collect();
     if per_surface_kind.is_empty() {
         return;
     }
@@ -452,6 +460,7 @@ pub fn library_contents(
     state.library.missing = false;
     let query = state.library.search.trim().to_ascii_lowercase();
     let mut clicked: Option<Tile> = None;
+    let mut menu = LibraryMenu::new(super::map::current_projector(editor, canvas));
     let mut animated_visible = false;
     let mut shown_any = false;
     egui::ScrollArea::vertical()
@@ -480,7 +489,16 @@ pub fn library_contents(
                     shown_any = true;
                     let look_count: usize = cats.iter().map(|(_, v)| v.len()).sum();
                     crate::theme::section_header(ui, &format!("Looks ({look_count})"));
-                    for (category, cat_looks) in cats {
+                    // The All view opens on the first category; the rest wait behind one button
+                    // so the first screen is not a wall of tiles. A search shows every match.
+                    let folded = filter == Filter::All && query.is_empty();
+                    let shown = if folded && !state.library.more_looks { 1 } else { cats.len() };
+                    let more = (folded && cats.len() > 1).then(|| {
+                        let rest = &cats[1..];
+                        let names: Vec<&str> = rest.iter().map(|(c, _)| c.label()).collect();
+                        (rest.iter().map(|(_, v)| v.len()).sum::<usize>(), names.join(", "))
+                    });
+                    for (category, cat_looks) in cats.into_iter().take(shown) {
                         egui::CollapsingHeader::new(format!(
                             "{} ({})",
                             category.label(),
@@ -510,9 +528,13 @@ pub fn library_contents(
                                     if r.clicked() {
                                         clicked = Some(Tile::Look(i));
                                     }
+                                    menu.attach(&r, editor, &Tile::Look(i));
                                 }
                             });
                         });
+                    }
+                    if let Some((n, names)) = more {
+                        content_drop::more_looks_toggle(ui, &mut state.library.more_looks, n, &names);
                     }
                 }
             }
@@ -545,6 +567,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Widget(preset));
                             }
+                            menu.attach(&r, editor, &Tile::Widget(preset));
                         }
                     });
                 }
@@ -573,6 +596,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Pet);
                             }
+                            menu.attach(&r, editor, &Tile::Pet);
                         }
                         for shape in shapes {
                             let (r, _) = tile_response(
@@ -585,12 +609,13 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Illusion(shape));
                             }
+                            menu.attach(&r, editor, &Tile::Illusion(shape));
                         }
                     });
                 }
             }
             if matches!(filter, Filter::All | Filter::RoomEffects) {
-                let (s, c) = super::room::library_section(ui, editor, canvas, &query);
+                let (s, c) = super::room::library_section(ui, editor, canvas, &query, &mut menu);
                 shown_any |= s;
                 if c.is_some() {
                     clicked = c;
@@ -647,7 +672,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Source(id.clone()));
                             }
-                            r.context_menu(|ui| source_menu(ui, editor, id));
+                            menu.attach(&r, editor, &Tile::Source(id.clone()));
                         }
                     });
                 }
@@ -673,24 +698,10 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Camera);
                             }
+                            menu.attach(&r, editor, &Tile::Camera);
                         });
                     }
-                    ui.horizontal_wrapped(|ui| {
-                        let label = ui.label("New Spout sender");
-                        let w = (ui.available_width() - 12.0).clamp(90.0, 160.0);
-                        ui.add(
-                            egui::TextEdit::singleline(&mut state.spout_sender).desired_width(w),
-                        )
-                        .labelled_by(label.id)
-                        .on_hover_text(
-                            "The name another app (Resolume, TouchDesigner…) shares its video as",
-                        );
-                        if ui.button("Add Spout receiver").clicked() {
-                            editor.add_source(SourceKind::Spout {
-                                sender: state.spout_sender.trim().to_string(),
-                            });
-                        }
-                    });
+                    content_drop::spout_fold(ui, editor, &mut state.spout_sender);
                 }
             }
             if matches!(filter, Filter::All | Filter::Patterns) {
@@ -721,6 +732,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Pattern(p));
                             }
+                            menu.attach(&r, editor, &Tile::Pattern(p));
                         }
                         if show_white {
                             let (r, _) = tile_response(
@@ -733,6 +745,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::White);
                             }
+                            menu.attach(&r, editor, &Tile::White);
                         }
                     });
                 }
@@ -761,6 +774,7 @@ pub fn library_contents(
                 });
             }
         });
+    menu.apply(editor, canvas, actions);
     if let Some(t) = clicked {
         match t {
             Tile::Room(effect) => {

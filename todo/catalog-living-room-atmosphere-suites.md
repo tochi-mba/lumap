@@ -1,30 +1,42 @@
 ---
 id: catalog-living-room-atmosphere-suites
-title: Add 5 Living-Room Atmosphere Suites, pure-Rust procedural ambient soundscapes & DS4 Lamp/Haptic choreography
+title: Living-room atmosphere suites, the rest - put the new art clocks, pro widgets and style packs into the five suites
 status: open
 priority: 3
 area: ambient
-files: [crates/lumap-core/src/haptics/mod.rs, crates/lumap-core/src/haptics/lamp.rs, crates/lumap-sources/src/ambient_sound.rs, crates/lumap-session/src/state/ambient_presets.rs, crates/lumap-app/src/editor/panels/command_palette.rs, crates/lumap-app/src/editor/panels/steps/ambient.rs]
-depends: [catalog-art-clocks-and-style-packs, catalog-pro-room-widgets]
+files: [crates/lumap-session/src/state/ambient_recipes.rs, crates/lumap-session/src/state/ambient_atmosphere.rs, crates/lumap-session/src/state/lamp_glow.rs]
+depends: [catalog-pro-room-widgets]
 added: 2026-12-13
 ---
-Combine the new Art Clocks, Pro Widgets, Procedural Looks, offline procedural audio soundscapes, and DS4 lightbar/haptics into 5 one-click Living-Room Atmosphere Suites.
+Done already (pr45-atmos): the five suites exist and work (`AmbientPreset::LivingLoft`,
+`ListeningLounge`, `Sanctuary`, `CommandStudio`, `SeasonalHearth`, labels "Sunlit loft",
+"Vinyl listening room", "Breath and sanctuary", "Studio telemetry", "Fireside and seasons"),
+with day/night backdrops on the sun's hours, the season as a layer over the hearth, the
+`MorningWind` and `Tanpura` soundscapes (beside Hearth, Rain, Night, Focus), the lamp's
+`LampEffect::AudioPulse` (smoothed to 3 Hz) and `LampEffect::BreathSync` (5.5 s in, 5.5 s
+out, `/lightbar/breath_rumble` nudges the controller at each turn), the `BREATH_IN`,
+`BREATH_OUT` and `MILESTONE` rumbles, cards, LIVE LOCK buttons and palette entries for all nine
+atmospheres. The recipes are in `ambient_recipes.rs`.
 
-What & Why:
-- Currently `AmbientPreset` only offers 3 basic presets (`WarmRoom`, `DeskFocus`, `CalmNight`). Multi-surface coordinated suites with solar time-of-day transitions, subtle click-free procedural room audio, and matching controller glow/haptics deliver an instant flagship living-room experience with zero external media files.
+What is left waits for the two catalog tasks this depends on; the suites use stand-ins today:
 
-Changes:
-1. Extend `AmbientPreset` (`ambient_presets.rs`, 3 -> 8 suites) built atop the non-overlapping auto-zoning & `backdrop = true` engine:
-   - `LivingLoft` ("Sunlit loft"): Solar `SunShafts` -> `SolarNebula`, `ClockFace::SolarHorizon`, `DayAgenda`, `StylePack::Gallery`, `AmbientLampMode::DayCycle`, `MorningWind` soundscape.
-   - `ListeningLounge` ("Vinyl listening room"): `InkFlow` backdrop, `AudioScope` (`vinyl`), `KineticType` (`.lrc`), `StylePack::Horology`, `LampEffect::AudioPulse`.
-   - `Sanctuary` ("Breath & sanctuary"): `SolarNebula` backdrop, `BreathPacer` (`coherent`), `ClockFace::Word`, `StylePack::Organic`, `LampEffect::BreathSync` + gentle breath rumble, `TanpuraDrone`.
-   - `CommandStudio` ("Studio telemetry"): `TopoContour` backdrop, `ClockFace::Bauhaus`, `SystemHud`, `StatusTiles`, `StylePack::Synthwave`, desk lamp alert flash.
-   - `SeasonalHearth` ("Fireside & seasons"): `HearthEmbers` + season-aware `AutumnLanterns`/`CherryDrift`/`FrostCrystal` overlay, `ClockFace::SplitFlip`, `HabitGrid`, `StylePack::Cinema`, `LampEffect::Candle`, `HearthCrackle`.
-2. Pure-Rust 48 kHz Procedural Soundscapes (`crates/lumap-sources/src/audio/soundscape.rs` + `ambient_sound.rs`):
-   - `SoundscapeKind`: `RainGlass`, `HearthCrackle`, `MorningWind`, `TanpuraDrone`, `NightCrickets`, generating seamless crossfaded stereo `PcmClip` loops routed through `MixedAudioOut` & `hearing_with_presence` (zero FFmpeg/disk downloads).
-3. DS4 Choreography (`haptics/mod.rs`, `haptics/lamp.rs`):
-   - Add `LampEffect::AudioPulse` (slew-capped <= 3 Hz) & `LampEffect::BreathSync`, plus gentle living-room `RumblePulse` presets (`BREATH_IN`, `BREATH_OUT`, `MILESTONE`) in `parse_spec`.
-4. Surface all 8 Atmosphere Suites in `steps/ambient.rs` and `CommandPalette`.
+- Sunlit loft: `ClockFace::SolarHorizon` in place of the Orbit clock, `DayAgenda` in place of
+  the Moon & sun panel.
+- Vinyl listening room: `AudioScope` (`vinyl`) in place of the now-playing bar, `KineticType`
+  (`.lrc`) beside it, `StylePack::Horology` in place of Gallery.
+- Breath and sanctuary: `ClockFace::Word` in place of the hands, `BreathPacer` (`coherent`) in
+  place of the quote panel, its `(phase, stage)` driving the same 11 s breath as
+  `lumap_core::haptics::breath_at` so wall, lamp and rumble breathe together.
+- Studio telemetry: `ClockFace::Bauhaus`, `SystemHud` and `StatusTiles` in place of the Pulse
+  clock, the timer and the device line; `StylePack::Synthwave` in place of Neon; a desk-lamp
+  flash on a status tile's alert.
+- Fireside and seasons: `ClockFace::SplitFlip` in place of the digits, `HabitGrid` added,
+  `StylePack::Cinema` in place of Organic.
 
-Done looks like:
-- Soundscape unit tests verify click-free seamless loop boundaries (`delta < 0.02`) and bounded stereo output across all 5 `SoundscapeKind`s; `haptics` tests verify `AudioPulse`/`BreathSync` & new `RumblePulse` parsing; `ambient_tests` verify all 8 presets apply atomically in 1 undo step, pass `Project::validate()`, and expose Command Palette entries.
+Also open: the loft's day and night hours are fixed when it is put up (today's sunrise and
+sunset); they could follow the sun each day. The soundscapes are made at 24 kHz (the existing
+engine's rate), not 48 kHz; room tone carries nothing above 12 kHz, so this only matters if a
+new recipe needs it.
+
+Done looks like: the recipes name the new faces, widgets and packs, `ambient_atmosphere_tests`
+still pass (every look and widget exists, zones never overlap, one undo step, validate clean).

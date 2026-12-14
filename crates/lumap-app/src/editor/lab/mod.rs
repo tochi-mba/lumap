@@ -612,6 +612,8 @@ impl LabCore {
             }
             LabRequest::CompanionZones => pending.reply(images::companion_zones(app)),
             LabRequest::CompanionEvents { since } => {
+                // Whoever reads the feed is an outside AI listening to the companion.
+                app.editor.mark_companion_feed_read();
                 pending.reply(images::companion_events(app, since));
             }
             LabRequest::Logs { lines, level, grep } => {

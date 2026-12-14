@@ -15,6 +15,7 @@ pub(super) fn vision_section(
     let mut cfg = editor.project.companion.vision.clone();
     let mut allow_cam = editor.project.companion.allow_camera_view;
     let mut allow_override = editor.project.companion.allow_ai_vision_override;
+    let mut allow_ambient = editor.project.companion.allow_ambient_edits;
 
     ui.horizontal_wrapped(|ui| {
         ui.checkbox(&mut cfg.enabled, "Enable AI vision feed");
@@ -79,17 +80,20 @@ pub(super) fn vision_section(
 
     ui.horizontal_wrapped(|ui| {
         ui.checkbox(&mut allow_cam, "Allow AI to access live camera");
+        ui.checkbox(&mut allow_ambient, "Let the AI change the ambient scene");
         ui.checkbox(&mut allow_override, "Let external AI override view filters");
     });
 
     if cfg != editor.project.companion.vision
         || allow_cam != editor.project.companion.allow_camera_view
         || allow_override != editor.project.companion.allow_ai_vision_override
+        || allow_ambient != editor.project.companion.allow_ambient_edits
     {
         editor.companion_settings(|c| {
             c.vision = cfg.clone();
             c.allow_camera_view = allow_cam;
             c.allow_ai_vision_override = allow_override;
+            c.allow_ambient_edits = allow_ambient;
         });
     }
 

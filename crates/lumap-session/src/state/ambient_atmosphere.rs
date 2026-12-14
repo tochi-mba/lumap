@@ -1,201 +1,25 @@
 //! Atmospheres: whole ambient scenes in one click, from the Ambient workspace, the command
 //! palette, Perform or the LIVE LOCK console.
 //!
-//! An atmosphere is a look behind everything (a backdrop that clears behind text), a few
-//! widgets (a clock, what is playing, the room's devices), a room lamp shade, a style pack and
-//! a built-in soundscape. On a room mapped as one surface the widgets get zones of it that never
-//! overlap, placed where the projector is sharp; with more surfaces they go onto the others.
-//! It is one undo step, and it works live: a room that is always on is always live.
+//! An atmosphere is a look behind everything (a backdrop that clears behind text; a day look
+//! and a night look, or the season drifting over it, for the living-room suites), a few
+//! widgets (a clock, what is playing, the room's devices, a panel), the room lamp (a shade,
+//! how it follows the day and how it moves), a style pack and a built-in soundscape. What each
+//! is made of is in [`super::ambient_recipes`]. On a room mapped as one surface the widgets get
+//! zones of it that never overlap, placed where the projector is sharp; with more surfaces they
+//! go onto the others. It is one undo step, and it works live: a room that is always on is
+//! always live.
 
+pub use super::ambient_recipes::{month_of_day, AmbientPreset, Season, When, PIECE_IDS};
+use super::ambient_recipes::{Backdrop, Placed, SEASON_LAYER};
 use super::Editor;
 use lumap_core::ambient::zones::{lay_out, Sharpness, Want};
-use lumap_core::game::AmbientLampMode;
 use lumap_core::geom::Vec2;
 use lumap_core::project::ambient_sound::PieceSound;
 use lumap_core::project::{
-    BlendMode, ClockFace, DeviceStatus, NowPlaying, Piece, Project, Source, SourceKind, OWN_SOURCE,
+    BlendMode, Hours, Piece, PieceLayer, Project, Source, SourceKind, OWN_SOURCE,
 };
-use lumap_core::style_pack::StylePack;
-use lumap_sources::soundscape::Soundscape;
 use std::collections::HashMap;
-
-/// A whole ambient scene in one click.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AmbientPreset {
-    /// Candlelight behind a clock with hands and what is playing; a warm lamp and a fire.
-    WarmRoom,
-    /// A quiet aurora behind a clock with digits, what is playing and the devices; a focus hum.
-    DeskFocus,
-    /// Stars behind an orbit clock; a soft violet lamp and a night garden.
-    CalmNight,
-    /// Rain on the glass behind a clock with digits and the devices; rain on the window.
-    RainyDay,
-}
-
-/// A widget an atmosphere puts up.
-#[derive(Debug, Clone, Copy, PartialEq)]
-enum Widget {
-    Clock(ClockFace),
-    Music,
-    Status,
-}
-
-/// One widget, how tall it is on its surface (0 to 1), how wide for its height, and where its
-/// middle would like to be on the surface.
-type Placed = (Widget, f64, f64, [f64; 2]);
-
-/// What an atmosphere is made of.
-struct Recipe {
-    look: &'static str,
-    /// The colour drawn when the look is not there.
-    fallback: [f32; 4],
-    look_opacity: f64,
-    widgets: &'static [Placed],
-    level: f64,
-    lamp: [u8; 3],
-    pack: StylePack,
-    sound: Soundscape,
-}
-
-/// The ids an atmosphere's pieces have, look first.
-pub const PIECE_IDS: [&str; 4] = ["atmo-look", "atmo-clock", "atmo-music", "atmo-status"];
-
-impl AmbientPreset {
-    /// Every atmosphere, in card order.
-    pub const ALL: [Self; 4] = [
-        Self::WarmRoom,
-        Self::DeskFocus,
-        Self::CalmNight,
-        Self::RainyDay,
-    ];
-
-    /// Its name on its card.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::WarmRoom => "Warm room",
-            Self::DeskFocus => "Desk focus",
-            Self::CalmNight => "Calm night",
-            Self::RainyDay => "Rainy day",
-        }
-    }
-
-    /// What it brings, in a line.
-    #[must_use]
-    pub const fn blurb(self) -> &'static str {
-        match self {
-            Self::WarmRoom => "Candlelight, a clock with hands, what is playing, a fire.",
-            Self::DeskFocus => "A quiet aurora, a clock with digits, music, devices, a hum.",
-            Self::CalmNight => "Stars, an orbit clock, a violet lamp, a night garden.",
-            Self::RainyDay => "Rain on the glass, a clock with digits, devices, the rain.",
-        }
-    }
-
-    fn recipe(self) -> Recipe {
-        match self {
-            Self::WarmRoom => Recipe {
-                look: "Candlelight",
-                fallback: [1.0, 0.65, 0.25, 1.0],
-                look_opacity: 0.9,
-                widgets: &[
-                    (Widget::Clock(ClockFace::Analog), 0.38, 1.0, [0.78, 0.32]),
-                    (Widget::Music, 0.16, 3.2, [0.5, 0.84]),
-                ],
-                level: 0.85,
-                lamp: [255, 150, 70],
-                pack: StylePack::Organic,
-                sound: Soundscape::Hearth,
-            },
-            Self::DeskFocus => Recipe {
-                look: "Northern lights",
-                fallback: [0.1, 0.25, 0.3, 1.0],
-                look_opacity: 0.4,
-                widgets: &[
-                    (Widget::Clock(ClockFace::Digital), 0.3, 2.4, [0.5, 0.3]),
-                    (Widget::Music, 0.14, 3.2, [0.5, 0.68]),
-                    (Widget::Status, 0.1, 3.5, [0.5, 0.9]),
-                ],
-                level: 0.9,
-                lamp: [235, 240, 255],
-                pack: StylePack::Minimal,
-                sound: Soundscape::Focus,
-            },
-            Self::CalmNight => Recipe {
-                look: "Starfield",
-                fallback: [0.08, 0.06, 0.18, 1.0],
-                look_opacity: 0.8,
-                widgets: &[(Widget::Clock(ClockFace::Orbit), 0.34, 1.0, [0.78, 0.3])],
-                level: 0.55,
-                lamp: [168, 85, 247],
-                pack: StylePack::Gallery,
-                sound: Soundscape::Night,
-            },
-            Self::RainyDay => Recipe {
-                look: "Rain on glass",
-                fallback: [0.2, 0.3, 0.45, 1.0],
-                look_opacity: 0.85,
-                widgets: &[
-                    (Widget::Clock(ClockFace::Digital), 0.24, 2.4, [0.24, 0.2]),
-                    (Widget::Status, 0.1, 3.5, [0.5, 0.88]),
-                ],
-                level: 0.7,
-                lamp: [120, 160, 220],
-                pack: StylePack::RetroLcd,
-                sound: Soundscape::Rain,
-            },
-        }
-    }
-
-    /// The soundscape it brings.
-    #[must_use]
-    pub fn soundscape(self) -> Soundscape {
-        self.recipe().sound
-    }
-
-    /// The style pack it gives the scene.
-    #[must_use]
-    pub fn style_pack(self) -> StylePack {
-        self.recipe().pack
-    }
-
-    /// The shade the room lamp holds while it shows.
-    #[must_use]
-    pub fn lamp(self) -> [u8; 3] {
-        self.recipe().lamp
-    }
-}
-
-impl Widget {
-    fn id(self) -> &'static str {
-        match self {
-            Self::Clock(_) => PIECE_IDS[1],
-            Self::Music => PIECE_IDS[2],
-            Self::Status => PIECE_IDS[3],
-        }
-    }
-
-    /// What it shows, for a place `wide` times as wide as tall.
-    fn kind(self, wide: f64) -> SourceKind {
-        match self {
-            Self::Clock(face) => SourceKind::Clock {
-                face,
-                seconds: true,
-                hours24: true,
-                color: [1.0; 4],
-                glow: 0.0,
-                wide: face == ClockFace::Digital,
-            },
-            Self::Music => SourceKind::NowPlaying(NowPlaying {
-                wide: wide as f32,
-                ..NowPlaying::default()
-            }),
-            Self::Status => SourceKind::DeviceStatus(DeviceStatus {
-                wide: wide as f32,
-                ..DeviceStatus::default()
-            }),
-        }
-    }
-}
 
 /// A piece showing a source made for it: the source goes in, replacing one of the same id.
 fn put_own(p: &mut Project, piece: Piece, kind: SourceKind) {
@@ -207,13 +31,34 @@ fn put_own(p: &mut Project, piece: Piece, kind: SourceKind) {
     p.ambient.put(piece);
 }
 
-/// Replaces the ambient scene of `p` with `preset`'s, on the surfaces `p` has. `sharp` says
-/// where each surface (by id) is sharp. The scene is switched on to come between shows, and the
-/// room lamp holds the atmosphere's shade while it shows. Returns how many pieces it made.
+/// What a look draws, or a plain `fallback` colour when lumap has no look of that name.
+fn look_kind(name: &str, fallback: [f32; 4]) -> SourceKind {
+    lumap_core::looks::find(name).map_or(
+        SourceKind::Solid { color: fallback },
+        lumap_core::looks::Look::source_kind,
+    )
+}
+
+/// Replaces the ambient scene of `p` with `preset`'s, on the surfaces `p` has, for a day in
+/// autumn with the sun up from 7 to 19 ([`When::default`]). See [`lay_atmosphere_when`].
+#[cfg(test)]
 pub fn lay_atmosphere(
     p: &mut Project,
     preset: AmbientPreset,
     sharp: &dyn Fn(&str) -> Sharpness,
+) -> usize {
+    lay_atmosphere_when(p, preset, sharp, When::default())
+}
+
+/// Replaces the ambient scene of `p` with `preset`'s, on the surfaces `p` has. `sharp` says
+/// where each surface (by id) is sharp; `when` gives the season and the hours of daylight. The
+/// scene is switched on to come between shows, and the room lamp takes the atmosphere's shade,
+/// mode and effect while it shows. Returns how many pieces it made.
+pub fn lay_atmosphere_when(
+    p: &mut Project,
+    preset: AmbientPreset,
+    sharp: &dyn Fn(&str) -> Sharpness,
+    when: When,
 ) -> usize {
     let surfaces: Vec<String> = p.surfaces.iter().map(|s| s.id.clone()).collect();
     let Some(primary) = surfaces.first().cloned() else {
@@ -225,27 +70,20 @@ pub fn lay_atmosphere(
     p.ambient.adapt_to_room_light = true;
     p.ambient.level = recipe.level;
     p.ambient.style_pack = Some(recipe.pack);
-    p.game.lightbar.ambient_lamp = AmbientLampMode::Fixed;
-    p.game.lightbar.ambient_rgb = recipe.lamp;
+    let lamp = &mut p.game.lightbar;
+    lamp.ambient_lamp = recipe.lamp_mode;
+    lamp.ambient_rgb = recipe.lamp;
+    lamp.effect = recipe.effect;
+    lamp.breath_rumble = recipe.breath_rumble;
 
-    // The look, behind everything on the first surface, with the atmosphere's sound.
-    let look = lumap_core::looks::find(recipe.look).map_or(
-        SourceKind::Solid {
-            color: recipe.fallback,
-        },
-        lumap_core::looks::Look::source_kind,
-    );
-    let look_id = PIECE_IDS[0];
-    put_own(
+    let mut made = lay_backdrop(
         p,
-        Piece {
-            opacity: recipe.look_opacity,
-            blend_mode: BlendMode::Normal,
-            backdrop: true,
-            sound: Some(PieceSound::new(recipe.sound.path())),
-            ..Piece::new(look_id, &primary, &format!("{OWN_SOURCE}{look_id}"))
-        },
-        look,
+        &primary,
+        recipe.backdrop,
+        recipe.fallback,
+        recipe.look_opacity,
+        recipe.sound.map(|s| PieceSound::new(s.path())).as_ref(),
+        when,
     );
 
     // The widgets: on the other surfaces in turn, or all on the one there is.
@@ -255,7 +93,6 @@ pub fn lay_atmosphere(
         let target = others.get(i % others.len().max(1)).unwrap_or(&primary);
         on.entry(target.as_str()).or_default().push(*w);
     }
-    let mut made = 1;
     for surface in &surfaces {
         let Some(widgets) = on.get(surface.as_str()) else {
             continue;
@@ -291,6 +128,63 @@ pub fn lay_atmosphere(
         }
     }
     made
+}
+
+/// The look behind everything on `surface`, with the atmosphere's `sound`: one piece, a day
+/// piece and a night piece on `when`'s hours, or one piece with the season as a layer over it.
+/// Returns how many pieces it made.
+#[allow(clippy::too_many_arguments)] // a recipe's backdrop, taken apart where it is laid
+fn lay_backdrop(
+    p: &mut Project,
+    surface: &str,
+    backdrop: Backdrop,
+    fallback: [f32; 4],
+    opacity: f64,
+    sound: Option<&PieceSound>,
+    when: When,
+) -> usize {
+    let looks = backdrop.looks(when.season);
+    let pieces = backdrop.pieces();
+    for (i, name) in looks.iter().take(pieces).enumerate() {
+        let id = PIECE_IDS[i];
+        let hours = match (backdrop, i) {
+            (Backdrop::DayNight { .. }, 0) => Some(when.day),
+            (Backdrop::DayNight { .. }, _) => Some(Hours {
+                from: when.day.until,
+                until: when.day.from,
+            }),
+            _ => None,
+        };
+        put_own(
+            p,
+            Piece {
+                opacity,
+                blend_mode: BlendMode::Normal,
+                backdrop: true,
+                hours,
+                sound: sound.cloned(),
+                ..Piece::new(id, surface, &format!("{OWN_SOURCE}{id}"))
+            },
+            look_kind(name, fallback),
+        );
+    }
+    if let (Backdrop::Seasonal(_), Some(season)) = (backdrop, looks.get(1)) {
+        let source = format!("{OWN_SOURCE}{}-{SEASON_LAYER}", PIECE_IDS[0]);
+        let blend = lumap_core::looks::find(season).map_or(BlendMode::Screen, |l| l.blend);
+        p.sources.retain(|s| s.id != source);
+        p.sources.push(Source {
+            id: source.clone(),
+            kind: look_kind(season, [1.0; 4]),
+        });
+        if let Some(look) = p.ambient.pieces.iter_mut().find(|q| q.id == PIECE_IDS[0]) {
+            look.layers = vec![PieceLayer {
+                opacity: 0.7,
+                blend_mode: blend,
+                ..PieceLayer::new(SEASON_LAYER, &source)
+            }];
+        }
+    }
+    pieces
 }
 
 /// Gives an empty show one projector and one surface showing a grid, so an atmosphere has
@@ -343,6 +237,7 @@ fn ensure_a_surface(p: &mut Project) {
         masks: Vec::new(),
         locked: false,
         face_anchor: None,
+        nicknames: Vec::new(),
     });
 }
 
@@ -370,13 +265,52 @@ impl Editor {
             .collect()
     }
 
+    /// The season here today and today's hours of daylight: the sun's own when the ambient
+    /// schedule follows the sun, else 7 to 19. South of the equator (by the room's location)
+    /// the seasons turn the other way.
+    #[must_use]
+    pub fn atmosphere_when(&self) -> When {
+        let secs = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+        let off = lumap_sources::live_input::localtime::utc_offset();
+        let local_day = secs.saturating_add(i64::from(off)).div_euclid(86_400);
+        let southern = self
+            .project
+            .ambient
+            .location
+            .is_some_and(|l| l.latitude < 0.0);
+        let day = self
+            .today_sun()
+            .filter(|s| s.sunrise.is_finite() && s.sunset.is_finite())
+            .map(|s| Hours {
+                from: s.sunrise.rem_euclid(24.0),
+                until: s.sunset.rem_euclid(24.0),
+            })
+            .filter(|h| (h.until - h.from).rem_euclid(24.0) > 1.0)
+            .unwrap_or(When::default().day);
+        When {
+            season: Season::of_month(month_of_day(local_day), southern),
+            day,
+        }
+    }
+
+    /// Puts up an atmosphere in place of the ambient scene, as one undo step, live or not, as
+    /// the person asked: the room is theirs until Resume Auto. See
+    /// [`Self::apply_ambient_preset_by`].
+    pub fn apply_ambient_preset(&mut self, preset: AmbientPreset) -> bool {
+        self.apply_ambient_preset_by(preset, true)
+    }
+
     /// Puts up an atmosphere in place of the ambient scene, as one undo step, live or not.
     /// An empty show gets a projector and a surface first (not live: a live show's surfaces
     /// are not changed). Between shows, or before going live, the scene shows at once; while a
-    /// show runs it waits for the room to be quiet. Returns whether it was put up.
-    pub fn apply_ambient_preset(&mut self, preset: AmbientPreset) -> bool {
+    /// show runs it waits for the room to be quiet. `by_hand` takes the room over from presence
+    /// (a person chose it); a rule's atmosphere does not. Returns whether it was put up.
+    pub fn apply_ambient_preset_by(&mut self, preset: AmbientPreset, by_hand: bool) -> bool {
         let sharp = self.surface_sharpness();
         let sharp = move |s: &str| sharp.get(s).cloned().unwrap_or_else(Sharpness::flat);
+        let when = self.atmosphere_when();
         let label = format!("Apply {} atmosphere", preset.label());
         self.commit();
         let ok = if self.project.surfaces.is_empty() {
@@ -386,7 +320,7 @@ impl Editor {
             }
             let done = self.edit_named(label, |p| {
                 ensure_a_surface(p);
-                lay_atmosphere(p, preset, &sharp);
+                lay_atmosphere_when(p, preset, &sharp, when);
             });
             if done {
                 self.keep_room_ambient();
@@ -394,7 +328,7 @@ impl Editor {
             done
         } else {
             self.edit_ambient_named(&label, |p| {
-                lay_atmosphere(p, preset, &sharp);
+                lay_atmosphere_when(p, preset, &sharp, when);
             });
             true
         };
@@ -407,7 +341,9 @@ impl Editor {
             self.ambient_show(true);
         }
         self.invalidate_frame_scenes();
-        self.take_over(&format!("the {} atmosphere was chosen", preset.label()));
+        if by_hand {
+            self.take_over(&format!("the {} atmosphere was chosen", preset.label()));
+        }
         self.status = format!("Atmosphere \"{}\" is on", preset.label());
         true
     }

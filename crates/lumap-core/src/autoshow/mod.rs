@@ -459,6 +459,7 @@ impl Stage<'_> {
             masks: Vec::new(),
             locked: true,
             face_anchor: None,
+            nicknames: Vec::new(),
         };
         self.add_source(source);
         self.add_layer(surface)

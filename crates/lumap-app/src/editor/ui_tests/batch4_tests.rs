@@ -69,9 +69,9 @@ fn style_pack_selector_and_ambient_lint_route_work_in_ui() {
 
     h.get_by_role_and_label(Role::ComboBox, "Style pack")
         .scroll_to_me();
-    settle(&mut h);
+    h.run_steps(20);
     h.get_by_role_and_label(Role::ComboBox, "Style pack")
-        .click();
+        .click_accesskit();
     settle(&mut h);
     click(&mut h, "Neon");
     assert_eq!(

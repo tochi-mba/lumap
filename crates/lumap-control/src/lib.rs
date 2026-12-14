@@ -11,6 +11,7 @@ pub mod feedback;
 pub mod http_client;
 pub mod lab;
 pub mod mcp;
+pub mod mcp_config;
 pub mod mcp_tools;
 pub mod midi;
 mod platform;

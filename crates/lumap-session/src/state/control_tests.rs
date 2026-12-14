@@ -54,6 +54,52 @@ fn cue_list_edits() {
 }
 
 #[test]
+fn a_cue_is_duplicated_after_itself_and_its_fade_and_follow_change_in_one_step_each() {
+    let mut e = editor();
+    e.store_cue("Opening", 1.5);
+    e.store_cue("", 0.0);
+    e.selected_cue = None;
+    let undo = e.history.undo_len();
+
+    assert_eq!(e.duplicate_cue(0).as_deref(), Some("Opening-2"));
+    assert_eq!(e.project.cues.len(), 3);
+    let copy = &e.project.cues[1];
+    assert_eq!(copy.name, "Opening copy");
+    assert!((copy.fade_seconds - 1.5).abs() < 1e-9);
+    assert_eq!(copy.values, e.project.cues[0].values, "the same look");
+    assert_eq!(e.project.cues[2].id, "cue", "the one after moves down");
+    assert_eq!(e.selected_cue, Some(1));
+    assert_eq!(e.history.undo_len(), undo + 1);
+    // A cue with no name gets a copy with none, called by its fresh id.
+    assert_eq!(e.duplicate_cue(2).as_deref(), Some("cue-2"));
+    assert_eq!(e.project.cues[3].name, "");
+    assert_eq!(e.duplicate_cue(9), None);
+
+    // Quick fades: a cut, then two seconds; the same fade again changes nothing.
+    assert!(e.set_cue_fade(0, 0.0));
+    assert!(e.project.cues[0].fade_seconds.abs() < 1e-9);
+    assert!(e.set_cue_fade(0, 2.0));
+    assert!(!e.set_cue_fade(0, 2.0));
+    assert!(!e.set_cue_fade(0, f64::NAN));
+    assert!(!e.set_cue_fade(9, 1.0));
+    assert!((e.project.cues[0].fade_seconds - 2.0).abs() < 1e-9);
+
+    // Follow-on: on waits as long as the fade (a second at least), and off again.
+    assert!(e.toggle_cue_follow(0));
+    assert!((e.project.cues[0].follow_seconds.unwrap() - 2.0).abs() < 1e-9);
+    assert!(e.toggle_cue_follow(0));
+    assert_eq!(e.project.cues[0].follow_seconds, None);
+    assert!(e.set_cue_fade(0, 0.0));
+    assert!(e.toggle_cue_follow(0));
+    assert!((e.project.cues[0].follow_seconds.unwrap() - 1.0).abs() < 1e-9);
+    assert!(!e.toggle_cue_follow(9));
+
+    // Each was one undo step.
+    assert!(e.undo());
+    assert_eq!(e.project.cues[0].follow_seconds, None);
+}
+
+#[test]
 fn cue_playback_and_control_routing() {
     let mut e = editor();
     e.store_cue("A", 2.0);
@@ -386,6 +432,44 @@ fn the_phone_sees_blackout_and_master_and_sets_the_lamp_colour_in_one() {
     let params = remote_params(addr, &tok);
     assert_eq!(params["/show/blackout"], true);
     assert_eq!(params["/lightbar/rgb"], "#0a141e");
+}
+
+#[test]
+fn the_phone_sees_and_changes_what_a_message_board_says() {
+    use lumap_core::project::{Source, SourceKind, WidgetConfig, WidgetKind};
+    let mut e = editor();
+    let mut board = WidgetConfig::preset(WidgetKind::MessageBoard);
+    board.text = "Back at six".into();
+    e.project.sources.push(Source {
+        id: "board".into(),
+        kind: SourceKind::Widget(board),
+    });
+    // Another widget's words are not offered as a board.
+    e.project.sources.push(Source {
+        id: "quote".into(),
+        kind: SourceKind::Widget(WidgetConfig::preset(WidgetKind::QuoteOfDay)),
+    });
+    let server = RemoteServer::bind(0).unwrap();
+    let tok = server.token().to_string();
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], server.addr().port()));
+    e.remote = Some(server);
+    assert_eq!(e.poll_remote(0.0), 0);
+    let params = remote_params(addr, &tok);
+    assert_eq!(params["/source/board/text"], "Back at six");
+    assert!(params.get("/source/quote/text").is_none());
+
+    let say = r#"{"address":"/source/board/text","value":"Dinner is ready"}"#;
+    assert_eq!(remote_http(addr, &tok, "POST", "/api/param", say).0, 200);
+    assert_eq!(e.poll_remote(1.0), 1);
+    let SourceKind::Widget(w) = &e.project.sources[e.project.sources.len() - 2].kind else {
+        panic!("the board is a widget");
+    };
+    assert_eq!(w.text, "Dinner is ready");
+    assert_eq!(e.poll_remote(2.0), 0);
+    assert_eq!(
+        remote_params(addr, &tok)["/source/board/text"],
+        "Dinner is ready"
+    );
 }
 
 #[test]

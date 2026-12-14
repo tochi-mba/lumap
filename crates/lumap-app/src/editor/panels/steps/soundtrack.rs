@@ -214,6 +214,11 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
                                     if r.clicked() {
                                         state.song = (state.song != Some(i)).then_some(i);
                                     }
+                                    if !locked {
+                                        r.context_menu(|ui| {
+                                            super::music_menus::song(ui, editor, state, i);
+                                        });
+                                    }
                                 },
                             );
                         });

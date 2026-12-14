@@ -85,7 +85,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
 }
 
 /// Picks `choice` for the lamp (one undo step) when it differs from what is stored.
-fn choose(editor: &mut Editor, choice: LampChoice) {
+pub(super) fn choose(editor: &mut Editor, choice: LampChoice) {
     if LampChoice::from_config(&editor.project.game.lightbar) != choice {
         editor.game_settings(|g| choice.apply(&mut g.lightbar));
     }
@@ -107,13 +107,13 @@ fn tiles(ui: &mut egui::Ui, editor: &mut Editor) {
             } else {
                 egui::Button::new(txt)
             };
-            if ui
+            let r = ui
                 .add(btn.min_size(egui::vec2(96.0, 28.0)))
-                .on_hover_text(tile.help())
-                .clicked()
-            {
+                .on_hover_text(tile.help());
+            if r.clicked() {
                 choose(editor, now.with_tile(tile));
             }
+            super::lamp_menu::attach(&r, editor);
         }
     });
     ui.label(RichText::new(now.tile.help()).weak().small());
@@ -297,6 +297,19 @@ fn brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
             };
             if ui.add(btn).clicked() {
                 editor.game_settings(|g| g.lightbar.effect = eff);
+            }
+        }
+        if cur_eff == LampEffect::BreathSync {
+            let mut felt = editor.project.game.lightbar.breath_rumble;
+            if ui
+                .checkbox(&mut felt, "Feel each breath")
+                .on_hover_text(
+                    "A faint swell of the controller as each breath turns, while the ambient \
+                     scene has the lamp.",
+                )
+                .changed()
+            {
+                editor.game_settings(|g| g.lightbar.breath_rumble = felt);
             }
         }
     });

@@ -1,6 +1,7 @@
 //! One controller-locate row, the same wherever it is shown (the camera card, the scan
 //! results, the controller card and the Room Lamp's Light Bridge): where the controller is
 //! (located, not located yet, off, locating), what went wrong last time, and one button.
+//! With several controllers it is about the room pad (the room lamp pad, else Player 1).
 
 use super::super::super::scan::beacon::{describe_location, BeaconView};
 use super::super::super::Editor;
@@ -51,18 +52,27 @@ pub fn status(editor: &Editor) -> Status {
         Status::Locating
     } else if editor.project.game.controller_location.is_some() {
         Status::Located
-    } else if editor.game.gamepad_state.connected {
+    } else if editor.room_pad().connected {
         Status::NotLocated
     } else {
         Status::Off
     }
 }
 
+/// The room lamp pad's card when it is another pad than Player 1.
+fn room_pad_view(editor: &Editor) -> Option<&lumap_session::state::pads::PadView> {
+    let pads = &editor.game.pads;
+    if !pads.room_is_separate() {
+        return None;
+    }
+    pads.lookup.room.and_then(|i| pads.pads.get(i))
+}
+
 /// True when there is something to say about the controller: it is on, its position is
 /// known, or a locate is running or just failed. Cards about the room show the row only then.
 #[must_use]
 pub fn worth_showing(editor: &Editor) -> bool {
-    editor.game.gamepad_state.connected
+    editor.room_pad().connected
         || editor.project.game.controller_location.is_some()
         || editor.game.beacon_view.is_some()
 }
@@ -80,6 +90,14 @@ pub fn row(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions, why: &str)
             Status::NotLocated | Status::Off => PillTone::Neutral,
         };
         crate::theme::pill_tone(ui, now.label(), tone);
+        // With a separate room lamp pad, that is the controller located (see `state::pads`).
+        if let Some(pad) = room_pad_view(editor) {
+            ui.label(
+                RichText::new(format!("Locates {}", pad.label))
+                    .weak()
+                    .small(),
+            );
+        }
         if let Some(BeaconView::Running(msg)) = &editor.game.beacon_view {
             ui.label(RichText::new(*msg).color(SIGNAL).small());
             if ui
@@ -91,7 +109,7 @@ pub fn row(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions, why: &str)
             }
         } else if ui
             .add_enabled(
-                editor.game.gamepad_state.connected,
+                editor.room_pad().connected,
                 egui::Button::new(LOCATE).small(),
             )
             .on_hover_text(format!(

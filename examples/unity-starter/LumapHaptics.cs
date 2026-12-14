@@ -27,16 +27,18 @@ namespace Lumap.GameMode
             _udp = new UdpClient();
         }
 
+        // Stopping hands the light bar back to the room: lumap's own Room Lamp settings were
+        // never changed by the game, so they come back as they were.
         void OnDisable()
         {
             SendRumble("stop");
-            SendLightbar("off");
+            SendLightbar("release");
         }
 
         void OnApplicationQuit()
         {
             SendRumble("stop");
-            SendLightbar("off");
+            SendLightbar("release");
             _udp?.Dispose();
             _udp = null;
         }
@@ -107,8 +109,11 @@ namespace Lumap.GameMode
             ));
         }
 
-        /// <summary>Turns off the DualShock 4 lightbar LED.</summary>
-        public static void LightbarOff() => SendLightbarSpec("off");
+        /// <summary>Holds the DualShock 4 lightbar dark while the game runs.</summary>
+        public static void LightbarOff() => SendLightbarSpec("black");
+
+        /// <summary>Gives the lightbar back to lumap's Room Lamp (what the show sets).</summary>
+        public static void ReleaseLightbar() => SendLightbarSpec("release");
 
         static void SendPreset(string spec)
         {

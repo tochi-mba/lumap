@@ -1,6 +1,7 @@
 //! The egui editor and show player.
 
 mod canvas;
+mod canvas_arcade;
 mod canvas_dock;
 mod canvas_menu;
 mod copilot;
@@ -27,6 +28,7 @@ mod placed_check;
 mod playlist;
 mod record;
 pub(crate) mod room_canvas;
+mod rule_feeds;
 pub(crate) mod scan;
 mod setlist;
 mod shortcuts;
@@ -247,6 +249,8 @@ pub struct LumapApp {
     live: live::LiveState,
     /// Films the show through the camera.
     record: record::Recorder,
+    /// The beat cut being made, if one is.
+    montage: Option<record::montage::Montage>,
     /// Last user-visible and operational state written to the run journal.
     journal: journal::Journal,
     /// What runs when the computer starts.
@@ -259,6 +263,8 @@ pub struct LumapApp {
     power_checked_at: Option<Instant>,
     /// Latest OS power / battery snapshot used by [`crate::settings::evaluate_power`].
     last_power_reading: lumap_sources::live_input::device_status::Reading,
+    /// The device status and media session read for the automation rules.
+    rule_feeds: rule_feeds::RuleFeeds,
     /// Last recovery signature written via `recover::note` to avoid per-frame clones/locks.
     last_resume: Option<(Option<PathBuf>, Vec<String>, bool)>,
     /// Last `(sources_epoch, surfaces.len(), outputs.len(), open_outputs.len(), wall_sim_open)`
@@ -331,12 +337,14 @@ impl LumapApp {
             lab_port: launch.lab,
             live: live::LiveState::default(),
             record: record::Recorder::platform(),
+            montage: None,
             journal: journal::Journal::default(),
             start_up: startup::StartUp::new(lumap_sources::live_input::startup::platform()),
             displays_listed: None,
             rescan_displays: false,
             power_checked_at: None,
             last_power_reading: lumap_sources::live_input::device_status::Reading::unknown(),
+            rule_feeds: rule_feeds::RuleFeeds::default(),
             last_resume: None,
             last_prune_key: (0, 0, 0, 0, false),
             wall_sim: wall_sim::WallSimState::default(),

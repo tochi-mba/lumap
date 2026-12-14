@@ -98,6 +98,7 @@ pub struct CanvasState {
 
 /// UI-only toggles for rendering and editing the AI Companion overlay on the canvas.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::struct_excessive_bools)]
 pub struct CompanionUiState {
     /// Visualize blur, shadow, and user dead zones on the editor canvas.
     pub show_dead_zones: bool,
@@ -107,6 +108,12 @@ pub struct CompanionUiState {
     pub dead_zone_drag_start: Option<[f32; 2]>,
     /// Show the collapsible live AI vision preview inside the Companion card.
     pub show_ai_view_preview: bool,
+    /// The Companion Studio tab that is open (selection on the canvas never changes it).
+    pub studio_tab: crate::editor::panels::steps::companion_studio::StudioTab,
+    /// Studio thresholds (the blur limit and light floor) instead of the Simple strictness.
+    pub studio_thresholds: bool,
+    /// The studio's Talk now button is on: the push-to-talk microphone is open.
+    pub push_to_talk: bool,
 }
 
 impl Default for CompanionUiState {
@@ -116,6 +123,9 @@ impl Default for CompanionUiState {
             draw_dead_zone: false,
             dead_zone_drag_start: None,
             show_ai_view_preview: false,
+            studio_tab: crate::editor::panels::steps::companion_studio::StudioTab::default(),
+            studio_thresholds: false,
+            push_to_talk: false,
         }
     }
 }
@@ -247,6 +257,16 @@ impl CanvasState {
         );
     }
 
+    /// Centres the view on point `at` of the picture (0 to 1), zoomed in at least twice.
+    pub fn centre_on(&mut self, base: Rect, at: [f32; 2]) {
+        let zoom = self.zoom.max(2.0).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom = zoom;
+        self.pan = -EVec2::new(
+            (at[0] - 0.5) * base.width() * zoom,
+            (at[1] - 0.5) * base.height() * zoom,
+        );
+    }
+
     /// Zooms by `factor` keeping `anchor` (a screen position) fixed, given the current rect.
     pub fn zoom_at(&mut self, factor: f32, anchor: egui::Pos2, base: Rect) {
         let old = self.zoom;
@@ -361,6 +381,9 @@ pub fn show(
     if std::mem::take(&mut state.menu.zoom_pending) {
         state.zoom_to_selection(editor);
     }
+    if let Some(at) = super::panels::steps::mask_pin_menu::take_jump(ui.ctx(), &output_id) {
+        state.centre_on(base, at);
+    }
     let rect = view_rect(base, state.zoom, state.pan);
     state.last_rect = Some(rect);
     state.handles.grid = if state.show_grid {
@@ -392,14 +415,15 @@ pub fn show(
         draw_unreached(ui, rect, avail, scan, state);
         draw_features(&painter, rect, scan, state);
     }
-    let companion_consumed = super::panels::steps::companion_ui::canvas_overlay(
-        ui,
-        rect,
-        avail,
-        editor,
-        &mut state.companion,
-        &output_id,
-    );
+    let companion_consumed =
+        super::panels::steps::companion_ui::canvas_overlay(
+            ui,
+            rect,
+            avail,
+            editor,
+            &mut state.companion,
+            &output_id,
+        ) | super::panels::steps::pet_canvas::waypoint_overlay(ui, rect, avail, editor, &output_id);
     state.handles.wall.clone_from(&scan);
     painter.rect_stroke(
         rect,
@@ -411,9 +435,7 @@ pub fn show(
     let pan_active = handle_canvas_pan_zoom(ui, editor, state, &response, base);
     if !pan_active {
         if editor.builtin_game_active() {
-            if response.clicked() && editor.builtin_game_hud().is_some_and(|h| h.waiting_launch) {
-                editor.launch_builtin_game();
-            }
+            super::canvas_arcade::play(ui, editor, &response, rect, &output_id);
         } else if !companion_consumed {
             let map = Mapping { rect };
             let consumed = super::wall::tools(

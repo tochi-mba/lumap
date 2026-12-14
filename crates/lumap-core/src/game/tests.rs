@@ -67,7 +67,7 @@ fn game_config_round_trips_and_answers_params() {
 fn build_stage_kit_maps_multi_projector_demo_and_json_round_trips() {
     let p = demo_project();
     let kit = build_stage_kit(&p);
-    assert_eq!(kit.version, 1);
+    assert_eq!(kit.version, STAGE_KIT_VERSION);
     assert_eq!(kit.canvas_width, 3840);
     assert_eq!(kit.canvas_height, 1080);
     assert_eq!(kit.color_space, "sRGB");
@@ -178,4 +178,61 @@ fn stage_template_renders_valid_rgba_buffer() {
     assert!(rgba
         .chunks_exact(4)
         .any(|px| px[0] > 200 && px[1] > 80 && px[2] < 80));
+}
+
+#[test]
+fn a_game_surface_that_cannot_show_the_game_falls_back_to_the_whole_stage() {
+    let mut p = demo_project();
+    let stage = build_stage_kit(&p);
+    assert_eq!(p.game_surface(), None);
+
+    p.game.surface_id = Some("wall-left".into());
+    assert_eq!(p.game_surface(), Some("wall-left"));
+    let alone = build_stage_kit(&p);
+    assert_eq!(alone.surfaces.len(), 1);
+    assert_eq!(alone.surfaces[0].bounds, [0.0, 0.0, 1.0, 1.0]);
+    let game = crate::arcade::RoomBreaker::from_stage_kit(&alone);
+    assert!(game.hud().bricks_left > 0, "the one surface gets bricks");
+
+    // A name left over from a deleted surface: the whole stage, as validation says.
+    p.game.surface_id = Some("gone".into());
+    assert_eq!(p.game_surface(), None);
+    let fallback = build_stage_kit(&p);
+    assert_eq!(fallback.surfaces.len(), stage.surfaces.len());
+    let drawn = p.with_builtin_game(GAME_SOURCE_ID);
+    assert!(
+        drawn.surfaces.len() >= stage.surfaces.len(),
+        "every surface still shows the game"
+    );
+    assert_eq!(
+        crate::arcade::RoomBreaker::from_stage_kit(&fallback).frame_size(),
+        crate::arcade::RoomBreaker::from_stage_kit(&stage).frame_size()
+    );
+    assert!(p.validate().iter().any(|i| i.message.contains("\"gone\"")));
+
+    // A surface on a projector that is switched off cannot show it either.
+    p.game.surface_id = Some("wall-left".into());
+    p.outputs[0].enabled = false;
+    assert_eq!(p.game_surface(), None);
+}
+
+#[test]
+fn a_canvas_point_is_placed_along_the_games_picture() {
+    let mut p = demo_project();
+    // Two projectors side by side: the middle of each is a quarter and three quarters along.
+    let left = game_picture_x(&p, "left", [0.5, 0.5]).unwrap();
+    let right = game_picture_x(&p, "right", [0.5, 0.5]).unwrap();
+    assert!((left - 0.25).abs() < 1e-6 && (right - 0.75).abs() < 1e-6);
+    assert_eq!(game_picture_x(&p, "left", [f64::NAN, 0.5]), None);
+
+    // The game alone on the leaning left wall: its corners are the picture's ends.
+    p.game.surface_id = Some("wall-left".into());
+    let first = game_picture_x(&p, "left", [0.05, 0.08]).unwrap();
+    let last = game_picture_x(&p, "left", [0.98, 0.04]).unwrap();
+    assert!(first < 0.01 && last > 0.99, "{first} {last}");
+    let middle = game_picture_x(&p, "left", [0.5, 0.5]).unwrap();
+    assert!(middle > 0.3 && middle < 0.7, "{middle}");
+    // Outside the wall is held to its edge, and the other projector steers nothing.
+    assert_eq!(game_picture_x(&p, "left", [0.0, 0.5]), Some(0.0));
+    assert_eq!(game_picture_x(&p, "right", [0.5, 0.5]), None);
 }

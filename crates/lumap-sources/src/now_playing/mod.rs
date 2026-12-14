@@ -2,6 +2,7 @@
 //! visualizer, track timeline progress, and master speaker volume rendered on the CPU with soft
 //! projector-safe brightness capping.
 
+pub mod plan;
 mod render;
 #[cfg(test)]
 mod tests;

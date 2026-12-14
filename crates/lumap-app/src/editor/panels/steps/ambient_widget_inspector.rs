@@ -1,0 +1,330 @@
+//! The wall widget's inspector: its kind, style, words and colour, then what that kind needs
+//! (the timer's minutes, a countdown's date, a folder or file, the look of an Audio scope, a
+//! Habit grid's check-in) and the opt-in internet fetch.
+
+use super::super::super::Editor;
+use super::super::{draft_area, draft_field, finish_drag, midi_learn_button, Actions, PanelState};
+use super::ambient_widgets::{timer_controls, widget_text_hint};
+use eframe::egui;
+use lumap_core::midimap::MidiMode;
+use lumap_core::params::ParamValue;
+use lumap_core::project::{mode_label, SourceKind, WidgetConfig, WidgetKind};
+use lumap_sources::widget::{habit, WidgetTime};
+
+/// Live inspector controls for [`SourceKind::Widget`].
+pub fn widget_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    kind: &SourceKind,
+    state: &mut PanelState,
+    actions: &mut Actions,
+) {
+    use lumap_core::project::WidgetStyle;
+    let SourceKind::Widget(cfg) = kind else {
+        return;
+    };
+    ui.separator();
+    let mut next = cfg.clone();
+    let mut changed = false;
+    let mut discrete = false;
+
+    egui::ComboBox::from_label("Widget kind")
+        .selected_text(next.kind.label())
+        .show_ui(ui, |ui| {
+            for k in WidgetKind::ALL {
+                if ui.selectable_value(&mut next.kind, k, k.label()).changed() {
+                    changed = true;
+                    discrete = true;
+                }
+            }
+        });
+    egui::ComboBox::from_label("Widget style")
+        .selected_text(next.style.label())
+        .show_ui(ui, |ui| {
+            for s in WidgetStyle::ALL {
+                if ui.selectable_value(&mut next.style, s, s.label()).changed() {
+                    changed = true;
+                    discrete = true;
+                }
+            }
+        });
+    let w = (ui.available_width() - 12.0).clamp(80.0, 190.0);
+    ui.horizontal(|ui| {
+        let lbl = ui.label("Title");
+        let (r, done) = draft_field(
+            ui,
+            &mut state.draft,
+            &format!("widget-title:{id}"),
+            &next.title,
+            w,
+            "Widget title",
+        );
+        r.labelled_by(lbl.id);
+        if let Some(t) = done {
+            next.title = t;
+            changed = true;
+            discrete = true;
+        }
+    });
+    let lbl = ui.label("Text");
+    let (r, done) = draft_area(
+        ui,
+        &mut state.draft,
+        &format!("widget-text:{id}"),
+        &next.text,
+        w + 40.0,
+        widget_text_hint(next.kind),
+    );
+    r.labelled_by(lbl.id)
+        .on_hover_text(format!("OSC: /source/{id}/text"));
+    if let Some(t) = done {
+        next.text = t;
+        changed = true;
+        discrete = true;
+    }
+    if ui
+        .checkbox(&mut next.wide, "Wide widget layout")
+        .on_hover_text(format!(
+            "For a long low surface: the widget is drawn about two and a half times as wide as \
+             it is tall. OSC: /source/{id}/wide"
+        ))
+        .changed()
+    {
+        changed = true;
+        discrete = true;
+    }
+    let col_r = ui
+        .horizontal(|ui| {
+            let lbl = ui.label("Accent colour");
+            ui.color_edit_button_rgba_unmultiplied(&mut next.color)
+                .labelled_by(lbl.id)
+        })
+        .inner;
+    changed |= col_r.changed();
+    if widget_kind_controls(ui, editor, id, &mut next, &mut discrete, state, actions, w) {
+        changed = true;
+    }
+    if changed {
+        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Widget(next));
+    }
+    finish_drag(editor, &col_r);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn widget_kind_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    next: &mut WidgetConfig,
+    discrete: &mut bool,
+    state: &mut PanelState,
+    actions: &mut Actions,
+    w: f32,
+) -> bool {
+    let mut changed = room_controls(ui, editor, id, next, discrete);
+    if next.kind == WidgetKind::TimerPomodoro {
+        let mut mins = next.minutes as f32;
+        let r = ui
+            .horizontal(|ui| {
+                let r = ui.add(egui::Slider::new(&mut mins, 1.0..=90.0).text("Minutes"));
+                midi_learn_button(
+                    ui,
+                    editor,
+                    &format!("/source/{id}/minutes"),
+                    MidiMode::Fader,
+                );
+                r
+            })
+            .inner;
+        if r.changed() {
+            next.minutes = mins.round().max(1.0) as u32;
+            changed = true;
+        }
+        finish_drag(editor, &r);
+        changed |= timer_controls(ui, editor, id, next, discrete);
+    } else if next.kind == WidgetKind::Countdown {
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Target date");
+            let (r, done) = draft_field(
+                ui,
+                &mut state.draft,
+                &format!("widget-date:{id}"),
+                &next.target_date,
+                w,
+                "YYYY-MM-DD or YYYY-MM-DD HH:MM",
+            );
+            r.labelled_by(lbl.id);
+            if let Some(d) = done {
+                next.target_date = d;
+                changed = true;
+                *discrete = true;
+            }
+        });
+    } else if matches!(
+        next.kind,
+        WidgetKind::PhotoFrame
+            | WidgetKind::TodoList
+            | WidgetKind::DayAgenda
+            | WidgetKind::KineticType
+    ) {
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Local folder / file");
+            let (r, done) = draft_field(
+                ui,
+                &mut state.draft,
+                &format!("widget-path:{id}"),
+                &next.path,
+                (w - 56.0).max(56.0),
+                "Path to folder or file",
+            );
+            r.labelled_by(lbl.id);
+            if let Some(p) = done {
+                next.path = p;
+                changed = true;
+                *discrete = true;
+            }
+            if ui.small_button("Browse...").clicked() {
+                actions.browse_widget_path =
+                    Some((id.to_string(), next.kind == WidgetKind::PhotoFrame));
+            }
+        });
+        if next.kind == WidgetKind::PhotoFrame {
+            let mut secs = next.photo_seconds;
+            let r = ui
+                .add(egui::Slider::new(&mut secs, 2.0..=120.0).text("Seconds per photo"))
+                .on_hover_text(format!(
+                    "How long each photo stays before the next fades in. OSC: \
+                     /source/{id}/photo_seconds"
+                ));
+            if r.changed() {
+                next.photo_seconds = secs;
+                changed = true;
+            }
+            finish_drag(editor, &r);
+        }
+    }
+    changed |= internet_controls(ui, id, next, discrete, state, w);
+    changed
+}
+
+/// The opt-in internet fetch and, for the weather, the place it is fetched for.
+fn internet_controls(
+    ui: &mut egui::Ui,
+    id: &str,
+    next: &mut WidgetConfig,
+    discrete: &mut bool,
+    state: &mut PanelState,
+    w: f32,
+) -> bool {
+    let mut changed = false;
+    if next.kind.supports_internet()
+        && ui
+            .checkbox(&mut next.allow_internet, "Allow internet fetch (opt-in)")
+            .on_hover_text(
+                "Fetches the weather for the place below every half hour. Only the place's \
+                 name is sent, to the free Open-Meteo service.",
+            )
+            .changed()
+    {
+        changed = true;
+        *discrete = true;
+    }
+    if next.kind == WidgetKind::WeatherLocal && next.allow_internet {
+        ui.horizontal(|ui| {
+            let lbl = ui.label("Weather place");
+            let (r, done) = draft_field(
+                ui,
+                &mut state.draft,
+                &format!("widget-place:{id}"),
+                &next.place,
+                w,
+                "Town or city",
+            );
+            r.labelled_by(lbl.id);
+            if let Some(p) = done {
+                next.place = p;
+                changed = true;
+                *discrete = true;
+            }
+        });
+    }
+    changed
+}
+
+/// What every widget shares beyond its words: the look of a kind that has several, and the
+/// brightness cap; and a Habit grid's check-in for today.
+fn room_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    next: &mut WidgetConfig,
+    discrete: &mut bool,
+) -> bool {
+    let mut changed = false;
+    let modes = next.kind.modes();
+    if !modes.is_empty() {
+        egui::ComboBox::from_label("Widget mode")
+            .selected_text(mode_label(next.mode_name()))
+            .show_ui(ui, |ui| {
+                for m in modes {
+                    let on = next.mode_name() == *m;
+                    if ui.selectable_label(on, mode_label(m)).clicked() && !on {
+                        next.mode = (*m).to_string();
+                        changed = true;
+                        *discrete = true;
+                    }
+                }
+            })
+            .response
+            .on_hover_text(format!("OSC: /source/{id}/mode"));
+    }
+    let mut peak = next.peak;
+    let r = ui
+        .add(egui::Slider::new(&mut peak, 0.05..=1.0).text("Widget brightness cap"))
+        .on_hover_text(format!(
+            "The brightest the widget is ever drawn, for a dark room or an OLED-black wall. \
+             OSC: /source/{id}/peak"
+        ));
+    if r.changed() {
+        next.peak = peak;
+        changed = true;
+    }
+    finish_drag(editor, &r);
+    if next.kind == WidgetKind::HabitGrid {
+        changed |= habit_controls(ui, id, next, discrete);
+    }
+    changed
+}
+
+/// The Habit grid's streak and the button that checks today in, or takes it back.
+fn habit_controls(
+    ui: &mut egui::Ui,
+    id: &str,
+    next: &mut WidgetConfig,
+    discrete: &mut bool,
+) -> bool {
+    let time = WidgetTime::now(0.0, 0.0);
+    let today = habit::today(&time);
+    let s = habit::streaks(&habit::days(&next.checkins), habit::local_day(&time));
+    ui.label(format!(
+        "Streak {} days, best {}, {} in all",
+        s.current, s.best, s.total
+    ));
+    let (label, value) = if s.today {
+        ("Undo today's check-in", format!("-{today}"))
+    } else {
+        ("Check in today", today)
+    };
+    let clicked = ui
+        .button(label)
+        .on_hover_text(format!(
+            "Also POST /api/widget/habit from a phone shortcut. OSC: /source/{id}/checkin"
+        ))
+        .clicked();
+    if clicked && next.apply(&["checkin"], &ParamValue::Text(value)) == Some(true) {
+        *discrete = true;
+        return true;
+    }
+    false
+}

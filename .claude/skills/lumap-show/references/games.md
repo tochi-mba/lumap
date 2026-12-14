@@ -58,6 +58,14 @@ non-blocking UDP OSC to `osc_host:osc_port`:
   steering), and opens Sony DualShock 4 HID handles (`VID_054C`, `PID_09CC`/`05C4`/`0BA0`) in
   shared mode while **4 Show** or Game Mode is open. Headless tests skip spawning the child helper
   whenever `live.keep_awake == false`.
+- **Several controllers and roles** (`gamepad/devices.rs`, `lumap-core::haptics::roles`,
+  `lumap-session::state::pads`, user page `docs/controllers.md`): every XInput slot and every
+  DSU slot (told apart by slot `pkt[20]` and MAC `pkt[24..30]`) is one card with a role (Player
+  1..4, Room lamp, Show remote, Off), kept by id in `[[game.controller_roles]]`. Room effects,
+  the light bar, locating and Tesla-arc rumble follow the room pad (room lamp, else Player 1);
+  rules follow the show remote (else Player 1). Shaped rumble: `/game/rumble "clip:heartbeat"`
+  (`HapticClip` presets). Sticks arrive raw; `/game/deadzone` is the only deadzone. DualSense
+  (`PID_0CE6`/`0DF2`) light bar reports are built in Rust (`gamepad/dualsense.rs`).
 - **Granular dual-motor vibration, Hz pulse rate & lightbar control:**
   - `RumblePulse` (`crates/lumap-core/src/haptics.rs`) supports independent `left`/`right` motors
     (`0..=1`), durations up to `MAX_RUMBLE_MS = 4000`, software pulse speed `rate_hz` (`0..=30` Hz,
@@ -68,8 +76,10 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     is active so lightbar writes never interrupt DS4Windows' rumble motors.
   - External Unity games drive both via `LumapHaptics`: OSC `/game/rumble` (`"tap"`, `"brick"`,
     `"portal"`, `"door"`, `"heavy"`, `"heartbeat"`, `"max"`, `"stop"`, `0..1`, or `"l,r,ms,hz"`)
-    and `/game/lightbar` (`"off"`, preset name, `"#RRGGBB"`, `"r,g,b"`, or `"r,g,b,on,off"`). Both
-    zero immediately on blackout or helper exit.
+    and `/game/lightbar` (preset name, `"black"`, `"#RRGGBB"`, `"r,g,b"`, or `"r,g,b,on,off"`
+    holds a colour while the game runs; `"off"` / `"release"` hands the light back to the Room
+    Lamp). The game's colour is a runtime override (`game.dev.osc_lightbar`): it never changes
+    `[game].lightbar` or the undo history. Both zero immediately on blackout or helper exit.
   - **Room Lamp colour in one message:** send `/lightbar/rgb` with `"#RRGGBB"` to set the lamp's
     colour at once, so it never shows a mix of the old and the new channel (the phone remote
     does). `/lightbar/r`, `/g` and `/b` remain for a fader per channel.
@@ -78,7 +88,9 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     the controller lamp shade and **GO** crossfades it alongside projector surfaces (shown as a
     colour dot in the Cue list). `resolve_lamp` (`crates/lumap-core/src/haptics.rs`) enforces
     `Blackout > Game > Off > Manual > Ambient > Show Cue`, supports `Solid` / `Breathe` / `Candle`
-    / `Pulse` effects plus `AmbientLampMode::DayCycle` and `AmbientLampMode::LightBridge`
+    / `Pulse` / `AudioPulse` (music glow, smoothed to 3 Hz; `resolve_lamp_heard`) /
+    `BreathSync` (5.5 s in, 5.5 s out; `/lightbar/breath_rumble` adds a faint swell at each
+    turn, `/game/rumble breath_in|breath_out|milestone`) effects plus `AmbientLampMode::DayCycle` and `AmbientLampMode::LightBridge`
     (`crates/lumap-core/src/light_bridge.rs` + `crates/lumap-app/src/editor/light_bridge.rs`: an
     animated comet orb glides across projector surfaces into the optically located controller,
     dives into its physical lightbar while shifting colour, and launches back onto the wall,
@@ -96,8 +108,10 @@ non-blocking UDP OSC to `osc_host:osc_port`:
     status + location, lamp, Light Bridge phase) and `automations.*`, `POST /lab/locate_controller`
     runs the dark->white optical beacon scan, and `POST /lab/act` accepts `{"do": "game", ...}`,
     `{"do": "lamp", ...}`, `{"do": "rule", ...}`, and `{"do": "notify", ...}` (see `docs/lab.md`).
-  - **Automations (`When -> Then` IFTTT & notifications):** `crates/lumap-core/src/rules.rs` +
-    `crates/lumap-app/src/editor/state/rules.rs` + `panels/steps/rules_ui.rs` connect incoming
+  - **Automations (`When -> Then` IFTTT & notifications, on the Ambient workspace):**
+    `crates/lumap-core/src/rules/` + `crates/lumap-session/src/state/rules.rs` (and
+    `rules_watch.rs`, which turns the clock, sun, battery, Wi-Fi, room, music and rig into
+    triggers) + `panels/steps/rules_ui.rs` connect incoming
     notifications (`POST /api/notify` on the phone remote server, OSC `/notify/<topic>`,
     `{"do": "notify", ...}`, or the card's tester), cues, Ambient transitions, camera zones/gestures,
     controller buttons, and time-of-day shifts to controller rumble, `"Notification"` priority

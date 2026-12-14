@@ -258,10 +258,13 @@ fn a_recording_of_a_show_with_music_is_saved_with_the_music() {
     let last = h.state().panels.record.last.clone().unwrap();
     assert_eq!(last.sound, crate::editor::record::Sound::Added, "{last:?}");
     assert!(h.query_all_by_label(&last.summary()).count() >= 1);
-    // The file under the recording's name is the one with sound, and nothing is beside it.
+    // The file under the recording's name is the one with sound, and only its beat map (where
+    // the music is in it, for a beat cut) is beside it.
     let film = std::fs::read(&last.files[0]).unwrap();
     assert!(film.ends_with(lumap_sources::record::FAKE_SOUND));
-    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    let map = crate::editor::record::beats::BeatMap::read(&last.files[0]).unwrap();
+    assert!(map.sound && !map.spans.is_empty());
     // What was laid under it: the song from its beginning, starting where the film was when
     // the music started.
     let sounded = fake.sounded();

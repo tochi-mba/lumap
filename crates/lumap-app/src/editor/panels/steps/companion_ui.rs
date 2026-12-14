@@ -12,7 +12,6 @@ use lumap_core::companion::{
 };
 
 pub use super::companion_canvas::{canvas_overlay, companion_targets_output};
-use super::companion_vision::{surface_policy_section, vision_section};
 
 /// Pill text and highlight flag for the AI Companion card.
 pub fn pill(editor: &Editor) -> (String, bool) {
@@ -35,7 +34,7 @@ pub fn pill(editor: &Editor) -> (String, bool) {
 pub fn card(
     ui: &mut egui::Ui,
     editor: &mut Editor,
-    _state: &mut PanelState,
+    state: &mut PanelState,
     comp_ui: &mut crate::editor::canvas::CompanionUiState,
     actions: &mut Actions,
 ) {
@@ -92,19 +91,19 @@ pub fn card(
         );
     }
 
-    identity_and_avatar_section(ui, editor, actions);
-    speech_and_movement_section(ui, editor);
-    legibility_and_dead_zones_section(ui, editor, comp_ui);
-    vision_section(ui, editor, comp_ui);
-    surface_policy_section(ui, editor);
-    sdk_footer_section(ui, editor, actions);
+    super::companion_studio::studio(ui, editor, state, comp_ui, actions);
 }
 
-fn identity_and_avatar_section(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
+/// Name, projector, face image, style and accent colour.
+pub(super) fn identity_and_avatar_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    actions: &mut Actions,
+) {
     let cfg = editor.project.companion.clone();
 
     ui.horizontal_wrapped(|ui| {
-        avatar_thumbnail(ui, &cfg);
+        super::companion_menu::around(ui, editor, actions, |ui| avatar_thumbnail(ui, &cfg));
         let lbl = ui.label("Assistant name");
         let mut name = cfg.name.clone();
         let name_r = ui
@@ -138,7 +137,7 @@ fn identity_and_avatar_section(ui: &mut egui::Ui, editor: &mut Editor, actions: 
     });
 
     ui.add_space(6.0);
-    crate::theme::section_header(ui, "Face, mood & speech");
+    crate::theme::section_header(ui, "Face and mood");
     ui.horizontal_wrapped(|ui| {
         if ui
             .button("Upload face image…")
@@ -278,8 +277,8 @@ fn load_circular_avatar_texture(
     ))
 }
 
-#[allow(clippy::too_many_lines)]
-fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
+/// Mood and screen size.
+pub(super) fn mood_and_size(ui: &mut egui::Ui, editor: &mut Editor) {
     let cfg = editor.project.companion.clone();
     let mut mood = editor.companion.mood;
     let mut size = cfg.screen_size[0];
@@ -302,7 +301,10 @@ fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
             editor.commit();
         }
     });
+}
 
+/// The speech bubble box.
+pub(super) fn speech_box(ui: &mut egui::Ui, editor: &mut Editor) {
     let draft_key = ui.make_persistent_id("lumap-companion-say-draft");
     let mut draft: String = ui.data(|d| d.get_temp(draft_key)).unwrap_or_default();
     ui.horizontal_wrapped(|ui| {
@@ -331,7 +333,11 @@ fn speech_and_movement_section(ui: &mut egui::Ui, editor: &mut Editor) {
         }
     });
     ui.data_mut(|d| d.insert_temp(draft_key, draft));
+}
 
+/// Where it is now, the move buttons and camera awareness.
+pub(super) fn placement_and_moves(ui: &mut egui::Ui, editor: &mut Editor) {
+    let cfg = editor.project.companion.clone();
     let placement = &editor.companion.last_placement;
     let status_color = if placement.legibility >= 0.65 {
         crate::theme::SIGNAL
@@ -398,12 +404,8 @@ pub const WHERE_GROUP: &str = "Where it goes";
 /// What it keeps away from.
 pub const AVOID_GROUP: &str = "What it avoids";
 
-#[allow(clippy::too_many_lines)]
-fn legibility_and_dead_zones_section(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    comp_ui: &mut crate::editor::canvas::CompanionUiState,
-) {
+/// Speaking aloud, text size and idle sleep.
+pub(super) fn voice_group(ui: &mut egui::Ui, editor: &mut Editor) {
     let cfg = editor.project.companion.clone();
     ui.add_space(6.0);
     crate::theme::section_header(ui, VOICE_GROUP);
@@ -441,7 +443,16 @@ fn legibility_and_dead_zones_section(
             editor.commit();
         }
     });
+}
 
+/// Where it may go and what it avoids: the two groups, the thresholds and the dead zones.
+pub(super) fn boundaries_section(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    comp_ui: &mut crate::editor::canvas::CompanionUiState,
+) {
+    let cfg = editor.project.companion.clone();
+    ui.add_space(6.0);
     crate::theme::section_header(ui, WHERE_GROUP);
     ui.horizontal_wrapped(|ui| {
         let mut mapped_only = cfg.stay_on_mapped_surfaces;
@@ -477,55 +488,7 @@ fn legibility_and_dead_zones_section(
             editor.companion_settings(|c| c.pause_during_show = pause_show);
         }
     });
-    ui.horizontal_wrapped(|ui| {
-        let mut avoid_blur = cfg.auto_avoid_blur;
-        if ui
-            .checkbox(&mut avoid_blur, "Auto-avoid blurry zones")
-            .changed()
-        {
-            editor.companion_settings(|c| c.auto_avoid_blur = avoid_blur);
-        }
-        let mut max_blur = cfg.max_blur_px;
-        let blur_resp = ui
-            .add_enabled(
-                avoid_blur,
-                egui::Slider::new(&mut max_blur, 4.0..=32.0).suffix(" px blur"),
-            )
-            .on_disabled_hover_text(
-                "Tick Auto-avoid blurry zones to set how much blur is allowed.",
-            );
-        blur_resp.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::Role::Slider, true, "Maximum blur threshold")
-        });
-        if blur_resp.changed() {
-            editor.companion_settings_live(false, |c| c.max_blur_px = max_blur);
-        }
-        if blur_resp.drag_stopped() || blur_resp.lost_focus() {
-            editor.commit();
-        }
-    });
-    ui.horizontal_wrapped(|ui| {
-        let mut avoid_shadow = cfg.auto_avoid_shadows;
-        if ui
-            .checkbox(&mut avoid_shadow, "Auto-avoid shadows")
-            .changed()
-        {
-            editor.companion_settings(|c| c.auto_avoid_shadows = avoid_shadow);
-        }
-        let mut min_light = cfg.min_light;
-        let light_resp = ui
-            .add_enabled(
-                avoid_shadow,
-                egui::Slider::new(&mut min_light, 0.05..=0.80).text("Min light"),
-            )
-            .on_disabled_hover_text("Tick Auto-avoid shadows to set how much light is needed.");
-        if light_resp.changed() {
-            editor.companion_settings_live(false, |c| c.min_light = min_light);
-        }
-        if light_resp.drag_stopped() || light_resp.lost_focus() {
-            editor.commit();
-        }
-    });
+    super::companion_thresholds::thresholds(ui, editor, comp_ui);
 
     if let Some(map) = &editor.companion.safe_map {
         let (blur_c, shadow_c, user_c) = map.dead_zone_counts();
@@ -587,6 +550,11 @@ fn legibility_and_dead_zones_section(
         }
     });
 
+    dead_zone_list(ui, editor, &cfg);
+}
+
+/// Each dead zone: label, reason, place and size, and Remove.
+fn dead_zone_list(ui: &mut egui::Ui, editor: &mut Editor, cfg: &CompanionConfig) {
     let mut remove_zone = None;
     let mut edited_zone: Option<(usize, String, DeadZoneReason, [f32; 4])> = None;
     let mut zone_commit = false;
@@ -688,7 +656,7 @@ fn legibility_and_dead_zones_section(
     }
 }
 
-fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
+pub(super) fn sdk_footer_section(ui: &mut egui::Ui, editor: &Editor, actions: &mut Actions) {
     ui.add_space(6.0);
     crate::theme::section_header(ui, "Developer plug-in (lumap.companion.v1)");
     ui.horizontal_wrapped(|ui| {

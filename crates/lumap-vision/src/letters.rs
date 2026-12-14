@@ -548,7 +548,8 @@ mod tests {
             assert_eq!(d.c, if i % 2 == 0 { 'A' } else { 'B' });
             assert!((0.0..=225.0).contains(&d.x), "{d:?}");
         }
-        for nothing in ["", "   ", " .,! "] {
+        // A mark with no glyph of its own (the tilde) never falls.
+        for nothing in ["", "   ", " ~ ~ "] {
             let mut r = rain(nothing);
             run(&mut r, 2, None, &none);
             assert!(r.is_empty(), "{nothing:?}");

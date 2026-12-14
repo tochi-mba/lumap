@@ -6,13 +6,17 @@
 //! vs. clean vs. masked camera views, subscribe to room events, and automatically avoid blurry,
 //! shadowed, cluttered, unmapped, or user-blocked dead zones.
 
+pub mod ambient;
+pub mod places;
+pub mod privacy;
 pub mod rig;
 pub mod safe_map;
 pub mod sdk;
 
 pub mod vision;
+pub use privacy::{strictness_of, strictness_thresholds, PrivacyTier};
 pub use rig::{AvatarRig, LayeredRig, SpriteSheetRig};
-pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceZoneStats};
+pub use safe_map::{CellState, PlacementResult, SafeMap, SafeSpot, SurfaceShape, SurfaceZoneStats};
 pub use sdk::build_companion_sdk;
 pub use vision::{
     CompanionViewMode, CompanionVisionConfig, CompanionVisionPatch, DeadZone, DeadZoneReason,
@@ -261,6 +265,11 @@ pub struct CompanionConfig {
     /// Allow external HTTP/Lab requests to pass temporary per-request vision overrides.
     #[serde(default = "default_true_flag")]
     pub allow_ai_vision_override: bool,
+    /// Whether the companion's AI may change the ambient scene (`POST /api/companion/ambient`,
+    /// the MCP `companion_ambient_change` tool). On by default: every change is one undo step
+    /// and nothing changes while a show has the room.
+    #[serde(default = "default_true_flag")]
+    pub allow_ambient_edits: bool,
     /// Optional local microphone wake-word & speech-to-text forwarding settings.
     #[serde(default)]
     pub mic: CompanionMicConfig,
@@ -325,6 +334,7 @@ impl Default for CompanionConfig {
             blocked_surfaces: Vec::new(),
             allow_camera_view: false,
             allow_ai_vision_override: true,
+            allow_ambient_edits: true,
             mic: CompanionMicConfig::default(),
         }
     }
@@ -408,6 +418,12 @@ pub enum CompanionEventKind {
     VisionChanged,
     /// Local microphone STT captured an utterance (wake-word or push-to-talk).
     UserSpeech,
+    /// The ambient scene was changed by the companion's AI (or refused when applied).
+    AmbientChanged,
+    /// The person typed something to the companion in lumap ("Tell the companion"). `data`
+    /// carries `text` and `answered_by` (`outside_ai`, `copilot` or `nobody`): an outside AI
+    /// answers only the messages marked `outside_ai`, so nobody answers twice.
+    UserMessage,
 }
 
 /// One structured event item readable by polling `/api/companion/events?since=<seq>`.

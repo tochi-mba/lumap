@@ -159,10 +159,201 @@ pub fn build_ffmpeg_concat_manifest(piece_paths: &[PathBuf]) -> String {
     lines.join("\n")
 }
 
+/// [`plan_beat_cuts`] for a highlight reel: quiet bars (`energy < quiet_threshold`) are left
+/// out of the edit altogether instead of holding the wide angle, so the cut is only the loud
+/// part of the show. With one camera this is the whole beat cut: a single angle never switches.
+pub fn plan_highlight_cuts(
+    angles: &[AngleSource],
+    bars: &[BarEnergy],
+    quiet_threshold: f32,
+) -> Vec<CutSegment> {
+    let loud: Vec<BarEnergy> = bars
+        .iter()
+        .filter(|b| b.energy >= quiet_threshold)
+        .copied()
+        .collect();
+    plan_beat_cuts(angles, &loud, f32::NEG_INFINITY)
+}
+
+/// Every bar of a show's music, on the show's timeline: each bar runs to the next one, the
+/// last of a song to the song's end. Bars without a length are left out.
+#[must_use]
+pub fn bars_of_score(score: &crate::autoshow::Score) -> Vec<BarEnergy> {
+    let mut out = Vec::new();
+    for song in &score.songs {
+        for (i, (start, energy)) in song.bars.iter().zip(&song.energy).enumerate() {
+            let end = song
+                .bars
+                .get(i + 1)
+                .copied()
+                .unwrap_or(song.end)
+                .min(song.end);
+            if start.is_finite() && end.is_finite() && end > *start {
+                out.push(BarEnergy {
+                    start_secs: *start,
+                    end_secs: end,
+                    energy: energy.clamp(0.0, 1.0) as f32,
+                });
+            }
+        }
+    }
+    out
+}
+
+/// What a planned edit comes to, for showing before it is made.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct CutSummary {
+    /// Bars of music the edit was planned over.
+    pub bars: usize,
+    /// How many of them are quiet.
+    pub quiet: usize,
+    /// Pieces the edit is joined from.
+    pub pieces: usize,
+    /// Cuts between pieces (where the picture changes angle or jumps ahead).
+    pub cuts: usize,
+    /// How long the edit runs, in seconds.
+    pub seconds: f64,
+}
+
+/// Sums up `segments`, planned over `bars` with `quiet_threshold`.
+#[must_use]
+pub fn summarize(bars: &[BarEnergy], segments: &[CutSegment], quiet_threshold: f32) -> CutSummary {
+    CutSummary {
+        bars: bars.len(),
+        quiet: bars.iter().filter(|b| b.energy < quiet_threshold).count(),
+        pieces: segments.len(),
+        cuts: segments.len().saturating_sub(1),
+        seconds: segments
+            .iter()
+            .map(|s| (s.out_secs - s.in_secs).max(0.0))
+            .sum(),
+    }
+}
+
+/// Build `ffmpeg` CLI arguments that join the pieces listed in the concat manifest `manifest`
+/// into `out`, copying the streams (no re-render), with the index at the front.
+pub fn build_ffmpeg_concat_args(manifest: &Path, out: &Path) -> Vec<String> {
+    vec![
+        "-y".to_string(),
+        "-f".to_string(),
+        "concat".to_string(),
+        "-safe".to_string(),
+        "0".to_string(),
+        "-i".to_string(),
+        manifest.display().to_string(),
+        "-c".to_string(),
+        "copy".to_string(),
+        "-movflags".to_string(),
+        "+faststart".to_string(),
+        out.display().to_string(),
+    ]
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
+
+    fn bar(start: f64, end: f64, energy: f32) -> BarEnergy {
+        BarEnergy {
+            start_secs: start,
+            end_secs: end,
+            energy,
+        }
+    }
+
+    fn one_camera() -> Vec<AngleSource> {
+        vec![AngleSource {
+            label: "main".into(),
+            path: PathBuf::from("take01.mp4"),
+            is_wide: true,
+            sync_offset_secs: 0.0,
+        }]
+    }
+
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn one_camera_holds_one_piece_unless_quiet_bars_are_left_out() {
+        let bars = vec![
+            bar(0.0, 2.0, 0.1),
+            bar(2.0, 4.0, 0.8),
+            bar(4.0, 6.0, 0.9),
+            bar(6.0, 8.0, 0.2),
+            bar(8.0, 10.0, 0.7),
+        ];
+        let whole = plan_beat_cuts(&one_camera(), &bars, 0.35);
+        assert_eq!(whole.len(), 1);
+        assert!(near(whole[0].in_secs, 0.0) && near(whole[0].out_secs, 10.0));
+        let loud = plan_highlight_cuts(&one_camera(), &bars, 0.35);
+        // Bars 2 and 3 join; bar 5 stands alone after the quiet bar that was left out.
+        assert_eq!(loud.len(), 2);
+        assert!(near(loud[0].in_secs, 2.0) && near(loud[0].out_secs, 6.0));
+        assert!(near(loud[1].in_secs, 8.0) && near(loud[1].out_secs, 10.0));
+        let sum = summarize(&bars, &loud, 0.35);
+        assert_eq!((sum.bars, sum.quiet, sum.pieces, sum.cuts), (5, 2, 2, 1));
+        assert!(near(sum.seconds, 6.0));
+        assert_eq!(summarize(&[], &[], 0.5), CutSummary::default());
+        // Nothing loud: nothing to cut.
+        assert!(plan_highlight_cuts(&one_camera(), &bars, 0.95).is_empty());
+        assert!(plan_beat_cuts(&[], &bars, 0.3).is_empty());
+    }
+
+    #[test]
+    fn a_score_becomes_bars_that_run_to_the_next_one() {
+        use crate::autoshow::{Score, Song};
+        let score = Score {
+            songs: vec![
+                Song {
+                    start: 0.0,
+                    end: 7.0,
+                    bpm: 120.0,
+                    bars: vec![0.0, 2.0, 4.0, 6.0],
+                    energy: vec![0.2, 0.5, 1.4, 0.9],
+                },
+                // A song that was not heard has no bars.
+                Song {
+                    start: 7.0,
+                    end: 20.0,
+                    ..Song::default()
+                },
+                // A bar at the song's very end has no length.
+                Song {
+                    start: 20.0,
+                    end: 24.0,
+                    bpm: 60.0,
+                    bars: vec![20.0, 24.0],
+                    energy: vec![0.4, 0.6],
+                },
+            ],
+        };
+        let bars = bars_of_score(&score);
+        assert_eq!(bars.len(), 5);
+        assert!(near(bars[3].start_secs, 6.0) && near(bars[3].end_secs, 7.0));
+        assert!(
+            (bars[2].energy - 1.0).abs() < 1e-6,
+            "energy is kept to 0..=1"
+        );
+        assert!(near(bars[4].start_secs, 20.0) && near(bars[4].end_secs, 24.0));
+    }
+
+    #[test]
+    fn pieces_are_joined_by_copying() {
+        let args = build_ffmpeg_concat_args(Path::new("parts/list.txt"), Path::new("cut.mp4"));
+        assert_eq!(args.first().map(String::as_str), Some("-y"));
+        let at = |flag: &str| args.iter().position(|a| a == flag).unwrap();
+        assert_eq!(args[at("-f") + 1], "concat");
+        assert_eq!(args[at("-c") + 1], "copy");
+        assert_eq!(
+            args[at("-i") + 1],
+            Path::new("parts/list.txt").display().to_string()
+        );
+        assert_eq!(args.last().map(String::as_str), Some("cut.mp4"));
+        let manifest = build_ffmpeg_concat_manifest(&[PathBuf::from("it's.mp4")]);
+        assert_eq!(manifest, "file 'it'\\''s.mp4'");
+    }
 
     #[test]
     fn cuts_on_bars_holds_wide_in_quiet_passages_and_copies_streams() {

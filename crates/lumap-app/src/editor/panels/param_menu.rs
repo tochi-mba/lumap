@@ -193,7 +193,16 @@ pub(in crate::editor::panels) fn param_menu(
     range: Option<(f64, f64)>,
     fmt: fn(f64) -> String,
 ) {
-    r.context_menu(|ui| param_items(ui, editor, address, range, fmt));
+    // A slider's rail senses drags only, so egui never sees a secondary *click* on it and
+    // `Response::context_menu` alone would open over the number box but not the rail.
+    let over = r.contains_pointer()
+        && r.ctx
+            .input(|i| i.pointer.button_clicked(egui::PointerButton::Secondary));
+    let mut popup = egui::Popup::context_menu(r);
+    if over {
+        popup = popup.open_memory(Some(egui::SetOpenCommand::Bool(true)));
+    }
+    popup.show(|ui| param_items(ui, editor, address, range, fmt));
 }
 
 fn param_items(

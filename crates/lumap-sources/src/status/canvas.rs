@@ -584,6 +584,42 @@ impl Canvas {
         pen
     }
 
+    /// Puts out every light in the box from `(x0, y0)` to `(x1, y1)`, in pixels (a cut through
+    /// what is drawn, such as the hinge of a split-flap tile).
+    pub fn clear_rect(&mut self, x0: f32, y0: f32, x1: f32, y1: f32) {
+        let clip = |v: f32, hi: u32| (v.round().max(0.0) as u32).min(hi);
+        let (x0, x1) = (clip(x0, self.width), clip(x1, self.width));
+        let (y0, y1) = (clip(y0, self.height), clip(y1, self.height));
+        for y in y0..y1 {
+            let row = (y * self.width) as usize;
+            self.light[row + x0 as usize..row + x1 as usize].fill([0.0; 3]);
+        }
+    }
+
+    /// Adds `gain` times the light of row `from_y` of `src` (a canvas of the same size), from
+    /// column `x0` up to `x1`, into this canvas's row `y`. Rows or columns outside either canvas
+    /// are skipped.
+    pub fn add_row_from(
+        &mut self,
+        src: &Canvas,
+        (x0, x1): (u32, u32),
+        y: u32,
+        from_y: u32,
+        gain: f32,
+    ) {
+        if src.width != self.width || y >= self.height || from_y >= src.height {
+            return;
+        }
+        let (x0, x1) = (x0.min(self.width), x1.min(self.width));
+        let (to, from) = ((y * self.width) as usize, (from_y * src.width) as usize);
+        for x in x0 as usize..x1 as usize {
+            let s = src.light[from + x];
+            for (v, c) in self.light[to + x].iter_mut().zip(s) {
+                *v += c * gain;
+            }
+        }
+    }
+
     /// Writes the finished picture into `rgba` (resized/cleared to `width * height * 4`).
     pub fn write_frame_into(&self, peak: f32, rgba: &mut Vec<u8>) {
         let peak = peak.clamp(0.0, 1.0);

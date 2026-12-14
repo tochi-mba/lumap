@@ -5,11 +5,17 @@
 //! Uses zero `unsafe` code and zero extra crates: on Windows a background `PowerShell` helper
 //! polls `XInputGetState` (exactly like [`super::awake`] and [`super::localtime`]), while a
 //! pure-Rust UDP listener talks DSU/Cemuhook directly.
+//!
+//! Several controllers at once: the helper reports every `XInput` slot and the DSU listener
+//! keeps every slot's pad apart by slot and MAC, so [`GamepadHub::devices`] lists each pad
+//! under a stable id ([`devices`]) and [`GamepadHub::rumble_on`] buzzes one of them. Sticks
+//! are handed on raw; the one user deadzone is applied where they are read
+//! ([`apply_deadzone`]).
 
 use super::awake::System;
-use std::io::{BufRead, BufReader, Write};
+use std::io::Write;
 use std::net::{SocketAddr, UdpSocket};
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{Child, ChildStdin};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -22,8 +28,6 @@ pub(super) const MAX_RATE_HZ: f32 = 30.0;
 
 /// Default `DS4Windows` DSU / Cemuhook UDP server address.
 pub const DEFAULT_DSU_ADDR: &str = "127.0.0.1:26760";
-/// Deadzone applied to analog stick axes.
-pub(super) const STICK_DEADZONE: f32 = 0.15;
 /// DSU message id for controller data request / response.
 pub(super) const DSU_DATA_EVENT: u32 = 0x0010_0002;
 /// How long a DSU packet keeps priority over `XInput` before falling back.
@@ -121,6 +125,8 @@ pub struct GamepadState {
     pub battery: Option<&'static str>,
     /// True when a direct Sony `DualShock` 4 HID output handle is open (for lightbar RGB/flash).
     pub hid_connected: bool,
+    /// USB product id of that HID handle (`0` when unknown or none; see [`dualsense`]).
+    pub hid_pid: u16,
 }
 
 impl GamepadState {
@@ -137,15 +143,82 @@ impl GamepadState {
     }
 }
 
+/// How long an `XInput` slot counts as connected after its last line (lines come every 10 ms).
+const XINPUT_FRESH: Duration = Duration::from_millis(300);
+/// How long the DSU server counts as heard after its last packet.
+const DSU_HEARD: Duration = Duration::from_secs(5);
+
 #[derive(Default)]
 struct Shared {
-    xinput: GamepadState,
-    dsu: GamepadState,
-    dsu_at: Option<Instant>,
+    /// Each `XInput` slot's last reading and when it came.
+    xinput: [Option<(GamepadState, Instant)>; 4],
+    /// Each DSU pad's last reading (slot, MAC) and when it came.
+    dsu: Vec<(u8, [u8; 6], GamepadState, Instant)>,
+    /// The last DSU packet of any kind.
+    dsu_heard_at: Option<Instant>,
+    /// The lightbar link the helper reported last.
+    hid: HidLink,
+    /// The MAC each occupied slot had (see [`devices::merge_devices`]).
+    slot_mac: [Option<[u8; 6]>; 4],
 }
 
-/// Background controller hub polling `XInput` (Windows) and `DS4Windows` DSU UDP, plus
-/// dual-motor `XInput` vibration (`XInputSetState`).
+impl Shared {
+    /// Takes one helper line: a slot's pad, or "no pad at all".
+    fn take_xinput(&mut self, line: XInputLine, now: Instant) {
+        self.hid = line.hid;
+        match line.slot {
+            Some(k) if line.state.connected => {
+                self.xinput[usize::from(k)] = Some((line.state, now));
+            }
+            // An older helper names no slot: its one pad is slot 0.
+            None if line.state.connected => self.xinput[0] = Some((line.state, now)),
+            _ => self.xinput = [None; 4],
+        }
+    }
+
+    /// Takes one DSU reading: a slot's pad replaces that slot's previous one (by slot and MAC),
+    /// a slot reporting no pad removes it.
+    fn take_dsu(&mut self, r: DsuReading, now: Instant) {
+        self.dsu_heard_at = Some(now);
+        // Same slot or same known MAC: the old reading goes (an update, or a pad that moved).
+        let known = r.mac.iter().any(|b| *b != 0);
+        self.dsu
+            .retain(|(slot, mac, _, _)| *slot != r.slot && !(known && *mac == r.mac));
+        if r.state.connected {
+            self.dsu.push((r.slot, r.mac, r.state, now));
+            self.dsu.sort_by_key(|(slot, ..)| *slot);
+        }
+    }
+
+    /// Every pad fresh at `now`, joined (see [`devices::merge_devices`]).
+    fn devices(&mut self, now: Instant) -> Vec<ControllerDevice> {
+        let fresh_x = self.xinput.map(|e| {
+            e.filter(|(_, at)| now.saturating_duration_since(*at) <= XINPUT_FRESH)
+                .map(|(s, _)| s)
+        });
+        let fresh_d: Vec<(u8, [u8; 6], GamepadState)> = self
+            .dsu
+            .iter()
+            .filter(|(.., at)| now.saturating_duration_since(*at) <= DSU_FRESH)
+            .map(|(slot, mac, s, _)| (*slot, *mac, *s))
+            .collect();
+        let mut devs = merge_devices(&fresh_x, &fresh_d, &mut self.slot_mac);
+        for d in &mut devs {
+            d.state.hid_connected = self.hid.open;
+            d.state.hid_pid = self.hid.pid;
+        }
+        devs
+    }
+
+    fn dsu_heard(&self, now: Instant) -> bool {
+        self.dsu_heard_at
+            .is_some_and(|at| now.saturating_duration_since(at) <= DSU_HEARD)
+    }
+}
+
+/// Background controller hub polling `XInput` (Windows, all four slots) and `DS4Windows` DSU
+/// UDP (every slot, told apart by slot and MAC), plus per-slot dual-motor vibration and the
+/// Sony HID lightbar.
 pub struct GamepadHub {
     shared: Arc<Mutex<Shared>>,
     stop: Arc<AtomicBool>,
@@ -153,7 +226,13 @@ pub struct GamepadHub {
     xinput_stdin: Mutex<Option<ChildStdin>>,
     xinput_thread: Option<JoinHandle<()>>,
     dsu_thread: Option<JoinHandle<()>>,
+    /// The last lightbar asked for and the HID product it was sent to, so a `DualSense` that
+    /// links again (or late) is given its colour.
+    lightbar: Mutex<LastLightbar>,
 }
+
+/// The last lightbar `(rgb, flash_on, flash_off)` asked for, and the HID product it went to.
+type LastLightbar = (Option<([u8; 3], u8, u8)>, u16);
 
 impl GamepadHub {
     /// Starts polling `DS4Windows` UDP (`127.0.0.1:26760`) and, on Windows, `XInput`.
@@ -174,7 +253,7 @@ impl GamepadHub {
         let stop = Arc::new(AtomicBool::new(false));
 
         let (xinput_child, xinput_stdin, xinput_thread) = if enable_xinput {
-            spawn_xinput(&shared, &stop)
+            helper::spawn_xinput(&shared, &stop)
         } else {
             (None, None, None)
         };
@@ -195,24 +274,77 @@ impl GamepadHub {
             xinput_stdin: Mutex::new(xinput_stdin),
             xinput_thread,
             dsu_thread,
+            lightbar: Mutex::new((None, 0)),
         }
     }
 
-    /// Triggers solid dual-motor controller vibration (`left` / `right` in `0.0..=1.0`,
-    /// bounded to `<= 4000` ms). `DS4Windows` forwards `XInputSetState` straight to `DualShock` 4 motors.
+    /// Triggers solid dual-motor controller vibration on the first pad (`left` / `right` in
+    /// `0.0..=1.0`, bounded to `<= 4000` ms). `DS4Windows` forwards `XInputSetState` straight
+    /// to `DualShock` 4 motors.
     pub fn rumble(&self, left: f32, right: f32, duration_ms: u32) {
         self.rumble_modulated(left, right, duration_ms, 0.0);
     }
 
-    /// Triggers dual-motor controller vibration with optional pulse modulation rate in Hz
-    /// (`0.0` = steady continuous rumble, `0.5..=30.0` = oscillating pulse wave).
+    /// Triggers dual-motor controller vibration on the first pad with optional pulse
+    /// modulation rate in Hz (`0.0` = steady continuous rumble, `0.5..=30.0` = oscillating).
     pub fn rumble_modulated(&self, left: f32, right: f32, duration_ms: u32, rate_hz: f32) {
         self.send_helper_cmd(&format_rumble_command(left, right, duration_ms, rate_hz));
     }
 
-    /// Updates the `DualShock` 4 HID lightbar RGB colour and hardware blink duty cycle (`0` = steady).
+    /// Vibration on one pad's `XInput` slot (`None`: the first pad, as [`Self::rumble_modulated`]).
+    /// A zero length stops that slot only. Each slot rumbles on its own, at the same time.
+    pub fn rumble_on(
+        &self,
+        slot: Option<u8>,
+        left: f32,
+        right: f32,
+        duration_ms: u32,
+        rate_hz: f32,
+    ) {
+        self.send_helper_cmd(&format_rumble_command_for(
+            slot,
+            left,
+            right,
+            duration_ms,
+            rate_hz,
+        ));
+    }
+
+    /// Updates the Sony HID lightbar RGB colour and hardware blink duty cycle (`0` = steady):
+    /// the `DualShock` 4 report the helper builds, or a `DualSense` report built here.
     pub fn set_lightbar(&self, rgb: [u8; 3], flash_on: u8, flash_off: u8) {
-        self.send_helper_cmd(&format_lightbar_command(rgb, flash_on, flash_off));
+        let hid = self.hid_link();
+        {
+            let mut g = self.lightbar.lock().unwrap_or_else(PoisonError::into_inner);
+            *g = (Some((rgb, flash_on, flash_off)), hid.pid);
+        }
+        self.send_lightbar(hid, rgb, flash_on, flash_off);
+    }
+
+    fn send_lightbar(&self, hid: HidLink, rgb: [u8; 3], flash_on: u8, flash_off: u8) {
+        if dualsense::is_dualsense(hid.pid) {
+            // The DualSense has no hardware blink: a blinking lamp shows its colour steady.
+            let _ = (flash_on, flash_off);
+            let report = dualsense::encode_for_link(
+                dualsense::Output {
+                    rgb,
+                    player_leds: 0x04,
+                    ..dualsense::Output::default()
+                },
+                hid.out_len,
+                0,
+            );
+            self.send_helper_cmd(&format_hid_command(&report));
+        } else {
+            self.send_helper_cmd(&format_lightbar_command(rgb, flash_on, flash_off));
+        }
+    }
+
+    fn hid_link(&self) -> HidLink {
+        self.shared
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .hid
     }
 
     fn send_helper_cmd(&self, cmd: &str) {
@@ -227,28 +359,56 @@ impl GamepadHub {
         }
     }
 
-    /// Immediately stops all controller vibration.
+    /// Immediately stops all controller vibration on every pad.
     pub fn stop_rumble(&self) {
         self.rumble(0.0, 0.0, 0);
     }
 
-    /// Latest merged controller state (prefers fresh DSU UDP when active, otherwise `XInput`).
+    /// Every controller connected now, in slot order (see [`devices`]). Also gives a
+    /// `DualSense` that has just linked the last lightbar colour.
+    #[must_use]
+    pub fn devices(&self) -> Vec<ControllerDevice> {
+        let (devs, hid) = {
+            let mut g = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+            (g.devices(Instant::now()), g.hid)
+        };
+        let resend = {
+            let mut lb = self.lightbar.lock().unwrap_or_else(PoisonError::into_inner);
+            let changed = lb.1 != hid.pid;
+            lb.1 = hid.pid;
+            lb.0.filter(|_| changed && dualsense::is_dualsense(hid.pid))
+        };
+        if let Some((rgb, on, off)) = resend {
+            self.send_lightbar(hid, rgb, on, off);
+        }
+        devs
+    }
+
+    /// Hints about the setup for the controller card (see [`devices::diagnose`]).
+    #[must_use]
+    pub fn hints(&self, devices: &[ControllerDevice]) -> Vec<&'static str> {
+        let g = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        devices::diagnose(
+            devices,
+            g.dsu_heard(Instant::now()),
+            g.hid.open && dualsense::is_dualsense(g.hid.pid),
+        )
+    }
+
+    /// The first connected controller (what lumap read before it knew about several): the
+    /// lowest slot, its DSU reading when fresh, else its `XInput` one.
     #[must_use]
     pub fn state(&self) -> GamepadState {
-        let guard = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
-        let dsu_fresh = guard.dsu.connected
-            && guard
-                .dsu_at
-                .is_some_and(|at| Instant::now().duration_since(at) <= DSU_FRESH);
-        let mut out = if dsu_fresh {
-            guard.dsu
-        } else if guard.xinput.connected {
-            guard.xinput
-        } else {
-            GamepadState::default()
-        };
-        out.hid_connected = guard.xinput.hid_connected;
-        out
+        let mut g = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
+        let hid = g.hid;
+        g.devices(Instant::now()).first().map_or_else(
+            || GamepadState {
+                hid_connected: hid.open,
+                hid_pid: hid.pid,
+                ..GamepadState::default()
+            },
+            |d| d.state,
+        )
     }
 }
 
@@ -276,10 +436,16 @@ impl Drop for GamepadHub {
     }
 }
 
+pub mod devices;
+pub mod dualsense;
+mod helper;
 mod protocol;
+use devices::merge_devices;
+pub use devices::{ControllerDevice, ControllerKey};
 pub use protocol::{
-    apply_deadzone, build_dsu_subscribe_packet, format_lightbar_command, format_rumble_command,
-    parse_dsu_packet, parse_xinput_line,
+    apply_deadzone, build_dsu_subscribe_packet, format_hid_command, format_lightbar_command,
+    format_rumble_command, format_rumble_command_for, parse_dsu_packet, parse_dsu_reading,
+    parse_xinput_line, parse_xinput_slot_line, DsuReading, HidLink, XInputLine,
 };
 
 fn run_dsu_loop(addr: SocketAddr, shared: &Arc<Mutex<Shared>>, stop: &Arc<AtomicBool>) {
@@ -296,292 +462,12 @@ fn run_dsu_loop(addr: SocketAddr, shared: &Arc<Mutex<Shared>>, stop: &Arc<Atomic
             last_sub = Some(Instant::now());
         }
         if let Ok((n, _)) = socket.recv_from(&mut buf) {
-            if let Some(state) = parse_dsu_packet(&buf[..n]) {
+            if let Some(reading) = parse_dsu_reading(&buf[..n]) {
                 let mut g = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                g.dsu = state;
-                g.dsu_at = Some(Instant::now());
+                g.take_dsu(reading, Instant::now());
             }
         }
     }
-}
-
-#[allow(clippy::too_many_lines)]
-fn spawn_xinput(
-    shared: &Arc<Mutex<Shared>>,
-    stop: &Arc<AtomicBool>,
-) -> (Option<Child>, Option<ChildStdin>, Option<JoinHandle<()>>) {
-    let pid = std::process::id();
-    let script = r#"
-$ErrorActionPreference = 'Stop';
-Add-Type -TypeDefinition @'
-using System;
-using System.Runtime.InteropServices;
-using System.Threading;
-public static class LumapPad {
-    [StructLayout(LayoutKind.Sequential)]
-    public struct State { public uint packet; public ushort buttons; public byte lt; public byte rt; public short lx; public short ly; public short rx; public short ry; }
-    [StructLayout(LayoutKind.Sequential)]
-    public struct Vibration { public ushort left; public ushort right; }
-    [StructLayout(LayoutKind.Sequential)]
-    public struct SpDevIf { public int cbSize; public Guid ClassGuid; public int Flags; public IntPtr Reserved; }
-    [StructLayout(LayoutKind.Sequential)]
-    public struct HidAttr { public int Size; public ushort Vid; public ushort Pid; public ushort Ver; }
-    [StructLayout(LayoutKind.Sequential)]
-    public struct HidCaps {
-        public ushort Usage; public ushort UsagePage; public ushort InLen; public ushort OutLen; public ushort FeatLen;
-        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 17)] public ushort[] Reserved;
-        public ushort NumLink; public ushort NumInB; public ushort NumInV; public ushort NumInI;
-        public ushort NumOutB; public ushort NumOutV; public ushort NumOutI;
-        public ushort NumFeatB; public ushort NumFeatV; public ushort NumFeatI;
-    }
-
-    [DllImport("xinput1_4.dll", EntryPoint="XInputGetState")] static extern uint Get14(uint i, out State s);
-    [DllImport("xinput9_1_0.dll", EntryPoint="XInputGetState")] static extern uint Get91(uint i, out State s);
-    [DllImport("xinput1_4.dll", EntryPoint="XInputSetState")] static extern uint Set14(uint i, ref Vibration v);
-    [DllImport("xinput9_1_0.dll", EntryPoint="XInputSetState")] static extern uint Set91(uint i, ref Vibration v);
-
-    [DllImport("hid.dll")] static extern void HidD_GetHidGuid(out Guid g);
-    [DllImport("hid.dll")] static extern bool HidD_GetAttributes(IntPtr h, ref HidAttr a);
-    [DllImport("hid.dll")] static extern bool HidD_GetPreparsedData(IntPtr h, out IntPtr p);
-    [DllImport("hid.dll")] static extern bool HidD_FreePreparsedData(IntPtr p);
-    [DllImport("hid.dll")] static extern int HidP_GetCaps(IntPtr p, out HidCaps c);
-    [DllImport("setupapi.dll", CharSet=CharSet.Auto)] static extern IntPtr SetupDiGetClassDevs(ref Guid g, IntPtr e, IntPtr hw, uint f);
-    [DllImport("setupapi.dll", CharSet=CharSet.Auto)] static extern bool SetupDiEnumDeviceInterfaces(IntPtr d, IntPtr i, ref Guid g, uint idx, ref SpDevIf ifd);
-    [DllImport("setupapi.dll", CharSet=CharSet.Auto)] static extern bool SetupDiGetDeviceInterfaceDetail(IntPtr d, ref SpDevIf ifd, IntPtr b, uint sz, out uint req, IntPtr di);
-    [DllImport("setupapi.dll")] static extern bool SetupDiDestroyDeviceInfoList(IntPtr d);
-    [DllImport("kernel32.dll", CharSet=CharSet.Auto, SetLastError=true)] static extern IntPtr CreateFile(string fn, uint acc, uint shr, IntPtr sec, uint disp, uint flg, IntPtr t);
-    [DllImport("kernel32.dll", SetLastError=true)] static extern bool WriteFile(IntPtr h, byte[] b, uint len, out uint wr, IntPtr ov);
-    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-
-    static readonly object _lock = new object();
-    static ushort _targetLeft, _targetRight;
-    static long _startTicks, _untilTicks;
-    static uint _rateHzX10;
-    static int _lastSlot = -1;
-    static ushort _lastLeft, _lastRight;
-
-    static byte _curR = 232, _curG = 111, _curB = 44, _curOn = 0, _curOff = 0;
-    static bool _hidDirty;
-    static IntPtr _hid = (IntPtr)(-1);
-    static int _hidOutLen;
-    static long _nextHidProbeTicks;
-    static byte _lastHidL, _lastHidR;
-
-    public static void StartStdinReader() {
-        var t = new Thread(() => {
-            string line;
-            while ((line = Console.In.ReadLine()) != null) {
-                var p = line.Split(' ');
-                if (p.Length >= 4 && p[0] == "R") {
-                    ushort l, r; uint ms; uint hz = 0;
-                    if (ushort.TryParse(p[1], out l) && ushort.TryParse(p[2], out r) && uint.TryParse(p[3], out ms)) {
-                        if (p.Length >= 5) uint.TryParse(p[4], out hz);
-                        lock (_lock) {
-                            _targetLeft = l; _targetRight = r; _rateHzX10 = hz;
-                            _startTicks = DateTime.UtcNow.Ticks;
-                            _untilTicks = ms == 0 ? 0 : _startTicks + (long)Math.Min(ms, 4000u) * 10000L;
-                        }
-                    }
-                } else if (p.Length >= 6 && p[0] == "L") {
-                    byte cr, cg, cb, con, coff;
-                    if (byte.TryParse(p[1], out cr) && byte.TryParse(p[2], out cg) && byte.TryParse(p[3], out cb)
-                        && byte.TryParse(p[4], out con) && byte.TryParse(p[5], out coff)) {
-                        lock (_lock) {
-                            _curR = cr; _curG = cg; _curB = cb; _curOn = con; _curOff = coff;
-                            _hidDirty = true;
-                        }
-                    }
-                }
-            }
-        });
-        t.IsBackground = true;
-        t.Start();
-    }
-
-    static void SetMotor(uint slot, ushort l, ushort r) {
-        var v = new Vibration { left = l, right = r };
-        try { Set14(slot, ref v); } catch (DllNotFoundException) { Set91(slot, ref v); }
-    }
-
-    static uint Crc32Bt(byte[] pkt, int lenWithoutCrc) {
-        uint crc = 0xFFFFFFFFu ^ 0xA2u;
-        for (int k = 0; k < 8; k++) crc = ((crc & 1u) != 0) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
-        for (int i = 0; i < lenWithoutCrc; i++) {
-            crc ^= pkt[i];
-            for (int k = 0; k < 8; k++) crc = ((crc & 1u) != 0) ? ((crc >> 1) ^ 0xEDB88320u) : (crc >> 1);
-        }
-        return ~crc;
-    }
-
-    static void CloseHid() {
-        if (_hid != (IntPtr)(-1)) { CloseHandle(_hid); _hid = (IntPtr)(-1); _hidOutLen = 0; }
-    }
-
-    static void EnsureHid(long nowTicks) {
-        if (_hid != (IntPtr)(-1) || nowTicks < _nextHidProbeTicks) return;
-        _nextHidProbeTicks = nowTicks + 20000000L;
-        Guid g; HidD_GetHidGuid(out g);
-        IntPtr devs = SetupDiGetClassDevs(ref g, IntPtr.Zero, IntPtr.Zero, 0x12);
-        if (devs == (IntPtr)(-1)) return;
-        try {
-            SpDevIf ifd = new SpDevIf(); ifd.cbSize = (IntPtr.Size == 8) ? 32 : 28;
-            for (uint idx = 0; SetupDiEnumDeviceInterfaces(devs, IntPtr.Zero, ref g, idx, ref ifd); idx++) {
-                uint req = 0;
-                SetupDiGetDeviceInterfaceDetail(devs, ref ifd, IntPtr.Zero, 0, out req, IntPtr.Zero);
-                if (req == 0) continue;
-                IntPtr mem = Marshal.AllocHGlobal((int)req);
-                try {
-                    Marshal.WriteInt32(mem, (IntPtr.Size == 8) ? 8 : 6);
-                    if (!SetupDiGetDeviceInterfaceDetail(devs, ref ifd, mem, req, out req, IntPtr.Zero)) continue;
-                    string path = Marshal.PtrToStringAuto(IntPtr.Add(mem, 4));
-                    IntPtr h = CreateFile(path, 0xC0000000u, 3u, IntPtr.Zero, 3u, 0u, IntPtr.Zero);
-                    if (h == (IntPtr)(-1)) continue;
-                    HidAttr attr = new HidAttr(); attr.Size = Marshal.SizeOf(attr);
-                    if (!HidD_GetAttributes(h, ref attr) || attr.Vid != 0x054C
-                        || (attr.Pid != 0x09CC && attr.Pid != 0x05C4 && attr.Pid != 0x0BA0)) {
-                        CloseHandle(h); continue;
-                    }
-                    IntPtr pp = IntPtr.Zero; HidCaps caps = new HidCaps();
-                    if (HidD_GetPreparsedData(h, out pp)) { HidP_GetCaps(pp, out caps); HidD_FreePreparsedData(pp); }
-                    if (caps.OutLen >= 32) {
-                        _hid = h; _hidOutLen = caps.OutLen; _hidDirty = true; return;
-                    }
-                    CloseHandle(h);
-                } finally { Marshal.FreeHGlobal(mem); }
-            }
-        } finally { SetupDiDestroyDeviceInfoList(devs); }
-    }
-
-    static void WriteHid(byte lb, byte rb, byte r, byte g, byte b, byte on, byte off, bool xinputActive) {
-        if (_hid == (IntPtr)(-1) || _hidOutLen < 32) return;
-        byte[] pkt = new byte[_hidOutLen];
-        if (_hidOutLen >= 78) {
-            pkt[0] = 0x11; pkt[1] = 0xC0; pkt[2] = 0x20;
-            pkt[3] = xinputActive ? (byte)0x06 : (byte)0x07;
-            pkt[6] = rb; pkt[7] = lb; pkt[8] = r; pkt[9] = g; pkt[10] = b; pkt[11] = on; pkt[12] = off;
-            uint crc = Crc32Bt(pkt, 74);
-            pkt[74] = (byte)(crc & 0xFF); pkt[75] = (byte)((crc >> 8) & 0xFF);
-            pkt[76] = (byte)((crc >> 16) & 0xFF); pkt[77] = (byte)((crc >> 24) & 0xFF);
-        } else {
-            pkt[0] = 0x05;
-            pkt[1] = xinputActive ? (byte)0x06 : (byte)0x07;
-            pkt[4] = rb; pkt[5] = lb; pkt[6] = r; pkt[7] = g; pkt[8] = b; pkt[9] = on; pkt[10] = off;
-        }
-        uint wr = 0;
-        if (!WriteFile(_hid, pkt, (uint)pkt.Length, out wr, IntPtr.Zero)) { CloseHid(); }
-    }
-
-    public static void ClearAll() {
-        for (uint i = 0; i < 4; i++) { SetMotor(i, 0, 0); }
-        lock (_lock) { WriteHid(0, 0, _curR, _curG, _curB, 0, 0, false); }
-        CloseHid();
-    }
-
-    public static bool Poll(out State s, out bool hidReady) {
-        int active = -1;
-        s = new State();
-        for (uint i = 0; i < 4; i++) {
-            uint r;
-            try { r = Get14(i, out s); } catch (DllNotFoundException) { r = Get91(i, out s); }
-            if (r == 0) { active = (int)i; break; }
-        }
-        long now = DateTime.UtcNow.Ticks;
-        EnsureHid(now);
-        hidReady = _hid != (IntPtr)(-1);
-
-        ushort wantL = 0, wantR = 0;
-        byte lr, lg, lb, lon, loff;
-        bool flushHid = false;
-        lock (_lock) {
-            if (now < _untilTicks) {
-                bool onPhase = true;
-                if (_rateHzX10 > 0) {
-                    double elapsedMs = (now - _startTicks) / 10000.0;
-                    double periodMs = 10000.0 / _rateHzX10;
-                    onPhase = (elapsedMs % periodMs) < (periodMs * 0.55);
-                }
-                if (onPhase) { wantL = _targetLeft; wantR = _targetRight; }
-            }
-            lr = _curR; lg = _curG; lb = _curB; lon = _curOn; loff = _curOff;
-            byte hl = (active < 0) ? (byte)(wantL >> 8) : (byte)0;
-            byte hr = (active < 0) ? (byte)(wantR >> 8) : (byte)0;
-            if (_hidDirty || hl != _lastHidL || hr != _lastHidR) {
-                flushHid = hidReady;
-                _hidDirty = false;
-                _lastHidL = hl;
-                _lastHidR = hr;
-            }
-        }
-        if (_lastSlot >= 0 && _lastSlot != active && (_lastLeft != 0 || _lastRight != 0)) {
-            SetMotor((uint)_lastSlot, 0, 0);
-            _lastLeft = 0; _lastRight = 0;
-        }
-        if (active >= 0 && (wantL != _lastLeft || wantR != _lastRight || active != _lastSlot)) {
-            SetMotor((uint)active, wantL, wantR);
-            _lastLeft = wantL; _lastRight = wantR;
-        }
-        if (flushHid) {
-            WriteHid(_lastHidL, _lastHidR, lr, lg, lb, lon, loff, active >= 0);
-        }
-        _lastSlot = active;
-        return active >= 0;
-    }
-}
-'@
-[LumapPad]::StartStdinReader()
-$parent = Get-Process -Id __PID__ -ErrorAction SilentlyContinue
-try {
-    while ($parent -and !$parent.HasExited) {
-        $st = New-Object LumapPad+State
-        $hidOk = $false
-        if ([LumapPad]::Poll([ref]$st, [ref]$hidOk)) {
-            $hf = if ($hidOk) { 1 } else { 0 }
-            [Console]::Out.WriteLine("X 1 $($st.lx) $($st.ly) $($st.rx) $($st.ry) $($st.lt) $($st.rt) $($st.buttons) $hf")
-        } else {
-            $hf = if ($hidOk) { 1 } else { 0 }
-            [Console]::Out.WriteLine("X 0 0 0 0 0 0 0 0 $hf")
-        }
-        [Console]::Out.Flush()
-        Start-Sleep -Milliseconds 10
-    }
-} finally {
-    [LumapPad]::ClearAll()
-}
-"#
-    .replace("__PID__", &pid.to_string());
-    let Ok(mut child) = super::background("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-    else {
-        return (None, None, None);
-    };
-    let stdin = child.stdin.take();
-    let Some(stdout) = child.stdout.take() else {
-        let _ = child.kill();
-        return (None, None, None);
-    };
-    let s = Arc::clone(shared);
-    let st = Arc::clone(stop);
-    let handle = std::thread::Builder::new()
-        .name("lumap-xinput-gamepad".into())
-        .spawn(move || {
-            let reader = BufReader::new(stdout);
-            for line in reader.lines() {
-                if st.load(Ordering::Relaxed) {
-                    break;
-                }
-                let Ok(line) = line else { break };
-                if let Some(state) = parse_xinput_line(&line) {
-                    let mut g = s.lock().unwrap_or_else(PoisonError::into_inner);
-                    g.xinput = state;
-                }
-            }
-        })
-        .ok();
-    (Some(child), stdin, handle)
 }
 
 #[cfg(test)]

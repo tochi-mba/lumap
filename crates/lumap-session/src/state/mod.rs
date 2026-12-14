@@ -316,6 +316,8 @@ pub struct Editor {
     pub bus: command_bus::CommandBus,
     /// IFTTT rules & incoming notification runtime state.
     pub rules: rules::RuleRuntime,
+    /// The one notification road's memory: what came lately, for de-duplication and floods.
+    pub notices: notify::NoticeGate,
     /// Spatial AI Companion runtime (`lumap.companion.v1`).
     pub companion: companion::CompanionRuntime,
     /// Latest power & battery status snapshot evaluated against user settings.
@@ -487,6 +489,7 @@ impl Editor {
             stage: stage::StageArbiter::default(),
             bus: command_bus::CommandBus::default(),
             rules: rules::RuleRuntime::default(),
+            notices: notify::NoticeGate::default(),
             companion: companion::CompanionRuntime::default(),
             power: crate::settings::PowerStatus::default(),
             frame_scenes: None,
@@ -541,11 +544,14 @@ impl Editor {
 
 mod ambient_atmosphere;
 mod ambient_presets;
+mod ambient_recipes;
+mod arcade_play;
 mod companion_runtime;
 mod editor_ops;
 mod objects_layout;
 pub use editor_ops::{measure_white_balance_gain, measure_white_balance_gain_from_scan};
 pub mod ambient;
+pub mod ambient_ask;
 pub mod ambient_presence;
 pub mod ambient_room;
 pub mod ambient_studio;
@@ -553,22 +559,29 @@ mod beat;
 pub mod command_bus;
 pub mod companion;
 pub mod companion_mic;
+pub mod companion_tell;
 pub mod companion_view;
 pub mod control;
 pub mod game;
+pub mod game_dev;
 mod game_input;
 pub mod groups;
 pub mod keep;
+pub mod lamp_glow;
 mod live_checks;
 mod music;
+pub mod notify;
 mod objects;
+pub mod pads;
 mod readiness;
 pub mod reconcile;
 pub mod rules;
+mod rules_watch;
 pub mod selection;
 mod session;
 mod source_group;
 pub mod stage;
+pub mod widget_publish;
 pub use music::{Transport, CROSSFADE};
 pub use readiness::{Check, Fix, PlacedReport, Readiness};
 pub use selection::SelectionSet;

@@ -364,9 +364,14 @@ fn mapped(ui: &mut egui::Ui, editor: &mut Editor) {
     for (index, m) in mappings.iter().enumerate() {
         let key = key_label(m.key);
         ui.horizontal_wrapped(|ui| {
-            ui.label(
-                RichText::new(format!("{key} → {} ({})", m.address, mode_label(m.mode))).small(),
+            let line = ui.add(
+                egui::Label::new(
+                    RichText::new(format!("{key} → {} ({})", m.address, mode_label(m.mode)))
+                        .small(),
+                )
+                .sense(egui::Sense::click()),
             );
+            line.context_menu(|ui| super::control_menus::midi_row(ui, editor, index));
             if m.mode == MidiMode::Fader {
                 let low = range_end(ui, (index, "low"), m.min, format!("Lowest of {key}"));
                 ui.label(RichText::new("to").weak().small());

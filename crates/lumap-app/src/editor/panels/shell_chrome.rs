@@ -100,12 +100,12 @@ pub fn canvas_toolbar(
     ws: Workspace,
 ) {
     super::steps::map::toolbar(ui, editor, canvas, state, actions, ws);
-    active_wall_mode_bar(ui, editor);
+    active_wall_mode_bar(ui, editor, ws);
     wall_sim_prompt_bar(ui, state, actions);
 }
 
 #[allow(clippy::too_many_lines)]
-fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor) {
+fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     use crate::editor::state::stage::WallOwner;
     let stage = editor.stage_state();
     let show_bar = matches!(
@@ -125,45 +125,7 @@ fn active_wall_mode_bar(ui: &mut egui::Ui, editor: &mut Editor) {
             ui.set_width(ui.available_width());
             ui.horizontal_wrapped(|ui| {
                 if stage.owner == WallOwner::Arcade {
-                    crate::theme::pill_tone(ui, "Room Breaker", crate::theme::PillTone::Signal);
-                    if let Some(hud) = editor.builtin_game_hud() {
-                        ui.label(
-                            RichText::new(format!(
-                                "{} pts · W{} · {} lives",
-                                hud.score, hud.wave, hud.lives
-                            ))
-                            .small(),
-                        );
-                        if hud.waiting_launch
-                            && crate::theme::primary_button(ui, "Launch")
-                                .on_hover_text("Launch the ball from the paddle (Space or Enter)")
-                                .clicked()
-                        {
-                            if let Some(fid) = ui.ctx().memory(egui::Memory::focused) {
-                                ui.ctx().memory_mut(|m| m.surrender_focus(fid));
-                            }
-                            editor.launch_builtin_game();
-                        }
-                    }
-                    if ui
-                        .small_button("Restart")
-                        .on_hover_text("Reset Room Breaker to Wave 1 (R)")
-                        .clicked()
-                    {
-                        editor.restart_builtin_game();
-                    }
-                    if ui
-                        .small_button("Exit game")
-                        .on_hover_text("Leave Room Breaker and return to normal surfaces (Esc)")
-                        .clicked()
-                    {
-                        editor.stop_builtin_game();
-                    }
-                    ui.label(
-                        RichText::new("Space/Enter launch · A/D or Arrows steer · Esc stop")
-                            .weak()
-                            .small(),
-                    );
+                    super::steps::arcade_banner::show(ui, editor, ws);
                 } else if stage.owner == WallOwner::SpoutGame || editor.project.game.enabled {
                     crate::theme::pill_tone(
                         ui,

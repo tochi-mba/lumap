@@ -18,6 +18,7 @@ pub mod os;
 #[cfg(feature = "spout")]
 pub mod spout;
 pub mod startup;
+pub mod telemetry;
 
 /// A command for a console program (ffmpeg, ffprobe) that never opens a console window. lumap is
 /// a windowed app on Windows, where a console child would otherwise pop up its own black
@@ -85,6 +86,20 @@ pub fn available() -> Vec<Provider> {
         .into_iter()
         .filter(|p| p.available())
         .collect()
+}
+
+/// The Spout senders on this machine as a running receiver last listed them; empty without
+/// Spout (other platforms, or a build without the `spout` feature) or with no receiver open.
+#[must_use]
+pub fn spout_senders() -> Vec<String> {
+    #[cfg(feature = "spout")]
+    {
+        spout::senders()
+    }
+    #[cfg(not(feature = "spout"))]
+    {
+        Vec::new()
+    }
 }
 
 /// Opens a live input, or says why it cannot be opened here. The error names the platform the

@@ -69,7 +69,16 @@ selected or exist).
 - **Masks** (the *Masks & Pins* tab): *+ cut-out* adds a feathered polygon. Switch it between
   *Cut-out* (hides what is inside) and *Window* (shows only what is inside), set *Feather* in
   percent, drag its points on the canvas, and double-click an edge to add a point. The tab
-  also lists the surface's named *Pins*, and says how to add the first one.
+  also lists the surface's named *Pins*, and says how to add the first one. Right-click a
+  shape's row to turn it into the other kind, *Duplicate shape*, *Reset feather to 3%* or
+  *Delete this shape*; right-click a pin's name for *Jump to pin* (the canvas centres on it),
+  *Rename pin* and *Unpin*.
+- **Library right-click**: every tile (a look, a widget, a room effect, a creature or 3D
+  illusion, a pattern, the camera, content in the show) offers *Apply to selected surfaces*,
+  *Apply to all on this projector*, *Add to Ambient scene* (room effects and paint: *Apply
+  across the whole room*) and *Inspect settings...*; content from a file adds *Make unique* (a
+  copy with its own settings for the selected surfaces), *Relink file...* and *Open containing
+  folder*, and content nothing shows can be taken out with *Remove from show*.
 - **Opacity** and **Level** (both in percent; Level is the brightness trim that *Balance
   levels* sets), **blend mode** (normal, add, multiply, screen) and **crop** are in the
   inspector's *Transform* tab. Drag the crop rectangle on the preview: what it leaves out is
@@ -79,8 +88,11 @@ selected or exist).
 
 ## 3. Sources
 
-*Add media…* opens a file dialog; *Add frame folder…* adds a numbered image sequence; or drop
-files anywhere on the window. A dropped song (mp3, wav, flac, m4a, ogg and the other audio
+*Add media…* opens a file dialog; *Add frame folder…* (also in the Library's *+ Add* ▸
+*Advanced*, beside *Spout receiver*) adds a numbered image sequence; or drop files anywhere on
+the window. What *+ Add* makes goes on the selected surfaces; with none selected the status
+line says to drag it onto one. The Library's *All* view opens on its first category of looks:
+*Show every look* unfolds the rest, and a search shows every match. A dropped song (mp3, wav, flac, m4a, ogg and the other audio
 files) is not content: it joins the show's music, and lumap opens Perform on the Music card.
 
 | Kind | Notes |
@@ -388,11 +400,11 @@ seconds. Autosaves go next to the project; on the next open lumap offers to reco
   command as `lumap_<command>` tools (`show`), or every command an MCP client may run
   (`studio`). The tools and their inputs come from lumap's own command list, and each call
   runs through the same checks as the editor. Over HTTP, `POST /api/companion/mcp?profile=show`.
-- **Automations (`IFTTT`).** Step 4, Show includes *Automations (IFTTT)* for `WHEN -> IF -> THEN`
-  rules triggered by notifications, cues, sun events (`sunset`/`sunrise`), weekday schedules,
-  battery low, Wi-Fi loss, empty room timers, music changes, projector drift, camera zones,
-  or controller buttons. Rules pause while a show runs unless *Run during show* is checked, show
-  when they last fired, include five one-click templates, and can be tested live with *Try it*.
+- **Automations (`IFTTT`).** The Ambient workspace's panel opens with *Automations*:
+  `WHEN -> AND IF -> THEN DO` recipe cards triggered by notifications, cues, the sun, schedules,
+  battery, Wi-Fi, the empty or returning room, presence, music, the rig moving, camera zones or
+  controller buttons. Each card shows a one-line *Live trace* of what it did last and why, and
+  blueprints are fitted to your show. See [Automations](automations.md).
 
 ### Ambient: between shows
 
@@ -493,7 +505,9 @@ Beside *Scan the room*, *Check & fine-tune...* opens the Calibration Studio on i
 alignment*, *Check position*, *Check glare* and *Sharpen unsure spots*, each with a line on
 when to use it. A connected controller gets one row wherever it is shown (this card, the scan
 results, the controller card, the Light Bridge): *Located*, *Not located yet* or *Controller
-off*, and one *Locate controller* button.
+off*, and one *Locate controller* button. With several controllers, the one to locate is the
+room lamp pad: see [Several controllers, roles and haptic clips](controllers.md). Making your
+own Unity or Godot game for the room: see [The Complete Game Kit](game-dev-kit.md).
 *Check alignment* runs a two-second check per projector. A scan started before the camera is
 ready waits for it and says why if the camera never starts: twenty seconds for a camera that
 has said why it will not open, 45 for one that is still starting (a phone on a busy computer
@@ -766,7 +780,8 @@ follow it; if the camera itself moved, *Scan again*.
 
 *Record the show* on the Show step (or `R`, `/record/start`, the phone remote's button) films
 the wall through the camera. How it works, where takes go and what to do when one fails is in
-[Recording the show](recording.md).
+[Recording the show](recording.md); cutting a take on the bars of the music is in
+[Takes and beat cut](recording.md#takes-and-beat-cut).
 
 ### Power & Energy Saver
 

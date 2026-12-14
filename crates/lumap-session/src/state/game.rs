@@ -1,11 +1,11 @@
 //! Game Mode state: Spout receiver lifecycle, built-in Room Breaker arcade game, ambient
 //! fallback status, and Stage Kit export.
 
+use super::game_dev::at_brightness;
 use super::Editor;
 use lumap_core::arcade::{ArcadeHud, ArcadeInput, ArcadeSfx, RoomBreaker};
-use lumap_core::game::{
-    build_stage_kit, resolve_lamp, GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID,
-};
+use lumap_core::game::{build_stage_kit, GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID};
+use lumap_core::haptics::resolve_lamp_heard;
 use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
 use lumap_core::params::ParamValue;
 use lumap_core::project::Project;
@@ -13,7 +13,7 @@ use lumap_core::undo::Command;
 use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadState};
 use lumap_sources::live_input::{self, Provider};
 use lumap_sources::{Frame, FrameSource};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -221,6 +221,22 @@ pub struct GameRuntime {
     pub pending_game_osc: Vec<(String, Vec<f32>)>,
     /// Queued retro sound events emitted by [`RoomBreaker`] for [`super::super::game_sfx::GameSfxPlayer`].
     pub pending_sfx: Vec<ArcadeSfx>,
+    /// Every connected controller, its role, and the rumble and clip queued for each.
+    pub pads: super::pads::PadRoster,
+    /// The running built-in game is held still (switching to the map tools pauses it).
+    pub paused: bool,
+    /// The built-in game's sound effects are switched off (apart from the blackout's mute).
+    pub sfx_muted: bool,
+    /// How loud the built-in game's sound effects play, 0 to 1.
+    pub sfx_volume: f32,
+    /// The editor's keyboard focus is to be let go of at the next frame, so Space and the
+    /// arrows reach the game rather than the button or field that had it.
+    pub release_focus: bool,
+    /// The game-developer side: the game's light bar, the OSC monitor, the feed meter and
+    /// `stage.json` auto-sync.
+    pub dev: super::game_dev::GameDev,
+    /// The room lamp's music glow and paced breath between frames.
+    pub glow: super::lamp_glow::LampGlow,
 }
 
 impl Default for GameRuntime {
@@ -261,6 +277,14 @@ impl Default for GameRuntime {
             phone_restart: false,
             pending_game_osc: Vec::new(),
             pending_sfx: Vec::new(),
+            pads: super::pads::PadRoster::default(),
+            paused: false,
+            sfx_muted: false,
+            #[allow(clippy::cast_possible_truncation)]
+            sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
+            release_focus: false,
+            dev: super::game_dev::GameDev::default(),
+            glow: super::lamp_glow::LampGlow::default(),
         }
     }
 }
@@ -316,7 +340,7 @@ impl Editor {
     pub fn start_builtin_game(&mut self) {
         self.request_stage_owner(super::stage::StageTarget::Arcade, "Room Breaker");
         let mut kit = build_stage_kit(&self.project);
-        if self.project.game.surface_id.is_some() {
+        if self.project.game_surface().is_some() {
             // The game is the whole of one surface: where the controller is along the stage
             // is not where it is along the picture.
             kit.controller_location = None;
@@ -326,6 +350,8 @@ impl Editor {
         self.game.last_tick = Some(Instant::now());
         self.game.ticks = 0;
         self.game.queued_input = None;
+        self.game.paused = false;
+        self.game.release_focus = true;
         self.game.pointer_x = None;
         self.game.last_camera_pointer_x = None;
         self.game.last_manual_input = None;
@@ -344,6 +370,7 @@ impl Editor {
         self.game.arcade = None;
         self.game.last_tick = None;
         self.game.queued_input = None;
+        self.game.paused = false;
         self.game.pointer_x = None;
         self.game.last_camera_pointer_x = None;
         self.game.last_manual_input = None;
@@ -407,6 +434,8 @@ impl Editor {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .restart();
+            self.game.paused = false;
+            self.game.release_focus = true;
             self.poll_game_source();
             self.invalidate_frame_scenes();
             self.status = "Room Breaker restarted".to_string();
@@ -478,6 +507,13 @@ impl Editor {
             .map_or(1.0 / 60.0, |prev| now.duration_since(prev).as_secs_f32())
             .clamp(0.001, 0.05);
         self.game.last_tick = Some(now);
+        if self.game.paused {
+            // Held still: nothing queued while paused is played when it goes on.
+            self.game.queued_input = None;
+            self.game.phone_launch = false;
+            self.game.phone_restart = false;
+            return;
+        }
         self.game.ticks += 1;
         let mut input = match self.game.queued_input.take() {
             Some(queued) => super::game_input::merged(queued, input),
@@ -595,7 +631,7 @@ impl Editor {
     #[must_use]
     pub fn light_bridge_readiness(&self) -> lumap_core::game::BridgeReadiness {
         lumap_core::game::BridgeReadiness::of(
-            self.game.gamepad_state.connected,
+            self.room_pad().connected,
             self.project.game.controller_location.as_ref(),
         )
     }
@@ -606,12 +642,7 @@ impl Editor {
         if !self.project.blackout {
             if let Some((rgb, blink, until)) = self.rules.notice_lightbar {
                 if now < until {
-                    let scale = f32::from(self.project.game.lightbar.brightness.min(100)) / 100.0;
-                    let lit = [
-                        (f32::from(rgb[0]) * scale).round().clamp(0.0, 255.0) as u8,
-                        (f32::from(rgb[1]) * scale).round().clamp(0.0, 255.0) as u8,
-                        (f32::from(rgb[2]) * scale).round().clamp(0.0, 255.0) as u8,
-                    ];
+                    let lit = at_brightness(rgb, self.project.game.lightbar.brightness);
                     let (on, off) = if blink { (22, 22) } else { (0, 0) };
                     self.game.active_lightbar = lit;
                     self.game.active_flash = (on, off);
@@ -619,6 +650,14 @@ impl Editor {
                     return (lit, on, off);
                 }
                 self.rules.notice_lightbar = None;
+            }
+            // A running game's own light bar, over the show's lamp but never saved into it.
+            if let Some((rgb, on, off)) = self.game.dev.osc_lightbar {
+                let lit = at_brightness(rgb, self.project.game.lightbar.brightness);
+                self.game.active_lightbar = lit;
+                self.game.active_flash = (on, off);
+                self.game.lamp_owner = "Game";
+                return (lit, on, off);
             }
         }
         let reactive = self
@@ -633,19 +672,22 @@ impl Editor {
             self.project.game.lightbar,
             self.light_bridge_readiness().is_ready(),
         );
+        let glow = self.lamp_glow(time_s);
         #[allow(clippy::cast_possible_truncation)]
-        let raw_eval = resolve_lamp(
+        let raw_eval = resolve_lamp_heard(
             self.project.blackout,
             reactive,
             self.ambient_mix() as f32,
             self.lamp_hour(),
             time_s,
+            glow,
             &lamp,
         );
         let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.power.controller_dim);
         self.game.active_lightbar = eval.rgb;
         self.game.active_flash = (eval.flash_on, eval.flash_off);
         self.game.lamp_owner = eval.owner;
+        self.breathe_with_lamp(time_s, eval.owner);
         (eval.rgb, eval.flash_on, eval.flash_off)
     }
 
@@ -691,36 +733,32 @@ impl Editor {
         self.game.pending_lightbar = Some((target_rgb, on, off));
     }
 
-    /// Handles `/game/lightbar` from OSC, the phone remote, or Unity (`LumapHaptics.cs`).
-    /// Accepts `"off"`, preset name, `"#RRGGBB"`, `"r,g,b"`, or `"r,g,b,on,off"`.
+    /// Handles `/game/lightbar` from OSC, the phone remote, or Unity (`LumapHaptics.cs`): the
+    /// light bar the game holds while it runs, over the Room Lamp but never saved into the
+    /// show or its undo history. A preset name (`"black"` for dark), `"#RRGGBB"`, `"r,g,b"` or
+    /// `"r,g,b,on,off"` holds a colour; `"off"`, `"release"`, `false` or `0` gives the light
+    /// back to the Room Lamp.
     pub fn game_lightbar_control(&mut self, value: &ParamValue) -> bool {
-        let parsed = match value {
-            ParamValue::Bool(false) => Some(([0, 0, 0], 0, 0)),
-            ParamValue::Bool(true) => Some((self.project.game.lightbar.rgb, 0, 0)),
-            ParamValue::Number(v) => {
-                if *v <= 0.0 {
-                    Some(([0, 0, 0], 0, 0))
-                } else {
-                    Some((self.project.game.lightbar.rgb, 0, 0))
-                }
-            }
-            ParamValue::Text(spec) => LightbarConfig::parse_spec(spec),
+        let lamp = match value {
+            ParamValue::Bool(on) => on.then_some((self.project.game.lightbar.rgb, 0, 0)),
+            ParamValue::Number(v) if !v.is_finite() => return false,
+            ParamValue::Number(v) => (*v > 0.0).then_some((self.project.game.lightbar.rgb, 0, 0)),
+            ParamValue::Text(spec) => match spec.trim().to_ascii_lowercase().as_str() {
+                "" | "off" | "release" | "room" => None,
+                _ => match LightbarConfig::parse_spec(spec) {
+                    Some(lamp) => Some(lamp),
+                    None => return false,
+                },
+            },
         };
-        let Some((rgb, on, off)) = parsed else {
-            return false;
-        };
-        self.game_settings(|g| {
-            g.lightbar.rgb = rgb;
-            g.lightbar.flash_on = on;
-            g.lightbar.flash_off = off;
-        });
-        self.set_lightbar(rgb, on, off);
+        self.set_game_osc_lightbar(lamp);
         true
     }
 
     /// Handles `/game/rumble` from OSC, the phone remote, or Unity (`LumapHaptics.cs`).
     /// Accepts `Bool(false)` / `0` to stop, `Number(0..=1)` for symmetric pulse,
-    /// or `Text("tap" | "brick" | "portal" | "door" | "heavy" | "heartbeat" | "max" | "stop" | "l,r,ms[,hz]")`.
+    /// or `Text("tap" | "brick" | "portal" | "door" | "heavy" | "heartbeat" | "max" | "stop" | "l,r,ms[,hz]")`,
+    /// or `Text("clip:<name>")` to play a haptic clip ([`lumap_core::haptics::CLIP_PRESETS`]) on Player 1.
     #[allow(clippy::cast_possible_truncation)]
     pub fn game_rumble_control(&mut self, value: &ParamValue) -> bool {
         let pulse = match value {
@@ -734,7 +772,15 @@ impl Editor {
                     Some(RumblePulse::new(amp, amp, 220))
                 }
             }
-            ParamValue::Text(spec) => RumblePulse::parse_spec(spec),
+            ParamValue::Text(spec) => {
+                if let Some(name) = spec.trim().strip_prefix("clip:") {
+                    return lumap_core::haptics::HapticClip::preset(name).is_some_and(|clip| {
+                        self.play_haptic_clip(clip, super::pads::PadTarget::Player);
+                        true
+                    });
+                }
+                RumblePulse::parse_spec(spec)
+            }
         };
         let Some(pulse) = pulse else {
             return false;
@@ -756,14 +802,9 @@ impl Editor {
         let start = pad.buttons.has(GamepadButtons::OPTIONS);
         input.left |= pad.buttons.has(GamepadButtons::DPAD_LEFT);
         input.right |= pad.buttons.has(GamepadButtons::DPAD_RIGHT);
+        // The hub hands sticks on raw: this is the one deadzone.
         let dz = f32::from(self.project.game.stick_deadzone) / 100.0;
-        let lx = if pad.left_x.abs() <= dz {
-            0.0
-        } else if dz > 0.0 && dz < 0.99 {
-            pad.left_x.signum() * ((pad.left_x.abs() - dz) / (1.0 - dz)).clamp(0.0, 1.0)
-        } else {
-            pad.left_x
-        };
+        let lx = live_input::gamepad::apply_deadzone(pad.left_x, dz);
         if lx.abs() > input.axis_x.abs() {
             input.axis_x = lx;
         }
@@ -782,6 +823,9 @@ impl Editor {
             self.request_stage_owner(super::stage::StageTarget::SpoutGame, "Game Mode (Spout)");
         } else {
             self.stop_builtin_game_runtime();
+            // The game is gone: its light bar goes back to the Room Lamp.
+            self.game.dev.osc_lightbar = None;
+            self.game.dev.feed.reset();
         }
         let changed = self.game_settings(|g| g.enabled = enabled);
         if enabled {
@@ -862,21 +906,6 @@ impl Editor {
                 self.game.bound_sender = Some(sender);
             }
         }
-    }
-
-    /// Exports `stage.json` and `stage_template.png` into `dir`.
-    pub fn export_stage_kit(&mut self, dir: &Path) -> anyhow::Result<PathBuf> {
-        let kit = crate::stage_kit::write_stage_kit(&self.project, dir)?;
-        let out = dir.to_path_buf();
-        self.game.last_export = Some(out.clone());
-        self.status = format!(
-            "Exported Stage Kit ({}x{}, {} surface(s)) to {}",
-            kit.canvas_width,
-            kit.canvas_height,
-            kit.surfaces.len(),
-            out.display()
-        );
-        Ok(out)
     }
 }
 

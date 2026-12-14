@@ -10,8 +10,9 @@ pub use crate::game_warp::{
 };
 use crate::geom::Vec2;
 pub use crate::haptics::{
-    day_cycle_rgb, resolve_lamp, AmbientLampMode, ControllerLocation, LampEffect, LampEval,
-    LampMode, LightbarConfig, RumblePulse, DEFAULT_DEADZONE_PERCENT, MAX_DEADZONE_PERCENT,
+    assign_roles, bind_role, day_cycle_rgb, resolve_lamp, AmbientLampMode, ControllerLocation,
+    ControllerRole, HapticClip, HapticKey, LampEffect, LampEval, LampMode, LightbarConfig,
+    RoleBinding, RoleLookup, RumblePulse, DEFAULT_DEADZONE_PERCENT, MAX_DEADZONE_PERCENT,
     MAX_RATE_HZ, MAX_RUMBLE_MS,
 };
 pub use crate::light_bridge::{
@@ -21,7 +22,7 @@ use crate::params::ParamValue;
 use crate::project::{Crop, Issue, Output, Project, Surface};
 use crate::warp::WarpKind;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Default Spout sender name expected from a game.
 pub const DEFAULT_SPOUT_SENDER: &str = "lumap-game";
@@ -69,6 +70,14 @@ pub struct GameConfig {
     /// Last optically scanned position of the controller in the room (persisted with show).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_location: Option<ControllerLocation>,
+    /// Each controller's chosen role, by its stable id (see [`crate::haptics::assign_roles`]).
+    /// Controllers with none take the free player seats in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controller_roles: Vec<RoleBinding>,
+    /// The role a game gives each surface, by surface id, where the show chose one; the others
+    /// take the role their name suggests ([`infer_surface_role`]).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub surface_roles: BTreeMap<String, String>,
 }
 
 impl Default for GameConfig {
@@ -87,6 +96,8 @@ impl Default for GameConfig {
             stick_deadzone: DEFAULT_DEADZONE_PERCENT,
             lightbar: LightbarConfig::default(),
             controller_location: None,
+            controller_roles: Vec::new(),
+            surface_roles: BTreeMap::new(),
         }
     }
 }
@@ -95,6 +106,31 @@ impl GameConfig {
     /// True when no Game Mode settings differ from defaults; omitted from `.lumap.toml`.
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// The role a game gives the surface `id`: the one the show chose, else the one its name
+    /// suggests.
+    #[must_use]
+    pub fn surface_role(&self, id: &str) -> String {
+        self.surface_roles
+            .get(id)
+            .filter(|r| !r.trim().is_empty())
+            .cloned()
+            .unwrap_or_else(|| infer_surface_role(id).to_string())
+    }
+
+    /// Gives the surface `id` the role `role`; `None` (or the role its name suggests anyway)
+    /// goes back to the suggested one.
+    pub fn set_surface_role(&mut self, id: &str, role: Option<&str>) {
+        match role.map(str::trim).filter(|r| !r.is_empty()) {
+            Some(r) if r != infer_surface_role(id) => {
+                self.surface_roles
+                    .insert(id.to_string(), r.to_ascii_lowercase());
+            }
+            _ => {
+                self.surface_roles.remove(id);
+            }
+        }
     }
 
     /// Reads `/game/...`.
@@ -167,7 +203,7 @@ impl GameConfig {
 /// Exported room layout (`stage.json`) consumed by Unity and other game engines.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StageKit {
-    /// Format version (`1`).
+    /// Format version ([`STAGE_KIT_VERSION`]; files from older lumaps say `1`).
     pub version: u32,
     /// Human-readable project name.
     pub project_name: String,
@@ -186,6 +222,15 @@ pub struct StageKit {
     /// Controller's optically scanned room location, if calibrated.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_location: Option<ControllerLocation>,
+    /// The same location, flat and always present, for readers like Unity's `JsonUtility`.
+    #[serde(default)]
+    pub controller: StageController,
+    /// What the room scan found: ledges, lips, corners, clutter to keep dark.
+    #[serde(default)]
+    pub room_features: Vec<StageFeature>,
+    /// Where on the wall text and characters stay readable, when the companion has mapped it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safe_map: Option<StageSafeMap>,
 }
 
 /// One physical surface in the exported `stage.json`.
@@ -197,12 +242,22 @@ pub struct StageSurface {
     pub name: String,
     /// Output (projector) id this surface lives on.
     pub output_id: String,
-    /// Semantic role inferred from the surface id (`"wall"`, `"floor"`, `"door"`, etc.).
+    /// Semantic role (`"wall"`, `"floor"`, `"door"`, etc.): the one the show chose, else the
+    /// one the surface's name suggests.
     pub role: String,
+    /// True when `role` is only what the surface's name suggests.
+    #[serde(default)]
+    pub role_auto: bool,
     /// Axis-aligned `[x, y, width, height]` in normalised `0..=1` stage coordinates (top-left origin).
     pub bounds: [f32; 4],
     /// Four corners `[top-left, top-right, bottom-right, bottom-left]` in normalised `0..=1` stage coordinates.
     pub corners: [[f32; 2]; 4],
+    /// `corners` as `x0, y0, x1, y1, x2, y2, x3, y3`, for readers without nested arrays.
+    #[serde(default)]
+    pub corners_flat: [f32; 8],
+    /// The surface's masks on the stage canvas.
+    #[serde(default)]
+    pub masks: Vec<StageMask>,
     /// Rectified physical aspect ratio (`width / height`) so games avoid stretching sprites or UI.
     pub aspect_ratio: f32,
 }
@@ -285,7 +340,7 @@ pub(crate) fn stage_output_rects(project: &Project) -> (HashMap<String, [f64; 4]
 }
 
 /// Output-local `[0, 1]` quad corners for a surface.
-fn surface_corners(surface: &Surface) -> [Vec2; 4] {
+pub(crate) fn surface_corners(surface: &Surface) -> [Vec2; 4] {
     match &surface.warp {
         WarpKind::Quad(q) => q.corners,
         WarpKind::Bezier(b) => [
@@ -321,6 +376,29 @@ pub fn stage_point_for_output(project: &Project, output_id: &str, norm_xy: [f64;
     [sx.clamp(0.0, 1.0), sy.clamp(0.0, 1.0)]
 }
 
+/// Where across the game's picture, 0 to 1, the output-local point `norm_xy` on `output_id`
+/// is: what a pointer on the editor's canvas steers the built-in game's paddle to.
+///
+/// With the game laid over the stage it is the point's place along the stage. With the game
+/// given one surface to itself ([`Project::game_surface`]) the picture is that surface corner
+/// to corner, so the point is taken back through the surface's own perspective; a point on
+/// another projector, or one the surface's shape cannot place, steers nothing (`None`).
+#[must_use]
+pub fn game_picture_x(project: &Project, output_id: &str, norm_xy: [f64; 2]) -> Option<f32> {
+    if !(norm_xy[0].is_finite() && norm_xy[1].is_finite()) {
+        return None;
+    }
+    let Some(only) = project.game_surface().and_then(|id| project.surface(id)) else {
+        return Some(stage_point_for_output(project, output_id, norm_xy)[0] as f32);
+    };
+    if only.output != output_id {
+        return None;
+    }
+    let quad = crate::geom::Homography::unit_square_to(surface_corners(only)).ok()?;
+    let local = quad.unmap(Vec2::new(norm_xy[0], norm_xy[1]))?;
+    local.x.is_finite().then(|| local.x.clamp(0.0, 1.0) as f32)
+}
+
 /// Scales stage dimensions down proportionally if larger than [`MAX_STAGE_WIDTH`] × [`MAX_STAGE_HEIGHT`].
 fn clamp_canvas_size(stage_w: f64, stage_h: f64) -> (u32, u32) {
     let scale = (f64::from(MAX_STAGE_WIDTH) / stage_w)
@@ -337,11 +415,10 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
     let (out_rects, [min_x, min_y, stage_w, stage_h]) = stage_output_rects(project);
     let (canvas_width, canvas_height) = clamp_canvas_size(stage_w, stage_h);
     let mut surfaces = Vec::new();
+    let only = project.game_surface();
     for s in &project.surfaces {
-        if let Some(only) = &project.game.surface_id {
-            if &s.id != only {
-                continue;
-            }
+        if only.is_some_and(|id| id != s.id) {
+            continue;
         }
         let Some(&[ox, oy, ow, oh]) = out_rects.get(&s.output) else {
             continue;
@@ -356,12 +433,12 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         let y0 = stage_pts.iter().map(|p| p[1]).fold(1.0_f32, f32::min);
         let x1 = stage_pts.iter().map(|p| p[0]).fold(0.0_f32, f32::max);
         let y1 = stage_pts.iter().map(|p| p[1]).fold(0.0_f32, f32::max);
-        let bounds = if project.game.surface_id.is_some() {
+        let bounds = if only.is_some() {
             [0.0, 0.0, 1.0, 1.0]
         } else {
             [x0, y0, (x1 - x0).max(0.001), (y1 - y0).max(0.001)]
         };
-        let corners = if project.game.surface_id.is_some() {
+        let corners = if only.is_some() {
             [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]
         } else {
             stage_pts
@@ -370,9 +447,12 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
             id: s.id.clone(),
             name: s.id.clone(),
             output_id: s.output.clone(),
-            role: infer_surface_role(&s.id).to_string(),
+            role: project.game.surface_role(&s.id),
+            role_auto: !project.game.surface_roles.contains_key(&s.id),
             bounds,
             corners,
+            corners_flat: flatten_corners(&corners),
+            masks: stage_masks(project, s, only.is_some()),
             aspect_ratio: rectified_aspect(local, ow, oh),
         });
     }
@@ -387,7 +467,7 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         project.game.spout_sender.clone()
     };
     StageKit {
-        version: 1,
+        version: STAGE_KIT_VERSION,
         project_name,
         canvas_width,
         canvas_height,
@@ -396,10 +476,28 @@ pub fn build_stage_kit(project: &Project) -> StageKit {
         osc_port: project.game.osc_port,
         surfaces,
         controller_location: project.game.controller_location.clone(),
+        controller: StageController::of(project.game.controller_location.as_ref()),
+        room_features: Vec::new(),
+        safe_map: None,
     }
 }
 
 impl Project {
+    /// The one surface the game is played on, when it is given one that can show it: the
+    /// configured `game.surface_id` if that surface exists and sits on a projector of the
+    /// stage. A name left over from a deleted or renamed surface, or one on a projector that
+    /// is switched off, falls back to the whole stage (as validation says it does) instead of
+    /// a game drawn on nothing.
+    #[must_use]
+    pub fn game_surface(&self) -> Option<&str> {
+        let id = self.game.surface_id.as_deref()?;
+        let surface = self.surface(id)?;
+        stage_output_rects(self)
+            .0
+            .contains_key(&surface.output)
+            .then_some(id)
+    }
+
     /// Returns a renderable copy of the project with the live Game Mode Spout feed mapped onto
     /// the stage surfaces (either a single chosen surface or perspective-mapped across every stage
     /// surface using `source_quad`).
@@ -416,7 +514,7 @@ impl Project {
             .iter()
             .filter_map(|s| {
                 let stage_corners = corners_by_id.get(s.id.as_str())?;
-                let source_quad = if self.game.surface_id.is_some() {
+                let source_quad = if self.game_surface().is_some() {
                     None
                 } else {
                     Some(stage_corners.map(|[x, y]| Vec2::new(f64::from(x), f64::from(y))))
@@ -452,7 +550,7 @@ impl Project {
     #[must_use]
     pub fn with_builtin_game(&self, source_id: &str) -> Self {
         let mut proj = self.with_game(source_id);
-        if self.game.surface_id.is_some() {
+        if self.game_surface().is_some() {
             return proj;
         }
         let (out_rects, [min_x, min_y, stage_w, stage_h]) = stage_output_rects(self);
@@ -503,6 +601,7 @@ impl Project {
                 masks: backdrop::holes(&proj.surfaces, &o.id),
                 locked: false,
                 face_anchor: None,
+                nicknames: Vec::new(),
             });
         }
         if !stage_backdrops.is_empty() {
@@ -534,9 +633,15 @@ impl Project {
 }
 
 mod backdrop;
+mod stage_v2;
 mod template;
-pub(crate) use template::glyph_3x5;
+pub use stage_v2::{
+    cell_name, flatten_corners, stage_feature, stage_masks, StageController, StageFeature,
+    StageMask, StageSafeMap, StageSafeSpot, STAGE_KIT_VERSION, SURFACE_ROLES,
+};
 pub use template::render_stage_template_rgba;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_v2;

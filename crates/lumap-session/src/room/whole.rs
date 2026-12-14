@@ -142,6 +142,7 @@ fn cover(p: &mut Project, projector: &str, kind: &SourceKind) -> String {
         masks: Vec::new(),
         locked: false,
         face_anchor: None,
+        nicknames: Vec::new(),
     });
     id
 }

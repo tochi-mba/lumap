@@ -155,6 +155,7 @@ pub fn cue_list(
                 store_row(ui, editor, state);
                 countdown_settings(ui, editor);
                 super::record::card(ui, editor, state, actions);
+                super::record_cut::section(ui, editor, state, actions);
             }
             running_order(ui, editor, state, now, locked);
         });
@@ -169,17 +170,24 @@ fn running_order(
     locked: bool,
 ) {
     crate::theme::section_header(ui, "Running order");
-    let (list, hidden) = {
-        let cues = &editor.project.cues;
-        if cues.is_empty() {
+    if editor.project.cues.is_empty() {
+        let empty = ui.scope(|ui| {
             crate::theme::empty_state(
                 ui,
                 "No cues yet",
-                "Set up a look, then Store this look. Change something, store again. GO \
-                 (or Space) fades from one to the next.",
+                "Set up a look, then Store this look. Change something, store again. GO (or \
+                 Space) fades from one to the next.",
             );
-            return;
+        });
+        if !locked {
+            empty
+                .response
+                .container_context_menu(|ui| super::cue_menu::empty(ui, editor, state));
         }
+        return;
+    }
+    let (list, hidden) = {
+        let cues = &editor.project.cues;
         let list = rows(
             cues,
             state.show_hits,
@@ -363,7 +371,7 @@ fn card(
                     editor.selected_cue = Some(i);
                 }
                 if !locked {
-                    r.context_menu(|ui| menu(ui, editor, i, now));
+                    r.context_menu(|ui| super::cue_menu::cue(ui, editor, i, now));
                 }
                 if row.hits > 0 && !state.show_hits {
                     hits_toggle(ui, state, row, &cue_id, &name);
@@ -618,30 +626,6 @@ fn edit_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
             editor.delete_cue(i);
         }
     });
-}
-
-/// Right-click on a cue.
-fn menu(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
-    if ui.button("GO this cue").clicked() {
-        editor.cue_go(i, now);
-        ui.close();
-    }
-    if ui.button("Update with the live look").clicked() {
-        editor.update_cue(i);
-        ui.close();
-    }
-    if ui.button("Move up").clicked() {
-        editor.move_cue(i, -1);
-        ui.close();
-    }
-    if ui.button("Move down").clicked() {
-        editor.move_cue(i, 1);
-        ui.close();
-    }
-    if ui.button("Delete").clicked() {
-        editor.delete_cue(i);
-        ui.close();
-    }
 }
 
 #[cfg(test)]

@@ -236,6 +236,25 @@ fn layout_follows_the_shape_and_hidden_items_are_left_out() {
         assert!(p.icon.2 > 0.0 && p.number_size > 0.0 && p.label_size > 0.0);
     }
 
+    // A long network name is shrunk and then cut short to its item's room, at every shape.
+    if let Some(font) = crate::banner::font() {
+        let measure = layout::measure_with(&font, 0.14);
+        let long = "WI-FI  \u{b7}  THE NEIGHBOURS' EXTREMELY LONG NETWORK NAME 5G";
+        for (w, h, row) in [
+            (1440.0, 288.0, true),
+            (288.0, 288.0, true),
+            (288.0, 1440.0, false),
+            (1440.0, 288.0, false),
+        ] {
+            for p in places(3, w, h, row, true) {
+                assert!(p.room > 0.0 && p.room <= w);
+                let (size, line) =
+                    layout::fit_line(&measure, long, p.room, p.label_size, p.label_size.min(6.0));
+                assert!(measure(&line, size) <= p.room + 0.5, "{w}x{h}: {line}");
+            }
+        }
+    }
+
     let reading = Reading {
         laptop: Some(Power {
             percent: 80,

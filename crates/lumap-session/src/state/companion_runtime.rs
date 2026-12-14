@@ -23,7 +23,7 @@ impl Editor {
         let out_id = self.companion_projector();
         let scan = out_id.as_deref().and_then(|id| self.scans.get(id));
         let expected_stamp = out_id.as_ref().map(|id| {
-            let surfaces = self.companion_surface_rects(id);
+            let surfaces = self.companion_surface_shapes(id);
             let cfg_hash = self.companion_map_hash(&surfaces);
             (
                 id.clone(),
@@ -307,10 +307,77 @@ impl Editor {
         for (name, contents) in files {
             std::fs::write(dir.join(name), contents)?;
         }
+        for (name, contents) in mcp_kit_files(&api_base) {
+            std::fs::write(dir.join(name), contents)?;
+        }
         self.companion.last_sdk_export = Some(dir.to_path_buf());
         self.status = format!("exported AI Companion SDK to {}", dir.display());
         Ok(dir.to_path_buf())
     }
+}
+
+/// Stands in for the remote's token in exported files, which may be shared: the person pastes
+/// their own from the companion studio.
+pub const TOKEN_PLACEHOLDER: &str = "PASTE_YOUR_LUMAP_TOKEN";
+
+/// The MCP half of the SDK export: every MCP tool with its input schema, worked avatar rigs, and
+/// the Claude Desktop and Cursor set-up files (with `TOKEN_PLACEHOLDER` for the token).
+#[must_use]
+pub fn mcp_kit_files(api_base: &str) -> Vec<(&'static str, String)> {
+    use lumap_control::mcp::McpProfile;
+    use lumap_control::mcp_config::{client_config, McpClient};
+    use lumap_core::companion::{AvatarRig, LayeredRig, SpriteSheetRig};
+    let pretty = |v: &Value| serde_json::to_string_pretty(v).unwrap_or_else(|_| "{}".into());
+    let rigs = json!({
+        "protocol": PROTOCOL_VERSION,
+        "how": "POST one as {\"rig\": ...} to /api/companion/avatar_rig, or call the MCP tool companion_avatar_rig.",
+        "sprite_sheet": AvatarRig::SpriteSheet(SpriteSheetRig {
+            path: "C:/faces/nova_sheet.png".into(),
+            ..SpriteSheetRig::default()
+        }),
+        "layered": AvatarRig::Layered(LayeredRig {
+            base_path: "C:/faces/nova_base.png".into(),
+            eyes_open_path: "C:/faces/nova_eyes_open.png".into(),
+            eyes_closed_path: "C:/faces/nova_eyes_closed.png".into(),
+            mouth_closed_path: "C:/faces/nova_mouth_closed.png".into(),
+            mouth_open_path: "C:/faces/nova_mouth_open.png".into(),
+            ..LayeredRig::default()
+        }),
+    });
+    let exe = std::env::current_exe()
+        .ok()
+        .map_or_else(|| "lumap".to_string(), |p| p.display().to_string());
+    vec![
+        (
+            "mcp_tools.json",
+            pretty(&json!({
+                "protocol": PROTOCOL_VERSION,
+                "endpoint": format!("{}/api/companion/mcp", api_base.trim_end_matches('/')),
+                "tools": lumap_control::mcp::tool_definitions(),
+            })),
+        ),
+        ("avatar_rig_examples.json", pretty(&rigs)),
+        (
+            "claude_desktop_config.json",
+            client_config(
+                McpClient::ClaudeDesktop,
+                api_base,
+                TOKEN_PLACEHOLDER,
+                McpProfile::Companion,
+                &exe,
+            ),
+        ),
+        (
+            "cursor_mcp.json",
+            client_config(
+                McpClient::Cursor,
+                api_base,
+                TOKEN_PLACEHOLDER,
+                McpProfile::Companion,
+                &exe,
+            ),
+        ),
+    ]
 }
 
 pub(crate) fn norm_outline_rect(pts: &[lumap_core::geom::Vec2]) -> Option<[f32; 4]> {
@@ -339,10 +406,87 @@ pub(super) fn surface_norm_rect(surface: &lumap_core::project::Surface) -> Optio
     norm_outline_rect(&surface.warp.points())
 }
 
+/// Points taken along each side of a Bezier surface for its outline.
+const OUTLINE_STEPS: usize = 8;
+
+/// A surface's true outline in normalised projector space: a quad's four corners, or points
+/// round a Bezier mesh's edge, with its bounding rectangle.
+pub(crate) fn surface_shape(
+    surface: &lumap_core::project::Surface,
+) -> lumap_core::companion::SurfaceShape {
+    use lumap_core::geom::Vec2;
+    use lumap_core::warp::WarpKind;
+    let edge: Vec<Vec2> = match &surface.warp {
+        WarpKind::Quad(q) => q.corners.to_vec(),
+        WarpKind::Bezier(_) => {
+            let n = OUTLINE_STEPS;
+            let t = |i: usize| i as f64 / n as f64;
+            let uvs = (0..n)
+                .map(|i| Vec2::new(t(i), 0.0))
+                .chain((0..n).map(|i| Vec2::new(1.0, t(i))))
+                .chain((0..n).map(|i| Vec2::new(1.0 - t(i), 1.0)))
+                .chain((0..n).map(|i| Vec2::new(0.0, 1.0 - t(i))));
+            uvs.map(|uv| surface.warp.uv_to_output(uv)).collect()
+        }
+    };
+    let finite: Vec<Vec2> = edge
+        .into_iter()
+        .filter(|p| p.x.is_finite() && p.y.is_finite())
+        .collect();
+    lumap_core::companion::SurfaceShape {
+        id: surface.id.clone(),
+        bounds: norm_outline_rect(&finite)
+            .or_else(|| surface_norm_rect(surface))
+            .unwrap_or([0.0, 0.0, 1.0, 1.0]),
+        outline: finite.iter().map(|p| [p.x as f32, p.y as f32]).collect(),
+    }
+}
+
 pub(super) fn clean_f32(v: f32, lo: f32, hi: f32, fallback: f32) -> f32 {
     if v.is_finite() {
         v.clamp(lo, hi)
     } else {
         fallback
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mcp_kit_lists_every_tool_rigs_and_client_files_without_the_token() {
+        let files = mcp_kit_files("http://192.168.1.5:8080/");
+        let get = |name: &str| {
+            files
+                .iter()
+                .find(|(n, _)| *n == name)
+                .map(|(_, c)| c.clone())
+                .unwrap()
+        };
+        let tools: Value = serde_json::from_str(&get("mcp_tools.json")).unwrap();
+        assert_eq!(
+            tools["endpoint"],
+            "http://192.168.1.5:8080/api/companion/mcp"
+        );
+        let names: Vec<&str> = tools["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|t| t["name"].as_str())
+            .collect();
+        for wanted in [
+            "companion_say",
+            "companion_avatar_rig",
+            "companion_dead_zones",
+        ] {
+            assert!(names.contains(&wanted), "{wanted} missing");
+        }
+        let rigs: Value = serde_json::from_str(&get("avatar_rig_examples.json")).unwrap();
+        assert_eq!(rigs["sprite_sheet"]["kind"], "sprite_sheet");
+        assert_eq!(rigs["layered"]["kind"], "layered");
+        assert!(get("claude_desktop_config.json").contains(TOKEN_PLACEHOLDER));
+        assert!(get("cursor_mcp.json").contains(&format!("token={TOKEN_PLACEHOLDER}")));
     }
 }

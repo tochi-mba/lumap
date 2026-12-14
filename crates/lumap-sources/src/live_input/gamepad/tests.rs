@@ -2,27 +2,75 @@
 use super::*;
 
 #[test]
-fn parses_xinput_lines_with_deadzone_triggers_and_buttons() {
+fn parses_xinput_lines_raw_with_triggers_buttons_hid_and_slot() {
     assert_eq!(parse_xinput_line("bad"), None);
     assert_eq!(
         parse_xinput_line("X 0 0 0 0 0 0 0 0").unwrap(),
         GamepadState::default()
     );
+    // Sticks come through raw: a little drift is still there for the one deadzone to remove.
     let drift = parse_xinput_line("X 1 2000 -1000 0 0 0 0 0").unwrap();
     assert!(drift.connected);
     assert_eq!(drift.source, GamepadSource::XInput);
-    assert_eq!(drift.left_x, 0.0);
-    assert_eq!(drift.left_y, 0.0);
+    assert!((drift.left_x - 0.061).abs() < 0.001, "{}", drift.left_x);
+    assert!((drift.left_y + 0.0305).abs() < 0.001, "{}", drift.left_y);
+    assert_eq!(apply_deadzone(drift.left_x, 0.15), 0.0);
 
     let active = parse_xinput_line("X 1 32767 16384 -32767 0 128 255 4116").unwrap();
     assert!((active.left_x - 1.0).abs() < 1e-4);
-    assert!(active.left_y > 0.35);
+    assert!((active.left_y - 0.5).abs() < 0.001);
     assert!((active.right_x + 1.0).abs() < 1e-4);
     assert_eq!(active.lt, 128);
     assert_eq!(active.rt, 255);
     assert!(active.buttons.has(GamepadButtons::DPAD_LEFT));
     assert!(active.buttons.has(GamepadButtons::OPTIONS));
     assert!(active.buttons.has(GamepadButtons::SOUTH));
+
+    let slotted = parse_xinput_slot_line("X 1 0 0 0 0 9 0 0 3302:48 2").unwrap();
+    assert_eq!(slotted.slot, Some(2));
+    assert_eq!(slotted.state.lt, 9);
+    assert_eq!(
+        slotted.hid,
+        HidLink {
+            open: true,
+            pid: 0x0CE6,
+            out_len: 48
+        }
+    );
+    assert_eq!(slotted.state.hid_pid, 0x0CE6);
+    assert_eq!(
+        parse_xinput_slot_line("X 1 0 0 0 0 0 0 0 0 7")
+            .unwrap()
+            .slot,
+        None
+    );
+    let none = parse_xinput_slot_line("X 0 0 0 0 0 0 0 0 0").unwrap();
+    assert_eq!(none.slot, None);
+    assert!(!none.hid.open);
+}
+
+#[test]
+fn the_one_deadzone_rescales_what_is_left() {
+    assert_eq!(apply_deadzone(0.1, 0.15), 0.0);
+    assert_eq!(apply_deadzone(-0.15, 0.15), 0.0);
+    assert!((apply_deadzone(0.575, 0.15) - 0.5).abs() < 1e-4);
+    assert!((apply_deadzone(-1.0, 0.15) + 1.0).abs() < 1e-6);
+    assert!((apply_deadzone(2.0, 0.0) - 1.0).abs() < 1e-6);
+    assert_eq!(apply_deadzone(f32::NAN, 0.15), 0.0);
+    assert!((apply_deadzone(0.3, f32::NAN) - 0.3).abs() < 1e-6);
+}
+
+fn dsu_packet(slot: u8, mac: [u8; 6], lt: u8) -> [u8; 80] {
+    let mut pkt = [0u8; 80];
+    pkt[0..4].copy_from_slice(b"DSUS");
+    pkt[16..20].copy_from_slice(&DSU_DATA_EVENT.to_le_bytes());
+    pkt[20] = slot;
+    pkt[21] = 2; // connected
+    pkt[24..30].copy_from_slice(&mac);
+    pkt[40] = 128;
+    pkt[41] = 128;
+    pkt[54] = lt;
+    pkt
 }
 
 #[test]
@@ -31,16 +79,11 @@ fn builds_valid_dsu_subscribe_and_parses_ds4_touchpad_battery_packet() {
     assert_eq!(&sub[0..4], b"DSUC");
     assert_ne!(&sub[8..12], &[0, 0, 0, 0]);
 
-    let mut pkt = [0u8; 80];
-    pkt[0..4].copy_from_slice(b"DSUS");
-    pkt[16..20].copy_from_slice(&DSU_DATA_EVENT.to_le_bytes());
-    pkt[21] = 2; // connected
+    let mut pkt = dsu_packet(1, [1, 2, 3, 4, 5, 6], 90);
     pkt[30] = 0x04; // High battery
     pkt[36] = 0x20 | 0x08; // dpad_right + options
     pkt[37] = 0x40 | 0x10; // cross + triangle
     pkt[40] = 255; // full right stick
-    pkt[41] = 128; // centred Y
-    pkt[54] = 90;
     pkt[55] = 240;
     pkt[56] = 1; // touchpad finger 1 active
     pkt[58..60].copy_from_slice(&960u16.to_le_bytes());
@@ -60,33 +103,99 @@ fn builds_valid_dsu_subscribe_and_parses_ds4_touchpad_battery_packet() {
     let (tx, ty) = state.touch.unwrap();
     assert!((tx - 0.5).abs() < 0.01);
     assert!((ty - 0.5).abs() < 0.01);
+    let reading = parse_dsu_reading(&pkt).unwrap();
+    assert_eq!(reading.slot, 1);
+    assert_eq!(reading.mac, [1, 2, 3, 4, 5, 6]);
+    pkt[21] = 0;
+    assert!(!parse_dsu_reading(&pkt).unwrap().state.connected);
 }
 
 #[test]
-fn hub_prefers_fresh_dsu_over_xinput() {
+fn two_simultaneous_dsu_streams_stay_two_pads() {
     let hub = GamepadHub::start_inner(None, false);
+    let a = [0xA0, 0, 0, 0, 0, 1];
+    let b = [0xB0, 0, 0, 0, 0, 2];
     {
         let mut g = hub.shared.lock().unwrap();
-        g.xinput = GamepadState {
-            connected: true,
-            source: GamepadSource::XInput,
-            left_x: -0.5,
-            ..GamepadState::default()
-        };
+        let now = Instant::now();
+        // Interleaved packets from two pads must not overwrite each other.
+        for (slot, mac, lt) in [(0, a, 10), (1, b, 200), (0, a, 11), (1, b, 201)] {
+            g.take_dsu(parse_dsu_reading(&dsu_packet(slot, mac, lt)).unwrap(), now);
+        }
     }
+    let devs = hub.devices();
+    assert_eq!(devs.len(), 2);
+    assert_eq!(devs[0].key, ControllerKey::Mac(a));
+    assert_eq!(devs[0].state.lt, 11);
+    assert_eq!(devs[1].key, ControllerKey::Mac(b));
+    assert_eq!(devs[1].state.lt, 201);
+    // The first pad is what the single-controller reading always was.
+    assert_eq!(hub.state().lt, 11);
+    // Pad B drops out: only A remains.
+    {
+        let mut g = hub.shared.lock().unwrap();
+        let mut gone = dsu_packet(1, b, 0);
+        gone[21] = 0;
+        g.take_dsu(parse_dsu_reading(&gone).unwrap(), Instant::now());
+    }
+    assert_eq!(hub.devices().len(), 1);
+    assert!(hub.hints(&hub.devices()).contains(&devices::NO_RUMBLE));
+}
+
+#[test]
+fn hub_joins_each_xinput_slot_with_its_dsu_twin() {
+    let hub = GamepadHub::start_inner(None, false);
+    let now = Instant::now();
+    {
+        let mut g = hub.shared.lock().unwrap();
+        g.take_xinput(
+            parse_xinput_slot_line("X 1 -16384 0 0 0 5 0 0 1 0").unwrap(),
+            now,
+        );
+        g.take_xinput(
+            parse_xinput_slot_line("X 1 0 0 0 0 6 0 0 1 1").unwrap(),
+            now,
+        );
+    }
+    let devs = hub.devices();
+    assert_eq!(devs.len(), 2);
+    assert_eq!(devs[0].state.source, GamepadSource::XInput);
+    assert_eq!(devs[1].rumble_slot, Some(1));
+    assert!(devs[0].state.hid_connected);
     assert_eq!(hub.state().source, GamepadSource::XInput);
     {
         let mut g = hub.shared.lock().unwrap();
-        g.dsu = GamepadState {
-            connected: true,
-            source: GamepadSource::Ds4Udp,
-            touch: Some((0.75, 0.25)),
-            ..GamepadState::default()
-        };
-        g.dsu_at = Some(Instant::now());
+        let mut pkt = dsu_packet(0, [9, 9, 9, 9, 9, 9], 77);
+        pkt[56] = 1;
+        g.take_dsu(parse_dsu_reading(&pkt).unwrap(), now);
     }
+    let devs = hub.devices();
+    assert_eq!(devs.len(), 2);
+    assert_eq!(devs[0].state.source, GamepadSource::Ds4Udp);
+    assert_eq!(devs[0].state.lt, 77);
+    assert_eq!(devs[0].rumble_slot, Some(0));
+    assert_eq!(devs[0].id(), "mac:090909090909");
     assert_eq!(hub.state().source, GamepadSource::Ds4Udp);
-    assert_eq!(hub.state().touch, Some((0.75, 0.25)));
+    assert!(hub.state().touch.is_some());
+    // "No pad at all" clears every slot; the DSU pad alone is left.
+    {
+        let mut g = hub.shared.lock().unwrap();
+        g.take_xinput(parse_xinput_slot_line("X 0 0 0 0 0 0 0 0 0").unwrap(), now);
+    }
+    let devs = hub.devices();
+    assert_eq!(devs.len(), 1);
+    assert_eq!(devs[0].rumble_slot, None);
+    assert!(!devs[0].state.hid_connected);
+    // An older helper's line, with no slot, is slot 0.
+    {
+        let mut g = hub.shared.lock().unwrap();
+        g.take_xinput(parse_xinput_line_for_test("X 1 0 0 0 0 1 0 0"), now);
+    }
+    assert_eq!(hub.devices()[0].rumble_slot, Some(0));
+}
+
+fn parse_xinput_line_for_test(line: &str) -> XInputLine {
+    parse_xinput_slot_line(line).unwrap()
 }
 
 #[test]
@@ -105,10 +214,57 @@ fn format_rumble_and_lightbar_commands_clamp_inputs() {
         "R 0 0 50 0\n"
     );
     assert_eq!(
+        format_rumble_command_for(Some(2), 1.0, 0.0, 100, 0.0),
+        "R 65535 0 100 0 2\n"
+    );
+    assert_eq!(
+        format_rumble_command_for(Some(3), 0.0, 0.0, 0, 0.0),
+        "R 0 0 0 0 3\n"
+    );
+    assert_eq!(
+        format_rumble_command_for(None, 1.0, 1.0, 10, 0.0),
+        "R 65535 65535 10 0\n"
+    );
+    assert_eq!(
+        format_rumble_command_for(Some(9), 1.0, 1.0, 10, 0.0),
+        "R 65535 65535 10 0\n"
+    );
+    assert_eq!(
         format_lightbar_command([232, 111, 44], 25, 10),
         "L 232 111 44 25 10\n"
     );
+    assert_eq!(format_hid_command(&[0x02, 0xAB, 0x00]), "H 02ab00\n");
     let with_hid = parse_xinput_line("X 1 0 0 0 0 0 0 0 1").unwrap();
     assert!(with_hid.connected);
     assert!(with_hid.hid_connected);
+    assert_eq!(HidLink::parse("junk"), HidLink::default());
+    assert_eq!(
+        HidLink::parse("0:0"),
+        HidLink {
+            open: false,
+            pid: 0,
+            out_len: 0
+        }
+    );
+}
+
+#[test]
+fn a_hub_with_no_helper_takes_commands_quietly() {
+    let hub = GamepadHub::start_inner(None, false);
+    hub.rumble_on(Some(1), 1.0, 1.0, 100, 0.0);
+    hub.set_lightbar([1, 2, 3], 0, 0);
+    {
+        let mut g = hub.shared.lock().unwrap();
+        g.hid = HidLink {
+            open: true,
+            pid: dualsense::DUALSENSE_PID,
+            out_len: 48,
+        };
+    }
+    // The DualSense just linked: the last colour is sent again (to no helper here).
+    let _ = hub.devices();
+    hub.set_lightbar([4, 5, 6], 10, 10);
+    assert!(hub.state().hid_connected);
+    assert_eq!(hub.lightbar.lock().unwrap().1, dualsense::DUALSENSE_PID);
+    assert_eq!(hub.hints(&[]), vec![devices::DUALSENSE_ALONE]);
 }

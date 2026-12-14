@@ -133,6 +133,11 @@ impl Editor {
         patches
             .into_iter()
             .filter(|p| {
+                self.note_osc(
+                    super::game_dev::OscDir::In,
+                    &p.address.to_string(),
+                    super::game_dev::value_text(&p.value),
+                );
                 let cmd = lumap_core::command::Command::SetParam {
                     address: p.address.to_string(),
                     value: p.value.clone(),

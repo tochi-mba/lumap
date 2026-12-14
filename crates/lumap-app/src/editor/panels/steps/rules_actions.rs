@@ -1,14 +1,16 @@
-//! Automation rule action-row editors, webhook guide, activity log, trigger defaults, and UI tests.
+//! Automation rule `THEN DO` action-row editors, the webhook guide, the activity log, and UI
+//! tests.
 
 use super::super::super::Editor;
 use super::super::{Actions, PanelState};
 use super::rules_pickers::{
-    cue_picker, param_picker, rumble_picker, surface_picker, RulePickContext,
+    atmosphere_picker, cue_picker, param_picker, pet_picker, piece_picker, pose_picker,
+    rumble_picker, style_pack_picker, surface_picker, RulePickContext,
 };
 use eframe::egui::{self, RichText};
 use lumap_core::haptics::LampMode;
 use lumap_core::params::ParamValue;
-use lumap_core::rules::{RuleAction, RuleTrigger};
+use lumap_core::rules::RuleAction;
 
 pub(super) fn edit_actions(
     ui: &mut egui::Ui,
@@ -19,20 +21,48 @@ pub(super) fn edit_actions(
     let mut del_idx: Option<usize> = None;
     for (i, action) in actions.iter_mut().enumerate() {
         ui.horizontal_wrapped(|ui| {
-            edit_action_row(ui, rule_id, i, action, ctx);
-            if ui
-                .small_button("x")
-                .on_hover_text("Remove this action")
-                .clicked()
-            {
-                del_idx = Some(i);
-            }
+            ui.push_id(("rule-action", rule_id, i), |ui| {
+                edit_action_row(ui, rule_id, i, action, ctx);
+                let del = ui.small_button("x").on_hover_text("Remove this action");
+                let name = format!("Remove action {}", i + 1);
+                del.widget_info(move || egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+                if del.clicked() {
+                    del_idx = Some(i);
+                }
+            });
         });
     }
     if let Some(i) = del_idx {
         actions.remove(i);
     }
+    add_action_buttons(ui, actions, ctx);
+}
 
+fn add_action_buttons(ui: &mut egui::Ui, actions: &mut Vec<RuleAction>, ctx: &RulePickContext) {
+    ui.horizontal_wrapped(|ui| {
+        if ui.small_button("+ Atmosphere").clicked() {
+            actions.push(RuleAction::AmbientPreset {
+                preset: "Warm room".into(),
+            });
+        }
+        if ui.small_button("+ Style pack").clicked() {
+            actions.push(RuleAction::StylePack {
+                pack: lumap_core::style_pack::StylePack::Gallery,
+            });
+        }
+        if ui.small_button("+ Show piece").clicked() {
+            actions.push(RuleAction::AmbientPieceVisible {
+                piece: ctx.pieces.first().cloned().unwrap_or_default(),
+                visible: true,
+            });
+        }
+        if ui.small_button("+ Pet acts").clicked() {
+            actions.push(RuleAction::CreatureAct {
+                creature: String::new(),
+                pose: "greet".into(),
+            });
+        }
+    });
     ui.horizontal_wrapped(|ui| {
         if ui.small_button("+ Rumble").clicked() {
             actions.push(RuleAction::Rumble {
@@ -128,7 +158,9 @@ fn edit_action_row(
                     for m in LampMode::ALL {
                         ui.selectable_value(mode, m, m.label());
                     }
-                });
+                })
+                .response
+                .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Lamp mode"));
         }
         RuleAction::CueGo { cue } => {
             ui.label("Cue GO");
@@ -154,12 +186,12 @@ fn edit_action_row(
         }
         RuleAction::Param { address, value } => {
             param_picker(ui, rule_id, i, address, ctx);
-            if let ParamValue::Number(v) = value {
-                ui.add(egui::DragValue::new(v).speed(0.05)).widget_info(|| {
-                    egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Param value")
-                });
-            }
+            param_value(ui, rule_id, i, value);
         }
+        RuleAction::AmbientPreset { .. }
+        | RuleAction::StylePack { .. }
+        | RuleAction::AmbientPieceVisible { .. }
+        | RuleAction::CreatureAct { .. } => edit_ambient_action(ui, rule_id, i, action, ctx),
         RuleAction::Blackout { on } => {
             ui.checkbox(on, "Blackout room");
         }
@@ -184,6 +216,75 @@ fn edit_action_row(
             .widget_info(|| {
                 egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Flash duration")
             });
+        }
+    }
+}
+
+/// The Ambient studio's actions: an Atmosphere, a style pack, one piece, the pet.
+fn edit_ambient_action(
+    ui: &mut egui::Ui,
+    rule_id: &str,
+    i: usize,
+    action: &mut RuleAction,
+    ctx: &RulePickContext,
+) {
+    match action {
+        RuleAction::AmbientPreset { preset } => {
+            atmosphere_picker(ui, ("rule-atmo", rule_id, i), preset);
+        }
+        RuleAction::StylePack { pack } => {
+            style_pack_picker(ui, ("rule-pack", rule_id, i), pack);
+        }
+        RuleAction::AmbientPieceVisible { piece, visible } => {
+            ui.checkbox(visible, "Show piece");
+            piece_picker(ui, ("rule-piece", rule_id, i), piece, ctx);
+        }
+        RuleAction::CreatureAct { creature, pose } => {
+            pet_picker(ui, ("rule-pet", rule_id, i), creature, ctx);
+            pose_picker(ui, ("rule-pose", rule_id, i), pose);
+        }
+        _ => {}
+    }
+}
+
+/// The value a `Set param` action sends: a number, on or off, or text, with its kind.
+fn param_value(ui: &mut egui::Ui, rule_id: &str, i: usize, value: &mut ParamValue) {
+    let kind = |v: &ParamValue| match v {
+        ParamValue::Number(_) => "Number",
+        ParamValue::Bool(_) => "On or off",
+        ParamValue::Text(_) => "Text",
+    };
+    let mut chosen = kind(value);
+    egui::ComboBox::from_id_salt(("rule-param-kind", rule_id, i))
+        .selected_text(chosen)
+        .width(80.0)
+        .show_ui(ui, |ui| {
+            for k in ["Number", "On or off", "Text"] {
+                ui.selectable_value(&mut chosen, k, k);
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Param kind"));
+    if chosen != kind(value) {
+        *value = match chosen {
+            "On or off" => ParamValue::Bool(value.as_bool().unwrap_or(true)),
+            "Text" => ParamValue::Text(String::new()),
+            _ => ParamValue::Number(value.as_f64().unwrap_or(0.0)),
+        };
+    }
+    match value {
+        ParamValue::Number(v) => {
+            ui.add(egui::DragValue::new(v).speed(0.05)).widget_info(|| {
+                egui::WidgetInfo::labeled(egui::Role::SpinButton, true, "Param value")
+            });
+        }
+        ParamValue::Bool(b) => {
+            ui.checkbox(b, "Param on");
+        }
+        ParamValue::Text(t) => {
+            let lbl = ui.label("Param text");
+            ui.add(egui::TextEdit::singleline(t).desired_width(90.0))
+                .labelled_by(lbl.id);
         }
     }
 }
@@ -274,62 +375,8 @@ pub(super) fn recent_activity(ui: &mut egui::Ui, editor: &Editor) {
     }
 }
 
-pub(super) const fn trigger_kind_index(t: &RuleTrigger) -> usize {
-    match t {
-        RuleTrigger::Notification { .. } => 0,
-        RuleTrigger::CueGo { .. } => 1,
-        RuleTrigger::AmbientChanged { .. } => 2,
-        RuleTrigger::CameraZone { .. } => 3,
-        RuleTrigger::HandGesture { .. } => 4,
-        RuleTrigger::GamepadButton { .. } => 5,
-        RuleTrigger::DayPart { .. } => 6,
-        RuleTrigger::SunEvent { .. } => 7,
-        RuleTrigger::Schedule { .. } => 8,
-        RuleTrigger::BatteryLow { .. } => 9,
-        RuleTrigger::WifiLost => 10,
-        RuleTrigger::RoomEmpty { .. } => 11,
-        RuleTrigger::MusicChanged { .. } => 12,
-        RuleTrigger::ProjectorMoved => 13,
-    }
-}
-
-pub(super) fn default_trigger_for_index(idx: usize, ctx: &RulePickContext) -> RuleTrigger {
-    match idx {
-        1 => RuleTrigger::CueGo { cue: String::new() },
-        2 => RuleTrigger::AmbientChanged { on: true },
-        3 => RuleTrigger::CameraZone {
-            zone: ctx.default_zone(),
-        },
-        4 => RuleTrigger::HandGesture {
-            gesture: "pinch".into(),
-        },
-        5 => RuleTrigger::GamepadButton {
-            button: "north".into(),
-        },
-        6 => RuleTrigger::DayPart {
-            part: "evening".into(),
-        },
-        7 => RuleTrigger::SunEvent {
-            event: "sunset".into(),
-        },
-        8 => RuleTrigger::Schedule {
-            weekday: Some("Friday".into()),
-            hour: 21,
-            minute: 0,
-        },
-        9 => RuleTrigger::BatteryLow { threshold_pct: 20 },
-        10 => RuleTrigger::WifiLost,
-        11 => RuleTrigger::RoomEmpty { minutes: 60 },
-        12 => RuleTrigger::MusicChanged {
-            playing: Some(true),
-            song: String::new(),
-        },
-        13 => RuleTrigger::ProjectorMoved,
-        _ => RuleTrigger::Notification { topic: "*".into() },
-    }
-}
-
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::super::rules_ui::card;
     use super::*;
@@ -371,5 +418,68 @@ mod tests {
             .engine
             .last_fired(&editor.project.rules[0].id)
             .is_some());
+    }
+
+    #[test]
+    fn the_card_reads_as_a_sentence_with_a_trace_and_edits_cooldown_and_conditions() {
+        let mut editor = Editor::new(demo_project(), None);
+        editor.add_starter_rule("sunset_evening");
+        let mut state = PanelState::default();
+        let mut actions = Actions::default();
+        {
+            let ed = &mut editor;
+            let st = &mut state;
+            let ac = &mut actions;
+            let mut themed = false;
+            let mut h = Harness::builder()
+                .with_size(egui::Vec2::new(520.0, 900.0))
+                .build_ui(move |ui| {
+                    if !themed {
+                        crate::theme::apply(ui.ctx());
+                        themed = true;
+                    }
+                    egui::ScrollArea::vertical().show(ui, |ui| card(ui, ed, st, ac));
+                });
+            h.run();
+            assert!(h.query_by_label("WHEN").is_some());
+            assert!(h.query_by_label("At sunset").is_some());
+            assert!(h.query_by_label("THEN DO").is_some());
+            assert!(h
+                .query_by_label("Live trace: Waiting: not triggered yet")
+                .is_some());
+            h.get_by_label("Try it").click();
+            h.run();
+            h.get_by_label("Cooldown 5 s for sunset_evening").click();
+            h.run();
+            h.get_by_label("Edit Sunset -> Evening scene").click();
+            h.run();
+            h.get_by_label("+ If after sunset").click();
+            h.run();
+        }
+        let rule = &editor.project.rules[0];
+        let trace = editor.rules.engine.trace(&rule.id).unwrap();
+        assert!(trace.outcome.fired(), "{trace:?}");
+        assert!(trace.line(0.0).starts_with("Fired just now"));
+        assert!((rule.cooldown_seconds - 5.0).abs() < 1e-9);
+        assert_eq!(
+            rule.conditions,
+            vec![lumap_core::rules::RuleCondition::SunIs { up: false }]
+        );
+    }
+
+    #[test]
+    fn every_trigger_kind_has_a_default_and_a_place_in_the_combo() {
+        use super::super::rules_lanes::{
+            default_trigger_for_index, hint, trigger_kind_index, TRIGGER_KINDS,
+        };
+        let ctx = RulePickContext::from_project(&demo_project());
+        let mut labels = std::collections::HashSet::new();
+        for i in 0..TRIGGER_KINDS {
+            let t = default_trigger_for_index(i, &ctx);
+            assert_eq!(trigger_kind_index(&t), i);
+            assert!(labels.insert(t.kind_label()), "{} twice", t.kind_label());
+        }
+        assert!(!hint(&lumap_core::rules::RuleTrigger::RoomActive).is_empty());
+        assert!(hint(&lumap_core::rules::RuleTrigger::WifiLost).contains("Wi-Fi"));
     }
 }

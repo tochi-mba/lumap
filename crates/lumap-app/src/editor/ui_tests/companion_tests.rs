@@ -1,5 +1,11 @@
 use super::*;
+use crate::editor::panels::steps::companion_studio::StudioTab;
 use lumap_core::companion::{CompanionCommand, DeadZoneReason, COMPANION_SOURCE_ID};
+
+/// Opens a Companion Studio tab.
+pub(super) fn studio_tab(h: &mut Harness<'static, LumapApp>, tab: StudioTab) {
+    click(h, tab.label());
+}
 
 #[test]
 fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
@@ -58,15 +64,25 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
         Some("Hello room!")
     );
 
-    // Toggle granular AI vision masking options directly from the Interactive panel.
+    // Toggle granular AI vision masking options from the studio's Voice & Senses tab.
     settle(&mut h);
+    studio_tab(&mut h, StudioTab::Voice);
     click(&mut h, "Leave out blurry zones");
     click(&mut h, "Outline mapped surfaces");
     assert!(h.state().editor.project.companion.vision.mask_blurry_zones);
     assert!(h.state().editor.project.companion.vision.annotate_surfaces);
+    // The AI may change the ambient scene until the person says no.
+    assert!(h.state().editor.project.companion.allow_ambient_edits);
+    h.get_by_label("Let the AI change the ambient scene")
+        .scroll_to_me();
+    settle(&mut h);
+    click(&mut h, "Let the AI change the ambient scene");
+    assert!(!h.state().editor.project.companion.allow_ambient_edits);
+    assert!(!h.state().editor.ambient_listing(true).may_change);
 
-    // Export the standardized SDK bundle. Re-scroll if an async vision preview
+    // Export the standardized SDK bundle from Connect AI. Re-scroll if an async vision preview
     // image finishes rendering and shifts the button between scroll and click.
+    studio_tab(&mut h, StudioTab::Connect);
     for _ in 0..3 {
         h.get_by_label("Export Companion SDK…").scroll_to_me();
         settle(&mut h);
@@ -83,6 +99,10 @@ fn companion_card_enables_avoids_dead_zones_speaks_and_exports_sdk() {
     );
     assert!(dir.path().join("lumap_companion.py").is_file());
     assert!(dir.path().join("lumap_companion.mjs").is_file());
+    // The MCP half: every tool, worked rigs and the client set-up files.
+    assert!(dir.path().join("mcp_tools.json").is_file());
+    assert!(dir.path().join("avatar_rig_examples.json").is_file());
+    assert!(dir.path().join("claude_desktop_config.json").is_file());
 }
 
 #[test]
@@ -96,6 +116,7 @@ fn companion_disclosure_surface_block_picker_and_speech_clear() {
     assert!(h.query_by_label("Companion setup (disabled)").is_none());
 
     // Inline mapped-surface picker blocks a surface even with Selection::None.
+    studio_tab(&mut h, StudioTab::Presence);
     click(&mut h, "Block surface");
     assert!(
         !h.state().editor.project.companion.dead_zones.is_empty(),
@@ -104,6 +125,7 @@ fn companion_disclosure_surface_block_picker_and_speech_clear() {
 
     // Send speech bubble clears draft input afterwards.
     // The card grew groups: bring the box into view before typing into it.
+    studio_tab(&mut h, StudioTab::Voice);
     h.get_by_label("Companion message").scroll_to_me();
     settle(&mut h);
     let say_box = h.get_by_label("Companion message");
@@ -125,20 +147,89 @@ fn companion_disclosure_surface_block_picker_and_speech_clear() {
 }
 
 #[test]
+fn telling_the_companion_publishes_a_user_message_and_the_copilot_answers() {
+    use crate::editor::assistant::{AssistantEvent, FakeSidecar};
+    use crate::editor::panels::steps::companion_tell_ui::{TELL_BUTTON, TELL_FIELD};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().settings.assistant.enabled = true;
+    h.state_mut()
+        .live
+        .assistant
+        .set_sidecar(Box::new(FakeSidecar::scripted(
+            vec![AssistantEvent::Done {
+                summary: "I put the globe on the shelf.".into(),
+            }],
+            Vec::new(),
+            Vec::new(),
+        )));
+    workspace(&mut h, "Interactive");
+    click(&mut h, "Enable AI Companion");
+    // No sound from the bubble in a test.
+    h.state_mut().editor.project.companion.speak_audio = false;
+    settle(&mut h);
+    studio_tab(&mut h, StudioTab::Voice);
+    // Nothing read the event feed: the Co-Pilot will answer, and the card says so.
+    assert!(h
+        .query_by_label(crate::editor::state::companion_tell::Listener::CoPilot.says())
+        .is_some());
+
+    h.get_by_label(TELL_FIELD).scroll_to_me();
+    settle(&mut h);
+    let field = h.get_by_label(TELL_FIELD);
+    field.click();
+    field.type_text("put a globe on the shelf");
+    settle(&mut h);
+    click(&mut h, TELL_BUTTON);
+    settle(&mut h);
+
+    let feed = h.state().editor.companion_events_json(0);
+    let told = feed["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "user_message")
+        .cloned()
+        .unwrap();
+    assert_eq!(told["data"]["text"], "put a globe on the shelf");
+    assert_eq!(told["data"]["answered_by"], "copilot");
+    assert!(h.state().editor.companion.tell.draft.is_empty());
+    // The Co-Pilot answered once, and the companion says so in a bubble.
+    assert!(h.state().editor.companion.tell.for_copilot.is_empty());
+    assert_eq!(
+        h.state()
+            .editor
+            .companion
+            .speech
+            .as_ref()
+            .map(|s| s.text.as_str()),
+        Some("I put the globe on the shelf.")
+    );
+}
+
+#[test]
 fn companion_settings_come_in_three_groups_and_power_modes_say_what_they_do() {
     use crate::editor::panels::steps::companion_ui::{AVOID_GROUP, VOICE_GROUP, WHERE_GROUP};
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));
     workspace(&mut h, "Interactive");
     click(&mut h, "Enable AI Companion");
-    for group in [VOICE_GROUP, WHERE_GROUP, AVOID_GROUP] {
+    assert!(h.query_by_label("Legibility & dead zones").is_none());
+    // Voice and text are on Voice & Senses; where it goes and what it avoids on Presence.
+    studio_tab(&mut h, StudioTab::Voice);
+    assert!(h.query_by_label(VOICE_GROUP).is_some(), "no voice group");
+    for setting in ["Speak aloud (TTS)", "Adaptive text size on soft walls"] {
+        assert!(h.query_by_label(setting).is_some(), "{setting} is gone");
+    }
+    let speak = h.state().editor.project.companion.speak_audio;
+    click(&mut h, "Speak aloud (TTS)");
+    assert_eq!(h.state().editor.project.companion.speak_audio, !speak);
+    studio_tab(&mut h, StudioTab::Presence);
+    for group in [WHERE_GROUP, AVOID_GROUP] {
         assert!(h.query_by_label(group).is_some(), "no {group} group");
     }
-    assert!(h.query_by_label("Legibility & dead zones").is_none());
     // Every setting is still there, in its group.
     for setting in [
-        "Speak aloud (TTS)",
-        "Adaptive text size on soft walls",
         "Stay on mapped surfaces",
         "Show dead zones on canvas",
         "Auto-avoid cluttered areas",
@@ -148,9 +239,6 @@ fn companion_settings_come_in_three_groups_and_power_modes_say_what_they_do() {
     ] {
         assert!(h.query_by_label(setting).is_some(), "{setting} is gone");
     }
-    let speak = h.state().editor.project.companion.speak_audio;
-    click(&mut h, "Speak aloud (TTS)");
-    assert_eq!(h.state().editor.project.companion.speak_audio, !speak);
 
     // Settings > Power & battery says what the chosen power mode does.
     h.state_mut().panels.settings_open = true;

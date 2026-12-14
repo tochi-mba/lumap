@@ -309,7 +309,7 @@ LumapHaptics.SetLightbarRgb(232, 111, 44, 25, 25);</code></pre><button class="co
               <thead><tr><th>OSC Address (Port 9000)</th><th>Accepted Values</th><th>Behaviour</th></tr></thead>
               <tbody>
                 <tr><td><code>/game/rumble</code></td><td><code>tap</code>, <code>brick</code>, <code>portal</code>, <code>door</code>, <code>heavy</code>, <code>heartbeat</code>, <code>max</code>, <code>stop</code>, float <code>0..1</code>, or <code>"l,r,ms,hz"</code></td><td>Scaled by <code>vibration_percent</code>; stops instantly on Show Blackout or helper exit.</td></tr>
-                <tr><td><code>/game/lightbar</code></td><td><code>"off"</code>, colour preset, <code>"#RRGGBB"</code>, <code>"r,g,b"</code>, or <code>"r,g,b,on,off"</code></td><td>Direct HID lightbar colour + hardware blink timing across targeted controllers.</td></tr>
+                <tr><td><code>/game/lightbar</code></td><td>colour preset, <code>"black"</code>, <code>"#RRGGBB"</code>, <code>"r,g,b"</code>, or <code>"r,g,b,on,off"</code>; <code>"release"</code> / <code>"off"</code></td><td>The game's own lightbar colour + hardware blink timing while it runs; never saved into the show's Room Lamp. <code>"release"</code> hands the light back.</td></tr>
                 <tr><td><code>/lightbar/{r,g,b,brightness}</code></td><td>Float <code>0..255</code> (<code>0..100</code> brightness)</td><td>Captured inside Show Cues so <strong>GO</strong> crossfades the controller lamp with projector surfaces.</td></tr>
               </tbody>
             </table>

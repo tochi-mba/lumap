@@ -114,9 +114,12 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
         for i in 0..len {
             ui.separator();
             let title = runner.playlist.entries[i].display_name();
-            let entry = &mut runner.playlist.entries[i];
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("{}. {title}", i + 1)).strong());
+                let name = ui.add(
+                    egui::Label::new(RichText::new(format!("{}. {title}", i + 1)).strong())
+                        .sense(egui::Sense::click()),
+                );
+                name.context_menu(|ui| super::music_menus::setlist_show(ui, runner, actions, i));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
                         .small_button("Remove")
@@ -140,6 +143,9 @@ pub fn playlist_card(ui: &mut egui::Ui, state: &mut PanelState, actions: &mut Ac
                     }
                 });
             });
+            let Some(entry) = runner.playlist.entries.get_mut(i) else {
+                break;
+            };
             ui.horizontal_wrapped(|ui| {
                 let mut gap = entry.gap_seconds;
                 let gap_lbl = ui.label(RichText::new("Gap (s)").weak().small());

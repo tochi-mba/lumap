@@ -238,6 +238,10 @@ impl Editor {
             self.bus.record(&env, &meta, false, Some(msg.clone()));
             return Err(msg);
         }
+        if let Some(why) = self.command_precheck(&env.command) {
+            self.bus.record(&env, &meta, false, Some(why.clone()));
+            return Err(why);
+        }
         if env.dry_run {
             self.bus.record(&env, &meta, true, None);
             return Ok(CommandOutcome {
@@ -358,6 +362,16 @@ impl Editor {
             Command::ToggleAmbient => {
                 let _ = self.ambient_toggle();
             }
+            Command::ApplyAtmosphere { preset } => {
+                let found = super::rules::find_atmosphere(&preset)
+                    .ok_or_else(|| format!("there is no atmosphere called \"{preset}\""))?;
+                // The bus takes the room over for a person after it runs (not for a rule), so
+                // the atmosphere itself does not.
+                if !self.apply_ambient_preset_by(found, false) {
+                    return Err(self.status.clone());
+                }
+                message = Some(self.status.clone());
+            }
             Command::PlayRoomBreaker => {
                 self.start_builtin_game();
             }
@@ -373,11 +387,17 @@ impl Editor {
                 );
             }
             Command::DispatchNotification { topic, title, body } => {
-                let count = self.dispatch_notification(
-                    lumap_core::rules::Notification::new(&topic, &title, &body),
-                    now,
+                message = Some(
+                    match self.receive_notice(
+                        super::notify::NoticeOrigin::from_actor(env.actor),
+                        lumap_core::rules::Notification::new(&topic, &title, &body),
+                        None,
+                        now,
+                    ) {
+                        Some(count) => format!("fired {count} rule(s)"),
+                        None => "held back: the same again, or too many at once".to_string(),
+                    },
                 );
-                message = Some(format!("fired {count} rule(s)"));
             }
             Command::SelectSurface { id } => {
                 if self.project.surface(&id).is_none() {
@@ -394,6 +414,22 @@ impl Editor {
             Command::RenameSurface { old, new } => {
                 let renamed = self.rename_surface_live(&old, &new, false)?;
                 message = Some(renamed);
+            }
+            Command::SetSurfaceNicknames { surface, nicknames } => {
+                self.set_surface_nicknames(&surface, &nicknames)?;
+            }
+            cmd @ (Command::AmbientAddPiece { .. }
+            | Command::AmbientRemovePiece { .. }
+            | Command::AmbientReplacePiece { .. }
+            | Command::AmbientMovePiece { .. }
+            | Command::AmbientSetPiece { .. }) => {
+                let req = cmd
+                    .ambient_request()
+                    .ok_or_else(|| "not an ambient command".to_string())?;
+                let done = self
+                    .ambient_request(&req, env.actor.label(), false)
+                    .map_err(|u| u.message)?;
+                message = Some(done);
             }
             Command::ApplyLook { look, surface } => {
                 let found = looks::find(&look).ok_or_else(|| format!("Unknown look {look:?}"))?;

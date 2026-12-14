@@ -97,6 +97,15 @@ impl LumapApp {
     #[allow(clippy::too_many_lines)]
     pub(super) fn handle_shortcuts(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
+        // The game was started, restarted or resumed: whatever had the keyboard lets go, so
+        // Space and the arrows reach the game, whichever button or menu started it.
+        if self.editor.take_focus_release() {
+            ctx.memory_mut(|m| {
+                if let Some(id) = m.focused() {
+                    m.surrender_focus(id);
+                }
+            });
+        }
         let typing = ctx.egui_wants_keyboard_input();
         let pad = self.sync_gamepad();
         let game_active = self.editor.builtin_game_active();
@@ -124,6 +133,10 @@ impl LumapApp {
             self.editor.tick_builtin_game(now, input);
             self.flush_gamepad_rumble();
             let sfx = self.editor.take_game_sfx();
+            self.live
+                .game_sfx
+                .set_volume(f64::from(self.editor.game.sfx_volume));
+            self.live.game_sfx.set_muted(self.editor.game.sfx_muted);
             self.live
                 .game_sfx
                 .play_all(&sfx, self.editor.project.blackout, now);

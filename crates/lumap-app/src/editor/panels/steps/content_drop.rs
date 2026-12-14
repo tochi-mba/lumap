@@ -1,11 +1,15 @@
-//! Content library filters, source context menus, canvas drag-and-drop, and tests.
+//! Content library filters, the `+ Add` menu, canvas drag-and-drop, and tests. The tiles'
+//! right-click menu is in `library_menu.rs`.
 
 use super::super::super::canvas::CanvasState;
 use super::super::super::handles::{contains, handles, Mapping};
 use super::super::super::{Editor, Selection};
 use super::super::Actions;
-use super::content::{apply_tile, Filter, Tile};
+use super::content::{
+    apply_tile, apply_tile_to_surfaces, Filter, Tile, ADVANCED, FEWER_LOOKS, MORE_LOOKS, SPOUT_FOLD,
+};
 use eframe::egui::{self, Stroke};
+use lumap_core::project::SourceKind;
 use std::sync::Arc;
 
 pub(super) fn filters(ui: &mut egui::Ui, filter: &mut Filter) {
@@ -20,8 +24,47 @@ pub(super) fn filters(ui: &mut egui::Ui, filter: &mut Filter) {
     });
 }
 
-/// Unified `+ Add` menu in the Library header: replaces the scattered `+ media`, `+ clock`, and
-/// `+ generator` buttons with every creatable source type in one place.
+/// The All view's fold: `n` more looks in the categories `names`, shown or hidden.
+pub(super) fn more_looks_toggle(ui: &mut egui::Ui, more: &mut bool, n: usize, names: &str) {
+    let (label, hint) = if *more {
+        (
+            FEWER_LOOKS,
+            "Only the first category, as the library opens".to_string(),
+        )
+    } else {
+        (MORE_LOOKS, format!("{n} more looks: {names}"))
+    };
+    if ui.button(label).on_hover_text(hint).clicked() {
+        *more = !*more;
+    }
+    ui.add_space(6.0);
+}
+
+/// Where content made by `+ Add` goes: onto the selected surfaces (the Apply to target) when
+/// there are any; otherwise nowhere yet, and the status line says how to place it.
+pub(super) fn place_added(editor: &mut Editor, id: &str) {
+    let selected = if matches!(editor.selection, Selection::Surface { .. }) {
+        editor.selected_surfaces()
+    } else {
+        Vec::new()
+    };
+    editor.status = match selected.as_slice() {
+        [] => format!("Added {id}: drag it onto a surface"),
+        [one] => {
+            apply_tile_to_surfaces(editor, &Tile::Source(id.to_string()), &selected);
+            format!("Added {id} on {one}")
+        }
+        many => {
+            let n = many.len();
+            apply_tile_to_surfaces(editor, &Tile::Source(id.to_string()), &selected);
+            format!("Added {id} on {n} surfaces")
+        }
+    };
+}
+
+/// Unified `+ Add` menu in the Library header: every creatable source type in one place, the
+/// rarely needed ones (a frame folder, a Spout receiver) under Advanced. What it makes goes on
+/// the Apply to target when a surface is selected (see [`place_added`]).
 pub(super) fn header_add_menu(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -30,14 +73,12 @@ pub(super) fn header_add_menu(
 ) {
     use lumap_core::illusion::{IllusionConfig, IllusionShape};
     use lumap_core::pet::PetConfig;
-    use lumap_core::project::{ClockFace, Source, SourceKind};
+    use lumap_core::project::{ClockFace, Source};
+    let before = editor.project.sources.len();
+    let surface_selected = matches!(editor.selection, Selection::Surface { .. });
     ui.menu_button("+ Add", |ui| {
         if ui.button("Add media…").clicked() {
             actions.add_media = true;
-            ui.close();
-        }
-        if ui.button("Add frame folder…").clicked() {
-            actions.add_folder = true;
             ui.close();
         }
         ui.separator();
@@ -56,7 +97,9 @@ pub(super) fn header_add_menu(
             };
             editor.edit(|p| p.sources.push(source));
             editor.open_new_sources();
-            editor.selection = Selection::Source(cid);
+            if !surface_selected {
+                editor.selection = Selection::Source(cid);
+            }
             ui.close();
         }
         ui.menu_button("Generator", |ui| {
@@ -80,13 +123,55 @@ pub(super) fn header_add_menu(
             }));
             ui.close();
         }
-        if ui.button("Spout receiver").clicked() {
-            editor.add_source(SourceKind::Spout {
-                sender: spout_sender.trim().to_string(),
-            });
-            ui.close();
-        }
+        ui.separator();
+        ui.menu_button(ADVANCED, |ui| {
+            if ui.button("Add frame folder…").clicked() {
+                actions.add_folder = true;
+                ui.close();
+            }
+            if ui
+                .button("Spout receiver")
+                .on_hover_text("Video another app on this PC shares through Spout")
+                .clicked()
+            {
+                editor.add_source(SourceKind::Spout {
+                    sender: spout_sender.trim().to_string(),
+                });
+                ui.close();
+            }
+        });
     });
+    if editor.project.sources.len() > before {
+        if let Some(id) = editor.project.sources.last().map(|s| s.id.clone()) {
+            place_added(editor, &id);
+        }
+    }
+}
+
+/// Project Media's Spout row, folded away: most shows never take video from another app.
+pub(super) fn spout_fold(ui: &mut egui::Ui, editor: &mut Editor, sender: &mut String) {
+    egui::CollapsingHeader::new(SPOUT_FOLD)
+        .id_salt("lumap-library-spout")
+        .default_open(false)
+        .show(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let label = ui.label("New Spout sender");
+                let w = (ui.available_width() - 12.0).clamp(90.0, 160.0);
+                ui.add(egui::TextEdit::singleline(sender).desired_width(w))
+                    .labelled_by(label.id)
+                    .on_hover_text(
+                        "The name another app (Resolume, TouchDesigner…) shares its video as",
+                    );
+                if ui.button("Add Spout receiver").clicked() {
+                    let id = editor.add_source(SourceKind::Spout {
+                        sender: sender.trim().to_string(),
+                    });
+                    if editor.project.source(&id).is_some() {
+                        place_added(editor, &id);
+                    }
+                }
+            });
+        });
 }
 
 pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
@@ -95,26 +180,6 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
         add(ui);
     });
     ui.add_space(6.0);
-}
-
-/// Settings or removal for content in the show (the tile's right-click menu).
-pub(super) fn source_menu(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
-    if ui.button("Settings").clicked() {
-        editor.selection = Selection::Source(id.to_string());
-        editor.extra_selected.clear();
-        ui.close();
-    }
-    let used = editor.project.source_in_use(id);
-    if ui
-        .add_enabled(!used, egui::Button::new("Remove"))
-        .on_disabled_hover_text("A surface or a room view still shows it")
-        .clicked()
-    {
-        let id = id.to_string();
-        editor.edit(|p| p.sources.retain(|s| s.id != id));
-        editor.reload_sources();
-        ui.close();
-    }
 }
 
 /// While a tile is dragged over the canvas, lights up the surface under the pointer; on release,

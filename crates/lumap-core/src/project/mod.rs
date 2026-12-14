@@ -142,6 +142,10 @@ pub struct Surface {
     /// Physical room face anchor used by Ambient Follows Projector to re-fit after bumps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face_anchor: Option<FaceAnchor>,
+    /// What the people in the room call it ("the shelf", "over the sofa"), so the companion's
+    /// AI and the Co-Pilot can be told a place by name with no camera.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nicknames: Vec<String>,
 }
 
 /// Physical room face anchor captured in camera space when an ambient piece is placed.
@@ -668,6 +672,7 @@ impl Project {
             locked: true,
             pins: Vec::new(),
             face_anchor: None,
+            nicknames: Vec::new(),
         });
         Self {
             schema_version: self.schema_version,
@@ -750,7 +755,9 @@ pub use now_playing::{
 pub use rewrite::IdKind;
 pub use room_tuning::{RoomTuning, ROOM_AUDIO_REACT, ROOM_INTENSITY};
 pub use source_types::{GeneratorKind, Playback, TestPattern};
-pub use widget::{WidgetConfig, WidgetKind, WidgetStyle};
+pub use widget::{
+    is_date, mode_label, WidgetConfig, WidgetKind, WidgetStyle, MAX_CHECKINS, MAX_TILES,
+};
 
 #[cfg(test)]
 #[allow(clippy::float_cmp, clippy::unwrap_used, clippy::too_many_lines)]

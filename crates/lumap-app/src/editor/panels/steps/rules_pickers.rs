@@ -1,20 +1,11 @@
-//! Project-aware `ComboBox` pickers and relative time formatting for Step 4 Automations.
+//! Project-aware `ComboBox` pickers for the Automations lane editors.
 
 use eframe::egui;
 use lumap_core::cammap::Gesture;
 use lumap_core::project::Project;
-use std::time::Instant;
 
 /// Known weekday names matching `RuleTrigger::Schedule::weekday`.
-pub const WEEKDAYS: &[&str] = &[
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-];
+pub use lumap_core::rules::watch::WEEKDAYS;
 
 /// Snapshot of project IDs used to populate Automation pickers without holding `&Project`.
 pub struct RulePickContext {
@@ -23,6 +14,10 @@ pub struct RulePickContext {
     pub zones: Vec<String>,
     pub songs: Vec<String>,
     pub params: Vec<String>,
+    /// Ambient piece ids.
+    pub pieces: Vec<String>,
+    /// Pet source ids.
+    pub pets: Vec<String>,
 }
 
 impl RulePickContext {
@@ -61,12 +56,28 @@ impl RulePickContext {
         for o in &project.outputs {
             params.push(format!("/output/{}/brightness", o.id));
         }
+        params.push("/show/blackout".to_string());
+        params.push("/ambient/enabled".to_string());
+        let pieces = project
+            .ambient
+            .pieces
+            .iter()
+            .map(|p| p.id.clone())
+            .collect();
+        let pets = project
+            .sources
+            .iter()
+            .filter(|s| matches!(s.kind, lumap_core::project::SourceKind::Pet(_)))
+            .map(|s| s.id.clone())
+            .collect();
         Self {
             cues,
             surfaces,
             zones,
             songs,
             params,
+            pieces,
+            pets,
         }
     }
 
@@ -81,33 +92,6 @@ impl RulePickContext {
     #[must_use]
     pub fn default_zone(&self) -> String {
         self.zones.first().cloned().unwrap_or_else(|| "zone".into())
-    }
-}
-
-/// Formats `last_fired` relative to now (`just now`, `5s ago`, `2m ago`, `1h ago`).
-#[must_use]
-pub fn format_relative_fired(
-    now: Instant,
-    fired_ui: Option<Instant>,
-    uptime_now: f64,
-    engine_t: Option<f64>,
-) -> String {
-    let secs = if let Some(at) = fired_ui {
-        Some(now.saturating_duration_since(at).as_secs_f64())
-    } else {
-        engine_t.map(|t| (uptime_now - t).max(0.0))
-    };
-    let Some(s) = secs else {
-        return "never fired".to_string();
-    };
-    if s < 2.0 {
-        "fired just now".to_string()
-    } else if s < 60.0 {
-        format!("fired {s:.0}s ago")
-    } else if s < 3600.0 {
-        format!("fired {:.0}m ago", (s / 60.0).floor())
-    } else {
-        format!("fired {:.0}h ago", (s / 3600.0).floor())
     }
 }
 
@@ -224,7 +208,7 @@ pub fn weekday_picker(ui: &mut egui::Ui, rule_id: &str, weekday: &mut Option<Str
             {
                 *weekday = None;
             }
-            for &day in WEEKDAYS {
+            for day in WEEKDAYS {
                 if ui
                     .selectable_label(weekday.as_deref() == Some(day), day)
                     .clicked()
@@ -278,6 +262,113 @@ pub fn param_picker(
         })
         .response
         .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "OSC param"));
+}
+
+/// Picks an Atmosphere by its name.
+pub fn atmosphere_picker(ui: &mut egui::Ui, id_salt: (&str, &str, usize), preset: &mut String) {
+    use crate::editor::state::ambient::AmbientPreset;
+    egui::ComboBox::from_id_salt(id_salt)
+        .selected_text(preset.as_str())
+        .width(110.0)
+        .show_ui(ui, |ui| {
+            for p in AmbientPreset::ALL {
+                let on = preset.eq_ignore_ascii_case(p.label());
+                if ui.selectable_label(on, p.label()).clicked() {
+                    *preset = p.label().to_string();
+                }
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Atmosphere"));
+}
+
+/// Picks a style pack.
+pub fn style_pack_picker(
+    ui: &mut egui::Ui,
+    id_salt: (&str, &str, usize),
+    pack: &mut lumap_core::style_pack::StylePack,
+) {
+    egui::ComboBox::from_id_salt(id_salt)
+        .selected_text(pack.label())
+        .width(110.0)
+        .show_ui(ui, |ui| {
+            for p in lumap_core::style_pack::StylePack::ALL {
+                ui.selectable_value(pack, p, p.label());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Style pack"));
+}
+
+/// Picks an ambient piece.
+pub fn piece_picker(
+    ui: &mut egui::Ui,
+    id_salt: (&str, &str, usize),
+    piece: &mut String,
+    ctx: &RulePickContext,
+) {
+    let selected = if piece.trim().is_empty() {
+        "Choose piece".to_string()
+    } else {
+        piece.clone()
+    };
+    egui::ComboBox::from_id_salt(id_salt)
+        .selected_text(selected)
+        .width(110.0)
+        .show_ui(ui, |ui| {
+            if ctx.pieces.is_empty() {
+                ui.label("No ambient pieces yet: add one in Ambient.");
+            }
+            for pid in &ctx.pieces {
+                ui.selectable_value(piece, pid.clone(), pid.as_str());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Ambient piece"));
+}
+
+/// Picks which pet acts (`""` = every pet).
+pub fn pet_picker(
+    ui: &mut egui::Ui,
+    id_salt: (&str, &str, usize),
+    creature: &mut String,
+    ctx: &RulePickContext,
+) {
+    let selected = if creature.trim().is_empty() {
+        "Every pet".to_string()
+    } else {
+        creature.clone()
+    };
+    egui::ComboBox::from_id_salt(id_salt)
+        .selected_text(selected)
+        .width(100.0)
+        .show_ui(ui, |ui| {
+            ui.selectable_value(creature, String::new(), "Every pet");
+            for pid in &ctx.pets {
+                ui.selectable_value(creature, pid.clone(), pid.as_str());
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Pet"));
+}
+
+/// Picks the pet's pose.
+pub fn pose_picker(ui: &mut egui::Ui, id_salt: (&str, &str, usize), pose: &mut String) {
+    use lumap_core::pet::PetPose;
+    let current = PetPose::parse(pose).map_or("Choose pose", PetPose::label);
+    egui::ComboBox::from_id_salt(id_salt)
+        .selected_text(current)
+        .width(80.0)
+        .show_ui(ui, |ui| {
+            for p in PetPose::ALL {
+                let on = PetPose::parse(pose) == Some(p);
+                if ui.selectable_label(on, p.label()).clicked() {
+                    *pose = p.label().to_ascii_lowercase();
+                }
+            }
+        })
+        .response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, "Pet pose"));
 }
 
 pub fn rumble_picker(ui: &mut egui::Ui, rule_id: &str, i: usize, spec: &mut String) {

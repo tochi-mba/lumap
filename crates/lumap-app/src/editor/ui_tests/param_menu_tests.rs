@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used)]
 
-use super::context_menu_tests::item;
+use super::context_menu_tests::{item, right_click_at};
 use super::*;
 use crate::editor::panels::param_menu::{
     clear_camera_label, clear_midi_label, copied_status, hold_label, reset_label, CAMERA_LEARN,
@@ -18,9 +18,11 @@ use lumap_core::midimap::MidiMode;
 /// Right-clicks the control with `role` named `label`, scrolled into view.
 fn menu_on(h: &mut Harness<'static, LumapApp>, role: Role, label: &str) {
     h.get_by_role_and_label(role, label).scroll_to_me();
-    h.run_steps(6);
-    h.get_by_role_and_label(role, label).click_secondary();
-    settle(h);
+    h.run_steps(20);
+    // Hover, press and release on frames of their own, the way the canvas menus are opened:
+    // a press and release inside one frame does not open a context menu.
+    let at = h.get_by_role_and_label(role, label).rect().center();
+    right_click_at(h, at);
 }
 
 fn master(h: &Harness<'static, LumapApp>) -> f64 {

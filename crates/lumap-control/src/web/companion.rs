@@ -168,7 +168,7 @@ pub(super) fn companion_events_reply(
     )
 }
 
-pub(super) fn parse_companion_command(
+pub(crate) fn parse_companion_command(
     path: &str,
     body: &str,
 ) -> Result<lumap_core::companion::CompanionCommand, String> {
@@ -289,4 +289,49 @@ pub(super) fn companion_view_response(
         response = response.with_header(h);
     }
     response
+}
+
+/// A change to the ambient scene asked for by the companion's AI (`POST
+/// /api/companion/ambient`, the MCP `companion_ambient_change` tool): the request is resolved
+/// against the published listing, so an unclear place or piece is answered at once with its
+/// candidates (409), and a refused one (a show has the room, the person has not allowed it)
+/// with why (403). On success, the reply says what will be done and the op to queue.
+pub(crate) fn companion_ambient_change(
+    body: &serde_json::Value,
+    state: &super::RemoteState,
+) -> Result<(serde_json::Value, lumap_core::companion::ambient::AmbientOp), (u16, serde_json::Value)>
+{
+    use lumap_core::companion::ambient::{AmbientListing, AmbientRequest};
+    let req: AmbientRequest = serde_json::from_value(body.clone()).map_err(|e| {
+        (
+            400,
+            serde_json::json!({
+                "error": format!("not an ambient request: {e}"),
+                "ops": ["put", "remove", "replace", "move", "set", "show", "hide"],
+            }),
+        )
+    })?;
+    let listing: AmbientListing = state
+        .companion_ambient
+        .clone()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .ok_or_else(|| {
+            (
+                503,
+                serde_json::json!({ "error": "the companion is off: turn Companion Mode on first" }),
+            )
+        })?;
+    if !listing.may_change {
+        return Err((
+            403,
+            serde_json::json!({ "error": listing.why_not.unwrap_or_default() }),
+        ));
+    }
+    match listing.resolve(&req) {
+        Ok(op) => Ok((serde_json::json!({ "ok": true, "will": op.says() }), op)),
+        Err(unclear) => Err((
+            409,
+            serde_json::json!({ "error": unclear.message, "candidates": unclear.candidates }),
+        )),
+    }
 }

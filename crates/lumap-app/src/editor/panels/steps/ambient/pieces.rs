@@ -50,7 +50,9 @@ pub(super) fn list(
             .inner_margin(egui::Margin::symmetric(8, 6))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                let label_id = name_and_brightness(ui, editor, piece, &mut edits);
+                let label = name_and_brightness(ui, editor, piece, &mut edits);
+                super::piece_menu::attach(&label, editor, &piece.id);
+                let label_id = label.id;
                 let open = when_and_actions(ui, a, piece, &parts, label_id, &mut edits);
                 if let Some(findings) = editor.ambient_lint.get(&piece.id) {
                     for f in findings {
@@ -66,18 +68,32 @@ pub(super) fn list(
     edits.apply(editor);
 }
 
-/// The first line: what the piece is, and how bright it shines.
+/// The first line: what the piece is, and how bright it shines. Returns the name, which
+/// carries the piece's right-click menu.
 fn name_and_brightness(
     ui: &mut egui::Ui,
     editor: &Editor,
     piece: &Piece,
     edits: &mut Edits,
-) -> egui::Id {
+) -> egui::Response {
     let name = format!("{}: {}", piece.surface, shows(editor, &piece.source));
     ui.horizontal(|ui| {
+        // The name keeps clear of the brightness slider laid out after it from the right: given
+        // the whole row, a long name ran under the slider, which then took the clicks (and
+        // right-clicks) aimed at the name.
+        let slider = ui.spacing().slider_width + ui.spacing().interact_size.x + 24.0;
+        let room = (ui.available_width() - slider).max(40.0);
         let label = ui
-            .add(egui::Label::new(name).truncate())
-            .on_hover_text(format!("Piece {}", piece.id));
+            .scope(|ui| {
+                ui.set_max_width(room);
+                ui.add(
+                    egui::Label::new(name)
+                        .truncate()
+                        .sense(egui::Sense::click()),
+                )
+            })
+            .inner
+            .on_hover_text(format!("Piece {}. Right-click for more.", piece.id));
         let mut pct = (piece.opacity * 100.0).round();
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let r = ui
@@ -95,7 +111,7 @@ fn name_and_brightness(
                 edits.commit_dim = true;
             }
         });
-        label.id
+        label
     })
     .inner
 }

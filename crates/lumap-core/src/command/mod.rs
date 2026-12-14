@@ -1,6 +1,7 @@
 //! Canonical command and query protocol shared by UI buttons, Command Palette, keyboard
 //! shortcuts, Lab HTTP, Phone Remote, OSC/MIDI, MCP tools, Assistant, and automation rules.
 
+use crate::companion::ambient::{AmbientRequest, PieceWhat};
 use crate::params::ParamValue;
 use crate::project::{Overlay, RoomEffect};
 use schemars::JsonSchema;
@@ -213,6 +214,13 @@ pub enum Command {
     },
     /// Toggle the Ambient scene on or off the wall.
     ToggleAmbient,
+    /// Put up a whole atmosphere (by its name, such as "Warm room" or `calm_night`) in place of
+    /// the ambient scene, as one undo step. Refused while a show has the room, like any other
+    /// change to the ambient scene.
+    ApplyAtmosphere {
+        /// The atmosphere's name or id, any case.
+        preset: String,
+    },
     /// Launch the built-in Room Breaker arcade session.
     PlayRoomBreaker,
     /// Exit the built-in Room Breaker session.
@@ -257,6 +265,89 @@ pub enum Command {
         old: String,
         /// New surface id.
         new: String,
+    },
+    /// Set what the people in the room call a surface ("the shelf"), replacing its nicknames.
+    SetSurfaceNicknames {
+        /// Surface id.
+        surface: String,
+        /// Its nicknames; empty clears them.
+        nicknames: Vec<String>,
+    },
+    /// Put something up in the ambient scene: a widget ("clock"), a look, a 3D illusion
+    /// ("globe") or a soundscape, on a place named by id, nickname, "surface N" or position
+    /// ("the wall in front"). Read the `ambient` query first for the names.
+    AmbientAddPiece {
+        /// What to put up.
+        what: PieceWhat,
+        /// Where.
+        place: String,
+        /// Which part of the place ("middle", "top left", "whole"); widgets find a spot alone.
+        #[serde(default)]
+        zone: Option<String>,
+    },
+    /// Take ambient pieces down: by piece id, by what they show ("clock"), or all on a place.
+    AmbientRemovePiece {
+        /// Piece id.
+        #[serde(default)]
+        piece: Option<String>,
+        /// What it shows.
+        #[serde(default)]
+        shows: Option<String>,
+        /// Every piece on this place.
+        #[serde(default)]
+        place: Option<String>,
+        /// Take every match instead of asking which.
+        #[serde(default)]
+        all: bool,
+    },
+    /// Show something else on an ambient piece, keeping its place.
+    AmbientReplacePiece {
+        /// Piece id.
+        #[serde(default)]
+        piece: Option<String>,
+        /// What it shows now.
+        #[serde(default)]
+        shows: Option<String>,
+        /// The place it is on.
+        #[serde(default)]
+        place: Option<String>,
+        /// What to show instead.
+        what: PieceWhat,
+    },
+    /// Move an ambient piece to another place.
+    AmbientMovePiece {
+        /// Piece id.
+        #[serde(default)]
+        piece: Option<String>,
+        /// What it shows.
+        #[serde(default)]
+        shows: Option<String>,
+        /// The place it is on.
+        #[serde(default)]
+        place: Option<String>,
+        /// Where to.
+        to: String,
+        /// Which part of the new place.
+        #[serde(default)]
+        zone: Option<String>,
+    },
+    /// Switch an ambient piece on or off, or keep it to parts of the day.
+    AmbientSetPiece {
+        /// Piece id.
+        #[serde(default)]
+        piece: Option<String>,
+        /// What it shows.
+        #[serde(default)]
+        shows: Option<String>,
+        /// The place it is on.
+        #[serde(default)]
+        place: Option<String>,
+        /// On or off.
+        #[serde(default)]
+        visible: Option<bool>,
+        /// Day parts ("morning", "evening"); empty is all day.
+        #[serde(default)]
+        day_parts: Option<Vec<String>>,
     },
     /// Apply a built-in look onto `surface` (or all surfaces when `None`).
     ApplyLook {
@@ -308,6 +399,9 @@ pub enum Query {
     StageState,
     /// Mapped surfaces and warps.
     Surfaces,
+    /// The ambient scene in plain words: its pieces, the room's surfaces (id, name, nicknames,
+    /// number, position, size) and what can be put up.
+    Ambient,
     /// Cue list and active playback transport.
     Cues,
     /// AI Companion legibility zones and safe spots.
@@ -344,6 +438,67 @@ pub struct CommandEnvelope {
     /// Optional correlation id grouping multiple commands into one batch.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub batch_id: Option<String>,
+}
+
+impl Command {
+    /// The ambient-scene request an `ambient_*` command stands for.
+    #[must_use]
+    pub fn ambient_request(&self) -> Option<AmbientRequest> {
+        Some(match self.clone() {
+            Self::AmbientAddPiece { what, place, zone } => {
+                AmbientRequest::Put { what, place, zone }
+            }
+            Self::AmbientRemovePiece {
+                piece,
+                shows,
+                place,
+                all,
+            } => AmbientRequest::Remove {
+                piece,
+                shows,
+                place,
+                all,
+            },
+            Self::AmbientReplacePiece {
+                piece,
+                shows,
+                place,
+                what,
+            } => AmbientRequest::Replace {
+                piece,
+                shows,
+                place,
+                what,
+            },
+            Self::AmbientMovePiece {
+                piece,
+                shows,
+                place,
+                to,
+                zone,
+            } => AmbientRequest::Move {
+                piece,
+                shows,
+                place,
+                to,
+                zone,
+            },
+            Self::AmbientSetPiece {
+                piece,
+                shows,
+                place,
+                visible,
+                day_parts,
+            } => AmbientRequest::Set {
+                piece,
+                shows,
+                place,
+                visible,
+                day_parts,
+            },
+            _ => return None,
+        })
+    }
 }
 
 impl CommandEnvelope {

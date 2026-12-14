@@ -19,6 +19,7 @@ pub fn dialogs(
     state: &mut PanelState,
     actions: &mut Actions,
 ) {
+    super::steps::game_kit::dialog(ctx, editor, state, actions);
     if let Some(auto) = editor.recovery.clone() {
         #[derive(Clone)]
         struct CachedAge {

@@ -1,33 +1,51 @@
 //! Live ambient wall widgets (`ambient-widgets`): Timer & Pomodoro, Countdown, Moon & sun,
-//! Photo frame, Quote of the day, To-do list, Message board, and Local Weather.
+//! Photo frame, Quote of the day, To-do list, Message board and Local Weather, and the room
+//! and studio widgets: Audio scope ([`media`]), Habit grid, Day agenda and Status tiles
+//! ([`productivity`]), System HUD ([`telemetry`]), Breath pacer ([`wellness`]) and Kinetic
+//! lyrics ([`media`], [`lyrics`]).
 //!
 //! All widgets default strictly to local computation/assets (clock, local files, phone remote
-//! messages) unless `allow_internet` is explicitly enabled on internet-capable widgets.
+//! messages, the beat bus, this computer's own readings) unless `allow_internet` is explicitly
+//! enabled on internet-capable widgets (only the weather).
 //!
 //! A widget is light on a dark wall: it never draws a plate or a box behind itself, only its
 //! strokes, glyphs and photos, so where it is clear the wall stays dark. Words are fitted to
 //! their boxes ([`layout`]): wrapped, shrunk and trimmed so nothing runs off the widget, in the
-//! usual shape or the wide one.
+//! usual shape or the wide one. Most redraw once a second; the moving ones faster (see
+//! [`redraw_rate`]).
 
+pub mod agenda;
 mod draw;
 mod files;
+pub mod habit;
 mod kinds;
 pub mod layout;
+mod live;
+pub mod lyrics;
+pub mod media;
+pub mod productivity;
+mod source;
+pub mod telemetry;
 #[cfg(test)]
 mod tests;
+pub mod weather;
+pub mod wellness;
+mod words;
 
 use crate::room_light::LightAdaptation;
 use crate::status::canvas::{Canvas, Ink, Rgb};
-use crate::{Frame, FrameSource};
+use crate::Frame;
 use ab_glyph::FontRef;
-use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind, WidgetStyle};
-use std::sync::Arc;
+use lumap_core::project::{WidgetConfig, WidgetKind, WidgetStyle};
+use lumap_core::sun::SunLocation;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub use kinds::{
     countdown, moon_phase, pomodoro, quote_for_day, todo_items, weather, Countdown, MoonPhase,
     Pomodoro, Weather,
 };
+pub use live::{FpsMeter, TrackInfo, WidgetLive, LEVELS};
+pub use source::WidgetSource;
 
 /// Standard panel dimensions (`448 x 288`, crisp for mapped wall surfaces and thumbnails).
 pub const WIDGET_SIZE: (u32, u32) = (448, 288);
@@ -55,6 +73,9 @@ pub struct WidgetTime {
     pub unix: i64,
     /// The local time zone's offset from UTC, in seconds.
     pub utc_offset: i32,
+    /// Where the show is (the Ambient scene's location), for sunrise and sunset; `None`
+    /// guesses from the time zone.
+    pub place: Option<SunLocation>,
 }
 
 impl WidgetTime {
@@ -69,7 +90,23 @@ impl WidgetTime {
             timer,
             unix,
             utc_offset: crate::live_input::localtime::utc_offset(),
+            place: None,
         }
+    }
+
+    /// The same moment, at `place`.
+    #[must_use]
+    pub const fn at(mut self, place: Option<SunLocation>) -> Self {
+        self.place = place;
+        self
+    }
+
+    /// Where sunrise and sunset are worked out for: the show's place, or a guess from the
+    /// time zone when none was given.
+    #[must_use]
+    pub fn sun_place(&self) -> SunLocation {
+        self.place
+            .unwrap_or_else(|| SunLocation::from_utc_offset(self.utc_offset))
     }
 
     /// A fixed moment for previews and tests: 9 June 2026, 21:00 UTC, four minutes into a timer.
@@ -80,6 +117,7 @@ impl WidgetTime {
             timer: 240.0,
             unix: 1_781_038_800,
             utc_offset: 0,
+            place: None,
         }
     }
 }
@@ -196,7 +234,8 @@ fn draw_style(canvas: &mut Canvas, cfg: &WidgetConfig, b: &Boxes, look: &Look) {
 }
 
 /// Renders one widget frame at `width x height`, as it is at `time`, in a room `light` adapts
-/// to. Text needs `font`; without one only the shapes are drawn.
+/// to. Text needs `font`; without one only the shapes are drawn. Nothing live is known: no
+/// music, no track, no readings (see [`render_widget_frame_live`]).
 #[must_use]
 pub fn render_widget_frame(
     cfg: &WidgetConfig,
@@ -205,6 +244,29 @@ pub fn render_widget_frame(
     time: &WidgetTime,
     light: Option<LightAdaptation>,
     font: Option<&FontRef<'_>>,
+) -> Frame {
+    render_widget_frame_live(
+        cfg,
+        width,
+        height,
+        time,
+        light,
+        font,
+        &WidgetLive::default(),
+    )
+}
+
+/// [`render_widget_frame`] with what the music, the media session and the computer are doing.
+/// The brightest light is held under `0.88` of the widget's `peak`.
+#[must_use]
+pub fn render_widget_frame_live(
+    cfg: &WidgetConfig,
+    width: u32,
+    height: u32,
+    time: &WidgetTime,
+    light: Option<LightAdaptation>,
+    font: Option<&FontRef<'_>>,
+    live: &WidgetLive,
 ) -> Frame {
     let (w, h) = (width.max(64), height.max(64));
     let mut canvas = Canvas::new(w, h);
@@ -241,36 +303,67 @@ pub fn render_widget_frame(
         look,
         time,
         font,
+        live,
     };
     match cfg.kind {
         WidgetKind::TimerPomodoro => draw::timer(&mut ctx),
         WidgetKind::Countdown => draw::countdown(&mut ctx),
         WidgetKind::MoonSun => draw::moon_sun(&mut ctx),
         WidgetKind::PhotoFrame => draw::photos(&mut ctx),
-        WidgetKind::QuoteOfDay => draw::quote(&mut ctx),
-        WidgetKind::TodoList => draw::todo(&mut ctx),
-        WidgetKind::MessageBoard => draw::message(&mut ctx),
-        WidgetKind::WeatherLocal => draw::weather(&mut ctx),
+        WidgetKind::QuoteOfDay => words::quote(&mut ctx),
+        WidgetKind::TodoList => words::todo(&mut ctx),
+        WidgetKind::MessageBoard => words::message(&mut ctx),
+        WidgetKind::WeatherLocal => words::weather(&mut ctx),
+        WidgetKind::AudioScope => match cfg.mode_name() {
+            "radial" => media::radial(&mut ctx),
+            "oscilloscope" => media::oscilloscope(&mut ctx),
+            "vu" => media::vu(&mut ctx),
+            _ => media::vinyl(&mut ctx),
+        },
+        WidgetKind::HabitGrid => productivity::habit_grid(&mut ctx),
+        WidgetKind::DayAgenda => productivity::day_agenda(&mut ctx),
+        WidgetKind::SystemHud => telemetry::system_hud(&mut ctx),
+        WidgetKind::StatusTiles => productivity::status_tiles(&mut ctx),
+        WidgetKind::BreathPacer => wellness::breath_pacer(&mut ctx),
+        WidgetKind::KineticType => media::kinetic(&mut ctx),
     }
-    canvas.into_frame(0.88)
+    let peak = if cfg.peak.is_finite() {
+        cfg.peak.clamp(0.05, 1.0)
+    } else {
+        1.0
+    };
+    canvas.into_frame(0.88 * peak)
 }
 
 /// A widget as it looks at work, for library tiles and gallery thumbnails: drawn with the
-/// panel font at [`WidgetTime::sample`].
+/// panel font at [`WidgetTime::sample`], with a song playing and a busy computer.
 #[must_use]
 pub fn preview_frame(cfg: &WidgetConfig, width: u32, height: u32) -> Frame {
     let font = crate::banner::font();
-    render_widget_frame(
+    render_widget_frame_live(
         cfg,
         width,
         height,
         &WidgetTime::sample(),
         None,
         font.as_ref(),
+        &WidgetLive::sample(),
     )
 }
 
-/// How often a widget redraws: once a second, but fifteen times a second while a photo fades
+/// Frames a second a widget draws: the music and the breath move smoothly, lyrics a dozen
+/// times a second, the HUD twice, every other widget once.
+#[must_use]
+pub fn redraw_rate(cfg: &WidgetConfig) -> f64 {
+    match cfg.kind {
+        WidgetKind::AudioScope | WidgetKind::BreathPacer => 24.0,
+        WidgetKind::KineticType => 12.0,
+        WidgetKind::SystemHud => 2.0,
+        _ => 1.0,
+    }
+}
+
+/// When a widget redraws: at [`redraw_rate`], but fifteen times a second while a photo fades
 /// into the next.
 fn redraw_key(cfg: &WidgetConfig, t: f64) -> i64 {
     if cfg.kind == WidgetKind::PhotoFrame {
@@ -279,100 +372,10 @@ fn redraw_key(cfg: &WidgetConfig, t: f64) -> i64 {
             return (t * 15.0).floor() as i64;
         }
     }
-    t.floor() as i64 * 15
-}
-
-/// Live [`FrameSource`] rendering [`WidgetConfig`].
-pub struct WidgetSource {
-    config: WidgetConfig,
-    font: Option<FontRef<'static>>,
-    light: Option<LightAdaptation>,
-    /// Seconds the timer has run since its last reset.
-    timer: f64,
-    /// The frame-clock time last seen, to advance the timer by.
-    last_t: Option<f64>,
-    last_key: Option<i64>,
-    cached: Option<Arc<Frame>>,
-}
-
-impl WidgetSource {
-    /// Creates a new widget source rendered at [`widget_size`].
-    #[must_use]
-    pub fn new(config: WidgetConfig) -> Self {
-        Self {
-            config,
-            font: crate::banner::font(),
-            light: None,
-            timer: 0.0,
-            last_t: None,
-            last_key: None,
-            cached: None,
-        }
-    }
-
-    /// Seconds the timer has run since its last reset.
-    #[must_use]
-    pub fn timer(&self) -> f64 {
-        self.timer
-    }
-
-    /// Moves the timer on to frame-clock time `t`, unless it is paused. A jump back in time
-    /// (a show restarted) or of more than a minute (a stall) does not count.
-    fn advance(&mut self, t: f64) {
-        if let Some(last) = self.last_t {
-            let dt = t - last;
-            if !self.config.paused && (0.0..=60.0).contains(&dt) {
-                self.timer += dt;
-            }
-        }
-        self.last_t = Some(t);
-    }
-}
-
-impl FrameSource for WidgetSource {
-    fn frame(&mut self, t: f64) -> Option<Arc<Frame>> {
-        self.advance(t);
-        let key = redraw_key(&self.config, t);
-        if self.last_key != Some(key) || self.cached.is_none() {
-            self.last_key = Some(key);
-            let (w, h) = widget_size(&self.config);
-            let time = WidgetTime::now(t, self.timer);
-            let frame =
-                render_widget_frame(&self.config, w, h, &time, self.light, self.font.as_ref());
-            self.cached = Some(Arc::new(frame));
-        }
-        self.cached.clone()
-    }
-
-    fn is_live(&self) -> bool {
-        true
-    }
-
-    fn configure(&mut self, kind: &SourceKind) {
-        if let SourceKind::Widget(cfg) = kind {
-            if &self.config != cfg {
-                if cfg.reset != self.config.reset {
-                    self.timer = 0.0;
-                }
-                self.config = cfg.clone();
-                self.cached = None;
-            }
-        }
-    }
-
-    fn set_room_light(&mut self, adapt: Option<LightAdaptation>) {
-        if self.light != adapt {
-            self.light = adapt;
-            self.cached = None;
-        }
-    }
-
-    fn rests(&self) -> bool {
-        true
-    }
-
-    fn rest(&mut self, t: f64) {
-        // The timer keeps time while nothing shows it.
-        self.advance(t);
+    let rate = redraw_rate(cfg);
+    if rate > 1.0 {
+        (t * rate).floor() as i64
+    } else {
+        t.floor() as i64 * 15
     }
 }

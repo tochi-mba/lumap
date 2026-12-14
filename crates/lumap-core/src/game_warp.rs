@@ -221,7 +221,7 @@ pub fn build_baked_warp_manifest(project: &Project) -> BakedWarpManifest {
 }
 
 fn surface_stage_quad(project: &Project, s: &Surface) -> Option<[Vec2; 4]> {
-    if project.game.surface_id.is_some() {
+    if project.game_surface().is_some() {
         return Some([
             Vec2::new(0.0, 0.0),
             Vec2::new(1.0, 0.0),
@@ -275,10 +275,8 @@ fn rasterize_output_surfaces(
         .iter()
         .filter(|s| s.visible && s.output == output_id)
     {
-        if let Some(only) = &project.game.surface_id {
-            if &s.id != only {
-                continue;
-            }
+        if project.game_surface().is_some_and(|only| only != s.id) {
+            continue;
         }
         let Some(stage_q) = surface_stage_quad(project, s) else {
             continue;

@@ -78,6 +78,9 @@ impl Project {
                 if let SourceKind::Widget(w) = &s.kind {
                     return w.param(rest);
                 }
+                if matches!(s.kind, SourceKind::Clock { .. }) {
+                    return super::clockface::clock_param(&s.kind, rest);
+                }
                 match (rest, &s.kind) {
                     (
                         ["speed"],
@@ -284,6 +287,13 @@ impl Project {
                 }
                 if let SourceKind::Widget(w) = &mut s.kind {
                     return match w.apply(rest, &patch.value) {
+                        Some(true) => Ok(()),
+                        Some(false) => Err(bad()),
+                        None => Err(unknown()),
+                    };
+                }
+                if matches!(s.kind, SourceKind::Clock { .. }) {
+                    return match super::clockface::apply_clock(&mut s.kind, rest, &patch.value) {
                         Some(true) => Ok(()),
                         Some(false) => Err(bad()),
                         None => Err(unknown()),

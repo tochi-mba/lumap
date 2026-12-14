@@ -188,6 +188,21 @@ impl Command {
                 auth_scope: AuthScope::ExternalControl,
                 camera_sensitive: false,
             },
+            Self::ApplyAtmosphere { preset } => CommandMeta {
+                id: "ambient.atmosphere",
+                title: "Apply atmosphere",
+                shortcut: None,
+                says: format!("put up the {preset} atmosphere"),
+                place: Some("Show"),
+                // As for the ambient pieces: allowed live (an always-on room is live all day),
+                // and the editor refuses it while a show has the room.
+                live_policy: LivePolicy::Allowed,
+                live_refusal: None,
+                undo_mode: UndoMode::Undoable,
+                risk: Risk::StageVisible,
+                auth_scope: AuthScope::ExternalControl,
+                camera_sensitive: false,
+            },
             Self::PlayRoomBreaker => CommandMeta {
                 id: "game.play_room_breaker",
                 title: "Play Room Breaker",
@@ -305,6 +320,28 @@ impl Command {
                 auth_scope: AuthScope::LocalUi,
                 camera_sensitive: false,
             },
+            Self::SetSurfaceNicknames { surface, nicknames } => CommandMeta {
+                id: "map.surface_nicknames",
+                title: "Set surface nicknames",
+                shortcut: None,
+                says: if nicknames.is_empty() {
+                    format!("clear the nicknames of {surface}")
+                } else {
+                    format!("call {surface} {}", nicknames.join(", "))
+                },
+                place: Some("Map"),
+                live_policy: LivePolicy::AllowedWhenWallFree,
+                live_refusal: Some("A show is running: wait for it to end to rename the surfaces."),
+                undo_mode: UndoMode::Undoable,
+                risk: Risk::Safe,
+                auth_scope: AuthScope::ExternalControl,
+                camera_sensitive: false,
+            },
+            Self::AmbientAddPiece { .. }
+            | Self::AmbientRemovePiece { .. }
+            | Self::AmbientReplacePiece { .. }
+            | Self::AmbientMovePiece { .. }
+            | Self::AmbientSetPiece { .. } => ambient_meta(self),
             Self::ApplyLook { look, surface } => CommandMeta {
                 id: "content.apply_look",
                 title: "Apply look",
@@ -455,6 +492,111 @@ impl Command {
                 camera_sensitive: true,
             },
         }
+    }
+}
+
+/// What an `ambient_*` command says: the request in a line, before its names are resolved.
+fn ambient_meta(cmd: &Command) -> CommandMeta {
+    let (id, title, says) = match cmd {
+        Command::AmbientAddPiece { what, place, .. } => (
+            "ambient.add_piece",
+            "Put up an ambient piece",
+            format!("put {} on {place}", what_in_words(what)),
+        ),
+        Command::AmbientRemovePiece {
+            piece,
+            shows,
+            place,
+            ..
+        } => (
+            "ambient.remove_piece",
+            "Take down an ambient piece",
+            format!(
+                "take down {}",
+                which_in_words(piece.as_deref(), shows.as_deref(), place.as_deref())
+            ),
+        ),
+        Command::AmbientReplacePiece {
+            piece,
+            shows,
+            place,
+            what,
+        } => (
+            "ambient.replace_piece",
+            "Replace an ambient piece",
+            format!(
+                "show {} on {}",
+                what_in_words(what),
+                which_in_words(piece.as_deref(), shows.as_deref(), place.as_deref())
+            ),
+        ),
+        Command::AmbientMovePiece {
+            piece,
+            shows,
+            place,
+            to,
+            ..
+        } => (
+            "ambient.move_piece",
+            "Move an ambient piece",
+            format!(
+                "move {} to {to}",
+                which_in_words(piece.as_deref(), shows.as_deref(), place.as_deref())
+            ),
+        ),
+        Command::AmbientSetPiece {
+            piece,
+            shows,
+            place,
+            ..
+        } => (
+            "ambient.set_piece",
+            "Set an ambient piece",
+            format!(
+                "set {}",
+                which_in_words(piece.as_deref(), shows.as_deref(), place.as_deref())
+            ),
+        ),
+        _ => ("ambient.piece", "Ambient piece", String::new()),
+    };
+    CommandMeta {
+        id,
+        title,
+        shortcut: None,
+        says,
+        place: Some("Show"),
+        // The scene is the one thing that may change while live (an always-on room is live all
+        // day); the editor refuses it while a show has the room.
+        live_policy: LivePolicy::Allowed,
+        live_refusal: None,
+        undo_mode: UndoMode::Undoable,
+        risk: Risk::StageVisible,
+        auth_scope: AuthScope::ExternalControl,
+        camera_sensitive: false,
+    }
+}
+
+fn what_in_words(what: &crate::companion::ambient::PieceWhat) -> String {
+    [
+        &what.widget,
+        &what.look,
+        &what.illusion,
+        &what.soundscape,
+        &what.name,
+    ]
+    .into_iter()
+    .flatten()
+    .next()
+    .map_or_else(|| "something".to_string(), |n| format!("the {n}"))
+}
+
+fn which_in_words(piece: Option<&str>, shows: Option<&str>, place: Option<&str>) -> String {
+    match (piece, shows, place) {
+        (Some(id), _, _) => format!("piece {id}"),
+        (None, Some(s), Some(p)) => format!("the {s} on {p}"),
+        (None, Some(s), None) => format!("the {s}"),
+        (None, None, Some(p)) => format!("what is on {p}"),
+        (None, None, None) => "a piece".into(),
     }
 }
 
