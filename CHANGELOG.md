@@ -6,138 +6,74 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
-### Changed
-
-- The platforms table no longer says forty-five built-in looks; `cargo xtask check-docs` now also checks the counts in `docs/platforms.json`.
-
-- The site's FAQ opens on newcomer questions, and the docs page's troubleshooting block covers the five most common operator problems.
-
-- A wide-angle camera's bend is taken out before the wall and Square to object fit their planes; a glare spot a second camera saw clean is no longer listed as a scan trouble.
-
-- Audio-reactive looks and the Audio scope now flash on a listened song's own beats, the same beats the room effects use, instead of guessing from the level meter.
-
-- A widget shows a photo or file the moment it has been read, rather than at its next redraw.
-
-- Room Breaker now plays behind a shared room-game interface; the arcade banner and Game Mode card show whichever built-in game is running.
-
-- The Unity starter's example stage.json is version 2 (roles, flat corners, masks, controller, room features).
-
-- Suggest blends in Rig's right panel is greyed out until two projectors are placed, and says why.
-- **The to-do list knows more by itself.** `scripts/todo.py` reads the list from `origin/main`
-  (`sync` fetches it) instead of a local `main` that went stale, so finished tasks stop showing
-  as open. A claim ends by itself once its branch is merged or gone, `prune` drops the ones left
-  behind, and a task that another unmerged branch already deletes shows as `being finished on
-  <branch>`, which is how work in the cloud or on another machine is seen. `list` says what a
-  task waits for and counts each state, `list --mine` shows what you hold, a new `later` status
-  parks a task that `next` must not hand out, `set` changes a priority, status, area or title,
-  `note` leaves a dated line on a task, and `check` refuses near-twin areas.
+## [0.14.0] - 2026-12-14
 
 ### Added
 
 - `cargo xtask check-docs` reports, with file and line, any interface name in italic or bold in the docs or the site that no longer exists in the code, keyboard tables that disagree with the app's cheat sheet, and the old step names.
-
 - `docs/STYLE.md` (how to write a lumap docs page) and `docs/glossary.md` (61 terms, one word per thing).
-
 - `docs/troubleshooting.md`, organised by what you see, with the exact messages lumap shows and how to get help, and `docs/requirements.md` (no measured performance numbers yet).
-
 - Each controller card has its own "Centre" button that measures that pad's stick rest while the others keep playing. It shows the rest it keeps, and "Forget centre" drops a bad one, such as a rest another pad left on its slot.
-
 - A DualSense or DualShock 4 with no DS4Windows, on the cable or Bluetooth, is its own controller with sticks, buttons, battery and rumble. With several Sony pads, each gets its own light bar. Not yet tried on a real pad.
-
 - The haptic clip studio edits keyframes (add, drag, delete, ease) and saves clips by name with the show.
-
 - Controllers report their gyro and accelerometer. A new "Controller shaken" rule trigger fires when the show remote is shaken, and "Tilt the controller to steer" (`/game/tilt`) lets tilting a pad steer the game. Xbox pads say they have no motion sensors.
-
 - Go live checks what each scanned projector shows against its scan (light spilling into a blend's soft edge, into gaps, onto pale paint, or thin lines out of focus).
-
 - The renderer can turn off the projector's light where a side camera sees somebody in the beam (eye-safe beam dimming), the GPU and the reference renderer alike. Nothing switches it on yet: the camera toggle comes next.
-
 - Room Breaker's difficulty (Chill, Normal, Arcade) can be picked from the phone remote's Game page, and every phone shows the current one; game-pad and guest links may change it, and no other game setting.
-
 - The phone remote can serve itself over https as well, through a certificate lumap makes on this machine for its own addresses (the key never leaves it). The app does not open that door yet, so phones still see plain http until the QR link follows.
-
 - A 'Move the looks with music from other apps' switch on the Music card: audio-reactive looks follow Spotify or a browser through the computer's sound meter even with no Now Playing widget on the wall (`/music/outside`).
-
 - A 'Flash on tile alerts' switch for the room lamp (`/lightbar/tile_alert`), so a Status tile like 'Lamp: On' no longer has to flash the lamp every time a light is switched on.
-
 - With extra cameras on, the camera-moved notice says what moved: the projector shifted, the main or a side camera was bumped, or only the daylight changed.
-
 - While the ambient scene is up, lumap checks each scanned projector every few minutes (a short white, then black): a small slide moves the surfaces back onto the room by itself, and a big one stops the pieces it carried and asks to Re-fit, Redesign or Ignore. Not yet tried on a real rig.
-
 - Design's Library now offers every room widget: Audio scope, Habit grid, Day agenda, System HUD, Status tiles, Breath pacer and Kinetic lyrics join the other live widgets.
-
 - Plasma, Disco floor and Laser lissajous move with the music as soon as they are placed, and their Library tiles carry a small note that says so.
-
 - Other cameras can film each take next to the show's camera, each into its own `<show> - take NN - <camera>.mp4`. An optional half-second projector flash at the start of a take, never while a show is running, lines their films up.
-
 - An action camera's own 1080p clip can be pulled off its SD card next to the last take ("Pull 1080p SD card clip"). It runs in the background and is lined up by the flash. Proven only against a fake camera so far.
-
 - The beat cut cuts across a take's cameras. Each camera's pieces are trimmed at the bar plus that camera's flash offset, and the takes browser shows each camera's offset, or "no flash found", next to its Wide tick.
-
 - Light Chase, a second built-in room game: chase a light across your mapped surfaces while the controller buzzes harder as you close in; a second pad races you. Pick it from the Game Mode card, the command palette, or the phone remote.
-
 - Game sounds can play on the controller's own speaker (Game Mode card, Game sounds: Controller (USB only)); the pad must be plugged in by USB.
-
 - The room effect's Tint, paint's Colour and the room edges' Line colour have the colour right-click menu: Reset colour (back to white, one undo step) and Copy colour's OSC paths.
 
-- Every extra camera has its own Rotate, Mirror, live picture and measured lag in Setup. Scans with several cameras pace each camera by its own measured lag, take the median of several frames, and turn careful together; Pre-Flight wakes the extra cameras.
-- *Place by light* lights the main camera's blind spots and judges the new camera from a real check. Walkaround refuses a photo from the same spot, scans from a new spot, fuses the spots and saves them with the show.
-- Action camera Wi-Fi in Setup and the Studio lists adapters and cameras and joins only on a click, after saying what it cuts off.
+### Changed
+
+- The platforms table no longer says forty-five built-in looks; `cargo xtask check-docs` now also checks the counts in `docs/platforms.json`.
+- The site's FAQ opens on newcomer questions, and the docs page's troubleshooting block covers the five most common operator problems.
+- A wide-angle camera's bend is taken out before the wall and Square to object fit their planes; a glare spot a second camera saw clean is no longer listed as a scan trouble.
+- Audio-reactive looks and the Audio scope now flash on a listened song's own beats, the same beats the room effects use, instead of guessing from the level meter.
+- A widget shows a photo or file the moment it has been read, rather than at its next redraw.
+- Room Breaker now plays behind a shared room-game interface; the arcade banner and Game Mode card show whichever built-in game is running.
+- The Unity starter's example stage.json is version 2 (roles, flat corners, masks, controller, room features).
+- Suggest blends in Rig's right panel is greyed out until two projectors are placed, and says why.
 
 ### Fixed
 
 - The manual's Keyboard section and the site's shortcut table now list every key the app's own list has, grouped as the app groups them. Pages that still sent you to the Setup, Map, Content or Show step now name the workspace and card.
-
 - The ambient guide, the weather widget's hover text and its code comment now say exactly what is sent: the place's name to Open-Meteo's geocoding service, then the coordinates (three decimals) to its forecast service.
-
 - The ambient guide uses the app's labels (Digits, Oscilloscope ribbon, Box 4-4-4-4, Coherent 5.5-5.5) and says which pieces a style pack restyles.
-
 - The AI companion's view outlines a blocked surface by its own shape, so a tilted or curved surface no longer marks the bare wall around it as off-limits.
-
 - Painting with light no longer breaks the line where you paint over your own paint: the pen reads the paint's own canvas and carries on across places the projector's white blinds the camera.
-
 - Trimming a phone's black bars no longer throws the scan away, and a scan keeps its second camera's view after a close-up, a shift or a turn.
-
 - An MCP client's `lumap_preview` waiting on a busy editor no longer holds up the phone remote: phones, the live connection and the companion API keep being answered while it waits.
-
 - Over plain http the phone remote no longer shows a Hold to talk button that cannot hear; where lumap also serves the secure page, the Ask tab offers it instead.
-
 - The room lamp's Paced breath follows a Breath pacer only while it is really on the wall (the ambient scene up, within the piece's hours), and says under the chip whether it follows the pacer or its own 5.5 s breath.
-
 - Retry camera in Pre-Flight opens afresh the camera actually in use, even when no camera was picked, so a frozen phone webcam comes back without unplugging it or restarting lumap.
-
 - A Main-role Wi-Fi action camera keeps its adapter binding, so on a computer with two Wi-Fi adapters its stream and keep-alive go out of the right one.
-
 - A calendar file with an absurd number in it (a duration of billions of weeks, a repeat every 9 quintillion years) no longer crashes or confuses the Day agenda; the bad line is ignored.
-
 - `lumap render` waits for a Photo frame's photos and for To-do, Day agenda and lyrics files before it draws, instead of drawing the widget's placeholder.
-
 - A camera or show name containing a tab, a line break or a Windows device name (CON, NUL, COM1...) no longer stops a multi-camera take's file from opening.
-
 - The Unity Built-in baked warp shader reads the 16-bit warp at full precision on low-precision GPUs.
-
 - Every colour picker's copy button now shows a small clipboard instead of an empty box.
-
 - A Stage dock card can be picked up by its lower edge: the card row's scroll bar sits under the cards instead of over them.
-
 - Removing one of Mote's waypoints or resetting its path no longer leaves its leaps on the wrong stretch: it keeps leaping between ledges, not along them.
-
 - The top bar's controls no longer draw over the workspace tabs. Master, Ambient sound, Ctrl+K and the rest appear only when there is really room left for them, where a recording pill, Push to wall or a long projector name used to push them onto Interactive and Perform.
-
-- A new version is published without waiting for the macOS build. The Mac is not released yet, and a shortage of GitHub macOS runners left 0.13.0 unpublished though every check had passed.
-
-- An update stops everything running from lumap's folder before it replaces files: lumap,
-  the ffmpeg and Python it brings, and a lumap that starts itself again while it closes. Until
-  everything is gone it keeps looking, so the Windows Restart Manager, which once left CI's
-  update test hanging, has nothing left to close. That test now gives each installer two
-  minutes. One that runs longer fails the test and prints its log, lumap's log and every
-  program started during the test.
-- Opening a projector for *Place by light* no longer starts the automatic "has the projector moved?" check, whose white covered the patches the new camera was being aimed at; the check waits until the projector is free.
-- An extra camera that fails, freezes or drops out no longer fails a scan; the scan says which camera it left out. Extra cameras' scans were paced as if they had no lag, and Walkaround made up depth.
 
 ## [0.13.0] - 2026-12-14
 
 ### Added
+
+- Every extra camera has its own Rotate, Mirror, live picture and measured lag in Setup. Scans with several cameras pace each camera by its own measured lag, take the median of several frames, and turn careful together; Pre-Flight wakes the extra cameras.
+- *Place by light* lights the main camera's blind spots and judges the new camera from a real check. Walkaround refuses a photo from the same spot, scans from a new spot, fuses the spots and saves them with the show.
+- Action camera Wi-Fi in Setup and the Studio lists adapters and cameras and joins only on a click, after saying what it cuts off.
 - **Unified Room Calibration Studio & Scan Isolation (Phase 4)**:
   - Unified `optical_scan_active()` isolation gating across scan patterns, outline alignment, controller beacon scans, glare checks, and close-up checks — suspending heavy panel trees, ambient light syncing, background sources, vision workers, companion updates, and 30fps caps during optical capture.
   - Added Step 0 Async Camera Pre-Flight checks (`Room Calibration Studio` modal with `Quick Scan` and `Verify & Refine` tracks), plain-English camera error recovery (`Busy by Zoom/OBS`, `Frozen USB`, `Wi-Fi offline` + Retry / Switch Cam / Manual 4-corner pin), and a 15-second warm-camera grace window (`camera_warm_until`) across Setup -> Scan transitions.
@@ -149,6 +85,15 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **Go-live check & MIDI Learn v2**: `F10` opens the same check as `Go live` (pressed again: go live), and the check now catches blackout, master at 0, missing media, ambient sound without a player, OSC/MIDI trouble, Eco and failed cameras. MIDI ports list themselves with one-click `Connect`; `Learn target` presets, `Fader from`/`Fader to` ranges, per-control range edits and a per-control `Forget`.
 
 ### Changed
+
+- **The to-do list knows more by itself.** `scripts/todo.py` reads the list from `origin/main`
+  (`sync` fetches it) instead of a local `main` that went stale, so finished tasks stop showing
+  as open. A claim ends by itself once its branch is merged or gone, `prune` drops the ones left
+  behind, and a task that another unmerged branch already deletes shows as `being finished on
+  <branch>`, which is how work in the cloud or on another machine is seen. `list` says what a
+  task waits for and counts each state, `list --mine` shows what you hold, a new `later` status
+  parks a task that `next` must not hand out, `set` changes a priority, status, area or title,
+  `note` leaves a dated line on a task, and `check` refuses near-twin areas.
 - **Walkaround says where to walk**: the next photo spot is given as walking directions (`Walk about 2 big steps to your left, aim the camera at the wall, then take the next photo`), and the room map draws the wall, rings the last photo spot and explains every mark in its legend.
 - **Scan results point at what they name**: found areas can be renamed in the list (the name becomes the surface's id), hovering or clicking a row rings it on the picture, trouble spots are counted in plain words (`2 too bright, 1 blurry`) with what to do about each, the cut-off edge is drawn, and the adjust step has a legend for its marks.
 - **Stage view & Wall Sim clarity**: each display on the Stage says which projector a click puts there, overlaps are labelled with their size (`Overlap 384x1080 px`), and the unplaced dock scrolls and accepts drags onto a display. Wall Sim's toggles have tooltips, `Lamp` is `Controller glow` and `Optics` is `Blur and shadows`, an `Options` button holds the presets that were right-click only, the touch simulator is off in Wipe, both wipe directions carry `BARE WALL` / `PROJECTED`, and the resize grip shows a resize cursor.
@@ -272,6 +217,16 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Audio-reactive looks move to music played in other apps while a Now Playing widget is on screen and lumap's own music is silent.
 
 ### Fixed
+
+- A new version is published without waiting for the macOS build. The Mac is not released yet, and a shortage of GitHub macOS runners left 0.13.0 unpublished though every check had passed.
+- An update stops everything running from lumap's folder before it replaces files: lumap,
+  the ffmpeg and Python it brings, and a lumap that starts itself again while it closes. Until
+  everything is gone it keeps looking, so the Windows Restart Manager, which once left CI's
+  update test hanging, has nothing left to close. That test now gives each installer two
+  minutes. One that runs longer fails the test and prints its log, lumap's log and every
+  program started during the test.
+- Opening a projector for *Place by light* no longer starts the automatic "has the projector moved?" check, whose white covered the patches the new camera was being aimed at; the check waits until the projector is free.
+- An extra camera that fails, freezes or drops out no longer fails a scan; the scan says which camera it left out. Extra cameras' scans were paced as if they had no lag, and Walkaround made up depth.
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
   - Fixed `quick_scan_room` to auto-place unplaced displays and `quick_room_effect` to open floating projector windows so room effects like `Snow that settles` appear immediately.
@@ -992,5 +947,6 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 Versions 0.7.1 and earlier are in [docs/changelog-archive.md](docs/changelog-archive.md).
 
-[Unreleased]: https://github.com/tochi-mba/lumap/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/tochi-mba/lumap/compare/v0.14.0...HEAD
+[0.14.0]: https://github.com/tochi-mba/lumap/compare/v0.13.0...v0.14.0
 [0.8.0]: https://github.com/tochi-mba/lumap/compare/v0.7.1...v0.8.0
