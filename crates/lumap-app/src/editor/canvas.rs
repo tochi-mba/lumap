@@ -247,6 +247,16 @@ impl CanvasState {
         );
     }
 
+    /// Centres the view on point `at` of the picture (0 to 1), zoomed in at least twice.
+    pub fn centre_on(&mut self, base: Rect, at: [f32; 2]) {
+        let zoom = self.zoom.max(2.0).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom = zoom;
+        self.pan = -EVec2::new(
+            (at[0] - 0.5) * base.width() * zoom,
+            (at[1] - 0.5) * base.height() * zoom,
+        );
+    }
+
     /// Zooms by `factor` keeping `anchor` (a screen position) fixed, given the current rect.
     pub fn zoom_at(&mut self, factor: f32, anchor: egui::Pos2, base: Rect) {
         let old = self.zoom;
@@ -360,6 +370,9 @@ pub fn show(
     state.base_rect = Some(base);
     if std::mem::take(&mut state.menu.zoom_pending) {
         state.zoom_to_selection(editor);
+    }
+    if let Some(at) = super::panels::steps::mask_pin_menu::take_jump(ui.ctx(), &output_id) {
+        state.centre_on(base, at);
     }
     let rect = view_rect(base, state.zoom, state.pan);
     state.last_rect = Some(rect);

@@ -28,7 +28,9 @@ Under it, the **Live trace** says what the rule did the last time its trigger ca
 when an action could not do what it asked. *Waiting: not triggered yet* means the trigger has
 not come. The **Cooldown** chips set how often the rule may fire at most. *Try it* runs the
 actions now, skipping the cooldown. *Edit* opens the three lane editors; in **AND IF** each check
-shows `[ok]` or `[no]` for the room as it is right now.
+shows `[ok]` or `[no]` for the room as it is right now. Right-click a rule's name or its live
+trace for *Try this rule now*, *Turn rule off* (or on), *Duplicate rule*, *Copy trace line* and
+*Delete this rule*; undo brings a deleted rule back.
 
 ## Triggers
 

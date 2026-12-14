@@ -46,7 +46,12 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   that keeps to a part of its surface to move it. Drag a chip onto the room: a clock or a bar
   becomes a new piece in a free, sharp part of the surface it lands on; a look replaces what
   the piece there shows; a sound is given to the piece there. A click on a chip drops it in
-  the middle of the picked piece's surface.
+  the middle of the picked piece's surface. Right-click a piece, on the canvas or on its card
+  under *Pieces on your wall*, for *Preview piece now* (the scene on the wall, the piece
+  picked), *Edit piece...* (it opens in the inspector), *Duplicate piece*, *Turn piece off* (or
+  on) and *Remove from ambient*, one undo step each. Right-click a Controller Lamp tile of the
+  Room Lamp for shade presets (*Warm 2700K*, *Cool Daylight*, *Neon Cyan*), *Sync with scene*
+  (Follow Show again), *Test rumble + flash* and *Extinguish* (Lamp Off).
 - **The piece inspector.** The picked piece opens under the canvas: *Piece visible*, *Piece
   backdrop*, *Piece blend*, *Bring forward* and *Send back* (its place in the stack), *Whole
   surface* for a piece in a part of one, *Piece sound* (silent, a built-in sound, or its own

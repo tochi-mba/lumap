@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use crate::editor::panels::steps::library_menu::{INSPECT, REMOVE};
 use crate::editor::Editor;
 use egui_kittest::kittest::Queryable;
 use lumap_core::project::demo_project;
@@ -122,7 +123,7 @@ fn content_in_the_show_opens_its_settings_or_is_removed_when_unused() {
     settle(&mut h);
     h.get_by_label("generator").click_secondary();
     settle(&mut h);
-    click(&mut h, "Remove");
+    click(&mut h, REMOVE);
     assert!(h.state().editor.project.source("generator").is_none());
     // Content a surface shows cannot be removed; its menu opens its settings.
     click(&mut h, "+ Add");
@@ -140,7 +141,7 @@ fn content_in_the_show_opens_its_settings_or_is_removed_when_unused() {
     settle(&mut h);
     h.get_by_label("clock").click_secondary();
     settle(&mut h);
-    click(&mut h, "Remove");
+    click(&mut h, REMOVE);
     assert!(
         h.state().editor.project.source("clock").is_some(),
         "Remove is disabled while a surface shows it"
@@ -151,7 +152,7 @@ fn content_in_the_show_opens_its_settings_or_is_removed_when_unused() {
     settle(&mut h);
     h.get_by_label("clock").click_secondary();
     settle(&mut h);
-    click(&mut h, "Settings");
+    click(&mut h, INSPECT);
     assert_eq!(
         h.state().editor.selection,
         Selection::Source("clock".into())

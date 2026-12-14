@@ -185,6 +185,7 @@ pub(super) fn drag(h: &mut Harness<'static, LumapApp>, from: egui::Pos2, to: egu
 
 mod a11y_tests;
 mod align_tests;
+mod ambient_rule_menu_tests;
 mod ambient_tests;
 mod ambient_widget_tests;
 mod batch4_tests;
@@ -205,9 +206,11 @@ mod lab_batch3_tests;
 mod lab_pill_tests;
 mod lamp_tests;
 mod layout_tests;
+mod library_menu_tests;
 mod looks_tests;
 mod map_tests;
 mod map_toolbar_tests;
+mod mask_pin_menu_tests;
 mod multicam_map_tests;
 mod music_tests;
 mod now_playing_tests;

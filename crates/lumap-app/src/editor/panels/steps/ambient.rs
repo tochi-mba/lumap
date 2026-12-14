@@ -14,6 +14,7 @@ use lumap_core::project::{
 };
 
 mod inspector;
+pub mod piece_menu;
 mod pieces;
 mod presence;
 mod room_canvas;

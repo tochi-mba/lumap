@@ -1,4 +1,5 @@
-//! Content library filters, source context menus, canvas drag-and-drop, and tests.
+//! Content library filters, the `+ Add` menu, canvas drag-and-drop, and tests. The tiles'
+//! right-click menu is in `library_menu.rs`.
 
 use super::super::super::canvas::CanvasState;
 use super::super::super::handles::{contains, handles, Mapping};
@@ -95,26 +96,6 @@ pub(super) fn grid(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
         add(ui);
     });
     ui.add_space(6.0);
-}
-
-/// Settings or removal for content in the show (the tile's right-click menu).
-pub(super) fn source_menu(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {
-    if ui.button("Settings").clicked() {
-        editor.selection = Selection::Source(id.to_string());
-        editor.extra_selected.clear();
-        ui.close();
-    }
-    let used = editor.project.source_in_use(id);
-    if ui
-        .add_enabled(!used, egui::Button::new("Remove"))
-        .on_disabled_hover_text("A surface or a room view still shows it")
-        .clicked()
-    {
-        let id = id.to_string();
-        editor.edit(|p| p.sources.retain(|s| s.id != id));
-        editor.reload_sources();
-        ui.close();
-    }
 }
 
 /// While a tile is dragged over the canvas, lights up the surface under the pointer; on release,

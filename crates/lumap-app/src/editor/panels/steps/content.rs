@@ -8,10 +8,11 @@ use super::super::super::{Editor, Selection};
 use super::super::{describe, Actions, PanelState};
 pub use super::content_drop::canvas_drop;
 pub(super) use super::content_drop::grid;
-use super::content_drop::{filters, header_add_menu, source_menu};
+use super::content_drop::{filters, header_add_menu};
 use super::content_previews::{look_preview, pattern_preview, tile_response};
 use super::content_widgets;
 pub use super::content_widgets::WidgetPreset;
+use super::library_menu::LibraryMenu;
 use eframe::egui::{self, RichText};
 use lumap_core::illusion::{IllusionConfig, IllusionShape};
 use lumap_core::looks::LOOKS;
@@ -117,6 +118,50 @@ pub fn apply_tile(editor: &mut Editor, tile: &Tile, surface: &str) {
     apply_tile_to_surfaces(editor, tile, &[surface.to_string()]);
 }
 
+/// The content a tile makes for surface `sid`: `None` for a look or content already in the
+/// show (they need no new source), and for a room effect or paint on a surface that is gone.
+pub(super) fn tile_kind(editor: &Editor, tile: &Tile, sid: &str) -> Option<SourceKind> {
+    let projector = || editor.project.surface(sid).map(|s| s.output.clone());
+    Some(match tile {
+        Tile::Widget(preset) => preset.source_kind(&editor.project, sid),
+        Tile::Pattern(p) => SourceKind::TestPattern { pattern: *p },
+        Tile::White => SourceKind::Solid {
+            color: [1.0, 1.0, 1.0, 1.0],
+        },
+        Tile::Room(effect) => SourceKind::Room {
+            projector: projector()?,
+            effect: *effect,
+            color: [1.0, 1.0, 1.0, 1.0],
+            speed: 1.0,
+            text: String::new(),
+            tuning: lumap_core::project::RoomTuning::default(),
+        },
+        Tile::Paint(input) => SourceKind::Paint {
+            projector: projector()?,
+            input: *input,
+            brush: lumap_core::project::Brush::Neon,
+            color: [0.84, 1.0, 0.25, 1.0],
+            size: 12.0,
+            fade_seconds: 0.0,
+        },
+        Tile::Pet => SourceKind::Pet(PetConfig::default()),
+        Tile::Illusion(shape) => SourceKind::Illusion(IllusionConfig {
+            shape: *shape,
+            viewpoint: editor
+                .project
+                .viewpoints
+                .first()
+                .map(|v| v.id.clone())
+                .unwrap_or_default(),
+            ..IllusionConfig::default()
+        }),
+        Tile::Camera => SourceKind::Camera {
+            device: String::new(),
+        },
+        Tile::Look(_) | Tile::Source(_) => return None,
+    })
+}
+
 /// Puts `tile` onto every surface in `surfaces` inside a single undo step.
 #[allow(clippy::too_many_lines)]
 pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[String]) {
@@ -167,58 +212,10 @@ pub fn apply_tile_to_surfaces(editor: &mut Editor, tile: &Tile, surfaces: &[Stri
         _ => {}
     }
 
-    let mut per_surface_kind: Vec<(String, SourceKind)> = Vec::with_capacity(surfaces.len());
-    for sid in surfaces {
-        let kind = match &tile {
-            Tile::Widget(preset) => preset.source_kind(&editor.project, sid),
-            Tile::Pattern(p) => SourceKind::TestPattern { pattern: *p },
-            Tile::White => SourceKind::Solid {
-                color: [1.0, 1.0, 1.0, 1.0],
-            },
-            Tile::Room(effect) => {
-                let Some(projector) = editor.project.surface(sid).map(|s| s.output.clone()) else {
-                    continue;
-                };
-                SourceKind::Room {
-                    projector,
-                    effect: *effect,
-                    color: [1.0, 1.0, 1.0, 1.0],
-                    speed: 1.0,
-                    text: String::new(),
-                    tuning: lumap_core::project::RoomTuning::default(),
-                }
-            }
-            Tile::Paint(input) => {
-                let Some(projector) = editor.project.surface(sid).map(|s| s.output.clone()) else {
-                    continue;
-                };
-                SourceKind::Paint {
-                    projector,
-                    input: *input,
-                    brush: lumap_core::project::Brush::Neon,
-                    color: [0.84, 1.0, 0.25, 1.0],
-                    size: 12.0,
-                    fade_seconds: 0.0,
-                }
-            }
-            Tile::Pet => SourceKind::Pet(PetConfig::default()),
-            Tile::Illusion(shape) => SourceKind::Illusion(IllusionConfig {
-                shape: *shape,
-                viewpoint: editor
-                    .project
-                    .viewpoints
-                    .first()
-                    .map(|v| v.id.clone())
-                    .unwrap_or_default(),
-                ..IllusionConfig::default()
-            }),
-            Tile::Camera => SourceKind::Camera {
-                device: String::new(),
-            },
-            Tile::Look(_) | Tile::Source(_) => continue,
-        };
-        per_surface_kind.push((sid.clone(), kind));
-    }
+    let per_surface_kind: Vec<(String, SourceKind)> = surfaces
+        .iter()
+        .filter_map(|sid| tile_kind(editor, &tile, sid).map(|kind| (sid.clone(), kind)))
+        .collect();
     if per_surface_kind.is_empty() {
         return;
     }
@@ -452,6 +449,7 @@ pub fn library_contents(
     state.library.missing = false;
     let query = state.library.search.trim().to_ascii_lowercase();
     let mut clicked: Option<Tile> = None;
+    let mut menu = LibraryMenu::new(super::map::current_projector(editor, canvas));
     let mut animated_visible = false;
     let mut shown_any = false;
     egui::ScrollArea::vertical()
@@ -510,6 +508,7 @@ pub fn library_contents(
                                     if r.clicked() {
                                         clicked = Some(Tile::Look(i));
                                     }
+                                    menu.attach(&r, editor, &Tile::Look(i));
                                 }
                             });
                         });
@@ -545,6 +544,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Widget(preset));
                             }
+                            menu.attach(&r, editor, &Tile::Widget(preset));
                         }
                     });
                 }
@@ -573,6 +573,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Pet);
                             }
+                            menu.attach(&r, editor, &Tile::Pet);
                         }
                         for shape in shapes {
                             let (r, _) = tile_response(
@@ -585,12 +586,13 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Illusion(shape));
                             }
+                            menu.attach(&r, editor, &Tile::Illusion(shape));
                         }
                     });
                 }
             }
             if matches!(filter, Filter::All | Filter::RoomEffects) {
-                let (s, c) = super::room::library_section(ui, editor, canvas, &query);
+                let (s, c) = super::room::library_section(ui, editor, canvas, &query, &mut menu);
                 shown_any |= s;
                 if c.is_some() {
                     clicked = c;
@@ -647,7 +649,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Source(id.clone()));
                             }
-                            r.context_menu(|ui| source_menu(ui, editor, id));
+                            menu.attach(&r, editor, &Tile::Source(id.clone()));
                         }
                     });
                 }
@@ -673,6 +675,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Camera);
                             }
+                            menu.attach(&r, editor, &Tile::Camera);
                         });
                     }
                     ui.horizontal_wrapped(|ui| {
@@ -721,6 +724,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::Pattern(p));
                             }
+                            menu.attach(&r, editor, &Tile::Pattern(p));
                         }
                         if show_white {
                             let (r, _) = tile_response(
@@ -733,6 +737,7 @@ pub fn library_contents(
                             if r.clicked() {
                                 clicked = Some(Tile::White);
                             }
+                            menu.attach(&r, editor, &Tile::White);
                         }
                     });
                 }
@@ -761,6 +766,7 @@ pub fn library_contents(
                 });
             }
         });
+    menu.apply(editor, canvas, actions);
     if let Some(t) = clicked {
         match t {
             Tile::Room(effect) => {
