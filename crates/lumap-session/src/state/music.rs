@@ -166,6 +166,17 @@ impl Editor {
             .map(|cd| ((cd.ends_at - now).max(0.0), cd.total, cd.message.as_str()))
     }
 
+    /// The countdown the projectors show at `now`: the show's own pre-show countdown, else a
+    /// setlist's countdown to its next show. Seconds left, seconds in all, and what to say.
+    #[must_use]
+    pub fn wall_countdown(&self, now: f64) -> Option<(f64, f64, &str)> {
+        self.countdown_remaining(now).or_else(|| {
+            self.setlist_countdown
+                .as_ref()
+                .map(|(left, total, message)| (left.max(0.0), *total, message.as_str()))
+        })
+    }
+
     /// Cancels an active pre-show countdown without firing any cue.
     pub fn cancel_countdown(&mut self) {
         self.countdown = None;

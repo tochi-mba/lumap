@@ -339,6 +339,9 @@ pub struct Editor {
     pub pending_phone_assistant: Vec<lumap_control::web::RemoteCommand>,
     /// Active pre-show countdown waiting to fire GO.
     pub countdown: Option<music::ActiveCountdown>,
+    /// A setlist's countdown to its next show, while one runs: seconds left, seconds in all
+    /// and what to say. The projectors show it as they show the show's own countdown.
+    pub setlist_countdown: Option<(f64, f64, String)>,
     /// When GO (the next cue) was last pressed, on the show clock: what the GO guard measures
     /// a doubled press from.
     pub last_go: Option<f64>,
@@ -488,6 +491,7 @@ impl Editor {
             remote_assistant: None,
             pending_phone_assistant: Vec::new(),
             countdown: None,
+            setlist_countdown: None,
             last_go: None,
             midi_learn_range: None,
             midi_error: None,

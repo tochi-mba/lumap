@@ -30,6 +30,14 @@ pub trait FileDialogs {
     fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
         None
     }
+    /// Choose a `.lumap-setlist.toml` setlist to open.
+    fn pick_setlist(&mut self) -> Option<PathBuf> {
+        None
+    }
+    /// Choose where to save a setlist, offering `suggested_name`.
+    fn save_setlist(&mut self, _suggested_name: &str) -> Option<PathBuf> {
+        None
+    }
 }
 
 /// The real dialogs.
@@ -101,6 +109,17 @@ impl FileDialogs for NativeDialogs {
     fn pick_ffmpeg(&mut self) -> Option<PathBuf> {
         rfd::FileDialog::new().pick_file()
     }
+    fn pick_setlist(&mut self) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("lumap setlist", &["toml"])
+            .pick_file()
+    }
+    fn save_setlist(&mut self, suggested_name: &str) -> Option<PathBuf> {
+        rfd::FileDialog::new()
+            .add_filter("lumap setlist", &["toml"])
+            .set_file_name(suggested_name)
+            .save_file()
+    }
 }
 
 /// Scripted dialogs for tests.
@@ -127,6 +146,10 @@ pub struct FakeDialogs {
     pub track: Option<PathBuf>,
     /// Returned by the next `pick_text_file`.
     pub text_file: Option<PathBuf>,
+    /// Returned by the next `pick_setlist`.
+    pub setlist_open: Option<PathBuf>,
+    /// Returned by the next `save_setlist`.
+    pub setlist_save: Option<PathBuf>,
 }
 
 #[cfg(test)]
@@ -160,5 +183,11 @@ impl FileDialogs for FakeDialogs {
     }
     fn pick_text_file(&mut self) -> Option<PathBuf> {
         self.text_file.take()
+    }
+    fn pick_setlist(&mut self) -> Option<PathBuf> {
+        self.setlist_open.take()
+    }
+    fn save_setlist(&mut self, _suggested_name: &str) -> Option<PathBuf> {
+        self.setlist_save.take()
     }
 }

@@ -26,6 +26,7 @@ mod playlist;
 mod record;
 pub(crate) mod room_canvas;
 pub(crate) mod scan;
+mod setlist;
 mod shortcuts;
 mod stage;
 mod startup;

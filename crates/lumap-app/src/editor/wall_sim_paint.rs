@@ -319,7 +319,7 @@ fn paint_overlays(
     if cfg.mode == WallSimModeSetting::SplitWipeCompare {
         paint_split_labels(painter, view_rect, state.split_x, state.split_vertical);
     }
-    if let Some((rem, tot, msg)) = editor.countdown_remaining(clock) {
+    if let Some((rem, tot, msg)) = editor.wall_countdown(clock) {
         draw_countdown(painter, view_rect, rem, tot, msg);
     }
     if let Some((msg, accent, alpha)) = editor.active_wall_toast(now) {

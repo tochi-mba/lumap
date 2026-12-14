@@ -20,6 +20,7 @@ pub mod controllers;
 pub mod game;
 pub mod gamepad_ui;
 pub mod lamp_ui;
+pub mod live_setlist;
 pub mod made_filter;
 pub mod map;
 mod map_actions;

@@ -204,6 +204,7 @@ fn console(
                     });
                     param_slider(ui, editor, "Ambient level", "/ambient/level", 0.0..=1.0);
                     playlist(ui, editor, clock);
+                    steps::live_setlist::section(ui, state, actions);
                     remote(ui, editor, state, actions);
                 });
         });
