@@ -675,15 +675,21 @@ fn a_zones_menu_test_fires_it_and_renames_it_with_its_ties() {
     let map = &mut h.state_mut().editor.project.camera.map;
     map.learn(key, "/show/blackout", MidiMode::Switch);
     h.run_steps(3);
+    // The camera's picture above the zone list arrives a few frames late and pushes the list
+    // down, so a right-click can land where the name was: try again until the menu is up.
     let open = |h: &mut Harness<'static, LumapApp>, name: &str| {
-        h.get_by_label(&format!("Delete zone {name}"))
-            .scroll_to_me();
-        h.run_steps(20);
-        h.get_by_label(&format!("Delete zone {name}"))
-            .scroll_to_me();
-        h.run_steps(6);
-        let at = h.get_by_role_and_label(Role::Label, name).rect().center();
-        right_click_at(h, at);
+        for _ in 0..4 {
+            h.get_by_label(&format!("Delete zone {name}"))
+                .scroll_to_me();
+            h.run_steps(20);
+            let at = h.get_by_role_and_label(Role::Label, name).rect().center();
+            right_click_at(h, at);
+            if h.query_by_label(TEST_FIRE).is_some() {
+                return;
+            }
+            h.key_press(Key::Escape);
+            h.run_steps(3);
+        }
     };
 
     open(&mut h, "door");

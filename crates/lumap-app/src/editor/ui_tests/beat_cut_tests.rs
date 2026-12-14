@@ -145,7 +145,10 @@ fn a_cut_under_way_can_be_cancelled_and_leaves_nothing() {
     assert!(h.state().panels.cut.busy());
     let progress = h.state().panels.cut.progress.clone().unwrap();
     assert_eq!(progress.text(), "Copying piece 1 of 1.");
-    click(&mut h, CANCEL);
+    // The progress line redraws as the cut goes, so the button is pressed through its
+    // accessible action rather than at a point that may have moved.
+    h.get_by_label(CANCEL).click_accesskit();
+    settle(&mut h);
     fake.cut_stalls(false);
     until_made(&mut h);
     assert_eq!(h.state().editor.status, "The cut was cancelled.");

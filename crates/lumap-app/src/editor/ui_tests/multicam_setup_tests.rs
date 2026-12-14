@@ -125,7 +125,14 @@ fn place_by_light_projects_the_blind_spots_and_watches_the_new_camera() {
     let (out, corr) = half_scan(&mut h.state_mut().editor);
     let was_open = h.state().editor.open_outputs.contains(&out);
 
-    click(&mut h, "Place by light");
+    // The new camera's picture arrives a few frames late and moves the row: click until the
+    // patches are up (the button is a toggle, so only while they are not).
+    for _ in 0..4 {
+        click(&mut h, "Place by light");
+        if h.state().editor.scan_pattern.is_some() {
+            break;
+        }
+    }
     let (shown_on, frame) = h.state().editor.scan_pattern.clone().unwrap();
     assert_eq!(shown_on, out);
     assert_eq!(*frame, placement::signal_frame(&corr));
