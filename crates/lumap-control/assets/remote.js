@@ -746,17 +746,47 @@ function bindBlackout() {
 
 // ---- keeping the phone awake, and what it can sense ------------------------------------
 
-// Browsers only offer the Wake Lock API on https and localhost. Over plain http on the
-// Wi-Fi it is not there and the phone's own screen timeout applies.
-async function keepAwake() {
-  if (wakeLock || document.hidden || !navigator.wakeLock) return;
+// Where the browser has the Wake Lock API (https, localhost) the page holds a lock. Over plain
+// http on the Wi-Fi it has not, so a one-second silent black clip loops instead, which a phone
+// keeps its screen on for as for any film: started by the first tap (nothing plays before
+// one) and paused while the page is hidden. Made for lumap: 16 x 16, H.264 and VP8.
+const AWAKE_CLIP = [
+  ['video/mp4', 'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAUqbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAfQAAAH0AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAjh0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAH0AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAB9AAAAAAAABAAAAAAGwbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAQABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABW21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAARtzdGJsAAAAt3N0c2QAAAAAAAAAAQAAAKdhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABDExhdmMgbGlieDI2NAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAK/+EAFWdCwArd7ARAAAADAEAAAAMAg8SJ4AEABWjODyyAAAAAEHBhc3AAAAABAAAAAQAAABRidHJ0AAAAAAAAAHgAAAAAAAAAGHN0dHMAAAAAAAAAAQAAAAEAAEAAAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAABAAAAAQAAABRzdHN6AAAAAAAAAA8AAAABAAAAFHN0Y28AAAAAAAAAAQAABV4AAAJBdHJhawAAAFx0a2hkAAAAAwAAAAAAAAAAAAAAAgAAAAAAAB9AAAAAAAAAAAAAAAABAQAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAJGVkdHMAAAAcZWxzdAAAAAAAAAABAAAfQAAABAAAAQAAAAABuW1kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAH0AAACQAVcQAAAAAAC1oZGxyAAAAAAAAAABzb3VuAAAAAAAAAAAAAAAAU291bmRIYW5kbGVyAAAAAWRtaW5mAAAAEHNtaGQAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAShzdGJsAAAAfnN0c2QAAAAAAAAAAQAAAG5tcDRhAAAAAAAAAAEAAAAAAAAAAAABABAAAAAAH0AAAAAAADZlc2RzAAAAAAOAgIAlAAIABICAgBdAFQAAAAAAH0AAAAD6BYCAgAUViFblAAaAgIABAgAAABRidHJ0AAAAAAAAH0AAAAD6AAAAGHN0dHMAAAAAAAAAAQAAAAkAAAQAAAAAKHN0c2MAAAAAAAAAAgAAAAEAAAABAAAAAQAAAAIAAAAIAAAAAQAAABRzdHN6AAAAAAAAAAQAAAAJAAAAGHN0Y28AAAAAAAAAAgAABVoAAAVtAAAAGnNncGQBAAAAcm9sbAAAAAIAAAAB//8AAAAcc2JncAAAAAByb2xsAAAAAQAAAAkAAAABAAAAPXVkdGEAAAA1bWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAIaWxzdAAAAAhmcmVlAAAAO21kYXQAACAHAAAAC2WIhAS8mKAAOKOAAAAgBwAAIAcAACAHAAAgBwAAIAcAACAHAAAgBwAAIAc='],
+  ['video/webm', 'data:video/webm;base64,GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQRChYECGFOAZwEAAAAAAATwEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggGUTbuMU6uEHFO7a1OsggTa7AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiECPgAAAAAAAFlSua0DIrgEAAAAAAABO14EBc8WIAAAAAAAAAAGcgQAitZyDdW5kiIEAhoVWX1ZQOIOBASPjg4Q7msoA4JCwgRC6gRCagQJVsIRVuYEBVe6BAOwBAAAAAAAAAgAArgEAAAAAAABo14ECc8WIAAAAAAAAAAKcgQAitZyDdW5kiIEAhoZBX09QVVNWqoNjLqBWu4QExLQAg4ECI+ODhAExLQDhkZ+BAbWIQOdwAAAAAABiZIEQVe6BAGOik09wdXNIZWFkAQE4AYC7AAAAAAASVMNnQKFzc81jwItjxYgAAAAAAAAAAWfImEWjh0VOQ09ERVJEh4tMYXZjIGxpYnZweGfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAHNzzmPAi2PFiAAAAAAAAAACZ8iZRaOHRU5DT0RFUkSHjExhdmMgbGlib3B1c2fIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDA4MDAwMDAwAB9DtnVCmeeBAKOLggAAgAgL5jsjq2Cjo4EAAIAQAgCdASoQABAAAEcIhYWImYSIAgIADA1gAP7/q1CAo4qCABWACAissw7Go4qCACmACAissw7Go4qCAD2ACAissw7Go4qCAFGACAissw7Go4qCAGWACAissw7Go4qCAHmACAissw7Go4qCAI2ACAissw7Go4qCAKGACAissw7Go4qCALWACAissw7Go4qCAMmACAissw7Go4qCAN2ACAissw7Go4qCAPGACAissw7Go4qCAQWACAissw7Go4qCARmACAissw7Go4qCAS2ACAissw7Go4qCAUGACAissw7Go4qCAVWACAissw7Go4qCAWmACAissw7Go4qCAX2ACAissw7Go4qCAZGACAissw7Go4qCAaWACAissw7Go4qCAbmACAissw7Go4qCAc2ACAissw7Go4qCAeGACAissw7Go4qCAfWACAissw7Go4qCAgmACAissw7Go4qCAh2ACAissw7Go4qCAjGACAissw7Go4qCAkWACAissw7Go4qCAlmACAissw7Go4qCAm2ACAissw7Go4qCAoGACAissw7Go4qCApWACAissw7Go4qCAqmACAissw7Go4qCAr2ACAissw7Go4qCAtGACAissw7Go4qCAuWACAissw7Go4qCAvmACAissw7Go4qCAw2ACAissw7Go4qCAyGACAissw7Go4qCAzWACAissw7Go4qCA0mACAissw7Go4qCA12ACAissw7Go4qCA3GACAissw7Go4qCA4WACAissw7Go4qCA5mACAissw7Go4qCA62ACAissw7Go4qCA8GACAissw7Go4qCA9WACAissw7GoJahioID6QAICKyzDsabgQd1ooQAzf5gHFO7a5G7j7OBALeK94EB8YICO/CBEA=='],
+];
+let awakeClip = null;
+function keepAwake(event) {
+  if (document.hidden) return;
+  if (navigator.wakeLock) lockScreen();
+  else playClip(!!event);
+}
+async function lockScreen() {
+  if (wakeLock) return;
   try {
     const lock = await navigator.wakeLock.request('screen');
     wakeLock = lock;
     lock.addEventListener('release', () => {
       if (wakeLock === lock) wakeLock = null;
+      showAwake();
     });
   } catch (e) { /* battery saver, or not allowed */ }
+  showAwake();
+}
+function playClip(tapped) {
+  if (!awakeClip && tapped) {
+    const clip = document.createElement('video');
+    ['playsinline', 'webkit-playsinline', 'muted', 'loop', 'aria-hidden'].forEach(a => clip.setAttribute(a, ''));
+    Object.assign(clip, { className: 'keep-awake', muted: true, loop: true, playsInline: true });
+    AWAKE_CLIP.forEach(([type, src]) => clip.appendChild(Object.assign(document.createElement('source'), { type, src })));
+    document.body.appendChild(clip);
+    awakeClip = clip;
+  }
+  if (awakeClip && awakeClip.paused) Promise.resolve(awakeClip.play()).catch(() => {}).then(showAwake);
+  else showAwake();
+}
+function showAwake() {
+  const on = !!wakeLock || !!(awakeClip && !awakeClip.paused);
+  $('awake').textContent = on ? 'Screen stays on' : 'Tap once to keep the screen on';
 }
 
 // Tells lumap how bright the room is, where the browser has a light sensor (few do).
@@ -888,6 +918,7 @@ function bindRoom() {
 function bindPage() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      if (awakeClip) { awakeClip.pause(); showAwake(); }
       closeStream();
       stopSteer();
       cancelBlackoutHold(true);

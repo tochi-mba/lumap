@@ -323,7 +323,7 @@ export function load(options = {}) {
   const net = { down: false, state: showState(), replies: new Map() };
   const answers = { confirm: true };
   const seen = {
-    vibrations: [], wake: [], sentinels: [], confirms: [], replaced: [], recognitions: [], sensors: [],
+    vibrations: [], wake: [], sentinels: [], confirms: [], replaced: [], recognitions: [], sensors: [], videos: [],
   };
   const heard = { document: new Map(), window: new Map() };
   const listen = map => (type, listener) => {
@@ -416,12 +416,30 @@ export function load(options = {}) {
     };
   };
 
+  // A <video> plays when asked (a phone lets a muted clip play from a tap) and says so.
+  class FakeVideo extends El {
+    constructor() {
+      super('video');
+      this.paused = true;
+      seen.videos.push(this);
+    }
+
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+
+    pause() {
+      this.paused = true;
+    }
+  }
+
   const document = {
     hidden: false,
     body,
     getElementById: id => descendants(root).find(el => el.id === id) || null,
     querySelectorAll: selector => select(root, selector),
-    createElement: tag => new El(tag),
+    createElement: tag => (tag === 'video' ? new FakeVideo() : new El(tag)),
     addEventListener: listen(heard.document),
   };
   const navigator = { language: 'en-GB' };
