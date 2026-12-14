@@ -344,6 +344,7 @@ pub fn controls(
                     });
                 }
                 super::super::finish_drag(editor, &cr);
+                crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
             });
             let mut s = *size;
             ui.horizontal(|ui| {
@@ -716,6 +717,7 @@ fn tint_and_speed(ui: &mut egui::Ui, editor: &mut Editor, id: &str, color: [f32;
             });
         }
         super::super::finish_drag(editor, &cr);
+        crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
     });
     let mut sp = speed;
     ui.horizontal(|ui| {

@@ -136,6 +136,10 @@ fn selection_chip(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState
     ui.add_space(6.0);
 }
 
+/// Why the Projectors rail's "Suggest blends" is greyed out with fewer than two projectors
+/// placed on displays.
+const BLENDS_NEED_TWO: &str = "Blends need two projectors that overlap";
+
 /// Workspace-level right rail when no selection takes over in Rig/Design, or always in
 fn rig_inspector(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     ui.heading("Projectors");
@@ -148,9 +152,13 @@ fn rig_inspector(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) 
         if ui.button("Add projector").clicked() {
             editor.add_output();
         }
+        // Blends come from where placed projectors meet: with fewer than two on a display
+        // there is nothing to blend, so the button waits and says why.
+        let can_blend = editor.project.placed_rects().len() >= 2;
         if ui
-            .button("Suggest blends")
+            .add_enabled(can_blend, egui::Button::new("Suggest blends"))
             .on_hover_text("Set blend widths from where placed projectors overlap")
+            .on_disabled_hover_text(BLENDS_NEED_TWO)
             .clicked()
         {
             editor.suggest_blends();

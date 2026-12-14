@@ -28,8 +28,16 @@ pub fn fresh_colour(kind: &SourceKind) -> Option<SourceColour> {
     if let Some(fresh) = fresh_kind(kind) {
         return fresh.colour();
     }
-    // A generator needs its pattern to be read from a file; its tint starts white.
-    matches!(kind, SourceKind::Generator { .. }).then_some(SourceColour::Rgba([1.0; 4]))
+    // A generator needs its pattern, and a room effect, paint and room edges their projector,
+    // to be read from a file; their tint, stroke and line colours all start white.
+    matches!(
+        kind,
+        SourceKind::Generator { .. }
+            | SourceKind::Room { .. }
+            | SourceKind::Paint { .. }
+            | SourceKind::RoomEdges { .. }
+    )
+    .then_some(SourceColour::Rgba([1.0; 4]))
 }
 
 /// Attaches the colour menu to `r`, the response of source `id`'s colour button.
@@ -114,6 +122,23 @@ mod tests {
             audio_reactive: false,
         };
         assert_eq!(fresh_colour(&generator), Some(SourceColour::Rgba([1.0; 4])));
+        // A room effect, paint and room edges all start white.
+        let room = SourceKind::Room {
+            projector: "left".into(),
+            effect: lumap_core::project::RoomEffect::ALL[0],
+            color: [0.2; 4],
+            speed: 1.0,
+            text: String::new(),
+            tuning: lumap_core::project::RoomTuning::default(),
+        };
+        let edges = SourceKind::RoomEdges {
+            projector: "left".into(),
+            color: [0.2; 4],
+            speed: 1.0,
+        };
+        for kind in [room, edges] {
+            assert_eq!(fresh_colour(&kind), Some(SourceColour::Rgba([1.0; 4])));
+        }
         assert_eq!(fresh_colour(&SourceKind::Solid { color: [0.5; 4] }), None);
         assert_eq!(
             fresh_colour(&SourceKind::TestPattern {

@@ -208,6 +208,7 @@ pub fn controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &SourceK
                     });
                 }
                 super::super::finish_drag(editor, &cr);
+                crate::editor::panels::param_menu::colour_menu(&cr, editor, id);
             });
             let mut sp = *speed;
             let r = ui.add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Light speed"));

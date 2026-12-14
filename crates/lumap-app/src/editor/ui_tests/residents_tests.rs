@@ -89,3 +89,58 @@ fn wall_residents_add_a_mote_and_an_illusion_and_drag_motes_path() {
     };
     assert!(pet.path.is_empty() || (pet.path[0][0] - 0.12).abs() < 1e-9);
 }
+
+#[test]
+fn motes_inspector_keeps_the_ledge_joins_when_a_waypoint_goes_and_reset_clears_them() {
+    use crate::editor::panels::steps::pet_illusion_ui::remove_waypoint_label;
+    use crate::editor::panels::steps::pet_ledge::{roam_path, LedgePath};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+    click(&mut h, ADD_PET);
+    let mote = selected(&h);
+    click(&mut h, SHOW_ON);
+    {
+        let option = h.query_all_by_label("wall-left").last().unwrap();
+        option.click();
+    }
+    settle(&mut h);
+
+    // Roam two ledges, as "Roam every ledge" does: Mote leaps from the first ledge's last
+    // waypoint (index 1) to the second ledge.
+    let (path, gaps) = roam_path(&[
+        LedgePath {
+            label: "Shelf a".into(),
+            path: vec![[0.1, 0.8], [0.3, 0.8]],
+        },
+        LedgePath {
+            label: "Shelf b".into(),
+            path: vec![[0.5, 0.5], [0.8, 0.5]],
+        },
+    ]);
+    assert_eq!(gaps, vec![1]);
+    h.state_mut().editor.edit_source(&mote, |k| {
+        if let SourceKind::Pet(cfg) = k {
+            cfg.path = path;
+            cfg.gaps = gaps;
+        }
+    });
+    settle(&mut h);
+
+    // Taking out the first waypoint pulls the join back by one: the leap stays between the
+    // ledges, not along the second one.
+    click(&mut h, &remove_waypoint_label(0));
+    let SourceKind::Pet(pet) = kind_of(&h, &mote) else {
+        panic!("expected a pet")
+    };
+    assert_eq!(pet.path.len(), 3);
+    assert_eq!(pet.gaps, vec![0]);
+
+    // Reset path takes the joins with it.
+    click(&mut h, "Reset path");
+    let SourceKind::Pet(pet) = kind_of(&h, &mote) else {
+        panic!("expected a pet")
+    };
+    assert!(pet.path.is_empty());
+    assert!(pet.gaps.is_empty(), "no stale join: {:?}", pet.gaps);
+}

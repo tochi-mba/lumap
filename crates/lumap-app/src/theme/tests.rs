@@ -230,3 +230,59 @@ fn branded_widgets_and_studio_primitives_keep_accessible_names_and_toggle() {
     assert_eq!(clicks, ["GO", "Discard", "snap on"]);
     assert!(row_clicked);
 }
+
+/// Asks the clipboard rasterizer for `cluster` at 14 px.
+fn rasterize_at_14(cluster: &str) -> Option<egui::RasterizedGlyph> {
+    let r = clipboard_rasterizer();
+    (r.rasterize)(&egui::GlyphRasterizerRequest {
+        cluster,
+        family: &FontFamily::Proportional,
+        font_size_px: 14.0,
+        subpixel_offset_px: 0.0,
+    })
+}
+
+#[test]
+fn the_clipboard_rasterizer_draws_the_colour_pickers_copy_glyph_and_nothing_else() {
+    assert!(rasterize_at_14("A").is_none());
+    assert!(rasterize_at_14("\u{1F4CA}").is_none());
+    let Some(glyph) = rasterize_at_14(&CLIPBOARD.to_string()) else {
+        panic!("the clipboard is drawn");
+    };
+    let image = &glyph.bitmap.image;
+    let [w, h] = image.size;
+    assert!(w >= 5 && h >= 6, "{w}x{h}");
+    assert!(
+        !glyph.bitmap.is_color,
+        "tinted with the text colour like a letter"
+    );
+    // It stands on the baseline and advances past itself.
+    assert_eq!(glyph.bitmap.offset_px.y, -(h as f32));
+    assert!(glyph.advance_px > w as f32);
+    // The board is hollow, and the clip sits on its top edge between the corners.
+    assert_eq!(image[(w / 2, h / 2)], Color32::TRANSPARENT);
+    assert_eq!(image[(0, h - 1)], Color32::WHITE);
+    assert_eq!(image[(w / 2, 0)], Color32::WHITE);
+    assert_eq!(image[(0, 0)], Color32::TRANSPARENT);
+}
+
+#[test]
+fn apply_installs_the_clipboard_rasterizer_so_no_test_needs_tofu() {
+    let label = format!("Copy {CLIPBOARD}");
+    let shown = label.clone();
+    // The first frame runs before the theme is applied, so the label waits for the flag.
+    let mut h = Harness::builder().build_ui_state(
+        move |ui, show: &mut bool| {
+            if *show {
+                ui.label(shown.as_str());
+            }
+        },
+        false,
+    );
+    apply(&h.ctx);
+    h.run_steps(2);
+    *h.state_mut() = true;
+    // The harness panics on a missing glyph: the label draws because the theme draws it.
+    h.run_steps(3);
+    h.get_by_label(&label);
+}

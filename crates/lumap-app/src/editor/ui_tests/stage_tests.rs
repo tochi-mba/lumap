@@ -169,3 +169,29 @@ fn a_dock_card_dragged_onto_a_display_puts_its_projector_there() {
         h.state().editor.status
     );
 }
+
+#[test]
+fn a_dock_card_picked_up_by_its_lower_edge_is_placed_while_the_row_scrolls() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    // Fourteen projectors: the row overflows, so its scroll bar is there under the cards.
+    for _ in 0..12 {
+        h.state_mut().editor.add_output();
+    }
+    h.state_mut().editor.selection = Selection::None;
+    workspace(&mut h, "Rig");
+    assert!(h.state().canvas.is_stage());
+
+    // Select it first: selecting swaps the inspector, which can resize the stage.
+    click(&mut h, "Unplaced projector left");
+    assert_eq!(h.state().editor.selection, Selection::Output("left".into()));
+
+    // A floating bar sensed presses over the row's bottom 10 px, above the cards' lower edge;
+    // the theme's bar sits below the cards, so the card takes this press.
+    let card = h.get_by_label("Unplaced projector left").rect();
+    let from = egui::pos2(card.center().x, card.bottom() - 2.0);
+    let to = h.state().canvas.stage_monitor_rects[1].1.center();
+    drag(&mut h, from, to);
+    assert_eq!(placed_display(&h, "left").as_deref(), Some("DISPLAY2"));
+    assert!(h.query_by_label("Unplaced projector left").is_none());
+}

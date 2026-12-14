@@ -285,9 +285,64 @@ pub fn scroll_style() -> egui::style::ScrollStyle {
     egui::style::ScrollStyle::solid()
 }
 
+/// The clipboard emoji (U+1F4CB) egui's colour picker draws its copy button with. Neither
+/// Inter nor the fonts egui bundles hold it, so [`clipboard_rasterizer`] draws it.
+pub const CLIPBOARD: char = '\u{1F4CB}';
+
+/// A fallback glyph rasterizer that draws [`CLIPBOARD`] (and nothing else) as a small outlined
+/// board with a clip on top, standing on the baseline like a letter, so every colour picker's
+/// copy button shows a clipboard instead of an empty box. It is only asked about characters no
+/// installed font has, and it tints with the text colour like any glyph.
+#[must_use]
+pub fn clipboard_rasterizer() -> egui::GlyphRasterizer {
+    egui::GlyphRasterizer::new("lumap::theme::clipboard", |request| {
+        request
+            .cluster
+            .starts_with(CLIPBOARD)
+            .then(|| clipboard_glyph(request.font_size_px))
+    })
+}
+
+/// The [`CLIPBOARD`] glyph at `font_size_px` physical pixels: white coverage, the pen at the
+/// baseline.
+fn clipboard_glyph(font_size_px: f32) -> egui::RasterizedGlyph {
+    let width = (0.6 * font_size_px).round().max(5.0) as usize;
+    let height = (0.75 * font_size_px).round().max(6.0) as usize;
+    let stroke = (font_size_px / 13.0).round().max(1.0) as usize;
+    let side_bearing = (0.1 * font_size_px).round();
+    // The clip: a solid bar across the middle half of the top, overlapping the board's top edge.
+    let clip_w = (width / 2).max(2);
+    let clip_x = (width - clip_w) / 2;
+    let clip_h = (height / 5).max(stroke + 1);
+    let board_top = clip_h / 2;
+    let mut image = egui::ColorImage::filled([width, height], Color32::TRANSPARENT);
+    for y in 0..height {
+        for x in 0..width {
+            let clip = y < clip_h && (clip_x..clip_x + clip_w).contains(&x);
+            let edge = y >= board_top
+                && (x < stroke
+                    || width - stroke <= x
+                    || y < board_top + stroke
+                    || height - stroke <= y);
+            if clip || edge {
+                image[(x, y)] = Color32::WHITE;
+            }
+        }
+    }
+    egui::RasterizedGlyph {
+        bitmap: egui::GlyphBitmap {
+            image,
+            offset_px: egui::vec2(side_bearing, -(height as f32)),
+            is_color: false,
+        },
+        advance_px: width as f32 + 2.0 * side_bearing,
+    }
+}
+
 /// Applies the theme, fonts, spacing and text sizes to a context. Idempotent.
 pub fn apply(ctx: &egui::Context) {
     ctx.set_fonts(fonts());
+    ctx.add_glyph_rasterizer(clipboard_rasterizer());
     ctx.set_visuals(visuals());
     ctx.all_styles_mut(|style| {
         style.spacing.item_spacing = egui::vec2(8.0, TOKENS.item_gap);
