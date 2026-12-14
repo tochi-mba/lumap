@@ -530,7 +530,7 @@ impl SourceSet {
     /// (a test's fake). [`SourceSet::listen_outside`] with `true` keeps it.
     pub fn listen_outside_with(
         &mut self,
-        feed: Box<dyn crate::live_input::now_playing::MediaFeed>,
+        feed: Box<dyn live_input::now_playing::MediaFeed>,
     ) {
         self.outside.open_with(feed);
     }

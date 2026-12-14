@@ -221,7 +221,7 @@ mod tests {
         assert_eq!(flash_in(&vec![20.0; 600], t0, shown), None);
         assert_eq!(flash_in(&seen[..30], t0, shown), None);
         assert_eq!(
-            flash_in(&seen, t0 + Duration::from_secs(60), t0),
+            flash_in(&seen, t0 + Duration::from_mins(1), t0),
             None,
             "shown long before the film began"
         );
