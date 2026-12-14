@@ -35,6 +35,9 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   - Generators and `TestPattern::Grid` render at the shape of the surface that shows them (the grid's circle is round at 16:9) and portrait photo scenes keep their native aspect; loop seams are closed on `Scan`, `Blocks`, `NeonSubway`, `Waterfall`, `LilacChaser`, `CafeWall` and the other audited scenes; `Strobe` defaults to 2.5 flashes a second with a validator and inspector warning above 3.
 - A MIDI controller that is pulled out and plugged in again is opened again by itself, in a live show too, and the status line says so; one disconnected by hand stays closed.
 
+- Room fields: each scan's room-wide geometry (distance and direction to the nearest real edge, relief, depth steps, cast shadows with their rims, a feathered keep-dark field round clutter, light and dark wall, projector sharpness, and the ledges, lips, corners and peaks) is worked out once and shared by every room effect on that projector.
+- Live signals: every room effect is handed the controller's place and light-bar colour, trigger presses, the sound's level, beat, bar energy and tempo, and the Simulated Wall's pointer each frame.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
