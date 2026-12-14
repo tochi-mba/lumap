@@ -30,3 +30,5 @@ budget test are in; see `xtask/src/scripts.rs`, `xtask/src/coverage.rs`,
 
 Done looks like: per-crate floors read from a measured report, the two extra budget tests in,
 and the Windows test and installer jobs green with ffmpeg required.
+
+Note (2026-12-14, update-stuck): installer/update-test.ps1 hung in about one run in three in the quiet update (third installer run, /CLOSEAPPLICATIONS) with nothing logged. prepare-upgrade.ps1 now stops everything running from the install folder until it stays quiet, and the test gives each installer 2 min with /LOG and prints the Inno logs, lumap's log and every process started since it began. If it still times out, read that output: a stall inside the Restart Manager means the app should pass /NOCLOSEAPPLICATIONS (prepare-upgrade does the closing).

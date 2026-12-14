@@ -224,9 +224,13 @@ jobs:
         run: ./installer/build.ps1 -Version "${{ steps.version.outputs.version }}"
       - name: Install silently, run the installed app, uninstall
         shell: pwsh
+        timeout-minutes: 10
         run: ./installer/smoke-test.ps1 -Installer (Get-Item dist/lumap-Setup-*.exe).FullName
       - name: Install, update in place the way the app does, reopen, uninstall
         shell: pwsh
+        # The script gives each installer two minutes and prints what was running when one
+        # does not finish; this is the backstop.
+        timeout-minutes: 12
         run: ./installer/update-test.ps1 -Installer (Get-Item dist/lumap-Setup-*.exe).FullName
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
