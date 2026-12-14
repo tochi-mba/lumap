@@ -99,15 +99,61 @@ pub fn solar_lamp_hour(hour: f64, sun: Option<crate::sun::SunTimes>) -> f64 {
     mapped.rem_euclid(24.0)
 }
 
-/// Evaluates the controller lamp priority stack (`Blackout > Game > Off > Manual > Ambient > Show Cue`).
+/// Evaluates the controller lamp priority stack (`Blackout > Game > Off > Manual > Ambient > Show Cue`)
+/// with no music playing: [`resolve_lamp_heard`] with a silent glow.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn resolve_lamp(
     blackout: bool,
     game_reactive: Option<[u8; 3]>,
     ambient_mix: f32,
     hour: f64,
     time_s: f64,
+    cfg: &LightbarConfig,
+) -> LampEval {
+    resolve_lamp_heard(blackout, game_reactive, ambient_mix, hour, time_s, 0.0, cfg)
+}
+
+/// How bright an effect leaves the lamp at `t` seconds (`0..=1`). `glow` is the music glow
+/// (`0..=1`, already smoothed by [`super::follow_audio_glow`]) that
+/// [`LampEffect::AudioPulse`] follows.
+#[must_use]
+pub fn effect_gain(effect: LampEffect, t: f64, glow: f32) -> f32 {
+    match effect {
+        LampEffect::Solid => 1.0,
+        LampEffect::Breathe => {
+            0.22 + 0.78 * (0.5 + 0.5 * (t * std::f64::consts::TAU / 4.0).sin()) as f32
+        }
+        LampEffect::Candle => {
+            let w = (t * 7.3).sin() * 0.14 + (t * 17.1).sin() * 0.08 + (t * 2.9).cos() * 0.07;
+            (0.76 + w as f32).clamp(0.42, 1.0)
+        }
+        LampEffect::Pulse => {
+            0.15 + 0.85 * (0.5 + 0.5 * (t * std::f64::consts::TAU * 2.0).sin()) as f32
+        }
+        // Never dark: a quiet room keeps a low ember, the music lifts it.
+        LampEffect::AudioPulse => {
+            let g = if glow.is_finite() {
+                glow.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            0.25 + 0.75 * g
+        }
+        LampEffect::BreathSync => 0.18 + 0.82 * super::breath_at(t).0,
+    }
+}
+
+/// [`resolve_lamp`] with `glow`, the smoothed music glow (`0..=1`) that
+/// [`LampEffect::AudioPulse`] follows.
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn resolve_lamp_heard(
+    blackout: bool,
+    game_reactive: Option<[u8; 3]>,
+    ambient_mix: f32,
+    hour: f64,
+    time_s: f64,
+    glow: f32,
     cfg: &LightbarConfig,
 ) -> LampEval {
     if blackout {
@@ -172,19 +218,7 @@ pub fn resolve_lamp(
     let eff = if bridge_owns_motion {
         1.0
     } else {
-        match cfg.effect {
-            LampEffect::Solid => 1.0,
-            LampEffect::Breathe => {
-                0.22 + 0.78 * (0.5 + 0.5 * (t * std::f64::consts::TAU / 4.0).sin()) as f32
-            }
-            LampEffect::Candle => {
-                let w = (t * 7.3).sin() * 0.14 + (t * 17.1).sin() * 0.08 + (t * 2.9).cos() * 0.07;
-                (0.76 + w as f32).clamp(0.42, 1.0)
-            }
-            LampEffect::Pulse => {
-                0.15 + 0.85 * (0.5 + 0.5 * (t * std::f64::consts::TAU * 2.0).sin()) as f32
-            }
-        }
+        effect_gain(cfg.effect, t, glow)
     };
 
     LampEval {

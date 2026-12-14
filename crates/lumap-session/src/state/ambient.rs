@@ -708,5 +708,5 @@ impl Editor {
     }
 }
 
-pub use super::ambient_atmosphere::AmbientPreset;
+pub use super::ambient_atmosphere::{AmbientPreset, Season, When};
 pub use super::ambient_presets::shape_of;

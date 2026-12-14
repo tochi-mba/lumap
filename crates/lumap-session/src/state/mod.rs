@@ -544,6 +544,7 @@ impl Editor {
 
 mod ambient_atmosphere;
 mod ambient_presets;
+mod ambient_recipes;
 mod arcade_play;
 mod companion_runtime;
 mod editor_ops;
@@ -566,6 +567,7 @@ pub mod game_dev;
 mod game_input;
 pub mod groups;
 pub mod keep;
+pub mod lamp_glow;
 mod live_checks;
 mod music;
 pub mod notify;

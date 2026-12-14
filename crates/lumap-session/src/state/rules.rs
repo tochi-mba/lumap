@@ -529,17 +529,15 @@ impl Editor {
                 }
                 self.invalidate_frame_scenes();
             }
-            RuleAction::AmbientPreset { preset } => match find_atmosphere(preset) {
-                None => notes.push(format!("there is no atmosphere called \"{preset}\"")),
-                Some(_) if self.show_mode && !self.wall_can_be_borrowed() => {
-                    notes.push("the show holds the wall, so the atmosphere waits".into());
-                }
-                Some(p) => {
-                    if !self.apply_ambient_preset(p) {
-                        notes.push(self.status.clone());
-                    }
-                }
-            },
+            // Through the bus, so a show that has the room refuses it as it refuses the
+            // companion's changes, and a manual override keeps rules away from the scene.
+            RuleAction::AmbientPreset { preset } => self.rule_command(
+                Command::ApplyAtmosphere {
+                    preset: preset.clone(),
+                },
+                now_s,
+                notes,
+            ),
             RuleAction::StylePack { pack } => {
                 let value = ParamValue::Text(pack.name().to_string());
                 self.rule_param("/ambient/style_pack".into(), value, now_s, notes);

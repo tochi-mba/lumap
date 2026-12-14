@@ -214,6 +214,13 @@ pub enum Command {
     },
     /// Toggle the Ambient scene on or off the wall.
     ToggleAmbient,
+    /// Put up a whole atmosphere (by its name, such as "Warm room" or `calm_night`) in place of
+    /// the ambient scene, as one undo step. Refused while a show has the room, like any other
+    /// change to the ambient scene.
+    ApplyAtmosphere {
+        /// The atmosphere's name or id, any case.
+        preset: String,
+    },
     /// Launch the built-in Room Breaker arcade session.
     PlayRoomBreaker,
     /// Exit the built-in Room Breaker session.

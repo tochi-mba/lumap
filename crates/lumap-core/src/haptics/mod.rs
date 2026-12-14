@@ -93,6 +93,27 @@ impl RumblePulse {
         duration_ms: 500,
         rate_hz: 0.0,
     };
+    /// A soft low swell as a paced breath turns to breathing in: the heavy motor alone, faint.
+    pub const BREATH_IN: Self = Self {
+        left: 0.18,
+        right: 0.0,
+        duration_ms: 900,
+        rate_hz: 0.0,
+    };
+    /// A fainter, shorter swell as the breath turns to breathing out.
+    pub const BREATH_OUT: Self = Self {
+        left: 0.10,
+        right: 0.0,
+        duration_ms: 600,
+        rate_hz: 0.0,
+    };
+    /// Two gentle taps for a living-room moment (a timer done, the hour turning).
+    pub const MILESTONE: Self = Self {
+        left: 0.30,
+        right: 0.22,
+        duration_ms: 420,
+        rate_hz: 4.0,
+    };
 
     /// Creates a solid continuous clamped pulse (`0..=1` motors, `0..=MAX_RUMBLE_MS` ms).
     #[must_use]
@@ -156,7 +177,8 @@ impl RumblePulse {
     }
 
     /// Parses a preset name (`"tap"`, `"brick"`, `"portal"`, `"door"`, `"heavy"`, `"heartbeat"`,
-    /// `"max"`, `"stop"`) or `"left,right,ms[,rate_hz]"` spec (for `/game/rumble`).
+    /// `"max"`, `"stop"`, `"breath_in"`, `"breath_out"`, `"milestone"`) or
+    /// `"left,right,ms[,rate_hz]"` spec (for `/game/rumble`).
     #[must_use]
     pub fn parse_spec(spec: &str) -> Option<Self> {
         let trimmed = spec.trim();
@@ -169,6 +191,9 @@ impl RumblePulse {
             "heavy" | "fail" => return Some(Self::LIFE_LOST),
             "heartbeat" | "pulse" => return Some(Self::HEARTBEAT),
             "max" | "full" => return Some(Self::MAX),
+            "breath_in" | "inhale" => return Some(Self::BREATH_IN),
+            "breath_out" | "exhale" => return Some(Self::BREATH_OUT),
+            "milestone" | "chime" => return Some(Self::MILESTONE),
             _ => {}
         }
         let mut parts = trimmed.split([',', ' ']).filter(|s| !s.is_empty());
@@ -250,11 +275,24 @@ pub enum LampEffect {
     Candle,
     /// Energetic 2 Hz accent pulse.
     Pulse,
+    /// Swells with the music lumap plays, smoothed so it never moves faster than
+    /// [`AUDIO_GLOW_MAX_HZ`]: a glow that listens, never a strobe.
+    AudioPulse,
+    /// Paced breathing: brightens for 5.5 s while breathing in and dims for 5.5 s while
+    /// breathing out ([`breath_at`]), and can nudge the controller at each turn.
+    BreathSync,
 }
 
 impl LampEffect {
     /// All effects in UI menu order.
-    pub const ALL: [Self; 4] = [Self::Solid, Self::Breathe, Self::Candle, Self::Pulse];
+    pub const ALL: [Self; 6] = [
+        Self::Solid,
+        Self::Breathe,
+        Self::Candle,
+        Self::Pulse,
+        Self::AudioPulse,
+        Self::BreathSync,
+    ];
 
     /// Short label shown on effect chips.
     #[must_use]
@@ -264,6 +302,8 @@ impl LampEffect {
             Self::Breathe => "Breathe",
             Self::Candle => "Candle",
             Self::Pulse => "Pulse",
+            Self::AudioPulse => "Music glow",
+            Self::BreathSync => "Paced breath",
         }
     }
 
@@ -275,6 +315,8 @@ impl LampEffect {
             Self::Breathe => "breathe",
             Self::Candle => "candle",
             Self::Pulse => "pulse",
+            Self::AudioPulse => "audio_pulse",
+            Self::BreathSync => "breath_sync",
         }
     }
 
@@ -286,9 +328,50 @@ impl LampEffect {
             "breathe" | "breath" => Some(Self::Breathe),
             "candle" | "flicker" => Some(Self::Candle),
             "pulse" => Some(Self::Pulse),
+            "audio_pulse" | "audio" | "music" | "music glow" => Some(Self::AudioPulse),
+            "breath_sync" | "paced" | "paced breath" | "coherent" => Some(Self::BreathSync),
             _ => None,
         }
     }
+}
+
+/// The fastest a [`LampEffect::AudioPulse`] glow follows the music, in hertz.
+pub const AUDIO_GLOW_MAX_HZ: f64 = 3.0;
+
+/// Seconds of one breath for [`LampEffect::BreathSync`]: 5.5 in, 5.5 out (coherent breathing,
+/// about five and a half breaths a minute).
+pub const BREATH_PERIOD_S: f64 = 11.0;
+
+/// Where a paced breath is at `time_s`: how full (0 empty to 1 full, eased so it never jerks)
+/// and whether it is the breath in (`true`, the first half) or out.
+#[must_use]
+pub fn breath_at(time_s: f64) -> (f32, bool) {
+    let t = if time_s.is_finite() { time_s } else { 0.0 };
+    let phase = t.rem_euclid(BREATH_PERIOD_S) / BREATH_PERIOD_S;
+    let full = 0.5 - 0.5 * (phase * std::f64::consts::TAU).cos();
+    (full as f32, phase < 0.5)
+}
+
+/// The music glow one frame on: `held` moved towards `heard` (both `0..=1`) by a smoothing
+/// that lets nothing faster than [`AUDIO_GLOW_MAX_HZ`] through, `dt` seconds after the last
+/// frame. Anything not a number holds still or reads as silence.
+#[must_use]
+pub fn follow_audio_glow(held: f32, heard: f32, dt: f64) -> f32 {
+    let unit = |v: f32| {
+        if v.is_finite() {
+            v.clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    };
+    let dt = if dt.is_finite() {
+        dt.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let k = 1.0 - (-std::f64::consts::TAU * AUDIO_GLOW_MAX_HZ * dt).exp();
+    let held = unit(held);
+    held + (unit(heard) - held) * k as f32
 }
 
 /// How the controller lamp behaves when the room enters Ambient Mode.
@@ -369,6 +452,17 @@ pub struct LightbarConfig {
     pub ambient_lamp: AmbientLampMode,
     /// Fixed room-lamp shade used when `ambient_lamp` is [`AmbientLampMode::Fixed`].
     pub ambient_rgb: [u8; 3],
+    /// With [`LampEffect::BreathSync`] and the ambient lamp shown: a faint swell of the
+    /// controller's heavy motor as each breath turns ([`RumblePulse::BREATH_IN`] and
+    /// [`RumblePulse::BREATH_OUT`]), for a breath kept with eyes closed.
+    #[serde(skip_serializing_if = "is_off")]
+    pub breath_rumble: bool,
+}
+
+/// For serde: a switch that is off is left out of the file.
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+fn is_off(v: &bool) -> bool {
+    !*v
 }
 
 impl Default for LightbarConfig {
@@ -383,6 +477,7 @@ impl Default for LightbarConfig {
             effect: LampEffect::Solid,
             ambient_lamp: AmbientLampMode::Off,
             ambient_rgb: [255, 160, 72],
+            breath_rumble: false,
         }
     }
 }
@@ -402,6 +497,7 @@ impl LightbarConfig {
             ["brightness"] => Some(ParamValue::Number(f64::from(self.brightness) / 100.0)),
             ["mode"] => Some(ParamValue::Text(self.lamp_mode.slug().to_string())),
             ["effect"] => Some(ParamValue::Text(self.effect.slug().to_string())),
+            ["breath_rumble"] => Some(ParamValue::Bool(self.breath_rumble)),
             _ => None,
         }
     }
@@ -458,6 +554,13 @@ impl LightbarConfig {
                 }
                 _ => Some(false),
             },
+            ["breath_rumble"] => Some(
+                value
+                    .as_f64()
+                    .filter(|v| v.is_finite())
+                    .map(|v| self.breath_rumble = v >= 0.5)
+                    .is_some(),
+            ),
             _ => None,
         }
     }
@@ -523,8 +626,8 @@ pub use choice::{
 };
 pub use clip::{Ease, HapticClip, HapticKey, CLIP_PRESETS, PULSE_DUTY};
 pub use lamp::{
-    apply_power_dim, day_cycle_rgb, resolve_lamp, solar_lamp_hour, ControllerLocation, LampEval,
-    PowerDimConfig, CURVE_SUNRISE, CURVE_SUNSET,
+    apply_power_dim, day_cycle_rgb, effect_gain, resolve_lamp, resolve_lamp_heard, solar_lamp_hour,
+    ControllerLocation, LampEval, PowerDimConfig, CURVE_SUNRISE, CURVE_SUNSET,
 };
 pub use roles::{assign_roles, bind_role, ControllerRole, RoleBinding, RoleLookup};
 

@@ -4,9 +4,8 @@
 use super::game_dev::at_brightness;
 use super::Editor;
 use lumap_core::arcade::{ArcadeHud, ArcadeInput, ArcadeSfx, RoomBreaker};
-use lumap_core::game::{
-    build_stage_kit, resolve_lamp, GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID,
-};
+use lumap_core::game::{build_stage_kit, GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID};
+use lumap_core::haptics::resolve_lamp_heard;
 use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
 use lumap_core::params::ParamValue;
 use lumap_core::project::Project;
@@ -236,6 +235,8 @@ pub struct GameRuntime {
     /// The game-developer side: the game's light bar, the OSC monitor, the feed meter and
     /// `stage.json` auto-sync.
     pub dev: super::game_dev::GameDev,
+    /// The room lamp's music glow and paced breath between frames.
+    pub glow: super::lamp_glow::LampGlow,
 }
 
 impl Default for GameRuntime {
@@ -283,6 +284,7 @@ impl Default for GameRuntime {
             sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
             release_focus: false,
             dev: super::game_dev::GameDev::default(),
+            glow: super::lamp_glow::LampGlow::default(),
         }
     }
 }
@@ -670,19 +672,22 @@ impl Editor {
             self.project.game.lightbar,
             self.light_bridge_readiness().is_ready(),
         );
+        let glow = self.lamp_glow(time_s);
         #[allow(clippy::cast_possible_truncation)]
-        let raw_eval = resolve_lamp(
+        let raw_eval = resolve_lamp_heard(
             self.project.blackout,
             reactive,
             self.ambient_mix() as f32,
             self.lamp_hour(),
             time_s,
+            glow,
             &lamp,
         );
         let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.power.controller_dim);
         self.game.active_lightbar = eval.rgb;
         self.game.active_flash = (eval.flash_on, eval.flash_off);
         self.game.lamp_owner = eval.owner;
+        self.breathe_with_lamp(time_s, eval.owner);
         (eval.rgb, eval.flash_on, eval.flash_off)
     }
 

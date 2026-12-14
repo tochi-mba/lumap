@@ -83,7 +83,8 @@ pub fn command_takes_over(command: &lumap_core::command::Command) -> bool {
     match command {
         Command::SetAmbientEnabled { .. }
         | Command::ShowAmbient { .. }
-        | Command::ToggleAmbient => true,
+        | Command::ToggleAmbient
+        | Command::ApplyAtmosphere { .. } => true,
         Command::SetParam { address, .. } => takes_over(address),
         _ => false,
     }
@@ -195,7 +196,7 @@ impl Editor {
                 .filter(|r| r.enabled)
                 .flat_map(|r| &r.actions)
                 .any(|action| match action {
-                    RuleAction::Ambient { .. } => true,
+                    RuleAction::Ambient { .. } | RuleAction::AmbientPreset { .. } => true,
                     RuleAction::Param { address, .. } => takes_over(address),
                     _ => false,
                 })

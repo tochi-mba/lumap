@@ -505,6 +505,71 @@ fn the_pet_acts_and_an_unknown_atmosphere_is_noted() {
 }
 
 #[test]
+fn a_rules_atmosphere_obeys_the_show_like_the_companions_changes() {
+    let calm = || {
+        doer(
+            "calm",
+            vec![RuleAction::AmbientPreset {
+                preset: "calm night".into(),
+            }],
+        )
+    };
+    // A show runs live and has the room: the atmosphere is refused, for the same reason the
+    // companion's AI is given, and nothing changes.
+    let mut e = Editor::new(demo_project(), None);
+    e.project.ambient.pieces.clear();
+    e.store_cue("Opening", 0.0);
+    e.store_cue("Closing", 0.0);
+    e.enter_show_mode();
+    e.cue_go(0, 1.0);
+    e.tick_ambient(1.1);
+    assert!(!e.wall_can_be_borrowed());
+    let why = e.ambient_change_blocked().unwrap();
+    assert_eq!(
+        e.ambient_listing(true).why_not.as_deref(),
+        Some(why.as_str())
+    );
+    e.add_rule(calm());
+    e.test_rule("calm", 2.0);
+    let line = e.rules.engine.trace("calm").unwrap().line(2.0);
+    assert!(line.ends_with(&why), "{line}");
+    assert!(e.project.ambient.pieces.is_empty());
+    let refused = e.bus.recent_audit();
+    assert!(refused
+        .iter()
+        .any(|a| a.command_id == "ambient.atmosphere" && !a.accepted));
+
+    // Live with the room quiet (only the ambient scene), it goes up, as a rule: presence is
+    // not taken over by it.
+    let mut quiet = Editor::new(demo_project(), None);
+    quiet.project.ambient.pieces.clear();
+    quiet.enter_show_mode();
+    assert!(quiet.wall_can_be_borrowed());
+    quiet.add_rule(calm());
+    quiet.test_rule("calm", 1.0);
+    assert_eq!(
+        quiet.rules.engine.trace("calm").unwrap().line(1.0),
+        "Fired just now"
+    );
+    assert_eq!(quiet.project.ambient.pieces.len(), 2, "stars and a clock");
+    assert!(quiet.presence.takeover.is_none());
+    assert!(quiet
+        .bus
+        .recent_audit()
+        .iter()
+        .any(|a| a.command_id == "ambient.atmosphere" && a.accepted));
+
+    // While the person has taken the room over by hand, rules leave the scene alone.
+    assert!(
+        quiet.take_over("by hand"),
+        "a rule with an atmosphere is automation"
+    );
+    quiet.test_rule("calm", 5.0);
+    let line = quiet.rules.engine.trace("calm").unwrap().line(5.0);
+    assert!(line.contains("Manual override"), "{line}");
+}
+
+#[test]
 fn the_trace_reports_a_blocked_condition() {
     let mut e = Editor::new(demo_project(), None);
     e.ambient_hour = Some(12.0);

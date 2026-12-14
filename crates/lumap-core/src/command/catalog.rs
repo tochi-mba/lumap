@@ -24,6 +24,7 @@ pub fn variant_name(cmd: &Command) -> &'static str {
         Command::SetAmbientEnabled { .. } => "set_ambient_enabled",
         Command::ShowAmbient { .. } => "show_ambient",
         Command::ToggleAmbient => "toggle_ambient",
+        Command::ApplyAtmosphere { .. } => "apply_atmosphere",
         Command::PlayRoomBreaker => "play_room_breaker",
         Command::StopRoomBreaker => "stop_room_breaker",
         Command::ToggleGameMode { .. } => "toggle_game_mode",
@@ -77,6 +78,9 @@ pub fn command_examples() -> Vec<Command> {
         Command::SetAmbientEnabled { enabled: true },
         Command::ShowAmbient { on: true },
         Command::ToggleAmbient,
+        Command::ApplyAtmosphere {
+            preset: "Warm room".into(),
+        },
         Command::PlayRoomBreaker,
         Command::StopRoomBreaker,
         Command::ToggleGameMode { enabled: true },

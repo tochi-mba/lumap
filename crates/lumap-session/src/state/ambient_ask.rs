@@ -365,6 +365,13 @@ impl Editor {
     /// names are unclear (the answer carries the candidates) or that may not happen now.
     #[must_use]
     pub fn command_precheck(&self, command: &lumap_core::command::Command) -> Option<String> {
+        if let lumap_core::command::Command::ApplyAtmosphere { preset } = command {
+            // Known by name, and only while no show has the room: the companion's own rule.
+            if super::rules::find_atmosphere(preset).is_none() {
+                return Some(format!("there is no atmosphere called \"{preset}\""));
+            }
+            return self.ambient_change_blocked();
+        }
         if let lumap_core::command::Command::SetSurfaceNicknames { surface, .. } = command {
             return self
                 .project
