@@ -1,0 +1,231 @@
+//! The right-click menu every parameter slider and toggle shares, and the top bar's own: reset
+//! in one undo step, MIDI and camera learn, forgetting what was learned, copying the OSC
+//! address; Blackout's and the output pill's shortcuts.
+
+#![allow(clippy::unwrap_used)]
+
+use super::context_menu_tests::item;
+use super::*;
+use crate::editor::panels::param_menu::{
+    clear_camera_label, clear_midi_label, copied_status, hold_label, reset_label, CAMERA_LEARN,
+    COPY_OSC, IDENTIFY_ALL, MASTER_TO_BLACK, MIDI_LEARN, STAGE_LAYOUT, STOP_MIDI_LEARN,
+    TOGGLE_BLACKOUT,
+};
+use egui_kittest::kittest::NodeT;
+use lumap_core::cammap::{CamKey, CamMapping};
+use lumap_core::midimap::MidiMode;
+
+/// Right-clicks the control with `role` named `label`, scrolled into view.
+fn menu_on(h: &mut Harness<'static, LumapApp>, role: Role, label: &str) {
+    h.get_by_role_and_label(role, label).scroll_to_me();
+    h.run_steps(6);
+    h.get_by_role_and_label(role, label).click_secondary();
+    settle(h);
+}
+
+fn master(h: &Harness<'static, LumapApp>) -> f64 {
+    h.state().editor.project.master
+}
+
+fn undo_len(h: &Harness<'static, LumapApp>) -> usize {
+    h.state().editor.history.undo_len()
+}
+
+/// Perform's safety bus has the one Master fader at this width.
+fn on_perform() -> Harness<'static, LumapApp> {
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Perform");
+    h
+}
+
+#[test]
+fn a_faders_menu_resets_it_in_one_undo_step_and_copies_its_address() {
+    let _settings = settings_guard();
+    let mut h = on_perform();
+    h.state_mut().editor.project.master = 0.4;
+    settle(&mut h);
+
+    let before = undo_len(&h);
+    menu_on(&mut h, Role::Slider, "Master");
+    assert!(
+        (master(&h) - 0.4).abs() < 1e-9,
+        "the right-click opens the menu without moving the fader, got {}",
+        master(&h)
+    );
+    assert_eq!(undo_len(&h), before);
+    item(&mut h, &reset_label("1.00"));
+    assert!((master(&h) - 1.0).abs() < 1e-9, "got {}", master(&h));
+    assert_eq!(undo_len(&h), before + 1, "one undo step");
+    assert!(h.state_mut().editor.undo());
+    assert!((master(&h) - 0.4).abs() < 1e-9);
+
+    // Master's own item: nothing at once.
+    menu_on(&mut h, Role::Slider, "Master");
+    item(&mut h, MASTER_TO_BLACK);
+    assert!(master(&h).abs() < 1e-9);
+    assert!(!h.state().editor.project.blackout, "Blackout is untouched");
+
+    menu_on(&mut h, Role::Slider, "Master");
+    item(&mut h, COPY_OSC);
+    assert_eq!(h.state().editor.status, copied_status("/show/master"));
+}
+
+#[test]
+fn a_faders_menu_arms_midi_learn_over_its_range_and_clears_what_was_learned() {
+    let _settings = settings_guard();
+    let mut h = on_perform();
+    menu_on(&mut h, Role::Slider, "Music level");
+    item(&mut h, MIDI_LEARN);
+    assert_eq!(
+        h.state().editor.midi_learn,
+        Some(("/music/volume".to_string(), MidiMode::Fader))
+    );
+    assert_eq!(h.state().editor.midi_learn_range, Some((0.0, 1.0)));
+
+    // Armed, the same item stops it.
+    menu_on(&mut h, Role::Slider, "Music level");
+    item(&mut h, STOP_MIDI_LEARN);
+    assert_eq!(h.state().editor.midi_learn, None);
+
+    // A control learned, then forgotten from the menu: undo brings it back.
+    h.state_mut()
+        .editor
+        .arm_midi_learn("/music/volume", MidiMode::Fader);
+    let event = lumap_core::midimap::parse(&[0xB0, 7, 64]).unwrap();
+    h.state_mut().editor.handle_midi_event(event, 0.0);
+    assert_eq!(h.state().editor.project.midi.mappings.len(), 1);
+    settle(&mut h);
+    menu_on(&mut h, Role::Slider, "Music level");
+    item(&mut h, &clear_midi_label(1));
+    assert!(h.state().editor.project.midi.mappings.is_empty());
+    assert!(h.state_mut().editor.undo());
+    assert_eq!(h.state().editor.project.midi.mappings.len(), 1);
+}
+
+#[test]
+fn a_faders_menu_arms_camera_learn_and_clears_its_zones() {
+    let _settings = settings_guard();
+    let mut h = on_perform();
+    menu_on(&mut h, Role::Slider, "Master");
+    item(&mut h, CAMERA_LEARN);
+    assert_eq!(
+        h.state().editor.cam_learn,
+        Some(("/show/master".to_string(), MidiMode::Fader))
+    );
+    h.state_mut().editor.cam_learn = None;
+
+    h.state_mut()
+        .editor
+        .project
+        .camera
+        .map
+        .mappings
+        .push(CamMapping {
+            key: CamKey::Zone {
+                zone: "door".into(),
+            },
+            address: "/show/master".into(),
+            mode: MidiMode::Fader,
+            min: 0.0,
+            max: 1.0,
+        });
+    settle(&mut h);
+    menu_on(&mut h, Role::Slider, "Master");
+    item(&mut h, &clear_camera_label(1));
+    assert!(h.state().editor.project.camera.map.mappings.is_empty());
+}
+
+#[test]
+fn a_toggle_and_a_percent_slider_reset_from_their_menus() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_surfaces(&mut h);
+    click(&mut h, "wall-left");
+    click(&mut h, "Transform");
+    {
+        let s = h
+            .state_mut()
+            .editor
+            .project
+            .surface_mut("wall-left")
+            .unwrap();
+        s.visible = false;
+        s.opacity = 0.5;
+    }
+    settle(&mut h);
+
+    menu_on(&mut h, Role::CheckBox, "Visible");
+    item(&mut h, &reset_label("On"));
+    assert!(
+        h.state()
+            .editor
+            .project
+            .surface("wall-left")
+            .unwrap()
+            .visible
+    );
+
+    // Switches learn as switches.
+    menu_on(&mut h, Role::CheckBox, "Visible");
+    item(&mut h, MIDI_LEARN);
+    assert_eq!(
+        h.state().editor.midi_learn,
+        Some(("/surface/wall-left/visible".to_string(), MidiMode::Switch))
+    );
+    h.state_mut().editor.cancel_midi_learn();
+
+    // Opacity shows its default the way it shows itself, in percent.
+    menu_on(&mut h, Role::Slider, "Opacity");
+    item(&mut h, &reset_label("100%"));
+    let opacity = h
+        .state()
+        .editor
+        .project
+        .surface("wall-left")
+        .unwrap()
+        .opacity;
+    assert!((opacity - 1.0).abs() < 1e-9, "got {opacity}");
+}
+
+#[test]
+fn reset_is_greyed_out_with_a_reason_at_the_default() {
+    let _settings = settings_guard();
+    let mut h = on_perform();
+    menu_on(&mut h, Role::Slider, "Master");
+    let label = reset_label("1.00");
+    let reset = h.get_all_by_label(&label).last().unwrap();
+    assert!(
+        reset.accesskit_node().is_disabled(),
+        "Master starts at its default"
+    );
+}
+
+#[test]
+fn the_top_bars_blackout_and_output_pill_have_menus() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+
+    menu_on(&mut h, Role::Button, "Blackout");
+    item(&mut h, TOGGLE_BLACKOUT);
+    assert!(h.state().editor.project.blackout);
+
+    menu_on(&mut h, Role::Button, "Blackout");
+    item(&mut h, hold_label(false));
+    assert!(h.state().editor.stage.wall_held);
+
+    // The output pill reads BLACKOUT while the wall is black; lift it first.
+    h.state_mut().editor.project.blackout = false;
+    settle(&mut h);
+    h.get_by_label("Output: Off").click_secondary();
+    settle(&mut h);
+    item(&mut h, IDENTIFY_ALL);
+    assert!(h
+        .state_mut()
+        .editor
+        .identify_active(std::time::Instant::now()));
+
+    h.get_by_label("Output: Off").click_secondary();
+    settle(&mut h);
+    item(&mut h, STAGE_LAYOUT);
+    assert_eq!(h.state().panels.workspace.label(), "Rig");
+}

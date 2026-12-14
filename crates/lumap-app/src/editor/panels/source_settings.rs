@@ -2,6 +2,7 @@
 //! and Source Inspector.
 
 use super::super::{camera::CameraHub, Editor};
+use super::param_menu::{param_menu, plain};
 use super::{apply_source_drag, draft_field, finish_drag, midi_learn_button, Actions, PanelState};
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
@@ -96,6 +97,8 @@ fn source_transport(
         let r = ui
             .add(egui::Slider::new(&mut speed, 0.0..=4.0).text("Speed"))
             .on_hover_text(&addresses);
+        let speed_address = format!("/source/{id}/speed");
+        param_menu(&r, editor, &speed_address, Some((0.0, 4.0)), plain);
         apply_source_drag(editor, id, &r, |k| {
             if let Some(p) = k.playback_mut() {
                 p.speed = speed;
@@ -215,6 +218,13 @@ fn generator_controls(
         let r = ui
             .add(egui::Slider::new(&mut sp, 0.0..=4.0).text("Animation speed"))
             .on_hover_text(format!("OSC: /source/{id}/speed"));
+        param_menu(
+            &r,
+            editor,
+            &format!("/source/{id}/speed"),
+            Some((0.0, 4.0)),
+            plain,
+        );
         apply_source_drag(editor, id, &r, |k| {
             if let SourceKind::Generator { speed, .. } = k {
                 *speed = sp;

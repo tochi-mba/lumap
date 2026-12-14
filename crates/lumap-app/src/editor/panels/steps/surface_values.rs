@@ -59,7 +59,8 @@ pub fn percent_slider(
                 .custom_parser(parse_percent),
         )
         .on_hover_text(hint);
-    if r.changed() {
+    super::super::param_menu::param_menu(&r, editor, address, Some((0.0, 1.0)), percent_text);
+    if super::super::param_menu::moved(&r) {
         editor.set_param(address, ParamValue::Number(value));
     }
     finish_drag(editor, &r);
