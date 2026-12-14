@@ -137,6 +137,19 @@ impl LumapApp {
                 current_show: current_show.as_deref(),
                 check: &check,
                 banner: &banner,
+                progress: if current_show.is_some() {
+                    [
+                        !self.editor.project.outputs.is_empty(),
+                        !self.editor.scans.ready().is_empty(),
+                        self.editor
+                            .project
+                            .surfaces
+                            .iter()
+                            .any(|s| !s.source.is_empty()),
+                    ]
+                } else {
+                    [false; 3]
+                },
             },
             &mut self.panels,
             &mut actions,

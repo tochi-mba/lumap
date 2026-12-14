@@ -5,8 +5,14 @@ else, in the order a show comes together.
 
 ## 1. Outputs and projectors
 
-An **output** is one projector. Create them from the welcome screen (*Create N output(s) with a test
-grid* makes one per secondary display, placed and full size) or with *+ output* in the tree.
+The welcome screen offers three paths: **Try it** (*Start from the demo*, or tick *One projector
+only*; with no projector plugged in it plays in the Wall Sim preview), **Set up my room**
+(projector, scan, effect, with a row that shows which steps the open show has done, and what
+each action needs beside it) and **Open a show**. It lists the displays it found once, with
+one *Rescan displays*.
+
+An **output** is one projector. Create them from the welcome screen (*Create N projector(s)*
+makes one per secondary display, placed and full size) or with *+ output* in the tree.
 
 - **Placement** ties an output to a monitor. *Fill monitor …* sets size and position from the
   OS; *Use current window position* takes the preview window where you dragged it. Placed
