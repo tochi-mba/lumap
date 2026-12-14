@@ -300,11 +300,14 @@ value, so a TouchOSC or Lemur layout follows the app.
 
 Quicker: right-click any parameter slider or switch (Master, Music level, a surface's
 Opacity, Level and Visible, a projector's colour and blend, a source's speed, a room effect's
-tuning) for **Reset to default** (one undo step), **MIDI Learn** (over the slider's own
+tuning, the ambient brightness and each piece's and layer's, and the sliders of a banner, a
+glow, a pet, an illusion, a widget and the status and now-playing panels) for **Reset to default** (one undo step), **MIDI Learn** (over the slider's own
 range), **Camera Learn (zone / gesture)**, *Clear MIDI binding* and *Clear Camera binding*
 when something is tied to it, and **Copy OSC path**. Master's menu also has *Master to 0%
-(black)*. The top bar's *Blackout* button has *Toggle blackout*, *Hold wall snapshot* and
-*Master to 0%*; the output pill has *Open all placed windows*, *Identify all* and *Stage
+(black)*, and both it and the top bar's *Blackout* button (with *Toggle blackout*, *Hold
+wall snapshot* and *Master to 0%*) have *Fade master to black* and *Fade master back*: Master
+down over three seconds and back to where it was, live in show mode, stopped wherever it is by
+a hand on the fader. The output pill has *Open all placed windows*, *Identify all* and *Stage
 Layout*.
 
 ### Phone remote
@@ -327,8 +330,8 @@ Layout*.
 
 **The page.** It stays in step with lumap over one live connection (no polling), so a change made anywhere shows on every phone at once. When the connection drops a slim *Reconnecting...* pill appears at the top, the controls stay where they are, and the page tries again by itself, waiting longer each time; nothing is connected while the phone's screen is off. A request that did not work says so in a line above the thumb bar. Sliders send while they are dragged, at most every 60 ms, and always their last value. Five tabs, each with its own thumb bar:
 
-- **Show** (thumb bar: **GO**, **Stop fade**): master level, cue list with per-cue **GO**, plus enable toggles and level sliders for every projector output and mapped surface.
-- **Room** (thumb bar: ambient on or off, lamp on or off): **Hold on wall**, **Auto between shows**, ambient level, sound volume and style pack, **Room lamp** mode, effect, level and colour (the colour is sent as one value, `/lightbar/rgb`), and a quick **Automations** notice (`POST /api/notify`).
+- **Show** (thumb bar: **GO**, **Stop fade**): master level, while a show runs **Pause show** / **Resume show** and a position bar to scrub it (`/cue/pause`, `/cue/resume`, `/cue/seek`), cue list with per-cue **GO**, plus enable toggles and level sliders for every projector output and mapped surface.
+- **Room** (thumb bar: ambient on or off, lamp on or off): **Hold on wall**, **Auto between shows**, what presence sees (Active, Greeting, Resting, Dark), the manual override's line with **Resume Auto** (`/ambient/resume`), ambient level, sound volume and style pack, **Room lamp** mode, effect, level and colour (the colour is sent as one value, `/lightbar/rgb`), and a quick **Automations** notice (`POST /api/notify`).
 - **Companion** (thumb bar: Companion on or off, *Clear card*): moods, quick speech (`Say`), cards, the wall pad to move it (dead zones shown), and a live view of what it sees.
 - **Game** (thumb bar: **Left**, **Launch**, **Right**): Room Breaker score, lives and wave, a paddle slider and *Restart game* (`POST /api/game/input`, forwarded over OSC for external games).
 - **Ask** (thumb bar: **Stop**, **Undo**): the Claude room assistant. Type and press Enter, or tap a ready-made question. A spinner shows while it works, a bar shows the session's cost against its budget, and a notice says when the show is live and Claude can only look. A step that needs your approval says what it is and warns when it would send a camera photo; with photos turned off in lumap it can only be skipped. **Stop** ends the run, **Undo** takes back everything the last run changed (never during a show).

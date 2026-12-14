@@ -72,7 +72,7 @@ pub(super) fn list(
 /// carries the piece's right-click menu.
 fn name_and_brightness(
     ui: &mut egui::Ui,
-    editor: &Editor,
+    editor: &mut Editor,
     piece: &Piece,
     edits: &mut Edits,
 ) -> egui::Response {
@@ -104,7 +104,14 @@ fn name_and_brightness(
                 )
                 .labelled_by(label.id)
                 .on_hover_text("How bright this piece shines onto its surface");
-            if r.changed() {
+            crate::editor::panels::param_menu::param_menu(
+                &r,
+                editor,
+                &format!("/ambient/piece/{}/opacity", piece.id),
+                Some((0.0, 1.0)),
+                crate::editor::panels::steps::surface_values::percent_text,
+            );
+            if crate::editor::panels::param_menu::moved(&r) {
                 edits.dim = Some((piece.id.clone(), (pct / 100.0).clamp(0.0, 1.0)));
             }
             if r.drag_stopped() || r.lost_focus() || (r.changed() && !r.dragged()) {

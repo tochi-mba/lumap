@@ -403,6 +403,11 @@ fn the_pages_files_are_served_to_anyone_and_always_checked_again() {
         ("/index.html", "text/html", "/remote.css"),
         ("/remote.css", "text/css", "--signal"),
         ("/remote.js", "text/javascript", "/api/v1/events"),
+        (
+            "/remote-companion.js",
+            "text/javascript",
+            "/api/companion/move",
+        ),
         ("/remote-ask.js", "text/javascript", "/remote/ask"),
         (
             "/manifest.webmanifest",
@@ -434,6 +439,7 @@ fn the_pages_files_are_served_to_anyone_and_always_checked_again() {
     for name in [
         "/remote.css",
         "/remote.js",
+        "/remote-companion.js",
         "/remote-ask.js",
         "/manifest.webmanifest",
         "/icon.svg",

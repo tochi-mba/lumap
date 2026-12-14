@@ -25,8 +25,10 @@ use lumap_core::params::{ParamPatch, ParamValue};
 pub const PAGE: &str = include_str!("../../assets/remote.html");
 /// The page's style sheet, served at `/remote.css`.
 pub const PAGE_CSS: &str = include_str!("../../assets/remote.css");
-/// The page's script, served at `/remote.js`: sync, the tabs and every control but Ask.
+/// The page's script, served at `/remote.js`: sync, the tabs, the Show and Room tabs.
 pub const PAGE_JS: &str = include_str!("../../assets/remote.js");
+/// The Companion and Game tabs' script, served at `/remote-companion.js`, after `remote.js`.
+pub const PAGE_COMPANION_JS: &str = include_str!("../../assets/remote-companion.js");
 /// The Ask tab's script, served at `/remote-ask.js`. It runs last and starts the page.
 pub const PAGE_ASK_JS: &str = include_str!("../../assets/remote-ask.js");
 /// The web-app manifest, served at `/manifest.webmanifest` ("Add to Home Screen").
@@ -42,6 +44,7 @@ pub fn static_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/" | "/index.html" => Some(("text/html; charset=utf-8", PAGE)),
         "/remote.css" => Some(("text/css; charset=utf-8", PAGE_CSS)),
         "/remote.js" => Some(("text/javascript; charset=utf-8", PAGE_JS)),
+        "/remote-companion.js" => Some(("text/javascript; charset=utf-8", PAGE_COMPANION_JS)),
         "/remote-ask.js" => Some(("text/javascript; charset=utf-8", PAGE_ASK_JS)),
         "/manifest.webmanifest" => Some(("application/manifest+json", PAGE_MANIFEST)),
         "/icon.svg" => Some(("image/svg+xml", PAGE_ICON)),
@@ -66,6 +69,10 @@ pub struct RemoteState {
     /// The ambient scene, when the show has one.
     #[serde(default)]
     pub ambient: Option<RemoteAmbient>,
+    /// Where a running show is, for the page's Pause and position bar; `None` while nothing
+    /// runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub transport: Option<RemoteTransport>,
     /// Live AI Companion snapshot (`lumap.companion.v1`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub companion: Option<serde_json::Value>,
@@ -91,8 +98,20 @@ pub struct RemoteState {
     pub today: String,
 }
 
-/// The ambient scene (what the room shows between shows) as the page sees it.
+/// A running show's place, as the page's Pause button and position bar see it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct RemoteTransport {
+    /// Paused: its cues, its fade and its music stand still (`/cue/resume` lets it go on).
+    pub paused: bool,
+    /// Seconds into the show.
+    pub position: f64,
+    /// How long the show lasts, when it ends by itself (the bar's end).
+    #[serde(default)]
+    pub length: Option<f64>,
+}
+
+/// The ambient scene (what the room shows between shows) as the page sees it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct RemoteAmbient {
     /// Some of it is on the wall.
@@ -123,6 +142,17 @@ pub struct RemoteAmbient {
     /// Active ambient style pack across widgets (`None` = default widget colours).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub style_pack: Option<lumap_core::style_pack::StylePack>,
+    /// The presence badge's word (`active`, `greeting`, `resting`, `dark`) while presence
+    /// runs the room; `None` when presence is off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub presence_state: Option<String>,
+    /// A manual override holds: automation (presence, the clock, the rules) is paused until
+    /// Resume Auto (`/ambient/resume`).
+    #[serde(default, rename = "override")]
+    pub override_on: bool,
+    /// What the room switch says about the override, while it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub override_line: Option<String>,
 }
 
 /// Live Game Mode state published to the phone remote for touch gamepad control.

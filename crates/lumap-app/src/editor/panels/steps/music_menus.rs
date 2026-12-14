@@ -15,6 +15,8 @@ pub const PLAY_FROM: &str = "Play from this song";
 pub const HALVE: &str = "Halve its tempo";
 /// Doubles it.
 pub const DOUBLE: &str = "Double its tempo";
+/// Listens to this song alone afresh and makes the show again, the other songs as kept.
+pub const LISTEN_ONE: &str = "Listen to this song again";
 /// Listens to every song afresh and makes the show from them, as "Listen again" does.
 pub const LISTEN: &str = "Listen to the songs again";
 /// Makes the show again to the music, as "Make the show again" does.
@@ -105,6 +107,18 @@ pub fn song(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, i: u
         }
     }
     let seconds = show_seconds(editor, state);
+    if ui
+        .add_enabled(why.is_none(), egui::Button::new(LISTEN_ONE))
+        .on_hover_text(
+            "Hear only this song afresh (tempo, bars, loud passages) and make the show again; \
+             the other songs keep what was heard in them",
+        )
+        .on_disabled_hover_text(why.unwrap_or_default())
+        .clicked()
+    {
+        editor.listen_to_song(i, seconds);
+        ui.close();
+    }
     if ui
         .add_enabled(why.is_none(), egui::Button::new(LISTEN))
         .on_hover_text("Hear every song afresh (tempo, bars, loud passages) and make the show")

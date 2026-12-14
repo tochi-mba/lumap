@@ -1,7 +1,9 @@
 //! Inspectors for ambient-oriented clock, notifications glow, and banner sources.
 
 use super::super::super::Editor;
+use super::super::param_menu::{hold, moved, param_menu, plain};
 use super::super::{finish_drag, midi_learn_button};
+pub use super::pet_illusion_ui::pet_or_illusion_controls;
 use eframe::egui::{self, RichText};
 use lumap_core::midimap::MidiMode;
 use lumap_core::project::{
@@ -120,6 +122,14 @@ pub fn notice_glow_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, ki
                 ))
         })
         .inner;
+    param_menu(
+        &top_resp,
+        editor,
+        &format!("/source/{id}/peak"),
+        Some((0.0, 1.0)),
+        plain,
+    );
+    hold(&top_resp, &mut top, *peak);
     let mut c = *color;
     let color_resp = ui
         .horizontal(|ui| {
@@ -200,25 +210,13 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
         ));
     let mut top = *image_peak;
     let mut look = *picture;
-    let mut top_resp = None;
-    let mut scale_resp = None;
-    ui.add_enabled_ui(show, |ui| {
-        top_resp = Some(
-            ui.horizontal(|ui| {
-                let label = ui.label("Picture brightness");
-                ui.add(egui::Slider::new(&mut top, 0.0..=1.0))
-                    .labelled_by(label.id)
-                    .on_hover_text(format!(
-                        "The brightest a picture gets, so a white photo cannot light the room. \
-                         OSC: /source/{id}/image_peak"
-                    ))
-            })
-            .inner,
-        );
-        scale_resp = Some(picture_controls(ui, id, &mut look));
-    })
-    .response
-    .on_disabled_hover_text("Turn on Show notification pictures first.");
+    let (top_resp, scale_resp) = picture_sliders(
+        ui,
+        editor,
+        (id, show),
+        (&mut top, *image_peak),
+        (&mut look, picture),
+    );
     let col_moved = c
         .iter()
         .zip(color.iter())
@@ -272,6 +270,59 @@ pub fn notice_controls(ui: &mut egui::Ui, editor: &mut Editor, id: &str, kind: &
     suggested_text_bands_ui(ui, editor, id, 36);
 }
 
+/// A banner picture's brightness and size (greyed out while pictures are off), each with the
+/// parameter menu, the right-click kept from moving either.
+fn picture_sliders(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    (id, show): (&str, bool),
+    (top, image_peak): (&mut f32, f32),
+    (look, picture): (&mut PictureFrame, &PictureFrame),
+) -> (Option<egui::Response>, Option<egui::Response>) {
+    let mut top_resp = None;
+    let mut scale_resp = None;
+    ui.add_enabled_ui(show, |ui| {
+        top_resp = Some(
+            ui.horizontal(|ui| {
+                let label = ui.label("Picture brightness");
+                ui.add(egui::Slider::new(&mut *top, 0.0..=1.0))
+                    .labelled_by(label.id)
+                    .on_hover_text(format!(
+                        "The brightest a picture gets, so a white photo cannot light the room. \
+                         OSC: /source/{id}/image_peak"
+                    ))
+            })
+            .inner,
+        );
+        scale_resp = Some(picture_controls(ui, id, look));
+    })
+    .response
+    .on_disabled_hover_text("Turn on Show notification pictures first.");
+    if let Some(r) = &top_resp {
+        param_menu(
+            r,
+            editor,
+            &format!("/source/{id}/image_peak"),
+            Some((0.0, 1.0)),
+            plain,
+        );
+        hold(r, top, image_peak);
+    }
+    if let Some(r) = &scale_resp {
+        let (lo, hi) = PICTURE_SCALE_RANGE;
+        let address = format!("/source/{id}/picture_scale");
+        param_menu(
+            r,
+            editor,
+            &address,
+            Some((f64::from(lo), f64::from(hi))),
+            plain,
+        );
+        hold(r, &mut look.picture_scale, picture.picture_scale);
+    }
+    (top_resp, scale_resp)
+}
+
 fn notice_timing_controls(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -286,6 +337,7 @@ fn notice_timing_controls(
     egui::Response,
     egui::Response,
 ) {
+    let was = *speed;
     let sp_r = ui
         .horizontal(|ui| {
             let r = ui.add(egui::Slider::new(speed, 0.5..=8.0).text("Scroll speed"));
@@ -293,6 +345,14 @@ fn notice_timing_controls(
             r
         })
         .inner;
+    param_menu(
+        &sp_r,
+        editor,
+        &format!("/source/{id}/speed"),
+        Some((0.5, 8.0)),
+        plain,
+    );
+    hold(&sp_r, speed, was);
     let col_r = ui
         .horizontal(|ui| {
             let lbl = ui.label("Text colour");
@@ -308,14 +368,30 @@ fn notice_timing_controls(
                     .step_by(1.0)
                     .text("Passes"),
             );
-            if r.changed() {
+            if moved(&r) {
                 *passes = p.round().clamp(1.0, 6.0) as u32;
             }
             midi_learn_button(ui, editor, &format!("/source/{id}/passes"), MidiMode::Fader);
             r
         })
         .inner;
+    param_menu(
+        &ps_r,
+        editor,
+        &format!("/source/{id}/passes"),
+        Some((1.0, 6.0)),
+        plain,
+    );
+    let was = *wide;
     let wd_r = ui.add(egui::Slider::new(wide, 1.5..=12.0).text("Band aspect"));
+    param_menu(
+        &wd_r,
+        editor,
+        &format!("/source/{id}/wide"),
+        Some((1.5, 12.0)),
+        plain,
+    );
+    hold(&wd_r, wide, was);
     (sp_r, col_r, ps_r, wd_r)
 }
 
@@ -404,238 +480,6 @@ fn suggested_text_bands_ui(
             }
         });
         editor.status = format!("Placed {source_id} on crisp band ({})", band.label);
-    }
-}
-
-/// Inspector controls for built-in [`SourceKind::Pet`] and [`SourceKind::Illusion`].
-pub fn pet_or_illusion_controls(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    id: &str,
-    kind: &SourceKind,
-) {
-    match kind {
-        SourceKind::Pet(cfg) => pet_controls(ui, editor, id, cfg),
-        SourceKind::Illusion(cfg) => illusion_controls(ui, editor, id, cfg),
-        _ => {}
-    }
-}
-
-fn pet_controls(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    id: &str,
-    cfg: &lumap_core::pet::PetConfig,
-) {
-    use lumap_core::pet::{PetMood, PetPose};
-    ui.separator();
-    let mut next = cfg.clone();
-    let mut changed = false;
-    let mut discrete = false;
-    egui::ComboBox::from_label("Pose")
-        .selected_text(next.pose.label())
-        .show_ui(ui, |ui| {
-            for p in PetPose::ALL {
-                if ui.selectable_value(&mut next.pose, p, p.label()).changed() {
-                    changed = true;
-                    discrete = true;
-                }
-            }
-        });
-    egui::ComboBox::from_label("Mood")
-        .selected_text(next.mood.label())
-        .show_ui(ui, |ui| {
-            for m in PetMood::ALL {
-                if ui.selectable_value(&mut next.mood, m, m.label()).changed() {
-                    changed = true;
-                    discrete = true;
-                }
-            }
-        });
-    let pos_r = ui
-        .horizontal(|ui| {
-            let r = ui.add(egui::Slider::new(&mut next.position, 0.0..=1.0).text("Path"));
-            midi_learn_button(
-                ui,
-                editor,
-                &format!("/source/{id}/position"),
-                MidiMode::Fader,
-            );
-            r
-        })
-        .inner;
-    changed |= pos_r.changed();
-    let scale_r = ui
-        .horizontal(|ui| {
-            let r = ui.add(egui::Slider::new(&mut next.scale, 0.06..=0.5).text("Scale"));
-            midi_learn_button(ui, editor, &format!("/source/{id}/scale"), MidiMode::Fader);
-            r
-        })
-        .inner;
-    changed |= scale_r.changed();
-    let col_r = ui
-        .horizontal(|ui| {
-            let lbl = ui.label("Pet colour");
-            ui.color_edit_button_rgba_unmultiplied(&mut next.color)
-                .labelled_by(lbl.id)
-        })
-        .inner;
-    changed |= col_r.changed();
-    let (wp_changed, wp_discrete) = pet_waypoints_ui(ui, &mut next.path);
-    changed |= wp_changed;
-    discrete |= wp_discrete;
-    let (snapped, patrol_r) = super::pet_ledge::controls(ui, editor, id, &mut next);
-    changed |= snapped || patrol_r.changed();
-    discrete |= snapped;
-    if changed {
-        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Pet(next));
-    }
-    finish_drag(editor, &patrol_r);
-    finish_drag(editor, &pos_r);
-    finish_drag(editor, &scale_r);
-    finish_drag(editor, &col_r);
-}
-
-fn pet_waypoints_ui(ui: &mut egui::Ui, path: &mut Vec<[f64; 2]>) -> (bool, bool) {
-    let mut changed = false;
-    let mut discrete = false;
-    ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new("Path waypoints").weak().small());
-        if ui.small_button("+ Waypoint").clicked() {
-            if path.is_empty() {
-                path.push([0.12, 0.78]);
-                path.push([0.88, 0.78]);
-            } else {
-                let last = path.last().copied().unwrap_or([0.5, 0.78]);
-                path.push([(last[0] + 0.1).min(0.95), last[1]]);
-            }
-            changed = true;
-            discrete = true;
-        }
-        if !path.is_empty() && ui.small_button("Reset path").clicked() {
-            path.clear();
-            changed = true;
-            discrete = true;
-        }
-    });
-    let mut remove_idx = None;
-    for (idx, pt) in path.iter_mut().enumerate() {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("#{}", idx + 1)).weak().small());
-            changed |= ui
-                .add(
-                    egui::DragValue::new(&mut pt[0])
-                        .range(0.0..=1.0)
-                        .speed(0.01)
-                        .prefix("x "),
-                )
-                .changed();
-            changed |= ui
-                .add(
-                    egui::DragValue::new(&mut pt[1])
-                        .range(0.0..=1.0)
-                        .speed(0.01)
-                        .prefix("y "),
-                )
-                .changed();
-            if ui
-                .small_button("×")
-                .on_hover_text("Remove waypoint")
-                .clicked()
-            {
-                remove_idx = Some(idx);
-            }
-        });
-    }
-    if let Some(i) = remove_idx {
-        path.remove(i);
-        changed = true;
-        discrete = true;
-    }
-    (changed, discrete)
-}
-
-fn illusion_controls(
-    ui: &mut egui::Ui,
-    editor: &mut Editor,
-    id: &str,
-    cfg: &lumap_core::illusion::IllusionConfig,
-) {
-    use lumap_core::illusion::IllusionShape;
-    ui.separator();
-    let mut next = cfg.clone();
-    let mut changed = false;
-    let mut discrete = false;
-    egui::ComboBox::from_label("3D Shape")
-        .selected_text(next.shape.label())
-        .show_ui(ui, |ui| {
-            for s in IllusionShape::ALL {
-                if ui.selectable_value(&mut next.shape, s, s.label()).changed() {
-                    changed = true;
-                    discrete = true;
-                }
-            }
-        });
-    let vps = editor.project.viewpoints.clone();
-    let vp_label = vps
-        .iter()
-        .find(|v| v.id == next.viewpoint)
-        .map_or("(none)", |v| v.name.as_str());
-    egui::ComboBox::from_label("Viewpoint")
-        .selected_text(vp_label)
-        .show_ui(ui, |ui| {
-            for vp in &vps {
-                if ui
-                    .selectable_value(&mut next.viewpoint, vp.id.clone(), &vp.name)
-                    .changed()
-                {
-                    changed = true;
-                    discrete = true;
-                }
-            }
-        });
-    let r_resp = ui
-        .horizontal(|ui| {
-            let r = ui.add(egui::Slider::new(&mut next.radius, 0.05..=0.45).text("Radius"));
-            midi_learn_button(ui, editor, &format!("/source/{id}/radius"), MidiMode::Fader);
-            r
-        })
-        .inner;
-    changed |= r_resp.changed();
-    let ax_r = ui.add(egui::Slider::new(&mut next.position[0], 0.0..=1.0).text("Anchor X"));
-    let ay_r = ui.add(egui::Slider::new(&mut next.position[1], 0.0..=1.0).text("Anchor Y"));
-    let dp_r = ui
-        .add(egui::Slider::new(&mut next.position[2], 0.2..=2.0).text("Depth"))
-        .on_hover_text(
-            "Under 1 the object floats in front of the wall and looks bigger; over 1 it sits \
-             behind the wall. For the box hole: how deep the hole goes.",
-        );
-    let sp_r = ui
-        .horizontal(|ui| {
-            let r = ui.add(egui::Slider::new(&mut next.spin_speed, -4.0..=4.0).text("Spin speed"));
-            midi_learn_button(
-                ui,
-                editor,
-                &format!("/source/{id}/spin_speed"),
-                MidiMode::Fader,
-            );
-            r
-        })
-        .inner;
-    let col_r = ui
-        .horizontal(|ui| {
-            let lbl = ui.label("Illusion colour");
-            ui.color_edit_button_rgba_unmultiplied(&mut next.color)
-                .labelled_by(lbl.id)
-        })
-        .inner;
-    changed |=
-        ax_r.changed() || ay_r.changed() || dp_r.changed() || sp_r.changed() || col_r.changed();
-    if changed {
-        editor.edit_source_live(id, discrete, |k| *k = SourceKind::Illusion(next));
-    }
-    for r in [&r_resp, &ax_r, &ay_r, &dp_r, &sp_r, &col_r] {
-        finish_drag(editor, r);
     }
 }
 

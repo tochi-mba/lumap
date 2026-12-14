@@ -47,7 +47,8 @@ action). While it holds, the line under the switch says *Manual override active*
 - rules may not change the ambient scene (their attempts are refused and logged);
 - a scene with hours of the day stays at the hour it was taken over at.
 
-It ends with **Resume Auto** (beside the line, `/ambient/resume`, or the switch set back to
+It ends with **Resume Auto** (beside the line, on the phone remote's Room tab, which also
+shows the line and what presence sees, `/ambient/resume`, or the switch set back to
 *Auto Between Shows*), which also puts the switch back on *Auto Between Shows*; or by itself
 once presence has seen an empty room for *Override ends after empty* (0 keeps it until
 released by hand; without a camera it is never ended by itself). It is not saved: a restart

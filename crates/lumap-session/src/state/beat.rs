@@ -64,6 +64,36 @@ impl Editor {
         self.has_made_show() && self.project.beatmap.stale(&self.project.soundtrack)
     }
 
+    /// Listens to song `track` again (its tempo, bars and loud passages) and makes the show
+    /// from it and what was kept of the other songs, for a show `seconds` long: one song
+    /// heard wrong is put right without listening to the whole music. False when locked or
+    /// there is no such song.
+    pub fn listen_to_song(&mut self, track: usize, seconds: f64) -> bool {
+        if self.show_mode || track >= self.project.soundtrack.tracks.len() {
+            return false;
+        }
+        let kept =
+            self.project
+                .soundtrack
+                .tracks
+                .iter()
+                .map(|t| {
+                    self.project.beatmap.song(&t.path).map(|b| {
+                        lumap_sources::audio::listen::Heard {
+                            bpm: b.bpm,
+                            beats: Vec::new(),
+                            bars: b.bars.clone(),
+                            energy: b.energy.clone(),
+                        }
+                    })
+                })
+                .collect();
+        let base = self.base_dir();
+        self.maker
+            .listen_one(&self.project.soundtrack, &base, seconds, track, kept);
+        true
+    }
+
     /// Plays the music from `at` seconds on its timeline, to hear that place: the beat strip's
     /// playhead. A show that runs is moved there instead, cues and all. False without songs.
     pub fn play_music_from(&mut self, at: f64, now: f64) -> bool {

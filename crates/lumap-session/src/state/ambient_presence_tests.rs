@@ -133,8 +133,16 @@ fn a_hand_on_the_brightness_pauses_presence_and_rules_until_resume_auto() {
     assert_eq!(e.presence_state(), PresenceState::Resting);
     assert!(e.presence.takeover.is_some());
 
+    // The phone's Room tab says so, with the line and presence's word.
+    let phone = e.remote_ambient().unwrap();
+    assert!(phone.override_on);
+    assert_eq!(phone.override_line.as_deref(), Some(line.as_str()));
+    assert_eq!(phone.presence_state.as_deref(), Some("resting"));
+
     // Resume Auto hands the room back: resting again, and the rules may act.
     assert!(e.resume_auto());
+    let phone = e.remote_ambient().unwrap();
+    assert!(!phone.override_on && phone.override_line.is_none());
     assert!(e.presence.takeover.is_none());
     assert!(e.takeover_line().is_none());
     assert_eq!(e.room_mode(), RoomMode::Auto);

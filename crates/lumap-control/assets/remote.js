@@ -1,5 +1,6 @@
-// lumap phone remote: live sync, roles, tabs, the thumb bar and every control but the Ask
-// tab. remote-ask.js loads after this file, adds the Ask tab and starts the page with boot().
+// lumap phone remote: live sync, roles, tabs, the thumb bar and the Show and Room tabs.
+// remote-companion.js (the Companion and Game tabs) loads after this file, then remote-ask.js,
+// which adds the Ask tab and starts the page with boot().
 // No framework and no build step: lumap-control serves this file as it is.
 'use strict';
 
@@ -25,16 +26,13 @@ const STREAMS = typeof EventSource === 'function';
 
 const state = {
   role: 'full', name: '', params: {}, cues: [], current: null, recording: false,
-  ambient: null, companion: null, game: null, assistant: null,
+  transport: null, ambient: null, companion: null, game: null, assistant: null,
 };
 const sync = {
   es: null, online: false, locked: false, retry: 0, retryTimer: null, watchdog: null,
   heardAt: 0, askSince: 0,
 };
 let activeTab = 'show';
-let showCompanionView = false;
-let viewTimer = null;
-let steerTimer = null;
 let lastLampMode = 'ambient';
 let wakeLock = null;
 let lightSensor = null;
@@ -332,6 +330,7 @@ function applyState(s) {
   state.cues = s.cues || [];
   state.current = s.current ?? null;
   state.recording = !!s.recording;
+  state.transport = s.transport || null;
   state.ambient = s.ambient || null;
   state.companion = s.companion || null;
   state.game = s.game || null;
@@ -539,6 +538,34 @@ function renderShow() {
   syncCueList($('cues'), cues, state.current);
 }
 
+// Seconds as the show clock reads them: 1:05, or 1:02:05 past an hour.
+function formatClock(seconds) {
+  const s = Math.max(0, Math.floor(Number.isFinite(seconds) ? seconds : 0));
+  const two = n => String(n).padStart(2, '0');
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+}
+
+// A running show's place: Pause or Resume, and the bar to scrub it with.
+function renderTransport() {
+  const t = state.transport;
+  $('transport-card').hidden = !t;
+  if (!t) return;
+  const pause = $('transport-pause');
+  pause.textContent = t.paused ? 'Resume show' : 'Pause show';
+  pause.classList.toggle('lit', !!t.paused);
+  pause.setAttribute('aria-pressed', t.paused ? 'true' : 'false');
+  const bar = $('transport-position');
+  const length = Number.isFinite(t.length) && t.length > 0 ? t.length : null;
+  bar.disabled = length === null;
+  $('transport-length').textContent = length === null ? '' : formatClock(length);
+  if (held('transport')) return;
+  bar.max = String(length ?? 1);
+  bar.value = String(Math.min(t.position || 0, length ?? 0));
+  $('transport-time').textContent = formatClock(t.position);
+}
+
 const boardSeen = new Map(); // what each Message board widget said when last shown
 function renderBoards() {
   const boards = Object.entries(state.params || {}).flatMap(([address, text]) => {
@@ -569,6 +596,11 @@ function renderAmbient() {
   $('ambient-sound').hidden = !sound;
   $('ambient-sound-level-row').hidden = !sound;
   $('ambient-empty').hidden = !!a;
+  $('ambient-presence-row').hidden = !(a && a.presence_state);
+  $('ambient-presence').textContent = a && a.presence_state ? `Presence: ${a.presence_state}` : '';
+  $('ambient-override-row').hidden = !(a && a.override);
+  $('ambient-override-line').textContent = a && a.override
+    ? (a.override_line || 'Manual override active -- automation paused.') : '';
   $('ambient-state').textContent = a ? (a.showing ? 'live' : 'idle') : '';
   if (!a) return;
   const ambient = $('ambient');
@@ -627,76 +659,10 @@ function renderLamp() {
   }
 }
 
-function placeDot(dot, point) {
-  dot.hidden = !Array.isArray(point);
-  if (Array.isArray(point)) {
-    dot.style.left = `${point[0] * 100}%`;
-    dot.style.top = `${point[1] * 100}%`;
-  }
-}
-
-function renderCompanion() {
-  const c = state.companion || {};
-  const enable = $('companion-enable');
-  enable.classList.toggle('lit', !!c.enabled);
-  enable.textContent = c.enabled ? 'Companion: On' : 'Companion: Off';
-  $('companion-placement').textContent = c.placement || '';
-  document.querySelectorAll('#companion-moods button').forEach(btn => {
-    btn.classList.toggle('lit', btn.dataset.mood === c.mood);
-  });
-  const zones = $('companion-pad-zones');
-  zones.replaceChildren();
-  (c.dead_zones || []).forEach(zone => {
-    if (!Array.isArray(zone.rect) || zone.rect.length < 4) return;
-    const el = document.createElement('div');
-    el.className = 'pad-zone';
-    el.style.left = `${zone.rect[0] * 100}%`;
-    el.style.top = `${zone.rect[1] * 100}%`;
-    el.style.width = `${zone.rect[2] * 100}%`;
-    el.style.height = `${zone.rect[3] * 100}%`;
-    zones.appendChild(el);
-  });
-  placeDot($('companion-pos-dot'), c.position);
-  placeDot($('companion-target-dot'), c.target);
-  syncViewTimer();
-}
-
-function refreshView() {
-  $('companion-view-img').src = `/api/companion/view.png?t=${Date.now()}`;
-}
-
-// The live view is a picture asked for once a second, and only while someone can see it.
-function syncViewTimer() {
-  const on = showCompanionView && activeTab === 'companion' && !document.hidden
-    && !!(state.companion && state.companion.enabled);
-  const toggle = $('companion-view-toggle');
-  toggle.classList.toggle('lit', showCompanionView);
-  toggle.textContent = showCompanionView ? 'Live view: On' : 'Live view: Off';
-  $('companion-view-img').hidden = !on;
-  if (on && viewTimer === null) {
-    refreshView();
-    viewTimer = setInterval(refreshView, 1000);
-  } else if (!on && viewTimer !== null) {
-    clearInterval(viewTimer);
-    viewTimer = null;
-  }
-}
-
-function renderGame() {
-  const g = state.game;
-  let hud = 'Start Game Mode in lumap to steer from your phone.';
-  if (g && g.active) {
-    const stage = g.game_over ? ' - Game over' : g.waiting_launch ? ' - Ready to launch' : '';
-    hud = g.builtin
-      ? `Score ${g.score} - Lives ${g.lives} - Wave ${g.wave}${stage}`
-      : 'External game (OSC gamepad active)';
-  }
-  $('game-hud').textContent = hud;
-}
-
 function render() {
   renderChrome();
   renderShow();
+  renderTransport();
   renderBoards();
   renderAmbient();
   renderLamp();
@@ -802,29 +768,6 @@ function watchRoomLight() {
   } catch (e) { /* no permission */ }
 }
 
-// ---- the game pad -------------------------------------------------------------------
-
-function stopSteer() {
-  if (steerTimer === null) return;
-  clearInterval(steerTimer);
-  steerTimer = null;
-  post('/api/game/input', { steer: 0 }, true);
-}
-
-function bindSteer(id, dir) {
-  const el = $(id);
-  el.addEventListener('pointerdown', event => {
-    event.preventDefault();
-    stopSteer();
-    buzz(8);
-    post('/api/game/input', { steer: dir });
-    steerTimer = setInterval(() => post('/api/game/input', { steer: dir }, true), 70);
-  });
-  ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach(name => {
-    el.addEventListener(name, stopSteer);
-  });
-}
-
 // ---- pairing --------------------------------------------------------------------------
 
 async function submitPin() {
@@ -864,6 +807,20 @@ function bindShow() {
     if (!state.recording || confirm('Stop recording?')) setParam('/record/active', !state.recording);
   });
   bindRange($('master'), '/show/master', $('master-pct'));
+  onTap($('transport-pause'), () => {
+    const paused = !!(state.transport && state.transport.paused);
+    setParam(paused ? '/cue/resume' : '/cue/pause', true);
+  }, 12);
+  // The bar shows the finger's place while it moves and seeks once, where it is let go.
+  const bar = $('transport-position');
+  bar.addEventListener('input', () => {
+    hold('transport', DRAG_HOLD_MS);
+    $('transport-time').textContent = formatClock(parseFloat(bar.value));
+  });
+  bar.addEventListener('change', () => {
+    setParam('/cue/seek', parseFloat(bar.value));
+    release('transport');
+  });
   $('board-pick').addEventListener('change', () => { boardSeen.clear(); renderBoards(); });
   onTap($('board-send'), () => setParam(`/source/${$('board-pick').value}/text`, $('board-text').value));
   $('pin-submit').addEventListener('click', submitPin);
@@ -878,6 +835,7 @@ function bindRoom() {
   onTap($('ambient-hold'), () => setParam('/ambient/hold', !ambient('held')));
   onTap($('ambient-enabled'), () => setParam('/ambient/enabled', !ambient('enabled')));
   onTap($('ambient-sound'), () => setParam('/ambient/sound', !ambient('sound')));
+  onTap($('ambient-resume'), () => setParam('/ambient/resume', true));
   bindRange($('ambient-level'), '/ambient/level', $('ambient-level-pct'));
   bindRange($('ambient-sound-level'), '/ambient/sound_level', $('ambient-sound-level-pct'));
   $('ambient-style-pack').addEventListener('change', () => {
@@ -915,52 +873,6 @@ function bindRoom() {
     const title = $('notify-title').value.trim() || topic;
     post('/api/notify', { topic, title, body: $('notify-body').value.trim() });
   });
-}
-
-function bindCompanion() {
-  onTap($('companion-enable'), () => {
-    setParam('/companion/enabled', !(state.companion && state.companion.enabled));
-  });
-  onTap($('companion-view-toggle'), () => {
-    showCompanionView = !showCompanionView;
-    syncViewTimer();
-  });
-  document.querySelectorAll('#companion-moods button').forEach(btn => {
-    onTap(btn, () => post('/api/companion/mood', { mood: btn.dataset.mood }));
-  });
-  const say = () => {
-    const input = $('companion-say-text');
-    const text = input.value.trim();
-    if (!text) return;
-    post('/api/companion/say', { text, speak: true });
-    input.value = '';
-  };
-  onTap($('companion-say-send'), say);
-  $('companion-say-text').addEventListener('keydown', event => {
-    if (event.key === 'Enter') say();
-  });
-  onTap($('companion-card-send'), () => {
-    const title = $('companion-card-title').value.trim();
-    const body = $('companion-card-body').value.trim();
-    if (title || body) post('/api/companion/card', { title, body });
-  });
-  onTap($('companion-card-clear'), () => post('/api/companion/card', { clear: true }));
-  $('companion-pad').addEventListener('pointerdown', event => {
-    const rect = $('companion-pad').getBoundingClientRect();
-    if (!rect || rect.width <= 0 || rect.height <= 0) return;
-    const x = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-    const y = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
-    buzz(8);
-    post('/api/companion/move', { x: Number(x.toFixed(3)), y: Number(y.toFixed(3)) });
-  });
-}
-
-function bindGame() {
-  bindRange($('game-pad'), 'game-pad', null, x => post('/api/game/input', { pointer_x: x }, true));
-  bindSteer('game-left', -1);
-  bindSteer('game-right', 1);
-  onTap($('game-launch'), () => post('/api/game/input', { launch: true }), 20);
-  onTap($('game-restart'), () => post('/api/game/input', { restart: true }));
 }
 
 function bindPage() {

@@ -1,7 +1,7 @@
 // The phone remote's page, driven without a browser: what the tests beside this file stand on.
 //
-// remote.html is parsed into a small fake DOM, then remote.js and remote-ask.js run in it in
-// the order the page loads them. A fake clock, a fake event stream and a fake fetch stand in
+// remote.html is parsed into a small fake DOM, then remote.js, remote-companion.js and
+// remote-ask.js run in it in the order the page loads them. A fake clock, a fake event stream and a fake fetch stand in
 // for time and for lumap, so every test is exact and none waits.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -15,6 +15,7 @@ const asset = name => fs.readFileSync(
 export const HTML = asset('remote.html');
 export const CSS = asset('remote.css');
 export const JS = asset('remote.js');
+export const COMPANION_JS = asset('remote-companion.js');
 export const ASK_JS = asset('remote-ask.js');
 export const TABS = ['show', 'room', 'companion', 'game', 'ask'];
 
@@ -454,6 +455,7 @@ export function load(options = {}) {
   if (options.sensor) sandbox.AmbientLightSensor = FakeSensor;
   const context = vm.createContext(sandbox);
   vm.runInContext(JS, context, { filename: 'remote.js' });
+  vm.runInContext(COMPANION_JS, context, { filename: 'remote-companion.js' });
   vm.runInContext(ASK_JS, context, { filename: 'remote-ask.js' });
 
   const $ = id => {

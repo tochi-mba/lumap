@@ -323,8 +323,9 @@ fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
 
     // The day strip takes several parts at once, and All day clears them.
     click(&mut h, "Show at Morning");
-    // Night runs over midnight; its early-hours cell is clear of the panel's scroll bar.
-    click(&mut h, "Show at Night after midnight");
+    // Night runs over midnight: its late cell is the strip's last, at the panel's right edge,
+    // where the floating scroll bar used to take the click.
+    click(&mut h, "Show at Night");
     let p = piece(&h);
     assert!(
         p.in_part(&DAY_PARTS[1]) && p.in_part(&DAY_PARTS[7]),
@@ -339,17 +340,9 @@ fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
     click(&mut h, "Add layer");
     click(&mut h, "Starfield");
     assert_eq!(piece(&h).layers.len(), 1);
-    // The layer and piece buttons by the accessible action: a pointer click on them has missed
-    // on CI for a reason not found yet (todo ambient-inspector-pointer-miss). The chip below
-    // is clicked with the pointer: it missed because `dnd_drag_source` laid a drag-only area
-    // over it, fixed in `room_canvas::chip_row`.
-    let press = |h: &mut Harness<'static, LumapApp>, label: &str| {
-        h.get_by_label(label).scroll_to_me();
-        h.run_steps(20);
-        h.get_by_label(label).click_accesskit();
-        settle(h);
-    };
-    press(&mut h, "Remove layer layer-1");
+    // Remove ends its row and Done sits at the inspector's right edge: both under the panel's
+    // old floating scroll bar, which took a pointer click there (now a solid bar beside them).
+    click(&mut h, "Remove layer layer-1");
     assert!(piece(&h).layers.is_empty());
 
     // A widget chip clicked drops in the middle of the picked piece's surface, in a zone.
@@ -362,9 +355,9 @@ fn the_room_canvas_picks_a_piece_not_the_surface_and_its_inspector_edits_it() {
         h.state().editor.ambient_selected.as_deref(),
         Some(pieces[1].id.as_str())
     );
-    press(&mut h, "Send piece back");
+    click(&mut h, "Send piece back");
     assert_eq!(h.state().editor.project.ambient.pieces[0].id, pieces[1].id);
-    press(&mut h, "Close piece inspector");
+    click(&mut h, "Close piece inspector");
     assert!(h.state().editor.ambient_selected.is_none());
 }
 

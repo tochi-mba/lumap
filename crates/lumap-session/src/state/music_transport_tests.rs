@@ -236,3 +236,18 @@ fn a_blackout_mutes_the_music_and_its_end_brings_it_back_where_the_show_is() {
     ));
     assert!(!e.jukebox.playing());
 }
+
+#[test]
+fn the_phone_remote_is_told_where_the_show_is_and_whether_it_is_paused() {
+    let (mut e, out) = show(30.0);
+    assert!(e.remote_transport(0.0).is_none(), "nothing runs");
+    e.cue_go(0, 100.0);
+    tick(&mut e, &out, 106.0);
+    let playing = e.remote_transport(106.0).unwrap();
+    assert!(!playing.paused);
+    assert!(near(playing.position, 6.0), "{playing:?}");
+    assert!(playing.length.is_some_and(|l| l >= 30.0 - 1e-9));
+    assert!(e.pause_show(106.0));
+    let paused = e.remote_transport(200.0).unwrap();
+    assert!(paused.paused && near(paused.position, 6.0), "{paused:?}");
+}

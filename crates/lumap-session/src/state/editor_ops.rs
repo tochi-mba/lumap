@@ -114,6 +114,7 @@ impl Editor {
         self.cues.is_fading()
             || self.show_running()
             || self.countdown.is_some()
+            || self.master_fading()
             || self.maker.busy()
             || companion_moving
             || self.builtin_game_active()
@@ -162,6 +163,10 @@ impl Editor {
         let Some(before) = self.project.get_param(&addr) else {
             return false;
         };
+        // A hand on the Master fader stops a timed Master fade where it is.
+        if address == "/show/master" {
+            self.cancel_master_fade();
+        }
         if before == value {
             return true;
         }

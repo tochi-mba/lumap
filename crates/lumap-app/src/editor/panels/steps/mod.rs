@@ -50,6 +50,7 @@ pub mod now_playing;
 pub mod outliner;
 pub mod pads_ui;
 pub mod pet_canvas;
+pub mod pet_illusion_ui;
 pub mod pet_ledge;
 pub mod playlist;
 pub mod record;

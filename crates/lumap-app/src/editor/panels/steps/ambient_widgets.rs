@@ -208,7 +208,14 @@ pub(super) fn timer_controls(
             r
         })
         .inner;
-    if r.changed() {
+    super::super::param_menu::param_menu(
+        &r,
+        editor,
+        &format!("/source/{id}/break_minutes"),
+        Some((0.0, 60.0)),
+        super::super::param_menu::plain,
+    );
+    if super::super::param_menu::moved(&r) {
         next.break_minutes = rest.round().max(0.0) as u32;
         changed = true;
     }
