@@ -29,6 +29,22 @@ pub const PRIORITY_BADGE: &str = "Priority";
 pub const CHIP_SWITCHES: &str =
     "Picking a shade switches the lamp to Follow Show, holding your shade, so you see it.";
 
+/// The checkbox that lets a Status tile alert flash the lamp.
+pub const TILE_ALERT: &str = "Flash on tile alerts";
+
+/// What the Paced breath chip says it follows: the Breath pacer on the wall (and its rhythm)
+/// or the lamp's own breath.
+#[must_use]
+pub fn breath_hint(pace: Option<lumap_core::haptics::breath::BreathPace>) -> String {
+    match pace {
+        Some(pace) => format!("Following the Breath pacer ({})", pace.mode()),
+        None => format!(
+            "Its own {} s breath",
+            lumap_core::haptics::BREATH_PERIOD_S / 2.0
+        ),
+    }
+}
+
 /// Shared rumble preset choices `(label, spec, pulse)` used by both Room Lamp and Automations.
 pub const RUMBLE_CHOICES: &[(&str, &str, RumblePulse)] = &[
     ("Tap", "tap", RumblePulse::TAP),
@@ -312,7 +328,29 @@ fn brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
                 editor.game_settings(|g| g.lightbar.breath_rumble = felt);
             }
         }
+        let mut alert = editor.project.game.lightbar.tile_alert;
+        if ui
+            .checkbox(&mut alert, TILE_ALERT)
+            .on_hover_text(
+                "Flash the lamp once when a Status tile on the wall turns to something that \
+                 needs eyes (a door open, a leak). A tile that reads On flashes it too.",
+            )
+            .changed()
+        {
+            editor.game_settings(|g| g.lightbar.tile_alert = alert);
+        }
     });
+    if cur_eff == LampEffect::BreathSync {
+        ui.label(
+            RichText::new(breath_hint(editor.wall_breath_pace()))
+                .weak()
+                .small(),
+        )
+        .on_hover_text(
+            "The lamp breathes with a Breath pacer shown on the wall right now (an ambient \
+             piece counts within its hours), else at its own steady pace.",
+        );
+    }
 }
 
 /// Sets the show shade to `rgb`; when another owner would cover it (lamp off, an ambient glow

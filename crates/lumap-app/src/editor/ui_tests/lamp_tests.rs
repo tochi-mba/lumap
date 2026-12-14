@@ -2,8 +2,8 @@
 //! the Light Bridge's readiness banner, and shade chips that switch the lamp so they show.
 
 use super::*;
-use crate::editor::panels::steps::lamp_ui::{CHIP_SWITCHES, HOLD_SHADE, THROUGH_SHOWS};
-use lumap_core::game::{AmbientLampMode, ControllerLocation, LampMode};
+use crate::editor::panels::steps::lamp_ui::{CHIP_SWITCHES, HOLD_SHADE, THROUGH_SHOWS, TILE_ALERT};
+use lumap_core::game::{AmbientLampMode, ControllerLocation, LampEffect, LampMode};
 use lumap_core::haptics::{LampChoice, LampTile};
 
 fn lamp(h: &Harness<'static, LumapApp>) -> (LampMode, AmbientLampMode) {
@@ -102,4 +102,48 @@ fn a_shade_chip_the_ambient_glow_would_cover_switches_the_lamp_to_hold_it() {
     let (rgb, _, _) = h.state_mut().editor.eval_lamp(0.0);
     assert_eq!(rgb, [56, 189, 248]);
     assert!(h.query_by_label(CHIP_SWITCHES).is_none());
+}
+
+#[test]
+fn the_paced_breath_says_whether_it_follows_the_breath_pacer() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Ambient");
+    let own = "Its own 5.5 s breath";
+    let pacer = "Following the Breath pacer (coherent)";
+    assert!(h.query_by_label(own).is_none(), "only under Paced breath");
+    h.state_mut().editor.project.game.lightbar.effect = LampEffect::BreathSync;
+    settle(&mut h);
+    assert!(h.query_by_label(own).is_some());
+    assert!(h.query_by_label(pacer).is_none());
+    // A coherent Breath pacer shown on a surface: the lamp follows it, and says so.
+    {
+        let p = &mut h.state_mut().editor.project;
+        let mut cfg =
+            lumap_core::project::WidgetConfig::preset(lumap_core::project::WidgetKind::BreathPacer);
+        cfg.mode = "coherent".into();
+        p.sources.push(lumap_core::project::Source {
+            id: "wall-pacer".into(),
+            kind: lumap_core::project::SourceKind::Widget(cfg),
+        });
+        p.surfaces[0].source = "wall-pacer".into();
+    }
+    h.state_mut().editor.reload_sources();
+    settle(&mut h);
+    assert!(h.query_by_label(pacer).is_some());
+    assert!(h.query_by_label(own).is_none());
+}
+
+#[test]
+fn the_tile_alert_flash_can_be_switched_off() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Ambient");
+    assert!(h.state().editor.project.game.lightbar.tile_alert);
+    let steps = h.state().editor.history.undo_len();
+    click(&mut h, TILE_ALERT);
+    assert!(!h.state().editor.project.game.lightbar.tile_alert);
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+    click(&mut h, TILE_ALERT);
+    assert!(h.state().editor.project.game.lightbar.tile_alert);
 }
