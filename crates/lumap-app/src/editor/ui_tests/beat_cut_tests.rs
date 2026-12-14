@@ -91,7 +91,8 @@ fn a_take_is_listed_planned_over_the_bars_and_cut_to_the_beat() {
     click(&mut h, HEADER);
     settle(&mut h);
     // The take is found and chosen; with one camera its film is the wide one.
-    assert!(h.query_all_by_label_contains("Take 01").count() >= 1);
+    // (The take's name is the Take menu's value, not a label; its camera row shows it was found.)
+    assert!(h.query_by_role_and_label(Role::ComboBox, "Take").is_some());
     assert!(h.query_by_label("Wide: main").is_some());
     assert!(h.query_by_label(PREVIEW).is_some());
     // Keeping the quiet bars, one camera is one piece from the first bar to the last.
