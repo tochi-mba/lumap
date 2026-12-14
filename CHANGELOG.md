@@ -6,7 +6,7 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
-## [0.13.0] - 2026-12-13
+## [0.13.0] - 2026-12-14
 
 ### Added
 - **Unified Room Calibration Studio & Scan Isolation (Phase 4)**:
