@@ -8,6 +8,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- A wide-angle camera's bend is taken out before the wall and Square to object fit their planes; a glare spot a second camera saw clean is no longer listed as a scan trouble.
+
 - Audio-reactive looks and the Audio scope now flash on a listened song's own beats, the same beats the room effects use, instead of guessing from the level meter.
 
 - A widget shows a photo or file the moment it has been read, rather than at its next redraw.
@@ -27,6 +29,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
   `note` leaves a dated line on a task, and `check` refuses near-twin areas.
 
 ### Added
+
+- Go live checks what each scanned projector shows against its scan (light spilling into a blend's soft edge, into gaps, onto pale paint, or thin lines out of focus).
+
+- The renderer can turn off the projector's light where a side camera sees somebody in the beam (eye-safe beam dimming), the GPU and the reference renderer alike. Nothing switches it on yet: the camera toggle comes next.
 
 - Room Breaker's difficulty (Chill, Normal, Arcade) can be picked from the phone remote's Game page, and every phone shows the current one; game-pad and guest links may change it, and no other game setting.
 
@@ -61,6 +67,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Action camera Wi-Fi in Setup and the Studio lists adapters and cameras and joins only on a click, after saying what it cuts off.
 
 ### Fixed
+
+- The AI companion's view outlines a blocked surface by its own shape, so a tilted or curved surface no longer marks the bare wall around it as off-limits.
+
+- Painting with light no longer breaks the line where you paint over your own paint: the pen reads the paint's own canvas and carries on across places the projector's white blinds the camera.
+
+- Trimming a phone's black bars no longer throws the scan away, and a scan keeps its second camera's view after a close-up, a shift or a turn.
 
 - An MCP client's `lumap_preview` waiting on a busy editor no longer holds up the phone remote: phones, the live connection and the companion API keep being answered while it waits.
 
