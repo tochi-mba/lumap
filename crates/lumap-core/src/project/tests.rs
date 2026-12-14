@@ -858,3 +858,26 @@ fn id_rules() {
     assert!(!is_valid_id("a/b"));
     assert!(!is_valid_id("é"));
 }
+
+#[test]
+fn music_from_other_apps_is_a_switch_left_out_of_the_file_while_off() {
+    let mut p = demo_project();
+    let set = |p: &mut Project, a: &str, v: ParamValue| {
+        p.apply_patch(&ParamPatch {
+            address: ParamAddress::parse(a).unwrap(),
+            value: v,
+        })
+    };
+    let get = |p: &Project, a: &str| p.get_param(&ParamAddress::parse(a).unwrap());
+    assert!(!p.outside_music);
+    assert_eq!(get(&p, "/music/outside"), Some(ParamValue::Bool(false)));
+    assert!(!p.to_toml().unwrap().contains("outside_music"));
+    set(&mut p, "/music/outside", ParamValue::Bool(true)).unwrap();
+    assert!(p.outside_music);
+    assert_eq!(get(&p, "/music/outside"), Some(ParamValue::Bool(true)));
+    let text = p.to_toml().unwrap();
+    assert!(text.contains("outside_music = true"));
+    assert!(Project::from_toml(&text).unwrap().outside_music);
+    assert!(set(&mut p, "/music/outside", ParamValue::Text("loud".into())).is_err());
+    assert!(p.outside_music, "a refused value changes nothing");
+}

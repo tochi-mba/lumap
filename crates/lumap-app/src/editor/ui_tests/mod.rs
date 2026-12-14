@@ -243,6 +243,7 @@ mod now_playing_tests;
 mod pads_tests;
 mod param_menu_tests;
 mod perform_menu_tests;
+mod preflight_tests;
 mod record_tests;
 mod residents_tests;
 mod rig_menu_tests;
@@ -327,6 +328,20 @@ fn render_doc_screenshots() {
             .save(out.join("steps").join(format!("{name}.png")))
             .unwrap();
     }
+    // The Library's live widgets, the four art clocks among them.
+    let panels = &mut h.state_mut().panels;
+    panels.workspace = super::panels::shell::Workspace::Design;
+    panels.design_tab = super::panels::DesignTab::Library;
+    panels.library.filter = super::panels::steps::content::Filter::Widgets;
+    panels.library.search = "clock".into();
+    h.run_steps(4);
+    h.render()
+        .unwrap()
+        .save(out.join("steps").join("library-widgets.png"))
+        .unwrap();
+    let panels = &mut h.state_mut().panels;
+    panels.library.filter = super::panels::steps::content::Filter::All;
+    panels.library.search.clear();
     h.state_mut().panels.golive = true;
     h.run_steps(4);
     h.render()

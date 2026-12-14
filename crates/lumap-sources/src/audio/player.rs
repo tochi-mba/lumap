@@ -81,6 +81,17 @@ pub trait AudioOut: Send + Sync {
     fn live(&self) -> bool {
         false
     }
+    /// The names of the sound outputs it could play on instead of the default one (the
+    /// operating system's names, `Speakers (Wireless Controller)`). Empty when it cannot play
+    /// anywhere but the default, or cannot tell. Listing can take a second: ask from a thread.
+    fn output_devices(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// The same player sending its sound to the output called `name` (one of
+    /// [`AudioOut::output_devices`]). `None` when it cannot choose an output.
+    fn on_device(&self, _name: &str) -> Option<Arc<dyn AudioOut>> {
+        None
+    }
 }
 
 /// The arguments ffplay gets for a [`Play`], without the file.
@@ -137,29 +148,7 @@ pub struct Ffplay;
 
 impl AudioOut for Ffplay {
     fn start(&self, path: &Path, play: &Play) -> Result<Box<dyn Voice>, String> {
-        let program = super::ffplay(&Tools::from_env());
-        let mut child = crate::live_input::background(&program)
-            .args(arguments(play))
-            .arg(path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| {
-                format!(
-                    "The music cannot play: {} would not start ({e}). ffplay comes with ffmpeg; \
-                     put it beside the ffmpeg lumap uses.",
-                    program.display()
-                )
-            })?;
-        let heard = Arc::new(Mutex::new(None));
-        if let Some(stderr) = child.stderr.take() {
-            let heard = Arc::clone(&heard);
-            let _ = std::thread::Builder::new()
-                .name("lumap-ffplay".into())
-                .spawn(move || follow(stderr, &heard));
-        }
-        Ok(Box::new(FfplayVoice { child, heard }))
+        start_ffplay(path, play, None)
     }
 
     fn available(&self) -> bool {
@@ -171,6 +160,103 @@ impl AudioOut for Ffplay {
             .status()
             .is_ok_and(|s| s.success())
     }
+
+    fn output_devices(&self) -> Vec<String> {
+        crate::live_input::os::audio_outputs()
+    }
+
+    fn on_device(&self, name: &str) -> Option<Arc<dyn AudioOut>> {
+        Some(Arc::new(FfplayOn::new(name)))
+    }
+}
+
+/// One `ffplay` playing `path`, on the output called `device` when there is one (the SDL
+/// inside ffplay reads `SDL_AUDIO_DEVICE_NAME`), else on the default output.
+fn start_ffplay(path: &Path, play: &Play, device: Option<&str>) -> Result<Box<dyn Voice>, String> {
+    let program = super::ffplay(&Tools::from_env());
+    let mut command = crate::live_input::background(&program);
+    if let Some(device) = device {
+        command.env("SDL_AUDIO_DEVICE_NAME", device);
+    }
+    let mut child = command
+        .args(arguments(play))
+        .arg(path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| {
+            format!(
+                "The music cannot play: {} would not start ({e}). ffplay comes with ffmpeg; \
+                 put it beside the ffmpeg lumap uses.",
+                program.display()
+            )
+        })?;
+    let heard = Arc::new(Mutex::new(None));
+    if let Some(stderr) = child.stderr.take() {
+        let heard = Arc::clone(&heard);
+        let _ = std::thread::Builder::new()
+            .name("lumap-ffplay".into())
+            .spawn(move || follow(stderr, &heard));
+    }
+    Ok(Box::new(FfplayVoice { child, heard }))
+}
+
+/// The real player sending its sound to one named output instead of the default one: `ffplay`
+/// with `SDL_AUDIO_DEVICE_NAME` set to the output's name (the SDL inside ffplay opens that
+/// output; checked with the ffmpeg 8 builds on Windows). A name no output has makes every
+/// start fail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FfplayOn {
+    /// The output's name, as [`AudioOut::output_devices`] lists it.
+    pub device: String,
+}
+
+impl FfplayOn {
+    /// `ffplay` on the output called `device`.
+    #[must_use]
+    pub fn new(device: &str) -> Self {
+        Self {
+            device: device.to_string(),
+        }
+    }
+}
+
+impl AudioOut for FfplayOn {
+    fn start(&self, path: &Path, play: &Play) -> Result<Box<dyn Voice>, String> {
+        start_ffplay(path, play, Some(&self.device))
+    }
+
+    fn available(&self) -> bool {
+        Ffplay.available()
+    }
+
+    fn output_devices(&self) -> Vec<String> {
+        Ffplay.output_devices()
+    }
+
+    fn on_device(&self, name: &str) -> Option<Arc<dyn AudioOut>> {
+        Ffplay.on_device(name)
+    }
+}
+
+/// The controller's own speaker among `devices`: a `DualShock` 4 or `DualSense` plugged in by
+/// USB shows up as an output named after it (`Speakers (Wireless Controller)`, `Speakers
+/// (DualSense Wireless Controller)`); over Bluetooth Windows gives it none. Its speakers are
+/// preferred over its headphone jack.
+#[must_use]
+pub fn controller_speaker(devices: &[String]) -> Option<&str> {
+    let pad = |name: &&String| {
+        let lower = name.to_ascii_lowercase();
+        lower.contains("wireless controller") || lower.contains("dualsense")
+    };
+    let speakers = |name: &&String| name.to_ascii_lowercase().starts_with("speaker");
+    devices
+        .iter()
+        .filter(pad)
+        .find(speakers)
+        .or_else(|| devices.iter().find(pad))
+        .map(String::as_str)
 }
 
 /// Reads ffplay's status lines (separated by carriage returns) and keeps the newest position
@@ -229,6 +315,8 @@ pub struct Started {
     pub play: Play,
     /// The fake clock's time when it was asked.
     pub at: f64,
+    /// The output it was to play on (`None`: the default one).
+    pub device: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -259,6 +347,10 @@ pub struct FakeOut {
     /// Its voices cannot be changed while they play (level, hold, place), as with a player
     /// that runs outside lumap.
     pub fixed: bool,
+    /// The outputs it says it can play on ([`AudioOut::output_devices`]).
+    pub devices: Vec<String>,
+    /// The output this one plays on, for a fake [`AudioOut::on_device`] made.
+    pub device: Option<String>,
 }
 
 impl FakeOut {
@@ -345,6 +437,15 @@ impl FakeOut {
         self.state().seeks.clone()
     }
 
+    /// A fake that lists these outputs and can play on each of them.
+    #[must_use]
+    pub fn with_devices(devices: &[&str]) -> Self {
+        Self {
+            devices: devices.iter().map(ToString::to_string).collect(),
+            ..Self::default()
+        }
+    }
+
     /// Makes the fake report these levels, as a player with a meter does (`None`: no meter).
     pub fn set_levels(&self, levels: Option<[f32; 2]>) {
         self.state().levels = levels;
@@ -370,6 +471,7 @@ impl AudioOut for FakeOut {
             path: path.to_path_buf(),
             play: *play,
             at,
+            device: self.device.clone(),
         });
         Ok(Box::new(FakeVoice {
             out: self.clone(),
@@ -389,6 +491,20 @@ impl AudioOut for FakeOut {
 
     fn live(&self) -> bool {
         !self.fixed
+    }
+
+    fn output_devices(&self) -> Vec<String> {
+        self.devices.clone()
+    }
+
+    fn on_device(&self, name: &str) -> Option<Arc<dyn AudioOut>> {
+        self.devices.iter().any(|d| d == name).then(|| {
+            let on: Arc<dyn AudioOut> = Arc::new(Self {
+                device: Some(name.to_string()),
+                ..self.clone()
+            });
+            on
+        })
     }
 }
 
@@ -665,5 +781,64 @@ mod tests {
                 assert_eq!(voice.position(), None);
             }
         }
+    }
+
+    #[test]
+    fn the_controllers_speaker_is_found_among_the_outputs() {
+        let names = |list: &[&str]| list.iter().map(ToString::to_string).collect::<Vec<_>>();
+        let usb_pad = names(&[
+            "Speakers (Realtek(R) Audio)",
+            "Headphones (Wireless Controller)",
+            "Speakers (Wireless Controller)",
+        ]);
+        assert_eq!(
+            controller_speaker(&usb_pad),
+            Some("Speakers (Wireless Controller)")
+        );
+        let dualsense = names(&["Headset Earphone (DualSense Wireless Controller)"]);
+        assert_eq!(
+            controller_speaker(&dualsense),
+            Some("Headset Earphone (DualSense Wireless Controller)")
+        );
+        // Over Bluetooth (or with no pad) there is none.
+        assert_eq!(
+            controller_speaker(&names(&["Speakers (Realtek(R) Audio)"])),
+            None
+        );
+        assert_eq!(controller_speaker(&[]), None);
+    }
+
+    #[test]
+    fn a_fake_lists_its_outputs_and_plays_on_the_one_asked_for() {
+        let fake = FakeOut::with_devices(&["Speakers (Room)", "Speakers (Wireless Controller)"]);
+        assert_eq!(
+            fake.output_devices(),
+            ["Speakers (Room)", "Speakers (Wireless Controller)"]
+        );
+        assert!(fake.on_device("Speakers (Nowhere)").is_none());
+        let pad = fake.on_device("Speakers (Wireless Controller)").unwrap();
+        let play = Play {
+            from: 0.0,
+            end: 0.2,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            looping: false,
+            volume: 1.0,
+        };
+        let _voice = pad.start(Path::new("beep.wav"), &play).unwrap();
+        let _room = fake.start(Path::new("boop.wav"), &play).unwrap();
+        // The device player shares the fake's list of what was played.
+        let started = fake.started();
+        assert_eq!(started.len(), 2);
+        assert_eq!(
+            started[0].device.as_deref(),
+            Some("Speakers (Wireless Controller)")
+        );
+        assert_eq!(started[1].device, None);
+        // A player that cannot choose an output lists none and makes no device player.
+        assert!(FakeOut::new(0.0).output_devices().is_empty());
+        let ffplay_on = FfplayOn::new("Speakers (Wireless Controller)");
+        assert_eq!(ffplay_on.device, "Speakers (Wireless Controller)");
+        assert!(Ffplay.on_device("Speakers (Wireless Controller)").is_some());
     }
 }

@@ -1,10 +1,11 @@
-//! Game Mode state: Spout receiver lifecycle, built-in Room Breaker arcade game, ambient
-//! fallback status, and Stage Kit export.
+//! Game Mode state: Spout receiver lifecycle, the built-in room games (Room Breaker, Light
+//! Chase; started in `room_games`), ambient fallback status, and Stage Kit export.
 
 use super::game_dev::at_brightness;
+use super::room_games::SharedGame;
 use super::Editor;
-use lumap_core::arcade::{ArcadeHud, ArcadeInput, ArcadeSfx, RoomBreaker};
-use lumap_core::game::{build_stage_kit, GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID};
+use lumap_core::arcade::{ArcadeHud, ArcadeInput, ArcadeSfx, GameKind};
+use lumap_core::game::{GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID};
 use lumap_core::haptics::resolve_lamp_moving;
 use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
 use lumap_core::params::ParamValue;
@@ -14,7 +15,7 @@ use lumap_sources::live_input::gamepad::{GamepadButtons, GamepadState};
 use lumap_sources::live_input::{self, Provider};
 use lumap_sources::{Frame, FrameSource};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
@@ -71,11 +72,11 @@ pub struct GameStanding {
     pub spout_available: bool,
     /// Last exported Stage Kit directory, if any.
     pub last_export: Option<PathBuf>,
-    /// True when the built-in Room Breaker game is active.
+    /// True when a built-in room game is active.
     pub builtin_active: bool,
 }
 
-/// Live [`FrameSource`] rendering [`RoomBreaker`] over pure `#000000` black, at the size the
+/// Live [`FrameSource`] rendering the running built-in game over pure `#000000` black, at the size the
 /// game asks for: as wide for its height as what it is shown on (the stage, or the one surface
 /// it was given), so nothing is stretched on a stage of two projectors.
 ///
@@ -84,8 +85,8 @@ pub struct GameStanding {
 /// picture is drawn into the next slot of a 3-slot ring, so it always carries a different
 /// `Arc` pointer from the one before (triggering the GPU texture upload) without a heap
 /// allocation for every frame after warmup.
-struct ArcadeFrameSource {
-    game: Arc<Mutex<RoomBreaker>>,
+pub(super) struct ArcadeFrameSource {
+    game: SharedGame,
     pool: [Option<Arc<Frame>>; 3],
     /// The slot holding the newest frame.
     slot: usize,
@@ -94,7 +95,7 @@ struct ArcadeFrameSource {
 }
 
 impl ArcadeFrameSource {
-    fn new(game: Arc<Mutex<RoomBreaker>>) -> Self {
+    pub(super) fn new(game: SharedGame) -> Self {
         Self {
             game,
             pool: [None, None, None],
@@ -156,8 +157,8 @@ pub struct GameRuntime {
     pub last_export: Option<PathBuf>,
     /// Number of vision OSC packets sent in Game Mode.
     pub osc_sent: u64,
-    /// Active built-in Room Breaker game instance.
-    pub arcade: Option<Arc<Mutex<RoomBreaker>>>,
+    /// The running built-in game (Room Breaker, Light Chase).
+    pub arcade: Option<SharedGame>,
     /// Last pointer X (0..=1) from camera spot/hand tracking.
     pub pointer_x: Option<f32>,
     /// Previous camera bright-spot X (0..=1) to ignore stationary wall glare.
@@ -177,6 +178,8 @@ pub struct GameRuntime {
     pub prev_south: bool,
     /// Previous frame's Options (Start) state for rising-edge Restart detection.
     pub prev_start: bool,
+    /// Previous frame's South (Cross / A) state of the Player 2 pad, for its rising edge.
+    pub prev_south_p2: bool,
     /// Queued controller rumble pulse waiting to be flushed to the live gamepad hub.
     pub pending_rumble: Option<RumblePulse>,
     /// UI indicator expiry while controller rumble motors are active.
@@ -219,7 +222,7 @@ pub struct GameRuntime {
     pub phone_restart: bool,
     /// Queued OSC `(address, floats)` messages from phone gamepad inputs.
     pub pending_game_osc: Vec<(String, Vec<f32>)>,
-    /// Queued retro sound events emitted by [`RoomBreaker`] for [`super::super::game_sfx::GameSfxPlayer`].
+    /// Queued retro sound events emitted by the running game for [`super::super::game_sfx::GameSfxPlayer`].
     pub pending_sfx: Vec<ArcadeSfx>,
     /// Every connected controller, its role, and the rumble and clip queued for each.
     pub pads: super::pads::PadRoster,
@@ -231,6 +234,11 @@ pub struct GameRuntime {
     pub sfx_muted: bool,
     /// How loud the built-in game's sound effects play, 0 to 1.
     pub sfx_volume: f32,
+    /// Where the built-in game's sound effects play: the room's speakers or the controller's.
+    pub sfx_route: lumap_sources::game_sfx::SfxRoute,
+    /// What the sound player says about the controller route (still looking, the speaker it
+    /// plays on, or none found), shown under the choice.
+    pub sfx_route_note: Option<String>,
     /// The editor's keyboard focus is to be let go of at the next frame, so Space and the
     /// arrows reach the game rather than the button or field that had it.
     pub release_focus: bool,
@@ -257,6 +265,7 @@ impl Default for GameRuntime {
             gamepad_state: GamepadState::default(),
             prev_south: false,
             prev_start: false,
+            prev_south_p2: false,
             pending_rumble: None,
             rumble_flash_until: None,
             active_rumble_motors: (0.0, 0.0),
@@ -285,6 +294,8 @@ impl Default for GameRuntime {
             sfx_muted: false,
             #[allow(clippy::cast_possible_truncation)]
             sfx_volume: lumap_sources::game_sfx::DEFAULT_SFX_VOLUME as f32,
+            sfx_route: lumap_sources::game_sfx::SfxRoute::default(),
+            sfx_route_note: None,
             release_focus: false,
             dev: super::game_dev::GameDev::default(),
             glow: super::lamp_glow::LampGlow::default(),
@@ -339,36 +350,10 @@ impl Editor {
     }
 
     /// Starts the built-in Room Breaker game mapped to the current calibrated room surfaces
-    /// without mutating saved project config or Undo history.
+    /// without mutating saved project config or Undo history (see
+    /// [`Self::start_room_game`] for the other games).
     pub fn start_builtin_game(&mut self) {
-        self.request_stage_owner(super::stage::StageTarget::Arcade, "Room Breaker");
-        let mut kit = build_stage_kit(&self.project);
-        if self.project.game_surface().is_some() {
-            // The game is the whole of one surface: where the controller is along the stage
-            // is not where it is along the picture.
-            kit.controller_location = None;
-        }
-        let arcade = Arc::new(Mutex::new(
-            RoomBreaker::from_stage_kit(&kit).with_difficulty(self.project.game.difficulty),
-        ));
-        self.game.arcade = Some(Arc::clone(&arcade));
-        self.game.last_tick = Some(Instant::now());
-        self.game.ticks = 0;
-        self.game.queued_input = None;
-        self.game.paused = false;
-        self.game.release_focus = true;
-        self.game.pointer_x = None;
-        self.game.last_camera_pointer_x = None;
-        self.game.last_manual_input = None;
-        self.game.bound_sender = None;
-        self.sources.insert(
-            GAME_SOURCE_ID.to_string(),
-            Box::new(ArcadeFrameSource::new(arcade)),
-        );
-        self.poll_game_source();
-        self.invalidate_frame_scenes();
-        self.status =
-            "Room Breaker live on stage: Space to launch, A/D or Arrows to steer".to_string();
+        self.start_room_game(GameKind::RoomBreaker);
     }
 
     pub(super) fn stop_builtin_game_runtime(&mut self) {
@@ -386,13 +371,14 @@ impl Editor {
         self.invalidate_frame_scenes();
     }
 
-    /// Stops the built-in Room Breaker game cleanly without mutating project config or Undo.
+    /// Stops the built-in game cleanly without mutating project config or Undo.
     pub fn stop_builtin_game(&mut self) {
+        let title = self.builtin_game_title();
         self.stop_builtin_game_runtime();
         if self.project.game.enabled {
             self.sync_game_source();
         }
-        self.status = "Room Breaker stopped".to_string();
+        self.status = format!("{title} stopped");
     }
 
     /// Refreshes only [`GAME_SOURCE_ID`] in `self.sources` without polling unrelated sources.
@@ -432,8 +418,9 @@ impl Editor {
         self.request_stage_owner(super::stage::StageTarget::Show, label);
     }
 
-    /// Restarts the built-in Room Breaker game cleanly at Wave 1.
+    /// Restarts the built-in game cleanly (Room Breaker at Wave 1, Light Chase's round).
     pub fn restart_builtin_game(&mut self) {
+        let title = self.builtin_game_title();
         if let Some(arcade) = &self.game.arcade {
             arcade
                 .lock()
@@ -443,7 +430,7 @@ impl Editor {
             self.game.release_focus = true;
             self.poll_game_source();
             self.invalidate_frame_scenes();
-            self.status = "Room Breaker restarted".to_string();
+            self.status = format!("{title} restarted");
         }
     }
 
@@ -503,7 +490,7 @@ impl Editor {
     /// This is the game's one step of a frame: call it once a frame, from one place. Anything
     /// else with input for the game queues it.
     pub fn tick_builtin_game(&mut self, now: Instant, input: ArcadeInput) {
-        let Some(arcade) = &self.game.arcade else {
+        let Some(arcade) = self.game.arcade.clone() else {
             return;
         };
         let dt = self
@@ -542,6 +529,9 @@ impl Editor {
         if std::mem::take(&mut self.game.phone_restart) {
             input.restart = true;
         }
+        if input.player2.is_none() {
+            input.player2 = self.player2_aim();
+        }
         if input.left
             || input.right
             || input.axis_x.abs() > 0.05
@@ -559,13 +549,21 @@ impl Editor {
         {
             input.pointer_x = self.game.pointer_x;
         }
-        let (pulse, hud, mut sfx) = {
+        let (pulse, second, hud, mut sfx) = {
             let mut guard = arcade.lock().unwrap_or_else(PoisonError::into_inner);
             // A difficulty changed while it plays (the picker, OSC, undo) starts it again.
             guard.set_difficulty(self.project.game.difficulty);
             guard.step(dt, input);
-            (guard.take_rumble(), guard.hud(), guard.take_sfx())
+            (
+                guard.take_rumble(),
+                guard.take_second_rumble(),
+                guard.hud(),
+                guard.take_sfx(),
+            )
         };
+        if let Some(pulse) = second {
+            self.second_player_rumble(pulse);
+        }
         if !sfx.is_empty() {
             let space = 32usize.saturating_sub(self.game.pending_sfx.len());
             sfx.truncate(space);
@@ -813,16 +811,23 @@ impl Editor {
         let start = pad.buttons.has(GamepadButtons::OPTIONS);
         input.left |= pad.buttons.has(GamepadButtons::DPAD_LEFT);
         input.right |= pad.buttons.has(GamepadButtons::DPAD_RIGHT);
+        input.up |= pad.buttons.has(GamepadButtons::DPAD_UP);
+        input.down |= pad.buttons.has(GamepadButtons::DPAD_DOWN);
         // Sticks come centred on their measured rest (`set_pads`): this is the one deadzone.
         let dz = f32::from(self.project.game.stick_deadzone) / 100.0;
         let lx = live_input::gamepad::apply_deadzone(pad.left_x, dz);
         if lx.abs() > input.axis_x.abs() {
             input.axis_x = lx;
         }
+        let ly = live_input::gamepad::apply_deadzone(pad.left_y, dz);
+        if ly.abs() > input.axis_y.abs() {
+            input.axis_y = ly;
+        }
         input.launch |= south && !self.game.prev_south;
         input.restart |= start && !self.game.prev_start;
-        if let Some((tx, _)) = pad.touch {
+        if let Some((tx, ty)) = pad.touch {
             input.pointer_x = Some(tx);
+            input.pointer_y = Some(ty);
         }
         self.game.prev_south = south;
         self.game.prev_start = start;

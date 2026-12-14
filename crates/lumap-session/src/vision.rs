@@ -7,6 +7,7 @@
 
 use lumap_core::geom::Vec2;
 use lumap_sources::live_input::camera::CameraStream;
+use lumap_sources::Frame;
 use lumap_vision::gestures::{GestureClassifier, GestureReading, HandPose};
 use lumap_vision::motion::MotionDetector;
 use lumap_vision::spots::{SpotSettings, SpotTracker};
@@ -56,13 +57,87 @@ pub struct ShadowInput {
     pub black: Arc<Gray>,
     /// What the projector shows now, as the camera should see it (camera space luma).
     pub projected: Arc<Gray>,
+    /// The light-paint canvases the projector shows, read as they are at each camera frame
+    /// (see [`PaintFloor`]): the spot tracker's floor where paint is, sharper and newer than
+    /// `projected`, which leaves them out.
+    pub paint: Vec<PaintFloor>,
 }
 
 impl std::fmt::Debug for ShadowInput {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ShadowInput")
             .field("projector", &self.projector)
+            .field("paint", &self.paint.len())
             .finish_non_exhaustive()
+    }
+}
+
+/// Where a camera pixel sees no canvas pixel.
+pub const OFF_CANVAS: u32 = u32::MAX;
+
+/// A paint canvas as the spot tracker reads it: the paint source's own newest frame, at the
+/// size it draws, and which canvas pixel each camera pixel sees.
+#[derive(Clone)]
+pub struct PaintFloor {
+    /// The paint source's newest frame, shared with the thread that draws it.
+    pub frame: Arc<Mutex<Option<Arc<Frame>>>>,
+    /// For each camera pixel, row by row, the index of the canvas pixel it sees, or
+    /// [`OFF_CANVAS`].
+    pub canvas_px: Arc<Vec<u32>>,
+    /// The canvas size `canvas_px` indexes.
+    pub canvas: (u32, u32),
+}
+
+/// Raises `floor` (camera space) to what the paint in `paint` lights each pixel to, through
+/// the scan's `white` and `black` camera views: the brightest channel of the canvas pixel the
+/// camera pixel sees and its neighbours, so a camera a pixel out of step still finds a thin
+/// line where it is. A canvas that has not drawn yet, or is another size, adds nothing.
+fn raise_to_paint(floor: &mut Gray, white: &Gray, black: &Gray, paint: &PaintFloor) {
+    let frame = paint
+        .frame
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+    let Some(frame) = frame else {
+        return;
+    };
+    let (cw, ch) = paint.canvas;
+    let n = floor.data.len();
+    if (frame.width, frame.height) != (cw, ch)
+        || frame.rgba.len() < cw as usize * ch as usize * 4
+        || paint.canvas_px.len() != n
+        || white.data.len() != n
+        || black.data.len() != n
+    {
+        return;
+    }
+    let bright = |x: i64, y: i64| -> u8 {
+        if x < 0 || y < 0 || x >= i64::from(cw) || y >= i64::from(ch) {
+            return 0;
+        }
+        let i = (y as usize * cw as usize + x as usize) * 4;
+        frame.rgba[i].max(frame.rgba[i + 1]).max(frame.rgba[i + 2])
+    };
+    for (i, out) in floor.data.iter_mut().enumerate() {
+        let px = paint.canvas_px[i];
+        if px == OFF_CANVAS {
+            continue;
+        }
+        let (x, y) = (i64::from(px % cw), i64::from(px / cw));
+        let mut p = 0u8;
+        for dy in -1..=1 {
+            for dx in -1..=1 {
+                p = p.max(bright(x + dx, y + dy));
+            }
+        }
+        if p == 0 {
+            continue;
+        }
+        let b = black.data[i];
+        let lit = b.saturating_add(
+            ((u16::from(white.data[i].saturating_sub(b)) * u16::from(p)) / 255) as u8,
+        );
+        *out = (*out).max(lit);
     }
 }
 
@@ -182,7 +257,10 @@ fn lit_floor(lit: &[ShadowInput], size: (u32, u32)) -> Option<Gray> {
         if (s.white.width, s.white.height) != size {
             continue;
         }
-        let expected = shadow::expected(&s.white, &s.black, &s.projected);
+        let mut expected = shadow::expected(&s.white, &s.black, &s.projected);
+        for paint in &s.paint {
+            raise_to_paint(&mut expected, &s.white, &s.black, paint);
+        }
         match &mut floor {
             None => floor = Some(expected),
             Some(f) => {
@@ -193,6 +271,40 @@ fn lit_floor(lit: &[ShadowInput], size: (u32, u32)) -> Option<Gray> {
         }
     }
     floor
+}
+
+/// Eye-safe beam dimming for a projector from a side camera that scanned it (a `SecondView`,
+/// see `scan::multicam`): where the side camera's picture `observed` differs from what it
+/// should see of the room with the projector showing `projected` (luma in the side camera's
+/// pixels), somebody stands in the beam, and those projector pixels are turned off. The
+/// raster is `size` pixels across the projector's whole frame, ready for the renderer
+/// (`Scene::beam`). `None` when `observed` is not the side camera's size.
+#[must_use]
+pub fn beam_raster(
+    view: &crate::scan::multicam::AuxScanView,
+    observed: &Gray,
+    projected: &Gray,
+    size: (u32, u32),
+) -> Option<lumap_render::scene::BeamRaster> {
+    let (cw, ch) = (view.white.width, view.white.height);
+    if (observed.width, observed.height) != (cw, ch) || cw == 0 || ch == 0 {
+        return None;
+    }
+    let (w, h) = (size.0.max(1), size.1.max(1));
+    let expected = shadow::expected(&view.white, &view.black, projected);
+    let (sx, sy) = (
+        f64::from(view.map.proj_w) / f64::from(w),
+        f64::from(view.map.proj_h) / f64::from(h),
+    );
+    let mask = shadow::side_camera_beam_mask(
+        &expected,
+        observed,
+        &shadow::ShadowSettings::default(),
+        w,
+        h,
+        &|p: Vec2| view.map.sample(Vec2::new(p.x * sx, p.y * sy)),
+    );
+    lumap_render::scene::BeamRaster::new(mask.width, mask.height, mask.blocked)
 }
 
 /// The two files hand tracking reads from the models folder.
@@ -407,6 +519,7 @@ mod tests {
             white: flat(200),
             black: flat(20),
             projected: Arc::new(projected),
+            paint: Vec::new(),
         };
         // One projector lights the left half in full, the other the right at half.
         let left = input(Gray::from_fn(4, 2, |x, _| if x < 2 { 255 } else { 0 }));
@@ -417,6 +530,131 @@ mod tests {
         // A scan through a camera of another size says nothing about this one.
         assert!(lit_floor(&[left], (8, 4)).is_none());
         assert!(lit_floor(&[], (4, 2)).is_none());
+    }
+
+    /// A 128 by 64 camera looking square at a 128 by 64 paint canvas, a white band of paint
+    /// down columns 24 to 39 that saturates the camera there, and a torch, a 4 pixel square,
+    /// crossing it from left to right 3 pixels a frame.
+    fn painted_wall(n: u64) -> Frame {
+        let x0 = 3 + 3 * n as u32;
+        let mut f = Frame::solid(128, 64, [30, 30, 30, 255]);
+        for y in 0..64u32 {
+            for x in 0..128u32 {
+                let band = (24..40).contains(&x);
+                let torch = n > 0 && (x0..x0 + 4).contains(&x) && (30..34).contains(&y);
+                if band || torch {
+                    let i = (y as usize * 128 + x as usize) * 4;
+                    f.rgba[i..i + 3].copy_from_slice(&[255, 255, 255]);
+                }
+            }
+        }
+        f
+    }
+
+    #[test]
+    fn a_torch_crossing_bright_paint_draws_one_unbroken_stroke() {
+        let fake = FakeCamera::stepped(
+            vec![lumap_sources::live_input::camera::CameraInfo::new(
+                "cam", "cam",
+            )],
+            Arc::new(painted_wall),
+        );
+        let stream = fake.open("cam", &CaptureSettings::default()).unwrap();
+        let v = Vision::start("cam", stream, None);
+        // The paint source's canvas: the white band, nothing else.
+        let mut canvas = Frame::solid(128, 64, [0, 0, 0, 0]);
+        for y in 0..64usize {
+            for x in 24..40usize {
+                let i = (y * 128 + x) * 4;
+                canvas.rgba[i..i + 4].copy_from_slice(&[255, 255, 255, 255]);
+            }
+        }
+        let paint = PaintFloor {
+            frame: Arc::new(Mutex::new(Some(Arc::new(canvas)))),
+            canvas_px: Arc::new((0..128 * 64).collect()),
+            canvas: (128, 64),
+        };
+        v.want(Wants {
+            spot: true,
+            lit: vec![ShadowInput {
+                projector: "p".into(),
+                white: Arc::new(Gray::from_fn(128, 64, |_, _| 255)),
+                black: Arc::new(Gray::from_fn(128, 64, |_, _| 20)),
+                // The coarse picture leaves the paint out: the canvas speaks for it.
+                projected: Arc::new(Gray::new(128, 64)),
+                paint: vec![paint],
+            }],
+            ..Wants::default()
+        });
+        let mut strokes = lumap_vision::paint::Canvas::new(128, 64);
+        let mut at = None;
+        let mut found = 0;
+        for n in 0..19u64 {
+            fake.advance();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let seen = loop {
+                let seen = v.seen();
+                if seen.at.is_some() && seen.at != at {
+                    break seen;
+                }
+                assert!(Instant::now() < deadline, "no report for frame {n}");
+                std::thread::sleep(Duration::from_millis(2));
+            };
+            at = seen.at;
+            if n == 0 {
+                // The room before the torch comes on.
+                continue;
+            }
+            assert!(seen.spot.is_some(), "the pen lifted at frame {n}");
+            found += 1;
+            strokes.pen(seen.spot.map(|(p, _)| p), n as f64 / 30.0);
+        }
+        assert_eq!(found, 18);
+        assert_eq!(strokes.strokes(), 1, "one stroke across the paint");
+        drop(v);
+    }
+
+    #[test]
+    fn somebody_a_side_camera_sees_in_the_beam_is_kept_out_of_the_light() {
+        let scan = crate::scan::leaning_scan("wall");
+        let (cw, ch) = (scan.corr.cam_w, scan.corr.cam_h);
+        let side = crate::scan::multicam::AuxScanView {
+            camera_id: "side".into(),
+            camera_name: "Side".into(),
+            role: lumap_core::project::CameraRole::SecondView,
+            corr: scan.corr.clone(),
+            map: scan.map.clone(),
+            white: Gray::from_fn(cw, ch, |_, _| 200),
+            black: Gray::from_fn(cw, ch, |_, _| 20),
+            stats: scan.stats.clone(),
+            lag_ms: 0,
+        };
+        // The projector shows white; the side camera sees the room as it should, but for
+        // somebody standing in the middle of the beam.
+        let projected = Gray::from_fn(cw, ch, |_, _| 255);
+        let person = |x: u32, y: u32| (70..90).contains(&x) && (25..65).contains(&y);
+        let observed = Gray::from_fn(cw, ch, |x, y| if person(x, y) { 60 } else { 200 });
+        let beam = beam_raster(&side, &observed, &projected, (64, 36)).unwrap();
+        assert_eq!((beam.width, beam.height), (64, 36));
+        // Where the side camera sees the person, the projector's light is turned off...
+        let p = scan.corr.get(80, 45).unwrap();
+        let (bx, by) = (
+            p.x / f64::from(scan.corr.proj_w),
+            p.y / f64::from(scan.corr.proj_h),
+        );
+        assert!(beam.pass(bx, by) < 0.5, "{}", beam.pass(bx, by));
+        // ...and elsewhere it is not.
+        let q = scan.corr.get(30, 20).unwrap();
+        let (qx, qy) = (
+            q.x / f64::from(scan.corr.proj_w),
+            q.y / f64::from(scan.corr.proj_h),
+        );
+        assert!((beam.pass(qx, qy) - 1.0).abs() < 1e-12);
+        // An empty room dims nothing; a picture of another size says nothing.
+        let empty = Gray::from_fn(cw, ch, |_, _| 200);
+        let clear = beam_raster(&side, &empty, &projected, (64, 36)).unwrap();
+        assert!(clear.data.iter().all(|v| *v == 0));
+        assert!(beam_raster(&side, &Gray::new(4, 4), &projected, (64, 36)).is_none());
     }
 
     #[test]

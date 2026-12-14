@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: docs
 files: [docs/manual.md, docs/ambient.md, docs/automations.md, docs/presence.md, docs/recording.md, docs/room-effects.md, docs/controllers.md, docs/companion.md, docs/game-dev-kit.md, docs/audience-view.md, docs/lab.md, README.md, CLAUDE.md, installer/build.ps1, installer/smoke-test.ps1, site/index.html, crates/lumap-app/src/editor/panels/shell.rs]
-depends: [docs-site-generator, docs-style-guide-glossary]
+depends: [docs-site-generator]
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14.

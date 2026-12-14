@@ -17,6 +17,8 @@ pub enum ControllerKey {
     Mac([u8; 6]),
     /// A pad known only by its `XInput` slot.
     Slot(u8),
+    /// A Sony pad read straight over HID whose MAC is not known, by the helper's handle.
+    Hid(u8),
 }
 
 impl ControllerKey {
@@ -29,6 +31,7 @@ impl ControllerKey {
                 m[0], m[1], m[2], m[3], m[4], m[5]
             ),
             Self::Slot(k) => format!("slot:{k}"),
+            Self::Hid(k) => format!("hid:{k}"),
         }
     }
 }
@@ -122,9 +125,9 @@ pub const NO_RUMBLE: &str = "A controller reaches lumap over DS4Windows UDP only
 /// `XInput` pads but no DSU server.
 pub const NO_UDP: &str = "No DS4Windows UDP server answered on port 26760, so the touchpad and \
      battery are not read: turn on the UDP server in DS4Windows' settings.";
-/// A `DualSense` light link with no `XInput` pad.
-pub const DUALSENSE_ALONE: &str = "A DualSense is linked for its light bar; its rumble and \
-     buttons need DS4Windows.";
+/// A `DualSense` light link with no pad read from it (another app holds its input).
+pub const DUALSENSE_ALONE: &str = "A DualSense is linked for its light bar but lumap cannot \
+     read it: close the app holding it, or start DS4Windows.";
 
 /// What is worth saying about the setup: no pad; a pad that cannot rumble; a pad without its
 /// UDP extras. `dsu_heard` is true when the DSU server answered at all recently.
@@ -149,7 +152,11 @@ pub fn diagnose(
     {
         hints.push(NO_RUMBLE);
     }
-    if !dsu_heard {
+    if !dsu_heard
+        && devices
+            .iter()
+            .any(|d| d.state.source == GamepadSource::XInput)
+    {
         hints.push(NO_UDP);
     }
     hints

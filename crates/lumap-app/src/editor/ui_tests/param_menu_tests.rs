@@ -428,11 +428,10 @@ fn a_colour_buttons_menu_resets_all_four_parts_in_one_step_and_copies_their_path
     };
     use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind};
     let _settings = settings_guard();
+    // egui's own colour picker draws its copy button with a clipboard emoji that no font of
+    // ours holds: the theme draws it (theme::clipboard_rasterizer), so the test's
+    // panic-on-missing-glyph policy stays on while the picker is open.
     let mut h = harness(Editor::new(demo_project(), None));
-    // egui's own colour picker has a copy button drawn with a clipboard emoji that neither its
-    // fonts nor ours hold; the app draws a box there, and so does this test.
-    h.ctx
-        .set_missing_glyph_policy(egui::MissingGlyphPolicy::Tofu);
     let id = inspect(
         &mut h,
         SourceKind::Widget(WidgetConfig {

@@ -49,9 +49,14 @@ pub struct Settings {
     pub update: crate::update::flow::UpdateSettings,
     /// Record every show through the camera: from going live until the show ends.
     pub record_shows: bool,
-    /// Multi-camera recording selection (device names; empty means Main camera only).
+    /// The other cameras that film each take beside the show's camera, by camera slot id
+    /// (empty: the show's camera only).
     #[serde(default)]
     pub record_cameras: Vec<String>,
+    /// The projectors flash for half a second at the start of a take (unless a show is
+    /// running), so the cameras' films can be lined up by it.
+    #[serde(default)]
+    pub record_flash: bool,
     /// Folder for recordings; empty means `recordings` beside the show.
     pub record_folder: String,
     /// After a scan, read the places it is unsure of again close up.
@@ -440,6 +445,7 @@ impl Default for Settings {
             update: crate::update::flow::UpdateSettings::default(),
             record_shows: false,
             record_cameras: Vec::new(),
+            record_flash: false,
             record_folder: String::new(),
             scan_closeups: false,
             power: PowerSettings::default(),

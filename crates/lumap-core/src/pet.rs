@@ -304,6 +304,13 @@ impl PetConfig {
         }
     }
 
+    /// Empties the path and its joins together, so no leap of the old path comes back once new
+    /// waypoints are added.
+    pub fn clear_path(&mut self) {
+        self.path.clear();
+        self.gaps.clear();
+    }
+
     /// Where on the path `progress` of the way along it by distance is.
     fn sample(&self, progress: f64) -> Sample {
         let pts = self.waypoints();
@@ -737,6 +744,14 @@ mod tests {
         assert!(cfg.gaps.is_empty());
         cfg.remove_waypoint(9);
         assert_eq!(cfg.path.len(), 3);
+        // Clearing the path takes its joins with it.
+        let mut cleared = PetConfig {
+            path: vec![[0.1, 0.8], [0.4, 0.8], [0.6, 0.5]],
+            gaps: vec![1],
+            ..PetConfig::default()
+        };
+        cleared.clear_path();
+        assert!(cleared.path.is_empty() && cleared.gaps.is_empty());
         // An unusable point in front shifts the waypoints, not the leap.
         let odd = PetConfig {
             path: vec![

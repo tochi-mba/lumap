@@ -9,9 +9,15 @@
 //! The camera has no microphone lumap uses: when the film is written, the music the show played
 //! meanwhile is laid under it ([`sound`]), on another thread, before the recording is finished.
 //!
+//! Other cameras chosen to film the show film each take beside the show's camera, each into a
+//! file of its own and on a thread of its own ([`angles`]), lined up with it afterwards.
+//!
 //! A recording is not part of the show: it is not saved with it, not in its cues and not
 //! undone. Controllers start and stop it the way they fire a cue ([`Ask`]).
 
+#[cfg(test)]
+mod angle_tests;
+pub mod angles;
 pub mod beats;
 pub mod card_film;
 pub mod cut_music;
@@ -26,6 +32,7 @@ pub mod takes;
 mod tests;
 mod writer;
 
+pub use card_film::{CardTarget, PullStage};
 pub use sound::{Music, Sound};
 pub use writer::{clock, Outcome};
 
@@ -129,6 +136,10 @@ pub struct View {
     pub camera_ready: bool,
     /// The film is written and the show's music is being laid under it.
     pub sounding: bool,
+    /// The other cameras whose films of the take are being written.
+    pub angles: usize,
+    /// The action camera card being pulled, or pulled last: its camera and where it stands.
+    pub card: Option<(String, PullStage)>,
 }
 
 impl View {
@@ -164,14 +175,46 @@ struct Job {
     sound: Option<(JoinHandle<Sound>, Halt)>,
     /// The beat map of each film that heard music, kept beside it when the recording ends.
     beats: Vec<(PathBuf, beats::BeatMap)>,
+    /// Where it goes, for the other cameras' films of the take.
+    plan: files::Plan,
+    /// The other cameras filming the take.
+    angles: Vec<angles::AngleJob>,
+    /// How many other cameras were asked to film it.
+    wanted: usize,
+    /// The projectors' sync flash: asked for at, then shown at.
+    flash: Flash,
 }
+
+/// The projectors' sync flash at the start of a take.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum Flash {
+    /// Not asked for.
+    #[default]
+    No,
+    /// Asked for at this moment: shown once every camera films.
+    Asked(Instant),
+    /// Shown at this moment.
+    Shown(Instant),
+}
+
+/// How long an asked-for sync flash waits for every camera to film before it is shown anyway.
+pub const FLASH_WAIT: Duration = Duration::from_secs(5);
 
 /// Records the show through the camera: one recording at a time.
 pub struct Recorder {
     encoders: Arc<dyn Encoders>,
     job: Option<Job>,
     last: Option<Outcome>,
+    /// The action camera card being pulled.
+    card: Option<card_film::CardPull>,
+    /// How the last card pull ended: its camera and its end.
+    card_last: Option<(String, PullStage)>,
+    /// The port action cameras' cards answer on.
+    card_port: u16,
 }
+
+/// How long a card pull waits for the camera at any one step.
+const CARD_PATIENCE: Duration = Duration::from_secs(30);
 
 impl Recorder {
     /// A recorder that writes with `encoders`.
@@ -180,6 +223,60 @@ impl Recorder {
             encoders,
             job: None,
             last: None,
+            card: None,
+            card_last: None,
+            card_port: crate::live_input::camera::actioncam::ACTIONCAM_GPSOCKET_PORT,
+        }
+    }
+
+    /// This recorder with action cameras' cards reached on `port` (a test's own card).
+    #[must_use]
+    pub fn with_card_port(mut self, port: u16) -> Self {
+        self.card_port = port;
+        self
+    }
+
+    /// The port action cameras' cards answer on.
+    pub fn card_port(&self) -> u16 {
+        self.card_port
+    }
+
+    /// Starts pulling the newest clip off an action camera's card into a take's folder, on a
+    /// thread (see [`card_film::pull`]). Refused while a recording is under way (the pull stops
+    /// the camera's live picture) and while another pull is.
+    pub fn pull_card(&mut self, target: CardTarget) -> Result<(), String> {
+        if self.job.is_some() {
+            return Err("a recording is under way".into());
+        }
+        if self.card.is_some() {
+            return Err("another card is being pulled".into());
+        }
+        let pull = card_film::CardPull::start(self.encoders(), target, CARD_PATIENCE)
+            .map_err(|e| format!("lumap could not start a thread for it ({e})"))?;
+        self.card_last = None;
+        self.card = Some(pull);
+        Ok(())
+    }
+
+    /// Looks after the card pull under way. Returns how it ended, once, when it has.
+    pub fn poll_card(&mut self) -> Option<PullStage> {
+        if !self.card.as_ref()?.over() {
+            return None;
+        }
+        let pull = self.card.take()?;
+        let stage = match pull.stage() {
+            stage if stage.over() => stage,
+            _ => PullStage::Failed("its thread stopped unexpectedly".into()),
+        };
+        self.card_last = Some((pull.camera.clone(), stage.clone()));
+        Some(stage)
+    }
+
+    /// The card being pulled, or pulled last: its camera and where it stands.
+    pub fn card(&self) -> Option<(String, PullStage)> {
+        match &self.card {
+            Some(pull) => Some((pull.camera.clone(), pull.stage())),
+            None => self.card_last.clone(),
         }
     }
 
@@ -242,6 +339,7 @@ impl Recorder {
             return false;
         }
         let shared = Arc::new(Shared::default());
+        let kept = plan.clone();
         let writer = Writer::new(Arc::clone(&self.encoders), plan, Arc::clone(&shared));
         match writer::spawn(writer) {
             Ok(thread) => {
@@ -254,6 +352,10 @@ impl Recorder {
                     film: None,
                     sound: None,
                     beats: Vec::new(),
+                    plan: kept,
+                    angles: Vec::new(),
+                    wanted: 0,
+                    flash: Flash::No,
                 });
                 true
             }
@@ -277,7 +379,106 @@ impl Recorder {
         let at = job.stop_at.map_or(now + tail, |was| was.min(now + tail));
         job.stop_at = Some(at);
         *lock(&job.shared.stop_at) = Some(at);
+        for angle in &job.angles {
+            *lock(&angle.shared.stop_at) = Some(at);
+        }
         true
+    }
+
+    /// Hands the other cameras chosen to film the take their streams as they are this frame
+    /// (`None` while one is down), by name. A camera starts filming once the show's camera has
+    /// claimed the take, into `<show> - take NN - <camera>.mp4` beside it; one that joins
+    /// after the recording was told to stop does not.
+    pub fn feed_angles(&mut self, streams: &[(String, Option<Arc<dyn CameraStream>>)]) {
+        let Some(job) = &mut self.job else {
+            return;
+        };
+        job.wanted = job.wanted.max(streams.len());
+        let take = lock(&job.shared.report).file.clone().and_then(|file| {
+            let name = file.file_name()?.to_string_lossy().into_owned();
+            let (number, _) = takes::parse(&name, &files::clean_name(&job.plan.show))?;
+            Some((file.parent()?.to_path_buf(), number))
+        });
+        for (camera, stream) in streams {
+            if let Some(angle) = job.angles.iter().find(|a| a.camera == *camera) {
+                lock(&angle.shared.stream).clone_from(stream);
+                continue;
+            }
+            let Some((dir, number)) = &take else {
+                continue;
+            };
+            if job.stop_at.is_some() || job.film.is_some() {
+                continue;
+            }
+            let plan = files::Plan {
+                folders: vec![dir.clone()],
+                crop: None,
+                ..job.plan.clone()
+            };
+            let shared = Arc::new(Shared::default());
+            lock(&shared.stream).clone_from(stream);
+            let writer = Writer::new(Arc::clone(&self.encoders), plan, Arc::clone(&shared))
+                .for_angle(camera, *number);
+            let thread = match writer::spawn(writer) {
+                Ok(thread) => Some(thread),
+                Err(e) => {
+                    log::warn!("cannot start the recorder's thread for {camera}: {e}");
+                    lock(&shared.report).outcome = Some(Outcome {
+                        problem: Some(format!("lumap could not start a thread for it ({e})")),
+                        ..Outcome::default()
+                    });
+                    None
+                }
+            };
+            job.angles.push(angles::AngleJob {
+                camera: camera.clone(),
+                shared,
+                thread,
+            });
+        }
+    }
+
+    /// True once the show's camera and every other camera asked to film the take are filming.
+    pub fn rolling(&self) -> bool {
+        self.job.as_ref().is_some_and(|job| {
+            lock(&job.shared.report).file.is_some()
+                && job.angles.len() >= job.wanted
+                && job.angles.iter().all(angles::AngleJob::rolling)
+        })
+    }
+
+    /// Asks for the projectors' sync flash at the start of the take under way: it is shown
+    /// once every camera films, or [`FLASH_WAIT`] after `now` (see [`Recorder::flash_due`]).
+    pub fn ask_flash(&mut self, now: Instant) {
+        if let Some(job) = &mut self.job {
+            if job.flash == Flash::No {
+                job.flash = Flash::Asked(now);
+            }
+        }
+    }
+
+    /// True, once, when the asked-for sync flash is to be shown now: the projectors show
+    /// [`multicam::SYNC_FLASH_CODE`] for [`angles::FLASH`] from `now`, and the films are lined
+    /// up by it when the take is over.
+    pub fn flash_due(&mut self, now: Instant) -> bool {
+        let rolling = self.rolling();
+        let Some(job) = &mut self.job else {
+            return false;
+        };
+        let Flash::Asked(at) = job.flash else {
+            return false;
+        };
+        if job.stop_at.is_some() || job.film.is_some() {
+            job.flash = Flash::No;
+            return false;
+        }
+        let waited = now.saturating_duration_since(at) >= FLASH_WAIT;
+        let filming = lock(&job.shared.report).file.is_some();
+        if filming && (rolling || waited) {
+            job.flash = Flash::Shown(now);
+            return true;
+        }
+        false
     }
 
     /// Hands the recording the camera's stream as it is this frame (`None` while the camera is
@@ -313,15 +514,29 @@ impl Recorder {
         }
         let outcome = lock(&job.shared.report).outcome.clone();
         let ended = job.thread.as_ref().is_none_or(JoinHandle::is_finished);
-        if outcome.is_none() && !ended {
+        let main_over = outcome.is_some() || ended;
+        if main_over && job.stop_at.is_none() {
+            // The show's camera's film ended by itself: the other cameras' end with it.
+            for angle in &job.angles {
+                let mut stop = lock(&angle.shared.stop_at);
+                if stop.is_none() {
+                    *stop = Some(now);
+                }
+            }
+        }
+        if !main_over || !job.angles.iter().all(angles::AngleJob::ended) {
             // Still writing long after it was told to stop: its disk has stopped answering.
             // Ending the encoder frees the thread, and the file plays up to there.
             let hung = job.stop_at.is_some_and(|at| now >= at + HANG);
             if hung && !job.killed {
                 job.killed = true;
-                if let Some(killer) = lock(&job.shared.killer).as_ref() {
-                    log::warn!("the recording does not finish: ending its encoder");
-                    killer.kill();
+                let shared =
+                    std::iter::once(&job.shared).chain(job.angles.iter().map(|a| &a.shared));
+                for shared in shared {
+                    if let Some(killer) = lock(&shared.killer).as_ref() {
+                        log::warn!("the recording does not finish: ending its encoder");
+                        killer.kill();
+                    }
                 }
             }
             return None;
@@ -337,8 +552,9 @@ impl Recorder {
             outcome.problem =
                 Some("its disk stopped answering, so the last moments may be missing".into());
         }
-        // The film is written. Music that sounded meanwhile goes under it, on a thread.
-        let takes = std::mem::take(&mut lock(&job.shared.report).takes);
+        // The film is written, and the other cameras' films beside it, lined up with it.
+        let takes = line_up(job, &mut outcome);
+        // Music that sounded meanwhile goes under every film, on a thread.
         let music = music();
         let work = sound::plan(&takes, &music, now);
         job.beats = sound::beat_maps(&takes, &music, &work, now);
@@ -401,8 +617,57 @@ impl Recorder {
             every_show: false,
             camera_ready: false,
             sounding: self.sounding(),
+            card: self.card(),
+            angles: self
+                .job
+                .as_ref()
+                .map_or(0, |job| job.angles.iter().filter(|a| a.rolling()).count()),
         }
     }
+}
+
+/// Collects the other cameras' films of the take that is over into `outcome`, each lined up
+/// with the show's camera's film, and keeps every film's sync beside it. Returns every film
+/// written, with the times the music is laid under it by.
+fn line_up(job: &mut Job, outcome: &mut Outcome) -> Vec<sound::Take> {
+    let (mut takes, main) = {
+        let mut report = lock(&job.shared.report);
+        (std::mem::take(&mut report.takes), report.first.take())
+    };
+    let shown = match job.flash {
+        Flash::Shown(at) => Some(at),
+        _ => None,
+    };
+    for angle in &mut job.angles {
+        let (film, theirs) = angle.collect();
+        takes.extend(std::mem::take(&mut lock(&angle.shared.report).takes));
+        match film {
+            Some((file, first)) => outcome.angles.push(angles::AngleFilm {
+                camera: angle.camera.clone(),
+                file,
+                sync: angles::sync_of(&first, main.as_ref(), shown),
+            }),
+            None => outcome.notes.push(match theirs.problem {
+                Some(why) => format!("{} filmed nothing: {why}.", angle.camera),
+                None => format!("{} sent no picture, so it filmed nothing.", angle.camera),
+            }),
+        }
+    }
+    if let (false, Some(file), Some(first)) = (
+        outcome.angles.is_empty(),
+        outcome.files.first(),
+        main.as_ref(),
+    ) {
+        let own = angles::sync_of(first, None, shown);
+        let films =
+            std::iter::once((file, own)).chain(outcome.angles.iter().map(|a| (&a.file, a.sync)));
+        for (film, sync) in films {
+            if let Err(e) = sync.write(film) {
+                log::warn!("cannot keep the sync of {}: {e}", film.display());
+            }
+        }
+    }
+    takes
 }
 
 impl Drop for Recorder {

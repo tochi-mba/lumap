@@ -235,6 +235,18 @@ fn a_canvas_point_is_placed_along_the_games_picture() {
     // Outside the wall is held to its edge, and the other projector steers nothing.
     assert_eq!(game_picture_x(&p, "left", [0.0, 0.5]), Some(0.0));
     assert_eq!(game_picture_x(&p, "right", [0.5, 0.5]), None);
+    // The height too, for a cursor that goes anywhere on the wall.
+    let [_, top] = game_picture_point(&p, "left", [0.05, 0.08]).unwrap();
+    let [_, low] = game_picture_point(&p, "left", [0.5, 0.99]).unwrap();
+    assert!(top < 0.01 && low > 0.9, "{top} {low}");
+    assert_eq!(game_picture_point(&p, "right", [0.5, 0.5]), None);
+    assert_eq!(game_picture_point(&p, "left", [0.5, f64::INFINITY]), None);
+    p.game.surface_id = None;
+    let [x, y] = game_picture_point(&p, "right", [0.5, 0.25]).unwrap();
+    assert!(
+        (x - 0.75).abs() < 1e-6 && (y - 0.25).abs() < 1e-6,
+        "{x} {y}"
+    );
 }
 
 #[test]

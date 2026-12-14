@@ -4,7 +4,7 @@
 //   node --test tests/remote/remote.test.mjs tests/remote/remote-ask.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assistant, fire, load, settle, showState } from './harness.mjs';
+import { assistant, fire, load, settle, showState, shown } from './harness.mjs';
 
 test('the Ask tab says why it cannot be used, and what has been spent', async () => {
   const h = load();
@@ -251,4 +251,24 @@ test('hold to talk fills the box and never sends by itself', async () => {
   fire(voice, 'pointercancel');
   assert.equal(voice.textContent, 'Hold to talk');
   assert.deepEqual(h.toasts(), ['The microphone is not allowed on this page. Type instead.']);
+});
+
+test('over plain http Hold to talk is not offered, and the secure page is, where lumap serves one', async () => {
+  // Chrome has speech recognition on plain http too, and it fails at the first word.
+  const plain = load({ speech: true, secure: false, hostname: '192.168.1.20' });
+  await plain.push('state', showState());
+  plain.tap(plain.tab('ask'));
+  assert.equal(plain.$('ask-voice').hidden, true, 'no button that cannot work');
+  assert.equal(plain.$('ask-secure').hidden, true, 'no secure page to offer yet');
+
+  await plain.push('patch', { set: { secure_port: 8443 } });
+  assert.equal(shown(plain.$('ask-secure')), true);
+  assert.equal(plain.$('ask-secure-link').getAttribute('href'), 'https://192.168.1.20:8443/');
+  assert.ok(!plain.$('ask-secure-link').getAttribute('href').includes('token'), 'no token in a link');
+
+  // On the secure page itself the button is there and nothing is offered.
+  const secure = load({ speech: true, secure: true });
+  await secure.push('state', showState({ secure_port: 8443 }));
+  assert.equal(secure.$('ask-voice').hidden, false);
+  assert.equal(secure.$('ask-secure').hidden, true);
 });

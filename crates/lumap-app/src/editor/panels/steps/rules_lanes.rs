@@ -22,7 +22,7 @@ const PAD_BUTTONS: &[(&str, &str)] = &[
 ];
 
 /// How many kinds of trigger there are.
-pub const TRIGGER_KINDS: usize = 16;
+pub const TRIGGER_KINDS: usize = 17;
 
 /// Presence states a rule can wait for, as `(value, label)`.
 const PRESENCE_STATES: &[(&str, &str)] = &[
@@ -100,6 +100,7 @@ pub(super) const fn trigger_kind_index(t: &RuleTrigger) -> usize {
         RuleTrigger::ProjectorMoved => 13,
         RuleTrigger::Presence { .. } => 14,
         RuleTrigger::RoomActive => 15,
+        RuleTrigger::GamepadShake => 16,
     }
 }
 
@@ -141,6 +142,7 @@ pub(super) fn default_trigger_for_index(idx: usize, ctx: &RulePickContext) -> Ru
             state: "resting".into(),
         },
         15 => RuleTrigger::RoomActive,
+        16 => RuleTrigger::GamepadShake,
         _ => RuleTrigger::Notification { topic: "*".into() },
     }
 }
@@ -282,7 +284,10 @@ fn edit_trigger_params(
                 PRESENCE_STATES,
             );
         }
-        RuleTrigger::WifiLost | RuleTrigger::ProjectorMoved | RuleTrigger::RoomActive => {
+        RuleTrigger::WifiLost
+        | RuleTrigger::ProjectorMoved
+        | RuleTrigger::RoomActive
+        | RuleTrigger::GamepadShake => {
             ui.label(RichText::new(hint(trigger)).small().weak());
         }
     }
@@ -300,6 +305,10 @@ pub(super) const fn hint(trigger: &RuleTrigger) -> &'static str {
         RuleTrigger::WifiLost => "When this computer's Wi-Fi drops.",
         RuleTrigger::ProjectorMoved => "When the camera finds the rig no longer fits its scan.",
         RuleTrigger::RoomActive => "When the camera sees someone in a room empty a minute or more.",
+        RuleTrigger::GamepadShake => {
+            "When the show remote controller is shaken (a DualSense or DualShock 4: an Xbox \
+             controller has no motion sensors)."
+        }
         _ => "",
     }
 }

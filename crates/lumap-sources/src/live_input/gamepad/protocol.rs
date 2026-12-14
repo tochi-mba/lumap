@@ -116,6 +116,13 @@ pub fn format_hid_command(report: &[u8]) -> String {
     out
 }
 
+/// Formats one raw HID output report command for Sony handle `idx` (`H <hex> <idx>\n`; see
+/// [`super::sony`]).
+#[must_use]
+pub fn format_hid_command_to(idx: u8, report: &[u8]) -> String {
+    format!("{} {idx}\n", format_hid_command(report).trim_end())
+}
+
 /// Formats one lightbar command (`L <r> <g> <b> <on> <off>\n`) for the `DualShock` 4 HID helper.
 #[must_use]
 pub fn format_lightbar_command(rgb: [u8; 3], flash_on: u8, flash_off: u8) -> String {
@@ -203,6 +210,7 @@ pub fn parse_xinput_slot_line(line: &str) -> Option<XInputLine> {
         battery: None,
         hid_connected,
         hid_pid: hid.pid,
+        ..GamepadState::default()
     };
     Some(XInputLine { slot, state, hid })
 }
@@ -333,7 +341,29 @@ fn dsu_pad(pkt: &[u8]) -> GamepadState {
         battery,
         hid_connected: false,
         hid_pid: 0,
+        motion: pkt.len() >= DSU_MOTION_END,
+        accel: dsu_floats(pkt, 76),
+        gyro: dsu_floats(pkt, 88),
     }
+}
+
+/// Where a DSU packet's motion ends: timestamp at 68, accelerometer `x, y, z` (g) at 76,
+/// gyroscope pitch, yaw, roll (degrees a second) at 88, as little-endian `f32`s.
+const DSU_MOTION_END: usize = 100;
+
+/// Three little-endian `f32`s from `at`, zero (and not finite read as zero) when the packet
+/// is too short to carry motion.
+fn dsu_floats(pkt: &[u8], at: usize) -> [f32; 3] {
+    let mut out = [0.0; 3];
+    if pkt.len() < DSU_MOTION_END {
+        return out;
+    }
+    for (i, o) in out.iter_mut().enumerate() {
+        let b = at + i * 4;
+        let v = f32::from_le_bytes([pkt[b], pkt[b + 1], pkt[b + 2], pkt[b + 3]]);
+        *o = if v.is_finite() { v } else { 0.0 };
+    }
+    out
 }
 
 pub(super) fn crc32_ieee(data: &[u8]) -> u32 {

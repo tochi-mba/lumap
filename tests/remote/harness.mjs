@@ -313,7 +313,8 @@ export function showState(over = {}) {
 }
 
 // Loads the page. `options`: `search` (the link's query), `eventSource: false`, `vibrate`,
-// `wakeLock` (true or 'refused'), `speech`, `sensor`.
+// `wakeLock` (true or 'refused'), `speech`, `sensor`, `secure` (what `isSecureContext` says;
+// left out, the page is not told), `hostname`.
 export function load(options = {}) {
   const clock = makeClock();
   const root = parse(HTML);
@@ -463,12 +464,13 @@ export function load(options = {}) {
   }
   const windowObject = { addEventListener: listen(heard.window) };
   if (options.speech) windowObject.webkitSpeechRecognition = FakeRecognition;
+  if (options.secure !== undefined) windowObject.isSecureContext = Boolean(options.secure);
 
   const sandbox = {
     document,
     navigator,
     window: windowObject,
-    location: { search: options.search || '' },
+    location: { search: options.search || '', hostname: options.hostname || '192.168.1.20' },
     history: { replaceState: (_state, _title, url) => { seen.replaced.push(String(url)); } },
     URLSearchParams,
     console,

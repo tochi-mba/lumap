@@ -146,6 +146,45 @@ fn gpu_matches_software_oracle() {
 }
 
 #[test]
+fn the_beam_dimming_blacks_out_the_same_pixels_on_the_gpu_as_in_the_oracle() {
+    use lumap_render::scene::BeamRaster;
+    use std::sync::Arc;
+    let mut scene = scenes(&demo_project()).remove(1);
+    // Somebody standing in the beam: a box turned off, a feathered column beside it.
+    let mask: Vec<u8> = (0..GOLDEN_W * GOLDEN_H)
+        .map(|i| {
+            let (x, y) = (i % GOLDEN_W, i / GOLDEN_W);
+            match (x, y) {
+                (40..=100, 20..=120) => 255,
+                (101..=110, 20..=120) => 128,
+                _ => 0,
+            }
+        })
+        .collect();
+    scene.beam = Some(Arc::new(BeamRaster::new(GOLDEN_W, GOLDEN_H, mask).unwrap()));
+    let oracle = software::render_at(&scene, GOLDEN_W, GOLDEN_H);
+    for (x, y) in [(40, 20), (70, 70), (100, 120)] {
+        let p = oracle.get_pixel(x, y).0;
+        assert_eq!([p[0], p[1], p[2]], [0, 0, 0], "lit at ({x}, {y})");
+    }
+    let plain = software::render_at(&scenes(&demo_project())[1], GOLDEN_W, GOLDEN_H);
+    assert_eq!(oracle.get_pixel(200, 70), plain.get_pixel(200, 70));
+    let Some(mut gpu) = gpu() else { return };
+    let actual = gpu.render_to_image(&scene, GOLDEN_W, GOLDEN_H).unwrap();
+    let d = diff(&oracle, &actual, Thresholds::GPU.tolerance).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+    for (x, y) in [(40, 20), (70, 70), (100, 120)] {
+        let p = actual.get_pixel(x, y).0;
+        assert_eq!([p[0], p[1], p[2]], [0, 0, 0], "the GPU lit ({x}, {y})");
+    }
+    // The beam goes: the same renderer draws everything again.
+    scene.beam = None;
+    let again = gpu.render_to_image(&scene, GOLDEN_W, GOLDEN_H).unwrap();
+    let d = diff(&plain, &again, Thresholds::GPU.tolerance).unwrap();
+    assert!(Thresholds::GPU.accepts(&d), "{d:?}");
+}
+
+#[test]
 fn a_surfaces_level_dims_its_colour_the_same_on_the_gpu_as_in_the_oracle() {
     let mut project = demo_project();
     for s in &mut project.surfaces {

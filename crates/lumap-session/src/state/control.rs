@@ -774,11 +774,13 @@ impl Editor {
                             wave: hud.wave,
                             waiting_launch: hud.waiting_launch,
                             game_over: hud.game_over,
+                            difficulty: self.project.game.difficulty,
                         }
                     } else {
                         RemoteGame {
                             active: true,
                             builtin: false,
+                            difficulty: self.project.game.difficulty,
                             ..RemoteGame::default()
                         }
                     }
@@ -848,6 +850,8 @@ impl Editor {
                     today: lumap_sources::widget::habit::today(
                         &lumap_sources::widget::WidgetTime::now(0.0, 0.0),
                     ),
+                    // The server says where its https door is.
+                    secure_port: None,
                 });
             }
         }

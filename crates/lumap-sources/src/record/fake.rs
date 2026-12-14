@@ -68,6 +68,7 @@ struct FakeState {
     kills: AtomicUsize,
     finished: AtomicUsize,
     tidy_fails: AtomicBool,
+    lumas: Mutex<Option<Vec<f64>>>,
 }
 
 /// Stand-in encoders for tests: every frame is noted instead of encoded, the part file gets a
@@ -78,6 +79,12 @@ pub struct FakeEncoders {
 }
 
 impl FakeEncoders {
+    /// What reading the brightness of any film's pictures gives from now on; `None` (as
+    /// at first) fails it.
+    pub fn read_lumas(&self, lumas: Option<Vec<f64>>) {
+        *lock(&self.state.lumas) = lumas;
+    }
+
     /// Every frame written so far, in order, across all recordings.
     #[must_use]
     pub fn written(&self) -> Vec<Written> {
@@ -263,6 +270,15 @@ impl Encoders for FakeEncoders {
             breaks_at,
             killed: Arc::default(),
         }))
+    }
+
+    fn lumas(&self, film: &Path, _seconds: f64) -> Result<Vec<f64>, String> {
+        if !film.is_file() {
+            return Err(format!("{} is not there", film.display()));
+        }
+        lock(&self.state.lumas)
+            .clone()
+            .ok_or_else(|| "the fake reads no pictures".to_string())
     }
 
     fn tidy(&self, part: &Path, done: &Path) -> Result<(), String> {

@@ -98,7 +98,7 @@ camera cannot see clearly (backlit, far away, half out of frame) is not followed
 
 ## Zones and gestures
 
-**Where.** The Show step, the *Camera* card. *Add a zone*, or drag across the camera picture.
+**Where.** Perform, the **Control** tab, the *Camera* card. *Add a zone*, or drag across the camera picture.
 Each zone has a meter and a *Sensitivity* value; *Delete zone* removes it. While a hand is seen,
 *Gestures* lists what it is doing: Pinch, Open hand, Fist, Swipe left, Swipe right, Thumbs up,
 Point.
@@ -171,7 +171,7 @@ camera is set up or the camera gives no picture.
 *Focus map*, *Simulate room optics*, *Unreached shadows* and *Room features* are in Map's
 *Overlays* menu and are described in the manual ("See the focus & room realism"). The scan
 results sheet has the same layers as toggles (*Relief*, *Focus blur*, *Unreached shadows*,
-*Troubles*, *Room features*). Room features also have their own list in the Content library,
+*Troubles*, *Room features*). Room features also have their own list in Design's **Library**,
 with *Put light here* to frame a ledge; see [Room effects that read the scan](room-effects.md)
 for what the room effects do with them.
 

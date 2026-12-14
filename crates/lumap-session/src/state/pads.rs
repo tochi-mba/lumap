@@ -84,6 +84,8 @@ pub struct PadRoster {
     pub clip_sent: Option<(Instant, f32, f32)>,
     /// The clip studio's clip, and which preset it came from.
     pub studio: StudioClip,
+    /// The shake watch on the show remote's accelerometer (see [`super::pad_motion`]).
+    pub motion: super::pad_motion::PadMotion,
 }
 
 /// The clip being shaped in the studio.
@@ -188,6 +190,7 @@ impl Editor {
         );
         self.game.gamepad_state = player;
         self.watch_drift(now);
+        self.watch_shake(now);
         player
     }
 

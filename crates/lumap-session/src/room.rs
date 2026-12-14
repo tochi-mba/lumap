@@ -8,7 +8,7 @@
 //! render loop only ever picks up the newest frame.
 
 use super::scan::ScanData;
-use super::vision::Shared as VisionShared;
+use super::vision::{PaintFloor, Shared as VisionShared, OFF_CANVAS};
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 use lumap_sources::{Frame, FrameSource};
@@ -668,6 +668,40 @@ pub struct Runtime {
     ear: signals::Ear,
     /// Follows the controller's triggers for the effects.
     trigger: signals::Trigger,
+    /// Each paint source's newest frame, by source id, shared with the thread that draws it.
+    paint_frames: HashMap<String, Arc<Mutex<Option<Arc<Frame>>>>>,
+    /// Which canvas pixel each camera pixel sees, by projector: for the scan (by address) and
+    /// canvas size it was worked out for.
+    canvas_maps: HashMap<String, CanvasMap>,
+}
+
+/// A camera-to-canvas map (see [`canvas_map`]) with the scan's address and the canvas size it
+/// was made for.
+type CanvasMap = (usize, (u32, u32), Arc<Vec<u32>>);
+
+/// For each pixel of `scan`'s camera, row by row, the pixel of a paint canvas `size` big that
+/// it sees (the canvas covers the projector's whole frame, as the pen draws on it), or
+/// [`OFF_CANVAS`] where the scan read nothing.
+#[must_use]
+pub fn canvas_map(scan: &ScanData, size: (u32, u32)) -> Vec<u32> {
+    let corr = &scan.corr;
+    let (w, h) = size;
+    let sx = f64::from(w) / f64::from(corr.proj_w.max(1));
+    let sy = f64::from(h) / f64::from(corr.proj_h.max(1));
+    (0..corr.cam_h)
+        .flat_map(|y| (0..corr.cam_w).map(move |x| (x, y)))
+        .map(|(x, y)| {
+            let Some(p) = corr.get(x, y) else {
+                return OFF_CANVAS;
+            };
+            let (u, v) = ((p.x * sx).floor(), (p.y * sy).floor());
+            if u < 0.0 || v < 0.0 || u >= f64::from(w) || v >= f64::from(h) {
+                OFF_CANVAS
+            } else {
+                v as u32 * w + u as u32
+            }
+        })
+        .collect()
 }
 
 impl Runtime {
@@ -824,9 +858,70 @@ impl Runtime {
             }
             let shared = Arc::new(Mutex::new(inputs));
             let source = RoomSource::start(&id, kind.clone(), Arc::clone(&shared));
+            if matches!(kind, SourceKind::Paint { .. }) {
+                self.paint_frames
+                    .insert(id.clone(), Arc::clone(&source.latest));
+            }
             editor.sources.insert(id.clone(), Box::new(source));
             self.attached.insert(id, (kind, shared));
         }
+        self.paint_frames
+            .retain(|id, _| self.attached.contains_key(id));
+    }
+
+    /// The canvases painted with a light on `projector`, in id order, each as the spot tracker
+    /// reads it (see [`PaintFloor`]): its newest frame, current to the camera's frame, and
+    /// which canvas pixel each camera pixel sees through the scan. A paint source with no
+    /// scan yet has none.
+    pub fn paint_floors(&mut self, projector: &str) -> Vec<(String, PaintFloor)> {
+        let mut ids: Vec<&String> = self
+            .attached
+            .iter()
+            .filter(|(_, (k, _))| {
+                matches!(k, SourceKind::Paint {
+                    projector: p,
+                    input: PaintInput::Light,
+                    ..
+                } if p == projector)
+            })
+            .map(|(id, _)| id)
+            .collect();
+        ids.sort();
+        let mut out = Vec::new();
+        for id in ids {
+            let Some(frame) = self.paint_frames.get(id) else {
+                continue;
+            };
+            let scan = self.attached[id]
+                .1
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .scan
+                .clone();
+            let Some(scan) = scan else {
+                continue;
+            };
+            let size = source_size(Some(&scan));
+            let key = Arc::as_ptr(&scan) as usize;
+            let map = match self.canvas_maps.get(projector) {
+                Some((k, s, map)) if *k == key && *s == size => Arc::clone(map),
+                _ => {
+                    let map = Arc::new(canvas_map(&scan, size));
+                    self.canvas_maps
+                        .insert(projector.to_string(), (key, size, Arc::clone(&map)));
+                    map
+                }
+            };
+            out.push((
+                id.clone(),
+                PaintFloor {
+                    frame: Arc::clone(frame),
+                    canvas_px: map,
+                    canvas: size,
+                },
+            ));
+        }
+        out
     }
 
     /// True when some attached source watches the camera (paint, or a shadow effect).

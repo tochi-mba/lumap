@@ -15,8 +15,8 @@ use std::fmt::Write as _;
 /// Characters Windows refuses in a file name.
 const REFUSED: &str = "<>:\"/\\|?*";
 
-/// One line of something that looks like an iCalendar file, with every number kept small
-/// enough that the dates stay real.
+/// One line of something that looks like an iCalendar file. Dates stay real; durations,
+/// intervals, counts and ordinals run up to the largest numbers a hostile file could hold.
 fn ics_line() -> impl Strategy<Value = String> {
     let stamp = (
         1970u32..2100,
@@ -27,8 +27,21 @@ fn ics_line() -> impl Strategy<Value = String> {
         any::<bool>(),
     );
     prop_oneof![
-        prop::sample::select(vec!["BEGIN:VCALENDAR", "BEGIN:VEVENT", "END:VEVENT"])
-            .prop_map(String::from),
+        prop::sample::select(vec![
+            "BEGIN:VCALENDAR",
+            "BEGIN:VEVENT",
+            "END:VEVENT",
+            "BEGIN:VTIMEZONE",
+            "TZID:Zone",
+            "BEGIN:STANDARD",
+            "TZOFFSETTO:+0100",
+            "RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-9223372036854775808SU",
+            "RRULE:FREQ=YEARLY;BYMONTH=10;BYDAY=9223372036854775807SU",
+            "END:STANDARD",
+            "END:VTIMEZONE",
+            "DTSTART;TZID=Zone:20261214T090000",
+        ])
+        .prop_map(String::from),
         stamp.clone().prop_map(|(y, m, d, h, mi, z)| format!(
             "DTSTART:{y:04}{m:02}{d:02}T{h:02}{mi:02}00{}",
             if z { "Z" } else { "" }
@@ -41,10 +54,25 @@ fn ics_line() -> impl Strategy<Value = String> {
             .prop_map(|(y, m, d)| format!("DTSTART;VALUE=DATE:{y:04}{m:02}{d:02}")),
         (0u32..400, 0u32..48, 0u32..120).prop_map(|(d, h, m)| format!("DURATION:P{d}DT{h}H{m}M")),
         (
+            prop_oneof![0u64..1000, any::<u64>()],
+            prop::sample::select(vec!["W", "D", "H", "M"]),
+        )
+            .prop_map(|(n, unit)| {
+                let t = if unit == "H" || unit == "M" { "T" } else { "" };
+                format!("DURATION:P{t}{n}{unit}")
+            }),
+        (
             prop::sample::select(vec!["DAILY", "WEEKLY", "MONTHLY", "YEARLY", "HOURLY"]),
-            1u32..10,
-            0u32..30,
-            prop::sample::select(vec!["MO", "TU,TH", "SA,SU", "", "XX"]),
+            prop_oneof![1u64..10, any::<u64>()],
+            prop_oneof![0u64..30, any::<u64>()],
+            prop::sample::select(vec![
+                "MO",
+                "TU,TH",
+                "SA,SU",
+                "",
+                "XX",
+                "9223372036854775807SU"
+            ]),
         )
             .prop_map(|(f, i, c, b)| format!("RRULE:FREQ={f};INTERVAL={i};COUNT={c};BYDAY={b}")),
         "[a-zA-Z ,;\\\\]{0,20}".prop_map(|t| format!("SUMMARY:{t}")),
@@ -150,15 +178,15 @@ proptest! {
 
     #[test]
     fn an_angles_file_name_is_an_mp4_without_refused_characters(
-        show in "\\PC{0,60}",
+        show in "[\\PC\\x00-\\x1f\\x7f]{0,60}",
         take in 0u32..1000,
-        camera in "\\PC{0,30}",
+        camera in "[\\PC\\x00-\\x1f\\x7f]{0,30}",
     ) {
         let name = angle_filename(&show, take, &camera);
         prop_assert!(name.ends_with(".mp4"), "{name:?}");
         let take_part = format!(" - take {take:02} - ");
         prop_assert!(name.contains(&take_part), "{name:?}");
-        prop_assert!(!name.chars().any(|c| REFUSED.contains(c)), "{name:?}");
+        prop_assert!(!name.chars().any(|c| c.is_control() || REFUSED.contains(c)), "{name:?}");
     }
 
     #[test]

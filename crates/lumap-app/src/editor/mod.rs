@@ -9,6 +9,7 @@ mod displays;
 #[cfg(test)]
 mod e2e_tests;
 mod focus_view;
+mod follow_run;
 mod frame;
 mod frame_actions;
 mod ghost_overlay;

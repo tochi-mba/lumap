@@ -8,6 +8,26 @@ use lumap_core::project::{GeneratorKind, PaintInput, RoomEffect, TestPattern};
 
 /// Height of a tile's name strip: room for a name wrapped onto two lines.
 const NAME_STRIP: f32 = 36.0;
+/// The line a look that moves with the music adds to its tile's hover text, beside its badge.
+pub const MOVES_WITH_MUSIC: &str = "Moves with the music.";
+
+/// Whether `t` is a look whose generator moves with the music.
+fn moves_with_music(t: &Tile) -> bool {
+    matches!(t, Tile::Look(i) if LOOKS.get(*i).is_some_and(|l| l.audio_reactive))
+}
+
+/// A small signal-coloured note in the top right corner of a tile's picture: a look that moves
+/// with the music. Drawn from shapes, so it needs no glyph.
+fn draw_music_badge(painter: &egui::Painter, img: Rect) {
+    let c = img.right_top() + egui::vec2(-11.0, 11.0);
+    painter.circle_filled(c, 8.0, crate::theme::INK);
+    let ink = crate::theme::SIGNAL;
+    let head = c + egui::vec2(-1.8, 3.0);
+    painter.circle_filled(head, 2.4, ink);
+    let top = egui::pos2(head.x + 2.0, c.y - 5.0);
+    painter.line_segment([egui::pos2(top.x, head.y), top], Stroke::new(1.3, ink));
+    painter.line_segment([top, top + egui::vec2(3.2, 2.2)], Stroke::new(1.3, ink));
+}
 
 /// A tile: aspect-preserving preview, its name wrapped onto up to two lines (ellipsized past
 /// that), hover text; click applies it, dragging carries it to the canvas. Returns
@@ -35,6 +55,7 @@ pub fn tile_response(
         rect.min + egui::vec2(4.0, 4.0),
         egui::vec2(TILE - 8.0, TILE * 9.0 / 16.0 - 8.0),
     );
+    let dances = moves_with_music(t);
     match tex {
         Some((id, (pw, ph))) => {
             painter.rect_filled(img, 4.0, crate::theme::INK);
@@ -49,6 +70,9 @@ pub fn tile_response(
         None => {
             draw_fallback_preview(&painter, img, t);
         }
+    }
+    if dances {
+        draw_music_badge(&painter, img);
     }
     let mut job = egui::text::LayoutJob::single_section(
         name.to_string(),
@@ -81,6 +105,11 @@ pub fn tile_response(
         egui::StrokeKind::Inside,
     );
     response.dnd_set_drag_payload(t.clone());
+    let hint = if dances {
+        format!("{hint}\n{MOVES_WITH_MUSIC}")
+    } else {
+        hint.to_string()
+    };
     (response.on_hover_text(hint), true)
 }
 

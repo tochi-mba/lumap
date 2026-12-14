@@ -129,6 +129,36 @@ fn the_game_card_plays_restarts_and_stops_room_breaker() {
 }
 
 #[test]
+fn the_game_card_plays_light_chase_from_its_own_tile() {
+    use crate::editor::panels::steps::game::{PLAY_LIGHT_CHASE, START_ROUND};
+    use lumap_core::arcade::GameKind;
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Interactive");
+
+    click(&mut h, PLAY_LIGHT_CHASE);
+    assert_eq!(
+        h.state().editor.builtin_game_kind(),
+        Some(GameKind::LightChase)
+    );
+    assert!(h.query_by_label("Live").is_some());
+    assert!(h.query_by_label_contains("Caught 0").is_some());
+    assert!(h.query_by_label_contains("1:00 left").is_some());
+
+    click(&mut h, START_ROUND);
+    for _ in 0..3 {
+        h.step();
+    }
+    assert!(!h.state().editor.builtin_game_hud().unwrap().waiting_launch);
+    assert!(h.query_by_label(START_ROUND).is_none(), "the round runs");
+
+    click(&mut h, "Stop game");
+    assert!(!h.state().editor.builtin_game_active());
+    assert!(h.query_by_label(PLAY_LIGHT_CHASE).is_some());
+    assert!(h.query_by_label(PLAY_ROOM_BREAKER).is_some());
+}
+
+#[test]
 fn the_game_card_shows_live_controller_graphic_and_rumble_controls() {
     let _settings = settings_guard();
     let mut h = harness(Editor::new(demo_project(), None));

@@ -122,15 +122,18 @@ impl LumapApp {
                     lumap_core::arcade::ArcadeInput {
                         left: i.key_down(egui::Key::ArrowLeft) || i.key_down(egui::Key::A),
                         right: i.key_down(egui::Key::ArrowRight) || i.key_down(egui::Key::D),
-                        axis_x: 0.0,
+                        up: i.key_down(egui::Key::ArrowUp) || i.key_down(egui::Key::W),
+                        down: i.key_down(egui::Key::ArrowDown) || i.key_down(egui::Key::S),
                         launch,
                         restart,
-                        pointer_x: None,
+                        ..Default::default()
                     }
                 })
             };
             self.editor.apply_gamepad(pad, &mut input);
+            self.editor.apply_tilt(&pad, &mut input);
             self.editor.tick_builtin_game(now, input);
+            self.live.game_sfx.set_route(self.editor.game.sfx_route);
             self.flush_gamepad_rumble();
             let sfx = self.editor.take_game_sfx();
             self.live
@@ -141,8 +144,11 @@ impl LumapApp {
                 .game_sfx
                 .play_all(&sfx, self.editor.project.blackout, now);
         } else {
+            self.live.game_sfx.set_route(self.editor.game.sfx_route);
+            self.live.game_sfx.poll_outputs();
             self.live.game_sfx.reap();
         }
+        self.editor.game.sfx_route_note = self.live.game_sfx.route_note();
         let k = ctx.input_mut(|i| read_keys(i, typing, game_active));
         let live = self.editor.show_mode;
         let active_modal = self.active_modal();

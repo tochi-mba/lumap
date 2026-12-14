@@ -378,6 +378,11 @@ impl Editor {
             Command::StopRoomBreaker => {
                 self.stop_builtin_game();
             }
+            Command::PlayRoomGame { game } => {
+                if !self.start_room_game_named(&game) {
+                    return Err(format!("there is no built-in game called \"{game}\""));
+                }
+            }
             Command::ToggleGameMode { enabled } => {
                 changed = self.toggle_game_mode(enabled);
             }
@@ -562,6 +567,27 @@ mod tests {
         e.dispatch(
             CommandEnvelope::new(Actor::PhoneRemote, Command::StopRoomBreaker),
             2.3,
+        )
+        .unwrap();
+        assert!(!e.builtin_game_active());
+        // Any built-in game by name; a name that is no game starts nothing.
+        let play = |game: &str| Command::PlayRoomGame { game: game.into() };
+        e.dispatch(
+            CommandEnvelope::new(Actor::PhoneRemote, play("Light Chase")),
+            2.4,
+        )
+        .unwrap();
+        assert_eq!(
+            e.builtin_game_kind(),
+            Some(lumap_core::arcade::GameKind::LightChase)
+        );
+        assert_eq!(play("light_chase").meta().says, "play Light Chase");
+        assert_eq!(play("pong").meta().says, "play pong");
+        let refused = e.dispatch(CommandEnvelope::new(Actor::Palette, play("pong")), 2.5);
+        assert!(refused.unwrap_err().contains("pong"));
+        e.dispatch(
+            CommandEnvelope::new(Actor::Palette, Command::StopRoomBreaker),
+            2.6,
         )
         .unwrap();
         assert!(!e.builtin_game_active());

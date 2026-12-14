@@ -38,7 +38,7 @@ use crate::Frame;
 use ab_glyph::FontRef;
 use lumap_core::project::{WidgetConfig, WidgetKind, WidgetStyle};
 use lumap_core::sun::SunLocation;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub use kinds::{
     countdown, moon_phase, pomodoro, quote_for_day, todo_items, weather, Countdown, MoonPhase,
@@ -51,6 +51,21 @@ pub use source::WidgetSource;
 pub const WIDGET_SIZE: (u32, u32) = (448, 288);
 /// The wide panel (`720 x 288`) for long, low surfaces.
 pub const WIDE_WIDGET_SIZE: (u32, u32) = (720, 288);
+
+/// Waits until the widgets' files (a Photo frame's folder and photos, a To-do or Day agenda
+/// file, `.lrc` lyrics) asked for so far have been read, or `limit` has passed; whether
+/// everything was read. Widgets read their files on a loader thread and draw again when they
+/// arrive, so a headless render polls, waits here, and polls again before it draws.
+pub fn wait_for_files(limit: Duration) -> bool {
+    files::settle(limit)
+}
+
+/// How many times the widgets' file loader has brought something new: when it moves on
+/// across [`wait_for_files`], polling again draws what arrived.
+#[must_use]
+pub fn file_changes() -> u64 {
+    files::changes()
+}
 
 /// The size `cfg` is drawn at.
 #[must_use]

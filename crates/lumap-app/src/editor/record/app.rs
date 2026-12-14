@@ -1,7 +1,7 @@
 //! The recorder's place in the app: who may start and stop it, what keeps its camera on, and
 //! what closing lumap does to a recording under way.
 
-use super::{files, tail, Ask, Blocked, By, Music, Phase, Sound};
+use super::{angles, files, tail, takes, Ask, Blocked, By, CardTarget, Music, Phase, Sound};
 use crate::editor::LumapApp;
 use lumap_core::params::{ParamAddress, ParamPatch, ParamValue};
 use std::time::{Duration, Instant};
@@ -38,14 +38,33 @@ impl LumapApp {
         let warming = self.panels.golive && self.settings.record_shows;
         let mut camera_ready = false;
         if self.record.wants_camera() || warming {
-            let stream = self
-                .camera_device()
-                .and_then(|device| self.camera.ensure(&device, now));
+            let device = self.camera_device();
+            let stream = device
+                .as_deref()
+                .and_then(|device| self.camera.ensure(device, now));
             camera_ready = stream
                 .as_ref()
                 .and_then(|s| s.latest())
                 .is_some_and(|f| !lumap_vision::feed::is_dead(f.width, f.height, &f.rgba));
             self.record.feed(stream);
+            // The other cameras chosen to film the take, through the hub like every camera.
+            if self.record.wants_camera() {
+                let streams: Vec<_> = self
+                    .record_angles(device.as_deref())
+                    .into_iter()
+                    .map(|(name, key)| (name, self.camera.ensure(&key, now)))
+                    .collect();
+                self.record.feed_angles(&streams);
+            }
+        }
+        self.tick_flash(now);
+        if let Some(id) = self.panels.record_card.pull.take() {
+            self.pull_card(&id);
+        }
+        if let Some(stage) = self.record.poll_card() {
+            self.editor.status = stage.text();
+            // The pulled clip is listed with its take.
+            self.panels.cut.ask = Some(crate::editor::panels::steps::record_cut::CutAsk::Scan);
         }
         // The film has no sound of its own: what the jukebox played while it was filmed is
         // laid under it when it is written, as late in the film as the camera's pictures are.
@@ -70,10 +89,88 @@ impl LumapApp {
         self.panels.record = view;
     }
 
+    /// The other cameras chosen to film each take, by the name their films carry and the name
+    /// the camera hub opens them by: never the show's own camera (`main`).
+    fn record_angles(&self, main: Option<&str>) -> Vec<(String, String)> {
+        let chosen = &self.settings.record_cameras;
+        crate::editor::panels::steps::record::others(&self.editor.project.camera.views)
+            .into_iter()
+            .filter(|(slot, _)| chosen.contains(&slot.id))
+            .map(|(slot, name)| (name, slot.hub_key()))
+            .filter(|(_, key)| Some(key.as_str()) != main && !key.is_empty())
+            .collect()
+    }
+
+    /// The projectors' sync flash: asked for when a recording starts with it on and no show
+    /// running, shown once every camera films, and over after half a second. A show that goes
+    /// live meanwhile is never interrupted by it.
+    fn tick_flash(&mut self, now: Instant) {
+        if !self.editor.show_mode && self.record.flash_due(now) {
+            self.editor.sync_flash = Some(now);
+        }
+        if self
+            .editor
+            .sync_flash
+            .is_some_and(|at| now.saturating_duration_since(at) >= angles::FLASH)
+        {
+            self.editor.sync_flash = None;
+        }
+    }
+
+    /// Starts pulling the card of the action camera `id` beside the last take.
+    fn pull_card(&mut self, id: &str) {
+        let others =
+            crate::editor::panels::steps::record::others(&self.editor.project.camera.views);
+        let Some((slot, name)) = others.into_iter().find(|(s, _)| s.id == id) else {
+            return;
+        };
+        let address = slot.kind.device_name().to_string();
+        let show = self.editor.project.name.clone();
+        let take = self.record.last().and_then(|last| {
+            let film = last.files.first()?;
+            let file = film.file_name()?.to_string_lossy().into_owned();
+            let (number, _) = takes::parse(&file, &files::clean_name(&show))?;
+            Some((film.parent()?.to_path_buf(), number))
+        });
+        let Some((folder, take)) = take else {
+            self.editor.status = "Cannot pull the card: record a take first.".into();
+            return;
+        };
+        let target = CardTarget {
+            address,
+            port: self.record.card_port(),
+            camera: name.clone(),
+            folder,
+            show,
+            take,
+        };
+        self.editor.status = match self.record.pull_card(target) {
+            Ok(()) => format!(
+                "Pulling the clip off {name}'s card: its live picture stops until it is done."
+            ),
+            Err(why) => format!("Cannot pull the card: {why}."),
+        };
+    }
+
     /// What the panels changed of the recorder's preferences, remembered; and the folder
     /// field kept showing the folder in use while nobody is typing in it.
     fn record_preferences(&mut self) {
         let mut changed = false;
+        let card = &mut self.panels.record_card;
+        if let Some((id, on)) = card.choose.take() {
+            let chosen = &mut self.settings.record_cameras;
+            chosen.retain(|c| *c != id);
+            if on {
+                chosen.push(id);
+            }
+            changed = true;
+        }
+        if let Some(flash) = card.flash_set.take() {
+            changed |= self.settings.record_flash != flash;
+            self.settings.record_flash = flash;
+        }
+        card.chosen.clone_from(&self.settings.record_cameras);
+        card.flash = self.settings.record_flash;
         if let Some(every) = self.panels.record_every.take() {
             changed |= self.settings.record_shows != every;
             self.settings.record_shows = every;
@@ -124,6 +221,10 @@ impl LumapApp {
                 plan.show = name;
             }
             if self.record.start(plan, by) {
+                // Lights the projectors only when no show is on.
+                if self.settings.record_flash && !self.editor.show_mode {
+                    self.record.ask_flash(now);
+                }
                 self.editor.status = if self.record.phase() == Phase::Waiting {
                     crate::editor::lab::warm::WAKE_PHONE.into()
                 } else {
@@ -284,6 +385,12 @@ impl LumapApp {
             "camera_ready": view.camera_ready,
             "every_show": view.every_show,
             "adding_sound": view.sounding,
+            "angles": view.angles,
+            "card": view.card.as_ref().map(|(camera, stage)| serde_json::json!({
+                "camera": camera,
+                "text": stage.text(),
+                "over": stage.over(),
+            })),
             "last": view.last.as_ref().map(|last| serde_json::json!({
                 "sound": last.sound == Sound::Added,
                 "sound_problem": match &last.sound {
@@ -291,6 +398,12 @@ impl LumapApp {
                     _ => None,
                 },
                 "files": last.files.iter().map(|f| f.display().to_string()).collect::<Vec<_>>(),
+                "angles": last.angles.iter().map(|a| serde_json::json!({
+                    "camera": a.camera,
+                    "file": a.file.display().to_string(),
+                    "flash": a.sync.flash,
+                    "offset": a.sync.offset,
+                })).collect::<Vec<_>>(),
                 "seconds": last.seconds,
                 "missing": last.missing,
                 "no_picture": last.no_picture,

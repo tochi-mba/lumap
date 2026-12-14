@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: docs
 files: [README.md, site/docs.html, site/index.html, examples/two-projector-demo.lumap.toml, crates/lumap-app/src/editor/ui_tests/mod.rs, crates/lumap-app/src/editor/panels/start.rs]
-depends: [docs-screenshots-five-workspaces, docs-site-generator, docs-style-guide-glossary]
+depends: [docs-screenshots-five-workspaces, docs-site-generator]
 added: 2026-12-14
 ---
 From the docs review of 2026-12-14.

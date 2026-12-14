@@ -8,7 +8,8 @@ use lumap_core::game::stage_point_for_output;
 use lumap_core::geom::Vec2;
 
 /// `first` and `second` as one frame's input: a key held in either is held, the stick pushed
-/// further wins, and the pointer is the second's when it has one.
+/// further wins (on each axis), and the pointer and Player 2's pad are the second's when it has
+/// them.
 pub(super) fn merged(first: ArcadeInput, second: ArcadeInput) -> ArcadeInput {
     ArcadeInput {
         left: first.left || second.left,
@@ -21,6 +22,15 @@ pub(super) fn merged(first: ArcadeInput, second: ArcadeInput) -> ArcadeInput {
         launch: first.launch || second.launch,
         restart: first.restart || second.restart,
         pointer_x: second.pointer_x.or(first.pointer_x),
+        up: first.up || second.up,
+        down: first.down || second.down,
+        axis_y: if second.axis_y.abs() > first.axis_y.abs() {
+            second.axis_y
+        } else {
+            first.axis_y
+        },
+        pointer_y: second.pointer_y.or(first.pointer_y),
+        player2: second.player2.or(first.player2),
     }
 }
 
@@ -113,6 +123,31 @@ mod tests {
             later.restart && later.pointer_x == Some(0.9),
             "the later pointer"
         );
+        // Up and down, the stick's other axis, the pointer's height and Player 2's pad too.
+        let aim = lumap_core::arcade::PadAim {
+            axis_x: 0.5,
+            axis_y: -0.5,
+            launch: true,
+        };
+        let walk = ArcadeInput {
+            up: true,
+            axis_y: 0.3,
+            pointer_y: Some(0.2),
+            ..ArcadeInput::default()
+        };
+        let pad2 = ArcadeInput {
+            down: true,
+            axis_y: -0.8,
+            player2: Some(aim),
+            ..ArcadeInput::default()
+        };
+        let both = merged(walk, pad2);
+        assert!(both.up && both.down);
+        assert!((both.axis_y + 0.8).abs() < 1e-6);
+        assert_eq!(both.pointer_y, Some(0.2));
+        assert_eq!(both.player2, Some(aim));
+        assert!((merged(pad2, walk).axis_y + 0.8).abs() < 1e-6);
+        assert_eq!(merged(pad2, walk).player2, Some(aim));
     }
 
     #[test]

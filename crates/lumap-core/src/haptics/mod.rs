@@ -457,12 +457,23 @@ pub struct LightbarConfig {
     /// [`RumblePulse::BREATH_OUT`]), for a breath kept with eyes closed.
     #[serde(skip_serializing_if = "is_off")]
     pub breath_rumble: bool,
+    /// Flash the lamp once, briefly, when a Status tile on the wall turns to something that
+    /// needs eyes (a door open, a leak). On unless switched off: a tile that reads `On` each
+    /// time a light is switched on flashes it too.
+    #[serde(skip_serializing_if = "is_on")]
+    pub tile_alert: bool,
 }
 
 /// For serde: a switch that is off is left out of the file.
 #[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
 fn is_off(v: &bool) -> bool {
     !*v
+}
+
+/// For serde: a switch that is on by default is left out of the file while it is on.
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's skip_serializing_if passes a reference
+fn is_on(v: &bool) -> bool {
+    *v
 }
 
 impl Default for LightbarConfig {
@@ -478,12 +489,14 @@ impl Default for LightbarConfig {
             ambient_lamp: AmbientLampMode::Off,
             ambient_rgb: [255, 160, 72],
             breath_rumble: false,
+            tile_alert: true,
         }
     }
 }
 
 impl LightbarConfig {
-    /// Reads `/lightbar/...` (`r`, `g`, `b`, `rgb`, `brightness`, `mode`, `effect`).
+    /// Reads `/lightbar/...` (`r`, `g`, `b`, `rgb`, `brightness`, `mode`, `effect`,
+    /// `breath_rumble`, `tile_alert`).
     #[must_use]
     pub fn param(&self, rest: &[&str]) -> Option<ParamValue> {
         match rest {
@@ -498,6 +511,7 @@ impl LightbarConfig {
             ["mode"] => Some(ParamValue::Text(self.lamp_mode.slug().to_string())),
             ["effect"] => Some(ParamValue::Text(self.effect.slug().to_string())),
             ["breath_rumble"] => Some(ParamValue::Bool(self.breath_rumble)),
+            ["tile_alert"] => Some(ParamValue::Bool(self.tile_alert)),
             _ => None,
         }
     }
@@ -559,6 +573,13 @@ impl LightbarConfig {
                     .as_f64()
                     .filter(|v| v.is_finite())
                     .map(|v| self.breath_rumble = v >= 0.5)
+                    .is_some(),
+            ),
+            ["tile_alert"] => Some(
+                value
+                    .as_f64()
+                    .filter(|v| v.is_finite())
+                    .map(|v| self.tile_alert = v >= 0.5)
                     .is_some(),
             ),
             _ => None,

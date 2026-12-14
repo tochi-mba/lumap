@@ -34,6 +34,72 @@ pub fn size(wide: f32, short: u32) -> (u32, u32) {
     }
 }
 
+/// How loud the computer's sound output is in `reading` (`0..=1`), as the beat bus hears it:
+/// `None` while the speakers are muted, so a muted computer moves no looks.
+#[must_use]
+pub fn outside_level(reading: &MediaReading) -> Option<f32> {
+    if reading.volume.is_some_and(|v| v.muted) {
+        return None;
+    }
+    let peak = reading.peak;
+    Some(if peak.is_finite() {
+        peak.clamp(0.0, 1.0)
+    } else {
+        0.0
+    })
+}
+
+/// The computer's sound output meter read without a Now Playing widget, for a show that moves
+/// its looks with music played in other apps (see
+/// [`crate::SourceSet::listen_outside`]). Closed until it is opened; open, it reads through
+/// a [`SystemMediaFeed`], which shares the one background reader every Now Playing widget
+/// and automation rule reads, so it never starts a second one. Dropping the feed (closing)
+/// stops asking, and the shared reader stops by itself once nobody asks.
+#[derive(Default)]
+pub struct OutsideMeter {
+    feed: Option<Box<dyn MediaFeed>>,
+    level: Option<f32>,
+}
+
+impl OutsideMeter {
+    /// Opens the system meter (`on`) when it is not open, or closes it.
+    pub fn set_open(&mut self, on: bool) {
+        if !on {
+            self.close();
+        } else if self.feed.is_none() {
+            self.open_with(Box::new(SystemMediaFeed::default()));
+        }
+    }
+
+    /// Opens it on `feed` (a test's fake), in place of whatever it read before.
+    pub fn open_with(&mut self, feed: Box<dyn MediaFeed>) {
+        self.feed = Some(feed);
+        self.level = None;
+    }
+
+    /// Closes it: nothing more is read or remembered.
+    pub fn close(&mut self) {
+        self.feed = None;
+        self.level = None;
+    }
+
+    /// True while it is open.
+    #[must_use]
+    pub fn is_open(&self) -> bool {
+        self.feed.is_some()
+    }
+
+    /// The latest level it reads (see [`outside_level`]), kept between readings; `None`
+    /// while it is closed, before its first reading, or while the speakers are muted.
+    pub fn read(&mut self) -> Option<f32> {
+        let feed = self.feed.as_mut()?;
+        if let Some((_, reading)) = feed.latest(false) {
+            self.level = outside_level(&reading);
+        }
+        self.level
+    }
+}
+
 /// Live [`FrameSource`] for [`NowPlaying`].
 pub struct NowPlayingSource {
     look: NowPlaying,
@@ -158,15 +224,10 @@ impl FrameSource for NowPlayingSource {
     }
 
     fn outside_peak(&self) -> Option<f32> {
-        if !self.awake || self.reading.volume.is_some_and(|v| v.muted) {
+        if !self.awake {
             return None;
         }
-        let peak = self.reading.peak;
-        Some(if peak.is_finite() {
-            peak.clamp(0.0, 1.0)
-        } else {
-            0.0
-        })
+        outside_level(&self.reading)
     }
 
     fn configure(&mut self, kind: &SourceKind) {

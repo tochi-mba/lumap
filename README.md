@@ -13,8 +13,8 @@ lumap maps video, images, loops, shaders, games, and room-aware AI companions on
 surfaces through one or many projectors. It is a native Rust application (`egui` editor,
 `wgpu` renderer) with a few deliberate differences from the usual tools:
 
-- **Fast calibration & whole-room mapping.** Plug in projectors, click *Create outputs* (every
-  display gets a borderless grid), and drag corners on the canvas or directly on the wall.
+- **Fast calibration & whole-room mapping.** Plug in projectors, click *One projector per display*
+  in Rig (every display gets a borderless grid), and drag corners on the canvas or directly on the wall.
   Or point a webcam and *Scan the room*: lumap maps every pixel, reveals the wall under the
   canvas, flags soft-focus or obscured surfaces, sets overlap blends, and re-aligns a bumped
   projector in one click. Toggle *Whole room* or *Design on the room* (`room_view`) to span
@@ -38,8 +38,8 @@ surfaces through one or many projectors. It is a native Rust application (`egui`
 - **Room-aware AI Companion SDK.** Plug in any LLM or script over HTTP/OSC or the exported
   Python/Node SDK (`lumap.companion.v1`). lumap's `SafeMap` solver and *What your AI sees*
   vision simulation keep avatars and speech bubbles off blurry, shadowed, or cluttered areas.
-- **Show-day reliability & automation.** A `Ctrl+K` command palette while editing, locked Show
-  Mode (double-Escape to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
+- **Show-day reliability & automation.** A `Ctrl+K` command palette while editing, locked show
+  mode (double-Escape to leave), autosave with crash recovery, atomic `.lumap.toml` saves, a render watchdog, IFTTT
   *When -> Then* automations, *Power & Energy Saver* controller dimming, and a 5-tab Phone Remote with links per role.
 - **Scriptable, testable, free.** `lumap render`, `export-stage`, `export-mapping`,
   `crop-recording`, `validate`, `migrate`, `assistant`, `mcp-companion` and `/lab` HTTP automation cover headless workflows. MIT OR Apache-2.0, one
@@ -226,6 +226,8 @@ See `examples/two-projector-demo.lumap.toml` and `examples/atelier-room-game.lum
 
 - [Documentation Hub (Web)](https://tochi-mba.github.io/lumap/docs.html) — Quickstart, Scanning, Ambient, Game Dev Guide, Controllers & Haptics, AI Companion SDK, Automations, CLI & TOML reference
 - [Full Editor Manual](docs/manual.md)
+- [Troubleshooting](docs/troubleshooting.md), [System requirements](docs/requirements.md) and how to get help
+- [Glossary](docs/glossary.md) and [How to write a docs page](docs/STYLE.md)
 - [Workspaces and Perform](docs/workspaces.md), [Camera vision](docs/vision.md), [Widgets, clocks and looks](docs/widgets.md)
 - [Ambient](docs/ambient.md), [Automations](docs/automations.md), [Controllers](docs/controllers.md), [Recording and the beat cut](docs/recording.md)
 - [The Complete Game Kit](docs/game-dev-kit.md) and the [Godot starter](examples/godot-starter/README.md)

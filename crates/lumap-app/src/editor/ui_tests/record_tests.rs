@@ -351,3 +351,231 @@ fn closing_lumap_waits_for_the_music_to_be_laid_under_the_film() {
     let last = h.state().panels.record.last.clone().unwrap();
     assert_eq!(last.sound, crate::editor::record::Sound::Added);
 }
+
+/// The editor on Show with two cameras on a rig: the show's camera, `main`, and `side`, a
+/// slot that films only (`Side`). The recorder writes with fake encoders into a folder of the
+/// test's own.
+fn two_cameras(
+    main: &str,
+    side: &str,
+) -> (Harness<'static, LumapApp>, FakeEncoders, tempfile::TempDir) {
+    use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+    use lumap_sources::live_input::camera::FakeRig;
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeEncoders::default();
+    let mut editor = Editor::new(demo_project(), None);
+    editor.project.camera.views.push(CameraSlot {
+        id: "side".into(),
+        name: "Side".into(),
+        kind: CameraKind::Device {
+            device: side.into(),
+        },
+        role: CameraRole::FilmOnly,
+        view: lumap_core::camview::CameraView::default(),
+    });
+    let mut app = app(editor);
+    let rig = Arc::new(FakeRig::new(vec![
+        FakeCamera::solid(main, 64, 36, [90, 90, 90, 255]),
+        FakeCamera::solid(side, 64, 36, [120, 120, 120, 255]),
+    ]));
+    app.editor.cameras = Arc::clone(&rig) as Arc<_>;
+    app.camera = listed(CameraHub::new(rig as Arc<_>));
+    app.record = Recorder::new(Arc::new(fake.clone()));
+    app.settings.record_shows = false;
+    app.settings.record_cameras = Vec::new();
+    app.settings.record_flash = false;
+    app.settings.record_folder = dir.path().display().to_string();
+    app.panels.ffmpeg_ok = true;
+    app.live.camera_lag = Some(Duration::ZERO);
+    let mut h = Harness::builder()
+        .with_size(egui::Vec2::new(1400.0, 900.0))
+        .build_ui_state(|ui, app: &mut LumapApp| app.frame(ui), app);
+    crate::theme::apply(&h.ctx);
+    h.run_steps(3);
+    workspace(&mut h, "Perform");
+    (h, fake, dir)
+}
+
+#[test]
+fn another_camera_chosen_on_the_card_films_the_take_beside_the_show_s_camera() {
+    let _settings = settings_guard();
+    let (mut h, fake, dir) = two_cameras(
+        "show camera of a two-camera take (ui test)",
+        "side camera of a two-camera take (ui test)",
+    );
+    click(&mut h, "Film with Side");
+    assert_eq!(h.state().settings.record_cameras, vec!["side".to_string()]);
+    click(&mut h, "Flash the projectors to line the cameras up");
+    assert!(h.state().settings.record_flash);
+    let saved = crate::settings::Settings::load_from(&config_dir().join("settings.toml")).unwrap();
+    assert_eq!(saved.record_cameras, vec!["side".to_string()]);
+    assert!(saved.record_flash);
+
+    click(&mut h, "Record the show");
+    until(&mut h, Phase::Recording);
+    // The side camera joins once the take is claimed, and then the projectors flash.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut flashed = false;
+    while h.state().panels.record.angles < 1 || !flashed {
+        assert!(
+            Instant::now() < deadline,
+            "the side camera never filmed, or nothing flashed: {:?}",
+            h.state().panels.record
+        );
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+        flashed |= h.state().editor.sync_flash.is_some();
+    }
+    settle(&mut h);
+    assert!(h.query_by_label("One more camera films it too.").is_some());
+    assert_eq!(h.state().record_state()["angles"], 1);
+    // While it records, which cameras film is not changed.
+    assert!(h
+        .get_by_label("Film with Side")
+        .accesskit_node()
+        .is_disabled());
+    std::thread::sleep(Duration::from_millis(100));
+    click(&mut h, "Stop recording");
+    until(&mut h, Phase::Off);
+    settle(&mut h);
+    assert!(h.state().editor.sync_flash.is_none(), "the flash is over");
+    let last = h.state().panels.record.last.clone().unwrap();
+    assert_eq!(last.problem, None);
+    assert_eq!(last.angles.len(), 1, "{last:?}");
+    let show = crate::editor::record::files::clean_name(&h.state().editor.project.name);
+    let side = &last.angles[0];
+    assert_eq!(side.camera, "Side");
+    assert_eq!(
+        side.file,
+        dir.path().join(format!("{show} - take 01 - Side.mp4"))
+    );
+    assert!(side.file.is_file() && last.files[0].is_file());
+    // The fake cameras never see the projectors: lined up by when each started.
+    assert_eq!(side.sync.flash, None);
+    assert_eq!(
+        crate::editor::record::angles::Sync::read(&side.file),
+        Some(side.sync)
+    );
+    assert!(last.summary().contains("One more camera filmed it too."));
+    assert_eq!(
+        h.state().record_state()["last"]["angles"][0]["camera"],
+        "Side"
+    );
+    assert_eq!(fake.finished(), 2);
+
+    // Switched off again, the next take is the show's camera's alone.
+    click(&mut h, "Film with Side");
+    assert!(h.state().settings.record_cameras.is_empty());
+    click(&mut h, "Flash the projectors to line the cameras up");
+    assert!(!h.state().settings.record_flash);
+    h.state().settings.save();
+}
+
+/// An action camera's card on a socket of the test's own: answers the list of clips, then
+/// the newest clip. Returns its port and the clip it asked for.
+fn action_card(clip: &'static [u8]) -> (u16, std::thread::JoinHandle<Vec<u8>>) {
+    use lumap_sources::live_input::camera::actioncam::{
+        build_gpsocket_frame, parse_gpsocket_frame,
+    };
+    use lumap_sources::recorder::card_film::{
+        CARD_CMD_LIST, CARD_MODE_PLAYBACK, CARD_MSG_RESPONSE,
+    };
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = std::thread::spawn(move || {
+        let mut fetched = Vec::new();
+        for _ in 0..2 {
+            let (mut conn, _) = listener.accept().unwrap();
+            let mut buf = [0u8; 256];
+            let n = conn.read(&mut buf).unwrap();
+            let (_, _, cmd, payload) = parse_gpsocket_frame(&buf[..n]).unwrap();
+            let body: &[u8] = if cmd == CARD_CMD_LIST {
+                b"MOVI0001.MOV:5\nMOVI0002.MOV:9\n"
+            } else {
+                fetched = payload.to_vec();
+                clip
+            };
+            for chunk in [body, &[][..]] {
+                let frame = build_gpsocket_frame(CARD_MSG_RESPONSE, CARD_MODE_PLAYBACK, cmd, chunk);
+                conn.write_all(&frame).unwrap();
+            }
+        }
+        fetched
+    });
+    (port, server)
+}
+
+#[test]
+fn an_action_camera_s_own_clip_is_pulled_off_its_card_beside_the_last_take() {
+    use lumap_core::project::{CameraKind, CameraRole, CameraSlot};
+    let (mut h, fake, dir) = show_step("camera beside an action camera (ui test)");
+    let (port, card) = action_card(b"1080p clip");
+    h.state_mut().record = Recorder::new(Arc::new(fake.clone())).with_card_port(port);
+    h.state_mut().editor.project.camera.views.push(CameraSlot {
+        id: "action".into(),
+        name: "Action".into(),
+        kind: CameraKind::ActionCam {
+            address: "127.0.0.1".into(),
+            adapter: None,
+        },
+        role: CameraRole::FilmOnly,
+        view: lumap_core::camview::CameraView::default(),
+    });
+    settle(&mut h);
+    // Nothing to pull beside until there is a take.
+    assert!(h
+        .query_by_label("Pull 1080p SD card clip from Action")
+        .is_none());
+    click(&mut h, "Record the show");
+    until(&mut h, Phase::Recording);
+    click(&mut h, "Stop recording");
+    until(&mut h, Phase::Off);
+    settle(&mut h);
+    assert!(h
+        .query_by_label(
+            "Pulling a clip off the card stops that camera's live picture until it is done."
+        )
+        .is_some());
+    click(&mut h, "Pull 1080p SD card clip from Action");
+    assert!(
+        h.state()
+            .editor
+            .status
+            .starts_with("Pulling the clip off Action's card")
+            || h.state().panels.record.card.is_some(),
+        "{}",
+        h.state().editor.status
+    );
+    // It runs on a thread: the editor goes on drawing meanwhile.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !h
+        .state()
+        .panels
+        .record
+        .card
+        .as_ref()
+        .is_some_and(|(_, stage)| stage.over())
+    {
+        assert!(Instant::now() < deadline, "the card pull never ended");
+        std::thread::sleep(Duration::from_millis(5));
+        h.run_steps(1);
+    }
+    settle(&mut h);
+    assert_eq!(card.join().unwrap(), b"MOVI0002.MOV");
+    let (camera, stage) = h.state().panels.record.card.clone().unwrap();
+    assert_eq!(camera, "Action");
+    let crate::editor::record::PullStage::Done(file, sync) = &stage else {
+        panic!("{stage:?}");
+    };
+    let show = crate::editor::record::files::clean_name(&h.state().editor.project.name);
+    assert_eq!(
+        *file,
+        dir.path()
+            .join(format!("{show} - take 01 - Action card.mp4"))
+    );
+    assert_eq!(std::fs::read(file).unwrap(), b"1080p clip");
+    assert_eq!(sync.flash, None);
+    assert!(h.query_all_by_label(&stage.text()).count() >= 1);
+    assert_eq!(h.state().record_state()["card"]["over"], true);
+}

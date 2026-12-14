@@ -303,15 +303,17 @@ impl Editor {
     #[must_use]
     pub fn rules_need_gamepad(&self) -> bool {
         self.project.rules.iter().filter(|r| r.enabled).any(|r| {
-            matches!(r.trigger, RuleTrigger::GamepadButton { .. })
-                || r.actions.iter().any(|a| {
-                    matches!(
-                        a,
-                        RuleAction::Rumble { .. }
-                            | RuleAction::LightbarFlash { .. }
-                            | RuleAction::LampMode { .. }
-                    )
-                })
+            matches!(
+                r.trigger,
+                RuleTrigger::GamepadButton { .. } | RuleTrigger::GamepadShake
+            ) || r.actions.iter().any(|a| {
+                matches!(
+                    a,
+                    RuleAction::Rumble { .. }
+                        | RuleAction::LightbarFlash { .. }
+                        | RuleAction::LampMode { .. }
+                )
+            })
         })
     }
 

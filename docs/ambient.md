@@ -7,8 +7,9 @@ Part of the [lumap manual](manual.md), chapter 6, Show mode.
   Golden hour, Dusk and Night move with today's real sunrise and sunset.
 
 A room that is always on needs something on the wall when no show runs. That is the ambient
-scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its card,
-*Ambient*, above the controllers.
+scene: a clock on the round lamp, a slow look on the doors. Its card, **Ambient scene**, is in
+the **Ambient** workspace's left rail (*Between shows*); Perform keeps a folded **Room ambient**
+section above the controllers.
 
 - **Pieces sit on mapped surfaces.** *Add to ambient* puts one piece (a clock with hands or
   digits, a look, any content of the show) on a surface. The piece borrows that surface's
@@ -18,7 +19,7 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
 - **The clock.** Its settings are in the content inspector: hands or digits, seconds, 12 or
   24 hours, its colour, a *Clock glow* (a soft halo round the strokes, like a lit sign) and
   *Wide digits*, which draws the digits three times as wide as tall so they fill a shelf or
-  the dark space under a counter instead of sitting small in a square (the Digital, Pulse,
+  the dark space under a counter instead of sitting small in a square (the Digits, Pulse,
   Split flap and Bauhaus faces; a 12-hour 9:41 sits in the middle). In a bright room every face drops its faint
   marks (minor ticks and dots, the seconds digits) and thickens the rest. Put a clock where the
   projector is in focus and the surface is dark: that is where it can be read.
@@ -44,7 +45,10 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   Every clock setting is live: `/source/<id>/face` (a name such as `split_flip`, or the place in
   the menu from 0), `seconds`, `hours24`, `wide`, `glow` and `color/r|g|b|a`, from OSC, MIDI or a
   cue. A clock held still with `LUMAP_CLOCK_TIME` also holds its date at the March equinox.
-- **Style packs.** A style pack recolours every ambient piece at once: *Minimal*, *Neon*, *Retro
+- **Style packs.** A style pack restyles the clocks, both notification panels (the banner and
+  the glow), device status, now playing (unless it shows album art) and every widget but the
+  photo frame, wherever they are shown; looks, pictures and films keep their own colours. The
+  packs: *Minimal*, *Neon*, *Retro
   LCD*, *Organic*, *Ink on paper*, *Gallery*, and three more. *Horology* is champagne figures
   and burnished brass on black, a watchmaker's dial; *Cinema* is warm tungsten with no blue in
   it and no glow, for a dark room with a film on; *Synthwave* is ice-white with ultraviolet and
@@ -228,15 +232,16 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   banner's amber when not given), and `speed`, `passes`, `wide`, `images` and `style` (`/source/<id>/style`)
   must be the banner's so the two keep time (the menu copies them from the show's banner; when
   the show has a notifications banner the glow keeps that banner's time whatever its own say). It is clear while idle.
-- **Now playing.** *Now playing, atelier* (or *minimal*, *neon*, *retro*) in Step 3's *Widgets*
-  library or Step 4's Ambient menu (`"content": {"kind": "now_playing", "style": "atelier"}`),
+- **Now playing.** The *Now playing* tile in Design's **Library** (*Widgets*), or *Now playing,
+  atelier* (or *minimal*, *neon*, *retro*) in the **Ambient content** list of the Ambient
+  workspace (`"content": {"kind": "now_playing", "style": "atelier"}`),
   displays the active track playing on the computer (title, artist, app, album art thumbnail, and
   timeline progress via Windows Media Transport Controls), an animated harmonic spectrum
   visualizer, and the system master speaker volume and mute status (via CoreAudio) under a safe
   `peak` brightness cap (0.75 by default). Every setting (`style`, `show_art`, `show_visualizer`,
   `show_volume`, `show_progress`, `color`, `peak`, `wide`) works live through `/source/<id>/*`
   or the *Settings* button on any ambient piece row.
-- **Built-in scenes and optical illusions.** Step 3's Content Library now includes *Scenes*
+- **Built-in scenes and optical illusions.** Design's **Library** includes *Scenes*
   (*Astrolabe vault*, *Kyoto rain window*, *Cathedral corridor*, *Kintsugi moon*, *Cove molding*,
   *Water caustics*, *Cartographer compass*, *Abyssal hallway*, *Orbital airlock*,
   *Escher stairwell*, *Bioluminescent jelly*, *Monolith rift*, *Floating Saturn*,
@@ -276,15 +281,18 @@ Wall widgets: *Moon & sun* works out sunrise and sunset for the Ambient scene's 
 time zone's guess only when none is set). A *Message board* can be rewritten from the phone
 remote's Show tab, OSC `/source/<id>/text` or `POST /api/widget/message` with `{"text": ...}`
 (and `"source": id` when there are several). The *Weather forecast* card shows what was typed until *Allow internet
-fetch* is on and a *Weather place* is typed: then it fetches the forecast for that place from
-Open-Meteo every half hour (only the place's name is sent) and says so plainly when it cannot.
+fetch (opt-in)* is on and a *Weather place* is typed: then it fetches the forecast for that place
+from the free Open-Meteo service every half hour, and says so plainly when it cannot. Two
+requests leave the computer: the place's name, as typed, goes to `geocoding-api.open-meteo.com`,
+which answers with its latitude and longitude; those, rounded to three decimals (about 100 m),
+go to `api.open-meteo.com` for the forecast. Nothing else is sent.
 
 Room and studio widgets, all light on black with nothing drawn behind them and nothing fetched
 from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>/peak`, 0.05 to
 1) for a dark room, and the ones with several looks a *Widget mode* (`/source/<id>/mode`).
 
 - **Audio scope** moves with the music lumap hears (the beat bus): a *Vinyl platter* turning
-  with the track's title on its label, a *Radial spectrum*, an *Oscilloscope* trace or a pair of
+  with the track's title on its label, a *Radial spectrum*, an *Oscilloscope ribbon* or a pair of
   *VU meters* with peak hold. It draws 24 times a second. While lumap's own player sounds,
   the spectrum and the trace show sixteen frequency bands from 40 Hz to 12 kHz; music from
   other apps has only a level, and they follow its loudness instead.
@@ -307,8 +315,8 @@ from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>
   *Offline* or *Low* makes its badge's dot glow. Set one with OSC `/source/<id>/tile/<0-5>` or
   `POST /api/widget/tile` `{"tile": 0, "text": "Door: Open"}` (or `"label"` and `"value"`;
   `"source"` for a widget other than the first), from Home Assistant or a shortcut.
-- **Breath pacer** opens and closes a flower of light to *Box* (4-4-4-4), *4-7-8* or
-  *Coherent* (5.5 in, 5.5 out) breathing, naming each stage and its seconds. The room lamp's
+- **Breath pacer** opens and closes a flower of light to *Box 4-4-4-4*, *4-7-8* or
+  *Coherent 5.5-5.5* (5.5 s in, 5.5 s out) breathing, naming each stage and its seconds. The room lamp's
   *Paced breath* and the breath rumble follow it.
 - **Kinetic lyrics** sings `[mm:ss.xx]` lines (typed, or a `.lrc` file, or a folder of them
   matched to the song by name) in time with the track the computer's media session is playing,

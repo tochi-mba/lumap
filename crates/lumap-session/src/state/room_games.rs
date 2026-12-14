@@ -1,0 +1,254 @@
+//! Which built-in room game plays (Room Breaker, Light Chase, ...: any
+//! [`lumap_core::arcade::GameKind`]), started on the mapped surfaces the same way whichever it
+//! is; Player 2's pad for the games two race in; and the rumble that pad is to feel.
+
+use super::game::ArcadeFrameSource;
+use super::pads::PadTarget;
+use super::Editor;
+use lumap_core::arcade::{GameKind, PadAim, RoomGame};
+use lumap_core::game::{build_stage_kit, RumblePulse, GAME_SOURCE_ID};
+use lumap_core::haptics::HapticClip;
+use lumap_sources::live_input::gamepad::{apply_deadzone, GamepadButtons};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
+
+/// The running built-in game, shared with the frame source that draws it.
+pub type SharedGame = Arc<Mutex<Box<dyn RoomGame>>>;
+
+impl Editor {
+    /// Starts the built-in game `kind` on the current calibrated room surfaces, at the show's
+    /// difficulty, without touching the saved show or its undo history. A game already
+    /// running is replaced.
+    pub fn start_room_game(&mut self, kind: GameKind) {
+        self.request_stage_owner(super::stage::StageTarget::Arcade, kind.title());
+        let mut kit = build_stage_kit(&self.project);
+        if self.project.game_surface().is_some() {
+            // The game is the whole of one surface: where the controller is along the stage
+            // is not where it is along the picture.
+            kit.controller_location = None;
+        }
+        let arcade: SharedGame =
+            Arc::new(Mutex::new(kind.build(&kit, self.project.game.difficulty)));
+        self.game.arcade = Some(Arc::clone(&arcade));
+        self.game.last_tick = Some(Instant::now());
+        self.game.ticks = 0;
+        self.game.queued_input = None;
+        self.game.paused = false;
+        self.game.release_focus = true;
+        self.game.pointer_x = None;
+        self.game.last_camera_pointer_x = None;
+        self.game.last_manual_input = None;
+        self.game.bound_sender = None;
+        self.game.prev_south_p2 = false;
+        self.sources.insert(
+            GAME_SOURCE_ID.to_string(),
+            Box::new(ArcadeFrameSource::new(arcade)),
+        );
+        self.poll_game_source();
+        self.invalidate_frame_scenes();
+        self.status = format!("{} live on stage: {}", kind.title(), kind.how_to_play());
+    }
+
+    /// Starts the built-in game named `name` (`room_breaker`, `Light Chase`, ...). Returns
+    /// false, and starts nothing, for a name that is no built-in game.
+    pub fn start_room_game_named(&mut self, name: &str) -> bool {
+        match GameKind::parse(name) {
+            Some(kind) => {
+                self.start_room_game(kind);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Which built-in game is running, if one is.
+    #[must_use]
+    pub fn builtin_game_kind(&self) -> Option<GameKind> {
+        self.game
+            .arcade
+            .as_ref()
+            .map(|g| g.lock().unwrap_or_else(PoisonError::into_inner).kind())
+    }
+
+    /// The running built-in game's name ("Room Breaker" when none runs).
+    #[must_use]
+    pub fn builtin_game_title(&self) -> &'static str {
+        self.builtin_game_kind().unwrap_or_default().title()
+    }
+
+    /// Player 2's controller for this step, when a pad sits in that seat: its stick (with the
+    /// show's deadzone; the D-pad pushes it all the way) and a fresh press of Cross / A.
+    pub(super) fn player2_aim(&mut self) -> Option<PadAim> {
+        let roster = &self.game.pads;
+        let pad = roster.lookup.players[1]
+            .and_then(|i| roster.pads.get(i))
+            .map(|p| p.state)
+            .filter(|state| state.connected);
+        let Some(pad) = pad else {
+            self.game.prev_south_p2 = false;
+            return None;
+        };
+        let dz = f32::from(self.project.game.stick_deadzone) / 100.0;
+        let south = pad.buttons.has(GamepadButtons::SOUTH);
+        let launch = south && !self.game.prev_south_p2;
+        self.game.prev_south_p2 = south;
+        let held = |b: u16| f32::from(u8::from(pad.buttons.has(b)));
+        let dpad_x = held(GamepadButtons::DPAD_RIGHT) - held(GamepadButtons::DPAD_LEFT);
+        let dpad_y = held(GamepadButtons::DPAD_UP) - held(GamepadButtons::DPAD_DOWN);
+        let pick = |dpad: f32, stick: f32| if dpad == 0.0 { stick } else { dpad };
+        Some(PadAim {
+            axis_x: pick(dpad_x, apply_deadzone(pad.left_x, dz)),
+            axis_y: pick(dpad_y, apply_deadzone(pad.left_y, dz)),
+            launch,
+        })
+    }
+
+    /// Lets Player 2's pad feel `pulse` (scaled and gated like all game rumble). Nothing when
+    /// no pad sits in that seat.
+    pub(super) fn second_player_rumble(&mut self, pulse: RumblePulse) -> bool {
+        let roster = &self.game.pads;
+        let Some(id) = roster.lookup.players[1]
+            .and_then(|i| roster.pads.get(i))
+            .map(|p| p.id.clone())
+        else {
+            return false;
+        };
+        self.play_haptic_clip(HapticClip::from_pulse(pulse), PadTarget::Id(id))
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::arcade::ArcadeInput;
+    use lumap_core::haptics::ControllerRole;
+    use lumap_core::project::demo_project;
+    use lumap_sources::live_input::gamepad::{
+        ControllerDevice, ControllerKey, GamepadSource, GamepadState,
+    };
+    use std::time::Duration;
+
+    fn device(slot: u8, mac: u8, left_x: f32, buttons: u16) -> ControllerDevice {
+        ControllerDevice {
+            key: ControllerKey::Mac([mac, 0, 0, 0, 0, 1]),
+            slot,
+            rumble_slot: Some(slot),
+            state: GamepadState {
+                connected: true,
+                source: GamepadSource::Ds4Udp,
+                left_x,
+                buttons: GamepadButtons(buttons),
+                ..GamepadState::default()
+            },
+        }
+    }
+
+    fn id(mac: u8) -> String {
+        ControllerKey::Mac([mac, 0, 0, 0, 0, 1]).id()
+    }
+
+    #[test]
+    fn light_chase_starts_plays_restarts_and_stops_like_room_breaker() {
+        let mut e = Editor::new(demo_project(), None);
+        assert_eq!(e.builtin_game_kind(), None);
+        assert_eq!(e.builtin_game_title(), "Room Breaker");
+        e.start_room_game(GameKind::LightChase);
+        assert!(e.builtin_game_active());
+        assert_eq!(e.builtin_game_kind(), Some(GameKind::LightChase));
+        assert_eq!(e.builtin_game_title(), "Light Chase");
+        assert!(
+            e.status.starts_with("Light Chase live on stage"),
+            "{}",
+            e.status
+        );
+        assert!(
+            e.sources.frame(GAME_SOURCE_ID).is_some(),
+            "drawn on the stage"
+        );
+        assert!(!e.dirty, "a game leaves the show untouched");
+        let hud = e.builtin_game_hud().unwrap();
+        assert_eq!(hud.game, GameKind::LightChase);
+        assert!(hud.waiting_launch);
+
+        let t0 = Instant::now();
+        e.launch_builtin_game();
+        e.tick_builtin_game(t0 + Duration::from_millis(16), ArcadeInput::default());
+        assert!(
+            !e.builtin_game_hud().unwrap().waiting_launch,
+            "the round runs"
+        );
+        assert_eq!(e.game.ticks, 1);
+
+        e.restart_builtin_game();
+        assert_eq!(e.status, "Light Chase restarted");
+        assert!(e.builtin_game_hud().unwrap().waiting_launch);
+
+        // Another game replaces it.
+        e.start_builtin_game();
+        assert_eq!(e.builtin_game_kind(), Some(GameKind::RoomBreaker));
+        assert!(e.start_room_game_named("light chase"));
+        assert_eq!(e.builtin_game_kind(), Some(GameKind::LightChase));
+        assert!(!e.start_room_game_named("pong"));
+        assert_eq!(e.builtin_game_kind(), Some(GameKind::LightChase));
+
+        e.stop_builtin_game();
+        assert_eq!(e.status, "Light Chase stopped");
+        assert!(!e.builtin_game_active());
+    }
+
+    #[test]
+    fn the_shows_difficulty_plays_in_every_game() {
+        let mut e = Editor::new(demo_project(), None);
+        e.project.game.difficulty = lumap_core::arcade::Difficulty::Arcade;
+        e.start_room_game(GameKind::LightChase);
+        let playing = e.game.arcade.as_ref().unwrap().lock().unwrap().difficulty();
+        assert_eq!(playing, lumap_core::arcade::Difficulty::Arcade);
+    }
+
+    #[test]
+    fn player_two_is_the_pad_in_the_second_seat() {
+        let mut e = Editor::new(demo_project(), None);
+        assert_eq!(e.player2_aim(), None, "no pads, no Player 2");
+        e.set_pads(&[device(0, 0x10, 0.0, 0)]);
+        assert_eq!(e.player2_aim(), None, "one pad is Player 1 alone");
+        assert!(!e.second_player_rumble(RumblePulse::TAP));
+
+        assert!(e.bind_pad_role(&id(0x20), ControllerRole::Player2));
+        let south = GamepadButtons::SOUTH;
+        e.set_pads(&[device(0, 0x10, 0.0, 0), device(1, 0x20, 0.9, south)]);
+        let aim = e.player2_aim().unwrap();
+        assert!(aim.axis_x > 0.5, "{aim:?}");
+        assert!(aim.launch, "a fresh press");
+        assert!(
+            !e.player2_aim().unwrap().launch,
+            "held is not pressed again"
+        );
+
+        // The D-pad pushes all the way.
+        let up_left = GamepadButtons::DPAD_UP | GamepadButtons::DPAD_LEFT;
+        e.set_pads(&[device(0, 0x10, 0.0, 0), device(1, 0x20, 0.9, up_left)]);
+        let aim = e.player2_aim().unwrap();
+        assert!((aim.axis_x + 1.0).abs() < 1e-6 && (aim.axis_y - 1.0).abs() < 1e-6);
+        assert!(!aim.launch);
+
+        // Its rumble goes to that pad.
+        assert!(e.second_player_rumble(RumblePulse::BRICK));
+        assert_eq!(
+            e.game.pads.clip.as_ref().unwrap().target,
+            PadTarget::Id(id(0x20))
+        );
+        e.project.game.vibration = false;
+        assert!(!e.second_player_rumble(RumblePulse::BRICK), "vibration off");
+
+        // The game hears it: Player 2 joins Light Chase.
+        e.start_room_game(GameKind::LightChase);
+        e.tick_builtin_game(Instant::now(), ArcadeInput::default());
+        assert_eq!(e.builtin_game_hud().unwrap().rival_score, Some(0));
+
+        // Gone, it is forgotten.
+        e.set_pads(&[device(0, 0x10, 0.0, 0)]);
+        assert_eq!(e.player2_aim(), None);
+        assert!(!e.game.prev_south_p2);
+    }
+}

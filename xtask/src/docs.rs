@@ -13,6 +13,11 @@
 //! skipped. On the site a project block is a `<code class="language-toml">`; a `<pre><code>`
 //! that looks like a project without that class is reported, so it cannot escape the check.
 
+#[path = "docs_labels.rs"]
+pub mod labels;
+#[path = "docs_words.rs"]
+pub mod wordlist;
+
 use anyhow::Context;
 use lumap_core::project::{
     widget::WidgetKind, ClockFace, GeneratorCategory, GeneratorKind, Project,
@@ -576,6 +581,36 @@ pub fn percent_default_drift(file: &str, text: &str, keyed: &[(&str, u64)]) -> V
     problems
 }
 
+/// Counts in the capability strings of `docs/platforms.json` that disagree with a rule, as
+/// `docs/platforms.json, row `<id>`: ...`. The README's platform table is generated from these
+/// strings, and `docs/platforms.md` itself is skipped, so they are read here.
+///
+/// # Errors
+///
+/// When `json` is not a platforms file (no `rows` array of objects with a `capability`).
+pub fn platform_counts(json: &str, rules: &[CountRule]) -> anyhow::Result<Vec<String>> {
+    let value: serde_json::Value = serde_json::from_str(json).context("parsing platforms.json")?;
+    let rows = value["rows"]
+        .as_array()
+        .context("docs/platforms.json has no `rows` array")?;
+    let mut problems = Vec::new();
+    for row in rows {
+        let id = row["id"].as_str().unwrap_or("?");
+        let capability = row["capability"]
+            .as_str()
+            .with_context(|| format!("docs/platforms.json row `{id}` has no capability"))?;
+        let label = format!("docs/platforms.json, row `{id}`");
+        for p in stale_counts(&label, capability, rules) {
+            let rest = p
+                .strip_prefix(&format!("{label}:1:"))
+                .unwrap_or(&p)
+                .to_string();
+            problems.push(format!("{label}:{rest}"));
+        }
+    }
+    Ok(problems)
+}
+
 fn read(root: &Path, rel: &str) -> anyhow::Result<String> {
     let path = root.join(rel);
     std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))
@@ -779,6 +814,68 @@ fn snippet_problems(file: &str, text: &str) -> Vec<String> {
     problems
 }
 
+/// The writing guide: it quotes the forms the others may not use, and example labels.
+const STYLE_GUIDE: &str = "docs/STYLE.md";
+
+/// Every `.rs` file under `dir`, read, and the phone remote's page and scripts (`.html`, `.js`),
+/// whose labels are in their text rather than in Rust string literals.
+fn rust_sources(dir: &Path, out: &mut Vec<(bool, String)>) -> anyhow::Result<()> {
+    for entry in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+        let path = entry?.path();
+        if path.is_dir() {
+            if path.file_name().is_some_and(|n| n == "target") {
+                continue;
+            }
+            rust_sources(&path, out)?;
+        } else if path
+            .extension()
+            .is_some_and(|e| e == "rs" || e == "html" || e == "js")
+        {
+            let text = std::fs::read_to_string(&path)
+                .with_context(|| format!("reading {}", path.display()))?;
+            out.push((path.extension().is_some_and(|e| e == "rs"), text));
+        }
+    }
+    Ok(())
+}
+
+/// Interface names the user documents emphasise that the code does not have, and keyboard
+/// tables that disagree with the app's cheat sheet.
+fn label_problems(root: &Path, docs: &[String]) -> anyhow::Result<Vec<String>> {
+    let mut sources = Vec::new();
+    rust_sources(&root.join("crates"), &mut sources)?;
+    let mut strings = labels::Strings::new(
+        sources
+            .iter()
+            .filter(|(rust, _)| *rust)
+            .map(|(_, text)| text.as_str()),
+    );
+    for (_, text) in sources.iter().filter(|(rust, _)| !*rust) {
+        strings.add_text(&strip_tags(text));
+    }
+    let mut problems = Vec::new();
+    for file in docs {
+        if ((file.starts_with("docs/") && is_ext(file, "md")) || file == "site/docs.html")
+            && file != STYLE_GUIDE
+        {
+            problems.extend(labels::missing_labels(file, &read(root, file)?, &strings));
+        }
+    }
+    let keys = labels::shortcut_keys(&read(
+        root,
+        "crates/lumap-app/src/editor/panels/widgets.rs",
+    )?);
+    anyhow::ensure!(!keys.is_empty(), "no SHORTCUTS in panels/widgets.rs");
+    for (file, heading, html) in [
+        ("docs/manual.md", "## 10. Keyboard", false),
+        ("site/docs.html", "<h3>Keyboard Shortcuts</h3>", true),
+    ] {
+        let cells = labels::key_cells(&read(root, file)?, heading, html);
+        problems.extend(labels::shortcut_drift(file, &cells, &keys));
+    }
+    Ok(problems)
+}
+
 /// Every drift between the documents under `root` and its code.
 ///
 /// # Errors
@@ -790,7 +887,9 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
     let commands = cli_commands(root)?;
     let defaults = default_facts(root)?;
     let mut problems = Vec::new();
-    for file in documents(root)? {
+    let docs = documents(root)?;
+    problems.extend(label_problems(root, &docs)?);
+    for file in docs {
         let text = read(root, &file)?;
         problems.extend(stale_counts(&file, &text, &rules));
         problems.extend(update_default_drift(
@@ -803,8 +902,15 @@ pub fn check(root: &Path) -> anyhow::Result<Vec<String>> {
         problems.extend(percent_default_drift(&file, &text, &defaults.power));
         if is_ext(&file, "md") || is_ext(&file, "html") {
             problems.extend(snippet_problems(&file, &text));
+            if file != STYLE_GUIDE {
+                problems.extend(wordlist::banned_words(&file, &text));
+            }
         }
     }
+    problems.extend(platform_counts(
+        &read(root, "docs/platforms.json")?,
+        &rules,
+    )?);
     let readme = read(root, "README.md")?;
     problems.extend(command_drift(
         "README.md",

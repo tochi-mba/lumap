@@ -1,5 +1,5 @@
-// Output post pass: colour adjustment, gamma-correct edge blend, master and blackout.
-// Mirrors lumap_render::scene::Post::apply exactly.
+// Output post pass: colour adjustment, gamma-correct edge blend, master and blackout, then the
+// eye-safe beam dimming. Mirrors lumap_render::scene::Scene::finish exactly.
 
 struct PostUniforms {
     widths: vec4<f32>,   // left, right, top, bottom
@@ -12,6 +12,9 @@ struct PostUniforms {
 @group(0) @binding(0) var<uniform> u: PostUniforms;
 @group(0) @binding(1) var composite: texture_2d<f32>;
 @group(0) @binding(2) var samp: sampler;
+// Eye-safe beam dimming: 0 lets the light through, 1 turns it off (BeamRaster, R8Unorm). A
+// 1 by 1 clear texture when nothing is dimmed.
+@group(0) @binding(3) var beam: texture_2d<f32>;
 
 struct VsOut {
     @builtin(position) clip: vec4<f32>,
@@ -78,5 +81,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
         c = pow(c, vec3<f32>(1.0 / max(u.params.w, 1e-3)));
     }
     c = clamp(c * factor, vec3<f32>(0.0), vec3<f32>(1.0));
+    // The nearest beam pixel, as BeamRaster::pass reads it.
+    let bd = vec2<i32>(textureDimensions(beam));
+    let bp = clamp(vec2<i32>(floor(in.uv * vec2<f32>(bd))), vec2<i32>(0), bd - vec2<i32>(1));
+    let through = 1.0 - textureLoad(beam, bp, 0).r;
+    c = clamp(c * through, vec3<f32>(0.0), vec3<f32>(1.0));
     return vec4<f32>(c, 1.0);
 }

@@ -106,6 +106,11 @@ pub struct LiveState {
     pub(crate) glare_reports: HashMap<String, lumap_vision::glare::GlareReport>,
     /// Moved-projector alert and redesign proposals when an anchored piece fell off.
     pub(crate) moved_alert: Option<super::follow::MovedAlert>,
+    /// When the next quiet Projector Follow check is due while the ambient scene is up, and
+    /// what earlier checks already followed.
+    pub(crate) follow_watch: super::follow::FollowWatch,
+    /// The Projector Follow check under way (the projector white, then black).
+    pub(crate) follow_run: Option<super::lab::placed::Run>,
     /// Dockable Claude assistant sidecar bridge state.
     pub(crate) assistant: super::assistant::AssistantState,
     /// Non-blocking microphone wake-word & STT bridge for AI Companion.
@@ -199,10 +204,13 @@ impl LumapApp {
             .iter()
             .find(|v| v.role == lumap_core::project::CameraRole::Main)
         {
-            if self.camera_is_busy(&slot.id) || self.camera_is_busy(slot.kind.device_name()) {
+            // Opened by the key every feature shares: an action camera keeps the Wi-Fi
+            // adapter it binds to.
+            let key = slot.hub_key();
+            if self.camera_is_busy(&slot.id) || self.camera_is_busy(&key) {
                 return None;
             }
-            return self.camera.resolve_kept(slot.kind.device_name());
+            return self.camera.resolve_kept(&key);
         }
         let chosen = self.editor.project.camera.device.clone();
         if !chosen.is_empty() && self.camera_is_busy(&chosen) {
@@ -556,6 +564,7 @@ impl LumapApp {
         self.tick_closer(now);
         self.tick_align(now);
         self.tick_placed_check(now);
+        self.tick_follow(now);
         let cam_dev = self.camera_device();
         let beacon_done = scan::beacon::tick(
             &mut self.live.beacon,
@@ -812,3 +821,7 @@ impl LumapApp {
         self.editor.sources.set_style_pack(scene_pack, overrides);
     }
 }
+
+#[cfg(test)]
+#[path = "live_tests.rs"]
+mod tests;

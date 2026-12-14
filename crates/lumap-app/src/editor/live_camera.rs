@@ -191,6 +191,7 @@ impl LumapApp {
                     white: Arc::new(scan.white.clone()),
                     black: Arc::new(scan.black.clone()),
                     projected: Arc::new(in_camera(&scan.corr, &steady)),
+                    paint: Vec::new(),
                 };
                 self.live.shadows.insert(projector.clone(), (now, input));
             }
@@ -203,7 +204,9 @@ impl LumapApp {
 
     /// What each projector somebody paints on with a light shows now, at its brightest, as
     /// the camera should see it. The spot tracker takes nothing that dim for the torch, so
-    /// the paint is never followed as if it were the pen that drew it.
+    /// the paint is never followed as if it were the pen that drew it. The paint itself is
+    /// read from its own canvas at every camera frame (see `vision::PaintFloor`), sharp and
+    /// current; the rest of the picture is drawn small every [`SHADOW_EVERY`].
     pub(super) fn spot_inputs(&mut self, now: Instant) -> Vec<ShadowInput> {
         let mut out = Vec::new();
         for projector in self.room.spot_projectors() {
@@ -216,15 +219,22 @@ impl LumapApp {
                 .get(&projector)
                 .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
             if !fresh {
+                let (painted, paint): (Vec<String>, Vec<vision::PaintFloor>) =
+                    self.room.paint_floors(&projector).into_iter().unzip();
                 let shown = super::scene_for(&mut self.editor, &projector).map_or_else(
                     || Gray::new(160, 90),
-                    |scene| super::room::brightest(&scene, (160, 90)),
+                    |scene| {
+                        let mut rest = (*scene).clone();
+                        rest.draws.retain(|d| !painted.contains(&d.source_id));
+                        super::room::brightest(&rest, (160, 90))
+                    },
                 );
                 let input = ShadowInput {
                     projector: projector.clone(),
                     white: Arc::new(scan.white.clone()),
                     black: Arc::new(scan.black.clone()),
                     projected: Arc::new(in_camera(&scan.corr, &shown)),
+                    paint,
                 };
                 self.live.lit.insert(projector.clone(), (now, input));
             }

@@ -30,7 +30,7 @@ pub fn render_at(scene: &Scene, width: u32, height: u32) -> RgbaImage {
         let x = (i as u32 % w, i as u32 / w);
         let nx = (f64::from(x.0) + 0.5) / f64::from(w);
         let ny = (f64::from(x.1) + 0.5) / f64::from(h);
-        let c = scene.post.apply(buf[i], nx, ny);
+        let c = scene.finish(buf[i], nx, ny);
         *px = image::Rgba([to_u8(c[0]), to_u8(c[1]), to_u8(c[2]), 255]);
     }
     out
@@ -202,6 +202,7 @@ mod tests {
                 master: 1.0,
                 blackout: false,
             },
+            beam: None,
         }
     }
 
@@ -243,6 +244,43 @@ mod tests {
             "{:?}",
             img.get_pixel(8, 4)
         );
+    }
+
+    #[test]
+    fn the_beam_dimming_turns_off_the_light_where_somebody_stands() {
+        use crate::scene::BeamRaster;
+        let white = || {
+            draw(
+                Frame::solid(1, 1, [255, 255, 255, 255]),
+                Quad::full_frame(),
+                BlendMode::Normal,
+                1.0,
+            )
+        };
+        // Somebody in the left quarter of the beam, a feathered edge beside them.
+        let mut scene = scene_with(vec![white()]);
+        let mask: Vec<u8> = (0..8 * 16)
+            .map(|i| match i % 16 {
+                0..=3 => 255,
+                4 => 128,
+                _ => 0,
+            })
+            .collect();
+        scene.beam = Some(Arc::new(BeamRaster::new(16, 8, mask).unwrap()));
+        let img = render(&scene);
+        assert_eq!(img.get_pixel(2, 4).0, [0, 0, 0, 255]);
+        assert_eq!(img.get_pixel(4, 4).0, [127, 127, 127, 255]);
+        assert_eq!(img.get_pixel(10, 4).0, [255, 255, 255, 255]);
+        // Any size of raster is read at its nearest pixel; a malformed one is refused.
+        assert!(BeamRaster::new(4, 4, vec![0; 3]).is_none());
+        assert!(BeamRaster::new(0, 4, Vec::new()).is_none());
+        let half = BeamRaster::new(2, 1, vec![255, 0]).unwrap();
+        assert!(half.pass(0.25, 0.5).abs() < 1e-12);
+        assert!((half.pass(0.75, 0.5) - 1.0).abs() < 1e-12);
+        assert!((half.pass(-1.0, 9.0)).abs() < 1e-12, "clamped to the edge");
+        // No raster dims nothing.
+        scene.beam = None;
+        assert!(render(&scene).pixels().all(|p| p.0 == [255, 255, 255, 255]));
     }
 
     #[test]

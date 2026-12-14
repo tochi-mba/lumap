@@ -5,6 +5,10 @@
 use super::RemoteCommand;
 use serde::{Deserialize, Serialize};
 
+/// Room Breaker's difficulty: the one game setting a player's link may change, because the
+/// person holding the phone is the one who finds the game too hard or too easy.
+const GAME_DIFFICULTY: &str = "/game/difficulty";
+
 /// What a phone-remote link may do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -16,9 +20,9 @@ pub enum RemoteRole {
     Show,
     /// The room: ambient scene, room lamp, notices, the companion, and blackout.
     Room,
-    /// A visitor: the room lamp's colour and the game pad, nothing else.
+    /// A visitor: the room lamp's colour, the game pad and its difficulty, nothing else.
     Guest,
-    /// A player: the game pad only.
+    /// A player: the game pad and its difficulty only.
     Game,
 }
 
@@ -67,8 +71,8 @@ impl RemoteRole {
             Self::Full => "Everything: show, room, companion, game and Ask.",
             Self::Show => "Cues, GO, blackout, master, outputs and surfaces. No room or Ask.",
             Self::Room => "Ambient, room lamp, notices, companion and blackout. No cues.",
-            Self::Guest => "Room lamp colour and the game pad. Nothing else.",
-            Self::Game => "The game pad only.",
+            Self::Guest => "Room lamp colour, the game pad and its difficulty. Nothing else.",
+            Self::Game => "The game pad and its difficulty only.",
         }
     }
 
@@ -89,8 +93,8 @@ impl RemoteRole {
             Self::Room => {
                 address == "/show/blackout" || under(&["/ambient/", "/lightbar/", "/companion/"])
             }
-            Self::Guest => under(&["/lightbar/"]),
-            Self::Game => false,
+            Self::Guest => address == GAME_DIFFICULTY || under(&["/lightbar/"]),
+            Self::Game => address == GAME_DIFFICULTY,
         }
     }
 
@@ -191,7 +195,7 @@ mod tests {
     #[test]
     fn each_role_sets_only_its_own_parameters() {
         use RemoteRole::{Full, Game, Guest, Room, Show};
-        let table: [(&str, &[RemoteRole]); 9] = [
+        let table: [(&str, &[RemoteRole]); 10] = [
             ("/show/master", &[Full, Show]),
             ("/show/blackout", &[Full, Show, Room]),
             ("/surface/wall/opacity", &[Full, Show]),
@@ -201,6 +205,7 @@ mod tests {
             ("/companion/enabled", &[Full, Room]),
             ("/lightbar/rgb", &[Full, Room, Guest]),
             ("/game/vibration", &[Full]),
+            ("/game/difficulty", &[Full, Guest, Game]),
         ];
         for (address, allowed) in table {
             for role in RemoteRole::ALL {
@@ -221,6 +226,8 @@ mod tests {
         assert!(!Guest.may_see("/show/master"));
         // A prefix is a whole segment: `/showcase/x` is not under `/show/`.
         assert!(!Show.may_set("/showcase/x"));
+        // The difficulty is the whole address, not a prefix.
+        assert!(!Game.may_set("/game/difficulty/x") && !Guest.may_set("/game/vibration"));
     }
 
     #[test]

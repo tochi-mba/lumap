@@ -49,7 +49,8 @@ fn offset_secs(text: &str) -> Option<i32> {
         .then_some(sign * (h * 3600 + m * 60 + s))
 }
 
-/// `-1SU` as `(-1, 6)`, `2SU` as `(2, 6)`, `SU` as `(0, 6)`.
+/// `-1SU` as `(-1, 6)`, `2SU` as `(2, 6)`, `SU` as `(0, 6)`; an ordinal no month has (past
+/// the fifth) is refused, so a huge one cannot overflow.
 fn ordinal_day(text: &str) -> Option<(i64, i64)> {
     let t = text.trim();
     let split = t.len().checked_sub(2)?;
@@ -59,7 +60,11 @@ fn ordinal_day(text: &str) -> Option<(i64, i64)> {
         .position(|w| w.eq_ignore_ascii_case(code))? as i64;
     let n = match t.get(..split)? {
         "" => 0,
-        n => n.trim_start_matches('+').parse().ok()?,
+        n => n
+            .trim_start_matches('+')
+            .parse()
+            .ok()
+            .filter(|n: &i64| (-5..=5).contains(n))?,
     };
     Some((n, day))
 }
@@ -290,6 +295,8 @@ mod tests {
         assert_eq!(ordinal_day("+2MO"), Some((2, 0)));
         assert_eq!(ordinal_day("SA"), Some((0, 5)));
         assert_eq!(ordinal_day("X"), None);
+        assert_eq!(ordinal_day("9223372036854775807SU"), None);
+        assert_eq!(ordinal_day("-9223372036854775808SU"), None);
         // Europe: the last Sunday of March and of October.
         let mut summer = Part {
             start: at(1981, 3, 29, 1),

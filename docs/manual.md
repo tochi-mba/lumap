@@ -50,7 +50,7 @@ selected or exist).
 - **Align** menu: flip horizontal/vertical, rotate 90°, fit to output, centre, match the
   source's aspect.
 - **Lock** (`L`) hides the handles so a finished surface cannot be nudged by accident.
-  **Duplicate** (Ctrl+D), **Forward/Backward** change draw order, rename in the inspector,
+  **Duplicate** (Ctrl+D), **Up**, **Down**, **Front** and **Back** under *Layer order* change draw order, rename in the inspector,
   right-click a tree item or the canvas for the same actions. The bar beside a selected
   surface has *Lock*, *Duplicate*, *Curve*, *Delete* and *More* (flip, rotate, fit the
   projector, bring to front, send to back).
@@ -129,11 +129,12 @@ drive them.
 Where two projectors overlap, each must fade out across the overlap so the light adds up to
 one projector's worth.
 
-1. Place both outputs (section 1) so their rectangles overlap on the desktop by the amount
+1. Place both projectors (section 1) so their rectangles overlap on the desktop by the amount
    the projectors actually overlap on the wall.
 2. Press **Suggest blends** in Rig's right panel (with no projector selected). lumap sets
-   left/right (or top/bottom) blend widths from the overlap; with one projector there is no
-   neighbour, so nothing changes, and the projector's *Edge blending* starts folded away.
+   left/right (or top/bottom) blend widths from the overlap. Until two projectors are placed the
+   button is greyed out, and hovering it says why: "Blends need two projectors that overlap".
+   With one projector the projector's *Edge blending* starts folded away.
 3. In each projector's *Calibration*, set **Test pattern** to *Blend check (white)*: flat
    white, so any band or seam is the blend's fault. Adjust the widths and curves until the seam
    is invisible. The graph under the sliders draws this projector fading out across the overlap
@@ -225,7 +226,7 @@ that runs itself brings them in and out, ending in the dark.
 
 A surface the scan found out of the projector's focus (a box close to the lens, say) gets
 broad looks only: chases, outlines, wireframes, windows and stars blur away there, so the show
-maker puts aurora on it instead. The surface's inspector and the Content step's library say so
+maker puts aurora on it instead. The surface's inspector and Design's **Library** say so
 in red ("box is out of focus: no text or thin lines"), and also name a surface the scan read
 badly over (clipped, washed out by daylight, or soft); hover for the whole story.
 
@@ -320,7 +321,7 @@ Layout*.
 
 ### Phone remote
 
-*Start remote* in Perform (*Control* tab, *Phone remote* card, or `lumap show … --remote-port 8080`) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside Show Mode).
+*Start remote* in Perform (*Control* tab, *Phone remote* card, or `lumap show … --remote-port 8080`) serves the REX-themed web remote on the LAN; scan the QR code with a phone (also collapsible directly inside show mode).
 
 **Who the link is for.** Under *Who is this link for?* pick what the QR code and the address open. Each choice has a token of its own, and lumap holds whoever opens the link to it: a refused request is refused by lumap, not only hidden on the page.
 
@@ -329,8 +330,8 @@ Layout*.
 | *Full remote* | everything, including **Ask** | |
 | *Show operator* (`?role=show`) | cues, **GO**, blackout, master, outputs, surfaces, recording | room, companion, game, Ask |
 | *Room remote* (`?role=room`) | ambient, room lamp, notices, companion, blackout | cues, master, Ask |
-| *Guest remote* (`?role=guest`) | the room lamp and the game pad | everything else |
-| *Game pad* (`?role=game`) | the game pad | everything else |
+| *Guest remote* (`?role=guest`) | the room lamp, the game pad and its difficulty | everything else |
+| *Game pad* (`?role=game`) | the game pad and its difficulty | everything else |
 
 *Copy remote URL* puts the link on the clipboard for a message. The pairing PIN, typed into the page instead of scanning, always pairs the full remote. Stopping the remote makes new tokens, so every old link stops working.
 
@@ -341,12 +342,12 @@ Layout*.
 - **Show** (thumb bar: **GO**, **Stop fade**): master level, while a show runs **Pause show** / **Resume show** and a position bar to scrub it (`/cue/pause`, `/cue/resume`, `/cue/seek`), cue list with per-cue **GO**, plus enable toggles and level sliders for every projector output and mapped surface.
 - **Room** (thumb bar: ambient on or off, lamp on or off): **Hold on wall**, **Auto between shows**, what presence sees (Active, Greeting, Resting, Dark), the manual override's line with **Resume Auto** (`/ambient/resume`), ambient level, sound volume and style pack, **Room lamp** mode, effect, level and colour (the colour is sent as one value, `/lightbar/rgb`), and a quick **Automations** notice (`POST /api/notify`).
 - **Companion** (thumb bar: Companion on or off, *Clear card*): moods, quick speech (`Say`), cards, the wall pad to move it (dead zones shown), and a live view of what it sees.
-- **Game** (thumb bar: **Left**, **Launch**, **Right**): Room Breaker score, lives and wave, a paddle slider and *Restart game* (`POST /api/game/input`, forwarded over OSC for external games).
+- **Game** (thumb bar: **Left**, **Launch**, **Right**): Room Breaker score, lives and wave, the difficulty (**Chill**, **Normal**, **Arcade**; `/game/difficulty`, the same on every phone), a paddle slider and *Restart game* (`POST /api/game/input`, forwarded over OSC for external games).
 - **Ask** (thumb bar: **Stop**, **Undo**): the Claude room assistant. Type and press Enter, or tap a ready-made question. A spinner shows while it works, a bar shows the session's cost against its budget, and a notice says when the show is live and Claude can only look. A step that needs your approval says what it is and warns when it would send a camera photo; with photos turned off in lumap it can only be skipped. **Stop** ends the run, **Undo** takes back everything the last run changed (never during a show).
 
 **Hold to Blackout** sits at the right of the thumb bar on every tab but Game: hold it for a little over half a second to black out, and again to release. A brush does nothing, so the show cannot be blacked out from a pocket.
 
-On a phone the browser only offers some things to pages served over HTTPS, and lumap's remote is plain HTTP on your own network. So over Wi-Fi the page keeps the screen on by looping a silent clip from your first tap (the top bar says *Screen stays on*, or *Tap once to keep the screen on* until you tap), but *Hold to talk* does not appear on the Ask tab and the phone's light sensor is not read. A short vibration answers taps on Android; iPhones have none. The page can be added to the phone's home screen; opened from there it may ask for the pairing PIN once.
+On a phone the browser only offers some things to pages served over HTTPS, and lumap's remote is plain HTTP on your own network. Chrome still offers speech recognition to a plain page but cannot hear there, so the page hides *Hold to talk* unless it is secure. So over Wi-Fi the page keeps the screen on by looping a silent clip from your first tap (the top bar says *Screen stays on*, or *Tap once to keep the screen on* until you tap), but *Hold to talk* does not appear on the Ask tab and the phone's light sensor is not read. A short vibration answers taps on Android; iPhones have none. The page can be added to the phone's home screen; opened from there it may ask for the pairing PIN once.
 
 API requests use JSON (`GET /api/state`, `POST /api/param {address, value}`, `POST /api/cue/go {id?}`, `POST /api/cue/stop {}`); POSTs must send `Content-Type: application/json` from the same origin, blocking cross-site tabs. `GET /api/v1/events` is the live connection: a `text/event-stream` that sends `state` once, then `patch` with only what changed, `ask` with the assistant's new steps, and `ping` every three seconds. Every request carries the link's token (the page keeps it in a cookie; scripts send `Authorization: Bearer <token>`), and each token is held to its role.
 
@@ -529,7 +530,7 @@ has said why it will not open, 45 for one that is still starting (a phone on a b
 can take half a minute).
 
 **A camera on its side.** A phone mounted in portrait sends the room on its side, often
-between black bars. Under the camera in Setup, *Rotate left* and *Rotate right* turn its picture
+between black bars. On the **Camera** card in Rig, *Rotate left* and *Rotate right* turn its picture
 a quarter at a time and *Mirror* flips it; each turn also finds the black bars and cuts them off
 (when the picture is too dark to tell, the bars stay as they were). The card says how the
 picture is set (*turned 90 degrees, black bars cut*). Once a projector is scanned, lumap knows
@@ -779,7 +780,7 @@ content = "edges"    # any source but another room view
 `lumap render` reads the scans named by each output's `scan` and draws room views the same way.
 
 **The camera as content.** The *Camera* tile puts the live picture on a surface: the picture
-of the show's camera, the one chosen in Setup ▸ Camera (the first camera when none is chosen),
+of the show's camera, the one chosen on Rig's **Camera** card (the first camera when none is chosen),
 and it follows when you choose another. A show that
 uses it opens at once, however long the camera takes to answer: the surface is black until the
 first picture arrives, never the magenta of content that is missing. If the camera will not
@@ -803,7 +804,7 @@ follow it; if the camera itself moved, *Scan again*.
 
 ### Record the show
 
-*Record the show* on the Show step (or `R`, `/record/start`, the phone remote's button) films
+*Record the show* on the **Recording** card in Perform (or `R`, `/record/start`, the phone remote's button) films
 the wall through the camera. How it works, where takes go and what to do when one fails is in
 [Recording the show](recording.md); cutting a take on the bars of the music is in
 [Takes and beat cut](recording.md#takes-and-beat-cut).
@@ -831,25 +832,65 @@ needs the token in `%LOCALAPPDATA%\lumap\lab\session.json`. See [lab.md](lab.md)
 
 ## 10. Keyboard
 
+The same list is in the app: press `?` or `F1`. Keys are grouped by where they work.
+
+**Everywhere**
+
 | Key | Action |
 |---|---|
-| Drag handle / Shift+drag | Move a point / the whole surface or mask |
-| Arrows (+Shift, +Alt) | Nudge 1 px (×10, ×0.1) |
-| Scroll, middle-drag, `0` | Zoom, pan, fit |
-| `G` / `S` | Grid / snapping |
-| `L`, Ctrl+D, Delete | Lock, duplicate, delete |
-| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo (a drag is one step) |
-| Ctrl+K | Command palette (jump to any step, card, surface, cue, overlay, or action) |
-| Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S | New / open / save / save as |
-| `I` | Identify outputs |
-| `T` | Stage view |
-| `Alt+[` / `Alt+]` | Blend gamma of the shown output |
+| `Ctrl+K` | Command palette (jump to anything) |
+| `1-5` / `Ctrl+1-5` | Rig / Design / Ambient / Interactive / Perform |
+| `Ctrl+Z` | Undo (a drag is one step) |
+| `Ctrl+Y` / `Ctrl+Shift+Z` | Redo |
+| `Ctrl+N` / `Ctrl+O` | New / open show |
+| `Ctrl+S` / `Ctrl+Shift+S` | Save / save as |
 | `B` | Blackout |
-| `A` | The ambient scene now, or away |
-| `R` | Record the show through the camera; in show mode, twice within two seconds to stop |
-| `Space` | GO |
-| `F10`, Escape Escape | Check the show and go live (`F10` again goes live); leave show mode |
-| `?` | This list, in the app |
+| `A` | Show or hide the ambient scene |
+| `M` | Ambient sound on and off |
+| `R` | Record the show (twice to stop when live) |
+| `?` / `F1` | This list |
+
+**Rig**
+
+| Key | Action |
+|---|---|
+| `I` | Identify: flash each projector's name on its wall |
+| `T` | Stage view: every placed projector on the desktop |
+| `Alt+[` / `Alt+]` | Blend gamma of the shown projector down / up (gamma match) |
+
+**Design**
+
+| Key | Action |
+|---|---|
+| Drag handle / body | Move a corner, control point, cut-out point, or whole surface |
+| Shift+click / Ctrl+click | Add range or toggle selection; drag empty space for marquee |
+| Alt+click | Cycle through stacked surfaces under the pointer |
+| Arrows / `Tab` | Nudge active handle by 1 px (`Shift` x10, `Alt` x0.1); `Tab` cycles corners |
+| Scroll / Space+drag / middle-drag | Zoom and pan the canvas (`Shift+2` fits selection, `0` resets) |
+| `G` / `S` | Grid / snapping (to edges, grid, and sibling surfaces) |
+| `Ctrl+A` | Select all visible unlocked surfaces on the projector |
+| `L` | Lock or unlock the selected surface |
+| `Ctrl+[` / `Ctrl+]` | Send surface backward / bring forward (`Shift`: back / front) |
+| `Ctrl+D` | Duplicate the selected surface(s) |
+| `Delete` / `Backspace` | Delete the selection (or active mask vertex) |
+
+**Perform**
+
+| Key | Action |
+|---|---|
+| `Space` | GO: fade to the next cue |
+| `F10` | Check the show and go live (again: go live) |
+| `Ctrl+Shift+M` | Open or close Wall Sim, the simulated wall |
+| Escape twice | Leave show mode |
+
+**Built-in game mode**
+
+| Key | Action |
+|---|---|
+| Left / Right or A / D | Move paddle / ship |
+| `Space` | Launch ball / fire |
+| `R` | Restart game |
+| `Escape` | Stop game |
 
 While a text field has the keyboard, keys go to the field (Backspace, Delete, arrows, Ctrl+Z);
 only Ctrl+S, Ctrl+Shift+S, Ctrl+O, Ctrl+N and `F10` still act.

@@ -77,6 +77,29 @@ impl OneEuro {
         out
     }
 }
+/// How much brighter than everything known to be there a pixel must be to count as the spot.
+const OUTSHINE: f32 = 24.0;
+/// How long a spot that is not seen any more is still reported where it was, in seconds.
+const KEEP: f64 = 0.15;
+/// A floor this bright leaves the camera no room to see a spot above it: the camera saturates
+/// before a torch can outshine the projector there, so the pixel says nothing either way.
+const UNKNOWN_FLOOR: u8 = 255 - OUTSHINE as u8;
+/// How many frames a spot that went over light the camera cannot see past is held where it
+/// was last seen, so a stroke painted across bright paint carries on instead of lifting...
+const HOLD_FRAMES: u32 = 12;
+/// ...and for at most this long, in seconds, however slow the camera.
+const HOLD_SECONDS: f64 = 1.0;
+
+/// Where the tracker last saw a spot, unfiltered, and how big it was.
+#[derive(Debug, Clone, Copy)]
+struct LastSeen {
+    spot: Spot,
+    t: f64,
+    raw: Vec2,
+    radius: f64,
+    missed: u32,
+}
+
 /// Bright-blob tracker.
 pub struct SpotTracker {
     s: SpotSettings,
@@ -84,7 +107,7 @@ pub struct SpotTracker {
     size: (u32, u32),
     fx: OneEuro,
     fy: OneEuro,
-    last: Option<(Spot, f64)>,
+    last: Option<LastSeen>,
     hot: Vec<bool>,
     seen: Vec<bool>,
     stack: Vec<usize>,
@@ -140,7 +163,7 @@ impl SpotTracker {
                 d < 280
             });
             *is_hot =
-                bright >= self.s.min_brightness && f32::from(bright) > base + 24.0 && color_ok;
+                bright >= self.s.min_brightness && f32::from(bright) > base + OUTSHINE && color_ok;
             self.background[i] = if self.background[i] == 0.0 {
                 f32::from(bright)
             } else {
@@ -181,18 +204,52 @@ impl SpotTracker {
                 }
             }
         }
-        let found = best.map(|(_, p, count)| Spot {
-            pos: Vec2::new(self.fx.filter(p.x, t), self.fy.filter(p.y, t)),
-            strength: (count as f64 / f64::from(self.s.max_area.max(1)))
-                .sqrt()
-                .clamp(0.0, 1.0),
-        });
-        if let Some(s) = found {
-            self.last = Some((s, t));
-            return Some(s);
+        if let Some((_, p, count)) = best {
+            let spot = Spot {
+                pos: Vec2::new(self.fx.filter(p.x, t), self.fy.filter(p.y, t)),
+                strength: (count as f64 / f64::from(self.s.max_area.max(1)))
+                    .sqrt()
+                    .clamp(0.0, 1.0),
+            };
+            self.last = Some(LastSeen {
+                spot,
+                t,
+                raw: p,
+                radius: (count as f64 / std::f64::consts::PI).sqrt() + 2.0,
+                missed: 0,
+            });
+            return Some(spot);
         }
-        self.last.filter(|(_, at)| t - *at <= 0.15).map(|(s, _)| s)
+        let last = self.last.as_mut()?;
+        last.missed = last.missed.saturating_add(1);
+        let since = t - last.t;
+        // Gone over light the camera cannot see past (bright paint saturating it): the spot
+        // may well still be there, so it is held for a few frames rather than lifted.
+        let unknown = expected.is_some_and(|g| unknown_near(g, last.raw, last.radius));
+        let held =
+            since <= KEEP || (unknown && last.missed <= HOLD_FRAMES && since <= HOLD_SECONDS);
+        held.then_some(last.spot)
     }
+}
+
+/// True when some pixel of `floor` within `radius` of `at` is too bright for a spot to be seen
+/// above it (see [`UNKNOWN_FLOOR`]).
+fn unknown_near(floor: &Gray, at: Vec2, radius: f64) -> bool {
+    if floor.width == 0 || floor.height == 0 {
+        return false;
+    }
+    let (w, h) = (i64::from(floor.width), i64::from(floor.height));
+    let r = radius.ceil() as i64;
+    let (cx, cy) = (at.x.floor() as i64, at.y.floor() as i64);
+    for y in (cy - r).max(0)..=(cy + r).min(h - 1) {
+        for x in (cx - r).max(0)..=(cx + r).min(w - 1) {
+            let (dx, dy) = ((x - cx) as f64, (y - cy) as f64);
+            if dx.hypot(dy) <= radius && floor.data[(y * w + x) as usize] >= UNKNOWN_FLOOR {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// Detected controller optical beacon in camera pixel & normalised coordinates.
@@ -371,6 +428,54 @@ mod tracker_tests {
             "{spot:?}"
         );
         assert!((spot.strength - 0.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_spot_over_light_the_camera_cannot_see_past_is_held_not_lifted() {
+        // Paint the projector lights so bright that the camera saturates there.
+        let paint = (24, 0, 40, 48);
+        let mut floor = Gray::new(64, 48);
+        for y in 0..48 {
+            for x in 24..40 {
+                floor.set(x, y, 250);
+            }
+        }
+        let at = |x0: u32| frame(&[(paint, [255, 255, 255]), ((x0, 20, x0 + 4, 24), [255; 3])]);
+        let mut tracker = SpotTracker::new(SpotSettings::default());
+        let mut t = 0.0;
+        // Learn the room with the torch off, then bring it in from the left.
+        assert!(tracker
+            .update(&frame(&[(paint, [255; 3])]), Some(&floor), t)
+            .is_none());
+        let mut last_x = 0.0;
+        for x0 in (6..60).step_by(3) {
+            t += 1.0 / 30.0;
+            let spot = tracker.update(&at(x0), Some(&floor), t);
+            let spot = spot.unwrap_or_else(|| panic!("the pen lifted with the torch at {x0}"));
+            if !(24..40).contains(&x0) {
+                last_x = spot.pos.x;
+            }
+        }
+        assert!(last_x > 45.0, "{last_x}");
+        // Over a plain wall a spot that goes is let go after a moment, as before...
+        t += 1.0 / 30.0;
+        let plain = frame(&[(paint, [255; 3])]);
+        assert!(tracker.update(&plain, Some(&floor), t).is_some());
+        assert!(tracker.update(&plain, Some(&floor), t + 0.2).is_none());
+        // ...and over the saturated paint it is held for a few frames, not for ever.
+        let mut tracker = SpotTracker::new(SpotSettings::default());
+        t = 0.0;
+        tracker.update(&plain, Some(&floor), t);
+        t += 1.0 / 30.0;
+        assert!(tracker.update(&at(21), Some(&floor), t).is_some());
+        let mut held = 0;
+        for _ in 0..40 {
+            t += 1.0 / 30.0;
+            if tracker.update(&plain, Some(&floor), t).is_some() {
+                held += 1;
+            }
+        }
+        assert_eq!(held, HOLD_FRAMES);
     }
 
     #[test]

@@ -117,3 +117,89 @@ fn the_palette_puts_a_light_effect_across_the_room() {
     });
     assert!(kintsugi, "Kintsugi is live");
 }
+
+fn colour_of(h: &Harness<'static, LumapApp>, id: &str) -> [f32; 4] {
+    match h.state().editor.project.source(id).map(|s| &s.kind) {
+        Some(
+            SourceKind::Room { color, .. }
+            | SourceKind::Paint { color, .. }
+            | SourceKind::RoomEdges { color, .. },
+        ) => *color,
+        _ => panic!("{id} has no room colour"),
+    }
+}
+
+/// Right-clicks the colour button named `label`, scrolled into view.
+fn colour_menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
+    use super::context_menu_tests::right_click_at;
+    h.get_by_role_and_label(Role::ColorWell, label)
+        .scroll_to_me();
+    h.run_steps(20);
+    let at = h
+        .get_by_role_and_label(Role::ColorWell, label)
+        .rect()
+        .center();
+    right_click_at(h, at);
+}
+
+#[test]
+fn the_room_effect_paint_and_room_edges_colour_buttons_have_the_colour_menu() {
+    use super::context_menu_tests::item;
+    use crate::editor::panels::param_menu::colour::{
+        copied_colour_status, COPY_COLOUR_OSC, RESET_COLOUR,
+    };
+    use lumap_core::project::{Brush, PaintInput};
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    design_library(&mut h);
+
+    // The room effect's Tint: Reset colour puts it back to white, and one undo takes it back.
+    let fx = h.state_mut().editor.add_source(SourceKind::Room {
+        projector: "left".into(),
+        effect: RoomEffect::Topography,
+        color: [0.2, 0.4, 0.6, 0.8],
+        speed: 1.0,
+        text: String::new(),
+        tuning: RoomTuning::default(),
+    });
+    h.state_mut().editor.selection = Selection::Source(fx.clone());
+    settle(&mut h);
+    colour_menu_on(&mut h, "Tint");
+    assert!(h.query_by_label(COPY_COLOUR_OSC).is_some());
+    item(&mut h, RESET_COLOUR);
+    assert_eq!(colour_of(&h, &fx), [1.0; 4]);
+    assert!(h.state_mut().editor.undo());
+    let back = colour_of(&h, &fx);
+    assert!(
+        (back[0] - 0.2).abs() < 1e-6 && (back[3] - 0.8).abs() < 1e-6,
+        "one undo gives all four parts back: {back:?}"
+    );
+    settle(&mut h);
+
+    // Paint's Colour and the room edges' Line colour offer both items.
+    let paint = h.state_mut().editor.add_source(SourceKind::Paint {
+        projector: "left".into(),
+        input: PaintInput::default(),
+        brush: Brush::default(),
+        color: [0.5; 4],
+        size: 8.0,
+        fade_seconds: 0.0,
+    });
+    let edges = h.state_mut().editor.add_source(SourceKind::RoomEdges {
+        projector: "left".into(),
+        color: [0.5; 4],
+        speed: 1.0,
+    });
+    for (id, label) in [(paint, "Colour"), (edges, "Line colour")] {
+        h.state_mut().editor.selection = Selection::Source(id.clone());
+        settle(&mut h);
+        colour_menu_on(&mut h, label);
+        assert!(h.query_by_label(RESET_COLOUR).is_some(), "{label}");
+        item(&mut h, COPY_COLOUR_OSC);
+        assert_eq!(
+            h.state().editor.status,
+            copied_colour_status(&id),
+            "{label}"
+        );
+    }
+}

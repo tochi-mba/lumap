@@ -22,15 +22,19 @@ impl Editor {
         }
         self.game.paused = paused;
         if paused {
-            self.status = "Room Breaker paused: Resume game to play on, or Exit to wall".into();
+            self.status = format!(
+                "{} paused: Resume game to play on, or Exit to wall",
+                self.builtin_game_title()
+            );
         } else {
             self.game.release_focus = true;
-            self.status = "Room Breaker resumed".into();
+            self.status = format!("{} resumed", self.builtin_game_title());
         }
     }
 
-    /// Steers the running game's paddle to where the pointer is on the editor's canvas, which
-    /// shows output `output_id`: `norm` is the point in that output, 0 to 1 across and down.
+    /// Steers the running game's paddle (or cursor, which also goes up and down) to where the
+    /// pointer is on the editor's canvas, which shows output `output_id`: `norm` is the point
+    /// in that output, 0 to 1 across and down.
     /// `launch` launches a waiting ball as well. It is handed to the frame's one step of the
     /// game, not a step of its own. Returns whether it steered: not with no game running, a
     /// paused one, or a point off the one surface the game is played on.
@@ -44,13 +48,15 @@ impl Editor {
         if !self.builtin_game_active() || self.game.paused {
             return false;
         }
-        let Some(x) = lumap_core::game::game_picture_x(&self.project, output_id, norm) else {
+        let Some([x, y]) = lumap_core::game::game_picture_point(&self.project, output_id, norm)
+        else {
             return false;
         };
         self.game.last_manual_input = Some(now);
         self.queue_game_input(ArcadeInput {
             launch,
             pointer_x: Some(x),
+            pointer_y: Some(y),
             ..ArcadeInput::default()
         });
         true
@@ -74,8 +80,9 @@ impl Editor {
             self.stop_builtin_game();
             return;
         }
+        let title = self.builtin_game_title();
         self.request_stage_owner(StageTarget::Show, "Exit to wall");
-        self.status = "Room Breaker closed: the wall shows your surfaces again".into();
+        self.status = format!("{title} closed: the wall shows your surfaces again");
     }
 
     /// Switches the built-in game's sound effects off or on.
@@ -94,6 +101,16 @@ impl Editor {
         if volume.is_finite() {
             self.game.sfx_volume = volume.clamp(0.0, 1.0);
         }
+    }
+
+    /// Chooses where the built-in game's sound effects play: the room's speakers, or the
+    /// speaker of a controller plugged in by USB.
+    pub fn set_game_sfx_route(&mut self, route: lumap_sources::game_sfx::SfxRoute) {
+        if route == self.game.sfx_route {
+            return;
+        }
+        self.game.sfx_route = route;
+        self.status = format!("Game sounds: {}", route.label());
     }
 
     /// Whether the editor's keyboard focus is to be let go of this frame, so the game's keys
@@ -122,6 +139,10 @@ mod tests {
         assert!(e.steer_builtin_game_from_canvas("left", [0.5, 0.5], true, t0));
         let queued = e.game.queued_input.unwrap();
         assert!((queued.pointer_x.unwrap() - 0.25).abs() < 1e-6);
+        assert!(
+            (queued.pointer_y.unwrap() - 0.5).abs() < 1e-6,
+            "and how far down"
+        );
         assert!(queued.launch);
         assert_eq!(e.game.last_manual_input, Some(t0));
         assert_eq!(e.game.ticks, 0, "not a step of its own");
@@ -218,5 +239,13 @@ mod tests {
         assert!((e.game.sfx_volume - 1.0).abs() < 1e-6);
         e.set_game_sfx_volume(f32::NAN);
         assert!((e.game.sfx_volume - 1.0).abs() < 1e-6);
+        use lumap_sources::game_sfx::SfxRoute;
+        assert_eq!(e.game.sfx_route, SfxRoute::RoomSpeakers);
+        e.set_game_sfx_route(SfxRoute::Controller);
+        assert_eq!(e.game.sfx_route, SfxRoute::Controller);
+        assert_eq!(e.status, "Game sounds: Controller (USB only)");
+        e.status.clear();
+        e.set_game_sfx_route(SfxRoute::Controller);
+        assert!(e.status.is_empty(), "choosing it again says nothing");
     }
 }

@@ -28,6 +28,7 @@ pub fn sheet(
     let mut checks = editor.preflight(monitors, state.ffmpeg_ok);
     checks.extend(editor.preflight_camera(drift));
     checks.extend(editor.preflight_placed(placed, placed_checking));
+    checks.extend(editor.preflight_wall());
     checks.extend(Editor::preflight_recording(&state.record));
     // A controller the show counts on is looked for while the check is open.
     if editor.midi.is_some() || !editor.project.midi.mappings.is_empty() {

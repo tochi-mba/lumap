@@ -38,6 +38,9 @@ pub struct SourceSet {
     bands: Option<crate::bands::Bands>,
     /// The last restyle of each ambient widget, so an unchanged frame keeps its `Arc`.
     post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
+    /// The computer's sound meter read without a widget, while the show asks for it (see
+    /// [`SourceSet::listen_outside`]).
+    outside: crate::now_playing::OutsideMeter,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -117,6 +120,7 @@ impl SourceSet {
                 pulse: AudioPulse::QUIET,
                 bands: None,
                 post_memo: HashMap::new(),
+                outside: crate::now_playing::OutsideMeter::default(),
             },
             errors,
         )
@@ -513,6 +517,35 @@ impl SourceSet {
             .values()
             .filter_map(|s| s.outside_peak())
             .reduce(f32::max)
+    }
+
+    /// Keeps the computer's sound meter open (`on`) for [`SourceSet::hear_outside`] even
+    /// when no Now Playing widget is drawn, or closes it. The meter shares the one system
+    /// reader the widgets use (see [`crate::now_playing::OutsideMeter`]).
+    pub fn listen_outside(&mut self, on: bool) {
+        self.outside.set_open(on);
+    }
+
+    /// Opens the meter [`SourceSet::listen_outside`] keeps on `feed` instead of the system's
+    /// (a test's fake). [`SourceSet::listen_outside`] with `true` keeps it.
+    pub fn listen_outside_with(&mut self, feed: Box<dyn live_input::now_playing::MediaFeed>) {
+        self.outside.open_with(feed);
+    }
+
+    /// True while the meter [`SourceSet::listen_outside`] keeps is open.
+    #[must_use]
+    pub fn listens_outside(&self) -> bool {
+        self.outside.is_open()
+    }
+
+    /// How loud the computer's sound output is: from a Now Playing widget being drawn (see
+    /// [`SourceSet::outside_peak`]), else from the meter [`SourceSet::listen_outside`] keeps
+    /// open, else `None`. The meter is not read while a widget is, so one reading serves.
+    pub fn hear_outside(&mut self) -> Option<f32> {
+        if let Some(peak) = self.outside_peak() {
+            return Some(peak);
+        }
+        self.outside.read()
     }
 
     /// What the music was doing at the last [`SourceSet::set_audio_pulse`].

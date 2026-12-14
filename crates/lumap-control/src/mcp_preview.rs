@@ -6,6 +6,8 @@
 //! [`PreviewRequest`] (as [`RemoteCommand::Preview`]) carrying the sending half of a channel, the
 //! same way a Lab request carries its reply ([`crate::lab::Pending`]); the MCP thread waits on
 //! the other half for at most [`PREVIEW_TIMEOUT`] and answers with a clear error if nothing came.
+//! On the phone remote's server that wait happens on a worker thread of its own, never on the
+//! one thread every phone is served from.
 
 use crate::mcp_tools::McpProfile;
 use crate::web::RemoteCommand;

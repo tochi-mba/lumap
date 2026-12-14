@@ -261,10 +261,116 @@ fn a_hub_with_no_helper_takes_commands_quietly() {
             out_len: 48,
         };
     }
-    // The DualSense just linked: the last colour is sent again (to no helper here).
     let _ = hub.devices();
     hub.set_lightbar([4, 5, 6], 10, 10);
     assert!(hub.state().hid_connected);
-    assert_eq!(hub.lightbar.lock().unwrap().1, dualsense::DUALSENSE_PID);
     assert_eq!(hub.hints(&[]), vec![devices::DUALSENSE_ALONE]);
+}
+
+/// A `DualSense` USB input report: left stick hard right, cross held, battery level 7.
+fn dualsense_report() -> Vec<u8> {
+    let mut r = vec![0u8; 64];
+    r[0] = 0x01;
+    r[1] = 255;
+    r[2] = 128;
+    r[3] = 128;
+    r[4] = 128;
+    r[8] = 0x20 | 8; // cross, no hat
+    r[33] = 0x80; // no finger
+    r[53] = 0x07;
+    r
+}
+
+fn hex(bytes: &[u8]) -> String {
+    format_hid_command(bytes)[2..].trim_end().to_string()
+}
+
+#[test]
+fn a_lone_dualsense_read_over_hid_is_its_own_controller() {
+    let hub = GamepadHub::start_inner(None, false);
+    let line = format!("S 0 3302:48 - {}", hex(&dualsense_report()));
+    {
+        let mut g = hub.shared.lock().unwrap();
+        g.take_sony(&sony::parse_sony_line(&line).unwrap(), Instant::now());
+    }
+    let devs = hub.devices();
+    assert_eq!(devs.len(), 1);
+    let pad = devs[0];
+    assert_eq!(pad.id(), "hid:0");
+    assert_eq!(pad.label(), "Pad 1 (Sony direct)");
+    assert_eq!(pad.rumble_slot, Some(sony::SONY_RUMBLE_BASE));
+    assert_eq!(pad.state.source, GamepadSource::SonyHid);
+    assert!((pad.state.left_x - 1.0).abs() < 1e-4);
+    assert!(pad.state.buttons.has(GamepadButtons::SOUTH));
+    assert_eq!(pad.state.battery, Some("High"));
+    assert_eq!(pad.state.hid_pid, dualsense::DUALSENSE_PID);
+    assert!(hub.hints(&devs).is_empty(), "{:?}", hub.hints(&devs));
+    // It rumbles and lights through its own handle, quietly with no helper here.
+    hub.rumble_on(pad.rumble_slot, 1.0, 0.5, 200, 0.0);
+    hub.rumble_modulated(0.5, 0.5, 100, 10.0);
+    hub.set_lightbar_on(pad.rumble_slot, [0, 0, 255], 0, 0);
+    assert!(hub.hid.lock().unwrap().is_open(0));
+    hub.stop_rumble();
+    assert_eq!(hub.state().source, GamepadSource::SonyHid);
+}
+
+#[test]
+fn a_sony_pad_ds4windows_already_shows_is_not_listed_twice() {
+    let hub = GamepadHub::start_inner(None, false);
+    let mac = [0xA0, 0xAB, 0x51, 1, 2, 3];
+    let now = Instant::now();
+    {
+        let mut g = hub.shared.lock().unwrap();
+        g.take_dsu(parse_dsu_reading(&dsu_packet(0, mac, 50)).unwrap(), now);
+        let same = format!("S 0 3302:78 a0:ab:51:01:02:03 {}", hex(&dualsense_report()));
+        g.take_sony(&sony::parse_sony_line(&same).unwrap(), now);
+        // A second pad with no MAC while DS4Windows answers: DS4Windows has it.
+        let other = format!("S 1 2508:64 - {}", hex(&dualsense_report()));
+        g.take_sony(&sony::parse_sony_line(&other).unwrap(), now);
+    }
+    let devs = hub.devices();
+    assert_eq!(devs.len(), 1);
+    assert_eq!(devs[0].state.source, GamepadSource::Ds4Udp);
+    assert_eq!(devs[0].state.lt, 50);
+}
+
+#[test]
+fn dsu_packets_carry_accelerometer_and_gyro_and_xinput_has_none() {
+    let mut pkt = [0u8; 100];
+    pkt[..80].copy_from_slice(&dsu_packet(0, [1, 2, 3, 4, 5, 6], 0));
+    for (i, v) in [0.25_f32, -1.0, 0.5, 90.0, -45.5, 3.0].iter().enumerate() {
+        pkt[76 + i * 4..80 + i * 4].copy_from_slice(&v.to_le_bytes());
+    }
+    let s = parse_dsu_packet(&pkt).unwrap();
+    assert!(s.motion);
+    assert_eq!(s.accel, [0.25, -1.0, 0.5]);
+    assert_eq!(s.gyro, [90.0, -45.5, 3.0]);
+    // A short packet (an older server) has no motion.
+    let short = parse_dsu_packet(&dsu_packet(0, [1; 6], 0)).unwrap();
+    assert!(!short.motion);
+    assert_eq!(short.accel, [0.0; 3]);
+    assert_eq!(short.tilt_x(), None);
+    // A broken float reads as zero.
+    pkt[80..84].copy_from_slice(&f32::NAN.to_le_bytes());
+    assert_eq!(parse_dsu_packet(&pkt).unwrap().accel[1], 0.0);
+    let x = parse_xinput_line("X 1 0 0 0 0 0 0 0").unwrap();
+    assert!(!x.motion);
+    assert_eq!(x.tilt_x(), None);
+}
+
+#[test]
+fn tilt_reads_sideways_gravity() {
+    let mut s = GamepadState {
+        connected: true,
+        motion: true,
+        accel: [0.0, 1.0, 0.0],
+        ..GamepadState::default()
+    };
+    assert_eq!(s.tilt_x(), Some(0.0));
+    s.accel = [-TILT_FULL_G / 2.0, 0.9, 0.0];
+    assert!((s.tilt_x().unwrap() - 0.5).abs() < 1e-5);
+    s.accel = [2.0, 0.0, 0.0];
+    assert_eq!(s.tilt_x(), Some(-1.0));
+    s.accel = [f32::NAN, 0.0, 0.0];
+    assert_eq!(s.tilt_x(), None);
 }

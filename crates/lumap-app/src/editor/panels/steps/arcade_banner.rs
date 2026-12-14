@@ -26,7 +26,11 @@ pub const PAUSED_PILL: &str = "Game paused";
 pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     pause_on_entering_design(ui, editor, ws);
     let paused = editor.builtin_game_paused();
-    crate::theme::pill_tone(ui, "Room Breaker", crate::theme::PillTone::Signal);
+    crate::theme::pill_tone(
+        ui,
+        editor.builtin_game_title(),
+        crate::theme::PillTone::Signal,
+    );
     if paused {
         crate::theme::pill_tone(ui, PAUSED_PILL, crate::theme::PillTone::Warning);
     }
@@ -38,10 +42,19 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
             .family(crate::theme::strong_family())
             .color(crate::theme::SIGNAL),
     );
-    ui.label(RichText::new(format!("Wave: {} | {} lives", hud.wave, hud.lives)).small());
+    match (hud.seconds_left, hud.rival_score) {
+        (Some(secs), rival) => {
+            let p2 = rival.map(|s| format!(" | P2: {s}")).unwrap_or_default();
+            let clock = format!("{}:{:02} left{p2}", secs / 60, secs % 60);
+            ui.label(RichText::new(clock).small());
+        }
+        (None, _) => {
+            ui.label(RichText::new(format!("Wave: {} | {} lives", hud.wave, hud.lives)).small());
+        }
+    }
     if hud.waiting_launch && !paused {
         let launch = crate::theme::primary_button(ui, LAUNCH)
-            .on_hover_text("Launch the ball from the paddle (Space or Enter)");
+            .on_hover_text("Launch the ball, or start the round's clock (Space or Enter)");
         if launch.clicked() {
             editor.launch_builtin_game();
             editor.game.release_focus = true;
@@ -63,7 +76,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
     }
     if ui
         .small_button(RESTART)
-        .on_hover_text("Reset Room Breaker to Wave 1 (R)")
+        .on_hover_text("Start the game again from the beginning (R)")
         .clicked()
     {
         editor.restart_builtin_game();
@@ -77,7 +90,7 @@ pub fn show(ui: &mut egui::Ui, editor: &mut Editor, ws: Workspace) {
         editor.set_game_sfx_muted(muted);
     }
     if crate::theme::danger_button(ui, EXIT)
-        .on_hover_text("End Room Breaker and give the wall back to your surfaces (Esc)")
+        .on_hover_text("End the game and give the wall back to your surfaces (Esc)")
         .clicked()
     {
         editor.exit_arcade_to_wall();
