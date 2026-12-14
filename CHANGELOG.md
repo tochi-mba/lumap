@@ -30,6 +30,14 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- Each controller card has its own "Centre" button that measures that pad's stick rest while the others keep playing. It shows the rest it keeps, and "Forget centre" drops a bad one, such as a rest another pad left on its slot.
+
+- A DualSense or DualShock 4 with no DS4Windows, on the cable or Bluetooth, is its own controller with sticks, buttons, battery and rumble. With several Sony pads, each gets its own light bar. Not yet tried on a real pad.
+
+- The haptic clip studio edits keyframes (add, drag, delete, ease) and saves clips by name with the show.
+
+- Controllers report their gyro and accelerometer. A new "Controller shaken" rule trigger fires when the show remote is shaken, and "Tilt the controller to steer" (`/game/tilt`) lets tilting a pad steer the game. Xbox pads say they have no motion sensors.
+
 - Go live checks what each scanned projector shows against its scan (light spilling into a blend's soft edge, into gaps, onto pale paint, or thin lines out of focus).
 
 - The renderer can turn off the projector's light where a side camera sees somebody in the beam (eye-safe beam dimming), the GPU and the reference renderer alike. Nothing switches it on yet: the camera toggle comes next.
