@@ -124,6 +124,18 @@ jobs:
         run: |
           brew install ffmpeg
           echo "LUMAP_REQUIRE_FFMPEG=1" >> "$GITHUB_ENV"
+      - name: ffmpeg for the video tests (Windows, the pinned build the installer ships)
+        if: runner.os == 'Windows'
+        # The same checksummed LGPL build installer/fetch-ffmpeg.ps1 bundles, so the video
+        # tests run against what a show machine gets.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP "ffmpeg"
+          ./installer/fetch-ffmpeg.ps1 -Destination $dir
+          & (Join-Path $dir "ffprobe.exe") -version | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "The fetched ffprobe does not run." }
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+          Add-Content -Path $env:GITHUB_ENV -Value "LUMAP_REQUIRE_FFMPEG=1"
       - name: Install a software Vulkan driver (lavapipe) and require the GPU path
         if: runner.os == 'Linux'
         # Linux must prove the GPU path. Windows runners have no GPU driver, so there the GPU
@@ -212,6 +224,9 @@ jobs:
       - name: Install silently, run the installed app, uninstall
         shell: pwsh
         run: ./installer/smoke-test.ps1 -Installer (Get-Item dist/lumap-Setup-*.exe).FullName
+      - name: Install, update in place the way the app does, reopen, uninstall
+        shell: pwsh
+        run: ./installer/update-test.ps1 -Installer (Get-Item dist/lumap-Setup-*.exe).FullName
       - uses: actions/upload-artifact@v4
         with:
           name: lumap-windows-x64
