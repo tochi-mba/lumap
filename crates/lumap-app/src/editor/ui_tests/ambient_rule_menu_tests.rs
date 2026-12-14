@@ -42,16 +42,31 @@ fn with_clock() -> Editor {
 
 /// Right-clicks the centre of the first node called `label`, once it is in view.
 fn menu_on(h: &mut Harness<'static, LumapApp>, label: &str) {
-    // The card's slider, number box and day-part menu are labelled by the name too, so pick
-    // the name itself where there is one, and right-click where it is drawn.
-    fn pick<'a>(h: &'a Harness<'static, LumapApp>, label: &'a str) -> egui_kittest::Node<'a> {
-        h.query_by_role_and_label(Role::Label, label)
-            .unwrap_or_else(|| h.get_all_by_label(label).next().unwrap())
+    // The card's slider, number box and day-part menu are labelled by the name too, and the
+    // tree holds the name itself twice, so right-click each name where it is drawn until a
+    // piece's menu is open.
+    fn centres(h: &Harness<'static, LumapApp>, label: &str) -> Vec<egui::Pos2> {
+        let names: Vec<_> = h
+            .query_all_by_role_and_label(Role::Label, label)
+            .map(|n| n.rect().center())
+            .collect();
+        if names.is_empty() {
+            h.get_all_by_label(label)
+                .take(1)
+                .map(|n| n.rect().center())
+                .collect()
+        } else {
+            names
+        }
     }
-    pick(h, label).scroll_to_me();
+    h.get_all_by_label(label).next().unwrap().scroll_to_me();
     h.run_steps(20);
-    let centre = pick(h, label).rect().center();
-    context_menu_tests::right_click_at(h, centre);
+    for centre in centres(h, label) {
+        context_menu_tests::right_click_at(h, centre);
+        if h.query_all_by_label(PREVIEW).next().is_some() {
+            return;
+        }
+    }
 }
 
 /// The first piece's card says where it is and what it shows.
