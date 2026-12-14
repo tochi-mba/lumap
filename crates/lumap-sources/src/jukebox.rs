@@ -282,6 +282,23 @@ impl Jukebox {
         Some(self.paused.unwrap_or((now - origin).max(0.0)))
     }
 
+    /// Which song is heard and how far into its file, in seconds, as of the last
+    /// [`Jukebox::tick`]: the newest song whose player has said where it is (in a crossfade,
+    /// the one coming in), by then put in step with the cues, so this is where the sound is,
+    /// not where it was asked to be. `None` before any song is heard, while the music is held
+    /// or muted, and when nothing plays.
+    pub fn heard_place(&self) -> Option<(usize, f64)> {
+        if self.paused.is_some() || self.muted {
+            return None;
+        }
+        let origin = self.origin?;
+        let song = self.sounding.iter().rev().find(|s| s.checked)?;
+        let into = self.last - origin - song.segment.start;
+        (0.0..song.segment.end)
+            .contains(&into)
+            .then_some((song.segment.track, into))
+    }
+
     /// Starts the music `at` seconds into its timeline, at clock time `now`. The songs
     /// themselves start on the next [`Jukebox::tick`].
     pub fn play(&mut self, at: f64, now: f64) {
