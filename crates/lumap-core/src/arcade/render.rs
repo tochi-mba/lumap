@@ -103,7 +103,10 @@ impl Canvas<'_> {
 
     /// Lays `rgb` over a pixel that it covers by `cover` (0 to 1).
     fn blend(&mut self, x: i32, y: i32, rgb: [u8; 3], cover: f32) {
-        if let Some((i, share)) = self.open(x, y).filter(|_| cover > 0.0) {
+        if cover <= 0.0 {
+            return;
+        }
+        if let Some((i, share)) = self.open(x, y) {
             let cover = cover.min(1.0) * share;
             for (c, value) in rgb.into_iter().enumerate() {
                 let old = f32::from(self.buf[i + c]);
@@ -114,7 +117,10 @@ impl Canvas<'_> {
 
     /// Adds `rgb` times `gain` to a pixel: light on light, for glows.
     fn light(&mut self, x: i32, y: i32, rgb: [u8; 3], gain: f32) {
-        if let Some((i, share)) = self.open(x, y).filter(|_| gain > 0.0) {
+        if gain <= 0.0 {
+            return;
+        }
+        if let Some((i, share)) = self.open(x, y) {
             for (c, value) in rgb.into_iter().enumerate() {
                 let sum = f32::from(self.buf[i + c]) + f32::from(value) * gain * share;
                 self.buf[i + c] = sum.round().min(255.0) as u8;
