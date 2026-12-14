@@ -479,6 +479,7 @@ pub struct PanelState {
 }
 
 impl Default for PanelState {
+    #[allow(clippy::too_many_lines)]
     fn default() -> Self {
         let (ffmpeg_tools, ffmpeg_origin) = lumap_sources::video::Tools::discover();
         let saved_mappings = crate::mappings::mappings_dir()

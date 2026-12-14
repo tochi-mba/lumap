@@ -229,7 +229,7 @@ impl HidPads {
     }
 
     /// Rumbles handle `idx` (`left` and `right` in `0..=1`) for `duration_ms` (at most
-    /// [`MAX_RUMBLE_MS`]; `0` stops it) at `rate_hz` (`0` = steady) from `now`.
+    /// `MAX_RUMBLE_MS`; `0` stops it) at `rate_hz` (`0` = steady) from `now`.
     pub fn rumble(
         &mut self,
         idx: u8,

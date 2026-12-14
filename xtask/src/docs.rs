@@ -582,7 +582,7 @@ pub fn percent_default_drift(file: &str, text: &str, keyed: &[(&str, u64)]) -> V
 }
 
 /// Counts in the capability strings of `docs/platforms.json` that disagree with a rule, as
-/// `docs/platforms.json, row `<id>`: ...`. The README's platform table is generated from these
+/// `docs/platforms.json, row <id>: ...`. The README's platform table is generated from these
 /// strings, and `docs/platforms.md` itself is skipped, so they are read here.
 ///
 /// # Errors

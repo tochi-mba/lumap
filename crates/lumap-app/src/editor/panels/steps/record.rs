@@ -275,6 +275,7 @@ fn cards(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, view: &View
                 .on_hover_text(
                     "Copies the camera's own clip of the take off its card, beside the take",
                 )
+                .on_disabled_hover_text("A clip is being pulled off a card; wait for it to end.")
                 .clicked()
             {
                 state.record_card.pull = Some(slot.id.clone());

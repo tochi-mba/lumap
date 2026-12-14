@@ -42,7 +42,11 @@ pub fn fresh_colour(kind: &SourceKind) -> Option<SourceColour> {
 
 /// Attaches the colour menu to `r`, the response of source `id`'s colour button.
 pub(in crate::editor::panels) fn colour_menu(r: &egui::Response, editor: &mut Editor, id: &str) {
-    egui::Popup::context_menu(r).show(|ui| colour_items(ui, editor, id));
+    // Its own id: egui's colour button keeps its picker under the default `<button>.popup`,
+    // and sharing it would open the picker with this menu.
+    egui::Popup::context_menu(r)
+        .id(r.id.with("lumap_colour_menu"))
+        .show(|ui| colour_items(ui, editor, id));
 }
 
 fn colour_items(ui: &mut egui::Ui, editor: &mut Editor, id: &str) {

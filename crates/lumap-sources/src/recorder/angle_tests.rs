@@ -91,8 +91,11 @@ fn several_cameras_film_a_take_side_by_side_lined_up_by_the_flash() {
         assert!(angle.file.is_file());
         let flash = angle.sync.flash.expect("every camera saw the flash");
         assert!((angle.sync.offset - (flash - main_flash)).abs() < 1e-9);
-        // Kept beside the film for the beat cut.
-        assert_eq!(Sync::read(&angle.file), Some(angle.sync));
+        // Kept beside the film for the beat cut, to the precision the file holds.
+        let kept = Sync::read(&angle.file).expect("the sync is kept beside the film");
+        assert_eq!(kept.flash.is_some(), angle.sync.flash.is_some());
+        assert!((kept.flash.unwrap_or(0.0) - flash).abs() < 1e-6);
+        assert!((kept.offset - angle.sync.offset).abs() < 1e-6);
     }
     // The side camera saw it later than the top one, though it started no earlier.
     assert!(outcome.angles[0].sync.offset > outcome.angles[1].sync.offset);

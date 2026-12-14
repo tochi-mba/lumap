@@ -2,7 +2,7 @@
 //!
 //! The show's camera claims the take (`<show> - take NN.mp4`); each other camera chosen to film
 //! it gets a writer of its own on a thread of its own, the same writer as the show's camera
-//! ([`super::writer`]), into `<show> - take NN - <camera>.mp4` in the same folder. They start as
+//! (`super::writer`), into `<show> - take NN - <camera>.mp4` in the same folder. They start as
 //! soon as the take is claimed and stop with it.
 //!
 //! The cameras run on clocks of their own and start at different moments, so when the take is
