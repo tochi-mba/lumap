@@ -3,8 +3,10 @@
 //! A recording is `<show> - take NN.mp4` ([`super::files`]); a take filmed from several
 //! cameras has a file per camera, `<show> - take NN - <camera>.mp4`; a beat cut of a take is
 //! `<show> - take NN - cut.mp4`. [`scan`] finds them in the recording folders and puts each
-//! take's files together, with the beat map kept beside it ([`super::beats`]).
+//! take's files together, with the beat map kept beside it ([`super::beats`]) and how each
+//! camera's film lines up with the show's camera's ([`super::angles::Sync`]).
 
+use super::angles::Sync;
 use super::beats::{self, BeatMap};
 use crate::record::PART_SUFFIX;
 use std::path::{Path, PathBuf};
@@ -25,6 +27,25 @@ pub struct Angle {
     pub file: PathBuf,
     /// It frames the whole wall: a beat cut holds it through quiet bars.
     pub wide: bool,
+    /// How it lines up with the show's camera's film, when lumap found that (a take filmed by
+    /// several cameras, a clip pulled off a camera's card).
+    pub sync: Option<Sync>,
+}
+
+impl Angle {
+    /// A moment `t` seconds into the show's camera's film is `t + offset()` seconds into this
+    /// one (`0` when nothing lines it up).
+    #[must_use]
+    pub fn offset(&self) -> f64 {
+        self.sync.map_or(0.0, |s| s.offset)
+    }
+
+    /// What the takes browser says of how it lines up: its flash and offset, or that none was
+    /// found.
+    #[must_use]
+    pub fn sync_text(&self) -> String {
+        self.sync.unwrap_or_default().text()
+    }
 }
 
 /// One take of the show, with every camera's film of it.
@@ -130,6 +151,7 @@ pub fn scan(folders: &[PathBuf], show: &str) -> Vec<Take> {
                 Some(label) if label.eq_ignore_ascii_case(CUT) => take.cut = Some(path),
                 label => take.angles.push(Angle {
                     label: label.unwrap_or_else(|| MAIN.to_string()),
+                    sync: Sync::read(&path),
                     file: path,
                     wide: false,
                 }),
@@ -166,7 +188,7 @@ pub fn folder_name(take: &Take) -> String {
 }
 
 /// The files deleting `take` removes, those that are there: each camera's film and the beat
-/// map kept beside it, and with `with_cut` its beat cut and the cut's beat map too.
+/// map and sync kept beside it, and with `with_cut` its beat cut and the cut's beat map too.
 #[must_use]
 pub fn files_of(take: &Take, with_cut: bool) -> Vec<PathBuf> {
     let mut out = Vec::new();
@@ -174,6 +196,7 @@ pub fn files_of(take: &Take, with_cut: bool) -> Vec<PathBuf> {
     for film in take.angles.iter().map(|a| &a.file).chain(cut) {
         out.push(film.clone());
         out.push(beats::path_for(film));
+        out.push(Sync::path_for(film));
     }
     out.retain(|p| p.is_file());
     out
@@ -327,6 +350,31 @@ mod tests {
         assert_eq!(two.beats, Some(map));
         assert!((two.seconds().unwrap() - 31.0).abs() < 1e-9);
         assert_eq!(folder_name(two), "recordings");
+    }
+
+    #[test]
+    fn each_camera_s_film_is_listed_with_how_it_lines_up() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["Dream - take 05.mp4", "Dream - take 05 - Side.mp4"] {
+            std::fs::write(dir.path().join(name), b"film").unwrap();
+        }
+        let side = dir.path().join("Dream - take 05 - Side.mp4");
+        let sync = Sync {
+            flash: Some(0.9),
+            offset: -0.3,
+        };
+        sync.write(&side).unwrap();
+        let take = scan(&[dir.path().to_path_buf()], "Dream").remove(0);
+        assert_eq!(take.angles[0].sync, None);
+        assert!(take.angles[0].offset().abs() < 1e-12);
+        assert_eq!(take.angles[0].sync_text(), "no flash found");
+        assert_eq!(take.angles[1].sync, Some(sync));
+        assert!((take.angles[1].offset() + 0.3).abs() < 1e-12);
+        assert_eq!(take.angles[1].sync_text(), "flash at 0.90 s, -0.30 s");
+        // Deleting the take takes its films' syncs too.
+        assert_eq!(files_of(&take, false).len(), 3);
+        delete(&take, false, &[]).unwrap();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 
     fn make_take(dir: &Path) -> Take {

@@ -206,3 +206,65 @@ fn a_take_is_deleted_only_after_the_dialog_is_confirmed() {
         .query_by_label_contains("Take 01 is deleted (2 files).")
         .is_some());
 }
+
+#[test]
+fn the_wide_camera_of_a_two_camera_take_is_chosen_and_each_camera_is_cut_at_its_offset() {
+    use crate::editor::record::angles::Sync;
+    let (mut h, fake, dir, film) = studio();
+    // The take was filmed by a second camera too, whose film runs 0.4 s behind the show's
+    // camera's: both saw the projectors' sync flash.
+    let side = dir.path().join("Dream - take 01 - Side.mp4");
+    std::fs::write(&side, b"side film").unwrap();
+    let own = Sync {
+        flash: Some(1.0),
+        offset: 0.0,
+    };
+    own.write(&film).unwrap();
+    Sync {
+        flash: Some(0.6),
+        offset: -0.4,
+    }
+    .write(&side)
+    .unwrap();
+    click(&mut h, HEADER);
+    settle(&mut h);
+    // Each camera with its tick and how it lines up.
+    assert!(h.query_by_label("Wide: main").is_some());
+    assert!(h.query_by_label("Wide: Side").is_some());
+    assert!(h.query_by_label("flash at 1.00 s, +0.00 s").is_some());
+    assert!(h.query_by_label("flash at 0.60 s, -0.40 s").is_some());
+    let take = h.state().panels.cut.take().unwrap().clone();
+    assert_eq!(take.name(), "Take 01 (2 cameras)");
+    assert!(take.angles[0].wide && !take.angles[1].wide);
+
+    // The side camera frames the whole wall: the quiet bars hold it.
+    click(&mut h, "Wide: Side");
+    settle(&mut h);
+    let take = h.state().panels.cut.take().unwrap().clone();
+    assert!(!take.angles[0].wide && take.angles[1].wide);
+    let Some(Ok(plan)) = h.state().panels.cut.plan.clone() else {
+        panic!("{:?}", h.state().panels.cut.plan);
+    };
+    assert_eq!(plan.cameras, vec![1, 0, 1, 0, 1]);
+    assert!(h
+        .query_by_label_contains("6 bars (3 quiet), 5 pieces, 4 cuts: the cut runs 0:12.")
+        .is_some());
+    click(&mut h, MAKE);
+    until_made(&mut h);
+    // Each piece came out of its own camera's film: the side camera's at each bar plus its
+    // offset, on its own whole seconds (its first quiet bar starts 2.3 s into the show's
+    // camera's film, 1.9 s into its own).
+    let trims = fake.trims();
+    assert_eq!(trims.len(), 5);
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    assert_eq!(trims[0].film, side);
+    assert!(
+        near(trims[0].from, 2.0) && near(trims[0].to, 3.6),
+        "{trims:?}"
+    );
+    assert_eq!(trims[1].film, film);
+    assert!(near(trims[1].from, 4.0) && near(trims[1].to, 6.4));
+    assert_eq!(trims[2].film, side);
+    assert!(near(trims[2].from, 6.0) && near(trims[2].to, 9.6));
+    assert!(dir.path().join("Dream - take 01 - cut.mp4").is_file());
+}

@@ -6,6 +6,12 @@
 //! cut point is moved to the nearest whole [`KEY_SECONDS`], where every recording has a
 //! keyframe, so a piece copied without encoding starts where the plan says.
 //!
+//! The bars are on the show's camera's film (its beat map places the music). Another camera's
+//! film is lined up with it by that camera's offset ([`super::takes::Angle::offset`], found from
+//! the projectors' sync flash): a piece from it is trimmed at `bar + offset`, snapped to its own
+//! film's keyframes, and the music under the piece is the music of the show's camera's film at
+//! the same moment.
+//!
 //! [`Montage`] makes it on a thread: every piece is copied out (`ffmpeg -c copy`), the pieces
 //! are joined through a concat list, and, when the take's film has no music of its own, the
 //! songs heard under each piece are laid under the cut ([`super::sound::lay`]). The cut is
@@ -63,6 +69,9 @@ pub struct Plan {
     pub out: PathBuf,
     /// The quiet threshold it was planned with.
     pub quiet: f32,
+    /// Each piece as seconds of the show's camera's film (where the music's bars are), for the
+    /// preview: a piece from another camera is at another second of its own film.
+    pub timeline: Vec<(f64, f64)>,
 }
 
 impl Plan {
@@ -119,8 +128,8 @@ pub fn plan(
     if bars.is_empty() {
         return Err(Uncuttable::NoBars);
     }
-    // The cameras of a take are taken to have started together; the show's camera's beat map
-    // places the music for all of them.
+    // The camera is chosen per bar on the show's camera's film, which the beat map places the
+    // music in; each camera's offset is added when the pieces are snapped to its keyframes.
     let angles: Vec<AngleSource> = take
         .angles
         .iter()
@@ -131,12 +140,14 @@ pub fn plan(
             sync_offset_secs: 0.0,
         })
         .collect();
+    let offsets: Vec<f64> = take.angles.iter().map(takes::Angle::offset).collect();
     let planned = if choice.leave_out_quiet {
         plan_highlight_cuts(&angles, &bars, choice.quiet)
     } else {
         plan_beat_cuts(&angles, &bars, choice.quiet)
     };
-    let segments = snap(&planned, f64::from(KEY_SECONDS), map.seconds);
+    let snapped = snap_angles(&planned, &offsets, f64::from(KEY_SECONDS), map.seconds);
+    let segments: Vec<CutSegment> = snapped.iter().map(|(s, _)| s.clone()).collect();
     if segments.is_empty() {
         return Err(if choice.leave_out_quiet {
             Uncuttable::AllQuiet
@@ -145,15 +156,23 @@ pub fn plan(
         });
     }
     let mut at = 0.0;
-    let pieces: Vec<Piece> = segments
+    let mut heard = Vec::with_capacity(snapped.len());
+    let pieces: Vec<Piece> = snapped
         .iter()
-        .map(|s| {
+        .map(|(s, (from, to))| {
             let piece = Piece {
                 film: s.path.clone(),
                 from: s.in_secs,
                 to: s.out_secs,
                 at,
             };
+            // What the show's camera's film heard at the same moment.
+            heard.push(Piece {
+                film: s.path.clone(),
+                from: *from,
+                to: *to,
+                at,
+            });
             at += s.out_secs - s.in_secs;
             piece
         })
@@ -161,7 +180,7 @@ pub fn plan(
     let clips = if map.sound {
         Vec::new()
     } else {
-        beats::cut_clips(&map.clips, &pieces)
+        beats::cut_clips(&map.clips, &heard)
     };
     Ok(Plan {
         summary: summarize(&bars, &segments, choice.quiet),
@@ -171,39 +190,80 @@ pub fn plan(
         clips,
         out: take.folder.join(cut_filename(show, take.number)),
         quiet: choice.quiet,
+        timeline: snapped.iter().map(|(_, span)| *span).collect(),
     })
 }
 
 /// Moves every cut point to the nearest multiple of `key` seconds (no later than the film's
 /// `length`, when known), drops pieces that come to nothing and joins pieces of one camera
-/// that now meet.
+/// that now meet: [`snap_angles`] for cameras that all started together.
 #[must_use]
 pub fn snap(segments: &[CutSegment], key: f64, length: f64) -> Vec<CutSegment> {
-    let to_key = |t: f64| {
-        let t = (t / key).round() * key;
-        if length > 0.0 {
-            t.min(length)
-        } else {
-            t
-        }
+    snap_angles(segments, &[], key, length)
+        .into_iter()
+        .map(|(s, _)| s)
+        .collect()
+}
+
+/// The pieces of a cut planned on the show's camera's film (`segments`, in its seconds) as
+/// stretches of each camera's own film, `offsets[camera]` seconds on from the show's camera's
+/// (`0` for a camera missing from it), each starting on a keyframe of its own film (a multiple
+/// of `key` seconds) and none running past the end of its film (the show's camera's `length`,
+/// moved by the offset, when known). Where one piece follows straight on from the one before,
+/// the earlier ends at the moment the later starts, so nothing is shown twice or skipped at an
+/// angle change. Pieces that come to nothing are dropped and pieces of one camera that now meet
+/// are joined. Each comes with where it is on the show's camera's film.
+#[must_use]
+pub fn snap_angles(
+    segments: &[CutSegment],
+    offsets: &[f64],
+    key: f64,
+    length: f64,
+) -> Vec<(CutSegment, (f64, f64))> {
+    let offset = |s: &CutSegment| {
+        offsets
+            .get(s.angle_index)
+            .copied()
+            .filter(|o| o.is_finite())
+            .unwrap_or(0.0)
     };
-    let mut out: Vec<CutSegment> = Vec::new();
-    for s in segments {
-        let (a, b) = (to_key(s.in_secs), to_key(s.out_secs));
+    // Where a piece starts on its own film: the keyframe nearest its start, never before the
+    // film's first.
+    let start = |s: &CutSegment| ((s.in_secs + offset(s)) / key).round().max(0.0) * key;
+    let mut out: Vec<(CutSegment, (f64, f64))> = Vec::new();
+    for (i, s) in segments.iter().enumerate() {
+        let o = offset(s);
+        let a = start(s);
+        let end = match segments.get(i + 1) {
+            // It ends, on the show's camera's film, where the next piece starts.
+            Some(next) if (next.in_secs - s.out_secs).abs() < 1e-6 => {
+                start(next) - offset(next) + o
+            }
+            _ => ((s.out_secs + o) / key).round() * key,
+        };
+        let b = if length > 0.0 {
+            end.min(length + o)
+        } else {
+            end
+        };
         if b - a < key / 2.0 {
             continue;
         }
-        if let Some(last) = out.last_mut() {
+        if let Some((last, span)) = out.last_mut() {
             if last.angle_index == s.angle_index && (last.out_secs - a).abs() < 1e-6 {
                 last.out_secs = b;
+                span.1 = b - o;
                 continue;
             }
         }
-        out.push(CutSegment {
-            in_secs: a,
-            out_secs: b,
-            ..s.clone()
-        });
+        out.push((
+            CutSegment {
+                in_secs: a,
+                out_secs: b,
+                ..s.clone()
+            },
+            (a - o, b - o),
+        ));
     }
     out
 }

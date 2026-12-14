@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::record::{FakeEncoders, FAKE_SOUND};
+use crate::recorder::angles::Sync;
 use crate::recorder::beats::{BeatMap, Span};
 use crate::recorder::takes::Angle;
 use std::time::{Duration, Instant};
@@ -42,6 +43,7 @@ fn take(folder: &Path, sound: bool) -> Take {
             label: "main".into(),
             file,
             wide: true,
+            sync: None,
         }],
         cut: None,
         beats: Some(BeatMap {
@@ -317,4 +319,207 @@ fn progress_reads_for_a_person() {
     );
     assert!(Progress::default().share().abs() < 1e-6);
     assert!(Stage::Cancelled.over() && !Stage::Waiting.over());
+}
+
+/// A take of two cameras in `folder`: the show's camera (wide) and `Side`, whose film runs
+/// `offset` seconds on from the show's camera's (lined up by the flash), the music starting
+/// 2.3 s into the show's camera's film.
+fn two_camera_take(folder: &Path, offset: f64) -> Take {
+    let mut take = take(folder, false);
+    let side = folder.join("Dream - take 01 - Side.mp4");
+    std::fs::write(&side, b"side film").unwrap();
+    take.angles.push(Angle {
+        label: "Side".into(),
+        file: side,
+        wide: false,
+        sync: Some(Sync {
+            flash: Some(1.0 + offset),
+            offset,
+        }),
+    });
+    take.angles[0].sync = Some(Sync {
+        flash: Some(1.0),
+        offset: 0.0,
+    });
+    take
+}
+
+#[test]
+fn two_cameras_are_cut_at_each_bar_plus_their_own_offset_on_their_own_keyframes() {
+    let dir = tempfile::tempdir().unwrap();
+    let take = two_camera_take(dir.path(), -0.4);
+    let cut = plan(&take, "Dream", &score(), Choice::default()).unwrap();
+    // The bars sit 2.3 s into the show's camera's film: quiet (wide), loud (side), loud and
+    // quiet (wide), loud (side), quiet (wide).
+    assert_eq!(cut.cameras, vec![0, 1, 0, 1, 0]);
+    let froms: Vec<(f64, f64)> = cut.pieces.iter().map(|p| (p.from, p.to)).collect();
+    let want = [
+        (2.0, 4.4),
+        // The side camera's bar starts at 4.3 on the show's camera's film: 3.9 on its own,
+        // whose keyframe nearest that is 4.
+        (4.0, 5.6),
+        (6.0, 10.4),
+        (10.0, 11.6),
+        (12.0, 14.0),
+    ];
+    for ((from, to), (a, b)) in froms.iter().zip(want) {
+        assert!(near(*from, a) && near(*to, b), "{froms:?}");
+    }
+    assert_eq!(cut.pieces[1].film, take.angles[1].file);
+    // On the show's camera's film the pieces follow straight on: nothing twice, nothing
+    // skipped at an angle change.
+    let timeline = &cut.timeline;
+    assert_eq!(timeline.len(), 5);
+    assert!(near(timeline[0].0, 2.0) && near(timeline[4].1, 14.0));
+    for pair in timeline.windows(2) {
+        assert!(near(pair[0].1, pair[1].0), "{timeline:?}");
+    }
+    for (i, (piece, (from, _))) in cut.pieces.iter().zip(timeline).enumerate() {
+        let offset = take.angles[cut.cameras[i]].offset();
+        assert!(near(piece.from, from + offset));
+        assert!(
+            near(piece.from, piece.from.round()),
+            "a keyframe: {piece:?}"
+        );
+    }
+    assert!(near(cut.seconds(), 12.0));
+    // The music under the side camera's piece is what the show's camera's film heard at the
+    // same moment: the song runs on unbroken across the cuts.
+    assert!(near(cut.clips[0].at, 0.3) && near(cut.clips[0].to, 2.1));
+    assert!(near(cut.clips[1].at, 2.4) && near(cut.clips[1].from, 2.1));
+    assert!(near(cut.clips[1].to, 3.7));
+    for pair in cut.clips.windows(2) {
+        assert!(near(pair[0].to, pair[1].from));
+    }
+    // Made: each piece is copied out of its own camera's film, where the plan says.
+    let fake = FakeEncoders::default();
+    run(
+        &fake,
+        &cut,
+        &Mutex::new(Progress::default()),
+        &Halt::default(),
+    )
+    .unwrap();
+    let trims = fake.trims();
+    assert_eq!(trims.len(), 5);
+    assert_eq!(trims[1].film, take.angles[1].file);
+    assert!(near(trims[1].from, 4.0) && near(trims[1].to, 5.6));
+    assert!(near(trims[3].from, 10.0) && near(trims[3].to, 11.6));
+}
+
+#[test]
+fn a_camera_that_started_first_is_cut_later_in_its_own_film_and_never_before_its_start() {
+    let dir = tempfile::tempdir().unwrap();
+    // The side camera was filming 1.6 s before the show's camera.
+    let take = two_camera_take(dir.path(), 1.6);
+    let cut = plan(&take, "Dream", &score(), Choice::default()).unwrap();
+    // Its first bar (4.3 on the show's camera's film) is 5.9 on its own: from 6.
+    assert!(near(cut.pieces[1].from, 6.0), "{:?}", cut.pieces);
+    assert!(near(cut.timeline[1].0, 4.4));
+    // Pieces planned before a film begins start at its first picture.
+    let seg = |angle: usize, a: f64, b: f64| CutSegment {
+        angle_index: angle,
+        path: PathBuf::from(format!("cam{angle}.mp4")),
+        in_secs: a,
+        out_secs: b,
+    };
+    let out = snap_angles(&[seg(1, 0.0, 3.0)], &[0.0, -2.2], 1.0, 10.0);
+    assert_eq!(out.len(), 1);
+    assert!(near(out[0].0.in_secs, 0.0) && near(out[0].0.out_secs, 1.0));
+    assert!(near((out[0].1).0, 2.2) && near((out[0].1).1, 3.2));
+    // A film that ends sooner ends its piece there; a piece past the end of every film (of a
+    // camera missing from the offsets, which has none) is dropped.
+    let out = snap_angles(
+        &[seg(1, 6.0, 12.0), seg(3, 12.0, 14.0)],
+        &[0.0, -2.0],
+        1.0,
+        10.0,
+    );
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert!(near(out[0].0.in_secs, 4.0) && near(out[0].0.out_secs, 8.0));
+    assert!(near((out[0].1).0, 6.0) && near((out[0].1).1, 10.0));
+}
+
+#[test]
+fn several_cameras_recorded_together_are_found_by_their_flash_and_cut_across() {
+    use crate::recorder::tests::{eventually, plan as record_plan, room, Cam, ROOMY};
+    use crate::recorder::{By, Recorder};
+    use std::sync::atomic::AtomicU64;
+    let dir = tempfile::tempdir().unwrap();
+    let fake = FakeEncoders::default();
+    let free = Arc::new(AtomicU64::new(ROOMY));
+    let main = Cam::new("show camera of a take to cut (montage test)");
+    let side = Cam::new("side camera of a take to cut (montage test)");
+    let streams = vec![("Side".to_string(), Some(Arc::clone(&side.stream)))];
+    let mut rec = Recorder::new(Arc::new(fake.clone()));
+    assert!(rec.start(record_plan(&[dir.path()], &free), By::Hand));
+    rec.ask_flash(Instant::now());
+    rec.feed(Some(Arc::clone(&main.stream)));
+    main.show(room(50));
+    side.show(room(50));
+    assert!(eventually(|| {
+        rec.feed_angles(&streams);
+        rec.rolling()
+    }));
+    assert!(rec.flash_due(Instant::now()));
+    std::thread::sleep(Duration::from_millis(100));
+    main.show(room(240));
+    std::thread::sleep(Duration::from_millis(200));
+    side.show(room(240));
+    std::thread::sleep(Duration::from_millis(200));
+    main.show(room(50));
+    side.show(room(50));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(rec.stop(Duration::ZERO, Instant::now()));
+    let mut outcome = None;
+    assert!(eventually(|| {
+        outcome = rec.poll(Instant::now());
+        outcome.is_some()
+    }));
+    let outcome = outcome.unwrap();
+    let film = outcome.files[0].clone();
+    // The music sat in the show's camera's film from its start.
+    BeatMap {
+        spans: vec![Span {
+            music: 0.0,
+            film: 0.0,
+            seconds: 60.0,
+        }],
+        clips: Vec::new(),
+        sound: true,
+        seconds: 60.0,
+    }
+    .write(&film)
+    .unwrap();
+    let take = takes_of(&[dir.path().to_path_buf()], "Dream").remove(0);
+    assert_eq!(take.name(), "Take 01 (2 cameras)");
+    let main_sync = take.angles[0].sync.unwrap();
+    let side_sync = take.angles[1].sync.unwrap();
+    assert_eq!(take.angles[1].label, "Side");
+    assert!(main_sync.flash.is_some() && side_sync.flash.is_some());
+    // The side camera saw the flash later than the show's camera did.
+    assert!(side_sync.offset > main_sync.offset - 0.25, "{side_sync:?}");
+    let cut = plan(&take, "Dream", &score(), Choice::default()).unwrap();
+    assert!(cut.cameras.contains(&1), "{:?}", cut.cameras);
+    for (i, piece) in cut.pieces.iter().enumerate() {
+        let offset = take.angles[cut.cameras[i]].offset();
+        // Trimmed at the bar plus its camera's offset, on a keyframe of its own film.
+        assert!(near(piece.from, cut.timeline[i].0 + offset), "{piece:?}");
+        assert!(near(piece.from, piece.from.round()), "{piece:?}");
+        assert_eq!(piece.film, take.angles[cut.cameras[i]].file);
+    }
+    let made = FakeEncoders::default();
+    run(
+        &made,
+        &cut,
+        &Mutex::new(Progress::default()),
+        &Halt::default(),
+    )
+    .unwrap();
+    let side_trims: Vec<_> = made
+        .trims()
+        .into_iter()
+        .filter(|t| t.film == take.angles[1].file)
+        .collect();
+    assert!(!side_trims.is_empty());
 }
