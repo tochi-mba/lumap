@@ -8,6 +8,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Changed
 
+- A widget shows a photo or file the moment it has been read, rather than at its next redraw.
+
+- Room Breaker now plays behind a shared room-game interface; the arcade banner and Game Mode card show whichever built-in game is running.
+
+- The Unity starter's example stage.json is version 2 (roles, flat corners, masks, controller, room features).
+
 - Suggest blends in Rig's right panel is greyed out until two projectors are placed, and says why.
 - **The to-do list knows more by itself.** `scripts/todo.py` reads the list from `origin/main`
   (`sync` fetches it) instead of a local `main` that went stale, so finished tasks stop showing
@@ -20,6 +26,24 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- With extra cameras on, the camera-moved notice says what moved: the projector shifted, the main or a side camera was bumped, or only the daylight changed.
+
+- While the ambient scene is up, lumap checks each scanned projector every few minutes (a short white, then black): a small slide moves the surfaces back onto the room by itself, and a big one stops the pieces it carried and asks to Re-fit, Redesign or Ignore. Not yet tried on a real rig.
+
+- Design's Library now offers every room widget: Audio scope, Habit grid, Day agenda, System HUD, Status tiles, Breath pacer and Kinetic lyrics join the other live widgets.
+
+- Plasma, Disco floor and Laser lissajous move with the music as soon as they are placed, and their Library tiles carry a small note that says so.
+
+- Other cameras can film each take next to the show's camera, each into its own `<show> - take NN - <camera>.mp4`. An optional half-second projector flash at the start of a take, never while a show is running, lines their films up.
+
+- An action camera's own 1080p clip can be pulled off its SD card next to the last take ("Pull 1080p SD card clip"). It runs in the background and is lined up by the flash. Proven only against a fake camera so far.
+
+- The beat cut cuts across a take's cameras. Each camera's pieces are trimmed at the bar plus that camera's flash offset, and the takes browser shows each camera's offset, or "no flash found", next to its Wide tick.
+
+- Light Chase, a second built-in room game: chase a light across your mapped surfaces while the controller buzzes harder as you close in; a second pad races you. Pick it from the Game Mode card, the command palette, or the phone remote.
+
+- Game sounds can play on the controller's own speaker (Game Mode card, Game sounds: Controller (USB only)); the pad must be plugged in by USB.
+
 - The room effect's Tint, paint's Colour and the room edges' Line colour have the colour right-click menu: Reset colour (back to white, one undo step) and Copy colour's OSC paths.
 
 - Every extra camera has its own Rotate, Mirror, live picture and measured lag in Setup. Scans with several cameras pace each camera by its own measured lag, take the median of several frames, and turn careful together; Pre-Flight wakes the extra cameras.
@@ -27,6 +51,18 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - Action camera Wi-Fi in Setup and the Studio lists adapters and cameras and joins only on a click, after saying what it cuts off.
 
 ### Fixed
+
+- Retry camera in Pre-Flight opens afresh the camera actually in use, even when no camera was picked, so a frozen phone webcam comes back without unplugging it or restarting lumap.
+
+- A Main-role Wi-Fi action camera keeps its adapter binding, so on a computer with two Wi-Fi adapters its stream and keep-alive go out of the right one.
+
+- A calendar file with an absurd number in it (a duration of billions of weeks, a repeat every 9 quintillion years) no longer crashes or confuses the Day agenda; the bad line is ignored.
+
+- `lumap render` waits for a Photo frame's photos and for To-do, Day agenda and lyrics files before it draws, instead of drawing the widget's placeholder.
+
+- A camera or show name containing a tab, a line break or a Windows device name (CON, NUL, COM1...) no longer stops a multi-camera take's file from opening.
+
+- The Unity Built-in baked warp shader reads the 16-bit warp at full precision on low-precision GPUs.
 
 - Every colour picker's copy button now shows a small clipboard instead of an empty box.
 
