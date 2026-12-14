@@ -8,12 +8,14 @@
 //! Exposes read/inspect tools (`companion_state`, `companion_zones`, `companion_view`,
 //! `companion_events`) and action tools (`companion_move`, `companion_say`, `companion_card`,
 //! `companion_mood`) so any MCP client can see the room and drive the companion with zero boilerplate.
+//! The `show` and `studio` profiles ([`McpProfile`]) add tools generated from the canonical
+//! command and query schemas (`?profile=` on the endpoint, `--profile` on the bridge).
 
+pub use crate::mcp_tools::McpProfile;
 use crate::web::{RemoteCommand, RemoteState};
 use lumap_core::companion::{CompanionCommand, CompanionMood};
 use serde_json::{json, Value};
-use std::io::{BufRead, Read, Write};
-use std::net::TcpStream;
+use std::io::{BufRead, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -122,12 +124,32 @@ pub fn tool_definitions() -> Value {
     ])
 }
 
-/// Evaluates one raw JSON-RPC 2.0 string against a [`RemoteState`] snapshot and optional wall PNG.
+/// The tools a client sees in `profile`: the companion tools, then the generated ones.
+#[must_use]
+pub fn tool_list(profile: McpProfile) -> Value {
+    let mut tools = tool_definitions().as_array().cloned().unwrap_or_default();
+    tools.extend(crate::mcp_tools::generated_tools(profile));
+    Value::Array(tools)
+}
+
+/// Evaluates one raw JSON-RPC 2.0 string against a [`RemoteState`] snapshot and optional wall PNG
+/// (the `companion` profile).
 #[must_use]
 pub fn handle_json_rpc_pure(
     body: &str,
     state: &RemoteState,
     view_png: Option<&[u8]>,
+) -> McpOutcome {
+    handle_json_rpc_profile(body, state, view_png, McpProfile::Companion)
+}
+
+/// Evaluates one raw JSON-RPC 2.0 string with the tools of `profile`.
+#[must_use]
+pub fn handle_json_rpc_profile(
+    body: &str,
+    state: &RemoteState,
+    view_png: Option<&[u8]>,
+    profile: McpProfile,
 ) -> McpOutcome {
     let req: Value = match serde_json::from_str(body) {
         Ok(v) => v,
@@ -190,10 +212,10 @@ pub fn handle_json_rpc_pure(
         },
         "tools/list" => McpOutcome {
             status: 200,
-            response: Some(rpc_ok(&id_val, &json!({ "tools": tool_definitions() }))),
+            response: Some(rpc_ok(&id_val, &json!({ "tools": tool_list(profile) }))),
             commands: Vec::new(),
         },
-        "tools/call" => handle_tools_call(&id_val, &params, state, view_png),
+        "tools/call" => handle_tools_call(&id_val, &params, state, view_png, profile),
         other => McpOutcome {
             status: 200,
             response: Some(rpc_error(
@@ -211,6 +233,7 @@ fn handle_tools_call(
     params: &Value,
     state: &RemoteState,
     view_png: Option<&[u8]>,
+    profile: McpProfile,
 ) -> McpOutcome {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return McpOutcome {
@@ -223,7 +246,12 @@ fn handle_tools_call(
         .get("arguments")
         .cloned()
         .unwrap_or_else(|| json!({}));
-    match call_tool(name, &args, state, view_png) {
+    let called = match crate::mcp_tools::call_generated(profile, name, &args, state) {
+        Ok(Some(done)) => Ok(done),
+        Ok(None) => call_tool(name, &args, state, view_png),
+        Err(why) => Err(why),
+    };
+    match called {
         Ok((result, commands)) => McpOutcome {
             status: 200,
             response: Some(rpc_ok(id_val, &result)),
@@ -249,6 +277,7 @@ pub(crate) fn handle_http_json_rpc(
     state: &RemoteState,
     view_png: &Mutex<Option<Vec<u8>>>,
     last_view_request: &AtomicU64,
+    profile: McpProfile,
 ) -> McpOutcome {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -256,7 +285,7 @@ pub(crate) fn handle_http_json_rpc(
         .max(1);
     last_view_request.store(now, Ordering::Relaxed);
     let png_bytes = view_png.lock().ok().and_then(|g| g.clone());
-    handle_json_rpc_pure(body, state, png_bytes.as_deref())
+    handle_json_rpc_profile(body, state, png_bytes.as_deref(), profile)
 }
 
 fn call_tool(
@@ -534,9 +563,26 @@ pub fn bridge_stdio_to_remote<R: BufRead, W: Write>(
 /// Bridges stdio newline-delimited MCP JSON-RPC requests to an authenticated Remote server.
 pub fn bridge_stdio_to_remote_with_token<R: BufRead, W: Write>(
     reader: R,
+    writer: W,
+    remote_host_port: &str,
+    token: Option<&str>,
+) -> std::io::Result<()> {
+    bridge_stdio_to_remote_with_profile(
+        reader,
+        writer,
+        remote_host_port,
+        token,
+        McpProfile::Companion,
+    )
+}
+
+/// Bridges stdio MCP to a Remote server, asking it for the tools of `profile`.
+pub fn bridge_stdio_to_remote_with_profile<R: BufRead, W: Write>(
+    reader: R,
     mut writer: W,
     remote_host_port: &str,
     token: Option<&str>,
+    profile: McpProfile,
 ) -> std::io::Result<()> {
     let trimmed_target = remote_host_port
         .trim()
@@ -558,20 +604,38 @@ pub fn bridge_stdio_to_remote_with_token<R: BufRead, W: Write>(
         .filter(|t| !t.is_empty())
         .map(str::to_string)
         .or(url_token);
+    let path = if profile == McpProfile::Companion {
+        "/api/companion/mcp".to_string()
+    } else {
+        format!("/api/companion/mcp?profile={}", profile.as_str())
+    };
     for line in reader.lines() {
         let line = line?;
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
         }
-        match post_http_json(
+        let answer = crate::http_client::post_json(
             host_port,
-            "/api/companion/mcp",
+            &path,
             trimmed,
             effective_token.as_deref(),
-        ) {
-            Ok((_status, resp_body)) => {
-                let body = resp_body.trim();
+            Duration::from_secs(10),
+        )
+        .and_then(|resp| {
+            let body = resp.body.trim().to_string();
+            if resp.status == 200 || resp.status == 202 || body.starts_with('{') {
+                Ok(body)
+            } else {
+                Err(std::io::Error::other(format!(
+                    "HTTP {} {}",
+                    resp.status,
+                    body.chars().take(80).collect::<String>()
+                )))
+            }
+        });
+        match answer {
+            Ok(body) => {
                 if !body.is_empty() {
                     writeln!(writer, "{body}")?;
                     writer.flush()?;
@@ -590,33 +654,6 @@ pub fn bridge_stdio_to_remote_with_token<R: BufRead, W: Write>(
         }
     }
     Ok(())
-}
-
-fn post_http_json(
-    host_port: &str,
-    path: &str,
-    body: &str,
-    token: Option<&str>,
-) -> std::io::Result<(u16, String)> {
-    let mut stream = TcpStream::connect(host_port)?;
-    stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-    let auth_hdr = token.map_or_else(String::new, |t| format!("Authorization: Bearer {t}\r\n"));
-    let req = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host_port}\r\n{auth_hdr}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    );
-    stream.write_all(req.as_bytes())?;
-    stream.flush()?;
-    let mut raw = String::new();
-    stream.read_to_string(&mut raw)?;
-    let (head, resp_body) = raw.split_once("\r\n\r\n").unwrap_or((&raw, ""));
-    let status = head
-        .lines()
-        .next()
-        .and_then(|l| l.split_whitespace().nth(1))
-        .and_then(|s| s.parse::<u16>().ok())
-        .unwrap_or(500);
-    Ok((status, resp_body.to_string()))
 }
 
 fn encode_base64(bytes: &[u8]) -> String {

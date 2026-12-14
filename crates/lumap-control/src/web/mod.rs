@@ -198,6 +198,9 @@ pub enum RemoteCommand {
     AssistantStop,
     /// Undo every change the assistant's last run made (`POST /remote/assistant/undo`).
     AssistantUndo,
+    /// A canonical command from an MCP client (`show` / `studio` profiles), run through the
+    /// command bus as the MCP actor so its scope and live-show policy apply.
+    Bus(lumap_core::command::Command),
 }
 
 #[derive(Debug, Deserialize)]
@@ -306,9 +309,16 @@ fn respond_mcp(
     view_t: &Mutex<Option<Vec<u8>>>,
     view_req_t: &AtomicU64,
     tx: &Sender<RemoteCommand>,
+    profile: Option<&str>,
 ) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
-    let (status, mime, text) = if allowed {
-        let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view_t, view_req_t);
+    let profile = crate::mcp::McpProfile::parse(profile.unwrap_or(""));
+    let (status, mime, text) = if !allowed {
+        (403, "text/plain", "forbidden".into())
+    } else if let Err(why) = &profile {
+        (400, "text/plain", why.clone())
+    } else {
+        let profile = profile.unwrap_or_default();
+        let outcome = crate::mcp::handle_http_json_rpc(body, snapshot, view_t, view_req_t, profile);
         for c in outcome.commands {
             let _ = tx.send(c);
         }
@@ -316,8 +326,6 @@ fn respond_mcp(
             serde_json::to_string(&v).unwrap_or_else(|_| "{}".into())
         });
         (outcome.status, "application/json", text)
-    } else {
-        (403, "text/plain", "forbidden".into())
     };
     let header = tiny_http::Header::from_bytes("Content-Type", mime).ok();
     let mut response = tiny_http::Response::from_string(text).with_status_code(status);
@@ -552,6 +560,7 @@ fn handle_remote_request(mut request: tiny_http::Request, served: &Served<'_>) {
                 served.view,
                 served.view_req,
                 served.tx,
+                auth::query_value(&meta.url, "profile"),
             );
             let _ = request.respond(response);
         } else {

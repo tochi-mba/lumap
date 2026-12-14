@@ -392,7 +392,9 @@ pub struct CommandEvent {
     pub camera_sensitive: bool,
 }
 
+mod catalog;
 mod meta;
+pub use catalog::{command_examples, query_examples, query_name, variant_name};
 pub use meta::{command_schema_json, query_schema_json};
 
 #[cfg(test)]

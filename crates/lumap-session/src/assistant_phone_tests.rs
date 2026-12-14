@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use crate::assistant_loop::ToolCall;
 use lumap_core::params::{ParamAddress, ParamValue};
 use lumap_core::project::demo_project;
 
@@ -62,11 +63,21 @@ fn the_phone_undoes_a_run_but_never_under_a_show_or_a_run() {
         "nothing to undo"
     );
 
-    // A run starts here; what changes after it is what Undo takes back.
+    // The Co-Pilot changes something; that change is what Undo takes back.
     let before = opacity(&editor);
-    assistant.undo_checkpoint = Some(editor.history.undo_len());
-    assert!(editor.set_param("/surface/logo/opacity", ParamValue::Number(0.2)));
-    editor.commit();
+    let result = assistant.execute_tool(
+        &mut editor,
+        &AssistantSettings::default(),
+        &ToolCall {
+            id: "c1".into(),
+            name: crate::assistant_bus::COMMAND_TOOL.into(),
+            input: serde_json::json!({"command": {
+                "cmd": "set_param", "address": "/surface/logo/opacity", "value": 0.2
+            }}),
+        },
+        0.0,
+    );
+    assert!(!result.is_error, "{}", result.content);
     assert_ne!(opacity(&editor), before);
     assert!(assistant.can_undo(&editor));
 

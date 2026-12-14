@@ -204,7 +204,7 @@ impl Default for AssistantSettings {
     fn default() -> Self {
         Self {
             enabled: true,
-            model: "claude-sonnet-4-6".into(),
+            model: crate::assistant_anthropic::DEFAULT_MODEL.into(),
             max_budget_usd: 1.00,
             allow_photos: false,
             auto_approve_read_only: true,

@@ -512,6 +512,15 @@ impl Editor {
                         now,
                     )
                     .is_ok_and(|o| o.changed),
+                RemoteCommand::Bus(command) => self
+                    .dispatch(
+                        lumap_core::command::CommandEnvelope::new(
+                            lumap_core::command::Actor::Mcp,
+                            command,
+                        ),
+                        now,
+                    )
+                    .is_ok(),
                 RemoteCommand::CueGo(id) => self
                     .dispatch(
                         lumap_core::command::CommandEnvelope::new(

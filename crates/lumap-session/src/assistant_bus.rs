@@ -1,0 +1,519 @@
+//! The Co-Pilot's tools over the unified `CommandBus`: `lumap_command` (any [`Command`], dry-run
+//! first so the approval card shows a structured diff and a canvas ghost), `lumap_query` (read
+//! the show) and `preflight_check`. Every change it makes runs as [`Actor::Assistant`] and is kept
+//! in an actor-tagged ledger so Undo takes back exactly the Co-Pilot's edits.
+
+use super::assistant::{DiffLine, GhostKind, GhostShape};
+use super::assistant_loop::{ToolCall, ToolExecutor, ToolPreview, ToolResult};
+use super::Editor;
+use lumap_core::command::{
+    command_schema_json, query_schema_json, Actor, Command, CommandEnvelope, Query, Risk,
+};
+use lumap_core::geom::Vec2;
+use lumap_core::params::{ParamAddress, ParamPatch};
+use lumap_core::project::Project;
+use lumap_core::warp::WarpKind;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+/// Tool running one command on the bus.
+pub const COMMAND_TOOL: &str = "lumap_command";
+/// Tool answering one read-only query.
+pub const QUERY_TOOL: &str = "lumap_query";
+/// Tool giving the local scan pre-flight verdict.
+pub const PREFLIGHT_TOOL: &str = "preflight_check";
+/// Most diff lines shown on one approval card.
+pub const MAX_DIFF_LINES: usize = 40;
+
+/// One change the Co-Pilot made: the whole show before and after it.
+#[derive(Debug, Clone)]
+pub struct AssistantEdit {
+    /// What it did (the command's plain-English summary).
+    pub label: String,
+    /// The show just before.
+    pub before: Arc<Project>,
+    /// The show just after.
+    pub after: Arc<Project>,
+}
+
+/// `cmd` tags and their fields, one line each, read from the command schema.
+#[must_use]
+pub fn schema_catalog(schema: &Value, tag: &str) -> Vec<(String, Vec<String>, String)> {
+    let mut out = Vec::new();
+    for variant in schema["oneOf"].as_array().into_iter().flatten() {
+        let props = &variant["properties"];
+        let Some(name) = props[tag]["enum"][0].as_str() else {
+            continue;
+        };
+        let fields = props
+            .as_object()
+            .map(|o| o.keys().filter(|k| *k != tag).cloned().collect())
+            .unwrap_or_default();
+        let doc = variant["description"].as_str().unwrap_or("").to_string();
+        out.push((name.to_string(), fields, doc));
+    }
+    out
+}
+
+fn catalog_text(schema: &Value, tag: &str) -> String {
+    schema_catalog(schema, tag)
+        .into_iter()
+        .map(|(name, fields, doc)| {
+            if fields.is_empty() {
+                format!("- {name}: {doc}")
+            } else {
+                format!("- {name} {{{}}}: {doc}", fields.join(", "))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Tool definitions (Messages API `tools` entries) for the Co-Pilot.
+#[must_use]
+pub fn tool_definitions() -> Vec<Value> {
+    vec![
+        json!({
+            "name": COMMAND_TOOL,
+            "description": format!(
+                "Run one lumap command (dry-run checked, shown to the person, who approves it). \
+                 Pass {{\"command\": {{\"cmd\": <name>, ...fields}}}}. Parameter addresses look like \
+                 /show/master or /surface/<id>/opacity. Commands:\n{}",
+                catalog_text(&command_schema_json(), "cmd")
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {"command": {"type": "object", "description": "A command object tagged by `cmd`."}},
+                "required": ["command"]
+            }
+        }),
+        json!({
+            "name": QUERY_TOOL,
+            "description": format!(
+                "Read the show. Pass {{\"query\": {{\"query\": <name>, ...fields}}}}. Queries:\n{}",
+                catalog_text(&query_schema_json(), "query")
+            ),
+            "input_schema": {
+                "type": "object",
+                "properties": {"query": {"type": "object", "description": "A query object tagged by `query`."}},
+                "required": ["query"]
+            }
+        }),
+        json!({
+            "name": PREFLIGHT_TOOL,
+            "description": "Local scan quality verdict (contrast, coverage, trouble zones) for a projector, before asking for a photo.",
+            "input_schema": {
+                "type": "object",
+                "properties": {"projector": {"type": "string", "description": "Projector id; empty for the first."}}
+            }
+        }),
+    ]
+}
+
+/// The [`Command`] in a `lumap_command` call.
+pub fn parse_command(call: &ToolCall) -> Result<Command, String> {
+    let raw = if call.input.get("cmd").is_some() {
+        call.input.clone()
+    } else {
+        call.input["command"].clone()
+    };
+    serde_json::from_value(raw).map_err(|e| format!("not a lumap command: {e}"))
+}
+
+/// The [`Query`] in a `lumap_query` call.
+pub fn parse_query(call: &ToolCall) -> Result<Query, String> {
+    let raw = if call.input.get("query").is_some_and(Value::is_object) {
+        call.input["query"].clone()
+    } else {
+        call.input.clone()
+    };
+    serde_json::from_value(raw).map_err(|e| format!("not a lumap query: {e}"))
+}
+
+/// True when the call would change the show (a command that is not read-only).
+#[must_use]
+pub fn call_is_mutating(call: &ToolCall) -> bool {
+    call.name == COMMAND_TOOL
+        && parse_command(call).map_or(true, |c| c.meta().risk != Risk::ReadOnly)
+}
+
+/// The show after `cmd`, for commands whose effect is the project alone (`None` otherwise).
+#[must_use]
+pub fn simulate(project: &Project, cmd: &Command) -> Option<Project> {
+    let mut p = project.clone();
+    match cmd {
+        Command::SetParam { address, value } => {
+            let address = ParamAddress::parse(address).ok()?;
+            p.apply_patch(&ParamPatch {
+                address,
+                value: value.clone(),
+            })
+            .ok()?;
+        }
+        Command::ApplyLook { look, surface } => {
+            let found = lumap_core::looks::find(look)?;
+            let targets: Vec<String> = match surface {
+                Some(s) => vec![s.clone()],
+                None => p.surfaces.iter().map(|s| s.id.clone()).collect(),
+            };
+            for s in &targets {
+                found.apply(&mut p, s);
+            }
+        }
+        Command::RenameSurface { old, new } => p.surface_mut(old)?.id.clone_from(new),
+        Command::SetOverlay { output, overlay } => p.output_mut(output)?.overlay = *overlay,
+        Command::ToggleBlackout => p.blackout = !p.blackout,
+        Command::StoreCue { name, fade_seconds } => {
+            let id = p.fresh_id(name);
+            let values = lumap_core::cues::capture(&p);
+            p.cues.push(lumap_core::cues::Cue {
+                id,
+                name: name.clone(),
+                fade_seconds: *fade_seconds,
+                follow_seconds: None,
+                values,
+            });
+        }
+        _ => return None,
+    }
+    Some(p)
+}
+
+fn short(v: Option<&Value>) -> String {
+    let Some(v) = v else {
+        return "(none)".into();
+    };
+    let s = match v {
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    if s.chars().count() > 60 {
+        format!("{}...", s.chars().take(57).collect::<String>())
+    } else {
+        s
+    }
+}
+
+fn keyed(items: &[Value]) -> bool {
+    !items.is_empty() && items.iter().all(|v| v["id"].is_string())
+}
+
+fn diff_value(path: &str, a: Option<&Value>, b: Option<&Value>, out: &mut Vec<DiffLine>) {
+    if a == b || out.len() > MAX_DIFF_LINES {
+        return;
+    }
+    match (a, b) {
+        (Some(Value::Object(x)), Some(Value::Object(y))) => {
+            let keys: std::collections::BTreeSet<&String> = x.keys().chain(y.keys()).collect();
+            for k in keys {
+                let sub = if path.is_empty() {
+                    k.clone()
+                } else {
+                    format!("{path}.{k}")
+                };
+                diff_value(&sub, x.get(k), y.get(k), out);
+            }
+        }
+        (Some(Value::Array(x)), Some(Value::Array(y)))
+            if keyed(&[x.as_slice(), y.as_slice()].concat()) =>
+        {
+            let mut ids: Vec<&str> = x.iter().filter_map(|v| v["id"].as_str()).collect();
+            for v in y {
+                if let Some(id) = v["id"].as_str() {
+                    if !ids.contains(&id) {
+                        ids.push(id);
+                    }
+                }
+            }
+            for id in ids {
+                let find = |arr: &Vec<Value>| arr.iter().find(|v| v["id"] == id).cloned();
+                let (xa, ya) = (find(x), find(y));
+                diff_value(&format!("{path}[{id}]"), xa.as_ref(), ya.as_ref(), out);
+            }
+        }
+        _ => out.push(DiffLine {
+            path: path.to_string(),
+            before: short(a),
+            after: short(b),
+        }),
+    }
+}
+
+/// Structured before/after lines between two shows (at most [`MAX_DIFF_LINES`]).
+#[must_use]
+pub fn diff_projects(before: &Project, after: &Project) -> Vec<DiffLine> {
+    let (Ok(a), Ok(b)) = (serde_json::to_value(before), serde_json::to_value(after)) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    diff_value("", Some(&a), Some(&b), &mut out);
+    if out.len() > MAX_DIFF_LINES {
+        out.truncate(MAX_DIFF_LINES);
+        out.push(DiffLine {
+            path: "...".into(),
+            before: String::new(),
+            after: "more changes".into(),
+        });
+    }
+    out
+}
+
+/// A warp's outline in normalised output space (eight points per edge).
+#[must_use]
+pub fn outline(warp: &WarpKind) -> Vec<[f32; 2]> {
+    const N: u32 = 8;
+    let mut pts = Vec::with_capacity((N * 4) as usize);
+    let edges: [(Vec2, Vec2); 4] = [
+        (Vec2::new(0.0, 0.0), Vec2::new(1.0, 0.0)),
+        (Vec2::new(1.0, 0.0), Vec2::new(1.0, 1.0)),
+        (Vec2::new(1.0, 1.0), Vec2::new(0.0, 1.0)),
+        (Vec2::new(0.0, 1.0), Vec2::new(0.0, 0.0)),
+    ];
+    for (a, b) in edges {
+        for i in 0..N {
+            let t = f64::from(i) / f64::from(N);
+            let p = warp.uv_to_output(a + (b - a) * t);
+            pts.push([p.x as f32, p.y as f32]);
+        }
+    }
+    pts
+}
+
+/// Surfaces the change touches, as outlines after it (removed ones as they were).
+#[must_use]
+pub fn ghost_shapes(before: &Project, after: &Project) -> Vec<GhostShape> {
+    let mut out = Vec::new();
+    for s in &after.surfaces {
+        let kind = match before.surface(&s.id) {
+            None => GhostKind::Added,
+            Some(old) if old != s => GhostKind::Changed,
+            Some(_) => continue,
+        };
+        out.push(GhostShape {
+            output: s.output.clone(),
+            surface: s.id.clone(),
+            points: outline(&s.warp),
+            kind,
+        });
+    }
+    for s in &before.surfaces {
+        if after.surface(&s.id).is_none() {
+            out.push(GhostShape {
+                output: s.output.clone(),
+                surface: s.id.clone(),
+                points: outline(&s.warp),
+                kind: GhostKind::Removed,
+            });
+        }
+    }
+    out
+}
+
+/// Answers a read-only [`Query`] from the editor.
+#[must_use]
+pub fn answer_query(editor: &Editor, query: &Query) -> Value {
+    let p = &editor.project;
+    match query {
+        Query::State => json!({
+            "name": p.name,
+            "show_mode": editor.show_mode,
+            "blackout": p.blackout,
+            "master": p.master,
+            "outputs": p.outputs.iter().map(|o| json!({"id": o.id, "width": o.width, "height": o.height, "enabled": o.enabled})).collect::<Vec<_>>(),
+            "surfaces": p.surfaces.len(),
+            "sources": p.sources.len(),
+            "cues": p.cues.len(),
+            "unsaved": editor.dirty,
+        }),
+        Query::StageState => json!({ "stage": format!("{:?}", editor.stage_state()) }),
+        Query::Surfaces => Value::Array(
+            p.surfaces
+                .iter()
+                .map(|s| {
+                    json!({
+                        "id": s.id, "output": s.output, "source": s.source,
+                        "visible": s.visible, "opacity": s.opacity, "outline": outline(&s.warp),
+                    })
+                })
+                .collect(),
+        ),
+        Query::Cues => json!({
+            "cues": p.cues.iter().map(|c| json!({"id": c.id, "name": c.name, "fade_seconds": c.fade_seconds, "follow_seconds": c.follow_seconds})).collect::<Vec<_>>(),
+        }),
+        Query::CompanionZones | Query::CompanionEvents { .. } => json!({
+            "companion": serde_json::to_value(&p.companion).unwrap_or(Value::Null),
+        }),
+        Query::Logs { .. } => json!({ "status": editor.status }),
+        Query::Activity { limit } => {
+            let audit = editor.bus.recent_audit();
+            let n = limit.unwrap_or(20).min(audit.len());
+            json!({ "activity": audit.iter().skip(audit.len() - n).collect::<Vec<_>>() })
+        }
+        Query::CommandSchema => json!({
+            "command": command_schema_json(),
+            "query": query_schema_json(),
+        }),
+    }
+}
+
+/// The Co-Pilot's tools over one editor (the app's, or a CLI-loaded one).
+pub struct BusTools<'a> {
+    /// The editor the commands run on.
+    pub editor: &'a mut Editor,
+    /// Where each applied change is recorded for actor-tagged undo.
+    pub ledger: &'a mut Vec<AssistantEdit>,
+    /// Read-only steps run without asking.
+    pub auto_approve_read_only: bool,
+    /// Show clock for dispatch.
+    pub now: f64,
+}
+
+impl BusTools<'_> {
+    fn preview_command(&mut self, call: &ToolCall) -> ToolPreview {
+        let cmd = match parse_command(call) {
+            Ok(c) => c,
+            Err(e) => {
+                return ToolPreview {
+                    refused: Some(e),
+                    ..ToolPreview::default()
+                }
+            }
+        };
+        let meta = cmd.meta();
+        let env = CommandEnvelope {
+            actor: Actor::Assistant,
+            command: cmd.clone(),
+            dry_run: true,
+            batch_id: None,
+        };
+        if let Err(why) = self.editor.dispatch(env, self.now) {
+            return ToolPreview {
+                refused: Some(format!("{} was refused: {why}", meta.id)),
+                ..ToolPreview::default()
+            };
+        }
+        let (diff, ghost) = match simulate(&self.editor.project, &cmd) {
+            Some(after) => (
+                diff_projects(&self.editor.project, &after),
+                ghost_shapes(&self.editor.project, &after),
+            ),
+            None => (
+                vec![DiffLine {
+                    path: "stage".into(),
+                    before: String::new(),
+                    after: meta.says.clone(),
+                }],
+                match &cmd {
+                    Command::AddSurface { output } => vec![GhostShape {
+                        output: output.clone(),
+                        surface: "new surface".into(),
+                        points: outline(&WarpKind::default()),
+                        kind: GhostKind::Added,
+                    }],
+                    _ => Vec::new(),
+                },
+            ),
+        };
+        ToolPreview {
+            needs_approval: !(self.auto_approve_read_only && meta.risk == Risk::ReadOnly),
+            uses_photo: meta.camera_sensitive,
+            summary: format!("{} ({})", meta.title, meta.says),
+            diff,
+            ghost,
+            refused: None,
+        }
+    }
+
+    fn run_command(&mut self, call: &ToolCall) -> (String, bool) {
+        let cmd = match parse_command(call) {
+            Ok(c) => c,
+            Err(e) => return (e, true),
+        };
+        let says = cmd.meta().says;
+        let before = Arc::new(self.editor.project.clone());
+        let undo_len = self.editor.history.undo_len();
+        let out = self
+            .editor
+            .dispatch(CommandEnvelope::new(Actor::Assistant, cmd), self.now);
+        if self.editor.project != *before {
+            if self.editor.history.undo_len() > undo_len {
+                self.editor.history.name_top(format!("Co-Pilot: {says}"));
+            }
+            self.ledger.push(AssistantEdit {
+                label: says,
+                before,
+                after: Arc::new(self.editor.project.clone()),
+            });
+        }
+        match out {
+            Ok(o) => (serde_json::to_string(&o).unwrap_or_default(), false),
+            Err(e) => (e, true),
+        }
+    }
+}
+
+impl ToolExecutor for BusTools<'_> {
+    fn tools(&self) -> Vec<Value> {
+        tool_definitions()
+    }
+
+    fn preview(&mut self, call: &ToolCall) -> ToolPreview {
+        match call.name.as_str() {
+            COMMAND_TOOL => self.preview_command(call),
+            QUERY_TOOL => match parse_query(call) {
+                Ok(q) => ToolPreview {
+                    needs_approval: !self.auto_approve_read_only,
+                    summary: format!("Read {q:?}"),
+                    ..ToolPreview::default()
+                },
+                Err(e) => ToolPreview {
+                    refused: Some(e),
+                    ..ToolPreview::default()
+                },
+            },
+            PREFLIGHT_TOOL => ToolPreview {
+                needs_approval: !self.auto_approve_read_only,
+                summary: "Check the scan locally".into(),
+                ..ToolPreview::default()
+            },
+            other => ToolPreview {
+                refused: Some(format!("unknown tool {other:?}")),
+                ..ToolPreview::default()
+            },
+        }
+    }
+
+    fn is_mutating(&self, call: &ToolCall) -> bool {
+        call_is_mutating(call)
+    }
+
+    fn execute(&mut self, call: &ToolCall) -> ToolResult {
+        let (content, is_error) = match call.name.as_str() {
+            COMMAND_TOOL => self.run_command(call),
+            QUERY_TOOL => match parse_query(call) {
+                Ok(q) => (answer_query(self.editor, &q).to_string(), false),
+                Err(e) => (e, true),
+            },
+            PREFLIGHT_TOOL => {
+                let projector = call.input["projector"].as_str().unwrap_or("");
+                let v = super::assistant_tools::preflight_check(self.editor, projector);
+                let body = json!({
+                    "projector": v.projector, "ok": v.ok, "brightness": v.brightness,
+                    "contrast": v.contrast, "issues": v.issues, "summary": v.summary,
+                });
+                (body.to_string(), false)
+            }
+            other => (format!("unknown tool {other:?}"), true),
+        };
+        ToolResult {
+            tool_use_id: call.id.clone(),
+            content,
+            is_error,
+            attachment: None,
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "assistant_bus_tests.rs"]
+mod tests;
