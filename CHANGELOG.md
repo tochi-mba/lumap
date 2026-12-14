@@ -108,6 +108,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - A rule's Atmosphere is now the `apply_atmosphere` bus command (also open to OSC, MCP and the phone): it is refused while a show has the room, exactly like the companion's ambient changes, and while the room is taken over by hand. The refusal shows in the rule's trace and the command log. A rule's atmosphere no longer takes the room over, and a rule with an atmosphere counts as automation that a change by hand holds off.
 
+- Four art clock faces. Words is a word clock: eleven letters by ten with the words of the time lit to the five minutes and a corner dot for each minute past. Split flap puts the hours, minutes and seconds on dim tiles with a hinge that flip over in 180 ms. Sun horizon shows today's arc of daylight for the show's place (worked out offline) with the sun or moon on it and the time underneath. Bauhaus is a Swiss poster: an oversized hour, a hairline cross, a quarter-circle hour wedge, a minute bar and a seconds sweep. Split flap and Bauhaus can go wide. Every face drops its faint marks in a bright room. Clocks now have live addresses: `/source/<id>/face`, `seconds`, `hours24`, `wide`, `glow` and `color/r|g|b|a`. Three new style packs: Horology, Cinema (warm tungsten with no blue) and Synthwave.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
