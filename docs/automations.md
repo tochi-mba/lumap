@@ -69,5 +69,11 @@ pack, one ambient piece, and the room pet's pose.
 
 Everything a rule changes in the show goes through the same checks as a person: in show mode a
 rule cannot change what the live show refuses, flashes and notices stay dark during a blackout,
-and an Atmosphere waits while a show holds the wall. A rule edited, added or switched while
+and an Atmosphere is sent as the `apply_atmosphere` command, so it is refused while a show has
+the room (a show running by itself, music playing, a cue fading or a list part way through)
+exactly as the companion's changes to the ambient scene are, and refused too while the room is
+taken over by hand until *Resume Auto*. The refusal is in the rule's trace and the command
+log. A rule's Atmosphere never takes the room over itself, and a rule with an Atmosphere counts
+as automation, so a person's change by hand holds it off. OSC, MCP and the phone can send the
+same command (`{"cmd": "apply_atmosphere", "preset": "Calm night"}`). A rule edited, added or switched while
 live is written to the show file a moment later, so the room keeps it after a restart.

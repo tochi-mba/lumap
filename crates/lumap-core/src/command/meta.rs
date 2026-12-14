@@ -188,6 +188,21 @@ impl Command {
                 auth_scope: AuthScope::ExternalControl,
                 camera_sensitive: false,
             },
+            Self::ApplyAtmosphere { preset } => CommandMeta {
+                id: "ambient.atmosphere",
+                title: "Apply atmosphere",
+                shortcut: None,
+                says: format!("put up the {preset} atmosphere"),
+                place: Some("Show"),
+                // As for the ambient pieces: allowed live (an always-on room is live all day),
+                // and the editor refuses it while a show has the room.
+                live_policy: LivePolicy::Allowed,
+                live_refusal: None,
+                undo_mode: UndoMode::Undoable,
+                risk: Risk::StageVisible,
+                auth_scope: AuthScope::ExternalControl,
+                camera_sensitive: false,
+            },
             Self::PlayRoomBreaker => CommandMeta {
                 id: "game.play_room_breaker",
                 title: "Play Room Breaker",

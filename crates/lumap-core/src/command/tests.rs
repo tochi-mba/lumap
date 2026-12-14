@@ -43,6 +43,34 @@ fn actor_scopes_and_policies_are_consistent() {
     assert_eq!(Command::Undo.meta().live_policy, LivePolicy::RefusedLive);
 }
 
+#[test]
+fn an_atmosphere_is_a_bus_command_any_controller_may_send() {
+    let cmd = Command::ApplyAtmosphere {
+        preset: "Calm night".into(),
+    };
+    let raw = serde_json::to_value(&cmd).unwrap();
+    assert_eq!(raw["cmd"], "apply_atmosphere");
+    assert_eq!(raw["preset"], "Calm night");
+    assert_eq!(serde_json::from_value::<Command>(raw).unwrap(), cmd);
+    let meta = cmd.meta();
+    assert_eq!(meta.id, "ambient.atmosphere");
+    assert!(meta.says.contains("Calm night"));
+    // The same policy as the ambient pieces the companion puts up: live, undoable, and for
+    // rules, OSC and the phone alike.
+    let piece = Command::AmbientSetPiece {
+        piece: None,
+        shows: None,
+        place: None,
+        visible: None,
+        day_parts: None,
+    }
+    .meta();
+    assert_eq!(meta.live_policy, piece.live_policy);
+    assert_eq!(meta.auth_scope, piece.auth_scope);
+    assert_eq!(meta.undo_mode, UndoMode::Undoable);
+    assert!(Actor::Rule.allows_scope(meta.auth_scope));
+}
+
 proptest! {
     #[test]
     fn proptest_command_envelope_round_trip(

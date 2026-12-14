@@ -362,6 +362,16 @@ impl Editor {
             Command::ToggleAmbient => {
                 let _ = self.ambient_toggle();
             }
+            Command::ApplyAtmosphere { preset } => {
+                let found = super::rules::find_atmosphere(&preset)
+                    .ok_or_else(|| format!("there is no atmosphere called \"{preset}\""))?;
+                // The bus takes the room over for a person after it runs (not for a rule), so
+                // the atmosphere itself does not.
+                if !self.apply_ambient_preset_by(found, false) {
+                    return Err(self.status.clone());
+                }
+                message = Some(self.status.clone());
+            }
             Command::PlayRoomBreaker => {
                 self.start_builtin_game();
             }
