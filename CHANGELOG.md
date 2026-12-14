@@ -100,6 +100,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - `/game/lightbar` from a game now holds the controller light only while the game runs. It never changes the show's Room Lamp settings or the undo history. `release` / `off` hands the light back; `black` holds it dark.
 
+- Seven room widgets: Audio scope (vinyl platter, radial, oscilloscope, VU meters) moving with the beat bus; Habit grid (twelve weeks of check-ins with streaks); Day agenda (typed events or a `.ics` file, a glowing now needle and NEXT UP); System HUD (CPU, memory, GPU or frame rate, disk or temperature as arcs with half a minute of history, read locally); Status tiles (six badges set from Home Assistant or a shortcut); Breath pacer (box, 4-7-8 and coherent breathing); Kinetic lyrics (`.lrc` lines in time with the song the computer is playing). Every widget gets a brightness cap (`/source/<id>/peak`), and the multi-look ones a mode (`/source/<id>/mode`). The phone remote's server takes `POST /api/widget/tile` and `POST /api/widget/habit`. The inspector gains a widget mode, a brightness cap and *Check in today*.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
