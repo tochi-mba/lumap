@@ -209,7 +209,7 @@ category, in this order: *Scenes* (21), *Illusions* (7 optical illusions that ho
 in the room), *Edges* (3), *Facade* (9), *Nature* (7), *Party* (3), *Romance* (2), *Seasonal* (3)
 and *Classic* (2).
 
-- **In the Library**, the *Looks* filter shows every category; the *All* view shows the first
+- In the **Library**, the *Looks* filter shows every category; the *All* view shows the first
   and *Show every look* unfolds the rest. Each tile has a small moving preview; hover for where
   it works best. Search
   finds a look by name, description or category.
