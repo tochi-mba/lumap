@@ -103,7 +103,7 @@ impl FileDialogs for NativeDialogs {
     }
     fn pick_text_file(&mut self) -> Option<PathBuf> {
         rfd::FileDialog::new()
-            .add_filter("text or markdown", &["txt", "md"])
+            .add_filter("text, calendar or lyrics", &["txt", "md", "ics", "lrc"])
             .pick_file()
     }
     fn pick_ffmpeg(&mut self) -> Option<PathBuf> {

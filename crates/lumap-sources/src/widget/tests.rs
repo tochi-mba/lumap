@@ -2,6 +2,9 @@
 
 use super::*;
 use crate::status::canvas::Canvas;
+use crate::{AudioPulse, FrameSource};
+use lumap_core::project::{Project, SourceKind};
+use std::sync::Arc;
 
 /// Pixels with any light at all.
 fn lit(frame: &Frame) -> usize {
