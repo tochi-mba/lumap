@@ -98,6 +98,7 @@ function renderAsk() {
   $('ask-readonly').hidden = off || !a.read_only;
   $('ask-input').disabled = off;
   $('ask-voice').disabled = off;
+  renderSecureOffer();
   $('ask-send').disabled = off || busy;
   document.querySelectorAll('#ask-chips button').forEach(btn => {
     btn.disabled = off || busy;
@@ -149,12 +150,27 @@ function askDecide(allow) {
   if (ask.pendingId) post('/remote/assistant/approve', { id: ask.pendingId, allow });
 }
 
+// Speech recognition works on a secure page only (https, or localhost). Chrome still has it on
+// plain http, where it fails at the first word, so the page asks the browser rather than the API.
+function voiceAllowed() {
+  return window.isSecureContext !== false;
+}
+
+// Over plain http, where lumap also serves the page over https, the Ask tab offers that page
+// instead of a Hold to talk that cannot work. The session cookie goes with it (same address).
+function renderSecureOffer() {
+  const port = Number(state.secure_port) || 0;
+  const offer = !voiceAllowed() && port > 0 && port < 65536;
+  $('ask-secure').hidden = !offer;
+  if (offer) $('ask-secure-link').setAttribute('href', `https://${location.hostname}:${port}/`);
+}
+
 // Hold to talk: speech becomes text in the box, and the person still presses Ask, because a
-// misheard sentence should not spend money. Browsers offer speech recognition on https and
-// localhost only; where it is missing the button stays hidden.
+// misheard sentence should not spend money. Where the browser has no speech recognition, or
+// the page is not secure, the button stays hidden.
 function bindVoice() {
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (typeof Recognition !== 'function') return;
+  if (typeof Recognition !== 'function' || !voiceAllowed()) return;
   const btn = $('ask-voice');
   btn.hidden = false;
   let listening = null;

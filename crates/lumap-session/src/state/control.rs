@@ -850,6 +850,8 @@ impl Editor {
                     today: lumap_sources::widget::habit::today(
                         &lumap_sources::widget::WidgetTime::now(0.0, 0.0),
                     ),
+                    // The server says where its https door is.
+                    secure_port: None,
                 });
             }
         }

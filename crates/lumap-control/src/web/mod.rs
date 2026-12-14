@@ -96,6 +96,10 @@ pub struct RemoteState {
     /// a date. Empty until the app says.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub today: String,
+    /// The port the same page is served on over https, while the secure door is open. The
+    /// server fills it in ([`RemoteServer::serve_secure`]); what the app publishes is ignored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secure_port: Option<u16>,
 }
 
 /// A running show's place, as the page's Pause button and position bar see it.
@@ -328,6 +332,7 @@ mod mcp_route;
 pub mod nics;
 pub mod roles;
 mod stream;
+pub mod tls;
 mod widget_routes;
 pub mod wire;
 use auth::RemoteAuth;
@@ -453,6 +458,8 @@ pub struct RemoteServer {
     rx: Receiver<RemoteCommand>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
+    /// The same server over https, once [`RemoteServer::serve_secure`] opened it.
+    secure: Option<tls::SecureDoor>,
 }
 
 impl std::fmt::Debug for RemoteServer {
@@ -691,7 +698,53 @@ impl RemoteServer {
             rx,
             stop,
             thread: Some(thread),
+            secure: None,
         })
+    }
+
+    /// Opens the secure door: the same page and API over https on `port` (`0` picks a free
+    /// one), with the certificate kept in `dir` (made there for this machine's addresses when
+    /// it is missing, out of date, or lacks one of them). Phones get *Hold to talk*, the Wake
+    /// Lock and the light sensor there. The addresses are the ones known now ([`lan_ip`] and
+    /// [`lan_interfaces`], which are listed in the background at first): open it again once
+    /// they are listed, or after a rescan, and the certificate is made again if one is new.
+    /// Returns the address and whether the certificate is new (phones warn about a new one
+    /// once).
+    pub fn serve_secure(
+        &mut self,
+        dir: &std::path::Path,
+        port: u16,
+    ) -> Result<(SocketAddr, bool), String> {
+        let names: Vec<String> = lan_interfaces()
+            .iter()
+            .map(|n| n.ip.to_string())
+            .chain(lan_ip().map(|ip| ip.to_string()))
+            .collect();
+        self.serve_secure_for(dir, port, &names)
+    }
+
+    /// [`Self::serve_secure`] with the addresses the certificate must name given (loopback and
+    /// `localhost` are always added).
+    pub fn serve_secure_for(
+        &mut self,
+        dir: &std::path::Path,
+        port: u16,
+        names: &[String],
+    ) -> Result<(SocketAddr, bool), String> {
+        // A door already open lets go of its port first, so it can be opened again on it.
+        self.secure = None;
+        let (cert, made) = tls::cert::load_or_make(dir, names, unix_secs())?;
+        let door = tls::SecureDoor::open(port, &cert, self.addr.port())?;
+        let addr = door.addr();
+        self.secure = Some(door);
+        self.publish((*self.hub.snapshot()).clone());
+        Ok((addr, made))
+    }
+
+    /// Where the secure door listens, while it is open.
+    #[must_use]
+    pub fn secure_addr(&self) -> Option<SocketAddr> {
+        self.secure.as_ref().map(tls::SecureDoor::addr)
     }
 
     /// Bound address.
@@ -716,7 +769,8 @@ impl RemoteServer {
 
     /// Publishes a new snapshot for the page. Open pages are sent what changed; publishing
     /// the same snapshot again sends nothing.
-    pub fn publish(&self, state: RemoteState) {
+    pub fn publish(&self, mut state: RemoteState) {
+        state.secure_port = self.secure_addr().map(|a| a.port());
         self.hub.publish(state);
     }
 

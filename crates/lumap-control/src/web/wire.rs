@@ -67,6 +67,7 @@ pub fn wire_state(state: &RemoteState, role: RemoteRole) -> Value {
             .filter(|_| role == RemoteRole::Full)
             .map_or(Value::Null, wire_assistant),
         "style_packs": if room { style_packs() } else { Value::Null },
+        "secure_port": state.secure_port,
     })
 }
 
@@ -395,6 +396,7 @@ mod tests {
                 "params",
                 "recording",
                 "role",
+                "secure_port",
                 "style_packs",
                 "transport"
             ],
@@ -497,7 +499,8 @@ mod tests {
     #[test]
     fn an_empty_state_has_every_key() {
         let wire = wire_state(&RemoteState::default(), RemoteRole::Full);
-        assert_eq!(wire.as_object().unwrap().len(), 12);
+        assert_eq!(wire.as_object().unwrap().len(), 13);
+        assert_eq!(wire["secure_port"], Value::Null, "no secure door, no port");
         assert_eq!(wire["ambient"], Value::Null);
         assert_eq!(wire["assistant"], Value::Null);
         assert_eq!(wire["current"], Value::Null);

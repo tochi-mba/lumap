@@ -27,6 +27,7 @@ const STREAMS = typeof EventSource === 'function';
 const state = {
   role: 'full', name: '', params: {}, cues: [], current: null, recording: false,
   transport: null, ambient: null, companion: null, game: null, assistant: null, style_packs: null,
+  secure_port: null,
 };
 const sync = {
   es: null, online: false, locked: false, retry: 0, retryTimer: null, watchdog: null,
@@ -336,6 +337,7 @@ function applyState(s) {
   state.game = s.game || null;
   state.assistant = s.assistant || null;
   state.style_packs = s.style_packs || null;
+  state.secure_port = s.secure_port || null;
   applyRole(s.role);
   watchRoomLight();
   render();
