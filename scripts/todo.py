@@ -11,7 +11,11 @@ once. The list is built so they never trip over each other:
   exclusive create, so two agents claiming the same task at the same moment cannot both win,
   and every worktree on this machine sees it at once.
 * `list` shows the tasks on `main` as well as the ones this branch adds, so an agent on an
-  old branch still sees what was added since; a task deleted on `main` is done.
+  old branch still sees what was added since; a task deleted on `main` is done. `main` is
+  `origin/main` when the clone has one (a local `main` nobody pulls goes stale), and a task
+  another unmerged branch deletes is shown as being finished there.
+* A claim ends by itself: when its branch is merged or gone, when its worktree is gone, when
+  its task is done, or after a week.
 
 Run `python scripts/todo.py --help`. Standard library only.
 """
@@ -30,12 +34,15 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-STATUSES = ("open", "blocked")
+# `later` is parked: on the list so it is not forgotten, never handed out until someone sets it
+# back to `open`.
+STATUSES = ("open", "blocked", "later")
 FIELDS = ("id", "title", "status", "priority", "area", "files", "depends", "added")
 REQUIRED = ("id", "title", "status", "priority", "area", "added")
 LISTS = ("files", "depends")
 ID = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 MAIN = "main"
+REMOTE_MAIN = "origin/main"
 # A claim whose worktree is gone, or older than this, is stale: shown as such and free to take.
 STALE_DAYS = 7
 
@@ -69,6 +76,35 @@ def git(root: Path, *args: str, check: bool = True) -> str:
     if check and done.returncode != 0:
         raise TodoError(f"git {' '.join(args)}: {done.stderr.strip()}")
     return done.stdout if done.returncode == 0 else ""
+
+
+def git_ok(root: Path, *args: str) -> bool:
+    return subprocess.run(["git", *args], cwd=root, capture_output=True).returncode == 0
+
+
+def rev(root: Path, name: str) -> str:
+    """The commit `name` points at, or nothing when there is no such ref."""
+    return git(root, "rev-parse", "--verify", "--quiet", f"{name}^{{commit}}", check=False).strip()
+
+
+@functools.lru_cache(maxsize=None)
+def base_ref(root: Path) -> str | None:
+    """What "main" is here: `$LUMAP_TODO_BASE`, else `origin/main`, else the local `main`.
+
+    A worktree clone rarely pulls its local `main`, so the one fetched from the remote is the
+    truth; the local one wins only when it is ahead (commits made on it and not pushed yet)."""
+    chosen = os.environ.get("LUMAP_TODO_BASE")
+    if chosen:
+        if not rev(root, chosen):
+            raise TodoError(f"LUMAP_TODO_BASE is {chosen}, which is not a branch here")
+        return chosen
+    local, remote = rev(root, MAIN), rev(root, REMOTE_MAIN)
+    if local and remote:
+        ahead = git_ok(root, "merge-base", "--is-ancestor", remote, local)
+        return MAIN if ahead else REMOTE_MAIN
+    if remote:
+        return REMOTE_MAIN
+    return MAIN if local else None
 
 
 def repo_root(start: Path) -> Path:
@@ -187,17 +223,13 @@ def tasks_here(root: Path) -> dict[str, Task]:
     return out
 
 
-@functools.lru_cache(maxsize=None)
-def has_main(root: Path) -> bool:
-    return bool(git(root, "rev-parse", "--verify", "--quiet", MAIN, check=False))
-
-
 def tasks_on_main(root: Path) -> dict[str, Task]:
-    if not has_main(root):
+    base = base_ref(root)
+    if base is None:
         return {}
     names = [
         n
-        for n in git(root, "ls-tree", "--name-only", MAIN, "todo/").split()
+        for n in git(root, "ls-tree", "--name-only", base, "todo/").split()
         if n.endswith(".md") and not n.endswith("README.md")
     ]
     if not names:
@@ -206,7 +238,7 @@ def tasks_on_main(root: Path) -> dict[str, Task]:
     done = subprocess.run(
         ["git", "cat-file", "--batch"],
         cwd=root,
-        input="".join(f"{MAIN}:{n}\n" for n in names).encode(),
+        input="".join(f"{base}:{n}\n" for n in names).encode(),
         capture_output=True,
         check=True,
     )
@@ -228,10 +260,37 @@ def finished_on_main(root: Path, task_id: str) -> bool:
 
 def finished(root: Path) -> set[str]:
     """The tasks `main` once had and deleted, in one look at its history."""
-    if not has_main(root):
+    base = base_ref(root)
+    if base is None:
         return set()
-    log = git(root, "log", MAIN, "--no-renames", "--diff-filter=D", "--name-only", "--format=", "--", "todo/")
+    log = git(
+        root, "log", base, "--no-renames", "--diff-filter=D", "--name-only", "--format=", "--", "todo/"
+    )
     return {Path(n).stem for n in log.split() if n.endswith(".md")}
+
+
+def finishing(root: Path) -> dict[str, str]:
+    """Tasks a branch that is not merged yet has deleted: task id -> that branch.
+
+    This is how work in another clone (another machine, the cloud) shows here: its claim cannot
+    be seen, its pushed branch can. This checkout's own branch is left out."""
+    base = base_ref(root)
+    if base is None:
+        return {}
+    # One look at every commit that is on some branch and not on `main` or here: the ones
+    # that delete a task file, each with the branch it was reached from.
+    log = git(
+        root, "log", "--no-renames", "--diff-filter=D", "--name-only", "--source", "--format=@%S",
+        "--branches", "--remotes", "--not", base, "HEAD", "--", "todo/", check=False,
+    )
+    out: dict[str, str] = {}
+    branch = ""
+    for line in log.splitlines():
+        if line.startswith("@"):
+            branch = re.sub(r"^(refs/)?(heads/|remotes/)?", "", line[1:])
+        elif line.endswith(".md"):
+            out.setdefault(Path(line).stem, branch)
+    return out
 
 
 def all_tasks(root: Path) -> dict[str, Task]:
@@ -266,17 +325,65 @@ def read_claim_at(path: Path) -> dict | None:
         return {"owner": "?", "stale": True}
 
 
-def stale(claim: dict, now: dt.datetime) -> bool:
+def branch_tips(root: Path) -> dict[str, tuple[str, bool]]:
+    """Every local branch: its commit, and whether `main` has all of it."""
+    listed = git(root, "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")
+    tips = dict(reversed(line.split(" ", 1)) for line in listed.splitlines())
+    base = base_ref(root)
+    merged = (
+        set(git(root, "for-each-ref", "--format=%(refname:short)", f"--merged={base}", "refs/heads").split("\n"))
+        if base
+        else set()
+    )
+    return {name: (tip, name in merged) for name, tip in tips.items()}
+
+
+def stale(claim: dict, now: dt.datetime, root: Path | None = None) -> bool:
+    return stale_why(claim, now, root) is not None
+
+
+def stale_why(
+    claim: dict,
+    now: dt.datetime,
+    root: Path | None = None,
+    tips: dict[str, tuple[str, bool]] | None = None,
+) -> str | None:
+    """Why a claim no longer holds its task, or None while it does. With `root`, git is asked
+    too: a claim whose branch is gone, or has been merged since the claim, is over. `tips` is
+    `branch_tips(root)` when the caller has many claims to look at."""
     if claim.get("stale"):
-        return True
+        return "it cannot be read"
     worktree = claim.get("worktree")
     if worktree and not Path(worktree).exists():
-        return True
+        return "its worktree is gone"
     try:
         at = dt.datetime.fromisoformat(claim["at"])
     except (KeyError, ValueError, TypeError):
-        return True
-    return now - at > dt.timedelta(days=STALE_DAYS)
+        return "it has no time"
+    if now - at > dt.timedelta(days=STALE_DAYS):
+        return f"older than {STALE_DAYS} days"
+    branch = claim.get("branch")
+    if root is None or not branch or branch == MAIN:
+        return None
+    tip, merged = (tips if tips is not None else branch_tips(root)).get(branch, ("", False))
+    if not tip:
+        return "its branch is gone"
+    if merged and moved(root, claim, tip, at):
+        return "its branch is merged"
+    return None
+
+
+def moved(root: Path, claim: dict, tip: str, at: dt.datetime) -> bool:
+    """True when the branch has had work since the claim was made. A branch just cut from
+    `main` is "merged" too, and its claim must hold until it has commits of its own."""
+    head = claim.get("head")
+    if head:
+        return tip != head
+    # A claim from before `head` was written down: go by the time of the branch's last commit.
+    try:
+        return dt.datetime.fromisoformat(git(root, "show", "-s", "--format=%cI", tip).strip()) > at
+    except (TodoError, ValueError):
+        return False
 
 
 def take(root: Path, task_id: str, owner: str, now: dt.datetime) -> dict:
@@ -287,6 +394,10 @@ def take(root: Path, task_id: str, owner: str, now: dt.datetime) -> dict:
     task = tasks[task_id]
     if task.status == "blocked":
         raise TodoError(f"{task_id} is blocked: read it first (`todo.py show {task_id}`)")
+    if task.status == "later":
+        raise TodoError(
+            f"{task_id} is for later: `todo.py set {task_id} --status open` when it is wanted"
+        )
     waiting = [d for d in task.depends if d in tasks]
     if waiting:
         raise TodoError(f"{task_id} waits for {', '.join(waiting)}")
@@ -298,6 +409,7 @@ def take(root: Path, task_id: str, owner: str, now: dt.datetime) -> dict:
         "owner": owner,
         "branch": git(root, "branch", "--show-current", check=False).strip(),
         "worktree": str(root),
+        "head": rev(root, "HEAD"),
         "at": now.isoformat(timespec="seconds"),
     }
     # The claim is written whole to a file of its own, then linked into place: the link fails
@@ -308,7 +420,7 @@ def take(root: Path, task_id: str, owner: str, now: dt.datetime) -> dict:
         if place(mine, path):
             return record
         held = read_claim(root, task_id) or {}
-        if stale(held, now) and take_over(folder, task_id, path, mine, now):
+        if stale(held, now, root) and take_over(root, task_id, path, mine, now):
             return record
         held = read_claim(root, task_id) or {}
         raise TodoError(
@@ -332,10 +444,10 @@ def place(mine: Path, path: Path) -> bool:
 LOCK_SECONDS = 30
 
 
-def take_over(folder: Path, task_id: str, path: Path, mine: Path, now: dt.datetime) -> bool:
+def take_over(root: Path, task_id: str, path: Path, mine: Path, now: dt.datetime) -> bool:
     """Replaces a stale claim with `mine`, one agent at a time: two agents that both found it
     stale cannot both win, as the second finds the first's fresh claim once it has the lock."""
-    lock = folder / f".{task_id}.lock"
+    lock = path.parent / f".{task_id}.lock"
     try:
         os.close(os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
     except FileExistsError:
@@ -346,10 +458,10 @@ def take_over(folder: Path, task_id: str, path: Path, mine: Path, now: dt.dateti
         if age < LOCK_SECONDS:
             return False
         lock.unlink(missing_ok=True)
-        return take_over(folder, task_id, path, mine, now)
+        return take_over(root, task_id, path, mine, now)
     try:
         held = read_claim_at(path)
-        if held is not None and not stale(held, now):
+        if held is not None and not stale(held, now, root):
             return False
         path.unlink(missing_ok=True)
         return place(mine, path)
@@ -381,36 +493,62 @@ def ordered(tasks: dict[str, Task]) -> list[Task]:
     return sorted(tasks.values(), key=lambda t: (t.priority, t.added, t.id))
 
 
-def free(root: Path, t: Task, tasks: dict[str, Task], now: dt.datetime) -> bool:
-    if t.status != "open" or any(d in tasks for d in t.depends):
-        return False
+def waiting(t: Task, tasks: dict[str, Task]) -> list[str]:
+    return [d for d in t.depends if d in tasks]
+
+
+def state_of(
+    root: Path,
+    t: Task,
+    tasks: dict[str, Task],
+    elsewhere: dict[str, str],
+    tips: dict[str, tuple[str, bool]],
+    now: dt.datetime,
+) -> tuple[str, str]:
+    """What to say about a task, and its kind: free, taken, waiting, or its status."""
     held = read_claim(root, t.id)
-    return held is None or stale(held, now)
+    why = stale_why(held, now, root, tips) if held else None
+    if held and why is None:
+        return f"taken by {held.get('owner')}", "taken"
+    if t.id in elsewhere:
+        return f"being finished on {elsewhere[t.id]}", "taken"
+    waits = waiting(t, tasks)
+    if waits:
+        return f"waits for {', '.join(waits)}", "waiting"
+    if t.status != "open":
+        return t.status, t.status
+    if held:
+        return f"stale claim by {held.get('owner')} ({why})", "free"
+    return "open", "free"
 
 
 def cmd_list(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
     tasks = all_tasks(root)
+    elsewhere, tips = finishing(root), branch_tips(root)
+    me = args.owner or default_owner(root)
     rows = []
     for t in ordered(tasks):
+        state, kind = state_of(root, t, tasks, elsewhere, tips, now)
         if args.area and t.area != args.area:
             continue
-        if args.free and not free(root, t, tasks, now):
+        if args.free and kind != "free":
             continue
-        held = read_claim(root, t.id)
-        state = t.status
-        if held:
-            state = ("stale claim by " if stale(held, now) else "taken by ") + str(
-                held.get("owner")
-            )
-        rows.append((t, state))
+        if args.mine and state != f"taken by {me}":
+            continue
+        rows.append((t, state, kind))
     if args.json:
-        print(json.dumps([{**t.__dict__, "state": s} for t, s in rows], indent=2))
+        print(json.dumps([{**t.__dict__, "state": s, "kind": k} for t, s, k in rows], indent=2))
         return 0
     if not rows:
         print("nothing to do")
-    for t, state in rows:
+        return 0
+    for t, state, _ in rows:
         new = " (new on this branch)" if t.source == "branch" else ""
         print(f"P{t.priority}  {t.id:<40} [{t.area}] {state}{new}\n    {t.title}")
+    counts: dict[str, int] = {}
+    for _, _, kind in rows:
+        counts[kind] = counts.get(kind, 0) + 1
+    print(f"{len(rows)} tasks: " + ", ".join(f"{n} {k}" for k, n in counts.items()))
     return 0
 
 
@@ -422,7 +560,11 @@ def cmd_show(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
     print(render(t), end="")
     held = read_claim(root, t.id)
     if held:
-        print(f"\nclaim: {json.dumps(held)}{' (stale)' if stale(held, now) else ''}")
+        why = stale_why(held, now, root)
+        print(f"\nclaim: {json.dumps(held)}{f' (stale: {why})' if why else ''}")
+    branch = finishing(root).get(t.id)
+    if branch:
+        print(f"\nbeing finished on {branch}, which is not merged yet")
     return 0
 
 
@@ -455,13 +597,19 @@ def cmd_add(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
 def cmd_claim(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
     record = take(root, args.id, args.owner or default_owner(root), now)
     print(f"claimed {args.id} for {record['owner']}")
+    branch = finishing(root).get(args.id)
+    if branch:
+        print(f"note: {branch} already deletes this task and is not merged yet: look there first")
     return 0
 
 
 def cmd_next(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
     tasks = all_tasks(root)
+    elsewhere, tips = finishing(root), branch_tips(root)
     for t in ordered(tasks):
-        if (args.area and t.area != args.area) or not free(root, t, tasks, now):
+        if args.area and t.area != args.area:
+            continue
+        if state_of(root, t, tasks, elsewhere, tips, now)[1] != "free":
             continue
         if args.claim:
             try:
@@ -503,6 +651,82 @@ def cmd_done(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
     return 0
 
 
+def task_here(root: Path, task_id: str) -> tuple[Path, Task]:
+    path = root / "todo" / f"{task_id}.md"
+    if not path.exists():
+        raise TodoError(f"todo/{task_id}.md is not in this checkout")
+    return path, parse(path.read_text(encoding="utf-8"), f"todo/{task_id}.md")
+
+
+def write_task(path: Path, task: Task) -> None:
+    problems = problems_of(task, f"todo/{path.name}")
+    if problems:
+        raise TodoError("; ".join(problems))
+    path.write_text(render(task), encoding="utf-8", newline="\n")
+
+
+def cmd_set(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    path, task = task_here(root, args.id)
+    changes = {
+        k: getattr(args, k) for k in ("priority", "status", "area", "title") if getattr(args, k)
+    }
+    if not changes:
+        raise TodoError("nothing to set: --priority, --status, --area or --title")
+    for key, value in changes.items():
+        setattr(task, key, value)
+    write_task(path, task)
+    said = ", ".join(f"{k} {v}" for k, v in changes.items())
+    print(f"todo/{args.id}.md: {said}: commit it with your change")
+    return 0
+
+
+def cmd_note(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    path, task = task_here(root, args.id)
+    who = args.owner or default_owner(root)
+    task.body += f"\n\nNote ({now.date().isoformat()}, {who}): {args.text.strip()}"
+    write_task(path, task)
+    print(f"todo/{args.id}.md: note added: commit it with your change")
+    return 0
+
+
+def cmd_prune(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    """Deletes the claims that hold nothing: their task is done, or they are stale."""
+    # A claim on a task that is not on this branch is not an orphan: another branch may have
+    # added the task. Only a task `main` has deleted is done for sure.
+    done, tips = finished(root), branch_tips(root)
+    folder = claims_dir(root)
+    gone = 0
+    for path in sorted(folder.glob("*.json")) if folder.is_dir() else []:
+        held = read_claim_at(path) or {}
+        why = "its task is done" if path.stem in done else stale_why(held, now, root, tips)
+        if why is None:
+            continue
+        gone += 1
+        print(f"{'would drop' if args.dry_run else 'dropped'} {path.stem} ({held.get('owner', '?')}): {why}")
+        if not args.dry_run:
+            path.unlink(missing_ok=True)
+    if not gone:
+        print("no claims to drop")
+    return 0
+
+
+def cmd_areas(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    counts: dict[str, int] = {}
+    for t in all_tasks(root).values():
+        counts[t.area] = counts.get(t.area, 0) + 1
+    for area, n in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])):
+        print(f"{n:>3}  {area}")
+    return 0
+
+
+def cmd_sync(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
+    """Fetches `main` from the remote, so the list is the one everybody else sees."""
+    git(root, "fetch", "--quiet", "origin", MAIN)
+    base_ref.cache_clear()
+    print(f"the list is read from {base_ref(root)} ({len(tasks_on_main(root))} tasks there)")
+    return 0
+
+
 def cmd_check(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
     problems = []
     tasks = {}
@@ -520,6 +744,11 @@ def cmd_check(root: Path, args: argparse.Namespace, now: dt.datetime) -> int:
         for f in t.files:
             if not (root / f).exists():
                 problems.append(f"todo/{t.id}.md: {f} does not exist")
+    # `control` and `controls` filter as two areas and mean one: say so before both stick.
+    areas = {t.area for t in tasks.values()}
+    for a in sorted(areas):
+        if a + "s" in areas:
+            problems.append(f"todo/: areas {a} and {a}s are both used: choose one")
     for p in problems:
         print(p, file=sys.stderr)
     if problems:
@@ -536,6 +765,11 @@ COMMANDS = {
     "next": cmd_next,
     "release": cmd_release,
     "done": cmd_done,
+    "set": cmd_set,
+    "note": cmd_note,
+    "prune": cmd_prune,
+    "areas": cmd_areas,
+    "sync": cmd_sync,
     "check": cmd_check,
 }
 
@@ -547,6 +781,8 @@ def parser() -> argparse.ArgumentParser:
     s = sub.add_parser("list", help="the tasks, first things first, and who has them")
     s.add_argument("--area")
     s.add_argument("--free", action="store_true", help="only tasks free to take")
+    s.add_argument("--mine", action="store_true", help="only tasks you hold")
+    s.add_argument("--owner", help="who --mine means; default: $LUMAP_TODO_OWNER, else the branch")
     s.add_argument("--json", action="store_true")
     s = sub.add_parser("show", help="one task in full")
     s.add_argument("id")
@@ -570,6 +806,20 @@ def parser() -> argparse.ArgumentParser:
     s.add_argument("--owner")
     s = sub.add_parser("done", help="delete a finished task's file and its claim")
     s.add_argument("id")
+    s = sub.add_parser("set", help="change a task's priority, status, area or title")
+    s.add_argument("id")
+    s.add_argument("--priority", type=int)
+    s.add_argument("--status", choices=STATUSES)
+    s.add_argument("--area")
+    s.add_argument("--title")
+    s = sub.add_parser("note", help="add a dated note to a task: what you learned, where you stopped")
+    s.add_argument("id")
+    s.add_argument("text")
+    s.add_argument("--owner")
+    s = sub.add_parser("prune", help="drop the claims whose task is done or that are stale")
+    s.add_argument("--dry-run", action="store_true")
+    sub.add_parser("areas", help="the areas in use, and how many tasks each has")
+    sub.add_parser("sync", help="fetch main from the remote, so the list is current")
     sub.add_parser("check", help="check every task file (CI runs this)")
     return p
 

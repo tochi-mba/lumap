@@ -18,6 +18,12 @@ guide is `docs/manual.md`.
 the task's file (`todo.py done <id>`) in the change that finishes it, and `add` work you find
 and will not do now. `todo.py check` is part of `cargo xtask ci`.
 
+The list is read from `origin/main` (`todo.py sync` fetches it first). A claim ends by itself
+once its branch is merged or gone, and a task another unmerged branch already deletes shows as
+`being finished on <branch>`. Work that is wanted but not now is `set <id> --status later`,
+never deleted; `note <id> "..."` leaves what you learned on a task you give back. Keep a task
+to what one change can finish: split a bigger one.
+
 ## Layout
 
 - `crates/lumap-core/`: pure geometry (homographies, corner-pin quads, bicubic Bezier meshes),

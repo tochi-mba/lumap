@@ -3,7 +3,7 @@ id: remote-style-pack-list-from-the-core
 title: The phone remote's style pack menu lists every pack the core has
 status: open
 priority: 3
-area: control
+area: remote
 files: [crates/lumap-control/assets/remote.html, crates/lumap-control/src/web/wire.rs]
 depends: []
 added: 2026-12-14

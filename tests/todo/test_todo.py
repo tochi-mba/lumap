@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
@@ -283,6 +284,184 @@ class Checking(Repo):
         self.assertFalse(todo.finished_on_main(self.root, "first"))
         code, _, err = self.run_todo("list", where=self.tmp)
         self.assertEqual(code, 1, "not a repository")
+
+
+class Remote(Repo):
+    """The list is the remote's `main`, not a local `main` nobody pulls."""
+
+    def clone(self) -> Path:
+        clone = self.tmp / "clone"
+        sh(self.tmp, "clone", "-q", str(self.root), str(clone))
+        sh(clone, "config", "user.email", "t@example.com")
+        sh(clone, "config", "user.name", "t")
+        sh(clone, "config", "commit.gpgsign", "false")
+        return clone
+
+    def test_the_list_is_read_from_origin_main_and_sync_fetches_it(self) -> None:
+        clone = self.clone()
+        self.write("third", task_text("third"))
+        (self.root / "todo" / "first.md").unlink()
+        self.commit("third added, first done")
+        sh(clone, "fetch", "-q", "origin")
+        self.assertEqual(todo.base_ref(clone), "origin/main")
+        _, out, _ = self.run_todo("list", where=clone)
+        self.assertIn("third", out, "on origin/main, though the local main is behind")
+        self.assertNotIn("first", out, "done on origin/main")
+        self.assertNotIn("new on this branch", out)
+        self.write("fourth", task_text("fourth"))
+        self.commit("fourth added")
+        code, out, _ = self.run_todo("sync", where=clone)
+        self.assertEqual(code, 0)
+        self.assertIn("origin/main (3 tasks there)", out)
+        _, out, _ = self.run_todo("list", where=clone)
+        self.assertIn("fourth", out)
+
+    def test_a_local_main_that_is_ahead_wins_and_the_base_can_be_named(self) -> None:
+        clone = self.clone()
+        self.write("local", task_text("local"), where=clone)
+        self.commit("not pushed yet", where=clone)
+        self.assertEqual(todo.base_ref(clone), "main")
+        todo.base_ref.cache_clear()
+        with unittest.mock.patch.dict(os.environ, {"LUMAP_TODO_BASE": "origin/main"}):
+            self.assertEqual(todo.base_ref(clone), "origin/main")
+        todo.base_ref.cache_clear()
+        with unittest.mock.patch.dict(os.environ, {"LUMAP_TODO_BASE": "nowhere"}):
+            code, _, err = self.run_todo("list", where=clone)
+        self.assertEqual(code, 1)
+        self.assertIn("LUMAP_TODO_BASE", err)
+        todo.base_ref.cache_clear()
+        # No remote at all: sync says so.
+        self.assertEqual(self.run_todo("sync")[0], 1)
+
+
+class ClaimsEnd(Repo):
+    """A claim ends by itself when git shows its work is over."""
+
+    def test_a_claim_holds_on_a_new_branch_and_ends_once_the_branch_is_merged(self) -> None:
+        self.assertEqual(self.run_todo("claim", "second", "--owner", "ana", where=self.other)[0], 0)
+        _, out, _ = self.run_todo("list")
+        self.assertIn("taken by ana", out, "a branch just cut from main has not been merged")
+        (self.other / "work.txt").write_text("work\n")
+        self.commit("work", where=self.other)
+        _, out, _ = self.run_todo("list")
+        self.assertIn("taken by ana", out, "work main does not have yet")
+        sh(self.root, "merge", "-q", "work")
+        _, out, _ = self.run_todo("list")
+        self.assertIn("stale claim by ana (its branch is merged)", out)
+        _, out, _ = self.run_todo("show", "second")
+        self.assertIn("(stale: its branch is merged)", out)
+        self.assertEqual(self.run_todo("claim", "second", "--owner", "bo")[0], 0)
+
+    def test_a_claim_ends_when_its_branch_is_gone(self) -> None:
+        self.run_todo("claim", "second", "--owner", "ana", where=self.other)
+        sh(self.other, "checkout", "-q", "--detach")
+        sh(self.root, "branch", "-q", "-D", "work")
+        _, out, _ = self.run_todo("list")
+        self.assertIn("stale claim by ana (its branch is gone)", out)
+
+    def test_an_old_claim_without_a_head_goes_by_the_time_of_the_last_commit(self) -> None:
+        real = dt.datetime.now(dt.timezone.utc)
+        claim = {"owner": "old", "branch": "work", "worktree": str(self.other)}
+        before = {**claim, "at": (real - dt.timedelta(hours=1)).isoformat(timespec="seconds")}
+        after = {**claim, "at": (real + dt.timedelta(hours=1)).isoformat(timespec="seconds")}
+        self.assertEqual(todo.stale_why(before, real, self.root), "its branch is merged")
+        self.assertIsNone(todo.stale_why(after, real, self.root), "nothing committed since")
+        self.assertIsNone(todo.stale_why(before, real), "without a repository only time counts")
+
+    def test_prune_drops_claims_on_done_tasks_and_stale_ones_only(self) -> None:
+        self.run_todo("claim", "first", "--owner", "ana")
+        self.run_todo("claim", "second", "--owner", "bo")
+        self.assertIn("no claims to drop", self.run_todo("prune")[1])
+        (self.root / "todo" / "first.md").unlink()
+        self.commit("first done, its claim left behind")
+        claims = todo.claims_dir(self.root)
+        # A task another branch added is not on this one: its claim is not ours to drop.
+        (claims / "elsewhere.json").write_text(
+            '{"owner": "cy", "at": "%s"}' % NOW.isoformat(timespec="seconds")
+        )
+        _, out, _ = self.run_todo("prune", "--dry-run")
+        self.assertIn("would drop first (ana): its task is done", out)
+        self.assertTrue((claims / "first.json").exists())
+        _, out, _ = self.run_todo("prune")
+        self.assertIn("dropped first (ana)", out)
+        self.assertEqual(
+            sorted(p.name for p in claims.iterdir()), ["elsewhere.json", "second.json"]
+        )
+        _, out, _ = self.run_todo("prune", now=NOW + dt.timedelta(days=30))
+        self.assertIn("dropped second (bo): older than 7 days", out)
+
+
+class Elsewhere(Repo):
+    def test_a_task_an_unmerged_branch_deletes_is_being_finished_there(self) -> None:
+        self.assertEqual(self.run_todo("done", "first", where=self.other)[0], 0)
+        self.commit("first done on work", where=self.other)
+        _, out, _ = self.run_todo("list")
+        self.assertIn("being finished on work", out)
+        _, out, _ = self.run_todo("list", "--free")
+        self.assertNotIn("first", out)
+        _, out, _ = self.run_todo("show", "first")
+        self.assertIn("being finished on work, which is not merged yet", out)
+        _, out, _ = self.run_todo("next")
+        self.assertIn("id: second", out, "the first one is someone's already")
+        # It can still be taken by name, with a word of warning.
+        code, out, _ = self.run_todo("claim", "first", "--owner", "bo")
+        self.assertEqual(code, 0)
+        self.assertIn("work already deletes this task", out)
+        # The branch that does the work does not see its own deletion as someone else's.
+        _, out, _ = self.run_todo("list", where=self.other)
+        self.assertNotIn("being finished", out)
+
+
+class States(Repo):
+    def test_list_says_what_a_task_waits_for_and_counts(self) -> None:
+        self.write("after", task_text("after", depends="first"))
+        self.write("parked", task_text("parked", status="later"))
+        self.run_todo("claim", "second", "--owner", "ana")
+        _, out, _ = self.run_todo("list")
+        self.assertIn("waits for first", out)
+        self.assertIn("[lab] later", out)
+        self.assertIn("4 tasks: 1 free, 1 waiting, 1 later, 1 taken", out)
+        _, out, _ = self.run_todo("list", "--json")
+        self.assertIn('"kind": "waiting"', out)
+        _, out, _ = self.run_todo("list", "--mine", "--owner", "ana")
+        self.assertIn("second", out)
+        self.assertNotIn("first", out)
+        self.assertIn("nothing to do", self.run_todo("list", "--mine", "--owner", "bo")[1])
+
+    def test_a_task_for_later_is_not_handed_out_until_it_is_opened(self) -> None:
+        self.write("parked", task_text("parked", status="later", priority=1))
+        code, _, err = self.run_todo("claim", "parked")
+        self.assertEqual(code, 1)
+        self.assertIn("for later", err)
+        _, out, _ = self.run_todo("list", "--free")
+        self.assertNotIn("parked", out)
+        self.assertEqual(self.run_todo("set", "parked", "--status", "open")[0], 0)
+        self.assertEqual(self.run_todo("claim", "parked", "--owner", "ana")[0], 0)
+
+    def test_set_and_note_rewrite_the_task_file(self) -> None:
+        code, out, _ = self.run_todo("set", "second", "--priority", "1", "--area", "site", "--title", "New")
+        self.assertEqual(code, 0)
+        self.assertIn("priority 1, area site, title New", out)
+        task = todo.parse((self.root / "todo" / "second.md").read_text(), "todo/second.md")
+        self.assertEqual((task.priority, task.area, task.title), (1, "site", "New"))
+        self.assertIn("nothing to set", self.run_todo("set", "second")[2])
+        self.assertIn("priority is", self.run_todo("set", "second", "--priority", "9")[2])
+        self.assertIn("not in this checkout", self.run_todo("set", "nope", "--priority", "1")[2])
+        code, _, _ = self.run_todo("note", "second", "Stopped at the parser.", "--owner", "ana")
+        self.assertEqual(code, 0)
+        text = (self.root / "todo" / "second.md").read_text()
+        self.assertIn("What is wanted", text)
+        self.assertTrue(text.endswith("Note (2026-12-08, ana): Stopped at the parser.\n"))
+        self.assertIn("ASCII", self.run_todo("note", "second", "caf\u00e9")[2])
+        self.assertEqual(self.run_todo("check")[0], 0)
+
+    def test_areas_are_counted_and_near_twins_are_refused(self) -> None:
+        _, out, _ = self.run_todo("areas")
+        self.assertIn("2  lab", out)
+        self.write("twin", task_text("twin").replace("area: lab", "area: labs"))
+        code, _, err = self.run_todo("check")
+        self.assertEqual(code, 1)
+        self.assertIn("areas lab and labs are both used", err)
 
 
 if __name__ == "__main__":

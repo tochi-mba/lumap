@@ -6,6 +6,16 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ## [Unreleased]
 
+### Changed
+- **The to-do list knows more by itself.** `scripts/todo.py` reads the list from `origin/main`
+  (`sync` fetches it) instead of a local `main` that went stale, so finished tasks stop showing
+  as open. A claim ends by itself once its branch is merged or gone, `prune` drops the ones left
+  behind, and a task that another unmerged branch already deletes shows as `being finished on
+  <branch>`, which is how work in the cloud or on another machine is seen. `list` says what a
+  task waits for and counts each state, `list --mine` shows what you hold, a new `later` status
+  parks a task that `next` must not hand out, `set` changes a priority, status, area or title,
+  `note` leaves a dated line on a task, and `check` refuses near-twin areas.
+
 ## [0.13.0] - 2026-12-13
 
 ### Added
