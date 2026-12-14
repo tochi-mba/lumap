@@ -7,6 +7,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 ## [Unreleased]
 
 ### Changed
+
+- Suggest blends in Rig's right panel is greyed out until two projectors are placed, and says why.
 - **The to-do list knows more by itself.** `scripts/todo.py` reads the list from `origin/main`
   (`sync` fetches it) instead of a local `main` that went stale, so finished tasks stop showing
   as open. A claim ends by itself once its branch is merged or gone, `prune` drops the ones left
@@ -18,11 +20,19 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Added
 
+- The room effect's Tint, paint's Colour and the room edges' Line colour have the colour right-click menu: Reset colour (back to white, one undo step) and Copy colour's OSC paths.
+
 - Every extra camera has its own Rotate, Mirror, live picture and measured lag in Setup. Scans with several cameras pace each camera by its own measured lag, take the median of several frames, and turn careful together; Pre-Flight wakes the extra cameras.
 - *Place by light* lights the main camera's blind spots and judges the new camera from a real check. Walkaround refuses a photo from the same spot, scans from a new spot, fuses the spots and saves them with the show.
 - Action camera Wi-Fi in Setup and the Studio lists adapters and cameras and joins only on a click, after saying what it cuts off.
 
 ### Fixed
+
+- Every colour picker's copy button now shows a small clipboard instead of an empty box.
+
+- A Stage dock card can be picked up by its lower edge: the card row's scroll bar sits under the cards instead of over them.
+
+- Removing one of Mote's waypoints or resetting its path no longer leaves its leaps on the wrong stretch: it keeps leaping between ledges, not along them.
 
 - The top bar's controls no longer draw over the workspace tabs. Master, Ambient sound, Ctrl+K and the rest appear only when there is really room left for them, where a recording pill, Push to wall or a long projector name used to push them onto Interactive and Perform.
 
