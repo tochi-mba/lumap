@@ -47,11 +47,6 @@ impl Command<Project> for SetGame {
     }
 }
 
-/// Resolution the built-in Room Breaker arcade engine renders at.
-const ARCADE_WIDTH: u32 = 960;
-/// Height the built-in Room Breaker arcade engine renders at.
-const ARCADE_HEIGHT: u32 = 540;
-
 /// Current lifecycle phase of Game Mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GamePhase {
@@ -80,13 +75,22 @@ pub struct GameStanding {
     pub builtin_active: bool,
 }
 
-/// Live [`FrameSource`] rendering [`RoomBreaker`] over pure `#000000` black.
-/// Uses a 3-slot frame ring so consecutive frames always carry distinct `Arc` pointers
-/// (triggering GPU texture upload) without per-frame heap allocations after warmup.
+/// Live [`FrameSource`] rendering [`RoomBreaker`] over pure `#000000` black, at the size the
+/// game asks for: as wide for its height as what it is shown on (the stage, or the one surface
+/// it was given), so nothing is stretched on a stage of two projectors.
+///
+/// The game is drawn once for each change in it (a step or a restart), however often the
+/// frame is asked for: asked again with nothing changed, the same frame comes back. A changed
+/// picture is drawn into the next slot of a 3-slot ring, so it always carries a different
+/// `Arc` pointer from the one before (triggering the GPU texture upload) without a heap
+/// allocation for every frame after warmup.
 struct ArcadeFrameSource {
     game: Arc<Mutex<RoomBreaker>>,
     pool: [Option<Arc<Frame>>; 3],
+    /// The slot holding the newest frame.
     slot: usize,
+    /// The game's revision the newest frame was drawn at.
+    drawn: Option<u64>,
 }
 
 impl ArcadeFrameSource {
@@ -95,30 +99,38 @@ impl ArcadeFrameSource {
             game,
             pool: [None, None, None],
             slot: 0,
+            drawn: None,
         }
     }
 }
 
 impl FrameSource for ArcadeFrameSource {
     fn frame(&mut self, _t: f64) -> Option<Arc<Frame>> {
-        let needed = (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize;
-        let idx = self.slot;
-        self.slot = (self.slot + 1) % self.pool.len();
         let guard = self.game.lock().unwrap_or_else(PoisonError::into_inner);
+        let revision = guard.revision();
+        if self.drawn == Some(revision) {
+            if let Some(current) = &self.pool[self.slot] {
+                return Some(Arc::clone(current));
+            }
+        }
+        let (width, height) = guard.frame_size();
+        let needed = (width * height * 4) as usize;
+        let idx = (self.slot + 1) % self.pool.len();
+        self.slot = idx;
+        self.drawn = Some(revision);
         if let Some(arc) = self.pool[idx].as_mut().and_then(Arc::get_mut) {
-            if (arc.width, arc.height) == (ARCADE_WIDTH, ARCADE_HEIGHT) && arc.rgba.len() == needed
-            {
-                guard.render_rgba(ARCADE_WIDTH, ARCADE_HEIGHT, &mut arc.rgba);
+            if (arc.width, arc.height) == (width, height) && arc.rgba.len() == needed {
+                guard.render_rgba(width, height, &mut arc.rgba);
                 drop(guard);
                 return self.pool[idx].clone();
             }
         }
         let mut rgba = vec![0u8; needed];
-        guard.render_rgba(ARCADE_WIDTH, ARCADE_HEIGHT, &mut rgba);
+        guard.render_rgba(width, height, &mut rgba);
         drop(guard);
         let built = Arc::new(Frame {
-            width: ARCADE_WIDTH,
-            height: ARCADE_HEIGHT,
+            width,
+            height,
             rgba,
         });
         self.pool[idx] = Some(Arc::clone(&built));
@@ -154,6 +166,11 @@ pub struct GameRuntime {
     pub last_manual_input: Option<Instant>,
     /// Timestamp of the last built-in game simulation step.
     pub last_tick: Option<Instant>,
+    /// How many simulation steps the running built-in game has been given: one a frame.
+    pub ticks: u64,
+    /// Input handed over since the last step by anything but the frame's own tick (a
+    /// projector window's keys, the wall view's pointer, a Launch button), for the next step.
+    pub queued_input: Option<ArcadeInput>,
     /// Latest polled controller state (`DS4Windows` / `XInput`) for UI & game control.
     pub gamepad_state: GamepadState,
     /// Previous frame's South (Cross / A) state for rising-edge Launch detection.
@@ -217,6 +234,8 @@ impl Default for GameRuntime {
             last_camera_pointer_x: None,
             last_manual_input: None,
             last_tick: None,
+            ticks: 0,
+            queued_input: None,
             gamepad_state: GamepadState::default(),
             prev_south: false,
             prev_start: false,
@@ -296,10 +315,17 @@ impl Editor {
     /// without mutating saved project config or Undo history.
     pub fn start_builtin_game(&mut self) {
         self.request_stage_owner(super::stage::StageTarget::Arcade, "Room Breaker");
-        let kit = build_stage_kit(&self.project);
+        let mut kit = build_stage_kit(&self.project);
+        if self.project.game.surface_id.is_some() {
+            // The game is the whole of one surface: where the controller is along the stage
+            // is not where it is along the picture.
+            kit.controller_location = None;
+        }
         let arcade = Arc::new(Mutex::new(RoomBreaker::from_stage_kit(&kit)));
         self.game.arcade = Some(Arc::clone(&arcade));
         self.game.last_tick = Some(Instant::now());
+        self.game.ticks = 0;
+        self.game.queued_input = None;
         self.game.pointer_x = None;
         self.game.last_camera_pointer_x = None;
         self.game.last_manual_input = None;
@@ -317,6 +343,7 @@ impl Editor {
     pub(super) fn stop_builtin_game_runtime(&mut self) {
         self.game.arcade = None;
         self.game.last_tick = None;
+        self.game.queued_input = None;
         self.game.pointer_x = None;
         self.game.last_camera_pointer_x = None;
         self.game.last_manual_input = None;
@@ -341,17 +368,13 @@ impl Editor {
         self.sources.poll_one(GAME_SOURCE_ID);
     }
 
-    /// Launches a waiting Room Breaker ball immediately (e.g. from a canvas click or UI button).
+    /// Launches a waiting Room Breaker ball (e.g. from a canvas click or UI button) at the
+    /// frame's next step: a button does not step the game a second time in its frame.
     pub fn launch_builtin_game(&mut self) {
-        if self.builtin_game_active() {
-            self.tick_builtin_game(
-                Instant::now(),
-                ArcadeInput {
-                    launch: true,
-                    ..ArcadeInput::default()
-                },
-            );
-        }
+        self.queue_game_input(ArcadeInput {
+            launch: true,
+            ..ArcadeInput::default()
+        });
     }
 
     /// Leaves Game Mode cleanly when the user applies normal room effects, looks, or content
@@ -439,8 +462,13 @@ impl Editor {
         true
     }
 
-    /// Advances the built-in Room Breaker simulation with keyboard + optional camera/gamepad/phone input.
-    pub fn tick_builtin_game(&mut self, now: Instant, mut input: ArcadeInput) {
+    /// Advances the built-in Room Breaker simulation by the time since its last step, with
+    /// keyboard + optional camera/gamepad/phone input and whatever was handed to
+    /// [`Self::queue_game_input`] since then.
+    ///
+    /// This is the game's one step of a frame: call it once a frame, from one place. Anything
+    /// else with input for the game queues it.
+    pub fn tick_builtin_game(&mut self, now: Instant, input: ArcadeInput) {
         let Some(arcade) = &self.game.arcade else {
             return;
         };
@@ -450,6 +478,11 @@ impl Editor {
             .map_or(1.0 / 60.0, |prev| now.duration_since(prev).as_secs_f32())
             .clamp(0.001, 0.05);
         self.game.last_tick = Some(now);
+        self.game.ticks += 1;
+        let mut input = match self.game.queued_input.take() {
+            Some(queued) => super::game_input::merged(queued, input),
+            None => input,
+        };
         if self.game.phone_input_until.is_none_or(|until| now > until) {
             self.game.phone_steer = 0.0;
             self.game.phone_pointer_x = None;
@@ -495,6 +528,13 @@ impl Editor {
             sfx.truncate(space);
             self.game.pending_sfx.extend(sfx);
         }
+        self.game_feedback(now, pulse, hud);
+        self.poll_game_source();
+    }
+
+    /// What a step of the built-in game is felt and seen as on the controller: the rumble it
+    /// asked for, and the lightbar's colour for it or for the state the game is in.
+    fn game_feedback(&mut self, now: Instant, pulse: Option<RumblePulse>, hud: ArcadeHud) {
         if let Some(pulse) = pulse {
             self.trigger_rumble(pulse);
             if self.project.game.lightbar.reactive && !self.project.blackout {
@@ -530,7 +570,6 @@ impl Editor {
                 self.set_lightbar([235, 235, 245], 0, 0);
             }
         }
-        self.poll_game_source();
     }
 
     /// Drains queued retro sound events emitted by [`Self::tick_builtin_game`].

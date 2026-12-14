@@ -605,12 +605,12 @@ fn render_and_interact(
         if editor.builtin_game_active() {
             editor.game.pointer_x = Some(u);
             editor.game.last_manual_input = Some(now);
-            let input = lumap_core::arcade::ArcadeInput {
+            // For the frame's one step of the game, not a second step of its own.
+            editor.queue_game_input(lumap_core::arcade::ArcadeInput {
                 launch: resp.clicked(),
                 pointer_x: Some(u),
                 ..Default::default()
-            };
-            editor.tick_builtin_game(now, input);
+            });
         } else if cfg.mode == WallSimModeSetting::SplitWipeCompare && resp.dragged() {
             let axis = if state.split_vertical { u } else { v };
             state.split_x = axis.clamp(0.05, 0.95);

@@ -133,24 +133,85 @@ fn phone_gamepad_drives_builtin_game_and_queues_osc() {
 }
 
 #[test]
-fn arcade_frame_source_never_emits_empty_buffer_while_previous_frame_held() {
+fn arcade_frame_source_draws_once_for_each_change_and_never_into_a_frame_still_held() {
     let mut e = Editor::new(demo_project(), None);
     e.start_builtin_game();
     let arcade = Arc::clone(e.game.arcade.as_ref().unwrap());
-    let mut src = ArcadeFrameSource::new(arcade);
+    let mut src = ArcadeFrameSource::new(Arc::clone(&arcade));
+    let launch = ArcadeInput {
+        launch: true,
+        ..ArcadeInput::default()
+    };
 
+    // Two projectors side by side: twice as wide for its height as one projector's picture.
+    let needed = 1920 * 540 * 4;
     let f1 = src.frame(0.0).unwrap();
-    let f2 = src.frame(0.016).unwrap();
-    assert_eq!(f1.width, ARCADE_WIDTH);
-    assert_eq!(f1.height, ARCADE_HEIGHT);
-    assert_eq!(f1.rgba.len(), (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize);
-    assert_eq!(f2.width, ARCADE_WIDTH);
-    assert_eq!(f2.height, ARCADE_HEIGHT);
-    assert_eq!(f2.rgba.len(), (ARCADE_WIDTH * ARCADE_HEIGHT * 4) as usize);
-    assert!(
-        !Arc::ptr_eq(&f1, &f2),
-        "ring pool must yield a fresh Arc pointer so GPU uploads every frame"
-    );
+    assert_eq!((f1.width, f1.height, f1.rgba.len()), (1920, 540, needed));
+    // Asked again with nothing changed in the game, it is the same frame, not drawn again.
+    let again = src.frame(0.016).unwrap();
+    assert!(Arc::ptr_eq(&f1, &again));
+    drop(again);
+
+    // A step is a new picture in a new frame, so the GPU takes it up.
+    arcade.lock().unwrap().step(0.016, launch);
+    let f2 = src.frame(0.032).unwrap();
+    assert!(!Arc::ptr_eq(&f1, &f2));
+    assert_eq!((f2.width, f2.height, f2.rgba.len()), (1920, 540, needed));
+    assert_ne!(f1.rgba, f2.rgba, "the ball is away and its prompt is gone");
+    assert!(Arc::ptr_eq(&f2, &src.frame(0.04).unwrap()));
+    // So is a new game.
+    arcade.lock().unwrap().restart();
+    let f3 = src.frame(0.048).unwrap();
+    assert!(!Arc::ptr_eq(&f2, &f3) && !Arc::ptr_eq(&f1, &f3));
+
+    // Round the ring with every frame so far still held: none is drawn over or emptied.
+    let first = f1.rgba.clone();
+    let held = [f1, f2, f3];
+    for i in 0..4 {
+        arcade.lock().unwrap().step(0.016, ArcadeInput::default());
+        let next = src.frame(0.064 + f64::from(i) * 0.016).unwrap();
+        assert_eq!(next.rgba.len(), needed);
+        assert!(held.iter().all(|h| !Arc::ptr_eq(h, &next)));
+    }
+    assert!(held.iter().all(|h| h.rgba.len() == needed));
+    assert_eq!(held[0].rgba, first);
+}
+
+#[test]
+fn the_built_in_game_is_drawn_in_the_shape_of_what_it_is_shown_on() {
+    // One projector: 16 to 9.
+    let mut e = Editor::new(demo_project(), None);
+    e.project.outputs[1].enabled = false;
+    e.start_builtin_game();
+    let frame = Arc::clone(e.sources.frame(GAME_SOURCE_ID).unwrap());
+    assert_eq!((frame.width, frame.height), (960, 540));
+
+    // Given one leaning wall to itself, it has that wall's shape, and is laid out in its
+    // middle: the controller's place on the stage is not a place on the wall.
+    let mut e = Editor::new(demo_project(), None);
+    e.project.game.surface_id = Some("wall-left".into());
+    e.project.game.controller_location = Some(lumap_core::game::ControllerLocation {
+        camera_pos: [0.9, 0.5],
+        projector: None,
+        projector_pos: None,
+        stage_pos: [0.9, 0.5],
+        surface_id: None,
+        confidence: 0.95,
+    });
+    e.start_builtin_game();
+    let frame = Arc::clone(e.sources.frame(GAME_SOURCE_ID).unwrap());
+    assert_eq!(frame.height, 540);
+    let shape = f64::from(frame.width) / 540.0;
+    assert!(shape > 1.5 && shape < 2.2, "{shape}");
+    let home = e.game.arcade.as_ref().unwrap().lock().unwrap().home_x();
+    assert!((home - 0.5).abs() < 1e-6, "{home}");
+
+    // On the whole stage the game is laid out in front of the controller.
+    e.project.game.surface_id = None;
+    e.start_builtin_game();
+    let home = e.game.arcade.as_ref().unwrap().lock().unwrap().home_x();
+    assert!((home - 0.9).abs() < 1e-6, "{home}");
+    assert_eq!(e.sources.frame(GAME_SOURCE_ID).unwrap().width, 1920);
 }
 
 #[test]

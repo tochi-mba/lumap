@@ -39,6 +39,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - **Room effects and Paint polish**: Snow, Marble run and Bouncing light now feel live shadows and settle on the scan's real ledges instead of poster print; Trace keeps the speed asked for and draws anti-aliased comets; Letters land on anything under their whole foot at any speed; Shadow fill and Shadow monsters no longer strobe against their own light and work on a dark wall (backlight, soft silhouettes, tracked monsters).
 - **Paint**: each stroke keeps the brush, colour and width it was drawn with; a desk drawing camera is mirrored correctly; the light tracker no longer follows its own paint; a build or install without hand-tracking models says so; room and paint sources keep running when unrelated content changes.
 - **Whole room**: a room effect or paint from the library now covers every scanned projector in one undo step, with a `Show on` list (whole room or one projector) in the inspector; the room's edges also use the lit photo and depth steps, so they show in a dark room.
+- **Room Breaker**: no longer runs away on rooms with only low surfaces, is stepped and drawn once a frame, cannot tunnel through bricks on a long frame, and stays round on a two-projector stage; bricks follow their surface's perspective, the backdrop no longer shows beside warped surfaces, the picture is anti-aliased with a readable score, and a hand or light steers by its scanned place on the stage.
+- **Mote**: stands on its ledge, patrols it by itself (`/source/<id>/patrol`), keeps its 24 fps cache and can snap its path to a scanned ledge; it is drawn smooth with glowing, blinking eyes.
+- **3D illusions**: use their depth (globe, box hole, layered sprite), are round at 16:9, rest when still, fit viewpoints by least squares, and walkaround spots no longer reuse a stale or made-up scan map.
+- The room lamp's one-message colour `/lightbar/rgb` is listed among the OSC addresses; the *Pin a point* tooltip says what a pin really is; a wide Perform window shows one `Master` fader, not two.
 
 ## [0.12.0] - 2026-12-13
 

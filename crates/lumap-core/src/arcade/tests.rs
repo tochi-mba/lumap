@@ -55,16 +55,19 @@ fn launch_move_break_brick_and_render_over_pure_black() {
     );
     assert!(!game.hud().waiting_launch);
 
-    let target = game.bricks[0].rect;
+    // Down onto the top-left brick from just above it: no other brick is in reach.
+    let target = geom::bounds(&game.bricks[0].quad);
     game.balls[0].x = target[0] + target[2] * 0.5;
-    game.balls[0].y = target[1] + target[3] + BALL_RADIUS * 0.5;
+    game.balls[0].y = target[1] - BALL_RADIUS * 0.5;
     game.balls[0].vx = 0.0;
-    game.balls[0].vy = -0.5;
+    game.balls[0].vy = 0.5;
     game.step(0.02, ArcadeInput::default());
     assert!(game.hud().score >= 50);
     assert_eq!(game.hud().bricks_left, initial_bricks - 1);
     assert_eq!(game.take_rumble(), Some(RumblePulse::BRICK));
     assert_eq!(game.take_rumble(), None);
+    // It bounced: on its way back up, above the brick.
+    assert!(game.balls[0].vy < 0.0 && game.balls[0].y < target[1]);
 
     let mut buf = vec![99u8; 320 * 180 * 4];
     game.render_rgba(320, 180, &mut buf);
@@ -115,6 +118,9 @@ fn losing_all_lives_triggers_game_over_and_restart_resets() {
     game.balls[0].y = 1.05;
     game.step(0.02, ArcadeInput::default());
     assert!(game.hud().game_over);
+    // Nothing moves while the game is over.
+    game.step(0.02, ArcadeInput::default());
+    assert!(game.hud().game_over);
 
     game.step(
         0.02,
@@ -141,9 +147,9 @@ fn emits_distinct_arcade_sfx_for_bricks_portals_door_and_life_lost() {
         game.bricks[i].alive = false;
     }
     game.bricks[0].hp = 1;
-    let target = game.bricks[0].rect;
-    game.balls[0].x = target[0] + target[2] * 0.5;
-    game.balls[0].y = target[1] + target[3] + BALL_RADIUS * 0.5;
+    let [cx, cy] = game.bricks[0].centre();
+    game.balls[0].x = cx;
+    game.balls[0].y = cy;
     game.balls[0].vx = 0.0;
     game.balls[0].vy = -0.5;
     game.step(0.02, ArcadeInput::default());
