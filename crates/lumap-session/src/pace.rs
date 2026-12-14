@@ -24,6 +24,53 @@ const BUSY_REPORTS: u32 = 2;
 pub const WARN_FPS: f32 = 30.0;
 /// How often a show that stays slow is said to be.
 const SAY_EVERY: Duration = Duration::from_secs(10);
+/// How many recent frame times the percentiles are read from (about five seconds at 60 fps).
+pub const TIMES: usize = 300;
+
+/// The 50th, 95th and 99th percentile of recent frame times, in milliseconds: what a frame
+/// usually takes, and how long the worst one in twenty and in a hundred took.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Percentiles {
+    /// The median frame.
+    pub p50_ms: f32,
+    /// One frame in twenty takes at least this long.
+    pub p95_ms: f32,
+    /// One frame in a hundred takes at least this long.
+    pub p99_ms: f32,
+    /// How many frame times they were read from.
+    pub frames: usize,
+}
+
+/// The nearest-rank `p`th percentile (0 to 100) of `sorted`, which is in ascending order;
+/// `None` when it is empty.
+#[must_use]
+pub fn percentile(sorted: &[f32], p: f32) -> Option<f32> {
+    let n = sorted.len();
+    if n == 0 {
+        return None;
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::cast_precision_loss
+    )]
+    let rank = (p.clamp(0.0, 100.0) / 100.0 * n as f32).ceil() as usize;
+    Some(sorted[rank.clamp(1, n) - 1])
+}
+
+/// The percentiles of `times` (milliseconds, any order; non-finite ones are left out), or
+/// `None` when there is none.
+#[must_use]
+pub fn percentiles(times: impl IntoIterator<Item = f32>) -> Option<Percentiles> {
+    let mut sorted: Vec<f32> = times.into_iter().filter(|t| t.is_finite()).collect();
+    sorted.sort_by(f32::total_cmp);
+    Some(Percentiles {
+        p50_ms: percentile(&sorted, 50.0)?,
+        p95_ms: percentile(&sorted, 95.0)?,
+        p99_ms: percentile(&sorted, 99.0)?,
+        frames: sorted.len(),
+    })
+}
 
 /// The parts of a frame, in the order the frame loop does them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -145,6 +192,8 @@ impl Costs {
 #[derive(Debug, Default)]
 pub struct Pace {
     starts: VecDeque<Instant>,
+    /// The last [`TIMES`] frame times (one start to the next), in milliseconds.
+    times: VecDeque<f32>,
     /// Where the part being timed began.
     mark: Option<Instant>,
     /// When the report being gathered began.
@@ -167,7 +216,12 @@ impl Pace {
     /// often while it stays slow) and when it has recovered.
     pub fn begin(&mut self, now: Instant, on_air: bool) -> Option<(log::Level, String)> {
         if let Some(last) = self.starts.back() {
-            self.worst = self.worst.max(now.saturating_duration_since(*last));
+            let gap = now.saturating_duration_since(*last);
+            self.worst = self.worst.max(gap);
+            self.times.push_back(gap.as_secs_f32() * 1000.0);
+            while self.times.len() > TIMES {
+                self.times.pop_front();
+            }
         }
         self.starts.push_back(now);
         while self.starts.len() > FRAMES {
@@ -230,6 +284,12 @@ impl Pace {
         } else {
             (self.starts.len() - 1) as f32 / span
         }
+    }
+
+    /// The percentiles of the last [`TIMES`] frame times; `None` before a second frame.
+    #[must_use]
+    pub fn percentiles(&self) -> Option<Percentiles> {
+        percentiles(self.times.iter().copied())
     }
 
     /// The last finished report.
@@ -480,5 +540,56 @@ mod tests {
         // Idle editor repaints slowly (~5 fps) with tiny active work (5 * 2 = 10 ms): not busy.
         run(&mut pace, &mut at, 2.5, 200, 2, false);
         assert_eq!(pace.slow_for_scan(&sources), None);
+    }
+
+    #[test]
+    fn percentiles_by_nearest_rank() {
+        let sorted: Vec<f32> = (1..=100u8).map(f32::from).collect();
+        assert_eq!(percentile(&sorted, 50.0), Some(50.0));
+        assert_eq!(percentile(&sorted, 95.0), Some(95.0));
+        assert_eq!(percentile(&sorted, 99.0), Some(99.0));
+        assert_eq!(percentile(&sorted, 0.0), Some(1.0));
+        assert_eq!(percentile(&sorted, 100.0), Some(100.0));
+        assert_eq!(percentile(&sorted, 250.0), Some(100.0));
+        assert_eq!(percentile(&[], 50.0), None);
+        assert_eq!(percentile(&[7.0], 99.0), Some(7.0));
+        // Any order in, non-finite times left out.
+        let p = percentiles([3.0, f32::NAN, 1.0, 2.0, f32::INFINITY]).unwrap();
+        assert_eq!((p.p50_ms, p.p95_ms, p.p99_ms, p.frames), (2.0, 3.0, 3.0, 3));
+        assert!(percentiles([f32::NAN]).is_none());
+        assert!(percentiles(Vec::new()).is_none());
+    }
+
+    #[test]
+    fn the_pace_keeps_the_percentiles_of_its_last_frames() {
+        let mut pace = Pace::default();
+        assert!(pace.percentiles().is_none());
+        let mut at = Instant::now();
+        pace.begin(at, false);
+        assert!(
+            pace.percentiles().is_none(),
+            "one frame has no frame time yet"
+        );
+        // 99 frames 10 ms apart, then one 100 ms hitch.
+        for _ in 0..99 {
+            at += Duration::from_millis(10);
+            pace.begin(at, false);
+        }
+        at += Duration::from_millis(100);
+        pace.begin(at, false);
+        let p = pace.percentiles().unwrap();
+        assert_eq!(p.frames, 100);
+        assert!((p.p50_ms - 10.0).abs() < 0.01, "{p:?}");
+        assert!((p.p95_ms - 10.0).abs() < 0.01, "{p:?}");
+        assert!((p.p99_ms - 10.0).abs() < 0.01, "{p:?}");
+        assert!(p.p99_ms <= 100.0);
+        // The ring keeps only the last TIMES frames: the hitch ages out.
+        for _ in 0..TIMES {
+            at += Duration::from_millis(20);
+            pace.begin(at, false);
+        }
+        let p = pace.percentiles().unwrap();
+        assert_eq!(p.frames, TIMES);
+        assert!((p.p99_ms - 20.0).abs() < 0.01, "{p:?}");
     }
 }

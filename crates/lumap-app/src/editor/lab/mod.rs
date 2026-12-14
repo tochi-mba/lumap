@@ -18,6 +18,8 @@ pub(crate) mod glare;
 pub(crate) mod guard;
 mod images;
 pub(crate) mod lint;
+#[cfg(test)]
+mod perf_tests;
 pub(crate) mod photo;
 pub(crate) mod placed;
 pub mod plugin;

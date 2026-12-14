@@ -193,6 +193,14 @@ fn recovery_actions_row(
                             editor.edit(move |p| p.camera.device = n);
                         }
                     }
+                })
+                .response
+                .widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::accesskit::Role::ComboBox,
+                        true,
+                        "Switch camera",
+                    )
                 });
         }
         if ui

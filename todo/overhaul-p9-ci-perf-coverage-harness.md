@@ -8,15 +8,25 @@ files: [.github/workflows/ci.yml, xtask/src/main.rs, xtask/src/coverage.rs, crat
 depends: [overhaul-p8-decoupled-3plane-engine]
 added: 2026-12-12
 ---
-Close CI blind spots, stale coverage baselines, untested modals/SourceKinds, and performance regressions.
+What is left of this task (the CI wiring, SHA pins, workspace coverage floors, accessibility
+walk over every content kind and dialog, property tests, `/lab/state.perf` and the scene-build
+budget test are in; see `xtask/src/scripts.rs`, `xtask/src/coverage.rs`,
+`crates/lumap-app/src/editor/ui_tests/a11y_tests.rs`, `crates/lumap-session/src/pace.rs`,
+`crates/lumap-render/tests/frame_budget.rs`):
 
-What & Why:
-- `tests/remote/remote.test.mjs` is orphaned from both CI & `xtask`; `xtask site` omits `tests/lab` & `lumap-assistant`; Windows CI lacks `ffmpeg` (`LUMAP_REQUIRE_FFMPEG=1`) and skips `installer/update-test.ps1`; `xtask/src/coverage.rs` checks stale `MIN_MEASURED_LINES = 27_000` (workspace is 180k LOC) and lower floors than `CLAUDE.md`; `ci.yml`/`release.yml` use unpinned mutable action tags; `lumap-sources` & `lumap-app` lack `proptest`; `a11y_tests.rs` only covers 3 of 20 `SourceKind`s and skips modals; zero Criterion/frame-budget CI benchmarks exist.
+- Per-crate coverage floors. `CRATE_FLOORS` in `xtask/src/coverage.rs` still holds the old
+  numbers (lumap-core 75 %, others 60 to 70 %) while `CLAUDE.md` promises 95 % for lumap-core.
+  The Coverage gate now prints each crate's own lines (`  lumap-core: x/y lines, zz.zz%`): read
+  them from the first finished Coverage gate job after this change and set each floor to the
+  lower of what `CLAUDE.md` promises and (measured minus half a point); update
+  `per_crate_floors_reject_single_crate_regression` to match.
+- Two more frame-budget guards, as headless tests with a budget at least 20 times what a slow
+  CI runner takes: one idle editor frame (`LumapApp::frame` in a kittest harness on the demo
+  project, a few hundred frames) and the updater worker's memory while it checks (RSS). No
+  Criterion (a new dependency).
+- The Windows jobs' first runs: the test job now has the installer's pinned ffmpeg and
+  `LUMAP_REQUIRE_FFMPEG=1` (video, sound and recording tests run on Windows for the first
+  time), and `installer/update-test.ps1` runs after the smoke test. Fix what they find.
 
-Changes:
-1. Wire `tests/remote/remote.test.mjs` and `tests/remote/remote-ask.test.mjs` (both stand on `tests/remote/harness.mjs`), `tests/lab`, Windows `ffmpeg`, and `installer/update-test.ps1` cleanly into `ci.yml` + `xtask`; pin workflow actions by SHA. The two remote tests were rewritten with the SSE remote and checked by reading only (no test may be run outside CI), so the first run in CI is their first run: expect to fix what it finds.
-2. Update `xtask/src/coverage.rs` `MIN_MEASURED_LINES` and per-crate floors to match current workspace size & `CLAUDE.md`; add `proptest` suites for `lumap-sources` & `lumap-app` parsers.
-3. Expand `a11y_tests.rs` across all 20 `SourceKind`s + all modals; add Criterion/headless frame-budget regression tests (`Scene::build_with`, idle UI frame, updater RSS) and expose `/lab/state.perf` p50/p95/p99 metrics from `Pace`.
-
-Done looks like:
-- Full `ci.yml` matrix + `xtask coverage` + 20-SourceKind `a11y_tests` + Criterion frame-budget gate pass cleanly.
+Done looks like: per-crate floors read from a measured report, the two extra budget tests in,
+and the Windows test and installer jobs green with ffmpeg required.
