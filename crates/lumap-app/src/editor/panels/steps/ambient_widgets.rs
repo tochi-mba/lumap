@@ -159,6 +159,86 @@ pub fn add_widget_to_surface(
     Ok(piece_id)
 }
 
+/// What a widget's text box holds, as its hint.
+#[must_use]
+pub fn widget_text_hint(kind: WidgetKind) -> &'static str {
+    match kind {
+        WidgetKind::QuoteOfDay => "One quote per line; a new one each day. Name after ' -- '",
+        WidgetKind::TodoList => "One item per line; [x] marks one done",
+        WidgetKind::WeatherLocal => "14 C Clear sky, then hourly temperatures on the next line",
+        WidgetKind::MessageBoard => "The note on the wall (the phone remote can send one)",
+        WidgetKind::Countdown => "What the countdown is for",
+        WidgetKind::MoonSun => "Not shown: the moon and sun are worked out",
+        WidgetKind::PhotoFrame => "Shown until a folder of photos is chosen",
+        WidgetKind::TimerPomodoro => "A line under the timer",
+    }
+}
+
+/// The Pomodoro's break length and its start, pause and reset. Returns true when it changed.
+pub(super) fn timer_controls(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    id: &str,
+    next: &mut WidgetConfig,
+    discrete: &mut bool,
+) -> bool {
+    let mut changed = false;
+    let mut rest = next.break_minutes as f32;
+    let r = ui
+        .horizontal(|ui| {
+            let r = ui
+                .add(egui::Slider::new(&mut rest, 0.0..=60.0).text("Break minutes"))
+                .on_hover_text(format!(
+                    "The break after each focus block; 0 makes it a plain timer. OSC: \
+                     /source/{id}/break_minutes"
+                ));
+            super::super::midi_learn_button(
+                ui,
+                editor,
+                &format!("/source/{id}/break_minutes"),
+                lumap_core::midimap::MidiMode::Fader,
+            );
+            r
+        })
+        .inner;
+    if r.changed() {
+        next.break_minutes = rest.round().max(0.0) as u32;
+        changed = true;
+    }
+    super::super::finish_drag(editor, &r);
+    ui.horizontal(|ui| {
+        let (label, hint) = if next.paused {
+            ("Start timer", "Carries on from where it was paused.")
+        } else {
+            (
+                "Pause timer",
+                "Holds the time left until it is started again.",
+            )
+        };
+        if ui
+            .button(label)
+            .on_hover_text(format!("{hint} OSC: /source/{id}/paused"))
+            .clicked()
+        {
+            next.paused = !next.paused;
+            changed = true;
+            *discrete = true;
+        }
+        if ui
+            .button("Reset timer")
+            .on_hover_text(format!(
+                "Starts again from the top of a focus block. OSC: /source/{id}/reset"
+            ))
+            .clicked()
+        {
+            next.reset = next.reset.wrapping_add(1);
+            changed = true;
+            *discrete = true;
+        }
+    });
+    changed
+}
+
 /// Renders the Widget Gallery inside the Ambient card with mini previews, local/internet badges,
 /// focus-map spot status, and one-click `"Add <label>"` actions.
 #[allow(clippy::too_many_lines)]
@@ -217,9 +297,9 @@ pub fn gallery_ui(ui: &mut egui::Ui, editor: &mut Editor) {
                         let cached: Option<egui::TextureHandle> =
                             ui.ctx().data(|d| d.get_temp(tex_id));
                         let tex = cached.unwrap_or_else(|| {
-                            let frame = lumap_sources::widget::render_widget_frame(
-                                &cfg, 160, 100, 0.0, None,
-                            );
+                            // Drawn at work, with its words, at twice the tile's size so the
+                            // type stays legible when it is scaled down.
+                            let frame = lumap_sources::widget::preview_frame(&cfg, 288, 180);
                             let img = egui::ColorImage::from_rgba_unmultiplied(
                                 [frame.width as usize, frame.height as usize],
                                 &frame.rgba,
@@ -248,9 +328,11 @@ pub fn gallery_ui(ui: &mut egui::Ui, editor: &mut Editor) {
                                 );
                             });
                             ui.label(RichText::new(kind.description()).weak().small());
+                            let why = spot_status.as_ref().err().cloned().unwrap_or_default();
                             let btn = ui
                                 .add_enabled_ui(spot_status.is_ok(), |ui| {
                                     ui.small_button(format!("Add {}", kind.label()))
+                                        .on_disabled_hover_text(why)
                                 })
                                 .inner;
                             if btn.clicked() {

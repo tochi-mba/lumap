@@ -577,12 +577,14 @@ fn draw_procedural_avatar(
     }
 }
 
-/// Gives each rounded plate (`[cx, cy, hw, hh, r]`) a dark translucent slate backdrop on the
+/// Gives each rounded plate (`[cx, cy, hw, hh, r]`) a black translucent backdrop on the
 /// wall while keeping everything outside plates/artwork completely transparent (`alpha = 0`).
 fn apply_dark_plates(frame: &mut Frame, plates: &[[f32; 5]]) {
     let w = frame.width;
     let h = frame.height;
-    let [bg_r, bg_g, bg_b, bg_a] = [10.0f32, 14.0, 20.0, 212.0];
+    // Pure black: a plate hides what is behind it but throws no light of its own, so it never
+    // shows on the wall as a grey slab.
+    let [bg_r, bg_g, bg_b, bg_a] = [0.0f32, 0.0, 0.0, 212.0];
     for y in 0..h {
         let py = y as f32 + 0.5;
         for x in 0..w {

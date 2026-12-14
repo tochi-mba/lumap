@@ -20,8 +20,8 @@ const GREYING_CALLS: [&str; 2] = [".add_enabled_ui(", ".add_enabled("];
 const REASON_CALLS: [&str; 2] = ["on_disabled_hover_text(", "on_disabled_hover_ui("];
 
 /// Files another change is rebuilding right now and gives reasons in itself. Take a file out
-/// of this list when its controls say why (see the task `ux-clarity-ambient-disabled-reasons`).
-const NOT_YET: [&str; 2] = ["ambient_inspectors.rs", "ambient_widgets.rs"];
+/// of this list when its controls say why.
+const NOT_YET: [&str; 0] = [];
 
 /// The index of the last byte of the string, comment or character literal starting at `i`,
 /// or `None` when none starts there (a lifetime's quote starts none).

@@ -70,17 +70,44 @@ pub(in crate::editor::panels) fn draft_field(
     width: f32,
     hint: &str,
 ) -> (egui::Response, Option<String>) {
+    draft_edit(ui, draft, key, current, width, hint, 1)
+}
+
+/// [`draft_field`] several lines tall, for text a widget shows line by line (a list of
+/// quotes, to-do items, a note). Enter starts a new line; the text is handed back when the
+/// field loses focus.
+pub(in crate::editor::panels) fn draft_area(
+    ui: &mut egui::Ui,
+    draft: &mut Option<(String, String)>,
+    key: &str,
+    current: &str,
+    width: f32,
+    hint: &str,
+) -> (egui::Response, Option<String>) {
+    draft_edit(ui, draft, key, current, width, hint, 4)
+}
+
+fn draft_edit(
+    ui: &mut egui::Ui,
+    draft: &mut Option<(String, String)>,
+    key: &str,
+    current: &str,
+    width: f32,
+    hint: &str,
+    rows: usize,
+) -> (egui::Response, Option<String>) {
     let mine = draft.as_ref().is_some_and(|(k, _)| k == key);
     let mut text = match draft {
         Some((_, t)) if mine => t.clone(),
         _ => current.to_string(),
     };
     let w = width.min(ui.available_width().max(40.0));
-    let r = ui.add(
+    let edit = if rows > 1 {
+        egui::TextEdit::multiline(&mut text).desired_rows(rows)
+    } else {
         egui::TextEdit::singleline(&mut text)
-            .desired_width(w)
-            .hint_text(hint),
-    );
+    };
+    let r = ui.add(edit.desired_width(w).hint_text(hint));
     if r.changed() {
         *draft = Some((key.to_string(), text.clone()));
     }

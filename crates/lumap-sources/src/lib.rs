@@ -7,6 +7,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ambient_post;
 pub mod ambient_sound;
 pub mod audio;
 pub mod banner;

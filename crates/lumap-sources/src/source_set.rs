@@ -2,7 +2,7 @@
 
 use crate::live_input::camera::CameraBackend;
 use crate::{
-    instep, live_input, open_source_with, room_light, style_pack, AudioPulse, Frame, FrameSource,
+    ambient_post, instep, live_input, open_source_with, room_light, style_pack, AudioPulse, Frame, FrameSource,
     SourceError, Standby, StaticSource,
 };
 use lumap_core::project::{Project, SourceKind};
@@ -34,6 +34,8 @@ pub struct SourceSet {
     source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
     /// What the music is doing this frame (see [`SourceSet::set_audio_pulse`]).
     pulse: AudioPulse,
+    /// The last restyle of each ambient widget, so an unchanged frame keeps its `Arc`.
+    post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
 }
 
 /// The camera a camera source shows: the one it names, or the show's camera when it names none
@@ -111,6 +113,7 @@ impl SourceSet {
                 style_pack: None,
                 source_style_overrides: HashMap::new(),
                 pulse: AudioPulse::QUIET,
+                post_memo: HashMap::new(),
             },
             errors,
         )
@@ -317,43 +320,13 @@ impl SourceSet {
                 .entry(id.to_string())
                 .and_modify(|prev| *prev = *prev * 0.8 + elapsed_ms * 0.2)
                 .or_insert(elapsed_ms);
-            let is_ambient_widget = matches!(
-                self.opened_kinds.get(id),
-                Some(
-                    SourceKind::Clock { .. }
-                        | SourceKind::Notifications { .. }
-                        | SourceKind::NoticeGlow { .. }
-                        | SourceKind::DeviceStatus(_)
-                        | SourceKind::NowPlaying(_)
-                )
-            );
-            if is_ambient_widget {
-                if let Some(pack) = self
-                    .source_style_overrides
-                    .get(id)
-                    .or(self.style_pack.as_ref())
-                {
-                    let mut styled = (*f).clone();
-                    style_pack::apply_pack_to_frame(&mut styled, pack, self.time);
-                    f = Arc::new(styled);
-                }
-            }
-            if let Some(adapt) = self.room_light {
-                let is_post_widget = matches!(
-                    self.opened_kinds.get(id),
-                    Some(
-                        SourceKind::Notifications { .. }
-                            | SourceKind::NoticeGlow { .. }
-                            | SourceKind::DeviceStatus(_)
-                            | SourceKind::NowPlaying(_)
-                    )
-                );
-                if is_post_widget {
-                    let mut adjusted = (*f).clone();
-                    adapt.apply_to_frame(&mut adjusted);
-                    f = Arc::new(adjusted);
-                }
-            }
+            let pack = self
+                .source_style_overrides
+                .get(id)
+                .or(self.style_pack.as_ref());
+            let memo = self.post_memo.entry(id.to_string()).or_default();
+            let kind = self.opened_kinds.get(id);
+            f = ambient_post::post_process(kind, f, pack, self.room_light, self.time, memo);
             self.cache.insert(id.to_string(), f);
         }
     }
@@ -541,16 +514,7 @@ impl SourceSet {
         let widget_ids: Vec<String> = self
             .opened_kinds
             .iter()
-            .filter(|(_, kind)| {
-                matches!(
-                    kind,
-                    SourceKind::Clock { .. }
-                        | SourceKind::Notifications { .. }
-                        | SourceKind::NoticeGlow { .. }
-                        | SourceKind::DeviceStatus(_)
-                        | SourceKind::NowPlaying(_)
-                )
-            })
+            .filter(|(_, kind)| ambient_post::restyled(kind))
             .map(|(id, _)| id.clone())
             .collect();
         for id in widget_ids {

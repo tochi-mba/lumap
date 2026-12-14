@@ -4,7 +4,7 @@ title: Add 7 pro OLED-black wall widgets (AudioScope, HabitGrid, DayAgenda, Syst
 status: open
 priority: 2
 area: ambient
-files: [crates/lumap-core/src/project/widget.rs, crates/lumap-sources/src/widget.rs, crates/lumap-sources/src/source_set.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-app/src/editor/panels/steps/ambient_widgets.rs, crates/lumap-app/src/editor/panels/steps/ambient_inspectors.rs]
+files: [crates/lumap-core/src/project/widget.rs, crates/lumap-sources/src/widget/mod.rs, crates/lumap-sources/src/source_set.rs, crates/lumap-control/src/web/routes.rs, crates/lumap-app/src/editor/panels/steps/ambient_widgets.rs, crates/lumap-app/src/editor/panels/steps/ambient_inspectors.rs]
 depends: [overhaul-p5-unified-notices-widgets]
 added: 2026-12-13
 ---
