@@ -349,3 +349,54 @@ fn living_room_rumbles_parse_and_the_breath_rumble_is_a_parameter() {
     );
     assert!(cfg.breath_rumble, "a refused value changes nothing");
 }
+
+#[test]
+fn the_tile_alert_flash_is_on_by_default_and_a_parameter() {
+    let mut cfg = LightbarConfig::default();
+    assert!(cfg.tile_alert);
+    assert_eq!(cfg.param(&["tile_alert"]), Some(ParamValue::Bool(true)));
+    let on = serde_json::to_value(cfg).unwrap();
+    assert!(on.get("tile_alert").is_none(), "on is left out");
+    // A file from before the switch reads as on.
+    let old: LightbarConfig =
+        serde_json::from_value(serde_json::json!({ "brightness": 80 })).unwrap();
+    assert!(old.tile_alert);
+    assert_eq!(
+        cfg.apply(&["tile_alert"], &ParamValue::Bool(false)),
+        Some(true)
+    );
+    assert!(!cfg.tile_alert);
+    assert_eq!(cfg.param(&["tile_alert"]), Some(ParamValue::Bool(false)));
+    let off = serde_json::to_value(cfg).unwrap();
+    assert_eq!(off["tile_alert"], serde_json::json!(false));
+    let back: LightbarConfig = serde_json::from_value(off).unwrap();
+    assert_eq!(back, cfg);
+    assert_eq!(
+        cfg.apply(&["tile_alert"], &ParamValue::Text("nope".into())),
+        Some(false)
+    );
+    assert!(!cfg.tile_alert, "a refused value changes nothing");
+}
+
+#[test]
+fn the_tile_alert_address_round_trips_through_the_project() {
+    use crate::params::{ParamAddress, ParamPatch};
+    let mut project = crate::project::demo_project();
+    let address = ParamAddress::parse("/lightbar/tile_alert").unwrap();
+    assert_eq!(project.get_param(&address), Some(ParamValue::Bool(true)));
+    project
+        .apply_patch(&ParamPatch {
+            address: address.clone(),
+            value: ParamValue::Bool(false),
+        })
+        .unwrap();
+    assert!(!project.game.lightbar.tile_alert);
+    assert_eq!(project.get_param(&address), Some(ParamValue::Bool(false)));
+    assert!(project
+        .apply_patch(&ParamPatch {
+            address: address.clone(),
+            value: ParamValue::Text("loud".into()),
+        })
+        .is_err());
+    assert_eq!(project.get_param(&address), Some(ParamValue::Bool(false)));
+}

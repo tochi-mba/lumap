@@ -29,6 +29,9 @@ pub const PRIORITY_BADGE: &str = "Priority";
 pub const CHIP_SWITCHES: &str =
     "Picking a shade switches the lamp to Follow Show, holding your shade, so you see it.";
 
+/// The checkbox that lets a Status tile alert flash the lamp.
+pub const TILE_ALERT: &str = "Flash on tile alerts";
+
 /// What the Paced breath chip says it follows: the Breath pacer on the wall (and its rhythm)
 /// or the lamp's own breath.
 #[must_use]
@@ -324,6 +327,17 @@ fn brightness_row(ui: &mut egui::Ui, editor: &mut Editor) {
             {
                 editor.game_settings(|g| g.lightbar.breath_rumble = felt);
             }
+        }
+        let mut alert = editor.project.game.lightbar.tile_alert;
+        if ui
+            .checkbox(&mut alert, TILE_ALERT)
+            .on_hover_text(
+                "Flash the lamp once when a Status tile on the wall turns to something that \
+                 needs eyes (a door open, a leak). A tile that reads On flashes it too.",
+            )
+            .changed()
+        {
+            editor.game_settings(|g| g.lightbar.tile_alert = alert);
         }
     });
     if cur_eff == LampEffect::BreathSync {

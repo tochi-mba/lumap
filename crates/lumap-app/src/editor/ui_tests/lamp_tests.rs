@@ -2,7 +2,7 @@
 //! the Light Bridge's readiness banner, and shade chips that switch the lamp so they show.
 
 use super::*;
-use crate::editor::panels::steps::lamp_ui::{CHIP_SWITCHES, HOLD_SHADE, THROUGH_SHOWS};
+use crate::editor::panels::steps::lamp_ui::{CHIP_SWITCHES, HOLD_SHADE, THROUGH_SHOWS, TILE_ALERT};
 use lumap_core::game::{AmbientLampMode, ControllerLocation, LampEffect, LampMode};
 use lumap_core::haptics::{LampChoice, LampTile};
 
@@ -132,4 +132,18 @@ fn the_paced_breath_says_whether_it_follows_the_breath_pacer() {
     settle(&mut h);
     assert!(h.query_by_label(pacer).is_some());
     assert!(h.query_by_label(own).is_none());
+}
+
+#[test]
+fn the_tile_alert_flash_can_be_switched_off() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    workspace(&mut h, "Ambient");
+    assert!(h.state().editor.project.game.lightbar.tile_alert);
+    let steps = h.state().editor.history.undo_len();
+    click(&mut h, TILE_ALERT);
+    assert!(!h.state().editor.project.game.lightbar.tile_alert);
+    assert_eq!(h.state().editor.history.undo_len(), steps + 1);
+    click(&mut h, TILE_ALERT);
+    assert!(h.state().editor.project.game.lightbar.tile_alert);
 }

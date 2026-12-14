@@ -159,14 +159,17 @@ impl Editor {
 
     /// Flashes the lamp once, briefly, when a Status tile on the wall turns to something that
     /// needs eyes (a door open, a leak): once per change, never every frame, never in a
-    /// blackout and never over a notification already flashing.
+    /// blackout, never over a notification already flashing, and not at all while the lamp's
+    /// `tile_alert` switch is off (the badges are still watched, so switching it back on
+    /// flashes only for a change that comes after).
     pub(super) fn flash_on_tile_alert(&mut self) {
         let now: HashMap<String, [bool; MAX_TILES]> = self
             .wall_widgets()
             .filter(|(_, cfg)| cfg.kind == WidgetKind::StatusTiles)
             .map(|(id, cfg)| (id.to_string(), loud_tiles(cfg)))
             .collect();
-        if !self.game.glow.tiles_turned_loud(now) || self.project.blackout {
+        let turned = self.game.glow.tiles_turned_loud(now);
+        if !turned || self.project.blackout || !self.project.game.lightbar.tile_alert {
             return;
         }
         let at = Instant::now();
@@ -401,5 +404,23 @@ mod tests {
         e.project.blackout = false;
         e.eval_lamp(0.4);
         assert_eq!(e.rules.notice_lightbar, None);
+        // Switched off, a new alert flashes nothing, and switching it back on does not flash
+        // for it later.
+        set_tiles(&mut e, "Front door: Locked\nWasher: Done");
+        e.eval_lamp(0.5);
+        e.project.game.lightbar.tile_alert = false;
+        set_tiles(&mut e, "Front door: Open\nWasher: Done");
+        e.eval_lamp(0.6);
+        assert_eq!(e.rules.notice_lightbar, None, "the switch is off");
+        e.project.game.lightbar.tile_alert = true;
+        e.eval_lamp(0.7);
+        assert_eq!(e.rules.notice_lightbar, None, "that alert was already seen");
+        // On again, the next change flashes as before.
+        set_tiles(&mut e, "Front door: Open\nWasher: Leak");
+        e.eval_lamp(0.8);
+        assert!(e
+            .rules
+            .notice_lightbar
+            .is_some_and(|(rgb, ..)| rgb == TILE_ALERT_RGB));
     }
 }
