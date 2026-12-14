@@ -171,7 +171,8 @@ mod tests {
     fn the_grid_ends_with_this_week_and_marks_today() {
         // Wednesday 16 December 2026.
         let today = day_number("2026-12-16").unwrap();
-        let g = grid(&[today - 1, today - 7 * 11 - 2], today);
+        // Sorted, as `days` hands them over.
+        let g = grid(&[today - 7 * 11 - 2, today - 1], today);
         assert_eq!(g.len(), WEEKS);
         let last = g[WEEKS - 1];
         assert_eq!(last[1], Dot::Done, "Tuesday");

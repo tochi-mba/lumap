@@ -138,7 +138,9 @@ fn microphone_section(
             ui.checkbox(&mut next.push_to_talk, "Push to talk")
                 .on_hover_text("Only while Talk now is on; otherwise it waits for the wake word");
             ui.checkbox(&mut next.muted, "Mute microphone");
-        });
+        })
+        .response
+        .on_disabled_hover_text("Turn on Listen through the microphone first.");
     });
     let mut wake_done = false;
     if next.enabled && !next.push_to_talk {
@@ -161,7 +163,9 @@ fn microphone_section(
         ui.add_enabled_ui(!next.muted, |ui| {
             ui.toggle_value(&mut comp_ui.push_to_talk, TALK_BUTTON)
                 .on_hover_text("Click to open the microphone, click again to close it");
-        });
+        })
+        .response
+        .on_disabled_hover_text("The microphone is muted: untick Mute microphone to talk.");
         if next.muted {
             comp_ui.push_to_talk = false;
         }
