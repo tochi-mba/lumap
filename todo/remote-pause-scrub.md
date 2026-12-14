@@ -3,7 +3,7 @@ id: remote-pause-scrub
 title: Pause, resume and scrub the show from the phone remote
 status: open
 priority: 3
-area: control
+area: remote
 files: [crates/lumap-control/assets/remote.js, crates/lumap-control/src/web/roles.rs]
 depends: []
 added: 2026-12-14

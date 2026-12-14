@@ -1,7 +1,7 @@
 ---
 id: scan-sets-up-several-projectors
 title: A scan sets up two or more projectors by itself: overlaps, blends, alignment, black level and matching, with every edge case handled
-status: open
+status: later
 priority: 3
 area: scan
 files: [crates/lumap-vision/src/overlap.rs, crates/lumap-core/src/blend.rs, crates/lumap-core/src/project/output.rs, crates/lumap-render/src, crates/lumap-app/src/editor/live_camera.rs, crates/lumap-app/src/editor/panels/scan/done.rs]
