@@ -433,6 +433,14 @@ fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settin
     use lumap_core::project::{Playback, Source, SourceKind};
     let mut h = on_content();
     // Starter mode: a generator's speed has no MIDI chip and no raw address on show.
+    h.state_mut().editor.project.sources.push(Source {
+        id: "plasma".into(),
+        kind: SourceKind::Generator {
+            pattern: lumap_core::project::GeneratorKind::Plasma,
+            speed: 1.0,
+            color: [1.0; 4],
+        },
+    });
     h.state_mut().editor.selection = Selection::Source("plasma".into());
     settle(&mut h);
     assert!(h.query_all_by_label("Animation speed").next().is_some());

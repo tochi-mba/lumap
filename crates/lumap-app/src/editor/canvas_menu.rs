@@ -632,6 +632,7 @@ fn view_items(ui: &mut egui::Ui, editor: &Editor, state: &mut CanvasState) {
             state.view != CanvasView::Projector,
             egui::Button::new("See the projector picture"),
         )
+        .on_disabled_hover_text("This is the view you are in.")
         .clicked()
     {
         apply_choice(state, SeenFrom::Projector);

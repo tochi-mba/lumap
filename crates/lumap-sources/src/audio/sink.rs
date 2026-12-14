@@ -153,8 +153,8 @@ impl PcmSink for CaptureSink {
 }
 
 /// How many blocks to write now, `elapsed` seconds after the sink opened with `written` frames
-/// sent so far: enough to be [`LEAD_BLOCKS`] ahead of the clock, and never more than
-/// [`MAX_BURST`]. Feeding by the clock (and not "a block, then sleep a block") is what keeps
+/// sent so far: enough to be `LEAD_BLOCKS` ahead of the clock, and never more than
+/// `MAX_BURST`. Feeding by the clock (and not "a block, then sleep a block") is what keeps
 /// the mix at the speed of real time: a sleep is always a little long, and a mix that falls
 /// behind is heard as gaps and drifts from the show's cues.
 #[must_use]

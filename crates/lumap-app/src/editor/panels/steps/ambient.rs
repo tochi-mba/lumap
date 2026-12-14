@@ -195,7 +195,7 @@ pub fn card(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
         }
     });
     ui.add_space(4.0);
-    crate::theme::section_header(ui, "Room canvas");
+    crate::theme::section_header(ui, "Your room");
     room_canvas::show(ui, editor);
     inspector::show(ui, editor);
     ui.add_space(4.0);

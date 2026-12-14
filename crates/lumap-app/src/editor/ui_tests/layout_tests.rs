@@ -784,11 +784,11 @@ fn the_start_page_offers_three_paths_says_displays_once_and_what_each_action_nee
     for (action, need) in [
         (
             "Scan my room",
-            "2. Needs a projector and a camera. The projector shows stripes for about 20              seconds while the camera learns the room.",
+            "2. Needs a projector and a camera. The projector shows stripes for about 20 seconds while the camera learns the room.",
         ),
         (
             "Snow on wall",
-            "3. Needs nothing to start: snow falls on your projector now, and settles on              ledges and objects once the room is scanned.",
+            "3. Needs nothing to start: snow falls on your projector now, and settles on ledges and objects once the room is scanned.",
         ),
     ] {
         assert!(h.query_by_label(action).is_some(), "{action} is offered");

@@ -103,6 +103,9 @@ fn companion_disclosure_surface_block_picker_and_speech_clear() {
     );
 
     // Send speech bubble clears draft input afterwards.
+    // The card grew groups: bring the box into view before typing into it.
+    h.get_by_label("Companion message").scroll_to_me();
+    settle(&mut h);
     let say_box = h.get_by_label("Companion message");
     say_box.click();
     say_box.type_text("Hello projection");
