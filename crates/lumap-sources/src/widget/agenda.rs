@@ -15,6 +15,10 @@ pub const DAY: i64 = 1440;
 const TYPED_LENGTH: u32 = 30;
 /// The most events one day shows.
 const MOST: usize = 24;
+/// The longest event a `DURATION` may give, in minutes (a year); a longer one is ignored.
+const LONGEST: i64 = 366 * DAY;
+/// The largest `INTERVAL` a repeat keeps; a larger one is cut to it (it then never comes round).
+const MOST_INTERVAL: i64 = 1000;
 
 /// One event on the day, in minutes from local midnight.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,7 +138,8 @@ fn stamp(head: &str, value: &str) -> Option<Stamp> {
     Some(Stamp { at, date, zone })
 }
 
-/// An iCalendar duration (`PT1H30M`, `P1D`) in minutes.
+/// An iCalendar duration (`PT1H30M`, `P1D`) in minutes; `None` for a broken one or one longer
+/// than a year, so a huge number in a hostile file is ignored rather than overflowing.
 fn ics_duration(value: &str) -> Option<i64> {
     let v = value.trim().strip_prefix('P')?;
     let mut total = 0i64;
@@ -146,18 +151,19 @@ fn ics_duration(value: &str) -> Option<i64> {
             'W' | 'D' | 'H' | 'M' | 'S' => {
                 let n: i64 = num.parse().ok()?;
                 num.clear();
-                total += match c {
-                    'W' => n * 7 * DAY,
-                    'D' => n * DAY,
-                    'H' => n * 60,
-                    'M' => n,
-                    _ => 0,
-                };
+                let minutes = match c {
+                    'W' => n.checked_mul(7 * DAY),
+                    'D' => n.checked_mul(DAY),
+                    'H' => n.checked_mul(60),
+                    'M' => Some(n),
+                    _ => Some(0),
+                }?;
+                total = total.checked_add(minutes)?;
             }
             _ => return None,
         }
     }
-    Some(total)
+    (total <= LONGEST).then_some(total)
 }
 
 /// How an event repeats.
@@ -182,7 +188,9 @@ fn parse_rrule(value: &str, utc_offset: i32) -> Repeat {
         };
         match k.trim().to_ascii_uppercase().as_str() {
             "FREQ" => r.freq = v.trim().to_ascii_uppercase(),
-            "INTERVAL" => r.interval = v.trim().parse().unwrap_or(1).max(1),
+            "INTERVAL" => {
+                r.interval = v.trim().parse().unwrap_or(1).clamp(1, MOST_INTERVAL);
+            }
             "COUNT" => r.count = v.trim().parse().ok(),
             "UNTIL" => r.until = ics_time(v, utc_offset).map(|(t, _)| t.div_euclid(DAY)),
             "BYDAY" => {
@@ -521,6 +529,13 @@ mod tests {
         assert_eq!(weekday(monday()), 0);
         assert_eq!(ics_duration("P1DT2H"), Some(1440 + 120));
         assert_eq!(ics_duration("1H"), None);
+        assert_eq!(ics_duration("P367D"), None, "longer than a year");
+        assert_eq!(ics_duration("P99999999999999W"), None);
+        assert_eq!(ics_duration("PT9223372036854775807H"), None);
+        assert_eq!(
+            parse_rrule("FREQ=YEARLY;INTERVAL=9223372036854775807", 0).interval,
+            1000
+        );
         assert_eq!(ics_time("20261314T000000", 0), None);
         assert_eq!(ics_time("20261214X0900", 0), None);
         assert_eq!(
@@ -618,5 +633,21 @@ mod tests {
         assert!(day(11, 16).is_empty());
         assert_eq!(day(11, 23).len(), 1);
         assert!(day(10, 27).is_empty(), "Mondays only");
+    }
+
+    #[test]
+    fn huge_numbers_in_a_calendar_are_ignored_not_overflowed() {
+        let ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nDTSTART:20261214T090000\r\n\
+                   DURATION:P99999999999999W\r\n\
+                   RRULE:FREQ=YEARLY;INTERVAL=9223372036854775807\r\n\
+                   SUMMARY:Hostile\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        // The broken length is dropped, so the event keeps the typed length on its first day.
+        assert_eq!(
+            titles_on(ics, monday(), 0),
+            vec![("Hostile".to_string(), 540, 570)]
+        );
+        // The repeat never comes round again, and nothing panics on the way.
+        assert!(titles_on(ics, days_from_civil(2027, 12, 14), 0).is_empty());
+        assert!(titles_on(ics, i64::from(i32::MAX), 0).is_empty());
     }
 }

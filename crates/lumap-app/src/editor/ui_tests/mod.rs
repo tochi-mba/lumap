@@ -327,6 +327,20 @@ fn render_doc_screenshots() {
             .save(out.join("steps").join(format!("{name}.png")))
             .unwrap();
     }
+    // The Library's live widgets, the four art clocks among them.
+    let panels = &mut h.state_mut().panels;
+    panels.workspace = super::panels::shell::Workspace::Design;
+    panels.design_tab = super::panels::DesignTab::Library;
+    panels.library.filter = super::panels::steps::content::Filter::Widgets;
+    panels.library.search = "clock".into();
+    h.run_steps(4);
+    h.render()
+        .unwrap()
+        .save(out.join("steps").join("library-widgets.png"))
+        .unwrap();
+    let panels = &mut h.state_mut().panels;
+    panels.library.filter = super::panels::steps::content::Filter::All;
+    panels.library.search.clear();
     h.state_mut().panels.golive = true;
     h.run_steps(4);
     h.render()

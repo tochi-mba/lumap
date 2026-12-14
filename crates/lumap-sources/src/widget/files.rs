@@ -108,6 +108,9 @@ struct Caches {
     texts: Vec<TextFile>,
     /// Work queued or under way, so it is not asked for twice.
     pending: Vec<Job>,
+    /// Counts every time the loader brought something new (a listing that changed, a photo
+    /// decoded, a file read), so a widget drawn before it arrived knows to draw again.
+    changes: u64,
 }
 
 /// What the frame thread and the loader share.
@@ -136,6 +139,9 @@ impl Shared {
                     .collect();
                 paths.sort();
                 let mut c = self.lock();
+                if c.listings.iter().find(|l| &l.key == key).map(|l| &l.paths) != Some(&paths) {
+                    c.changes += 1;
+                }
                 c.listings.retain(|l| &l.key != key);
                 if c.listings.len() >= FILES_KEPT {
                     c.listings.remove(0);
@@ -175,6 +181,7 @@ impl Shared {
             .load_photo(path)
             .map(|f| Arc::new(shrink(&f, PHOTO_SIDE)));
         let mut c = self.lock();
+        c.changes += 1;
         let served = c.photos.iter().any(|d| d.path == path && d.served);
         c.photos.retain(|d| d.path != path);
         if c.photos.len() >= KEPT {
@@ -204,6 +211,7 @@ impl Shared {
         }
         let text = self.disk.read_text(Path::new(path));
         let mut c = self.lock();
+        c.changes += 1;
         c.texts.retain(|t| t.path != path);
         if c.texts.len() >= FILES_KEPT {
             c.texts.remove(0);
@@ -340,8 +348,12 @@ impl Files {
         text
     }
 
+    /// How many times the loader has brought something new.
+    fn changes(&self) -> u64 {
+        self.shared.lock().changes
+    }
+
     /// Waits until the loader has nothing left to do, or `limit` has passed; whether it is idle.
-    #[cfg(test)]
     fn settle(&self, limit: Duration) -> bool {
         let c = self.shared.lock();
         let (c, _) = self
@@ -425,6 +437,19 @@ pub fn shrink(frame: &Frame, side: u32) -> (u32, u32, Vec<u8>) {
 /// (or has not been read yet).
 pub fn todo_text(path: &str) -> Option<String> {
     text_file(path)
+}
+
+/// Waits until the loader has read everything widgets have asked for, or `limit` has passed;
+/// whether it is idle. For a headless render, which draws once and cannot wait for a redraw.
+pub fn settle(limit: Duration) -> bool {
+    files().settle(limit)
+}
+
+/// How many times the loader has brought something new (a changed folder, a photo, a file):
+/// a widget drawn at a lower count draws again, so what arrived shows at once.
+#[must_use]
+pub fn changes() -> u64 {
+    files().changes()
 }
 
 /// The text of the file at `path` (a to-do list, an `.ics` calendar, `.lrc` lyrics), re-read
@@ -674,6 +699,33 @@ mod tests {
         assert_eq!(files.text_file(&pa).as_deref(), Some("BEGIN:VCALENDAR"));
         assert_eq!(files.text_file(&pb).as_deref(), Some("[00:01]One"));
         assert_eq!(files.listing(&folder, &["lrc"]), vec![b.clone()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_the_loader_brings_is_counted_and_a_check_that_finds_nothing_new_is_not() {
+        let dir = std::env::temp_dir().join(format!("lumap-widget-changes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "one").unwrap();
+        let folder = dir.to_string_lossy().to_string();
+        let text = dir.join("a.txt").to_string_lossy().to_string();
+        let files = Files::new(Box::new(RealDisk), Duration::ZERO);
+        assert_eq!(files.changes(), 0);
+        files.listing(&folder, &["txt"]);
+        files.text_file(&text);
+        assert!(files.settle(LIMIT));
+        assert_eq!(files.changes(), 2, "a new listing and a file read");
+        // Checked again with nothing changed on the disk: nothing new to draw.
+        files.listing(&folder, &["txt"]);
+        files.text_file(&text);
+        assert!(files.settle(LIMIT));
+        assert_eq!(files.changes(), 2);
+        // The global loader answers the same questions.
+        let before = changes();
+        assert!(listing(&folder, &["txt"]).is_empty(), "not listed yet");
+        assert!(settle(LIMIT));
+        assert!(changes() > before);
+        assert_eq!(listing(&folder, &["txt"]), vec![dir.join("a.txt")]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

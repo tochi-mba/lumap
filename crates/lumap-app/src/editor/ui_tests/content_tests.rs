@@ -233,11 +233,12 @@ fn multi_surface_tile_apply_undoes_in_one_step() {
 }
 
 #[test]
-fn all_twenty_widgets_mote_pet_and_3d_illusions_are_creatable_from_gui() {
+fn every_widget_mote_pet_and_3d_illusions_are_creatable_from_gui() {
     use crate::editor::panels::steps::content::WidgetPreset;
-    use lumap_core::project::SourceKind;
+    use lumap_core::project::{SourceKind, WidgetKind};
 
-    assert_eq!(WidgetPreset::ALL.len(), 20);
+    // Twelve clocks, music, device and notification widgets, then every room widget kind.
+    assert_eq!(WidgetPreset::ALL.len(), 12 + WidgetKind::ALL.len());
     let mut h = on_content();
     click(&mut h, "Widgets");
     for preset in WidgetPreset::ALL {
@@ -247,6 +248,19 @@ fn all_twenty_widgets_mote_pet_and_3d_illusions_are_creatable_from_gui() {
             preset.label()
         );
     }
+    for kind in WidgetKind::ALL {
+        assert!(
+            h.query_by_label(kind.label()).is_some(),
+            "no Library tile for the room widget `{}`",
+            kind.label()
+        );
+    }
+    click(&mut h, "Day agenda");
+    let agenda = source_of(&h, "wall-left");
+    assert!(matches!(
+        h.state().editor.project.source(&agenda).map(|s| &s.kind),
+        Some(SourceKind::Widget(w)) if w.kind == WidgetKind::DayAgenda
+    ));
     click(&mut h, "Timer & Pomodoro");
     let src_id = source_of(&h, "wall-left");
     assert!(matches!(
@@ -471,6 +485,37 @@ fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settin
         .is_some());
     click(&mut h, "Open Settings");
     assert!(h.state().panels.settings_open);
+}
+
+#[test]
+fn a_look_that_moves_with_the_music_says_so_on_its_tile_and_a_still_one_does_not() {
+    use crate::editor::panels::steps::content::MOVES_WITH_MUSIC;
+    let mut h = on_content();
+    h.state_mut().panels.library.search = "disco floor".into();
+    settle(&mut h);
+    assert_eq!(h.query_all_by_label_contains(MOVES_WITH_MUSIC).count(), 0);
+    h.get_by_label("Disco floor").hover();
+    // Half a second of a still pointer brings a tooltip up; a step is a quarter of one.
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label_contains(MOVES_WITH_MUSIC).count() >= 1,
+        "the Disco floor tile says it moves with the music"
+    );
+    h.state_mut().panels.library.search = "campfire".into();
+    settle(&mut h);
+    h.get_by_label("Campfire").hover();
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label_contains("Flames rising up a wall")
+            .count()
+            >= 1,
+        "the Campfire tile's hover text is up"
+    );
+    assert_eq!(
+        h.query_all_by_label_contains(MOVES_WITH_MUSIC).count(),
+        0,
+        "a still look's tile does not say it moves with the music"
+    );
 }
 
 #[test]

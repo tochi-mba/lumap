@@ -9,6 +9,8 @@ use super::super::{describe, Actions, PanelState};
 pub use super::content_drop::canvas_drop;
 pub(super) use super::content_drop::grid;
 use super::content_drop::{filters, header_add_menu};
+#[cfg(test)]
+pub use super::content_previews::MOVES_WITH_MUSIC;
 use super::content_previews::{look_preview, pattern_preview, tile_response};
 pub use super::content_widgets::WidgetPreset;
 use super::library_menu::LibraryMenu;
@@ -73,7 +75,8 @@ pub enum Filter {
     All,
     /// Built-in animated looks, grouped by category.
     Looks,
-    /// All 16 unified regular & Ambient widgets.
+    /// Every live widget: the clocks, the music, the devices, the notifications and every
+    /// room widget kind.
     Widgets,
     /// Room-aware effects, paint with light/hand, and scanned room features.
     RoomEffects,
