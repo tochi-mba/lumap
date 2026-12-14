@@ -488,6 +488,37 @@ fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settin
 }
 
 #[test]
+fn a_look_that_moves_with_the_music_says_so_on_its_tile_and_a_still_one_does_not() {
+    use crate::editor::panels::steps::content::MOVES_WITH_MUSIC;
+    let mut h = on_content();
+    h.state_mut().panels.library.search = "disco floor".into();
+    settle(&mut h);
+    assert_eq!(h.query_all_by_label_contains(MOVES_WITH_MUSIC).count(), 0);
+    h.get_by_label("Disco floor").hover();
+    // Half a second of a still pointer brings a tooltip up; a step is a quarter of one.
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label_contains(MOVES_WITH_MUSIC).count() >= 1,
+        "the Disco floor tile says it moves with the music"
+    );
+    h.state_mut().panels.library.search = "campfire".into();
+    settle(&mut h);
+    h.get_by_label("Campfire").hover();
+    h.run_steps(6);
+    assert!(
+        h.query_all_by_label_contains("Flames rising up a wall")
+            .count()
+            >= 1,
+        "the Campfire tile's hover text is up"
+    );
+    assert_eq!(
+        h.query_all_by_label_contains(MOVES_WITH_MUSIC).count(),
+        0,
+        "a still look's tile does not say it moves with the music"
+    );
+}
+
+#[test]
 fn the_all_view_folds_the_looks_after_the_first_category() {
     use crate::editor::panels::steps::content::{FEWER_LOOKS, MORE_LOOKS};
     let mut h = harness(Editor::new(demo_project(), None));
