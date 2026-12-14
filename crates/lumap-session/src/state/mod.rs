@@ -541,6 +541,7 @@ impl Editor {
 
 mod ambient_atmosphere;
 mod ambient_presets;
+mod arcade_play;
 mod companion_runtime;
 mod editor_ops;
 mod objects_layout;

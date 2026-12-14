@@ -646,7 +646,9 @@ A calibrated room can run games across its mapped surfaces in two ways (`referen
    the calibrated stage layout, turns architectural surfaces into brick banks, links `*_portal`
    surfaces as warp portals, and makes `*_door` surfaces an unlockable boss vault door. Steer
    with `A`/`D` or `ArrowLeft`/`ArrowRight`, `Space` to launch, `R` to restart, `Esc` to stop,
-   or point a hand / flashlight in view of the camera.
+   drag on the editor canvas, or point a hand / flashlight in view of the camera. The banner
+   over the canvas has *Pause game*, *Mute SFX* and *Exit to wall* (gives the wall back);
+   the Design workspace pauses the game (`docs/controllers.md`).
 2. **External engines (Unity / Spout + OSC).** Export the calibrated layout with
    `lumap export-stage <show.lumap.toml> --out <dir>` (writes `stage.json` + `stage_template.png`),
    copy `examples/unity-starter/` scripts into Unity, enable **Game Mode** in lumap, and keep

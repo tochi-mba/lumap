@@ -311,7 +311,7 @@ impl LumapApp {
                 on = Some((scan.projector.clone(), n));
             }
         }
-        if !(self.canvas.hands_map && self.editor.edit_on_wall && !self.editor.show_mode) {
+        if !(self.canvas.hands_map && self.editor.edit_on_wall_active()) {
             return;
         }
         let Some((projector, n)) = on else {
