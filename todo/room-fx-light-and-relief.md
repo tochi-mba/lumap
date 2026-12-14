@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: render
 files: [crates/lumap-core/src/project/camera.rs, crates/lumap-vision/src/lib.rs, crates/lumap-session/src/room.rs, crates/lumap-app/src/editor/live.rs, crates/lumap-app/src/editor/panels/steps/room.rs, crates/lumap-app/src/editor/panels/steps/content_previews.rs, crates/lumap-app/src/editor/panels/command_palette.rs]
-depends: [room-fx-fields-and-signals]
+depends: []
 added: 2026-12-13
 ---
 Build 4 crisp architectural/light Room-Aware FX in `crates/lumap-vision/src/room_fx/`, complete UI inspector controls, procedural library previews, and Command Palette integration.

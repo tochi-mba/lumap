@@ -5,7 +5,7 @@ status: open
 priority: 2
 area: render
 files: [crates/lumap-core/src/project/camera.rs, crates/lumap-vision/src/lib.rs, crates/lumap-vision/src/paint/light.rs, crates/lumap-session/src/room.rs]
-depends: [room-fx-fields-and-signals]
+depends: []
 added: 2026-12-13
 ---
 Build 4 physically grounded, pure-black, `< 6 ms/frame` Room-Aware FX in `crates/lumap-vision/src/room_fx/` exploiting `RoomFields` + `LiveSignals`.

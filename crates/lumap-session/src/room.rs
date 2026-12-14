@@ -18,13 +18,16 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+pub mod fields;
 mod shadows;
+pub mod signals;
 mod solids;
 #[cfg(test)]
 mod tests;
 pub mod whole;
 
 pub use shadows::{brightest, expectation, Expectation};
+pub use signals::LiveSignals;
 
 /// Frame rate room content renders at.
 const FPS: f64 = 30.0;
@@ -49,6 +52,21 @@ pub struct Inputs {
     /// The luma of what the projector shows behind a shadow effect, while a camera is watching
     /// for shadows (see [`Runtime::set_backdrop`]): what the effect lays its backlight over.
     pub backdrop: Option<Arc<Gray>>,
+    /// What is happening in the room this frame: the controller, the sound and the Simulated
+    /// Wall's pointer (see [`LiveSignals`]).
+    pub signals: LiveSignals,
+}
+
+/// The size room content draws at for `scan`: a third of its projector, at least 16 pixels
+/// each way, or 640 by 360 with no scan.
+#[must_use]
+pub fn source_size(scan: Option<&Arc<ScanData>>) -> (u32, u32) {
+    scan.map_or((640, 360), |s| {
+        (
+            (s.corr.proj_w / SCALE).max(16),
+            (s.corr.proj_h / SCALE).max(16),
+        )
+    })
 }
 
 /// Paint canvases cleared from OSC, MIDI, a gesture or a button, by source id.
@@ -248,12 +266,7 @@ fn render(
     t: f64,
     wipe: u64,
 ) -> Frame {
-    let size = inputs.scan.as_ref().map_or((640, 360), |s| {
-        (
-            (s.corr.proj_w / SCALE).max(16),
-            (s.corr.proj_h / SCALE).max(16),
-        )
-    });
+    let size = source_size(inputs.scan.as_ref());
     let key = inputs.scan.as_ref().map_or(0, |s| Arc::as_ptr(s) as usize);
     if key != state.scan_key || size != state.size {
         *state = State {
@@ -583,6 +596,12 @@ pub struct Runtime {
     sim_pointer: Option<(String, [f32; 2], bool)>,
     /// What each projector shows behind its shadow effects, and when the app said so.
     backdrops: HashMap<String, (Instant, Arc<Gray>)>,
+    /// When the runtime first synced: the clock its ear and trigger follow.
+    born: Option<Instant>,
+    /// Follows the room's sound for the effects.
+    ear: signals::Ear,
+    /// Follows the controller's triggers for the effects.
+    trigger: signals::Trigger,
 }
 
 impl Runtime {
@@ -617,6 +636,35 @@ impl Runtime {
         out
     }
 
+    /// What is happening in the room at `now` for every room source, all but where the
+    /// controller sits on each one's projector and the Simulated Wall's pointer: the sound
+    /// (the louder of the songs and the ambient sound), the triggers and the light bar.
+    fn listen(&mut self, editor: &super::Editor, now: Instant) -> LiveSignals {
+        let secs = now
+            .saturating_duration_since(*self.born.get_or_insert(now))
+            .as_secs_f64();
+        let level = [editor.jukebox.levels(), editor.ambient_sound.levels()]
+            .into_iter()
+            .flatten()
+            .map(|[l, r]| l.max(r))
+            .fold(0.0, f32::max);
+        self.ear.hear(level, secs);
+        let pad = &editor.game.gamepad_state;
+        let pressure = if pad.connected {
+            f32::from(pad.lt.max(pad.rt)) / 255.0
+        } else {
+            0.0
+        };
+        self.trigger.feel(pressure, secs);
+        let mut out = LiveSignals {
+            controller_rgb: editor.game.active_lightbar.map(|c| f32::from(c) / 255.0),
+            ..LiveSignals::default()
+        };
+        self.ear.fill(&mut out, secs);
+        self.trigger.fill(&mut out, secs);
+        out
+    }
+
     /// Sets an offline virtual shadow/light pointer from the Simulated Wall Mini-Window
     /// (`(projector_id, normalized_uv, is_light_spot)`).
     pub fn set_sim_pointer(&mut self, pointer: Option<(String, [f32; 2], bool)>) {
@@ -637,6 +685,7 @@ impl Runtime {
         let now = Instant::now();
         self.backdrops
             .retain(|_, (at, _)| now.saturating_duration_since(*at) < BACKDROP_KEEPS);
+        let heard = self.listen(editor, now);
         // Room views and the room's edges draw from the scans too.
         let mut views = std::mem::take(&mut editor.room_views);
         views.sync(editor);
@@ -678,12 +727,21 @@ impl Runtime {
                 }
                 _ => None,
             };
+            let located = editor.project.game.controller_location.as_ref();
+            let signals = LiveSignals {
+                controller_pos: located.and_then(|l| {
+                    signals::controller_on(l.projector.as_deref(), l.projector_pos, &projector)
+                }),
+                sim_pointer,
+                ..heard
+            };
             let inputs = Inputs {
                 scan,
                 vision: vision.cloned(),
                 own_camera,
                 sim_pointer,
                 backdrop,
+                signals,
             };
             let same_kind = self
                 .attached

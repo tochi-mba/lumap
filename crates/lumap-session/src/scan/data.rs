@@ -70,7 +70,7 @@ pub struct ScanData {
 
 /// How far off the wall, as a share of the projector's longer side, [`ScanData::relief`] shades
 /// fully.
-const RELIEF_FAR: f32 = 0.05;
+pub(crate) const RELIEF_FAR: f32 = 0.05;
 
 /// The facts `scan.toml` keeps.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
