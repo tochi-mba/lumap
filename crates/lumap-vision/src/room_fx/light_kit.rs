@@ -1,0 +1,285 @@
+//! What the light and relief room effects ([`super::Topography`], [`super::RoomArcs`],
+//! [`super::Kintsugi`], [`super::ShadowPortals`]) share: what drives a frame of one, a small
+//! seeded random source, and the colours of heat and of the abyss.
+//!
+//! Each of those effects reads a scan's [`RoomFields`] (worked out once per scan) and a
+//! [`Drive`] each frame, keeps every buffer it needs from one frame to the next, and draws
+//! light on true black: a pixel it does not light is transparent black.
+
+use crate::image::Gray;
+use crate::room_fields::RoomFields;
+
+/// What drives one frame of a light or relief effect: the show's tuning, what is happening in
+/// the room, and the effect's own clock.
+#[derive(Debug, Clone, Copy)]
+pub struct Drive<'a> {
+    /// The tint, straight RGBA from 0 to 1.
+    pub color: [f32; 4],
+    /// How strong the effect is, 0 to 1 (`intensity`).
+    pub intensity: f32,
+    /// How hard the room's sound drives it this frame, 0 to 1, already scaled by how much the
+    /// show lets sound move it.
+    pub audio: f32,
+    /// Keep the light off the clutter the scan marked to keep dark.
+    pub respect_clutter: bool,
+    /// Where the game controller sits, in the frame's pixels.
+    pub controller: Option<[f32; 2]>,
+    /// The colour of the controller's light bar, 0 to 1.
+    pub controller_rgb: [f32; 3],
+    /// A trigger was pulled: 1 the moment it is, dying away after.
+    pub trigger: f32,
+    /// People's shadows from the live camera, at the frame's size, while the show lets the
+    /// camera add to the effect; `None` otherwise.
+    pub people: Option<&'a Gray>,
+    /// The effect's own clock, in seconds.
+    pub t: f64,
+    /// Seconds since the last frame, on the effect's own clock.
+    pub dt: f64,
+}
+
+impl Default for Drive<'_> {
+    fn default() -> Self {
+        Self {
+            color: [1.0; 4],
+            intensity: 0.75,
+            audio: 0.0,
+            respect_clutter: true,
+            controller: None,
+            controller_rgb: [0.0; 3],
+            trigger: 0.0,
+            people: None,
+            t: 0.0,
+            dt: 0.0,
+        }
+    }
+}
+
+impl Drive<'_> {
+    /// How much of the effect's light shows, from its intensity and its tint's alpha: never
+    /// quite nothing while the tint is opaque, so an effect at 0 is barely there, not gone.
+    pub(crate) fn strength(&self) -> f32 {
+        unit(self.color[3]) * (0.3 + 0.7 * unit(self.intensity))
+    }
+
+    /// The tint's colour, each channel 0 to 1.
+    pub(crate) fn rgb(&self) -> [f32; 3] {
+        [
+            unit(self.color[0]),
+            unit(self.color[1]),
+            unit(self.color[2]),
+        ]
+    }
+
+    /// Seconds since the last frame, never negative and never more than a second.
+    pub(crate) fn step(&self) -> f32 {
+        if self.dt.is_finite() {
+            self.dt.clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        }
+    }
+
+    /// The clock, 0 when it is not a number.
+    pub(crate) fn clock(&self) -> f64 {
+        if self.t.is_finite() {
+            self.t
+        } else {
+            0.0
+        }
+    }
+
+    /// The live shadows, when they are the frame's size.
+    pub(crate) fn people_at(&self, w: u32, h: u32) -> Option<&Gray> {
+        self.people
+            .filter(|p| p.width == w && p.height == h && p.is_consistent())
+    }
+
+    /// Where the controller is, when it is somewhere in a frame of `w` by `h`.
+    pub(crate) fn controller_in(&self, w: u32, h: u32) -> Option<[f32; 2]> {
+        self.controller.filter(|[x, y]| {
+            x.is_finite()
+                && y.is_finite()
+                && *x >= 0.0
+                && *y >= 0.0
+                && *x < w as f32
+                && *y < h as f32
+        })
+    }
+}
+
+/// `v` clamped to 0..=1, not-a-number as 0.
+#[inline]
+pub(crate) fn unit(v: f32) -> f32 {
+    if v.is_nan() {
+        0.0
+    } else {
+        v.clamp(0.0, 1.0)
+    }
+}
+
+/// How much light pixel `(x, y)` may take: the scan's clutter keep there when the show keeps
+/// clutter dark and the field is the frame's size, else 1.
+#[inline]
+pub(crate) fn allowed(fields: &RoomFields, x: u32, y: u32, respect: bool) -> f32 {
+    let keep = &fields.clutter_keep;
+    if respect
+        && x < keep.width
+        && y < keep.height
+        && keep.data.len() == keep.width as usize * keep.height as usize
+    {
+        unit(keep.get(x, y))
+    } else {
+        1.0
+    }
+}
+
+/// True when `fields` is `w` by `h` all through (what an effect relies on before it reads a
+/// field pixel by pixel).
+pub(crate) fn fits(fields: &RoomFields, w: u32, h: u32) -> bool {
+    let n = w as usize * h as usize;
+    fields.width == w
+        && fields.height == h
+        && fields.edge_dt.data.len() == n
+        && fields.edge_grad.data.len() == n
+        && fields.relief.data.len() == n
+        && fields.steps_proj.data.len() == n
+        && fields.unreached_mask.data.len() == n
+        && fields.unreached_edges.data.len() == n
+        && fields.unreached_dt.data.len() == n
+        && fields.blur_px.data.len() == n
+}
+
+/// A small seeded random source (xorshift): the same seed gives the same show.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Rng(u32);
+
+impl Rng {
+    /// A source seeded with `seed` (0 is moved off, xorshift never leaves it).
+    pub(crate) fn new(seed: u32) -> Self {
+        Self(seed.max(1))
+    }
+
+    /// The next 32 random bits.
+    pub(crate) fn bits(&mut self) -> u32 {
+        let mut x = self.0;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.0 = x;
+        x
+    }
+
+    /// A number from 0 up to (not including) 1.
+    pub(crate) fn unit(&mut self) -> f32 {
+        (self.bits() >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    /// A number from -1 to 1.
+    pub(crate) fn signed(&mut self) -> f32 {
+        self.unit() * 2.0 - 1.0
+    }
+
+    /// A whole number from 0 up to (not including) `n`; 0 when `n` is 0.
+    pub(crate) fn below(&mut self, n: usize) -> usize {
+        if n == 0 {
+            0
+        } else {
+            self.bits() as usize % n
+        }
+    }
+}
+
+/// The colour of something heated to `heat` (0 to 1): a dull red, orange, gold and at last
+/// white, as metal glows.
+pub(crate) fn blackbody(heat: f32) -> [f32; 3] {
+    const STOPS: [(f32, [f32; 3]); 5] = [
+        (0.0, [0.45, 0.04, 0.0]),
+        (0.3, [1.0, 0.32, 0.02]),
+        (0.6, [1.0, 0.68, 0.16]),
+        (0.85, [1.0, 0.86, 0.5]),
+        (1.0, [1.0, 0.97, 0.9]),
+    ];
+    let h = unit(heat);
+    for pair in STOPS.windows(2) {
+        let ((a, ca), (b, cb)) = (pair[0], pair[1]);
+        if h <= b {
+            let k = (h - a) / (b - a);
+            return std::array::from_fn(|i| ca[i] + (cb[i] - ca[i]) * k);
+        }
+    }
+    STOPS[4].1
+}
+
+/// The colours of the abyss, deep violet (0) to cold teal (1).
+pub(crate) fn abyss(k: f32) -> [f32; 3] {
+    let k = unit(k);
+    let (a, b) = ([0.42, 0.08, 0.95], [0.08, 0.88, 0.82]);
+    std::array::from_fn(|i| a[i] + (b[i] - a[i]) * k)
+}
+
+/// `base` tinted by the show's `rgb`: white leaves it alone, a colour pulls it that way by
+/// `share`.
+pub(crate) fn tinted(base: [f32; 3], rgb: [f32; 3], share: f32) -> [f32; 3] {
+    let s = unit(share);
+    std::array::from_fn(|i| base[i] * (1.0 - s + s * rgb[i]))
+}
+
+#[cfg(test)]
+#[allow(clippy::float_cmp)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_kit_clamps_seeds_and_glows() {
+        let d = Drive::default();
+        assert!((d.strength() - 0.825).abs() < 1e-6);
+        let off = Drive {
+            color: [1.0, 1.0, 1.0, 0.0],
+            ..Drive::default()
+        };
+        assert_eq!(off.strength(), 0.0);
+        let odd = Drive {
+            dt: f64::NAN,
+            t: f64::INFINITY,
+            controller: Some([f32::NAN, 1.0]),
+            ..Drive::default()
+        };
+        assert_eq!(odd.step(), 0.0);
+        assert_eq!(odd.clock(), 0.0);
+        assert!(odd.controller_in(10, 10).is_none());
+        let at = Drive {
+            controller: Some([3.0, 4.0]),
+            ..Drive::default()
+        };
+        assert_eq!(at.controller_in(10, 10), Some([3.0, 4.0]));
+        assert!(at.controller_in(3, 3).is_none());
+        assert_eq!(unit(f32::NAN), 0.0);
+        assert_eq!(unit(4.0), 1.0);
+        let (mut a, mut b) = (Rng::new(7), Rng::new(7));
+        for _ in 0..50 {
+            let v = a.unit();
+            assert_eq!(v, b.unit());
+            assert!((0.0..1.0).contains(&v));
+        }
+        assert_eq!(Rng::new(0).bits(), Rng::new(1).bits());
+        assert_eq!(a.below(0), 0);
+        assert!(a.below(3) < 3);
+        assert!((-1.0..=1.0).contains(&a.signed()));
+        // Heat runs dull red to white, brighter all the way.
+        let sum = |c: [f32; 3]| c[0] + c[1] + c[2];
+        let mut last = 0.0;
+        for i in 0..=20 {
+            let s = sum(blackbody(i as f32 / 20.0));
+            assert!(s >= last);
+            last = s;
+        }
+        assert_eq!(blackbody(2.0), blackbody(1.0));
+        assert_eq!(abyss(0.0), [0.42, 0.08, 0.95]);
+        assert_eq!(tinted([1.0, 0.5, 0.2], [1.0; 3], 0.4), [1.0, 0.5, 0.2]);
+        assert_eq!(tinted([1.0, 1.0, 1.0], [0.0; 3], 1.0), [0.0; 3]);
+        let fields = RoomFields::default();
+        assert!(fits(&fields, 0, 0));
+        assert!(!fits(&fields, 2, 2));
+        assert_eq!(allowed(&fields, 0, 0, true), 1.0);
+    }
+}

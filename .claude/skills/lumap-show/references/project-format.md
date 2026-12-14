@@ -88,8 +88,10 @@ above it).
 
 Other kinds, for live effects: `test_pattern` (`grid`, `bars`, `checker`, `ramp`), `camera`
 (`device`), `room` (`projector`, `effect` = `trace` | `letters` | `shadow_fill` |
-`shadow_monsters` | `snow` | `bounce` | `marble_run` | `waterfall` | `shadow_vines` |
-`acoustic_ripples` | `fireflies`, `color`, `speed`: effects drawn from the
+`shadow_monsters` | `snow` | `bounce` | `marble_run` | `topography` | `room_arcs` | `kintsugi` |
+`shadow_portals` | `waterfall` | `shadow_vines` | `acoustic_ripples` | `fireflies`, `color`,
+`speed`, and for the last eight `intensity`, `audio_react`, `respect_clutter`, `camera_react`:
+effects drawn from the
 scan and the live camera, such as snow settling on the room's real ledges), `paint`
 (`projector`, `input` = `light` | `hand`, `brush` = `neon` | `ink` | `sparkle` | `rainbow`,
 `color`, `size`, `fade_seconds`), `spout` (Windows).

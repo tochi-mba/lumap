@@ -1,0 +1,408 @@
+//! The Content library's tile pictures for room effects: small procedural drawings on ink,
+//! made as shapes so they are drawn the same way everywhere and can be checked in a test.
+//!
+//! Every effect with a drawing of its own is in [`OWN`]; an effect that is not (one added
+//! later) gets a generic picture made from the layers of the scan it reads, so a new effect
+//! always has a tile.
+
+use eframe::egui::{Color32, Pos2, Rect, Shape, Stroke, StrokeKind, Vec2};
+use lumap_core::project::{RoomEffect, ScanLayer};
+
+/// A tile's drawing: the shapes it adds inside `img`.
+type Draw = fn(Rect, &mut Vec<Shape>);
+
+/// The effects with a drawing of their own.
+const OWN: &[(RoomEffect, Draw)] = &[
+    (RoomEffect::Trace, trace),
+    (RoomEffect::Letters, letters),
+    (RoomEffect::ShadowFill, shadow_fill),
+    (RoomEffect::ShadowMonsters, shadow_monsters),
+    (RoomEffect::Snow, snow),
+    (RoomEffect::Bounce, bounce),
+    (RoomEffect::MarbleRun, marble_run),
+    (RoomEffect::Topography, topography),
+    (RoomEffect::RoomArcs, arcs),
+    (RoomEffect::Kintsugi, kintsugi),
+    (RoomEffect::ShadowPortals, portals),
+];
+
+/// Whether `effect` has a drawing of its own (otherwise its tile is the generic one).
+#[cfg(test)]
+fn has_own(effect: RoomEffect) -> bool {
+    OWN.iter().any(|(e, _)| *e == effect)
+}
+
+/// The shapes of `effect`'s tile picture inside `img`: the ink and its frame, then the drawing.
+pub fn shapes(img: Rect, effect: RoomEffect) -> Vec<Shape> {
+    let mut out = vec![
+        Shape::rect_filled(img, 4.0, crate::theme::INK),
+        Shape::rect_stroke(
+            img,
+            4.0,
+            Stroke::new(1.0, crate::theme::LINE),
+            StrokeKind::Inside,
+        ),
+    ];
+    match OWN.iter().find(|(e, _)| *e == effect) {
+        Some((_, draw)) => draw(img, &mut out),
+        None => generic(img, effect, &mut out),
+    }
+    out
+}
+
+/// A point `(dx, dy)` of the picture's size away from its middle.
+fn at(img: Rect, dx: f32, dy: f32) -> Pos2 {
+    let c = img.center();
+    Pos2::new(c.x + img.width() * dx, c.y + img.height() * dy)
+}
+
+fn line(a: Pos2, b: Pos2, width: f32, color: Color32) -> Shape {
+    Shape::line_segment([a, b], Stroke::new(width, color))
+}
+
+/// A floor line along the bottom of the picture.
+fn floor(img: Rect, width: f32, color: Color32) -> Shape {
+    line(
+        Pos2::new(img.left() + 6.0, img.bottom() - 7.0),
+        Pos2::new(img.right() - 6.0, img.bottom() - 7.0),
+        width,
+        color,
+    )
+}
+
+fn trace(img: Rect, out: &mut Vec<Shape>) {
+    let r = Rect::from_center_size(
+        img.center(),
+        Vec2::new(img.width() * 0.56, img.height() * 0.58),
+    );
+    out.push(Shape::rect_stroke(
+        r,
+        2.0,
+        Stroke::new(1.6, crate::theme::SIGNAL),
+        StrokeKind::Inside,
+    ));
+    out.push(line(
+        Pos2::new(
+            img.left() + img.width() * 0.12,
+            img.bottom() - img.height() * 0.22,
+        ),
+        Pos2::new(
+            img.right() - img.width() * 0.12,
+            img.bottom() - img.height() * 0.22,
+        ),
+        1.5,
+        crate::theme::INFO,
+    ));
+}
+
+/// Letters drawn as strokes (the tile needs no font): an A, an L and an M, falling.
+fn letters(img: Rect, out: &mut Vec<Shape>) {
+    let s = img.height() * 0.09;
+    let glyph = |c: Pos2, strokes: &[[(f32, f32); 2]], color: Color32, out: &mut Vec<Shape>| {
+        for [a, b] in strokes {
+            out.push(line(
+                Pos2::new(c.x + a.0 * s, c.y + a.1 * s),
+                Pos2::new(c.x + b.0 * s, c.y + b.1 * s),
+                1.4,
+                color,
+            ));
+        }
+    };
+    let a = [
+        [(-1.0, 1.0), (0.0, -1.0)],
+        [(0.0, -1.0), (1.0, 1.0)],
+        [(-0.5, 0.2), (0.5, 0.2)],
+    ];
+    let l = [[(-0.6, -1.0), (-0.6, 1.0)], [(-0.6, 1.0), (0.7, 1.0)]];
+    let m = [
+        [(-1.0, 1.0), (-1.0, -1.0)],
+        [(-1.0, -1.0), (0.0, 0.3)],
+        [(0.0, 0.3), (1.0, -1.0)],
+        [(1.0, -1.0), (1.0, 1.0)],
+    ];
+    glyph(at(img, -0.22, -0.18), &a, crate::theme::SIGNAL, out);
+    glyph(at(img, 0.0, -0.05), &l, crate::theme::TEXT, out);
+    glyph(at(img, 0.22, 0.08), &m, crate::theme::INFO, out);
+    out.push(line(
+        at(img, -0.28, 0.32),
+        at(img, 0.28, 0.32),
+        2.0,
+        crate::theme::MUTED,
+    ));
+}
+
+fn shadow_fill(img: Rect, out: &mut Vec<Shape>) {
+    out.push(Shape::circle_filled(
+        at(img, 0.0, -0.12),
+        img.height() * 0.16,
+        crate::theme::INFO,
+    ));
+    out.push(Shape::rect_filled(
+        Rect::from_center_size(
+            at(img, 0.0, 0.18),
+            Vec2::new(img.width() * 0.28, img.height() * 0.34),
+        ),
+        4.0,
+        crate::theme::SIGNAL.linear_multiply(0.8),
+    ));
+}
+
+fn shadow_monsters(img: Rect, out: &mut Vec<Shape>) {
+    out.push(Shape::rect_filled(
+        Rect::from_center_size(
+            img.center(),
+            Vec2::new(img.width() * 0.44, img.height() * 0.62),
+        ),
+        8.0,
+        crate::theme::RAISED,
+    ));
+    out.push(Shape::circle_filled(
+        at(img, -0.09, -0.08),
+        2.5,
+        crate::theme::SIGNAL,
+    ));
+    out.push(Shape::circle_filled(
+        at(img, 0.09, -0.08),
+        2.5,
+        crate::theme::SIGNAL,
+    ));
+    out.push(line(
+        at(img, -0.1, 0.12),
+        at(img, 0.1, 0.12),
+        1.5,
+        crate::theme::TEXT,
+    ));
+}
+
+fn snow(img: Rect, out: &mut Vec<Shape>) {
+    for (dx, dy) in [
+        (-0.28, -0.22),
+        (-0.08, -0.10),
+        (0.14, -0.25),
+        (0.26, -0.04),
+        (-0.18, 0.12),
+        (0.06, 0.10),
+    ] {
+        out.push(Shape::circle_filled(
+            at(img, dx, dy),
+            1.6,
+            crate::theme::TEXT,
+        ));
+    }
+    out.push(floor(img, 2.2, crate::theme::INFO));
+}
+
+fn bounce(img: Rect, out: &mut Vec<Shape>) {
+    out.push(line(
+        Pos2::new(img.left() + 8.0, img.bottom() - 8.0),
+        img.center() + Vec2::new(0.0, 4.0),
+        1.2,
+        crate::theme::MUTED,
+    ));
+    out.push(Shape::circle_filled(
+        at(img, 0.14, -0.16),
+        4.5,
+        crate::theme::SIGNAL,
+    ));
+    out.push(floor(img, 1.8, crate::theme::INFO));
+}
+
+fn marble_run(img: Rect, out: &mut Vec<Shape>) {
+    let (w, h) = (img.width(), img.height());
+    out.push(line(
+        Pos2::new(img.left() + 6.0, img.top() + h * 0.30),
+        Pos2::new(img.right() - 8.0, img.top() + h * 0.56),
+        1.6,
+        crate::theme::INFO,
+    ));
+    out.push(line(
+        Pos2::new(img.left() + 8.0, img.bottom() - h * 0.20),
+        Pos2::new(img.right() - 6.0, img.bottom() - h * 0.38),
+        1.6,
+        crate::theme::MUTED,
+    ));
+    out.push(Shape::circle_filled(
+        Pos2::new(img.center().x - w * 0.10, img.top() + h * 0.36),
+        3.2,
+        crate::theme::SIGNAL,
+    ));
+    out.push(Shape::circle_filled(
+        Pos2::new(img.center().x + w * 0.16, img.bottom() - h * 0.34),
+        3.2,
+        crate::theme::TEXT,
+    ));
+}
+
+/// Contour rings round a bump, the inner ones lit by a lamp at the top right.
+fn topography(img: Rect, out: &mut Vec<Shape>) {
+    let c = at(img, -0.06, 0.06);
+    let r = img.height() * 0.38;
+    for k in 0..5 {
+        let rk = r * (1.0 - k as f32 * 0.19);
+        let color = if k % 2 == 0 {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::MUTED
+        };
+        out.push(Shape::ellipse_stroke(
+            c,
+            Vec2::new(rk * 1.35, rk),
+            Stroke::new(1.2, color),
+        ));
+    }
+    out.push(Shape::circle_filled(
+        at(img, 0.34, -0.3),
+        2.6,
+        crate::theme::TEXT,
+    ));
+}
+
+/// A jagged bolt between two corners and a fork to a third.
+fn arcs(img: Rect, out: &mut Vec<Shape>) {
+    let bolt = [
+        (-0.36, -0.28),
+        (-0.22, -0.12),
+        (-0.12, -0.2),
+        (0.02, 0.02),
+        (0.1, -0.06),
+        (0.22, 0.14),
+        (0.36, 0.26),
+    ];
+    let points: Vec<Pos2> = bolt.iter().map(|(x, y)| at(img, *x, *y)).collect();
+    out.push(Shape::line(points, Stroke::new(1.8, crate::theme::TEXT)));
+    out.push(line(
+        at(img, 0.02, 0.02),
+        at(img, -0.08, 0.3),
+        1.1,
+        crate::theme::INFO,
+    ));
+    for (x, y) in [(-0.36, -0.28), (0.36, 0.26), (-0.08, 0.3)] {
+        out.push(Shape::circle_filled(
+            at(img, x, y),
+            2.6,
+            crate::theme::SIGNAL,
+        ));
+    }
+}
+
+/// A crack across the wall filled with gold, hottest where the wave is.
+fn kintsugi(img: Rect, out: &mut Vec<Shape>) {
+    let crack = [
+        (-0.4, -0.1),
+        (-0.2, -0.02),
+        (-0.08, -0.22),
+        (0.1, -0.04),
+        (0.26, 0.1),
+        (0.4, 0.02),
+    ];
+    let points: Vec<Pos2> = crack.iter().map(|(x, y)| at(img, *x, *y)).collect();
+    out.push(Shape::line(
+        points,
+        Stroke::new(2.0, crate::theme::SIGNAL.linear_multiply(0.6)),
+    ));
+    out.push(line(
+        at(img, -0.08, -0.22),
+        at(img, 0.1, -0.04),
+        2.4,
+        crate::theme::TEXT,
+    ));
+    out.push(line(
+        at(img, 0.1, -0.04),
+        at(img, 0.04, 0.3),
+        1.2,
+        crate::theme::SIGNAL,
+    ));
+}
+
+/// A cast shadow whose rim burns, with embers rising off it.
+fn portals(img: Rect, out: &mut Vec<Shape>) {
+    let shadow = Rect::from_center_size(
+        at(img, 0.0, 0.12),
+        Vec2::new(img.width() * 0.36, img.height() * 0.46),
+    );
+    out.push(Shape::rect_filled(shadow, 3.0, Color32::BLACK));
+    out.push(Shape::rect_stroke(
+        shadow,
+        3.0,
+        Stroke::new(1.6, crate::theme::INFO),
+        StrokeKind::Middle,
+    ));
+    for (dx, dy, r) in [(-0.1, -0.2, 1.6), (0.04, -0.3, 1.2), (0.12, -0.18, 1.8)] {
+        out.push(Shape::circle_filled(
+            at(img, dx, dy),
+            r,
+            crate::theme::SIGNAL,
+        ));
+    }
+}
+
+/// The tile of an effect with no drawing of its own: a wall with a mark for each layer of
+/// the scan it reads, and a spark for the effect.
+fn generic(img: Rect, effect: RoomEffect, out: &mut Vec<Shape>) {
+    let tags = effect.scan_tags();
+    out.push(floor(img, 1.4, crate::theme::MUTED));
+    for (k, tag) in tags.iter().enumerate() {
+        let x = -0.36 + 0.14 * k as f32;
+        let color = match tag {
+            ScanLayer::Edges | ScanLayer::Features => crate::theme::INFO,
+            _ => crate::theme::MUTED,
+        };
+        out.push(Shape::circle_filled(at(img, x, -0.32), 2.0, color));
+    }
+    out.push(Shape::circle_stroke(
+        at(img, 0.08, 0.02),
+        img.height() * 0.2,
+        Stroke::new(1.4, crate::theme::SIGNAL),
+    ));
+    out.push(Shape::circle_filled(
+        at(img, 0.08, 0.02),
+        2.4,
+        crate::theme::TEXT,
+    ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_room_effect_has_a_tile_picture_inside_its_tile() {
+        let img = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(120.0, 60.0));
+        let room = img.expand(3.0);
+        for e in RoomEffect::ALL {
+            let drawn = shapes(img, e);
+            assert!(drawn.len() > 3, "{e:?} draws more than its frame");
+            for s in &drawn {
+                let r = s.visual_bounding_rect();
+                assert!(room.contains_rect(r), "{e:?}: {r:?} spills out of {img:?}");
+            }
+        }
+        // Each drawing of its own looks like no other.
+        let pictures: Vec<(RoomEffect, String)> = OWN
+            .iter()
+            .map(|(e, _)| (*e, format!("{:?}", shapes(img, *e))))
+            .collect();
+        for (i, (e, a)) in pictures.iter().enumerate() {
+            for (f, b) in &pictures[i + 1..] {
+                assert_ne!(a, b, "{e:?} and {f:?} look the same");
+            }
+        }
+        for e in [
+            RoomEffect::Trace,
+            RoomEffect::Snow,
+            RoomEffect::Topography,
+            RoomEffect::RoomArcs,
+            RoomEffect::Kintsugi,
+            RoomEffect::ShadowPortals,
+        ] {
+            assert!(has_own(e), "{e:?} has a drawing of its own");
+        }
+        // The generic picture marks each layer the effect reads.
+        let mut out = Vec::new();
+        generic(img, RoomEffect::ShadowPortals, &mut out);
+        assert_eq!(
+            out.len(),
+            1 + RoomEffect::ShadowPortals.scan_tags().len() + 2
+        );
+    }
+}

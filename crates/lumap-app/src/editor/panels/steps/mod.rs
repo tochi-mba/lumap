@@ -34,6 +34,7 @@ pub mod pet_ledge;
 pub mod playlist;
 pub mod record;
 pub mod room;
+mod room_previews;
 pub mod roomview;
 mod rules_actions;
 mod rules_pickers;
