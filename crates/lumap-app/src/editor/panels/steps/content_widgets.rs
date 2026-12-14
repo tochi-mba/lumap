@@ -10,7 +10,25 @@ use lumap_core::project::{
 };
 use std::collections::HashMap;
 
-/// Ready-to-drop live widgets offered in the Content Library (all 20 regular & Ambient widgets).
+/// The presets that are not room widgets: the music, the devices, the clocks and the
+/// notifications, in library order.
+const FIXED: [WidgetPreset; 12] = [
+    WidgetPreset::NowPlaying,
+    WidgetPreset::DeviceStatus,
+    WidgetPreset::ClockPulse,
+    WidgetPreset::ClockOrbit,
+    WidgetPreset::ClockAnalog,
+    WidgetPreset::ClockDigital,
+    WidgetPreset::ClockWords,
+    WidgetPreset::ClockSplitFlap,
+    WidgetPreset::ClockSunHorizon,
+    WidgetPreset::ClockBauhaus,
+    WidgetPreset::Notifications,
+    WidgetPreset::NoticeGlow,
+];
+
+/// Ready-to-drop live widgets offered in the Content Library: the clocks, the music, the
+/// devices and the notifications, then every room widget kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WidgetPreset {
     NowPlaying,
@@ -25,62 +43,33 @@ pub enum WidgetPreset {
     ClockBauhaus,
     Notifications,
     NoticeGlow,
-    TimerPomodoro,
-    Countdown,
-    MoonSun,
-    PhotoFrame,
-    QuoteOfDay,
-    TodoList,
-    MessageBoard,
-    WeatherLocal,
+    /// A room widget (timer, photo frame, agenda, scope...) with its kind's own settings.
+    Widget(WidgetKind),
 }
 
 impl WidgetPreset {
-    /// Every widget preset (all 20 unified across regular & Ambient), in library order.
-    pub const ALL: [Self; 20] = [
-        Self::NowPlaying,
-        Self::DeviceStatus,
-        Self::ClockPulse,
-        Self::ClockOrbit,
-        Self::ClockAnalog,
-        Self::ClockDigital,
-        Self::ClockWords,
-        Self::ClockSplitFlap,
-        Self::ClockSunHorizon,
-        Self::ClockBauhaus,
-        Self::Notifications,
-        Self::NoticeGlow,
-        Self::TimerPomodoro,
-        Self::Countdown,
-        Self::MoonSun,
-        Self::PhotoFrame,
-        Self::QuoteOfDay,
-        Self::TodoList,
-        Self::MessageBoard,
-        Self::WeatherLocal,
-    ];
-
-    const fn widget_kind(self) -> Option<WidgetKind> {
-        match self {
-            Self::TimerPomodoro => Some(WidgetKind::TimerPomodoro),
-            Self::Countdown => Some(WidgetKind::Countdown),
-            Self::MoonSun => Some(WidgetKind::MoonSun),
-            Self::PhotoFrame => Some(WidgetKind::PhotoFrame),
-            Self::QuoteOfDay => Some(WidgetKind::QuoteOfDay),
-            Self::TodoList => Some(WidgetKind::TodoList),
-            Self::MessageBoard => Some(WidgetKind::MessageBoard),
-            Self::WeatherLocal => Some(WidgetKind::WeatherLocal),
-            _ => None,
+    /// Every widget preset, in library order: built from [`WidgetKind::ALL`], so a new room
+    /// widget kind gets its tile by itself.
+    pub const ALL: [Self; FIXED.len() + WidgetKind::ALL.len()] = {
+        let mut all = [Self::NowPlaying; FIXED.len() + WidgetKind::ALL.len()];
+        let mut i = 0;
+        while i < FIXED.len() {
+            all[i] = FIXED[i];
+            i += 1;
         }
-    }
+        let mut k = 0;
+        while k < WidgetKind::ALL.len() {
+            all[FIXED.len() + k] = Self::Widget(WidgetKind::ALL[k]);
+            k += 1;
+        }
+        all
+    };
 
     /// Tile label.
     #[must_use]
     pub fn label(self) -> &'static str {
-        if let Some(kind) = self.widget_kind() {
-            return kind.label();
-        }
         match self {
+            Self::Widget(kind) => kind.label(),
             Self::NowPlaying => "Now playing",
             Self::DeviceStatus => "Device status",
             Self::ClockPulse => "Pulse clock",
@@ -93,17 +82,14 @@ impl WidgetPreset {
             Self::ClockBauhaus => "Bauhaus clock",
             Self::Notifications => "Notifications banner",
             Self::NoticeGlow => "Notifications glow",
-            _ => unreachable!(),
         }
     }
 
     /// Hover hint explaining where the widget works best.
     #[must_use]
     pub fn blurb(self) -> &'static str {
-        if let Some(kind) = self.widget_kind() {
-            return kind.description();
-        }
         match self {
+            Self::Widget(kind) => kind.description(),
             Self::NowPlaying => {
                 "Shows the track playing on your laptop, live spectrum visualizer, and speaker volume."
             }
@@ -122,7 +108,6 @@ impl WidgetPreset {
                 "Scrolls incoming computer notifications across a dark band with optional framed photos."
             }
             Self::NoticeGlow => "Ambient halo that swells gently on a far surface whenever a notification arrives.",
-            _ => unreachable!(),
         }
     }
 
@@ -131,14 +116,12 @@ impl WidgetPreset {
     pub fn source_kind(self, project: &Project, surface: &str) -> SourceKind {
         let wide =
             super::super::super::state::ambient::shape_of(project, surface).unwrap_or(0.0) as f32;
-        if let Some(kind) = self.widget_kind() {
+        match self {
             // The kind's own words and settings, laid out wide on a long low surface.
-            return SourceKind::Widget(WidgetConfig {
+            Self::Widget(kind) => SourceKind::Widget(WidgetConfig {
                 wide: wide > 2.0,
                 ..WidgetConfig::preset(kind)
-            });
-        }
-        match self {
+            }),
             Self::NowPlaying => SourceKind::NowPlaying(NowPlaying {
                 wide,
                 ..NowPlaying::default()
@@ -202,7 +185,6 @@ impl WidgetPreset {
                 images: true,
                 style: BannerLook::default().style,
             },
-            _ => unreachable!(),
         }
     }
 
@@ -292,6 +274,21 @@ mod tests {
                 all / 50
             );
         }
+    }
+
+    #[test]
+    fn every_room_widget_kind_has_a_preset_that_places_it() {
+        for kind in WidgetKind::ALL {
+            let preset = WidgetPreset::Widget(kind);
+            assert!(WidgetPreset::ALL.contains(&preset), "{kind:?} has a tile");
+            assert_eq!(preset.label(), kind.label());
+            assert_eq!(preset.blurb(), kind.description());
+            match preset.source_kind(&Project::default(), "") {
+                SourceKind::Widget(cfg) => assert_eq!(cfg.kind, kind),
+                other => panic!("{kind:?}: {other:?}"),
+            }
+        }
+        assert_eq!(WidgetPreset::ALL.len(), FIXED.len() + WidgetKind::ALL.len());
     }
 
     #[test]

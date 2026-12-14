@@ -73,7 +73,8 @@ pub enum Filter {
     All,
     /// Built-in animated looks, grouped by category.
     Looks,
-    /// All 16 unified regular & Ambient widgets.
+    /// Every live widget: the clocks, the music, the devices, the notifications and every
+    /// room widget kind.
     Widgets,
     /// Room-aware effects, paint with light/hand, and scanned room features.
     RoomEffects,
