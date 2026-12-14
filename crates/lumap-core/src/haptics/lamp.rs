@@ -118,6 +118,23 @@ pub fn resolve_lamp(
 /// [`LampEffect::AudioPulse`] follows.
 #[must_use]
 pub fn effect_gain(effect: LampEffect, t: f64, glow: f32) -> f32 {
+    effect_gain_moving(effect, t, LampMotion { glow, pace: None })
+}
+
+/// What moves the lamp besides the clock: the music glow and the wall's breathing rhythm.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct LampMotion {
+    /// The smoothed music glow (`0..=1`) that [`LampEffect::AudioPulse`] follows.
+    pub glow: f32,
+    /// The rhythm of the Breath pacer on the wall, which [`LampEffect::BreathSync`] follows
+    /// in place of its own 5.5 s breath ([`super::breath::lamp_breath`]).
+    pub pace: Option<super::breath::BreathPace>,
+}
+
+/// [`effect_gain`] with everything that moves the lamp.
+#[must_use]
+pub fn effect_gain_moving(effect: LampEffect, t: f64, motion: LampMotion) -> f32 {
+    let glow = motion.glow;
     match effect {
         LampEffect::Solid => 1.0,
         LampEffect::Breathe => {
@@ -139,14 +156,13 @@ pub fn effect_gain(effect: LampEffect, t: f64, glow: f32) -> f32 {
             };
             0.25 + 0.75 * g
         }
-        LampEffect::BreathSync => 0.18 + 0.82 * super::breath_at(t).0,
+        LampEffect::BreathSync => 0.18 + 0.82 * super::breath::lamp_breath(motion.pace, t).0,
     }
 }
 
 /// [`resolve_lamp`] with `glow`, the smoothed music glow (`0..=1`) that
 /// [`LampEffect::AudioPulse`] follows.
 #[must_use]
-#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
 pub fn resolve_lamp_heard(
     blackout: bool,
     game_reactive: Option<[u8; 3]>,
@@ -154,6 +170,31 @@ pub fn resolve_lamp_heard(
     hour: f64,
     time_s: f64,
     glow: f32,
+    cfg: &LightbarConfig,
+) -> LampEval {
+    let motion = LampMotion { glow, pace: None };
+    resolve_lamp_moving(
+        blackout,
+        game_reactive,
+        ambient_mix,
+        hour,
+        time_s,
+        motion,
+        cfg,
+    )
+}
+
+/// [`resolve_lamp_heard`] with everything that moves the lamp: the music glow and the rhythm
+/// of the Breath pacer on the wall ([`LampMotion`]).
+#[must_use]
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn resolve_lamp_moving(
+    blackout: bool,
+    game_reactive: Option<[u8; 3]>,
+    ambient_mix: f32,
+    hour: f64,
+    time_s: f64,
+    motion: LampMotion,
     cfg: &LightbarConfig,
 ) -> LampEval {
     if blackout {
@@ -218,7 +259,7 @@ pub fn resolve_lamp_heard(
     let eff = if bridge_owns_motion {
         1.0
     } else {
-        effect_gain(cfg.effect, t, glow)
+        effect_gain_moving(cfg.effect, t, motion)
     };
 
     LampEval {

@@ -5,7 +5,7 @@ use super::game_dev::at_brightness;
 use super::Editor;
 use lumap_core::arcade::{ArcadeHud, ArcadeInput, ArcadeSfx, RoomBreaker};
 use lumap_core::game::{build_stage_kit, GameConfig, LightbarConfig, RumblePulse, GAME_SOURCE_ID};
-use lumap_core::haptics::resolve_lamp_heard;
+use lumap_core::haptics::resolve_lamp_moving;
 use lumap_core::haptics::DEFAULT_LIGHTBAR_RGB;
 use lumap_core::params::ParamValue;
 use lumap_core::project::Project;
@@ -638,6 +638,7 @@ impl Editor {
 
     /// Resolves the live Room Lamp colour, blink state, and owner for this frame.
     pub fn eval_lamp(&mut self, time_s: f64) -> ([u8; 3], u8, u8) {
+        self.flash_on_tile_alert();
         let now = Instant::now();
         if !self.project.blackout {
             if let Some((rgb, blink, until)) = self.rules.notice_lightbar {
@@ -672,15 +673,18 @@ impl Editor {
             self.project.game.lightbar,
             self.light_bridge_readiness().is_ready(),
         );
-        let glow = self.lamp_glow(time_s);
+        let motion = lumap_core::haptics::LampMotion {
+            glow: self.lamp_glow(time_s),
+            pace: self.wall_breath_pace(),
+        };
         #[allow(clippy::cast_possible_truncation)]
-        let raw_eval = resolve_lamp_heard(
+        let raw_eval = resolve_lamp_moving(
             self.project.blackout,
             reactive,
             self.ambient_mix() as f32,
             self.lamp_hour(),
             time_s,
-            glow,
+            motion,
             &lamp,
         );
         let eval = lumap_core::haptics::apply_power_dim(raw_eval, self.power.controller_dim);

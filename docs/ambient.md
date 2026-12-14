@@ -65,31 +65,41 @@ scene: a clock on the round lamp, a slow look on the doors. Step 4, Show has its
   atmosphere is also in the command palette (`Ctrl+K`, *Ambient preset: ...*).
 - **Living-room suites.** Five more atmospheres move with the room:
   - *Sunlit loft*: *Sun shafts* from sunrise to sunset and *Solar nebula* through the night
-    (two backdrops on the day's hours: today's sun when the schedule follows the sun, else 7 to
-    19, fixed when it is put up), an *Orbit* clock and the sun's times (*Moon & sun* panel),
-    the *Gallery* style, the room lamp following the time of day, and *Morning wind* (a breeze
-    that gusts and settles, and birds now and then).
-  - *Vinyl listening room*: *Ink flow* behind what is playing and a clock with hands, the
-    *Gallery* style, and the lamp's *Music glow*: it swells with the music lumap plays,
-    smoothed so it never moves faster than three times a second, and keeps a low ember in a
-    quiet room. It has no sound of its own, so the record plays alone.
-  - *Breath and sanctuary*: a dim *Solar nebula* behind a clock with hands and a line of words,
-    the *Organic* style, the lamp's *Paced breath* (brighter for 5.5 s while breathing in,
-    dimmer for 5.5 s while breathing out) with *Feel each breath* on (a faint swell of the
-    controller's heavy motor at each turn, only while the ambient scene has the lamp;
+    (two backdrops kept by the parts of the day, morning to golden hour and dusk to dawn; the
+    loft turns the scene's schedule to *Follow real sun*, so they move with each day's sunrise
+    and sunset), a *Sun horizon* clock and the *Day agenda*, the *Gallery* style, the room lamp
+    following the time of day, and *Morning wind* (a breeze that gusts and settles, and birds
+    now and then).
+  - *Vinyl listening room*: *Ink flow* behind a turning *Vinyl platter* (*Audio scope*), the
+    *Kinetic lyrics* and a clock with hands, the *Horology* style, and the lamp's *Music glow*:
+    it swells with the music lumap plays, smoothed so it never moves faster than three times a
+    second, and keeps a low ember in a quiet room. It has no sound of its own, so the record
+    plays alone.
+  - *Breath and sanctuary*: a dim *Solar nebula* behind a *Words* clock and a *Breath pacer*
+    (coherent, 5.5 s in and 5.5 s out), the *Organic* style, the lamp's *Paced breath*
+    breathing with the pacer, with *Feel each breath* on (a faint swell of the controller's
+    heavy motor at each turn, only while the ambient scene has the lamp;
     `/lightbar/breath_rumble`), and *Tanpura drone* (four strings plucked in turn, ringing into
     each other).
-  - *Studio telemetry*: dim *Topo contours* behind a *Pulse* clock, a focus timer and the
-    devices, the *Neon* style, a cool steady desk lamp and the focus hum.
+  - *Studio telemetry*: dim *Topo contours* behind a *Bauhaus* clock, the *System HUD* and the
+    *Status tiles*, the *Synthwave* style, a cool steady desk lamp and the focus hum.
   - *Fireside and seasons*: *Hearth embers* with the season drifting over them as a layer
     (*Cherry blossoms* in spring, *Sky lanterns* in summer and autumn, *Frost crystal* in
-    winter, the other way round south of the equator by the room's location), a clock with
-    digits and what is playing, the *Organic* style, a candle-flicker lamp and the fire.
+    winter, the other way round south of the equator by the room's location), a *Split flap*
+    clock, the *Habit grid* and what is playing, the *Cinema* style, a candle-flicker lamp and
+    the fire.
 
   An atmosphere sets the room lamp's ambient shade, how it follows the day and its effect
   (the first four hold their shade steady), so choosing one after another leaves no effect of
   the last behind. The controller can also be sent the gentle rumbles by name over OSC:
   `/game/rumble breath_in`, `breath_out` and `milestone` (two soft taps).
+
+  The lamp's *Paced breath* follows the *Breath pacer* on the wall when there is one (in an
+  ambient piece or on a surface): its rhythm (box, 4-7-8 or coherent) and its clock, so the
+  petal, the lamp and the breath rumble turn together; with no pacer on the wall it keeps its
+  own 5.5 s in and 5.5 s out. A *Status tiles* badge that turns to something that needs eyes
+  (open, alert, leak, offline and the like) flashes the room lamp once, briefly, never during
+  a blackout and never over a notification already flashing.
 - **The room canvas.** Under the switch is the room as one projector sees it, its surfaces
   outlined and the pieces on them. A click picks the piece under it, never the show's surface
   beneath (on the main canvas too, while the Ambient workspace is open). Drag a picked piece
@@ -281,17 +291,22 @@ from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>
   `{"undo": true}` or `{"source": id}`.
 - **Day agenda** shows today's events on a timeline with a glowing needle at now and *NEXT
   UP*. Type `09:00-10:00 Title` lines, or choose a `.ics` file (repeats, all-day events and
-  time zones written as UTC are read; excluded dates are not yet).
+  times in UTC or with a `TZID` are read, a named zone through the file's own `VTIMEZONE`
+  block, winter or summer time as on that date; `EXDATE` removes a cancelled repeat).
 - **System HUD** shows this computer's CPU, memory, graphics (or the output's frame rate) and
   disk (or temperature) as four arcs with half a minute of history. On Windows it is read every
-  two seconds through PowerShell and CIM, on Linux from `/proc` and `/sys`; the readings stay
-  on the machine, and the reading stops 20 seconds after nothing shows the widget.
+  two seconds through PowerShell and CIM (the temperature is the warmest ACPI thermal zone,
+  which needs no administrator rights; some machines have none), on macOS from `top`,
+  `vm_stat`, `sysctl`, `iostat` and `ioreg` (the disk is its throughput as a share of 500 MB/s,
+  and there is no temperature), on Linux from `/proc` and `/sys`; the readings stay on the
+  machine, and the reading stops 20 seconds after nothing shows the widget.
 - **Status tiles** are six badges (`Label: Value`, 3 x 2 or 2 x 3); a value like *Open*,
   *Offline* or *Low* makes its badge's dot glow. Set one with OSC `/source/<id>/tile/<0-5>` or
   `POST /api/widget/tile` `{"tile": 0, "text": "Door: Open"}` (or `"label"` and `"value"`;
   `"source"` for a widget other than the first), from Home Assistant or a shortcut.
 - **Breath pacer** opens and closes a flower of light to *Box* (4-4-4-4), *4-7-8* or
-  *Coherent* (5.5 in, 5.5 out) breathing, naming each stage and its seconds.
+  *Coherent* (5.5 in, 5.5 out) breathing, naming each stage and its seconds. The room lamp's
+  *Paced breath* and the breath rumble follow it.
 - **Kinetic lyrics** sings `[mm:ss.xx]` lines (typed, or a `.lrc` file, or a folder of them
   matched to the song by name) in time with the track the computer's media session is playing,
   or round by themselves when nothing plays. Untimed lines take four seconds each.

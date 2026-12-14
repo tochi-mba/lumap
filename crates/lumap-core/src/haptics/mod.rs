@@ -617,6 +617,7 @@ impl LightbarConfig {
     }
 }
 
+pub mod breath;
 mod choice;
 mod clip;
 mod lamp;
@@ -626,8 +627,9 @@ pub use choice::{
 };
 pub use clip::{Ease, HapticClip, HapticKey, CLIP_PRESETS, PULSE_DUTY};
 pub use lamp::{
-    apply_power_dim, day_cycle_rgb, effect_gain, resolve_lamp, resolve_lamp_heard, solar_lamp_hour,
-    ControllerLocation, LampEval, PowerDimConfig, CURVE_SUNRISE, CURVE_SUNSET,
+    apply_power_dim, day_cycle_rgb, effect_gain, effect_gain_moving, resolve_lamp,
+    resolve_lamp_heard, resolve_lamp_moving, solar_lamp_hour, ControllerLocation, LampEval,
+    LampMotion, PowerDimConfig, CURVE_SUNRISE, CURVE_SUNSET,
 };
 pub use roles::{assign_roles, bind_role, ControllerRole, RoleBinding, RoleLookup};
 

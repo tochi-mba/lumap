@@ -1,16 +1,27 @@
-//! The room lamp's two living-room effects, frame by frame: the music glow
+//! The room lamp's living-room effects, frame by frame: the music glow
 //! ([`LampEffect::AudioPulse`]) follows the beat bus through a smoothing that lets nothing
-//! faster than 3 Hz through, and the paced breath ([`LampEffect::BreathSync`]) can nudge the
-//! controller as each breath turns.
+//! faster than 3 Hz through; the paced breath ([`LampEffect::BreathSync`]) follows the Breath
+//! pacer on the wall when there is one (its rhythm and its clock, so petal, lamp and rumble
+//! turn together) and can nudge the controller as each breath turns; and a Status tile on the
+//! wall turning to something that needs eyes flashes the lamp once.
 
 use super::Editor;
-use lumap_core::haptics::{breath_at, follow_audio_glow, LampEffect, RumblePulse};
+use lumap_core::haptics::breath::{lamp_breath, BreathPace};
+use lumap_core::haptics::{follow_audio_glow, LampEffect, RumblePulse};
+use lumap_core::project::{SourceKind, WidgetConfig, WidgetKind, MAX_TILES};
+use lumap_sources::widget::productivity::{needs_eyes, split_tile};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 /// The longest step between two frames the glow counts: a stall does not make it jump.
 const LONGEST_FRAME_S: f64 = 0.25;
+/// How long the lamp flashes when a Status tile turns to an alert.
+pub const TILE_ALERT_FLASH: Duration = Duration::from_millis(900);
+/// The shade it flashes.
+pub const TILE_ALERT_RGB: [u8; 3] = [255, 255, 255];
 
 /// What the lamp remembers between frames.
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct LampGlow {
     /// The music glow now, `0..=1`.
     pub glow: f32,
@@ -18,6 +29,8 @@ pub struct LampGlow {
     at: Option<f64>,
     /// Whether the last frame was a breath in, while the breath is felt.
     inhaling: Option<bool>,
+    /// Which badges of each Status tiles widget on the wall needed eyes last frame, by source.
+    tiles: HashMap<String, [bool; MAX_TILES]>,
 }
 
 impl LampGlow {
@@ -34,10 +47,11 @@ impl LampGlow {
         self.glow
     }
 
-    /// The nudge for a breath that turned since the last frame at `time_s`: breathing in or
-    /// out. Nothing on the first frame felt, or while the breath goes on.
-    pub fn breath_turn(&mut self, time_s: f64) -> Option<RumblePulse> {
-        let (_, inhaling) = breath_at(time_s);
+    /// The nudge for a breath that turned since the last frame at `time_s`, in the rhythm of
+    /// the pacer on the wall (`pace`) or the lamp's own: breathing in or out. Nothing on the
+    /// first frame felt, or while the breath goes on.
+    pub fn breath_turn(&mut self, time_s: f64, pace: Option<BreathPace>) -> Option<RumblePulse> {
+        let (_, inhaling) = lamp_breath(pace, time_s);
         match self.inhaling.replace(inhaling) {
             Some(before) if before != inhaling => Some(if inhaling {
                 RumblePulse::BREATH_IN
@@ -52,6 +66,27 @@ impl LampGlow {
     pub fn rest_breath(&mut self) {
         self.inhaling = None;
     }
+
+    /// Takes this frame's badges (`now`: by source, which need eyes) and says whether one
+    /// turned to needing eyes since the last frame. A widget seen for the first time sets
+    /// what is usual and flashes nothing; one gone from the wall is forgotten.
+    pub fn tiles_turned_loud(&mut self, now: HashMap<String, [bool; MAX_TILES]>) -> bool {
+        let rose = now.iter().any(|(id, loud)| {
+            self.tiles
+                .get(id)
+                .is_some_and(|before| loud.iter().zip(before).any(|(now, was)| *now && !*was))
+        });
+        self.tiles = now;
+        rose
+    }
+}
+
+/// Which of a Status tiles widget's badges need eyes.
+fn loud_tiles(cfg: &WidgetConfig) -> [bool; MAX_TILES] {
+    std::array::from_fn(|i| {
+        cfg.tile(i)
+            .is_some_and(|line| needs_eyes(split_tile(line).1))
+    })
 }
 
 impl Editor {
@@ -62,6 +97,43 @@ impl Editor {
         self.game.glow.follow(0.5 * (p.env + p.bass), time_s)
     }
 
+    /// The widgets on the wall, by source id: the ambient scene's pieces and their layers
+    /// while the scene is switched on, then what the show's visible surfaces show.
+    fn wall_widgets(&self) -> impl Iterator<Item = (&str, &WidgetConfig)> {
+        let p = &self.project;
+        let scene = p
+            .ambient
+            .enabled
+            .then_some(&p.ambient.pieces)
+            .into_iter()
+            .flatten()
+            .filter(|piece| piece.visible)
+            .flat_map(|piece| {
+                let layers = piece.layers.iter().filter(|l| l.visible);
+                std::iter::once(piece.source.as_str()).chain(layers.map(|l| l.source.as_str()))
+            });
+        let shows = p
+            .surfaces
+            .iter()
+            .filter(|s| s.visible)
+            .map(|s| s.source.as_str());
+        scene
+            .chain(shows)
+            .filter_map(move |id| match &p.source(id)?.kind {
+                SourceKind::Widget(cfg) => Some((id, cfg)),
+                _ => None,
+            })
+    }
+
+    /// The rhythm of the first Breath pacer on the wall, which the lamp's paced breath and
+    /// the breath rumble follow; `None` when there is none.
+    #[must_use]
+    pub fn wall_breath_pace(&self) -> Option<BreathPace> {
+        self.wall_widgets()
+            .find(|(_, cfg)| cfg.kind == WidgetKind::BreathPacer)
+            .map(|(_, cfg)| BreathPace::from_mode(cfg.mode_name()))
+    }
+
     /// Nudges the controller as a paced breath turns, while the lamp breathes for the ambient
     /// scene (`owner` is who has the lamp this frame) and the breath rumble is on.
     pub(super) fn breathe_with_lamp(&mut self, time_s: f64, owner: &str) {
@@ -70,9 +142,33 @@ impl Editor {
             self.game.glow.rest_breath();
             return;
         }
-        if let Some(pulse) = self.game.glow.breath_turn(time_s) {
+        let pace = self.wall_breath_pace();
+        if let Some(pulse) = self.game.glow.breath_turn(time_s, pace) {
             self.trigger_rumble(pulse);
         }
+    }
+
+    /// Flashes the lamp once, briefly, when a Status tile on the wall turns to something that
+    /// needs eyes (a door open, a leak): once per change, never every frame, never in a
+    /// blackout and never over a notification already flashing.
+    pub(super) fn flash_on_tile_alert(&mut self) {
+        let now: HashMap<String, [bool; MAX_TILES]> = self
+            .wall_widgets()
+            .filter(|(_, cfg)| cfg.kind == WidgetKind::StatusTiles)
+            .map(|(id, cfg)| (id.to_string(), loud_tiles(cfg)))
+            .collect();
+        if !self.game.glow.tiles_turned_loud(now) || self.project.blackout {
+            return;
+        }
+        let at = Instant::now();
+        if self
+            .rules
+            .notice_lightbar
+            .is_some_and(|(_, _, until)| at < until)
+        {
+            return;
+        }
+        self.rules.notice_lightbar = Some((TILE_ALERT_RGB, true, at + TILE_ALERT_FLASH));
     }
 }
 
@@ -100,19 +196,23 @@ mod tests {
     #[test]
     fn each_turn_of_the_breath_is_felt_once() {
         let mut g = LampGlow::default();
-        assert_eq!(g.breath_turn(0.1), None, "the first frame is not a turn");
-        assert_eq!(g.breath_turn(1.0), None);
         assert_eq!(
-            g.breath_turn(BREATH_PERIOD_S / 2.0 + 0.1),
+            g.breath_turn(0.1, None),
+            None,
+            "the first frame is not a turn"
+        );
+        assert_eq!(g.breath_turn(1.0, None), None);
+        assert_eq!(
+            g.breath_turn(BREATH_PERIOD_S / 2.0 + 0.1, None),
             Some(RumblePulse::BREATH_OUT)
         );
-        assert_eq!(g.breath_turn(BREATH_PERIOD_S / 2.0 + 0.2), None);
+        assert_eq!(g.breath_turn(BREATH_PERIOD_S / 2.0 + 0.2, None), None);
         assert_eq!(
-            g.breath_turn(BREATH_PERIOD_S + 0.1),
+            g.breath_turn(BREATH_PERIOD_S + 0.1, None),
             Some(RumblePulse::BREATH_IN)
         );
         g.rest_breath();
-        assert_eq!(g.breath_turn(BREATH_PERIOD_S * 1.5 + 0.1), None);
+        assert_eq!(g.breath_turn(BREATH_PERIOD_S * 1.5 + 0.1, None), None);
     }
 
     #[test]
@@ -132,5 +232,132 @@ mod tests {
         e.breathe_with_lamp(0.1, "Ambient");
         e.breathe_with_lamp(5.6, "Ambient");
         assert!(e.game.pending_rumble.is_some(), "the breath turned to out");
+    }
+
+    /// The demo show with its first surface showing a `kind` widget drawn in `mode`.
+    fn wall_with(kind: WidgetKind, mode: &str, text: Option<&str>) -> Editor {
+        let mut p = lumap_core::project::demo_project();
+        p.ambient.pieces.clear();
+        let mut cfg = WidgetConfig::preset(kind);
+        cfg.mode = mode.to_string();
+        if let Some(text) = text {
+            cfg.text = text.to_string();
+        }
+        p.sources.push(lumap_core::project::Source {
+            id: "wall-widget".into(),
+            kind: SourceKind::Widget(cfg),
+        });
+        p.surfaces[0].source = "wall-widget".into();
+        Editor::new(p, None)
+    }
+
+    fn set_tiles(e: &mut Editor, text: &str) {
+        if let Some(SourceKind::Widget(cfg)) = e
+            .project
+            .sources
+            .iter_mut()
+            .find(|s| s.id == "wall-widget")
+            .map(|s| &mut s.kind)
+        {
+            cfg.text = text.to_string();
+        }
+    }
+
+    #[test]
+    fn the_lamp_follows_the_breath_pacer_on_the_wall() {
+        assert_eq!(
+            Editor::new(lumap_core::project::demo_project(), None).wall_breath_pace(),
+            None
+        );
+        for (mode, pace) in [
+            ("box", BreathPace::Box),
+            ("478", BreathPace::FourSevenEight),
+            ("coherent", BreathPace::Coherent),
+        ] {
+            let e = wall_with(WidgetKind::BreathPacer, mode, None);
+            assert_eq!(e.wall_breath_pace(), Some(pace), "{mode}");
+        }
+        // A box pacer: the lamp is full through the hold and dim through the rest, where its
+        // own breath would be most of the way up.
+        let mut e = wall_with(WidgetKind::BreathPacer, "box", None);
+        let lamp = &mut e.project.game.lightbar;
+        lamp.lamp_mode = lumap_core::haptics::LampMode::Manual;
+        lamp.rgb = [200, 100, 50];
+        lamp.brightness = 100;
+        lamp.effect = LampEffect::BreathSync;
+        assert_eq!(e.eval_lamp(6.0).0, [200, 100, 50]);
+        let rest = e.eval_lamp(14.0).0;
+        assert!(rest[0] < 50, "{rest:?}");
+        // Taken off the wall, the lamp keeps its own 5.5 s breath again.
+        e.project.surfaces[0].visible = false;
+        assert_eq!(e.wall_breath_pace(), None);
+        let own = e.eval_lamp(14.0).0;
+        assert!(own[0] > 100, "{own:?}");
+    }
+
+    #[test]
+    fn the_breath_rumble_turns_with_the_pacer() {
+        let mut e = wall_with(WidgetKind::BreathPacer, "478", None);
+        e.project.game.vibration = true;
+        e.project.game.lightbar.effect = LampEffect::BreathSync;
+        e.project.game.lightbar.breath_rumble = true;
+        e.breathe_with_lamp(0.1, "Ambient");
+        // Ten seconds in, 4-7-8 is still holding (the lamp's own breath would be out).
+        e.breathe_with_lamp(10.0, "Ambient");
+        assert_eq!(e.game.pending_rumble, None, "still holding the breath in");
+        e.breathe_with_lamp(12.0, "Ambient");
+        assert!(e.game.pending_rumble.is_some(), "breathing out at 11 s");
+    }
+
+    #[test]
+    fn a_badge_turning_loud_is_noticed_once() {
+        let quiet = |a: bool| {
+            let mut t = [false; MAX_TILES];
+            t[0] = a;
+            HashMap::from([("tiles".to_string(), t)])
+        };
+        let mut g = LampGlow::default();
+        assert!(
+            !g.tiles_turned_loud(quiet(true)),
+            "first sight is what is usual"
+        );
+        assert!(
+            !g.tiles_turned_loud(quiet(false)),
+            "going quiet is no alert"
+        );
+        assert!(g.tiles_turned_loud(quiet(true)));
+        assert!(!g.tiles_turned_loud(quiet(true)), "once per change");
+        assert!(!g.tiles_turned_loud(HashMap::new()));
+        assert!(
+            !g.tiles_turned_loud(quiet(true)),
+            "back on the wall: seen afresh"
+        );
+    }
+
+    #[test]
+    fn a_status_tile_alert_flashes_the_lamp_once_and_never_in_a_blackout() {
+        let calm = "Front door: Locked\nWasher: Done";
+        let mut e = wall_with(WidgetKind::StatusTiles, "", Some(calm));
+        e.eval_lamp(0.0);
+        assert_eq!(e.rules.notice_lightbar, None, "nothing changed yet");
+        set_tiles(&mut e, "Front door: Open\nWasher: Done");
+        e.eval_lamp(0.1);
+        assert_eq!(e.game.lamp_owner, "Notification");
+        assert!(e
+            .rules
+            .notice_lightbar
+            .is_some_and(|(rgb, ..)| rgb == TILE_ALERT_RGB));
+        // The flash is over; the door is still open: nothing more.
+        e.rules.notice_lightbar = None;
+        e.eval_lamp(0.2);
+        assert_eq!(e.rules.notice_lightbar, None);
+        // In a blackout a new alert stays dark, and is not kept for later.
+        e.project.blackout = true;
+        set_tiles(&mut e, "Front door: Open\nWasher: Leak");
+        e.eval_lamp(0.3);
+        assert_eq!(e.rules.notice_lightbar, None);
+        e.project.blackout = false;
+        e.eval_lamp(0.4);
+        assert_eq!(e.rules.notice_lightbar, None);
     }
 }
