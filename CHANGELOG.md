@@ -72,6 +72,10 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Right-click any parameter slider or switch (Master, Music level, a surface's Opacity, Level and Visible, a projector's colour and blend, a source's speed, a room effect's tuning) for Reset to default (one undo step), MIDI Learn over the slider's range, Camera Learn (zone / gesture), Clear MIDI / Camera binding and Copy OSC path. Master's menu has Master to 0% (black). The top bar's Blackout has Toggle blackout, Hold wall snapshot and Master to 0%; the output pill has Open all placed windows, Identify all and Stage Layout. Right-clicking a slider no longer moves it.
 
+- Several controllers at once. Every DS4Windows/XInput pad gets its own card under *Controllers and roles*, with a role (Player 1-4, Room lamp, Show remote, Off), *Identify*, deadzone rings and trigger fills. Two DS4Windows pads no longer overwrite each other (DSU slot + MAC), and each XInput slot rumbles on its own. The Room lamp pad feeds the room effects, the light bar, locating and Tesla-arc rumble; the Show remote fires the controller rules; one controller works as before. New haptic clip studio (two-motor curves, pulse rate and duty, presets) and `/game/rumble clip:<name>`. DualSense light bar support. Sticks get only the user's deadzone (no hidden extra 15%). The controller helper is kept for two minutes instead of restarting on every step change. See `docs/controllers.md`.
+
+- The AI companion can change the ambient scene by name, with no camera: `GET`/`POST /api/companion/ambient` (put, remove by piece / what it shows / surface, replace, move, set, show, hide), MCP `companion_ambient` and `companion_ambient_change`, the SDK's `ambient()` / `change_ambient()`, `/lab/act`'s companion `ambient`, and bus commands `ambient_add_piece` ... `ambient_set_piece`, `set_surface_nicknames` and the `ambient` query for the Co-Pilot. Surfaces can have nicknames (*Also called* in the surface inspector); places are found by id, name, nickname, "surface 2" or position ("the wall in front"), and an unclear one is answered with the candidates. The globe and other 3D illusions can be ambient pieces. Each change is one undo step, refused while a show has the room, and allowed by *Let the AI change the ambient scene* in the companion card (on by default).
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
@@ -100,6 +104,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A Spout input moved to another sender no longer shows the old sender's last picture.
 - Content library: the notification, device status and now-playing tiles show the widget at work instead of a blank; look previews keep their shape and fill in under Eco; thumbnails show each switch of a test pattern at once, and thin grids no longer alias.
 - A shade chip that the ambient glow would cover switches the lamp to hold it, instead of being overwritten on the next frame.
+
+- The right-click parameter menu now opens on a slider's rail, not only on its number box.
 
 ## [0.12.0] - 2026-12-13
 
