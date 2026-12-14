@@ -299,3 +299,42 @@ fn the_save_spot_dialog_says_why_its_greyed_out_controls_wait() {
     );
     says_why(&mut h, "Save spot", SPOT_NEEDS_A_NAME);
 }
+
+#[test]
+fn suggest_blends_waits_for_a_second_placed_projector_and_says_why() {
+    use lumap_core::project::Placement;
+    const BLENDS_NEED_TWO: &str = "Blends need two projectors that overlap";
+    // The one-projector demo, as the start page's "One projector only" builds it, with its
+    // projector on a display: there is nothing for it to blend into.
+    let mut project = demo_project();
+    project.name = "One projector demo".into();
+    let first = project.outputs[0].clone();
+    project.surfaces.retain(|s| s.output == first.id);
+    project.outputs = vec![first];
+    project.outputs[0].placement = Some(Placement {
+        monitor: "DISPLAY1".into(),
+        x: 0,
+        y: 0,
+    });
+    let mut h = harness(Editor::new(project, None));
+    workspace(&mut h, "Rig");
+    h.state_mut().editor.selection = Selection::None;
+    settle(&mut h);
+    says_why(&mut h, "Suggest blends", BLENDS_NEED_TWO);
+
+    // A second projector placed beside it gives the button something to do.
+    h.state_mut().editor.add_output();
+    let second = h.state().editor.project.outputs.len() - 1;
+    let x = i32::try_from(h.state().editor.project.outputs[0].width).unwrap() - 200;
+    h.state_mut().editor.project.outputs[second].placement = Some(Placement {
+        monitor: "DISPLAY2".into(),
+        x,
+        y: 0,
+    });
+    h.state_mut().editor.selection = Selection::None;
+    settle(&mut h);
+    assert!(!h
+        .get_by_label("Suggest blends")
+        .accesskit_node()
+        .is_disabled());
+}
