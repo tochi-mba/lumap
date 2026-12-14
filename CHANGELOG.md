@@ -90,6 +90,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Right-click menus across the Content Library (apply to the selection, the projector or the whole room, add to the ambient scene, inspect settings, make unique, relink, open the folder, remove from the show), the surface's Masks & Pins (switch a shape's kind, duplicate it, reset its feather, delete it; jump to, rename or unpin a pin), ambient pieces on their cards and the room canvas (preview, edit, duplicate, turn on or off, remove), the Room Lamp's Controller Lamp tiles (shade presets, Sync with scene, Test rumble + flash, Extinguish) and automations (try, turn on or off, duplicate, copy the trace line, delete). Every edit is one undo step.
 
+- Content Library: the All view opens on its first category of looks, with *Show every look* for the rest (a search or the Looks filter shows them all). Tile names wrap onto two lines. What *+ Add* makes goes on the selected surfaces, or the status line says to drag it onto one. *Add frame folder...* and *Spout receiver* moved under *+ Add > Advanced*, and Project Media's Spout row under a fold.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
@@ -124,6 +126,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 - A game surface that was deleted or sits on a switched-off projector now plays across the whole stage instead of on nothing.
 
 - A copy of an automation gets its own id; before, it shared the original's.
+
+- A click on the Ambient room canvas's chips (clocks, bars, looks, sounds) did nothing; a long piece name in Ambient ran under its brightness slider, which took the clicks and right-clicks meant for the name.
 
 ## [0.12.0] - 2026-12-13
 
