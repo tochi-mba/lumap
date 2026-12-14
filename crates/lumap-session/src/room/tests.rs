@@ -133,7 +133,7 @@ fn a_room_source_renders_without_a_scan_and_stops_on_drop() {
 }
 
 #[test]
-fn hand_paint_with_own_draw_device_maps_through_drawing_camera_directly() {
+fn a_drawing_camera_s_picture_is_mirrored_onto_the_wall() {
     let mut seen = crate::vision::Seen {
         size: (200, 100),
         ..Default::default()
@@ -143,8 +143,8 @@ fn hand_paint_with_own_draw_device_maps_through_drawing_camera_directly() {
         value: 1.0,
     });
     let mut lm = [Vec2::new(0.0, 0.0); 21];
-    lm[4] = Vec2::new(100.0, 50.0);
-    lm[8] = Vec2::new(100.0, 50.0);
+    lm[4] = Vec2::new(50.0, 25.0);
+    lm[8] = Vec2::new(50.0, 25.0);
     seen.hands.push(lumap_vision::gestures::HandPose {
         landmarks: lm,
         handedness: 1.0,
@@ -157,11 +157,137 @@ fn hand_paint_with_own_draw_device_maps_through_drawing_camera_directly() {
         own_camera: true,
         ..Inputs::default()
     };
+    // The camera faces the person drawing: a hand a quarter of the way across its picture is
+    // three quarters of the way across the wall, and as far down as it looks.
     let pt = pen_position(&inputs, PaintInput::Hand, (600, 300)).unwrap();
     assert!(
-        (pt.x - 300.0).abs() < 2.0 && (pt.y - 150.0).abs() < 2.0,
+        (pt.x - 450.0).abs() < 1e-6 && (pt.y - 75.0).abs() < 1e-6,
         "{pt:?}"
     );
+    // The hand cursor on the wall goes the same way, and stays on the wall.
+    let mut scan = crate::scan::leaning_scan("left");
+    scan.stats.camera = "wall".into();
+    let tip = Vec2::new(50.0, 25.0);
+    let n = map_hand_to_projector(&scan, tip, (200, 100), Some("desk")).unwrap();
+    assert!(
+        (n.x - 0.75).abs() < 1e-9 && (n.y - 0.25).abs() < 1e-9,
+        "{n:?}"
+    );
+    let off = Vec2::new(-20.0, 400.0);
+    let n = map_hand_to_projector(&scan, off, (200, 100), Some("desk")).unwrap();
+    assert!(
+        (n.x - 1.0).abs() < 1e-9 && (n.y - 1.0).abs() < 1e-9,
+        "{n:?}"
+    );
+    // The wall's own camera sees the wall, not the person: it goes through the scan.
+    let through = scan
+        .corr
+        .sample(tip)
+        .map(|p| p.x / f64::from(scan.corr.proj_w));
+    let wall = map_hand_to_projector(&scan, tip, (200, 100), Some("wall")).map(|n| n.x);
+    assert_eq!(wall.is_some(), through.is_some());
+    if let (Some(a), Some(b)) = (wall, through) {
+        assert!((a - b).abs() < 1e-9);
+    }
+    assert!(mirrored(tip, (0, 100)).is_none());
+}
+
+fn rgba_at(frame: &Frame, x: usize, y: usize) -> [u8; 4] {
+    let i = (y * frame.width as usize + x) * 4;
+    [
+        frame.rgba[i],
+        frame.rgba[i + 1],
+        frame.rgba[i + 2],
+        frame.rgba[i + 3],
+    ]
+}
+
+fn paint_kind(color: [f32; 4], size: f32) -> SourceKind {
+    SourceKind::Paint {
+        projector: "left".into(),
+        input: PaintInput::Light,
+        brush: Brush::Ink,
+        color,
+        size,
+        fade_seconds: 0.0,
+    }
+}
+
+#[test]
+fn a_change_of_colour_or_width_leaves_what_is_already_painted_alone() {
+    // A simulated light draws a line across a 640 by 360 picture, a quarter or three
+    // quarters of the way down, then lifts.
+    let draw = |kind: &SourceKind, state: &mut State, v: f32| {
+        for i in 0..=20u8 {
+            let at = Inputs {
+                sim_pointer: Some(([0.2 + 0.02 * f32::from(i), v], true)),
+                ..Inputs::default()
+            };
+            render(kind, &at, state, 1.0 / 30.0, f64::from(i) / 30.0, 0);
+        }
+        render(kind, &Inputs::default(), state, 1.0 / 30.0, 1.0, 0)
+    };
+    let mut state = State::default();
+    // Thin and red first (12 projector pixels are 4 here)...
+    let red = paint_kind([1.0, 0.0, 0.0, 1.0], 12.0);
+    let first = draw(&red, &mut state, 0.25);
+    assert_eq!(rgba_at(&first, 256, 90), [255, 0, 0, 255]);
+    // ...then the source is set to thick and blue, and a second line goes under it.
+    let blue = paint_kind([0.0, 0.0, 1.0, 1.0], 36.0);
+    let both = draw(&blue, &mut state, 0.75);
+    assert_eq!(rgba_at(&both, 256, 270), [0, 0, 255, 255]);
+    assert_eq!(rgba_at(&both, 256, 274), [0, 0, 255, 255]);
+    // The first line is still red, and still thin.
+    assert_eq!(rgba_at(&both, 256, 90), [255, 0, 0, 255]);
+    assert_eq!(rgba_at(&both, 256, 94)[3], 0);
+}
+
+#[test]
+fn paint_and_snow_keep_running_when_something_else_in_the_show_changes() {
+    use lumap_core::project::Source;
+    let mut editor = show_with(&[("snow", RoomEffect::Snow)]);
+    assert!(editor.edit(|p| {
+        p.sources.push(Source {
+            id: "paint".into(),
+            kind: paint_kind([1.0; 4], 12.0),
+        });
+    }));
+    let mut runtime = Runtime::default();
+    runtime.sync(&mut editor, None);
+    let running = |runtime: &Runtime, id: &str| Arc::downgrade(&runtime.attached[id].1);
+    let (snow, paint) = (running(&runtime, "snow"), running(&runtime, "paint"));
+    // Something else joins the show, and every source is gone through again.
+    let epoch = editor.sources_epoch;
+    assert!(editor.edit(|p| {
+        p.sources.push(Source {
+            id: "glow".into(),
+            kind: SourceKind::Solid { color: [1.0; 4] },
+        });
+    }));
+    assert!(editor.sources_epoch > epoch);
+    runtime.sync(&mut editor, None);
+    for (id, was) in [("snow", &snow), ("paint", &paint)] {
+        let same = was
+            .upgrade()
+            .is_some_and(|w| Arc::ptr_eq(&w, &runtime.attached[id].1));
+        assert!(same, "{id} was started again");
+        // Held by the runtime and by the thread that is still drawing.
+        assert_eq!(Arc::strong_count(&runtime.attached[id].1), 2, "{id}");
+    }
+    // An edit that changes the snow itself opens it again; the paint is still left alone.
+    assert!(editor.edit(|p| {
+        for s in &mut p.sources {
+            if s.id == "snow" {
+                s.kind = room_kind(RoomEffect::Bounce);
+            }
+        }
+    }));
+    runtime.sync(&mut editor, None);
+    assert!(snow.upgrade().is_none(), "the old snow went on running");
+    assert!(runtime.attached.contains_key("snow"));
+    assert!(paint
+        .upgrade()
+        .is_some_and(|w| Arc::ptr_eq(&w, &runtime.attached["paint"].1)));
 }
 
 fn room_kind(effect: RoomEffect) -> SourceKind {

@@ -159,6 +159,40 @@ impl LumapApp {
         out
     }
 
+    /// What each projector somebody paints on with a light shows now, at its brightest, as
+    /// the camera should see it. The spot tracker takes nothing that dim for the torch, so
+    /// the paint is never followed as if it were the pen that drew it.
+    pub(super) fn spot_inputs(&mut self, now: Instant) -> Vec<ShadowInput> {
+        let mut out = Vec::new();
+        for projector in self.room.spot_projectors() {
+            let Some(scan) = self.editor.scans.get(&projector) else {
+                continue;
+            };
+            let fresh = self
+                .live
+                .lit
+                .get(&projector)
+                .is_some_and(|(t, _)| now.duration_since(*t) < SHADOW_EVERY);
+            if !fresh {
+                let shown = super::scene_for(&mut self.editor, &projector).map_or_else(
+                    || Gray::new(160, 90),
+                    |scene| super::room::brightest(&scene, (160, 90)),
+                );
+                let input = ShadowInput {
+                    projector: projector.clone(),
+                    white: Arc::new(scan.white.clone()),
+                    black: Arc::new(scan.black.clone()),
+                    projected: Arc::new(in_camera(&scan.corr, &shown)),
+                };
+                self.live.lit.insert(projector.clone(), (now, input));
+            }
+            if let Some((_, input)) = self.live.lit.get(&projector) {
+                out.push(input.clone());
+            }
+        }
+        out
+    }
+
     /// Zones and gestures: learn the next one when asked, otherwise send what changed.
     pub(super) fn camera_events(&mut self, seen: &vision::Seen) {
         let mut events: Vec<CamEvent> = seen

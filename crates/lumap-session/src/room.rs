@@ -23,7 +23,7 @@ mod solids;
 #[cfg(test)]
 mod tests;
 
-pub use shadows::{expectation, Expectation};
+pub use shadows::{brightest, expectation, Expectation};
 
 /// Frame rate room content renders at.
 const FPS: f64 = 30.0;
@@ -291,16 +291,16 @@ fn render(
                 canvas.clear();
                 state.cleared = wipe;
             }
+            // The pen draws the way the source is set now; what is already on the wall stays
+            // the way it was drawn.
+            canvas.set_style(paint::Style {
+                brush: *brush,
+                color: *color,
+                size: *stroke / SCALE as f32,
+            });
             let pen = pen_position(inputs, *input, size);
             canvas.pen(pen, t);
-            canvas.render(
-                &mut state.out,
-                *brush,
-                *color,
-                *stroke / SCALE as f32,
-                *fade_seconds,
-                t,
-            );
+            canvas.render(&mut state.out, *fade_seconds, t);
         }
         _ => {}
     }
@@ -413,6 +413,19 @@ fn to_source(scan: &ScanData, cam: Vec2, size: (u32, u32)) -> Option<Vec2> {
     ))
 }
 
+/// Where a fingertip a drawing camera sees is, across and down a `0..=1` square. A drawing
+/// camera faces the person who draws, so its picture is their mirror image: x is flipped, and
+/// a hand moving to their right draws to the right, as it does in the mirrored preview.
+fn mirrored(tip: Vec2, cam: (u32, u32)) -> Option<Vec2> {
+    if cam.0 == 0 || cam.1 == 0 {
+        return None;
+    }
+    Some(Vec2::new(
+        (1.0 - tip.x / f64::from(cam.0)).clamp(0.0, 1.0),
+        (tip.y / f64::from(cam.1)).clamp(0.0, 1.0),
+    ))
+}
+
 /// Where the pen is: the tracked light, a pinching hand's fingertips, or an offline simulated
 /// light pointer from the Simulated Wall Mini-Window.
 fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<Vec2> {
@@ -440,15 +453,10 @@ fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<
             }
             let tip = lumap_vision::gestures::pinch_point(hand);
             if inputs.own_camera {
-                let (cw, ch) = (f64::from(seen.size.0), f64::from(seen.size.1));
-                if cw <= 0.0 || ch <= 0.0 {
-                    return None;
-                }
+                let n = mirrored(tip, seen.size)?;
                 return Some(Vec2::new(
-                    (tip.x / cw * f64::from(size.0))
-                        .clamp(0.0, f64::from(size.0.saturating_sub(1))),
-                    (tip.y / ch * f64::from(size.1))
-                        .clamp(0.0, f64::from(size.1.saturating_sub(1))),
+                    (n.x * f64::from(size.0)).min(f64::from(size.0.saturating_sub(1))),
+                    (n.y * f64::from(size.1)).min(f64::from(size.1.saturating_sub(1))),
                 ));
             }
             let scan = inputs.scan.as_ref()?;
@@ -459,7 +467,8 @@ fn pen_position(inputs: &Inputs, input: PaintInput, size: (u32, u32)) -> Option<
 
 /// Maps a pinching fingertip `tip` in `vision_cam` coordinates (`cam_size`) onto normalised
 /// projector coordinates (`[0..1]^2`) for `scan`, avoiding cross-camera `scan.corr` warping when
-/// `vision_cam` is a dedicated drawing camera different from `scan.stats.camera`.
+/// `vision_cam` is a dedicated drawing camera different from `scan.stats.camera`. A drawing
+/// camera's picture is mirrored, as it is for paint.
 #[must_use]
 pub fn map_hand_to_projector(
     scan: &ScanData,
@@ -469,11 +478,10 @@ pub fn map_hand_to_projector(
 ) -> Option<Vec2> {
     let separate_draw_cam =
         vision_cam.is_some_and(|c| !scan.stats.camera.is_empty() && c != scan.stats.camera);
-    if separate_draw_cam && cam_size.0 > 0 && cam_size.1 > 0 {
-        return Some(Vec2::new(
-            (tip.x / f64::from(cam_size.0)).clamp(0.0, 1.0),
-            (tip.y / f64::from(cam_size.1)).clamp(0.0, 1.0),
-        ));
+    if separate_draw_cam {
+        if let Some(n) = mirrored(tip, cam_size) {
+            return Some(n);
+        }
     }
     scan.corr.sample(tip).map(|p| {
         Vec2::new(
@@ -609,7 +617,12 @@ impl Runtime {
     /// sources were reopened), and keeps each one's inputs current.
     pub fn sync(&mut self, editor: &mut super::Editor, vision: Option<&Arc<VisionShared>>) {
         if self.epoch != Some(editor.sources_epoch) {
-            self.attached.clear();
+            // The show's sources were gone through again. A room or paint source that came
+            // through untouched is still drawing (its thread holds its inputs) and carries
+            // on with its paint, its snow and its place in time; one that was opened again
+            // has stopped, and is attached anew below.
+            self.attached
+                .retain(|_, (_, shared)| Arc::strong_count(shared) > 1);
             self.epoch = Some(editor.sources_epoch);
         }
         let now = Instant::now();
@@ -701,6 +714,26 @@ impl Runtime {
             }
         }
         (spot, hands, shadows)
+    }
+
+    /// Projectors somebody paints on with a light: the ones whose picture the spot tracker is
+    /// told about (see [`brightest`]), so that it never follows the paint.
+    pub fn spot_projectors(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .attached
+            .values()
+            .filter_map(|(k, _)| match k {
+                SourceKind::Paint {
+                    projector,
+                    input: PaintInput::Light,
+                    ..
+                } => Some(projector.clone()),
+                _ => None,
+            })
+            .collect();
+        out.sort();
+        out.dedup();
+        out
     }
 
     /// Projectors whose room effects need shadows.

@@ -22,6 +22,39 @@ fn luma(scene: &Scene, (w, h): (u32, u32)) -> Gray {
     })
 }
 
+/// How many times finer than asked a picture is drawn before its brightest points are kept.
+const FINER: u32 = 2;
+
+/// The brightest channel of everything `scene` shows, `size` pixels big. Each pixel is the
+/// brightest point of the picture under it and just around it, so a thin painted line counts
+/// in full wherever it runs, and a camera a little out of step still finds it there. This is
+/// the light a spot tracker must not take for somebody's torch (see `vision::Wants::lit`): a
+/// saturated colour is dim as luma and as bright as white to a tracker that looks at the
+/// brightest channel.
+pub fn brightest(scene: &Scene, (w, h): (u32, u32)) -> Gray {
+    let image = lumap_render::software::render_at(scene, w * FINER, h * FINER);
+    let (fw, fh) = (i64::from(image.width()), i64::from(image.height()));
+    let fine = image.as_raw();
+    let peak = |x: i64, y: i64| {
+        if x < 0 || y < 0 || x >= fw || y >= fh {
+            return 0;
+        }
+        let i = (y * fw + x) as usize * 4;
+        fine[i].max(fine[i + 1]).max(fine[i + 2])
+    };
+    let f = i64::from(FINER);
+    Gray::from_fn(w, h, |x, y| {
+        let (x0, y0) = (i64::from(x) * f, i64::from(y) * f);
+        let mut best = 0;
+        for yy in y0 - 1..=y0 + f {
+            for xx in x0 - 1..=x0 + f {
+                best = best.max(peak(xx, yy));
+            }
+        }
+        best
+    })
+}
+
 /// A projector's picture as its shadows should be judged against it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Expectation {
@@ -156,6 +189,16 @@ mod tests {
         // A source that is not in the scene changes nothing.
         let other = expectation(&scene, &[("ghost".into(), true)], size);
         assert_eq!(other.steady, all.steady);
+    }
+
+    #[test]
+    fn the_brightest_channel_counts_a_saturated_colour_in_full() {
+        let scene = scene(0.0);
+        let lit = brightest(&scene, (64, 36));
+        assert_eq!((lit.width, lit.height), (64, 36));
+        // Pure blue is dim as luma and as bright as white where any channel counts.
+        assert!(at(&lit) >= 250, "{}", at(&lit));
+        assert!(at(&luma(&scene, (64, 36))) < 40);
     }
 
     #[test]
