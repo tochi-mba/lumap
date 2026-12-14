@@ -80,6 +80,9 @@ pub struct Actions {
     pub feedback: Option<String>,
     /// Phone remote port (0 stops it).
     pub remote_port: Option<u16>,
+    /// The network the phone remote's links point at: an address of this machine (empty
+    /// lets lumap pick).
+    pub remote_host: Option<String>,
     /// OSC listening port (0 stops it).
     pub osc_port: Option<u16>,
     /// Update OSC LAN binding preference (`false` = `127.0.0.1` only).

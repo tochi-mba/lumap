@@ -175,13 +175,13 @@ fn control_tab(
                 }
             });
     });
-    let remote = editor.remote_url();
+    let remote_on = editor.remote.is_some();
     card(
         ui,
         "Phone remote",
-        if remote.is_some() { "On" } else { "Off" },
-        remote.is_some(),
-        |ui| phone(ui, remote.as_deref(), editor.remote_pin(), state, actions),
+        if remote_on { "On" } else { "Off" },
+        remote_on,
+        |ui| phone(ui, editor, state, actions),
     );
     let osc = editor.osc.as_ref().map(|s| s.local_addr().port());
     let osc_pill = osc.map_or_else(|| "Off".to_string(), |p| format!("Port {p}"));
@@ -227,19 +227,15 @@ pub(in crate::editor) fn card(
         .show(ui, body);
 }
 
-/// The phone remote: a port, start and stop, pairing PIN, and the address with a QR code.
-fn phone(
-    ui: &mut egui::Ui,
-    url: Option<&str>,
-    pin: Option<&str>,
-    state: &mut PanelState,
-    actions: &mut Actions,
-) {
+/// The phone remote: a port, start and stop, then who the link is for, the network it points
+/// at, the address with a QR code, and the pairing PIN.
+fn phone(ui: &mut egui::Ui, editor: &Editor, state: &mut PanelState, actions: &mut Actions) {
+    let running = editor.remote.is_some();
     ui.horizontal_wrapped(|ui| {
         let label = ui.label("Remote port");
         ui.add(egui::DragValue::new(&mut state.remote_port).range(0..=65535))
             .labelled_by(label.id);
-        if url.is_some() {
+        if running {
             if ui.button("Stop remote").clicked() {
                 actions.remote_port = Some(0);
             }
@@ -247,28 +243,109 @@ fn phone(
             actions.remote_port = Some(state.remote_port);
         }
     });
-    let Some(url) = url else {
+    if !running {
         ui.label(
             RichText::new("GO, blackout and the master fader from any phone on the same Wi-Fi.")
                 .weak()
                 .small(),
         );
         return;
+    }
+    let role = remote_role_picker(ui);
+    remote_network_picker(ui, editor.remote_host, actions);
+    let Some(url) = editor.remote_role_url(role) else {
+        return;
     };
-    ui.label(RichText::new(url).monospace().color(crate::theme::SIGNAL));
-    if let Some(pin) = pin {
+    remote_link(ui, &url, role);
+    if let Some(pin) = editor.remote_pin() {
         ui.label(
             RichText::new(format!("Pairing PIN: {pin}"))
                 .monospace()
                 .strong(),
-        );
+        )
+        .on_hover_text("Typed into the page instead of scanning. It pairs the full remote.");
     }
     ui.label(
         RichText::new("Scan with a phone on the same Wi-Fi:")
             .weak()
             .small(),
     );
-    qr_code(ui, url);
+    qr_code(ui, &url);
+}
+
+/// Who the link on screen is for: everything, or only the show, the room, a guest's lamp and
+/// game, or the game. Each has a token of its own and lumap holds whoever opens the link to
+/// it, so a guest's QR code cannot run the show. The choice lasts as long as the window.
+fn remote_role_picker(ui: &mut egui::Ui) -> lumap_control::web::RemoteRole {
+    use lumap_control::web::RemoteRole;
+    let key = ui.make_persistent_id("lumap-remote-role");
+    let mut role: RemoteRole = ui.ctx().data(|d| d.get_temp(key)).unwrap_or_default();
+    ui.label(RichText::new("Who is this link for?").weak().small());
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for choice in RemoteRole::ALL {
+            if ui
+                .selectable_label(role == choice, choice.label())
+                .clicked()
+            {
+                role = choice;
+            }
+        }
+    });
+    ui.ctx().data_mut(|d| d.insert_temp(key, role));
+    ui.label(RichText::new(role.summary()).weak().small());
+    role
+}
+
+/// Which of this machine's networks the link points at. Automatic takes the one a phone is
+/// most likely on and never a VPN or a virtual switch (WSL, Hyper-V, Docker); the list is
+/// for the day the phone is somewhere else.
+fn remote_network_picker(ui: &mut egui::Ui, host: Option<std::net::IpAddr>, actions: &mut Actions) {
+    let networks = lumap_control::web::lan_interfaces();
+    let address = |nic: &lumap_control::web::LanInterface| std::net::IpAddr::V4(nic.ip);
+    let chosen = host.map_or_else(
+        || "Automatic".to_string(),
+        |ip| {
+            networks
+                .iter()
+                .find(|nic| address(nic) == ip)
+                .map_or_else(|| ip.to_string(), lumap_control::web::LanInterface::label)
+        },
+    );
+    ui.horizontal_wrapped(|ui| {
+        egui::ComboBox::from_label("Remote network")
+            .selected_text(chosen)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(host.is_none(), "Automatic").clicked() {
+                    actions.remote_host = Some(String::new());
+                }
+                for nic in &networks {
+                    let ip = address(nic);
+                    if ui.selectable_label(host == Some(ip), nic.label()).clicked() {
+                        actions.remote_host = Some(ip.to_string());
+                    }
+                }
+            });
+        if ui
+            .button("Rescan networks")
+            .on_hover_text("Look again after plugging in a cable or joining another Wi-Fi.")
+            .clicked()
+        {
+            lumap_control::web::rescan_lan_interfaces();
+        }
+    });
+}
+
+/// The link itself, and a button that copies it for a message or an email.
+fn remote_link(ui: &mut egui::Ui, url: &str, role: lumap_control::web::RemoteRole) {
+    ui.label(RichText::new(url).monospace().color(crate::theme::SIGNAL));
+    if ui
+        .button("Copy remote URL")
+        .on_hover_text(format!("Copies the {} link.", role.label()))
+        .clicked()
+    {
+        ui.ctx().copy_text(url.to_string());
+    }
 }
 
 /// Paints a scannable QR code for `url` in black-on-white (cached as a texture per URL).

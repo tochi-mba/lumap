@@ -253,6 +253,8 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
         l.local_addr().unwrap().port()
     };
     h.state_mut().panels.remote_port = free;
+    // Pin the address the links point at, so nothing here depends on this machine's networks.
+    h.state_mut().editor.remote_host = Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST));
     click(&mut h, "Start remote");
     assert!(
         h.state().editor.remote.is_some(),
@@ -260,11 +262,36 @@ fn control_section_learns_midi_and_runs_feedback_and_remote() {
     );
     assert_eq!(h.state().settings.remote_port, free);
     let url = h.state().editor.remote_url().unwrap();
+    assert!(url.starts_with(&format!("http://127.0.0.1:{free}/?token=")));
     assert!(h.query_by_label(url.as_str()).is_some());
     assert!(h
         .query_by_label("Scan with a phone on the same Wi-Fi:")
         .is_some());
     assert!(h.query_by_label("On").is_some());
+
+    // A link for a guest: its own token, and in words what it can do.
+    let guest_role = lumap_control::web::RemoteRole::Guest;
+    click(&mut h, guest_role.label());
+    let guest = h.state().editor.remote_role_url(guest_role).unwrap();
+    assert!(guest.ends_with("&role=guest"), "{guest}");
+    assert!(h.query_by_label(guest.as_str()).is_some());
+    assert!(
+        h.query_by_label(url.as_str()).is_none(),
+        "one link at a time"
+    );
+    assert!(h.query_by_label(guest_role.summary()).is_some());
+    click(&mut h, "Copy remote URL");
+    click(&mut h, lumap_control::web::RemoteRole::Full.label());
+    assert!(h.query_by_label(url.as_str()).is_some());
+
+    // The network: Automatic forgets the pinned address, and that is remembered.
+    click(&mut h, "Rescan networks");
+    h.get_by_role_and_label(Role::ComboBox, "Remote network")
+        .click();
+    settle(&mut h);
+    click(&mut h, "Automatic");
+    assert_eq!(h.state().editor.remote_host, None);
+    assert!(h.state().settings.remote_host.is_empty());
     click(&mut h, "Stop remote");
     assert!(h.state().editor.remote.is_none());
     h.state_mut().panels.remote_port = blocker.addr().port();
@@ -302,6 +329,7 @@ fn settings_open_controllers_and_show_launch_takes_a_remote_port() {
         midi_port: "no such midi port".into(),
         osc_feedback: "127.0.0.1:1".into(),
         remote_port: free,
+        remote_host: " 127.0.0.1 ".into(),
         ..crate::settings::Settings::default()
     };
     let mut a = app(Editor::new(demo_project(), None));
@@ -314,6 +342,21 @@ fn settings_open_controllers_and_show_launch_takes_a_remote_port() {
     assert!(a.editor.feedback.is_some());
     assert!(a.editor.remote.is_some());
     assert_eq!(a.panels.remote_port, free);
+    // The network picked for the phone remote's links comes back with the settings.
+    assert_eq!(
+        a.editor.remote_host,
+        Some(std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
+    );
+    assert!(a
+        .editor
+        .remote_url()
+        .unwrap()
+        .starts_with(&format!("http://127.0.0.1:{free}/?token=")));
+    a.apply_settings(crate::settings::Settings {
+        remote_host: "not an address".into(),
+        ..crate::settings::Settings::default()
+    });
+    assert_eq!(a.editor.remote_host, None, "nonsense means automatic");
     drop(a);
 
     // A fresh port: Windows keeps the one the dropped app bound busy for a while.
