@@ -300,7 +300,7 @@ Every action, by its `do`, with the control that does the same in the editor:
 | `scan_closer` | a surface's "Scan closer"; the sheet's "Skip the close-up checks" |
 | `balance_levels`, `across_room`, `share_picture`, `own_picture`, `follow_camera` | Map's "Balance levels"; the surface menu; the status bar's "Re-align" |
 | `apply_look`, `seek`, `param` | "Apply look"; the content's "Position"; any slider or toggle with an address |
-| `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Store this look", "GO", "Stop show", "Add songs", "Make the show", "Remove made show" |
+| `store_cue`, `go`, `stop_show`, `add_songs`, `make_show`, `clear_show` | Show: "Store this look", "GO", "Stop all", "Add songs", "Make the show", "Remove made show" |
 | `identify`, `overlay`, `show_pattern`, `open_window`, `close_window` | "Identify"; a projector's Calibration; (no control yet); "Open window" / "Close window" |
 | `go_live`, `leave_live`, `undo`, `redo`, `wait` | "Go live"; Escape twice; Undo; Redo; (pacing only) |
 | `camera`, `recording` | Setup's "Camera"; "Record the show" |

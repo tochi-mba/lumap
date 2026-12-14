@@ -220,6 +220,11 @@ impl LumapApp {
             if k.help && !typing && active_modal == Some(ActiveModal::Help) {
                 self.panels.help = false;
             }
+            // With the check before going live open, F10 again is its Go live button.
+            if k.show && !live && active_modal == Some(ActiveModal::GoLive) {
+                self.panels.golive = false;
+                self.editor.enter_show_mode();
+            }
             return;
         }
         if !typing && !live {
@@ -245,10 +250,10 @@ impl LumapApp {
                 self.request(Pending::New);
             }
         }
-        // F10 only goes live; leaving show mode always takes Escape twice.
+        // F10 opens the same check as the Go live button (and, pressed again, goes live); it
+        // never leaves show mode: that always takes Escape twice.
         if k.show && !live && !typing {
-            self.panels.golive = false;
-            self.editor.enter_show_mode();
+            self.panels.golive = true;
         }
         if k.escape {
             if self.canvas.tool != super::canvas::Tool::Edit {

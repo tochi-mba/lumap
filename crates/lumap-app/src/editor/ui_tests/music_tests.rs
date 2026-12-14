@@ -5,7 +5,7 @@
 use super::super::LumapApp;
 use super::*;
 use crate::editor::Editor;
-use egui_kittest::kittest::Queryable;
+use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::Harness;
 use lumap_core::project::demo_project;
 use lumap_session::jukebox::Jukebox;
@@ -100,8 +100,8 @@ fn songs_are_added_listed_reordered_and_removed_on_show() {
     assert!(h.state().editor.jukebox.playing());
     assert_eq!(out.started().len(), 1);
     assert!(
-        h.query_by_label("Stop show").is_some(),
-        "the transport shows it"
+        !h.get_by_label("Stop all").accesskit_node().is_disabled(),
+        "the bus can stop it"
     );
     click(&mut h, "Stop music");
     assert!(!h.state().editor.jukebox.playing());
@@ -158,24 +158,53 @@ fn the_show_maker_makes_a_show_that_runs_from_go() {
     click(&mut h, "List hits too");
     assert!(h.query_all_by_label("GO Hit").count() > 0);
     click(&mut h, "List hits too");
+    // A scene folds its own hits under it: one click lists them, another folds them away.
+    let (scene, hits) = {
+        let cues = &h.state().editor.project.cues;
+        let is_hit = |c: &lumap_core::cues::Cue| c.name == "Hit" || c.name == "Fall";
+        let first = cues.iter().position(is_hit).unwrap();
+        let scene = cues[..first].iter().rposition(|c| !is_hit(c)).unwrap();
+        let hits = cues[first..].iter().take_while(|c| is_hit(c)).count();
+        (cues[scene].name.clone(), hits)
+    };
+    let noun = if hits == 1 { "hit" } else { "hits" };
+    let show = format!("Show {hits} {noun} of {scene}");
+    h.query_all_by_label(&show).next().unwrap().scroll_to_me();
+    h.run_steps(6);
+    h.query_all_by_label(&show).next().unwrap().click();
+    settle(&mut h);
+    assert_eq!(h.state().panels.open_scenes.len(), 1);
+    assert_eq!(
+        h.query_all_by_label("GO Hit").count() + h.query_all_by_label("GO Fall").count(),
+        hits,
+        "only that scene's hits are listed"
+    );
+    let hide = format!("Hide {hits} {noun} of {scene}");
+    h.query_all_by_label(&hide).next().unwrap().scroll_to_me();
+    h.run_steps(6);
+    h.query_all_by_label(&hide).next().unwrap().click();
+    settle(&mut h);
+    assert!(h.state().panels.open_scenes.is_empty());
+    assert!(h.query_by_label("GO Hit").is_none());
     // GO starts the list and the music; the transport says so and stops both.
     click(&mut h, "GO");
     assert!(h.state().editor.show_running());
     assert_eq!(out.started().len(), 1);
-    assert!(h.query_by_label("Stop show").is_some());
+    assert!(!h.get_by_label("Stop all").accesskit_node().is_disabled());
     assert!(h.query_by_label("From the top").is_none());
-    click(&mut h, "Stop show");
+    click(&mut h, "Stop all");
     assert!(!h.state().editor.show_running());
-    assert!(h.query_by_label("Stop show").is_none());
+    assert!(h.get_by_label("Stop all").accesskit_node().is_disabled());
     click(&mut h, "From the top");
     assert_eq!(h.state().editor.cues.current, Some(0));
     assert!(h.state().editor.show_running());
     assert_eq!(out.started().len(), 2);
-    // Live, the show-mode screen tells where the show is and what plays.
+    // Live, the console tells where the show is and what plays, and lists the songs.
     h.state_mut().editor.enter_show_mode();
     settle(&mut h);
-    assert!(h.query_by_label("SHOW MODE").is_some());
+    assert!(h.query_by_label("LIVE LOCK").is_some());
     assert!(h.query_by_label("sunrise").is_some());
+    assert!(h.query_by_label("1. sunrise (1:00)").is_some());
     h.state_mut().editor.exit_show_mode();
     h.state_mut().editor.open_outputs.clear();
     h.state_mut().editor.cue_stop();

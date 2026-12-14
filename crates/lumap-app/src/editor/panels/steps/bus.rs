@@ -1,0 +1,632 @@
+//! The Perform console's safety bus: the strip across the top of Perform that stays exactly
+//! where it is when the show goes live. GO (with the GO guard), Back, Stop all, the countdown,
+//! the running fade, Panic blackout, the master and music faders with the VU meter, a live
+//! monitor of every projector, and the health of what the show depends on.
+
+use super::super::super::outputs::paint_scene;
+use super::super::super::{scene_for, Editor};
+use super::super::{finish_drag, param_slider, Actions, PanelState};
+use crate::theme::PillTone;
+use eframe::egui::{self, RichText, Sense, Stroke};
+use lumap_core::cues::start_times;
+use lumap_core::params::ParamValue;
+use lumap_sources::camera_hub::{CameraHub, CameraStatus};
+use std::sync::Arc;
+use std::time::Instant;
+
+/// What the bus reads besides the show itself.
+pub struct BusCtx<'a> {
+    /// The cameras, for the health strip.
+    pub hub: &'a CameraHub,
+    /// The texture format the monitors paint in.
+    pub format: wgpu::TextureFormat,
+}
+
+/// The bus, as a panel across the top of Perform (and of the live console).
+pub fn safety_bus(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    ctx: &BusCtx<'_>,
+    actions: &mut Actions,
+    now: f64,
+) {
+    // A controller that is open or mapped is watched: pulled out, the strip says so.
+    if editor.midi.is_some() || !editor.project.midi.mappings.is_empty() {
+        state.poll_midi_ports(Instant::now());
+    }
+    egui::Panel::top("lumap-safety-bus").show(ui, |ui| {
+        ui.add_space(4.0);
+        ui.horizontal_wrapped(|ui| transport(ui, editor, now));
+        ui.horizontal_wrapped(|ui| safety(ui, editor, now));
+        let tall = ui.ctx().content_rect().height() >= 620.0;
+        ui.horizontal_wrapped(|ui| {
+            // A live show has its monitors large, in the middle.
+            if tall && !editor.show_mode {
+                monitors(ui, editor, ctx.format, 56.0);
+            }
+            health(ui, editor, state, ctx.hub, actions);
+        });
+        ui.add_space(4.0);
+    });
+}
+
+/// GO, Back, Stop all, the countdown, what GO fades to, the running show and the fade.
+#[allow(clippy::too_many_lines)]
+fn transport(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
+    let (next, next_text) = {
+        let cues = &editor.project.cues;
+        let next = editor.cues.next_index(cues.len());
+        let text = match next {
+            Some(i) => format!("Next: {} · {}", i + 1, super::show::title(&cues[i])),
+            None if cues.is_empty() => "Store a cue first".to_string(),
+            None => "End of the list: GO a cue below to go back".to_string(),
+        };
+        (next, text)
+    };
+    let countdown = editor
+        .countdown_remaining(now)
+        .map(|(rem, _, message)| (rem, message.to_string()));
+    let held = editor.go_guard_holds(now);
+    let go_label = match &countdown {
+        Some((rem, _)) => format!("GO NOW ({:.0} s)", rem.ceil().max(1.0)),
+        None => "GO".to_string(),
+    };
+    let go = egui::Button::new(
+        RichText::new(go_label)
+            .size(22.0)
+            .family(crate::theme::strong_family())
+            .color(crate::theme::INK),
+    )
+    .fill(crate::theme::SIGNAL)
+    .stroke(Stroke::NONE)
+    .corner_radius(egui::CornerRadius::same(8))
+    .min_size(egui::vec2(120.0, 36.0));
+    let can_go = (next.is_some() || countdown.is_some()) && !held;
+    if ui
+        .add_enabled(can_go, go)
+        .on_hover_text("Fade to the next cue (Space)")
+        .on_disabled_hover_text(if held {
+            "Held by the GO guard: a doubled press does not skip a cue"
+        } else {
+            "No cue to fade to"
+        })
+        .clicked()
+    {
+        editor.cue_go_with_countdown(None, now);
+    }
+    let can_back = editor.cues.current.is_some_and(|c| c > 0);
+    if ui
+        .add_enabled(can_back, egui::Button::new("Back"))
+        .on_hover_text("Fade back to the cue before this one")
+        .on_disabled_hover_text("There is no cue before this one")
+        .clicked()
+    {
+        editor.cue_back(now);
+    }
+    let running = editor.transport(now);
+    let busy = running.is_some() || editor.cues.fade.is_some() || countdown.is_some();
+    if ui
+        .add_enabled(busy, egui::Button::new("Stop all"))
+        .on_hover_text(
+            "Stops the fade, the cues following on, the countdown and the music. The look \
+             stays; GO carries on with the next cue.",
+        )
+        .on_disabled_hover_text("Nothing is running")
+        .clicked()
+    {
+        editor.cue_stop();
+    }
+    if let Some((rem, message)) = &countdown {
+        crate::theme::pill_tone(
+            ui,
+            &format!("{message}: {:.0} s", rem.ceil()),
+            PillTone::Live,
+        );
+        if ui.button("Cancel countdown").clicked() {
+            editor.cancel_countdown();
+        }
+    }
+    ui.label(RichText::new(next_text).weak().small());
+    if let Some(t) = &running {
+        ui.label(
+            RichText::new(super::show::run_line(t))
+                .family(crate::theme::strong_family())
+                .color(crate::theme::SIGNAL),
+        );
+        if let Some(song) = &t.song {
+            ui.label(RichText::new(song).weak().small());
+        }
+        if let Some(next) = t.next_in {
+            ui.label(
+                RichText::new(format!("next cue in {next:.0} s"))
+                    .weak()
+                    .small(),
+            );
+        }
+    } else if !start_times(&editor.project.cues).is_empty()
+        && editor.cues.current.is_some()
+        && ui
+            .small_button("From the top")
+            .on_hover_text("GO the first cue: the show and its music start again")
+            .clicked()
+    {
+        editor.cue_go(0, now);
+    }
+    if let Some(fade) = &editor.cues.fade {
+        ui.add(
+            egui::ProgressBar::new(fade.progress(now) as f32)
+                .desired_width(90.0)
+                .desired_height(10.0)
+                .fill(crate::theme::SIGNAL)
+                .text("fading"),
+        );
+    }
+}
+
+/// Panic blackout, the master and music faders, the VU meter and the GO guard.
+fn safety(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
+    let blackout = if editor.project.blackout {
+        ui.add(
+            egui::Button::new(
+                RichText::new("Lift blackout")
+                    .family(crate::theme::strong_family())
+                    .color(crate::theme::INK),
+            )
+            .fill(crate::theme::LIVE)
+            .stroke(Stroke::NONE),
+        )
+    } else {
+        crate::theme::danger_button(ui, "Panic blackout")
+    };
+    if blackout
+        .on_hover_text("Every projector goes black at once, and comes back as it was (B)")
+        .clicked()
+    {
+        editor.toggle_blackout(now);
+    }
+    ui.spacing_mut().slider_width = 90.0;
+    param_slider(ui, editor, "Master", "/show/master", 0.0..=1.0);
+    param_slider(ui, editor, "Music level", "/music/volume", 0.0..=1.0);
+    if editor.jukebox.volume_waits() {
+        ui.label(RichText::new("from the next song").weak().small())
+            .on_hover_text(
+                "Songs play through ffplay, which cannot change the level of a song that is \
+                 already playing: the new level is heard when the next song starts.",
+            );
+    }
+    vu(ui, editor);
+    let label = ui
+        .label(RichText::new("GO guard").small())
+        .on_hover_text("A second GO within this long after one is ignored (0 is off)");
+    let mut guard = editor.project.go_guard;
+    let r = ui
+        .add_enabled(
+            !editor.show_mode,
+            egui::DragValue::new(&mut guard)
+                .range(0.0..=lumap_core::project::MAX_GO_GUARD)
+                .speed(0.05)
+                .fixed_decimals(1)
+                .suffix(" s"),
+        )
+        .labelled_by(label.id)
+        .on_disabled_hover_text("Locked while the show is live");
+    if r.changed() {
+        editor.set_param("/show/go_guard", ParamValue::Number(guard));
+    }
+    finish_drag(editor, &r);
+}
+
+/// What the meter has to show: the loudest of what lumap can measure, or nothing to measure.
+/// Songs play through ffplay, which reports no level, so only what plays through lumap's own
+/// mixer (the room's ambient sound) moves it.
+pub fn vu_levels(editor: &Editor) -> Option<[f32; 2]> {
+    let song = editor
+        .jukebox
+        .playing()
+        .then(|| editor.jukebox.levels())
+        .flatten();
+    let room = editor.ambient_sound.levels();
+    match (song, room) {
+        (Some(a), Some(b)) => Some([a[0].max(b[0]), a[1].max(b[1])]),
+        (one, other) => one.or(other),
+    }
+}
+
+/// The meter's accessible name: what it reads, in words.
+pub fn vu_label(levels: Option<[f32; 2]>) -> String {
+    match levels {
+        Some([left, right]) => format!(
+            "VU left {:.0} %, right {:.0} %",
+            left.clamp(0.0, 1.0) * 100.0,
+            right.clamp(0.0, 1.0) * 100.0
+        ),
+        None => "VU: no meter".to_string(),
+    }
+}
+
+/// The stereo VU meter: two bars, left over right.
+fn vu(ui: &mut egui::Ui, editor: &Editor) {
+    let levels = vu_levels(editor);
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(96.0, 16.0), Sense::hover());
+    let painter = ui.painter();
+    for (row, level) in [0.0_f32, 8.0].into_iter().zip(levels.unwrap_or([0.0; 2])) {
+        let bar = egui::Rect::from_min_size(
+            egui::pos2(rect.left(), rect.top() + 1.0 + row),
+            egui::vec2(rect.width(), 6.0),
+        );
+        painter.rect_filled(bar, 2.0, crate::theme::RAISED);
+        let level = level.clamp(0.0, 1.0);
+        if level > 0.0 {
+            let lit = egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * level, 6.0));
+            let colour = if level > 0.9 {
+                crate::theme::LIVE
+            } else {
+                crate::theme::SIGNAL
+            };
+            painter.rect_filled(lit, 2.0, colour);
+        }
+    }
+    let label = vu_label(levels);
+    response
+        .on_hover_text(if levels.is_some() {
+            "Peak level, left over right, of what plays through lumap's own mixer (the \
+             room's ambient sound). Songs play through ffplay and are not metered."
+        } else {
+            "Nothing to meter: songs play through ffplay, which reports no level, and no \
+             ambient sound plays through lumap's mixer."
+        })
+        .widget_info(move || egui::WidgetInfo::labeled(egui::Role::Meter, true, label.clone()));
+    if levels.is_none() {
+        ui.label(RichText::new("no meter").weak().small());
+    }
+}
+
+/// A small live picture of every projector that is on, `height` points high.
+pub fn monitors(ui: &mut egui::Ui, editor: &mut Editor, format: wgpu::TextureFormat, height: f32) {
+    let outputs: Vec<(String, f32)> = editor
+        .project
+        .outputs
+        .iter()
+        .filter(|o| o.enabled)
+        .map(|o| (o.id.clone(), o.width.max(1) as f32 / o.height.max(1) as f32))
+        .collect();
+    for (id, aspect) in outputs {
+        let size = egui::vec2((height * aspect).clamp(height, height * 2.4), height);
+        let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+        ui.painter().rect_filled(rect, 3.0, egui::Color32::BLACK);
+        if let Some(scene) = scene_for(editor, &id) {
+            paint_scene(
+                ui,
+                rect.shrink(1.0),
+                format!("monitor:{id}"),
+                Arc::clone(&scene),
+                format,
+            );
+        }
+        let open = editor.open_outputs.contains(&id);
+        let line = if open {
+            crate::theme::SIGNAL
+        } else {
+            crate::theme::LINE
+        };
+        ui.painter()
+            .rect_stroke(rect, 3.0, Stroke::new(1.0, line), egui::StrokeKind::Inside);
+        ui.painter().text(
+            rect.left_bottom() + egui::vec2(4.0, -3.0),
+            egui::Align2::LEFT_BOTTOM,
+            &id,
+            egui::FontId::proportional(10.0),
+            crate::theme::TEXT,
+        );
+        let label = format!("Monitor {id}");
+        response
+            .on_hover_text(if open {
+                format!("What projector {id} shows now. Its window is open.")
+            } else {
+                format!("What projector {id} would show. Its window is closed.")
+            })
+            .widget_info(move || egui::WidgetInfo::labeled(egui::Role::Image, true, label.clone()));
+    }
+}
+
+/// One pill of the health strip: what it says, how it is doing, and more on hover.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Health {
+    /// The pill's text.
+    pub text: String,
+    /// How it is doing.
+    pub tone: PillTone,
+    /// More, on hover.
+    pub more: String,
+}
+
+impl Health {
+    fn new(text: impl Into<String>, tone: PillTone, more: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            tone,
+            more: more.into(),
+        }
+    }
+}
+
+/// The camera's pill. `None` when the show has no camera.
+fn camera_health(editor: &Editor, hub: &CameraHub) -> Option<Health> {
+    if editor.project.camera.all_slots().is_empty() {
+        return None;
+    }
+    Some(match hub.status() {
+        CameraStatus::Off => Health::new(
+            "Camera: idle",
+            PillTone::Neutral,
+            "Nothing is using the camera now",
+        ),
+        CameraStatus::Starting => Health::new(
+            "Camera: starting",
+            PillTone::Warning,
+            "Waiting for a picture",
+        ),
+        CameraStatus::On { name, size } => Health::new(
+            "Camera: on",
+            PillTone::Signal,
+            format!("{name}, {} x {}", size.0, size.1),
+        ),
+        CameraStatus::Frozen { name, same_frames } => Health::new(
+            "Camera: frozen",
+            PillTone::Danger,
+            format!("{name} has sent {same_frames} identical frames in a row"),
+        ),
+        CameraStatus::Failed(why) => Health::new("Camera: no picture", PillTone::Danger, why),
+    })
+}
+
+/// The MIDI pill: the port that is open, and whether the controller is still there. `ports`
+/// is the list of ports present now, when it is known.
+pub fn midi_health(editor: &Editor, ports: Option<&[String]>) -> Health {
+    let mapped = editor.project.midi.mappings.len();
+    if let Some(error) = &editor.midi_error {
+        return Health::new("MIDI: did not open", PillTone::Danger, error.clone());
+    }
+    let open = editor
+        .midi
+        .as_ref()
+        .map(lumap_control::midi::MidiListener::name);
+    match open {
+        Some(name) if ports.is_some_and(|all| !all.iter().any(|p| p == name)) => Health::new(
+            "MIDI: unplugged",
+            PillTone::Danger,
+            format!("{name} is no longer connected"),
+        ),
+        Some(name) => Health::new(
+            format!("MIDI: {name}"),
+            PillTone::Signal,
+            editor.last_midi.map_or_else(
+                || "No message yet".to_string(),
+                |e| {
+                    format!(
+                        "Last message: {} = {}",
+                        super::midi::key_label(e.key),
+                        e.value
+                    )
+                },
+            ),
+        ),
+        None if mapped > 0 => Health::new(
+            "MIDI: not connected",
+            PillTone::Warning,
+            format!("{mapped} mapped, but no MIDI port is open"),
+        ),
+        None => Health::new("MIDI: off", PillTone::Neutral, "No MIDI port is open"),
+    }
+}
+
+/// The OSC pill: listening, off, or why it does not listen.
+pub fn osc_health(editor: &Editor) -> Health {
+    if let Some(error) = &editor.osc_error {
+        return Health::new("OSC: not listening", PillTone::Danger, error.clone());
+    }
+    match &editor.osc {
+        Some(server) => Health::new(
+            format!("OSC: port {}", server.local_addr().port()),
+            PillTone::Signal,
+            format!("Listening for OSC on {}", server.local_addr()),
+        ),
+        None => Health::new("OSC: off", PillTone::Neutral, "OSC is switched off"),
+    }
+}
+
+/// Everything else: the remote, the songs' player and power saving.
+fn other_health(editor: &Editor) -> Vec<Health> {
+    let mut out = vec![match editor.remote_url() {
+        Some(url) => Health::new("Remote: on", PillTone::Signal, url),
+        None => Health::new("Remote: off", PillTone::Neutral, "The phone remote is off"),
+    }];
+    if !editor.project.soundtrack.is_empty() {
+        out.push(if editor.jukebox.can_play() {
+            Health::new(
+                "Sound: ready",
+                PillTone::Signal,
+                "The songs' player is there",
+            )
+        } else {
+            Health::new(
+                "Sound: no player",
+                PillTone::Danger,
+                "The music needs ffplay beside ffmpeg, and lumap cannot find it",
+            )
+        });
+    }
+    if editor.power.laptop_low {
+        out.push(Health::new(
+            "Power: battery low",
+            PillTone::Danger,
+            editor.power.reason,
+        ));
+    } else if editor.power.eco_active {
+        out.push(Health::new(
+            "Power: Eco",
+            PillTone::Warning,
+            editor.power.reason,
+        ));
+    }
+    out
+}
+
+/// What a controller last did, so a fader that is moved is seen to arrive: the last MIDI
+/// message, and the last change any controller made (OSC, MIDI, the phone, a live fader).
+/// `None` until something has arrived.
+pub fn activity(editor: &Editor) -> Option<String> {
+    let midi = editor
+        .last_midi
+        .map(|e| format!("MIDI in: {} = {}", super::midi::key_label(e.key), e.value));
+    let change = editor
+        .last_patch
+        .as_ref()
+        .map(|p| format!("Last change: {p}"));
+    match (midi, change) {
+        (Some(midi), Some(change)) => Some(format!("{midi} · {change}")),
+        (midi, change) => midi.or(change),
+    }
+}
+
+/// Camera, MIDI, OSC, remote, sound and power, each as a pill, then what a controller last
+/// did. Outside a live show a pill opens the controllers.
+fn health(
+    ui: &mut egui::Ui,
+    editor: &Editor,
+    state: &PanelState,
+    hub: &CameraHub,
+    actions: &mut Actions,
+) {
+    let mut all: Vec<Health> = camera_health(editor, hub).into_iter().collect();
+    all.push(midi_health(editor, state.known_midi_ports()));
+    all.push(osc_health(editor));
+    all.extend(other_health(editor));
+    for h in all {
+        if editor.show_mode {
+            crate::theme::pill_tone(ui, &h.text, h.tone).on_hover_text(h.more);
+        } else if crate::theme::interactive_pill(ui, &h.text, h.tone)
+            .on_hover_text(format!("{}\nClick to open the controllers.", h.more))
+            .clicked()
+        {
+            actions.open_control_tab = true;
+        }
+    }
+    if let Some(line) = activity(editor) {
+        ui.label(RichText::new(line).weak().small()).on_hover_text(
+            "The last MIDI message and the last change a controller made: move a fader and see \
+             it arrive.",
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use lumap_core::midimap::{MidiKey, MidiMode};
+    use lumap_core::project::demo_project;
+
+    #[test]
+    fn the_meter_says_what_it_reads_or_that_there_is_nothing_to_read() {
+        assert_eq!(vu_label(None), "VU: no meter");
+        assert_eq!(vu_label(Some([0.5, 0.25])), "VU left 50 %, right 25 %");
+        assert_eq!(
+            vu_label(Some([7.0, -1.0])),
+            "VU left 100 %, right 0 %",
+            "out of range is clamped"
+        );
+    }
+
+    #[test]
+    fn midi_and_osc_health_tell_off_from_trouble() {
+        let mut e = Editor::new(demo_project(), None);
+        let midi = midi_health(&e, None);
+        assert_eq!(
+            (midi.text.as_str(), midi.tone),
+            ("MIDI: off", PillTone::Neutral)
+        );
+        e.project.midi.learn(
+            MidiKey::Cc {
+                channel: 0,
+                controller: 7,
+            },
+            "/show/master",
+            MidiMode::Fader,
+        );
+        let midi = midi_health(&e, Some(&[]));
+        assert_eq!(midi.text, "MIDI: not connected");
+        assert_eq!(midi.tone, PillTone::Warning);
+        assert_eq!(midi.more, "1 mapped, but no MIDI port is open");
+        e.midi_error = Some("no such port".into());
+        let midi = midi_health(&e, None);
+        assert_eq!(
+            (midi.text.as_str(), midi.tone),
+            ("MIDI: did not open", PillTone::Danger)
+        );
+        assert_eq!(midi.more, "no such port");
+
+        let osc = osc_health(&e);
+        assert_eq!(
+            (osc.text.as_str(), osc.tone),
+            ("OSC: off", PillTone::Neutral)
+        );
+        let port = e.start_ephemeral_osc();
+        let osc = osc_health(&e);
+        assert_eq!(osc.text, format!("OSC: port {port}"));
+        assert_eq!(osc.tone, PillTone::Signal);
+        assert!(
+            osc.more.starts_with("Listening for OSC on "),
+            "{}",
+            osc.more
+        );
+        e.osc_error = Some("port 9000 is taken".into());
+        let osc = osc_health(&e);
+        assert_eq!(osc.text, "OSC: not listening");
+        assert_eq!(osc.tone, PillTone::Danger);
+    }
+
+    #[test]
+    fn the_strip_says_what_a_controller_last_did() {
+        let mut e = Editor::new(demo_project(), None);
+        assert_eq!(activity(&e), None, "nothing has arrived");
+        let key = MidiKey::Cc {
+            channel: 0,
+            controller: 7,
+        };
+        // A control nothing is mapped to is still seen to arrive.
+        e.handle_midi_event(lumap_core::midimap::MidiEvent { key, value: 64 }, 0.0);
+        assert_eq!(
+            activity(&e).as_deref(),
+            Some("MIDI in: CC 7 · channel 1 = 64")
+        );
+        // Mapped, it changes the show, and the change is said too.
+        e.project.midi.learn(key, "/show/master", MidiMode::Fader);
+        e.handle_midi_event(lumap_core::midimap::MidiEvent { key, value: 0 }, 0.0);
+        assert_eq!(
+            activity(&e).as_deref(),
+            Some("MIDI in: CC 7 · channel 1 = 0 · Last change: /show/master = 0.00")
+        );
+        // A change with no MIDI behind it stands alone.
+        e.last_midi = None;
+        assert_eq!(
+            activity(&e).as_deref(),
+            Some("Last change: /show/master = 0.00")
+        );
+    }
+
+    #[test]
+    fn power_and_remote_are_said_and_the_player_only_when_there_are_songs() {
+        let mut e = Editor::new(demo_project(), None);
+        let texts =
+            |e: &Editor| -> Vec<String> { other_health(e).into_iter().map(|h| h.text).collect() };
+        assert_eq!(texts(&e), ["Remote: off"]);
+        e.power.eco_active = true;
+        assert_eq!(texts(&e), ["Remote: off", "Power: Eco"]);
+        e.power.laptop_low = true;
+        assert_eq!(texts(&e), ["Remote: off", "Power: battery low"]);
+        e.start_ephemeral_remote();
+        assert_eq!(texts(&e)[0], "Remote: on");
+    }
+}

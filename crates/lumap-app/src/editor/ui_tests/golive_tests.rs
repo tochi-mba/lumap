@@ -5,9 +5,12 @@
 
 use super::*;
 use crate::editor::panels::shell::Workspace;
+use crate::editor::panels::steps::controllers::ShowTab;
 use crate::editor::panels::DesignTab;
 use crate::editor::Editor;
+use eframe::egui::Key;
 use egui_kittest::kittest::Queryable;
+use lumap_core::midimap::{MidiKey, MidiMode};
 use lumap_core::project::{demo_project, Playback, Source, SourceKind};
 
 #[test]
@@ -124,6 +127,104 @@ fn go_live_checks_the_show_and_fixes_what_it_can() {
     assert!(h.state().editor.show_mode);
     assert!(!h.state().panels.golive);
     assert_eq!(h.state().editor.open_outputs, vec!["left".to_string()]);
+}
+
+#[test]
+fn the_check_catches_what_would_spoil_the_night() {
+    let _settings = settings_guard();
+    let mut h = harness(Editor::new(demo_project(), None));
+    {
+        let e = &mut h.state_mut().editor;
+        e.project.blackout = true;
+        e.project.master = 0.0;
+    }
+    click(&mut h, "Go live");
+    // A wall that would stay dark: both are put right where they are said.
+    assert!(h
+        .query_by_label("Blackout is on: the wall stays dark until it is lifted")
+        .is_some());
+    assert!(h
+        .query_by_label("The master is at 0: nothing will be seen")
+        .is_some());
+    click(&mut h, "Lift the blackout");
+    assert!(!h.state().editor.project.blackout);
+    assert!(
+        h.state().panels.golive,
+        "fixes in place keep the sheet open"
+    );
+    click(&mut h, "Master to full");
+    assert!((h.state().editor.project.master - 1.0).abs() < 1e-9);
+    assert!(h
+        .query_by_label("Blackout is off and the master is at 100 %")
+        .is_some());
+
+    // A picture a surface shows that is no longer on the disk is named.
+    {
+        let e = &mut h.state_mut().editor;
+        e.project.sources.push(Source {
+            id: "poster".into(),
+            kind: SourceKind::Image {
+                path: "gone/poster.png".into(),
+            },
+        });
+        e.project.surfaces[0].source = "poster".into();
+    }
+    settle(&mut h);
+    assert!(h
+        .query_by_label("Missing on the disk: gone/poster.png (poster)")
+        .is_some());
+
+    // Eco is said, whatever switched it on.
+    h.state_mut().settings.power.mode = crate::settings::PowerMode::AlwaysOn;
+    settle(&mut h);
+    let power = h.state().editor.preflight_power().unwrap();
+    assert!(!power.ok);
+    assert!(h.query_by_label(&power.text).is_some());
+    h.state_mut().settings.power.mode = crate::settings::PowerMode::Off;
+
+    // A controller that is mapped and not connected: the fix opens the controllers.
+    h.state_mut().editor.project.midi.learn(
+        MidiKey::Cc {
+            channel: 0,
+            controller: 7,
+        },
+        "/show/master",
+        MidiMode::Fader,
+    );
+    settle(&mut h);
+    assert!(h
+        .query_by_label("1 control mapped, but no MIDI port is open")
+        .is_some());
+    click(&mut h, "Open Control");
+    assert_eq!(h.state().panels.workspace, Workspace::Perform);
+    assert_eq!(h.state().panels.show_tab, ShowTab::Control);
+    assert!(!h.state().panels.golive);
+    assert!(h.query_by_label("MIDI: not connected").is_some());
+}
+
+#[test]
+fn f10_opens_the_same_check_and_pressed_again_goes_live() {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.key_press(Key::F10);
+    settle(&mut h);
+    assert!(h.state().panels.golive, "F10 checks first");
+    assert!(!h.state().editor.show_mode);
+    assert!(h.query_by_label("Before you go live").is_some());
+    assert!(h.query_by_label_contains("F10 again goes live").is_some());
+    // Escape closes the check; nothing went live.
+    h.key_press(Key::Escape);
+    settle(&mut h);
+    assert!(!h.state().panels.golive);
+    assert!(!h.state().editor.show_mode);
+    // F10 twice is the check and its Go live.
+    h.key_press(Key::F10);
+    settle(&mut h);
+    h.key_press(Key::F10);
+    settle(&mut h);
+    assert!(h.state().editor.show_mode);
+    assert!(!h.state().panels.golive);
+    assert!(h.query_by_label("LIVE LOCK").is_some());
+    assert_eq!(h.state().editor.open_outputs.len(), 2);
 }
 
 #[test]

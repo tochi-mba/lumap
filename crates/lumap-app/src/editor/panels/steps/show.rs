@@ -1,21 +1,23 @@
-//! Step 4, Show: the cue list. A big GO on top with the running show's clock under it, the live
-//! look stored as a new cue, and one card per cue that you click to select, drag by its dots to
-//! reorder and right-click for more.
+//! Perform: the cue table on the left. The live look stored as a new cue, and one card per cue
+//! that you click to select, drag by its dots to reorder and right-click for more; the hits of
+//! a made show fold under their scene. GO and the rest of the transport are in the safety bus
+//! (`bus.rs`). While the show is live the same list is drawn locked.
 
 use super::super::super::canvas::CanvasState;
 use super::super::super::state::Transport;
 use super::super::super::Editor;
 use super::super::{draft_field, Actions, PanelState, PerformTab};
 use eframe::egui::{self, RichText, Sense, Stroke};
-use lumap_core::cues::start_times;
+use lumap_core::cues::{start_times, Cue};
 use lumap_core::soundtrack::clock;
+use std::collections::BTreeSet;
 
 /// What a dragged cue card carries: its index.
 #[derive(Debug, Clone, Copy)]
 struct CueDrag(usize);
 
 /// A cue's title: its name, or its id when it has none.
-fn title(cue: &lumap_core::cues::Cue) -> &str {
+pub(super) fn title(cue: &Cue) -> &str {
     if cue.name.is_empty() {
         &cue.id
     } else {
@@ -25,7 +27,7 @@ fn title(cue: &lumap_core::cues::Cue) -> &str {
 
 /// True for a hit of a made show, and the fall after it: there is one on every loud bar, so the
 /// running order leaves them out unless asked.
-fn is_hit(cue: &lumap_core::cues::Cue) -> bool {
+fn is_hit(cue: &Cue) -> bool {
     lumap_core::autoshow::is_made(&cue.id) && matches!(cue.name.as_str(), "Hit" | "Fall")
 }
 
@@ -37,7 +39,70 @@ pub fn run_line(t: &Transport) -> String {
     }
 }
 
-/// The left panel on Show (Perform): switchable between Cues and the Scene Outliner.
+/// One row of the running order.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Row {
+    /// The cue's place in the list.
+    i: usize,
+    /// It is the live one (or the scene whose folded-away hit is).
+    current: bool,
+    /// Its time on the show's timeline, when the list runs itself up to it.
+    at: Option<f64>,
+    /// It is a hit, listed under its scene.
+    child: bool,
+    /// How many hits follow it: it is a scene of a made show.
+    hits: usize,
+    /// Those hits are listed under it.
+    open: bool,
+}
+
+/// The running order as rows: every scene, and under a scene the hits that follow it when it
+/// is open (`open` holds the ids of the open ones) or when every hit is listed (`all_hits`).
+fn rows(cues: &[Cue], all_hits: bool, open: &BTreeSet<String>, live: Option<usize>) -> Vec<Row> {
+    let times = start_times(cues);
+    let mut out: Vec<Row> = Vec::new();
+    let mut scene: Option<usize> = None;
+    let mut scene_open = false;
+    for (i, cue) in cues.iter().enumerate() {
+        let row = Row {
+            i,
+            current: false,
+            at: times.get(i).copied(),
+            child: false,
+            hits: 0,
+            open: false,
+        };
+        if is_hit(cue) {
+            if let Some(s) = scene {
+                out[s].hits += 1;
+            }
+            if all_hits || scene_open {
+                out.push(Row {
+                    child: scene.is_some(),
+                    ..row
+                });
+            }
+        } else {
+            scene_open = open.contains(&cue.id);
+            scene = Some(out.len());
+            out.push(Row {
+                open: all_hits || scene_open,
+                ..row
+            });
+        }
+    }
+    // With its hit folded away, the scene it belongs to is the one that is live.
+    if let Some(live) = live {
+        if let Some(row) = out.iter_mut().rev().find(|r| r.i <= live) {
+            row.current = true;
+        }
+    }
+    out
+}
+
+/// The left panel on Show (Perform): switchable between Cues and the Scene Outliner. While the
+/// show is live it is the same list, locked: a cue can be sent with its GO, and storing,
+/// editing and reordering wait for the unlock.
 pub fn cue_list(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -47,25 +112,28 @@ pub fn cue_list(
     now: f64,
 ) {
     let vp = ui.ctx().content_rect();
+    let locked = editor.show_mode;
     egui::Panel::left("lumap-cues")
         .default_size((vp.width() * 0.22).clamp(165.0, 300.0))
         .size_range(155.0..=(vp.width() * 0.38).max(190.0))
         .show(ui, |ui| {
             ui.spacing_mut().slider_width = (ui.available_width() * 0.42).clamp(76.0, 140.0);
-            ui.horizontal(|ui| {
-                let cues_active = state.perform_tab == PerformTab::Cues;
-                if ui.selectable_label(cues_active, "Cues").clicked() {
-                    state.perform_tab = PerformTab::Cues;
+            if !locked {
+                ui.horizontal(|ui| {
+                    let cues_active = state.perform_tab == PerformTab::Cues;
+                    if ui.selectable_label(cues_active, "Cues").clicked() {
+                        state.perform_tab = PerformTab::Cues;
+                    }
+                    let layers_active = state.perform_tab == PerformTab::Layers;
+                    if ui.selectable_label(layers_active, "Layers").clicked() {
+                        state.perform_tab = PerformTab::Layers;
+                    }
+                });
+                ui.separator();
+                if state.perform_tab == PerformTab::Layers {
+                    super::outliner::scene_outliner(ui, editor, canvas, state, 28.0);
+                    return;
                 }
-                let layers_active = state.perform_tab == PerformTab::Layers;
-                if ui.selectable_label(layers_active, "Layers").clicked() {
-                    state.perform_tab = PerformTab::Layers;
-                }
-            });
-            ui.separator();
-            if state.perform_tab == PerformTab::Layers {
-                super::outliner::scene_outliner(ui, editor, canvas, state, 28.0);
-                return;
             }
             ui.horizontal_wrapped(|ui| {
                 ui.heading("Cues");
@@ -74,219 +142,117 @@ pub fn cue_list(
                     ui.label(RichText::new(format!("{n}")).weak());
                 }
             });
-            go_button(ui, editor, now);
-            store_row(ui, editor, state);
-            super::record::card(ui, editor, state, actions);
-            crate::theme::section_header(ui, "Running order");
-            let (times, hits, live, shown) = {
-                let cues = &editor.project.cues;
-                if cues.is_empty() {
-                    crate::theme::empty_state(
-                        ui,
-                        "No cues yet",
-                        "Set up a look, then Store this look. Change something, store again. GO \
-                         (or Space) fades from one to the next.",
-                    );
-                    return;
-                }
-                let times = start_times(cues);
-                let hits = cues.iter().filter(|c| is_hit(c)).count();
-                let listed = |i: usize| state.show_hits || !is_hit(&cues[i]);
-                // With the hits hidden, the scene they belong to is the one that is live.
-                let live = editor
-                    .cues
-                    .current
-                    .and_then(|c| (0..=c.min(cues.len() - 1)).rev().find(|i| listed(*i)));
-                let shown: Vec<usize> = (0..cues.len()).filter(|i| listed(*i)).collect();
-                (times, hits, live, shown)
-            };
-            if hits > 0 {
-                ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut state.show_hits, "List hits too")
-                        .on_hover_text("A made show hits every loud bar with light: one cue each");
-                    ui.label(RichText::new(format!("{hits} hidden")).weak().small())
-                        .on_hover_text("They still run");
-                });
+            if locked {
+                ui.label(
+                    RichText::new(
+                        "Locked while live: GO a cue here. Storing and editing wait for the \
+                         unlock.",
+                    )
+                    .weak()
+                    .small(),
+                );
+            } else {
+                store_row(ui, editor, state);
+                countdown_settings(ui, editor);
+                super::record::card(ui, editor, state, actions);
             }
-            egui::ScrollArea::vertical()
-                .id_salt("lumap-cues-scroll")
-                .max_height((ui.available_height() - 8.0).max(120.0))
-                .show(ui, |ui| {
-                    for i in shown {
-                        let at = times.get(i).copied();
-                        card(ui, editor, state, i, now, live == Some(i), at);
-                        ui.add_space(4.0);
-                    }
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new("Drag the dots to reorder. Right-click a cue for more.")
-                            .weak()
-                            .small(),
-                    );
-                });
+            running_order(ui, editor, state, now, locked);
         });
 }
 
-/// GO, as big as the panel is wide, with what it will fade to under it, and the running fade.
-#[allow(clippy::too_many_lines)]
-fn go_button(ui: &mut egui::Ui, editor: &mut Editor, now: f64) {
-    let cues = &editor.project.cues;
-    let next = editor.cues.next_index(cues.len());
-    let next_text = match next {
-        Some(i) => format!("Next: {} · {}", i + 1, title(&cues[i])),
-        None if cues.is_empty() => "Store a cue first".to_string(),
-        None => "End of the list: GO a cue below to go back".to_string(),
+/// The cue table: one card per scene, the hits of a made show folded under their scene.
+fn running_order(
+    ui: &mut egui::Ui,
+    editor: &mut Editor,
+    state: &mut PanelState,
+    now: f64,
+    locked: bool,
+) {
+    crate::theme::section_header(ui, "Running order");
+    let (list, hidden) = {
+        let cues = &editor.project.cues;
+        if cues.is_empty() {
+            crate::theme::empty_state(
+                ui,
+                "No cues yet",
+                "Set up a look, then Store this look. Change something, store again. GO \
+                 (or Space) fades from one to the next.",
+            );
+            return;
+        }
+        let list = rows(
+            cues,
+            state.show_hits,
+            &state.open_scenes,
+            editor.cues.current,
+        );
+        let hits = cues.iter().filter(|c| is_hit(c)).count();
+        let listed = list.iter().filter(|r| is_hit(&cues[r.i])).count();
+        (list, (hits > 0).then_some(hits - listed))
     };
-    ui.add_space(6.0);
-    let go_h = if ui.ctx().content_rect().height() < 600.0 {
-        44.0
-    } else {
-        54.0
-    };
-    let cd_rem = editor.countdown_remaining(now).map(|(rem, _, _)| rem);
-    let go_label = match cd_rem {
-        Some(rem) => format!("GO NOW ({:.0} s)", rem.ceil().max(1.0)),
-        None => "GO".to_string(),
-    };
-    let go = egui::Button::new(
-        RichText::new(go_label)
-            .size(28.0)
-            .family(crate::theme::strong_family())
-            .color(crate::theme::INK),
-    )
-    .fill(crate::theme::SIGNAL)
-    .stroke(Stroke::NONE)
-    .corner_radius(egui::CornerRadius::same(10))
-    .min_size(egui::vec2(ui.available_width(), go_h));
-    if ui
-        .add_enabled(next.is_some() || cd_rem.is_some(), go)
-        .on_hover_text("Fade to the next cue (Space)")
-        .clicked()
-    {
-        editor.cue_go_with_countdown(None, now);
+    if let Some(hidden) = hidden {
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut state.show_hits, "List hits too")
+                .on_hover_text("A made show hits every loud bar with light: one cue each");
+            if hidden > 0 {
+                ui.label(RichText::new(format!("{hidden} hidden")).weak().small())
+                    .on_hover_text("They still run. Open a scene to see its own.");
+            }
+        });
     }
-    if cd_rem.is_some() && ui.small_button("Cancel countdown").clicked() {
-        editor.cancel_countdown();
-    }
+    egui::ScrollArea::vertical()
+        .id_salt("lumap-cues-scroll")
+        .max_height((ui.available_height() - 8.0).max(120.0))
+        .show(ui, |ui| {
+            for row in list {
+                card(ui, editor, state, row, locked, now);
+                ui.add_space(4.0);
+            }
+            if !locked {
+                ui.add_space(6.0);
+                ui.label(
+                    RichText::new("Drag the dots to reorder. Right-click a cue for more.")
+                        .weak()
+                        .small(),
+                );
+            }
+        });
+}
+
+/// The countdown the first GO starts on the wall: on or off, how long, and what it says.
+fn countdown_settings(ui: &mut egui::Ui, editor: &mut Editor) {
     let mut cd = editor.project.countdown.clone();
     let mut cd_changed = false;
     ui.horizontal_wrapped(|ui| {
-        if ui
+        cd_changed |= ui
             .checkbox(&mut cd.enabled, "Countdown")
             .on_hover_text("Show a countdown on projector outputs before the first GO fires")
-            .changed()
-        {
-            cd_changed = true;
-        }
+            .changed();
         if cd.enabled {
-            if ui
+            let lasting = ui.label("lasting");
+            cd_changed |= ui
                 .add(
                     egui::DragValue::new(&mut cd.seconds)
                         .range(1.0..=120.0)
                         .speed(0.5)
                         .suffix(" s"),
                 )
-                .changed()
-            {
-                cd_changed = true;
-            }
-            if ui
+                .labelled_by(lasting.id)
+                .changed();
+            let saying = ui.label("saying");
+            cd_changed |= ui
                 .add(
                     egui::TextEdit::singleline(&mut cd.message)
                         .desired_width(110.0)
                         .hint_text("Show starting"),
                 )
-                .changed()
-            {
-                cd_changed = true;
-            }
+                .labelled_by(saying.id)
+                .changed();
         }
     });
     if cd_changed {
         editor.edit_named("Edit countdown", move |p| p.countdown = cd);
     }
-    let running = editor.transport(now);
-    if let Some(t) = &running {
-        transport(ui, editor, t);
-    }
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(next_text).weak().small());
-        let runs_itself = !start_times(&editor.project.cues).is_empty();
-        if running.is_none() && runs_itself && editor.cues.current.is_some() {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui
-                    .small_button("From the top")
-                    .on_hover_text("GO the first cue: the show and its music start again")
-                    .clicked()
-                {
-                    editor.cue_go(0, now);
-                }
-            });
-        } else if let (None, Some(f)) = (&running, &editor.cues.fade) {
-            let progress = f.progress(now) as f32;
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.small_button("Stop fade").clicked() {
-                    editor.cue_stop();
-                }
-                ui.add(
-                    egui::ProgressBar::new(progress)
-                        .desired_width(70.0)
-                        .desired_height(8.0)
-                        .fill(crate::theme::SIGNAL)
-                        .text("fading"),
-                );
-            });
-        }
-    });
-}
-
-/// The running show: its clock, the song, when the next cue goes, and the button that stops it.
-fn transport(ui: &mut egui::Ui, editor: &mut Editor, t: &Transport) {
-    ui.add_space(4.0);
-    egui::Frame::new()
-        .fill(crate::theme::RAISED)
-        .corner_radius(egui::CornerRadius::same(8))
-        .inner_margin(egui::Margin::symmetric(8, 6))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(run_line(t))
-                        .family(crate::theme::strong_family())
-                        .color(crate::theme::SIGNAL),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .small_button("Stop show")
-                        .on_hover_text(
-                            "Stops the cues following on, and the music. The look stays; GO \
-                             carries on with the next cue.",
-                        )
-                        .clicked()
-                    {
-                        editor.cue_stop();
-                    }
-                });
-            });
-            if let Some(total) = t.total.filter(|total| *total > 0.0) {
-                ui.add(
-                    egui::ProgressBar::new((t.elapsed / total) as f32)
-                        .desired_height(4.0)
-                        .fill(crate::theme::SIGNAL),
-                );
-            }
-            let mut line = Vec::new();
-            if let Some(song) = &t.song {
-                line.push(song.clone());
-            }
-            if let Some(next) = t.next_in {
-                line.push(format!("next cue in {next:.0} s"));
-            }
-            if !line.is_empty() {
-                ui.add(egui::Label::new(RichText::new(line.join(" · ")).weak().small()).truncate());
-            }
-        });
-    ui.add_space(2.0);
 }
 
 /// Name and fade for the next cue, and the button that stores the live look.
@@ -322,17 +288,18 @@ fn store_row(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState) {
 }
 
 /// One cue: grip, number, title, when it goes (or its fade), its own GO; the selected one
-/// opens to edit. `at` is its time on the show's timeline when the list runs itself up to it.
+/// opens to edit. A scene of a made show has a button that lists its hits under it. While the
+/// show is live the card is locked: its GO works, nothing on it edits.
 #[allow(clippy::too_many_lines)]
 fn card(
     ui: &mut egui::Ui,
     editor: &mut Editor,
     state: &mut PanelState,
-    i: usize,
+    row: Row,
+    locked: bool,
     now: f64,
-    current: bool,
-    at: Option<f64>,
 ) {
+    let Row { i, current, at, .. } = row;
     let Some((cue_id, name, fade_seconds, follow_seconds, lamp_rgb)) =
         editor.project.cues.get(i).map(|cue| {
             (
@@ -366,7 +333,12 @@ fn card(
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                grip(ui, i);
+                if row.child {
+                    ui.add_space(14.0);
+                }
+                if !locked {
+                    grip(ui, i);
+                }
                 ui.label(
                     RichText::new(format!("{}", i + 1))
                         .family(crate::theme::strong_family())
@@ -390,8 +362,13 @@ fn card(
                 if r.clicked() {
                     editor.selected_cue = Some(i);
                 }
-                r.context_menu(|ui| menu(ui, editor, i, now));
-                if let Some(mut rgb) = lamp_rgb {
+                if !locked {
+                    r.context_menu(|ui| menu(ui, editor, i, now));
+                }
+                if row.hits > 0 && !state.show_hits {
+                    hits_toggle(ui, state, row, &cue_id, &name);
+                }
+                if let Some(mut rgb) = lamp_rgb.filter(|_| !locked) {
                     let color_label = format!("Lamp colour for {name}");
                     let sw_r = ui.color_edit_button_srgb(&mut rgb).on_hover_text(format!(
                         "Lamp colour #{:02X}{:02X}{:02X} · click to edit",
@@ -458,7 +435,7 @@ fn card(
                         .on_hover_text(hover);
                 });
             });
-            if selected {
+            if selected && !locked {
                 edit_row(ui, editor, state, i);
             }
         });
@@ -468,6 +445,9 @@ fn card(
             frame.response.scroll_to_me(Some(egui::Align::Center));
         }
         state.cue_scrolled = Some(i);
+    }
+    if locked {
+        return;
     }
     // Dropping a card here moves it to this card's place.
     let rect = frame.response.rect;
@@ -485,6 +465,28 @@ fn card(
     }
     if let Some(dragged) = target.dnd_release_payload::<CueDrag>() {
         editor.move_cue_to(dragged.0, i);
+    }
+}
+
+/// The button on a scene that lists its hits under it, or folds them away again.
+fn hits_toggle(ui: &mut egui::Ui, state: &mut PanelState, row: Row, cue_id: &str, name: &str) {
+    let (sign, verb) = if row.open {
+        ("-", "Hide")
+    } else {
+        ("+", "Show")
+    };
+    let toggle = ui
+        .small_button(format!("{sign} {}", row.hits))
+        .on_hover_text(format!(
+            "{verb} this scene's hits: a made show puts one cue on every loud bar"
+        ));
+    let noun = if row.hits == 1 { "hit" } else { "hits" };
+    let accessible = format!("{verb} {} {noun} of {name}", row.hits);
+    toggle.widget_info(move || {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, accessible.clone())
+    });
+    if toggle.clicked() && !state.open_scenes.remove(cue_id) {
+        state.open_scenes.insert(cue_id.to_string());
     }
 }
 
@@ -509,7 +511,7 @@ fn grip(ui: &mut egui::Ui, i: usize) {
 
 /// Compact lamp colour stored inside `cue.values`, if lit.
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-fn cue_lamp_rgb(cue: &lumap_core::cues::Cue) -> Option<[u8; 3]> {
+fn cue_lamp_rgb(cue: &Cue) -> Option<[u8; 3]> {
     let ch = |addr: &str| {
         cue.values
             .get(addr)
@@ -639,5 +641,102 @@ fn menu(ui: &mut egui::Ui, editor: &mut Editor, i: usize, now: f64) {
     if ui.button("Delete").clicked() {
         editor.delete_cue(i);
         ui.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cue(id: &str, name: &str) -> Cue {
+        Cue {
+            id: id.into(),
+            name: name.into(),
+            fade_seconds: 0.0,
+            follow_seconds: None,
+            values: std::collections::BTreeMap::new(),
+        }
+    }
+
+    /// Two scenes of a made show, the first with a hit and its fall, the second with a hit,
+    /// then a cue of the user's own that only happens to be called Hit.
+    fn made() -> Vec<Cue> {
+        vec![
+            cue("show-a", "Dawn"),
+            cue("show-a-hit", "Hit"),
+            cue("show-a-fall", "Fall"),
+            cue("show-b", "Noon"),
+            cue("show-b-hit", "Hit"),
+            cue("mine", "Hit"),
+        ]
+    }
+
+    fn listed(rows: &[Row]) -> Vec<usize> {
+        rows.iter().map(|r| r.i).collect()
+    }
+
+    #[test]
+    fn hits_fold_under_their_scene_and_open_one_scene_at_a_time() {
+        let cues = made();
+        let folded = rows(&cues, false, &BTreeSet::new(), None);
+        assert_eq!(listed(&folded), [0, 3, 5], "scenes only");
+        assert_eq!(
+            folded.iter().map(|r| r.hits).collect::<Vec<_>>(),
+            [2, 1, 0],
+            "each scene counts its own hits; a cue of the user's own is no hit"
+        );
+        assert!(folded.iter().all(|r| !r.open && !r.child && !r.current));
+
+        let open: BTreeSet<String> = ["show-a".to_string()].into();
+        let one = rows(&cues, false, &open, None);
+        assert_eq!(listed(&one), [0, 1, 2, 3, 5], "only the open scene's hits");
+        assert!(one[0].open && !one[3].open);
+        assert!(one[1].child && one[2].child && !one[3].child);
+
+        let all = rows(&cues, true, &BTreeSet::new(), None);
+        assert_eq!(listed(&all), [0, 1, 2, 3, 4, 5]);
+        assert!(all[0].open && all[3].open);
+        assert!(all[4].child && !all[5].child);
+    }
+
+    #[test]
+    fn the_scene_of_a_folded_hit_is_the_live_row() {
+        let cues = made();
+        let current = |rows: &[Row]| -> Vec<usize> {
+            rows.iter().filter(|r| r.current).map(|r| r.i).collect()
+        };
+        let none = BTreeSet::new();
+        assert_eq!(current(&rows(&cues, false, &none, Some(2))), [0]);
+        assert_eq!(current(&rows(&cues, false, &none, Some(4))), [3]);
+        assert_eq!(current(&rows(&cues, false, &none, Some(5))), [5]);
+        // Listed, the hit itself is the live row.
+        assert_eq!(current(&rows(&cues, true, &none, Some(2))), [2]);
+        let open: BTreeSet<String> = ["show-a".to_string()].into();
+        assert_eq!(current(&rows(&cues, false, &open, Some(1))), [1]);
+    }
+
+    #[test]
+    fn a_hit_with_no_scene_before_it_is_listed_only_with_every_hit() {
+        let cues = vec![cue("show-x-hit", "Hit"), cue("show-a", "Dawn")];
+        let none = BTreeSet::new();
+        let folded = rows(&cues, false, &none, Some(0));
+        assert_eq!(listed(&folded), [1]);
+        assert_eq!(folded[0].hits, 0);
+        assert!(
+            !folded[0].current,
+            "the live hit is before every listed row"
+        );
+        let all = rows(&cues, true, &none, Some(0));
+        assert_eq!(listed(&all), [0, 1]);
+        assert!(!all[0].child && all[0].current);
+    }
+
+    #[test]
+    fn a_cue_is_called_by_its_name_or_else_its_id() {
+        assert_eq!(title(&cue("cue-2", "Finale")), "Finale");
+        assert_eq!(title(&cue("cue-2", "")), "cue-2");
+        assert!(is_hit(&cue("show-a-hit", "Fall")));
+        assert!(!is_hit(&cue("show-a", "Dawn")));
+        assert!(!is_hit(&cue("mine", "Hit")));
     }
 }
