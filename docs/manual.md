@@ -18,8 +18,10 @@ grid* makes one per secondary display, placed and full size) or with *+ output* 
   surface. *View → Handles on output windows* turns it off. The cursor hides after two seconds
   of stillness on an output.
 - **Stage view** (`T`) draws every placed output to scale on the virtual desktop with monitor
-  outlines; overlaps are highlighted with their size in pixels. Click selects, drag moves the
-  placement.
+  outlines; overlaps are highlighted and labelled with their size (*Overlap 384x1080 px*). Click
+  selects, drag moves the placement. Point at a free display to see which projector a click
+  puts there. Outputs that are not on a display yet wait in a dock along the bottom, which
+  scrolls when there are many: drag one onto a display, or click it and then click the display.
 - **Colour**: brightness, contrast and gamma per output.
 
 ## 2. Surfaces and warps
@@ -78,15 +80,20 @@ one projector's worth.
 1. Place both outputs (section 1) so their rectangles overlap on the desktop by the amount
    the projectors actually overlap on the wall.
 2. Press **Suggest blends** in the show inspector. lumap sets left/right (or top/bottom) blend
-   widths from the overlap.
-3. Put the **Blend check** overlay on both outputs: flat white, so any band or seam is the
-   blend's fault. Adjust the widths and curves until the seam is invisible.
-4. **Gamma match**: press *Gamma match steps* on both outputs (grey steps overlay), then press
-   `[` or `]` on the output shown in the canvas until the steps match across the seam. The
-   blend gamma is the projector's gamma; 2.2 is typical.
+   widths from the overlap. With one projector there is no neighbour to blend into: the button
+   is not offered, and the projector's *Edge blending* starts folded away.
+3. In each projector's *Calibration*, set **Test pattern** to *Blend check (white)*: flat
+   white, so any band or seam is the blend's fault. Adjust the widths and curves until the seam
+   is invisible. The graph under the sliders draws this projector fading out across the overlap
+   and its neighbour fading in.
+4. **Gamma match**: press *Gamma match* on both projectors (the grey steps pattern), then press
+   `Alt+[` or `Alt+]` on the output shown in the canvas until the steps match across the seam.
+   The blend gamma is the projector's gamma; 2.2 is typical.
 
-Overlays are per output (grid, crosshair, colour bars, grey steps, blend check), saved in the
-project, and never shown in show mode.
+Test patterns are per projector, all in the one **Test pattern** picker: off, grid, crosshair,
+colour bars, grey steps, blend check, checker and black. The choice is saved in the project and
+never shown in show mode. A pattern reaches the wall through the projector's window; while
+that is closed the inspector offers *Show it on the wall*.
 
 ### Saved room spots, export & import
 
@@ -856,7 +863,7 @@ needs the token in `%LOCALAPPDATA%\lumap\lab\session.json`. See [lab.md](lab.md)
 | Ctrl+N / Ctrl+O / Ctrl+S / Ctrl+Shift+S | New / open / save / save as |
 | `I` | Identify outputs |
 | `T` | Stage view |
-| `[` / `]` | Blend gamma of the shown output |
+| `Alt+[` / `Alt+]` | Blend gamma of the shown output |
 | `B` | Blackout |
 | `A` | The ambient scene now, or away |
 | `R` | Record the show through the camera; in show mode, twice within two seconds to stop |

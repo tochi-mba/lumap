@@ -474,10 +474,11 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
             .width
             > 0.0
     );
-    // Back to the output view; overlay combo and gamma keys on the shown output.
+    // Back to the output view; the test pattern picker and gamma keys on the shown output.
     click(&mut h, "Stage view");
     assert!(!h.state().canvas.is_stage());
     click(&mut h, "Select projector left");
+    click(&mut h, "Test pattern");
     click(&mut h, "Crosshair");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,
@@ -495,6 +496,7 @@ fn stage_view_selects_drags_and_the_calibration_tools_work() {
     h.key_press_modifiers(Modifiers::ALT, Key::OpenBracket);
     settle(&mut h);
     assert!((h.state().editor.project.output("left").unwrap().blend.gamma - g).abs() < 1e-9);
+    click(&mut h, "Test pattern");
     click(&mut h, "Off");
     assert_eq!(
         h.state().editor.project.output("left").unwrap().overlay,

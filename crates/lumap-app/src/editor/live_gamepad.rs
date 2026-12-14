@@ -3,7 +3,6 @@
 use super::live_camera::{surface_projector_box, surface_projector_outline};
 use super::panels::shell::Workspace;
 use super::{panels, scan, LumapApp};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 impl LumapApp {
@@ -203,47 +202,13 @@ impl LumapApp {
         }
     }
 
-    /// Runs GUI lab-check / test-pattern / camera-hold / closeup / outline actions.
+    /// Runs GUI lab-check / camera-hold / closeup / outline actions.
     #[allow(clippy::too_many_lines)]
     pub(crate) fn run_lab_check_actions(&mut self, actions: &panels::Actions, now: Instant) {
         use lumap_control::lab::LabRequest;
         if let Some(proj) = &actions.check_placed_one {
             if !self.live.auto_placed_queue.contains(proj) {
                 self.live.auto_placed_queue.push_back(proj.clone());
-            }
-        }
-        if let Some((proj, maybe_pat)) = &actions.test_pattern {
-            if !self.editor.wall_can_be_borrowed() {
-                self.panels.error = Some(
-                    "A show is running: wait for it to end, or leave show mode, to put up a pattern.".into(),
-                );
-            } else if let Some(out) = self.editor.project.output(proj).cloned() {
-                use lumap_control::lab::Pattern;
-                use lumap_core::project::Overlay;
-                if !self.editor.open_outputs.contains(proj) {
-                    self.editor.open_outputs.push(proj.clone());
-                }
-                if let Some(pat @ Pattern::Png { .. }) = maybe_pat {
-                    self.editor.scan_pattern =
-                        super::lab::act::pattern_frame(pat, out.width, out.height)
-                            .ok()
-                            .map(|f| (proj.clone(), Arc::new(f)));
-                } else {
-                    let overlay = match maybe_pat {
-                        Some(Pattern::Solid { rgb }) if *rgb == [0, 0, 0] => Some(Overlay::Black),
-                        Some(Pattern::Solid { .. }) => Some(Overlay::BlendCheck),
-                        Some(Pattern::Checker { .. }) => Some(Overlay::Checker),
-                        Some(Pattern::Grid) => Some(Overlay::Grid),
-                        Some(Pattern::Clear | Pattern::Png { .. }) | None => None,
-                    };
-                    self.editor.scan_pattern = None;
-                    let id = proj.clone();
-                    self.editor.edit_named("Test pattern", move |p| {
-                        if let Some(o) = p.output_mut(&id) {
-                            o.overlay = overlay;
-                        }
-                    });
-                }
             }
         }
         if actions.camera_release_hold {

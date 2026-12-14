@@ -327,6 +327,30 @@ fn paint_overlays(
     }
 }
 
+/// Where the two Wipe captions go and how they are anchored: the bare wall is the side before
+/// the divider (left of an upright one, above a level one) and the projection the side after it.
+fn split_captions(rect: Rect, vertical: bool) -> [(Pos2, egui::Align2, &'static str); 2] {
+    let bare = (
+        Pos2::new(rect.min.x + 8.0, rect.min.y + 8.0),
+        egui::Align2::LEFT_TOP,
+        "BARE WALL",
+    );
+    let projected = if vertical {
+        (
+            Pos2::new(rect.max.x - 8.0, rect.min.y + 8.0),
+            egui::Align2::RIGHT_TOP,
+            "PROJECTED",
+        )
+    } else {
+        (
+            Pos2::new(rect.min.x + 8.0, rect.max.y - 8.0),
+            egui::Align2::LEFT_BOTTOM,
+            "PROJECTED",
+        )
+    };
+    [bare, projected]
+}
+
 fn paint_split_labels(painter: &egui::Painter, rect: Rect, split_x: f32, vertical: bool) {
     if vertical {
         let x = rect.min.x + split_x * rect.width();
@@ -335,20 +359,6 @@ fn paint_split_labels(painter: &egui::Painter, rect: Rect, split_x: f32, vertica
             Stroke::new(2.0, crate::theme::SIGNAL),
         );
         painter.circle_filled(Pos2::new(x, rect.center().y), 6.0, crate::theme::SIGNAL);
-        painter.text(
-            Pos2::new(rect.min.x + 8.0, rect.min.y + 8.0),
-            egui::Align2::LEFT_TOP,
-            "BARE WALL",
-            egui::FontId::proportional(10.0),
-            crate::theme::MUTED,
-        );
-        painter.text(
-            Pos2::new(rect.max.x - 8.0, rect.min.y + 8.0),
-            egui::Align2::RIGHT_TOP,
-            "PROJECTED",
-            egui::FontId::proportional(10.0),
-            crate::theme::SIGNAL,
-        );
     } else {
         let y = rect.min.y + split_x * rect.height();
         painter.line_segment(
@@ -356,6 +366,22 @@ fn paint_split_labels(painter: &egui::Painter, rect: Rect, split_x: f32, vertica
             Stroke::new(2.0, crate::theme::SIGNAL),
         );
         painter.circle_filled(Pos2::new(rect.center().x, y), 6.0, crate::theme::SIGNAL);
+    }
+    let [bare, projected] = split_captions(rect, vertical);
+    for ((at, anchor, text), colour) in [
+        (bare, crate::theme::MUTED),
+        (projected, crate::theme::SIGNAL),
+    ] {
+        // A dark backing, so the caption reads over a bright wall photo as well as a dark one.
+        let galley =
+            painter.layout_no_wrap(text.to_owned(), egui::FontId::proportional(10.0), colour);
+        let text_rect = anchor.anchor_size(at, galley.size());
+        painter.rect_filled(
+            text_rect.expand2(egui::vec2(4.0, 2.0)),
+            3.0,
+            Color32::from_rgba_unmultiplied(12, 12, 16, 195),
+        );
+        painter.galley(text_rect.min, galley, colour);
     }
 }
 
@@ -693,4 +719,25 @@ fn zoomed_rect(fit: Rect, zoom: f32, pan: egui::Vec2) -> Rect {
     let z = zoom.clamp(1.0, 8.0);
     let center = fit.center() + pan;
     Rect::from_center_size(center, fit.size() * z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wipe_captions_sit_on_their_own_side_of_the_divider() {
+        let rect = Rect::from_min_size(Pos2::new(10.0, 20.0), egui::vec2(400.0, 200.0));
+        // An upright divider: bare wall on the left, projection on the right.
+        let [bare, projected] = split_captions(rect, true);
+        assert_eq!((bare.2, projected.2), ("BARE WALL", "PROJECTED"));
+        assert!(bare.0.x < rect.center().x && projected.0.x > rect.center().x);
+        // A level divider: bare wall above it, projection below, where the shader puts them.
+        let [bare, projected] = split_captions(rect, false);
+        assert_eq!((bare.2, projected.2), ("BARE WALL", "PROJECTED"));
+        assert!(bare.0.y < rect.center().y && projected.0.y > rect.center().y);
+        for (at, _, _) in split_captions(rect, false) {
+            assert!(rect.contains(at));
+        }
+    }
 }

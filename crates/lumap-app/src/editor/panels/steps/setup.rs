@@ -188,7 +188,6 @@ fn card(
 }
 
 /// The inspector for one projector.
-#[allow(clippy::too_many_lines)]
 pub fn projector_inspector(
     ui: &mut egui::Ui,
     editor: &mut Editor,
@@ -220,34 +219,9 @@ pub fn projector_inspector(
     let scanned = editor.scans.get(id).is_some();
     colour_and_white_balance_section(ui, editor, id, &output, scanned, state);
     edge_blending_section(ui, editor, id, &output, scanned, actions);
+    calibration_section(ui, editor, id, &output);
 
-    crate::theme::section_header(ui, "Calibration");
-    let mut overlay = output.overlay;
-    ui.horizontal_wrapped(|ui| {
-        ui.selectable_value(&mut overlay, None, "Off");
-        for k in Overlay::ALL {
-            ui.selectable_value(&mut overlay, Some(k), k.label());
-        }
-    });
-    if overlay != output.overlay {
-        editor.set_overlay(id, overlay);
-    }
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .button("Gamma match")
-            .on_hover_text("Grey steps on this projector; match them across the seam with [ and ]")
-            .clicked()
-        {
-            editor.set_overlay(id, Some(Overlay::GreySteps));
-        }
-        ui.label(
-            RichText::new("Overlays never show in show mode.")
-                .weak()
-                .small(),
-        );
-    });
-
-    super::setup_checks::section(ui, editor, state, id, scanned, actions);
+    super::setup_checks::section(ui, state, id, scanned, actions);
 
     ui.add_space(6.0);
     super::super::studio_section(
@@ -262,6 +236,116 @@ pub fn projector_inspector(
     if crate::theme::danger_button(ui, "Delete projector").clicked() {
         editor.selection = Selection::Output(id.to_string());
         editor.delete_selection();
+    }
+}
+
+/// Every test pattern, in the order the picker lists them.
+const TEST_PATTERNS: [Overlay; 7] = [
+    Overlay::Grid,
+    Overlay::Crosshair,
+    Overlay::Bars,
+    Overlay::GreySteps,
+    Overlay::BlendCheck,
+    Overlay::Checker,
+    Overlay::Black,
+];
+
+/// What the picker calls a choice: the pattern's own name, or Off for none.
+fn pattern_label(pattern: Option<Overlay>) -> &'static str {
+    pattern.map_or("Off", Overlay::label)
+}
+
+/// Puts `pattern` on a projector in place of whatever is up there: another test pattern, or a
+/// picture a wall check or the lab left behind. Choosing what is already on changes nothing in
+/// the project, so it leaves nothing to undo.
+fn choose_pattern(editor: &mut Editor, id: &str, pattern: Option<Overlay>) {
+    if matches!(&editor.scan_pattern, Some((on, _)) if on == id) {
+        editor.scan_pattern = None;
+    }
+    if editor
+        .project
+        .output(id)
+        .is_some_and(|o| o.overlay != pattern)
+    {
+        editor.set_overlay(id, pattern);
+    }
+}
+
+/// Why the test pattern controls are greyed out in show mode.
+const NO_PATTERN_IN_SHOW: &str =
+    "Test patterns never show in show mode. Leave show mode to put one up.";
+
+/// Calibration: the one test pattern picker and the gamma match shortcut. The picker holds
+/// what used to be two lists, the calibration chips here and a "Test pattern" menu under Wall
+/// checks, which set the same thing under different names.
+fn calibration_section(ui: &mut egui::Ui, editor: &mut Editor, id: &str, output: &Output) {
+    crate::theme::section_header(ui, "Calibration");
+    let usable = !editor.show_mode;
+    let mut chosen: Option<Option<Overlay>> = None;
+    ui.horizontal_wrapped(|ui| {
+        let picker = ui
+            .add_enabled_ui(usable, |ui| {
+                egui::ComboBox::from_label("Test pattern")
+                    .selected_text(pattern_label(output.overlay))
+                    .show_ui(ui, |ui| {
+                        for choice in std::iter::once(None).chain(TEST_PATTERNS.map(Some)) {
+                            if ui
+                                .selectable_label(output.overlay == choice, pattern_label(choice))
+                                .clicked()
+                            {
+                                chosen = Some(choice);
+                            }
+                        }
+                    })
+                    .response
+            })
+            .inner
+            .on_hover_text(
+                "A full-screen pattern on this projector, for aiming it, focusing it and \
+                 matching it to its neighbour. Off takes it away.",
+            )
+            .on_disabled_hover_text(NO_PATTERN_IN_SHOW);
+        // The name on the control's own node as well as through the label beside it: the lab
+        // looks a control up by the name on its node when it points at what it is doing.
+        ui.ctx()
+            .accesskit_node_builder(picker.id, |node| node.set_label("Test pattern"));
+        if ui
+            .add_enabled(usable, egui::Button::new("Gamma match"))
+            .on_hover_text(
+                "Grey steps on this projector; match them across the seam with Alt+[ and Alt+]",
+            )
+            .on_disabled_hover_text(NO_PATTERN_IN_SHOW)
+            .clicked()
+        {
+            chosen = Some(Some(Overlay::GreySteps));
+        }
+    });
+    if let Some(pattern) = chosen {
+        choose_pattern(editor, id, pattern);
+    }
+    ui.label(
+        RichText::new("A test pattern stays up until you choose Off. It never shows in show mode.")
+            .weak()
+            .small(),
+    );
+    let window_open = editor.open_outputs.iter().any(|open| open == id);
+    if usable && output.overlay.is_some() && !window_open {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(
+                RichText::new(
+                    "This projector's window is closed, so the pattern is not on the wall yet.",
+                )
+                .weak()
+                .small(),
+            );
+            if ui
+                .small_button("Show it on the wall")
+                .on_hover_text("Open this projector's window, the same as Open window above")
+                .clicked()
+            {
+                editor.toggle_output_window(id);
+            }
+        });
     }
 }
 
@@ -385,7 +469,16 @@ fn colour_and_white_balance_section(
                         state.error = Some(err);
                     }
                 }
-                if !unit_gain && ui.button("Reset colour").clicked() {
+                // Named for what it resets: the three gains, and nothing else in this section.
+                if !unit_gain
+                    && ui
+                        .button("Reset white balance")
+                        .on_hover_text(
+                            "Set the red, green and blue gain back to 1.00. Brightness, contrast, \
+                             gamma and sharpness stay as they are.",
+                        )
+                        .clicked()
+                {
                     let owned_id = id.to_string();
                     editor.edit(move |p| {
                         if let Some(o) = p.output_mut(&owned_id) {
@@ -412,7 +505,48 @@ fn edge_blending_section(
     _scanned: bool,
     actions: &mut Actions,
 ) {
-    crate::theme::section_header(ui, "Edge blending");
+    // A blend is between two projectors. With one there is nothing to suggest, and the section
+    // starts folded away; it is still there for softening an edge of the picture.
+    let several = editor.project.outputs.len() > 1;
+    let in_use = shown_edge(&output.blend).is_some();
+    ui.add_space(4.0);
+    crate::theme::SectionCollapsingHeader::new(("setup-edge-blend", id), "Edge blending")
+        .default_open(several)
+        .status_pill(
+            if in_use { "In use" } else { "Not used" },
+            if in_use {
+                crate::theme::PillTone::Signal
+            } else {
+                crate::theme::PillTone::Neutral
+            },
+        )
+        .show(ui, |ui| {
+            if several {
+                blend_suggestions(ui, editor, actions);
+            } else {
+                ui.label(
+                    RichText::new(
+                        "Blending fades two overlapping projectors into each other. With one \
+                         projector, a width here only softens that edge of the picture.",
+                    )
+                    .weak()
+                    .small(),
+                );
+            }
+            blend_edge_rows(ui, editor, id, output);
+            param_slider(
+                ui,
+                editor,
+                "Blend gamma",
+                &format!("/output/{id}/blend/gamma"),
+                1.0..=3.0,
+            );
+            blend_curve_preview(ui, &output.blend);
+        });
+}
+
+/// The two buttons that set blend widths for every projector at once.
+fn blend_suggestions(ui: &mut egui::Ui, editor: &mut Editor, actions: &mut Actions) {
     ui.horizontal_wrapped(|ui| {
         if ui
             .button("Suggest blends")
@@ -432,6 +566,10 @@ fn edge_blending_section(
             actions.measured_blends = true;
         }
     });
+}
+
+/// One row per edge: how wide its blend is and which curve it fades along.
+fn blend_edge_rows(ui: &mut egui::Ui, editor: &mut Editor, id: &str, output: &Output) {
     for (label, edge) in [
         ("Left", "left"),
         ("Right", "right"),
@@ -485,25 +623,65 @@ fn edge_blending_section(
             }
         });
     }
-    param_slider(
-        ui,
-        editor,
-        "Blend gamma",
-        &format!("/output/{id}/blend/gamma"),
-        1.0..=3.0,
-    );
-    blend_curve_preview(ui, &output.blend);
 }
 
+/// The edge whose curve the blend graph draws: the first one that is blended, looking right,
+/// left, bottom, top.
+fn shown_edge(blend: &lumap_core::blend::EdgeBlend) -> Option<(&'static str, BlendCurve)> {
+    [
+        ("right", blend.right),
+        ("left", blend.left),
+        ("bottom", blend.bottom),
+        ("top", blend.top),
+    ]
+    .into_iter()
+    .find(|(_, edge)| edge.width > 0.0)
+    .map(|(name, edge)| (name, edge.curve))
+}
+
+/// The sentence under the blend graph: what its two lines are, then the curve and the gamma
+/// that drew them. `edge` is the blended edge it shows, if any edge is blended.
+fn blend_caption(edge: Option<&str>, curve: BlendCurve, gamma: f64) -> String {
+    let settings = format!("Curve: {}. Blend gamma: {gamma:.2}.", curve.label());
+    match edge {
+        Some(edge) => format!(
+            "Across the overlap on the {edge} edge this projector fades out while its neighbour \
+             fades in, so together they stay as bright as one projector. {settings}"
+        ),
+        None => format!(
+            "No edge is blended yet. Give an edge a width and this projector fades out across \
+             it like this, while its neighbour fades in. {settings}"
+        ),
+    }
+}
+
+/// One line of the blend graph's legend: a stroke in the line's colour, and what the line is.
+fn legend_entry(ui: &mut egui::Ui, colour: egui::Color32, text: &str) {
+    ui.horizontal(|ui| {
+        let (swatch, _) = ui.allocate_exact_size(egui::vec2(16.0, 10.0), Sense::hover());
+        ui.painter().line_segment(
+            [swatch.left_center(), swatch.right_center()],
+            Stroke::new(2.0, colour),
+        );
+        ui.label(RichText::new(text).small());
+    });
+}
+
+/// The blend graph: how brightly this projector and its neighbour shine across the overlap,
+/// with a legend for the two lines, both ends named, and a caption in plain words.
 fn blend_curve_preview(ui: &mut egui::Ui, blend: &lumap_core::blend::EdgeBlend) {
-    let active_curve = [blend.right, blend.left, blend.bottom, blend.top]
-        .into_iter()
-        .find(|e| e.width > 0.0)
-        .map_or(blend.right.curve, |e| e.curve);
+    let shown = shown_edge(blend);
+    let active_curve = shown.map_or(blend.right.curve, |(_, curve)| curve);
     let gamma = blend.gamma.clamp(0.5, 4.0);
     let inv_gamma = 1.0 / gamma;
+    legend_entry(ui, crate::theme::SIGNAL, "This projector, fading out");
+    legend_entry(ui, crate::theme::INFO, "Its neighbour, fading in");
     let w = ui.available_width().clamp(120.0, 260.0);
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 52.0), Sense::hover());
+    let (rect, graph) = ui.allocate_exact_size(egui::vec2(w, 68.0), Sense::hover());
+    graph.on_hover_text(
+        "How brightly each projector shines across the strip where the two overlap. The line \
+         along the top is full brightness.",
+    );
     let p = ui.painter_at(rect);
     p.rect_filled(rect, 4.0, crate::theme::INK);
     p.rect_stroke(
@@ -513,7 +691,31 @@ fn blend_curve_preview(ui: &mut egui::Ui, blend: &lumap_core::blend::EdgeBlend) 
         egui::StrokeKind::Inside,
     );
 
-    let plot = rect.shrink2(egui::vec2(6.0, 6.0));
+    // The bottom strip of the frame names the two ends of the graph.
+    let plot = egui::Rect::from_min_max(
+        rect.min + egui::vec2(6.0, 6.0),
+        rect.max - egui::vec2(6.0, 20.0),
+    );
+    for (at, anchor, text) in [
+        (
+            egui::pos2(plot.min.x, rect.max.y - 5.0),
+            egui::Align2::LEFT_BOTTOM,
+            "overlap starts",
+        ),
+        (
+            egui::pos2(plot.max.x, rect.max.y - 5.0),
+            egui::Align2::RIGHT_BOTTOM,
+            "picture edge",
+        ),
+    ] {
+        p.text(
+            at,
+            anchor,
+            text,
+            egui::FontId::proportional(9.5),
+            crate::theme::MUTED,
+        );
+    }
     let steps = 24usize;
     let mut pts_a = Vec::with_capacity(steps + 1);
     let mut pts_b = Vec::with_capacity(steps + 1);
@@ -544,10 +746,10 @@ fn blend_curve_preview(ui: &mut egui::Ui, blend: &lumap_core::blend::EdgeBlend) 
         Stroke::new(1.5, crate::theme::INFO),
     ));
     ui.label(
-        RichText::new(format!(
-            "Seam curve: {} · γ {:.2} (A+B = 1.0 linear)",
-            active_curve.label(),
-            gamma
+        RichText::new(blend_caption(
+            shown.map(|(edge, _)| edge),
+            active_curve,
+            gamma,
         ))
         .weak()
         .small(),
@@ -671,5 +873,71 @@ mod tests {
             y: 20,
         });
         assert_eq!(placement_label(&o, &monitors), "Custom position 10, 20");
+    }
+
+    #[test]
+    fn the_test_pattern_picker_lists_off_and_every_pattern_once() {
+        assert_eq!(pattern_label(None), "Off");
+        let names: Vec<&str> = TEST_PATTERNS
+            .iter()
+            .map(|p| pattern_label(Some(*p)))
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "Grid",
+                "Crosshair",
+                "Colour bars",
+                "Grey steps",
+                "Blend check (white)",
+                "Checker",
+                "Black"
+            ]
+        );
+        // The chips' five and the three the old menu added (its White is the blend check).
+        for chip in Overlay::ALL {
+            assert!(TEST_PATTERNS.contains(&chip), "{chip:?}");
+        }
+        assert!(TEST_PATTERNS.contains(&Overlay::Checker));
+        assert!(TEST_PATTERNS.contains(&Overlay::Black));
+    }
+
+    #[test]
+    fn choosing_a_pattern_replaces_a_picture_left_on_that_projector_only() {
+        let frame = std::sync::Arc::new(lumap_sources::Frame::solid(4, 4, [255, 255, 255, 255]));
+        let on_left = |e: &Editor| e.project.output("left").map(|o| o.overlay);
+        let mut e = Editor::new(lumap_core::project::demo_project(), None);
+        e.scan_pattern = Some(("right".into(), std::sync::Arc::clone(&frame)));
+        choose_pattern(&mut e, "left", Some(Overlay::Checker));
+        assert_eq!(on_left(&e), Some(Some(Overlay::Checker)));
+        assert!(e.scan_pattern.is_some(), "another projector's stays");
+        e.scan_pattern = Some(("left".into(), frame));
+        choose_pattern(&mut e, "left", None);
+        assert_eq!(on_left(&e), Some(None));
+        assert!(e.scan_pattern.is_none());
+    }
+
+    #[test]
+    fn the_blend_graph_says_what_it_shows_in_plain_words() {
+        let mut blend = lumap_core::blend::EdgeBlend::none();
+        assert_eq!(shown_edge(&blend), None);
+        assert_eq!(
+            blend_caption(None, BlendCurve::Smooth, 2.2),
+            "No edge is blended yet. Give an edge a width and this projector fades out across \
+             it like this, while its neighbour fades in. Curve: Smooth. Blend gamma: 2.20."
+        );
+        blend.top.width = 0.1;
+        blend.top.curve = BlendCurve::Linear;
+        assert_eq!(shown_edge(&blend), Some(("top", BlendCurve::Linear)));
+        // The right edge is looked at first.
+        blend.right.width = 0.12;
+        blend.right.curve = BlendCurve::Cosine;
+        assert_eq!(shown_edge(&blend), Some(("right", BlendCurve::Cosine)));
+        assert_eq!(
+            blend_caption(Some("right"), BlendCurve::Cosine, 1.8),
+            "Across the overlap on the right edge this projector fades out while its neighbour \
+             fades in, so together they stay as bright as one projector. Curve: Soft. Blend \
+             gamma: 1.80."
+        );
     }
 }

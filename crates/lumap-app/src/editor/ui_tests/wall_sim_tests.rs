@@ -3,6 +3,7 @@ use super::super::wall_sim::{pin_virtual_controller, SimTouchMode, WallSimView};
 use super::*;
 use crate::editor::panels::Actions;
 use crate::settings::{AmbientLightMode, WallSimHost, WallSimModeSetting, WallSimSettings};
+use egui_kittest::kittest::NodeT;
 use lumap_vision::correspondence::Correspondence;
 use lumap_vision::{Gray, Rgba};
 
@@ -182,6 +183,134 @@ fn unplugged_prompt_opens_and_dismisses_and_offline_game_auto_opens() {
         [0.5, 0.5],
     );
     assert!(h.state().editor.project.game.controller_location.is_some());
+
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+}
+
+/// The demo show with the Simulated Wall open in the editor, on default settings.
+fn open_wall_sim() -> Harness<'static, LumapApp> {
+    let mut h = harness(Editor::new(demo_project(), None));
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+    h.state_mut().wall_sim.open = true;
+    settle(&mut h);
+    h
+}
+
+#[test]
+fn bar_toggles_say_what_they_do_and_options_holds_the_presets() {
+    let _settings = settings_guard();
+    let mut h = open_wall_sim();
+
+    // The two picture toggles go by what they do, not by "Optics" and "Lamp".
+    assert_eq!(h.query_all_by_label("Optics").count(), 0);
+    assert_eq!(h.query_all_by_label("Lamp").count(), 0);
+    let blur = h.state().settings.wall_sim.optics_sim;
+    click(&mut h, "Blur and shadows");
+    assert_eq!(h.state().settings.wall_sim.optics_sim, !blur);
+    let glow = h.state().settings.wall_sim.show_controller_glow;
+    click(&mut h, "Controller glow");
+    assert_eq!(h.state().settings.wall_sim.show_controller_glow, !glow);
+
+    // The room-light presets were in the right-click menu only; Options shows them.
+    assert_eq!(h.query_all_by_label("Daylight (80%)").count(), 0);
+    click(&mut h, "Options");
+    for preset in [
+        "Midnight (0%)",
+        "Dim Lamp (25%)",
+        "Measured Scan Light",
+        "Daylight (80%)",
+    ] {
+        assert!(h.query_by_label(preset).is_some(), "{preset} is in Options");
+    }
+    // Outside Wipe there is no divider to turn, so that item is greyed out.
+    assert!(h
+        .get_by_label("Flip wipe axis")
+        .accesskit_node()
+        .is_disabled());
+    click(&mut h, "Daylight (80%)");
+    assert_eq!(h.state().settings.wall_sim.room_ambient, 0.8);
+    assert_eq!(
+        h.state().settings.wall_sim.ambient_source,
+        AmbientLightMode::CustomSlider
+    );
+    assert_eq!(
+        h.query_all_by_label("Daylight (80%)").count(),
+        0,
+        "choosing a preset closes the menu"
+    );
+
+    // The scan's own light keeps the level the slider was left at.
+    click(&mut h, "Options");
+    click(&mut h, "Measured Scan Light");
+    assert_eq!(
+        h.state().settings.wall_sim.ambient_source,
+        AmbientLightMode::MeasuredFromScan
+    );
+    assert_eq!(h.state().settings.wall_sim.room_ambient, 0.8);
+
+    // In Wipe the divider can be turned from the same menu.
+    click(&mut h, "Wipe");
+    assert!(h.state().wall_sim.split_vertical);
+    click(&mut h, "Options");
+    click(&mut h, "Flip wipe axis");
+    assert!(!h.state().wall_sim.split_vertical);
+
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+}
+
+#[test]
+fn the_touch_simulator_is_off_and_greyed_out_in_wipe() {
+    let _settings = settings_guard();
+    let mut h = open_wall_sim();
+
+    click(&mut h, "Sim: Off");
+    assert_eq!(h.state().wall_sim.sim_touch_mode, SimTouchMode::ShadowBlob);
+    assert!(!h.get_by_label("Sim: Shadow").accesskit_node().is_disabled());
+
+    // In Wipe a drag in the picture moves the divider, so the tool is switched off...
+    click(&mut h, "Wipe");
+    assert_eq!(h.state().wall_sim.sim_touch_mode, SimTouchMode::Off);
+    assert!(h.state().wall_sim.sim_pointer.is_none());
+    // ...and its button is greyed out and does nothing.
+    assert!(h.get_by_label("Sim: Off").accesskit_node().is_disabled());
+    click(&mut h, "Sim: Off");
+    assert_eq!(h.state().wall_sim.sim_touch_mode, SimTouchMode::Off);
+
+    // Back in a mode without a divider it works again.
+    click(&mut h, "Raw");
+    assert!(!h.get_by_label("Sim: Off").accesskit_node().is_disabled());
+    click(&mut h, "Sim: Off");
+    assert_eq!(h.state().wall_sim.sim_touch_mode, SimTouchMode::ShadowBlob);
+
+    h.state_mut().settings.wall_sim = WallSimSettings::default();
+}
+
+#[test]
+fn the_resize_grip_has_a_resize_cursor_and_works_after_a_click_in_the_window() {
+    let _settings = settings_guard();
+    let mut h = open_wall_sim();
+    assert!(h.state().settings.wall_sim.pip_rect.is_none());
+
+    // A click inside the window first: that used to bring the window in front of its own grip,
+    // which then could not be reached any more.
+    click(&mut h, "Raw");
+    let grip = h.get_by_label("Resize Simulated Wall").rect().center();
+    h.hover_at(grip);
+    settle(&mut h);
+    assert_eq!(
+        h.output().platform_output.cursor_icon,
+        egui::CursorIcon::ResizeNwSe
+    );
+
+    // Dragging it 60 points to the left makes the window 60 points narrower: 460 to 400.
+    drag(&mut h, grip, grip - egui::vec2(60.0, 0.0));
+    // The new size is remembered in the settings.
+    let [_, _, width, _] = h.state().settings.wall_sim.pip_rect.unwrap();
+    assert!((width - 400.0).abs() < 2.0, "{width}");
+
+    // Folded down to its title there is nothing to resize.
+    click(&mut h, "Min");
+    assert!(h.query_by_label("Resize Simulated Wall").is_none());
 
     h.state_mut().settings.wall_sim = WallSimSettings::default();
 }
