@@ -97,15 +97,29 @@ impl Editor {
     /// Hears the songs and the ambient sounds at `now` (or, while they are silent, the music
     /// the computer plays outside lumap, as a Now Playing widget meters it) and tells every
     /// source what the music is doing: the looks whose `audio_reactive` switch is on move with
-    /// it. Silent when nothing plays ([`lumap_sources::AudioPulse::QUIET`]).
+    /// it. While a song the show maker listened to is heard, its own beats are the looks'
+    /// beats, as they are the room effects'. Silent when nothing plays
+    /// ([`lumap_sources::AudioPulse::QUIET`]).
     pub fn hear_music(&mut self, now: std::time::Instant) {
         let levels = [self.jukebox.levels(), self.ambient_sound.levels()];
         let outside = self.sources.outside_peak();
-        let pulse = self.pulse.follow(levels, outside, now);
+        let secs = self.pulse.clock(now);
+        let known = self.heard_song_beat(secs);
+        let pulse = self.pulse.follow(levels, outside, known, now);
         self.sources.set_audio_pulse(pulse);
         let bands = [self.jukebox.bands(), self.ambient_sound.bands()];
         self.sources
             .set_audio_bands(crate::pulse::bands_heard(levels, bands));
+    }
+
+    /// The beat of the song the jukebox is heard playing, at `now` on the beat bus's clock
+    /// ([`crate::pulse::PulseFollower::clock`]), when the show maker listened to it; `None`
+    /// while no listened song is heard, so the beats are guessed from the level.
+    fn heard_song_beat(&self, now: f64) -> Option<crate::room::signals::KnownBeat> {
+        let (track, into) = self.jukebox.heard_place()?;
+        let path = &self.project.soundtrack.tracks.get(track)?.path;
+        let song = self.project.beatmap.song(path)?;
+        crate::room::signals::known_beat(song, into, now)
     }
 
     /// True while something moves by itself and needs every frame: a fade, a list that runs

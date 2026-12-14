@@ -5,8 +5,12 @@
 //! What is heard is turned into a pulse here and nowhere else, and only from the meters the
 //! players already keep: the follower never reads a clock of its own (the caller says what time
 //! it is), so a test can hear a song frame by frame.
+//!
+//! While a song the show maker listened to is heard, the caller tells the follower where that
+//! song's beat is ([`KnownBeat`], on the follower's own clock: see [`PulseFollower::clock`]), as
+//! the room's ear is told, so the looks flash on the song's real beats with the room.
 
-use crate::room::signals::Ear;
+use crate::room::signals::{Ear, KnownBeat};
 use lumap_sources::AudioPulse;
 use std::time::Instant;
 
@@ -65,37 +69,51 @@ pub struct PulseFollower {
 }
 
 impl PulseFollower {
+    /// The follower's clock at `now`: seconds since it first heard (it starts counting now
+    /// when it never has). A [`KnownBeat`] handed to [`PulseFollower::follow`] is on this
+    /// clock.
+    pub fn clock(&mut self, now: Instant) -> f64 {
+        now.saturating_duration_since(*self.born.get_or_insert(now))
+            .as_secs_f64()
+    }
+
     /// What the sound is doing at `now`, from the levels of lumap's own players (left and
     /// right, `0..1`; `None` for one that is not playing) and `outside`, the computer's sound
     /// output as the operating system meters it (`None` when nothing reads it: see
     /// [`lumap_sources::SourceSet::outside_peak`]). The louder of lumap's players is heard
     /// while one sounds; the outside meter only while they are silent, so music played in
     /// another app moves the looks and lumap's own sound (which that meter hears too) still
-    /// wins. [`AudioPulse::QUIET`] while nothing plays.
+    /// wins. `known` is the beat of the listened song that is heard, on the follower's clock
+    /// ([`PulseFollower::clock`]), `None` while none is: the beats then come from the level.
+    /// [`AudioPulse::QUIET`] while nothing plays.
     pub fn follow(
         &mut self,
         levels: [Option<[f32; 2]>; 2],
         outside: Option<f32>,
+        known: Option<KnownBeat>,
         now: Instant,
     ) -> AudioPulse {
-        let secs = now
-            .saturating_duration_since(*self.born.get_or_insert(now))
-            .as_secs_f64();
-        self.hear(loudest(levels, outside), secs)
+        let secs = self.clock(now);
+        self.hear(loudest(levels, outside), known, secs)
     }
 
     /// What the sound is doing at clock time `now` (seconds, rising) when it is as loud as
     /// `level` (`0..1`), or `None` when nothing plays. While nothing plays, or the sound is
     /// too quiet to hear, the pulse is [`AudioPulse::QUIET`]; the ear still hears the silence,
-    /// so the tempo is forgotten after a while as it is for the room.
-    pub fn hear(&mut self, level: Option<f32>, now: f64) -> AudioPulse {
+    /// so the tempo is forgotten after a while as it is for the room. `known` is the listened
+    /// song's beat at `now`, as for [`PulseFollower::follow`]: told it, the ear puts its beats
+    /// on the song's own.
+    pub fn hear(&mut self, level: Option<f32>, known: Option<KnownBeat>, now: f64) -> AudioPulse {
         self.ear.hear(level.unwrap_or(0.0), now);
+        self.ear.know(known);
         let pulse = self.ear.beat_pulse(now);
-        // The ear's pulse only ever falls between beats; a rise is a beat just heard.
+        // The ear's pulse only ever falls between beats; a rise is a beat just heard: a known
+        // beat fell where the song says, a guessed one now.
         let rose = pulse > self.last_pulse + 1e-4;
         self.last_pulse = pulse;
-        if rose && self.beat_at.is_none_or(|at| now - at >= BEAT_GAP_LEAST) {
-            self.beat_at = Some(now);
+        let beat = known.map_or(now, |k| k.beat_at.clamp(now - 1.0, now));
+        if rose && self.beat_at.is_none_or(|at| beat - at >= BEAT_GAP_LEAST) {
+            self.beat_at = Some(beat);
         }
         if level.is_none_or(|l| l.is_nan() || l < SILENT) {
             return AudioPulse::QUIET;
@@ -128,7 +146,7 @@ mod tests {
         (0..frames)
             .map(|k| {
                 let level = if k > 0 && k % every == 0 { 0.8 } else { 0.1 };
-                f.hear(Some(level), f64::from(k) / 60.0)
+                f.hear(Some(level), None, f64::from(k) / 60.0)
             })
             .collect()
     }
@@ -137,10 +155,10 @@ mod tests {
     fn nothing_playing_is_quiet() {
         let mut f = PulseFollower::default();
         for k in 0..120 {
-            assert_eq!(f.hear(None, f64::from(k) / 60.0), AudioPulse::QUIET);
+            assert_eq!(f.hear(None, None, f64::from(k) / 60.0), AudioPulse::QUIET);
         }
         let now = Instant::now();
-        assert_eq!(f.follow([None, None], None, now), AudioPulse::QUIET);
+        assert_eq!(f.follow([None, None], None, None, now), AudioPulse::QUIET);
     }
 
     #[test]
@@ -189,14 +207,14 @@ mod tests {
     fn the_louder_player_and_side_is_heard() {
         let mut f = PulseFollower::default();
         let t0 = Instant::now();
-        let p = f.follow([Some([0.2, 0.5]), Some([0.3, 0.1])], None, t0);
+        let p = f.follow([Some([0.2, 0.5]), Some([0.3, 0.1])], None, None, t0);
         assert!((p.env - 0.5).abs() < 1e-6, "{p:?}");
-        let p = f.follow([None, Some([0.3, 0.1])], None, t0);
+        let p = f.follow([None, Some([0.3, 0.1])], None, None, t0);
         assert!((p.env - 0.3).abs() < 1e-6, "{p:?}");
-        assert_eq!(f.follow([None, None], None, t0), AudioPulse::QUIET);
+        assert_eq!(f.follow([None, None], None, None, t0), AudioPulse::QUIET);
         // A player whose meter reads silence is as good as none.
         assert_eq!(
-            f.follow([Some([0.0, 0.004]), None], None, t0),
+            f.follow([Some([0.0, 0.004]), None], None, None, t0),
             AudioPulse::QUIET
         );
     }
@@ -210,7 +228,7 @@ mod tests {
             .map(|k| {
                 let peak = if k > 0 && k % 30 == 0 { 0.8 } else { 0.1 };
                 let now = t0 + std::time::Duration::from_secs_f64(f64::from(k) / 60.0);
-                f.follow([None, None], Some(peak), now)
+                f.follow([None, None], Some(peak), None, now)
             })
             .collect();
         let hits = pulses
@@ -231,6 +249,95 @@ mod tests {
         assert_eq!(loudest([Some([0.0, 0.004]), None], None), Some(0.004));
         assert_eq!(loudest([None, None], Some(f32::NAN)), None);
         assert_eq!(loudest([None, None], None), None);
+    }
+
+    /// `FakeEar`'s song, listened to: a steady 120 beats a minute, a bar every two seconds.
+    fn listened() -> lumap_core::beatmap::SongBeat {
+        use lumap_sources::audio::Ear as _;
+        let heard = lumap_sources::audio::FakeEar::default()
+            .hear(std::path::Path::new("song.flac"))
+            .unwrap_or_else(|e| panic!("{e}"));
+        lumap_core::beatmap::SongBeat {
+            path: "song.flac".into(),
+            bpm: heard.bpm,
+            bars: heard.bars,
+            energy: heard.energy,
+        }
+    }
+
+    #[test]
+    fn a_listened_song_puts_the_looks_beat_on_its_own_beats() {
+        use crate::room::signals::known_beat;
+        let song = listened();
+        let mut f = PulseFollower::default();
+        // The song starts 100 s into the follower's clock; the level is a flat hum that has no
+        // beat of its own to hear.
+        let pulses: Vec<AudioPulse> = (0..1200u32)
+            .map(|k| {
+                let into = f64::from(k) / 60.0;
+                let now = 100.0 + into;
+                f.hear(Some(0.3), known_beat(&song, into, now), now)
+            })
+            .collect();
+        for (k, p) in pulses.iter().enumerate() {
+            if k % 30 == 0 {
+                assert!(p.beat_hit > 0.99, "on the beat at frame {k}: {p:?}");
+                assert!(p.beat_phase < 0.01, "on the beat at frame {k}: {p:?}");
+            } else if k % 30 == 29 {
+                assert!(p.beat_hit < 0.1, "just before a beat at frame {k}: {p:?}");
+            }
+        }
+        // Every listened beat makes the hit rise, one every half second for twenty seconds.
+        let rises = pulses
+            .windows(2)
+            .filter(|w| w[1].beat_hit > w[0].beat_hit + 0.5)
+            .count();
+        assert_eq!(rises + 1, 40, "the first beat is the first frame");
+        // Half way between two beats the phase is half way round.
+        assert!(
+            (0.45..0.55).contains(&pulses[615].beat_phase),
+            "{:?}",
+            pulses[615]
+        );
+        // The song's bars give the bass: quiet in its first quarter, loud after.
+        assert!((pulses[300].bass - 0.25).abs() < 1e-6, "{:?}", pulses[300]);
+        assert!((pulses[1080].bass - 1.0).abs() < 1e-6, "{:?}", pulses[1080]);
+    }
+
+    #[test]
+    fn a_listened_song_faster_than_three_beats_a_second_is_answered_every_other_time() {
+        use crate::room::signals::known_beat;
+        // A bar every second, so a beat every quarter of a second: 240 a minute.
+        let song = lumap_core::beatmap::SongBeat {
+            path: "fast.flac".into(),
+            bpm: 240.0,
+            bars: (0..10).map(f64::from).collect(),
+            energy: Vec::new(),
+        };
+        let mut f = PulseFollower::default();
+        let t0 = Instant::now();
+        let mut hits = Vec::new();
+        let mut was = 0.0;
+        for k in 0..600u32 {
+            let now = t0 + std::time::Duration::from_secs_f64(f64::from(k) / 60.0);
+            let secs = f.clock(now);
+            let p = f.follow(
+                [Some([0.3, 0.3]), None],
+                None,
+                known_beat(&song, secs, secs),
+                now,
+            );
+            if p.beat_hit > was + 0.5 {
+                hits.push(secs);
+            }
+            was = p.beat_hit;
+        }
+        assert!((18..=21).contains(&hits.len()), "{hits:?}");
+        for pair in hits.windows(2) {
+            assert!(pair[1] - pair[0] >= BEAT_GAP_LEAST - 1e-6, "{hits:?}");
+        }
+        // The follower's clock began at its first hearing.
+        assert!(f.clock(t0) < 1e-9);
     }
 
     #[test]
