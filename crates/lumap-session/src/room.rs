@@ -12,15 +12,18 @@ use super::vision::Shared as VisionShared;
 use lumap_core::geom::Vec2;
 use lumap_core::project::{Brush, PaintInput, RoomEffect, SourceKind};
 use lumap_sources::{Frame, FrameSource};
-use lumap_vision::{features, letters, paint, physics, shadow, trace, Gray, Rgba};
+use lumap_vision::{letters, paint, physics, shadow, shadowplay, trace, Gray, Rgba};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
+mod shadows;
 mod solids;
 #[cfg(test)]
 mod tests;
+
+pub use shadows::{expectation, Expectation};
 
 /// Frame rate room content renders at.
 const FPS: f64 = 30.0;
@@ -42,6 +45,9 @@ pub struct Inputs {
     pub own_camera: bool,
     /// Offline virtual pointer injected from the Simulated Wall Mini-Window (`(uv, is_light_spot)`).
     pub sim_pointer: Option<([f32; 2], bool)>,
+    /// The luma of what the projector shows behind a shadow effect, while a camera is watching
+    /// for shadows (see [`Runtime::set_backdrop`]): what the effect lays its backlight over.
+    pub backdrop: Option<Arc<Gray>>,
 }
 
 /// Paint canvases cleared from OSC, MIDI, a gesture or a button, by source id.
@@ -180,6 +186,8 @@ struct State {
     world: Option<(physics::Kind, physics::World)>,
     letters: Option<letters::LetterRain>,
     letters_text: String,
+    /// The shadows settled over time, for the effects that draw in them.
+    shadows: Option<shadowplay::ShadowPlay>,
     canvas: Option<paint::Canvas>,
     cleared: u64,
     /// The effect's own time in seconds: real time scaled by its speed as it passes, so a
@@ -268,8 +276,7 @@ fn render(
             text,
             ..
         } => {
-            let scan = inputs.scan.as_deref();
-            render_room_effect(state, scan, &shadow, *effect, *color, *speed, text, dt);
+            render_room_effect(state, inputs, &shadow, *effect, *color, *speed, text, dt);
         }
         SourceKind::Paint {
             input,
@@ -307,7 +314,7 @@ fn render(
 #[allow(clippy::too_many_arguments)]
 fn render_room_effect(
     state: &mut State,
-    scan: Option<&ScanData>,
+    inputs: &Inputs,
     shadow: &Gray,
     effect: RoomEffect,
     color: [f32; 4],
@@ -316,6 +323,7 @@ fn render_room_effect(
     dt: f64,
 ) {
     let (w, h) = state.size;
+    let scan = inputs.scan.as_deref();
     let pace = if speed.is_finite() {
         f64::from(speed)
     } else {
@@ -351,8 +359,20 @@ fn render_room_effect(
                 rain.render(&mut state.out, color);
             }
         }
-        RoomEffect::ShadowFill => fill_shadow(&mut state.out, shadow, color, t),
-        RoomEffect::ShadowMonsters => monsters(&mut state.out, shadow, color, t),
+        RoomEffect::ShadowFill | RoomEffect::ShadowMonsters => {
+            let play = state
+                .shadows
+                .get_or_insert_with(|| shadowplay::ShadowPlay::new(w, h));
+            let look = shadowplay::Look {
+                color,
+                backdrop: inputs.backdrop.as_deref(),
+            };
+            if effect == RoomEffect::ShadowFill {
+                play.fill(&mut state.out, shadow, &look, dt, t);
+            } else {
+                play.monsters(&mut state.out, shadow, &look, dt, t);
+            }
+        }
         RoomEffect::Snow | RoomEffect::Bounce | RoomEffect::MarbleRun => {
             let pk = match effect {
                 RoomEffect::Snow => physics::Kind::Snow,
@@ -528,111 +548,14 @@ fn sim_shadow_blob(w: u32, h: u32, u: f32, v: f32) -> Gray {
     out
 }
 
-/// Shadows filled with slowly moving colour; everything else clear.
-fn fill_shadow(out: &mut Rgba, mask: &Gray, color: [f32; 4], t: f64) {
-    for y in 0..out.height {
-        for x in 0..out.width {
-            let inside = mask.width == out.width && mask.get(x, y) > 0;
-            let v = if inside {
-                let wave = 0.65
-                    + 0.35
-                        * ((f64::from(x) * 0.045 + t * 1.7).sin()
-                            * (f64::from(y) * 0.05 - t * 1.3).cos());
-                [
-                    (f64::from(color[0]) * wave * 255.0) as u8,
-                    (f64::from(color[1]) * wave * 255.0) as u8,
-                    (f64::from(color[2]) * wave * 255.0) as u8,
-                    255,
-                ]
-            } else {
-                [0, 0, 0, 0]
-            };
-            out.set(x, y, v);
-        }
-    }
-}
+/// How long a backdrop stands after the app last gave one. While a camera watches for
+/// shadows one comes several times a second; when it stops, the backlight goes with it.
+const BACKDROP_KEEPS: Duration = Duration::from_secs(1);
 
-/// Every big enough shadow grows two blinking eyes and a row of teeth near its top.
-fn monsters(out: &mut Rgba, mask: &Gray, color: [f32; 4], t: f64) {
-    out.data.fill(0);
-    if mask.width != out.width || mask.height != out.height {
-        return;
-    }
-    let min_area = f64::from(out.width * out.height) * 0.004;
-    for blob in features::contours(mask) {
-        if features::polygon_area(&blob).abs() < min_area {
-            continue;
-        }
-        let (mut lo, mut hi) = (Vec2::new(f64::MAX, f64::MAX), Vec2::new(f64::MIN, f64::MIN));
-        for p in &blob {
-            lo = Vec2::new(lo.x.min(p.x), lo.y.min(p.y));
-            hi = Vec2::new(hi.x.max(p.x), hi.y.max(p.y));
-        }
-        let (bw, bh) = (hi.x - lo.x, hi.y - lo.y);
-        let r = (bw.min(bh) * 0.09).max(2.0);
-        let eye_y = lo.y + bh * 0.22;
-        let blink = (t * 0.9).fract() < 0.06;
-        for ex in [lo.x + bw * 0.36, lo.x + bw * 0.64] {
-            if blink {
-                disc(out, Vec2::new(ex, eye_y), r, 0.25, [255, 255, 255, 255]);
-            } else {
-                disc(out, Vec2::new(ex, eye_y), r, 1.0, [255, 255, 255, 255]);
-                let look = Vec2::new((t * 0.7).sin() * r * 0.4, 0.0);
-                disc(
-                    out,
-                    Vec2::new(ex, eye_y) + look,
-                    r * 0.45,
-                    1.0,
-                    [10, 10, 10, 255],
-                );
-            }
-        }
-        let tooth = [
-            (f64::from(color[0]) * 255.0) as u8,
-            (f64::from(color[1]) * 255.0) as u8,
-            (f64::from(color[2]) * 255.0) as u8,
-            255,
-        ];
-        let mouth_y = lo.y + bh * 0.4;
-        let n = 6;
-        for i in 0..n {
-            let cx = lo.x + bw * (0.3 + 0.4 * f64::from(i) / f64::from(n - 1));
-            triangle(out, Vec2::new(cx, mouth_y), r * 0.6, r * 1.1, tooth);
-        }
-    }
-}
-
-/// A filled ellipse (`squash` < 1 flattens it, for a blink).
-fn disc(out: &mut Rgba, c: Vec2, r: f64, squash: f64, v: [u8; 4]) {
-    let ry = (r * squash).max(0.5);
-    let (x0, x1) = ((c.x - r).floor() as i64, (c.x + r).ceil() as i64);
-    let (y0, y1) = ((c.y - ry).floor() as i64, (c.y + ry).ceil() as i64);
-    for y in y0..=y1 {
-        for x in x0..=x1 {
-            let (dx, dy) = ((x as f64 + 0.5 - c.x) / r, (y as f64 + 0.5 - c.y) / ry);
-            if dx * dx + dy * dy <= 1.0 {
-                put(out, x, y, v);
-            }
-        }
-    }
-}
-
-/// A downward-pointing tooth.
-fn triangle(out: &mut Rgba, top: Vec2, half: f64, height: f64, v: [u8; 4]) {
-    let (y0, y1) = (top.y.floor() as i64, (top.y + height).ceil() as i64);
-    for y in y0..=y1 {
-        let k = 1.0 - ((y as f64 - top.y) / height).clamp(0.0, 1.0);
-        let span = half * k;
-        for x in (top.x - span).floor() as i64..=(top.x + span).ceil() as i64 {
-            put(out, x, y, v);
-        }
-    }
-}
-
-fn put(out: &mut Rgba, x: i64, y: i64, v: [u8; 4]) {
-    if x >= 0 && y >= 0 && (x as u32) < out.width && (y as u32) < out.height {
-        out.set(x as u32, y as u32, v);
-    }
+/// Whether `effect` lays a backlight under what it draws, so that a wall the rest of the show
+/// leaves dark has light for a shadow to stand in.
+fn backlit(effect: RoomEffect) -> bool {
+    matches!(effect, RoomEffect::ShadowFill | RoomEffect::ShadowMonsters)
 }
 
 /// The live room and paint sources the app has attached, by source id.
@@ -641,9 +564,42 @@ pub struct Runtime {
     attached: HashMap<String, (SourceKind, Arc<Mutex<Inputs>>)>,
     epoch: Option<u64>,
     sim_pointer: Option<(String, [f32; 2], bool)>,
+    /// What each projector shows behind its shadow effects, and when the app said so.
+    backdrops: HashMap<String, (Instant, Arc<Gray>)>,
 }
 
 impl Runtime {
+    /// Tells the shadow effects on `projector` what it shows behind them: the luma of that
+    /// picture at any size, as [`expectation`] works it out. They lay their backlight over
+    /// its dark parts and draw nothing darker than it. A backdrop is forgotten a second
+    /// after it was given.
+    pub fn set_backdrop(&mut self, projector: &str, backdrop: Arc<Gray>, now: Instant) {
+        self.backdrops
+            .insert(projector.to_string(), (now, backdrop));
+    }
+
+    /// The attached sources whose picture follows the shadows on `projector`, in id order,
+    /// each with whether it lays a backlight: what [`expectation`] leaves out of the picture
+    /// the camera is told to expect.
+    pub fn shadow_watchers(&self, projector: &str) -> Vec<(String, bool)> {
+        let mut out: Vec<(String, bool)> = self
+            .attached
+            .iter()
+            .filter_map(|(id, (kind, _))| match kind {
+                SourceKind::Room {
+                    projector: p,
+                    effect,
+                    ..
+                } if p == projector && effect.needs_camera() => {
+                    Some((id.clone(), backlit(*effect)))
+                }
+                _ => None,
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
     /// Sets an offline virtual shadow/light pointer from the Simulated Wall Mini-Window
     /// (`(projector_id, normalized_uv, is_light_spot)`).
     pub fn set_sim_pointer(&mut self, pointer: Option<(String, [f32; 2], bool)>) {
@@ -656,6 +612,9 @@ impl Runtime {
             self.attached.clear();
             self.epoch = Some(editor.sources_epoch);
         }
+        let now = Instant::now();
+        self.backdrops
+            .retain(|_, (at, _)| now.saturating_duration_since(*at) < BACKDROP_KEEPS);
         // Room views and the room's edges draw from the scans too.
         let mut views = std::mem::take(&mut editor.room_views);
         views.sync(editor);
@@ -691,11 +650,18 @@ impl Runtime {
                 .as_ref()
                 .filter(|(p, _, _)| *p == projector)
                 .map(|(_, uv, spot)| (*uv, *spot));
+            let backdrop = match &kind {
+                SourceKind::Room { effect, .. } if backlit(*effect) => {
+                    self.backdrops.get(&projector).map(|(_, b)| Arc::clone(b))
+                }
+                _ => None,
+            };
             let inputs = Inputs {
                 scan,
                 vision: vision.cloned(),
                 own_camera,
                 sim_pointer,
+                backdrop,
             };
             let same_kind = self
                 .attached

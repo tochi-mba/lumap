@@ -41,6 +41,7 @@ pub mod room_features;
 pub mod room_view;
 pub mod screen;
 pub mod shadow;
+pub mod shadowplay;
 pub mod shift;
 pub mod snap;
 pub mod spots;

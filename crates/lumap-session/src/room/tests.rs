@@ -33,19 +33,76 @@ fn edges_shrink_and_clearing_reaches_running_paint() {
 
 #[test]
 fn shadows_fill_and_monsters_draw_inside_the_shadow_only() {
-    let mut mask = Gray::new(60, 60);
-    for y in 10..50 {
-        for x in 15..45 {
-            mask.set(x, y, 255);
+    // The simulated shadow: a disc 61 px across in the middle of a 640 by 360 frame.
+    let pointer = Inputs {
+        sim_pointer: Some(([0.5, 0.5], false)),
+        ..Inputs::default()
+    };
+    let pixel = |frame: &Frame, x: usize, y: usize| {
+        let i = (y * frame.width as usize + x) * 4;
+        [
+            frame.rgba[i],
+            frame.rgba[i + 1],
+            frame.rgba[i + 2],
+            frame.rgba[i + 3],
+        ]
+    };
+    let second = |effect: RoomEffect, color: [f32; 4], inputs: &Inputs| {
+        let kind = SourceKind::Room {
+            projector: "left".into(),
+            effect,
+            color,
+            speed: 1.0,
+            text: String::new(),
+        };
+        let mut state = State::default();
+        let mut frame = render(&kind, inputs, &mut state, 1.0 / 30.0, 0.0, 0);
+        for i in 1..30 {
+            frame = render(
+                &kind,
+                inputs,
+                &mut state,
+                1.0 / 30.0,
+                f64::from(i) / 30.0,
+                0,
+            );
+        }
+        frame
+    };
+    // The fill: the tint in the shadow, as opaque as the tint, and nothing outside it.
+    let fill = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 0.5], &pointer);
+    let inside = pixel(&fill, 320, 180);
+    assert!((126..=129).contains(&inside[3]), "{inside:?}");
+    assert!(inside[0] > inside[1] && inside[2] == 0, "{inside:?}");
+    assert_eq!(pixel(&fill, 10, 10), [0; 4]);
+    assert_eq!(pixel(&fill, 320, 100), [0; 4]);
+    // Monsters: white eyes in the shadow, nothing outside it.
+    let eyes = second(RoomEffect::ShadowMonsters, [1.0; 4], &pointer);
+    let mut white = 0;
+    for y in 0..360 {
+        for x in 0..640 {
+            let px = pixel(&eyes, x, y);
+            let (dx, dy) = (x as f64 + 0.5 - 320.0, y as f64 + 0.5 - 180.0);
+            if dx.hypot(dy) > 34.0 {
+                assert_eq!(px[3], 0, "light outside the shadow at ({x}, {y})");
+            }
+            white += usize::from(px == [255; 4]);
         }
     }
-    let mut out = Rgba::new(60, 60);
-    fill_shadow(&mut out, &mask, [1.0, 0.5, 0.0, 1.0], 0.3);
-    assert_eq!(out.get(0, 0)[3], 0);
-    assert_eq!(out.get(30, 30)[3], 255);
-    monsters(&mut out, &mask, [1.0, 1.0, 1.0, 1.0], 0.3);
-    assert!(out.data.chunks_exact(4).any(|p| p == [255, 255, 255, 255]));
-    assert_eq!(out.get(0, 0)[3], 0);
+    assert!(white > 4, "{white}");
+    // With a camera watching, the backlight comes up on a dark backdrop, under the fill.
+    let watched = Inputs {
+        backdrop: Some(Arc::new(Gray::new(16, 9))),
+        ..pointer.clone()
+    };
+    let lit = second(RoomEffect::ShadowFill, [1.0, 0.5, 0.0, 1.0], &watched);
+    let wall = pixel(&lit, 10, 10);
+    assert_eq!(wall[..3], [255, 255, 255]);
+    assert!((76..=77).contains(&wall[3]), "{wall:?}");
+    assert_eq!(pixel(&lit, 320, 180)[3], 255);
+    // The physics effects have no use for a backdrop.
+    let snow = second(RoomEffect::Snow, [1.0; 4], &watched);
+    assert_eq!((snow.width, snow.height), (640, 360));
 }
 
 #[test]
@@ -96,10 +153,9 @@ fn hand_paint_with_own_draw_device_maps_through_drawing_camera_directly() {
     let shared = Arc::new(VisionShared::default());
     *shared.seen.lock().unwrap() = seen;
     let inputs = Inputs {
-        scan: None,
         vision: Some(shared),
         own_camera: true,
-        sim_pointer: None,
+        ..Inputs::default()
     };
     let pt = pen_position(&inputs, PaintInput::Hand, (600, 300)).unwrap();
     assert!(
@@ -295,4 +351,58 @@ fn letters_land_on_the_room_s_ledges_and_on_a_shadow() {
         assert!((270.0..=350.0).contains(&l.x), "{l:?}");
     }
     assert!(letters.letters().any(|l| !l.resting && l.y > 200.0));
+}
+
+/// The demo show with a room effect source for each `(id, effect)`, on its left projector.
+fn show_with(effects: &[(&str, RoomEffect)]) -> crate::Editor {
+    let mut editor = crate::Editor::new(lumap_core::project::demo_project(), None);
+    assert!(editor.edit(|p| {
+        for (id, effect) in effects {
+            p.sources.push(lumap_core::project::Source {
+                id: (*id).into(),
+                kind: room_kind(*effect),
+            });
+        }
+    }));
+    editor
+}
+
+/// What the running source `id` was last handed.
+fn handed(runtime: &Runtime, id: &str) -> Inputs {
+    runtime.attached[id].1.lock().unwrap().clone()
+}
+
+#[test]
+fn the_runtime_names_the_shadow_watchers_and_hands_the_backlit_ones_a_backdrop() {
+    let mut editor = show_with(&[
+        ("fill", RoomEffect::ShadowFill),
+        ("snow", RoomEffect::Snow),
+        ("trace", RoomEffect::Trace),
+    ]);
+    let mut runtime = Runtime::default();
+    runtime.sync(&mut editor, None);
+    assert_eq!(
+        runtime.shadow_watchers("left"),
+        vec![("fill".to_string(), true), ("snow".to_string(), false)]
+    );
+    assert!(runtime.shadow_watchers("right").is_empty());
+    assert_eq!(runtime.needs_camera(), (false, false, true));
+    assert_eq!(runtime.shadow_projectors(), vec!["left".to_string()]);
+    assert!(handed(&runtime, "fill").backdrop.is_none());
+    // The app says what is behind the effects: the backlit one is told, snow is not.
+    let backdrop = Arc::new(Gray::new(16, 9));
+    runtime.set_backdrop("left", Arc::clone(&backdrop), Instant::now());
+    runtime.sync(&mut editor, None);
+    assert!(handed(&runtime, "fill")
+        .backdrop
+        .is_some_and(|b| Arc::ptr_eq(&b, &backdrop)));
+    assert!(handed(&runtime, "snow").backdrop.is_none());
+    assert!(handed(&runtime, "trace").backdrop.is_none());
+    // A backdrop given long ago is forgotten: the camera has stopped watching.
+    let Some(long_ago) = Instant::now().checked_sub(BACKDROP_KEEPS * 3) else {
+        return;
+    };
+    runtime.set_backdrop("left", backdrop, long_ago);
+    runtime.sync(&mut editor, None);
+    assert!(handed(&runtime, "fill").backdrop.is_none());
 }
