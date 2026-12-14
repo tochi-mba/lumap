@@ -278,6 +278,38 @@ fn songs_are_read_in_the_background_then_reordered_and_removed() {
 }
 
 #[test]
+fn dropped_songs_join_the_music_and_the_rest_becomes_content() {
+    let (mut e, _out) = editor(0.0);
+    let sources = e.project.sources.len();
+    let dropped = ["One.MP3", "two.wav", "three.flac", "four.m4a", "five.ogg"].map(PathBuf::from);
+    assert_eq!(e.add_dropped(&dropped), (5, 0), "every one is a song");
+    assert_eq!(e.project.sources.len(), sources, "none became content");
+    settle(&mut e);
+    let labels: Vec<String> = e
+        .project
+        .soundtrack
+        .tracks
+        .iter()
+        .map(Track::label)
+        .collect();
+    assert_eq!(labels, ["One", "two", "three", "four", "five"]);
+    assert_eq!(e.status, "Added 5 songs to the music.");
+    // Mixed with pictures: each goes where it belongs, and nothing is called unsupported.
+    let mixed = ["photo.png", "six.mp3"].map(PathBuf::from);
+    assert_eq!(e.add_dropped(&mixed), (1, 1));
+    assert_eq!(e.project.sources.len(), sources + 1);
+    assert!(!e.status.contains("unsupported"), "{}", e.status);
+    settle(&mut e);
+    assert_eq!(e.project.soundtrack.tracks.len(), 6);
+    assert_eq!(e.add_dropped(&[]), (0, 0));
+    // A live show is locked: the songs stay out, and the status line says why.
+    e.show_mode = true;
+    assert_eq!(e.add_dropped(&[PathBuf::from("late.mp3")]), (0, 0));
+    assert_eq!(e.status, "Unlock the editor to add songs to the music.");
+    assert_eq!(e.project.soundtrack.tracks.len(), 6);
+}
+
+#[test]
 fn making_a_show_listens_to_the_music_first_and_is_one_undo_step() {
     let (mut e, out) = editor(0.0);
     e.add_songs(&["one.flac", "two.flac"].map(PathBuf::from));
