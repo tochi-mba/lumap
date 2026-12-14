@@ -62,6 +62,17 @@
         <span id="master-pct" class="pct">100%</span>
       </div>
     </div>
+    <div class="card" id="transport-card" data-roles="full show" hidden>
+      <h2>Show position <span id="transport-time"></span></h2>
+      <div class="row">
+        <label for="transport-position">Position</label>
+        <input type="range" id="transport-position" min="0" max="1" step="1" value="0">
+        <span id="transport-length" class="pct"></span>
+      </div>
+      <div class="chips">
+        <button id="transport-pause" class="chip">Pause show</button>
+      </div>
+    </div>
     <div class="card">
       <h2>Cues <span id="cue-count"></span></h2>
       <div id="cues"></div>
@@ -88,6 +99,13 @@
   <section id="tab-room" class="tab-panel" hidden>
     <div class="card" id="ambient-card" data-roles="full room">
       <h2>Ambient between shows <span id="ambient-state"></span></h2>
+      <div class="row" id="ambient-presence-row" hidden>
+        <span id="ambient-presence" class="empty"></span>
+      </div>
+      <div class="row" id="ambient-override-row" hidden>
+        <span id="ambient-override-line" class="empty"></span>
+        <button id="ambient-resume" class="chip">Resume Auto</button>
+      </div>
       <div class="chips">
         <button id="ambient-hold" class="chip" hidden>Hold on wall</button>
         <button id="ambient-enabled" class="chip" hidden>Auto between shows</button>
@@ -279,6 +297,7 @@
 </footer>
 
 <script src="/remote.js"></script>
+<script src="/remote-companion.js"></script>
 <script src="/remote-ask.js"></script>
 </body>
 </html>

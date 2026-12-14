@@ -6,7 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ASK_JS, CSS, HTML, JS, TABS, descendants, fire, load, parse, select, settle, showState, shown,
+  ASK_JS, COMPANION_JS, CSS, HTML, JS, TABS, descendants, fire, load, parse, select, settle, showState, shown,
 } from './harness.mjs';
 
 // ---- the page itself -----------------------------------------------------------------
@@ -23,10 +23,13 @@ test('the page is five tabs, a thumb bar for each, and no inline code', () => {
   assert.equal(select(root, '#blackout-label')[0].textContent, 'Hold to Blackout');
 
   // Nothing runs or is styled inline, and no name from a show is ever parsed as markup.
-  assert.deepEqual(select(root, 'script').map(el => el.attrs.src), ['/remote.js', '/remote-ask.js']);
+  assert.deepEqual(
+    select(root, 'script').map(el => el.attrs.src),
+    ['/remote.js', '/remote-companion.js', '/remote-ask.js'],
+  );
   assert.equal(select(root, 'style').length, 0);
   assert.equal(descendants(root).filter(el => Object.hasOwn(el.attrs, 'style')).length, 0);
-  [HTML, JS, ASK_JS].forEach(text => {
+  [HTML, JS, COMPANION_JS, ASK_JS].forEach(text => {
     ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write'].forEach(sink => {
       assert.ok(!text.includes(sink), `the page uses ${sink}`);
     });
@@ -761,4 +764,72 @@ test('a phone with a light sensor tells lumap how bright the room is', async () 
   const guest = load({ sensor: true });
   await guest.push('state', showState({ role: 'guest' }));
   assert.equal(guest.seen.sensors.length, 0, 'a guest link may not, so it does not try');
+});
+
+// ---- the show's transport and the room's override --------------------------------------
+
+test('a running show can be paused, resumed and scrubbed from the Show tab', async () => {
+  const h = load();
+  await h.push('state', showState());
+  assert.equal(h.$('transport-card').hidden, true, 'nothing runs, no bar');
+
+  await h.push('patch', { set: { transport: { paused: false, position: 65, length: 3725 } } });
+  assert.equal(h.$('transport-card').hidden, false);
+  assert.equal(h.$('transport-pause').textContent, 'Pause show');
+  assert.equal(h.$('transport-time').textContent, '1:05');
+  assert.equal(h.$('transport-length').textContent, '1:02:05');
+  const bar = h.$('transport-position');
+  assert.equal(bar.max, '3725');
+  assert.equal(bar.value, '65');
+  assert.equal(bar.disabled, false);
+
+  h.tap(h.$('transport-pause'));
+  // The finger's place shows while the bar moves; the show is moved once, where it is let go.
+  bar.value = '120';
+  fire(bar, 'input');
+  assert.equal(h.$('transport-time').textContent, '2:00');
+  await h.push('patch', { set: { transport: { paused: true, position: 66, length: 3725 } } });
+  assert.equal(bar.value, '120', 'a held bar is not pulled back');
+  assert.equal(h.$('transport-pause').textContent, 'Resume show');
+  assert.equal(h.$('transport-pause').getAttribute('aria-pressed'), 'true');
+  fire(bar, 'change');
+  h.tap(h.$('transport-pause'));
+  await settle();
+  assert.deepEqual(h.posts(), [
+    ['/api/param', { address: '/cue/pause', value: true }],
+    ['/api/param', { address: '/cue/seek', value: 120 }],
+    ['/api/param', { address: '/cue/resume', value: true }],
+  ]);
+
+  // A show with no end can be paused but not scrubbed.
+  await h.push('patch', { set: { transport: { paused: false, position: 10, length: null } } });
+  assert.equal(bar.disabled, true);
+  assert.equal(h.$('transport-length').textContent, '');
+
+  const room = load({ search: '?role=room' });
+  await room.push('state', showState({ role: 'room', transport: { paused: false, position: 1, length: 9 } }));
+  assert.equal(shown(room.$('transport-card')), false, 'the room link does not run the show');
+});
+
+test('the Room tab says what presence sees and resumes automation after an override', async () => {
+  const h = load();
+  await h.push('state', showState());
+  h.tap(h.tab('room'));
+  assert.equal(h.$('ambient-presence-row').hidden, true, 'presence off, no badge');
+  assert.equal(h.$('ambient-override-row').hidden, true);
+
+  const line = 'Manual override active -- automation paused (the master fader).';
+  await h.push('patch', {
+    set: { ambient: { ...showState().ambient, presence_state: 'resting', override: true, override_line: line } },
+  });
+  assert.equal(h.$('ambient-presence-row').hidden, false);
+  assert.equal(h.$('ambient-presence').textContent, 'Presence: resting');
+  assert.equal(h.$('ambient-override-row').hidden, false);
+  assert.equal(h.$('ambient-override-line').textContent, line);
+  h.tap(h.$('ambient-resume'));
+  await settle();
+  assert.deepEqual(h.posts(), [['/api/param', { address: '/ambient/resume', value: true }]]);
+
+  await h.push('patch', { set: { ambient: { ...showState().ambient, override: false } } });
+  assert.equal(h.$('ambient-override-row').hidden, true);
 });

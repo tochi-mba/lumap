@@ -308,6 +308,7 @@ fn page_never_builds_markup_from_names() {
     for (name, text) in [
         ("remote.html", PAGE),
         ("remote.js", PAGE_JS),
+        ("remote-companion.js", PAGE_COMPANION_JS),
         ("remote-ask.js", PAGE_ASK_JS),
     ] {
         for unsafe_sink in [
@@ -319,8 +320,8 @@ fn page_never_builds_markup_from_names() {
             assert!(!text.contains(unsafe_sink), "{name} uses {unsafe_sink}");
         }
     }
-    // Nothing runs inline, so the page's scripts are exactly the two files it names.
-    assert_eq!(PAGE.matches("<script").count(), 2);
+    // Nothing runs inline, so the page's scripts are exactly the three files it names.
+    assert_eq!(PAGE.matches("<script").count(), 3);
     assert!(!PAGE.contains("<style") && !PAGE.contains(" style=\""));
 }
 

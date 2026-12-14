@@ -4,7 +4,7 @@ use super::Editor;
 use lumap_control::feedback::OscFeedback;
 use lumap_control::midi::MidiListener;
 use lumap_control::web::{
-    RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState,
+    RemoteAmbient, RemoteCommand, RemoteCue, RemoteGame, RemoteServer, RemoteState, RemoteTransport,
 };
 use lumap_core::cues::{capture, Cue};
 use lumap_core::midimap::{MidiEvent, MidiMode};
@@ -120,6 +120,42 @@ impl Editor {
             self.invalidate_frame_scenes();
         }
         ok
+    }
+
+    /// Where a running or paused show is, for the phone remote's Pause and position bar.
+    #[must_use]
+    pub fn remote_transport(&self, now: f64) -> Option<RemoteTransport> {
+        let t = self.transport(now)?;
+        Some(RemoteTransport {
+            paused: self.show_paused(),
+            position: t.elapsed,
+            length: t.total,
+        })
+    }
+
+    /// The ambient scene as the phone remote's Room tab sees it, with presence's word and
+    /// the override; `None` when the show has no ambient pieces.
+    #[must_use]
+    pub fn remote_ambient(&self) -> Option<RemoteAmbient> {
+        let a = &self.project.ambient;
+        (!a.pieces.is_empty()).then(|| RemoteAmbient {
+            showing: self.ambient.showing(),
+            held: self.ambient.held(),
+            enabled: a.enabled,
+            level: a.level,
+            next_in: self.ambient.next_in(),
+            has_sound: a.pieces.iter().any(|p| p.sound.is_some()),
+            sound: a.sound,
+            sound_level: a.sound_level,
+            room_light_luma: self.room_light.map(|rl| rl.luma),
+            style_pack: a.style_pack,
+            presence_state: a
+                .presence
+                .enabled
+                .then(|| self.presence_state().name().to_string()),
+            override_on: self.presence.takeover.is_some(),
+            override_line: self.takeover_line(),
+        })
     }
 
     /// `/record/start`, `/record/stop`, `/record/toggle`, and `/record/active` with a value. A
@@ -712,12 +748,6 @@ impl Editor {
                 .enabled
                 .then(|| self.ambient_listing_json(true));
             if let Some(r) = &self.remote {
-                let has_sound = self
-                    .project
-                    .ambient
-                    .pieces
-                    .iter()
-                    .any(|p| p.sound.is_some());
                 let game = (self.project.game.enabled || self.builtin_game_active()).then(|| {
                     if let Some(hud) = self.builtin_game_hud() {
                         RemoteGame {
@@ -795,18 +825,8 @@ impl Editor {
                         .collect(),
                     current: self.cues.current,
                     recording: self.recording,
-                    ambient: (!self.project.ambient.pieces.is_empty()).then(|| RemoteAmbient {
-                        showing: self.ambient.showing(),
-                        held: self.ambient.held(),
-                        enabled: self.project.ambient.enabled,
-                        level: self.project.ambient.level,
-                        next_in: self.ambient.next_in(),
-                        has_sound,
-                        sound: self.project.ambient.sound,
-                        sound_level: self.project.ambient.sound_level,
-                        room_light_luma: self.room_light.map(|rl| rl.luma),
-                        style_pack: self.project.ambient.style_pack,
-                    }),
+                    transport: self.remote_transport(now),
+                    ambient: self.remote_ambient(),
                     companion,
                     companion_zones,
                     companion_events,
