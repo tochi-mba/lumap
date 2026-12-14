@@ -3,6 +3,12 @@
 //! bars, and the Simulated Wall's pointer. [`LiveSignals`] is plain `Copy` data handed to
 //! every room source with its inputs; the followers here ([`Ear`], [`Trigger`]) turn what the
 //! app reads each frame into pulses that rise at once and die away, without allocating.
+//!
+//! While a song the show maker listened to plays, its beats are known: [`known_beat`] says
+//! where the last one fell, and the ear, told it ([`Ear::know`]), lands its pulse on the real
+//! beat and follows the song's bars instead of guessing from the level meter.
+
+use lumap_core::beatmap::SongBeat;
 
 /// How long a beat's pulse takes to fall to a third of itself, in seconds.
 const BEAT_TAU: f64 = 0.15;
@@ -103,6 +109,49 @@ fn blend(dt: f64, tau: f64) -> f32 {
     (1.0 - (-dt.clamp(0.0, 1.0) / tau).exp()) as f32
 }
 
+/// The beat of a listened song where it plays now, on the caller's clock: what
+/// [`Ear::know`] is told.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KnownBeat {
+    /// When the latest beat fell, in seconds of the caller's clock.
+    pub beat_at: f64,
+    /// The tempo there, in beats a minute.
+    pub bpm: f32,
+    /// How loud the bar that plays is, 0 to 1; `None` when the song's bars carry no loudness.
+    pub bar_energy: Option<f32>,
+}
+
+/// The shortest beat a song's bars are believed to carry, in seconds (480 a minute).
+const KNOWN_BEAT_LEAST: f64 = 0.125;
+
+/// Where the beat of `song` is when it has played `into` seconds of its file at clock time
+/// `now`: four beats to each bar, evenly between one bar and the next (at the song's tempo
+/// after its last bar). `None` before its first bar, for a song with no bars, and for a
+/// place or tempo that is not a number, so the ear goes on guessing from the level.
+#[must_use]
+pub fn known_beat(song: &SongBeat, into: f64, now: f64) -> Option<KnownBeat> {
+    if !into.is_finite() || !now.is_finite() {
+        return None;
+    }
+    let i = song.bars.partition_point(|b| *b <= into);
+    let bar = *song.bars.get(i.checked_sub(1)?)?;
+    let period = match song.bars.get(i) {
+        Some(next) => (next - bar) / 4.0,
+        None => 60.0 / song.bpm,
+    };
+    if !period.is_finite() || period < KNOWN_BEAT_LEAST {
+        return None;
+    }
+    let beats = ((into - bar) / period).floor();
+    let since = (into - (bar + beats * period)).max(0.0);
+    Some(KnownBeat {
+        beat_at: now - since,
+        bpm: (60.0 / period) as f32,
+        bar_energy: (!song.energy.is_empty())
+            .then(|| (song.energy_at(into) as f32).clamp(0.0, 1.0)),
+    })
+}
+
 /// Follows the room's sound level frame by frame and hears its beats, its tempo and how loud
 /// its bars are. Fixed size: hearing never allocates.
 #[derive(Debug, Clone, Copy, Default)]
@@ -127,6 +176,8 @@ pub struct Ear {
     next: usize,
     /// When the room fell silent.
     quiet_since: Option<f64>,
+    /// The beat of the listened song that plays, when one does (see [`Ear::know`]).
+    known: Option<KnownBeat>,
 }
 
 impl Ear {
@@ -176,10 +227,23 @@ impl Ear {
         self.last = Some(now);
     }
 
-    /// The tempo, from the middle of the latest gaps between beats, in beats a minute, kept
-    /// between 70 and 180 by halving or doubling; `None` until a few beats have come.
+    /// Tells it the beat of the listened song that plays now (`None` when none does, or its
+    /// beat is not known there): while it is known, the beat's pulse lands on the song's own
+    /// beat, the tempo is the song's and the bar energy follows its bars; the level meter
+    /// is still heard for the peak and for when the song stops. Told again every frame, after
+    /// [`Ear::hear`].
+    pub fn know(&mut self, known: Option<KnownBeat>) {
+        self.known = known.filter(|k| k.beat_at.is_finite() && k.bpm.is_finite());
+    }
+
+    /// The tempo: the listened song's while it plays, else from the middle of the latest gaps
+    /// between beats heard, in beats a minute, kept between 70 and 180 by halving or doubling;
+    /// `None` until a few beats have come.
     #[must_use]
     pub fn bpm(&self) -> Option<f32> {
+        if let Some(k) = self.known {
+            return Some(k.bpm);
+        }
         if self.count < GAPS_LEAST {
             return None;
         }
@@ -200,12 +264,19 @@ impl Ear {
     /// The beat's pulse at clock time `now`.
     #[must_use]
     pub fn beat_pulse(&self, now: f64) -> f32 {
-        self.beat_at.map_or(0.0, |b| decay(now - b, BEAT_TAU))
+        self.known
+            .map(|k| k.beat_at)
+            .or(self.beat_at)
+            .map_or(0.0, |b| decay(now - b, BEAT_TAU))
     }
 
-    /// How loud the last bar or so has been, as a share of the loudest lately.
+    /// How loud the last bar or so has been, as a share of the loudest lately: the listened
+    /// song's own bar loudness while it plays.
     #[must_use]
     pub fn bar_energy(&self) -> f32 {
+        if let Some(energy) = self.known.and_then(|k| k.bar_energy) {
+            return energy;
+        }
         if self.ceiling < SILENT {
             0.0
         } else {
@@ -382,5 +453,87 @@ mod tests {
         };
         assert_eq!(s.controller_px((200, 100)), Some([50.0, 50.0]));
         assert_eq!(LiveSignals::default().controller_px((200, 100)), None);
+    }
+
+    /// `FakeEar`'s song, listened to: a steady 120 beats a minute, a bar every two seconds,
+    /// quiet in its first and last quarter.
+    fn listened() -> SongBeat {
+        use lumap_sources::audio::Ear as _;
+        let heard = lumap_sources::audio::FakeEar::default()
+            .hear(std::path::Path::new("song.flac"))
+            .unwrap();
+        SongBeat {
+            path: "song.flac".into(),
+            bpm: heard.bpm,
+            bars: heard.bars,
+            energy: heard.energy,
+        }
+    }
+
+    #[test]
+    fn a_listened_song_puts_the_pulse_on_its_own_beats() {
+        let song = listened();
+        let mut ear = Ear::default();
+        // The song starts 100 s into the caller's clock; the level is a flat hum that has no
+        // beat of its own to hear.
+        let mut peaks = 0;
+        for k in 0..1200u32 {
+            let into = f64::from(k) / 60.0;
+            let now = 100.0 + into;
+            ear.hear(0.3, now);
+            ear.know(known_beat(&song, into, now));
+            let pulse = ear.beat_pulse(now);
+            if k % 30 == 0 {
+                assert!(pulse > 0.99, "on the beat at frame {k}: {pulse}");
+                peaks += 1;
+            } else if k % 30 == 29 {
+                assert!(pulse < 0.1, "just before a beat at frame {k}: {pulse}");
+            }
+        }
+        assert_eq!(peaks, 40, "one every half second for twenty seconds");
+        let bpm = ear.bpm().unwrap();
+        assert!((119.9..120.1).contains(&bpm), "{bpm}");
+        // The bars' loudness: quiet in the first quarter, loud in the middle.
+        ear.know(known_beat(&song, 5.0, 105.0));
+        assert!(
+            (ear.bar_energy() - 0.25).abs() < 1e-6,
+            "{}",
+            ear.bar_energy()
+        );
+        ear.know(known_beat(&song, 30.0, 130.0));
+        assert!(
+            (ear.bar_energy() - 1.0).abs() < 1e-6,
+            "{}",
+            ear.bar_energy()
+        );
+        // Half way between two beats the pulse has died away.
+        assert!(ear.beat_pulse(130.25) < 0.25);
+    }
+
+    #[test]
+    fn without_a_known_beat_the_ear_guesses_from_the_level_again() {
+        let song = listened();
+        assert_eq!(known_beat(&song, f64::NAN, 1.0), None);
+        assert_eq!(known_beat(&song, -1.0, 1.0), None, "before the first bar");
+        let barless = SongBeat {
+            bars: Vec::new(),
+            ..song.clone()
+        };
+        assert_eq!(known_beat(&barless, 3.0, 1.0), None);
+        // After the last bar the song's tempo carries the beat on.
+        let last = *song.bars.last().unwrap();
+        let k = known_beat(&song, last + 0.75, 50.0).unwrap();
+        assert!((k.beat_at - (50.0 - 0.25)).abs() < 1e-9, "{k:?}");
+        let quiet = SongBeat {
+            energy: Vec::new(),
+            ..song
+        };
+        assert_eq!(known_beat(&quiet, 3.0, 1.0).unwrap().bar_energy, None);
+        // Told nothing is known, the ear hears the drum as before.
+        let mut ear = Ear::default();
+        drum(&mut ear, 600, |_, _| {});
+        ear.know(None);
+        let bpm = ear.bpm().unwrap();
+        assert!((119.0..121.0).contains(&bpm), "{bpm}");
     }
 }

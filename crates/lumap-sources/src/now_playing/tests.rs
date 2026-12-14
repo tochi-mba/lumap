@@ -163,3 +163,27 @@ fn long_titles_render_at_every_shape() {
         assert!(f.rgba.chunks_exact(4).any(|p| p[3] > 60), "{wide}");
     }
 }
+
+#[test]
+fn the_os_peak_reaches_the_beat_bus_only_while_the_panel_is_drawn() {
+    let fake = Arc::new(FakeMedia::new(sample_reading(true, false)));
+    let mut src =
+        NowPlayingSource::with_feed(NowPlaying::default(), Box::new(Direct::new(fake.clone())));
+    assert_eq!(
+        src.outside_peak(),
+        None,
+        "nothing read before the first frame"
+    );
+    src.frame(1.0).unwrap();
+    let peak = src.outside_peak().unwrap();
+    assert!((peak - 0.45).abs() < 1e-6, "{peak}");
+    src.rest(2.0);
+    assert_eq!(
+        src.outside_peak(),
+        None,
+        "a resting panel's reading goes stale"
+    );
+    fake.set(sample_reading(true, true));
+    src.frame(3.0).unwrap();
+    assert_eq!(src.outside_peak(), None, "a muted speaker plays nothing");
+}

@@ -201,6 +201,9 @@ pub struct MixerEngine {
     latency: usize,
     /// Room for a song's block before it is mixed in.
     scratch: Vec<f32>,
+    /// The latest mixed samples, for [`MixerEngine::bands`]: made the first time the bands are
+    /// asked for, so a mix nobody looks at does no more work.
+    meter: Option<Box<crate::bands::BandMeter>>,
 }
 
 impl MixerEngine {
@@ -391,6 +394,21 @@ impl MixerEngine {
         }
     }
 
+    /// How loud each frequency band of the mix is, from its latest samples (see
+    /// [`crate::bands`]). Silence once nothing is mixed. The first call starts keeping
+    /// samples, so it reads silence until a block or two have been mixed.
+    pub fn bands(&mut self) -> crate::bands::Bands {
+        if self.channels.is_empty() {
+            if let Some(m) = &mut self.meter {
+                m.clear();
+            }
+            return [0.0; crate::bands::BANDS];
+        }
+        self.meter
+            .get_or_insert_with(|| Box::new(crate::bands::BandMeter::new(SAMPLE_RATE)))
+            .bands()
+    }
+
     /// Renders `frames` interleaved stereo `i16` samples into `out` and prunes silent/ended channels.
     pub fn render_frames(&mut self, frames: usize, out: &mut Vec<i16>) {
         out.clear();
@@ -440,6 +458,13 @@ impl MixerEngine {
             *dst = (sample * 32767.0).round() as i16;
         }
         self.peaks = peaks;
+        if let Some(m) = &mut self.meter {
+            m.push(
+                accum
+                    .chunks_exact(CHANNELS)
+                    .map(|f| 0.5 * (f[0].clamp(-1.0, 1.0) + f[1].clamp(-1.0, 1.0))),
+            );
+        }
     }
 }
 
@@ -594,6 +619,10 @@ impl AudioOut for MixedAudioOut {
 
     fn levels(&self) -> Option<[f32; 2]> {
         Some(self.engine().peaks())
+    }
+
+    fn bands(&self) -> Option<crate::bands::Bands> {
+        Some(self.engine().bands())
     }
 
     fn live(&self) -> bool {
@@ -754,6 +783,39 @@ mod tests {
         mix.render_frames(240, &mut buf);
         let [left, right] = mix.peaks();
         assert!((left - 1.0).abs() < 1e-6 && (right - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn the_mix_says_how_loud_each_band_of_it_is() {
+        use crate::bands::BANDS;
+        let mut mix = MixerEngine::default();
+        assert!(mix.bands().iter().all(|v| *v < 1e-6), "nothing plays");
+        // A second of an 80 Hz tone, which loops without a seam.
+        let samples: Vec<f32> = (0..48_000)
+            .flat_map(|k| {
+                let v =
+                    (0.5 * (std::f64::consts::TAU * 80.0 * f64::from(k) / 48_000.0).sin()) as f32;
+                [v, v]
+            })
+            .collect();
+        mix.add_clip(
+            PcmClip {
+                samples: Arc::new(samples),
+            },
+            true,
+            1.0,
+            0.0,
+        );
+        assert!(mix.bands().iter().all(|v| *v < 1e-6), "no samples kept yet");
+        let mut buf = Vec::new();
+        mix.render_frames(4096, &mut buf);
+        let bands = mix.bands();
+        assert_eq!(bands.len(), BANDS);
+        assert!(
+            bands[..4].iter().copied().fold(0.0, f32::max) > 0.5,
+            "{bands:?}"
+        );
+        assert!(bands[6..].iter().all(|v| *v < 0.05), "{bands:?}");
     }
 
     #[test]

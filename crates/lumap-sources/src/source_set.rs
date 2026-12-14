@@ -34,6 +34,8 @@ pub struct SourceSet {
     source_style_overrides: HashMap<String, lumap_core::style_pack::PackStyle>,
     /// What the music is doing this frame (see [`SourceSet::set_audio_pulse`]).
     pulse: AudioPulse,
+    /// How loud each band of the music is this frame (see [`SourceSet::set_audio_bands`]).
+    bands: Option<crate::bands::Bands>,
     /// The last restyle of each ambient widget, so an unchanged frame keeps its `Arc`.
     post_memo: HashMap<String, Option<ambient_post::PostMemo>>,
 }
@@ -113,6 +115,7 @@ impl SourceSet {
                 style_pack: None,
                 source_style_overrides: HashMap::new(),
                 pulse: AudioPulse::QUIET,
+                bands: None,
                 post_memo: HashMap::new(),
             },
             errors,
@@ -466,6 +469,7 @@ impl SourceSet {
         self.source_ms.remove(&id);
         source.set_room_light(self.room_light);
         source.set_audio_pulse(self.pulse);
+        source.set_audio_bands(self.bands);
         self.sources.insert(id, source);
     }
 
@@ -479,6 +483,36 @@ impl SourceSet {
         for src in self.sources.values_mut() {
             src.set_audio_pulse(pulse);
         }
+    }
+
+    /// Tells every source how loud each frequency band of the music is this frame: `None`
+    /// while only a level meter is known (music played outside lumap, a player with no
+    /// samples) or nothing plays. Only the Audio scope draws anything different for it.
+    pub fn set_audio_bands(&mut self, bands: Option<crate::bands::Bands>) {
+        let bands = bands.map(|b| {
+            b.map(|v| {
+                if v.is_finite() {
+                    v.clamp(0.0, 1.0)
+                } else {
+                    0.0
+                }
+            })
+        });
+        self.bands = bands;
+        for src in self.sources.values_mut() {
+            src.set_audio_bands(bands);
+        }
+    }
+
+    /// How loud the computer's sound output is as the operating system meters it, from the
+    /// louder of the sources that already read that meter (a Now Playing widget being drawn);
+    /// `None` when none does. Music played outside lumap reaches the beat bus through it.
+    #[must_use]
+    pub fn outside_peak(&self) -> Option<f32> {
+        self.sources
+            .values()
+            .filter_map(|s| s.outside_peak())
+            .reduce(f32::max)
     }
 
     /// What the music was doing at the last [`SourceSet::set_audio_pulse`].

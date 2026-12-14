@@ -275,7 +275,9 @@ from the internet. Every widget has a *Widget brightness cap* (OSC `/source/<id>
 
 - **Audio scope** moves with the music lumap hears (the beat bus): a *Vinyl platter* turning
   with the track's title on its label, a *Radial spectrum*, an *Oscilloscope* trace or a pair of
-  *VU meters* with peak hold. It draws 24 times a second.
+  *VU meters* with peak hold. It draws 24 times a second. While lumap's own player sounds,
+  the spectrum and the trace show sixteen frequency bands from 40 Hz to 12 kHz; music from
+  other apps has only a level, and they follow its loudness instead.
 - **Habit grid** keeps twelve weeks of check-ins with the current and best streak. *Check in
   today* in the inspector, OSC `/source/<id>/checkin` (`YYYY-MM-DD`; a leading `-` takes a day
   back), or `POST /api/widget/habit` with `{}` (today where the show is), `{"date": ...}`,
