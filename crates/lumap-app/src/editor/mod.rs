@@ -551,8 +551,8 @@ impl LumapApp {
         }
     }
 
-    /// Files dropped onto any lumap window become sources, or apply a room mapping when dropped
-    /// as a `.lumap-map.toml`.
+    /// Files dropped onto any lumap window: songs join the music, a `.lumap-map.toml` applies a
+    /// room mapping, and everything else becomes a source.
     fn handle_dropped_files(&mut self, ctx: &egui::Context) {
         let dropped: Vec<PathBuf> = ctx.input(|i| {
             i.raw
@@ -580,8 +580,13 @@ impl LumapApp {
             }
         }
         if !media.is_empty() {
-            self.editor.add_files(&media);
+            let (songs, _) = self.editor.add_dropped(&media);
             self.panels.home = false;
+            if songs > 0 {
+                // The songs land on the Music card: show it.
+                self.panels.workspace = panels::shell::Workspace::Perform;
+                self.panels.show_tab = panels::steps::controllers::ShowTab::Show;
+            }
         }
     }
 

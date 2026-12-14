@@ -49,7 +49,8 @@ selected or exist).
 ## 3. Sources
 
 *Add media…* opens a file dialog; *Add frame folder…* adds a numbered image sequence; or drop
-files anywhere on the window.
+files anywhere on the window. A dropped song (mp3, wav, flac, m4a, ogg and the other audio
+files) is not content: it joins the show's music, and lumap opens Perform on the Music card.
 
 | Kind | Notes |
 |---|---|
@@ -147,7 +148,8 @@ frame that noticed, so a long list does not drift.
 ### Music
 
 The **Music** card on Show holds the show's songs in playing order (mp3, flac, wav, m4a, aac,
-ogg, opus, wma, aiff). *Add songs*, click a song to move it up or down or remove it, and set the
+ogg, opus, wma, aiff). *Add songs* (or drop the files on the window), click a song to move it
+up or down or remove it, and set the
 **Crossfade**: how long one song takes to fade into the next. *Play music* plays them without
 the cues, to hear the order and the fades. GO on the first cue starts the music; a GO on any
 cue of a list that runs itself moves the music to that cue's place, so the two stay together.

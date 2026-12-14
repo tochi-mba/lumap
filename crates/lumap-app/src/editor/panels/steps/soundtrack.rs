@@ -72,13 +72,9 @@ fn music(ui: &mut egui::Ui, editor: &mut Editor, state: &mut PanelState, actions
         .flatten();
     let (count, is_empty, total_secs, crossfade, active_track, tracks) = {
         let music = &editor.project.soundtrack;
-        let active_track = playing_pos.and_then(|pos| {
-            music
-                .segments()
-                .into_iter()
-                .find(|s| s.sounds_at(pos))
-                .map(|s| s.track)
-        });
+        // During a crossfade two songs sound: the one coming in is the one that is "playing",
+        // as the transport line and the live console say it.
+        let active_track = playing_pos.and_then(|pos| music.track_at(pos));
         let tracks: Vec<TrackRow> = music
             .tracks
             .iter()
