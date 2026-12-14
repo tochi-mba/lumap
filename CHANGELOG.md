@@ -24,6 +24,12 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 ### Fixed
 
+- An update stops everything running from lumap's folder before it replaces files: lumap,
+  the ffmpeg and Python it brings, and a lumap that starts itself again while it closes. Until
+  everything is gone it keeps looking, so the Windows Restart Manager, which once left CI's
+  update test hanging, has nothing left to close. That test now gives each installer two
+  minutes. One that runs longer fails the test and prints its log, lumap's log and every
+  program started during the test.
 - Opening a projector for *Place by light* no longer starts the automatic "has the projector moved?" check, whose white covered the patches the new camera was being aimed at; the check waits until the projector is free.
 - An extra camera that fails, freezes or drops out no longer fails a scan; the scan says which camera it left out. Extra cameras' scans were paced as if they had no lag, and Walkaround made up depth.
 
