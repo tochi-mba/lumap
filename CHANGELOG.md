@@ -82,6 +82,8 @@ All notable changes to lumap, a REX Technologies product, are documented here. T
 
 - Right-click menus across Perform and Interactive: a cue's menu sets a quick fade (cut, 1, 2 or 5 s), turns its follow-on on or off and duplicates it, and the empty cue list captures the live look or makes a show. A song plays from itself, halves or doubles its tempo, listens again, rebuilds the cues, moves and comes off. A setlist show plays from itself, records, moves and comes off. The last recording opens in its folder. A mapped MIDI control presses once, resets its range and is forgotten. A camera zone resets its sensitivity and is deleted. The controller card sets its lamp, finds it with the camera, rumbles and flashes. The AI Companion's face picks or clears a face, shares the camera and exports the SDK.
 
+- Wall widgets polish: status and now-playing text is fitted to its box, and now-playing lays itself out in proportion, with meters beside the header on wide panels. 12-hour clocks are centred, Pulse can go wide, and every clock face drops its faint marks in a bright room. The arcade HUD has a larger, proportional, joined-stroke font. The notice glow keeps time with the show's own banner. Moon & sun uses the Ambient location. Message boards can be rewritten from the phone remote's Show tab. The weather card fetches its forecast from Open-Meteo every half hour when *Allow internet fetch* is on and a *Weather place* is typed (only the place name is sent), and says plainly when it cannot.
+
 ### Fixed
 - **Live Glare Check & Quick Scan Entry**:
   - Updated `glare::Run` with `white_field: false` to project black baseline then photograph the live projected show (`scan_pattern = None`) rather than overwriting with flat grey.
