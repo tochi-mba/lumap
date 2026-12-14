@@ -67,8 +67,10 @@ fn rfc2435_reassembler_reconstructs_multi_packet_jpeg_to_rgba_frame() {
     assert_eq!(frame.rgba.len(), (640 * 360 * 4) as usize);
 }
 
-#[test]
-fn actioncam_backend_streams_frames_from_local_mock_server() {
+/// A Sightline camera on loopback ports: GPSOCKET, then RTSP, then one JPEG frame over RTP to
+/// whoever punched the firewall. Nothing leaves 127.0.0.1. Returns the GPSOCKET port, the RTSP
+/// port and the server threads.
+fn mock_actioncam() -> (u16, u16, Vec<JoinHandle<()>>) {
     let gp_listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let gp_port = gp_listener.local_addr().unwrap().port();
 
@@ -131,7 +133,21 @@ fn actioncam_backend_streams_frames_from_local_mock_server() {
         let mut td = [0u8; 256];
         let _ = stream.read(&mut td);
     });
+    (gp_port, rtsp_port, vec![gp_thread, rtsp_thread])
+}
 
+/// Waits (up to three seconds of real time) for `stream` to deliver a frame.
+fn first_frame(stream: &Arc<dyn CameraStream>) -> Option<Arc<Frame>> {
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while stream.frames_seen() == 0 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(15));
+    }
+    stream.latest()
+}
+
+#[test]
+fn actioncam_backend_streams_frames_from_local_mock_server() {
+    let (gp_port, rtsp_port, threads) = mock_actioncam();
     let backend = ActionCamBackend::new(ActionCamConfig {
         host: "127.0.0.1".into(),
         rtsp_port,
@@ -146,17 +162,52 @@ fn actioncam_backend_streams_frames_from_local_mock_server() {
     let stream = backend
         .open(&listed[0].id, &CaptureSettings::default())
         .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(3);
-    while stream.frames_seen() == 0 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(15));
-    }
+    let frame = first_frame(&stream).unwrap();
     assert!(stream.frames_seen() >= 1);
-    let frame = stream.latest().unwrap();
     assert_eq!((frame.width, frame.height), ACTIONCAM_SIZE);
     stream.stop("test complete");
     drop(stream);
-    gp_thread.join().unwrap();
-    rtsp_thread.join().unwrap();
+    for t in threads {
+        t.join().unwrap();
+    }
+}
+
+#[test]
+fn the_composite_backend_opens_an_action_camera_and_a_device_each_its_own_way() {
+    use super::super::{is_actioncam_key, shared, CompositeCameraBackend, FakeCamera};
+    let (gp_port, rtsp_port, threads) = mock_actioncam();
+    // The system's cameras are a fake webcam; the action camera answers on loopback.
+    let composite = CompositeCameraBackend::new(
+        Box::new(FakeCamera::solid("Desk Cam", 32, 18, [10, 200, 30, 255])),
+        ActionCamBackend::default(),
+    );
+    assert_eq!(
+        composite.list().len(),
+        1,
+        "the system cameras alone are listed"
+    );
+    let key = format!("actioncam://127.0.0.1:{rtsp_port}?bind=127.0.0.1&gpsocket={gp_port}");
+    assert!(is_actioncam_key(&key));
+    assert!(is_actioncam_key("192.168.100.1"));
+    assert!(is_actioncam_key("192.168.100.1:8080"));
+    for system in ["Desk Cam", "0", "/dev/video0", "Integrated Camera", ""] {
+        assert!(!is_actioncam_key(system), "{system}");
+    }
+    let action = shared(&composite, &key, &CaptureSettings::default()).unwrap();
+    let frame = first_frame(&action).unwrap();
+    assert_eq!((frame.width, frame.height), ACTIONCAM_SIZE);
+    // One stream a camera: asking again gives the same capture, never a second connection
+    // (the mock camera answers exactly one RTSP client).
+    let again = shared(&composite, &key, &CaptureSettings::default()).unwrap();
+    assert!(Arc::ptr_eq(&action, &again));
+    // The webcam goes to the system backend.
+    let desk = shared(&composite, "Desk Cam", &CaptureSettings::default()).unwrap();
+    assert_eq!(desk.size(), (32, 18));
+    action.stop("test complete");
+    drop((action, again, desk));
+    for t in threads {
+        t.join().unwrap();
+    }
 }
 
 #[test]

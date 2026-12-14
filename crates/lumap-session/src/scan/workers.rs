@@ -3,6 +3,7 @@
 //! careful thresholds and laid over the projector's earlier scan (see `careful`).
 
 use super::{DriftReport, Finished, Kind, Phase, ScanSession};
+use crate::scan::multicam::MultiCamCapture;
 use crate::scan::ScanData;
 use crate::state::Editor;
 use lumap_vision::graycode::DecodeSettings;
@@ -37,12 +38,17 @@ impl ScanSession {
             let result = match (kind, old) {
                 (Kind::Drift, Some(old)) => {
                     let drift = realign::drift(&old.map, &scan.correspondence);
-                    Ok(Finished::Drift(DriftReport {
-                        projector: id,
-                        mean: drift.mean,
-                        max: drift.max,
-                        camera_moved: realign::camera_moved(&old.white, &scan.white),
-                    }))
+                    // The extra cameras' coarse readings: Place by light judges a new spot by them.
+                    let views = multicam.map(MultiCamCapture::finish).unwrap_or_default();
+                    Ok(Finished::Drift(
+                        DriftReport {
+                            projector: id,
+                            mean: drift.mean,
+                            max: drift.max,
+                            camera_moved: realign::camera_moved(&old.white, &scan.white),
+                        },
+                        views,
+                    ))
                 }
                 (Kind::Drift, None) => Err(format!("{id} has no scan to compare with.")),
                 (Kind::Full | Kind::Realign, old) => {
@@ -91,7 +97,14 @@ impl ScanSession {
         for rx in std::mem::take(&mut self.workers) {
             match rx.try_recv() {
                 Ok(Ok(Finished::Scan(d))) => self.scans.push(*d),
-                Ok(Ok(Finished::Drift(r))) => self.drifts.push(r),
+                Ok(Ok(Finished::Drift(r, views))) => {
+                    if !views.is_empty() {
+                        editor
+                            .scans
+                            .put_coarse(&r.projector, views, std::time::Instant::now());
+                    }
+                    self.drifts.push(r);
+                }
                 Ok(Err(e)) => self.problems.push(e),
                 Err(std::sync::mpsc::TryRecvError::Empty) => pending.push(rx),
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
@@ -101,6 +114,7 @@ impl ScanSession {
         }
         self.workers = pending;
         if self.workers.is_empty() {
+            self.note_lags(editor);
             // One projector the camera cannot see does not cost the others their scans.
             if self.kind == Kind::Full
                 && self.scans.is_empty()
@@ -113,6 +127,16 @@ impl ScanSession {
                 self.phase = Phase::Done;
                 self.restore(editor);
             }
+        }
+    }
+
+    /// Keeps each camera's measured lag for Camera Setup's lag readouts.
+    fn note_lags(&self, editor: &mut Editor) {
+        if let Some(lag) = self.lag {
+            editor.scans.note_lag(&self.camera, lag);
+        }
+        for (key, lag) in self.extras.lags() {
+            editor.scans.note_lag(&key, lag);
         }
     }
 }

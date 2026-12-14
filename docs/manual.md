@@ -528,6 +528,11 @@ the room view, scans, checks, lab photos and recordings all see the room upright
 made in the upright picture, so turning the camera puts the scans taken the other way out of
 use (the card says *scan again*); they stay on disk, and turning back brings them back.
 
+**More cameras.** *+ Add camera* adds a second camera (a system camera or a Wi-Fi action
+camera). Each extra camera has its own *Rotate*, *Mirror*, live picture and lag, joins every
+scan paced by its own lag, and is left out (with the reason said) if it fails, freezes or drops
+out; one camera works exactly as before. See [Several cameras](multi-camera.md).
+
 **Scanning in daylight.** In a sunlit room the camera exposes for the dark things, so pale
 walls and doors sit near the top of its range and the projector adds only a few levels to them:
 a normal scan cannot tell its stripes apart there and leaves them unread. A *careful* scan reads

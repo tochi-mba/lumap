@@ -114,17 +114,49 @@ pub trait CameraBackend: Send + Sync {
     ) -> Result<Arc<dyn CameraStream>, SourceError>;
 }
 
-/// Combined platform backend routing `actioncam://` keys to [`ActionCamBackend`] and all
-/// other camera devices to [`FfmpegCamera`].
-#[derive(Default)]
+/// The platform's cameras as one backend: a Wi-Fi action camera (`actioncam://host:port`, or
+/// a bare IPv4 address such as `192.168.100.1`) goes to [`ActionCamBackend`], every other
+/// device to the system cameras ([`FfmpegCamera`] on the platform). Nothing ffmpeg lists is
+/// named like an IPv4 address (`DirectShow` names, `AVFoundation` indices, `/dev/videoN`).
 pub struct CompositeCameraBackend {
-    ffmpeg: FfmpegCamera,
+    devices: Box<dyn CameraBackend>,
     actioncam: ActionCamBackend,
 }
 
+impl Default for CompositeCameraBackend {
+    fn default() -> Self {
+        Self::new(
+            Box::new(FfmpegCamera::default()),
+            ActionCamBackend::default(),
+        )
+    }
+}
+
+impl CompositeCameraBackend {
+    /// `devices` for the system's cameras and `actioncam` for Wi-Fi action cameras (tests
+    /// pass a [`FakeCamera`] and an action camera on a loopback port).
+    pub fn new(devices: Box<dyn CameraBackend>, actioncam: ActionCamBackend) -> Self {
+        Self { devices, actioncam }
+    }
+}
+
+/// True when `device` names a Wi-Fi action camera rather than a system camera.
+#[must_use]
+pub fn is_actioncam_key(device: &str) -> bool {
+    if device.starts_with("actioncam://") {
+        return true;
+    }
+    let host = device.split_once(':').map_or(device, |(h, _)| h);
+    host.parse::<std::net::Ipv4Addr>().is_ok()
+}
+
 impl CameraBackend for CompositeCameraBackend {
+    fn scope(&self) -> u64 {
+        self.devices.scope()
+    }
+
     fn list(&self) -> Vec<CameraInfo> {
-        self.ffmpeg.list()
+        self.devices.list()
     }
 
     fn open(
@@ -132,10 +164,14 @@ impl CameraBackend for CompositeCameraBackend {
         device: &str,
         settings: &CaptureSettings,
     ) -> Result<Arc<dyn CameraStream>, SourceError> {
+        if !is_actioncam_key(device) {
+            return self.devices.open(device, settings);
+        }
         if device.starts_with("actioncam://") {
             self.actioncam.open(device, settings)
         } else {
-            self.ffmpeg.open(device, settings)
+            self.actioncam
+                .open(&format!("actioncam://{device}"), settings)
         }
     }
 }

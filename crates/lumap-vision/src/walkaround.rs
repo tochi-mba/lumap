@@ -128,42 +128,27 @@ impl Default for Room3dPreview {
 }
 
 impl Room3dPreview {
-    /// Rebuilds the 3D point cloud, spot frustums, and next-spot ghost from `spots`.
+    /// Rebuilds the room map from `spots`: each spot where it stood, and the wall's cells in
+    /// projector space, each counted by how many spots really saw it (a spot without a map of
+    /// the wall adds none). The wall is drawn flat: lumap knows where each spot saw the wall in
+    /// projector pixels, not how far away it stood, so it makes no depth up.
     pub fn rebuild_from_spots(&mut self, spots: &[WalkaroundSpot], next: &NextPoseSuggestion) {
         self.points_3d.clear();
         self.frustums.clear();
-        let mut counts: HashMap<(u32, u32), u8> = HashMap::new();
-
         for spot in spots {
             let rad = spot.azimuth_deg.to_radians();
             let dist = 2.0_f32;
             let pos = [rad.sin() * dist, 0.15, rad.cos() * dist];
             self.frustums
                 .push((spot.label.clone(), pos, spot.azimuth_deg, spot.is_seat));
-            let pw = spot.corr.proj_w.max(1) as f32;
-            let ph = spot.corr.proj_h.max(1) as f32;
-
-            let step_x = (spot.corr.cam_w / 12).max(1);
-            let step_y = (spot.corr.cam_h / 8).max(1);
-            for cy in (0..spot.corr.cam_h).step_by(step_y as usize) {
-                for cx in (0..spot.corr.cam_w).step_by(step_x as usize) {
-                    if let Some(p) = spot.corr.get(cx, cy) {
-                        let gx = (p.x / f64::from(pw) * 24.0).round().clamp(0.0, 23.0) as u32;
-                        let gy = (p.y / f64::from(ph) * 16.0).round().clamp(0.0, 15.0) as u32;
-                        *counts.entry((gx, gy)).or_insert(0) += 1;
-                    }
-                }
-            }
         }
-
-        for ((gx, gy), view_hits) in counts {
+        let mut cells: Vec<((u32, u32), u8)> = spot_views(spots, 24, 16).into_iter().collect();
+        cells.sort_unstable();
+        for ((gx, gy), views) in cells {
             let nx = (gx as f32 / 23.0 - 0.5) * 2.2;
             let ny = (0.5 - gy as f32 / 15.0) * 1.4;
-            // Mild depth variation so architectural relief is visible while orbiting.
-            let nz = 0.08 * ((gx as f32 * 0.4).sin() + (gy as f32 * 0.5).cos());
-            self.points_3d.push(([nx, ny, nz], view_hits));
+            self.points_3d.push(([nx, ny, 0.0], views));
         }
-
         let nrad = next.azimuth_deg.to_radians();
         self.ghost_next = Some([nrad.sin() * 2.1, 0.15, nrad.cos() * 2.1]);
     }
@@ -226,6 +211,13 @@ pub struct WalkaroundState {
     pub preview: Room3dPreview,
     /// Short feedback line rendered below controls.
     pub status: String,
+    /// What the spots' fused view says, in lines (empty until a spot has a map of the wall).
+    pub fused: Vec<String>,
+    /// The folder the spots were loaded from, once they were.
+    pub loaded: Option<std::path::PathBuf>,
+    /// A spot waiting for a scan from where it stands, and when (seconds since 1970) the scan
+    /// was asked for: the first scan that lands after gives the spot its map.
+    pub pending_scan: Option<(String, u64)>,
 }
 
 impl WalkaroundState {
@@ -256,15 +248,39 @@ impl WalkaroundState {
     /// Records a newly scanned spot, refreshes next-pose suggestion and rebuilds the 3D preview.
     pub fn record_spot(&mut self, spot: WalkaroundSpot) -> NextPoseSuggestion {
         self.spots.push(spot);
-        let suggestion = suggest_next_pose(&self.spots);
-        self.preview.rebuild_from_spots(&self.spots, &suggestion);
-        self.next_pose = Some(suggestion.clone());
+        let suggestion = self.refresh();
         self.status = format!(
             "{} spot(s) scanned - next: {}",
             self.spots.len(),
             suggestion.label
         );
         suggestion
+    }
+
+    /// Rebuilds the next-spot suggestion, the room map and the fused view from the spots (after
+    /// spots were loaded, or a spot got its map from a scan).
+    pub fn refresh(&mut self) -> NextPoseSuggestion {
+        let suggestion = suggest_next_pose(&self.spots);
+        self.preview.rebuild_from_spots(&self.spots, &suggestion);
+        self.next_pose = Some(suggestion.clone());
+        self.fused = fuse_spots(&self.spots)
+            .map(|m| m.summary_lines())
+            .unwrap_or_default();
+        suggestion
+    }
+
+    /// Gives spot `id` the map of the wall a scan from where it stands made.
+    pub fn give_map(&mut self, id: &str, corr: Correspondence, white: Gray, black: Gray) -> bool {
+        let Some(spot) = self.spots.iter_mut().find(|s| s.id == id) else {
+            return false;
+        };
+        let read = corr.proj.iter().filter(|p| p[0].is_finite()).count();
+        spot.coverage = read as f64 / corr.proj.len().max(1) as f64;
+        spot.corr = corr;
+        spot.white = white;
+        spot.black = black;
+        self.refresh();
+        true
     }
 
     /// Toggles `"I watch from here"` on `spot_id` and updates the 3D room preview.
@@ -276,6 +292,60 @@ impl WalkaroundState {
         self.preview.rebuild_from_spots(&self.spots, &next);
         self.next_pose = Some(next);
     }
+}
+
+/// The wall cut into a `cols` by `rows` grid of projector space: for every cell some spot saw,
+/// how many different spots saw it (at most 255).
+#[must_use]
+pub fn spot_views(spots: &[WalkaroundSpot], cols: u32, rows: u32) -> HashMap<(u32, u32), u8> {
+    let mut counts: HashMap<(u32, u32), u8> = HashMap::new();
+    for spot in spots {
+        let mut seen: std::collections::HashSet<(u32, u32)> = std::collections::HashSet::new();
+        let pw = f64::from(spot.corr.proj_w.max(1));
+        let ph = f64::from(spot.corr.proj_h.max(1));
+        let step_x = (spot.corr.cam_w / (cols * 2)).max(1) as usize;
+        let step_y = (spot.corr.cam_h / (rows * 2)).max(1) as usize;
+        for cy in (0..spot.corr.cam_h).step_by(step_y) {
+            for cx in (0..spot.corr.cam_w).step_by(step_x) {
+                if let Some(p) = spot.corr.get(cx, cy) {
+                    let gx = (p.x / pw * f64::from(cols)).floor();
+                    let gy = (p.y / ph * f64::from(rows)).floor();
+                    let gx = gx.clamp(0.0, f64::from(cols - 1)) as u32;
+                    let gy = gy.clamp(0.0, f64::from(rows - 1)) as u32;
+                    seen.insert((gx, gy));
+                }
+            }
+        }
+        for cell in seen {
+            let c = counts.entry(cell).or_insert(0);
+            *c = c.saturating_add(1);
+        }
+    }
+    counts
+}
+
+/// Fuses every spot that has a map of the wall into one view of projector space: which spot
+/// reads each projector pixel best, where only one spot reached and where none did (see
+/// [`crate::merge::merge_projector_views`]). `None` when no spot has a map.
+#[must_use]
+pub fn fuse_spots(spots: &[WalkaroundSpot]) -> Option<crate::merge::MergedProjectorMap> {
+    let views: Vec<crate::merge::CameraViewInput<'_>> = spots
+        .iter()
+        .filter(|s| {
+            s.coverage > 0.0
+                && s.corr.cam_w > 0
+                && s.corr.proj_w > 0
+                && (s.white.width, s.white.height) == (s.corr.cam_w, s.corr.cam_h)
+        })
+        .map(|s| crate::merge::CameraViewInput {
+            camera_id: s.id.as_str(),
+            corr: &s.corr,
+            white: &s.white,
+            black: &s.black,
+            unread: None,
+        })
+        .collect();
+    (!views.is_empty()).then(|| crate::merge::merge_projector_views(&views))
 }
 
 /// Detects whether the camera stayed still, was bumped, or moved to a new walkaround spot.
@@ -611,6 +681,58 @@ mod tests {
         let good = check_spot_before_scan(&night_white, &night_black, &[980, 1000, 1020]);
         assert!(good.good_spot, "warnings: {:?}", good.warnings);
         assert_eq!(good.measured_lag_ms, 1000);
+    }
+
+    #[test]
+    fn the_room_map_counts_spots_not_samples_and_makes_no_depth_up() {
+        let code = GrayCode::new(32, 32);
+        let c1 = render_shifted_pose(&code, 32, 32, |x, y| (f64::from(x), f64::from(y)));
+        let spot = |id: &str, corr: Correspondence, coverage: f64| WalkaroundSpot {
+            id: id.into(),
+            label: id.into(),
+            azimuth_deg: 0.0,
+            is_seat: false,
+            lag_ms: 300,
+            lift_levels: 40.0,
+            corr,
+            white: Gray::from_fn(32, 32, |_, _| 220),
+            black: Gray::from_fn(32, 32, |_, _| 20),
+            coverage,
+        };
+        let one = vec![spot("spot-1", c1.clone(), 0.9)];
+        // Many samples of one spot in a cell still make one view.
+        assert!(spot_views(&one, 24, 16).values().all(|&v| v == 1));
+        let two = vec![spot("spot-1", c1.clone(), 0.9), spot("spot-2", c1, 0.9)];
+        let counts = spot_views(&two, 24, 16);
+        assert!(!counts.is_empty() && counts.values().all(|&v| v == 2));
+        let mut state = WalkaroundState::default();
+        for s in two.clone() {
+            state.record_spot(s);
+        }
+        assert!(!state.preview.points_3d.is_empty());
+        assert!(state
+            .preview
+            .points_3d
+            .iter()
+            .all(|(p, v)| p[2] == 0.0 && *v == 2));
+        // Fusing: both spots take part; a spot with no map of the wall adds nothing.
+        let merged = fuse_spots(&two).unwrap();
+        assert_eq!(merged.camera_ids, vec!["spot-1", "spot-2"]);
+        let blind = spot(
+            "spot-3",
+            Correspondence {
+                cam_w: 32,
+                cam_h: 32,
+                proj_w: 32,
+                proj_h: 32,
+                proj: vec![[f32::NAN, f32::NAN]; 32 * 32],
+                confidence: vec![0; 32 * 32],
+                band: Vec::new(),
+            },
+            0.0,
+        );
+        assert!(fuse_spots(std::slice::from_ref(&blind)).is_none());
+        assert!(spot_views(&[blind], 24, 16).is_empty());
     }
 
     #[test]

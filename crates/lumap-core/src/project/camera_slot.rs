@@ -1,0 +1,213 @@
+//! The cameras of a show one by one: what each is for (its role), how it is reached (a device
+//! or a Wi-Fi action camera) and how its picture is set upright. Split from `camera.rs`.
+
+use serde::{Deserialize, Serialize};
+
+/// Where every Sightline / Generalplus action camera answers on its own Wi-Fi network.
+pub const ACTIONCAM_ADDRESS: &str = "192.168.100.1";
+
+/// Purpose/role of a camera in a multi-camera setup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CameraRole {
+    /// Main room camera used for the whole-room canvas, Map step, crops, and checks.
+    #[default]
+    Main,
+    /// Secondary room angle joining scans to fill blind spots and glare.
+    SecondView,
+    /// Camera placed at the audience seat to preview "looks right from here".
+    AudienceView,
+    /// Desk-facing camera reserved for hand gestures and paint strokes.
+    Drawing,
+    /// Extra camera recorded alongside main angles for multi-cut show films.
+    FilmOnly,
+}
+
+impl CameraRole {
+    /// Every camera role in menu order.
+    pub const ALL: [Self; 5] = [
+        Self::Main,
+        Self::SecondView,
+        Self::AudienceView,
+        Self::Drawing,
+        Self::FilmOnly,
+    ];
+
+    /// Short badge label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Main => "Main",
+            Self::SecondView => "Second view",
+            Self::AudienceView => "Audience view",
+            Self::Drawing => "Drawing",
+            Self::FilmOnly => "Film only",
+        }
+    }
+
+    /// Plain-language purpose shown in Setup's Add camera chooser.
+    #[must_use]
+    pub const fn purpose(self) -> &'static str {
+        match self {
+            Self::Main => "Main room view (canvas, map, checks)",
+            Self::SecondView => "Fill blind spots & glare during scans",
+            Self::AudienceView => "Preview how the room looks from a seat",
+            Self::Drawing => "Hand tracking & desk paint",
+            Self::FilmOnly => "Record another angle of the show",
+        }
+    }
+}
+
+/// How a camera is connected.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CameraKind {
+    /// Standard OS/DirectShow/AVFoundation/V4L2 webcam or phone camera stream.
+    Device {
+        /// OS device name or identifier.
+        device: String,
+    },
+    /// Sightline Wi-Fi RTSP/JPEG action camera (`192.168.100.1`).
+    ActionCam {
+        /// Camera IP address (typically `192.168.100.1`).
+        address: String,
+        /// Optional local Wi-Fi adapter IP/interface name to bind to.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        adapter: Option<String>,
+    },
+}
+
+impl CameraKind {
+    /// Displayable device identifier or network address.
+    #[must_use]
+    pub fn device_name(&self) -> &str {
+        match self {
+            Self::Device { device } => device,
+            Self::ActionCam { address, .. } => address,
+        }
+    }
+
+    /// Stream key passed to `lumap_sources::camera::backend` and `lumap_sources::camera::shared`.
+    ///
+    /// USB/virtual devices pass their device string unchanged; [`Self::ActionCam`] normalises
+    /// to `actioncam://host:port` and includes `?bind=<ipv4>` when `adapter` holds an IPv4
+    /// bind address so RTSP/UDP traffic binds to the action-camera Wi-Fi interface.
+    #[must_use]
+    pub fn stream_key(&self) -> String {
+        match self {
+            Self::Device { device } => device.clone(),
+            Self::ActionCam { address, adapter } => {
+                let raw = address.trim().trim_start_matches("actioncam://");
+                let base = if raw.is_empty() {
+                    format!("{ACTIONCAM_ADDRESS}:8080")
+                } else if raw.contains(':') {
+                    raw.to_string()
+                } else {
+                    format!("{raw}:8080")
+                };
+                match adapter
+                    .as_deref()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty() && s.parse::<std::net::Ipv4Addr>().is_ok())
+                {
+                    Some(ip) => format!("actioncam://{base}?bind={ip}"),
+                    None => format!("actioncam://{base}"),
+                }
+            }
+        }
+    }
+}
+
+/// Configured camera slot in [`super::CameraSetup::views`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CameraSlot {
+    /// Stable slot slug (`"main"`, `"side-1"`, etc.).
+    pub id: String,
+    /// Human-friendly display name.
+    pub name: String,
+    /// Hardware backend descriptor.
+    #[serde(flatten)]
+    pub kind: CameraKind,
+    /// Role played by this camera.
+    #[serde(default)]
+    pub role: CameraRole,
+    /// Rotation, mirror, and crop applied to this slot's frames.
+    #[serde(default, skip_serializing_if = "crate::camview::CameraView::is_plain")]
+    pub view: crate::camview::CameraView,
+}
+
+impl CameraSlot {
+    /// The name the camera hub opens this camera by, so every feature shares its one stream.
+    ///
+    /// An extra camera is opened by [`CameraKind::stream_key`] (an action camera with the
+    /// adapter it binds to). A slot in the `Main` role is opened the way the app opens the main
+    /// camera, by [`CameraKind::device_name`]: the platform backend takes a bare IPv4 address
+    /// for an action camera too, so both reach the same stream.
+    #[must_use]
+    pub fn hub_key(&self) -> String {
+        if self.role == CameraRole::Main {
+            self.kind.device_name().to_string()
+        } else {
+            self.kind.stream_key()
+        }
+    }
+
+    /// True for a Wi-Fi action camera.
+    #[must_use]
+    pub fn is_actioncam(&self) -> bool {
+        matches!(self.kind, CameraKind::ActionCam { .. })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn slot(kind: CameraKind, role: CameraRole) -> CameraSlot {
+        CameraSlot {
+            id: "side".into(),
+            name: "Side".into(),
+            kind,
+            role,
+            view: crate::camview::CameraView::default(),
+        }
+    }
+
+    #[test]
+    fn every_camera_has_one_key_the_hub_opens_it_by() {
+        let usb = slot(
+            CameraKind::Device {
+                device: "USB Cam".into(),
+            },
+            CameraRole::SecondView,
+        );
+        assert_eq!(usb.hub_key(), "USB Cam");
+        assert!(!usb.is_actioncam());
+        let cam = |address: &str, adapter: Option<&str>| CameraKind::ActionCam {
+            address: address.into(),
+            adapter: adapter.map(str::to_string),
+        };
+        // No address is the camera's own; a port given is kept; a name is no bind address.
+        assert_eq!(cam("", None).stream_key(), "actioncam://192.168.100.1:8080");
+        assert_eq!(
+            cam("actioncam://10.0.0.5:554", None).stream_key(),
+            "actioncam://10.0.0.5:554"
+        );
+        assert_eq!(
+            cam(" 192.168.100.1 ", Some("Wi-Fi 2")).stream_key(),
+            "actioncam://192.168.100.1:8080"
+        );
+        let side = slot(
+            cam(ACTIONCAM_ADDRESS, Some("192.168.100.30")),
+            CameraRole::SecondView,
+        );
+        assert!(side.is_actioncam());
+        assert_eq!(
+            side.hub_key(),
+            "actioncam://192.168.100.1:8080?bind=192.168.100.30"
+        );
+        // The main camera is opened the way the app opens it: by its address.
+        let main = slot(cam(ACTIONCAM_ADDRESS, None), CameraRole::Main);
+        assert_eq!(main.hub_key(), "192.168.100.1");
+    }
+}
