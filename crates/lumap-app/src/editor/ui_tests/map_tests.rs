@@ -811,3 +811,36 @@ fn crop_preview_drags_all_four_corners_and_mask_edge_insert_delete() {
         "Delete should remove selected mask vertex"
     );
 }
+
+#[test]
+fn a_group_is_renamed_from_its_right_click_menu() {
+    use crate::editor::panels::steps::outliner::{GROUP_NAME, RENAME_GROUP};
+    let mut h = on_map();
+    click(&mut h, "right");
+    let out = h
+        .state()
+        .editor
+        .project
+        .surface("logo")
+        .unwrap()
+        .output
+        .clone();
+    h.state_mut()
+        .editor
+        .create_group(&out, "Props", &["logo".to_string()])
+        .unwrap();
+    settle(&mut h);
+    h.get_by_label("Props (1)").click_secondary();
+    settle(&mut h);
+    let field = h.get_by_role_and_label(Role::TextInput, GROUP_NAME);
+    field.focus();
+    field.type_text("Shelf");
+    settle(&mut h);
+    click(&mut h, RENAME_GROUP);
+    assert_eq!(h.state().editor.project.groups[0].name, "Shelf");
+    assert!(
+        h.query_by_label(GROUP_NAME).is_none(),
+        "renaming closes the menu"
+    );
+    assert!(h.query_by_label("Shelf (1)").is_some());
+}

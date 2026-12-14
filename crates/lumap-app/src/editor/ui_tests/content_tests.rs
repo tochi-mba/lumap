@@ -400,7 +400,10 @@ fn looks_layout_order_never_jumps_when_scan_completes() {
         (y_after - y_before).abs() <= 40.0,
         "Looks section reordered unexpectedly when scan arrived: {y_before} -> {y_after}"
     );
-    assert!(h.query_by_label("WHOLE ROOM").is_some());
+    // Room FX ignore the Apply to target: the section says they cover the full wall.
+    assert!(h
+        .query_by_label(crate::editor::panels::steps::room::FULL_WALL)
+        .is_some());
 }
 
 #[test]
@@ -422,4 +425,39 @@ fn project_media_excludes_internal_looks_and_patterns_and_includes_camera() {
         h.query_by_label("Camera").is_some(),
         "Camera live input belongs in Project Media"
     );
+}
+
+#[test]
+fn source_settings_show_the_file_name_keep_addresses_in_tooltips_and_open_settings_for_ffmpeg() {
+    use lumap_core::project::{Playback, Source, SourceKind};
+    let mut h = on_content();
+    // Starter mode: a generator's speed has no MIDI chip and no raw address on show.
+    h.state_mut().editor.selection = Selection::Source("plasma".into());
+    settle(&mut h);
+    assert!(h.query_all_by_label("Animation speed").next().is_some());
+    assert!(h
+        .query_by_label("MIDI learn /source/plasma/speed")
+        .is_none());
+
+    // A video: its file's name, not the whole path, and a way to Settings without ffmpeg.
+    h.state_mut().panels.ffmpeg_ok = false;
+    h.state_mut().editor.project.sources.push(Source {
+        id: "clip".into(),
+        kind: SourceKind::Video {
+            path: "C:/shows/clips/intro.mp4".into(),
+            playback: Playback::default(),
+        },
+    });
+    h.state_mut().editor.selection = Selection::Source("clip".into());
+    settle(&mut h);
+    assert!(h.query_by_label("File: intro.mp4").is_some());
+    assert!(h.query_by_label("Path: C:/shows/clips/intro.mp4").is_none());
+    assert!(h
+        .query_by_label("OSC: /source/clip/play|loop|speed|restart")
+        .is_none());
+    assert!(h
+        .query_by_label("ffmpeg was not found, so this video cannot play.")
+        .is_some());
+    click(&mut h, "Open Settings");
+    assert!(h.state().panels.settings_open);
 }

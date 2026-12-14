@@ -289,7 +289,6 @@ fn source_inspector(
                 .small(),
         );
     }
-    super::source_settings::source_transport(ui, editor, id, &source.kind);
     super::source_settings::source_settings(ui, editor, id, camera, state, actions, &source.kind);
     ui.separator();
     let used_surfaces = editor

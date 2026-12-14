@@ -185,7 +185,6 @@ fn surface_content_tab(
         .source(&surface.source)
         .map(|s| s.kind.clone())
     {
-        super::super::source_settings::source_transport(ui, editor, &surface.source, &src_kind);
         super::super::source_settings::source_settings(
             ui,
             editor,

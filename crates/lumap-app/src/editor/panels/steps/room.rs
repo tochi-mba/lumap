@@ -75,7 +75,7 @@ pub fn apply_room_effect(
         }
     } else {
         format!(
-            "{} is live on {projector} — scan the room in Setup so it reacts to real ledges",
+            "{} is live on {projector}: scan the room in Rig so it reacts to real ledges",
             effect.label()
         )
     };
@@ -605,6 +605,9 @@ fn scan_note(
     }
 }
 
+/// The pill on the Room FX section: these effects ignore the Apply to target.
+pub const FULL_WALL: &str = "FULL WALL";
+
 /// Renders the `Room-aware effects` section (Snow, Trace, Shadow fill, Bouncing light, Paint,
 /// Camera, Design on the room, and Room features) inside the Content library.
 pub fn library_section(
@@ -640,12 +643,16 @@ pub fn library_section(
                     "Room FX"
                 },
             );
-            crate::theme::pill_tone(ui, "WHOLE ROOM", crate::theme::PillTone::Signal);
+            crate::theme::pill_tone(ui, FULL_WALL, crate::theme::PillTone::Signal).on_hover_text(
+                "These cover the projector's whole picture, not just the surface named in \
+                     Apply to",
+            );
         });
         if scans > 0 {
             ui.label(
                 RichText::new(format!(
-                    "{scans} projector scan{} ready · click or drag to project across the whole scanned wall",
+                    "{scans} projector scan{} ready. Full wall: these cover the whole \
+                     picture, whatever Apply to says.",
                     if scans == 1 { "" } else { "s" }
                 ))
                 .weak()
@@ -653,9 +660,12 @@ pub fn library_section(
             );
         } else {
             ui.label(
-                RichText::new("Scan in Rig once so Snow, Trace, and Shadows align to real ledges.")
-                    .weak()
-                    .small(),
+                RichText::new(
+                    "Full wall: these cover the whole picture, whatever Apply to says. Scan in \
+                     Rig once so Snow, Trace and Shadows sit on real ledges.",
+                )
+                .weak()
+                .small(),
             );
         }
         grid(ui, |ui| {
