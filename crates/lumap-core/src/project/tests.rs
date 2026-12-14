@@ -185,7 +185,10 @@ fn params_get_and_set() {
     assert_eq!(get(&p, "/show/go_guard"), Some(ParamValue::Number(0.5)));
     set(&mut p, "/show/go_guard", ParamValue::Number(99.0)).unwrap();
     assert_eq!(p.go_guard, MAX_GO_GUARD);
-    assert!(set(&mut p, "/music/volume", ParamValue::Bool(true)).is_err());
+    // A switch counts as a number here (on is full), so only words that are no number are refused.
+    set(&mut p, "/music/volume", ParamValue::Bool(true)).unwrap();
+    assert_eq!(p.music_volume, 1.0);
+    assert!(set(&mut p, "/music/volume", ParamValue::Text("loud".into())).is_err());
     assert!(set(&mut p, "/show/go_guard", ParamValue::Number(f64::NAN)).is_err());
     p.music_volume = 1.0;
     p.go_guard = 0.0;
